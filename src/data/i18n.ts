@@ -36,11 +36,17 @@ export interface Translations {
   calendarEmailTitle: string;
   syncBtn: string;
   tarotTitle: string;
+  weatherTitle: string;
+  auspiciousColorsTitle: string;
   goalsPageTitle: string;
   goalsCreateBtn: string;
   shareGoalBtn: string;
   shareCatBtn: string;
   settingsTitle: string;
+  shoppingListTitle: string;
+  tutorialBtn: string;
+  saveBtn: string;
+  savedToast: string;
 }
 
 const TH: Translations = {
@@ -79,17 +85,23 @@ const TH: Translations = {
   calendarEmailTitle: 'ปฏิทินและอีเมล',
   syncBtn: 'ซิงค์',
   tarotTitle: 'ไพ่ประจำวัน',
+  weatherTitle: 'อากาศวันนี้',
+  auspiciousColorsTitle: 'สีมงคลประจำวัน',
   goalsPageTitle: 'เป้าหมายและ Action Plan',
   goalsCreateBtn: 'สร้างเป้าหมายใหม่',
   shareGoalBtn: 'แชร์ความสำเร็จ',
   shareCatBtn: 'แชร์ภาพน้องแมว',
   settingsTitle: 'การตั้งค่าและความปลอดภัย',
+  shoppingListTitle: 'รายการซื้อของ',
+  tutorialBtn: 'คู่มือการใช้งาน',
+  saveBtn: 'บันทึก',
+  savedToast: 'บันทึกเรียบร้อยแล้ว',
 };
 
 const EN: Translations = {
   navDashboard: 'Dashboard',
   navGoals: 'Goals',
-  navPlanner: 'Planner',
+  navPlanner: 'Journal',
   navCats: 'Cat Home',
   navSettings: 'Settings',
   navPrivacyShort: 'Settings',
@@ -122,11 +134,17 @@ const EN: Translations = {
   calendarEmailTitle: 'Calendar & Email',
   syncBtn: 'Sync',
   tarotTitle: 'Daily Tarot',
+  weatherTitle: "Today's Weather",
+  auspiciousColorsTitle: 'Lucky Colors',
   goalsPageTitle: 'Goals & Action Plans',
   goalsCreateBtn: 'Create New Goal',
   shareGoalBtn: 'Share Milestone',
   shareCatBtn: 'Share Cat Card',
   settingsTitle: 'Settings & Privacy',
+  shoppingListTitle: 'Shopping List',
+  tutorialBtn: 'App Guide',
+  saveBtn: 'Save',
+  savedToast: 'Saved successfully',
 };
 
 export function getT(lang: AppLanguage): Translations {
@@ -134,35 +152,35 @@ export function getT(lang: AppLanguage): Translations {
 }
 
 export const WIDGET_LABELS: Record<DashboardWidgetId, { th: string; en: string; descTh: string; descEn: string }> = {
-  dimensions: {
-    th: 'ภาพรวมมิติชีวิตที่มีเป้าหมาย',
-    en: 'Active Goal Dimensions',
-    descTh: 'วงกลมความคืบหน้าของแต่ละมิติที่มีเป้าหมายแล้ว',
-    descEn: 'Progress rings for dimensions with active goals',
+  weather: {
+    th: 'อากาศวันนี้ (ซิงค์สด)',
+    en: "Today's Weather",
+    descTh: 'อุณหภูมิ สภาพอากาศ และความชื้นปัจจุบัน',
+    descEn: 'Live temperature, condition, and humidity',
+  },
+  auspiciousColors: {
+    th: 'สีมงคลประจำวัน',
+    en: 'Auspicious Colors',
+    descTh: 'สีเสริมการงาน การเงิน ความรัก และสีที่ควรเลี่ยงวันนี้',
+    descEn: 'Daily lucky colors for work, wealth, love, and avoid',
+  },
+  tarot: {
+    th: 'ไพ่ทาโรต์ประจำวัน (78 ใบ)',
+    en: 'Daily Tarot Card',
+    descTh: 'แตะเพื่อเปิดการ์ดไพ่ Saturday Sister ประจำวันทันที',
+    descEn: 'Tap to draw your daily card from the 78-card deck',
   },
   mood: {
-    th: 'สรุปสีอารมณ์ (Mood Tracker)',
-    en: 'Mood Color Overview',
-    descTh: 'แถบสีอารมณ์รายวันและปุ่มแตะบันทึกด่วน',
-    descEn: 'Color spectrum tiles and quick mood check-in',
+    th: 'อารมณ์และกิจกรรมประจำวัน',
+    en: 'Mood & Activities',
+    descTh: 'สีอารมณ์พร้อมอีโมจิน่ารักและกิจกรรมประจำวันแบบ Daylio',
+    descEn: 'Emoji mood tracker and daily activity summary',
   },
   dailyTrackers: {
-    th: 'Daily Tracker เป้าหมายวันนี้',
-    en: 'Daily Goal Trackers',
-    descTh: 'เช็กอินเป้าหมายรายวันเพื่อรับอาหารแมว',
-    descEn: 'Quick daily check-ins for your active goals',
-  },
-  cats: {
-    th: 'บ้านแมวคู่ใจ (Tamagotchi)',
-    en: 'Cat Companion Room',
-    descTh: 'ดูสถานะความอิ่มและป้อนอาหารน้องแมว',
-    descEn: 'View cat fullness and feed treats quickly',
-  },
-  finance: {
-    th: 'สรุปการเงิน (ออม / รับ / จ่าย)',
-    en: 'Finance Summary',
-    descTh: 'ยอดเงินออม รายรับ และรายจ่ายตามช่วงเวลา',
-    descEn: 'Savings, income, and expense summary by period',
+    th: 'ความคืบหน้าเป้าหมายวันนี้',
+    en: "Today's Goal Progress",
+    descTh: 'แสดงผลเป้าหมายวันนี้ แตะที่รายการเพื่อเปิดรายละเอียดและบันทึกยอด',
+    descEn: 'View goal progress; tap any goal to open details and log progress',
   },
   reminders: {
     th: 'โน้ตเตือนความจำที่ตั้งไว้',
@@ -176,22 +194,34 @@ export const WIDGET_LABELS: Record<DashboardWidgetId, { th: string; en: string; 
     descTh: 'สรุปกิจกรรมวันนี้และบัญชีงาน/ส่วนตัว',
     descEn: 'Today schedule & connected email accounts',
   },
-  tarot: {
-    th: 'ไพ่ทาโรต์ประจำวัน (78 ใบ)',
-    en: 'Daily Tarot Card',
-    descTh: 'คำทำนายประจำวันจากสำรับ Saturday Sister',
-    descEn: 'Daily draw from the 78-card deck',
+  cats: {
+    th: 'บ้านแมวคู่ใจ (Tamagotchi)',
+    en: 'Cat Companion Room',
+    descTh: 'แสดงน้องแมวทุกตัวที่มี พร้อมสถานะอาหารเฉพาะตัว',
+    descEn: 'All companion cats with goal-specific food status',
   },
-  milestones: {
-    th: 'Milestones & เหรียญความสำเร็จ',
-    en: 'Milestones & Badges',
-    descTh: 'ติดตามสถิติต่อเนื่อง 10 วัน เหรียญปลดล็อคแมว และความสำเร็จใหญ่',
-    descEn: 'Track streaks, cat unlocks, and earned vs. locked achievement badges',
+  finance: {
+    th: 'สรุปการเงิน (ออม / รับ / จ่าย)',
+    en: 'Finance Summary',
+    descTh: 'ยอดเงินออม รายรับ และรายจ่ายตามช่วงเวลา',
+    descEn: 'Savings, income, and expense summary by period',
   },
   weeklyInsights: {
     th: 'กราฟวิเคราะห์ Weekly Insights',
     en: 'Weekly Insights Charts',
     descTh: 'กราฟแนวโน้มอารมณ์ นิสัย และเป้าหมายรายสัปดาห์',
     descEn: 'Recharts analytics for weekly habits & mood',
+  },
+  dimensions: {
+    th: 'ภาพรวมมิติชีวิตที่มีเป้าหมาย',
+    en: 'Active Goal Dimensions',
+    descTh: 'วงกลมความคืบหน้าของแต่ละมิติที่มีเป้าหมายแล้ว',
+    descEn: 'Progress rings for dimensions with active goals',
+  },
+  milestones: {
+    th: 'Milestones & เหรียญความสำเร็จ',
+    en: 'Milestones & Badges',
+    descTh: 'ติดตามสถิติต่อเนื่อง 10 วัน เหรียญปลดล็อคแมว และความสำเร็จระยะยาว',
+    descEn: 'Track streaks, cat unlocks, and long-term achievement badges',
   },
 };

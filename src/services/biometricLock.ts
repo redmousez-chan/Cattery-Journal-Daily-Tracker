@@ -46,12 +46,12 @@ export async function registerDeviceBiometric(displayName: string): Promise<stri
       publicKey: {
         challenge,
         rp: {
-          name: 'BloomNote',
+          name: 'Cattery Journal - Daily Trackers',
         },
         user: {
           id: userId,
-          name: 'bloomnote-owner',
-          displayName: displayName || 'เจ้าของสมุดบันทึก BloomNote',
+          name: 'cattery-journal-owner',
+          displayName: displayName || 'เจ้าของสมุดบันทึก Cattery Journal',
         },
         pubKeyCredParams: [
           { alg: -7, type: 'public-key' },

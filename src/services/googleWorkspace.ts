@@ -182,7 +182,7 @@ export async function createGoogleCalendarEvent(
     },
     body: JSON.stringify({
       summary: payload.title,
-      description: payload.description || 'สร้างจากสมุดบันทึก BloomNote',
+      description: payload.description || 'สร้างจากสมุดบันทึก Cattery Journal - Daily Trackers',
       start: { dateTime: startDate.toISOString() },
       end: { dateTime: endDate.toISOString() },
     }),
@@ -276,7 +276,7 @@ export function exportEventsToIcs(events: CalendarEventItem[]): string {
   const lines = [
     'BEGIN:VCALENDAR',
     'VERSION:2.0',
-    'PRODID:-//BloomNote//Personal Planner//TH',
+    'PRODID:-//Cattery Journal//Daily Trackers//TH',
   ];
   for (const ev of events) {
     const cleanDate = ev.date.replace(/-/g, '');
@@ -285,7 +285,7 @@ export function exportEventsToIcs(events: CalendarEventItem[]): string {
         ? `DTSTART;VALUE=DATE:${cleanDate}`
         : `DTSTART:${cleanDate}T${ev.startTime.replace(':', '')}00`;
     lines.push('BEGIN:VEVENT');
-    lines.push(`UID:${ev.id}@bloomnote.local`);
+    lines.push(`UID:${ev.id}@catteryjournal.local`);
     lines.push(startPart);
     lines.push(`SUMMARY:${ev.title.replace(/\n/g, ' ')}`);
     if (ev.description) {

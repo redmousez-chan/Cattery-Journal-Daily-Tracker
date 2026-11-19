@@ -102,14 +102,20 @@ export const ShareAchievementModal: React.FC<ShareAchievementModalProps> = ({
     ? Math.min(100, Math.round((goal.currentProgress / Math.max(1, goal.totalTarget)) * 100))
     : 100;
 
+  const isEn = language === 'en';
+  const dimLabel = isEn ? dim.labelEn : dim.labelTh;
+  const coatLabel = isEn ? coatMeta.nameEn : coatMeta.nameTh;
+  const stageLabel = isEn ? stageInfo.labelEn : stageInfo.labelTh;
+  const numLocale = isEn ? 'en-US' : 'th-TH';
+
   const shareText =
     mode === 'goal' && goal
-      ? language === 'en'
-        ? `Milestone unlocked on BloomNote! "${goal.title}" (${progressPct}% · ${goal.currentProgress.toLocaleString()} / ${goal.totalTarget.toLocaleString()} ${goal.unit}) with companion ${cat.name} (${stageInfo.labelTh})`
-        : `บันทึกความสำเร็จใน BloomNote! เป้าหมาย "${goal.title}" ทำได้แล้ว ${progressPct}% (${goal.currentProgress.toLocaleString('th-TH')}/${goal.totalTarget.toLocaleString('th-TH')} ${goal.unit}) พร้อมน้องแมวคู่ใจ "${cat.name}"`
-      : language === 'en'
-      ? `Meet ${cat.name} (${coatMeta.breedTh} · Stage ${stageInfo.stage}/4) unlocked from my ${dim.labelTh} goal on BloomNote!`
-      : `อวดน้องแมวคู่ใจ "${cat.name}" (${coatMeta.nameTh} · ${stageInfo.labelTh}) รางวัลจากเป้าหมายด้าน${dim.labelTh}ใน BloomNote!`;
+      ? isEn
+        ? `Milestone unlocked on Cattery Journal - Daily Trackers! "${goal.title}" (${progressPct}% · ${goal.currentProgress.toLocaleString('en-US')} / ${goal.totalTarget.toLocaleString('en-US')} ${goal.unit}) with companion ${cat.name} (${stageLabel})`
+        : `บันทึกความสำเร็จใน Cattery Journal - Daily Trackers! เป้าหมาย "${goal.title}" ทำได้แล้ว ${progressPct}% (${goal.currentProgress.toLocaleString('th-TH')}/${goal.totalTarget.toLocaleString('th-TH')} ${goal.unit}) พร้อมน้องแมวคู่ใจ "${cat.name}"`
+      : isEn
+      ? `Meet ${cat.name} (${coatMeta.breedEn} · ${stageLabel}) unlocked from my ${dimLabel} goal on Cattery Journal!`
+      : `อวดน้องแมวคู่ใจ "${cat.name}" (${coatMeta.nameTh} · ${stageInfo.labelTh}) รางวัลจากเป้าหมายด้าน${dim.labelTh}ใน Cattery Journal!`;
 
   const renderPngBlob = async (): Promise<Blob | null> => {
     const svgEl = svgContainerRef.current?.querySelector('svg');
@@ -171,11 +177,11 @@ export const ShareAchievementModal: React.FC<ShareAchievementModalProps> = ({
       ctx.fillText(
         mode === 'goal'
           ? language === 'en'
-            ? 'Goal Achievement · BloomNote'
-            : 'บันทึกความสำเร็จ · BloomNote'
+            ? 'Goal Achievement · Cattery Journal'
+            : 'บันทึกความสำเร็จ · Cattery Journal'
           : language === 'en'
-          ? 'Reward Companion Cat · BloomNote'
-          : 'น้องแมวรางวัลแห่งความสำเร็จ · BloomNote',
+          ? 'Reward Companion Cat · Cattery Journal'
+          : 'น้องแมวรางวัลแห่งความสำเร็จ · Cattery Journal',
         120,
         144
       );
@@ -205,7 +211,7 @@ export const ShareAchievementModal: React.FC<ShareAchievementModalProps> = ({
       ctx.fillStyle = dim.accentHex;
       ctx.font = '600 24px "IBM Plex Sans Thai", sans-serif';
       ctx.fillText(
-        `${dim.labelTh} · ${coatMeta.nameTh} · ${stageInfo.labelTh}`,
+        `${dimLabel} · ${coatLabel} · ${stageLabel}`,
         width / 2,
         762
       );
@@ -224,7 +230,7 @@ export const ShareAchievementModal: React.FC<ShareAchievementModalProps> = ({
         ctx.fillStyle = '#1A2620';
         ctx.font = '600 28px "JetBrains Mono", "IBM Plex Sans Thai", monospace';
         ctx.fillText(
-          `${goal.currentProgress.toLocaleString('th-TH')} / ${goal.totalTarget.toLocaleString('th-TH')} ${goal.unit} (${progressPct}%)`,
+          `${goal.currentProgress.toLocaleString(numLocale)} / ${goal.totalTarget.toLocaleString(numLocale)} ${goal.unit} (${progressPct}%)`,
           width / 2,
           882
         );
@@ -232,7 +238,9 @@ export const ShareAchievementModal: React.FC<ShareAchievementModalProps> = ({
         ctx.fillStyle = '#5E6B63';
         ctx.font = '500 24px "IBM Plex Sans Thai", sans-serif';
         ctx.fillText(
-          `XP ${cat.xp} · ความอิ่ม ${cat.fullness}% · ความสุข ${cat.happiness}%`,
+          isEn
+            ? `XP ${cat.xp} · Fullness ${cat.fullness}% · Happiness ${cat.happiness}%`
+            : `XP ${cat.xp} · ความอิ่ม ${cat.fullness}% · ความสุข ${cat.happiness}%`,
           width / 2,
           828
         );
@@ -245,7 +253,7 @@ export const ShareAchievementModal: React.FC<ShareAchievementModalProps> = ({
       ctx.fillStyle = '#5E6B63';
       ctx.font = '400 20px "IBM Plex Sans Thai", sans-serif';
       ctx.fillText(
-        `BloomNote Personal Growth · ${new Date().toLocaleDateString('th-TH')}`,
+        `Cattery Journal - Daily Trackers · ${new Date().toLocaleDateString(numLocale)}`,
         width / 2,
         984
       );
@@ -263,7 +271,7 @@ export const ShareAchievementModal: React.FC<ShareAchievementModalProps> = ({
     try {
       const blob = await renderPngBlob();
       if (!blob) {
-        setStatusMsg('ไม่สามารถสร้างภาพได้ในเบราว์เซอร์นี้');
+        setStatusMsg(isEn ? 'Unable to generate image in this browser.' : 'ไม่สามารถสร้างภาพได้ในเบราว์เซอร์นี้');
         return;
       }
       const url = URL.createObjectURL(blob);
@@ -271,12 +279,12 @@ export const ShareAchievementModal: React.FC<ShareAchievementModalProps> = ({
       a.href = url;
       a.download =
         mode === 'goal'
-          ? `bloomnote-goal-${new Date().toISOString().slice(0, 10)}.png`
-          : `bloomnote-cat-${cat.coat}-${new Date().toISOString().slice(0, 10)}.png`;
+          ? `cattery-journal-goal-${new Date().toISOString().slice(0, 10)}.png`
+          : `cattery-journal-cat-${cat.coat}-${new Date().toISOString().slice(0, 10)}.png`;
       a.click();
       URL.revokeObjectURL(url);
       setStatusMsg(
-        language === 'en' ? 'Saved achievement PNG image!' : 'บันทึกรูปภาพความสำเร็จเรียบร้อยแล้ว'
+        isEn ? 'Saved achievement PNG image!' : 'บันทึกรูปภาพความสำเร็จเรียบร้อยแล้ว'
       );
     } finally {
       setBusy(false);
@@ -289,22 +297,22 @@ export const ShareAchievementModal: React.FC<ShareAchievementModalProps> = ({
       const blob = await renderPngBlob();
       if (navigator.share) {
         if (blob) {
-          const file = new File([blob], 'bloomnote-achievement.png', { type: 'image/png' });
+          const file = new File([blob], 'cattery-journal-achievement.png', { type: 'image/png' });
           if (navigator.canShare && navigator.canShare({ files: [file] })) {
             await navigator.share({
-              title: 'BloomNote Achievement',
+              title: 'Cattery Journal - Daily Trackers',
               text: shareText,
               files: [file],
             });
-            setStatusMsg('แชร์ภาพสำเร็จแล้ว');
+            setStatusMsg(isEn ? 'Shared image successfully!' : 'แชร์ภาพสำเร็จแล้ว');
             return;
           }
         }
         await navigator.share({
-          title: 'BloomNote Achievement',
+          title: 'Cattery Journal - Daily Trackers',
           text: shareText,
         });
-        setStatusMsg('แชร์ข้อความสำเร็จแล้ว');
+        setStatusMsg(isEn ? 'Shared message successfully!' : 'แชร์ข้อความสำเร็จแล้ว');
         return;
       }
       await navigator.clipboard.writeText(shareText);
@@ -333,7 +341,7 @@ export const ShareAchievementModal: React.FC<ShareAchievementModalProps> = ({
       className="fixed inset-0 z-50 bg-black/55 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4"
       role="dialog"
       aria-modal="true"
-      aria-label="แชร์ความสำเร็จและภาพแมว"
+      aria-label={isEn ? 'Share achievement and cat card' : 'แชร์ความสำเร็จและภาพแมว'}
     >
       <div className="w-full max-w-md bg-white dark:bg-[#17211C] border border-black/10 dark:border-white/15 rounded-t-3xl sm:rounded-3xl overflow-hidden shadow-2xl max-h-[92vh] flex flex-col">
         <div className="sm:hidden w-10 h-1.5 bg-black/15 dark:bg-white/20 rounded-full mx-auto mt-3" />
@@ -343,10 +351,10 @@ export const ShareAchievementModal: React.FC<ShareAchievementModalProps> = ({
             <Sparkles className="w-4 h-4 text-[#2F6B4F] dark:text-[#7AC49D]" />
             <h2 className="text-base font-semibold">
               {mode === 'goal'
-                ? language === 'en'
+                ? isEn
                   ? 'Share Goal Milestone'
                   : 'แชร์ความสำเร็จของเป้าหมาย'
-                : language === 'en'
+                : isEn
                 ? 'Share Reward Cat'
                 : 'แชร์ภาพน้องแมวรางวัล'}
             </h2>
@@ -354,7 +362,7 @@ export const ShareAchievementModal: React.FC<ShareAchievementModalProps> = ({
           <button
             type="button"
             onClick={onClose}
-            aria-label="ปิดหน้าต่างแชร์"
+            aria-label={isEn ? 'Close share modal' : 'ปิดหน้าต่างแชร์'}
             className="min-h-[40px] min-w-[40px] rounded-xl flex items-center justify-center hover:bg-black/5 dark:hover:bg-white/10"
           >
             <X className="w-5 h-5" />
@@ -367,14 +375,20 @@ export const ShareAchievementModal: React.FC<ShareAchievementModalProps> = ({
             <div className="text-xs font-semibold tracking-wide text-[#2F6B4F] dark:text-[#7AC49D]">
               {mode === 'goal'
                 ? progressPct >= 100
-                  ? '🎉 บรรลุเป้าหมายแล้ว!'
+                  ? isEn
+                    ? '🎉 Goal Completed!'
+                    : '🎉 บรรลุเป้าหมายแล้ว!'
+                  : isEn
+                  ? `Goal Progress · ${progressPct}%`
                   : `ความก้าวหน้าเป้าหมาย · ${progressPct}%`
+                : isEn
+                ? `🐾 Companion Cat · ${dimLabel}`
                 : `🐾 น้องแมวคู่ใจประจำมิติ${dim.labelTh}`}
             </div>
 
             <div
               ref={svgContainerRef}
-              className="mx-auto w-fit rounded-2xl bujo-dots bg-[#FAF6EC] dark:bg-[#17211C] border border-black/8 dark:border-white/10 px-6 py-4"
+              className="mx-auto w-fit rounded-2xl bujo-dots bg-[#FAF6EC] dark:bg-[#17211C] border border-black/8 dark:border-white/10 px-6 py-4 overflow-hidden"
             >
               <CatSvg coat={cat.coat} stage={stageInfo.stage} animState="happy" size={146} />
             </div>
@@ -384,7 +398,7 @@ export const ShareAchievementModal: React.FC<ShareAchievementModalProps> = ({
                 {mode === 'goal' && goal ? goal.title : cat.name}
               </h3>
               <p className="text-xs text-[#5E6B63] dark:text-[#98A69D]">
-                {dim.labelTh} · {coatMeta.nameTh} ({stageInfo.labelTh})
+                {dimLabel} · {coatLabel} ({stageLabel})
               </p>
             </div>
 
@@ -397,13 +411,15 @@ export const ShareAchievementModal: React.FC<ShareAchievementModalProps> = ({
                   />
                 </div>
                 <div className="text-xs font-mono-num font-semibold">
-                  {goal.currentProgress.toLocaleString('th-TH')} /{' '}
-                  {goal.totalTarget.toLocaleString('th-TH')} {goal.unit} ({progressPct}%)
+                  {goal.currentProgress.toLocaleString(numLocale)} /{' '}
+                  {goal.totalTarget.toLocaleString(numLocale)} {goal.unit} ({progressPct}%)
                 </div>
               </div>
             ) : (
               <div className="text-xs font-mono-num text-[#5E6B63] dark:text-[#98A69D]">
-                {cat.xp} XP · อิ่ม {cat.fullness}% · ความสุข {cat.happiness}%
+                {isEn
+                  ? `${cat.xp} XP · Fullness ${cat.fullness}% · Happiness ${cat.happiness}%`
+                  : `${cat.xp} XP · อิ่ม ${cat.fullness}% · ความสุข ${cat.happiness}%`}
               </div>
             )}
           </div>

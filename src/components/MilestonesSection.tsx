@@ -4,15 +4,18 @@ import {
   BookOpen,
   Cat,
   CheckCircle2,
+  Coins,
   Compass,
   Crown,
   Flame,
   Heart,
   Lock,
+  ShoppingBag,
   Sparkles,
   Trophy,
   Utensils,
 } from 'lucide-react';
+import { CAT_ROOM_SHOP_MAP } from '../data/dimensions';
 import type { AppState } from '../types/journal';
 import {
   computeMilestones,
@@ -22,6 +25,7 @@ import {
 
 interface MilestonesSectionProps {
   state: AppState;
+  onNavigateCatShop?: () => void;
 }
 
 type MilestoneFilter = 'all' | 'earned' | 'locked';
@@ -83,11 +87,24 @@ const BadgeEmblem: React.FC<{ item: MilestoneItem }> = ({ item }) => {
   );
 };
 
-export const MilestonesSection: React.FC<MilestonesSectionProps> = ({ state }) => {
+export const MilestonesSection: React.FC<MilestonesSectionProps> = ({
+  state,
+  onNavigateCatShop,
+}) => {
   const [filter, setFilter] = useState<MilestoneFilter>('all');
   const isEn = state.language === 'en';
 
   const summary = useMemo(() => computeMilestones(state), [state]);
+
+  const spentCoins = useMemo(
+    () =>
+      (state.ownedCatRoomItems || []).reduce(
+        (sum, id) => sum + (CAT_ROOM_SHOP_MAP[id]?.priceCoins || 0),
+        0
+      ),
+    [state.ownedCatRoomItems]
+  );
+  const availableCoins = Math.max(0, summary.totalCoinsEarned - spentCoins);
 
   const earnedItems = useMemo(
     () => summary.items.filter((i) => i.earned),
@@ -122,7 +139,7 @@ export const MilestonesSection: React.FC<MilestonesSectionProps> = ({ state }) =
                 {desc}
               </p>
             </div>
-            <div className="shrink-0 flex items-center gap-1 text-[11px] font-medium">
+            <div className="shrink-0 flex flex-col items-end gap-0.5 text-[11px] font-medium">
               {item.earned ? (
                 <span className="flex items-center gap-1 text-[#2F6B4F] dark:text-[#7AC49D] whitespace-nowrap">
                   <CheckCircle2 className="w-3.5 h-3.5" />
@@ -133,6 +150,10 @@ export const MilestonesSection: React.FC<MilestonesSectionProps> = ({ state }) =
                   {item.pct}%
                 </span>
               )}
+              <span className="inline-flex items-center gap-0.5 text-[10px] font-mono-num text-[#B5721A] dark:text-[#F0B45A] whitespace-nowrap">
+                <Coins className="w-3 h-3" />
+                <span>+{item.coinReward}</span>
+              </span>
             </div>
           </div>
 
@@ -152,8 +173,8 @@ export const MilestonesSection: React.FC<MilestonesSectionProps> = ({ state }) =
               <span>
                 {item.earned
                   ? isEn
-                    ? 'Unlocked'
-                    : 'ปลดล็อคแล้ว'
+                    ? `Received +${item.coinReward} coins`
+                    : `รับแล้ว +${item.coinReward} เหรียญ`
                   : isEn
                   ? `${Math.max(0, item.target - item.current)} left`
                   : `อีก ${(Math.max(0, item.target - item.current)).toLocaleString('th-TH')} ${item.unitTh}`}
@@ -170,65 +191,79 @@ export const MilestonesSection: React.FC<MilestonesSectionProps> = ({ state }) =
       aria-labelledby="milestones-heading"
       className="bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 rounded-3xl p-4 sm:p-5 space-y-4"
     >
-      {/* Header + Segmented Filter */}
+      {/* Header + Coins Wallet + Segmented Filter */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
           <h2 id="milestones-heading" className="text-base sm:text-lg font-semibold">
-            {isEn ? 'Milestones & Achievements' : 'Milestones & เหรียญความสำเร็จ'}
+            {isEn ? 'Milestones & Reward Coins' : 'Milestones & เหรียญแลกของเล่นแมว'}
           </h2>
           <p className="text-xs text-[#5E6B63] dark:text-[#98A69D] font-mono-num mt-0.5">
             {isEn
-              ? `Earned ${summary.earnedCount}/${summary.items.length} badges · Current streak ${summary.currentStreak}d · Best ${summary.bestStreak}d`
-              : `ปลดล็อคแล้ว ${summary.earnedCount}/${summary.items.length} เหรียญ · ต่อเนื่องปัจจุบัน ${summary.currentStreak} วัน · สูงสุด ${summary.bestStreak} วัน`}
+              ? `Earned ${summary.earnedCount}/${summary.items.length} · Streak ${summary.currentStreak}d · Available ${availableCoins} coins`
+              : `ปลดล็อค ${summary.earnedCount}/${summary.items.length} เหรียญ · ต่อเนื่อง ${summary.currentStreak} วัน · ใช้ซื้อของได้ ${availableCoins.toLocaleString('th-TH')} เหรียญ`}
           </p>
         </div>
 
-        {/* Interactive Filter Tabs */}
-        <div
-          role="tablist"
-          aria-label={isEn ? 'Filter milestones' : 'กรองเหรียญความสำเร็จ'}
-          className="inline-flex p-1 rounded-xl bg-[#FAF8F4] dark:bg-white/5 border border-black/8 dark:border-white/10 self-start sm:self-auto"
-        >
-          {(
-            [
-              {
-                id: 'all' as MilestoneFilter,
-                label: isEn
-                  ? `All (${summary.items.length})`
-                  : `ทั้งหมด (${summary.items.length})`,
-              },
-              {
-                id: 'earned' as MilestoneFilter,
-                label: isEn
-                  ? `Earned (${summary.earnedCount})`
-                  : `ปลดล็อคแล้ว (${summary.earnedCount})`,
-              },
-              {
-                id: 'locked' as MilestoneFilter,
-                label: isEn
-                  ? `Locked (${summary.lockedCount})`
-                  : `ยังไม่ปลดล็อค (${summary.lockedCount})`,
-              },
-            ] as const
-          ).map((tab) => {
-            const active = filter === tab.id;
-            return (
-              <button
-                key={tab.id}
-                type="button"
-                role="tab"
-                aria-selected={active}
-                onClick={() => setFilter(tab.id)}
-                className={`min-h-[34px] px-3 rounded-lg text-xs font-medium whitespace-nowrap shrink-0 transition-colors ${
-                  active
-                    ? 'bg-[#2F6B4F] text-white'
-                    : 'text-[#5E6B63] dark:text-[#98A69D] hover:text-[#1A2620] dark:hover:text-white'
-                }`}
-              >
-                {tab.label}
-              </button>
-            );
-          })}
+        <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+          {onNavigateCatShop && (
+            <button
+              type="button"
+              onClick={onNavigateCatShop}
+              className="min-h-[36px] px-3 rounded-xl bg-[#FFF6E6] dark:bg-[#2B2314] border border-[#D99B38]/35 text-[#9A6012] dark:text-[#F0B45A] text-xs font-medium inline-flex items-center gap-1.5 hover:bg-[#FCEBD0] dark:hover:bg-[#352B19] transition-colors"
+            >
+              <ShoppingBag className="w-3.5 h-3.5" />
+              <span className="font-mono-num">{availableCoins.toLocaleString('th-TH')}</span>
+              <span>{isEn ? 'Cat Shop →' : 'ซื้อของแต่งห้องแมว →'}</span>
+            </button>
+          )}
+
+          {/* Interactive Filter Tabs */}
+          <div
+            role="tablist"
+            aria-label={isEn ? 'Filter milestones' : 'กรองเหรียญความสำเร็จ'}
+            className="inline-flex p-1 rounded-xl bg-[#FAF8F4] dark:bg-white/5 border border-black/8 dark:border-white/10"
+          >
+            {(
+              [
+                {
+                  id: 'all' as MilestoneFilter,
+                  label: isEn
+                    ? `All (${summary.items.length})`
+                    : `ทั้งหมด (${summary.items.length})`,
+                },
+                {
+                  id: 'earned' as MilestoneFilter,
+                  label: isEn
+                    ? `Earned (${summary.earnedCount})`
+                    : `ปลดล็อคแล้ว (${summary.earnedCount})`,
+                },
+                {
+                  id: 'locked' as MilestoneFilter,
+                  label: isEn
+                    ? `Locked (${summary.lockedCount})`
+                    : `ยังไม่ปลดล็อค (${summary.lockedCount})`,
+                },
+              ] as const
+            ).map((tab) => {
+              const active = filter === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  onClick={() => setFilter(tab.id)}
+                  className={`min-h-[34px] px-3 rounded-lg text-xs font-medium whitespace-nowrap shrink-0 transition-colors ${
+                    active
+                      ? 'bg-[#2F6B4F] text-white'
+                      : 'text-[#5E6B63] dark:text-[#98A69D] hover:text-[#1A2620] dark:hover:text-white'
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              );
+            })}
+          </div>
         </div>
       </div>
 

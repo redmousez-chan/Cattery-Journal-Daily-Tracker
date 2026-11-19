@@ -1,19 +1,29 @@
 import type {
   AccentTheme,
+  ActivityCategory,
+  AppLanguage,
   AppState,
   CatCoat,
   CatStage,
   CompanionCat,
+  CustomActivityItem,
+  DailyTrackerLog,
   DashboardWidgetConfig,
+  Goal,
+  GoalFrequency,
   GoalHorizon,
   LifeDimension,
+  ShoppingCategory,
 } from '../types/journal';
 
 export interface DimensionMeta {
   id: LifeDimension;
   labelTh: string;
+  labelEn: string;
   shortTh: string;
+  shortEn: string;
   descriptionTh: string;
+  descriptionEn: string;
   defaultCatCoat: CatCoat;
   accentHex: string;
   softBgClass: string;
@@ -24,8 +34,11 @@ export const DIMENSIONS: DimensionMeta[] = [
   {
     id: 'work',
     labelTh: 'งาน',
+    labelEn: 'Work',
     shortTh: 'งาน',
+    shortEn: 'Work',
     descriptionTh: 'โปรเจกต์ โฟกัส อาชีพ และความก้าวหน้า',
+    descriptionEn: 'Projects, deep focus, career, and steady progress',
     defaultCatCoat: 'tuxedo',
     accentHex: '#C26D27',
     softBgClass: 'bg-amber-500/10',
@@ -34,8 +47,11 @@ export const DIMENSIONS: DimensionMeta[] = [
   {
     id: 'finance',
     labelTh: 'การเงิน',
+    labelEn: 'Finance',
     shortTh: 'การเงิน',
+    shortEn: 'Finance',
     descriptionTh: 'เงินออม งบประมาณ รายรับ-รายจ่าย และความมั่นคง',
+    descriptionEn: 'Savings, budget, income/expenses, and peace of mind',
     defaultCatCoat: 'calico',
     accentHex: '#7B4FA3',
     softBgClass: 'bg-purple-500/10',
@@ -44,8 +60,11 @@ export const DIMENSIONS: DimensionMeta[] = [
   {
     id: 'relationships',
     labelTh: 'ความสัมพันธ์',
+    labelEn: 'Relationships',
     shortTh: 'ความสัมพันธ์',
+    shortEn: 'Social',
     descriptionTh: 'ครอบครัว คนรัก เพื่อน และเวลาที่มีคุณภาพ',
+    descriptionEn: 'Family, loved ones, friends, and quality moments',
     defaultCatCoat: 'siamese',
     accentHex: '#C44D6D',
     softBgClass: 'bg-rose-500/10',
@@ -54,8 +73,11 @@ export const DIMENSIONS: DimensionMeta[] = [
   {
     id: 'growth',
     labelTh: 'การพัฒนาตัวเอง',
+    labelEn: 'Self-Growth',
     shortTh: 'พัฒนาตัวเอง',
+    shortEn: 'Growth',
     descriptionTh: 'ทักษะใหม่ การอ่านหนังสือ ภาษา และความรู้',
+    descriptionEn: 'Reading, new skills, languages, and curiosity',
     defaultCatCoat: 'grey_blue',
     accentHex: '#35699E',
     softBgClass: 'bg-sky-500/10',
@@ -64,8 +86,11 @@ export const DIMENSIONS: DimensionMeta[] = [
   {
     id: 'physical',
     labelTh: 'สุขภาพกาย',
+    labelEn: 'Physical Health',
     shortTh: 'สุขภาพกาย',
+    shortEn: 'Health',
     descriptionTh: 'การเดิน ออกกำลังกาย การนอน และโภชนาการ',
+    descriptionEn: 'Walking, workouts, restful sleep, and nutrition',
     defaultCatCoat: 'ginger',
     accentHex: '#D19A15',
     softBgClass: 'bg-yellow-500/12',
@@ -74,8 +99,11 @@ export const DIMENSIONS: DimensionMeta[] = [
   {
     id: 'mental',
     labelTh: 'สุขภาพใจ',
+    labelEn: 'Mental Wellness',
     shortTh: 'สุขภาพใจ',
+    shortEn: 'Mind',
     descriptionTh: 'สติ ความสงบ อารมณ์ และการดูแลใจตัวเอง',
+    descriptionEn: 'Mindfulness, calm, emotions, and gentle self-care',
     defaultCatCoat: 'white_cream',
     accentHex: '#2F6B4F',
     softBgClass: 'bg-emerald-600/10',
@@ -91,28 +119,594 @@ export const DIMENSION_MAP: Record<LifeDimension, DimensionMeta> = DIMENSIONS.re
   {} as Record<LifeDimension, DimensionMeta>
 );
 
-export const HORIZON_META: Record<GoalHorizon, { labelTh: string; shortTh: string }> = {
-  life: { labelTh: 'เป้าหมายชีวิต (Life / Long-term)', shortTh: 'ระยะยาว' },
-  year: { labelTh: 'รายปี (Year)', shortTh: 'รายปี' },
-  month: { labelTh: 'รายเดือน (Month)', shortTh: 'รายเดือน' },
-  week: { labelTh: 'รายสัปดาห์ (Week)', shortTh: 'รายสัปดาห์' },
-  day: { labelTh: 'รายวัน (Day)', shortTh: 'รายวัน' },
+export const HORIZON_META: Record<
+  GoalHorizon,
+  { labelTh: string; labelEn: string; shortTh: string; shortEn: string }
+> = {
+  life: { labelTh: 'เป้าหมายชีวิต (Life / Long-term)', labelEn: 'Life / Long-term', shortTh: 'ระยะยาว', shortEn: 'Long-term' },
+  year: { labelTh: 'รายปี (Year)', labelEn: 'Yearly', shortTh: 'รายปี', shortEn: 'Yearly' },
+  month: { labelTh: 'รายเดือน (Month)', labelEn: 'Monthly', shortTh: 'รายเดือน', shortEn: 'Monthly' },
+  week: { labelTh: 'รายสัปดาห์ (Week)', labelEn: 'Weekly', shortTh: 'รายสัปดาห์', shortEn: 'Weekly' },
+  day: { labelTh: 'รายวัน (Day)', labelEn: 'Daily', shortTh: 'รายวัน', shortEn: 'Daily' },
 };
 
 export interface MoodMeta {
   score: 1 | 2 | 3 | 4 | 5;
+  emoji: string;
   labelTh: string;
+  labelEn: string;
   shortTh: string;
+  shortEn: string;
   colorHex: string;
 }
 
 export const MOOD_META: Record<1 | 2 | 3 | 4 | 5, MoodMeta> = {
-  5: { score: 5, labelTh: 'เบิกบาน อิ่มใจ', shortTh: 'เบิกบาน', colorHex: '#2F6B4F' },
-  4: { score: 4, labelTh: 'สบายใจ ราบรื่น', shortTh: 'สบายใจ', colorHex: '#5FA380' },
-  3: { score: 3, labelTh: 'เฉยๆ เรียบง่าย', shortTh: 'เฉยๆ', colorHex: '#DFB44E' },
-  2: { score: 2, labelTh: 'เหนื่อยล้า นิดหน่อย', shortTh: 'เหนื่อยล้า', colorHex: '#DF8447' },
-  1: { score: 1, labelTh: 'เครียด ต้องการพัก', shortTh: 'เครียด', colorHex: '#C95867' },
+  5: { score: 5, emoji: '😄', labelTh: 'เบิกบาน อิ่มใจ', labelEn: 'Joyful & Fulfilled', shortTh: 'เบิกบาน', shortEn: 'Joyful', colorHex: '#2F6B4F' },
+  4: { score: 4, emoji: '😊', labelTh: 'สบายใจ ราบรื่น', labelEn: 'Calm & Good', shortTh: 'สบายใจ', shortEn: 'Good', colorHex: '#5FA380' },
+  3: { score: 3, emoji: '😌', labelTh: 'เฉยๆ เรียบง่าย', labelEn: 'Okay & Steady', shortTh: 'เฉยๆ', shortEn: 'Okay', colorHex: '#DFB44E' },
+  2: { score: 2, emoji: '😔', labelTh: 'เหนื่อยล้า นิดหน่อย', labelEn: 'A Bit Tired', shortTh: 'เหนื่อยล้า', shortEn: 'Tired', colorHex: '#DF8447' },
+  1: { score: 1, emoji: '😣', labelTh: 'เครียด ต้องการพัก', labelEn: 'Stressed / Need Rest', shortTh: 'เครียด', shortEn: 'Stressed', colorHex: '#C95867' },
 };
+
+export interface ActivityCategoryMeta {
+  id: ActivityCategory;
+  labelTh: string;
+  labelEn: string;
+  colorHex: string;
+}
+
+export const ACTIVITY_CATEGORY_META: Record<ActivityCategory, ActivityCategoryMeta> = {
+  work: { id: 'work', labelTh: 'งาน', labelEn: 'Work', colorHex: '#C26D27' },
+  finance: { id: 'finance', labelTh: 'การเงิน', labelEn: 'Finance', colorHex: '#7B4FA3' },
+  relationships: { id: 'relationships', labelTh: 'ความสัมพันธ์', labelEn: 'Relationships', colorHex: '#C44D6D' },
+  growth: { id: 'growth', labelTh: 'พัฒนาตัวเอง', labelEn: 'Growth', colorHex: '#35699E' },
+  physical: { id: 'physical', labelTh: 'สุขภาพกาย', labelEn: 'Health', colorHex: '#D19A15' },
+  mental: { id: 'mental', labelTh: 'สุขภาพใจ', labelEn: 'Mind', colorHex: '#2F6B4F' },
+  routine: { id: 'routine', labelTh: 'กิจวัตร/บ้าน', labelEn: 'Home & Routine', colorHex: '#B57B4C' },
+  leisure: { id: 'leisure', labelTh: 'พักผ่อน/งานอดิเรก', labelEn: 'Leisure & Hobbies', colorHex: '#3C8E8A' },
+};
+
+export const ACTIVITY_CATEGORY_LIST: ActivityCategoryMeta[] = Object.values(ACTIVITY_CATEGORY_META);
+
+export interface DailyActivityPreset {
+  id: string;
+  emoji: string;
+  labelTh: string;
+  labelEn?: string;
+  category: ActivityCategory;
+}
+
+export const DAILY_ACTIVITY_PRESETS: DailyActivityPreset[] = [
+  { id: 'work', emoji: '💼', labelTh: 'ทำงาน', labelEn: 'Work', category: 'work' },
+  { id: 'exercise', emoji: '🏃', labelTh: 'ออกกำลังกาย', labelEn: 'Exercise', category: 'physical' },
+  { id: 'reading', emoji: '📚', labelTh: 'อ่านหนังสือ', labelEn: 'Reading', category: 'growth' },
+  { id: 'saving', emoji: '💰', labelTh: 'ออมเงิน', labelEn: 'Saving', category: 'finance' },
+  { id: 'blood_pressure', emoji: '🩺', labelTh: 'วัดความดัน', labelEn: 'Blood Pressure', category: 'physical' },
+  { id: 'cooking', emoji: '🍲', labelTh: 'ทำอาหาร', labelEn: 'Cooking', category: 'routine' },
+  { id: 'coffee', emoji: '☕', labelTh: 'จิบกาแฟ', labelEn: 'Coffee', category: 'leisure' },
+  { id: 'meditation', emoji: '🧘', labelTh: 'ทำสมาธิ', labelEn: 'Meditation', category: 'mental' },
+  { id: 'chores', emoji: '🧹', labelTh: 'งานบ้าน/ซักผ้า', labelEn: 'Chores / Laundry', category: 'routine' },
+  { id: 'family', emoji: '👨‍👩‍👧', labelTh: 'ครอบครัว', labelEn: 'Family', category: 'relationships' },
+  { id: 'cats', emoji: '🐈', labelTh: 'เล่นกับแมว', labelEn: 'Play with Cats', category: 'leisure' },
+  { id: 'walk', emoji: '🌿', labelTh: 'เดินเล่น', labelEn: 'Walk', category: 'physical' },
+  { id: 'music', emoji: '🎵', labelTh: 'ฟังเพลง', labelEn: 'Music', category: 'mental' },
+  { id: 'rest', emoji: '😴', labelTh: 'พักผ่อนเต็มอิ่ม', labelEn: 'Good Rest', category: 'mental' },
+];
+
+export const DAILY_ACTIVITY_MAP: Record<string, DailyActivityPreset> =
+  DAILY_ACTIVITY_PRESETS.reduce((acc, item) => {
+    acc[item.id] = item;
+    return acc;
+  }, {} as Record<string, DailyActivityPreset>);
+
+export const ACTIVITY_EMOJI_CHOICES: string[] = [
+  '✨', '🧘', '🏃', '🚶', '💧', '🥗', '☕', '🫖',
+  '📚', '✍️', '💻', '🎨', '🎵', '🌱', '🧺', '🧹',
+  '💰', '🧾', '🛍️', '👨‍👩‍👧', '💬', '❤️', '🐈', '🐶',
+  '😴', '🛁', '🩺', '🚴', '🎬', '🎮', '🙏', '☀️',
+];
+
+export function getAllActivityItems(
+  customActivities: CustomActivityItem[] = []
+): DailyActivityPreset[] {
+  return [...DAILY_ACTIVITY_PRESETS, ...customActivities];
+}
+
+export function getActivityById(
+  id: string,
+  customActivities: CustomActivityItem[] = []
+): DailyActivityPreset | undefined {
+  return DAILY_ACTIVITY_MAP[id] || customActivities.find((c) => c.id === id);
+}
+
+export interface SampleGoalTemplate {
+  id: string;
+  dimension: LifeDimension;
+  title: string;
+  vision: string;
+  actionPlanTitle: string;
+  miniHabitLabel: string;
+  miniHabitTarget: number;
+  dailyTarget: number;
+  totalTarget: number;
+  unit: string;
+  horizon: GoalHorizon;
+  frequency: GoalFrequency;
+  daysPerWeek: number;
+  suggestedReminderTime: string;
+}
+
+export const SAMPLE_GOALS_BY_DIMENSION: Record<LifeDimension, SampleGoalTemplate[]> = {
+  work: [
+    {
+      id: 'sample-work-focus',
+      dimension: 'work',
+      title: 'จัดระเบียบงานสำคัญและโฟกัสแบบไม่วอกแวก',
+      vision: 'ทำงานเสร็จตามเวลา มีเวลาพักผ่อนช่วงเย็นแบบสบายใจ',
+      actionPlanTitle: 'เขียน 3 งานสำคัญตอนเช้าและทำทีละอย่าง',
+      miniHabitLabel: 'จดงานสำคัญที่สุด 1 อย่างของวันนี้ (2 นาที)',
+      miniHabitTarget: 1,
+      dailyTarget: 3,
+      totalTarget: 60,
+      unit: 'งาน',
+      horizon: 'month',
+      frequency: 'custom_weekly',
+      daysPerWeek: 5,
+      suggestedReminderTime: '09:00',
+    },
+    {
+      id: 'sample-work-deep',
+      dimension: 'work',
+      title: 'ฝึกโฟกัสงานลึกวันละ 30 นาที',
+      vision: 'งานใหญ่เดินหน้าทุกวันโดยไม่รู้สึกเร่งรีบ',
+      actionPlanTitle: 'ปิดแจ้งเตือนแล้วลุยงานหลักต่อเนื่อง',
+      miniHabitLabel: 'เปิดไฟล์งานและทำแค่ 5 นาทีแรก',
+      miniHabitTarget: 5,
+      dailyTarget: 30,
+      totalTarget: 600,
+      unit: 'นาที',
+      horizon: 'month',
+      frequency: 'custom_weekly',
+      daysPerWeek: 5,
+      suggestedReminderTime: '10:00',
+    },
+  ],
+  finance: [
+    {
+      id: 'sample-finance-save',
+      dimension: 'finance',
+      title: 'ค่อยๆ เก็บเงินออมสบายใจ เดือนละ 3,000 บาท',
+      vision: 'มีเงินสำรองอุ่นใจโดยไม่ต้องอดจนอึดอัด',
+      actionPlanTitle: 'หยอดกระปุกหรือโอนเงินออมทุกวันละนิด',
+      miniHabitLabel: 'หยอดเงินออมเบาๆ แค่ 20 บาท',
+      miniHabitTarget: 20,
+      dailyTarget: 100,
+      totalTarget: 3000,
+      unit: 'บาท',
+      horizon: 'month',
+      frequency: 'daily',
+      daysPerWeek: 7,
+      suggestedReminderTime: '20:00',
+    },
+    {
+      id: 'sample-finance-log',
+      dimension: 'finance',
+      title: 'จดรายรับ-รายจ่ายให้ครบ 30 วัน',
+      vision: 'เห็นภาพการใช้เงินชัดเจนและจัดการงบได้ง่ายขึ้น',
+      actionPlanTitle: 'จดสรุปค่าใช้จ่ายก่อนนอนวันละ 2 นาที',
+      miniHabitLabel: 'จดค่าใช้จ่ายมื้อหลักแค่ 1 รายการ',
+      miniHabitTarget: 1,
+      dailyTarget: 1,
+      totalTarget: 30,
+      unit: 'วัน',
+      horizon: 'month',
+      frequency: 'daily',
+      daysPerWeek: 7,
+      suggestedReminderTime: '21:00',
+    },
+  ],
+  relationships: [
+    {
+      id: 'sample-rel-family',
+      dimension: 'relationships',
+      title: 'ส่งความห่วงใยให้คนสำคัญสม่ำเสมอ',
+      vision: 'รักษาความอบอุ่นกับครอบครัวและเพื่อนสนิทแม้ในวันที่ยุ่ง',
+      actionPlanTitle: 'ทักแชทหรือโทรคุยถามสารทุกข์สุกดิบ',
+      miniHabitLabel: 'ส่งข้อความสั้นๆ ถามไถ่ 1 คน (2 นาที)',
+      miniHabitTarget: 1,
+      dailyTarget: 1,
+      totalTarget: 12,
+      unit: 'ครั้ง',
+      horizon: 'month',
+      frequency: 'custom_weekly',
+      daysPerWeek: 3,
+      suggestedReminderTime: '19:30',
+    },
+    {
+      id: 'sample-rel-quality',
+      dimension: 'relationships',
+      title: 'กินข้าวหรือใช้เวลาคุณภาพร่วมกันสัปดาห์ละครั้ง',
+      vision: 'มีช่วงเวลาดีๆ ที่วางมือถือแล้วคุยกันเต็มที่',
+      actionPlanTitle: 'นัดเจอกินข้าวหรือเดินเล่นด้วยกัน',
+      miniHabitLabel: 'นั่งคุยแลกเปลี่ยนเรื่องวันนี้สัก 5 นาที',
+      miniHabitTarget: 1,
+      dailyTarget: 1,
+      totalTarget: 4,
+      unit: 'ครั้ง',
+      horizon: 'month',
+      frequency: 'weekly_once',
+      daysPerWeek: 1,
+      suggestedReminderTime: '18:00',
+    },
+  ],
+  growth: [
+    {
+      id: 'sample-growth-read',
+      dimension: 'growth',
+      title: 'อ่านหนังสือเติมความรู้ เดือนละ 150 หน้า',
+      vision: 'ได้มุมมองใหม่ๆ ทุกวันแบบไม่กดดันตัวเอง',
+      actionPlanTitle: 'อ่านหนังสือสบายๆ ก่อนนอนวันละ 5 หน้า',
+      miniHabitLabel: 'เปิดหนังสืออ่านแค่ 1 หน้า (2 นาที)',
+      miniHabitTarget: 1,
+      dailyTarget: 5,
+      totalTarget: 150,
+      unit: 'หน้า',
+      horizon: 'month',
+      frequency: 'daily',
+      daysPerWeek: 7,
+      suggestedReminderTime: '21:30',
+    },
+    {
+      id: 'sample-growth-lang',
+      dimension: 'growth',
+      title: 'ฝึกภาษาหรือทักษะใหม่วันละ 10 นาที',
+      vision: 'เก่งขึ้นทีละนิดอย่างเป็นธรรมชาติในทุกๆ เดือน',
+      actionPlanTitle: 'ทบทวนคำศัพท์หรือดูคลิปความรู้สั้นๆ',
+      miniHabitLabel: 'ท่องศัพท์หรือฟังคลิปสั้นๆ แค่ 3 นาที',
+      miniHabitTarget: 3,
+      dailyTarget: 10,
+      totalTarget: 300,
+      unit: 'นาที',
+      horizon: 'month',
+      frequency: 'daily',
+      daysPerWeek: 7,
+      suggestedReminderTime: '08:30',
+    },
+  ],
+  physical: [
+    {
+      id: 'sample-physical-water',
+      dimension: 'physical',
+      title: 'ดื่มน้ำให้สดชื่นครบวันละ 6 แก้ว',
+      vision: 'ร่างกายสดชื่น ผิวดี ไม่ปวดหัวง่ายระหว่างวัน',
+      actionPlanTitle: 'จิบน้ำสะอาดหลังตื่นนอนและระหว่างทำงาน',
+      miniHabitLabel: 'ดื่มน้ำเปล่าทันทีหลังตื่นนอน 1 แก้ว',
+      miniHabitTarget: 1,
+      dailyTarget: 6,
+      totalTarget: 180,
+      unit: 'แก้ว',
+      horizon: 'month',
+      frequency: 'daily',
+      daysPerWeek: 7,
+      suggestedReminderTime: '08:00',
+    },
+    {
+      id: 'sample-physical-stretch',
+      dimension: 'physical',
+      title: 'ยืดเส้นยืดสายหรือเดินเบาๆ วันละ 15 นาที',
+      vision: 'คลายเมื่อยบ่าไหล่และหลับสบายขึ้นทุกคืน',
+      actionPlanTitle: 'ยืดเหยียดร่างกายหรือเดินเล่นช่วงเย็น',
+      miniHabitLabel: 'ยืดเหยียดคอบ่าไหล่เบาๆ แค่ 3 นาที',
+      miniHabitTarget: 3,
+      dailyTarget: 15,
+      totalTarget: 450,
+      unit: 'นาที',
+      horizon: 'month',
+      frequency: 'daily',
+      daysPerWeek: 7,
+      suggestedReminderTime: '18:00',
+    },
+  ],
+  mental: [
+    {
+      id: 'sample-mental-breathe',
+      dimension: 'mental',
+      title: 'พักใจหายใจลึกๆ วันละ 5 นาที',
+      vision: 'วางความกังวลลงได้ไวขึ้นและใจเบาขึ้นในทุกวัน',
+      actionPlanTitle: 'นั่งพักหลับตาหายใจเข้า-ออกช้าๆ ก่อนนอน',
+      miniHabitLabel: 'หายใจเข้า-ออกลึกๆ ช้าๆ 2 นาที',
+      miniHabitTarget: 2,
+      dailyTarget: 5,
+      totalTarget: 150,
+      unit: 'นาที',
+      horizon: 'month',
+      frequency: 'daily',
+      daysPerWeek: 7,
+      suggestedReminderTime: '22:00',
+    },
+    {
+      id: 'sample-mental-gratitude',
+      dimension: 'mental',
+      title: 'จดเรื่องดีๆ ที่ขอบคุณวันนี้ 30 วัน',
+      vision: 'มองเห็นเรื่องน่ารักเล็กๆ รอบตัวและใจดีกับตัวเองมากขึ้น',
+      actionPlanTitle: 'จดสิ่งเล็กๆ ที่ทำให้ยิ้มได้วันละ 1 ข้อ',
+      miniHabitLabel: 'นึกถึงเรื่องดีๆ 1 อย่างก่อนหลับตา',
+      miniHabitTarget: 1,
+      dailyTarget: 1,
+      totalTarget: 30,
+      unit: 'เรื่อง',
+      horizon: 'month',
+      frequency: 'daily',
+      daysPerWeek: 7,
+      suggestedReminderTime: '21:45',
+    },
+  ],
+};
+
+export interface CatRoomShopItem {
+  id: string;
+  nameTh: string;
+  nameEn: string;
+  descTh: string;
+  descEn: string;
+  priceCoins: number;
+  emoji: string;
+  category: 'furniture' | 'toy' | 'cozy';
+}
+
+export const CAT_ROOM_SHOP_ITEMS: CatRoomShopItem[] = [
+  {
+    id: 'catnip_pot',
+    nameTh: 'กระถางต้นแคทนิปหอมๆ',
+    nameEn: 'Catnip Planter',
+    descTh: 'วางริมหน้าต่างให้น้องแมวดมฟินอารมณ์ดี',
+    descEn: 'Sunny window catnip pot for happy purrs',
+    priceCoins: 40,
+    emoji: '🪴',
+    category: 'cozy',
+  },
+  {
+    id: 'cardboard_fort',
+    nameTh: 'บ้านกล่องกระดาษสุดโปรด',
+    nameEn: 'Cozy Cardboard Box',
+    descTh: 'ของโปรดอันดับ 1 ของแมวทุกสายพันธุ์ ชอบมุดเข้าไปนอน',
+    descEn: 'Classic cat-favorite cardboard hideout',
+    priceCoins: 45,
+    emoji: '📦',
+    category: 'cozy',
+  },
+  {
+    id: 'plush_bed',
+    nameTh: 'เบาะนอนขนฟูสีครีม',
+    nameEn: 'Fluffy Cloud Cushion',
+    descTh: 'เบาะนุ่มนิ่มกลางห้องนั่งเล่นสำหรับวันขี้เกียจ',
+    descEn: 'Ultra-soft donut cushion for cozy naps',
+    priceCoins: 50,
+    emoji: '🛏️',
+    category: 'cozy',
+  },
+  {
+    id: 'ball_track',
+    nameTh: 'รางบอลกลิ้ง 3 ชั้น',
+    nameEn: '3-Tier Ball Track',
+    descTh: 'ของเล่นเขี่ยลูกบอลเพลินๆ ไม่เบื่อทั้งวัน',
+    descEn: 'Spinning three-level ball tower toy',
+    priceCoins: 55,
+    emoji: '🧶',
+    category: 'toy',
+  },
+  {
+    id: 'water_fountain',
+    nameTh: 'น้ำพุแมวอัตโนมัติ',
+    nameEn: 'Cat Water Fountain',
+    descTh: 'น้ำไหลเย็นสดชื่น ชวนน้องแมวดื่มน้ำมากขึ้น',
+    descEn: 'Fresh bubbling water fountain for healthy hydration',
+    priceCoins: 60,
+    emoji: '⛲',
+    category: 'furniture',
+  },
+  {
+    id: 'cat_tunnel',
+    nameTh: 'อุโมงค์แมวสีพาสเทล',
+    nameEn: 'Pastel Play Tunnel',
+    descTh: 'อุโมงค์ซ่อนแอบวิ่งทะลุไปมาสนุกสุดๆ',
+    descEn: 'Crinkly pastel tunnel for playful zoomies',
+    priceCoins: 70,
+    emoji: '🎪',
+    category: 'toy',
+  },
+  {
+    id: 'warm_lamp',
+    nameTh: 'โคมไฟตั้งพื้นแสงอุ่น',
+    nameEn: 'Warm Reading Lamp',
+    descTh: 'เติมแสงนวลอบอุ่นให้มุมอ่านหนังสือและแก๊งเหมียว',
+    descEn: 'Soft golden floor lamp for cozy evenings',
+    priceCoins: 80,
+    emoji: '🛋️',
+    category: 'furniture',
+  },
+  {
+    id: 'cat_tree',
+    nameTh: 'คอนโดแมว 3 ชั้นหรูหรา',
+    nameEn: '3-Tier Cat Condo',
+    descTh: 'หอคอยชมวิวพร้อมเปลนอนสุดโปรดของเจ้านาย',
+    descEn: 'Tall multi-level lookout tower with hammock',
+    priceCoins: 100,
+    emoji: '🏰',
+    category: 'furniture',
+  },
+];
+
+export const CAT_ROOM_SHOP_MAP: Record<string, CatRoomShopItem> = CAT_ROOM_SHOP_ITEMS.reduce(
+  (acc, item) => {
+    acc[item.id] = item;
+    return acc;
+  },
+  {} as Record<string, CatRoomShopItem>
+);
+
+export type GoalCoachPromptKind = 'recovery' | 'scale_7d' | 'smart_21d';
+
+export interface GoalCoachPrompt {
+  kind: GoalCoachPromptKind;
+  goal: Goal;
+  titleTh: string;
+  messageTh: string;
+  primaryLabelTh: string;
+  secondaryLabelTh: string;
+  miniAmount: number;
+}
+
+export function getGoalMiniAmount(goal: Goal): number {
+  if (goal.miniHabitTarget && goal.miniHabitTarget > 0) return goal.miniHabitTarget;
+  return Math.max(1, Math.round(goal.dailyTarget * 0.25));
+}
+
+export function getGoalCoachPrompt(
+  goals: Goal[],
+  dailyLogs: Record<string, DailyTrackerLog>,
+  todayKey: string
+): GoalCoachPrompt | null {
+  const parseMs = (d: string) => {
+    const [y, m, day] = d.split('-').map(Number);
+    return Date.UTC(y, (m || 1) - 1, day || 1);
+  };
+  const todayMs = parseMs(todayKey);
+
+  // Collect per-goal active days & last logged date
+  const stats = goals.map((goal) => {
+    const loggedDates: string[] = [];
+    for (const [dKey, log] of Object.entries(dailyLogs)) {
+      if ((log.goalProgress?.[goal.id] || 0) > 0) {
+        loggedDates.push(dKey);
+      }
+    }
+    loggedDates.sort();
+    const lastLoggedDate = loggedDates[loggedDates.length - 1];
+    const todayVal = dailyLogs[todayKey]?.goalProgress?.[goal.id] || 0;
+    const referenceDate = lastLoggedDate || goal.createdAt || todayKey;
+    const daysSinceLast = Math.max(0, Math.round((todayMs - parseMs(referenceDate)) / 86400000));
+    return {
+      goal,
+      activeDays: loggedDates.length,
+      daysSinceLast,
+      todayVal,
+    };
+  });
+
+  // 1) 2-3 Day Gap Recovery (Gentle Mini-Habit)
+  for (const s of stats) {
+    if (
+      s.goal.coachDismissedDate !== todayKey &&
+      s.goal.miniHabitModeDate !== todayKey &&
+      s.todayVal === 0 &&
+      s.daysSinceLast >= 2
+    ) {
+      const miniAmount = getGoalMiniAmount(s.goal);
+      const miniText =
+        s.goal.miniHabitLabel || `${miniAmount.toLocaleString('th-TH')} ${s.goal.unit}`;
+      return {
+        kind: 'recovery',
+        goal: s.goal,
+        titleTh: 'พี่สาวแวะมาถามไถ่เบาๆ',
+        messageTh: `ช่วงนี้ยุ่งหรือเหนื่อยอยู่หรือเปล่า? ไม่เป็นไรเลยนะ ถ้า "${s.goal.actionPlanTitle || s.goal.title}" มันหนักไป วันนี้ลดเหลือแค่ ${miniText} หรือจะพักก่อนก็ได้ พรุ่งนี้ค่อยมาเริ่มกันใหม่นะ`,
+        primaryLabelTh: `โอเค เอาแค่ ${miniAmount.toLocaleString('th-TH')} ${s.goal.unit} พอ`,
+        secondaryLabelTh: 'วันนี้ขอพักก่อนนะ',
+        miniAmount,
+      };
+    }
+  }
+
+  // 2) 21-30 Day SMART Long-term Goal Prompt
+  for (const s of stats) {
+    if (
+      s.goal.coachDismissedDate !== todayKey &&
+      s.activeDays >= 21 &&
+      s.goal.horizon !== 'year' &&
+      s.goal.horizon !== 'life'
+    ) {
+      return {
+        kind: 'smart_21d',
+        goal: s.goal,
+        titleTh: 'นิสัยนี้เริ่มอยู่ตัวแล้วนะ',
+        messageTh: `นิสัย "${s.goal.title}" เริ่มอยู่ตัวแล้วเนอะ (${s.activeDays} วันแล้ว) ตอนนี้อยากลองปักหมุดเป้าหมายใหญ่ขึ้นอีกนิดไหม? จะได้เห็นชัดขึ้นว่าเรากำลังเดินไปทางไหนกัน`,
+        primaryLabelTh: 'ลองตั้งเป้าหมายดู',
+        secondaryLabelTh: 'ไว้ก่อนนะ ยังไม่รีบ',
+        miniAmount: getGoalMiniAmount(s.goal),
+      };
+    }
+  }
+
+  // 3) 7-Day Progressive Scaling Prompt
+  for (const s of stats) {
+    if (
+      s.goal.coachDismissedDate !== todayKey &&
+      s.goal.lastScaledAt !== todayKey &&
+      s.activeDays >= 7
+    ) {
+      return {
+        kind: 'scale_7d',
+        goal: s.goal,
+        titleTh: 'ครบสัปดาห์แล้ว เก่งมากเลย',
+        messageTh: `ทำ "${s.goal.actionPlanTitle || s.goal.title}" มาครบสัปดาห์แล้วนะ เริ่มชินมือหรือยัง? ถ้าไหว ลองขยับเพิ่มขึ้นอีกนิดไหม หรือจะเอาเท่านี้ก่อนก็ได้นะ เอาที่สบายใจเลย`,
+        primaryLabelTh: 'ลองขยับเพิ่มอีกนิด',
+        secondaryLabelTh: 'เอาเท่านี้ก่อน กำลังสบาย',
+        miniAmount: getGoalMiniAmount(s.goal),
+      };
+    }
+  }
+
+  return null;
+}
+
+export function getGentleSisterCheckinFeedback(isMiniHabit: boolean): string {
+  if (isMiniHabit) {
+    return 'ถึงวันนี้จะเหนื่อย แต่ก็ยังแวะมาทำจนได้ ขอบคุณที่ใจดีกับตัวเองนะ';
+  }
+  const phrases = [
+    'เก่งมากเลย วันนี้ทำสำเร็จไปอีกหนึ่งอย่างแล้วนะ',
+    'ค่อยๆ สะสมไปวันละนิดแบบนี้แหละ ดีมากเลย',
+  ];
+  return phrases[Math.floor(Date.now() / 1000) % phrases.length];
+}
+
+export function getGentleReminderMessage(actionLabel: string, hour: number): string {
+  if (hour >= 18 || hour < 5) {
+    return `วันนี้เหนื่อยไหม? ถ้าพอมีเวลาสัก 5 นาที ลองแวะทำ "${actionLabel}" ก่อนนอนสักหน่อยนะ จะได้หลับสบายขึ้น`;
+  }
+  return `แวะมาสะกิดเบาๆ ถึงเวลา "${actionLabel}" แล้วนะ ทำแค่นิดเดียวก็พอแล้ว`;
+}
+
+/**
+ * Default goal ordering:
+ * 1) Earliest created goal comes first (first-set goal has highest priority).
+ * 2) Goals in the same life dimension are grouped consecutively right after the first goal of that dimension.
+ */
+export function sortGoalsByPriorityAndDimension(goals: Goal[]): Goal[] {
+  const indexed = goals.map((goal, index) => ({ goal, index }));
+  indexed.sort((a, b) => {
+    const dateDiff = (a.goal.createdAt || '').localeCompare(b.goal.createdAt || '');
+    if (dateDiff !== 0) return dateDiff;
+    return a.index - b.index;
+  });
+
+  const dimensionOrder: LifeDimension[] = [];
+  const grouped = new Map<LifeDimension, Goal[]>();
+
+  for (const { goal } of indexed) {
+    if (!grouped.has(goal.dimension)) {
+      dimensionOrder.push(goal.dimension);
+      grouped.set(goal.dimension, []);
+    }
+    grouped.get(goal.dimension)!.push(goal);
+  }
+
+  const result: Goal[] = [];
+  for (const dim of dimensionOrder) {
+    result.push(...(grouped.get(dim) || []));
+  }
+  return result;
+}
 
 export const DEFAULT_NOTION_FOLDERS = [
   'หน้าหลัก',
@@ -122,6 +716,100 @@ export const DEFAULT_NOTION_FOLDERS = [
   'บ้านและกิจวัตร',
   'คลังไอเดีย',
 ];
+
+export const FOLDER_EN_LABELS: Record<string, string> = {
+  'หน้าหลัก': 'General',
+  'งานและโปรเจกต์': 'Work & Projects',
+  'สุขภาพและความดัน': 'Health & Wellness',
+  'การเงิน': 'Finance',
+  'บ้านและกิจวัตร': 'Home & Routine',
+  'คลังไอเดีย': 'Ideas & Learning',
+};
+
+export function getFolderLabel(folder: string, lang: AppLanguage): string {
+  if (lang === 'en') {
+    return FOLDER_EN_LABELS[folder] || folder;
+  }
+  return folder;
+}
+
+export function inferDimensionFromFolder(folder?: string): LifeDimension {
+  const f = (folder || '').toLowerCase();
+  if (f.includes('งาน') || f.includes('โปรเจกต์') || f.includes('work')) return 'work';
+  if (f.includes('เงิน') || f.includes('finance') || f.includes('ออม')) return 'finance';
+  if (f.includes('สุขภาพ') || f.includes('ความดัน') || f.includes('health')) return 'physical';
+  if (f.includes('ไอเดีย') || f.includes('เรียน') || f.includes('idea') || f.includes('book')) return 'growth';
+  if (f.includes('บ้าน') || f.includes('ครอบครัว') || f.includes('สัมพันธ์') || f.includes('home')) return 'relationships';
+  return 'mental';
+}
+
+export const SISTER_AVATAR_URL =
+  '/assets/aistudio/FB_IMG_1795111070523_46891c25.jpg';
+
+export const DEFAULT_JOURNAL_TAGS = [
+  'สำคัญ',
+  'งาน',
+  'สุขภาพ',
+  'การเงิน',
+  'ไอเดีย',
+  'ครอบครัว',
+  'แมว',
+  'ความฝัน',
+  'ต้องทำ',
+];
+
+export const TAG_EN_LABELS: Record<string, string> = {
+  'สำคัญ': 'Important',
+  'งาน': 'Work',
+  'สุขภาพ': 'Health',
+  'การเงิน': 'Finance',
+  'ไอเดีย': 'Idea',
+  'ครอบครัว': 'Family',
+  'แมว': 'Cats',
+  'ความฝัน': 'Dream',
+  'ต้องทำ': 'Action',
+};
+
+export function getTagLabel(tag: string, lang: AppLanguage): string {
+  if (lang === 'en') {
+    return TAG_EN_LABELS[tag] || tag;
+  }
+  return tag;
+}
+
+export const TODO_PRIORITY_META: Record<
+  'high' | 'medium' | 'low',
+  { labelTh: string; labelEn: string; dotColor: string; textClass: string }
+> = {
+  high: {
+    labelTh: 'ด่วน / สำคัญมาก',
+    labelEn: 'High',
+    dotColor: '#C44D6D',
+    textClass: 'text-[#B53D5D] dark:text-[#F09BB2]',
+  },
+  medium: {
+    labelTh: 'ปกติ',
+    labelEn: 'Medium',
+    dotColor: '#C26D27',
+    textClass: 'text-[#A65A1A] dark:text-[#F0B47E]',
+  },
+  low: {
+    labelTh: 'ไม่รีบ',
+    labelEn: 'Low',
+    dotColor: '#2F6B4F',
+    textClass: 'text-[#2F6B4F] dark:text-[#86CEA6]',
+  },
+};
+
+export const SHOPPING_CATEGORY_META: Record<
+  ShoppingCategory,
+  { id: ShoppingCategory; emoji: string; labelTh: string; labelEn: string }
+> = {
+  home: { id: 'home', emoji: '🏠', labelTh: 'ของใช้ในบ้าน', labelEn: 'Household' },
+  food: { id: 'food', emoji: '🛒', labelTh: 'อาหาร/ของสด', labelEn: 'Groceries' },
+  cat: { id: 'cat', emoji: '🐱', labelTh: 'ของน้องแมว', labelEn: 'Cat Supplies' },
+  other: { id: 'other', emoji: '✨', labelTh: 'อื่นๆ', labelEn: 'Other' },
+};
 
 export interface AccentThemeMeta {
   id: AccentTheme;
@@ -175,25 +863,32 @@ export const ACCENT_THEMES: AccentThemeMeta[] = [
   },
 ];
 
+// Ordered from Present (Today/Now) -> Short-Term -> Future (Long-Term Goals & Milestones)
 export const DEFAULT_DASHBOARD_WIDGETS: DashboardWidgetConfig[] = [
-  { id: 'dimensions', visible: true },
+  { id: 'weather', visible: true },
+  { id: 'auspiciousColors', visible: true },
+  { id: 'tarot', visible: true },
   { id: 'mood', visible: true },
   { id: 'dailyTrackers', visible: true },
-  { id: 'cats', visible: true },
-  { id: 'finance', visible: true },
   { id: 'reminders', visible: true },
   { id: 'calendarEmail', visible: true },
-  { id: 'tarot', visible: true },
-  { id: 'milestones', visible: true },
+  { id: 'cats', visible: true },
+  { id: 'finance', visible: true },
   { id: 'weeklyInsights', visible: true },
+  { id: 'dimensions', visible: true },
+  { id: 'milestones', visible: true },
 ];
 
 export interface CatCoatMeta {
   id: CatCoat;
   nameTh: string;
+  nameEn: string;
   breedTh: string;
+  breedEn: string;
   defaultNameTh: string;
+  defaultNameEn: string;
   taglineTh: string;
+  taglineEn: string;
   baseHex: string;
   patchHex: string;
   patch2Hex: string;
@@ -204,9 +899,13 @@ export const CAT_COATS: Record<CatCoat, CatCoatMeta> = {
   calico: {
     id: 'calico',
     nameTh: 'แมวสามสี',
+    nameEn: 'Calico Cat',
     breedTh: 'สามสีนำโชค (Calico)',
+    breedEn: 'Lucky Calico',
     defaultNameTh: 'น้องสามสี',
+    defaultNameEn: 'Mochi Calico',
     taglineTh: 'แมวสามสีเรียกทรัพย์ ประจำเป้าหมายการเงิน',
+    taglineEn: 'Lucky charm companion for Finance goals',
     baseHex: '#FFFDF8',
     patchHex: '#EC8F47',
     patch2Hex: '#373230',
@@ -215,9 +914,13 @@ export const CAT_COATS: Record<CatCoat, CatCoatMeta> = {
   ginger: {
     id: 'ginger',
     nameTh: 'แมวส้มลายเสือ',
+    nameEn: 'Ginger Tabby',
     breedTh: 'ส้มแท็บบี้ (Ginger Tabby)',
+    breedEn: 'Ginger Tabby',
     defaultNameTh: 'น้องส้มจี๊ด',
+    defaultNameEn: 'Marmalade',
     taglineTh: 'จอมพลังร่าเริง ประจำเป้าหมายสุขภาพกาย',
+    taglineEn: 'Energetic buddy for Physical Health goals',
     baseHex: '#F4A656',
     patchHex: '#CF732A',
     patch2Hex: '#FFF6E8',
@@ -226,9 +929,13 @@ export const CAT_COATS: Record<CatCoat, CatCoatMeta> = {
   tuxedo: {
     id: 'tuxedo',
     nameTh: 'แมวทักซิโด้',
+    nameEn: 'Tuxedo Cat',
     breedTh: 'ดำ-ขาวสุขุม (Tuxedo)',
+    breedEn: 'Classic Tuxedo',
     defaultNameTh: 'คุณทักซิโด้',
+    defaultNameEn: 'Mr. Tuxedo',
     taglineTh: 'มาดเนี้ยบตั้งใจทำงาน ประจำเป้าหมายการงาน',
+    taglineEn: 'Focused partner for Work & Career goals',
     baseHex: '#2F3338',
     patchHex: '#FFFFFF',
     patch2Hex: '#1C1F23',
@@ -237,9 +944,13 @@ export const CAT_COATS: Record<CatCoat, CatCoatMeta> = {
   siamese: {
     id: 'siamese',
     nameTh: 'แมววิเชียรมาศ',
+    nameEn: 'Siamese Cat',
     breedTh: 'วิเชียรมาศไทย (Siamese)',
+    breedEn: 'Royal Siamese',
     defaultNameTh: 'น้องมาศ',
+    defaultNameEn: 'Milo Siamese',
     taglineTh: 'ขี้อ้อนตาสีฟ้า ประจำเป้าหมายความสัมพันธ์',
+    taglineEn: 'Affectionate companion for Relationship goals',
     baseHex: '#F3E7D3',
     patchHex: '#5C4638',
     patch2Hex: '#75AEE3',
@@ -248,9 +959,13 @@ export const CAT_COATS: Record<CatCoat, CatCoatMeta> = {
   grey_blue: {
     id: 'grey_blue',
     nameTh: 'แมวเทาฟ้า',
+    nameEn: 'Blue Shorthair',
     breedTh: 'บริติชเทาฟ้า (Blue Shorthair)',
+    breedEn: 'British Blue Shorthair',
     defaultNameTh: 'น้องหมอก',
+    defaultNameEn: 'Misty Blue',
     taglineTh: 'ช่างสังเกตและใฝ่รู้ ประจำการพัฒนาตัวเอง',
+    taglineEn: 'Curious scholar for Self-Growth goals',
     baseHex: '#8E9EAD',
     patchHex: '#6F7F8E',
     patch2Hex: '#DCE3EA',
@@ -259,9 +974,13 @@ export const CAT_COATS: Record<CatCoat, CatCoatMeta> = {
   white_cream: {
     id: 'white_cream',
     nameTh: 'แมวขาวมณี',
+    nameEn: 'Khao Manee',
     breedTh: 'ขาวมณีนุ่มฟู (Khao Manee)',
+    breedEn: 'Fluffy Khao Manee',
     defaultNameTh: 'น้องปุย',
+    defaultNameEn: 'Cloudy',
     taglineTh: 'อ่อนโยนสงบใจ ประจำเป้าหมายสุขภาพใจ',
+    taglineEn: 'Peaceful companion for Mental Wellness goals',
     baseHex: '#FAF7F0',
     patchHex: '#F3DFC8',
     patch2Hex: '#F2A3B2',
@@ -272,39 +991,49 @@ export const CAT_COATS: Record<CatCoat, CatCoatMeta> = {
 export interface CatStageInfo {
   stage: CatStage;
   labelTh: string;
+  labelEn: string;
   minXp: number;
   nextXp: number | null;
   descriptionTh: string;
+  descriptionEn: string;
 }
 
 export const CAT_STAGES: CatStageInfo[] = [
   {
     stage: 1,
     labelTh: 'ลูกแมวตัวจิ๋ว',
+    labelEn: 'Tiny Kitten',
     minXp: 0,
     nextXp: 100,
     descriptionTh: 'เพิ่งรับมาดูแล ต้องการอาหารและความสม่ำเสมอทุกวัน',
+    descriptionEn: 'Newly adopted kitten thriving on daily consistency',
   },
   {
     stage: 2,
     labelTh: 'แมววัยซน',
+    labelEn: 'Playful Junior',
     minXp: 100,
     nextXp: 250,
     descriptionTh: 'เริ่มโตและขี้เล่น แข็งแรงขึ้นจากการทำเป้าหมายทุกวัน',
+    descriptionEn: 'Growing energetic from your daily goal streaks',
   },
   {
     stage: 3,
     labelTh: 'แมวโตแข็งแรง',
+    labelEn: 'Healthy Adult',
     minXp: 250,
     nextXp: 500,
     descriptionTh: 'ขนเงางาม ใส่ปลอกคอกระดิ่ง พร้อมลุยทุกเป้าหมาย',
+    descriptionEn: 'Shiny coat with a lucky bell collar, ready for any goal',
   },
   {
     stage: 4,
     labelTh: 'เจ้าเหมียวแชมป์',
+    labelEn: 'Champion Cat',
     minXp: 500,
     nextXp: null,
     descriptionTh: 'เติบโตเต็มที่ สุขภาพแข็งแรงและอารมณ์ดีสุดๆ',
+    descriptionEn: 'Fully grown, glowing with joy and proud milestones',
   },
 ];
 
@@ -331,62 +1060,70 @@ export function isCatChubby(cat: CompanionCat): boolean {
 
 export interface AuspiciousDayColors {
   dayNameTh: string;
-  luckyWork: { name: string; hex: string }[];
-  luckyWealth: { name: string; hex: string }[];
-  luckyLove: { name: string; hex: string }[];
-  avoid: { name: string; hex: string };
+  dayNameEn: string;
+  luckyWork: { name: string; nameEn?: string; hex: string }[];
+  luckyWealth: { name: string; nameEn?: string; hex: string }[];
+  luckyLove: { name: string; nameEn?: string; hex: string }[];
+  avoid: { name: string; nameEn?: string; hex: string };
 }
 
 // Traditional Thai Auspicious Colors by Day of Week (0 = Sunday ... 6 = Saturday)
 export const AUSPICIOUS_COLORS_BY_DAY: Record<number, AuspiciousDayColors> = {
   0: {
     dayNameTh: 'วันอาทิตย์',
-    luckyWork: [{ name: 'ชมพู', hex: '#E07A9B' }, { name: 'แดงอ่อน', hex: '#D95B5B' }],
-    luckyWealth: [{ name: 'เขียวเหนี่ยวทรัพย์', hex: '#3B7A57' }],
-    luckyLove: [{ name: 'เทาเงิน', hex: '#8A939E' }, { name: 'ดำสุขุม', hex: '#2B3036' }],
-    avoid: { name: 'ฟ้า / น้ำเงิน', hex: '#4B83BA' },
+    dayNameEn: 'Sunday',
+    luckyWork: [{ name: 'ชมพู', nameEn: 'Pink', hex: '#E07A9B' }, { name: 'แดงอ่อน', nameEn: 'Soft Red', hex: '#D95B5B' }],
+    luckyWealth: [{ name: 'เขียวเหนี่ยวทรัพย์', nameEn: 'Forest Green', hex: '#3B7A57' }],
+    luckyLove: [{ name: 'เทาเงิน', nameEn: 'Silver Gray', hex: '#8A939E' }, { name: 'ดำสุขุม', nameEn: 'Charcoal', hex: '#2B3036' }],
+    avoid: { name: 'ฟ้า / น้ำเงิน', nameEn: 'Blue / Sky', hex: '#4B83BA' },
   },
   1: {
     dayNameTh: 'วันจันทร์',
-    luckyWork: [{ name: 'เขียวใบไม้', hex: '#4A8C64' }],
-    luckyWealth: [{ name: 'ส้ม', hex: '#DF7F3E' }, { name: 'เหลืองทอง', hex: '#E6B73D' }],
-    luckyLove: [{ name: 'ฟ้า', hex: '#5D9BD1' }, { name: 'ม่วงอ่อน', hex: '#9D79C9' }],
-    avoid: { name: 'แดงสด', hex: '#C94242' },
+    dayNameEn: 'Monday',
+    luckyWork: [{ name: 'เขียวใบไม้', nameEn: 'Leaf Green', hex: '#4A8C64' }],
+    luckyWealth: [{ name: 'ส้ม', nameEn: 'Orange', hex: '#DF7F3E' }, { name: 'เหลืองทอง', nameEn: 'Golden Yellow', hex: '#E6B73D' }],
+    luckyLove: [{ name: 'ฟ้า', nameEn: 'Sky Blue', hex: '#5D9BD1' }, { name: 'ม่วงอ่อน', nameEn: 'Lavender', hex: '#9D79C9' }],
+    avoid: { name: 'แดงสด', nameEn: 'Bright Red', hex: '#C94242' },
   },
   2: {
     dayNameTh: 'วันอังคาร',
-    luckyWork: [{ name: 'ม่วงเข้ม', hex: '#774C9E' }, { name: 'เทา', hex: '#7A828C' }],
-    luckyWealth: [{ name: 'ส้มอิฐ', hex: '#D4723B' }, { name: 'ทอง', hex: '#D8A62E' }],
-    luckyLove: [{ name: 'แดงทับทิม', hex: '#BA4250' }],
-    avoid: { name: 'ขาว / เหลืองนวล', hex: '#EAE4D3' },
+    dayNameEn: 'Tuesday',
+    luckyWork: [{ name: 'ม่วงเข้ม', nameEn: 'Deep Purple', hex: '#774C9E' }, { name: 'เทา', nameEn: 'Gray', hex: '#7A828C' }],
+    luckyWealth: [{ name: 'ส้มอิฐ', nameEn: 'Terracotta', hex: '#D4723B' }, { name: 'ทอง', nameEn: 'Gold', hex: '#D8A62E' }],
+    luckyLove: [{ name: 'แดงทับทิม', nameEn: 'Ruby Red', hex: '#BA4250' }],
+    avoid: { name: 'ขาว / เหลืองนวล', nameEn: 'White / Cream', hex: '#EAE4D3' },
   },
   3: {
     dayNameTh: 'วันพุธ',
-    luckyWork: [{ name: 'ส้ม', hex: '#DB7B39' }, { name: 'น้ำตาลอบอุ่น', hex: '#8D6346' }],
-    luckyWealth: [{ name: 'ฟ้า', hex: '#5796CD' }, { name: 'น้ำเงิน', hex: '#376194' }],
-    luckyLove: [{ name: 'ขาวครีม', hex: '#EDE7D9' }, { name: 'เหลือง', hex: '#EAC045' }],
-    avoid: { name: 'ชมพู', hex: '#E07A9B' },
+    dayNameEn: 'Wednesday',
+    luckyWork: [{ name: 'ส้ม', nameEn: 'Orange', hex: '#DB7B39' }, { name: 'น้ำตาลอบอุ่น', nameEn: 'Warm Brown', hex: '#8D6346' }],
+    luckyWealth: [{ name: 'ฟ้า', nameEn: 'Sky Blue', hex: '#5796CD' }, { name: 'น้ำเงิน', nameEn: 'Navy Blue', hex: '#376194' }],
+    luckyLove: [{ name: 'ขาวครีม', nameEn: 'Cream White', hex: '#EDE7D9' }, { name: 'เหลือง', nameEn: 'Yellow', hex: '#EAC045' }],
+    avoid: { name: 'ชมพู', nameEn: 'Pink', hex: '#E07A9B' },
   },
   4: {
     dayNameTh: 'วันพฤหัสบดี',
-    luckyWork: [{ name: 'ฟ้า', hex: '#5C98CE' }, { name: 'น้ำเงิน', hex: '#355D8E' }],
-    luckyWealth: [{ name: 'แดง', hex: '#C94A4A' }, { name: 'ขาวนวล', hex: '#ECE7DC' }],
-    luckyLove: [{ name: 'เขียวเซจ', hex: '#568D6F' }],
-    avoid: { name: 'ม่วง', hex: '#7D54A3' },
+    dayNameEn: 'Thursday',
+    luckyWork: [{ name: 'ฟ้า', nameEn: 'Sky Blue', hex: '#5C98CE' }, { name: 'น้ำเงิน', nameEn: 'Navy', hex: '#355D8E' }],
+    luckyWealth: [{ name: 'แดง', nameEn: 'Red', hex: '#C94A4A' }, { name: 'ขาวนวล', nameEn: 'Ivory', hex: '#ECE7DC' }],
+    luckyLove: [{ name: 'เขียวเซจ', nameEn: 'Sage Green', hex: '#568D6F' }],
+    avoid: { name: 'ม่วง', nameEn: 'Purple', hex: '#7D54A3' },
   },
   5: {
     dayNameTh: 'วันศุกร์',
-    luckyWork: [{ name: 'ขาว', hex: '#EFECE4' }, { name: 'เหลืองนวล', hex: '#EAD07A' }],
-    luckyWealth: [{ name: 'ชมพู', hex: '#DF7C9A' }, { name: 'เขียว', hex: '#498863' }],
-    luckyLove: [{ name: 'ส้มพีช', hex: '#E49065' }],
-    avoid: { name: 'เทาเข้ม / ดำ', hex: '#373C42' },
+    dayNameEn: 'Friday',
+    luckyWork: [{ name: 'ขาว', nameEn: 'White', hex: '#EFECE4' }, { name: 'เหลืองนวล', nameEn: 'Soft Yellow', hex: '#EAD07A' }],
+    luckyWealth: [{ name: 'ชมพู', nameEn: 'Pink', hex: '#DF7C9A' }, { name: 'เขียว', nameEn: 'Green', hex: '#498863' }],
+    luckyLove: [{ name: 'ส้มพีช', nameEn: 'Peach', hex: '#E49065' }],
+    avoid: { name: 'เทาเข้ม / ดำ', nameEn: 'Dark Gray / Black', hex: '#373C42' },
   },
   6: {
     dayNameTh: 'วันเสาร์',
-    luckyWork: [{ name: 'เทา', hex: '#777F88' }, { name: 'เงิน', hex: '#B4BCC4' }],
-    luckyWealth: [{ name: 'ฟ้า', hex: '#5995CA' }, { name: 'น้ำเงิน', hex: '#355C8C' }],
-    luckyLove: [{ name: 'ชมพู', hex: '#DD7B98' }],
-    avoid: { name: 'เขียวสด', hex: '#3F865B' },
+    dayNameEn: 'Saturday',
+    luckyWork: [{ name: 'เทา', nameEn: 'Gray', hex: '#777F88' }, { name: 'เงิน', nameEn: 'Silver', hex: '#B4BCC4' }],
+    luckyWealth: [{ name: 'ฟ้า', nameEn: 'Sky Blue', hex: '#5995CA' }, { name: 'น้ำเงิน', nameEn: 'Deep Blue', hex: '#355C8C' }],
+    luckyLove: [{ name: 'ชมพู', nameEn: 'Pink', hex: '#DD7B98' }],
+    avoid: { name: 'เขียวสด', nameEn: 'Bright Green', hex: '#3F865B' },
   },
 };
 
@@ -406,7 +1143,15 @@ export function getIsoWeekKey(dateKey: string): string {
   return `${date.getFullYear()}-W${String(weekNo).padStart(2, '0')}`;
 }
 
-export function getThaiFullDate(date: Date = new Date()): string {
+export function getThaiFullDate(date: Date = new Date(), lang: AppLanguage = 'th'): string {
+  if (lang === 'en') {
+    return date.toLocaleDateString('en-US', {
+      weekday: 'long',
+      month: 'long',
+      day: 'numeric',
+      year: 'numeric',
+    });
+  }
   const days = ['อาทิตย์', 'จันทร์', 'อังคาร', 'พุธ', 'พฤหัสบดี', 'ศุกร์', 'เสาร์'];
   const months = [
     'มกราคม',
@@ -450,6 +1195,7 @@ export function createInitialAppState(): AppState {
 
   return {
     hasCompletedFirstGoal: false,
+    hasSeenTutorial: false,
     userName: 'คุณ',
     goals: [
       {
@@ -468,6 +1214,9 @@ export function createInitialAppState(): AppState {
         dailyTarget: 3334,
         catCoat: 'ginger',
         rewardUnitLabel: 'เดินครบวันละ 3,334 ก้าว รับอาหารบำรุงน้องส้มจี๊ด',
+        reminderTime: '17:30',
+        miniHabitLabel: 'เดินเบาๆ ในบ้านแค่ 500 ก้าว',
+        miniHabitTarget: 500,
         createdAt: fiveDaysAgoKey,
       },
       {
@@ -487,6 +1236,9 @@ export function createInitialAppState(): AppState {
         dailyTarget: 550,
         catCoat: 'calico',
         rewardUnitLabel: 'ออมครบตามเป้า รับอาหารให้น้องแมวสามสีเติบโต',
+        reminderTime: '20:00',
+        miniHabitLabel: 'หยอดเงินออมเบาๆ แค่ 50 บาท',
+        miniHabitTarget: 50,
         createdAt: fiveDaysAgoKey,
       },
       {
@@ -505,6 +1257,9 @@ export function createInitialAppState(): AppState {
         dailyTarget: 10,
         catCoat: 'grey_blue',
         rewardUnitLabel: 'เริ่มบันทึกครั้งแรกเพื่อปลดล็อคน้องแมวคู่ใจตัวใหม่',
+        reminderTime: '21:30',
+        miniHabitLabel: 'เปิดหนังสืออ่านแค่ 1 หน้า (2 นาที)',
+        miniHabitTarget: 1,
         createdAt: today,
       },
     ],
@@ -572,6 +1327,7 @@ export function createInitialAppState(): AppState {
         status: 'open',
         content: 'สรุปแผนงานโปรเจกต์ประจำสัปดาห์และจัดลำดับความสำคัญ',
         topic: 'งาน',
+        tags: ['งาน', 'สำคัญ'],
         folder: 'งานและโปรเจกต์',
         pinned: true,
         reminderEnabled: true,
@@ -588,6 +1344,7 @@ export function createInitialAppState(): AppState {
         status: 'open',
         content: 'เดินตอนเย็นในสวนหรือบนลู่วิ่งให้ถึง 3,500 ก้าว',
         topic: 'สุขภาพ',
+        tags: ['สุขภาพ', 'ต้องทำ'],
         folder: 'สุขภาพและความดัน',
         reminderEnabled: true,
         reminderDate: today,
@@ -603,6 +1360,7 @@ export function createInitialAppState(): AppState {
         status: 'open',
         content: 'ความดันเช้านี้ 118/76 mmHg ปกติดี ดื่มน้ำตามแล้ว',
         topic: 'สุขภาพ',
+        tags: ['สุขภาพ'],
         folder: 'สุขภาพและความดัน',
         reminderEnabled: false,
         dimension: 'physical',
@@ -653,8 +1411,61 @@ export function createInitialAppState(): AppState {
         createdAt: fourDaysAgoKey,
       },
     ],
+    todoList: [
+      {
+        id: 'todo-1',
+        title: 'สรุปงานสำคัญประจำสัปดาห์ให้เรียบร้อย',
+        dueDate: today,
+        priority: 'high',
+        tags: ['งาน', 'สำคัญ'],
+        done: false,
+        createdAt: today,
+      },
+      {
+        id: 'todo-2',
+        title: 'เช็กทรายแมวและเติมน้ำสะอาดให้น้องแมว',
+        dueDate: today,
+        priority: 'medium',
+        tags: ['แมว'],
+        done: false,
+        createdAt: today,
+      },
+    ],
+    shoppingList: [
+      {
+        id: 'shop-1',
+        name: 'ทรายแมวเต้าหู้ / อาหารเปียกน้องแมว',
+        quantity: '2 ถุง',
+        estimatedPrice: 320,
+        category: 'cat',
+        checked: false,
+        createdAt: today,
+      },
+      {
+        id: 'shop-2',
+        name: 'ผักสด ผลไม้ และนมสด',
+        quantity: '1 ชุด',
+        estimatedPrice: 250,
+        category: 'food',
+        checked: false,
+        createdAt: today,
+      },
+      {
+        id: 'shop-3',
+        name: 'น้ำยาซักผ้า / ทิชชู่',
+        quantity: '1 แพ็ก',
+        estimatedPrice: 180,
+        category: 'home',
+        checked: true,
+        createdAt: yesterdayKey,
+      },
+    ],
     customTopics: ['ทั่วไป', 'งาน', 'การเงิน', 'สุขภาพ', 'ความฝัน', 'มื้ออาหาร', 'ไอเดีย'],
     customFolders: DEFAULT_NOTION_FOLDERS,
+    customTags: DEFAULT_JOURNAL_TAGS,
+    customActivities: [],
+    ownedCatRoomItems: [],
+    placedCatRoomItems: [],
     routineReminders: ['วัดความดันตอนเช้า แล้วมาบันทึกในโน๊ต'],
     dailyLogs: {
       [fiveDaysAgoKey]: {
@@ -752,7 +1563,7 @@ export function createInitialAppState(): AppState {
     calendarEvents: [
       {
         id: 'cal-local-1',
-        title: 'ทบทวนเป้าหมายประจำสัปดาห์กับ BloomNote',
+        title: 'ทบทวนเป้าหมายประจำสัปดาห์กับ Cattery Journal',
         date: today,
         startTime: '19:00',
         endTime: '19:30',

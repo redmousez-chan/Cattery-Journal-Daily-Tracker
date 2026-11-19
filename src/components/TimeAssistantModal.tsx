@@ -21,16 +21,24 @@ import {
   Plus,
 } from 'lucide-react';
 import {
+  ACTIVITY_CATEGORY_META,
   AUSPICIOUS_COLORS_BY_DAY,
   DIMENSIONS,
+  MOOD_META,
+  SISTER_AVATAR_URL,
   formatLocalDateKey,
+  getAllActivityItems,
+  getGentleReminderMessage,
   getThaiFullDate,
 } from '../data/dimensions';
 import { fetchLiveWeather, parseHealthExportFile } from '../services/weatherAndHealth';
 import { SaturdaySisterTarot } from './SaturdaySisterTarot';
 import type {
+  AppLanguage,
   BuJoEntry,
+  CustomActivityItem,
   DailyTrackerLog,
+  FinanceTransaction,
   Goal,
   LifeDimension,
   TarotDraw,
@@ -38,6 +46,7 @@ import type {
 } from '../types/journal';
 
 export type TimePeriod = 'morning' | 'midday' | 'evening' | 'night' | 'weekend';
+export type AssistantSaveDest = 'dashboard-mood' | 'dashboard-finance' | 'planner-day';
 
 export function detectCurrentTimePeriod(date: Date = new Date()): TimePeriod {
   const day = date.getDay();
@@ -54,9 +63,12 @@ interface TimeAssistantModalProps {
   isOpen: boolean;
   initialPeriod?: TimePeriod;
   initialMorningTab?: 'focus' | 'dream' | 'tarot' | 'colors';
+  language?: AppLanguage;
   todayLog: DailyTrackerLog;
   todayEntries: BuJoEntry[];
+  todayTransactionsCount?: number;
   goals: Goal[];
+  customActivities?: CustomActivityItem[];
   routineReminders?: string[];
   onToggleRoutineReminder?: (label: string) => void;
   onClose: () => void;
@@ -65,9 +77,12 @@ interface TimeAssistantModalProps {
   onCompleteTask: (id: string) => void;
   onMigrateTask: (id: string, tomorrowDate: string) => void;
   onAddExpense: (amount: number, note: string, category: string) => void;
+  onAddTransaction?: (tx: Omit<FinanceTransaction, 'id'>) => void;
   onUpdateDailyLog: (patch: Partial<Omit<DailyTrackerLog, 'date' | 'goalProgress'>>) => void;
   onSaveTarotDraw: (draw: TarotDraw) => void;
   onJumpToPlanner: () => void;
+  onNavigateAfterSave?: (dest: AssistantSaveDest) => void;
+  onActionToast?: (title: string, detail?: string) => void;
 }
 
 const MOOD_OPTIONS: { score: 1 | 2 | 3 | 4 | 5; label: string }[] = [
@@ -102,9 +117,12 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
   isOpen,
   initialPeriod,
   initialMorningTab,
+  language = 'th',
   todayLog,
   todayEntries,
+  todayTransactionsCount = 0,
   goals,
+  customActivities = [],
   routineReminders = [],
   onToggleRoutineReminder,
   onClose,
@@ -113,10 +131,14 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
   onCompleteTask,
   onMigrateTask,
   onAddExpense,
+  onAddTransaction,
   onUpdateDailyLog,
   onSaveTarotDraw,
   onJumpToPlanner,
+  onNavigateAfterSave,
+  onActionToast,
 }) => {
+  const isEn = language === 'en';
   const [period, setPeriod] = useState<TimePeriod>(initialPeriod || detectCurrentTimePeriod());
   const [weather, setWeather] = useState<WeatherSnapshot | null>(null);
   const [weatherLoading, setWeatherLoading] = useState(false);
@@ -139,18 +161,22 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
   // Weekend custom input
   const [weekendCustomText, setWeekendCustomText] = useState('');
 
-  // Shared notification toggle for notes created via assistant
-  const [noteReminderOn, setNoteReminderOn] = useState(true);
+  // Shared notification toggle for notes created via assistant (OFF by default)
+  const [noteReminderOn, setNoteReminderOn] = useState(false);
   const [noteReminderDate, setNoteReminderDate] = useState(() => formatLocalDateKey());
   const [noteReminderTime, setNoteReminderTime] = useState('09:00');
 
   // Evening follow-up
   const [followUpText, setFollowUpText] = useState('');
 
-  // Night reflection
+  // Night reflection + Bedtime finance check-in
   const [moodReason, setMoodReason] = useState(todayLog.moodReason || '');
   const [bedtimeStory, setBedtimeStory] = useState(todayLog.bedtimeStory || '');
   const [savedNotice, setSavedNotice] = useState('');
+  const [bedtimeTxType, setBedtimeTxType] = useState<'expense' | 'income' | 'saving'>('expense');
+  const [bedtimeTxAmount, setBedtimeTxAmount] = useState('');
+  const [bedtimeTxNote, setBedtimeTxNote] = useState('');
+  const [bedtimeFinanceDismissed, setBedtimeFinanceDismissed] = useState(false);
 
   useEffect(() => {
     if (initialPeriod) setPeriod(initialPeriod);
@@ -190,6 +216,16 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
     setTimeout(() => setSavedNotice(''), 2500);
   };
 
+  const finishAndNavigate = (
+    title: string,
+    detail: string | undefined,
+    dest: AssistantSaveDest
+  ) => {
+    onActionToast?.(title, detail);
+    onClose();
+    onNavigateAfterSave?.(dest);
+  };
+
   const handleHealthFileSync = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -202,7 +238,13 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
           sleepSource: parsed.sourceLabel,
         });
         setSleepInput(String(parsed.sleepHours));
-        showSaved(`ซิงค์ข้อมูลการนอน ${parsed.sleepHours} ชม. เรียบร้อยแล้ว`);
+        finishAndNavigate(
+          isEn
+            ? `Synced ${parsed.sleepHours} hrs of sleep`
+            : `ซิงค์ข้อมูลการนอน ${parsed.sleepHours} ชม. แล้ว`,
+          isEn ? 'Showing your Wellness & Mood report' : 'กำลังพาไปดูรายงานสุขภาพและอารมณ์',
+          'dashboard-mood'
+        );
       } else {
         showSaved('นำเข้าไฟล์สุขภาพแล้ว (ไม่พบข้อมูลการนอนในไฟล์นี้)');
       }
@@ -216,16 +258,24 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
     if (middayMode === 'expense') {
       const amt = Number(expenseAmount) || 0;
       if (amt <= 0) return;
-      onAddExpense(amt, middayText.trim(), 'ค่าใช้จ่ายระหว่างวัน');
+      const note = middayText.trim();
+      onAddExpense(amt, note, 'ค่าใช้จ่ายระหว่างวัน');
       setMiddayText('');
       setExpenseAmount('');
-      showSaved('บันทึกค่าใช้จ่ายลงในสมุดการเงินแล้ว');
+      finishAndNavigate(
+        isEn ? 'Expense saved' : 'บันทึกค่าใช้จ่ายแล้ว',
+        isEn
+          ? `฿${amt.toLocaleString('en-US')} (${note}) — opened Finance report`
+          : `${amt.toLocaleString('th-TH')} บาท (${note}) · เปิดหน้ารายงานการเงินให้แล้ว`,
+        'dashboard-finance'
+      );
       return;
     }
+    const content = middayText.trim();
     onAddBuJoEntry({
       date: todayKey,
       type: middayMode === 'idea' ? 'idea' : middayMode === 'meal' ? 'meal' : 'task',
-      content: middayText.trim(),
+      content,
       topic: middayMode === 'idea' ? 'ไอเดีย' : middayMode === 'meal' ? 'มื้ออาหาร' : 'งาน',
       folder: middayMode === 'idea' ? 'คลังไอเดีย' : 'หน้าหลัก',
       reminderEnabled: noteReminderOn,
@@ -233,10 +283,16 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
       reminderTime: noteReminderOn ? noteReminderTime : undefined,
     });
     setMiddayText('');
-    showSaved(
+    finishAndNavigate(
+      isEn ? 'Saved to Daily Journal' : 'บันทึกลงสมุดวันนี้เรียบร้อยแล้ว',
       noteReminderOn
-        ? `บันทึกลงสมุดวันนี้แล้ว (ตั้งเตือน ${noteReminderDate} ${noteReminderTime})`
-        : 'บันทึกลงใน Bullet Journal วันนี้เรียบร้อย'
+        ? isEn
+          ? `Reminder set for ${noteReminderDate} ${noteReminderTime}`
+          : `ตั้งแจ้งเตือน ${noteReminderDate} ${noteReminderTime} · เปิดหน้าบันทึกรายวันให้แล้ว`
+        : isEn
+        ? `"${content}" added to Today's Planner`
+        : `เพิ่ม "${content}" ในสมุดรายวันแล้ว`,
+      'planner-day'
     );
   };
 
@@ -294,22 +350,24 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
           <div className="flex items-center justify-between gap-3">
             <div className="flex items-center gap-3">
               <img
-                src="/src/assets/images/assistant_avatar_1795014591683.jpg"
-                alt="ผู้ช่วย BloomNote"
-                referrerPolicy="no-referrer"
+                src={SISTER_AVATAR_URL}
+                alt={isEn ? 'Saturday Sister Assistant' : 'พี่สาวผู้ช่วย Saturday Sister'}
                 className="w-10 h-10 rounded-full object-cover border border-black/10"
               />
               <div>
-                <h2 className="text-base font-semibold">ผู้ช่วยประจำวันของคุณ</h2>
+                <h2 className="text-base font-semibold">
+                  {isEn ? 'Your Caring Daily Assistant' : 'พี่สาวประจำวันของคุณ'}
+                </h2>
                 <p className="text-xs text-[#5E6B63] dark:text-[#98A69D]">
-                  {getThaiFullDate(todayDate)}
+                  {getThaiFullDate(todayDate, language)} ·{' '}
+                  {isEn ? 'Gentle, thoughtful, one step at a time' : 'เรียบง่ายและใส่ใจ ค่อยๆ ไปด้วยกันนะ'}
                 </p>
               </div>
             </div>
             <button
               type="button"
               onClick={onClose}
-              aria-label="ปิดผู้ช่วย"
+              aria-label={isEn ? 'Close assistant' : 'ปิดผู้ช่วย'}
               className="min-h-[44px] min-w-[44px] rounded-xl flex items-center justify-center hover:bg-black/5 dark:hover:bg-white/10"
             >
               <X className="w-5 h-5" />
@@ -319,11 +377,11 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
           {/* Interactive Period Tabs */}
           <div className="grid grid-cols-5 gap-1 p-1 rounded-2xl bg-[#FAF8F4] dark:bg-white/5">
             {[
-              { id: 'morning', label: 'เช้า', icon: Sun },
-              { id: 'midday', label: 'กลางวัน', icon: CloudSun },
-              { id: 'evening', label: 'เย็น', icon: Sunset },
-              { id: 'night', label: 'ก่อนนอน', icon: Moon },
-              { id: 'weekend', label: 'สุดสัปดาห์', icon: CalendarCheck2 },
+              { id: 'morning', label: isEn ? 'Morning' : 'เช้า', icon: Sun },
+              { id: 'midday', label: isEn ? 'Midday' : 'กลางวัน', icon: CloudSun },
+              { id: 'evening', label: isEn ? 'Evening' : 'เย็น', icon: Sunset },
+              { id: 'night', label: isEn ? 'Bedtime' : 'ก่อนนอน', icon: Moon },
+              { id: 'weekend', label: isEn ? 'Weekend' : 'สุดสัปดาห์', icon: CalendarCheck2 },
             ].map((item) => {
               const Icon = item.icon;
               const active = period === item.id;
@@ -353,6 +411,24 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
               {savedNotice}
             </div>
           )}
+
+          {/* Gentle Older-Sister Daily Goal Nudge */}
+          {(() => {
+            const unloggedGoal = goals.find((g) => (todayLog.goalProgress[g.id] || 0) === 0);
+            if (!unloggedGoal) return null;
+            const nudge = getGentleReminderMessage(
+              unloggedGoal.miniHabitLabel || unloggedGoal.actionPlanTitle || unloggedGoal.title,
+              todayDate.getHours()
+            );
+            return (
+              <div className="p-3.5 rounded-2xl bg-[#2F6B4F]/8 dark:bg-[#2F6B4F]/16 border border-[#2F6B4F]/20 text-xs leading-relaxed">
+                <div className="font-semibold text-[#2F6B4F] dark:text-[#7AC49D] mb-0.5">
+                  แวะมาทักเบาๆ นะ {unloggedGoal.reminderTime ? `(เตือน ${unloggedGoal.reminderTime})` : ''}
+                </div>
+                <p className="text-[#1A2620] dark:text-[#EDF2EE]">{nudge}</p>
+              </div>
+            );
+          })()}
 
           {/* MORNING (< 10:00) */}
           {period === 'morning' && (
@@ -399,12 +475,20 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
                               : content,
                             topic: 'สุขภาพ',
                             folder: 'สุขภาพและความดัน',
+                            tags: ['สุขภาพ'],
                             dimension: 'physical',
                             reminderEnabled: noteReminderOn,
+                            reminderDate: noteReminderOn ? noteReminderDate : undefined,
                             reminderTime: noteReminderOn ? noteReminderTime : undefined,
                           });
                           setHealthNoteInput('');
-                          showSaved('บันทึกโน้ตสุขภาพลงในโฟลเดอร์ "สุขภาพและความดัน" แล้ว');
+                          finishAndNavigate(
+                            isEn ? 'Health note saved' : 'บันทึกโน้ตสุขภาพเรียบร้อยแล้ว',
+                            isEn
+                              ? 'Saved in Health & Blood Pressure folder'
+                              : 'บันทึกในโฟลเดอร์ "สุขภาพและความดัน" · เปิดหน้ารายวันให้แล้ว',
+                            'planner-day'
+                          );
                         }}
                         className="min-h-[40px] px-3.5 rounded-xl bg-[#2F6B4F] text-white text-xs font-medium shrink-0"
                       >
@@ -507,7 +591,13 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
                                 sleepSource: 'บันทึกจากนาฬิกา/อุปกรณ์',
                               });
                               setSleepEditing(false);
-                              showSaved('อัปเดตชั่วโมงนอนแล้ว');
+                              finishAndNavigate(
+                                isEn ? `Saved ${hrs} hrs of sleep` : `บันทึกชั่วโมงนอน ${hrs} ชม. แล้ว`,
+                                isEn
+                                  ? 'Updated on your Mood & Sleep report'
+                                  : 'อัปเดตบนการ์ดอารมณ์และการนอนให้แล้ว',
+                                'dashboard-mood'
+                              );
                             }}
                             className="h-9 px-3 rounded-lg bg-[#2F6B4F] text-white text-xs font-medium"
                           >
@@ -628,9 +718,14 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
                               folder: g.folder,
                               dimension: g.dim,
                               reminderEnabled: noteReminderOn,
+                              reminderDate: noteReminderOn ? noteReminderDate : undefined,
                               reminderTime: noteReminderOn ? noteReminderTime : undefined,
                             });
-                            showSaved(`เพิ่ม "${g.label}" ลงรายการวันนี้แล้ว`);
+                            finishAndNavigate(
+                              isEn ? 'Added to Today’s Plan' : 'เพิ่มลงรายการวันนี้แล้ว',
+                              `"${g.label}"`,
+                              'planner-day'
+                            );
                           }}
                           className="min-h-[36px] px-3 rounded-xl bg-white dark:bg-[#17211C] border border-black/10 dark:border-white/10 text-xs hover:border-[#2F6B4F] transition-colors flex items-center gap-1"
                         >
@@ -678,12 +773,20 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
                           content: dreamText.trim(),
                           topic: 'ความฝัน',
                           folder: 'หน้าหลัก',
+                          tags: ['ไอเดีย'],
                           dimension: 'mental',
                           reminderEnabled: noteReminderOn,
+                          reminderDate: noteReminderOn ? noteReminderDate : undefined,
                           reminderTime: noteReminderOn ? noteReminderTime : undefined,
                         });
                         setDreamText('');
-                        showSaved('บันทึกความฝันลงใน Bullet Journal แล้ว');
+                        finishAndNavigate(
+                          isEn ? 'Dream journal saved' : 'บันทึกความฝันเรียบร้อยแล้ว',
+                          isEn
+                            ? 'Opened Today’s Journal for you'
+                            : 'บันทึกลง Bullet Journal · เปิดหน้ารายวันให้แล้ว',
+                          'planner-day'
+                        );
                       }}
                       className="min-h-[44px] px-4 rounded-xl bg-[#2F6B4F] text-white text-sm font-medium"
                     >
@@ -697,6 +800,7 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
                 <SaturdaySisterTarot
                   tarotDraw={todayLog.tarotDraw}
                   dateKey={todayKey}
+                  language={language}
                   onSaveTarotDraw={onSaveTarotDraw}
                 />
               )}
@@ -704,7 +808,7 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
               {morningTab === 'colors' && (
                 <div className="p-4 rounded-2xl bg-[#FAF8F4] dark:bg-white/5 border border-black/8 dark:border-white/10 space-y-3">
                   <div className="text-sm font-semibold">
-                    สีมงคลประจำ{auspicious.dayNameTh}
+                    {isEn ? `Lucky Colors for ${auspicious.dayNameEn}` : `สีมงคลประจำ${auspicious.dayNameTh}`}
                   </div>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm">
                     <div className="space-y-2">
@@ -757,9 +861,9 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
           {period === 'midday' && (
             <div className="space-y-4">
               <div className="p-4 rounded-2xl bg-[#FAF8F4] dark:bg-white/5 border border-black/6 dark:border-white/10">
-                <h3 className="text-lg font-semibold">สวัสดีอีกครั้ง</h3>
+                <h3 className="text-lg font-semibold">เป็นยังไงบ้าง ช่วงนี้เหนื่อยไหม?</h3>
                 <p className="text-sm text-[#5E6B63] dark:text-[#98A69D] mt-1">
-                  มีไอเดียอะไรที่ต้องการโน้ต บันทึกค่าใช้จ่าย มื้ออาหาร หรือเพิ่มงานที่ต้องทำไหม?
+                  พักดื่มน้ำสักนิด แล้วถ้ามีไอเดีย ค่าใช้จ่าย มื้ออาหาร หรืองานด่วนก็ฝากพี่จดไว้ได้เลยนะ
                 </p>
               </div>
 
@@ -886,16 +990,16 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
           {period === 'evening' && (
             <div className="space-y-4">
               <div className="p-4 rounded-2xl bg-[#FAF8F4] dark:bg-white/5 border border-black/6 dark:border-white/10">
-                <h3 className="text-base font-semibold">สรุปงานในวันนี้ มีงานที่ยังไม่เสร็จไหม</h3>
+                <h3 className="text-base font-semibold">เก่งมากที่ผ่านวันนี้มาได้นะ ลองดูงานที่ค้างอีกนิดไหม</h3>
                 <p className="text-xs text-[#5E6B63] dark:text-[#98A69D] mt-1">
-                  เลือกติ๊กทำสำเร็จ ย้ายไปวันพรุ่งนี้ (›) หรือจดโน้ตติดตามต่อได้เลย
+                  อันไหนไม่ทันจริง ๆ ย้ายไปพรุ่งนี้ (›) ได้เลย ไม่ต้องกดดันตัวเองนะ
                 </p>
               </div>
 
               {unfinishedTasks.length === 0 ? (
                 <div className="p-6 text-center rounded-2xl border border-dashed border-black/15 dark:border-white/15">
                   <CheckCircle2 className="w-8 h-8 text-[#2F6B4F] mx-auto mb-2" />
-                  <p className="text-sm font-medium">สุดยอด! วันนี้ไม่มีงานค้างเหลือแล้ว</p>
+                  <p className="text-sm font-medium">เก่งมากเลย วันนี้ไม่มีงานค้างเหลือแล้ว พักผ่อนให้เต็มที่นะ</p>
                 </div>
               ) : (
                 <div className="space-y-2">
@@ -964,17 +1068,23 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
                     type="button"
                     onClick={() => {
                       if (!followUpText.trim()) return;
+                      const txt = followUpText.trim();
                       onAddBuJoEntry({
                         date: tomorrowKey,
                         type: 'task',
-                        content: followUpText.trim(),
+                        content: txt,
                         topic: 'ติดตามต่อ',
                         folder: 'หน้าหลัก',
                         reminderEnabled: noteReminderOn,
+                        reminderDate: noteReminderOn ? noteReminderDate : undefined,
                         reminderTime: noteReminderOn ? noteReminderTime : undefined,
                       });
                       setFollowUpText('');
-                      showSaved('เพิ่มในลิสต์งานวันพรุ่งนี้แล้ว');
+                      finishAndNavigate(
+                        isEn ? 'Follow-up task added' : 'เพิ่มงานติดตามวันพรุ่งนี้แล้ว',
+                        `"${txt}"`,
+                        'planner-day'
+                      );
                     }}
                     className="min-h-[44px] px-4 rounded-xl bg-[#1A2620] text-white dark:bg-[#EDF2EE] dark:text-[#101714] text-sm font-medium shrink-0"
                   >
@@ -990,27 +1100,238 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
             <div className="space-y-4">
               <div className="p-4 rounded-2xl bg-[#FAF8F4] dark:bg-white/5 border border-black/6 dark:border-white/10">
                 <h3 className="text-base font-semibold">
-                  วันนี้คุณรู้สึกยังไง ทำไมถึงรู้สึกอย่างนี้ มีเรื่องที่อยากเล่าเกี่ยวกับวันนี้ไหม
+                  {isEn
+                    ? 'How are you feeling tonight before bed?'
+                    : 'ก่อนนอนคืนนี้รู้สึกยังไงบ้าง? อยากเล่าอะไรให้ฟังสักนิดไหม'}
                 </h3>
+                <p className="text-xs text-[#5E6B63] dark:text-[#98A69D] mt-1">
+                  {isEn
+                    ? 'Whether today felt bright or tiring, set everything down here and get some rest.'
+                    : 'ไม่ว่าวันนี้จะดีมากหรือเหนื่อยหน่อย ก็วางทุกอย่างไว้ตรงนี้ก่อนแล้วพักผ่อนนะ'}
+                </p>
+              </div>
+
+              {/* Gentle Bedtime Income/Expense Check-in when no finance logged today */}
+              {todayTransactionsCount === 0 && !bedtimeFinanceDismissed && (
+                <div className="p-4 rounded-2xl bg-[#FFF8EC] dark:bg-[#231F16] border border-[#D99B38]/35 space-y-3">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="flex items-start gap-2.5 min-w-0">
+                      <Wallet className="w-4 h-4 text-[#B5721A] dark:text-[#F0B45A] shrink-0 mt-0.5" />
+                      <div className="min-w-0">
+                        <div className="text-xs font-semibold text-[#9A6012] dark:text-[#F0B45A]">
+                          {isEn ? 'Gentle Finance Check-in' : 'พี่สาวแวะถามเรื่องรายรับ-รายจ่ายวันนี้'}
+                        </div>
+                        <p className="text-xs text-[#1A2620] dark:text-[#EDF2EE] mt-0.5 leading-relaxed">
+                          {isEn
+                            ? "You haven't logged any income or expenses today yet. Did you spend or save anything before bed?"
+                            : 'วันนี้ยังไม่ได้จดรายรับ-รายจ่ายเลย มีค่าใช้จ่าย รายรับ หรือเงินออมวันนี้ไหม? จดสั้นๆ ตรงนี้ได้เลยนะ'}
+                        </p>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-1.5">
+                    {(
+                      [
+                        { id: 'expense', th: 'รายจ่าย', en: 'Expense' },
+                        { id: 'income', th: 'รายรับ', en: 'Income' },
+                        { id: 'saving', th: 'เงินออม', en: 'Saving' },
+                      ] as const
+                    ).map((opt) => (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => setBedtimeTxType(opt.id)}
+                        className={`min-h-[34px] px-3 rounded-xl text-xs font-medium border transition-colors ${
+                          bedtimeTxType === opt.id
+                            ? 'bg-[#2F6B4F] text-white border-[#2F6B4F]'
+                            : 'bg-white dark:bg-[#17211C] border-black/10 dark:border-white/15'
+                        }`}
+                      >
+                        {isEn ? opt.en : opt.th}
+                      </button>
+                    ))}
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-5 gap-2">
+                    <input
+                      type="number"
+                      min={1}
+                      step="any"
+                      value={bedtimeTxAmount}
+                      onChange={(e) => setBedtimeTxAmount(e.target.value)}
+                      placeholder={isEn ? 'Amount (฿)' : 'จำนวนเงิน (บาท)'}
+                      className="sm:col-span-2 min-h-[40px] rounded-xl border border-black/12 dark:border-white/15 bg-white dark:bg-[#101714] px-3 text-xs font-mono-num"
+                    />
+                    <input
+                      type="text"
+                      value={bedtimeTxNote}
+                      onChange={(e) => setBedtimeTxNote(e.target.value)}
+                      placeholder={
+                        isEn
+                          ? 'Note (e.g. dinner, coffee...)'
+                          : 'รายละเอียด เช่น ข้าวเย็น, กาแฟ...'
+                      }
+                      className="sm:col-span-3 min-h-[40px] rounded-xl border border-black/12 dark:border-white/15 bg-white dark:bg-[#101714] px-3 text-xs"
+                    />
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setBedtimeFinanceDismissed(true);
+                        showSaved(
+                          isEn
+                            ? 'No-spend day noted! Great job.'
+                            : 'รับทราบจ้า วันนี้ไม่ได้ใช้จ่ายเลย เก่งมากนะ!'
+                        );
+                      }}
+                      className="min-h-[36px] px-3 rounded-xl text-xs text-[#5E6B63] dark:text-[#98A69D] hover:bg-black/5 dark:hover:bg-white/10"
+                    >
+                      {isEn ? 'No spending today' : 'วันนี้ไม่ได้ใช้จ่าย'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const amt = Number(bedtimeTxAmount);
+                        if (!amt || amt <= 0) return;
+                        const label =
+                          bedtimeTxNote.trim() ||
+                          (bedtimeTxType === 'income'
+                            ? isEn
+                              ? 'Daily income'
+                              : 'รายรับวันนี้'
+                            : bedtimeTxType === 'saving'
+                            ? isEn
+                              ? 'Daily saving'
+                              : 'ออมเงินวันนี้'
+                            : isEn
+                            ? 'Daily expense'
+                            : 'ค่าใช้จ่ายวันนี้');
+                        if (onAddTransaction) {
+                          onAddTransaction({
+                            date: todayKey,
+                            type: bedtimeTxType,
+                            amount: amt,
+                            category:
+                              bedtimeTxType === 'income'
+                                ? 'รายรับ'
+                                : bedtimeTxType === 'saving'
+                                ? 'เงินออม'
+                                : 'ค่าใช้จ่ายประจำวัน',
+                            note: label,
+                          });
+                        } else {
+                          onAddExpense(amt, label, 'ค่าใช้จ่ายประจำวัน');
+                        }
+                        setBedtimeTxAmount('');
+                        setBedtimeTxNote('');
+                        const msg = isEn
+                          ? `Logged ฿${amt.toLocaleString('en-US')} (${label})`
+                          : `บันทึกรายการ ${amt.toLocaleString('th-TH')} บาท (${label}) แล้ว`;
+                        finishAndNavigate(
+                          isEn ? 'Finance entry saved' : 'บันทึกรายรับ-รายจ่ายแล้ว',
+                          msg,
+                          'dashboard-finance'
+                        );
+                      }}
+                      className="min-h-[38px] px-4 rounded-xl bg-[#2F6B4F] text-white text-xs font-medium hover:bg-[#25573F]"
+                    >
+                      {isEn ? 'Save Entry' : 'บันทึกรายการ'}
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              <div>
+                <label className="block text-sm font-medium mb-2">
+                  {isEn ? "Today's Overall Mood" : 'ความรู้สึกโดยรวมวันนี้'}
+                </label>
+                <div className="grid grid-cols-5 gap-1.5">
+                  {MOOD_OPTIONS.map((m) => {
+                    const meta = MOOD_META[m.score];
+                    const selected = todayLog.moodScore === m.score;
+                    return (
+                      <button
+                        key={m.score}
+                        type="button"
+                        onClick={() => onUpdateDailyLog({ moodScore: m.score })}
+                        title={isEn ? meta.labelEn : meta.labelTh}
+                        className={`min-h-[68px] rounded-2xl border-2 p-1.5 flex flex-col items-center justify-center gap-1 transition-all ${
+                          selected
+                            ? 'bg-[#FAF8F4] dark:bg-white/10 shadow-sm'
+                            : 'bg-white dark:bg-[#101714] border-black/10 dark:border-white/10 hover:border-black/25'
+                        }`}
+                        style={
+                          selected
+                            ? {
+                                borderColor: meta.colorHex,
+                                backgroundColor: `${meta.colorHex}18`,
+                              }
+                            : undefined
+                        }
+                      >
+                        <span
+                          className="w-8 h-8 rounded-full border-2 flex items-center justify-center text-lg leading-none"
+                          style={{
+                            borderColor: meta.colorHex,
+                            backgroundColor: `${meta.colorHex}26`,
+                          }}
+                          aria-hidden="true"
+                        >
+                          {meta.emoji}
+                        </span>
+                        <span className="text-[10px] font-medium leading-tight truncate max-w-full">
+                          {isEn ? meta.shortEn : meta.shortTh}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
 
               <div>
-                <label className="block text-sm font-medium mb-2">ความรู้สึกโดยรวมวันนี้</label>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                  {MOOD_OPTIONS.map((m) => (
-                    <button
-                      key={m.score}
-                      type="button"
-                      onClick={() => onUpdateDailyLog({ moodScore: m.score })}
-                      className={`min-h-[44px] px-3.5 rounded-xl text-sm text-left border transition-colors ${
-                        todayLog.moodScore === m.score
-                          ? 'bg-[#2F6B4F] text-white border-[#2F6B4F]'
-                          : 'bg-white dark:bg-[#101714] border-black/10 dark:border-white/10'
-                      }`}
-                    >
-                      {m.score}/5 · {m.label}
-                    </button>
-                  ))}
+                <div className="flex items-center justify-between mb-2">
+                  <label className="block text-sm font-medium">กิจกรรมที่ทำวันนี้</label>
+                  <span className="text-xs font-mono-num text-[#5E6B63] dark:text-[#98A69D]">
+                    เลือกแล้ว {(todayLog.activities || []).length}
+                  </span>
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {getAllActivityItems(customActivities).map((act) => {
+                    const currentActs = todayLog.activities || [];
+                    const active = currentActs.includes(act.id);
+                    const catMeta = ACTIVITY_CATEGORY_META[act.category];
+                    return (
+                      <button
+                        key={act.id}
+                        type="button"
+                        onClick={() => {
+                          const next = active
+                            ? currentActs.filter((id) => id !== act.id)
+                            : [...currentActs, act.id];
+                          onUpdateDailyLog({ activities: next });
+                        }}
+                        className="min-h-[36px] px-2.5 rounded-xl text-xs font-medium border inline-flex items-center gap-1.5 transition-all"
+                        style={
+                          active
+                            ? {
+                                backgroundColor: `${catMeta.colorHex}24`,
+                                borderColor: catMeta.colorHex,
+                                color: catMeta.colorHex,
+                              }
+                            : {
+                                backgroundColor: `${catMeta.colorHex}0D`,
+                                borderColor: `${catMeta.colorHex}35`,
+                              }
+                        }
+                      >
+                        <span aria-hidden="true">{act.emoji}</span>
+                        <span>{act.labelTh}</span>
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
 
@@ -1093,11 +1414,18 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
                       content: bedtimeStory.trim(),
                       topic: 'บันทึกก่อนนอน',
                       folder: 'หน้าหลัก',
+                      tags: ['บันทึกประจำวัน'],
                       dimension: 'mental',
                       reminderEnabled: false,
                     });
                   }
-                  showSaved('บันทึกอารมณ์และเรื่องราวก่อนนอนเรียบร้อย หลับฝันดีครับ');
+                  finishAndNavigate(
+                    isEn ? 'Mood & bedtime reflection saved' : 'บันทึกอารมณ์และเรื่องราวก่อนนอนแล้ว',
+                    isEn
+                      ? 'Showing your Mood & Wellness report — sleep well!'
+                      : 'อัปเดตบนรายงานอารมณ์แล้ว หลับฝันดีนะ',
+                    'dashboard-mood'
+                  );
                 }}
                 className="w-full min-h-[46px] rounded-xl bg-[#2F6B4F] text-white text-sm font-medium hover:bg-[#25573F]"
               >
@@ -1182,7 +1510,11 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
                             reminderDate: noteReminderOn ? noteReminderDate : undefined,
                             reminderTime: noteReminderOn ? noteReminderTime : undefined,
                           });
-                          showSaved(`เพิ่ม "${g.label}" ในโฟลเดอร์ ${g.folder} แล้ว`);
+                          finishAndNavigate(
+                            isEn ? 'Weekend routine added' : 'เพิ่มแผนวันหยุดสุดสัปดาห์แล้ว',
+                            `"${g.label}" (${g.folder})`,
+                            'planner-day'
+                          );
                         }}
                         className={`min-h-[44px] px-3.5 rounded-xl text-xs font-medium border text-left flex items-center justify-between gap-2 transition-colors ${
                           alreadyAdded
@@ -1213,10 +1545,11 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
                   type="button"
                   onClick={() => {
                     if (!weekendCustomText.trim()) return;
+                    const txt = weekendCustomText.trim();
                     onAddBuJoEntry({
                       date: todayKey,
                       type: 'task',
-                      content: weekendCustomText.trim(),
+                      content: txt,
                       topic: 'สุดสัปดาห์',
                       folder: 'บ้านและกิจวัตร',
                       reminderEnabled: noteReminderOn,
@@ -1224,7 +1557,11 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
                       reminderTime: noteReminderOn ? noteReminderTime : undefined,
                     });
                     setWeekendCustomText('');
-                    showSaved('เพิ่มแผนวันหยุดสุดสัปดาห์แล้ว');
+                    finishAndNavigate(
+                      isEn ? 'Weekend activity saved' : 'เพิ่มแผนวันหยุดสุดสัปดาห์แล้ว',
+                      `"${txt}"`,
+                      'planner-day'
+                    );
                   }}
                   className="min-h-[44px] px-4 rounded-xl bg-[#2F6B4F] text-white text-sm font-medium shrink-0"
                 >

@@ -1,17 +1,22 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Bell,
   BellOff,
+  BookOpen,
   Calendar,
   Check,
+  CheckSquare,
   ChevronLeft,
   ChevronRight,
   Download,
+  Hash,
   ImagePlus,
   Mail,
   Plus,
   RefreshCw,
   Search,
+  ShoppingCart,
+  Sparkles,
   Trash2,
   Upload,
   Wallet,
@@ -21,13 +26,21 @@ import {
   X,
 } from 'lucide-react';
 import { NotionNotesWorkspace } from './NotionNotesWorkspace';
+import type { PlannerLaunchTarget } from './DashboardView';
 import { compressImageFiles } from '../utils/imageAttachment';
 import {
-  DIMENSIONS,
-  DIMENSION_MAP,
+  ACTIVITY_CATEGORY_LIST,
+  ACTIVITY_CATEGORY_META,
+  ACTIVITY_EMOJI_CHOICES,
+  DEFAULT_JOURNAL_TAGS,
   MOOD_META,
   formatLocalDateKey,
+  getAllActivityItems,
+  getFolderLabel,
+  getTagLabel,
   getThaiFullDate,
+  inferDimensionFromFolder,
+  sortGoalsByPriorityAndDimension,
 } from '../data/dimensions';
 import {
   connectGoogleWorkspaceAccount,
@@ -39,18 +52,23 @@ import {
   parseIcsEvents,
 } from '../services/googleWorkspace';
 import type {
+  ActivityCategory,
   AppState,
   BuJoEntry,
   BuJoEntryType,
   CalendarEventItem,
   ConnectedEmailAccount,
+  DailyTrackerLog,
   EmailAccountRole,
   FinanceTransaction,
-  LifeDimension,
+  ShoppingCategory,
+  TodoPriority,
 } from '../types/journal';
 
 interface PlannerViewProps {
   state: AppState;
+  launchTarget?: PlannerLaunchTarget | null;
+  onConsumeLaunchTarget?: () => void;
   onAddBuJoEntry: (entry: Omit<BuJoEntry, 'id' | 'createdAt' | 'status'>) => void;
   onUpdateBuJoEntry: (
     id: string,
@@ -59,6 +77,7 @@ interface PlannerViewProps {
         BuJoEntry,
         | 'content'
         | 'topic'
+        | 'tags'
         | 'folder'
         | 'pinned'
         | 'images'
@@ -70,34 +89,112 @@ interface PlannerViewProps {
     >
   ) => void;
   onAddCustomFolder: (folderName: string) => void;
+  onAddCustomTag?: (tagName: string) => void;
   onUpdateBuJoStatus: (id: string, status: 'open' | 'done' | 'migrated' | 'canceled', migrateToDate?: string) => void;
   onDeleteBuJoEntry: (id: string) => void;
   onLogGoalProgress: (goalId: string, amount: number, dateKey?: string) => void;
-  onUpdateDailyLog: (dateKey: string, patch: { moodScore?: 1 | 2 | 3 | 4 | 5; moodTags?: string[]; moodReason?: string }) => void;
+  onUpdateDailyLog: (dateKey: string, patch: Partial<Omit<DailyTrackerLog, 'date' | 'goalProgress'>>) => void;
   onAddTransaction: (tx: Omit<FinanceTransaction, 'id'>) => void;
   onUpsertEmailAccount: (account: ConnectedEmailAccount) => void;
   onRemoveEmailAccount: (accountId: string) => void;
   onMergeCalendarEvents: (events: CalendarEventItem[], replaceSource?: 'google' | 'ics') => void;
   onAddLocalCalendarEvent: (ev: Omit<CalendarEventItem, 'id'>) => void;
+  onAddCustomActivity?: (item: { labelTh: string; emoji: string; category: ActivityCategory }) => void;
+  onDeleteCustomActivity?: (id: string) => void;
+  onAddTodoItem?: (item: {
+    title: string;
+    dueDate?: string;
+    priority?: TodoPriority;
+    tags?: string[];
+  }) => void;
+  onToggleTodoItem?: (id: string) => void;
+  onDeleteTodoItem?: (id: string) => void;
+  onClearCompletedTodos?: () => void;
+  onAddShoppingItem?: (item: {
+    name: string;
+    quantity?: string;
+    estimatedPrice?: number;
+    category?: ShoppingCategory;
+  }) => void;
+  onToggleShoppingItem?: (id: string) => void;
+  onDeleteShoppingItem?: (id: string) => void;
+  onClearCheckedShoppingItems?: () => void;
+  onActionToast?: (title: string, detail?: string) => void;
 }
 
 type HorizonView = 'day' | 'week' | 'month' | 'year' | 'notes';
 
-const BUJO_TYPES: { id: BuJoEntryType; symbol: string; label: string }[] = [
-  { id: 'task', symbol: '•', label: 'งาน (Task)' },
-  { id: 'priority', symbol: '★', label: 'สำคัญ (Priority)' },
-  { id: 'event', symbol: '○', label: 'นัดหมาย (Event)' },
-  { id: 'note', symbol: '—', label: 'บันทึก (Note)' },
-  { id: 'idea', symbol: '!', label: 'ไอเดีย (Idea)' },
-  { id: 'dream', symbol: '☾', label: 'ความฝัน (Dream)' },
-  { id: 'meal', symbol: '◈', label: 'มื้ออาหาร (Meal)' },
+const BUJO_TYPES: {
+  id: BuJoEntryType;
+  symbol: string;
+  emoji: string;
+  labelTh: string;
+  labelEn: string;
+}[] = [
+  { id: 'task', symbol: '•', emoji: '✅', labelTh: 'งาน', labelEn: 'Task' },
+  { id: 'priority', symbol: '★', emoji: '⭐', labelTh: 'สำคัญ', labelEn: 'Priority' },
+  { id: 'event', symbol: '○', emoji: '📅', labelTh: 'นัดหมาย', labelEn: 'Event' },
+  { id: 'note', symbol: '—', emoji: '📝', labelTh: 'บันทึก', labelEn: 'Note' },
+  { id: 'idea', symbol: '!', emoji: '💡', labelTh: 'ไอเดีย', labelEn: 'Idea' },
+  { id: 'dream', symbol: '☾', emoji: '🌙', labelTh: 'ความฝัน', labelEn: 'Dream' },
+  { id: 'meal', symbol: '◈', emoji: '🍲', labelTh: 'มื้ออาหาร', labelEn: 'Meal' },
+];
+
+const DAILY_SMART_TEMPLATES: {
+  labelTh: string;
+  labelEn: string;
+  emoji: string;
+  type: BuJoEntryType;
+  folder: string;
+  textTh: string;
+  textEn: string;
+}[] = [
+  {
+    labelTh: 'Top 3 วันนี้',
+    labelEn: 'Top 3 Today',
+    emoji: '🎯',
+    type: 'priority',
+    folder: 'งานและโปรเจกต์',
+    textTh: 'Top 3 งานสำคัญวันนี้: 1) ',
+    textEn: 'Top 3 priorities today: 1) ',
+  },
+  {
+    labelTh: 'วัดความดัน',
+    labelEn: 'BP & Health',
+    emoji: '🩺',
+    type: 'note',
+    folder: 'สุขภาพและความดัน',
+    textTh: 'ความดันวันนี้: ___/___ mmHg · ชีพจร ___',
+    textEn: 'BP today: ___/___ mmHg · Pulse ___',
+  },
+  {
+    labelTh: 'บันทึกขอบคุณ',
+    labelEn: 'Gratitude',
+    emoji: '🌿',
+    type: 'note',
+    folder: 'หน้าหลัก',
+    textTh: 'เรื่องดีๆ ที่อยากขอบคุณวันนี้: ',
+    textEn: 'Grateful today for: ',
+  },
+  {
+    labelTh: 'มื้ออาหาร',
+    labelEn: 'Meal Log',
+    emoji: '🍲',
+    type: 'meal',
+    folder: 'หน้าหลัก',
+    textTh: 'มื้อวันนี้: ',
+    textEn: "Today's meal: ",
+  },
 ];
 
 export const PlannerView: React.FC<PlannerViewProps> = ({
   state,
+  launchTarget,
+  onConsumeLaunchTarget,
   onAddBuJoEntry,
   onUpdateBuJoEntry,
   onAddCustomFolder,
+  onAddCustomTag,
   onUpdateBuJoStatus,
   onDeleteBuJoEntry,
   onLogGoalProgress,
@@ -107,23 +204,66 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
   onRemoveEmailAccount,
   onMergeCalendarEvents,
   onAddLocalCalendarEvent,
+  onAddCustomActivity,
+  onDeleteCustomActivity,
+  onAddTodoItem,
+  onToggleTodoItem,
+  onDeleteTodoItem,
+  onClearCompletedTodos,
+  onAddShoppingItem,
+  onToggleShoppingItem,
+  onDeleteShoppingItem,
+  onClearCheckedShoppingItems,
+  onActionToast,
 }) => {
+  const isEn = state.language === 'en';
   const [horizon, setHorizon] = useState<HorizonView>('day');
   const [selectedDate, setSelectedDate] = useState<string>(formatLocalDateKey());
+  const [notesInitialQuery, setNotesInitialQuery] = useState('');
+  const [notesInitialFolder, setNotesInitialFolder] = useState<string | undefined>(undefined);
 
-  // Bullet Journal rapid logger
+  useEffect(() => {
+    if (!launchTarget) return;
+    if (launchTarget.horizon) setHorizon(launchTarget.horizon);
+    if (launchTarget.date) setSelectedDate(launchTarget.date);
+    setNotesInitialQuery(launchTarget.searchQuery || '');
+    setNotesInitialFolder(launchTarget.folder);
+    onConsumeLaunchTarget?.();
+  }, [launchTarget, onConsumeLaunchTarget]);
+
+  const orderedGoals = useMemo(
+    () => sortGoalsByPriorityAndDimension(state.goals),
+    [state.goals]
+  );
+
+  const allActivities = useMemo(
+    () => getAllActivityItems(state.customActivities),
+    [state.customActivities]
+  );
+
+  // Inline custom activity creator state
+  const [addingActivity, setAddingActivity] = useState(false);
+  const [newActLabel, setNewActLabel] = useState('');
+  const [newActEmoji, setNewActEmoji] = useState('✨');
+  const [newActCategory, setNewActCategory] = useState<ActivityCategory>('routine');
+
+  // Bullet Journal rapid logger (streamlined single folder/category + multi-tags)
   const [entryType, setEntryType] = useState<BuJoEntryType>('task');
   const [entryContent, setEntryContent] = useState('');
-  const [entryTopic, setEntryTopic] = useState('ทั่วไป');
-  const [customTopicInput, setCustomTopicInput] = useState('');
   const [entryFolder, setEntryFolder] = useState('หน้าหลัก');
-  const [entryDimension, setEntryDimension] = useState<LifeDimension>('work');
-  const [entryTime, setEntryTime] = useState('');
+  const [entryTags, setEntryTags] = useState<string[]>([]);
+  const [entryNewTag, setEntryNewTag] = useState('');
+  const [entryTime, setEntryTime] = useState('09:00');
   const [entryReminderOn, setEntryReminderOn] = useState(false);
   const [entryReminderDate, setEntryReminderDate] = useState(formatLocalDateKey());
   const [entryImages, setEntryImages] = useState<string[]>([]);
   const [previewImage, setPreviewImage] = useState<string | null>(null);
   const [customGoalInputs, setCustomGoalInputs] = useState<Record<string, string>>({});
+
+  const availableTagList = useMemo(
+    () => Array.from(new Set([...(state.customTags || DEFAULT_JOURNAL_TAGS), ...entryTags])),
+    [state.customTags, entryTags]
+  );
 
   // Finance quick logger
   const [txType, setTxType] = useState<'expense' | 'income' | 'saving'>('expense');
@@ -185,11 +325,13 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
       d.setDate(base.getDate() + i);
       return {
         key: formatLocalDateKey(d),
-        dayShort: ['อา', 'จ', 'อ', 'พ', 'พฤ', 'ศ', 'ส'][d.getDay()],
+        dayShort: (isEn
+          ? ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
+          : ['อา', 'จ', 'อ', 'พ', 'พฤ', 'ศ', 'ส'])[d.getDay()],
         dayNum: d.getDate(),
       };
     });
-  }, [selectedDateObj]);
+  }, [selectedDateObj, isEn]);
 
   // Month Calendar cells
   const monthCells = useMemo(() => {
@@ -261,15 +403,17 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
   const handleAddEntry = (e: React.FormEvent) => {
     e.preventDefault();
     if (!entryContent.trim() && entryImages.length === 0) return;
-    const topicToUse = customTopicInput.trim() || entryTopic;
+    const folderToUse = entryFolder || 'หน้าหลัก';
+    const contentText = entryContent.trim() || (isEn ? 'Photo note' : 'บันทึกภาพประกอบ');
     onAddBuJoEntry({
       date: selectedDate,
       type: entryType,
-      content: entryContent.trim() || 'บันทึกภาพประกอบ',
-      topic: topicToUse,
-      folder: entryFolder || 'หน้าหลัก',
-      dimension: entryDimension,
-      time: entryTime || undefined,
+      content: contentText,
+      topic: folderToUse,
+      tags: entryTags.length > 0 ? entryTags : undefined,
+      folder: folderToUse,
+      dimension: inferDimensionFromFolder(folderToUse),
+      time: entryReminderOn ? entryTime || '09:00' : undefined,
       images: entryImages.length > 0 ? entryImages : undefined,
       reminderEnabled: entryReminderOn,
       reminderDate: entryReminderOn ? entryReminderDate || selectedDate : undefined,
@@ -279,13 +423,21 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
       onAddLocalCalendarEvent({
         title: entryContent.trim(),
         date: selectedDate,
-        startTime: entryTime || 'ทั้งวัน',
+        startTime: entryReminderOn && entryTime ? entryTime : isEn ? 'All day' : 'ทั้งวัน',
         source: 'local',
       });
     }
+    const folderDisplay = getFolderLabel(folderToUse, state.language);
+    onActionToast?.(
+      isEn ? 'Journal entry saved' : 'เพิ่มบันทึกใหม่เรียบร้อยแล้ว',
+      isEn
+        ? `Added to "${folderDisplay}" (${selectedDate})`
+        : `เพิ่มเข้าไปใน "${folderDisplay}" และรายการวันนี้แล้ว`
+    );
     setEntryContent('');
-    setCustomTopicInput('');
-    setEntryTime('');
+    setEntryTags([]);
+    setEntryNewTag('');
+    setEntryTime('09:00');
     setEntryReminderOn(false);
     setEntryReminderDate(selectedDate);
     setEntryImages([]);
@@ -301,13 +453,37 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
       amount: amt,
       category:
         txType === 'saving'
-          ? 'เงินออมตามเป้าหมาย'
+          ? isEn
+            ? 'Goal Saving'
+            : 'เงินออมตามเป้าหมาย'
           : txType === 'income'
-          ? 'รายรับ'
+          ? isEn
+            ? 'Income'
+            : 'รายรับ'
+          : isEn
+          ? 'General Expense'
           : 'ค่าใช้จ่ายทั่วไป',
-      note: txNote.trim() || (txType === 'saving' ? 'ออมเงิน' : 'บันทึกรายการ'),
+      note:
+        txNote.trim() ||
+        (txType === 'saving'
+          ? isEn
+            ? 'Saving'
+            : 'ออมเงิน'
+          : txType === 'income'
+          ? isEn
+            ? 'Income'
+            : 'รายรับ'
+          : isEn
+          ? 'Expense'
+          : 'บันทึกรายการ'),
       linkedGoalId: txType === 'saving' && txGoalId ? txGoalId : undefined,
     });
+    onActionToast?.(
+      isEn ? 'Finance entry logged' : 'บันทึกรายการการเงินแล้ว',
+      `${txType === 'expense' ? '-' : '+'}฿${amt.toLocaleString(isEn ? 'en-US' : 'th-TH')} ${
+        txNote.trim() ? `· ${txNote.trim()}` : ''
+      }`
+    );
     setTxAmount('');
     setTxNote('');
   };
@@ -421,41 +597,106 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
 
   return (
     <div className="space-y-6">
-      {/* Header + Horizon Switcher (Day / Week / Month / Year) */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-semibold">สมุดบันทึกและตารางเวลา</h1>
-          <p className="text-sm text-[#5E6B63] dark:text-[#98A69D]">
-            {getThaiFullDate(selectedDateObj)}
-          </p>
-        </div>
+      {/* Digital Planner : Smart Journal Notebook Header + Index Tabs */}
+      <section className="bg-white dark:bg-[#17211C] bujo-dots border border-black/8 dark:border-white/10 rounded-3xl p-4 sm:p-5 space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex items-start gap-3">
+            <div className="w-10 h-10 rounded-2xl bg-[#2F6B4F]/12 text-[#2F6B4F] dark:text-[#7AC49D] flex items-center justify-center shrink-0">
+              <BookOpen className="w-5 h-5" />
+            </div>
+            <div>
+              <div className="text-[11px] font-semibold tracking-wide text-[#2F6B4F] dark:text-[#7AC49D]">
+                Digital Planner · Smart Journal
+              </div>
+              <h1 className="text-xl sm:text-2xl font-semibold leading-tight">
+                {isEn ? 'Smart Journal & Schedule' : 'สมุดบันทึกและตารางเวลา'}
+              </h1>
+              <p className="text-xs sm:text-sm text-[#5E6B63] dark:text-[#98A69D] mt-0.5">
+                {getThaiFullDate(selectedDateObj, state.language)} ·{' '}
+                {isEn
+                  ? `${dayEntries.length} notes · ${dayEvents.length} events`
+                  : `${dayEntries.length} บันทึก · ${dayEvents.length} นัดหมาย`}
+              </p>
+            </div>
+          </div>
 
-        <div className="inline-flex flex-wrap p-1 rounded-2xl bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 self-start">
-          {(
-            [
-              { id: 'day', label: 'รายวัน' },
-              { id: 'week', label: 'รายสัปดาห์' },
-              { id: 'month', label: 'รายเดือน' },
-              { id: 'year', label: 'รายปี' },
-              { id: 'notes', label: 'คลังโน้ต & ค้นหา' },
-            ] as { id: HorizonView; label: string }[]
-          ).map((tab) => (
+          <div
+            data-tour="planner-tabs"
+            className="inline-flex flex-wrap p-1 rounded-2xl bg-[#FAF8F4] dark:bg-white/5 border border-black/8 dark:border-white/10 self-start"
+          >
+            {(
+              [
+                { id: 'day', label: isEn ? 'Day' : 'รายวัน' },
+                { id: 'week', label: isEn ? 'Week' : 'รายสัปดาห์' },
+                { id: 'month', label: isEn ? 'Month' : 'รายเดือน' },
+                { id: 'year', label: isEn ? 'Year' : 'รายปี' },
+                { id: 'notes', label: isEn ? 'Notes & Tags' : 'คลังโน้ต & แท็ก' },
+              ] as { id: HorizonView; label: string }[]
+            ).map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => {
+                  if (
+                    tab.id === 'notes' &&
+                    (notesInitialFolder === 'shopping' || notesInitialFolder === 'todo')
+                  ) {
+                    setNotesInitialFolder('all');
+                  }
+                  setHorizon(tab.id);
+                }}
+                className={`min-h-[38px] px-3 rounded-xl text-xs font-medium whitespace-nowrap transition-colors flex items-center gap-1 ${
+                  horizon === tab.id &&
+                  !(
+                    tab.id === 'notes' &&
+                    (notesInitialFolder === 'shopping' || notesInitialFolder === 'todo')
+                  )
+                    ? 'bg-[#2F6B4F] text-white'
+                    : 'text-[#5E6B63] dark:text-[#98A69D] hover:text-[#1A2620] dark:hover:text-white'
+                }`}
+              >
+                {tab.id === 'notes' && <Search className="w-3.5 h-3.5" />}
+                <span>{tab.label}</span>
+              </button>
+            ))}
             <button
-              key={tab.id}
               type="button"
-              onClick={() => setHorizon(tab.id)}
-              className={`min-h-[40px] px-3 rounded-xl text-xs font-medium whitespace-nowrap transition-colors flex items-center gap-1 ${
-                horizon === tab.id
+              onClick={() => {
+                setNotesInitialFolder('todo');
+                setHorizon('notes');
+              }}
+              className={`min-h-[38px] px-3 rounded-xl text-xs font-medium whitespace-nowrap transition-colors flex items-center gap-1 ${
+                horizon === 'notes' && notesInitialFolder === 'todo'
                   ? 'bg-[#2F6B4F] text-white'
-                  : 'text-[#5E6B63] dark:text-[#98A69D]'
+                  : 'text-[#5E6B63] dark:text-[#98A69D] hover:text-[#1A2620] dark:hover:text-white'
               }`}
             >
-              {tab.id === 'notes' && <Search className="w-3.5 h-3.5" />}
-              <span>{tab.label}</span>
+              <CheckSquare className="w-3.5 h-3.5" />
+              <span>
+                To-Do ({(state.todoList || []).filter((i) => !i.done).length})
+              </span>
             </button>
-          ))}
+            <button
+              type="button"
+              onClick={() => {
+                setNotesInitialFolder('shopping');
+                setHorizon('notes');
+              }}
+              className={`min-h-[38px] px-3 rounded-xl text-xs font-medium whitespace-nowrap transition-colors flex items-center gap-1 ${
+                horizon === 'notes' && notesInitialFolder === 'shopping'
+                  ? 'bg-[#2F6B4F] text-white'
+                  : 'text-[#5E6B63] dark:text-[#98A69D] hover:text-[#1A2620] dark:hover:text-white'
+              }`}
+            >
+              <ShoppingCart className="w-3.5 h-3.5" />
+              <span>
+                {isEn ? 'Shopping' : 'ซื้อของ'} (
+                {(state.shoppingList || []).filter((i) => !i.checked).length})
+              </span>
+            </button>
+          </div>
         </div>
-      </div>
+      </section>
 
       {syncMessage && (
         <div className="p-3.5 rounded-2xl bg-[#2F6B4F]/10 text-[#2F6B4F] dark:text-[#7AC49D] text-sm font-medium">
@@ -604,6 +845,8 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                 const foodEarned = Object.values(
                   state.dailyLogs[cell]?.goalFoodAwarded || {}
                 ).reduce((sum, v) => sum + v, 0);
+                const cellMood = state.dailyLogs[cell]?.moodScore;
+                const moodMeta = cellMood ? MOOD_META[cellMood] : null;
                 const active = cell === selectedDate;
                 return (
                   <button
@@ -613,21 +856,86 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                       setSelectedDate(cell);
                       setHorizon('day');
                     }}
-                    className={`min-h-[54px] rounded-xl p-1.5 flex flex-col items-center justify-between text-xs transition-colors ${
+                    title={moodMeta ? `${cell} · ${moodMeta.labelTh}` : cell}
+                    className={`min-h-[66px] rounded-xl p-1.5 flex flex-col items-center justify-between text-xs transition-colors border ${
                       active
-                        ? 'bg-[#2F6B4F] text-white'
-                        : 'bg-[#FAF8F4] dark:bg-white/5 hover:bg-black/5'
+                        ? 'bg-[#2F6B4F] text-white border-[#2F6B4F]'
+                        : 'bg-[#FAF8F4] dark:bg-white/5 hover:bg-black/5 border-transparent'
                     }`}
                   >
-                    <span className="font-mono-num font-medium">{Number(cell.slice(8))}</span>
-                    <span className="text-[10px] opacity-80 font-mono-num">
-                      {count > 0 ? `${count} งาน` : ''}{' '}
-                      {foodEarned > 0 ? `🐾${foodEarned}` : ''}
+                    <span className="font-mono-num font-medium text-[11px]">
+                      {Number(cell.slice(8))}
+                    </span>
+                    {moodMeta ? (
+                      <span
+                        className="w-7 h-7 rounded-full border-2 flex items-center justify-center text-sm leading-none"
+                        style={{
+                          borderColor: moodMeta.colorHex,
+                          backgroundColor: active ? 'rgba(255,255,255,0.92)' : `${moodMeta.colorHex}26`,
+                        }}
+                        aria-label={moodMeta.labelTh}
+                      >
+                        {moodMeta.emoji}
+                      </span>
+                    ) : (
+                      <span className="w-5 h-5 rounded-full border border-dashed border-black/15 dark:border-white/15" />
+                    )}
+                    <span className="text-[9px] opacity-80 font-mono-num truncate max-w-full">
+                      {count > 0 ? `${count} งาน` : foodEarned > 0 ? `🐾${foodEarned}` : '—'}
                     </span>
                   </button>
                 );
               })}
             </div>
+
+            {/* Monthly Mood Color Summary Strip */}
+            {(() => {
+              const monthPrefix = `${selectedDateObj.getFullYear()}-${String(
+                selectedDateObj.getMonth() + 1
+              ).padStart(2, '0')}`;
+              const counts: Record<1 | 2 | 3 | 4 | 5, number> = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 };
+              let total = 0;
+              Object.entries(state.dailyLogs).forEach(([k, log]) => {
+                if (k.startsWith(monthPrefix) && log.moodScore) {
+                  counts[log.moodScore] += 1;
+                  total += 1;
+                }
+              });
+              return (
+                <div className="mt-4 pt-3 border-t border-black/6 dark:border-white/8 space-y-2">
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="font-medium">ปฏิทินสีอารมณ์ประจำเดือน</span>
+                    <span className="font-mono-num text-[11px] text-[#5E6B63] dark:text-[#98A69D]">
+                      บันทึกแล้ว {total} วัน
+                    </span>
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    {([5, 4, 3, 2, 1] as const).map((score) => {
+                      const meta = MOOD_META[score];
+                      return (
+                        <div
+                          key={score}
+                          className="inline-flex items-center gap-1.5 px-2 py-1 rounded-xl bg-[#FAF8F4] dark:bg-white/5 border border-black/6 dark:border-white/8 text-[11px]"
+                        >
+                          <span
+                            className="w-5 h-5 rounded-full border-2 flex items-center justify-center text-xs leading-none"
+                            style={{
+                              borderColor: meta.colorHex,
+                              backgroundColor: `${meta.colorHex}24`,
+                            }}
+                            aria-hidden="true"
+                          >
+                            {meta.emoji}
+                          </span>
+                          <span>{meta.shortTh}</span>
+                          <span className="font-mono-num font-semibold">{counts[score]}</span>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              );
+            })()}
           </div>
 
           {/* Weekly Summary Cards below Monthly Calendar */}
@@ -722,18 +1030,35 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
         </div>
       )}
 
-      {/* NOTION-STYLE NOTES WORKSPACE */}
+      {/* SMART JOURNAL NOTES WORKSPACE */}
       {horizon === 'notes' && (
         <NotionNotesWorkspace
           entries={state.bujoEntries}
           folders={state.customFolders}
+          availableTags={state.customTags || DEFAULT_JOURNAL_TAGS}
+          language={state.language}
+          initialQuery={notesInitialQuery}
+          initialFolder={notesInitialFolder}
+          todoList={state.todoList || []}
+          onAddTodoItem={onAddTodoItem}
+          onToggleTodoItem={onToggleTodoItem}
+          onDeleteTodoItem={onDeleteTodoItem}
+          onClearCompletedTodos={onClearCompletedTodos}
+          shoppingList={state.shoppingList || []}
+          onAddShoppingItem={onAddShoppingItem}
+          onToggleShoppingItem={onToggleShoppingItem}
+          onDeleteShoppingItem={onDeleteShoppingItem}
+          onClearCheckedShoppingItems={onClearCheckedShoppingItems}
+          onAddEntry={onAddBuJoEntry}
           onUpdateEntry={onUpdateBuJoEntry}
           onAddFolder={onAddCustomFolder}
+          onAddTag={onAddCustomTag}
           onDeleteEntry={onDeleteBuJoEntry}
           onJumpToDate={(dateKey) => {
             setSelectedDate(dateKey);
             setHorizon('day');
           }}
+          onActionToast={onActionToast}
         />
       )}
 
@@ -744,10 +1069,14 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
           <div className="lg:col-span-2 space-y-5">
             {/* Bullet Journal Entries List (First!) */}
             <div className="bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 rounded-3xl p-5 bujo-dots space-y-3">
-              <h3 className="text-base font-semibold">รายการบันทึกและแจ้งเตือนวันนี้</h3>
+              <h3 className="text-base font-semibold">
+                {isEn ? "Today's Notes & Reminders" : 'รายการบันทึกและแจ้งเตือนวันนี้'}
+              </h3>
               {dayEntries.length === 0 && dayEvents.length === 0 ? (
                 <p className="text-sm text-[#5E6B63] dark:text-[#98A69D] py-6 text-center">
-                  ยังไม่มีบันทึกในวันนี้ เลื่อนลงด้านล่างหรือกดปุ่ม + เพื่อเพิ่มบันทึกใหม่ได้เลย
+                  {isEn
+                    ? 'No entries for today yet. Scroll down to add a new note or use the + button.'
+                    : 'ยังไม่มีบันทึกในวันนี้ เลื่อนลงด้านล่างหรือกดปุ่ม + เพื่อเพิ่มบันทึกใหม่ได้เลย'}
                 </p>
               ) : (
                 <div className="divide-y divide-black/6 dark:divide-white/8">
@@ -826,12 +1155,15 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                                 {entry.content}
                               </div>
                               <div className="text-xs text-[#5E6B63] dark:text-[#98A69D]">
-                                {entry.topic}
-                                {entry.dimension ? ` · ${DIMENSION_MAP[entry.dimension].labelTh}` : ''}
-                                {entry.time ? ` · ${entry.time}` : ''}
+                                {getFolderLabel(entry.folder || entry.topic, state.language)}
                                 {entry.reminderEnabled
-                                  ? ` · แจ้งเตือน ${entry.reminderDate || entry.date} ${entry.reminderTime || '09:00'}`
+                                  ? ` · ${isEn ? 'Reminder' : 'แจ้งเตือน'} ${entry.reminderDate || entry.date} ${entry.reminderTime || '09:00'}`
                                   : ''}
+                                {entry.tags && entry.tags.length > 0 && (
+                                  <span className="ml-1.5 text-[#2F6B4F] dark:text-[#7AC49D]">
+                                    {entry.tags.map((tg) => `#${getTagLabel(tg, state.language)}`).join(' ')}
+                                  </span>
+                                )}
                               </div>
                             </div>
                           </button>
@@ -924,30 +1256,51 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
             <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
               {/* Goal & Mood Tracker */}
               <div className="bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 rounded-3xl p-5 space-y-4">
-                <h3 className="text-base font-semibold">Daily Tracker & อารมณ์</h3>
+                <h3 className="text-base font-semibold">
+                  {isEn ? 'Daily Tracker & Mood' : 'Daily Tracker & อารมณ์'}
+                </h3>
                 <div className="space-y-3">
-                  {state.goals.map((g) => {
+                  {orderedGoals.map((g) => {
                     const val = dayLog.goalProgress[g.id] || 0;
-                    const inc = g.dailyTarget >= 1000 ? 1000 : g.dailyTarget >= 100 ? 100 : 1;
+                    const pct = Math.min(100, Math.round((val / Math.max(1, g.dailyTarget)) * 100));
                     return (
                       <div key={g.id} className="space-y-1.5 text-sm">
                         <div className="flex items-center justify-between gap-2">
                           <div className="min-w-0">
                             <div className="font-medium truncate">{g.actionPlanTitle}</div>
                             <div className="text-xs font-mono-num text-[#5E6B63]">
-                              {val.toLocaleString('th-TH')} / {g.dailyTarget.toLocaleString('th-TH')}{' '}
-                              {g.unit}
+                              {val.toLocaleString(isEn ? 'en-US' : 'th-TH')} /{' '}
+                              {g.dailyTarget.toLocaleString(isEn ? 'en-US' : 'th-TH')} {g.unit} ({pct}%)
                             </div>
                           </div>
-                          <button
-                            type="button"
-                            onClick={() => onLogGoalProgress(g.id, inc, selectedDate)}
-                            className="min-h-[36px] px-3 rounded-xl bg-[#2F6B4F]/12 text-[#2F6B4F] dark:text-[#7AC49D] text-xs font-semibold shrink-0"
-                          >
-                            +{inc.toLocaleString('th-TH')}
-                          </button>
                         </div>
-                        <div className="flex items-center gap-1.5">
+                        <div className="h-1.5 w-full rounded-full bg-black/6 dark:bg-white/10 overflow-hidden">
+                          <div
+                            className="h-full rounded-full bg-[#2F6B4F] transition-all"
+                            style={{ width: `${pct}%` }}
+                          />
+                        </div>
+                        <form
+                          onSubmit={(e) => {
+                            e.preventDefault();
+                            const num = Number(customGoalInputs[g.id]);
+                            if (!num || num <= 0) return;
+                            onLogGoalProgress(g.id, num, selectedDate);
+                            const nextVal = val + num;
+                            const nextPct = Math.min(
+                              100,
+                              Math.round((nextVal / Math.max(1, g.dailyTarget)) * 100)
+                            );
+                            onActionToast?.(
+                              isEn ? `Logged +${num} ${g.unit}` : `บันทึก +${num} ${g.unit} แล้ว`,
+                              `${g.actionPlanTitle} · ${nextVal.toLocaleString(
+                                isEn ? 'en-US' : 'th-TH'
+                              )}/${g.dailyTarget.toLocaleString(isEn ? 'en-US' : 'th-TH')} (${nextPct}%)`
+                            );
+                            setCustomGoalInputs((prev) => ({ ...prev, [g.id]: '' }));
+                          }}
+                          className="flex items-center gap-1.5"
+                        >
                           <input
                             type="number"
                             min={1}
@@ -959,66 +1312,260 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                                 [g.id]: e.target.value,
                               }))
                             }
-                            placeholder={`กรอก${g.unit} เช่น 265`}
-                            className="flex-1 min-w-0 h-8 rounded-lg border border-black/10 dark:border-white/15 bg-[#FAF8F4] dark:bg-[#101714] px-2.5 text-xs font-mono-num"
+                            placeholder={
+                              isEn ? `Enter ${g.unit} (e.g. 25)` : `กรอกจำนวน${g.unit} เช่น 25`
+                            }
+                            className="flex-1 min-w-0 h-9 rounded-lg border border-black/10 dark:border-white/15 bg-[#FAF8F4] dark:bg-[#101714] px-2.5 text-xs font-mono-num"
                           />
                           <button
-                            type="button"
-                            onClick={() => {
-                              const num = Number(customGoalInputs[g.id]);
-                              if (!num || num <= 0) return;
-                              onLogGoalProgress(g.id, num, selectedDate);
-                              setCustomGoalInputs((prev) => ({ ...prev, [g.id]: '' }));
-                            }}
-                            className="h-8 px-2.5 rounded-lg bg-[#1A2620] dark:bg-[#EDF2EE] text-white dark:text-[#101714] text-[11px] font-medium shrink-0"
+                            type="submit"
+                            className="h-9 px-3 rounded-lg bg-[#2F6B4F] text-white text-xs font-medium shrink-0 hover:bg-[#25573F]"
                           >
-                            บันทึก
+                            {isEn ? 'Save' : 'บันทึก'}
                           </button>
-                        </div>
+                        </form>
                       </div>
                     );
                   })}
                 </div>
 
-                <div className="pt-2 border-t border-black/6 dark:border-white/8">
-                  <div className="flex items-center justify-between mb-2">
-                    <div className="text-xs font-medium">อารมณ์ประจำวัน (Mood Tracker)</div>
-                    {dayLog.moodScore && (
-                      <div className="flex items-center gap-1.5 text-[11px] font-medium text-[#5E6B63] dark:text-[#98A69D]">
-                        <span
-                          className="w-2.5 h-2.5 rounded-full"
-                          style={{ backgroundColor: MOOD_META[dayLog.moodScore].colorHex }}
-                        />
-                        <span>{MOOD_META[dayLog.moodScore].labelTh}</span>
+                <div className="pt-2 border-t border-black/6 dark:border-white/8 space-y-3">
+                  <div>
+                    <div className="flex items-center justify-between mb-2">
+                      <div className="text-xs font-medium">
+                        {isEn ? 'Daily Mood Tracker' : 'อารมณ์ประจำวัน (Mood Tracker)'}
+                      </div>
+                      {dayLog.moodScore && (
+                        <div className="flex items-center gap-1.5 text-[11px] font-medium text-[#5E6B63] dark:text-[#98A69D]">
+                          <span
+                            className="w-5 h-5 rounded-full border-2 flex items-center justify-center text-xs leading-none"
+                            style={{
+                              borderColor: MOOD_META[dayLog.moodScore].colorHex,
+                              backgroundColor: `${MOOD_META[dayLog.moodScore].colorHex}24`,
+                            }}
+                            aria-hidden="true"
+                          >
+                            {MOOD_META[dayLog.moodScore].emoji}
+                          </span>
+                          <span>
+                            {isEn
+                              ? MOOD_META[dayLog.moodScore].labelEn
+                              : MOOD_META[dayLog.moodScore].labelTh}
+                          </span>
+                        </div>
+                      )}
+                    </div>
+                    <div className="grid grid-cols-5 gap-1.5">
+                      {([5, 4, 3, 2, 1] as const).map((score) => {
+                        const meta = MOOD_META[score];
+                        const selected = dayLog.moodScore === score;
+                        return (
+                          <button
+                            key={score}
+                            type="button"
+                            onClick={() => {
+                              onUpdateDailyLog(selectedDate, { moodScore: score });
+                              onActionToast?.(
+                                isEn
+                                  ? `Mood saved: ${meta.emoji} ${meta.shortEn}`
+                                  : `บันทึกอารมณ์แล้ว: ${meta.emoji} ${meta.shortTh}`,
+                                isEn ? 'Updated on your mood calendar' : 'อัปเดตในปฏิทินอารมณ์แล้ว'
+                              );
+                            }}
+                            title={isEn ? meta.labelEn : meta.labelTh}
+                            className={`min-h-[58px] rounded-xl border-2 flex flex-col items-center justify-center gap-0.5 transition-all ${
+                              selected
+                                ? 'bg-[#FAF8F4] dark:bg-white/10 shadow-sm'
+                                : 'border-black/10 dark:border-white/10 hover:border-black/25'
+                            }`}
+                            style={
+                              selected
+                                ? {
+                                    borderColor: meta.colorHex,
+                                    backgroundColor: `${meta.colorHex}18`,
+                                  }
+                                : undefined
+                            }
+                          >
+                            <span
+                              className="w-8 h-8 rounded-full border-2 flex items-center justify-center text-base leading-none"
+                              style={{
+                                borderColor: meta.colorHex,
+                                backgroundColor: `${meta.colorHex}26`,
+                              }}
+                              aria-hidden="true"
+                            >
+                              {meta.emoji}
+                            </span>
+                            <span className="text-[10px] font-medium leading-none truncate max-w-full px-0.5">
+                              {isEn ? meta.shortEn : meta.shortTh}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  {/* Topic-Colored Daily Activities + Custom Activity Creator */}
+                  <div className="space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-medium">กิจกรรมวันนี้</span>
+                      <div className="flex items-center gap-2">
+                        <span className="text-[11px] font-mono-num text-[#5E6B63] dark:text-[#98A69D]">
+                          {(dayLog.activities || []).length} กิจกรรม
+                        </span>
+                        {onAddCustomActivity && (
+                          <button
+                            type="button"
+                            onClick={() => setAddingActivity((v) => !v)}
+                            className="text-[11px] font-medium text-[#2F6B4F] dark:text-[#7AC49D] hover:underline"
+                          >
+                            {addingActivity ? 'ปิด' : '+ เพิ่มกิจกรรมเอง'}
+                          </button>
+                        )}
+                      </div>
+                    </div>
+
+                    {addingActivity && onAddCustomActivity && (
+                      <div className="p-3 rounded-2xl bg-[#FAF8F4] dark:bg-white/5 border border-black/10 dark:border-white/12 space-y-2.5">
+                        <div className="flex gap-1.5">
+                          <span className="w-9 h-9 rounded-xl bg-white dark:bg-[#101714] border border-black/10 dark:border-white/15 flex items-center justify-center text-base shrink-0">
+                            {newActEmoji}
+                          </span>
+                          <input
+                            type="text"
+                            value={newActLabel}
+                            onChange={(e) => setNewActLabel(e.target.value)}
+                            placeholder="ชื่อกิจกรรม เช่น โยคะ, เล่นกับแมว..."
+                            className="flex-1 min-w-0 h-9 rounded-xl border border-black/12 dark:border-white/15 bg-white dark:bg-[#101714] px-2.5 text-xs"
+                          />
+                        </div>
+                        <div className="flex flex-wrap gap-1">
+                          {ACTIVITY_EMOJI_CHOICES.slice(0, 16).map((em) => (
+                            <button
+                              key={em}
+                              type="button"
+                              onClick={() => setNewActEmoji(em)}
+                              className={`w-7 h-7 rounded-lg text-sm flex items-center justify-center border ${
+                                newActEmoji === em
+                                  ? 'border-[#2F6B4F] bg-[#2F6B4F]/15'
+                                  : 'border-transparent hover:bg-black/5 dark:hover:bg-white/10'
+                              }`}
+                            >
+                              {em}
+                            </button>
+                          ))}
+                        </div>
+                        <div className="flex flex-wrap gap-1">
+                          {ACTIVITY_CATEGORY_LIST.map((cat) => {
+                            const activeCat = newActCategory === cat.id;
+                            return (
+                              <button
+                                key={cat.id}
+                                type="button"
+                                onClick={() => setNewActCategory(cat.id)}
+                                className="h-7 px-2 rounded-lg text-[10px] font-medium border flex items-center gap-1"
+                                style={
+                                  activeCat
+                                    ? {
+                                        borderColor: cat.colorHex,
+                                        backgroundColor: `${cat.colorHex}24`,
+                                        color: cat.colorHex,
+                                      }
+                                    : { borderColor: 'rgba(128,128,128,0.2)' }
+                                }
+                              >
+                                <span
+                                  className="w-2 h-2 rounded-full shrink-0"
+                                  style={{ backgroundColor: cat.colorHex }}
+                                />
+                                <span>{cat.labelTh}</span>
+                              </button>
+                            );
+                          })}
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (!newActLabel.trim()) return;
+                            onAddCustomActivity({
+                              labelTh: newActLabel.trim(),
+                              emoji: newActEmoji,
+                              category: newActCategory,
+                            });
+                            setNewActLabel('');
+                            setAddingActivity(false);
+                          }}
+                          className="w-full h-8 rounded-xl bg-[#2F6B4F] text-white text-xs font-medium"
+                        >
+                          บันทึกกิจกรรมนี้
+                        </button>
                       </div>
                     )}
-                  </div>
-                  <div className="grid grid-cols-5 gap-1.5">
-                    {([5, 4, 3, 2, 1] as const).map((score) => {
-                      const meta = MOOD_META[score];
-                      const selected = dayLog.moodScore === score;
-                      return (
-                        <button
-                          key={score}
-                          type="button"
-                          onClick={() => onUpdateDailyLog(selectedDate, { moodScore: score })}
-                          title={meta.labelTh}
-                          className={`min-h-[46px] rounded-xl border flex flex-col items-center justify-center gap-1 transition-all ${
-                            selected
-                              ? 'border-[#1A2620] dark:border-white ring-1 ring-[#1A2620] dark:ring-white bg-[#FAF8F4] dark:bg-white/5'
-                              : 'border-black/10 dark:border-white/10 hover:border-black/25'
-                          }`}
-                        >
-                          <span
-                            className="w-3.5 h-3.5 rounded-full"
-                            style={{ backgroundColor: meta.colorHex }}
-                          />
-                          <span className="text-[10px] font-medium leading-none truncate max-w-full px-0.5">
-                            {meta.shortTh}
-                          </span>
-                        </button>
-                      );
-                    })}
+
+                    <div className="flex flex-wrap gap-1.5">
+                      {allActivities.map((act) => {
+                        const currentActs = dayLog.activities || [];
+                        const active = currentActs.includes(act.id);
+                        const catMeta = ACTIVITY_CATEGORY_META[act.category];
+                        const isCustom = (state.customActivities || []).some((c) => c.id === act.id);
+                        const actLabel = isEn ? act.labelEn || act.labelTh : act.labelTh;
+                        return (
+                          <div key={act.id} className="inline-flex items-center">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const next = active
+                                  ? currentActs.filter((id) => id !== act.id)
+                                  : [...currentActs, act.id];
+                                onUpdateDailyLog(selectedDate, { activities: next });
+                                if (!active) {
+                                  onActionToast?.(
+                                    isEn
+                                      ? `Logged ${act.emoji} ${actLabel}`
+                                      : `บันทึกกิจกรรม ${act.emoji} ${actLabel} แล้ว`
+                                  );
+                                }
+                              }}
+                              className={`min-h-[32px] px-2.5 border text-[11px] font-medium inline-flex items-center gap-1 transition-all ${
+                                isCustom && onDeleteCustomActivity
+                                  ? 'rounded-l-xl border-r-0'
+                                  : 'rounded-xl'
+                              }`}
+                              style={
+                                active
+                                  ? {
+                                      backgroundColor: `${catMeta.colorHex}24`,
+                                      borderColor: catMeta.colorHex,
+                                      color: catMeta.colorHex,
+                                    }
+                                  : {
+                                      backgroundColor: `${catMeta.colorHex}0D`,
+                                      borderColor: `${catMeta.colorHex}35`,
+                                    }
+                              }
+                            >
+                              <span aria-hidden="true">{act.emoji}</span>
+                              <span>{actLabel}</span>
+                            </button>
+                            {isCustom && onDeleteCustomActivity && (
+                              <button
+                                type="button"
+                                onClick={() => onDeleteCustomActivity(act.id)}
+                                aria-label={isEn ? `Delete ${actLabel}` : `ลบกิจกรรม ${actLabel}`}
+                                className="min-h-[32px] px-1.5 rounded-r-xl border text-[10px] hover:bg-rose-500/15 hover:text-rose-600"
+                                style={{
+                                  backgroundColor: `${catMeta.colorHex}0D`,
+                                  borderColor: `${catMeta.colorHex}35`,
+                                }}
+                              >
+                                ×
+                              </button>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
                   </div>
                 </div>
               </div>
@@ -1027,19 +1574,21 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
               <div className="bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 rounded-3xl p-5 space-y-3">
                 <div className="flex items-center gap-2">
                   <Wallet className="w-4 h-4 text-[#7B4FA3]" />
-                  <h3 className="text-base font-semibold">บันทึกรายรับ-จ่ายและออมเงิน</h3>
+                  <h3 className="text-base font-semibold">
+                    {isEn ? 'Income, Expenses & Savings' : 'บันทึกรายรับ-จ่ายและออมเงิน'}
+                  </h3>
                 </div>
                 <form onSubmit={handleAddFinanceTx} className="space-y-2.5">
                   <div className="grid grid-cols-3 gap-1.5">
                     {[
-                      { id: 'expense', label: 'รายจ่าย' },
-                      { id: 'saving', label: 'ออมเงิน' },
-                      { id: 'income', label: 'รายรับ' },
+                      { id: 'expense', label: isEn ? 'Expense' : 'รายจ่าย' },
+                      { id: 'saving', label: isEn ? 'Saving' : 'ออมเงิน' },
+                      { id: 'income', label: isEn ? 'Income' : 'รายรับ' },
                     ].map((t) => (
                       <button
                         key={t.id}
                         type="button"
-                        onClick={() => setTxType(t.id as any)}
+                        onClick={() => setTxType(t.id as 'expense' | 'income' | 'saving')}
                         className={`min-h-[38px] rounded-xl text-xs font-medium ${
                           txType === t.id
                             ? 'bg-[#1A2620] text-white dark:bg-[#EDF2EE] dark:text-[#101714]'
@@ -1056,14 +1605,14 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                       min={1}
                       value={txAmount}
                       onChange={(e) => setTxAmount(e.target.value)}
-                      placeholder="จำนวนเงิน (บาท)"
+                      placeholder={isEn ? 'Amount (฿)' : 'จำนวนเงิน (บาท)'}
                       className="w-32 min-h-[42px] rounded-xl border border-black/12 dark:border-white/15 bg-transparent px-3 text-sm font-mono-num"
                     />
                     <input
                       type="text"
                       value={txNote}
                       onChange={(e) => setTxNote(e.target.value)}
-                      placeholder="รายละเอียด..."
+                      placeholder={isEn ? 'Note...' : 'รายละเอียด...'}
                       className="flex-1 min-h-[42px] rounded-xl border border-black/12 dark:border-white/15 bg-transparent px-3 text-sm"
                     />
                   </div>
@@ -1073,7 +1622,11 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                       onChange={(e) => setTxGoalId(e.target.value)}
                       className="w-full min-h-[40px] rounded-xl border border-black/10 dark:border-white/15 bg-white dark:bg-[#101714] px-2.5 text-xs"
                     >
-                      <option value="">เชื่อมกับเป้าหมายการเงิน (รับอาหารให้น้องแมวสามสี)</option>
+                      <option value="">
+                        {isEn
+                          ? 'Link to a finance goal (earns food for Calico)'
+                          : 'เชื่อมกับเป้าหมายการเงิน (รับอาหารให้น้องแมวสามสี)'}
+                      </option>
                       {state.goals.map((g) => (
                         <option key={g.id} value={g.id}>
                           {g.title}
@@ -1085,7 +1638,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                     type="submit"
                     className="w-full min-h-[42px] rounded-xl bg-[#2F6B4F] text-white text-xs font-medium"
                   >
-                    บันทึกรายการการเงิน
+                    {isEn ? 'Save Transaction' : 'บันทึกรายการการเงิน'}
                   </button>
                 </form>
 
@@ -1097,7 +1650,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                         {tx.type === 'expense' ? '-' : '+'}
                         {state.privacy.hideFinancialAmounts
                           ? '•••'
-                          : tx.amount.toLocaleString('th-TH')}{' '}
+                          : tx.amount.toLocaleString(isEn ? 'en-US' : 'th-TH')}{' '}
                         ฿
                       </span>
                     </div>
@@ -1112,11 +1665,35 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
               onSubmit={handleAddEntry}
               className="bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 rounded-3xl p-5 space-y-3"
             >
-              <div className="flex items-center justify-between">
-                <h2 className="text-base font-semibold">เพิ่มบันทึกใหม่ (Bullet Journal)</h2>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2 className="text-base font-semibold flex items-center gap-1.5">
+                  <Sparkles className="w-4 h-4 text-[#2F6B4F] dark:text-[#7AC49D]" />
+                  <span>{isEn ? 'Add New Note (Smart Journal)' : 'เพิ่มบันทึกใหม่ (Smart Journal)'}</span>
+                </h2>
                 <span className="text-xs text-[#5E6B63] dark:text-[#98A69D]">
-                  แนบรูปภาพและตั้งเตือนความจำได้
+                  {isEn
+                    ? 'Templates, photo attachments & reminders'
+                    : 'เลือกเทมเพลตด่วน แนบรูปภาพ และตั้งเตือนได้'}
                 </span>
+              </div>
+
+              {/* 1-Click Smart Journal Templates */}
+              <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
+                {DAILY_SMART_TEMPLATES.map((tpl) => (
+                  <button
+                    key={tpl.labelTh}
+                    type="button"
+                    onClick={() => {
+                      setEntryType(tpl.type);
+                      setEntryFolder(tpl.folder);
+                      setEntryContent(isEn ? tpl.textEn : tpl.textTh);
+                    }}
+                    className="min-h-[34px] px-2.5 rounded-xl bg-[#FAF6EC] dark:bg-white/5 border border-black/8 dark:border-white/10 hover:border-[#2F6B4F] text-[11px] font-medium whitespace-nowrap shrink-0 flex items-center gap-1"
+                  >
+                    <span aria-hidden="true">{tpl.emoji}</span>
+                    <span>{isEn ? tpl.labelEn : tpl.labelTh}</span>
+                  </button>
+                ))}
               </div>
 
               <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
@@ -1131,8 +1708,8 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                         : 'bg-[#FAF8F4] dark:bg-white/5 border border-black/8 dark:border-white/10'
                     }`}
                   >
-                    <span className="font-mono-num">{t.symbol}</span>
-                    <span>{t.label.split(' ')[0]}</span>
+                    <span aria-hidden="true">{t.emoji}</span>
+                    <span>{isEn ? t.labelEn : t.labelTh}</span>
                   </button>
                 ))}
               </div>
@@ -1142,16 +1719,20 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                   type="text"
                   value={entryContent}
                   onChange={(e) => setEntryContent(e.target.value)}
-                  placeholder="พิมพ์สิ่งที่ต้องทำ นัดหมาย ไอเดีย ความฝัน หรือบันทึกสุขภาพ..."
+                  placeholder={
+                    isEn
+                      ? 'Write a task, event, idea, dream, or health log...'
+                      : 'พิมพ์สิ่งที่ต้องทำ นัดหมาย ไอเดีย ความฝัน หรือบันทึกสุขภาพ...'
+                  }
                   className="flex-1 min-h-[46px] rounded-2xl border border-black/12 dark:border-white/15 bg-[#FAF8F4] dark:bg-[#101714] px-4 text-sm"
                 />
                 <div className="flex items-center gap-2 shrink-0">
                   <label
-                    title="แนบรูปภาพประกอบโน้ต"
+                    title={isEn ? 'Attach images' : 'แนบรูปภาพประกอบโน้ต'}
                     className="min-h-[46px] min-w-[46px] px-3 rounded-2xl border border-black/12 dark:border-white/15 flex items-center justify-center gap-1.5 text-xs font-medium cursor-pointer hover:bg-black/5 dark:hover:bg-white/10"
                   >
                     <ImagePlus className="w-4 h-4 text-[#2F6B4F] dark:text-[#7AC49D]" />
-                    <span className="sm:hidden lg:inline">แนบรูป</span>
+                    <span className="sm:hidden lg:inline">{isEn ? 'Photo' : 'แนบรูป'}</span>
                     <input
                       type="file"
                       accept="image/*"
@@ -1170,7 +1751,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                     className="flex-1 sm:flex-initial min-h-[46px] px-5 rounded-2xl bg-[#2F6B4F] text-white text-sm font-medium hover:bg-[#25573F] shrink-0 flex items-center justify-center gap-1.5"
                   >
                     <Plus className="w-4 h-4" />
-                    <span>เพิ่มบันทึก</span>
+                    <span>{isEn ? 'Add Note' : 'เพิ่มบันทึก'}</span>
                   </button>
                 </div>
               </div>
@@ -1182,13 +1763,17 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                       key={idx}
                       className="relative w-16 h-16 rounded-xl overflow-hidden border border-black/10 dark:border-white/15"
                     >
-                      <img src={src} alt="รูปตัวอย่าง" className="w-full h-full object-cover" />
+                      <img
+                        src={src}
+                        alt={isEn ? 'Attachment preview' : 'รูปตัวอย่าง'}
+                        className="w-full h-full object-cover"
+                      />
                       <button
                         type="button"
                         onClick={() =>
                           setEntryImages((prev) => prev.filter((_, i) => i !== idx))
                         }
-                        aria-label="ลบรูปแนบ"
+                        aria-label={isEn ? 'Remove image' : 'ลบรูปแนบ'}
                         className="absolute top-0.5 right-0.5 w-5 h-5 rounded-full bg-black/70 text-white flex items-center justify-center"
                       >
                         <X className="w-3 h-3" />
@@ -1198,89 +1783,123 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                 </div>
               )}
 
-              <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 text-xs">
-                <select
-                  value={entryTopic}
-                  onChange={(e) => setEntryTopic(e.target.value)}
-                  className="min-h-[40px] rounded-xl border border-black/10 dark:border-white/15 bg-white dark:bg-[#101714] px-2.5"
-                >
-                  {state.customTopics.map((topic) => (
-                    <option key={topic} value={topic}>
-                      หัวข้อ: {topic}
-                    </option>
-                  ))}
-                </select>
+              {/* Multi-Tag Picker for Day Note */}
+              <div className="space-y-1.5">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="text-[11px] text-[#5E6B63] dark:text-[#98A69D] flex items-center gap-1 mr-0.5">
+                    <Hash className="w-3 h-3" />
+                    <span>{isEn ? 'Tags (multi):' : 'แท็ก (เลือกได้หลายอัน):'}</span>
+                  </span>
+                  {availableTagList.map((tg) => {
+                    const active = entryTags.includes(tg);
+                    return (
+                      <button
+                        key={tg}
+                        type="button"
+                        onClick={() =>
+                          setEntryTags((prev) =>
+                            prev.includes(tg) ? prev.filter((x) => x !== tg) : [...prev, tg]
+                          )
+                        }
+                        className={`min-h-[28px] px-2.5 rounded-lg text-[11px] font-medium border transition-colors ${
+                          active
+                            ? 'bg-[#2F6B4F] text-white border-[#2F6B4F]'
+                            : 'bg-[#FAF8F4] dark:bg-white/5 border-black/10 dark:border-white/12 text-[#324039] dark:text-[#C5D1CA] hover:border-[#2F6B4F]'
+                        }`}
+                      >
+                        #{getTagLabel(tg, state.language)}
+                      </button>
+                    );
+                  })}
+                  <input
+                    type="text"
+                    value={entryNewTag}
+                    onChange={(e) => setEntryNewTag(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault();
+                        const clean = entryNewTag.trim().replace(/^#/, '');
+                        if (!clean) return;
+                        onAddCustomTag?.(clean);
+                        setEntryTags((prev) => (prev.includes(clean) ? prev : [...prev, clean]));
+                        setEntryNewTag('');
+                      }
+                    }}
+                    placeholder={isEn ? '+ New tag' : '+ เพิ่มแท็ก'}
+                    className="w-24 h-7 rounded-lg border border-black/10 dark:border-white/15 bg-[#FAF8F4] dark:bg-[#101714] px-2 text-[11px]"
+                  />
+                </div>
+              </div>
+
+              {/* Streamlined Single Category/Folder Selector + Reminder Toggle (No clock input when Reminder is OFF) */}
+              <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 text-xs">
                 <select
                   value={entryFolder}
                   onChange={(e) => setEntryFolder(e.target.value)}
-                  className="min-h-[40px] rounded-xl border border-black/10 dark:border-white/15 bg-white dark:bg-[#101714] px-2.5"
+                  aria-label={isEn ? 'Category / Folder' : 'หมวดหมู่ / โฟลเดอร์'}
+                  className="flex-1 min-h-[40px] rounded-xl border border-black/10 dark:border-white/15 bg-white dark:bg-[#101714] px-2.5"
                 >
                   {state.customFolders.map((folder) => (
                     <option key={folder} value={folder}>
-                      โฟลเดอร์: {folder}
+                      {isEn
+                        ? `Folder: ${getFolderLabel(folder, 'en')}`
+                        : `หมวดหมู่ / โฟลเดอร์: ${folder}`}
                     </option>
                   ))}
                 </select>
-                <input
-                  type="text"
-                  value={customTopicInput}
-                  onChange={(e) => setCustomTopicInput(e.target.value)}
-                  placeholder="หรือตั้งหัวข้อใหม่..."
-                  className="min-h-[40px] rounded-xl border border-black/10 dark:border-white/15 bg-white dark:bg-[#101714] px-2.5"
-                />
-                <select
-                  value={entryDimension}
-                  onChange={(e) => setEntryDimension(e.target.value as LifeDimension)}
-                  className="min-h-[40px] rounded-xl border border-black/10 dark:border-white/15 bg-white dark:bg-[#101714] px-2.5"
+                <button
+                  type="button"
+                  onClick={() => {
+                    const next = !entryReminderOn;
+                    setEntryReminderOn(next);
+                    if (next) {
+                      setEntryReminderDate(selectedDate);
+                      if (!entryTime) setEntryTime('09:00');
+                    }
+                  }}
+                  title={
+                    entryReminderOn
+                      ? isEn
+                        ? 'Reminder on'
+                        : 'เปิดการแจ้งเตือนโน้ตนี้'
+                      : isEn
+                      ? 'Reminder off'
+                      : 'ปิดการแจ้งเตือนโน้ตนี้'
+                  }
+                  className={`min-h-[40px] px-3.5 rounded-xl border flex items-center justify-center gap-1.5 shrink-0 transition-colors ${
+                    entryReminderOn
+                      ? 'bg-[#2F6B4F] text-white border-[#2F6B4F]'
+                      : 'bg-white dark:bg-[#101714] border-black/10 dark:border-white/15 text-[#5E6B63]'
+                  }`}
                 >
-                  {DIMENSIONS.map((d) => (
-                    <option key={d.id} value={d.id}>
-                      มิติ: {d.labelTh}
-                    </option>
-                  ))}
-                </select>
-                <div className="flex items-center gap-1.5 col-span-2 sm:col-span-1">
-                  <input
-                    type="time"
-                    value={entryTime}
-                    onChange={(e) => setEntryTime(e.target.value)}
-                    className="flex-1 min-w-0 min-h-[40px] rounded-xl border border-black/10 dark:border-white/15 bg-white dark:bg-[#101714] px-2 font-mono-num"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const next = !entryReminderOn;
-                      setEntryReminderOn(next);
-                      if (next) setEntryReminderDate(selectedDate);
-                    }}
-                    title={entryReminderOn ? 'เปิดการแจ้งเตือนโน้ตนี้' : 'ปิดการแจ้งเตือนโน้ตนี้'}
-                    className={`min-h-[40px] px-2.5 rounded-xl border flex items-center gap-1 shrink-0 transition-colors ${
-                      entryReminderOn
-                        ? 'bg-[#2F6B4F] text-white border-[#2F6B4F]'
-                        : 'bg-white dark:bg-[#101714] border-black/10 dark:border-white/15 text-[#5E6B63]'
-                    }`}
-                  >
-                    {entryReminderOn ? <Bell className="w-3.5 h-3.5" /> : <BellOff className="w-3.5 h-3.5" />}
-                    <span className="text-[11px]">{entryReminderOn ? 'เตือน' : 'ไม่เตือน'}</span>
-                  </button>
-                </div>
+                  {entryReminderOn ? <Bell className="w-3.5 h-3.5" /> : <BellOff className="w-3.5 h-3.5" />}
+                  <span className="text-xs font-medium">
+                    {entryReminderOn
+                      ? isEn
+                        ? 'Reminder On'
+                        : 'เปิดแจ้งเตือน'
+                      : isEn
+                      ? 'No Reminder'
+                      : 'ไม่แจ้งเตือน'}
+                  </span>
+                </button>
               </div>
               {entryReminderOn && (
                 <div className="flex flex-wrap items-center gap-2 pt-1 text-xs text-[#2F6B4F] dark:text-[#7AC49D]">
-                  <span>กำหนดวันที่ต้องการให้แจ้งเตือน:</span>
+                  <span>{isEn ? 'Remind on date:' : 'กำหนดวันที่ต้องการให้แจ้งเตือน:'}</span>
                   <input
                     type="date"
                     value={entryReminderDate}
                     onChange={(e) => setEntryReminderDate(e.target.value)}
-                    aria-label="เลือกวันที่แจ้งเตือน"
+                    aria-label={isEn ? 'Reminder date' : 'เลือกวันที่แจ้งเตือน'}
                     className="h-8 rounded-lg border border-[#2F6B4F]/35 bg-[#FAF8F4] dark:bg-[#101714] px-2 font-mono-num text-xs"
                   />
-                  <span>เวลา:</span>
+                  <span>{isEn ? 'Time:' : 'เวลา:'}</span>
                   <input
                     type="time"
                     value={entryTime || '09:00'}
                     onChange={(e) => setEntryTime(e.target.value)}
-                    aria-label="เลือกเวลาแจ้งเตือน"
+                    aria-label={isEn ? 'Reminder time' : 'เลือกเวลาแจ้งเตือน'}
                     className="h-8 rounded-lg border border-[#2F6B4F]/35 bg-[#FAF8F4] dark:bg-[#101714] px-2 font-mono-num text-xs"
                   />
                 </div>

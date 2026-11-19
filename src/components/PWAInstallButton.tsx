@@ -1,0 +1,167 @@
+import React, { useState } from 'react';
+import { Download, Smartphone, WifiOff, X, Check } from 'lucide-react';
+import { useOnlineStatus, usePWAInstall } from '../hooks/usePWAInstall';
+import type { AppLanguage } from '../types/journal';
+
+interface PWAInstallButtonProps {
+  language?: AppLanguage;
+  compact?: boolean;
+  alwaysShowGuide?: boolean;
+  className?: string;
+}
+
+export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
+  language = 'th',
+  compact = false,
+  alwaysShowGuide = false,
+  className = '',
+}) => {
+  const { canInstallNative, canInstall, isInstalled, isIOS, promptInstall } = usePWAInstall();
+  const [showManualGuide, setShowManualGuide] = useState(false);
+  const isEn = language === 'en';
+
+  if (isInstalled && !alwaysShowGuide) return null;
+  if (!canInstall && !alwaysShowGuide) return null;
+
+  const handleClick = async () => {
+    if (canInstallNative) {
+      const outcome = await promptInstall();
+      if (outcome === 'unavailable') {
+        setShowManualGuide(true);
+      }
+      return;
+    }
+    setShowManualGuide(true);
+  };
+
+  if (isInstalled && alwaysShowGuide) {
+    return (
+      <div className="inline-flex items-center gap-2 rounded-xl border border-[#2F6B4F]/25 bg-[#EAF3EE] dark:bg-[#193024] px-3.5 py-2 text-xs font-semibold text-[#2F6B4F] dark:text-[#86CEA6]">
+        <Check className="w-4 h-4" />
+        {isEn ? 'App Installed on This Device' : 'ติดตั้งแอปลงอุปกรณ์นี้เรียบร้อยแล้ว'}
+      </div>
+    );
+  }
+
+  return (
+    <>
+      <button
+        type="button"
+        onClick={handleClick}
+        className={`inline-flex items-center justify-center gap-1.5 rounded-xl font-semibold transition-colors cursor-pointer ${
+          compact
+            ? 'h-9 px-2.5 text-xs border border-[#2F6B4F]/30 bg-[#EAF3EE] dark:bg-[#193024] text-[#2F6B4F] dark:text-[#8AD0AA] hover:bg-[#DCECE4]'
+            : 'min-h-[44px] px-4 py-2.5 text-xs bg-[#2F6B4F] text-white hover:bg-[#25573F]'
+        } ${className}`}
+        title={isEn ? 'Install App on Phone / Desktop' : 'ติดตั้งแอปลงมือถือ / คอมพิวเตอร์'}
+      >
+        {compact ? <Download className="w-3.5 h-3.5" /> : <Smartphone className="w-4 h-4" />}
+        <span>
+          {compact
+            ? isEn
+              ? 'Install'
+              : 'ติดตั้งแอป'
+            : isEn
+            ? 'Install App on Home Screen'
+            : 'ติดตั้งแอปลงหน้าจอมือถือ (เหมือนแอปจริง)'}
+        </span>
+      </button>
+
+      {showManualGuide && (
+        <div
+          className="fixed inset-0 z-[80] flex items-center justify-center bg-black/50 backdrop-blur-xs p-4"
+          onClick={() => setShowManualGuide(false)}
+        >
+          <div
+            className="w-full max-w-sm rounded-2xl border border-[#E5E0D5] dark:border-[#24322B] bg-[#FAF8F4] dark:bg-[#111A16] p-5 shadow-2xl space-y-3"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Smartphone className="w-4 h-4 text-[#2F6B4F] dark:text-[#7AC49D]" />
+                <h3 className="text-sm font-bold text-[#1A2620] dark:text-[#EFF3F0]">
+                  {isEn ? 'Install Cattery Journal' : 'วิธีติดตั้ง Cattery Journal ลงมือถือ'}
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowManualGuide(false)}
+                className="w-8 h-8 rounded-lg flex items-center justify-center text-[#78887F] hover:bg-[#F2EFE8] dark:hover:bg-[#1A2620]"
+                aria-label="Close"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {isIOS ? (
+              <ol className="list-decimal list-inside space-y-2 text-xs text-[#44524B] dark:text-[#BAC8C0] leading-relaxed">
+                <li>
+                  {isEn
+                    ? 'Open this app in Safari on your iPhone/iPad.'
+                    : 'เปิดลิงก์แอปนี้ในเบราว์เซอร์ Safari'}
+                </li>
+                <li>
+                  {isEn
+                    ? 'Tap the Share button (square with up arrow) at the bottom.'
+                    : 'แตะปุ่ม แชร์ (Share) ที่แถบด้านล่างหน้าจอ'}
+                </li>
+                <li>
+                  {isEn
+                    ? 'Select "Add to Home Screen" and tap "Add".'
+                    : 'เลือก "เพิ่มไปยังหน้าจอโฮม" (Add to Home Screen) แล้วแตะ "เพิ่ม"'}
+                </li>
+              </ol>
+            ) : (
+              <ol className="list-decimal list-inside space-y-2 text-xs text-[#44524B] dark:text-[#BAC8C0] leading-relaxed">
+                <li>
+                  {isEn
+                    ? 'Open the Shared App URL in Chrome on Android.'
+                    : 'เปิดลิงก์แอป (Shared App URL) ใน Chrome บนมือถือ Android'}
+                </li>
+                <li>
+                  {isEn
+                    ? 'Tap the 3-dot menu (⋮) in the top right corner.'
+                    : 'แตะเมนู 3 จุด (⋮) มุมขวาบนของ Chrome'}
+                </li>
+                <li>
+                  {isEn
+                    ? 'Tap "Install app" or "Add to Home screen" to run full-screen offline.'
+                    : 'เลือก "ติดตั้งแอป" (Install app) เพื่อเปิดใช้งานเต็มจอแบบออฟไลน์ได้ทันที'}
+                </li>
+              </ol>
+            )}
+
+            <button
+              type="button"
+              onClick={() => setShowManualGuide(false)}
+              className="w-full min-h-[42px] rounded-xl bg-[#2F6B4F] text-white text-xs font-semibold hover:bg-[#25573F]"
+            >
+              {isEn ? 'Got it' : 'เข้าใจแล้ว'}
+            </button>
+          </div>
+        </div>
+      )}
+    </>
+  );
+};
+
+export const OfflineIndicator: React.FC<{ language?: AppLanguage }> = ({ language = 'th' }) => {
+  const isOnline = useOnlineStatus();
+  if (isOnline) return null;
+
+  const isEn = language === 'en';
+  return (
+    <div
+      role="status"
+      aria-live="polite"
+      className="fixed bottom-20 lg:bottom-4 left-1/2 -translate-x-1/2 z-[65] flex items-center gap-2 rounded-xl border border-amber-500/40 bg-amber-950/90 text-amber-100 px-3.5 py-2 text-xs font-medium shadow-lg backdrop-blur-md"
+    >
+      <WifiOff className="w-3.5 h-3.5 shrink-0 text-amber-300" />
+      <span>
+        {isEn
+          ? 'Offline mode — Your notes & progress are still saved locally'
+          : 'โหมดออฟไลน์ — บันทึกและเป้าหมายทั้งหมดยังคงเซฟในเครื่องตามปกติ'}
+      </span>
+    </div>
+  );
+};

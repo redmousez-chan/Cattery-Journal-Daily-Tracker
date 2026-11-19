@@ -39,7 +39,30 @@ export interface Goal {
   dailyTarget: number;
   catCoat: CatCoat;
   rewardUnitLabel: string; // e.g. "เดินครบ 3,334 ก้าว/วัน รับอาหารแมว 100 หน่วย"
+  reminderTime?: string; // HH:mm gentle older-sister daily nudge
+  miniHabitLabel?: string; // e.g. "อ่านหนังสือ 1 หน้า"
+  miniHabitTarget?: number; // Reduced recovery target for low-energy days
+  miniHabitModeDate?: string; // YYYY-MM-DD when user opted into mini-habit mode today
+  coachDismissedDate?: string; // YYYY-MM-DD when user kindly paused/snoozed coach prompt
+  lastScaledAt?: string; // YYYY-MM-DD last time user scaled target up or down
   createdAt: string;
+}
+
+export type ActivityCategory =
+  | 'work'
+  | 'finance'
+  | 'relationships'
+  | 'growth'
+  | 'physical'
+  | 'mental'
+  | 'routine'
+  | 'leisure';
+
+export interface CustomActivityItem {
+  id: string;
+  emoji: string;
+  labelTh: string;
+  category: ActivityCategory;
 }
 
 export interface CompanionCat {
@@ -72,6 +95,7 @@ export interface BuJoEntry {
   status: BuJoStatus;
   content: string;
   topic: string; // e.g. 'ทั่วไป', 'ความฝัน', 'มื้ออาหาร', 'ไอเดีย', 'งาน'
+  tags?: string[]; // Multi-tag organization & search
   dimension?: LifeDimension;
   time?: string; // HH:mm
   folder?: string;
@@ -95,6 +119,7 @@ export interface DailyTrackerLog {
   goalFoodAwarded?: Record<string, number>; // goalId -> food units already awarded today (proportional cap)
   moodScore?: 1 | 2 | 3 | 4 | 5;
   moodTags: string[];
+  activities?: string[]; // Daylio-style daily activity IDs with cute emojis
   moodReason?: string;
   bedtimeStory?: string;
   focusDimensions: LifeDimension[];
@@ -171,24 +196,51 @@ export type AppLanguage = 'th' | 'en';
 export type AccentTheme = 'forest' | 'ocean' | 'plum' | 'terracotta' | 'rose';
 
 export type DashboardWidgetId =
-  | 'dimensions'
+  | 'weather'
+  | 'auspiciousColors'
+  | 'tarot'
   | 'mood'
   | 'dailyTrackers'
-  | 'cats'
-  | 'finance'
   | 'reminders'
   | 'calendarEmail'
-  | 'tarot'
-  | 'milestones'
-  | 'weeklyInsights';
+  | 'cats'
+  | 'finance'
+  | 'weeklyInsights'
+  | 'dimensions'
+  | 'milestones';
 
 export interface DashboardWidgetConfig {
   id: DashboardWidgetId;
   visible: boolean;
 }
 
+export type ShoppingCategory = 'home' | 'food' | 'cat' | 'other';
+
+export interface ShoppingItem {
+  id: string;
+  name: string;
+  quantity?: string;
+  estimatedPrice?: number;
+  category: ShoppingCategory;
+  checked: boolean;
+  createdAt: string;
+}
+
+export type TodoPriority = 'low' | 'medium' | 'high';
+
+export interface TodoItem {
+  id: string;
+  title: string;
+  dueDate?: string; // YYYY-MM-DD
+  priority: TodoPriority;
+  tags?: string[];
+  done: boolean;
+  createdAt: string;
+}
+
 export interface AppState {
   hasCompletedFirstGoal: boolean;
+  hasSeenTutorial: boolean;
   lastProgressivePromptDate?: string;
   userName: string;
   goals: Goal[];
@@ -196,8 +248,14 @@ export interface AppState {
   foodUnits: number; // Cat food earned proportionally from daily/weekly goals
   weeklyBonusKeys: string[]; // `${goalId}:${weekKey}` already awarded weekly milestone food
   bujoEntries: BuJoEntry[];
+  todoList: TodoItem[];
+  shoppingList: ShoppingItem[];
   customTopics: string[];
   customFolders: string[];
+  customTags: string[];
+  customActivities: CustomActivityItem[];
+  ownedCatRoomItems: string[];
+  placedCatRoomItems: string[];
   routineReminders: string[];
   dailyLogs: Record<string, DailyTrackerLog>;
   transactions: FinanceTransaction[];

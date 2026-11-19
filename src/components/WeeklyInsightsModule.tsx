@@ -23,7 +23,7 @@ import {
   Sparkles,
   TrendingUp,
 } from 'lucide-react';
-import { DIMENSIONS, formatLocalDateKey } from '../data/dimensions';
+import { DIMENSIONS, MOOD_META, formatLocalDateKey } from '../data/dimensions';
 import type { AppState, LifeDimension } from '../types/journal';
 
 interface WeeklyInsightsModuleProps {
@@ -56,6 +56,7 @@ interface DimensionRadarPoint {
 }
 
 const THAI_SHORT_DAYS = ['อา.', 'จ.', 'อ.', 'พ.', 'พฤ.', 'ศ.', 'ส.'];
+const EN_SHORT_DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
 function getWindowDateKeys(weekOffset: number): string[] {
   const now = new Date();
@@ -131,33 +132,59 @@ function computeDimensionWeeklyScores(
 const DailyTrendTooltip: React.FC<{
   active?: boolean;
   payload?: Array<{ payload: DayPoint }>;
-}> = ({ active, payload }) => {
+  isEn?: boolean;
+}> = ({ active, payload, isEn = false }) => {
   if (!active || !payload || !payload.length) return null;
   const item = payload[0].payload;
   return (
     <div className="rounded-2xl bg-white dark:bg-[#19231E] border border-black/10 dark:border-white/15 shadow-lg px-3.5 py-2.5 text-xs space-y-1">
       <div className="font-semibold text-[#1A2620] dark:text-white">{item.fullDateLabel}</div>
       <div className="flex justify-between gap-4">
-        <span className="text-[#5E6B63] dark:text-[#98A69D]">ความสำเร็จเป้า:</span>
+        <span className="text-[#5E6B63] dark:text-[#98A69D]">
+          {isEn ? 'Goal Progress:' : 'ความสำเร็จเป้า:'}
+        </span>
         <span className="font-mono-num font-semibold text-[#2F6B4F] dark:text-[#7AC49D]">
           {item.goalPct}%
         </span>
       </div>
-      <div className="flex justify-between gap-4">
-        <span className="text-[#5E6B63] dark:text-[#98A69D]">อารมณ์:</span>
-        <span className="font-mono-num font-semibold text-[#C26D27]">
-          {item.moodScore !== null ? `${item.moodScore}/5` : 'ยังไม่บันทึก'}
-        </span>
+      <div className="flex justify-between items-center gap-4">
+        <span className="text-[#5E6B63] dark:text-[#98A69D]">{isEn ? 'Mood:' : 'อารมณ์:'}</span>
+        {item.moodScore !== null ? (
+          <span className="inline-flex items-center gap-1.5 font-mono-num font-semibold">
+            <span
+              className="w-5 h-5 rounded-full border-2 flex items-center justify-center text-xs leading-none"
+              style={{
+                borderColor: MOOD_META[item.moodScore as 1 | 2 | 3 | 4 | 5].colorHex,
+                backgroundColor: `${MOOD_META[item.moodScore as 1 | 2 | 3 | 4 | 5].colorHex}26`,
+              }}
+            >
+              {MOOD_META[item.moodScore as 1 | 2 | 3 | 4 | 5].emoji}
+            </span>
+            <span style={{ color: MOOD_META[item.moodScore as 1 | 2 | 3 | 4 | 5].colorHex }}>
+              {item.moodScore}/5
+            </span>
+          </span>
+        ) : (
+          <span className="font-mono-num font-semibold text-[#5E6B63]">
+            {isEn ? 'Not logged' : 'ยังไม่บันทึก'}
+          </span>
+        )}
       </div>
       <div className="flex justify-between gap-4">
-        <span className="text-[#5E6B63] dark:text-[#98A69D]">งาน/นิสัยที่ทำแล้ว:</span>
+        <span className="text-[#5E6B63] dark:text-[#98A69D]">
+          {isEn ? 'Completed tasks:' : 'งาน/นิสัยที่ทำแล้ว:'}
+        </span>
         <span className="font-mono-num font-medium">
-          {item.habitsDone}/{item.habitsTotal} รายการ
+          {item.habitsDone}/{item.habitsTotal} {isEn ? 'items' : 'รายการ'}
         </span>
       </div>
       <div className="flex justify-between gap-4">
-        <span className="text-[#5E6B63] dark:text-[#98A69D]">อาหารแมวที่เก็บได้:</span>
-        <span className="font-mono-num font-medium">+{item.foodEarned} หน่วย</span>
+        <span className="text-[#5E6B63] dark:text-[#98A69D]">
+          {isEn ? 'Cat food earned:' : 'อาหารแมวที่เก็บได้:'}
+        </span>
+        <span className="font-mono-num font-medium">
+          +{item.foodEarned} {isEn ? 'units' : 'หน่วย'}
+        </span>
       </div>
     </div>
   );
@@ -168,6 +195,7 @@ export const WeeklyInsightsModule: React.FC<WeeklyInsightsModuleProps> = ({
   onNavigateTab,
   onOpenOnboarding,
 }) => {
+  const isEn = state.language === 'en';
   const [weekOffset, setWeekOffset] = useState<0 | 1>(0);
 
   const selectedKeys = useMemo(() => getWindowDateKeys(weekOffset), [weekOffset]);
@@ -177,8 +205,8 @@ export const WeeklyInsightsModule: React.FC<WeeklyInsightsModuleProps> = ({
     return selectedKeys.map((dateKey) => {
       const d = new Date(`${dateKey}T00:00:00`);
       const log = state.dailyLogs[dateKey];
-      const dayLabel = `${THAI_SHORT_DAYS[d.getDay()]} ${d.getDate()}`;
-      const fullDateLabel = d.toLocaleDateString('th-TH', {
+      const dayLabel = `${(isEn ? EN_SHORT_DAYS : THAI_SHORT_DAYS)[d.getDay()]} ${d.getDate()}`;
+      const fullDateLabel = d.toLocaleDateString(isEn ? 'en-US' : 'th-TH', {
         weekday: 'short',
         day: 'numeric',
         month: 'short',
@@ -212,7 +240,7 @@ export const WeeklyInsightsModule: React.FC<WeeklyInsightsModuleProps> = ({
         sleepHours: log?.sleepHours ?? null,
       };
     });
-  }, [selectedKeys, state.dailyLogs, state.goals, state.bujoEntries]);
+  }, [selectedKeys, state.dailyLogs, state.goals, state.bujoEntries, isEn]);
 
   const radarData: DimensionRadarPoint[] = useMemo(() => {
     const currentScores = computeDimensionWeeklyScores(state, selectedKeys);
@@ -223,7 +251,7 @@ export const WeeklyInsightsModule: React.FC<WeeklyInsightsModuleProps> = ({
       const prev = previousScores[dim.id].score;
       return {
         dimensionId: dim.id,
-        label: dim.shortTh,
+        label: isEn ? dim.shortEn : dim.shortTh,
         accentHex: dim.accentHex,
         thisWeek: cur,
         lastWeek: prev,
@@ -232,7 +260,7 @@ export const WeeklyInsightsModule: React.FC<WeeklyInsightsModuleProps> = ({
         completedTasks: currentScores[dim.id].completedTasks,
       };
     });
-  }, [state, selectedKeys, prevKeys]);
+  }, [state, selectedKeys, prevKeys, isEn]);
 
   const kpis = useMemo(() => {
     const activeGoalDays = dailySeries.filter((d) => d.goalPct > 0).length;
@@ -290,10 +318,14 @@ export const WeeklyInsightsModule: React.FC<WeeklyInsightsModuleProps> = ({
             <span>Weekly Insights</span>
           </div>
           <h2 className="text-lg sm:text-xl font-semibold mt-0.5">
-            แนวโน้มรายสัปดาห์ทั้ง 6 มิติชีวิต
+            {isEn
+              ? 'Weekly Trends Across 6 Life Dimensions'
+              : 'แนวโน้มรายสัปดาห์ทั้ง 6 มิติชีวิต'}
           </h2>
           <p className="text-xs text-[#5E6B63] dark:text-[#98A69D]">
-            สรุปความสำเร็จของเป้าหมาย นิสัยประจำวัน และคะแนนอารมณ์ใน 7 วัน
+            {isEn
+              ? 'Summary of goal consistency, daily habits, and mood scores over 7 days'
+              : 'สรุปความสำเร็จของเป้าหมาย นิสัยประจำวัน และคะแนนอารมณ์ใน 7 วัน'}
           </p>
         </div>
 
@@ -307,7 +339,7 @@ export const WeeklyInsightsModule: React.FC<WeeklyInsightsModuleProps> = ({
                 : 'text-[#5E6B63] dark:text-[#98A69D]'
             }`}
           >
-            7 วันล่าสุด
+            {isEn ? 'Last 7 Days' : '7 วันล่าสุด'}
           </button>
           <button
             type="button"
@@ -318,7 +350,7 @@ export const WeeklyInsightsModule: React.FC<WeeklyInsightsModuleProps> = ({
                 : 'text-[#5E6B63] dark:text-[#98A69D]'
             }`}
           >
-            สัปดาห์ก่อน
+            {isEn ? 'Previous Week' : 'สัปดาห์ก่อน'}
           </button>
         </div>
       </div>
@@ -326,39 +358,57 @@ export const WeeklyInsightsModule: React.FC<WeeklyInsightsModuleProps> = ({
       {/* 3 Compact KPI Strip */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
         <div className="rounded-2xl bg-[#FAF8F4] dark:bg-white/5 border border-black/6 dark:border-white/8 p-4">
-          <div className="text-xs text-[#5E6B63] dark:text-[#98A69D]">ความสม่ำเสมอเป้าหมาย</div>
+          <div className="text-xs text-[#5E6B63] dark:text-[#98A69D]">
+            {isEn ? 'Goal Consistency' : 'ความสม่ำเสมอเป้าหมาย'}
+          </div>
           <div className="text-xl font-mono-num font-semibold mt-1">
             {kpis.avgGoalPct}%{' '}
             <span className="text-xs font-normal text-[#5E6B63] dark:text-[#98A69D]">
-              ({kpis.activeGoalDays}/7 วัน)
+              ({kpis.activeGoalDays}/7 {isEn ? 'days' : 'วัน'})
             </span>
           </div>
           <div className="text-[11px] text-[#2F6B4F] dark:text-[#7AC49D] font-mono-num mt-0.5">
-            เก็บอาหารแมวได้ +{kpis.totalFood.toLocaleString('th-TH')} หน่วย
+            {isEn
+              ? `Cat food earned: +${kpis.totalFood.toLocaleString('en-US')}`
+              : `เก็บอาหารแมวได้ +${kpis.totalFood.toLocaleString('th-TH')} หน่วย`}
           </div>
         </div>
 
         <div className="rounded-2xl bg-[#FAF8F4] dark:bg-white/5 border border-black/6 dark:border-white/8 p-4">
-          <div className="text-xs text-[#5E6B63] dark:text-[#98A69D]">อารมณ์และการพักผ่อนเฉลี่ย</div>
+          <div className="text-xs text-[#5E6B63] dark:text-[#98A69D]">
+            {isEn ? 'Average Mood & Rest' : 'อารมณ์และการพักผ่อนเฉลี่ย'}
+          </div>
           <div className="text-xl font-mono-num font-semibold mt-1">
             {kpis.avgMood ? `${kpis.avgMood}/5` : '—'}
           </div>
           <div className="text-[11px] text-[#5E6B63] dark:text-[#98A69D] font-mono-num mt-0.5">
-            {kpis.avgSleep ? `นอนเฉลี่ย ${kpis.avgSleep} ชม./คืน` : 'ยังไม่มีข้อมูลการนอน'}
+            {kpis.avgSleep
+              ? isEn
+                ? `Avg sleep ${kpis.avgSleep}h/night`
+                : `นอนเฉลี่ย ${kpis.avgSleep} ชม./คืน`
+              : isEn
+              ? 'No sleep data yet'
+              : 'ยังไม่มีข้อมูลการนอน'}
           </div>
         </div>
 
         <div className="rounded-2xl bg-[#FAF8F4] dark:bg-white/5 border border-black/6 dark:border-white/8 p-4">
-          <div className="text-xs text-[#5E6B63] dark:text-[#98A69D]">งานและนิสัยที่ทำสำเร็จ</div>
+          <div className="text-xs text-[#5E6B63] dark:text-[#98A69D]">
+            {isEn ? 'Completed Tasks & Habits' : 'งานและนิสัยที่ทำสำเร็จ'}
+          </div>
           <div className="text-xl font-mono-num font-semibold mt-1">
             {kpis.totalDone} / {kpis.totalTasks}{' '}
             <span className="text-xs font-normal text-[#5E6B63] dark:text-[#98A69D]">
-              รายการ
+              {isEn ? 'items' : 'รายการ'}
             </span>
           </div>
           <div className="text-[11px] text-[#5E6B63] dark:text-[#98A69D] mt-0.5">
             {kpis.totalTasks > 0
-              ? `อัตราสำเร็จ ${Math.round((kpis.totalDone / kpis.totalTasks) * 100)}%`
+              ? isEn
+                ? `Completion rate ${Math.round((kpis.totalDone / kpis.totalTasks) * 100)}%`
+                : `อัตราสำเร็จ ${Math.round((kpis.totalDone / kpis.totalTasks) * 100)}%`
+              : isEn
+              ? 'Start logging in Smart Journal'
               : 'เริ่มจดงานในสมุดบันทึก'}
           </div>
         </div>
@@ -370,9 +420,13 @@ export const WeeklyInsightsModule: React.FC<WeeklyInsightsModuleProps> = ({
         <div className="lg:col-span-7 rounded-2xl bg-[#FAF8F4] dark:bg-[#111A15] border border-black/6 dark:border-white/8 p-4 flex flex-col justify-between min-w-0">
           <div className="flex items-center justify-between gap-2 mb-3">
             <div>
-              <h3 className="text-sm font-semibold">ความสำเร็จเป้ารายวันเทียบกับอารมณ์</h3>
+              <h3 className="text-sm font-semibold">
+                {isEn ? 'Daily Goal Progress vs. Mood' : 'ความสำเร็จเป้ารายวันเทียบกับอารมณ์'}
+              </h3>
               <p className="text-[11px] text-[#5E6B63] dark:text-[#98A69D]">
-                แท่งสีเขียว = % เป้าที่ทำได้ · เส้นสีส้ม = คะแนนอารมณ์ (1-5)
+                {isEn
+                  ? 'Green bars = Goal % · Amber line = Mood score (1–5)'
+                  : 'แท่งสีเขียว = % เป้าที่ทำได้ · เส้นสีส้ม = คะแนนอารมณ์ (1-5)'}
               </p>
             </div>
             <TrendingUp className="w-4 h-4 text-[#2F6B4F] dark:text-[#7AC49D] shrink-0" />
@@ -405,7 +459,7 @@ export const WeeklyInsightsModule: React.FC<WeeklyInsightsModuleProps> = ({
                   axisLine={false}
                   tickLine={false}
                 />
-                <Tooltip content={<DailyTrendTooltip />} />
+                <Tooltip content={<DailyTrendTooltip isEn={isEn} />} />
                 <Legend
                   wrapperStyle={{ fontSize: '11px', paddingTop: '6px' }}
                   iconType="circle"
@@ -413,7 +467,7 @@ export const WeeklyInsightsModule: React.FC<WeeklyInsightsModuleProps> = ({
                 <Bar
                   yAxisId="left"
                   dataKey="goalPct"
-                  name="% สำเร็จเป้ารายวัน"
+                  name={isEn ? 'Daily Goal %' : '% สำเร็จเป้ารายวัน'}
                   fill="#2F6B4F"
                   radius={[6, 6, 0, 0]}
                   maxBarSize={28}
@@ -422,11 +476,28 @@ export const WeeklyInsightsModule: React.FC<WeeklyInsightsModuleProps> = ({
                   yAxisId="right"
                   type="monotone"
                   dataKey="moodScore"
-                  name="อารมณ์ (1-5)"
+                  name={isEn ? 'Mood (1–5)' : 'อารมณ์ (1-5)'}
                   stroke="#C26D27"
                   strokeWidth={2.5}
-                  dot={{ r: 4, fill: '#C26D27', strokeWidth: 1.5, stroke: '#FFFFFF' }}
-                  activeDot={{ r: 6 }}
+                  dot={(props: { cx?: number; cy?: number; payload?: DayPoint }) => {
+                    const { cx, cy, payload } = props;
+                    if (cx === undefined || cy === undefined || !payload?.moodScore) {
+                      return <g key={`empty-${cx}-${cy}`} />;
+                    }
+                    const color = MOOD_META[payload.moodScore as 1 | 2 | 3 | 4 | 5].colorHex;
+                    return (
+                      <circle
+                        key={`mood-dot-${payload.dateKey}`}
+                        cx={cx}
+                        cy={cy}
+                        r={5}
+                        fill={color}
+                        stroke="#FFFFFF"
+                        strokeWidth={2}
+                      />
+                    );
+                  }}
+                  activeDot={{ r: 6.5 }}
                   connectNulls
                 />
               </ComposedChart>
@@ -437,9 +508,15 @@ export const WeeklyInsightsModule: React.FC<WeeklyInsightsModuleProps> = ({
         {/* Chart 2: 6 Life Dimensions Balance Radar */}
         <div className="lg:col-span-5 rounded-2xl bg-[#FAF8F4] dark:bg-[#111A15] border border-black/6 dark:border-white/8 p-4 flex flex-col justify-between min-w-0">
           <div className="mb-1">
-            <h3 className="text-sm font-semibold">สมดุล 6 มิติชีวิต (สัปดาห์นี้ vs ก่อนหน้า)</h3>
+            <h3 className="text-sm font-semibold">
+              {isEn
+                ? '6 Dimensions Balance (This vs. Last Week)'
+                : 'สมดุล 6 มิติชีวิต (สัปดาห์นี้ vs ก่อนหน้า)'}
+            </h3>
             <p className="text-[11px] text-[#5E6B63] dark:text-[#98A69D]">
-              คำนวณจากความสม่ำเสมอของเป้าหมาย งานที่ทำเสร็จ และโฟกัสประจำวัน
+              {isEn
+                ? 'Based on goal consistency, completed tasks, and daily focus'
+                : 'คำนวณจากความสม่ำเสมอของเป้าหมาย งานที่ทำเสร็จ และโฟกัสประจำวัน'}
             </p>
           </div>
 
@@ -458,7 +535,7 @@ export const WeeklyInsightsModule: React.FC<WeeklyInsightsModuleProps> = ({
                   axisLine={false}
                 />
                 <Radar
-                  name="สัปดาห์ก่อน"
+                  name={isEn ? 'Last Week' : 'สัปดาห์ก่อน'}
                   dataKey="lastWeek"
                   stroke="#98A69D"
                   fill="#98A69D"
@@ -466,7 +543,7 @@ export const WeeklyInsightsModule: React.FC<WeeklyInsightsModuleProps> = ({
                   strokeDasharray="4 4"
                 />
                 <Radar
-                  name="สัปดาห์นี้"
+                  name={isEn ? 'This Week' : 'สัปดาห์นี้'}
                   dataKey="thisWeek"
                   stroke="#2F6B4F"
                   fill="#2F6B4F"
@@ -480,7 +557,7 @@ export const WeeklyInsightsModule: React.FC<WeeklyInsightsModuleProps> = ({
         </div>
       </div>
 
-      {/* 6 Dimensions Trend Breakdown + Automated Plain-Thai Insight */}
+      {/* 6 Dimensions Trend Breakdown + Automated Insight */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 items-stretch">
         <div className="lg:col-span-2 grid grid-cols-2 sm:grid-cols-3 gap-2.5">
           {radarData.map((dim) => {
@@ -528,11 +605,13 @@ export const WeeklyInsightsModule: React.FC<WeeklyInsightsModuleProps> = ({
                       onClick={() => onOpenOnboarding(dim.dimensionId)}
                       className="text-[10px] font-medium text-[#2F6B4F] dark:text-[#7AC49D] hover:underline"
                     >
-                      + ตั้งเป้า
+                      {isEn ? '+ Add Goal' : '+ ตั้งเป้า'}
                     </button>
                   ) : (
                     <span className="text-[10px] text-[#5E6B63] dark:text-[#98A69D]">
-                      {dim.goalCount} เป้า · {dim.completedTasks} งาน
+                      {isEn
+                        ? `${dim.goalCount} goals · ${dim.completedTasks} done`
+                        : `${dim.goalCount} เป้า · ${dim.completedTasks} งาน`}
                     </span>
                   )}
                 </div>
@@ -546,19 +625,31 @@ export const WeeklyInsightsModule: React.FC<WeeklyInsightsModuleProps> = ({
           <div className="space-y-1.5">
             <div className="flex items-center gap-1.5 text-xs font-semibold text-[#2F6B4F] dark:text-[#7AC49D]">
               <Sparkles className="w-3.5 h-3.5" />
-              <span>สรุปแนวโน้มประจำสัปดาห์</span>
+              <span>{isEn ? 'Weekly Summary' : 'สรุปแนวโน้มประจำสัปดาห์'}</span>
             </div>
             <p className="text-xs leading-relaxed text-[#1A2620] dark:text-[#EDF2EE]">
               {kpis.topDim && kpis.topDim.thisWeek > 0 ? (
-                <>
-                  มิติที่โดดเด่นที่สุดคือ <strong>{kpis.topDim.label}</strong> ({kpis.topDim.thisWeek}/100)
-                  {kpis.lowestDim && kpis.lowestDim.dimensionId !== kpis.topDim.dimensionId
-                    ? ` ส่วนมิติที่ยังเพิ่มสมดุลได้อีกคือ ${kpis.lowestDim.label} (${kpis.lowestDim.thisWeek}/100)`
-                    : ''}
-                  {kpis.avgMood
-                    ? ` · อารมณ์เฉลี่ยสัปดาห์นี้อยู่ที่ ${kpis.avgMood}/5`
-                    : ''}
-                </>
+                isEn ? (
+                  <>
+                    Your strongest area is <strong>{kpis.topDim.label}</strong> ({kpis.topDim.thisWeek}/100)
+                    {kpis.lowestDim && kpis.lowestDim.dimensionId !== kpis.topDim.dimensionId
+                      ? `, while ${kpis.lowestDim.label} (${kpis.lowestDim.thisWeek}/100) has room to grow`
+                      : ''}
+                    {kpis.avgMood ? ` · Avg mood this week is ${kpis.avgMood}/5` : ''}.
+                  </>
+                ) : (
+                  <>
+                    มิติที่โดดเด่นที่สุดคือ <strong>{kpis.topDim.label}</strong> ({kpis.topDim.thisWeek}/100)
+                    {kpis.lowestDim && kpis.lowestDim.dimensionId !== kpis.topDim.dimensionId
+                      ? ` ส่วนมิติที่ยังเพิ่มสมดุลได้อีกคือ ${kpis.lowestDim.label} (${kpis.lowestDim.thisWeek}/100)`
+                      : ''}
+                    {kpis.avgMood
+                      ? ` · อารมณ์เฉลี่ยสัปดาห์นี้อยู่ที่ ${kpis.avgMood}/5`
+                      : ''}
+                  </>
+                )
+              ) : isEn ? (
+                'Start logging goal progress, journal tasks, or daily mood to see your 6-dimension balance.'
               ) : (
                 'เริ่มบันทึกความคืบหน้าของเป้าหมาย งานใน Bullet Journal หรือคะแนนอารมณ์ประจำวัน เพื่อดูกราฟแนวโน้มครบทั้ง 6 มิติ'
               )}
@@ -570,14 +661,16 @@ export const WeeklyInsightsModule: React.FC<WeeklyInsightsModuleProps> = ({
               onClick={() => onNavigateTab('planner')}
               className="text-xs font-medium text-[#2F6B4F] dark:text-[#7AC49D] hover:underline"
             >
-              บันทึกข้อมูลวันนี้ →
+              {isEn ? 'Log today →' : 'บันทึกข้อมูลวันนี้ →'}
             </button>
             <button
               type="button"
               onClick={() => onNavigateTab('garden')}
               className="text-xs font-medium text-[#C26D27] hover:underline"
             >
-              ดูแลแมว ({kpis.totalFood} อาหาร)
+              {isEn
+                ? `Visit Cats (${kpis.totalFood} food)`
+                : `ดูแลแมว (${kpis.totalFood} อาหาร)`}
             </button>
           </div>
         </div>

@@ -1,0 +1,429 @@
+import React, { useState } from 'react';
+import { ArrowDown, ArrowUp, Bell, Fish, Pencil, Share2, Sparkles, X } from 'lucide-react';
+import {
+  CAT_COATS,
+  DIMENSION_MAP,
+  HORIZON_META,
+  formatLocalDateKey,
+  getCatStageInfo,
+  getGentleSisterCheckinFeedback,
+  getGoalMiniAmount,
+  isCatChubby,
+} from '../data/dimensions';
+import type { AppLanguage, CompanionCat, Goal } from '../types/journal';
+import { CatSvg } from './CatSvg';
+
+interface GoalDetailModalProps {
+  goal: Goal | null;
+  cat?: CompanionCat;
+  todayLogged: number;
+  language?: AppLanguage;
+  onLogGoalProgress: (goalId: string, amount: number) => void;
+  onScaleGoalTarget?: (goalId: string, mode: 'up' | 'down' | 'mini_today') => void;
+  onEditGoal: (goal: Goal) => void;
+  onShareGoal?: (goal: Goal, cat: CompanionCat) => void;
+  onNavigateGoals: () => void;
+  onActionToast?: (title: string, detail?: string) => void;
+  onClose: () => void;
+}
+
+export const GoalDetailModal: React.FC<GoalDetailModalProps> = ({
+  goal,
+  cat,
+  todayLogged,
+  language = 'th',
+  onLogGoalProgress,
+  onScaleGoalTarget,
+  onEditGoal,
+  onShareGoal,
+  onNavigateGoals,
+  onActionToast,
+  onClose,
+}) => {
+  const [customAmount, setCustomAmount] = useState('');
+  const [feedback, setFeedback] = useState('');
+
+  if (!goal) return null;
+
+  const isEn = language === 'en';
+  const locale = isEn ? 'en-US' : 'th-TH';
+  const dim = DIMENSION_MAP[goal.dimension];
+  const coatMeta = CAT_COATS[goal.catCoat];
+  const isCatUnlocked = cat ? cat.unlocked : goal.currentProgress > 0;
+  const stageInfo = cat ? getCatStageInfo(cat.xp) : null;
+  const chubby = cat ? isCatChubby(cat) : false;
+
+  const totalPct = Math.min(
+    100,
+    Math.round((goal.currentProgress / Math.max(1, goal.totalTarget)) * 100)
+  );
+  const dailyPct = Math.min(
+    100,
+    Math.round((todayLogged / Math.max(1, goal.dailyTarget)) * 100)
+  );
+
+  const freqLabel =
+    goal.frequency === 'weekly_once'
+      ? isEn
+        ? 'Once a week'
+        : 'สัปดาห์ละ 1 ครั้ง'
+      : goal.frequency === 'custom_weekly'
+      ? isEn
+        ? `${goal.daysPerWeek || 3} days/week`
+        : `${goal.daysPerWeek || 3} วัน/สัปดาห์`
+      : goal.frequency === 'monthly'
+      ? isEn
+        ? 'Once a month'
+        : 'เดือนละ 1 ครั้ง'
+      : isEn
+      ? 'Daily Target'
+      : 'เป้ารายวัน';
+
+  const todayKey = formatLocalDateKey();
+  const isMiniHabitToday = goal.miniHabitModeDate === todayKey;
+  const miniAmount = getGoalMiniAmount(goal);
+
+  const handleLog = (amount: number, usedMini = false) => {
+    if (!amount || amount <= 0) return;
+    const prevFood =
+      Math.min(100, Math.round((todayLogged / Math.max(1, goal.dailyTarget)) * 100)) +
+      (todayLogged >= goal.dailyTarget ? 25 : 0);
+    const nextToday = todayLogged + amount;
+    const nextFood =
+      Math.min(100, Math.round((nextToday / Math.max(1, goal.dailyTarget)) * 100)) +
+      (nextToday >= goal.dailyTarget ? 25 : 0);
+    const earned = Math.max(0, nextFood - prevFood);
+    const nextTotalPct = Math.min(
+      100,
+      Math.round(((goal.currentProgress + amount) / Math.max(1, goal.totalTarget)) * 100)
+    );
+
+    onLogGoalProgress(goal.id, amount);
+    const sisterLine = isEn
+      ? usedMini || isMiniHabitToday
+        ? 'Even on a tired day, you still took a small step. Proud of you!'
+        : 'Awesome work! Your goal progress just moved forward.'
+      : getGentleSisterCheckinFeedback(usedMini || isMiniHabitToday);
+
+    const detail = `+${amount.toLocaleString(locale)} ${goal.unit} → ${nextTotalPct}%${
+      earned > 0
+        ? isEn
+          ? ` · +${earned} food for ${cat?.unlocked ? cat.name : coatMeta.nameEn}`
+          : ` · ได้อาหารให้${cat?.unlocked ? cat.name : coatMeta.nameTh} +${earned} หน่วย`
+        : ''
+    }`;
+    setFeedback(`${sisterLine} (${detail})`);
+    onActionToast?.(
+      isEn ? `Saved progress: ${goal.title}` : `บันทึกยอด "${goal.title}" แล้ว`,
+      detail
+    );
+    setTimeout(() => setFeedback(''), 5000);
+  };
+
+  const handleSubmitCustom = (e: React.FormEvent) => {
+    e.preventDefault();
+    const val = Number(customAmount);
+    if (!val || val <= 0) return;
+    handleLog(val);
+    setCustomAmount('');
+  };
+
+  return (
+    <div
+      className="fixed inset-0 z-50 bg-black/55 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="goal-detail-title"
+      onClick={onClose}
+    >
+      <div
+        className="w-full max-w-lg bg-white dark:bg-[#17211C] rounded-t-3xl sm:rounded-3xl border border-black/8 dark:border-white/10 max-h-[92vh] flex flex-col overflow-hidden shadow-2xl"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="sm:hidden w-10 h-1.5 bg-black/15 dark:bg-white/20 rounded-full mx-auto mt-3" />
+
+        {/* Header */}
+        <div className="px-5 pt-4 pb-3 border-b border-black/8 dark:border-white/10 flex items-start justify-between gap-3">
+          <div className="min-w-0 space-y-0.5">
+            <div className="text-xs text-[#5E6B63] dark:text-[#98A69D] flex flex-wrap items-center gap-1.5">
+              <span className="font-semibold" style={{ color: dim.accentHex }}>
+                {isEn ? dim.labelEn : dim.labelTh}
+              </span>
+              <span aria-hidden="true">·</span>
+              <span>{isEn ? HORIZON_META[goal.horizon].shortEn : HORIZON_META[goal.horizon].shortTh}</span>
+              <span aria-hidden="true">·</span>
+              <span className="font-mono-num">
+                {isEn ? `Due ${goal.targetDate}` : `เป้า ${goal.targetDate}`}
+              </span>
+            </div>
+            <h2 id="goal-detail-title" className="text-lg font-semibold leading-snug">
+              {goal.title}
+            </h2>
+          </div>
+
+          <div className="flex items-center gap-1 shrink-0">
+            {onShareGoal && isCatUnlocked && cat && (
+              <button
+                type="button"
+                onClick={() => onShareGoal(goal, cat)}
+                aria-label={isEn ? 'Share milestone' : 'แชร์ความสำเร็จ'}
+                title={isEn ? 'Share milestone' : 'แชร์ความสำเร็จ'}
+                className="min-h-[38px] min-w-[38px] rounded-xl border border-black/10 dark:border-white/15 flex items-center justify-center text-[#2F6B4F] dark:text-[#7AC49D] hover:border-[#2F6B4F]"
+              >
+                <Share2 className="w-4 h-4" />
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => {
+                onClose();
+                onEditGoal(goal);
+              }}
+              aria-label={isEn ? 'Edit goal' : 'แก้ไขเป้าหมาย'}
+              title={isEn ? 'Edit goal' : 'แก้ไขเป้าหมาย'}
+              className="min-h-[38px] min-w-[38px] rounded-xl border border-black/10 dark:border-white/15 flex items-center justify-center text-[#5E6B63] hover:text-[#1A2620] dark:hover:text-white"
+            >
+              <Pencil className="w-4 h-4" />
+            </button>
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label={isEn ? 'Close goal details' : 'ปิดรายละเอียดเป้าหมาย'}
+              className="min-h-[38px] min-w-[38px] rounded-xl flex items-center justify-center hover:bg-black/5 dark:hover:bg-white/10"
+            >
+              <X className="w-5 h-5" />
+            </button>
+          </div>
+        </div>
+
+        {/* Body */}
+        <div className="p-5 overflow-y-auto space-y-4 flex-1">
+          {feedback && (
+            <div className="rounded-2xl bg-[#2F6B4F]/10 border border-[#2F6B4F]/20 px-3.5 py-2.5 text-xs font-medium text-[#2F6B4F] dark:text-[#7AC49D]">
+              {feedback}
+            </div>
+          )}
+
+          {/* Companion Cat + Vision Card */}
+          <div className="rounded-2xl bujo-dots bg-[#FAF6EC] dark:bg-[#111A15] border border-black/8 dark:border-white/10 p-3.5 flex items-center gap-3.5 overflow-hidden">
+            <div className="shrink-0">
+              <CatSvg
+                coat={goal.catCoat}
+                stage={stageInfo ? stageInfo.stage : 1}
+                chubby={chubby}
+                locked={!isCatUnlocked}
+                size={66}
+              />
+            </div>
+            <div className="min-w-0 flex-1 space-y-1">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-sm font-semibold truncate">
+                  {isCatUnlocked
+                    ? cat?.name || (isEn ? coatMeta.defaultNameEn : coatMeta.defaultNameTh)
+                    : isEn
+                    ? 'Mystery Cat (Locked)'
+                    : 'น้องแมวปริศนา (รอปลดล็อค)'}
+                </span>
+                {isCatUnlocked && cat && (
+                  <span className="text-xs font-mono-num font-semibold text-[#C26D27] flex items-center gap-1 shrink-0">
+                    <Fish className="w-3.5 h-3.5" />
+                    <span>{cat.foodUnits ?? 0}</span>
+                  </span>
+                )}
+              </div>
+              <p className="text-xs text-[#5E6B63] dark:text-[#98A69D]">
+                {isCatUnlocked
+                  ? isEn
+                    ? `Rewards from this goal exclusively feed ${cat?.name || coatMeta.nameEn}.`
+                    : `รางวัลจากเป้าหมายนี้จะเก็บเป็นอาหารเฉพาะของ ${cat?.name || coatMeta.nameTh} เท่านั้น`
+                  : isEn
+                  ? 'Log your first progress today to reveal this mystery cat!'
+                  : 'บันทึกความคืบหน้าครั้งแรกวันนี้เพื่อปลดล็อคน้องแมวตัวใหม่!'}
+              </p>
+              {goal.vision && (
+                <p className="text-[11px] text-[#5E6B63] dark:text-[#98A69D] pt-0.5">
+                  {isEn ? 'Inspiration: ' : 'แรงบันดาลใจ: '}
+                  {goal.vision}
+                </p>
+              )}
+            </div>
+          </div>
+
+          {/* Overall Progress */}
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between text-xs">
+              <span className="text-[#5E6B63] dark:text-[#98A69D]">
+                {isEn ? 'Cumulative Progress' : 'ความคืบหน้าสะสมทั้งหมด'}
+              </span>
+              <span className="font-mono-num font-semibold">
+                {goal.currentProgress.toLocaleString(locale)} /{' '}
+                {goal.totalTarget.toLocaleString(locale)} {goal.unit} ({totalPct}%)
+              </span>
+            </div>
+            <div className="h-2.5 w-full rounded-full bg-black/8 dark:bg-white/10 overflow-hidden">
+              <div
+                className="h-full rounded-full transition-all duration-300"
+                style={{ width: `${totalPct}%`, backgroundColor: dim.accentHex }}
+              />
+            </div>
+          </div>
+
+          {/* Action Plan Cascade */}
+          <div className="grid grid-cols-3 gap-2 text-center bg-[#FAF8F4] dark:bg-white/5 rounded-2xl p-3 border border-black/6 dark:border-white/8">
+            <div>
+              <div className="text-[11px] text-[#5E6B63] dark:text-[#98A69D]">
+                {isEn ? 'Monthly' : 'รายเดือน'}
+              </div>
+              <div className="text-sm font-mono-num font-semibold">
+                {(goal.monthlyTarget ?? goal.totalTarget).toLocaleString(locale)}
+              </div>
+              <div className="text-[10px] text-[#5E6B63] dark:text-[#98A69D]">{goal.unit}</div>
+            </div>
+            <div>
+              <div className="text-[11px] text-[#5E6B63] dark:text-[#98A69D]">
+                {isEn ? 'Weekly' : 'รายสัปดาห์'}
+              </div>
+              <div className="text-sm font-mono-num font-semibold">
+                {(goal.weeklyTarget ?? goal.dailyTarget * 7).toLocaleString(locale)}
+              </div>
+              <div className="text-[10px] text-[#5E6B63] dark:text-[#98A69D]">{goal.unit}</div>
+            </div>
+            <div>
+              <div className="text-[11px] text-[#2F6B4F] dark:text-[#7AC49D] font-medium">
+                {freqLabel}
+              </div>
+              <div className="text-sm font-mono-num font-semibold text-[#2F6B4F] dark:text-[#7AC49D]">
+                {goal.dailyTarget.toLocaleString(locale)}
+              </div>
+              <div className="text-[10px] text-[#2F6B4F] dark:text-[#7AC49D]">{goal.unit}</div>
+            </div>
+          </div>
+
+          {/* Log Progress Section — Direct Numeric Input Primary */}
+          <div className="rounded-2xl border border-black/10 dark:border-white/12 p-4 space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <div className="min-w-0">
+                <div className="text-sm font-semibold">{goal.actionPlanTitle}</div>
+                <div className="text-xs font-mono-num text-[#5E6B63] dark:text-[#98A69D]">
+                  {isEn ? 'Today: ' : 'วันนี้: '}
+                  {todayLogged.toLocaleString(locale)} /{' '}
+                  {goal.dailyTarget.toLocaleString(locale)} {goal.unit} ({dailyPct}%)
+                </div>
+              </div>
+              <span className="text-sm font-mono-num font-semibold text-[#2F6B4F] dark:text-[#7AC49D]">
+                {dailyPct}%
+              </span>
+            </div>
+
+            <div className="h-2 w-full rounded-full bg-black/8 dark:bg-white/10 overflow-hidden">
+              <div
+                className="h-full rounded-full transition-all duration-300"
+                style={{ width: `${dailyPct}%`, backgroundColor: dim.accentHex }}
+              />
+            </div>
+
+            <form onSubmit={handleSubmitCustom} className="flex items-center gap-2 pt-1">
+              <input
+                type="number"
+                min={0.1}
+                step="any"
+                value={customAmount}
+                onChange={(e) => setCustomAmount(e.target.value)}
+                placeholder={
+                  isEn
+                    ? `Type actual number (${goal.unit}) e.g. ${goal.dailyTarget}`
+                    : `กรอกตัวเลขตามจริง (${goal.unit}) เช่น ${goal.dailyTarget}`
+                }
+                className="flex-1 min-w-0 min-h-[44px] rounded-xl border border-black/12 dark:border-white/15 bg-[#FAF8F4] dark:bg-[#101714] px-3 text-xs sm:text-sm font-mono-num"
+              />
+              <button
+                type="submit"
+                className="min-h-[44px] px-4 rounded-xl bg-[#2F6B4F] text-white text-xs sm:text-sm font-medium shrink-0 hover:bg-[#25573F]"
+              >
+                {isEn ? 'Save' : 'บันทึกยอด'}
+              </button>
+            </form>
+
+            {!isMiniHabitToday && todayLogged === 0 && miniAmount < goal.dailyTarget && (
+              <button
+                type="button"
+                onClick={() => {
+                  onScaleGoalTarget?.(goal.id, 'mini_today');
+                  handleLog(miniAmount, true);
+                }}
+                className="w-full min-h-[38px] px-3 rounded-xl bg-[#FAF8F4] dark:bg-white/5 border border-dashed border-[#2F6B4F]/40 text-xs font-medium text-[#2F6B4F] dark:text-[#7AC49D] flex items-center justify-center gap-1.5"
+              >
+                <Sparkles className="w-3.5 h-3.5" />
+                <span>
+                  {isEn
+                    ? `Low energy today? Do Mini-Habit (${miniAmount.toLocaleString(locale)} ${goal.unit})`
+                    : `วันนี้เหนื่อย เอาแค่ Mini-Habit (${miniAmount.toLocaleString(locale)} ${goal.unit}) พอ`}
+                </span>
+              </button>
+            )}
+
+            {/* Flexible Progressive Goal Scaling Up / Down */}
+            {onScaleGoalTarget && (
+              <div className="pt-2.5 border-t border-black/6 dark:border-white/8 flex flex-wrap items-center justify-between gap-2">
+                <span className="text-[11px] text-[#5E6B63] dark:text-[#98A69D] flex items-center gap-1">
+                  {goal.reminderTime && (
+                    <>
+                      <Bell className="w-3 h-3" />
+                      <span>
+                        {isEn ? `Nudge ${goal.reminderTime} · ` : `เตือนเบาๆ ${goal.reminderTime} น. · `}
+                      </span>
+                    </>
+                  )}
+                  <span>{isEn ? 'Adjust pace:' : 'ปรับระดับเป้าให้สบายใจ:'}</span>
+                </span>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onScaleGoalTarget(goal.id, 'down');
+                      setFeedback(
+                        isEn
+                          ? 'Target lowered gently so it feels lighter!'
+                          : 'ปรับลดเป้าลงให้เบาขึ้นแล้วนะ ค่อยๆ ไปแบบไม่เหนื่อยเกินไป'
+                      );
+                    }}
+                    className="min-h-[32px] px-2.5 rounded-lg border border-black/12 dark:border-white/15 text-[11px] font-medium inline-flex items-center gap-1 hover:bg-black/5 dark:hover:bg-white/5"
+                  >
+                    <ArrowDown className="w-3 h-3" />
+                    <span>{isEn ? 'Easier' : 'ลดเป้าลง'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onScaleGoalTarget(goal.id, 'up');
+                      setFeedback(
+                        isEn
+                          ? 'Leveled up your target slightly — nice!'
+                          : 'ขยับเป้าเพิ่มขึ้นอีกนิดแล้วนะ เก่งมากเลย!'
+                      );
+                    }}
+                    className="min-h-[32px] px-2.5 rounded-lg border border-[#2F6B4F]/35 text-[#2F6B4F] dark:text-[#7AC49D] text-[11px] font-medium inline-flex items-center gap-1 hover:bg-[#2F6B4F]/10"
+                  >
+                    <ArrowUp className="w-3 h-3" />
+                    <span>{isEn ? 'Step Up' : 'ขยับเพิ่มอีกนิด'}</span>
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+
+          <button
+            type="button"
+            onClick={() => {
+              onClose();
+              onNavigateGoals();
+            }}
+            className="w-full min-h-[40px] rounded-xl text-xs font-medium text-[#2F6B4F] dark:text-[#7AC49D] hover:bg-[#2F6B4F]/8"
+          >
+            {isEn ? 'View All Goals →' : 'ดูหน้าเป้าหมายทั้งหมด →'}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+};

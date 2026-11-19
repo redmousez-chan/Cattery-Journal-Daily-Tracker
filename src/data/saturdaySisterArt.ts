@@ -1770,7 +1770,7 @@ export function getTarotBackSvg(uid = 'back'): string {
     ${star(62, 86, 9, '#FFE27A')}
     ${star(238, 92, 9, '#FFE27A')}
     <text x="150" y="422" text-anchor="middle" font-size="18" font-weight="600" fill="#FAF6EC" font-family="Fraunces, serif" letter-spacing="0.5">Saturday Sister</text>
-    <text x="150" y="442" text-anchor="middle" font-size="11" fill="#D8C287" font-family="IBM Plex Sans Thai, sans-serif">BloomNote Tarot</text>
+    <text x="150" y="442" text-anchor="middle" font-size="11" fill="#D8C287" font-family="IBM Plex Sans Thai, sans-serif">Cattery Journal Tarot</text>
   </svg>`;
 }
 

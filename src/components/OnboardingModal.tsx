@@ -1,12 +1,25 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { X, ArrowRight, ArrowLeft, Check } from 'lucide-react';
+import {
+  ArrowLeft,
+  ArrowRight,
+  Bell,
+  Check,
+  Minus,
+  Plus,
+  Sparkles,
+  X,
+} from 'lucide-react';
 import {
   DIMENSIONS,
   DIMENSION_MAP,
   HORIZON_META,
+  SAMPLE_GOALS_BY_DIMENSION,
+  SISTER_AVATAR_URL,
   formatLocalDateKey,
+  type SampleGoalTemplate,
 } from '../data/dimensions';
 import type {
+  AppLanguage,
   CatCoat,
   Goal,
   GoalFrequency,
@@ -17,6 +30,7 @@ import { CatSvg } from './CatSvg';
 
 interface OnboardingModalProps {
   isOpen: boolean;
+  language?: AppLanguage;
   initialDimension?: LifeDimension;
   isFirstTime?: boolean;
   editingGoal?: Goal | null;
@@ -37,15 +51,29 @@ const getDefaultTargetDate = (daysAhead = 30) => {
   return formatLocalDateKey(d);
 };
 
-const FREQUENCY_OPTIONS: { id: GoalFrequency; label: string; desc: string }[] = [
-  { id: 'daily', label: 'ทำทุกวัน', desc: '7 วัน/สัปดาห์' },
-  { id: 'weekly_once', label: 'สัปดาห์ละ 1 ครั้ง', desc: 'ทำสัปดาห์ละหน' },
-  { id: 'custom_weekly', label: 'เลือกวัน/สัปดาห์', desc: 'กำหนดเอง 2–6 วัน' },
-  { id: 'monthly', label: 'เดือนละ 1 ครั้ง', desc: 'ทำเดือนละหน' },
+const FREQUENCY_OPTIONS: {
+  id: GoalFrequency;
+  labelTh: string;
+  labelEn: string;
+  descTh: string;
+  descEn: string;
+}[] = [
+  { id: 'daily', labelTh: 'ทำทุกวัน', labelEn: 'Every day', descTh: '7 วัน/สัปดาห์', descEn: '7 days/week' },
+  { id: 'weekly_once', labelTh: 'สัปดาห์ละ 1 ครั้ง', labelEn: 'Once a week', descTh: 'ทำสัปดาห์ละหน', descEn: '1 time/week' },
+  { id: 'custom_weekly', labelTh: 'เลือกวัน/สัปดาห์', labelEn: 'Custom weekly', descTh: 'กำหนดเอง 2–6 วัน', descEn: 'Pick 2–6 days' },
+  { id: 'monthly', labelTh: 'เดือนละ 1 ครั้ง', labelEn: 'Once a month', descTh: 'ทำเดือนละหน', descEn: '1 time/month' },
+];
+
+const REMINDER_PRESETS = [
+  { time: '08:00', labelTh: 'เช้า 08:00', labelEn: 'Morning 08:00' },
+  { time: '12:30', labelTh: 'พักเที่ยง 12:30', labelEn: 'Noon 12:30' },
+  { time: '18:00', labelTh: 'เย็น 18:00', labelEn: 'Evening 18:00' },
+  { time: '21:00', labelTh: 'ก่อนนอน 21:00', labelEn: 'Bedtime 21:00' },
 ];
 
 export const OnboardingModal: React.FC<OnboardingModalProps> = ({
   isOpen,
+  language = 'th',
   initialDimension,
   isFirstTime = false,
   editingGoal = null,
@@ -54,17 +82,23 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
   onSaveGoal,
   onUpdateGoal,
 }) => {
-  const [step, setStep] = useState<1 | 2 | 3 | 4>(1);
+  const isEn = language === 'en';
+  const numLocale = isEn ? 'en-US' : 'th-TH';
+  const [step, setStep] = useState<1 | 2 | 3>(1);
+  const [startMode, setStartMode] = useState<'mini' | 'full'>('mini');
   const [vision, setVision] = useState('');
   const [dimension, setDimension] = useState<LifeDimension>(initialDimension || 'physical');
   const [horizon, setHorizon] = useState<GoalHorizon>('month');
   const [title, setTitle] = useState('');
   const [targetDate, setTargetDate] = useState(() => getDefaultTargetDate(30));
   const [actionPlanTitle, setActionPlanTitle] = useState('');
+  const [miniHabitLabel, setMiniHabitLabel] = useState('');
+  const [miniHabitTarget, setMiniHabitTarget] = useState<number>(1);
   const [totalTarget, setTotalTarget] = useState<number>(30);
   const [unit, setUnit] = useState('ครั้ง');
   const [frequency, setFrequency] = useState<GoalFrequency>('daily');
   const [daysPerWeek, setDaysPerWeek] = useState<number>(3);
+  const [reminderTime, setReminderTime] = useState<string>('20:00');
   const [catCoat, setCatCoat] = useState<CatCoat>(
     DIMENSION_MAP[initialDimension || 'physical'].defaultCatCoat
   );
@@ -75,35 +109,49 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
     if (!isOpen) return;
     if (editingGoal) {
       setStep(2);
+      setStartMode('full');
       setVision(editingGoal.vision || '');
       setDimension(editingGoal.dimension);
       setHorizon(editingGoal.horizon);
       setTitle(editingGoal.title);
       setTargetDate(editingGoal.targetDate);
       setActionPlanTitle(editingGoal.actionPlanTitle);
+      setMiniHabitLabel(editingGoal.miniHabitLabel || '');
+      setMiniHabitTarget(editingGoal.miniHabitTarget || Math.max(1, Math.round(editingGoal.dailyTarget * 0.25)));
       setTotalTarget(editingGoal.totalTarget);
       setUnit(editingGoal.unit);
       setFrequency(editingGoal.frequency || 'daily');
       setDaysPerWeek(editingGoal.daysPerWeek || 3);
+      setReminderTime(editingGoal.reminderTime || '20:00');
       setCatCoat(editingGoal.catCoat);
       setCatName(editingCatName === 'น้องแมวปริศนา' ? '' : editingCatName);
     } else {
       const dim = initialDimension || 'physical';
+      const firstSample = SAMPLE_GOALS_BY_DIMENSION[dim][0];
       setStep(1);
-      setVision('');
+      setStartMode('mini');
       setDimension(dim);
-      setHorizon('month');
-      setTitle('');
-      setTargetDate(getDefaultTargetDate(30));
-      setActionPlanTitle('');
-      setTotalTarget(30);
-      setUnit('ครั้ง');
-      setFrequency('daily');
-      setDaysPerWeek(3);
       setCatCoat(DIMENSION_MAP[dim].defaultCatCoat);
+      setVision(firstSample?.vision || '');
+      setHorizon(firstSample?.horizon || 'month');
+      setTitle(firstSample?.title || '');
+      setTargetDate(getDefaultTargetDate(30));
+      setActionPlanTitle(firstSample?.miniHabitLabel || '');
+      setMiniHabitLabel(firstSample?.miniHabitLabel || '');
+      setMiniHabitTarget(firstSample?.miniHabitTarget || 1);
+      setTotalTarget(firstSample ? firstSample.miniHabitTarget * 30 : 30);
+      setUnit(firstSample?.unit || 'ครั้ง');
+      setFrequency(firstSample?.frequency || 'daily');
+      setDaysPerWeek(firstSample?.daysPerWeek || 3);
+      setReminderTime(firstSample?.suggestedReminderTime || '20:00');
       setCatName('');
     }
   }, [isOpen, initialDimension, editingGoal, editingCatName]);
+
+  const samplesForDim = useMemo(
+    () => SAMPLE_GOALS_BY_DIMENSION[dimension] || [],
+    [dimension]
+  );
 
   const daysUntilTarget = useMemo(() => {
     const now = new Date();
@@ -124,7 +172,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
         perSession: weekly,
         weekly,
         monthly,
-        sessionLabel: 'ต่อครั้ง (สัปดาห์ละ 1 ครั้ง)',
+        sessionLabel: isEn ? 'Per session (1x/wk)' : 'ต่อครั้ง (สัปดาห์ละ 1 ครั้ง)',
       };
     }
 
@@ -138,7 +186,9 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
         perSession,
         weekly,
         monthly,
-        sessionLabel: `ต่อวันที่ทำ (${safeDays} วัน/สัปดาห์)`,
+        sessionLabel: isEn
+          ? `Per active day (${safeDays}d/wk)`
+          : `ต่อวันที่ทำ (${safeDays} วัน/สัปดาห์)`,
       };
     }
 
@@ -148,7 +198,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
         perSession: monthly,
         weekly: monthly,
         monthly,
-        sessionLabel: 'ต่อครั้ง (เดือนละ 1 ครั้ง)',
+        sessionLabel: isEn ? 'Per session (1x/mo)' : 'ต่อครั้ง (เดือนละ 1 ครั้ง)',
       };
     }
 
@@ -159,17 +209,72 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
       perSession: daily,
       weekly,
       monthly,
-      sessionLabel: 'เป้ารายวัน',
+      sessionLabel: isEn ? 'Daily target' : 'เป้ารายวัน',
     };
-  }, [totalTarget, daysUntilTarget, frequency, daysPerWeek]);
+  }, [totalTarget, daysUntilTarget, frequency, daysPerWeek, isEn]);
 
   if (!isOpen) return null;
 
   const isEditing = Boolean(editingGoal);
 
+  const applySampleTemplate = (tpl: SampleGoalTemplate, mode: 'mini' | 'full' = startMode) => {
+    setDimension(tpl.dimension);
+    setCatCoat(DIMENSION_MAP[tpl.dimension].defaultCatCoat);
+    setTitle(tpl.title);
+    setVision(tpl.vision);
+    setHorizon(tpl.horizon);
+    setUnit(tpl.unit);
+    setFrequency(tpl.frequency);
+    setDaysPerWeek(tpl.daysPerWeek);
+    setMiniHabitLabel(tpl.miniHabitLabel);
+    setMiniHabitTarget(tpl.miniHabitTarget);
+    setReminderTime(tpl.suggestedReminderTime);
+    setTargetDate(getDefaultTargetDate(30));
+
+    if (mode === 'mini') {
+      setActionPlanTitle(tpl.miniHabitLabel);
+      const sessionsPerMonth =
+        tpl.frequency === 'weekly_once'
+          ? 4
+          : tpl.frequency === 'custom_weekly'
+          ? tpl.daysPerWeek * 4
+          : 30;
+      setTotalTarget(Math.max(1, tpl.miniHabitTarget * sessionsPerMonth));
+    } else {
+      setActionPlanTitle(tpl.actionPlanTitle);
+      setTotalTarget(tpl.totalTarget);
+    }
+  };
+
   const handleDimensionPick = (dim: LifeDimension) => {
     setDimension(dim);
     setCatCoat(DIMENSION_MAP[dim].defaultCatCoat);
+    if (!isEditing) {
+      const firstSample = SAMPLE_GOALS_BY_DIMENSION[dim][0];
+      if (firstSample) {
+        applySampleTemplate(firstSample, startMode);
+      }
+    }
+  };
+
+  const handleModeSwitch = (nextMode: 'mini' | 'full') => {
+    setStartMode(nextMode);
+    const matched = samplesForDim.find((s) => s.title === title);
+    if (matched) {
+      applySampleTemplate(matched, nextMode);
+    } else if (nextMode === 'mini') {
+      setTotalTarget((prev) => Math.max(1, Math.round(prev * 0.4)));
+    } else {
+      setTotalTarget((prev) => Math.max(prev + 5, Math.round(prev * 1.8)));
+    }
+  };
+
+  const handleAdjustTotal = (direction: 'down' | 'up') => {
+    setTotalTarget((prev) => {
+      const safe = Math.max(1, Number(prev) || 1);
+      if (direction === 'up') return Math.max(safe + 1, Math.ceil(safe * 1.2));
+      return Math.max(1, Math.min(safe - 1, Math.floor(safe * 0.8)));
+    });
   };
 
   const handleHorizonPick = (h: GoalHorizon) => {
@@ -184,22 +289,35 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
   };
 
   const handleSubmit = () => {
-    const cleanUnit = unit.trim() || 'ครั้ง';
+    const cleanUnit = unit.trim() || (isEn ? 'times' : 'ครั้ง');
     const cleanTitle =
       title.trim() ||
       vision.trim() ||
-      `เป้าหมายด้าน${DIMENSION_MAP[dimension].labelTh}`;
+      (isEn
+        ? `${DIMENSION_MAP[dimension].labelEn} Goal`
+        : `เป้าหมายด้าน${DIMENSION_MAP[dimension].labelTh}`);
 
-    const freqSentence =
-      frequency === 'weekly_once'
-        ? `ทำสัปดาห์ละ 1 ครั้ง ครั้งละ ${breakdown.perSession.toLocaleString('th-TH')} ${cleanUnit}`
+    const freqSentence = isEn
+      ? frequency === 'weekly_once'
+        ? `Once a week · ${breakdown.perSession.toLocaleString('en-US')} ${cleanUnit} per session`
         : frequency === 'custom_weekly'
-        ? `ทำสัปดาห์ละ ${daysPerWeek} วัน วันละ ${breakdown.perSession.toLocaleString('th-TH')} ${cleanUnit}`
+        ? `${daysPerWeek} days/week · ${breakdown.perSession.toLocaleString('en-US')} ${cleanUnit}/day`
         : frequency === 'monthly'
-        ? `ทำเดือนละ 1 ครั้ง ครั้งละ ${breakdown.perSession.toLocaleString('th-TH')} ${cleanUnit}`
-        : `ลงมือทำสม่ำเสมอวันละ ${breakdown.perSession.toLocaleString('th-TH')} ${cleanUnit}`;
+        ? `Once a month · ${breakdown.perSession.toLocaleString('en-US')} ${cleanUnit} per session`
+        : `Gentle daily step · ${breakdown.perSession.toLocaleString('en-US')} ${cleanUnit}/day`
+      : frequency === 'weekly_once'
+      ? `ทำสัปดาห์ละ 1 ครั้ง ครั้งละ ${breakdown.perSession.toLocaleString('th-TH')} ${cleanUnit}`
+      : frequency === 'custom_weekly'
+      ? `ทำสัปดาห์ละ ${daysPerWeek} วัน วันละ ${breakdown.perSession.toLocaleString('th-TH')} ${cleanUnit}`
+      : frequency === 'monthly'
+      ? `ทำเดือนละ 1 ครั้ง ครั้งละ ${breakdown.perSession.toLocaleString('th-TH')} ${cleanUnit}`
+      : `ลงมือทำเบาๆ วันละ ${breakdown.perSession.toLocaleString('th-TH')} ${cleanUnit}`;
 
     const cleanAction = actionPlanTitle.trim() || freqSentence;
+    const computedMiniTarget = Math.max(
+      1,
+      Math.min(breakdown.perSession, miniHabitTarget || Math.round(breakdown.perSession * 0.25))
+    );
 
     const payload = {
       title: cleanTitle,
@@ -218,7 +336,13 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
       dailyTarget: breakdown.perSession,
       catCoat,
       catName: catName.trim() || undefined,
-      rewardUnitLabel: `เริ่มบันทึกความคืบหน้าครั้งแรกเพื่อปลดล็อคน้องแมว และรับอาหารตามสัดส่วนเป้า`,
+      reminderTime: reminderTime || undefined,
+      miniHabitLabel:
+        miniHabitLabel.trim() || `${computedMiniTarget.toLocaleString(numLocale)} ${cleanUnit}`,
+      miniHabitTarget: computedMiniTarget,
+      rewardUnitLabel: isEn
+        ? 'Log your first step to unlock your companion cat and earn matching cat treats.'
+        : 'เริ่มบันทึกความคืบหน้าครั้งแรกเพื่อปลดล็อคน้องแมว และรับอาหารตามสัดส่วนเป้า',
     };
 
     if (editingGoal && onUpdateGoal) {
@@ -243,29 +367,35 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
         <div className="px-6 pt-4 pb-3 border-b border-black/8 dark:border-white/10 flex items-center justify-between gap-4">
           <div className="flex items-center gap-3 min-w-0">
             <img
-              src="/src/assets/images/assistant_avatar_1795014591683.jpg"
-              alt="ผู้ช่วยส่วนตัว BloomNote"
-              referrerPolicy="no-referrer"
+              src={SISTER_AVATAR_URL}
+              alt="พี่สาวผู้ช่วย Saturday Sister"
               className="w-10 h-10 rounded-full object-cover border border-black/10 shrink-0"
             />
             <div className="min-w-0">
               <div className="text-xs text-[#5E6B63] dark:text-[#98A69D]">
-                ขั้นตอนที่ {step} จาก 4 ·{' '}
-                {isEditing ? 'แก้ไขรายละเอียดเป้าหมาย' : 'ตั้งเป้าหมายแบบค่อยเป็นค่อยไป'}
+                {isEn
+                  ? `Step ${step} of 3 · ${isEditing ? 'Adjust at your own pace' : 'Let’s start gently together'}`
+                  : `ขั้นตอนที่ ${step} จาก 3 · ${isEditing ? 'ปรับเป้าหมายให้พอดีกับตัวเอง' : 'ค่อยๆ เริ่มไปด้วยกันนะ'}`}
               </div>
               <h2 id="onboarding-title" className="text-base font-semibold truncate">
                 {isEditing
-                  ? 'แก้ไขเป้าหมาย'
+                  ? isEn
+                    ? 'Edit Goal'
+                    : 'ปรับระดับเป้าหมาย'
                   : isFirstTime
-                  ? 'เริ่มต้นออกแบบชีวิตที่ดีขึ้น'
-                  : 'สร้างเป้าหมายใหม่และรับน้องแมว'}
+                  ? isEn
+                    ? 'Your Gentle First Step'
+                    : 'ก้าวแรกแบบสบายๆ กับ Cattery Journal'
+                  : isEn
+                  ? 'Create a New Goal'
+                  : 'สร้างเป้าหมายใหม่แบบไม่กดดัน'}
               </h2>
             </div>
           </div>
           <button
             type="button"
             onClick={onClose}
-            aria-label="ปิดหน้าต่าง"
+            aria-label={isEn ? 'Close modal' : 'ปิดหน้าต่าง'}
             className="min-h-[44px] min-w-[44px] rounded-xl flex items-center justify-center hover:bg-black/5 dark:hover:bg-white/10"
           >
             <X className="w-5 h-5" />
@@ -274,30 +404,24 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
 
         {/* Body */}
         <div className="p-6 overflow-y-auto space-y-5 flex-1">
+          {/* STEP 1: Question 1 (Choose 1 area + Sample Goals per Dimension) */}
           {step === 1 && (
             <div className="space-y-4">
               <div className="p-4 rounded-2xl bg-[#FAF8F4] dark:bg-white/5 border border-black/6 dark:border-white/10">
                 <p className="text-sm leading-relaxed">
                   {isEditing
-                    ? 'ปรับมุมมองหรือเปลี่ยนมิติชีวิตของเป้าหมายนี้ได้เลย'
-                    : '“สวัสดี ฉันคือผู้ช่วยของคุณ มาตั้งเป้าหมายใหม่และรับน้องแมวคู่ใจมาดูแลไปด้วยกันนะ”'}
+                    ? isEn
+                      ? '“Want to tweak what you’re focusing on or adjust the details? Take your time.”'
+                      : '“อยากปรับเปลี่ยนเรื่องที่ดูแลหรือเพิ่มรายละเอียดตรงไหน บอกพี่ได้เลยนะ”'
+                    : isEn
+                    ? '“Which part of life would you like to care for a little more lately? Pick just one area first so it feels light.”'
+                    : '“ช่วงนี้อยากลองดูแลเรื่องไหนในชีวิตให้ดีขึ้นสักนิดไหม? เลือกมาแค่เรื่องเดียวก่อนนะ จะได้ไม่เหนื่อยเกินไป”'}
                 </p>
               </div>
+
               <div>
                 <label className="block text-sm font-medium mb-2">
-                  คุณอยากมีชีวิตแบบไหนในวันข้างหน้า?
-                </label>
-                <textarea
-                  rows={3}
-                  value={vision}
-                  onChange={(e) => setVision(e.target.value)}
-                  placeholder="เช่น มีสุขภาพแข็งแรง เดินคล่องแคล่ว มีเงินสำรองอุ่นใจ และมีเวลาให้ครอบครัว..."
-                  className="w-full rounded-2xl border border-black/12 dark:border-white/15 bg-white dark:bg-[#101714] px-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-[#2F6B4F]"
-                />
-              </div>
-              <div>
-                <label className="block text-sm font-medium mb-2">
-                  เป้าหมายนี้เกี่ยวกับเรื่องไหน?
+                  {isEn ? 'Choose 1 life area to focus on' : 'เลือก 1 เรื่องที่อยากค่อยๆ ดูแลก่อน'}
                 </label>
                 <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
                   {DIMENSIONS.map((d) => {
@@ -307,19 +431,73 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                         key={d.id}
                         type="button"
                         onClick={() => handleDimensionPick(d.id)}
-                        className={`min-h-[48px] px-3 py-2.5 rounded-2xl text-left border transition-colors ${
+                        className={`min-h-[52px] px-3 py-2.5 rounded-2xl text-left border transition-colors ${
                           active
                             ? 'bg-[#2F6B4F] text-white border-[#2F6B4F]'
                             : 'bg-[#FAF8F4] dark:bg-white/5 border-black/8 dark:border-white/10 hover:border-black/20'
                         }`}
                       >
-                        <div className="text-sm font-medium">{d.labelTh}</div>
+                        <div className="flex items-center gap-1.5">
+                          <span
+                            className="w-2 h-2 rounded-full shrink-0"
+                            style={{ backgroundColor: active ? '#FFFFFF' : d.accentHex }}
+                          />
+                          <span className="text-sm font-medium truncate">
+                            {isEn ? d.labelEn : d.labelTh}
+                          </span>
+                        </div>
                         <div
-                          className={`text-[11px] truncate ${
+                          className={`text-[11px] truncate mt-0.5 ${
                             active ? 'text-white/80' : 'text-[#5E6B63] dark:text-[#98A69D]'
                           }`}
                         >
-                          ปลดล็อคแมวประจำมิติ
+                          {isEn ? d.descriptionEn : d.descriptionTh}
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Sample Goals & Action Plans for Selected Dimension */}
+              <div className="space-y-2">
+                <div className="flex items-center justify-between">
+                  <label className="text-xs font-semibold text-[#2F6B4F] dark:text-[#7AC49D] flex items-center gap-1.5">
+                    <Sparkles className="w-3.5 h-3.5" />
+                    <span>
+                      {isEn
+                        ? `Sample Goals · ${DIMENSION_MAP[dimension].labelEn}`
+                        : `ตัวอย่างเป้าหมาย & Action Plan ด้าน${DIMENSION_MAP[dimension].labelTh}`}
+                    </span>
+                  </label>
+                  <span className="text-[11px] text-[#5E6B63] dark:text-[#98A69D]">
+                    {isEn ? 'Tap to apply' : 'แตะเพื่อเลือกใช้ทันที'}
+                  </span>
+                </div>
+                <div className="space-y-2">
+                  {samplesForDim.map((tpl) => {
+                    const selected = title === tpl.title;
+                    return (
+                      <button
+                        key={tpl.id}
+                        type="button"
+                        onClick={() => applySampleTemplate(tpl, startMode)}
+                        className={`w-full text-left p-3.5 rounded-2xl border transition-colors ${
+                          selected
+                            ? 'bg-[#2F6B4F]/10 border-[#2F6B4F]'
+                            : 'bg-[#FAF8F4] dark:bg-white/5 border-black/8 dark:border-white/10 hover:border-[#2F6B4F]/50'
+                        }`}
+                      >
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="text-sm font-semibold leading-snug">{tpl.title}</div>
+                          {selected && (
+                            <Check className="w-4 h-4 text-[#2F6B4F] dark:text-[#7AC49D] shrink-0 mt-0.5" />
+                          )}
+                        </div>
+                        <div className="text-xs text-[#5E6B63] dark:text-[#98A69D] mt-1">
+                          {isEn
+                            ? `Gentle start: ${tpl.miniHabitLabel} · Full plan: ${tpl.actionPlanTitle}`
+                            : `เริ่มเบาๆ: ${tpl.miniHabitLabel} · แผนเต็ม: ${tpl.actionPlanTitle}`}
                         </div>
                       </button>
                     );
@@ -329,85 +507,109 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
             </div>
           )}
 
+          {/* STEP 2: Question 2 (Shrink to 2-5 min Mini-Habit OR Customize & Scale Up/Down) */}
           {step === 2 && (
             <div className="space-y-4">
-              <div>
-                <label className="block text-sm font-medium mb-2">
-                  ตั้งชื่อเป้าหมายที่ชัดเจนของคุณ
-                </label>
-                <input
-                  type="text"
-                  value={title}
-                  onChange={(e) => setTitle(e.target.value)}
-                  placeholder={
-                    dimension === 'physical'
-                      ? 'เช่น ออกกำลังกายสัปดาห์ละ 1 ครั้ง หรือ เดินเดือนละ 100,000 ก้าว'
-                      : dimension === 'finance'
-                      ? 'เช่น เก็บเงินสำรองฉุกเฉิน 200,000 บาท'
-                      : 'เช่น อ่านหนังสือพัฒนาตัวเองเดือนละ 2 เล่ม'
-                  }
-                  className="w-full min-h-[46px] rounded-2xl border border-black/12 dark:border-white/15 bg-white dark:bg-[#101714] px-4 text-sm focus:outline-none focus:ring-2 focus:ring-[#2F6B4F]"
-                />
+              <div className="p-4 rounded-2xl bg-[#FAF8F4] dark:bg-white/5 border border-black/6 dark:border-white/10">
+                <p className="text-sm leading-relaxed">
+                  {isEditing
+                    ? isEn
+                      ? '“Scale your target up or down however feels right for you — no pressure.”'
+                      : '“ปรับเพิ่มหรือลดเป้าได้ตามที่สบายใจเลยนะ ไม่ต้องฝืนตัวเองเกินไป”'
+                    : isEn
+                    ? '“How about starting small with something easy for 2–5 minutes a day? Pick what feels doable today.”'
+                    : '“เริ่มจากอะไรเล็กๆ ที่ทำได้สบายๆ วันละ 2–5 นาทีก่อนดีไหม? ลองเลือกสิ่งที่วันนี้ทำไหวดูนะ”'}
+                </p>
               </div>
 
-              <div>
-                <label className="block text-sm font-medium mb-2">
-                  ช่วงระยะเวลาของเป้าหมายนี้
-                </label>
-                <div className="flex flex-wrap gap-2">
-                  {(['life', 'year', 'month', 'week', 'day'] as GoalHorizon[]).map((h) => (
+              {/* Start Gentle vs Full Goal Toggle */}
+              {!isEditing && (
+                <div className="grid grid-cols-2 gap-2 p-1 rounded-2xl bg-[#FAF8F4] dark:bg-white/5 border border-black/8 dark:border-white/10">
+                  <button
+                    type="button"
+                    onClick={() => handleModeSwitch('mini')}
+                    className={`min-h-[42px] px-3 rounded-xl text-xs font-medium transition-colors ${
+                      startMode === 'mini'
+                        ? 'bg-[#2F6B4F] text-white'
+                        : 'text-[#5E6B63] dark:text-[#98A69D]'
+                    }`}
+                  >
+                    {isEn ? 'Gentle Start (2–5 min/day)' : 'เริ่มเบาๆ (2–5 นาที/วัน)'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleModeSwitch('full')}
+                    className={`min-h-[42px] px-3 rounded-xl text-xs font-medium transition-colors ${
+                      startMode === 'full'
+                        ? 'bg-[#2F6B4F] text-white'
+                        : 'text-[#5E6B63] dark:text-[#98A69D]'
+                    }`}
+                  >
+                    {isEn ? 'Full SMART Goal' : 'ตั้งเป้าเต็มรูปแบบ (SMART)'}
+                  </button>
+                </div>
+              )}
+
+              {/* Quick 2-5 min Action Plan Chips */}
+              <div className="space-y-1.5">
+                <span className="text-xs text-[#5E6B63] dark:text-[#98A69D]">
+                  {isEn
+                    ? 'Pick a quick preset (or type your own below):'
+                    : 'เลือกสิ่งที่ทำไหววันนี้ (หรือพิมพ์ปรับเองด้านล่าง):'}
+                </span>
+                <div className="flex flex-wrap gap-1.5">
+                  {samplesForDim.map((tpl) => (
                     <button
-                      key={h}
+                      key={tpl.id}
                       type="button"
-                      onClick={() => handleHorizonPick(h)}
-                      className={`min-h-[44px] px-3.5 rounded-xl text-sm font-medium transition-colors ${
-                        horizon === h
-                          ? 'bg-[#1A2620] text-white dark:bg-[#EDF2EE] dark:text-[#101714]'
-                          : 'bg-[#FAF8F4] dark:bg-white/5 border border-black/8 dark:border-white/10'
+                      onClick={() => applySampleTemplate(tpl, startMode)}
+                      className={`min-h-[34px] px-3 rounded-xl text-xs border transition-colors ${
+                        actionPlanTitle ===
+                        (startMode === 'mini' ? tpl.miniHabitLabel : tpl.actionPlanTitle)
+                          ? 'bg-[#2F6B4F] text-white border-[#2F6B4F]'
+                          : 'bg-[#FAF8F4] dark:bg-white/5 border-black/10 dark:border-white/12'
                       }`}
                     >
-                      {HORIZON_META[h].shortTh}
+                      {startMode === 'mini' ? tpl.miniHabitLabel : tpl.actionPlanTitle}
                     </button>
                   ))}
                 </div>
               </div>
 
               <div>
-                <label className="block text-sm font-medium mb-2">
-                  ต้องการให้สำเร็จภายในวันที่ (ปี - เดือน - วัน)
+                <label className="block text-xs font-medium mb-1 text-[#5E6B63] dark:text-[#98A69D]">
+                  {isEn ? 'Goal Title' : 'ชื่อเป้าหมายของคุณ'}
                 </label>
                 <input
-                  type="date"
-                  value={targetDate}
-                  onChange={(e) => setTargetDate(e.target.value)}
-                  className="w-full min-h-[46px] rounded-2xl border border-black/12 dark:border-white/15 bg-white dark:bg-[#101714] px-4 text-sm font-mono-num focus:outline-none focus:ring-2 focus:ring-[#2F6B4F]"
+                  type="text"
+                  value={title}
+                  onChange={(e) => setTitle(e.target.value)}
+                  placeholder={
+                    isEn
+                      ? 'e.g. Read a little every evening or drink 8 glasses of water'
+                      : 'เช่น อ่านหนังสือวันละนิด หรือ ดื่มน้ำให้สดชื่นทุกวัน'
+                  }
+                  className="w-full min-h-[44px] rounded-2xl border border-black/12 dark:border-white/15 bg-white dark:bg-[#101714] px-4 text-sm focus:outline-none focus:ring-2 focus:ring-[#2F6B4F]"
                 />
-                <p className="text-xs text-[#5E6B63] dark:text-[#98A69D] mt-1.5">
-                  เหลือเวลาอีก {daysUntilTarget.toLocaleString('th-TH')} วันในการลงมือทำ
-                </p>
               </div>
-            </div>
-          )}
 
-          {step === 3 && (
-            <div className="space-y-4">
               <div>
-                <label className="block text-sm font-medium mb-2">
-                  คิดว่าต้องทำอะไรบ้างให้ไปถึงเป้าหมายนี้ (Action Plan)
+                <label className="block text-xs font-medium mb-1 text-[#5E6B63] dark:text-[#98A69D]">
+                  {isEn ? 'Action Plan (Small Daily Step)' : 'Action Plan (สิ่งเล็กๆ ที่จะลงมือทำ)'}
                 </label>
                 <input
                   type="text"
                   value={actionPlanTitle}
                   onChange={(e) => setActionPlanTitle(e.target.value)}
-                  placeholder="เช่น ซักผ้าจัดบ้านทุกวันเสาร์ หรือ ออมเงินทุกสัปดาห์"
-                  className="w-full min-h-[46px] rounded-2xl border border-black/12 dark:border-white/15 bg-white dark:bg-[#101714] px-4 text-sm focus:outline-none focus:ring-2 focus:ring-[#2F6B4F]"
+                  placeholder={isEn ? 'e.g. Read 1 page before sleep' : 'เช่น อ่านหนังสือแค่ 1 หน้าก่อนนอน'}
+                  className="w-full min-h-[44px] rounded-2xl border border-black/12 dark:border-white/15 bg-white dark:bg-[#101714] px-4 text-sm focus:outline-none focus:ring-2 focus:ring-[#2F6B4F]"
                 />
               </div>
 
               {/* Frequency Selector */}
               <div className="space-y-2">
-                <label className="block text-sm font-medium">
-                  เลือกความถี่ที่คุณอยากลงมือทำ
+                <label className="block text-xs font-medium text-[#5E6B63] dark:text-[#98A69D]">
+                  {isEn ? 'Comfortable Frequency' : 'จังหวะความถี่ที่สบายใจ'}
                 </label>
                 <div className="grid grid-cols-2 gap-2">
                   {FREQUENCY_OPTIONS.map((opt) => {
@@ -417,19 +619,21 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                         key={opt.id}
                         type="button"
                         onClick={() => setFrequency(opt.id)}
-                        className={`min-h-[48px] px-3 py-2 rounded-2xl border text-left transition-colors ${
+                        className={`min-h-[46px] px-3 py-2 rounded-2xl border text-left transition-colors ${
                           active
                             ? 'bg-[#2F6B4F] text-white border-[#2F6B4F]'
                             : 'bg-[#FAF8F4] dark:bg-white/5 border-black/8 dark:border-white/10'
                         }`}
                       >
-                        <div className="text-xs sm:text-sm font-medium">{opt.label}</div>
+                        <div className="text-xs font-medium">
+                          {isEn ? opt.labelEn : opt.labelTh}
+                        </div>
                         <div
-                          className={`text-[11px] ${
+                          className={`text-[10px] ${
                             active ? 'text-white/80' : 'text-[#5E6B63] dark:text-[#98A69D]'
                           }`}
                         >
-                          {opt.desc}
+                          {isEn ? opt.descEn : opt.descTh}
                         </div>
                       </button>
                     );
@@ -437,8 +641,10 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                 </div>
 
                 {frequency === 'custom_weekly' && (
-                  <div className="flex items-center justify-between gap-2 pt-1 px-3 py-2 rounded-xl bg-[#FAF8F4] dark:bg-white/5 border border-black/8 dark:border-white/10">
-                    <span className="text-xs font-medium">ทำสัปดาห์ละกี่วัน?</span>
+                  <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-[#FAF8F4] dark:bg-white/5 border border-black/8 dark:border-white/10">
+                    <span className="text-xs font-medium">
+                      {isEn ? 'How many days per week?' : 'ทำสัปดาห์ละกี่วัน?'}
+                    </span>
                     <div className="flex items-center gap-1">
                       {[2, 3, 4, 5, 6].map((n) => (
                         <button
@@ -459,105 +665,230 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                 )}
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-sm font-medium mb-1.5">เป้าหมายรวมทั้งหมด</label>
-                  <input
-                    type="number"
-                    min={1}
-                    value={totalTarget}
-                    onChange={(e) => setTotalTarget(Number(e.target.value))}
-                    className="w-full min-h-[46px] rounded-2xl border border-black/12 dark:border-white/15 bg-white dark:bg-[#101714] px-4 text-sm font-mono-num"
-                  />
+              {/* Target + Scale Up/Down + Unit */}
+              <div className="grid grid-cols-12 gap-2.5">
+                <div className="col-span-7">
+                  <label className="block text-xs font-medium mb-1 text-[#5E6B63] dark:text-[#98A69D]">
+                    {isEn ? 'Total Target (adjustable)' : 'เป้าหมายรวม (ปรับเพิ่ม/ลดได้)'}
+                  </label>
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => handleAdjustTotal('down')}
+                      aria-label={isEn ? 'Decrease target' : 'ลดเป้าหมายลง'}
+                      className="min-h-[44px] min-w-[40px] rounded-xl border border-black/12 dark:border-white/15 bg-[#FAF8F4] dark:bg-white/5 flex items-center justify-center hover:border-[#2F6B4F]"
+                    >
+                      <Minus className="w-4 h-4" />
+                    </button>
+                    <input
+                      type="number"
+                      min={1}
+                      value={totalTarget}
+                      onChange={(e) => setTotalTarget(Number(e.target.value))}
+                      className="w-full min-w-0 min-h-[44px] rounded-xl border border-black/12 dark:border-white/15 bg-white dark:bg-[#101714] px-3 text-sm font-mono-num text-center"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => handleAdjustTotal('up')}
+                      aria-label={isEn ? 'Increase target' : 'เพิ่มเป้าหมายขึ้น'}
+                      className="min-h-[44px] min-w-[40px] rounded-xl border border-black/12 dark:border-white/15 bg-[#FAF8F4] dark:bg-white/5 flex items-center justify-center hover:border-[#2F6B4F]"
+                    >
+                      <Plus className="w-4 h-4" />
+                    </button>
+                  </div>
                 </div>
-                <div>
-                  <label className="block text-sm font-medium mb-1.5">หน่วยนับ</label>
+                <div className="col-span-5">
+                  <label className="block text-xs font-medium mb-1 text-[#5E6B63] dark:text-[#98A69D]">
+                    {isEn ? 'Unit' : 'หน่วยนับ'}
+                  </label>
                   <input
                     type="text"
                     value={unit}
                     onChange={(e) => setUnit(e.target.value)}
-                    placeholder="ก้าว / บาท / หน้า / ครั้ง"
-                    className="w-full min-h-[46px] rounded-2xl border border-black/12 dark:border-white/15 bg-white dark:bg-[#101714] px-4 text-sm"
+                    placeholder={isEn ? 'pages / cups / min' : 'หน้า / แก้ว / นาที'}
+                    className="w-full min-h-[44px] rounded-xl border border-black/12 dark:border-white/15 bg-white dark:bg-[#101714] px-3 text-sm"
                   />
                 </div>
               </div>
 
-              {/* Automatic Cascade Math */}
-              <div className="rounded-2xl bg-[#FAF8F4] dark:bg-white/5 border border-black/8 dark:border-white/10 p-4">
-                <div className="text-xs text-[#5E6B63] dark:text-[#98A69D] mb-3">
-                  ผู้ช่วยคำนวณเป้าตามความถี่ที่คุณเลือก
+              {/* Horizon & Target Date */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <div>
+                  <label className="block text-xs font-medium mb-1 text-[#5E6B63] dark:text-[#98A69D]">
+                    {isEn ? 'Timeframe' : 'ระยะเวลา'}
+                  </label>
+                  <div className="flex flex-wrap gap-1">
+                    {(['week', 'month', 'year'] as GoalHorizon[]).map((h) => (
+                      <button
+                        key={h}
+                        type="button"
+                        onClick={() => handleHorizonPick(h)}
+                        className={`min-h-[38px] px-2.5 rounded-xl text-xs font-medium transition-colors ${
+                          horizon === h
+                            ? 'bg-[#1A2620] text-white dark:bg-[#EDF2EE] dark:text-[#101714]'
+                            : 'bg-[#FAF8F4] dark:bg-white/5 border border-black/8 dark:border-white/10'
+                        }`}
+                      >
+                        {isEn ? HORIZON_META[h].shortEn : HORIZON_META[h].shortTh}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <div>
+                  <label className="block text-xs font-medium mb-1 text-[#5E6B63] dark:text-[#98A69D]">
+                    {isEn ? `Target Date (${daysUntilTarget}d)` : `ถึงวันที่ (${daysUntilTarget} วัน)`}
+                  </label>
+                  <input
+                    type="date"
+                    value={targetDate}
+                    onChange={(e) => setTargetDate(e.target.value)}
+                    className="w-full min-h-[38px] rounded-xl border border-black/12 dark:border-white/15 bg-white dark:bg-[#101714] px-3 text-xs font-mono-num"
+                  />
+                </div>
+              </div>
+
+              {/* Automatic Gentle Breakdown */}
+              <div className="rounded-2xl bg-[#FAF8F4] dark:bg-white/5 border border-black/8 dark:border-white/10 p-3.5">
+                <div className="text-[11px] text-[#5E6B63] dark:text-[#98A69D] mb-2">
+                  {isEn
+                    ? 'Gentle pace breakdown (you can adjust anytime):'
+                    : 'พี่สาวคำนวณจังหวะเบาๆ ไว้ให้ (ปรับเพิ่ม-ลดได้ตลอดเลยนะ)'}
                 </div>
                 <div className="grid grid-cols-3 gap-2 text-center">
-                  <div className="p-2.5 rounded-xl bg-white dark:bg-[#17211C] border border-black/6 dark:border-white/8">
-                    <div className="text-[11px] text-[#5E6B63] dark:text-[#98A69D]">ต่อเดือน</div>
-                    <div className="text-base font-mono-num font-semibold mt-0.5">
-                      {breakdown.monthly.toLocaleString('th-TH')}
+                  <div className="p-2 rounded-xl bg-white dark:bg-[#17211C] border border-black/6 dark:border-white/8">
+                    <div className="text-[10px] text-[#5E6B63] dark:text-[#98A69D]">
+                      {isEn ? 'Monthly' : 'ต่อเดือน'}
                     </div>
-                    <div className="text-[11px] text-[#5E6B63] dark:text-[#98A69D]">{unit}</div>
-                  </div>
-                  <div className="p-2.5 rounded-xl bg-white dark:bg-[#17211C] border border-black/6 dark:border-white/8">
-                    <div className="text-[11px] text-[#5E6B63] dark:text-[#98A69D]">ต่อสัปดาห์</div>
-                    <div className="text-base font-mono-num font-semibold mt-0.5">
-                      {breakdown.weekly.toLocaleString('th-TH')}
+                    <div className="text-sm font-mono-num font-semibold mt-0.5">
+                      {breakdown.monthly.toLocaleString(numLocale)}
                     </div>
-                    <div className="text-[11px] text-[#5E6B63] dark:text-[#98A69D]">{unit}</div>
+                    <div className="text-[10px] text-[#5E6B63] dark:text-[#98A69D]">{unit}</div>
                   </div>
-                  <div className="p-2.5 rounded-xl bg-[#2F6B4F]/10 border border-[#2F6B4F]/25">
-                    <div className="text-[11px] text-[#2F6B4F] dark:text-[#7AC49D] font-medium leading-tight">
+                  <div className="p-2 rounded-xl bg-white dark:bg-[#17211C] border border-black/6 dark:border-white/8">
+                    <div className="text-[10px] text-[#5E6B63] dark:text-[#98A69D]">
+                      {isEn ? 'Weekly' : 'ต่อสัปดาห์'}
+                    </div>
+                    <div className="text-sm font-mono-num font-semibold mt-0.5">
+                      {breakdown.weekly.toLocaleString(numLocale)}
+                    </div>
+                    <div className="text-[10px] text-[#5E6B63] dark:text-[#98A69D]">{unit}</div>
+                  </div>
+                  <div className="p-2 rounded-xl bg-[#2F6B4F]/10 border border-[#2F6B4F]/25">
+                    <div className="text-[10px] text-[#2F6B4F] dark:text-[#7AC49D] font-medium leading-tight">
                       {breakdown.sessionLabel}
                     </div>
-                    <div className="text-base font-mono-num font-semibold text-[#2F6B4F] dark:text-[#7AC49D] mt-0.5">
-                      {breakdown.perSession.toLocaleString('th-TH')}
+                    <div className="text-sm font-mono-num font-semibold text-[#2F6B4F] dark:text-[#7AC49D] mt-0.5">
+                      {breakdown.perSession.toLocaleString(numLocale)}
                     </div>
-                    <div className="text-[11px] text-[#2F6B4F] dark:text-[#7AC49D]">{unit}</div>
+                    <div className="text-[10px] text-[#2F6B4F] dark:text-[#7AC49D]">{unit}</div>
                   </div>
                 </div>
               </div>
             </div>
           )}
 
-          {step === 4 && (
+          {/* STEP 3: Question 3 (Gentle Reminder Time + Companion Cat) */}
+          {step === 3 && (
             <div className="space-y-4">
-              <div className="rounded-3xl bujo-dots bg-[#FAF6EC] dark:bg-[#111A15] border border-black/8 dark:border-white/10 p-5 flex flex-col items-center text-center gap-3">
+              <div className="p-4 rounded-2xl bg-[#FAF8F4] dark:bg-white/5 border border-black/6 dark:border-white/10">
+                <p className="text-sm leading-relaxed">
+                  {isEn
+                    ? '“What time would you like a gentle nudge? Pick whichever moment fits your day best.”'
+                    : '“ให้แวะมาเตือนเบาๆ ตอนกี่โมงดี? เอาช่วงที่สะดวกที่สุดเลยนะ”'}
+                </p>
+              </div>
+
+              <div className="space-y-2.5">
+                <label className="block text-xs font-medium text-[#5E6B63] dark:text-[#98A69D] flex items-center gap-1.5">
+                  <Bell className="w-3.5 h-3.5 text-[#2F6B4F] dark:text-[#7AC49D]" />
+                  <span>
+                    {isEn ? 'Gentle Reminder Time' : 'เวลาที่อยากให้พี่สาวแวะมาสะกิดเบาๆ'}
+                  </span>
+                </label>
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                  {REMINDER_PRESETS.map((preset) => {
+                    const active = reminderTime === preset.time;
+                    return (
+                      <button
+                        key={preset.time}
+                        type="button"
+                        onClick={() => setReminderTime(preset.time)}
+                        className={`min-h-[42px] px-2.5 rounded-xl text-xs font-medium border transition-colors ${
+                          active
+                            ? 'bg-[#2F6B4F] text-white border-[#2F6B4F]'
+                            : 'bg-[#FAF8F4] dark:bg-white/5 border-black/10 dark:border-white/12'
+                        }`}
+                      >
+                        {isEn ? preset.labelEn : preset.labelTh}
+                      </button>
+                    );
+                  })}
+                </div>
+                <div className="flex items-center gap-2">
+                  <span className="text-xs text-[#5E6B63] dark:text-[#98A69D]">
+                    {isEn ? 'Or choose a custom time:' : 'หรือเลือกเวลาเอง:'}
+                  </span>
+                  <input
+                    type="time"
+                    value={reminderTime}
+                    onChange={(e) => setReminderTime(e.target.value)}
+                    className="min-h-[40px] rounded-xl border border-black/12 dark:border-white/15 bg-white dark:bg-[#101714] px-3 text-sm font-mono-num"
+                  />
+                </div>
+              </div>
+
+              {/* Mystery Companion Cat Preview */}
+              <div className="rounded-3xl bujo-dots bg-[#FAF6EC] dark:bg-[#111A15] border border-black/8 dark:border-white/10 p-4 flex items-center gap-4 overflow-hidden">
                 <CatSvg
                   coat={catCoat}
                   locked={!isEditing || (editingGoal?.currentProgress ?? 0) === 0}
-                  size={92}
+                  size={78}
                 />
-                <div className="space-y-1 max-w-sm">
-                  <h3 className="text-base font-semibold">
-                    {isEditing ? 'น้องแมวคู่ใจประจำเป้าหมายนี้' : 'น้องแมวปริศนาประจำเป้าหมายนี้'}
+                <div className="space-y-1 min-w-0 flex-1">
+                  <h3 className="text-sm font-semibold">
+                    {isEditing
+                      ? isEn
+                        ? 'Companion Cat for This Goal'
+                        : 'น้องแมวคู่ใจประจำเป้าหมายนี้'
+                      : isEn
+                      ? 'A Mystery Cat Is Waiting for You'
+                      : 'มีน้องแมวปริศนามารอเป็นเพื่อนด้วยนะ'}
                   </h3>
                   <p className="text-xs text-[#5E6B63] dark:text-[#98A69D] leading-relaxed">
                     {isEditing
-                      ? 'สามารถแก้ไขชื่อเล่นน้องแมวและบันทึกการเปลี่ยนแปลงเป้าหมายได้ทันที'
-                      : 'เมื่อตั้งเป้าหมายเสร็จ น้องแมวจะยังซ่อนตัวอยู่ในเงาปริศนา จนกว่าคุณจะเริ่มบันทึกความสำเร็จของเป้าหมายนี้เป็นครั้งแรก น้องแมวจึงจะปลดล็อคและเผยโฉมให้คุณดูแล!'}
+                      ? isEn
+                        ? 'Rename your companion cat or save your changes anytime.'
+                        : 'ปรับชื่อเล่นน้องแมวและบันทึกการเปลี่ยนแปลงได้เลย'
+                      : isEn
+                      ? 'Log your very first step to reveal this companion cat in your Living Room!'
+                      : 'แค่ลองทำก้าวแรกครั้งแรก น้องแมวตัวนี้จะเผยโฉมออกมาอยู่เป็นเพื่อนในห้องนั่งเล่นเลย'}
                   </p>
+                  <input
+                    type="text"
+                    value={catName}
+                    onChange={(e) => setCatName(e.target.value)}
+                    maxLength={24}
+                    placeholder={
+                      isEn ? 'Give your cat a nickname (optional)' : 'ตั้งชื่อเล่นน้องแมวรอไว้ได้นะ (ไม่บังคับ)'
+                    }
+                    className="w-full min-h-[38px] mt-1 rounded-xl border border-black/12 dark:border-white/15 bg-white dark:bg-[#101714] px-3 text-xs"
+                  />
                 </div>
               </div>
 
-              <div>
-                <label className="block text-xs font-medium mb-1.5">
-                  {isEditing ? 'ชื่อเล่นน้องแมว' : 'ตั้งชื่อเล่นรอล่วงหน้า (ไม่บังคับ)'}
-                </label>
-                <input
-                  type="text"
-                  value={catName}
-                  onChange={(e) => setCatName(e.target.value)}
-                  maxLength={24}
-                  placeholder="เว้นว่างไว้เพื่อใช้ชื่ออัตโนมัติหลังปลดล็อค"
-                  className="w-full min-h-[44px] rounded-2xl border border-black/12 dark:border-white/15 bg-white dark:bg-[#101714] px-4 text-sm"
-                />
-              </div>
-
-              <div className="p-4 rounded-2xl bg-[#FAF8F4] dark:bg-white/5 border border-black/8 dark:border-white/10 text-sm space-y-1">
+              <div className="p-3.5 rounded-2xl bg-[#FAF8F4] dark:bg-white/5 border border-black/8 dark:border-white/10 text-sm space-y-1">
                 <div className="font-semibold">
-                  {title || `เป้าหมายด้าน${DIMENSION_MAP[dimension].labelTh}`}
+                  {title ||
+                    (isEn
+                      ? `${DIMENSION_MAP[dimension].labelEn} Goal`
+                      : `เป้าหมายด้าน${DIMENSION_MAP[dimension].labelTh}`)}
                 </div>
                 <div className="text-xs text-[#5E6B63] dark:text-[#98A69D]">
-                  {DIMENSION_MAP[dimension].labelTh} ·{' '}
-                  {FREQUENCY_OPTIONS.find((f) => f.id === frequency)?.label} ·{' '}
-                  {breakdown.perSession.toLocaleString('th-TH')} {unit}/ครั้ง
+                  {isEn ? DIMENSION_MAP[dimension].labelEn : DIMENSION_MAP[dimension].labelTh} ·{' '}
+                  {breakdown.perSession.toLocaleString(numLocale)} {unit}
+                  {isEn ? '/session · Reminder ' : '/ครั้ง · เตือนเบาๆ '}
+                  {reminderTime}
+                  {isEn ? '' : ' น.'}
                 </div>
               </div>
             </div>
@@ -569,11 +900,11 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
           {step > 1 ? (
             <button
               type="button"
-              onClick={() => setStep((s) => (s - 1) as 1 | 2 | 3 | 4)}
+              onClick={() => setStep((s) => (s - 1) as 1 | 2 | 3)}
               className="min-h-[44px] px-4 rounded-xl border border-black/12 dark:border-white/15 text-sm font-medium flex items-center gap-1.5"
             >
               <ArrowLeft className="w-4 h-4" />
-              <span>ย้อนกลับ</span>
+              <span>{isEn ? 'Back' : 'ย้อนกลับ'}</span>
             </button>
           ) : (
             <button
@@ -581,29 +912,29 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
               onClick={onClose}
               className="min-h-[44px] px-4 rounded-xl text-sm text-[#5E6B63] dark:text-[#98A69D]"
             >
-              ข้ามไว้ก่อน
+              {isEn ? 'Maybe later' : 'ไว้ทีหลังนะ'}
             </button>
           )}
 
           <div className="flex items-center gap-2">
-            {isEditing && step < 4 && (
+            {isEditing && step < 3 && (
               <button
                 type="button"
                 onClick={handleSubmit}
                 className="min-h-[44px] px-4 rounded-xl border border-[#2F6B4F] text-[#2F6B4F] dark:text-[#7AC49D] text-sm font-medium flex items-center gap-1.5"
               >
                 <Check className="w-4 h-4" />
-                <span>บันทึกเลย</span>
+                <span>{isEn ? 'Save Now' : 'บันทึกเลย'}</span>
               </button>
             )}
 
-            {step < 4 ? (
+            {step < 3 ? (
               <button
                 type="button"
-                onClick={() => setStep((s) => (s + 1) as 1 | 2 | 3 | 4)}
+                onClick={() => setStep((s) => (s + 1) as 1 | 2 | 3)}
                 className="min-h-[44px] px-5 rounded-xl bg-[#2F6B4F] text-white text-sm font-medium flex items-center gap-1.5 hover:bg-[#25573F] transition-colors"
               >
-                <span>ถัดไป</span>
+                <span>{isEn ? 'Next' : 'ถัดไป'}</span>
                 <ArrowRight className="w-4 h-4" />
               </button>
             ) : (
@@ -614,7 +945,13 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
               >
                 <Check className="w-4 h-4" />
                 <span>
-                  {isEditing ? 'บันทึกการแก้ไข' : 'บันทึกเป้าหมายและรับน้องแมว'}
+                  {isEditing
+                    ? isEn
+                      ? 'Save Changes'
+                      : 'บันทึกการแก้ไข'
+                    : isEn
+                    ? 'Start First Step'
+                    : 'เริ่มก้าวแรกกันเลย'}
                 </span>
               </button>
             )}

@@ -43,7 +43,7 @@ export const CatSvg: React.FC<CatSvgProps> = ({
         height={size}
         viewBox="0 0 120 120"
         fill="none"
-        className={`select-none overflow-visible ${className}`}
+        className={`select-none overflow-hidden shrink-0 ${className}`}
         aria-label="น้องแมวปริศนา (ยังไม่ปลดล็อค)"
       >
         <ellipse
@@ -172,7 +172,7 @@ export const CatSvg: React.FC<CatSvgProps> = ({
       height={size}
       viewBox="0 0 120 120"
       fill="none"
-      className={`select-none overflow-visible ${className}`}
+      className={`select-none overflow-hidden shrink-0 ${className}`}
       aria-label={`${meta.nameTh} ระยะที่ ${stage}${chubby ? ' (ตุ้ยนุ้ย)' : ''}`}
     >
       <defs>

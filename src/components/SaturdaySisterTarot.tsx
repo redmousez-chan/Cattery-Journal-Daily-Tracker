@@ -1,28 +1,34 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Briefcase, Heart, Leaf, RotateCcw, Sparkles, Wallet } from 'lucide-react';
+import { SISTER_AVATAR_URL } from '../data/dimensions';
 import { SATURDAY_SISTER_CARDS } from '../data/tarotDeckData';
 import {
-  getSisterCatSvg,
   getTarotBackSvg,
   getTarotCardSvg,
 } from '../data/saturdaySisterArt';
-import type { TarotDraw } from '../types/journal';
+import type { AppLanguage, TarotDraw } from '../types/journal';
 
 interface SaturdaySisterTarotProps {
   tarotDraw?: TarotDraw;
   dateKey: string;
+  language?: AppLanguage;
   onSaveTarotDraw: (draw: TarotDraw) => void;
 }
 
 export const SaturdaySisterTarot: React.FC<SaturdaySisterTarotProps> = ({
   tarotDraw,
   dateKey,
+  language = 'th',
   onSaveTarotDraw,
 }) => {
-  const [lang, setLang] = useState<'th' | 'en'>('th');
+  const [lang, setLang] = useState<'th' | 'en'>(language);
   const [isPicking, setIsPicking] = useState<boolean>(() => !tarotDraw);
   const [flipped, setFlipped] = useState<boolean>(() => Boolean(tarotDraw));
   const [pickingCardIdx, setPickingCardIdx] = useState<number | null>(null);
+
+  useEffect(() => {
+    setLang(language);
+  }, [language]);
 
   const selectedCard = useMemo(() => {
     if (!tarotDraw) return null;
@@ -36,7 +42,6 @@ export const SaturdaySisterTarot: React.FC<SaturdaySisterTarotProps> = ({
     }
   }, [tarotDraw, isPicking]);
 
-  const catSvgHtml = useMemo(() => getSisterCatSvg('ss-cat'), []);
   const cardBackHtml = useMemo(() => getTarotBackSvg('ss-back'), []);
   const cardFaceHtml = useMemo(() => {
     if (!selectedCard) return '';
@@ -88,16 +93,17 @@ export const SaturdaySisterTarot: React.FC<SaturdaySisterTarotProps> = ({
 
   return (
     <div className="space-y-4">
-      {/* Header harmonized with BloomNote */}
+      {/* Header harmonized with Cattery Journal */}
       <div className="flex items-center justify-between gap-3 bg-[#FAF8F4] dark:bg-white/5 border border-black/8 dark:border-white/10 rounded-2xl p-3.5">
         <div className="flex items-center gap-3 min-w-0">
-          <div
-            className="w-12 h-13 shrink-0 rounded-xl overflow-hidden border border-black/10 dark:border-white/15"
-            dangerouslySetInnerHTML={{ __html: catSvgHtml }}
+          <img
+            src={SISTER_AVATAR_URL}
+            alt="Saturday Sister"
+            className="w-12 h-12 shrink-0 rounded-xl object-cover border border-black/10 dark:border-white/15"
           />
           <div className="min-w-0">
             <div className="text-[11px] font-medium text-[#2F6B4F] dark:text-[#7AC49D]">
-              Saturday Sister · สำรับ 78 ใบ
+              {lang === 'en' ? 'Saturday Sister · 78-Card Deck' : 'Saturday Sister · สำรับ 78 ใบ'}
             </div>
             <h3 className="text-base font-semibold truncate">
               {lang === 'th' ? 'ไพ่ทาโรต์ประจำวัน' : 'Daily Tarot Reading'}

@@ -26,6 +26,7 @@ export interface MilestoneItem {
   target: number;
   unitTh: string;
   unitEn: string;
+  coinReward: number;
   earned: boolean;
   pct: number;
 }
@@ -36,6 +37,7 @@ export interface MilestoneSummary {
   lockedCount: number;
   currentStreak: number;
   bestStreak: number;
+  totalCoinsEarned: number;
 }
 
 function parseDateMs(dateKey: string): number {
@@ -141,6 +143,7 @@ export function computeMilestones(state: AppState): MilestoneSummary {
       target: 3,
       unitTh: 'วัน',
       unitEn: 'days',
+      coinReward: 50,
     },
     {
       id: 'streak-10',
@@ -155,6 +158,7 @@ export function computeMilestones(state: AppState): MilestoneSummary {
       target: 10,
       unitTh: 'วัน',
       unitEn: 'days',
+      coinReward: 120,
     },
     {
       id: 'cat-1',
@@ -169,6 +173,7 @@ export function computeMilestones(state: AppState): MilestoneSummary {
       target: 1,
       unitTh: 'ตัว',
       unitEn: 'cat',
+      coinReward: 60,
     },
     {
       id: 'cat-10',
@@ -183,6 +188,7 @@ export function computeMilestones(state: AppState): MilestoneSummary {
       target: 10,
       unitTh: 'ตัว',
       unitEn: 'cats',
+      coinReward: 200,
     },
     {
       id: 'cat-champ',
@@ -197,6 +203,7 @@ export function computeMilestones(state: AppState): MilestoneSummary {
       target: 1,
       unitTh: 'ตัว',
       unitEn: 'cat',
+      coinReward: 120,
     },
     {
       id: 'cat-meals-20',
@@ -211,6 +218,7 @@ export function computeMilestones(state: AppState): MilestoneSummary {
       target: 20,
       unitTh: 'มื้อ',
       unitEn: 'meals',
+      coinReward: 80,
     },
     {
       id: 'goal-complete-1',
@@ -225,6 +233,7 @@ export function computeMilestones(state: AppState): MilestoneSummary {
       target: 1,
       unitTh: 'เป้า',
       unitEn: 'goal',
+      coinReward: 150,
     },
     {
       id: 'six-dimensions',
@@ -239,6 +248,7 @@ export function computeMilestones(state: AppState): MilestoneSummary {
       target: 6,
       unitTh: 'มิติ',
       unitEn: 'dims',
+      coinReward: 100,
     },
     {
       id: 'journal-15',
@@ -253,6 +263,7 @@ export function computeMilestones(state: AppState): MilestoneSummary {
       target: 15,
       unitTh: 'รายการ',
       unitEn: 'notes',
+      coinReward: 70,
     },
     {
       id: 'mood-7',
@@ -267,6 +278,7 @@ export function computeMilestones(state: AppState): MilestoneSummary {
       target: 7,
       unitTh: 'วัน',
       unitEn: 'days',
+      coinReward: 70,
     },
   ];
 
@@ -281,12 +293,15 @@ export function computeMilestones(state: AppState): MilestoneSummary {
   });
 
   const earnedCount = items.filter((i) => i.earned).length;
+  const totalCoinsEarned = items.reduce((sum, i) => (i.earned ? sum + i.coinReward : sum), 0);
+
   return {
     items,
     earnedCount,
     lockedCount: items.length - earnedCount,
     currentStreak,
     bestStreak,
+    totalCoinsEarned,
   };
 }
 

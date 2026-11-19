@@ -4,6 +4,7 @@ import {
   ArrowUp,
   Bell,
   Check,
+  Copy,
   Download,
   Eye,
   EyeOff,
@@ -11,6 +12,8 @@ import {
   FileText,
   Fingerprint,
   Globe,
+  Heart,
+  HelpCircle,
   LayoutGrid,
   Lock,
   Moon,
@@ -18,12 +21,14 @@ import {
   RotateCcw,
   ScanFace,
   ShieldCheck,
+  Smartphone,
   Sun,
   Trash2,
   Upload,
   X,
 } from 'lucide-react';
-import { ACCENT_THEMES } from '../data/dimensions';
+import { ACCENT_THEMES, SISTER_AVATAR_URL } from '../data/dimensions';
+import { PWAInstallButton } from './PWAInstallButton';
 import { getT, WIDGET_LABELS } from '../data/i18n';
 import {
   decryptBackupPayload,
@@ -55,6 +60,7 @@ interface PrivacySettingsModalProps {
   onRestoreState: (next: AppState) => void;
   onResetAll: () => void;
   onLockNow: () => void;
+  onOpenTutorial?: () => void;
 }
 
 type SettingsTab = 'general' | 'dashboard' | 'data';
@@ -90,6 +96,7 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
   onRestoreState,
   onResetAll,
   onLockNow,
+  onOpenTutorial,
 }) => {
   const [activeTab, setActiveTab] = useState<SettingsTab>('general');
   const [newPin, setNewPin] = useState('');
@@ -128,7 +135,7 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
     const perm = await Notification.requestPermission();
     setNotifPermission(perm);
     if (perm === 'granted') {
-      new Notification('BloomNote', {
+      new Notification('Cattery Journal - Daily Trackers', {
         body: isEn
           ? 'Notifications enabled! We will alert you when scheduled notes are due.'
           : 'เปิดการแจ้งเตือนสำเร็จ! ระบบจะแจ้งเตือนเมื่อถึงวันและเวลาของโน้ตคุณ',
@@ -175,7 +182,7 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
     const blob = new Blob([JSON.stringify(state, null, 2)], {
       type: 'application/json;charset=utf-8',
     });
-    triggerDownload(blob, `bloomnote-export-${new Date().toISOString().slice(0, 10)}.json`);
+    triggerDownload(blob, `cattery-journal-export-${new Date().toISOString().slice(0, 10)}.json`);
     notify(isEn ? 'Exported full JSON data file.' : 'ส่งออกไฟล์ข้อมูล JSON ทั้งหมดเรียบร้อยแล้ว');
   };
 
@@ -247,13 +254,13 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
 
     const csvContent = `\uFEFF${lines.join('\n')}`;
     const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8' });
-    triggerDownload(blob, `bloomnote-report-${new Date().toISOString().slice(0, 10)}.csv`);
+    triggerDownload(blob, `cattery-journal-report-${new Date().toISOString().slice(0, 10)}.csv`);
     notify(isEn ? 'Exported CSV spreadsheet file.' : 'ส่งออกไฟล์ตาราง CSV (เปิดใน Excel ได้ทันที) แล้ว');
   };
 
   const handleExportMarkdown = () => {
     const md: string[] = [];
-    md.push(`# BloomNote Personal Journal Export (${new Date().toISOString().slice(0, 10)})\n`);
+    md.push(`# Cattery Journal - Daily Trackers Export (${new Date().toISOString().slice(0, 10)})\n`);
 
     md.push(`## Goals (${state.goals.length})`);
     state.goals.forEach((g) => {
@@ -286,7 +293,7 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
     });
 
     const blob = new Blob([md.join('\n')], { type: 'text/markdown;charset=utf-8' });
-    triggerDownload(blob, `bloomnote-notes-${new Date().toISOString().slice(0, 10)}.md`);
+    triggerDownload(blob, `cattery-journal-notes-${new Date().toISOString().slice(0, 10)}.md`);
     notify(isEn ? 'Exported Markdown notes (.md).' : 'ส่งออกไฟล์สมุดบันทึก Markdown (.md) แล้ว');
   };
 
@@ -297,7 +304,7 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
     }
     const encrypted = await encryptBackupPayload(JSON.stringify(state), backupPass);
     const blob = new Blob([encrypted], { type: 'application/json' });
-    triggerDownload(blob, `bloomnote-encrypted-backup-${new Date().toISOString().slice(0, 10)}.json`);
+    triggerDownload(blob, `cattery-journal-encrypted-backup-${new Date().toISOString().slice(0, 10)}.json`);
     notify('ส่งออกไฟล์สำรองข้อมูลแบบเข้ารหัส AES-GCM แล้ว');
   };
 
@@ -552,6 +559,137 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                     : 'เปิดแจ้งเตือน'}
                 </button>
               </div>
+
+              {onOpenTutorial && (
+                <>
+                  <hr className="border-black/8 dark:border-white/10" />
+                  <div className="flex items-center justify-between gap-3">
+                    <div>
+                      <div className="text-sm font-medium flex items-center gap-1.5">
+                        <HelpCircle className="w-4 h-4 text-[#2F6B4F] dark:text-[#7AC49D]" />
+                        <span>
+                          {isEn ? 'App Guide & Tutorial' : 'คู่มือแนะนำการใช้งานครั้งแรก'}
+                        </span>
+                      </div>
+                      <div className="text-xs text-[#5E6B63] dark:text-[#98A69D]">
+                        {isEn
+                          ? 'Review goals, smart journal, shopping list, and cat house tips anytime.'
+                          : 'เปิดดูคำแนะนำการใช้งานเป้าหมาย สมุดบันทึก รายการซื้อของ และบ้านแมวได้ทุกเมื่อ'}
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onClose();
+                        onOpenTutorial();
+                      }}
+                      className="min-h-[42px] px-3.5 rounded-xl border border-black/12 dark:border-white/15 text-xs font-medium hover:border-[#2F6B4F] shrink-0"
+                    >
+                      {isEn ? 'Open Guide' : 'เปิดคู่มือ'}
+                    </button>
+                  </div>
+                </>
+              )}
+
+              <hr className="border-black/8 dark:border-white/10" />
+
+              {/* Install App (PWA) & Package Android APK */}
+              <div className="space-y-3">
+                <div className="flex items-start justify-between gap-3">
+                  <div>
+                    <div className="text-sm font-medium flex items-center gap-1.5">
+                      <Smartphone className="w-4 h-4 text-[#2F6B4F] dark:text-[#7AC49D]" />
+                      <span>
+                        {isEn
+                          ? 'Install on Android / Build Android APK'
+                          : 'ติดตั้งลงมือถือ Android / ทำไฟล์ .APK'}
+                      </span>
+                    </div>
+                    <p className="text-xs text-[#5E6B63] dark:text-[#98A69D] mt-0.5 leading-relaxed">
+                      {isEn
+                        ? 'This app is a full offline-capable PWA. Install it directly from Chrome on Android, or wrap the Shared URL into a signed Android .apk with PWABuilder.'
+                        : 'แอปรองรับการติดตั้งแบบ PWA เต็มรูปแบบ (ใช้งานออฟไลน์เต็มจอเหมือนแอปจริง) ติดตั้งผ่าน Chrome บน Android ได้ทันที หรือนำลิงก์ไปสร้างไฟล์ .APK ฟรีผ่าน PWABuilder'}
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  <PWAInstallButton language={state.language} alwaysShowGuide />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const sharedUrl =
+                        'https://ais-pre-bf7wir6woveuibk4pfqq76-473011302507.asia-east1.run.app';
+                      navigator.clipboard?.writeText(sharedUrl).then(
+                        () =>
+                          notify(
+                            isEn
+                              ? 'Copied App URL! Paste it into pwabuilder.com to generate an Android .apk.'
+                              : 'คัดลอกลิงก์แอปแล้ว! นำไปวางที่ pwabuilder.com เพื่อสร้างไฟล์ Android .APK ได้เลย'
+                          ),
+                        () =>
+                          notify(
+                            isEn
+                              ? `App URL: ${sharedUrl}`
+                              : `ลิงก์แอป: ${sharedUrl}`
+                          )
+                      );
+                    }}
+                    className="min-h-[44px] px-3.5 rounded-xl border border-black/12 dark:border-white/15 text-xs font-medium hover:border-[#2F6B4F] inline-flex items-center gap-1.5"
+                  >
+                    <Copy className="w-3.5 h-3.5 text-[#2F6B4F] dark:text-[#7AC49D]" />
+                    <span>
+                      {isEn ? 'Copy URL for PWABuilder (.APK)' : 'คัดลอกลิงก์ทำไฟล์ .APK (PWABuilder)'}
+                    </span>
+                  </button>
+                </div>
+
+                <div className="p-3 rounded-2xl bg-[#FAF8F4] dark:bg-white/5 border border-black/8 dark:border-white/10 text-[11px] text-[#5E6B63] dark:text-[#98A69D] space-y-1 leading-relaxed">
+                  <div className="font-semibold text-[#1A2620] dark:text-[#EDF2EE]">
+                    {isEn ? 'How to create an Android .APK in 3 steps:' : 'วิธีสร้างไฟล์ติดตั้ง Android (.APK) ใน 3 ขั้นตอน:'}
+                  </div>
+                  <ol className="list-decimal list-inside space-y-0.5">
+                    <li>
+                      {isEn
+                        ? 'Tap "Copy URL for PWABuilder" above.'
+                        : 'กดปุ่ม "คัดลอกลิงก์ทำไฟล์ .APK" ด้านบน'}
+                    </li>
+                    <li>
+                      {isEn
+                        ? 'Visit pwabuilder.com, paste the URL, and click "Package For Stores" → "Android".'
+                        : 'เปิดเว็บ pwabuilder.com วางลิงก์แอป แล้วกด Package For Stores → เลือก Android'}
+                    </li>
+                    <li>
+                      {isEn
+                        ? 'Download the generated .apk package and install on your Android phone.'
+                        : 'ดาวน์โหลดไฟล์ .APK ที่สร้างเสร็จลงเครื่อง Android เพื่อติดตั้งได้ทันที'}
+                    </li>
+                  </ol>
+                </div>
+              </div>
+
+              <hr className="border-black/8 dark:border-white/10" />
+
+              {/* Credits Card */}
+              <div className="p-4 rounded-2xl bg-[#FAF8F4] dark:bg-white/5 border border-black/8 dark:border-white/10 flex items-center gap-3.5">
+                <img
+                  src={SISTER_AVATAR_URL}
+                  alt="Saturday Sister"
+                  className="w-14 h-14 rounded-2xl object-cover border border-black/10 dark:border-white/15 shrink-0"
+                />
+                <div className="min-w-0 flex-1">
+                  <div className="text-[11px] font-semibold text-[#2F6B4F] dark:text-[#7AC49D] flex items-center gap-1">
+                    <Heart className="w-3 h-3 fill-current" />
+                    <span>{isEn ? 'Credits' : 'เครดิตผู้จัดทำ'}</span>
+                  </div>
+                  <div className="text-sm font-semibold mt-0.5">
+                    {isEn ? 'Created by Saturday Sister' : 'จัดทำโดย Saturday Sister'}
+                  </div>
+                  <div className="text-xs text-[#5E6B63] dark:text-[#98A69D] mt-0.5">
+                    Cattery Journal - Daily Trackers
+                  </div>
+                </div>
+              </div>
             </div>
           )}
 
@@ -669,7 +807,7 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                     className="min-h-[44px] px-3 rounded-xl bg-[#2F6B4F] text-white text-xs font-medium flex items-center justify-center gap-1.5 hover:bg-[#25573F]"
                   >
                     <Download className="w-3.5 h-3.5" />
-                    <span>JSON (ทั้งหมด)</span>
+                    <span>{isEn ? 'JSON (Full)' : 'JSON (ทั้งหมด)'}</span>
                   </button>
                   <button
                     type="button"
@@ -699,14 +837,20 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                     {isEn ? 'Encrypted Backup & Restore (AES-GCM)' : 'สำรองข้อมูลแบบเข้ารหัส & กู้คืนข้อมูล'}
                   </div>
                   <div className="text-xs text-[#5E6B63] dark:text-[#98A69D]">
-                    ข้อมูลส่วนตัวและความฝันของคุณเก็บอยู่ในเครื่อง 100%
+                    {isEn
+                      ? 'Your journal data is stored 100% locally on your device.'
+                      : 'ข้อมูลส่วนตัวและความฝันของคุณเก็บอยู่ในเครื่อง 100%'}
                   </div>
                 </div>
                 <input
                   type="password"
                   value={backupPass}
                   onChange={(e) => setBackupPass(e.target.value)}
-                  placeholder="รหัสผ่านสำหรับเข้ารหัส/ถอดรหัสไฟล์สำรอง (สำหรับไฟล์เข้ารหัส)"
+                  placeholder={
+                    isEn
+                      ? 'Passphrase for encrypted backup/restore (min 4 chars)'
+                      : 'รหัสผ่านสำหรับเข้ารหัส/ถอดรหัสไฟล์สำรอง (สำหรับไฟล์เข้ารหัส)'
+                  }
                   className="w-full min-h-[44px] rounded-xl border border-black/12 dark:border-white/15 bg-white dark:bg-[#101714] px-3.5 text-sm"
                 />
                 <div className="grid grid-cols-2 gap-2.5">
@@ -716,11 +860,11 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                     className="min-h-[44px] px-3 rounded-xl border border-black/12 dark:border-white/15 text-xs sm:text-sm font-medium flex items-center justify-center gap-2"
                   >
                     <Lock className="w-4 h-4" />
-                    <span>ส่งออกไฟล์เข้ารหัส</span>
+                    <span>{isEn ? 'Export Encrypted' : 'ส่งออกไฟล์เข้ารหัส'}</span>
                   </button>
                   <label className="min-h-[44px] px-3 rounded-xl border border-black/12 dark:border-white/15 text-xs sm:text-sm font-medium flex items-center justify-center gap-2 cursor-pointer">
                     <Upload className="w-4 h-4" />
-                    <span>นำเข้า / กู้คืน (.json)</span>
+                    <span>{isEn ? 'Import / Restore' : 'นำเข้า / กู้คืน (.json)'}</span>
                     <input
                       type="file"
                       accept=".json"
@@ -736,9 +880,13 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
               {/* Hide Financial Amounts */}
               <div className="flex items-center justify-between gap-4">
                 <div>
-                  <div className="text-sm font-medium">ซ่อนตัวเลขทางการเงินอัตโนมัติ</div>
+                  <div className="text-sm font-medium">
+                    {isEn ? 'Auto-Hide Financial Amounts' : 'ซ่อนตัวเลขทางการเงินอัตโนมัติ'}
+                  </div>
                   <div className="text-xs text-[#5E6B63] dark:text-[#98A69D]">
-                    ป้องกันคนรอบข้างมองเห็นยอดเงินออมและรายรับ-รายจ่าย
+                    {isEn
+                      ? 'Mask savings, income, and expense amounts on screen.'
+                      : 'ป้องกันคนรอบข้างมองเห็นยอดเงินออมและรายรับ-รายจ่าย'}
                   </div>
                 </div>
                 <button
@@ -755,7 +903,15 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                   }`}
                 >
                   <EyeOff className="w-4 h-4" />
-                  <span>{state.privacy.hideFinancialAmounts ? 'กำลังซ่อน' : 'แสดงปกติ'}</span>
+                  <span>
+                    {state.privacy.hideFinancialAmounts
+                      ? isEn
+                        ? 'Hidden'
+                        : 'กำลังซ่อน'
+                      : isEn
+                      ? 'Visible'
+                      : 'แสดงปกติ'}
+                  </span>
                 </button>
               </div>
 
@@ -767,10 +923,16 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                   <div>
                     <div className="text-sm font-medium flex items-center gap-1.5">
                       <ScanFace className="w-4 h-4 text-[#2F6B4F] dark:text-[#7AC49D]" />
-                      <span>ล็อกแอปด้วยระบบปลดล็อกเครื่อง (Face ID / ลายนิ้วมือ / รหัสเครื่อง)</span>
+                      <span>
+                        {isEn
+                          ? 'Device Lock (Face ID / Fingerprint / Passcode)'
+                          : 'ล็อกแอปด้วยระบบปลดล็อกเครื่อง (Face ID / ลายนิ้วมือ / รหัสเครื่อง)'}
+                      </span>
                     </div>
                     <p className="text-xs text-[#5E6B63] dark:text-[#98A69D] mt-0.5 leading-relaxed">
-                      ใช้วิธีปลดล็อกตามการตั้งค่าของมือถือหรือแท็บเล็ตของคุณผ่านมาตรฐาน WebAuthn
+                      {isEn
+                        ? 'Uses your device authentication via WebAuthn.'
+                        : 'ใช้วิธีปลดล็อกตามการตั้งค่าของมือถือหรือแท็บเล็ตของคุณผ่านมาตรฐาน WebAuthn'}
                     </p>
                   </div>
                   {state.privacy.biometricEnabled && (
@@ -781,11 +943,11 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                           biometricEnabled: false,
                           biometricCredentialId: undefined,
                         });
-                        notify('ปิดการล็อกด้วยระบบเครื่องแล้ว');
+                        notify(isEn ? 'Device lock disabled.' : 'ปิดการล็อกด้วยระบบเครื่องแล้ว');
                       }}
                       className="min-h-[38px] px-3 rounded-xl text-xs text-rose-600 border border-rose-500/30 shrink-0"
                     >
-                      ปิดใช้งาน
+                      {isEn ? 'Disable' : 'ปิดใช้งาน'}
                     </button>
                   )}
                 </div>
@@ -800,9 +962,15 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                     <Fingerprint className="w-4 h-4" />
                     <span>
                       {biometricBusy
-                        ? 'กำลังเชื่อมต่อกับอุปกรณ์...'
+                        ? isEn
+                          ? 'Connecting to device...'
+                          : 'กำลังเชื่อมต่อกับอุปกรณ์...'
                         : state.privacy.biometricEnabled
-                        ? 'ลงทะเบียน Face ID / ลายนิ้วมือใหม่'
+                        ? isEn
+                          ? 'Re-register Face ID / Fingerprint'
+                          : 'ลงทะเบียน Face ID / ลายนิ้วมือใหม่'
+                        : isEn
+                        ? 'Enable Face ID / Fingerprint'
                         : 'เปิดใช้ปลดล็อกด้วยใบหน้า / ลายนิ้วมือ'}
                     </span>
                   </button>
@@ -817,14 +985,16 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                       className="min-h-[44px] px-4 rounded-xl border border-black/12 dark:border-white/15 text-xs sm:text-sm font-medium flex items-center gap-1.5"
                     >
                       <Lock className="w-4 h-4" />
-                      <span>ล็อกหน้าจอทันที</span>
+                      <span>{isEn ? 'Lock Now' : 'ล็อกหน้าจอทันที'}</span>
                     </button>
                   )}
                 </div>
 
                 {biometricSupported === false && (
                   <p className="text-xs text-amber-700 dark:text-amber-300">
-                    หมายเหตุ: เบราว์เซอร์นี้ยังไม่เปิดใช้ระบบยืนยันตัวตนของเครื่อง คุณสามารถตั้งรหัส PIN สำรองด้านล่างได้
+                    {isEn
+                      ? 'Note: Device biometric authentication is not available in this browser. You can set a backup PIN below.'
+                      : 'หมายเหตุ: เบราว์เซอร์นี้ยังไม่เปิดใช้ระบบยืนยันตัวตนของเครื่อง คุณสามารถตั้งรหัส PIN สำรองด้านล่างได้'}
                   </p>
                 )}
 
@@ -832,18 +1002,18 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                 <div className="space-y-2 pt-2">
                   <div className="flex items-center justify-between">
                     <div className="text-xs font-medium text-[#5E6B63] dark:text-[#98A69D]">
-                      รหัส PIN สำรอง (4-6 หลัก)
+                      {isEn ? 'Backup PIN (4–6 digits)' : 'รหัส PIN สำรอง (4-6 หลัก)'}
                     </div>
                     {state.privacy.pinEnabled && (
                       <button
                         type="button"
                         onClick={() => {
                           onUpdatePrivacy({ pinEnabled: false, pinHash: undefined });
-                          notify('ปิดรหัส PIN สำรองแล้ว');
+                          notify(isEn ? 'Backup PIN disabled.' : 'ปิดรหัส PIN สำรองแล้ว');
                         }}
                         className="text-xs text-rose-600"
                       >
-                        ปิด PIN
+                        {isEn ? 'Disable PIN' : 'ปิด PIN'}
                       </button>
                     )}
                   </div>
@@ -854,7 +1024,9 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                       maxLength={6}
                       value={newPin}
                       onChange={(e) => setNewPin(e.target.value)}
-                      placeholder="ตั้งรหัส PIN สำรอง 4-6 หลัก"
+                      placeholder={
+                        isEn ? 'Enter 4–6 digit backup PIN' : 'ตั้งรหัส PIN สำรอง 4-6 หลัก'
+                      }
                       className="flex-1 min-h-[42px] rounded-xl border border-black/12 dark:border-white/15 bg-white dark:bg-[#101714] px-3.5 text-sm font-mono-num"
                     />
                     <button
@@ -862,7 +1034,13 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                       onClick={handleEnablePin}
                       className="min-h-[42px] px-4 rounded-xl bg-[#1A2620] text-white dark:bg-[#EDF2EE] dark:text-[#101714] text-xs font-medium shrink-0"
                     >
-                      {state.privacy.pinEnabled ? 'เปลี่ยน PIN' : 'ตั้ง PIN'}
+                      {state.privacy.pinEnabled
+                        ? isEn
+                          ? 'Change PIN'
+                          : 'เปลี่ยน PIN'
+                        : isEn
+                        ? 'Set PIN'
+                        : 'ตั้ง PIN'}
                     </button>
                   </div>
                 </div>
@@ -879,12 +1057,14 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                     className="min-h-[42px] px-4 rounded-xl text-xs sm:text-sm text-rose-600 dark:text-rose-400 border border-rose-500/30 flex items-center gap-2"
                   >
                     <Trash2 className="w-4 h-4" />
-                    <span>ล้างข้อมูลเริ่มต้นใหม่ทั้งหมด</span>
+                    <span>{isEn ? 'Reset All Data' : 'ล้างข้อมูลเริ่มต้นใหม่ทั้งหมด'}</span>
                   </button>
                 ) : (
                   <div className="p-4 rounded-2xl bg-rose-500/10 border border-rose-500/30 space-y-3">
                     <p className="text-sm font-medium text-rose-700 dark:text-rose-300">
-                      ยืนยันการล้างข้อมูลทั้งหมด? การกระทำนี้ไม่สามารถย้อนกลับได้
+                      {isEn
+                        ? 'Reset all data? This action cannot be undone.'
+                        : 'ยืนยันการล้างข้อมูลทั้งหมด? การกระทำนี้ไม่สามารถย้อนกลับได้'}
                     </p>
                     <div className="flex gap-2">
                       <button
@@ -892,18 +1072,18 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                         onClick={() => {
                           onResetAll();
                           setConfirmReset(false);
-                          notify('รีเซ็ตข้อมูลเรียบร้อยแล้ว');
+                          notify(isEn ? 'All data reset.' : 'รีเซ็ตข้อมูลเรียบร้อยแล้ว');
                         }}
                         className="min-h-[40px] px-4 rounded-xl bg-rose-600 text-white text-xs font-medium"
                       >
-                        ยืนยันล้างข้อมูล
+                        {isEn ? 'Confirm Reset' : 'ยืนยันล้างข้อมูล'}
                       </button>
                       <button
                         type="button"
                         onClick={() => setConfirmReset(false)}
                         className="min-h-[40px] px-4 rounded-xl border border-black/15 text-xs"
                       >
-                        ยกเลิก
+                        {isEn ? 'Cancel' : 'ยกเลิก'}
                       </button>
                     </div>
                   </div>

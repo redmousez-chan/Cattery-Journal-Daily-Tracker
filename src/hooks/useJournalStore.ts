@@ -2,13 +2,16 @@ import { useCallback, useEffect, useState } from 'react';
 import {
   ACCENT_THEMES,
   CAT_COATS,
+  CAT_ROOM_SHOP_MAP,
   DEFAULT_DASHBOARD_WIDGETS,
+  DEFAULT_JOURNAL_TAGS,
   DEFAULT_NOTION_FOLDERS,
   DIMENSION_MAP,
   createInitialAppState,
   formatLocalDateKey,
   getIsoWeekKey,
 } from '../data/dimensions';
+import { computeMilestones } from '../utils/milestones';
 import type {
   AccentTheme,
   AppLanguage,
@@ -19,13 +22,18 @@ import type {
   CatCoat,
   CompanionCat,
   ConnectedEmailAccount,
+  CustomActivityItem,
   DailyTrackerLog,
   DashboardWidgetConfig,
   DashboardWidgetId,
   FinanceTransaction,
   Goal,
   LifeDimension,
+  ShoppingCategory,
+  ShoppingItem,
   TarotDraw,
+  TodoItem,
+  TodoPriority,
 } from '../types/journal';
 
 const STORAGE_KEY = 'bloomnote_journal_state_v1';
@@ -34,6 +42,7 @@ export const FOOD_PORTIONS = {
   snack: {
     id: 'snack' as const,
     labelTh: 'ขนมกรุบกรอบ (รองท้อง)',
+    labelEn: 'Crunchy Snack',
     cost: 12,
     fullnessGain: 8,
     happinessGain: 6,
@@ -42,6 +51,7 @@ export const FOOD_PORTIONS = {
   treat: {
     id: 'treat' as const,
     labelTh: 'ขนมแมวเลีย',
+    labelEn: 'Creamy Treat',
     cost: 25,
     fullnessGain: 18,
     happinessGain: 12,
@@ -50,6 +60,7 @@ export const FOOD_PORTIONS = {
   meal: {
     id: 'meal' as const,
     labelTh: 'อาหารชามโต',
+    labelEn: 'Hearty Bowl',
     cost: 50,
     fullnessGain: 38,
     happinessGain: 16,
@@ -58,6 +69,7 @@ export const FOOD_PORTIONS = {
   feast: {
     id: 'feast' as const,
     labelTh: 'มื้อแซลมอนพิเศษ',
+    labelEn: 'Salmon Feast',
     cost: 100,
     fullnessGain: 75,
     happinessGain: 25,
@@ -153,20 +165,33 @@ function migrateState(parsed: Partial<AppState>): AppState {
         DEFAULT_DASHBOARD_WIDGETS.some((dw) => dw.id === w?.id)
       )
     : [];
-  const mergedWidgets: DashboardWidgetConfig[] = [
-    ...existingWidgets,
-    ...DEFAULT_DASHBOARD_WIDGETS.filter(
-      (dw) => !existingWidgets.some((ew: any) => ew.id === dw.id)
-    ),
-  ];
+  const hasWeatherOrColor = existingWidgets.some(
+    (ew: any) => ew.id === 'weather' || ew.id === 'auspiciousColors'
+  );
+  // If user is migrating from older config without Present->Future weather/color cards, place new cards cleanly in Present->Future order
+  const mergedWidgets: DashboardWidgetConfig[] =
+    existingWidgets.length === 0 || !hasWeatherOrColor
+      ? DEFAULT_DASHBOARD_WIDGETS.map((dw) => {
+          const prev = existingWidgets.find((ew: any) => ew.id === dw.id);
+          return prev ? { id: dw.id, visible: Boolean(prev.visible) } : dw;
+        })
+      : [
+          ...existingWidgets,
+          ...DEFAULT_DASHBOARD_WIDGETS.filter(
+            (dw) => !existingWidgets.some((ew: any) => ew.id === dw.id)
+          ),
+        ];
 
   return {
     ...initial,
     ...parsed,
+    hasSeenTutorial: typeof parsed.hasSeenTutorial === 'boolean' ? parsed.hasSeenTutorial : false,
     goals: migratedGoals,
     cats: migratedCats,
     foodUnits: totalFoodUnits,
     weeklyBonusKeys: Array.isArray(parsed.weeklyBonusKeys) ? parsed.weeklyBonusKeys : [],
+    todoList: Array.isArray(parsed.todoList) ? parsed.todoList : initial.todoList,
+    shoppingList: Array.isArray(parsed.shoppingList) ? parsed.shoppingList : initial.shoppingList,
     privacy: {
       ...initial.privacy,
       ...(parsed.privacy || {}),
@@ -179,6 +204,13 @@ function migrateState(parsed: Partial<AppState>): AppState {
       Array.isArray(parsed.customFolders) && parsed.customFolders.length > 0
         ? parsed.customFolders
         : DEFAULT_NOTION_FOLDERS,
+    customTags:
+      Array.isArray(parsed.customTags) && parsed.customTags.length > 0
+        ? parsed.customTags
+        : DEFAULT_JOURNAL_TAGS,
+    customActivities: Array.isArray(parsed.customActivities) ? parsed.customActivities : [],
+    ownedCatRoomItems: Array.isArray(parsed.ownedCatRoomItems) ? parsed.ownedCatRoomItems : [],
+    placedCatRoomItems: Array.isArray(parsed.placedCatRoomItems) ? parsed.placedCatRoomItems : [],
     routineReminders: Array.isArray(parsed.routineReminders)
       ? parsed.routineReminders
       : initial.routineReminders,
@@ -315,6 +347,22 @@ export function useJournalStore() {
     []
   );
 
+  const reorderDashboardWidgets = useCallback(
+    (fromId: DashboardWidgetId, toId: DashboardWidgetId) => {
+      if (fromId === toId) return;
+      setState((prev) => {
+        const list = [...prev.dashboardConfig];
+        const fromIdx = list.findIndex((w) => w.id === fromId);
+        const toIdx = list.findIndex((w) => w.id === toId);
+        if (fromIdx === -1 || toIdx === -1) return prev;
+        const [moved] = list.splice(fromIdx, 1);
+        list.splice(toIdx, 0, moved);
+        return { ...prev, dashboardConfig: list };
+      });
+    },
+    []
+  );
+
   const resetDashboardConfig = useCallback(() => {
     setState((prev) => ({ ...prev, dashboardConfig: DEFAULT_DASHBOARD_WIDGETS }));
   }, []);
@@ -349,8 +397,9 @@ export function useJournalStore() {
       setState((prev) => ({
         ...prev,
         hasCompletedFirstGoal: true,
-        goals: [newGoal, ...prev.goals],
-        cats: [newCat, ...prev.cats],
+        // Append new goals so the first-created goal keeps top priority by default
+        goals: [...prev.goals, newGoal],
+        cats: [...prev.cats, newCat],
         points: prev.points + 15,
       }));
       return newGoal;
@@ -597,6 +646,132 @@ export function useJournalStore() {
     }));
   }, []);
 
+  const scaleGoalTarget = useCallback(
+    (goalId: string, mode: 'up' | 'down' | 'mini_today') => {
+      const today = formatLocalDateKey();
+      setState((prev) => {
+        const targetGoal = prev.goals.find((g) => g.id === goalId);
+        if (!targetGoal) return prev;
+
+        if (mode === 'mini_today') {
+          return {
+            ...prev,
+            goals: prev.goals.map((g) =>
+              g.id === goalId
+                ? { ...g, miniHabitModeDate: today, coachDismissedDate: today }
+                : g
+            ),
+          };
+        }
+
+        const factor = mode === 'up' ? 1.2 : 0.8;
+        const adjust = (val: number) => {
+          if (mode === 'up') return Math.max(val + 1, Math.ceil(val * factor));
+          return Math.max(1, Math.min(val - 1, Math.floor(val * factor)));
+        };
+
+        const nextDaily = adjust(targetGoal.dailyTarget);
+        const nextTotal = Math.max(nextDaily, adjust(targetGoal.totalTarget));
+        const nextWeekly = targetGoal.weeklyTarget ? adjust(targetGoal.weeklyTarget) : undefined;
+        const nextMonthly = targetGoal.monthlyTarget ? adjust(targetGoal.monthlyTarget) : undefined;
+        const nextYearly = targetGoal.yearlyTarget ? adjust(targetGoal.yearlyTarget) : undefined;
+
+        return {
+          ...prev,
+          goals: prev.goals.map((g) =>
+            g.id === goalId
+              ? {
+                  ...g,
+                  dailyTarget: nextDaily,
+                  totalTarget: nextTotal,
+                  weeklyTarget: nextWeekly,
+                  monthlyTarget: nextMonthly,
+                  yearlyTarget: nextYearly,
+                  lastScaledAt: today,
+                  coachDismissedDate: today,
+                  rewardUnitLabel: `ทำครบ ${nextDaily.toLocaleString('th-TH')} ${g.unit}/วัน รับอาหารให้${CAT_COATS[g.catCoat].nameTh}`,
+                }
+              : g
+          ),
+        };
+      });
+    },
+    []
+  );
+
+  const dismissGoalCoach = useCallback((goalId: string) => {
+    const today = formatLocalDateKey();
+    setState((prev) => ({
+      ...prev,
+      goals: prev.goals.map((g) =>
+        g.id === goalId ? { ...g, coachDismissedDate: today } : g
+      ),
+    }));
+  }, []);
+
+  const addCustomActivity = useCallback(
+    (item: Omit<CustomActivityItem, 'id'>): CustomActivityItem | null => {
+      const cleanLabel = item.labelTh.trim();
+      if (!cleanLabel) return null;
+      const newActivity: CustomActivityItem = {
+        id: `act-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+        emoji: item.emoji || '✨',
+        labelTh: cleanLabel,
+        category: item.category,
+      };
+      setState((prev) => ({
+        ...prev,
+        customActivities: [...(prev.customActivities || []), newActivity],
+      }));
+      return newActivity;
+    },
+    []
+  );
+
+  const deleteCustomActivity = useCallback((activityId: string) => {
+    setState((prev) => ({
+      ...prev,
+      customActivities: (prev.customActivities || []).filter((a) => a.id !== activityId),
+    }));
+  }, []);
+
+  const buyCatRoomItem = useCallback((itemId: string): boolean => {
+    const shopItem = CAT_ROOM_SHOP_MAP[itemId];
+    if (!shopItem) return false;
+    let purchased = false;
+    setState((prev) => {
+      const owned = prev.ownedCatRoomItems || [];
+      if (owned.includes(itemId)) return prev;
+      const earnedCoins = computeMilestones(prev).totalCoinsEarned;
+      const spentCoins = owned.reduce((sum, id) => sum + (CAT_ROOM_SHOP_MAP[id]?.priceCoins || 0), 0);
+      const availableCoins = Math.max(0, earnedCoins - spentCoins);
+      if (availableCoins < shopItem.priceCoins) return prev;
+      purchased = true;
+      const placed = prev.placedCatRoomItems || [];
+      return {
+        ...prev,
+        ownedCatRoomItems: [...owned, itemId],
+        placedCatRoomItems: placed.includes(itemId) ? placed : [...placed, itemId],
+      };
+    });
+    return purchased;
+  }, []);
+
+  const togglePlaceCatRoomItem = useCallback((itemId: string) => {
+    setState((prev) => {
+      const owned = prev.ownedCatRoomItems || [];
+      if (!owned.includes(itemId)) return prev;
+      const placed = prev.placedCatRoomItems || [];
+      const isPlaced = placed.includes(itemId);
+      return {
+        ...prev,
+        placedCatRoomItems: isPlaced
+          ? placed.filter((id) => id !== itemId)
+          : [...placed, itemId],
+      };
+    });
+  }, []);
+
   const petCat = useCallback((catId: string) => {
     setState((prev) => ({
       ...prev,
@@ -626,12 +801,18 @@ export function useJournalStore() {
     (entry: Omit<BuJoEntry, 'id' | 'createdAt' | 'status'>) => {
       const today = formatLocalDateKey();
       const folderName = entry.folder?.trim() || 'หน้าหลัก';
+      const cleanedTags = Array.from(
+        new Set((entry.tags || []).map((t) => t.trim().replace(/^#/, '')).filter(Boolean))
+      );
       const newEntry: BuJoEntry = {
         ...entry,
         folder: folderName,
+        tags: cleanedTags.length > 0 ? cleanedTags : undefined,
         reminderDate: entry.reminderEnabled
           ? entry.reminderDate || entry.date
-          : entry.reminderDate,
+          : undefined,
+        reminderTime: entry.reminderEnabled ? entry.reminderTime : undefined,
+        time: entry.reminderEnabled ? entry.time || entry.reminderTime : entry.time,
         id: `bujo-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
         status: 'open',
         createdAt: today,
@@ -645,6 +826,7 @@ export function useJournalStore() {
         customFolders: prev.customFolders.includes(folderName)
           ? prev.customFolders
           : [...prev.customFolders, folderName],
+        customTags: Array.from(new Set([...(prev.customTags || DEFAULT_JOURNAL_TAGS), ...cleanedTags])),
         points: prev.points + 5,
       }));
       return newEntry;
@@ -660,6 +842,7 @@ export function useJournalStore() {
           BuJoEntry,
           | 'content'
           | 'topic'
+          | 'tags'
           | 'folder'
           | 'pinned'
           | 'images'
@@ -672,13 +855,21 @@ export function useJournalStore() {
     ) => {
       setState((prev) => {
         const nextFolder = patch.folder?.trim();
+        const cleanedTags = patch.tags
+          ? Array.from(new Set(patch.tags.map((t) => t.trim().replace(/^#/, '')).filter(Boolean)))
+          : undefined;
+        const nextPatch = cleanedTags !== undefined ? { ...patch, tags: cleanedTags } : patch;
         return {
           ...prev,
-          bujoEntries: prev.bujoEntries.map((e) => (e.id === id ? { ...e, ...patch } : e)),
+          bujoEntries: prev.bujoEntries.map((e) => (e.id === id ? { ...e, ...nextPatch } : e)),
           customFolders:
             nextFolder && !prev.customFolders.includes(nextFolder)
               ? [...prev.customFolders, nextFolder]
               : prev.customFolders,
+          customTags:
+            cleanedTags && cleanedTags.length > 0
+              ? Array.from(new Set([...(prev.customTags || DEFAULT_JOURNAL_TAGS), ...cleanedTags]))
+              : prev.customTags,
         };
       });
     },
@@ -694,6 +885,19 @@ export function useJournalStore() {
         ? prev.customFolders
         : [...prev.customFolders, clean],
     }));
+  }, []);
+
+  const addCustomTag = useCallback((tagName: string) => {
+    const clean = tagName.trim().replace(/^#/, '');
+    if (!clean) return;
+    setState((prev) => {
+      const current = prev.customTags || DEFAULT_JOURNAL_TAGS;
+      if (current.includes(clean)) return prev;
+      return {
+        ...prev,
+        customTags: [...current, clean],
+      };
+    });
   }, []);
 
   const toggleRoutineReminder = useCallback((label: string) => {
@@ -975,6 +1179,136 @@ export function useJournalStore() {
     }));
   }, []);
 
+  const markTutorialSeen = useCallback(() => {
+    setState((prev) => ({
+      ...prev,
+      hasSeenTutorial: true,
+    }));
+  }, []);
+
+  const resetTutorial = useCallback(() => {
+    setState((prev) => ({
+      ...prev,
+      hasSeenTutorial: false,
+    }));
+  }, []);
+
+  const addShoppingItem = useCallback(
+    (item: {
+      name: string;
+      quantity?: string;
+      estimatedPrice?: number;
+      category?: ShoppingCategory;
+    }) => {
+      const trimmed = item.name.trim();
+      if (!trimmed) return null;
+      const newItem: ShoppingItem = {
+        id: `shop-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        name: trimmed,
+        quantity: item.quantity?.trim() || undefined,
+        estimatedPrice:
+          item.estimatedPrice && Number.isFinite(item.estimatedPrice) && item.estimatedPrice > 0
+            ? item.estimatedPrice
+            : undefined,
+        category: item.category || 'home',
+        checked: false,
+        createdAt: formatLocalDateKey(),
+      };
+      setState((prev) => ({
+        ...prev,
+        shoppingList: [newItem, ...(prev.shoppingList || [])],
+      }));
+      return newItem;
+    },
+    []
+  );
+
+  const toggleShoppingItem = useCallback((itemId: string) => {
+    setState((prev) => ({
+      ...prev,
+      shoppingList: (prev.shoppingList || []).map((item) =>
+        item.id === itemId ? { ...item, checked: !item.checked } : item
+      ),
+    }));
+  }, []);
+
+  const deleteShoppingItem = useCallback((itemId: string) => {
+    setState((prev) => ({
+      ...prev,
+      shoppingList: (prev.shoppingList || []).filter((item) => item.id !== itemId),
+    }));
+  }, []);
+
+  const clearCheckedShoppingItems = useCallback(() => {
+    setState((prev) => ({
+      ...prev,
+      shoppingList: (prev.shoppingList || []).filter((item) => !item.checked),
+    }));
+  }, []);
+
+  const addTodoItem = useCallback(
+    (item: {
+      title: string;
+      dueDate?: string;
+      priority?: TodoPriority;
+      tags?: string[];
+    }) => {
+      const trimmed = item.title.trim();
+      if (!trimmed) return null;
+      const cleanedTags = Array.from(
+        new Set((item.tags || []).map((t) => t.trim().replace(/^#/, '')).filter(Boolean))
+      );
+      const newTodo: TodoItem = {
+        id: `todo-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        title: trimmed,
+        dueDate: item.dueDate?.trim() || undefined,
+        priority: item.priority || 'medium',
+        tags: cleanedTags.length > 0 ? cleanedTags : undefined,
+        done: false,
+        createdAt: formatLocalDateKey(),
+      };
+      setState((prev) => ({
+        ...prev,
+        todoList: [newTodo, ...(prev.todoList || [])],
+        customTags:
+          cleanedTags.length > 0
+            ? Array.from(new Set([...(prev.customTags || DEFAULT_JOURNAL_TAGS), ...cleanedTags]))
+            : prev.customTags,
+        points: prev.points + 3,
+      }));
+      return newTodo;
+    },
+    []
+  );
+
+  const toggleTodoItem = useCallback((todoId: string) => {
+    setState((prev) => {
+      const target = (prev.todoList || []).find((t) => t.id === todoId);
+      const deltaPts = target && !target.done ? 8 : 0;
+      return {
+        ...prev,
+        todoList: (prev.todoList || []).map((item) =>
+          item.id === todoId ? { ...item, done: !item.done } : item
+        ),
+        points: prev.points + deltaPts,
+      };
+    });
+  }, []);
+
+  const deleteTodoItem = useCallback((todoId: string) => {
+    setState((prev) => ({
+      ...prev,
+      todoList: (prev.todoList || []).filter((item) => item.id !== todoId),
+    }));
+  }, []);
+
+  const clearCompletedTodos = useCallback(() => {
+    setState((prev) => ({
+      ...prev,
+      todoList: (prev.todoList || []).filter((item) => !item.done),
+    }));
+  }, []);
+
   const updateUserName = useCallback((userName: string) => {
     setState((prev) => ({ ...prev, userName }));
   }, []);
@@ -1022,6 +1356,7 @@ export function useJournalStore() {
     setAccentTheme,
     toggleDashboardWidget,
     moveDashboardWidget,
+    reorderDashboardWidgets,
     resetDashboardConfig,
     addGoal,
     updateGoal,
@@ -1032,9 +1367,16 @@ export function useJournalStore() {
     renameCat,
     challengeGoalUpgrade,
     dismissChubbyChallenge,
+    scaleGoalTarget,
+    dismissGoalCoach,
+    addCustomActivity,
+    deleteCustomActivity,
+    buyCatRoomItem,
+    togglePlaceCatRoomItem,
     addBuJoEntry,
     updateBuJoEntry,
     addCustomFolder,
+    addCustomTag,
     toggleRoutineReminder,
     updateBuJoStatus,
     deleteBuJoEntry,
@@ -1047,6 +1389,16 @@ export function useJournalStore() {
     addLocalCalendarEvent,
     updatePrivacy,
     markFirstGoalDone,
+    markTutorialSeen,
+    resetTutorial,
+    addShoppingItem,
+    toggleShoppingItem,
+    deleteShoppingItem,
+    clearCheckedShoppingItems,
+    addTodoItem,
+    toggleTodoItem,
+    deleteTodoItem,
+    clearCompletedTodos,
     updateUserName,
     restoreState,
     resetAllData,
