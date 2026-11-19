@@ -1,0 +1,352 @@
+import React, { useEffect, useMemo, useState } from 'react';
+import { Briefcase, Heart, Leaf, RotateCcw, Sparkles, Wallet } from 'lucide-react';
+import { SATURDAY_SISTER_CARDS } from '../data/tarotDeckData';
+import {
+  getSisterCatSvg,
+  getTarotBackSvg,
+  getTarotCardSvg,
+} from '../data/saturdaySisterArt';
+import type { TarotDraw } from '../types/journal';
+
+interface SaturdaySisterTarotProps {
+  tarotDraw?: TarotDraw;
+  dateKey: string;
+  onSaveTarotDraw: (draw: TarotDraw) => void;
+}
+
+export const SaturdaySisterTarot: React.FC<SaturdaySisterTarotProps> = ({
+  tarotDraw,
+  dateKey,
+  onSaveTarotDraw,
+}) => {
+  const [lang, setLang] = useState<'th' | 'en'>('th');
+  const [isPicking, setIsPicking] = useState<boolean>(() => !tarotDraw);
+  const [flipped, setFlipped] = useState<boolean>(() => Boolean(tarotDraw));
+  const [pickingCardIdx, setPickingCardIdx] = useState<number | null>(null);
+
+  const selectedCard = useMemo(() => {
+    if (!tarotDraw) return null;
+    return SATURDAY_SISTER_CARDS[tarotDraw.cardId] || SATURDAY_SISTER_CARDS[0];
+  }, [tarotDraw]);
+
+  useEffect(() => {
+    if (tarotDraw && !isPicking) {
+      const timer = setTimeout(() => setFlipped(true), 120);
+      return () => clearTimeout(timer);
+    }
+  }, [tarotDraw, isPicking]);
+
+  const catSvgHtml = useMemo(() => getSisterCatSvg('ss-cat'), []);
+  const cardBackHtml = useMemo(() => getTarotBackSvg('ss-back'), []);
+  const cardFaceHtml = useMemo(() => {
+    if (!selectedCard) return '';
+    return getTarotCardSvg(selectedCard.id, selectedCard.n, `ss-face-${selectedCard.id}`);
+  }, [selectedCard]);
+
+  const handlePickFromFan = (fanIndex?: number) => {
+    if (pickingCardIdx !== null) return;
+    const visualIdx =
+      typeof fanIndex === 'number'
+        ? fanIndex
+        : Math.floor(Math.random() * SATURDAY_SISTER_CARDS.length);
+    setPickingCardIdx(visualIdx);
+
+    // Cryptographically fair draw across all 78 cards + witty summary variant
+    const rnd = new Uint32Array(2);
+    crypto.getRandomValues(rnd);
+    const cardId = rnd[0] % SATURDAY_SISTER_CARDS.length;
+    const variant = rnd[1] % 4;
+
+    setTimeout(() => {
+      setFlipped(false);
+      onSaveTarotDraw({
+        cardId,
+        variant,
+        date: dateKey,
+      });
+      setIsPicking(false);
+      setPickingCardIdx(null);
+      setTimeout(() => setFlipped(true), 180);
+    }, 380);
+  };
+
+  const handleDrawAgain = () => {
+    setFlipped(false);
+    setIsPicking(true);
+  };
+
+  const quoteSet = useMemo(() => {
+    if (!selectedCard || !tarotDraw) return ['', '', '', ''];
+    if (selectedCard.v.length === 0) return ['', '', '', ''];
+    return selectedCard.v[tarotDraw.variant % selectedCard.v.length] || ['', '', '', ''];
+  }, [selectedCard, tarotDraw]);
+
+  const enParts = useMemo(() => {
+    if (!selectedCard) return ['', '', '', '', ''];
+    return selectedCard.enDetail.split('|');
+  }, [selectedCard]);
+
+  return (
+    <div className="space-y-4">
+      {/* Header harmonized with BloomNote */}
+      <div className="flex items-center justify-between gap-3 bg-[#FAF8F4] dark:bg-white/5 border border-black/8 dark:border-white/10 rounded-2xl p-3.5">
+        <div className="flex items-center gap-3 min-w-0">
+          <div
+            className="w-12 h-13 shrink-0 rounded-xl overflow-hidden border border-black/10 dark:border-white/15"
+            dangerouslySetInnerHTML={{ __html: catSvgHtml }}
+          />
+          <div className="min-w-0">
+            <div className="text-[11px] font-medium text-[#2F6B4F] dark:text-[#7AC49D]">
+              Saturday Sister · สำรับ 78 ใบ
+            </div>
+            <h3 className="text-base font-semibold truncate">
+              {lang === 'th' ? 'ไพ่ทาโรต์ประจำวัน' : 'Daily Tarot Reading'}
+            </h3>
+            <p className="text-xs text-[#5E6B63] dark:text-[#98A69D] truncate">
+              {lang === 'th'
+                ? 'คำทำนายอ่านง่ายๆ เป็นกำลังใจและแนวทางวางแผนวันนี้'
+                : 'Warm, clear daily guidance for planning your day'}
+            </p>
+          </div>
+        </div>
+
+        {/* Language Toggle */}
+        <div className="inline-flex p-0.5 rounded-xl bg-white dark:bg-[#101714] border border-black/10 dark:border-white/15 shrink-0">
+          <button
+            type="button"
+            onClick={() => setLang('th')}
+            className={`min-h-[34px] px-2.5 rounded-lg text-xs font-medium ${
+              lang === 'th'
+                ? 'bg-[#2F6B4F] text-white'
+                : 'text-[#5E6B63] dark:text-[#98A69D]'
+            }`}
+          >
+            ไทย
+          </button>
+          <button
+            type="button"
+            onClick={() => setLang('en')}
+            className={`min-h-[34px] px-2.5 rounded-lg text-xs font-medium ${
+              lang === 'en'
+                ? 'bg-[#2F6B4F] text-white'
+                : 'text-[#5E6B63] dark:text-[#98A69D]'
+            }`}
+          >
+            EN
+          </button>
+        </div>
+      </div>
+
+      {/* 78-Card Fan Picker View */}
+      {isPicking || !selectedCard ? (
+        <div className="rounded-3xl bg-[#FAF8F4] dark:bg-white/5 border border-black/8 dark:border-white/10 p-5 text-center space-y-4">
+          <p className="text-sm text-[#1A2620] dark:text-[#EDF2EE] max-w-md mx-auto leading-relaxed">
+            {lang === 'th'
+              ? 'หลับตา สูดหายใจลึก ๆ แล้วแตะไพ่ 1 ใบ จากทั้งหมด 78 ใบ ที่ใจเรียกหา'
+              : 'Close your eyes, take a deep breath, and tap 1 card out of 78 that calls to you'}
+          </p>
+
+          {/* 78-Card Interactive Scrollable Fan */}
+          <div className="overflow-x-auto py-4 px-2">
+            <div className="inline-flex items-end justify-center min-w-max px-4 h-[108px]">
+              {SATURDAY_SISTER_CARDS.map((c, idx) => {
+                const isSelected = pickingCardIdx === idx;
+                const arcOffset = Math.sin((idx / 77) * Math.PI) * 14;
+                return (
+                  <button
+                    key={c.id}
+                    type="button"
+                    aria-label={`เลือกไพ่ใบที่ ${idx + 1}`}
+                    onClick={() => handlePickFromFan(idx)}
+                    style={{
+                      transform: `translateY(${isSelected ? -18 : -arcOffset}px)`,
+                    }}
+                    className={`w-[42px] h-[68px] -ml-[27px] first:ml-0 rounded-lg border border-[#D8C287] bg-gradient-to-br from-[#2F6B4F] to-[#1A382B] shadow-sm transition-transform duration-200 hover:-translate-y-4 hover:z-20 focus:outline-none focus:ring-2 focus:ring-[#2F6B4F] relative shrink-0 ${
+                      isSelected ? 'z-30 ring-2 ring-[#F2C138]' : ''
+                    }`}
+                  >
+                    <span className="block w-full h-full rounded-[6px] border border-[#FAF6EC]/35 flex items-center justify-center text-[10px] text-[#F5D57A]/80">
+                      ✦
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div>
+            <button
+              type="button"
+              onClick={() => handlePickFromFan()}
+              disabled={pickingCardIdx !== null}
+              className="min-h-[46px] px-6 rounded-2xl bg-[#2F6B4F] text-white text-sm font-medium hover:bg-[#25573F] transition-colors inline-flex items-center gap-2 disabled:opacity-60"
+            >
+              <Sparkles className="w-4 h-4" />
+              <span>
+                {lang === 'th' ? 'ให้พี่สาวสุ่มให้ (78 ใบ)' : 'Let Saturday Sister pick'}
+              </span>
+            </button>
+          </div>
+        </div>
+      ) : (
+        /* Revealed Card & Detailed Readings View */
+        <div className="space-y-4">
+          <div className="rounded-3xl bg-[#FAF8F4] dark:bg-white/5 border border-black/8 dark:border-white/10 p-4 sm:p-5 flex flex-col sm:flex-row items-center sm:items-start gap-5">
+            {/* 3D Flip Tarot Card Visual */}
+            <div className="w-[156px] sm:w-[172px] aspect-[300/480] shrink-0 tarot-flip-scene">
+              <div className={`tarot-flip-inner ${flipped ? 'is-flipped' : ''}`}>
+                <div
+                  className="tarot-flip-face rounded-2xl overflow-hidden shadow-md"
+                  dangerouslySetInnerHTML={{ __html: cardBackHtml }}
+                />
+                <div
+                  className="tarot-flip-face tarot-flip-front rounded-2xl overflow-hidden shadow-md"
+                  dangerouslySetInnerHTML={{ __html: cardFaceHtml }}
+                />
+              </div>
+            </div>
+
+            {/* Card Headline & General Reading */}
+            <div className="flex-1 min-w-0 space-y-3 text-center sm:text-left">
+              <div>
+                <div className="text-xs text-[#5E6B63] dark:text-[#98A69D]">
+                  {lang === 'th' ? 'ไพ่ประจำวันนี้' : 'Card of the Day'} · #{selectedCard.id + 1}/78
+                </div>
+                <h3 className="text-2xl font-display font-semibold mt-0.5">
+                  {selectedCard.n}
+                </h3>
+                {lang === 'th' && selectedCard.t && (
+                  <p className="text-xs text-[#2F6B4F] dark:text-[#7AC49D] font-medium mt-0.5">
+                    “{selectedCard.t}”
+                  </p>
+                )}
+              </div>
+
+              <div className="p-3.5 rounded-2xl bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 text-sm leading-relaxed">
+                {lang === 'th' ? selectedCard.generalTh : selectedCard.generalEn}
+              </div>
+
+              {lang === 'en' && enParts[0] && (
+                <p className="text-xs text-[#5E6B63] dark:text-[#98A69D] italic">
+                  “{enParts[0]}”
+                </p>
+              )}
+
+              <div className="pt-1 flex justify-center sm:justify-start">
+                <button
+                  type="button"
+                  onClick={handleDrawAgain}
+                  className="min-h-[40px] px-3.5 rounded-xl border border-black/12 dark:border-white/15 bg-white dark:bg-[#17211C] text-xs font-medium inline-flex items-center gap-1.5 hover:bg-black/5 dark:hover:bg-white/10"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" />
+                  <span>{lang === 'th' ? 'สุ่มไพ่ใหม่อีกครั้ง' : 'Draw another card'}</span>
+                </button>
+              </div>
+            </div>
+          </div>
+
+          {/* 4 Detailed Domain Cards (Work, Money, Love Singles/Couples, Health) */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            {/* Work */}
+            <div className="p-4 rounded-2xl bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 space-y-1.5">
+              <div className="flex items-center gap-2 text-xs font-semibold text-[#C26D27]">
+                <Briefcase className="w-3.5 h-3.5" />
+                <span>{lang === 'th' ? 'การงาน' : 'Work'}</span>
+              </div>
+              {lang === 'th' ? (
+                <>
+                  {quoteSet[0] && <div className="text-xs font-semibold">{quoteSet[0]}</div>}
+                  <p className="text-xs text-[#5E6B63] dark:text-[#98A69D] leading-relaxed">
+                    {selectedCard.d.w}
+                  </p>
+                </>
+              ) : (
+                <p className="text-xs text-[#5E6B63] dark:text-[#98A69D] leading-relaxed">
+                  {enParts[1] || selectedCard.generalEn}
+                </p>
+              )}
+            </div>
+
+            {/* Money */}
+            <div className="p-4 rounded-2xl bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 space-y-1.5">
+              <div className="flex items-center gap-2 text-xs font-semibold text-[#7B4FA3] dark:text-purple-300">
+                <Wallet className="w-3.5 h-3.5" />
+                <span>{lang === 'th' ? 'การเงิน' : 'Money'}</span>
+              </div>
+              {lang === 'th' ? (
+                <>
+                  {quoteSet[1] && <div className="text-xs font-semibold">{quoteSet[1]}</div>}
+                  <p className="text-xs text-[#5E6B63] dark:text-[#98A69D] leading-relaxed">
+                    {selectedCard.d.m}
+                  </p>
+                </>
+              ) : (
+                <p className="text-xs text-[#5E6B63] dark:text-[#98A69D] leading-relaxed">
+                  {enParts[2] || selectedCard.generalEn}
+                </p>
+              )}
+            </div>
+
+            {/* Love */}
+            <div className="p-4 rounded-2xl bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 space-y-1.5">
+              <div className="flex items-center gap-2 text-xs font-semibold text-[#C44D6D] dark:text-rose-300">
+                <Heart className="w-3.5 h-3.5" />
+                <span>{lang === 'th' ? 'ความรัก' : 'Love'}</span>
+              </div>
+              {lang === 'th' ? (
+                <>
+                  {quoteSet[2] && <div className="text-xs font-semibold">{quoteSet[2]}</div>}
+                  <div className="text-xs text-[#5E6B63] dark:text-[#98A69D] space-y-1 leading-relaxed">
+                    {selectedCard.d.s && (
+                      <p>
+                        <strong className="text-[#1A2620] dark:text-white">คนโสด:</strong> {selectedCard.d.s}
+                      </p>
+                    )}
+                    {selectedCard.d.c && (
+                      <p>
+                        <strong className="text-[#1A2620] dark:text-white">คนมีคู่:</strong> {selectedCard.d.c}
+                      </p>
+                    )}
+                    {!selectedCard.d.s && !selectedCard.d.c && selectedCard.d.lv && (
+                      <p>{selectedCard.d.lv}</p>
+                    )}
+                  </div>
+                </>
+              ) : (
+                <p className="text-xs text-[#5E6B63] dark:text-[#98A69D] leading-relaxed">
+                  {enParts[3] || selectedCard.generalEn}
+                </p>
+              )}
+            </div>
+
+            {/* Health */}
+            <div className="p-4 rounded-2xl bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 space-y-1.5">
+              <div className="flex items-center gap-2 text-xs font-semibold text-[#2F6B4F] dark:text-[#7AC49D]">
+                <Leaf className="w-3.5 h-3.5" />
+                <span>{lang === 'th' ? 'สุขภาพ' : 'Health'}</span>
+              </div>
+              {lang === 'th' ? (
+                <>
+                  {quoteSet[3] && <div className="text-xs font-semibold">{quoteSet[3]}</div>}
+                  <p className="text-xs text-[#5E6B63] dark:text-[#98A69D] leading-relaxed">
+                    {selectedCard.d.h}
+                  </p>
+                </>
+              ) : (
+                <p className="text-xs text-[#5E6B63] dark:text-[#98A69D] leading-relaxed">
+                  {enParts[4] || selectedCard.generalEn}
+                </p>
+              )}
+            </div>
+          </div>
+
+          <p className="text-[11px] text-center text-[#5E6B63] dark:text-[#98A69D]">
+            {lang === 'th'
+              ? '✦ คำทำนายจาก Saturday Sister เพื่อเป็นกำลังใจและแนวทางในการวางแผนวันของคุณ ✦'
+              : '✦ Saturday Sister Daily Tarot — inspiration for planning your day ✦'}
+          </p>
+        </div>
+      )}
+    </div>
+  );
+};

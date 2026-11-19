@@ -1,0 +1,587 @@
+import React, { useMemo, useState } from 'react';
+import {
+  Bar,
+  CartesianGrid,
+  ComposedChart,
+  Legend,
+  Line,
+  PolarAngleAxis,
+  PolarGrid,
+  PolarRadiusAxis,
+  Radar,
+  RadarChart,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from 'recharts';
+import {
+  ArrowDownRight,
+  ArrowUpRight,
+  BarChart3,
+  Minus,
+  Sparkles,
+  TrendingUp,
+} from 'lucide-react';
+import { DIMENSIONS, formatLocalDateKey } from '../data/dimensions';
+import type { AppState, LifeDimension } from '../types/journal';
+
+interface WeeklyInsightsModuleProps {
+  state: AppState;
+  onNavigateTab: (tab: 'dashboard' | 'goals' | 'planner' | 'garden') => void;
+  onOpenOnboarding: (dimension?: LifeDimension) => void;
+}
+
+interface DayPoint {
+  dateKey: string;
+  dayLabel: string;
+  fullDateLabel: string;
+  goalPct: number;
+  moodScore: number | null;
+  habitsDone: number;
+  habitsTotal: number;
+  foodEarned: number;
+  sleepHours: number | null;
+}
+
+interface DimensionRadarPoint {
+  dimensionId: LifeDimension;
+  label: string;
+  accentHex: string;
+  thisWeek: number;
+  lastWeek: number;
+  delta: number;
+  goalCount: number;
+  completedTasks: number;
+}
+
+const THAI_SHORT_DAYS = ['อา.', 'จ.', 'อ.', 'พ.', 'พฤ.', 'ศ.', 'ส.'];
+
+function getWindowDateKeys(weekOffset: number): string[] {
+  const now = new Date();
+  const keys: string[] = [];
+  // Rolling 7-day window ending today (weekOffset = 0) or ending 7 days ago (weekOffset = 1)
+  for (let i = 6; i >= 0; i--) {
+    const d = new Date(now);
+    d.setDate(d.getDate() - (i + weekOffset * 7));
+    keys.push(formatLocalDateKey(d));
+  }
+  return keys;
+}
+
+function computeDimensionWeeklyScores(
+  state: AppState,
+  dateKeys: string[]
+): Record<LifeDimension, { score: number; completedTasks: number }> {
+  const dateSet = new Set(dateKeys);
+  const result = {} as Record<LifeDimension, { score: number; completedTasks: number }>;
+
+  for (const dim of DIMENSIONS) {
+    const dimGoals = state.goals.filter((g) => g.dimension === dim.id);
+    const dimEntries = state.bujoEntries.filter(
+      (e) => e.dimension === dim.id && dateSet.has(e.date)
+    );
+    const completedTasks = dimEntries.filter((e) => e.status === 'done').length;
+    const totalEntries = dimEntries.length;
+
+    let goalDailyRatioSum = 0;
+    let activeGoalDays = 0;
+    let focusCount = 0;
+
+    for (const dateKey of dateKeys) {
+      const log = state.dailyLogs[dateKey];
+      if (!log) continue;
+      if (log.focusDimensions?.includes(dim.id)) {
+        focusCount += 1;
+      }
+      if (dimGoals.length > 0) {
+        let daySum = 0;
+        let hasGoalTarget = false;
+        for (const g of dimGoals) {
+          const logged = log.goalProgress?.[g.id] || 0;
+          if (logged > 0) hasGoalTarget = true;
+          daySum += Math.min(1, logged / Math.max(1, g.dailyTarget));
+        }
+        if (hasGoalTarget) {
+          goalDailyRatioSum += daySum / dimGoals.length;
+          activeGoalDays += 1;
+        }
+      }
+    }
+
+    // Score out of 100 combining goal completion consistency, completed tasks, and focus days
+    const goalComponent =
+      dimGoals.length > 0 ? Math.min(60, Math.round((goalDailyRatioSum / 7) * 60)) : 0;
+    const habitComponent =
+      totalEntries > 0
+        ? Math.round((completedTasks / totalEntries) * 25)
+        : Math.min(25, completedTasks * 12);
+    const focusComponent = Math.min(15, focusCount * 5);
+
+    // Slight boost if goal has progress logged across active days
+    const activitySignal = activeGoalDays > 0 || completedTasks > 0 || focusCount > 0 ? 5 : 0;
+    const score = Math.min(100, goalComponent + habitComponent + focusComponent + activitySignal);
+
+    result[dim.id] = { score, completedTasks };
+  }
+
+  return result;
+}
+
+const DailyTrendTooltip: React.FC<{
+  active?: boolean;
+  payload?: Array<{ payload: DayPoint }>;
+}> = ({ active, payload }) => {
+  if (!active || !payload || !payload.length) return null;
+  const item = payload[0].payload;
+  return (
+    <div className="rounded-2xl bg-white dark:bg-[#19231E] border border-black/10 dark:border-white/15 shadow-lg px-3.5 py-2.5 text-xs space-y-1">
+      <div className="font-semibold text-[#1A2620] dark:text-white">{item.fullDateLabel}</div>
+      <div className="flex justify-between gap-4">
+        <span className="text-[#5E6B63] dark:text-[#98A69D]">ความสำเร็จเป้า:</span>
+        <span className="font-mono-num font-semibold text-[#2F6B4F] dark:text-[#7AC49D]">
+          {item.goalPct}%
+        </span>
+      </div>
+      <div className="flex justify-between gap-4">
+        <span className="text-[#5E6B63] dark:text-[#98A69D]">อารมณ์:</span>
+        <span className="font-mono-num font-semibold text-[#C26D27]">
+          {item.moodScore !== null ? `${item.moodScore}/5` : 'ยังไม่บันทึก'}
+        </span>
+      </div>
+      <div className="flex justify-between gap-4">
+        <span className="text-[#5E6B63] dark:text-[#98A69D]">งาน/นิสัยที่ทำแล้ว:</span>
+        <span className="font-mono-num font-medium">
+          {item.habitsDone}/{item.habitsTotal} รายการ
+        </span>
+      </div>
+      <div className="flex justify-between gap-4">
+        <span className="text-[#5E6B63] dark:text-[#98A69D]">อาหารแมวที่เก็บได้:</span>
+        <span className="font-mono-num font-medium">+{item.foodEarned} หน่วย</span>
+      </div>
+    </div>
+  );
+};
+
+export const WeeklyInsightsModule: React.FC<WeeklyInsightsModuleProps> = ({
+  state,
+  onNavigateTab,
+  onOpenOnboarding,
+}) => {
+  const [weekOffset, setWeekOffset] = useState<0 | 1>(0);
+
+  const selectedKeys = useMemo(() => getWindowDateKeys(weekOffset), [weekOffset]);
+  const prevKeys = useMemo(() => getWindowDateKeys(weekOffset + 1), [weekOffset]);
+
+  const dailySeries: DayPoint[] = useMemo(() => {
+    return selectedKeys.map((dateKey) => {
+      const d = new Date(`${dateKey}T00:00:00`);
+      const log = state.dailyLogs[dateKey];
+      const dayLabel = `${THAI_SHORT_DAYS[d.getDay()]} ${d.getDate()}`;
+      const fullDateLabel = d.toLocaleDateString('th-TH', {
+        weekday: 'short',
+        day: 'numeric',
+        month: 'short',
+      });
+
+      const dayGoalPcts = state.goals.map((g) => {
+        const val = log?.goalProgress?.[g.id] || 0;
+        return Math.min(100, (val / Math.max(1, g.dailyTarget)) * 100);
+      });
+      const goalPct =
+        dayGoalPcts.length > 0
+          ? Math.round(dayGoalPcts.reduce((s, v) => s + v, 0) / dayGoalPcts.length)
+          : 0;
+
+      const dayTasks = state.bujoEntries.filter(
+        (e) => e.date === dateKey && (e.type === 'task' || e.type === 'priority')
+      );
+      const habitsDone = dayTasks.filter((e) => e.status === 'done').length;
+
+      const foodEarned = Object.values(log?.goalFoodAwarded || {}).reduce((s, n) => s + n, 0);
+
+      return {
+        dateKey,
+        dayLabel,
+        fullDateLabel,
+        goalPct,
+        moodScore: log?.moodScore ?? null,
+        habitsDone,
+        habitsTotal: dayTasks.length,
+        foodEarned,
+        sleepHours: log?.sleepHours ?? null,
+      };
+    });
+  }, [selectedKeys, state.dailyLogs, state.goals, state.bujoEntries]);
+
+  const radarData: DimensionRadarPoint[] = useMemo(() => {
+    const currentScores = computeDimensionWeeklyScores(state, selectedKeys);
+    const previousScores = computeDimensionWeeklyScores(state, prevKeys);
+
+    return DIMENSIONS.map((dim) => {
+      const cur = currentScores[dim.id].score;
+      const prev = previousScores[dim.id].score;
+      return {
+        dimensionId: dim.id,
+        label: dim.shortTh,
+        accentHex: dim.accentHex,
+        thisWeek: cur,
+        lastWeek: prev,
+        delta: cur - prev,
+        goalCount: state.goals.filter((g) => g.dimension === dim.id).length,
+        completedTasks: currentScores[dim.id].completedTasks,
+      };
+    });
+  }, [state, selectedKeys, prevKeys]);
+
+  const kpis = useMemo(() => {
+    const activeGoalDays = dailySeries.filter((d) => d.goalPct > 0).length;
+    const avgGoalPct = Math.round(
+      dailySeries.reduce((s, d) => s + d.goalPct, 0) / Math.max(1, dailySeries.length)
+    );
+
+    const moodDays = dailySeries.filter((d) => d.moodScore !== null);
+    const avgMood =
+      moodDays.length > 0
+        ? (
+            moodDays.reduce((s, d) => s + (d.moodScore || 0), 0) / moodDays.length
+          ).toFixed(1)
+        : null;
+
+    const sleepDays = dailySeries.filter((d) => d.sleepHours !== null);
+    const avgSleep =
+      sleepDays.length > 0
+        ? (
+            sleepDays.reduce((s, d) => s + (d.sleepHours || 0), 0) / sleepDays.length
+          ).toFixed(1)
+        : null;
+
+    const totalDone = dailySeries.reduce((s, d) => s + d.habitsDone, 0);
+    const totalTasks = dailySeries.reduce((s, d) => s + d.habitsTotal, 0);
+    const totalFood = dailySeries.reduce((s, d) => s + d.foodEarned, 0);
+
+    const sortedDims = [...radarData].sort((a, b) => b.thisWeek - a.thisWeek);
+    const topDim = sortedDims[0];
+    const lowestDim = sortedDims[sortedDims.length - 1];
+
+    return {
+      activeGoalDays,
+      avgGoalPct,
+      avgMood,
+      avgSleep,
+      totalDone,
+      totalTasks,
+      totalFood,
+      topDim,
+      lowestDim,
+    };
+  }, [dailySeries, radarData]);
+
+  return (
+    <section
+      aria-label="Weekly Insights"
+      className="bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 rounded-3xl p-5 sm:p-6 space-y-5"
+    >
+      {/* Header + Week Toggle */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
+          <div className="flex items-center gap-2 text-xs text-[#2F6B4F] dark:text-[#7AC49D] font-medium">
+            <BarChart3 className="w-3.5 h-3.5" />
+            <span>Weekly Insights</span>
+          </div>
+          <h2 className="text-lg sm:text-xl font-semibold mt-0.5">
+            แนวโน้มรายสัปดาห์ทั้ง 6 มิติชีวิต
+          </h2>
+          <p className="text-xs text-[#5E6B63] dark:text-[#98A69D]">
+            สรุปความสำเร็จของเป้าหมาย นิสัยประจำวัน และคะแนนอารมณ์ใน 7 วัน
+          </p>
+        </div>
+
+        <div className="inline-flex p-1 rounded-2xl bg-[#FAF8F4] dark:bg-white/5 border border-black/8 dark:border-white/10 self-start">
+          <button
+            type="button"
+            onClick={() => setWeekOffset(0)}
+            className={`min-h-[38px] px-3.5 rounded-xl text-xs font-medium transition-colors ${
+              weekOffset === 0
+                ? 'bg-[#2F6B4F] text-white'
+                : 'text-[#5E6B63] dark:text-[#98A69D]'
+            }`}
+          >
+            7 วันล่าสุด
+          </button>
+          <button
+            type="button"
+            onClick={() => setWeekOffset(1)}
+            className={`min-h-[38px] px-3.5 rounded-xl text-xs font-medium transition-colors ${
+              weekOffset === 1
+                ? 'bg-[#2F6B4F] text-white'
+                : 'text-[#5E6B63] dark:text-[#98A69D]'
+            }`}
+          >
+            สัปดาห์ก่อน
+          </button>
+        </div>
+      </div>
+
+      {/* 3 Compact KPI Strip */}
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+        <div className="rounded-2xl bg-[#FAF8F4] dark:bg-white/5 border border-black/6 dark:border-white/8 p-4">
+          <div className="text-xs text-[#5E6B63] dark:text-[#98A69D]">ความสม่ำเสมอเป้าหมาย</div>
+          <div className="text-xl font-mono-num font-semibold mt-1">
+            {kpis.avgGoalPct}%{' '}
+            <span className="text-xs font-normal text-[#5E6B63] dark:text-[#98A69D]">
+              ({kpis.activeGoalDays}/7 วัน)
+            </span>
+          </div>
+          <div className="text-[11px] text-[#2F6B4F] dark:text-[#7AC49D] font-mono-num mt-0.5">
+            เก็บอาหารแมวได้ +{kpis.totalFood.toLocaleString('th-TH')} หน่วย
+          </div>
+        </div>
+
+        <div className="rounded-2xl bg-[#FAF8F4] dark:bg-white/5 border border-black/6 dark:border-white/8 p-4">
+          <div className="text-xs text-[#5E6B63] dark:text-[#98A69D]">อารมณ์และการพักผ่อนเฉลี่ย</div>
+          <div className="text-xl font-mono-num font-semibold mt-1">
+            {kpis.avgMood ? `${kpis.avgMood}/5` : '—'}
+          </div>
+          <div className="text-[11px] text-[#5E6B63] dark:text-[#98A69D] font-mono-num mt-0.5">
+            {kpis.avgSleep ? `นอนเฉลี่ย ${kpis.avgSleep} ชม./คืน` : 'ยังไม่มีข้อมูลการนอน'}
+          </div>
+        </div>
+
+        <div className="rounded-2xl bg-[#FAF8F4] dark:bg-white/5 border border-black/6 dark:border-white/8 p-4">
+          <div className="text-xs text-[#5E6B63] dark:text-[#98A69D]">งานและนิสัยที่ทำสำเร็จ</div>
+          <div className="text-xl font-mono-num font-semibold mt-1">
+            {kpis.totalDone} / {kpis.totalTasks}{' '}
+            <span className="text-xs font-normal text-[#5E6B63] dark:text-[#98A69D]">
+              รายการ
+            </span>
+          </div>
+          <div className="text-[11px] text-[#5E6B63] dark:text-[#98A69D] mt-0.5">
+            {kpis.totalTasks > 0
+              ? `อัตราสำเร็จ ${Math.round((kpis.totalDone / kpis.totalTasks) * 100)}%`
+              : 'เริ่มจดงานในสมุดบันทึก'}
+          </div>
+        </div>
+      </div>
+
+      {/* Charts Grid: Daily Habit/Goal vs Mood Trend + 6 Dimensions Radar */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
+        {/* Chart 1: 7-Day Goal Completion % & Mood Score */}
+        <div className="lg:col-span-7 rounded-2xl bg-[#FAF8F4] dark:bg-[#111A15] border border-black/6 dark:border-white/8 p-4 flex flex-col justify-between min-w-0">
+          <div className="flex items-center justify-between gap-2 mb-3">
+            <div>
+              <h3 className="text-sm font-semibold">ความสำเร็จเป้ารายวันเทียบกับอารมณ์</h3>
+              <p className="text-[11px] text-[#5E6B63] dark:text-[#98A69D]">
+                แท่งสีเขียว = % เป้าที่ทำได้ · เส้นสีส้ม = คะแนนอารมณ์ (1-5)
+              </p>
+            </div>
+            <TrendingUp className="w-4 h-4 text-[#2F6B4F] dark:text-[#7AC49D] shrink-0" />
+          </div>
+
+          <div className="w-full h-[240px] min-w-0">
+            <ResponsiveContainer width="100%" height="100%">
+              <ComposedChart data={dailySeries} margin={{ top: 8, right: 4, left: -18, bottom: 0 }}>
+                <CartesianGrid strokeDasharray="3 3" stroke="rgba(128,128,128,0.16)" vertical={false} />
+                <XAxis
+                  dataKey="dayLabel"
+                  tick={{ fontSize: 11, fill: '#6B7871' }}
+                  axisLine={false}
+                  tickLine={false}
+                />
+                <YAxis
+                  yAxisId="left"
+                  domain={[0, 100]}
+                  tick={{ fontSize: 10, fill: '#6B7871' }}
+                  axisLine={false}
+                  tickLine={false}
+                  unit="%"
+                />
+                <YAxis
+                  yAxisId="right"
+                  orientation="right"
+                  domain={[0, 5]}
+                  ticks={[1, 2, 3, 4, 5]}
+                  tick={{ fontSize: 10, fill: '#C26D27' }}
+                  axisLine={false}
+                  tickLine={false}
+                />
+                <Tooltip content={<DailyTrendTooltip />} />
+                <Legend
+                  wrapperStyle={{ fontSize: '11px', paddingTop: '6px' }}
+                  iconType="circle"
+                />
+                <Bar
+                  yAxisId="left"
+                  dataKey="goalPct"
+                  name="% สำเร็จเป้ารายวัน"
+                  fill="#2F6B4F"
+                  radius={[6, 6, 0, 0]}
+                  maxBarSize={28}
+                />
+                <Line
+                  yAxisId="right"
+                  type="monotone"
+                  dataKey="moodScore"
+                  name="อารมณ์ (1-5)"
+                  stroke="#C26D27"
+                  strokeWidth={2.5}
+                  dot={{ r: 4, fill: '#C26D27', strokeWidth: 1.5, stroke: '#FFFFFF' }}
+                  activeDot={{ r: 6 }}
+                  connectNulls
+                />
+              </ComposedChart>
+            </ResponsiveContainer>
+          </div>
+        </div>
+
+        {/* Chart 2: 6 Life Dimensions Balance Radar */}
+        <div className="lg:col-span-5 rounded-2xl bg-[#FAF8F4] dark:bg-[#111A15] border border-black/6 dark:border-white/8 p-4 flex flex-col justify-between min-w-0">
+          <div className="mb-1">
+            <h3 className="text-sm font-semibold">สมดุล 6 มิติชีวิต (สัปดาห์นี้ vs ก่อนหน้า)</h3>
+            <p className="text-[11px] text-[#5E6B63] dark:text-[#98A69D]">
+              คำนวณจากความสม่ำเสมอของเป้าหมาย งานที่ทำเสร็จ และโฟกัสประจำวัน
+            </p>
+          </div>
+
+          <div className="w-full h-[240px] min-w-0">
+            <ResponsiveContainer width="100%" height="100%">
+              <RadarChart cx="50%" cy="50%" outerRadius="70%" data={radarData}>
+                <PolarGrid stroke="rgba(128,128,128,0.22)" />
+                <PolarAngleAxis
+                  dataKey="label"
+                  tick={{ fontSize: 11, fill: '#5E6B63' }}
+                />
+                <PolarRadiusAxis
+                  angle={30}
+                  domain={[0, 100]}
+                  tick={false}
+                  axisLine={false}
+                />
+                <Radar
+                  name="สัปดาห์ก่อน"
+                  dataKey="lastWeek"
+                  stroke="#98A69D"
+                  fill="#98A69D"
+                  fillOpacity={0.14}
+                  strokeDasharray="4 4"
+                />
+                <Radar
+                  name="สัปดาห์นี้"
+                  dataKey="thisWeek"
+                  stroke="#2F6B4F"
+                  fill="#2F6B4F"
+                  fillOpacity={0.32}
+                  strokeWidth={2}
+                />
+                <Legend wrapperStyle={{ fontSize: '11px' }} />
+              </RadarChart>
+            </ResponsiveContainer>
+          </div>
+        </div>
+      </div>
+
+      {/* 6 Dimensions Trend Breakdown + Automated Plain-Thai Insight */}
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 items-stretch">
+        <div className="lg:col-span-2 grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+          {radarData.map((dim) => {
+            const isUp = dim.delta > 0;
+            const isDown = dim.delta < 0;
+            return (
+              <div
+                key={dim.dimensionId}
+                className="rounded-2xl bg-[#FAF8F4] dark:bg-white/5 border border-black/6 dark:border-white/8 p-3 flex flex-col justify-between gap-1.5"
+              >
+                <div className="flex items-center justify-between gap-1">
+                  <span className="text-xs font-semibold flex items-center gap-1.5 truncate">
+                    <span
+                      className="w-2 h-2 rounded-full shrink-0"
+                      style={{ backgroundColor: dim.accentHex }}
+                    />
+                    <span className="truncate">{dim.label}</span>
+                  </span>
+                  <span
+                    className={`text-[11px] font-mono-num font-semibold flex items-center shrink-0 ${
+                      isUp
+                        ? 'text-[#2F6B4F] dark:text-[#7AC49D]'
+                        : isDown
+                        ? 'text-rose-600 dark:text-rose-400'
+                        : 'text-[#5E6B63] dark:text-[#98A69D]'
+                    }`}
+                  >
+                    {isUp && <ArrowUpRight className="w-3 h-3" />}
+                    {isDown && <ArrowDownRight className="w-3 h-3" />}
+                    {!isUp && !isDown && <Minus className="w-3 h-3 mr-0.5" />}
+                    {isUp ? `+${dim.delta}` : dim.delta}
+                  </span>
+                </div>
+
+                <div className="flex items-baseline justify-between">
+                  <span className="text-base font-mono-num font-semibold">
+                    {dim.thisWeek}
+                    <span className="text-[10px] font-normal text-[#5E6B63] dark:text-[#98A69D]">
+                      /100
+                    </span>
+                  </span>
+                  {dim.goalCount === 0 ? (
+                    <button
+                      type="button"
+                      onClick={() => onOpenOnboarding(dim.dimensionId)}
+                      className="text-[10px] font-medium text-[#2F6B4F] dark:text-[#7AC49D] hover:underline"
+                    >
+                      + ตั้งเป้า
+                    </button>
+                  ) : (
+                    <span className="text-[10px] text-[#5E6B63] dark:text-[#98A69D]">
+                      {dim.goalCount} เป้า · {dim.completedTasks} งาน
+                    </span>
+                  )}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+
+        {/* Dynamic Insight Summary */}
+        <div className="rounded-2xl bg-[#2F6B4F]/8 dark:bg-[#2F6B4F]/15 border border-[#2F6B4F]/20 p-4 flex flex-col justify-between gap-3">
+          <div className="space-y-1.5">
+            <div className="flex items-center gap-1.5 text-xs font-semibold text-[#2F6B4F] dark:text-[#7AC49D]">
+              <Sparkles className="w-3.5 h-3.5" />
+              <span>สรุปแนวโน้มประจำสัปดาห์</span>
+            </div>
+            <p className="text-xs leading-relaxed text-[#1A2620] dark:text-[#EDF2EE]">
+              {kpis.topDim && kpis.topDim.thisWeek > 0 ? (
+                <>
+                  มิติที่โดดเด่นที่สุดคือ <strong>{kpis.topDim.label}</strong> ({kpis.topDim.thisWeek}/100)
+                  {kpis.lowestDim && kpis.lowestDim.dimensionId !== kpis.topDim.dimensionId
+                    ? ` ส่วนมิติที่ยังเพิ่มสมดุลได้อีกคือ ${kpis.lowestDim.label} (${kpis.lowestDim.thisWeek}/100)`
+                    : ''}
+                  {kpis.avgMood
+                    ? ` · อารมณ์เฉลี่ยสัปดาห์นี้อยู่ที่ ${kpis.avgMood}/5`
+                    : ''}
+                </>
+              ) : (
+                'เริ่มบันทึกความคืบหน้าของเป้าหมาย งานใน Bullet Journal หรือคะแนนอารมณ์ประจำวัน เพื่อดูกราฟแนวโน้มครบทั้ง 6 มิติ'
+              )}
+            </p>
+          </div>
+          <div className="flex items-center justify-between gap-2 pt-1">
+            <button
+              type="button"
+              onClick={() => onNavigateTab('planner')}
+              className="text-xs font-medium text-[#2F6B4F] dark:text-[#7AC49D] hover:underline"
+            >
+              บันทึกข้อมูลวันนี้ →
+            </button>
+            <button
+              type="button"
+              onClick={() => onNavigateTab('garden')}
+              className="text-xs font-medium text-[#C26D27] hover:underline"
+            >
+              ดูแลแมว ({kpis.totalFood} อาหาร)
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
+  );
+};

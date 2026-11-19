@@ -1,0 +1,6 @@
+{
+  "name": "BloomNote — ผู้ช่วยส่วนตัวและสมุดบันทึกชีวิต",
+  "description": "แอปผู้ช่วยส่วนตัวบนมือถือและแท็บเล็ต รวม Bullet Journal, Functional Planner, ตัวติดตามนิสัย อารมณ์ และการเงิน พร้อมระบบเลี้ยงแมวคู่ใจตามเป้าหมาย ไพ่ทาโรต์ประจำวัน และการเชื่อมต่อ Google Calendar และอีเมลหลายบัญชี",
+  "requestFramePermissions": ["geolocation"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

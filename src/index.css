@@ -1,0 +1,363 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@layer base {
+  :root {
+    --font-sans: "IBM Plex Sans Thai", -apple-system, BlinkMacSystemFont, sans-serif;
+    --font-display: "Fraunces", "IBM Plex Sans Thai", Georgia, serif;
+    --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+    --accent: #2F6B4F;
+    --accent-hover: #25573F;
+    --accent-dark-text: #7AC49D;
+    --accent-soft: rgba(47, 107, 79, 0.12);
+  }
+
+  :root[data-accent="ocean"] {
+    --accent: #25638B;
+    --accent-hover: #1D4E6E;
+    --accent-dark-text: #72B9E6;
+    --accent-soft: rgba(37, 99, 139, 0.12);
+  }
+
+  :root[data-accent="plum"] {
+    --accent: #6D4C96;
+    --accent-hover: #573B7B;
+    --accent-dark-text: #B695DE;
+    --accent-soft: rgba(109, 76, 150, 0.12);
+  }
+
+  :root[data-accent="terracotta"] {
+    --accent: #B85D2B;
+    --accent-hover: #964920;
+    --accent-dark-text: #EC9D72;
+    --accent-soft: rgba(184, 93, 43, 0.12);
+  }
+
+  :root[data-accent="rose"] {
+    --accent: #A84664;
+    --accent-hover: #88354F;
+    --accent-dark-text: #E68BA6;
+    --accent-soft: rgba(168, 70, 100, 0.12);
+  }
+
+  html {
+    font-family: var(--font-sans);
+    scroll-behavior: smooth;
+  }
+
+  body {
+    font-family: var(--font-sans);
+    overflow-x: hidden;
+  }
+}
+
+/* Synchronize user-selected accent theme across components */
+:root[data-accent]:not([data-accent="forest"]) .bg-\[\#2F6B4F\] {
+  background-color: var(--accent);
+}
+:root[data-accent]:not([data-accent="forest"]) .hover\:bg-\[\#25573F\]:hover {
+  background-color: var(--accent-hover);
+}
+:root[data-accent]:not([data-accent="forest"]) .text-\[\#2F6B4F\] {
+  color: var(--accent);
+}
+:root[data-accent]:not([data-accent="forest"]) .dark\:text-\[\#7AC49D\]:is(.dark *) {
+  color: var(--accent-dark-text);
+}
+:root[data-accent]:not([data-accent="forest"]) .border-\[\#2F6B4F\] {
+  border-color: var(--accent);
+}
+:root[data-accent]:not([data-accent="forest"]) .hover\:border-\[\#2F6B4F\]:hover {
+  border-color: var(--accent);
+}
+:root[data-accent]:not([data-accent="forest"]) .bg-\[\#2F6B4F\]\/10,
+:root[data-accent]:not([data-accent="forest"]) .bg-\[\#2F6B4F\]\/12 {
+  background-color: var(--accent-soft);
+}
+
+.font-display {
+  font-family: var(--font-display);
+}
+
+.font-mono-num {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Tactile Bullet Journal dot-grid subtle background */
+.bujo-dots {
+  background-image: radial-gradient(rgba(26, 38, 32, 0.1) 1px, transparent 1px);
+  background-size: 18px 18px;
+}
+
+.dark .bujo-dots {
+  background-image: radial-gradient(rgba(232, 236, 233, 0.1) 1px, transparent 1px);
+}
+
+.pb-safe {
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+/* Cute Tamagotchi Cartoon Cat Animations (compositor-only transform/opacity) */
+@keyframes catBreathe {
+  0%, 100% {
+    transform: translateY(0px) scaleY(1);
+  }
+  50% {
+    transform: translateY(-2.5px) scaleY(1.025);
+  }
+}
+
+@keyframes catHeadTilt {
+  0%, 100% {
+    transform: rotate(0deg);
+  }
+  35% {
+    transform: rotate(-2.2deg);
+  }
+  70% {
+    transform: rotate(2.2deg);
+  }
+}
+
+@keyframes catTailWag {
+  0%, 100% {
+    transform: rotate(-8deg);
+  }
+  50% {
+    transform: rotate(11deg);
+  }
+}
+
+@keyframes catBlink {
+  0%, 44%, 48%, 92%, 96%, 100% {
+    transform: scaleY(1);
+  }
+  46%, 94% {
+    transform: scaleY(0.12);
+  }
+}
+
+@keyframes catEarWiggle {
+  0%, 82%, 100% {
+    transform: rotate(0deg);
+  }
+  88% {
+    transform: rotate(-7deg);
+  }
+  94% {
+    transform: rotate(4deg);
+  }
+}
+
+@keyframes catEatBounce {
+  0%, 100% {
+    transform: translateY(0px) scale(1);
+  }
+  25% {
+    transform: translateY(-6px) scale(1.04, 0.96);
+  }
+  50% {
+    transform: translateY(0px) scale(0.98, 1.03);
+  }
+  75% {
+    transform: translateY(-4px) scale(1.03, 0.97);
+  }
+}
+
+@keyframes catFloatHeart {
+  0% {
+    opacity: 0;
+    transform: translateY(6px) scale(0.6);
+  }
+  25% {
+    opacity: 1;
+    transform: translateY(-4px) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-22px) scale(1.1);
+  }
+}
+
+@keyframes catWalk {
+  0%, 100% {
+    transform: translateY(0px) rotate(-1.5deg);
+  }
+  25% {
+    transform: translateY(-3px) rotate(1.5deg);
+  }
+  50% {
+    transform: translateY(0px) rotate(1.5deg);
+  }
+  75% {
+    transform: translateY(-3px) rotate(-1.5deg);
+  }
+}
+
+@keyframes catRoamX {
+  0%, 100% {
+    transform: translateX(-28px);
+  }
+  50% {
+    transform: translateX(28px);
+  }
+}
+
+@keyframes catScratch {
+  0%, 100% {
+    transform: translateY(0px) rotate(0deg);
+  }
+  30% {
+    transform: translateY(-6px) rotate(-8deg);
+  }
+  65% {
+    transform: translateY(2px) rotate(4deg);
+  }
+}
+
+@keyframes catGroom {
+  0%, 100% {
+    transform: translateY(0px) rotate(0deg);
+  }
+  40% {
+    transform: translateY(2px) rotate(4deg);
+  }
+  65% {
+    transform: translateY(-1px) rotate(-2deg);
+  }
+}
+
+@keyframes catPlayPounce {
+  0%, 100% {
+    transform: translateY(0px) scale(1);
+  }
+  35% {
+    transform: translateY(-6px) scale(1.03, 0.97) rotate(-3deg);
+  }
+  70% {
+    transform: translateY(0px) scale(0.98, 1.02) rotate(3deg);
+  }
+}
+
+@keyframes catSleepZzz {
+  0% {
+    opacity: 0;
+    transform: translateY(4px) scale(0.75);
+  }
+  30% {
+    opacity: 0.9;
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-16px) translateX(6px) scale(1.05);
+  }
+}
+
+.cat-anim-breathe {
+  animation: catBreathe 3.2s ease-in-out infinite;
+  transform-origin: center bottom;
+}
+
+.cat-anim-head {
+  animation: catHeadTilt 5.5s ease-in-out infinite;
+  transform-origin: 60px 58px;
+}
+
+.cat-anim-tail {
+  animation: catTailWag 2.6s ease-in-out infinite;
+  transform-origin: 84px 92px;
+}
+
+.cat-anim-blink {
+  animation: catBlink 4.6s ease-in-out infinite;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.cat-anim-ear {
+  animation: catEarWiggle 5s ease-in-out infinite;
+  transform-box: fill-box;
+  transform-origin: bottom center;
+}
+
+.cat-anim-eat {
+  animation: catEatBounce 0.55s ease-in-out infinite;
+  transform-origin: center bottom;
+}
+
+.cat-anim-heart {
+  animation: catFloatHeart 1.4s ease-out infinite;
+}
+
+.cat-anim-walk {
+  animation: catWalk 0.95s ease-in-out infinite;
+  transform-origin: center bottom;
+}
+
+.cat-roam-x {
+  animation: catRoamX 9.5s ease-in-out infinite;
+}
+
+.cat-anim-scratch {
+  animation: catScratch 0.72s ease-in-out infinite;
+  transform-box: fill-box;
+  transform-origin: center bottom;
+}
+
+.cat-anim-groom {
+  animation: catGroom 1.8s ease-in-out infinite;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.cat-anim-play {
+  animation: catPlayPounce 1.25s ease-in-out infinite;
+  transform-origin: center bottom;
+}
+
+.cat-anim-zzz {
+  animation: catSleepZzz 2.6s ease-out infinite;
+}
+
+/* Saturday Sister 3D Tarot Card Flip */
+.tarot-flip-scene {
+  perspective: 1100px;
+}
+
+.tarot-flip-inner {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  transform-style: preserve-3d;
+  transition: transform 0.72s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.tarot-flip-inner.is-flipped {
+  transform: rotateY(180deg);
+}
+
+.tarot-flip-face {
+  position: absolute;
+  inset: 0;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
+
+.tarot-flip-front {
+  transform: rotateY(180deg);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
