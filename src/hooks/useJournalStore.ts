@@ -7,10 +7,12 @@ import {
   DEFAULT_JOURNAL_TAGS,
   DEFAULT_NOTION_FOLDERS,
   DIMENSION_MAP,
+  createEmptyAppState,
   createInitialAppState,
   formatLocalDateKey,
   getIsoWeekKey,
 } from '../data/dimensions';
+import { clearMemoryTokens } from '../services/googleWorkspace';
 import { computeMilestones } from '../utils/milestones';
 import type {
   AccentTheme,
@@ -1139,11 +1141,11 @@ export function useJournalStore() {
         const base = replaceSource
           ? prev.calendarEvents.filter((e) => e.source !== replaceSource)
           : prev.calendarEvents;
-        const existingIds = new Set(base.map((e) => e.id));
-        const uniqueIncoming = incoming.filter((e) => !existingIds.has(e.id));
+        const incomingById = new Map(incoming.map((e) => [e.id, e]));
+        const preserved = base.filter((e) => !incomingById.has(e.id));
         return {
           ...prev,
-          calendarEvents: [...base, ...uniqueIncoming],
+          calendarEvents: [...preserved, ...incoming],
         };
       });
     },
@@ -1318,8 +1320,26 @@ export function useJournalStore() {
   }, []);
 
   const resetAllData = useCallback(() => {
-    const fresh = createInitialAppState();
-    setState(fresh);
+    clearMemoryTokens();
+    try {
+      localStorage.removeItem(STORAGE_KEY);
+      localStorage.removeItem('bloomnote_fired_notifications_v1');
+    } catch {
+      // ignore storage errors
+    }
+    setState((prev) => {
+      const empty = createEmptyAppState({
+        language: prev.language,
+        theme: prev.theme,
+        accentTheme: prev.accentTheme,
+      });
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(empty));
+      } catch {
+        // ignore storage errors
+      }
+      return empty;
+    });
   }, []);
 
   const toggleFocusDimension = useCallback((dateKey: string, dim: LifeDimension) => {

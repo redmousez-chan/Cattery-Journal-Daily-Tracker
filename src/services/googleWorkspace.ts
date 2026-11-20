@@ -8,6 +8,7 @@ import {
   type User,
 } from 'firebase/auth';
 import firebaseConfig from '../../firebase-applet-config.json';
+import { formatLocalDateKey } from '../data/dimensions';
 import type {
   CalendarEventItem,
   ConnectedEmailAccount,
@@ -75,8 +76,11 @@ export async function connectGoogleWorkspaceAccount(
   for (const scope of WORKSPACE_SCOPES) {
     provider.addScope(scope);
   }
-  // Prompt account picker so users can link separate Work and Personal Google accounts
-  provider.setCustomParameters({ prompt: 'select_account' });
+  // Prompt account picker + consent so users grant BOTH Gmail and Google Calendar permissions
+  provider.setCustomParameters({
+    prompt: 'select_account consent',
+    include_granted_scopes: 'true',
+  });
 
   isSigningIn = true;
   try {
@@ -108,56 +112,112 @@ export async function fetchGoogleCalendarEvents(
   timeMinIso: string,
   timeMaxIso: string
 ): Promise<CalendarEventItem[]> {
-  const url = new URL('https://www.googleapis.com/calendar/v3/calendars/primary/events');
-  url.searchParams.set('timeMin', timeMinIso);
-  url.searchParams.set('timeMax', timeMaxIso);
-  url.searchParams.set('singleEvents', 'true');
-  url.searchParams.set('orderBy', 'startTime');
-  url.searchParams.set('maxResults', '40');
-
-  const res = await fetch(url.toString(), {
-    headers: { Authorization: `Bearer ${accessToken}` },
-  });
-  if (!res.ok) {
-    throw new Error('ไม่สามารถดึงตารางจาก Google Calendar ได้ กรุณาเชื่อมต่อบัญชีใหม่อีกครั้ง');
+  // 1) Discover all selected calendars (primary + work/family/holiday calendars)
+  let calendarIds: string[] = ['primary'];
+  try {
+    const listRes = await fetch(
+      'https://www.googleapis.com/calendar/v3/users/me/calendarList?minAccessRole=reader',
+      { headers: { Authorization: `Bearer ${accessToken}` } }
+    );
+    if (listRes.ok) {
+      const listData = await listRes.json();
+      const cals = Array.isArray(listData.items) ? listData.items : [];
+      const selectedIds = cals
+        .filter((c: any) => c.id && c.selected !== false && !c.deleted)
+        .map((c: any) => String(c.id));
+      if (selectedIds.length > 0) {
+        calendarIds = Array.from(new Set(['primary', ...selectedIds])).slice(0, 6);
+      }
+    }
+  } catch {
+    // fallback safely to primary calendar
   }
-  const data = await res.json();
-  const items = Array.isArray(data.items) ? data.items : [];
 
-  return items.map((ev: any) => {
-    const startRaw: string = ev.start?.dateTime || ev.start?.date || '';
-    const endRaw: string = ev.end?.dateTime || ev.end?.date || '';
-    const datePart = startRaw.slice(0, 10);
-    const isAllDay = !ev.start?.dateTime;
+  // 2) Fetch events from each calendar and deduplicate
+  const seenIds = new Set<string>();
+  const collected: CalendarEventItem[] = [];
+  let primaryFailedStatus: number | null = null;
 
-    const startTime = isAllDay
-      ? 'ทั้งวัน'
-      : new Date(startRaw).toLocaleTimeString('th-TH', {
-          hour: '2-digit',
-          minute: '2-digit',
-          hour12: false,
-        });
-    const endTime =
-      !isAllDay && endRaw
-        ? new Date(endRaw).toLocaleTimeString('th-TH', {
+  for (const calId of calendarIds) {
+    const url = new URL(
+      `https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(calId)}/events`
+    );
+    url.searchParams.set('timeMin', timeMinIso);
+    url.searchParams.set('timeMax', timeMaxIso);
+    url.searchParams.set('singleEvents', 'true');
+    url.searchParams.set('orderBy', 'startTime');
+    url.searchParams.set('maxResults', '250');
+
+    const res = await fetch(url.toString(), {
+      headers: { Authorization: `Bearer ${accessToken}` },
+    });
+
+    if (!res.ok) {
+      if (calId === 'primary') {
+        primaryFailedStatus = res.status;
+      }
+      continue;
+    }
+
+    const data = await res.json();
+    const items = Array.isArray(data.items) ? data.items : [];
+
+    for (const ev of items) {
+      if (ev.status === 'cancelled') continue;
+      const startRaw: string = ev.start?.dateTime || ev.start?.date || '';
+      if (!startRaw) continue;
+      const endRaw: string = ev.end?.dateTime || ev.end?.date || '';
+      const isAllDay = !ev.start?.dateTime;
+
+      // Convert RFC3339 dateTime to local timezone YYYY-MM-DD so events don't shift by UTC offset
+      const datePart = isAllDay ? startRaw.slice(0, 10) : formatLocalDateKey(new Date(startRaw));
+
+      const startTime = isAllDay
+        ? 'ทั้งวัน'
+        : new Date(startRaw).toLocaleTimeString('th-TH', {
             hour: '2-digit',
             minute: '2-digit',
             hour12: false,
-          })
-        : undefined;
+          });
+      const endTime =
+        !isAllDay && endRaw
+          ? new Date(endRaw).toLocaleTimeString('th-TH', {
+              hour: '2-digit',
+              minute: '2-digit',
+              hour12: false,
+            })
+          : undefined;
 
-    return {
-      id: `gcal-${ev.id}`,
-      title: ev.summary || '(ไม่มีชื่อกิจกรรม)',
-      date: datePart,
-      startTime,
-      endTime,
-      source: 'google',
-      accountLabel,
-      location: ev.location,
-      description: ev.description,
-    } satisfies CalendarEventItem;
-  });
+      const eventId = `gcal-${calId === 'primary' ? '' : `${calId.slice(0, 8)}-`}${ev.id}`;
+      if (seenIds.has(eventId)) continue;
+      seenIds.add(eventId);
+
+      collected.push({
+        id: eventId,
+        title: ev.summary || '(ไม่มีชื่อกิจกรรม)',
+        date: datePart,
+        startTime,
+        endTime,
+        source: 'google',
+        accountLabel,
+        location: ev.location,
+        description: ev.description,
+      });
+    }
+  }
+
+  if (collected.length === 0 && primaryFailedStatus !== null) {
+    if (primaryFailedStatus === 401 || primaryFailedStatus === 403) {
+      throw new Error(
+        'ยังไม่ได้อนุญาตสิทธิ์เข้าถึง Google Calendar — กรุณากดเชื่อมต่อใหม่และติ๊กเลือกสิทธิ์ "ดูและแก้ไขปฏิทิน Google" ด้วยค่ะ'
+      );
+    }
+    throw new Error(
+      `ไม่สามารถดึงข้อมูลจาก Google Calendar ได้ (HTTP ${primaryFailedStatus}) กรุณาลองเชื่อมต่อใหม่อีกครั้ง`
+    );
+  }
+
+  return collected;
 }
 
 export async function createGoogleCalendarEvent(

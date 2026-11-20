@@ -29,6 +29,7 @@ import { getT } from './data/i18n';
 import { useJournalStore } from './hooks/useJournalStore';
 import { computeMilestones } from './utils/milestones';
 import { initGoogleWorkspaceAuth } from './services/googleWorkspace';
+import { playGentleAlertChime } from './services/weatherAndHealth';
 import { DashboardView, type PlannerLaunchTarget } from './components/DashboardView';
 import { GoalsView } from './components/GoalsView';
 import { PlannerView } from './components/PlannerView';
@@ -229,6 +230,7 @@ export default function App() {
         const signature = `${targetDate}T${targetTime}`;
 
         setActiveNotification(dueEntry);
+        playGentleAlertChime();
         const nextFired = { ...firedMap, [dueEntry.id]: signature };
         setFiredMap(nextFired);
         try {
@@ -272,6 +274,7 @@ export default function App() {
           now.getHours()
         );
         setActiveGoalReminder({ goal: dueGoal, message: msg });
+        playGentleAlertChime();
         const nextFired = {
           ...firedMap,
           [`goal_${dueGoal.id}`]: `${currentDayKey}T${dueGoal.reminderTime}`,
@@ -374,17 +377,17 @@ export default function App() {
   };
 
   return (
-    <div className="min-h-screen bg-[#FAF8F4] dark:bg-[#101714] text-[#1A2620] dark:text-[#EDF2EE] flex flex-col">
+    <div className="min-h-screen w-full max-w-full overflow-x-clip bg-[#FAF8F4] dark:bg-[#101714] text-[#1A2620] dark:text-[#EDF2EE] flex flex-col">
       {/* Sticky Top Bar adhering to 3-zone contract */}
-      <header className="sticky top-0 z-30 h-[52px] md:h-16 bg-white/90 dark:bg-[#101714]/90 backdrop-blur-md border-b border-black/8 dark:border-white/10">
-        <div className="max-w-6xl mx-auto h-full px-4 sm:px-6 flex items-center justify-between gap-8">
+      <header className="sticky top-0 z-30 h-[52px] md:h-16 w-full bg-white/90 dark:bg-[#101714]/90 backdrop-blur-md border-b border-black/8 dark:border-white/10">
+        <div className="max-w-6xl mx-auto h-full px-3 sm:px-6 flex items-center justify-between gap-2 sm:gap-6">
           {/* Zone 1: Brand wordmark */}
           <button
             type="button"
             onClick={() => setActiveTab('dashboard')}
-            className="flex items-baseline gap-1.5 whitespace-nowrap shrink-0 text-left min-w-0"
+            className="flex items-baseline gap-1.5 whitespace-nowrap shrink min-w-0 text-left"
           >
-            <span className="font-display text-base sm:text-lg font-semibold tracking-tight">
+            <span className="font-display text-[15px] sm:text-lg font-semibold tracking-tight truncate">
               Cattery Journal
             </span>
             <span className="hidden sm:inline text-xs font-medium text-[#5E6B63] dark:text-[#98A69D]">
@@ -429,21 +432,21 @@ export default function App() {
           </nav>
 
           {/* Zone 3: PWA install (when installable) + Guide shortcut + primary action */}
-          <div className="shrink-0 flex items-center gap-2">
+          <div className="shrink-0 flex items-center gap-1.5 sm:gap-2">
             <PWAInstallButton compact language={state.language} />
             <button
               type="button"
               onClick={() => setShowTutorial(true)}
               aria-label={isEn ? 'Open App Guide' : 'เปิดคู่มือแนะนำการใช้งาน'}
               title={isEn ? 'App Guide' : 'คู่มือการใช้งาน'}
-              className="min-h-[38px] min-w-[38px] md:min-h-[42px] md:min-w-[42px] rounded-xl border border-black/10 dark:border-white/15 text-[#5E6B63] dark:text-[#98A69D] hover:text-[#2F6B4F] hover:border-[#2F6B4F] transition-colors flex items-center justify-center shrink-0"
+              className="min-h-[36px] min-w-[36px] md:min-h-[42px] md:min-w-[42px] rounded-xl border border-black/10 dark:border-white/15 text-[#5E6B63] dark:text-[#98A69D] hover:text-[#2F6B4F] hover:border-[#2F6B4F] transition-colors flex items-center justify-center shrink-0"
             >
               <HelpCircle className="w-4 h-4" />
             </button>
             <button
               type="button"
               onClick={() => openTimeAssistant()}
-              className="min-h-[38px] md:min-h-[42px] px-3.5 md:px-4 rounded-xl bg-[#2F6B4F] text-white text-xs sm:text-sm font-medium hover:bg-[#25573F] transition-colors flex items-center gap-1.5 whitespace-nowrap shrink-0"
+              className="min-h-[36px] md:min-h-[42px] px-2.5 sm:px-3.5 md:px-4 rounded-xl bg-[#2F6B4F] text-white text-xs sm:text-sm font-medium hover:bg-[#25573F] transition-colors flex items-center gap-1.5 whitespace-nowrap shrink-0"
             >
               <Sparkles className="w-3.5 h-3.5" />
               <span>{t.assistantToday}</span>
@@ -453,7 +456,7 @@ export default function App() {
       </header>
 
       {/* Main Content Container */}
-      <main className="flex-1 w-full max-w-6xl mx-auto px-4 sm:px-6 pt-5 pb-24 md:pb-12">
+      <main className="flex-1 w-full max-w-6xl mx-auto px-3 sm:px-6 pt-4 sm:pt-5 pb-24 md:pb-12 overflow-x-clip">
         {activeTab === 'dashboard' && (
           <DashboardView
             state={state}
@@ -898,6 +901,7 @@ export default function App() {
         }
         onAddTransaction={addTransaction}
         onUpdateDailyLog={(patch) => updateDailyLog(todayKey, patch)}
+        onLogGoalProgress={(goalId, amount) => logGoalProgress(goalId, amount)}
         onSaveTarotDraw={(draw) => saveTarotDraw(todayKey, draw)}
         onJumpToPlanner={() => setActiveTab('planner')}
         onNavigateAfterSave={handleAssistantNavigateAfterSave}

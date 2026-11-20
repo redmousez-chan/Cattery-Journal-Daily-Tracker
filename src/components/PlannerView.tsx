@@ -492,20 +492,59 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
     setSyncBusy(true);
     try {
       const { email, displayName, accessToken } = await connectGoogleWorkspaceAccount(role);
-      // Fetch Gmail summary
-      const accountSummary = await fetchGmailSummary(accessToken, email, displayName, role);
-      onUpsertEmailAccount(accountSummary);
+      const roleLabel =
+        role === 'work' ? (isEn ? 'Work' : 'งาน') : isEn ? 'Personal' : 'ส่วนตัว';
 
-      // Fetch Google Calendar events (+/- 30 days)
+      // Fetch Gmail summary and Google Calendar events independently so partial errors are reported clearly
+      let gmailOk = false;
+      let gmailErr = '';
+      try {
+        const accountSummary = await fetchGmailSummary(accessToken, email, displayName, role);
+        onUpsertEmailAccount(accountSummary);
+        gmailOk = true;
+      } catch (e: any) {
+        gmailErr = e?.message || 'Gmail sync failed';
+      }
+
+      // Fetch Google Calendar events (-1 month to +3 months across all visible calendars)
       const now = new Date();
-      const timeMin = new Date(now.getFullYear(), now.getMonth(), 1).toISOString();
-      const timeMax = new Date(now.getFullYear(), now.getMonth() + 2, 0).toISOString();
-      const gcalEvents = await fetchGoogleCalendarEvents(accessToken, role, timeMin, timeMax);
-      onMergeCalendarEvents(gcalEvents);
+      const timeMin = new Date(now.getFullYear(), now.getMonth() - 1, 1).toISOString();
+      const timeMax = new Date(now.getFullYear(), now.getMonth() + 4, 0, 23, 59, 59).toISOString();
+      let calCount = 0;
+      let calErr = '';
+      try {
+        const gcalEvents = await fetchGoogleCalendarEvents(accessToken, role, timeMin, timeMax);
+        onMergeCalendarEvents(gcalEvents);
+        calCount = gcalEvents.length;
+      } catch (e: any) {
+        calErr = e?.message || 'Calendar sync failed';
+      }
 
-      showNotice(
-        `เชื่อมต่อบัญชี${role === 'work' ? 'งาน' : 'ส่วนตัว'} (${email}) และซิงค์ปฏิทินแล้ว`
-      );
+      if (calErr) {
+        showNotice(
+          gmailOk
+            ? isEn
+              ? `Gmail (${email}) connected, but Google Calendar failed: ${calErr}`
+              : `เชื่อม Gmail (${email}) สำเร็จ แต่ปฏิทินยังไม่มา: ${calErr}`
+            : calErr
+        );
+      } else {
+        const msg = isEn
+          ? `Connected ${roleLabel} (${email}) — synced ${calCount} Google Calendar events.`
+          : `เชื่อมต่อบัญชี${roleLabel} (${email}) แล้ว · ดึงกิจกรรม Google Calendar มา ${calCount} รายการ`;
+        showNotice(msg);
+        onActionToast?.(
+          isEn ? 'Google Workspace Synced' : 'ซิงค์ Gmail & ปฏิทินสำเร็จ',
+          msg
+        );
+      }
+      if (!gmailOk && gmailErr && !calErr) {
+        showNotice(
+          isEn
+            ? `Synced ${calCount} Calendar events, but Gmail could not load: ${gmailErr}`
+            : `ดึงปฏิทินมา ${calCount} รายการแล้ว แต่ Gmail ยังไม่พร้อม: ${gmailErr}`
+        );
+      }
     } catch (err: any) {
       showNotice(err?.message || 'การเชื่อมต่อถูกยกเลิกหรือมีข้อผิดพลาด');
     } finally {
@@ -521,19 +560,47 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
     }
     setSyncBusy(true);
     try {
-      const updated = await fetchGmailSummary(
-        token,
-        account.email,
-        account.displayName,
-        account.role
-      );
-      onUpsertEmailAccount(updated);
       const now = new Date();
-      const timeMin = new Date(now.getFullYear(), now.getMonth(), 1).toISOString();
-      const timeMax = new Date(now.getFullYear(), now.getMonth() + 2, 0).toISOString();
-      const gcalEvents = await fetchGoogleCalendarEvents(token, account.role, timeMin, timeMax);
-      onMergeCalendarEvents(gcalEvents);
-      showNotice(`อัปเดตข้อมูลจาก ${account.email} แล้ว`);
+      const timeMin = new Date(now.getFullYear(), now.getMonth() - 1, 1).toISOString();
+      const timeMax = new Date(now.getFullYear(), now.getMonth() + 4, 0, 23, 59, 59).toISOString();
+
+      let calCount = 0;
+      let calErr = '';
+      try {
+        const updated = await fetchGmailSummary(
+          token,
+          account.email,
+          account.displayName,
+          account.role
+        );
+        onUpsertEmailAccount(updated);
+      } catch {
+        // Re-authenticate if token expired
+        await handleConnectGoogleAccount(account.role);
+        return;
+      }
+
+      try {
+        const gcalEvents = await fetchGoogleCalendarEvents(token, account.role, timeMin, timeMax);
+        onMergeCalendarEvents(gcalEvents);
+        calCount = gcalEvents.length;
+      } catch (e: any) {
+        calErr = e?.message || '';
+      }
+
+      if (calErr) {
+        showNotice(
+          isEn
+            ? `Refreshed Gmail (${account.email}), Calendar error: ${calErr}`
+            : `อัปเดต Gmail แล้ว แต่ดึงปฏิทินไม่ได้: ${calErr}`
+        );
+      } else {
+        const msg = isEn
+          ? `Refreshed ${account.email} — synced ${calCount} calendar events.`
+          : `อัปเดตข้อมูลจาก ${account.email} แล้ว · พบกิจกรรมปฏิทิน ${calCount} รายการ`;
+        showNotice(msg);
+        onActionToast?.(isEn ? 'Calendar & Gmail Updated' : 'อัปเดตปฏิทินและอีเมลแล้ว', msg);
+      }
     } catch {
       showNotice('เซสชันหมดอายุ กรุณาเชื่อมต่อบัญชีใหม่อีกครั้ง');
     } finally {
@@ -706,16 +773,16 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
 
       {/* Horizontal Date Scroller (Mobile/Touch friendly) */}
       {horizon === 'day' && (
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-1 sm:gap-2 min-w-0">
           <button
             type="button"
             onClick={() => shiftDate(-1)}
             aria-label="วันก่อนหน้า"
-            className="min-h-[44px] min-w-[44px] rounded-xl bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 flex items-center justify-center shrink-0"
+            className="min-h-[44px] w-9 sm:w-11 rounded-xl bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 flex items-center justify-center shrink-0"
           >
             <ChevronLeft className="w-4 h-4" />
           </button>
-          <div className="grid grid-cols-7 gap-1.5 flex-1">
+          <div className="grid grid-cols-7 gap-1 sm:gap-1.5 flex-1 min-w-0">
             {weekDates.map((wd) => {
               const active = wd.key === selectedDate;
               return (
@@ -723,14 +790,14 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                   key={wd.key}
                   type="button"
                   onClick={() => setSelectedDate(wd.key)}
-                  className={`min-h-[54px] rounded-2xl flex flex-col items-center justify-center text-xs transition-colors ${
+                  className={`min-h-[52px] min-w-0 rounded-xl sm:rounded-2xl flex flex-col items-center justify-center text-xs transition-colors ${
                     active
                       ? 'bg-[#1A2620] text-white dark:bg-[#EDF2EE] dark:text-[#101714]'
                       : 'bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10'
                   }`}
                 >
                   <span className="text-[10px] opacity-75">{wd.dayShort}</span>
-                  <span className="text-sm font-mono-num font-semibold mt-0.5">{wd.dayNum}</span>
+                  <span className="text-xs sm:text-sm font-mono-num font-semibold mt-0.5">{wd.dayNum}</span>
                 </button>
               );
             })}
@@ -739,7 +806,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
             type="button"
             onClick={() => shiftDate(1)}
             aria-label="วันถัดไป"
-            className="min-h-[44px] min-w-[44px] rounded-xl bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 flex items-center justify-center shrink-0"
+            className="min-h-[44px] w-9 sm:w-11 rounded-xl bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 flex items-center justify-center shrink-0"
           >
             <ChevronRight className="w-4 h-4" />
           </button>
@@ -1910,14 +1977,38 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
           {/* Column 3: Google Calendar Sync + Multi-Account Email (Work vs Personal) */}
           <div className="space-y-5">
             {/* Calendar Sync Panel */}
-            <div className="bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 rounded-3xl p-5 space-y-4">
-              <div className="flex items-center gap-2">
-                <Calendar className="w-4 h-4 text-[#2F6B4F]" />
-                <h3 className="text-base font-semibold">ซิงค์ปฏิทิน</h3>
+            <div className="bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 rounded-3xl p-5 space-y-3.5">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <Calendar className="w-4 h-4 text-[#2F6B4F]" />
+                  <h3 className="text-base font-semibold">
+                    {isEn ? 'Calendar Sync' : 'ซิงค์ปฏิทิน'}
+                  </h3>
+                </div>
+                <span className="text-[11px] font-mono-num text-[#2F6B4F] dark:text-[#7AC49D]">
+                  {state.calendarEvents.filter((e) => e.source === 'google').length}{' '}
+                  {isEn ? 'Google events' : 'นัดหมาย Google'}
+                </span>
               </div>
-              <p className="text-xs text-[#5E6B63] dark:text-[#98A69D]">
-                เชื่อมต่อ Google Calendar หรือนำเข้า/ส่งออกไฟล์ .ics สำหรับ Apple & Outlook Calendar
+              <p className="text-xs text-[#5E6B63] dark:text-[#98A69D] leading-relaxed">
+                {isEn
+                  ? 'Sync all your Google Calendars (-1 to +3 months) or import/export .ics files for Apple & Outlook Calendar.'
+                  : 'ดึงตารางนัดหมายจาก Google Calendar ทุกปฏิทิน (-1 ถึง +3 เดือน) หรือนำเข้า/ส่งออกไฟล์ .ics (ติ๊กอนุญาตสิทธิ์ปฏิทินตอนล็อกอินด้วยนะคะ)'}
               </p>
+
+              <button
+                type="button"
+                disabled={syncBusy}
+                onClick={() => handleConnectGoogleAccount('personal')}
+                className="w-full min-h-[42px] px-3.5 rounded-xl bg-[#2F6B4F] text-white text-xs font-medium hover:bg-[#25573F] flex items-center justify-center gap-1.5 disabled:opacity-60"
+              >
+                <RefreshCw className={`w-3.5 h-3.5 ${syncBusy ? 'animate-spin' : ''}`} />
+                <span>
+                  {isEn
+                    ? 'Sync Google Calendar Now'
+                    : 'ซิงค์ Google Calendar ตอนนี้ (ขอสิทธิ์ปฏิทิน)'}
+                </span>
+              </button>
 
               <div className="grid grid-cols-2 gap-2">
                 <button
@@ -1926,14 +2017,14 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                   className="min-h-[42px] px-3 rounded-xl border border-black/12 dark:border-white/15 text-xs font-medium flex items-center justify-center gap-1.5"
                 >
                   <Download className="w-3.5 h-3.5" />
-                  <span>ส่งออก .ics</span>
+                  <span>{isEn ? 'Export .ics' : 'ส่งออก .ics'}</span>
                 </button>
                 <label className="min-h-[42px] px-3 rounded-xl border border-black/12 dark:border-white/15 text-xs font-medium flex items-center justify-center gap-1.5 cursor-pointer">
                   <Upload className="w-3.5 h-3.5" />
-                  <span>นำเข้า .ics</span>
+                  <span>{isEn ? 'Import .ics' : 'นำเข้า .ics'}</span>
                   <input
                     type="file"
-                    accept=".ics"
+                    accept=".ics,text/calendar,*/*"
                     onChange={handleImportIcs}
                     className="hidden"
                   />

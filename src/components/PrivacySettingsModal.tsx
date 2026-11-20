@@ -18,6 +18,7 @@ import {
   Lock,
   Moon,
   Palette,
+  RefreshCw,
   RotateCcw,
   ScanFace,
   ShieldCheck,
@@ -27,7 +28,7 @@ import {
   Upload,
   X,
 } from 'lucide-react';
-import { ACCENT_THEMES, SISTER_AVATAR_URL } from '../data/dimensions';
+import { ACCENT_THEMES, APP_VERSION, SISTER_AVATAR_URL } from '../data/dimensions';
 import { PWAInstallButton } from './PWAInstallButton';
 import { getT, WIDGET_LABELS } from '../data/i18n';
 import {
@@ -36,9 +37,11 @@ import {
   hashPin,
 } from '../services/privacyCrypto';
 import {
-  checkPlatformBiometricAvailable,
+  getBiometricEnvironmentStatus,
   registerDeviceBiometric,
 } from '../services/biometricLock';
+import { playGentleAlertChime } from '../services/weatherAndHealth';
+import { exportEventsToIcs } from '../services/googleWorkspace';
 import type {
   AccentTheme,
   AppLanguage,
@@ -104,7 +107,9 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
   const [statusMsg, setStatusMsg] = useState('');
   const [confirmReset, setConfirmReset] = useState(false);
   const [biometricSupported, setBiometricSupported] = useState<boolean | null>(null);
+  const [biometricInWebView, setBiometricInWebView] = useState(false);
   const [biometricBusy, setBiometricBusy] = useState(false);
+  const [updatingApp, setUpdatingApp] = useState(false);
   const [notifPermission, setNotifPermission] = useState<NotificationPermission | 'unsupported'>(
     () => (typeof Notification !== 'undefined' ? Notification.permission : 'unsupported')
   );
@@ -114,7 +119,10 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
 
   useEffect(() => {
     if (!isOpen) return;
-    checkPlatformBiometricAvailable().then(setBiometricSupported);
+    getBiometricEnvironmentStatus().then((res) => {
+      setBiometricSupported(res.supported);
+      setBiometricInWebView(res.inWebView);
+    });
     if (typeof Notification !== 'undefined') {
       setNotifPermission(Notification.permission);
     }
@@ -124,29 +132,98 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
 
   const notify = (msg: string) => {
     setStatusMsg(msg);
-    setTimeout(() => setStatusMsg(''), 4500);
+    setTimeout(() => setStatusMsg(''), 5000);
   };
 
   const handleRequestBrowserNotifications = async () => {
+    // Always test sound + vibration so Android WebView APK users get immediate, reliable feedback
+    playGentleAlertChime();
+
     if (typeof Notification === 'undefined') {
-      notify(isEn ? 'Browser notifications are not supported here.' : 'เบราว์เซอร์นี้ไม่รองรับการแจ้งเตือนระดับอุปกรณ์');
-      return;
-    }
-    const perm = await Notification.requestPermission();
-    setNotifPermission(perm);
-    if (perm === 'granted') {
-      new Notification('Cattery Journal - Daily Trackers', {
-        body: isEn
-          ? 'Notifications enabled! We will alert you when scheduled notes are due.'
-          : 'เปิดการแจ้งเตือนสำเร็จ! ระบบจะแจ้งเตือนเมื่อถึงวันและเวลาของโน้ตคุณ',
-      });
-      notify(isEn ? 'Browser notifications enabled.' : 'เปิดการแจ้งเตือนเรียบร้อยแล้ว');
-    } else {
       notify(
         isEn
-          ? 'Permission not granted; in-app notification banners will still work.'
-          : 'เบราว์เซอร์ยังไม่อนุญาต (แต่แถบแจ้งเตือนในแอปจะยังคงทำงานปกติ)'
+          ? 'In-App Smart Alerts (chime + vibration + banner) are active! Note: WebView APKs block OS push notifications, so you can also export reminders to Phone Calendar (.ics).'
+          : 'เปิดการแจ้งเตือนในแอป (เสียงกระดิ่ง + สั่น + แถบเตือน) แล้ว! (ใน APK WebView สามารถกดส่งออก .ics ลงปฏิทินมือถือเพื่อรับเสียงเตือนขณะปิดแอปได้ค่ะ)'
       );
+      return;
+    }
+    try {
+      const perm = await Notification.requestPermission();
+      setNotifPermission(perm);
+      if (perm === 'granted') {
+        try {
+          new Notification('Cattery Journal - Daily Trackers', {
+            body: isEn
+              ? 'Notifications enabled! We will alert you when scheduled notes are due.'
+              : 'เปิดการแจ้งเตือนสำเร็จ! ระบบจะแจ้งเตือนเมื่อถึงวันและเวลาของโน้ตคุณ',
+          });
+        } catch {
+          // ignore sandboxed notification errors
+        }
+        notify(isEn ? 'System + In-App alerts are active!' : 'เปิดการแจ้งเตือนระบบ + เสียงเตือนในแอปเรียบร้อยแล้ว');
+      } else {
+        notify(
+          isEn
+            ? 'In-App alerts (banner + chime + vibration) are active! You can also export reminders to Calendar (.ics).'
+            : 'เปิดการแจ้งเตือนภายในแอป (แถบเตือน + เสียง + สั่น) แล้ว! หรือส่งออก .ics ลงปฏิทินมือถือเพื่อรับเตือนตอนปิดแอปได้ค่ะ'
+        );
+      }
+    } catch {
+      notify(
+        isEn
+          ? 'In-App alerts (banner + chime + vibration) are active!'
+          : 'ระบบแจ้งเตือนภายในแอป (แถบเตือน + เสียง + สั่น) พร้อมใช้งานแล้วค่ะ'
+      );
+    }
+  };
+
+  const handleExportRemindersToIcs = () => {
+    const reminderEvents = state.bujoEntries
+      .filter((e) => e.reminderEnabled && e.status !== 'done' && e.status !== 'canceled')
+      .map((e) => ({
+        id: `rem-${e.id}`,
+        title: `🔔 ${e.content}`,
+        date: e.reminderDate || e.date,
+        startTime: e.reminderTime || e.time || '09:00',
+        source: 'local' as const,
+        description: `Cattery Journal Reminder (${e.folder || 'หน้าหลัก'})`,
+      }));
+    if (reminderEvents.length === 0) {
+      notify(
+        isEn
+          ? 'No active note reminders yet. Turn on reminders on any note first.'
+          : 'ยังไม่มีโน้ตที่เปิดแจ้งเตือนไว้ กรุณาเปิดแจ้งเตือนในโน้ตก่อนนะคะ'
+      );
+      return;
+    }
+    const ics = exportEventsToIcs(reminderEvents);
+    triggerDownload(
+      new Blob([ics], { type: 'text/calendar;charset=utf-8' }),
+      `cattery-reminders-${new Date().toISOString().slice(0, 10)}.ics`
+    );
+    notify(
+      isEn
+        ? `Exported ${reminderEvents.length} reminders (.ics) — open the file to add alarms to your Phone Calendar!`
+        : `ส่งออกการแจ้งเตือน ${reminderEvents.length} รายการ (.ics) แล้ว — แตะเปิดไฟล์เพื่อเพิ่มลงปฏิทินมือถือได้เลย!`
+    );
+  };
+
+  const handleForceRefreshApp = async () => {
+    setUpdatingApp(true);
+    try {
+      if ('serviceWorker' in navigator) {
+        const regs = await navigator.serviceWorker.getRegistrations();
+        await Promise.all(regs.map((r) => r.unregister()));
+      }
+      if ('caches' in window) {
+        const keys = await caches.keys();
+        await Promise.all(keys.map((k) => caches.delete(k)));
+      }
+    } catch {
+      // ignore cache cleanup errors
+    } finally {
+      const nextUrl = `${window.location.origin}${window.location.pathname}?v=${Date.now()}`;
+      window.location.replace(nextUrl);
     }
   };
 
@@ -528,36 +605,50 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
 
               <hr className="border-black/8 dark:border-white/10" />
 
-              {/* Scheduled Notification Permission */}
-              <div className="flex items-center justify-between gap-3">
-                <div>
-                  <div className="text-sm font-medium flex items-center gap-1.5">
-                    <Bell className="w-4 h-4 text-[#2F6B4F] dark:text-[#7AC49D]" />
-                    <span>{isEn ? 'Scheduled Note Notifications' : 'การแจ้งเตือนเมื่อถึงกำหนดบันทึก'}</span>
-                  </div>
-                  <div className="text-xs text-[#5E6B63] dark:text-[#98A69D]">
-                    {notifPermission === 'granted'
-                      ? isEn
-                        ? 'Browser + In-App alerts are active.'
-                        : 'เปิดแจ้งเตือนระดับเบราว์เซอร์และแถบแจ้งเตือนในแอปแล้ว'
-                      : isEn
-                      ? 'Allow browser notifications for due reminder dates.'
-                      : 'อนุญาตให้แจ้งเตือนเด้งอัตโนมัติเมื่อถึงวันที่และเวลาที่บันทึกไว้'}
+              {/* Scheduled Notification Permission & In-App Chime / ICS Export */}
+              <div className="space-y-2.5">
+                <div className="flex items-start justify-between gap-3">
+                  <div>
+                    <div className="text-sm font-medium flex items-center gap-1.5">
+                      <Bell className="w-4 h-4 text-[#2F6B4F] dark:text-[#7AC49D]" />
+                      <span>{isEn ? 'Scheduled Note Notifications' : 'การแจ้งเตือนเมื่อถึงกำหนดบันทึก'}</span>
+                    </div>
+                    <div className="text-xs text-[#5E6B63] dark:text-[#98A69D] mt-0.5 leading-relaxed">
+                      {notifPermission === 'granted'
+                        ? isEn
+                          ? 'System + In-App chime & vibration alerts are active.'
+                          : 'เปิดแจ้งเตือนระบบ + เสียงกระดิ่งและสั่นภายในแอปแล้ว'
+                        : isEn
+                        ? 'In-App alerts (banner + chime + vibration) work automatically. Tap Test Alert or export reminders to Phone Calendar (.ics) for APK background alarms.'
+                        : 'แถบเตือน + เสียง + สั่นในแอปทำงานอัตโนมัติ (ใน APK แนะนำกดทดสอบเสียง หรือส่งออก .ics ลงปฏิทินมือถือเพื่อรับเตือนตอนปิดแอป)'}
+                    </div>
                   </div>
                 </div>
-                <button
-                  type="button"
-                  onClick={handleRequestBrowserNotifications}
-                  className="min-h-[42px] px-3.5 rounded-xl bg-[#2F6B4F] text-white text-xs font-medium shrink-0"
-                >
-                  {notifPermission === 'granted'
-                    ? isEn
-                      ? 'Test Alert'
-                      : 'ทดสอบแจ้งเตือน'
-                    : isEn
-                    ? 'Enable Alerts'
-                    : 'เปิดแจ้งเตือน'}
-                </button>
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    onClick={handleRequestBrowserNotifications}
+                    className="min-h-[40px] px-3.5 rounded-xl bg-[#2F6B4F] text-white text-xs font-medium shrink-0"
+                  >
+                    {notifPermission === 'granted'
+                      ? isEn
+                        ? 'Test Sound & Alert'
+                        : 'ทดสอบเสียงแจ้งเตือน'
+                      : isEn
+                      ? 'Enable / Test Alerts'
+                      : 'เปิด / ทดสอบแจ้งเตือน'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleExportRemindersToIcs}
+                    className="min-h-[40px] px-3.5 rounded-xl border border-black/12 dark:border-white/15 text-xs font-medium hover:border-[#2F6B4F] inline-flex items-center gap-1.5"
+                  >
+                    <Download className="w-3.5 h-3.5 text-[#2F6B4F] dark:text-[#7AC49D]" />
+                    <span>
+                      {isEn ? 'Export Reminders to Calendar (.ics)' : 'ส่งออกการเตือนลงปฏิทินมือถือ (.ics)'}
+                    </span>
+                  </button>
+                </div>
               </div>
 
               {onOpenTutorial && (
@@ -670,25 +761,44 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
 
               <hr className="border-black/8 dark:border-white/10" />
 
-              {/* Credits Card */}
-              <div className="p-4 rounded-2xl bg-[#FAF8F4] dark:bg-white/5 border border-black/8 dark:border-white/10 flex items-center gap-3.5">
-                <img
-                  src={SISTER_AVATAR_URL}
-                  alt="Saturday Sister"
-                  className="w-14 h-14 rounded-2xl object-cover border border-black/10 dark:border-white/15 shrink-0"
-                />
-                <div className="min-w-0 flex-1">
-                  <div className="text-[11px] font-semibold text-[#2F6B4F] dark:text-[#7AC49D] flex items-center gap-1">
-                    <Heart className="w-3 h-3 fill-current" />
-                    <span>{isEn ? 'Credits' : 'เครดิตผู้จัดทำ'}</span>
-                  </div>
-                  <div className="text-sm font-semibold mt-0.5">
-                    {isEn ? 'Created by Saturday Sister' : 'จัดทำโดย Saturday Sister'}
-                  </div>
-                  <div className="text-xs text-[#5E6B63] dark:text-[#98A69D] mt-0.5">
-                    Cattery Journal - Daily Trackers
+              {/* Credits & Version Card */}
+              <div className="p-4 rounded-2xl bg-[#FAF8F4] dark:bg-white/5 border border-black/8 dark:border-white/10 space-y-3">
+                <div className="flex items-center gap-3.5">
+                  <img
+                    src={SISTER_AVATAR_URL}
+                    alt="Saturday Sister"
+                    className="w-14 h-14 rounded-2xl object-cover border border-black/10 dark:border-white/15 shrink-0"
+                  />
+                  <div className="min-w-0 flex-1">
+                    <div className="text-[11px] font-semibold text-[#2F6B4F] dark:text-[#7AC49D] flex items-center gap-1">
+                      <Heart className="w-3 h-3 fill-current" />
+                      <span>{isEn ? 'Credits' : 'เครดิตผู้จัดทำ'}</span>
+                    </div>
+                    <div className="text-sm font-semibold mt-0.5">
+                      {isEn ? 'Created by Saturday Sister' : 'จัดทำโดย Saturday Sister'}
+                    </div>
+                    <div className="text-xs text-[#5E6B63] dark:text-[#98A69D] mt-0.5">
+                      Cattery Journal - Daily Trackers · v{APP_VERSION}
+                    </div>
                   </div>
                 </div>
+                <button
+                  type="button"
+                  disabled={updatingApp}
+                  onClick={handleForceRefreshApp}
+                  className="w-full min-h-[38px] px-3 rounded-xl border border-black/10 dark:border-white/15 text-xs font-medium hover:border-[#2F6B4F] flex items-center justify-center gap-1.5"
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 text-[#2F6B4F] dark:text-[#7AC49D] ${updatingApp ? 'animate-spin' : ''}`} />
+                  <span>
+                    {updatingApp
+                      ? isEn
+                        ? 'Refreshing latest version...'
+                        : 'กำลังอัปเดตเวอร์ชันล่าสุด...'
+                      : isEn
+                      ? 'Check for Updates & Clear Cache'
+                      : 'เช็กอัปเดตเวอร์ชันล่าสุด / ล้างแคช'}
+                  </span>
+                </button>
               </div>
             </div>
           )}
@@ -991,18 +1101,24 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                 </div>
 
                 {biometricSupported === false && (
-                  <p className="text-xs text-amber-700 dark:text-amber-300">
-                    {isEn
-                      ? 'Note: Device biometric authentication is not available in this browser. You can set a backup PIN below.'
-                      : 'หมายเหตุ: เบราว์เซอร์นี้ยังไม่เปิดใช้ระบบยืนยันตัวตนของเครื่อง คุณสามารถตั้งรหัส PIN สำรองด้านล่างได้'}
-                  </p>
+                  <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/30 text-xs text-amber-800 dark:text-amber-300 leading-relaxed">
+                    {biometricInWebView
+                      ? isEn
+                        ? 'Android WebView APKs (e.g. freewebtoapk) restrict WebAuthn fingerprint hardware access. Use the 4–6 digit App PIN Lock below (works 100% offline in APK), or install via Chrome (PWA) for native Fingerprint Unlock.'
+                        : 'หมายเหตุ (APK WebView): แอป APK ที่สร้างจาก WebView (เช่น freewebtoapk) ถูกระบบ Android จำกัดสิทธิ์ไม่ให้เรียกเซ็นเซอร์ลายนิ้วมือผ่าน WebAuthn — แนะนำให้ตั้ง "รหัส PIN 4–6 หลัก" ด้านล่าง (ใช้งานได้ 100% ใน APK) หรือติดตั้งแอปผ่าน Chrome (PWA) เพื่อใช้สแกนลายนิ้วมือได้เต็มระบบค่ะ'
+                      : isEn
+                      ? 'Note: Device biometric authentication is not available in this browser. You can set a 4–6 digit App PIN below.'
+                      : 'หมายเหตุ: เบราว์เซอร์นี้ยังไม่เปิดใช้ระบบยืนยันตัวตนของเครื่อง คุณสามารถตั้งรหัส PIN 4–6 หลักด้านล่างได้ทันที'}
+                  </div>
                 )}
 
-                {/* Fallback PIN Lock */}
+                {/* App PIN Lock (Primary for APK WebView & Backup for Biometric) */}
                 <div className="space-y-2 pt-2">
                   <div className="flex items-center justify-between">
-                    <div className="text-xs font-medium text-[#5E6B63] dark:text-[#98A69D]">
-                      {isEn ? 'Backup PIN (4–6 digits)' : 'รหัส PIN สำรอง (4-6 หลัก)'}
+                    <div className="text-xs font-semibold text-[#1A2620] dark:text-[#EDF2EE]">
+                      {isEn
+                        ? 'App PIN Lock (4–6 digits · Works in APK)'
+                        : 'รหัส PIN ล็อกแอป (4–6 หลัก · ใช้งานได้ทุกเครื่องรวมถึง APK)'}
                     </div>
                     {state.privacy.pinEnabled && (
                       <button
@@ -1063,8 +1179,8 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                   <div className="p-4 rounded-2xl bg-rose-500/10 border border-rose-500/30 space-y-3">
                     <p className="text-sm font-medium text-rose-700 dark:text-rose-300">
                       {isEn
-                        ? 'Reset all data? This action cannot be undone.'
-                        : 'ยืนยันการล้างข้อมูลทั้งหมด? การกระทำนี้ไม่สามารถย้อนกลับได้'}
+                        ? 'Erase ALL goals, cats, notes, to-dos, shopping items, and finance logs? This starts completely fresh (0 items) and cannot be undone.'
+                        : 'ยืนยันการล้างข้อมูลทั้งหมด? ระบบจะลบเป้าหมาย น้องแมว บันทึก To-Do รายการซื้อของ และรายรับ-รายจ่ายออกทั้งหมดให้เป็นหน้าว่าง (0 รายการ) และไม่สามารถกู้คืนได้'}
                     </p>
                     <div className="flex gap-2">
                       <button
@@ -1072,7 +1188,11 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                         onClick={() => {
                           onResetAll();
                           setConfirmReset(false);
-                          notify(isEn ? 'All data reset.' : 'รีเซ็ตข้อมูลเรียบร้อยแล้ว');
+                          notify(
+                            isEn
+                              ? 'All data erased cleanly! You now have a fresh blank journal.'
+                              : 'ล้างข้อมูลทั้งหมดเกลี้ยงเรียบร้อยแล้ว เริ่มต้นใหม่จาก 0 ได้เลยค่ะ'
+                          );
                         }}
                         className="min-h-[40px] px-4 rounded-xl bg-rose-600 text-white text-xs font-medium"
                       >

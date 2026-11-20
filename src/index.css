@@ -40,14 +40,27 @@
     --accent-soft: rgba(168, 70, 100, 0.12);
   }
 
+  *,
+  *::before,
+  *::after {
+    box-sizing: border-box;
+  }
+
   html {
     font-family: var(--font-sans);
     scroll-behavior: smooth;
+    width: 100%;
+    max-width: 100%;
+    overflow-x: clip;
+    -webkit-text-size-adjust: 100%;
   }
 
-  body {
+  body,
+  #root {
     font-family: var(--font-sans);
-    overflow-x: hidden;
+    width: 100%;
+    max-width: 100%;
+    overflow-x: clip;
   }
 }
 

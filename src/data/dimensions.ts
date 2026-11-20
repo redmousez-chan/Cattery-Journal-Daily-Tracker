@@ -1,3 +1,4 @@
+import saturdaySisterAvatar from '../assets/images/saturday_sister_avatar.jpg';
 import type {
   AccentTheme,
   ActivityCategory,
@@ -15,6 +16,8 @@ import type {
   LifeDimension,
   ShoppingCategory,
 } from '../types/journal';
+
+export const APP_VERSION = '2.2.0';
 
 export interface DimensionMeta {
   id: LifeDimension;
@@ -743,8 +746,7 @@ export function inferDimensionFromFolder(folder?: string): LifeDimension {
   return 'mental';
 }
 
-export const SISTER_AVATAR_URL =
-  '/assets/aistudio/FB_IMG_1795111070523_46891c25.jpg';
+export const SISTER_AVATAR_URL = saturdaySisterAvatar;
 
 export const DEFAULT_JOURNAL_TAGS = [
   'สำคัญ',
@@ -1172,6 +1174,50 @@ export function getThaiFullDate(date: Date = new Date(), lang: AppLanguage = 'th
   const monthName = months[date.getMonth()];
   const yearBE = date.getFullYear() + 543;
   return `วัน${dayName}ที่ ${dayNum} ${monthName} ${yearBE}`;
+}
+
+/**
+ * Returns a 100% clean, empty AppState for "Reset All Data" (no demo goals, cats, notes, or logs).
+ */
+export function createEmptyAppState(options?: {
+  language?: AppLanguage;
+  theme?: 'light' | 'dark';
+  accentTheme?: AccentTheme;
+}): AppState {
+  return {
+    hasCompletedFirstGoal: false,
+    hasSeenTutorial: true,
+    userName: options?.language === 'en' ? 'You' : 'คุณ',
+    goals: [],
+    cats: [],
+    foodUnits: 0,
+    weeklyBonusKeys: [],
+    bujoEntries: [],
+    dailyLogs: {},
+    transactions: [],
+    calendarEvents: [],
+    emailAccounts: [],
+    shoppingList: [],
+    todoList: [],
+    privacy: {
+      biometricEnabled: false,
+      pinEnabled: false,
+      hideFinancialAmounts: false,
+      localOnlyMode: true,
+    },
+    customTopics: ['งาน', 'สุขภาพ', 'การเงิน', 'ความสัมพันธ์', 'ไอเดีย', 'ความฝัน', 'มื้ออาหาร'],
+    customFolders: [...DEFAULT_NOTION_FOLDERS],
+    customTags: [...DEFAULT_JOURNAL_TAGS],
+    customActivities: [],
+    ownedCatRoomItems: [],
+    placedCatRoomItems: [],
+    routineReminders: [],
+    points: 0,
+    theme: options?.theme || 'light',
+    language: options?.language || 'th',
+    accentTheme: options?.accentTheme || 'forest',
+    dashboardConfig: DEFAULT_DASHBOARD_WIDGETS.map((w) => ({ ...w })),
+  };
 }
 
 export function createInitialAppState(): AppState {

@@ -31,7 +31,12 @@ import {
   getGentleReminderMessage,
   getThaiFullDate,
 } from '../data/dimensions';
-import { fetchLiveWeather, parseHealthExportFile } from '../services/weatherAndHealth';
+import {
+  connectBluetoothHeartRate,
+  fetchLiveWeather,
+  isWebBluetoothSupported,
+  parseHealthExportFile,
+} from '../services/weatherAndHealth';
 import { SaturdaySisterTarot } from './SaturdaySisterTarot';
 import type {
   AppLanguage,
@@ -79,6 +84,7 @@ interface TimeAssistantModalProps {
   onAddExpense: (amount: number, note: string, category: string) => void;
   onAddTransaction?: (tx: Omit<FinanceTransaction, 'id'>) => void;
   onUpdateDailyLog: (patch: Partial<Omit<DailyTrackerLog, 'date' | 'goalProgress'>>) => void;
+  onLogGoalProgress?: (goalId: string, amount: number) => void;
   onSaveTarotDraw: (draw: TarotDraw) => void;
   onJumpToPlanner: () => void;
   onNavigateAfterSave?: (dest: AssistantSaveDest) => void;
@@ -133,6 +139,7 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
   onAddExpense,
   onAddTransaction,
   onUpdateDailyLog,
+  onLogGoalProgress,
   onSaveTarotDraw,
   onJumpToPlanner,
   onNavigateAfterSave,
@@ -152,6 +159,8 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
   const [healthNoteInput, setHealthNoteInput] = useState('');
   const [sleepEditing, setSleepEditing] = useState(false);
   const [sleepInput, setSleepInput] = useState(String(todayLog.sleepHours ?? 7.2));
+  const [stepsInput, setStepsInput] = useState('');
+  const [bleBusy, setBleBusy] = useState(false);
 
   // Midday inputs
   const [middayMode, setMiddayMode] = useState<'idea' | 'expense' | 'meal' | 'task'>('idea');
@@ -231,6 +240,7 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
     if (!file) return;
     try {
       const parsed = await parseHealthExportFile(file);
+      const summaryParts: string[] = [];
       if (parsed.sleepHours !== undefined) {
         onUpdateDailyLog({
           sleepHours: parsed.sleepHours,
@@ -238,18 +248,89 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
           sleepSource: parsed.sourceLabel,
         });
         setSleepInput(String(parsed.sleepHours));
-        finishAndNavigate(
+        summaryParts.push(
+          isEn ? `Sleep ${parsed.sleepHours}h` : `นอน ${parsed.sleepHours} ชม.`
+        );
+      }
+      if (parsed.steps && parsed.steps > 0) {
+        const stepGoal = goals.find(
+          (g) => g.dimension === 'physical' && /ก้าว|step/i.test(`${g.title} ${g.unit}`)
+        );
+        if (stepGoal && onLogGoalProgress) {
+          onLogGoalProgress(stepGoal.id, parsed.steps);
+        }
+        summaryParts.push(
           isEn
-            ? `Synced ${parsed.sleepHours} hrs of sleep`
-            : `ซิงค์ข้อมูลการนอน ${parsed.sleepHours} ชม. แล้ว`,
-          isEn ? 'Showing your Wellness & Mood report' : 'กำลังพาไปดูรายงานสุขภาพและอารมณ์',
+            ? `${parsed.steps.toLocaleString('en-US')} steps`
+            : `${parsed.steps.toLocaleString('th-TH')} ก้าว`
+        );
+      }
+      if (parsed.heartRateBpm || parsed.bloodPressure) {
+        const vitals = [
+          parsed.heartRateBpm ? `ชีพจร ${parsed.heartRateBpm} bpm` : '',
+          parsed.bloodPressure ? `ความดัน ${parsed.bloodPressure}` : '',
+        ]
+          .filter(Boolean)
+          .join(' · ');
+        onAddBuJoEntry({
+          date: todayKey,
+          type: 'note',
+          content: `ซิงค์สุขภาพ (${parsed.sourceLabel}): ${vitals}`,
+          topic: 'สุขภาพ',
+          folder: 'สุขภาพและความดัน',
+          tags: ['สุขภาพ'],
+          dimension: 'physical',
+          reminderEnabled: false,
+        });
+        summaryParts.push(vitals);
+      }
+      if (summaryParts.length > 0) {
+        finishAndNavigate(
+          isEn ? 'Health data synced!' : 'ซิงค์ข้อมูลสุขภาพสำเร็จ!',
+          summaryParts.join(' · '),
           'dashboard-mood'
         );
       } else {
-        showSaved('นำเข้าไฟล์สุขภาพแล้ว (ไม่พบข้อมูลการนอนในไฟล์นี้)');
+        showSaved(
+          isEn
+            ? 'Imported file, but no sleep/steps/heart-rate fields were detected.'
+            : 'อ่านไฟล์แล้ว แต่ไม่พบค่านอน/ก้าว/ความดันในไฟล์นี้ (สามารถกรอกค่าตรงช่องด้านบนได้ทันทีค่ะ)'
+        );
       }
     } catch {
-      showSaved('ไม่สามารถอ่านไฟล์สุขภาพได้');
+      showSaved(
+        isEn
+          ? 'Could not parse this health file. Try CSV, JSON, XML, or enter numbers manually.'
+          : 'ไม่สามารถอ่านไฟล์นี้ได้ กรุณาลองไฟล์ .csv / .json / .xml หรือกรอกค่าเองด้านบนค่ะ'
+      );
+    } finally {
+      e.target.value = '';
+    }
+  };
+
+  const handleBluetoothHealthSync = async () => {
+    setBleBusy(true);
+    try {
+      const res = await connectBluetoothHeartRate();
+      onAddBuJoEntry({
+        date: todayKey,
+        type: 'note',
+        content: `ชีพจรจาก ${res.deviceName}: ${res.heartRateBpm} bpm`,
+        topic: 'สุขภาพ',
+        folder: 'สุขภาพและความดัน',
+        tags: ['สุขภาพ'],
+        dimension: 'physical',
+        reminderEnabled: false,
+      });
+      finishAndNavigate(
+        isEn ? `Synced ${res.heartRateBpm} bpm` : `อ่านค่าชีพจร ${res.heartRateBpm} bpm แล้ว`,
+        res.deviceName,
+        'planner-day'
+      );
+    } catch (err: any) {
+      showSaved(err?.message || 'ไม่สามารถเชื่อมต่ออุปกรณ์ Bluetooth ได้');
+    } finally {
+      setBleBusy(false);
     }
   };
 
@@ -570,29 +651,59 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
                       {todayLog.sleepSource || 'ข้อมูลสุขภาพที่เชื่อมอุปกรณ์'}
                     </div>
                     {sleepEditing && (
-                      <div className="mt-2 pt-2 border-t border-black/8 dark:border-white/10 space-y-2">
-                        <div className="flex items-center gap-2">
-                          <input
-                            type="number"
-                            step="0.5"
-                            min="0"
-                            max="24"
-                            value={sleepInput}
-                            onChange={(e) => setSleepInput(e.target.value)}
-                            className="w-20 h-9 rounded-lg border border-black/15 px-2 text-sm font-mono-num bg-transparent"
-                          />
+                      <div className="mt-2 pt-2 border-t border-black/8 dark:border-white/10 space-y-2.5">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <label className="flex items-center gap-1.5 text-xs">
+                            <span className="text-[#5E6B63] dark:text-[#98A69D]">
+                              {isEn ? 'Sleep (h):' : 'นอน (ชม.):'}
+                            </span>
+                            <input
+                              type="number"
+                              step="0.5"
+                              min="0"
+                              max="24"
+                              value={sleepInput}
+                              onChange={(e) => setSleepInput(e.target.value)}
+                              className="w-16 h-9 rounded-lg border border-black/15 dark:border-white/15 px-2 text-xs font-mono-num bg-transparent"
+                            />
+                          </label>
+                          <label className="flex items-center gap-1.5 text-xs">
+                            <span className="text-[#5E6B63] dark:text-[#98A69D]">
+                              {isEn ? 'Steps:' : 'ก้าว:'}
+                            </span>
+                            <input
+                              type="number"
+                              min="0"
+                              value={stepsInput}
+                              onChange={(e) => setStepsInput(e.target.value)}
+                              placeholder="0"
+                              className="w-20 h-9 rounded-lg border border-black/15 dark:border-white/15 px-2 text-xs font-mono-num bg-transparent"
+                            />
+                          </label>
                           <button
                             type="button"
                             onClick={() => {
                               const hrs = Number(sleepInput) || 7;
+                              const steps = Number(stepsInput) || 0;
                               onUpdateDailyLog({
                                 sleepHours: hrs,
                                 sleepQuality: hrs >= 7.5 ? 'ดีมาก' : hrs >= 6.5 ? 'ดี' : 'พักผ่อนน้อย',
-                                sleepSource: 'บันทึกจากนาฬิกา/อุปกรณ์',
+                                sleepSource: 'บันทึกจากนาฬิกา/กรอกเอง',
                               });
+                              if (steps > 0 && onLogGoalProgress) {
+                                const stepGoal = goals.find(
+                                  (g) =>
+                                    g.dimension === 'physical' &&
+                                    /ก้าว|step/i.test(`${g.title} ${g.unit}`)
+                                );
+                                if (stepGoal) onLogGoalProgress(stepGoal.id, steps);
+                              }
                               setSleepEditing(false);
+                              setStepsInput('');
                               finishAndNavigate(
-                                isEn ? `Saved ${hrs} hrs of sleep` : `บันทึกชั่วโมงนอน ${hrs} ชม. แล้ว`,
+                                isEn
+                                  ? `Saved ${hrs}h sleep${steps > 0 ? ` + ${steps.toLocaleString('en-US')} steps` : ''}`
+                                  : `บันทึกนอน ${hrs} ชม.${steps > 0 ? ` + ${steps.toLocaleString('th-TH')} ก้าว` : ''} แล้ว`,
                                 isEn
                                   ? 'Updated on your Mood & Sleep report'
                                   : 'อัปเดตบนการ์ดอารมณ์และการนอนให้แล้ว',
@@ -601,19 +712,48 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
                             }}
                             className="h-9 px-3 rounded-lg bg-[#2F6B4F] text-white text-xs font-medium"
                           >
-                            บันทึก
+                            {isEn ? 'Save' : 'บันทึก'}
                           </button>
                         </div>
-                        <label className="flex items-center gap-1.5 text-xs text-[#2F6B4F] dark:text-[#7AC49D] cursor-pointer">
-                          <Watch className="w-3.5 h-3.5" />
-                          <span>นำเข้าไฟล์จาก Apple Health / Health Connect</span>
-                          <input
-                            type="file"
-                            accept=".json,.csv,.xml"
-                            onChange={handleHealthFileSync}
-                            className="hidden"
-                          />
-                        </label>
+
+                        <div className="flex flex-wrap items-center gap-2">
+                          <label className="min-h-[34px] px-2.5 rounded-lg border border-[#2F6B4F]/35 text-xs text-[#2F6B4F] dark:text-[#7AC49D] inline-flex items-center gap-1.5 cursor-pointer hover:bg-[#2F6B4F]/8">
+                            <Watch className="w-3.5 h-3.5 shrink-0" />
+                            <span>
+                              {isEn
+                                ? 'Import Health File (CSV/JSON/XML)'
+                                : 'นำเข้าไฟล์สุขภาพ (Health Connect / Samsung / Apple)'}
+                            </span>
+                            <input
+                              type="file"
+                              accept=".json,.csv,.xml,.txt,*/*"
+                              onChange={handleHealthFileSync}
+                              className="hidden"
+                            />
+                          </label>
+
+                          <button
+                            type="button"
+                            disabled={bleBusy}
+                            onClick={handleBluetoothHealthSync}
+                            className="min-h-[34px] px-2.5 rounded-lg border border-black/12 dark:border-white/15 text-xs text-[#1A2620] dark:text-[#EDF2EE] inline-flex items-center gap-1.5 hover:border-[#2F6B4F] disabled:opacity-50"
+                          >
+                            <HeartPulse className="w-3.5 h-3.5 text-[#2F6B4F] dark:text-[#7AC49D]" />
+                            <span>
+                              {bleBusy
+                                ? isEn
+                                  ? 'Scanning BLE...'
+                                  : 'กำลังค้นหาอุปกรณ์...'
+                                : isWebBluetoothSupported()
+                                ? isEn
+                                  ? 'Connect Bluetooth Watch/HR'
+                                  : 'เชื่อมนาฬิกา Bluetooth (ชีพจร)'
+                                : isEn
+                                ? 'Bluetooth Info (Chrome only)'
+                                : 'ข้อมูลเชื่อมนาฬิกา (APK/WebView)'}
+                            </span>
+                          </button>
+                        </div>
                       </div>
                     )}
                   </div>
