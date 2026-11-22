@@ -10,8 +10,10 @@ import {
   Flame,
   Heart,
   Lock,
+  Medal,
   ShoppingBag,
   Sparkles,
+  Star,
   Trophy,
   Utensils,
 } from 'lucide-react';
@@ -42,6 +44,8 @@ const BadgeEmblem: React.FC<{ item: MilestoneItem }> = ({ item }) => {
         return <Sparkles {...iconProps} />;
       case 'flame':
         return <Flame {...iconProps} />;
+      case 'century':
+        return <Medal {...iconProps} />;
       case 'cat_first':
         return <Cat {...iconProps} />;
       case 'cat_ten':
@@ -52,6 +56,8 @@ const BadgeEmblem: React.FC<{ item: MilestoneItem }> = ({ item }) => {
         return <Utensils {...iconProps} />;
       case 'goal_done':
         return <Trophy {...iconProps} />;
+      case 'hof_star':
+        return <Star {...iconProps} />;
       case 'six_dims':
         return <Compass {...iconProps} />;
       case 'journal_15':
@@ -133,9 +139,9 @@ export const MilestonesSection: React.FC<MilestonesSectionProps> = ({
 
         <div className="min-w-0 flex-1 space-y-1.5">
           <div className="flex items-start justify-between gap-2">
-            <div className="min-w-0">
-              <h3 className="text-sm font-semibold truncate">{title}</h3>
-              <p className="text-[11px] text-[#5E6B63] dark:text-[#98A69D] line-clamp-2 leading-snug">
+            <div className="min-w-0 flex-1">
+              <h3 className="text-sm font-semibold leading-snug break-words line-clamp-2">{title}</h3>
+              <p className="text-[11px] text-[#5E6B63] dark:text-[#98A69D] line-clamp-2 leading-snug break-words">
                 {desc}
               </p>
             </div>
@@ -168,7 +174,7 @@ export const MilestonesSection: React.FC<MilestonesSectionProps> = ({
                 }}
               />
             </div>
-            <div className="flex items-center justify-between text-[11px] font-mono-num text-[#5E6B63] dark:text-[#98A69D]">
+            <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-[11px] font-mono-num text-[#5E6B63] dark:text-[#98A69D]">
               <span>{progressLabel}</span>
               <span>
                 {item.earned
@@ -189,29 +195,29 @@ export const MilestonesSection: React.FC<MilestonesSectionProps> = ({
   return (
     <section
       aria-labelledby="milestones-heading"
-      className="bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 rounded-3xl p-4 sm:p-5 space-y-4"
+      className="bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 rounded-3xl p-4 sm:p-5 space-y-4 overflow-hidden"
     >
       {/* Header + Coins Wallet + Segmented Filter */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div>
-          <h2 id="milestones-heading" className="text-base sm:text-lg font-semibold">
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 min-w-0">
+        <div className="min-w-0">
+          <h2 id="milestones-heading" className="text-base sm:text-lg font-semibold leading-snug break-words">
             {isEn ? 'Milestones & Reward Coins' : 'Milestones & เหรียญแลกของเล่นแมว'}
           </h2>
-          <p className="text-xs text-[#5E6B63] dark:text-[#98A69D] font-mono-num mt-0.5">
+          <p className="text-xs text-[#5E6B63] dark:text-[#98A69D] font-mono-num mt-0.5 break-words">
             {isEn
               ? `Earned ${summary.earnedCount}/${summary.items.length} · Streak ${summary.currentStreak}d · Available ${availableCoins} coins`
               : `ปลดล็อค ${summary.earnedCount}/${summary.items.length} เหรียญ · ต่อเนื่อง ${summary.currentStreak} วัน · ใช้ซื้อของได้ ${availableCoins.toLocaleString('th-TH')} เหรียญ`}
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+        <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-2 w-full lg:w-auto min-w-0">
           {onNavigateCatShop && (
             <button
               type="button"
               onClick={onNavigateCatShop}
-              className="min-h-[36px] px-3 rounded-xl bg-[#FFF6E6] dark:bg-[#2B2314] border border-[#D99B38]/35 text-[#9A6012] dark:text-[#F0B45A] text-xs font-medium inline-flex items-center gap-1.5 hover:bg-[#FCEBD0] dark:hover:bg-[#352B19] transition-colors"
+              className="min-h-[36px] px-3 rounded-xl bg-[#FFF6E6] dark:bg-[#2B2314] border border-[#D99B38]/35 text-[#9A6012] dark:text-[#F0B45A] text-xs font-medium inline-flex items-center justify-center sm:justify-start gap-1.5 hover:bg-[#FCEBD0] dark:hover:bg-[#352B19] transition-colors self-start"
             >
-              <ShoppingBag className="w-3.5 h-3.5" />
+              <ShoppingBag className="w-3.5 h-3.5 shrink-0" />
               <span className="font-mono-num">{availableCoins.toLocaleString('th-TH')}</span>
               <span>{isEn ? 'Cat Shop →' : 'ซื้อของแต่งห้องแมว →'}</span>
             </button>
@@ -221,7 +227,7 @@ export const MilestonesSection: React.FC<MilestonesSectionProps> = ({
           <div
             role="tablist"
             aria-label={isEn ? 'Filter milestones' : 'กรองเหรียญความสำเร็จ'}
-            className="inline-flex p-1 rounded-xl bg-[#FAF8F4] dark:bg-white/5 border border-black/8 dark:border-white/10"
+            className="flex w-full sm:w-auto max-w-full overflow-x-auto no-scrollbar p-1 rounded-xl bg-[#FAF8F4] dark:bg-white/5 border border-black/8 dark:border-white/10"
           >
             {(
               [
@@ -235,7 +241,7 @@ export const MilestonesSection: React.FC<MilestonesSectionProps> = ({
                   id: 'earned' as MilestoneFilter,
                   label: isEn
                     ? `Earned (${summary.earnedCount})`
-                    : `ปลดล็อคแล้ว (${summary.earnedCount})`,
+                    : `ได้แล้ว (${summary.earnedCount})`,
                 },
                 {
                   id: 'locked' as MilestoneFilter,
@@ -253,7 +259,7 @@ export const MilestonesSection: React.FC<MilestonesSectionProps> = ({
                   role="tab"
                   aria-selected={active}
                   onClick={() => setFilter(tab.id)}
-                  className={`min-h-[34px] px-3 rounded-lg text-xs font-medium whitespace-nowrap shrink-0 transition-colors ${
+                  className={`min-h-[34px] px-2.5 sm:px-3 rounded-lg text-[11px] sm:text-xs font-medium whitespace-nowrap flex-1 sm:flex-initial text-center transition-colors ${
                     active
                       ? 'bg-[#2F6B4F] text-white'
                       : 'text-[#5E6B63] dark:text-[#98A69D] hover:text-[#1A2620] dark:hover:text-white'
@@ -272,8 +278,8 @@ export const MilestonesSection: React.FC<MilestonesSectionProps> = ({
         <div className="space-y-5">
           {/* Earned Section */}
           <div className="space-y-2.5">
-            <div className="flex items-center justify-between text-xs font-semibold text-[#2F6B4F] dark:text-[#7AC49D]">
-              <span>
+            <div className="flex items-center justify-between gap-2 text-xs font-semibold text-[#2F6B4F] dark:text-[#7AC49D] min-w-0">
+              <span className="min-w-0 break-words">
                 {isEn
                   ? `Earned Badges (${earnedItems.length})`
                   : `เหรียญที่ได้รับแล้ว (${earnedItems.length})`}
@@ -295,8 +301,8 @@ export const MilestonesSection: React.FC<MilestonesSectionProps> = ({
           {/* Locked Section */}
           {lockedItems.length > 0 && (
             <div className="space-y-2.5 pt-3 border-t border-black/6 dark:border-white/8">
-              <div className="flex items-center justify-between text-xs font-semibold text-[#5E6B63] dark:text-[#98A69D]">
-                <span>
+              <div className="flex items-center justify-between gap-2 text-xs font-semibold text-[#5E6B63] dark:text-[#98A69D] min-w-0">
+                <span className="min-w-0 break-words">
                   {isEn
                     ? `Locked Badges & Next Goals (${lockedItems.length})`
                     : `เหรียญที่รอปลดล็อค (${lockedItems.length})`}

@@ -152,76 +152,34 @@ export function getT(lang: AppLanguage): Translations {
 }
 
 export const WIDGET_LABELS: Record<DashboardWidgetId, { th: string; en: string; descTh: string; descEn: string }> = {
-  weather: {
-    th: 'อากาศวันนี้ (ซิงค์สด)',
-    en: "Today's Weather",
-    descTh: 'อุณหภูมิ สภาพอากาศ และความชื้นปัจจุบัน',
-    descEn: 'Live temperature, condition, and humidity',
+  heroAssistant: {
+    th: 'พี่สาวประจำวัน',
+    en: 'Daily Sister',
+    descTh: 'คำทักทายอบอุ่นตามช่วงเวลา กล่องข้อความขยายตามขนาดตัวอักษร พร้อมแตะเปิดผู้ช่วย',
+    descEn: 'Warm greeting with auto-scaling text box and 1-tap Daily Assistant launcher',
   },
-  auspiciousColors: {
-    th: 'สีมงคลประจำวัน',
-    en: 'Auspicious Colors',
-    descTh: 'สีเสริมการงาน การเงิน ความรัก และสีที่ควรเลี่ยงวันนี้',
-    descEn: 'Daily lucky colors for work, wealth, love, and avoid',
+  todayFocus: {
+    th: 'โฟกัส 3 งานสำคัญวันนี้',
+    en: "Today's Top 3 Focus Tasks",
+    descTh: 'รายการงานด่วนสูงสุด 3 ข้อ ติ๊กเสร็จรับ +10 XP ให้น้องแมว หรือเลื่อนไปวันหลังได้',
+    descEn: 'Up to 3 priority tasks with +10 XP rewards and easy rescheduling',
   },
-  tarot: {
-    th: 'ไพ่ทาโรต์ประจำวัน (78 ใบ)',
-    en: 'Daily Tarot Card',
-    descTh: 'แตะเพื่อเปิดการ์ดไพ่ Saturday Sister ประจำวันทันที',
-    descEn: 'Tap to draw your daily card from the 78-card deck',
+  quickHabits: {
+    th: 'เช็กอินกิจวัตร',
+    en: 'Habit Check-in',
+    descTh: 'แตะบวกด่วนหรือพิมพ์ระบุตัวเลขได้ทันที พร้อมข้อความยืนยันและรางวัลอาหารให้น้องแมว',
+    descEn: 'Quick-step or numeric habit check-in with save confirmation and cat food rewards',
   },
-  mood: {
-    th: 'อารมณ์และกิจกรรมประจำวัน',
-    en: 'Mood & Activities',
-    descTh: 'สีอารมณ์พร้อมอีโมจิน่ารักและกิจกรรมประจำวันแบบ Daylio',
-    descEn: 'Emoji mood tracker and daily activity summary',
+  quickCheckin: {
+    th: 'กล่องบันทึกด่วน 3 วินาที (อารมณ์ & การเงิน)',
+    en: '3-Second Mood & Finance Check-in',
+    descTh: 'สลับแท็บเลือกอารมณ์พร้อมกิจกรรม หรือพิมพ์จดรายจ่ายด่วนในบรรทัดเดียว',
+    descEn: 'Tabbed quick mood + activity logger and smart 1-line expense input',
   },
-  dailyTrackers: {
-    th: 'ความคืบหน้าเป้าหมายวันนี้',
-    en: "Today's Goal Progress",
-    descTh: 'แสดงผลเป้าหมายวันนี้ แตะที่รายการเพื่อเปิดรายละเอียดและบันทึกยอด',
-    descEn: 'View goal progress; tap any goal to open details and log progress',
-  },
-  reminders: {
-    th: 'โน้ตเตือนความจำที่ตั้งไว้',
-    en: 'Note Reminders',
-    descTh: 'รายการโน้ตที่เปิดแจ้งเตือนตามวัน-เวลา',
-    descEn: 'Scheduled note notifications',
-  },
-  calendarEmail: {
-    th: 'ปฏิทินและอีเมลที่เชื่อมต่อ',
-    en: 'Calendar & Email',
-    descTh: 'สรุปกิจกรรมวันนี้และบัญชีงาน/ส่วนตัว',
-    descEn: 'Today schedule & connected email accounts',
-  },
-  cats: {
-    th: 'บ้านแมวคู่ใจ (Tamagotchi)',
-    en: 'Cat Companion Room',
-    descTh: 'แสดงน้องแมวทุกตัวที่มี พร้อมสถานะอาหารเฉพาะตัว',
-    descEn: 'All companion cats with goal-specific food status',
-  },
-  finance: {
-    th: 'สรุปการเงิน (ออม / รับ / จ่าย)',
-    en: 'Finance Summary',
-    descTh: 'ยอดเงินออม รายรับ และรายจ่ายตามช่วงเวลา',
-    descEn: 'Savings, income, and expense summary by period',
-  },
-  weeklyInsights: {
-    th: 'กราฟวิเคราะห์ Weekly Insights',
-    en: 'Weekly Insights Charts',
-    descTh: 'กราฟแนวโน้มอารมณ์ นิสัย และเป้าหมายรายสัปดาห์',
-    descEn: 'Recharts analytics for weekly habits & mood',
-  },
-  dimensions: {
-    th: 'ภาพรวมมิติชีวิตที่มีเป้าหมาย',
-    en: 'Active Goal Dimensions',
-    descTh: 'วงกลมความคืบหน้าของแต่ละมิติที่มีเป้าหมายแล้ว',
-    descEn: 'Progress rings for dimensions with active goals',
-  },
-  milestones: {
-    th: 'Milestones & เหรียญความสำเร็จ',
-    en: 'Milestones & Badges',
-    descTh: 'ติดตามสถิติต่อเนื่อง 10 วัน เหรียญปลดล็อคแมว และความสำเร็จระยะยาว',
-    descEn: 'Track streaks, cat unlocks, and long-term achievement badges',
+  catteryMini: {
+    th: 'มุมฮีลใจประจำวัน (น้องแมวปัจจุบัน)',
+    en: 'Daily Cattery Corner',
+    descTh: 'แสดงห้องนั่งเล่นพร้อมน้องแมวที่คุณมีอยู่ปัจจุบัน ปุ่มให้อาหาร/ลูบหัว และทางเข้าบ้านแมว',
+    descEn: 'Live living room showing your current unlocked cats with quick feed/pet and Cat Sanctuary link',
   },
 };

@@ -390,7 +390,13 @@ export const ShareAchievementModal: React.FC<ShareAchievementModalProps> = ({
               ref={svgContainerRef}
               className="mx-auto w-fit rounded-2xl bujo-dots bg-[#FAF6EC] dark:bg-[#17211C] border border-black/8 dark:border-white/10 px-6 py-4 overflow-hidden"
             >
-              <CatSvg coat={cat.coat} stage={stageInfo.stage} animState="happy" size={146} />
+              <CatSvg
+                coat={cat.coat}
+                stage={stageInfo.stage}
+                animState="happy"
+                variantSeed={cat.id}
+                size={146}
+              />
             </div>
 
             <div className="space-y-1">

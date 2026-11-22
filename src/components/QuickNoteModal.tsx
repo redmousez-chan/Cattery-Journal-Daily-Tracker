@@ -1,17 +1,23 @@
-import React, { useMemo, useState } from 'react';
-import { Bell, BellOff, Check, Folder, Hash, ImagePlus, Plus, X } from 'lucide-react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { Bell, BellOff, Check, Folder, Hash, ImagePlus, Plus, Wallet, X } from 'lucide-react';
 import {
   DEFAULT_JOURNAL_TAGS,
+  EXPENSE_CATEGORIES,
+  MEAL_PERIOD_OPTIONS,
   formatLocalDateKey,
   getFolderLabel,
   getTagLabel,
+  inferAutoTags,
+  inferDefaultExpenseCategory,
   inferDimensionFromFolder,
+  type MealPeriodId,
 } from '../data/dimensions';
 import { compressImageFiles } from '../utils/imageAttachment';
 import type { AppLanguage, BuJoEntry, BuJoEntryType } from '../types/journal';
 
 interface QuickNoteModalProps {
   isOpen: boolean;
+  initialType?: BuJoEntryType;
   folders: string[];
   availableTags?: string[];
   topics?: string[];
@@ -21,16 +27,19 @@ interface QuickNoteModalProps {
   onSave: (entry: Omit<BuJoEntry, 'id' | 'createdAt' | 'status'>) => void;
 }
 
-const NOTE_TYPES: { id: BuJoEntryType; symbol: string; labelTh: string; labelEn: string }[] = [
-  { id: 'note', symbol: '—', labelTh: 'โน้ต', labelEn: 'Note' },
-  { id: 'task', symbol: '•', labelTh: 'งาน', labelEn: 'Task' },
-  { id: 'priority', symbol: '★', labelTh: 'สำคัญ', labelEn: 'Priority' },
-  { id: 'idea', symbol: '!', labelTh: 'ไอเดีย', labelEn: 'Idea' },
-  { id: 'event', symbol: '○', labelTh: 'นัดหมาย', labelEn: 'Event' },
+const NOTE_TYPES: { id: BuJoEntryType; emoji: string; labelTh: string; labelEn: string }[] = [
+  { id: 'note', emoji: '📝', labelTh: 'โน้ต', labelEn: 'Note' },
+  { id: 'task', emoji: '✅', labelTh: 'งาน', labelEn: 'Task' },
+  { id: 'priority', emoji: '⭐', labelTh: 'สำคัญ', labelEn: 'Priority' },
+  { id: 'meal', emoji: '🍲', labelTh: 'อาหาร', labelEn: 'Meal' },
+  { id: 'dream', emoji: '🌙', labelTh: 'ความฝัน', labelEn: 'Dream' },
+  { id: 'idea', emoji: '💡', labelTh: 'ไอเดีย', labelEn: 'Idea' },
+  { id: 'event', emoji: '📅', labelTh: 'นัดหมาย', labelEn: 'Event' },
 ];
 
 export const QuickNoteModal: React.FC<QuickNoteModalProps> = ({
   isOpen,
+  initialType = 'note',
   folders,
   availableTags = DEFAULT_JOURNAL_TAGS,
   language = 'th',
@@ -40,22 +49,53 @@ export const QuickNoteModal: React.FC<QuickNoteModalProps> = ({
 }) => {
   const isEn = language === 'en';
   const todayKey = formatLocalDateKey();
-  const [type, setType] = useState<BuJoEntryType>('note');
+  const [type, setType] = useState<BuJoEntryType>(initialType);
   const [content, setContent] = useState('');
   const [folder, setFolder] = useState(folders[0] || 'หน้าหลัก');
+  const [mealPeriod, setMealPeriod] = useState<MealPeriodId>('lunch');
   const [selectedTags, setSelectedTags] = useState<string[]>([]);
+  const [showNewTagInput, setShowNewTagInput] = useState(false);
   const [newTagInput, setNewTagInput] = useState('');
+  const [showExpenseFields, setShowExpenseFields] = useState(initialType === 'meal');
+  const [expenseAmount, setExpenseAmount] = useState('');
+  const [expenseCategory, setExpenseCategory] = useState('ค่าใช้จ่ายทั่วไป');
   const [images, setImages] = useState<string[]>([]);
   const [reminderEnabled, setReminderEnabled] = useState(false);
   const [reminderDate, setReminderDate] = useState(todayKey);
   const [reminderTime, setReminderTime] = useState('09:00');
 
+  useEffect(() => {
+    if (isOpen) {
+      setType(initialType);
+      setShowExpenseFields(initialType === 'meal');
+      setShowNewTagInput(false);
+      if (initialType === 'meal') {
+        setExpenseCategory('อาหารและเครื่องดื่ม');
+      }
+    }
+  }, [isOpen, initialType]);
+
+  const autoTagsPreview = useMemo(() => {
+    const amtNum = Number(expenseAmount);
+    return inferAutoTags({
+      type,
+      topic: folder,
+      folder,
+      content,
+      mealPeriod: type === 'meal' ? mealPeriod : undefined,
+      existingTags: selectedTags,
+      expenseAmount: !Number.isNaN(amtNum) && amtNum > 0 ? amtNum : undefined,
+    });
+  }, [type, folder, content, mealPeriod, selectedTags, expenseAmount]);
+
   const tagOptions = useMemo(
-    () => Array.from(new Set([...availableTags, ...selectedTags])),
-    [availableTags, selectedTags]
+    () => Array.from(new Set([...availableTags, ...selectedTags, ...autoTagsPreview])),
+    [availableTags, selectedTags, autoTagsPreview]
   );
 
   if (!isOpen) return null;
+
+  const isExpenseVisible = type === 'meal' || showExpenseFields;
 
   const toggleTag = (tag: string) => {
     setSelectedTags((prev) =>
@@ -69,6 +109,25 @@ export const QuickNoteModal: React.FC<QuickNoteModalProps> = ({
     onAddTag?.(clean);
     setSelectedTags((prev) => (prev.includes(clean) ? prev : [...prev, clean]));
     setNewTagInput('');
+    setShowNewTagInput(false);
+  };
+
+  const handleSelectType = (nextType: BuJoEntryType) => {
+    setType(nextType);
+    if (nextType === 'meal') {
+      setExpenseCategory('อาหารและเครื่องดื่ม');
+      setShowExpenseFields(true);
+    } else {
+      setExpenseCategory(inferDefaultExpenseCategory({ type: nextType, folder, content }));
+      if (!expenseAmount.trim()) {
+        setShowExpenseFields(false);
+      }
+    }
+  };
+
+  const handleSelectMealPeriod = (period: MealPeriodId) => {
+    setMealPeriod(period);
+    setExpenseCategory('อาหารและเครื่องดื่ม');
   };
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -76,14 +135,40 @@ export const QuickNoteModal: React.FC<QuickNoteModalProps> = ({
     if (!content.trim() && images.length === 0) return;
 
     const chosenFolder = folder || 'หน้าหลัก';
+    const rawText = content.trim() || (isEn ? 'Photo note' : 'บันทึกภาพประกอบ');
+    let finalContent = rawText;
+
+    if (type === 'meal') {
+      const mealMeta = MEAL_PERIOD_OPTIONS.find((m) => m.id === mealPeriod);
+      const hasPrefix = /^(มื้อเช้า|มื้อกลางวัน|มื้อเย็น|ของว่าง|Breakfast|Lunch|Dinner|Snack)\s*:/i.test(
+        rawText
+      );
+      if (mealMeta && !hasPrefix) {
+        finalContent = `${isEn ? mealMeta.prefixEn : mealMeta.prefixTh}${rawText}`;
+      }
+    }
+
+    const amtNum = Number(expenseAmount);
+    const validExpense = !Number.isNaN(amtNum) && amtNum > 0 ? amtNum : undefined;
+
     onSave({
       date: todayKey,
       type,
-      content: content.trim() || (isEn ? 'Photo note' : 'บันทึกภาพประกอบ'),
-      topic: chosenFolder,
-      tags: selectedTags.length > 0 ? selectedTags : undefined,
+      content: finalContent,
+      topic:
+        type === 'meal'
+          ? 'มื้ออาหาร'
+          : type === 'dream'
+          ? 'ความฝัน'
+          : type === 'idea'
+          ? 'ไอเดีย'
+          : chosenFolder,
+      tags: autoTagsPreview.length > 0 ? autoTagsPreview : undefined,
       folder: chosenFolder,
       dimension: inferDimensionFromFolder(chosenFolder),
+      mealPeriod: type === 'meal' ? mealPeriod : undefined,
+      expenseAmount: validExpense,
+      expenseCategory: validExpense ? expenseCategory : undefined,
       images: images.length > 0 ? images : undefined,
       reminderEnabled,
       reminderDate: reminderEnabled ? reminderDate || todayKey : undefined,
@@ -93,6 +178,9 @@ export const QuickNoteModal: React.FC<QuickNoteModalProps> = ({
     setContent('');
     setSelectedTags([]);
     setNewTagInput('');
+    setShowNewTagInput(false);
+    setExpenseAmount('');
+    setShowExpenseFields(false);
     setImages([]);
     setReminderEnabled(false);
     setReminderDate(todayKey);
@@ -106,141 +194,118 @@ export const QuickNoteModal: React.FC<QuickNoteModalProps> = ({
       role="dialog"
       aria-modal="true"
       aria-labelledby="quick-note-title"
+      onClick={onClose}
     >
       <form
         onSubmit={handleSubmit}
-        className="w-full max-w-md bg-white dark:bg-[#17211C] rounded-t-3xl sm:rounded-3xl border border-black/8 dark:border-white/10 p-5 sm:p-6 space-y-4 max-h-[90vh] overflow-y-auto"
+        onClick={(e) => e.stopPropagation()}
+        className="w-full max-w-md bg-white dark:bg-[#17211C] rounded-t-3xl sm:rounded-3xl border border-black/8 dark:border-white/10 p-4 sm:p-5 space-y-3 max-h-[90vh] overflow-y-auto pb-safe"
       >
-        <div className="flex items-center justify-between">
-          <h2 id="quick-note-title" className="text-base font-semibold">
-            {isEn ? 'Add Note / Entry' : 'เพิ่มโน้ต / บันทึกใหม่'}
+        <div className="sm:hidden w-10 h-1.5 bg-black/15 dark:bg-white/20 rounded-full mx-auto -mt-0.5" />
+
+        {/* Compact Header */}
+        <div className="flex items-center justify-between gap-2">
+          <h2 id="quick-note-title" className="text-base font-semibold text-[#1A2620] dark:text-white">
+            {isEn ? 'Quick Note / New Entry' : 'จดด่วน / เพิ่มบันทึกใหม่'}
           </h2>
           <button
             type="button"
             onClick={onClose}
             aria-label={isEn ? 'Close' : 'ปิดหน้าต่าง'}
-            className="min-h-[38px] min-w-[38px] rounded-xl flex items-center justify-center hover:bg-black/5 dark:hover:bg-white/10"
+            className="min-h-[36px] min-w-[36px] rounded-xl flex items-center justify-center hover:bg-black/5 dark:hover:bg-white/10 transition-colors"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
-        <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
+        {/* Short, Non-Truncated 1-Row Category Tabs */}
+        <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
           {NOTE_TYPES.map((t) => (
             <button
               key={t.id}
               type="button"
-              onClick={() => setType(t.id)}
-              className={`min-h-[36px] px-3 rounded-xl text-xs font-medium whitespace-nowrap shrink-0 flex items-center gap-1 ${
+              onClick={() => handleSelectType(t.id)}
+              className={`min-h-[36px] px-3 rounded-xl text-xs font-medium whitespace-nowrap shrink-0 flex items-center gap-1 transition-colors ${
                 type === t.id
-                  ? 'bg-[#2F6B4F] text-white'
-                  : 'bg-[#FAF8F4] dark:bg-white/5 border border-black/8 dark:border-white/10'
+                  ? 'bg-[#2F6B4F] text-white shadow-xs'
+                  : 'bg-[#FAF8F4] dark:bg-white/5 border border-black/8 dark:border-white/10 text-[#324039] dark:text-[#C5D1CA] hover:border-[#2F6B4F]/50'
               }`}
             >
-              <span className="font-mono-num">{t.symbol}</span>
+              <span aria-hidden="true">{t.emoji}</span>
               <span>{isEn ? t.labelEn : t.labelTh}</span>
             </button>
           ))}
         </div>
 
+        {/* 1-Tap Meal Period Selector (only when Meal tab is active) */}
+        {type === 'meal' && (
+          <div className="grid grid-cols-4 gap-1.5">
+            {MEAL_PERIOD_OPTIONS.map((m) => {
+              const active = mealPeriod === m.id;
+              return (
+                <button
+                  key={m.id}
+                  type="button"
+                  onClick={() => handleSelectMealPeriod(m.id)}
+                  className={`min-h-[36px] px-2 rounded-xl text-[11px] font-medium border flex items-center justify-center gap-1 whitespace-nowrap transition-colors ${
+                    active
+                      ? 'bg-[#C26D27] text-white border-[#C26D27]'
+                      : 'bg-[#FFF8F1] dark:bg-white/5 border-[#E6C5A4]/75 dark:border-white/12 text-[#8E4912] dark:text-[#F0AF75]'
+                  }`}
+                >
+                  <span aria-hidden="true">{m.emoji}</span>
+                  <span>{isEn ? m.labelEn : m.labelTh}</span>
+                </button>
+              );
+            })}
+          </div>
+        )}
+
+        {/* Main Content Textarea */}
         <textarea
           rows={3}
           value={content}
           onChange={(e) => setContent(e.target.value)}
           autoFocus
           placeholder={
-            isEn
-              ? 'Write a note, thought, health log, or task...'
-              : 'พิมพ์บันทึก ความคิด สุขภาพ หรือสิ่งที่ต้องทำ...'
+            type === 'meal'
+              ? isEn
+                ? 'Dish name (e.g., Pad Kra Pao, Iced Latte)...'
+                : 'พิมพ์ชื่อเมนูอาหาร เช่น ข้าวผัดกะเพราไข่ดาว, ลาเต้เย็น...'
+              : type === 'dream'
+              ? isEn
+                ? 'Write what you dreamed last night...'
+                : 'เล่าความฝันเมื่อคืนก่อนลืม...'
+              : isEn
+              ? 'Write a note, diary entry, or task...'
+              : 'พิมพ์บันทึก ไดอารี่ ความคิด หรือสิ่งที่ต้องทำ...'
           }
-          className="w-full rounded-2xl border border-black/12 dark:border-white/15 bg-[#FAF8F4] dark:bg-[#101714] px-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-[#2F6B4F]"
+          className="w-full rounded-2xl border border-black/12 dark:border-white/15 bg-[#FAF8F4] dark:bg-[#101714] px-3.5 py-2.5 text-sm leading-relaxed focus:outline-none focus:ring-2 focus:ring-[#2F6B4F]"
         />
 
-        {/* Single Unified Folder / Category Picker (replaces 3 duplicate dropdowns) */}
-        <div className="space-y-1.5">
-          <label className="flex items-center gap-1.5 text-xs font-medium text-[#5E6B63] dark:text-[#98A69D]">
-            <Folder className="w-3.5 h-3.5" />
-            <span>{isEn ? 'Folder / Category' : 'หมวดหมู่ / โฟลเดอร์'}</span>
-          </label>
-          <select
-            value={folder}
-            onChange={(e) => setFolder(e.target.value)}
-            className="w-full min-h-[42px] rounded-xl border border-black/10 dark:border-white/15 bg-white dark:bg-[#101714] px-3 text-xs sm:text-sm"
-          >
-            {folders.map((f) => (
-              <option key={f} value={f}>
-                {getFolderLabel(f, language)}
-              </option>
-            ))}
-          </select>
-        </div>
-
-        {/* Multi-Tag Selector (Pick 1 or more tags + add custom tag) */}
-        <div className="space-y-2">
-          <div className="flex items-center justify-between text-xs font-medium text-[#5E6B63] dark:text-[#98A69D]">
-            <span className="flex items-center gap-1.5">
-              <Hash className="w-3.5 h-3.5" />
-              <span>
-                {isEn ? 'Tags (select multiple)' : 'แท็กจัดหมวดหมู่ (เลือกได้หลายแท็ก)'}
-              </span>
-            </span>
-            {selectedTags.length > 0 && (
-              <span className="text-[11px] text-[#2F6B4F] dark:text-[#7AC49D] font-mono-num">
-                {selectedTags.length} {isEn ? 'selected' : 'แท็ก'}
-              </span>
-            )}
-          </div>
-          <div className="flex flex-wrap gap-1.5">
-            {tagOptions.map((tag) => {
-              const active = selectedTags.includes(tag);
-              return (
-                <button
-                  key={tag}
-                  type="button"
-                  onClick={() => toggleTag(tag)}
-                  className={`min-h-[32px] px-2.5 rounded-xl text-[11px] font-medium border transition-colors ${
-                    active
-                      ? 'bg-[#2F6B4F] text-white border-[#2F6B4F]'
-                      : 'bg-[#FAF8F4] dark:bg-white/5 border-black/10 dark:border-white/12 text-[#324039] dark:text-[#C5D1CA] hover:border-[#2F6B4F]'
-                  }`}
-                >
-                  #{getTagLabel(tag, language)}
-                </button>
-              );
-            })}
-          </div>
-          <div className="flex items-center gap-1.5">
-            <input
-              type="text"
-              value={newTagInput}
-              onChange={(e) => setNewTagInput(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') {
-                  e.preventDefault();
-                  handleAddCustomTag();
-                }
-              }}
-              placeholder={isEn ? '+ Create new tag...' : '+ เพิ่มแท็กใหม่...'}
-              className="flex-1 h-9 rounded-xl border border-black/10 dark:border-white/15 bg-[#FAF8F4] dark:bg-[#101714] px-3 text-xs"
-            />
+        {/* Compact 1-Row Quick Option Chips (+ Expense, Photo, Reminder) */}
+        <div className="flex items-center gap-1.5 flex-wrap">
+          {type !== 'meal' && !showExpenseFields && (
             <button
               type="button"
-              onClick={handleAddCustomTag}
-              disabled={!newTagInput.trim()}
-              className="h-9 px-3 rounded-xl border border-black/12 dark:border-white/15 text-xs font-medium hover:border-[#2F6B4F] disabled:opacity-40 flex items-center gap-1"
+              onClick={() => setShowExpenseFields(true)}
+              className="min-h-[34px] px-2.5 rounded-xl border border-[#E4C2DA]/80 dark:border-white/15 bg-[#FCF5FA] dark:bg-white/5 text-[#753464] dark:text-[#DFA0CE] text-xs font-medium whitespace-nowrap shrink-0 flex items-center gap-1 hover:border-[#C4557A] transition-colors"
             >
-              <Plus className="w-3.5 h-3.5" />
-              <span>{isEn ? 'Add' : 'เพิ่ม'}</span>
+              <Wallet className="w-3.5 h-3.5 shrink-0" />
+              <span>{isEn ? '+ Expense' : '+ ค่าใช้จ่าย'}</span>
             </button>
-          </div>
-        </div>
+          )}
 
-        {/* Image Attachment Picker & Previews */}
-        <div className="space-y-2">
-          <label className="inline-flex items-center gap-2 min-h-[40px] px-3.5 rounded-xl border border-black/12 dark:border-white/15 text-xs font-medium cursor-pointer hover:bg-black/5 dark:hover:bg-white/10">
-            <ImagePlus className="w-4 h-4 text-[#2F6B4F] dark:text-[#7AC49D]" />
+          <label className="min-h-[34px] px-2.5 rounded-xl border border-black/10 dark:border-white/15 bg-[#FAF8F4] dark:bg-white/5 text-[#324039] dark:text-[#C5D1CA] text-xs font-medium whitespace-nowrap shrink-0 inline-flex items-center gap-1 cursor-pointer hover:border-[#2F6B4F] transition-colors">
+            <ImagePlus className="w-3.5 h-3.5 text-[#2F6B4F] dark:text-[#7AC49D] shrink-0" />
             <span>
-              {isEn ? `Attach photos (${images.length}/4)` : `แนบรูปภาพ (${images.length}/4)`}
+              {isEn
+                ? images.length > 0
+                  ? `Photos (${images.length}/4)`
+                  : 'Photo'
+                : images.length > 0
+                ? `รูปภาพ (${images.length}/4)`
+                : 'แนบรูป'}
             </span>
             <input
               type="file"
@@ -256,71 +321,229 @@ export const QuickNoteModal: React.FC<QuickNoteModalProps> = ({
             />
           </label>
 
-          {images.length > 0 && (
-            <div className="flex flex-wrap gap-2">
-              {images.map((src, idx) => (
-                <div
-                  key={idx}
-                  className="relative w-16 h-16 rounded-xl overflow-hidden border border-black/10 dark:border-white/15"
-                >
-                  <img src={src} alt={isEn ? 'Attachment' : 'รูปแนบ'} className="w-full h-full object-cover" />
-                  <button
-                    type="button"
-                    onClick={() => setImages((prev) => prev.filter((_, i) => i !== idx))}
-                    aria-label={isEn ? 'Remove photo' : 'ลบรูป'}
-                    className="absolute top-0.5 right-0.5 w-5 h-5 rounded-full bg-black/70 text-white flex items-center justify-center"
-                  >
-                    <X className="w-3 h-3" />
-                  </button>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-
-        {/* Optional Reminder Toggle + Date */}
-        <div className="rounded-2xl bg-[#FAF8F4] dark:bg-white/5 border border-black/8 dark:border-white/10 p-3 space-y-2">
           <button
             type="button"
             onClick={() => setReminderEnabled((v) => !v)}
-            className="w-full flex items-center justify-between text-xs font-medium"
+            className={`min-h-[34px] px-2.5 rounded-xl border text-xs font-medium whitespace-nowrap shrink-0 flex items-center gap-1 transition-colors ${
+              reminderEnabled
+                ? 'bg-[#2F6B4F]/12 border-[#2F6B4F]/40 text-[#2F6B4F] dark:text-[#7AC49D]'
+                : 'bg-[#FAF8F4] dark:bg-white/5 border-black/10 dark:border-white/15 text-[#324039] dark:text-[#C5D1CA] hover:border-[#2F6B4F]'
+            }`}
           >
-            <span className="flex items-center gap-1.5">
-              {reminderEnabled ? (
-                <Bell className="w-3.5 h-3.5 text-[#2F6B4F] dark:text-[#7AC49D]" />
-              ) : (
-                <BellOff className="w-3.5 h-3.5 text-[#5E6B63]" />
-              )}
-              <span>{isEn ? 'Reminder Notification' : 'แจ้งเตือนบันทึกนี้'}</span>
-            </span>
-            <span className={reminderEnabled ? 'text-[#2F6B4F] dark:text-[#7AC49D]' : 'text-[#5E6B63]'}>
-              {reminderEnabled ? (isEn ? 'On' : 'เปิดอยู่') : isEn ? 'Off' : 'ปิด'}
+            {reminderEnabled ? (
+              <Bell className="w-3.5 h-3.5 shrink-0" />
+            ) : (
+              <BellOff className="w-3.5 h-3.5 text-[#5E6B63] dark:text-[#98A69D] shrink-0" />
+            )}
+            <span>
+              {reminderEnabled
+                ? `${isEn ? 'Remind' : 'เตือน'} ${reminderTime}`
+                : isEn
+                ? 'Reminder'
+                : 'แจ้งเตือน'}
             </span>
           </button>
+        </div>
 
-          {reminderEnabled && (
-            <div className="flex items-center gap-2 pt-1 text-xs">
+        {/* Expense Inputs (Expanded when toggled OR when Meal tab is active) */}
+        {isExpenseVisible && (
+          <div className="rounded-2xl bg-[#FCF5FA] dark:bg-white/5 border border-[#E4C2DA]/65 dark:border-white/10 p-2.5 space-y-2">
+            <div className="flex items-center justify-between gap-2 text-xs font-medium text-[#753464] dark:text-[#DFA0CE]">
+              <span className="flex items-center gap-1.5">
+                <Wallet className="w-3.5 h-3.5" />
+                <span>
+                  {isEn ? 'Expense (auto-adds to daily spending)' : 'ค่าใช้จ่าย (บันทึกเข้ารายจ่ายวันนี้อัตโนมัติ)'}
+                </span>
+              </span>
+              {type !== 'meal' && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setExpenseAmount('');
+                    setShowExpenseFields(false);
+                  }}
+                  aria-label={isEn ? 'Hide expense' : 'ซ่อนช่องค่าใช้จ่าย'}
+                  className="w-6 h-6 rounded-lg flex items-center justify-center hover:bg-black/5 dark:hover:bg-white/10"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
+            <div className="grid grid-cols-2 gap-2">
               <input
-                type="date"
-                value={reminderDate}
-                onChange={(e) => setReminderDate(e.target.value)}
-                aria-label={isEn ? 'Reminder date' : 'วันที่แจ้งเตือน'}
-                className="flex-1 h-8 rounded-lg border border-black/12 dark:border-white/15 bg-white dark:bg-[#101714] px-2 font-mono-num"
+                type="number"
+                min={0}
+                step="any"
+                value={expenseAmount}
+                onChange={(e) => setExpenseAmount(e.target.value)}
+                placeholder={isEn ? 'Cost (฿)' : 'ราคา (บาท)'}
+                className="min-h-[36px] rounded-xl border border-black/10 dark:border-white/15 bg-white dark:bg-[#101714] px-3 text-xs font-mono-num"
               />
+              <select
+                value={expenseCategory}
+                onChange={(e) => setExpenseCategory(e.target.value)}
+                aria-label={isEn ? 'Expense category' : 'หมวดค่าใช้จ่าย'}
+                className="min-h-[36px] rounded-xl border border-black/10 dark:border-white/15 bg-white dark:bg-[#101714] px-2 text-xs"
+              >
+                {EXPENSE_CATEGORIES.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.emoji} {isEn ? c.labelEn : c.labelTh}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+        )}
+
+        {/* Attached Photo Previews (only shown when images exist) */}
+        {images.length > 0 && (
+          <div className="flex items-center gap-2 overflow-x-auto no-scrollbar">
+            {images.map((src, idx) => (
+              <div
+                key={idx}
+                className="relative w-14 h-14 rounded-xl overflow-hidden border border-black/10 dark:border-white/15 shrink-0"
+              >
+                <img
+                  src={src}
+                  alt={isEn ? 'Attachment' : 'รูปแนบ'}
+                  className="w-full h-full object-cover"
+                />
+                <button
+                  type="button"
+                  onClick={() => setImages((prev) => prev.filter((_, i) => i !== idx))}
+                  aria-label={isEn ? 'Remove photo' : 'ลบรูป'}
+                  className="absolute top-0.5 right-0.5 w-5 h-5 rounded-full bg-black/70 text-white flex items-center justify-center"
+                >
+                  <X className="w-3 h-3" />
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
+
+        {/* Reminder Date/Time Inputs (only shown when enabled) */}
+        {reminderEnabled && (
+          <div className="flex items-center gap-2 rounded-2xl bg-[#FAF8F4] dark:bg-white/5 border border-black/8 dark:border-white/10 px-3 py-2 text-xs">
+            <input
+              type="date"
+              value={reminderDate}
+              onChange={(e) => setReminderDate(e.target.value)}
+              aria-label={isEn ? 'Reminder date' : 'วันที่แจ้งเตือน'}
+              className="flex-1 h-8 rounded-lg border border-black/12 dark:border-white/15 bg-white dark:bg-[#101714] px-2 font-mono-num"
+            />
+            <input
+              type="time"
+              value={reminderTime}
+              onChange={(e) => setReminderTime(e.target.value)}
+              aria-label={isEn ? 'Reminder time' : 'เวลาแจ้งเตือน'}
+              className="w-28 h-8 rounded-lg border border-black/12 dark:border-white/15 bg-white dark:bg-[#101714] px-2 font-mono-num"
+            />
+          </div>
+        )}
+
+        {/* Compact Inline Folder Picker */}
+        <div className="flex items-center gap-2.5">
+          <label
+            htmlFor="quick-note-folder"
+            className="flex items-center gap-1.5 text-xs font-medium text-[#5E6B63] dark:text-[#98A69D] whitespace-nowrap shrink-0"
+          >
+            <Folder className="w-3.5 h-3.5" />
+            <span>{isEn ? 'Folder' : 'โฟลเดอร์'}</span>
+          </label>
+          <select
+            id="quick-note-folder"
+            value={folder}
+            onChange={(e) => {
+              const nextF = e.target.value;
+              setFolder(nextF);
+              if (type !== 'meal') {
+                setExpenseCategory(inferDefaultExpenseCategory({ type, folder: nextF, content }));
+              }
+            }}
+            className="flex-1 min-h-[38px] rounded-xl border border-black/10 dark:border-white/15 bg-[#FAF8F4] dark:bg-[#101714] px-3 text-xs font-medium"
+          >
+            {folders.map((f) => (
+              <option key={f} value={f}>
+                {getFolderLabel(f, language)}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        {/* Single-Row Horizontal Scrollable Tags Strip */}
+        <div className="space-y-1.5">
+          <div className="flex items-center justify-between text-[11px] font-medium text-[#5E6B63] dark:text-[#98A69D]">
+            <span className="flex items-center gap-1">
+              <Hash className="w-3 h-3" />
+              <span>{isEn ? 'Tags' : 'แท็ก'}</span>
+            </span>
+            {autoTagsPreview.length > 0 && (
+              <span className="text-[#2F6B4F] dark:text-[#7AC49D] font-mono-num">
+                {autoTagsPreview.length} {isEn ? 'selected' : 'แท็ก'}
+              </span>
+            )}
+          </div>
+          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5">
+            {tagOptions.map((tag) => {
+              const active = autoTagsPreview.includes(tag);
+              return (
+                <button
+                  key={tag}
+                  type="button"
+                  onClick={() => toggleTag(tag)}
+                  className={`min-h-[30px] px-2.5 rounded-xl text-[11px] font-medium border whitespace-nowrap shrink-0 transition-colors ${
+                    active
+                      ? 'bg-[#2F6B4F] text-white border-[#2F6B4F]'
+                      : 'bg-[#FAF8F4] dark:bg-white/5 border-black/10 dark:border-white/12 text-[#324039] dark:text-[#C5D1CA] hover:border-[#2F6B4F]'
+                  }`}
+                >
+                  #{getTagLabel(tag, language)}
+                </button>
+              );
+            })}
+            <button
+              type="button"
+              onClick={() => setShowNewTagInput((v) => !v)}
+              className="min-h-[30px] px-2.5 rounded-xl text-[11px] font-medium border border-dashed border-black/20 dark:border-white/20 text-[#5E6B63] dark:text-[#98A69D] whitespace-nowrap shrink-0 flex items-center gap-1 hover:border-[#2F6B4F] hover:text-[#2F6B4F] transition-colors"
+            >
+              <Plus className="w-3 h-3" />
+              <span>{isEn ? 'New tag' : 'แท็กใหม่'}</span>
+            </button>
+          </div>
+
+          {showNewTagInput && (
+            <div className="flex items-center gap-1.5 pt-0.5">
               <input
-                type="time"
-                value={reminderTime}
-                onChange={(e) => setReminderTime(e.target.value)}
-                aria-label={isEn ? 'Reminder time' : 'เวลาแจ้งเตือน'}
-                className="w-28 h-8 rounded-lg border border-black/12 dark:border-white/15 bg-white dark:bg-[#101714] px-2 font-mono-num"
+                type="text"
+                value={newTagInput}
+                onChange={(e) => setNewTagInput(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    handleAddCustomTag();
+                  }
+                }}
+                autoFocus
+                placeholder={isEn ? 'Type new tag name...' : 'พิมพ์ชื่อแท็กใหม่...'}
+                className="flex-1 h-8 rounded-xl border border-black/10 dark:border-white/15 bg-[#FAF8F4] dark:bg-[#101714] px-3 text-xs"
               />
+              <button
+                type="button"
+                onClick={handleAddCustomTag}
+                disabled={!newTagInput.trim()}
+                className="h-8 px-3 rounded-xl bg-[#2F6B4F] text-white text-xs font-medium disabled:opacity-40"
+              >
+                {isEn ? 'Add' : 'เพิ่ม'}
+              </button>
             </div>
           )}
         </div>
 
+        {/* Always-Visible Primary Save CTA */}
         <button
           type="submit"
-          className="w-full min-h-[44px] rounded-2xl bg-[#2F6B4F] text-white text-sm font-medium flex items-center justify-center gap-1.5 hover:bg-[#25573F]"
+          disabled={!content.trim() && images.length === 0}
+          className="w-full min-h-[44px] rounded-2xl bg-[#2F6B4F] text-white text-sm font-semibold flex items-center justify-center gap-1.5 hover:bg-[#25573F] active:scale-[0.99] disabled:opacity-45 transition-all"
         >
           <Check className="w-4 h-4" />
           <span>{isEn ? 'Save Note' : 'บันทึกโน้ต'}</span>

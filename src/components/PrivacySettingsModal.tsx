@@ -1,34 +1,66 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   ArrowDown,
+  ArrowLeft,
   ArrowUp,
   Bell,
+  BookOpen,
+  Briefcase,
+  Calendar,
   Check,
+  ChevronRight,
+  Cloud,
+  CloudDownload,
+  CloudUpload,
   Copy,
   Download,
+  Droplets,
+  ExternalLink,
   Eye,
   EyeOff,
   FileSpreadsheet,
   FileText,
   Fingerprint,
+  FolderPlus,
   Globe,
+  HardDrive,
   Heart,
+  HeartPulse,
   HelpCircle,
   LayoutGrid,
+  Link2,
   Lock,
+  Mail,
   Moon,
   Palette,
+  Plus,
   RefreshCw,
   RotateCcw,
   ScanFace,
+  Share2,
   ShieldCheck,
   Smartphone,
   Sun,
+  Target,
   Trash2,
+  Type,
   Upload,
+  User,
+  Watch,
   X,
 } from 'lucide-react';
-import { ACCENT_THEMES, APP_VERSION, SISTER_AVATAR_URL } from '../data/dimensions';
+import {
+  ACCENT_THEMES,
+  APP_VERSION,
+  DEFAULT_GOALS_SECTIONS,
+  DEFAULT_NOTION_FOLDERS,
+  DEFAULT_PLANNER_SECTIONS,
+  GOALS_SECTION_LABELS,
+  PLANNER_SECTION_LABELS,
+  SISTER_AVATAR_URL,
+  formatLocalDateKey,
+  getFolderLabel,
+} from '../data/dimensions';
 import { PWAInstallButton } from './PWAInstallButton';
 import { getT, WIDGET_LABELS } from '../data/i18n';
 import {
@@ -40,13 +72,41 @@ import {
   getBiometricEnvironmentStatus,
   registerDeviceBiometric,
 } from '../services/biometricLock';
-import { playGentleAlertChime } from '../services/weatherAndHealth';
-import { exportEventsToIcs } from '../services/googleWorkspace';
+import {
+  connectBluetoothHeartRate,
+  isWebBluetoothSupported,
+  parseHealthExportFile,
+  playGentleAlertChime,
+} from '../services/weatherAndHealth';
+import {
+  DRIVE_BACKUP_FILENAME,
+  connectGoogleWorkspaceAccount,
+  downloadBackupFromGoogleDrive,
+  exportEventsToIcs,
+  fetchGmailSummary,
+  fetchGoogleCalendarEvents,
+  findDriveBackupFile,
+  getAnyActiveWorkspaceToken,
+  getCurrentGoogleUserEmail,
+  getTokenForEmail,
+  parseIcsEvents,
+  uploadBackupToGoogleDrive,
+} from '../services/googleWorkspace';
 import type {
   AccentTheme,
+  AppFontSize,
   AppLanguage,
   AppState,
+  BuJoEntry,
+  CalendarEventItem,
+  ConnectedEmailAccount,
+  DailyTrackerLog,
   DashboardWidgetId,
+  EmailAccountRole,
+  GoalsSectionId,
+  PeriodTrackerSettings,
+  PlannerDefaultView,
+  PlannerSectionId,
 } from '../types/journal';
 
 interface PrivacySettingsModalProps {
@@ -55,18 +115,42 @@ interface PrivacySettingsModalProps {
   onClose: () => void;
   onToggleTheme: () => void;
   onSetLanguage: (lang: AppLanguage) => void;
+  onSetFontSize?: (size: AppFontSize) => void;
   onSetAccentTheme: (theme: AccentTheme) => void;
   onToggleDashboardWidget: (id: DashboardWidgetId) => void;
   onMoveDashboardWidget: (id: DashboardWidgetId, direction: 'up' | 'down') => void;
   onResetDashboardConfig: () => void;
+  onToggleGoalsSection?: (id: GoalsSectionId) => void;
+  onMoveGoalsSection?: (id: GoalsSectionId, direction: 'up' | 'down') => void;
+  onResetGoalsConfig?: () => void;
+  onTogglePlannerSection?: (id: PlannerSectionId) => void;
+  onMovePlannerSection?: (id: PlannerSectionId, direction: 'up' | 'down') => void;
+  onResetPlannerConfig?: () => void;
+  onSetPlannerDefaultView?: (view: PlannerDefaultView) => void;
+  onAddCustomFolder?: (folderName: string) => void;
+  onDeleteCustomFolder?: (folderName: string) => void;
+  onUpsertEmailAccount?: (account: ConnectedEmailAccount) => void;
+  onRemoveEmailAccount?: (accountId: string) => void;
+  onMergeCalendarEvents?: (events: CalendarEventItem[], replaceSource?: 'google' | 'ics') => void;
+  onAddBuJoEntry?: (entry: Omit<BuJoEntry, 'id' | 'createdAt' | 'status'>) => void;
+  onUpdateDailyLog?: (
+    dateKey: string,
+    patch: Partial<Omit<DailyTrackerLog, 'date' | 'goalProgress'>>
+  ) => void;
+  onLogGoalProgress?: (goalId: string, amount: number) => void;
+  onNavigateTab?: (tab: 'dashboard' | 'goals' | 'planner' | 'garden') => void;
+  onOpenNewGoal?: () => void;
   onUpdatePrivacy: (patch: Partial<AppState['privacy']>) => void;
+  onUpdatePeriodSettings?: (patch: Partial<PeriodTrackerSettings>) => void;
+  onSetDriveSyncMeta?: (meta: { lastDriveSyncAt: string; driveBackupFileId?: string }) => void;
   onRestoreState: (next: AppState) => void;
   onResetAll: () => void;
   onLockNow: () => void;
   onOpenTutorial?: () => void;
+  onActionToast?: (title: string, detail?: string) => void;
 }
 
-type SettingsTab = 'general' | 'dashboard' | 'data';
+type SettingsTab = 'general' | 'dashboard' | 'goals' | 'planner' | 'sync' | 'data' | 'about';
 
 function triggerDownload(blob: Blob, filename: string) {
   const url = URL.createObjectURL(blob);
@@ -91,17 +175,41 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
   onClose,
   onToggleTheme,
   onSetLanguage,
+  onSetFontSize,
   onSetAccentTheme,
   onToggleDashboardWidget,
   onMoveDashboardWidget,
   onResetDashboardConfig,
+  onToggleGoalsSection,
+  onMoveGoalsSection,
+  onResetGoalsConfig,
+  onTogglePlannerSection,
+  onMovePlannerSection,
+  onResetPlannerConfig,
+  onSetPlannerDefaultView,
+  onAddCustomFolder,
+  onDeleteCustomFolder,
+  onUpsertEmailAccount,
+  onRemoveEmailAccount,
+  onMergeCalendarEvents,
+  onAddBuJoEntry,
+  onUpdateDailyLog,
+  onLogGoalProgress,
+  onNavigateTab,
+  onOpenNewGoal,
   onUpdatePrivacy,
+  onUpdatePeriodSettings,
+  onSetDriveSyncMeta,
   onRestoreState,
   onResetAll,
   onLockNow,
   onOpenTutorial,
+  onActionToast,
 }) => {
   const [activeTab, setActiveTab] = useState<SettingsTab>('general');
+  // Mobile drill-down: show crisp vertical menu list first when opened on mobile
+  const [mobileSectionOpen, setMobileSectionOpen] = useState(false);
+
   const [newPin, setNewPin] = useState('');
   const [backupPass, setBackupPass] = useState('');
   const [statusMsg, setStatusMsg] = useState('');
@@ -114,11 +222,38 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
     () => (typeof Notification !== 'undefined' ? Notification.permission : 'unsupported')
   );
 
+  // Journal folder quick add
+  const [newFolderName, setNewFolderName] = useState('');
+
+  // External Sync states (Google Drive, Google Calendar, Gmail, .ics, Health Apps, Bluetooth)
+  const [syncBusy, setSyncBusy] = useState(false);
+  const [bleBusy, setBleBusy] = useState(false);
+  const [activeEmailTab, setActiveEmailTab] = useState<'all' | 'work' | 'personal'>('all');
+
+  // Google Drive Cloud Backup states (in-memory token only + mandatory explicit confirmation dialog)
+  const [driveBusy, setDriveBusy] = useState(false);
+  const [driveConnectedEmail, setDriveConnectedEmail] = useState<string | null>(() =>
+    getCurrentGoogleUserEmail()
+  );
+  const [driveRemoteInfo, setDriveRemoteInfo] = useState<{
+    id: string;
+    name: string;
+    modifiedTime?: string;
+  } | null>(null);
+  const [driveConfirmDialog, setDriveConfirmDialog] = useState<
+    | { mode: 'upload'; existingModifiedTime?: string }
+    | { mode: 'restore'; payload: AppState; modifiedTime?: string }
+    | null
+  >(null);
+
   const t = getT(state.language);
   const isEn = state.language === 'en';
+  const todayKey = formatLocalDateKey();
 
   useEffect(() => {
     if (!isOpen) return;
+    setMobileSectionOpen(false);
+    setDriveConnectedEmail(getCurrentGoogleUserEmail());
     getBiometricEnvironmentStatus().then((res) => {
       setBiometricSupported(res.supported);
       setBiometricInWebView(res.inWebView);
@@ -128,15 +263,99 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
     }
   }, [isOpen]);
 
+  const goalsSections = useMemo(
+    () => (state.goalsConfig && state.goalsConfig.length > 0 ? state.goalsConfig : DEFAULT_GOALS_SECTIONS),
+    [state.goalsConfig]
+  );
+
+  const plannerSections = useMemo(
+    () =>
+      state.plannerConfig && state.plannerConfig.length > 0
+        ? state.plannerConfig
+        : DEFAULT_PLANNER_SECTIONS,
+    [state.plannerConfig]
+  );
+
+  const filteredEmails = useMemo(
+    () =>
+      state.emailAccounts.filter((a) =>
+        activeEmailTab === 'all' ? true : a.role === activeEmailTab
+      ),
+    [state.emailAccounts, activeEmailTab]
+  );
+
   if (!isOpen) return null;
 
   const notify = (msg: string) => {
     setStatusMsg(msg);
-    setTimeout(() => setStatusMsg(''), 5000);
+    setTimeout(() => setStatusMsg(''), 5500);
+  };
+
+  const menuItems: {
+    id: SettingsTab;
+    label: string;
+    desc: string;
+    icon: React.ComponentType<{ className?: string }>;
+    badge?: string;
+  }[] = [
+    {
+      id: 'general',
+      label: isEn ? 'Display, Font & Theme' : 'ภาษา ตัวอักษร & ธีมสี',
+      desc: isEn ? 'Language, text size, colors, alerts & cycle' : 'ภาษา ขนาดตัวอักษร โหมดมืด ธีมสี แจ้งเตือน & รอบเดือน',
+      icon: Palette,
+    },
+    {
+      id: 'dashboard',
+      label: isEn ? 'Dashboard Layout' : 'จัดการหน้า Dashboard',
+      desc: isEn ? 'Reorder or hide dashboard cards' : 'จัดลำดับและซ่อน/แสดงรายงานหน้าหลัก',
+      icon: LayoutGrid,
+    },
+    {
+      id: 'goals',
+      label: isEn ? 'Goals Page Management' : 'จัดการหน้าเป้าหมาย',
+      desc: isEn ? 'Customize goal filters, cards & archive' : 'จัดลำดับและซ่อน/แสดงส่วนต่างๆ ในหน้าเป้าหมาย',
+      icon: Target,
+    },
+    {
+      id: 'planner',
+      label: isEn ? 'Journal Page Management' : 'จัดการหน้าสมุดบันทึก',
+      desc: isEn ? 'Default view, daily sections & folders' : 'มุมมองเริ่มต้น จัดลำดับรายงาน และโฟลเดอร์โน้ต',
+      icon: BookOpen,
+    },
+    {
+      id: 'sync',
+      label: isEn ? 'External App Sync' : 'ซิงค์ข้อมูลกับแอปภายนอก',
+      desc: isEn ? 'Google Calendar, Gmail, .ics & Health apps' : 'Google Calendar, Gmail, ปฏิทิน .ics และแอปสุขภาพ',
+      icon: Link2,
+      badge:
+        state.emailAccounts.length > 0
+          ? String(state.emailAccounts.length)
+          : undefined,
+    },
+    {
+      id: 'data',
+      label: isEn ? 'Export, Backup & Security' : 'ส่งออกข้อมูล & ล็อกแอป',
+      desc: isEn ? 'JSON/CSV/MD export, PIN, biometric & reset' : 'สำรองข้อมูล กู้คืน รหัส PIN สแกนนิ้ว และล้างค่า',
+      icon: Download,
+    },
+    {
+      id: 'about',
+      label: isEn ? 'About & Guide' : 'เกี่ยวกับแอป & คู่มือ',
+      desc: isEn
+        ? `Guide, Saturday Sister credits, Android / .APK · v${APP_VERSION}`
+        : `คู่มือใช้งาน เครดิตผู้จัดทำ ติดตั้ง Android / .APK · v${APP_VERSION}`,
+      icon: HelpCircle,
+    },
+  ];
+
+  const activeMenuMeta = menuItems.find((m) => m.id === activeTab) || menuItems[0];
+
+  const handleSelectMenu = (id: SettingsTab) => {
+    setActiveTab(id);
+    setMobileSectionOpen(true);
   };
 
   const handleRequestBrowserNotifications = async () => {
-    // Always test sound + vibration so Android WebView APK users get immediate, reliable feedback
     playGentleAlertChime();
 
     if (typeof Notification === 'undefined') {
@@ -227,6 +446,254 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
     }
   };
 
+  // External Sync Handlers (Google Calendar, Gmail, .ics, Health Apps, Bluetooth)
+  const handleConnectGoogleAccount = async (role: EmailAccountRole) => {
+    setSyncBusy(true);
+    try {
+      const { email, displayName, accessToken } = await connectGoogleWorkspaceAccount(role);
+      const roleLabel =
+        role === 'work' ? (isEn ? 'Work' : 'งาน') : isEn ? 'Personal' : 'ส่วนตัว';
+
+      let gmailOk = false;
+      let gmailErr = '';
+      try {
+        const accountSummary = await fetchGmailSummary(accessToken, email, displayName, role);
+        onUpsertEmailAccount?.(accountSummary);
+        gmailOk = true;
+      } catch (e: any) {
+        gmailErr = e?.message || 'Gmail sync failed';
+      }
+
+      const now = new Date();
+      const timeMin = new Date(now.getFullYear(), now.getMonth() - 1, 1).toISOString();
+      const timeMax = new Date(now.getFullYear(), now.getMonth() + 4, 0, 23, 59, 59).toISOString();
+      let calCount = 0;
+      let calErr = '';
+      try {
+        const gcalEvents = await fetchGoogleCalendarEvents(accessToken, role, timeMin, timeMax);
+        onMergeCalendarEvents?.(gcalEvents);
+        calCount = gcalEvents.length;
+      } catch (e: any) {
+        calErr = e?.message || 'Calendar sync failed';
+      }
+
+      if (calErr) {
+        notify(
+          gmailOk
+            ? isEn
+              ? `Gmail (${email}) connected, but Google Calendar failed: ${calErr}`
+              : `เชื่อม Gmail (${email}) สำเร็จ แต่ปฏิทินยังไม่มา: ${calErr}`
+            : calErr
+        );
+      } else {
+        const msg = isEn
+          ? `Connected ${roleLabel} (${email}) — synced ${calCount} Google Calendar events.`
+          : `เชื่อมต่อบัญชี${roleLabel} (${email}) แล้ว · ดึงกิจกรรม Google Calendar มา ${calCount} รายการ`;
+        notify(msg);
+        onActionToast?.(
+          isEn ? 'Google Workspace Synced' : 'ซิงค์ Gmail & ปฏิทินสำเร็จ',
+          msg
+        );
+      }
+      if (!gmailOk && gmailErr && !calErr) {
+        notify(
+          isEn
+            ? `Synced ${calCount} Calendar events, but Gmail could not load: ${gmailErr}`
+            : `ดึงปฏิทินมา ${calCount} รายการแล้ว แต่ Gmail ยังไม่พร้อม: ${gmailErr}`
+        );
+      }
+    } catch (err: any) {
+      notify(err?.message || (isEn ? 'Connection cancelled or failed' : 'การเชื่อมต่อถูกยกเลิกหรือมีข้อผิดพลาด'));
+    } finally {
+      setSyncBusy(false);
+    }
+  };
+
+  const handleRefreshAccount = async (account: ConnectedEmailAccount) => {
+    const token = getTokenForEmail(account.email);
+    if (!token) {
+      await handleConnectGoogleAccount(account.role);
+      return;
+    }
+    setSyncBusy(true);
+    try {
+      const now = new Date();
+      const timeMin = new Date(now.getFullYear(), now.getMonth() - 1, 1).toISOString();
+      const timeMax = new Date(now.getFullYear(), now.getMonth() + 4, 0, 23, 59, 59).toISOString();
+
+      let calCount = 0;
+      let calErr = '';
+      try {
+        const updated = await fetchGmailSummary(
+          token,
+          account.email,
+          account.displayName,
+          account.role
+        );
+        onUpsertEmailAccount?.(updated);
+      } catch {
+        await handleConnectGoogleAccount(account.role);
+        return;
+      }
+
+      try {
+        const gcalEvents = await fetchGoogleCalendarEvents(token, account.role, timeMin, timeMax);
+        onMergeCalendarEvents?.(gcalEvents);
+        calCount = gcalEvents.length;
+      } catch (e: any) {
+        calErr = e?.message || '';
+      }
+
+      if (calErr) {
+        notify(
+          isEn
+            ? `Refreshed Gmail (${account.email}), Calendar error: ${calErr}`
+            : `อัปเดต Gmail แล้ว แต่ดึงปฏิทินไม่ได้: ${calErr}`
+        );
+      } else {
+        const msg = isEn
+          ? `Refreshed ${account.email} — synced ${calCount} calendar events.`
+          : `อัปเดตข้อมูลจาก ${account.email} แล้ว · พบกิจกรรมปฏิทิน ${calCount} รายการ`;
+        notify(msg);
+        onActionToast?.(isEn ? 'Calendar & Gmail Updated' : 'อัปเดตปฏิทินและอีเมลแล้ว', msg);
+      }
+    } catch {
+      notify(
+        isEn
+          ? 'Session expired — please reconnect your Google account.'
+          : 'เซสชันหมดอายุ กรุณาเชื่อมต่อบัญชีใหม่อีกครั้ง'
+      );
+    } finally {
+      setSyncBusy(false);
+    }
+  };
+
+  const handleExportAllCalendarIcs = () => {
+    const ics = exportEventsToIcs(state.calendarEvents);
+    triggerDownload(
+      new Blob([ics], { type: 'text/calendar;charset=utf-8' }),
+      `cattery-journal-${todayKey}.ics`
+    );
+    notify(isEn ? 'Exported calendar .ics file.' : 'ส่งออกไฟล์ปฏิทิน .ics สำเร็จ');
+  };
+
+  const handleImportCalendarIcs = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const text = await file.text();
+      const events = parseIcsEvents(text);
+      onMergeCalendarEvents?.(events, 'ics');
+      notify(
+        isEn
+          ? `Imported ${events.length} events from .ics file.`
+          : `นำเข้ากิจกรรมจากไฟล์ .ics จำนวน ${events.length} รายการแล้ว`
+      );
+    } catch {
+      notify(isEn ? 'Could not read .ics file.' : 'ไม่สามารถอ่านไฟล์ .ics นี้ได้');
+    } finally {
+      e.target.value = '';
+    }
+  };
+
+  const handleHealthFileSync = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const parsed = await parseHealthExportFile(file);
+      const summaryParts: string[] = [];
+      if (parsed.sleepHours !== undefined) {
+        onUpdateDailyLog?.(todayKey, {
+          sleepHours: parsed.sleepHours,
+          sleepQuality: parsed.sleepQuality,
+          sleepSource: parsed.sourceLabel,
+        });
+        summaryParts.push(
+          isEn ? `Sleep ${parsed.sleepHours}h` : `นอน ${parsed.sleepHours} ชม.`
+        );
+      }
+      if (parsed.steps && parsed.steps > 0) {
+        const stepGoal = state.goals.find(
+          (g) => g.dimension === 'physical' && /ก้าว|step/i.test(`${g.title} ${g.unit}`)
+        );
+        if (stepGoal && onLogGoalProgress) {
+          onLogGoalProgress(stepGoal.id, parsed.steps);
+        }
+        summaryParts.push(
+          isEn
+            ? `${parsed.steps.toLocaleString('en-US')} steps`
+            : `${parsed.steps.toLocaleString('th-TH')} ก้าว`
+        );
+      }
+      if (parsed.heartRateBpm || parsed.bloodPressure) {
+        const vitals = [
+          parsed.heartRateBpm ? `ชีพจร ${parsed.heartRateBpm} bpm` : '',
+          parsed.bloodPressure ? `ความดัน ${parsed.bloodPressure}` : '',
+        ]
+          .filter(Boolean)
+          .join(' · ');
+        onAddBuJoEntry?.({
+          date: todayKey,
+          type: 'note',
+          content: `ซิงค์สุขภาพ (${parsed.sourceLabel}): ${vitals}`,
+          topic: 'สุขภาพ',
+          folder: 'สุขภาพ',
+          tags: ['สุขภาพ'],
+          dimension: 'physical',
+          reminderEnabled: false,
+        });
+        summaryParts.push(vitals);
+      }
+      if (summaryParts.length > 0) {
+        const detail = summaryParts.join(' · ');
+        notify(
+          isEn ? `Health data synced: ${detail}` : `ซิงค์ข้อมูลสุขภาพสำเร็จ: ${detail}`
+        );
+        onActionToast?.(isEn ? 'Health data synced!' : 'ซิงค์ข้อมูลสุขภาพสำเร็จ!', detail);
+      } else {
+        notify(
+          isEn
+            ? 'File imported, but no sleep/steps/heart-rate fields were detected.'
+            : 'อ่านไฟล์แล้ว แต่ไม่พบค่านอน/จำนวนก้าว/ชีพจรในไฟล์นี้ค่ะ'
+        );
+      }
+    } catch {
+      notify(
+        isEn
+          ? 'Could not parse this health file. Try CSV, JSON, or XML.'
+          : 'ไม่สามารถอ่านไฟล์สุขภาพนี้ได้ กรุณาลองไฟล์ .csv / .json / .xml ค่ะ'
+      );
+    } finally {
+      e.target.value = '';
+    }
+  };
+
+  const handleBluetoothHealthSync = async () => {
+    setBleBusy(true);
+    try {
+      const res = await connectBluetoothHeartRate();
+      onAddBuJoEntry?.({
+        date: todayKey,
+        type: 'note',
+        content: `ชีพจรจาก ${res.deviceName}: ${res.heartRateBpm} bpm`,
+        topic: 'สุขภาพ',
+        folder: 'สุขภาพ',
+        tags: ['สุขภาพ'],
+        dimension: 'physical',
+        reminderEnabled: false,
+      });
+      const msg = isEn
+        ? `Synced ${res.heartRateBpm} bpm from ${res.deviceName}`
+        : `อ่านค่าชีพจร ${res.heartRateBpm} bpm จาก ${res.deviceName} แล้ว`;
+      notify(msg);
+      onActionToast?.(isEn ? 'Bluetooth Heart Rate Synced' : 'ซิงค์ชีพจรจากนาฬิกาแล้ว', msg);
+    } catch (err: any) {
+      notify(err?.message || (isEn ? 'Could not connect Bluetooth device' : 'ไม่สามารถเชื่อมต่ออุปกรณ์ Bluetooth ได้'));
+    } finally {
+      setBleBusy(false);
+    }
+  };
+
   const handleEnableDeviceBiometric = async () => {
     setBiometricBusy(true);
     try {
@@ -254,7 +721,6 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
     notify('บันทึกรหัส PIN สำรองแล้ว');
   };
 
-  // Standard Portable Data Exports
   const handleExportPlainJson = () => {
     const blob = new Blob([JSON.stringify(state, null, 2)], {
       type: 'application/json;charset=utf-8',
@@ -391,10 +857,8 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
     try {
       const content = await file.text();
       const rawJson = JSON.parse(content);
-      // Detect plain AppState JSON vs encrypted envelope
       if (rawJson && typeof rawJson === 'object' && Array.isArray(rawJson.goals)) {
-        onRestoreState(rawJson as AppState);
-        notify(isEn ? 'Restored data from JSON file.' : 'กู้คืนข้อมูลจากไฟล์ JSON เรียบร้อยแล้ว');
+        setDriveConfirmDialog({ mode: 'restore', payload: rawJson as AppState });
         return;
       }
       if (backupPass.length < 4) {
@@ -403,816 +867,2164 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
       }
       const plain = await decryptBackupPayload(content, backupPass);
       const parsed = JSON.parse(plain) as AppState;
-      onRestoreState(parsed);
-      notify('กู้คืนข้อมูลจากไฟล์เข้ารหัสเรียบร้อยแล้ว');
+      setDriveConfirmDialog({ mode: 'restore', payload: parsed });
     } catch {
       notify('รหัสผ่านไม่ถูกต้องหรือไฟล์สำรองเสียหาย');
+    } finally {
+      e.target.value = '';
     }
+  };
+
+  // Ensure Google Drive OAuth token (in-memory only)
+  const ensureDriveToken = async (): Promise<string> => {
+    const existingToken = getAnyActiveWorkspaceToken();
+    if (existingToken) {
+      const email = getCurrentGoogleUserEmail();
+      if (email) setDriveConnectedEmail(email);
+      return existingToken;
+    }
+    const connected = await connectGoogleWorkspaceAccount('personal');
+    setDriveConnectedEmail(connected.email);
+    return connected.accessToken;
+  };
+
+  const handleSignInGoogleDrive = async () => {
+    setDriveBusy(true);
+    try {
+      const connected = await connectGoogleWorkspaceAccount('personal');
+      setDriveConnectedEmail(connected.email);
+      const existingFile = await findDriveBackupFile(connected.accessToken, state.driveBackupFileId);
+      setDriveRemoteInfo(existingFile);
+      notify(
+        isEn
+          ? `Signed in with Google (${connected.email}). Ready to sync with Google Drive.`
+          : `เข้าสู่ระบบ Google (${connected.email}) เรียบร้อย พร้อมซิงค์กับ Google Drive แล้วค่ะ`
+      );
+    } catch (err: any) {
+      notify(
+        err?.message ||
+          (isEn ? 'Google sign-in was cancelled.' : 'ยกเลิกการเชื่อมต่อ Google Drive')
+      );
+    } finally {
+      setDriveBusy(false);
+    }
+  };
+
+  const handlePrepareDriveUpload = async () => {
+    setDriveBusy(true);
+    try {
+      const token = await ensureDriveToken();
+      const existingFile = await findDriveBackupFile(token, state.driveBackupFileId);
+      setDriveRemoteInfo(existingFile);
+      setDriveConfirmDialog({
+        mode: 'upload',
+        existingModifiedTime: existingFile?.modifiedTime,
+      });
+    } catch (err: any) {
+      notify(
+        err?.message ||
+          (isEn ? 'Could not connect to Google Drive.' : 'ไม่สามารถเชื่อมต่อ Google Drive ได้')
+      );
+    } finally {
+      setDriveBusy(false);
+    }
+  };
+
+  const handleConfirmDriveUpload = async () => {
+    setDriveConfirmDialog(null);
+    setDriveBusy(true);
+    try {
+      const token = await ensureDriveToken();
+      const existingFileId = driveRemoteInfo?.id || state.driveBackupFileId;
+      const result = await uploadBackupToGoogleDrive(
+        token,
+        JSON.stringify(state, null, 2),
+        existingFileId
+      );
+      const syncedAt = new Date().toLocaleString(isEn ? 'en-US' : 'th-TH', {
+        dateStyle: 'medium',
+        timeStyle: 'short',
+      });
+      setDriveRemoteInfo({
+        id: result.id,
+        name: result.name || DRIVE_BACKUP_FILENAME,
+        modifiedTime: result.modifiedTime,
+      });
+      onSetDriveSyncMeta?.({
+        lastDriveSyncAt: syncedAt,
+        driveBackupFileId: result.id,
+      });
+      const msg = isEn
+        ? `Backed up to Google Drive (${DRIVE_BACKUP_FILENAME}).`
+        : `สำรองข้อมูลขึ้น Google Drive (${DRIVE_BACKUP_FILENAME}) เรียบร้อยแล้ว`;
+      notify(msg);
+      onActionToast?.(isEn ? 'Google Drive Backup Saved' : 'สำรองข้อมูลขึ้น Google Drive แล้ว', syncedAt);
+    } catch (err: any) {
+      notify(
+        err?.message ||
+          (isEn ? 'Failed to upload backup to Google Drive.' : 'อัปโหลดสำรองข้อมูลขึ้น Google Drive ไม่สำเร็จ')
+      );
+    } finally {
+      setDriveBusy(false);
+    }
+  };
+
+  const handlePrepareDriveRestore = async () => {
+    setDriveBusy(true);
+    try {
+      const token = await ensureDriveToken();
+      const file = await findDriveBackupFile(token, state.driveBackupFileId);
+      if (!file) {
+        throw new Error(
+          isEn
+            ? `No backup file (${DRIVE_BACKUP_FILENAME}) found on Google Drive yet.`
+            : `ยังไม่พบไฟล์สำรอง (${DRIVE_BACKUP_FILENAME}) บน Google Drive ของคุณ`
+        );
+      }
+      const rawText = await downloadBackupFromGoogleDrive(token, file.id);
+      const payload = JSON.parse(rawText) as AppState;
+      if (!payload || typeof payload !== 'object' || !Array.isArray(payload.goals)) {
+        throw new Error(
+          isEn
+            ? 'Backup file on Google Drive is invalid or corrupted.'
+            : 'ไฟล์สำรองบน Google Drive ไม่ถูกต้องหรือเสียหาย'
+        );
+      }
+      setDriveRemoteInfo(file);
+      setDriveConfirmDialog({
+        mode: 'restore',
+        payload,
+        modifiedTime: file.modifiedTime,
+      });
+    } catch (err: any) {
+      notify(
+        err?.message ||
+          (isEn ? 'Could not download backup from Google Drive.' : 'ไม่สามารถดึงไฟล์สำรองจาก Google Drive ได้')
+      );
+    } finally {
+      setDriveBusy(false);
+    }
+  };
+
+  const handleConfirmRestoreData = () => {
+    if (!driveConfirmDialog || driveConfirmDialog.mode !== 'restore') return;
+    onRestoreState(driveConfirmDialog.payload);
+    setDriveConfirmDialog(null);
+    const msg = isEn
+      ? 'Restored your journal data successfully.'
+      : 'กู้คืนข้อมูลสมุดบันทึกเรียบร้อยแล้ว';
+    notify(msg);
+    onActionToast?.(isEn ? 'Data Restored' : 'กู้คืนข้อมูลสำเร็จ', msg);
+  };
+
+  const handleSaveToOtherCloudOrDevice = async () => {
+    const filename = `cattery-journal-backup-${new Date().toISOString().slice(0, 10)}.json`;
+    const jsonString = JSON.stringify(state, null, 2);
+    const blob = new Blob([jsonString], { type: 'application/json;charset=utf-8' });
+
+    // Try Web Share API with file (great on mobile for iCloud Drive / OneDrive / Dropbox / Files)
+    try {
+      const file = new File([blob], filename, { type: 'application/json' });
+      const nav = navigator as Navigator & {
+        canShare?: (data: { files?: File[] }) => boolean;
+      };
+      if (nav.share && nav.canShare?.({ files: [file] })) {
+        await nav.share({
+          title: 'Cattery Journal Backup',
+          files: [file],
+        });
+        notify(
+          isEn
+            ? 'Shared backup file to your chosen Cloud / Files app.'
+            : 'ส่งไฟล์สำรองไปยังคลาวด์หรือแอปไฟล์ในเครื่องเรียบร้อยแล้ว'
+        );
+        return;
+      }
+    } catch (err: any) {
+      if (err?.name === 'AbortError') return;
+    }
+
+    // Try File System Access API (Desktop Chrome/Edge -> save straight to local folder / synced OneDrive / Dropbox / iCloud folder)
+    try {
+      const win = window as unknown as {
+        showSaveFilePicker?: (opts: {
+          suggestedName: string;
+          types: Array<{ description: string; accept: Record<string, string[]> }>;
+        }) => Promise<{
+          createWritable: () => Promise<{
+            write: (data: Blob) => Promise<void>;
+            close: () => Promise<void>;
+          }>;
+        }>;
+      };
+      if (win.showSaveFilePicker) {
+        const handle = await win.showSaveFilePicker({
+          suggestedName: filename,
+          types: [
+            {
+              description: 'Cattery Journal Backup (.json)',
+              accept: { 'application/json': ['.json'] },
+            },
+          ],
+        });
+        const writable = await handle.createWritable();
+        await writable.write(blob);
+        await writable.close();
+        notify(
+          isEn
+            ? `Saved backup (${filename}) to your chosen folder.`
+            : `บันทึกไฟล์สำรอง (${filename}) ลงโฟลเดอร์ที่เลือกเรียบร้อยแล้ว`
+        );
+        return;
+      }
+    } catch (err: any) {
+      if (err?.name === 'AbortError') return;
+    }
+
+    // Fallback standard browser download
+    triggerDownload(blob, filename);
+    notify(
+      isEn
+        ? `Downloaded ${filename} to your device. Move or upload it to iCloud, OneDrive, or Dropbox anytime.`
+        : `ดาวน์โหลดไฟล์ ${filename} ลงเครื่องแล้ว สามารถเก็บในเครื่องหรืออัปโหลดขึ้น iCloud / OneDrive / Dropbox ได้เลย`
+    );
+  };
+
+  const handleAddFolderSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    const cleaned = newFolderName.trim();
+    if (!cleaned || !onAddCustomFolder) return;
+    onAddCustomFolder(cleaned);
+    setNewFolderName('');
+    notify(isEn ? `Added folder "${cleaned}".` : `เพิ่มโฟลเดอร์ "${cleaned}" เรียบร้อยแล้ว`);
   };
 
   const hasAnyLock =
     (state.privacy.biometricEnabled && state.privacy.biometricCredentialId) ||
     (state.privacy.pinEnabled && state.privacy.pinHash);
 
+  const currentFontSize: AppFontSize = state.fontSize || 'normal';
+  const currentPlannerDefaultView: PlannerDefaultView = state.plannerDefaultView || 'day';
+
+  // Reusable compact layout row with Eye-icon-only toggle so report names have full horizontal space
+  const renderOrderableRow = ({
+    index,
+    total,
+    title,
+    subtitle,
+    visible,
+    onMoveUp,
+    onMoveDown,
+    onToggle,
+  }: {
+    index: number;
+    total: number;
+    title: string;
+    subtitle: string;
+    visible: boolean;
+    onMoveUp: () => void;
+    onMoveDown: () => void;
+    onToggle: () => void;
+  }) => (
+    <div
+      className={`p-3 sm:p-3.5 rounded-2xl border flex items-center justify-between gap-2.5 transition-opacity ${
+        visible
+          ? 'bg-[#FAF8F4] dark:bg-white/5 border-black/10 dark:border-white/12'
+          : 'bg-black/[0.02] dark:bg-white/[0.02] border-black/6 dark:border-white/8 opacity-60'
+      }`}
+    >
+      <div className="min-w-0 flex-1">
+        <div className="text-xs sm:text-sm font-semibold leading-snug break-words">
+          <span className="font-mono-num text-[#5E6B63] dark:text-[#98A69D] mr-1">
+            {index + 1}.
+          </span>
+          {title}
+        </div>
+        <div className="text-[11px] text-[#5E6B63] dark:text-[#98A69D] leading-snug mt-0.5 line-clamp-2">
+          {subtitle}
+        </div>
+      </div>
+
+      <div className="flex items-center gap-1 shrink-0">
+        <button
+          type="button"
+          disabled={index === 0}
+          onClick={onMoveUp}
+          aria-label={isEn ? 'Move up' : 'เลื่อนขึ้น'}
+          title={isEn ? 'Move up' : 'เลื่อนขึ้น'}
+          className="min-h-[36px] min-w-[36px] rounded-xl border border-black/10 dark:border-white/15 flex items-center justify-center disabled:opacity-30 hover:border-[#2F6B4F]"
+        >
+          <ArrowUp className="w-3.5 h-3.5" />
+        </button>
+        <button
+          type="button"
+          disabled={index === total - 1}
+          onClick={onMoveDown}
+          aria-label={isEn ? 'Move down' : 'เลื่อนลง'}
+          title={isEn ? 'Move down' : 'เลื่อนลง'}
+          className="min-h-[36px] min-w-[36px] rounded-xl border border-black/10 dark:border-white/15 flex items-center justify-center disabled:opacity-30 hover:border-[#2F6B4F]"
+        >
+          <ArrowDown className="w-3.5 h-3.5" />
+        </button>
+        <button
+          type="button"
+          onClick={onToggle}
+          aria-label={
+            visible
+              ? isEn
+                ? 'Hide section'
+                : 'ซ่อนมุมมองนี้'
+              : isEn
+              ? 'Show section'
+              : 'แสดงมุมมองนี้'
+          }
+          title={
+            visible
+              ? isEn
+                ? 'Visible (tap to hide)'
+                : 'กำลังแสดง (แตะเพื่อซ่อน)'
+              : isEn
+              ? 'Hidden (tap to show)'
+              : 'ซ่อนอยู่ (แตะเพื่อแสดง)'
+          }
+          className={`min-h-[36px] min-w-[36px] rounded-xl flex items-center justify-center transition-colors ${
+            visible
+              ? 'bg-[#2F6B4F] text-white hover:bg-[#25573F]'
+              : 'border border-black/12 dark:border-white/15 text-[#5E6B63] dark:text-[#98A69D] hover:border-[#2F6B4F]'
+          }`}
+        >
+          {visible ? <Eye className="w-4 h-4" /> : <EyeOff className="w-4 h-4" />}
+        </button>
+      </div>
+    </div>
+  );
+
   return (
     <div
-      className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4"
+      className="fixed inset-0 z-50 w-full h-[100dvh] bg-[#FAF8F4] dark:bg-[#101714] text-[#1A2620] dark:text-[#EDF2EE] flex flex-col overflow-hidden"
       role="dialog"
       aria-modal="true"
       aria-label={t.settingsTitle}
     >
-      <div className="w-full max-w-xl bg-white dark:bg-[#17211C] rounded-t-3xl sm:rounded-3xl border border-black/8 dark:border-white/10 max-h-[90vh] flex flex-col overflow-hidden">
-        <div className="sm:hidden w-10 h-1.5 bg-black/15 dark:bg-white/20 rounded-full mx-auto mt-3" />
-
-        <div className="px-6 py-4 border-b border-black/8 dark:border-white/10 flex items-center justify-between">
-          <div className="flex items-center gap-2.5">
-            <ShieldCheck className="w-5 h-5 text-[#2F6B4F] dark:text-[#7AC49D]" />
-            <h2 className="text-base font-semibold">{t.settingsTitle}</h2>
+      {/* Full-Screen Sticky Header */}
+      <header className="shrink-0 bg-white/95 dark:bg-[#141D18]/95 backdrop-blur-md border-b border-black/8 dark:border-white/10">
+        <div className="max-w-5xl mx-auto px-3 sm:px-6 h-14 sm:h-16 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2 min-w-0">
+            <button
+              type="button"
+              onClick={() => {
+                if (mobileSectionOpen) {
+                  setMobileSectionOpen(false);
+                } else {
+                  onClose();
+                }
+              }}
+              aria-label={
+                mobileSectionOpen
+                  ? isEn
+                    ? 'Back to settings menu'
+                    : 'กลับไปรายการเมนูตั้งค่า'
+                  : isEn
+                  ? 'Back to app'
+                  : 'กลับหน้าหลัก'
+              }
+              className="min-h-[42px] min-w-[42px] rounded-xl flex items-center justify-center hover:bg-black/5 dark:hover:bg-white/10 shrink-0"
+            >
+              <ArrowLeft className="w-5 h-5" />
+            </button>
+            <ShieldCheck className="w-5 h-5 text-[#2F6B4F] dark:text-[#7AC49D] shrink-0" />
+            <h2 className="text-base sm:text-lg font-semibold truncate">
+              <span className="md:hidden">
+                {mobileSectionOpen ? activeMenuMeta.label : t.settingsTitle}
+              </span>
+              <span className="hidden md:inline">{t.settingsTitle}</span>
+            </h2>
           </div>
           <button
             type="button"
             onClick={onClose}
-            aria-label="ปิดการตั้งค่า"
-            className="min-h-[44px] min-w-[44px] rounded-xl flex items-center justify-center hover:bg-black/5 dark:hover:bg-white/10"
+            aria-label={isEn ? 'Close settings' : 'ปิดการตั้งค่า'}
+            className="min-h-[42px] min-w-[42px] rounded-xl flex items-center justify-center hover:bg-black/5 dark:hover:bg-white/10 shrink-0"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
+      </header>
 
-        {/* Settings Navigation Tabs */}
-        <div className="px-6 pt-3 pb-2 border-b border-black/6 dark:border-white/8 flex gap-1.5 overflow-x-auto">
-          {(
-            [
-              {
-                id: 'general' as SettingsTab,
-                label: isEn ? 'Language & Theme' : 'ภาษาและธีมสี',
-                icon: Palette,
-              },
-              {
-                id: 'dashboard' as SettingsTab,
-                label: isEn ? 'Dashboard Layout' : 'จัดการหน้า Dashboard',
-                icon: LayoutGrid,
-              },
-              {
-                id: 'data' as SettingsTab,
-                label: isEn ? 'Export & Security' : 'ส่งออกข้อมูล & ล็อกแอป',
-                icon: Download,
-              },
-            ] as const
-          ).map((tab) => {
-            const Icon = tab.icon;
-            const active = activeTab === tab.id;
-            return (
-              <button
-                key={tab.id}
-                type="button"
-                onClick={() => setActiveTab(tab.id)}
-                className={`min-h-[38px] px-3.5 rounded-xl text-xs font-medium whitespace-nowrap flex items-center gap-1.5 transition-colors ${
-                  active
-                    ? 'bg-[#2F6B4F] text-white'
-                    : 'bg-[#FAF8F4] dark:bg-white/5 text-[#5E6B63] dark:text-[#98A69D]'
-                }`}
-              >
-                <Icon className="w-3.5 h-3.5" />
-                <span>{tab.label}</span>
-              </button>
-            );
-          })}
-        </div>
-
-        <div className="p-6 overflow-y-auto space-y-5 flex-1">
-          {statusMsg && (
-            <div className="p-3 rounded-2xl bg-[#2F6B4F]/10 text-[#2F6B4F] dark:text-[#7AC49D] text-xs sm:text-sm font-medium leading-relaxed">
-              {statusMsg}
+      {/* Full-Screen Vertical Navigation + Content Body */}
+      <div className="flex-1 overflow-hidden">
+        <div className="max-w-5xl mx-auto h-full flex flex-col md:flex-row">
+          {/* VERTICAL MENU SIDEBAR (Full-screen list on mobile when !mobileSectionOpen, fixed left sidebar on desktop) */}
+          <nav
+            aria-label={isEn ? 'Settings menu' : 'รายการเมนูตั้งค่า'}
+            className={`${
+              mobileSectionOpen ? 'hidden md:flex' : 'flex'
+            } flex-col w-full md:w-72 lg:w-80 shrink-0 md:border-r border-black/8 dark:border-white/10 bg-[#FAF8F4] md:bg-white/60 dark:bg-[#101714] md:dark:bg-[#131B17] overflow-y-auto p-3 sm:p-4 pb-12 space-y-2`}
+          >
+            <div className="px-2 pt-1 pb-1.5 text-[11px] font-semibold uppercase tracking-wide text-[#5E6B63] dark:text-[#98A69D]">
+              {isEn ? 'Settings Menu' : 'เมนูการตั้งค่าทั้งหมด'}
             </div>
-          )}
 
-          {/* TAB 1: LANGUAGE, APPEARANCE, ACCENT COLOR THEME & NOTIFICATIONS */}
-          {activeTab === 'general' && (
-            <div className="space-y-5">
-              {/* Language Picker */}
-              <div className="space-y-2.5">
-                <div className="flex items-center gap-2 text-sm font-medium">
-                  <Globe className="w-4 h-4 text-[#2F6B4F] dark:text-[#7AC49D]" />
-                  <span>{isEn ? 'App Language' : 'ภาษาของแอป (Language)'}</span>
-                </div>
-                <div className="grid grid-cols-2 gap-2.5">
-                  {[
-                    { id: 'th' as AppLanguage, label: 'ภาษาไทย (TH)', sub: 'ค่าเริ่มต้น' },
-                    { id: 'en' as AppLanguage, label: 'English (EN)', sub: 'International' },
-                  ].map((opt) => {
-                    const active = state.language === opt.id;
-                    return (
-                      <button
-                        key={opt.id}
-                        type="button"
-                        onClick={() => onSetLanguage(opt.id)}
-                        className={`min-h-[48px] px-4 rounded-2xl border text-left flex items-center justify-between transition-colors ${
-                          active
-                            ? 'border-[#2F6B4F] bg-[#2F6B4F]/10'
-                            : 'border-black/10 dark:border-white/15 bg-[#FAF8F4] dark:bg-white/5'
-                        }`}
-                      >
-                        <div>
-                          <div className="text-sm font-semibold">{opt.label}</div>
-                          <div className="text-[11px] text-[#5E6B63] dark:text-[#98A69D]">
-                            {opt.sub}
-                          </div>
-                        </div>
-                        {active && <Check className="w-4 h-4 text-[#2F6B4F] dark:text-[#7AC49D]" />}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
-              <hr className="border-black/8 dark:border-white/10" />
-
-              {/* Light / Dark Switch */}
-              <div className="flex items-center justify-between gap-4">
-                <div>
-                  <div className="text-sm font-medium">
-                    {isEn ? 'Light / Dark Appearance' : 'โหมดแสงสว่าง / กลางคืน'}
-                  </div>
-                  <div className="text-xs text-[#5E6B63] dark:text-[#98A69D]">
-                    {isEn
-                      ? 'Switch between crisp daylight and comfortable night journaling.'
-                      : 'โหมดกลางคืนช่วยถนอมสายตาเวลาจดบันทึกก่อนนอน'}
-                  </div>
-                </div>
+            {menuItems.map((item) => {
+              const Icon = item.icon;
+              const active = activeTab === item.id;
+              return (
                 <button
+                  key={item.id}
                   type="button"
-                  onClick={onToggleTheme}
-                  className="min-h-[44px] px-4 rounded-xl border border-black/12 dark:border-white/15 text-sm font-medium flex items-center gap-2 shrink-0"
+                  onClick={() => handleSelectMenu(item.id)}
+                  className={`w-full min-h-[58px] px-3.5 py-3 rounded-2xl border text-left flex items-center justify-between gap-3 transition-colors shrink-0 ${
+                    active
+                      ? 'md:bg-[#2F6B4F] md:text-white md:border-[#2F6B4F] bg-white dark:bg-[#17211C] border-[#2F6B4F]/45 shadow-sm'
+                      : 'bg-white dark:bg-[#17211C] border-black/8 dark:border-white/10 hover:border-[#2F6B4F]/50'
+                  }`}
                 >
-                  {state.theme === 'dark' ? (
-                    <>
-                      <Sun className="w-4 h-4" />
-                      <span>{isEn ? 'Light Mode' : 'โหมดสว่าง'}</span>
-                    </>
-                  ) : (
-                    <>
-                      <Moon className="w-4 h-4" />
-                      <span>{isEn ? 'Dark Mode' : 'โหมดมืด'}</span>
-                    </>
-                  )}
-                </button>
-              </div>
-
-              <hr className="border-black/8 dark:border-white/10" />
-
-              {/* Color Accent Theme Picker */}
-              <div className="space-y-2.5">
-                <div>
-                  <div className="text-sm font-medium">
-                    {isEn ? 'App Accent Color Theme' : 'เลือกธีมสีสำหรับแอป'}
-                  </div>
-                  <div className="text-xs text-[#5E6B63] dark:text-[#98A69D]">
-                    {isEn
-                      ? 'Customize button highlights, active indicators, and progress accents.'
-                      : 'เปลี่ยนโทนสีหลักของปุ่ม แถบความคืบหน้า และสถานะต่างๆ ทั่วทั้งแอป'}
-                  </div>
-                </div>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                  {ACCENT_THEMES.map((themeItem) => {
-                    const active = state.accentTheme === themeItem.id;
-                    return (
-                      <button
-                        key={themeItem.id}
-                        type="button"
-                        onClick={() => onSetAccentTheme(themeItem.id)}
-                        className={`min-h-[44px] px-3.5 rounded-2xl border flex items-center justify-between gap-2 transition-all ${
+                  <div className="flex items-center gap-3 min-w-0 flex-1">
+                    <div
+                      className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
+                        active
+                          ? 'md:bg-white/20 md:text-white bg-[#2F6B4F]/12 text-[#2F6B4F] dark:text-[#7AC49D]'
+                          : 'bg-[#FAF8F4] dark:bg-white/6 text-[#2F6B4F] dark:text-[#7AC49D]'
+                      }`}
+                    >
+                      <Icon className="w-4 h-4" />
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <div className="text-sm font-semibold leading-snug truncate">
+                        {item.label}
+                      </div>
+                      <div
+                        className={`text-[11px] leading-snug truncate mt-0.5 ${
                           active
-                            ? 'border-[#1A2620] dark:border-white bg-[#FAF8F4] dark:bg-white/10'
-                            : 'border-black/10 dark:border-white/15 hover:border-black/25'
+                            ? 'md:text-white/80 text-[#5E6B63] dark:text-[#98A69D]'
+                            : 'text-[#5E6B63] dark:text-[#98A69D]'
                         }`}
                       >
-                        <div className="flex items-center gap-2.5 min-w-0">
-                          <span
-                            className="w-5 h-5 rounded-full shrink-0 border border-black/15"
-                            style={{ backgroundColor: themeItem.hex }}
-                          />
-                          <span className="text-xs font-medium truncate">
-                            {isEn ? themeItem.labelEn : themeItem.labelTh}
-                          </span>
-                        </div>
-                        {active && <Check className="w-4 h-4 shrink-0" />}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
-              <hr className="border-black/8 dark:border-white/10" />
-
-              {/* Scheduled Notification Permission & In-App Chime / ICS Export */}
-              <div className="space-y-2.5">
-                <div className="flex items-start justify-between gap-3">
-                  <div>
-                    <div className="text-sm font-medium flex items-center gap-1.5">
-                      <Bell className="w-4 h-4 text-[#2F6B4F] dark:text-[#7AC49D]" />
-                      <span>{isEn ? 'Scheduled Note Notifications' : 'การแจ้งเตือนเมื่อถึงกำหนดบันทึก'}</span>
-                    </div>
-                    <div className="text-xs text-[#5E6B63] dark:text-[#98A69D] mt-0.5 leading-relaxed">
-                      {notifPermission === 'granted'
-                        ? isEn
-                          ? 'System + In-App chime & vibration alerts are active.'
-                          : 'เปิดแจ้งเตือนระบบ + เสียงกระดิ่งและสั่นภายในแอปแล้ว'
-                        : isEn
-                        ? 'In-App alerts (banner + chime + vibration) work automatically. Tap Test Alert or export reminders to Phone Calendar (.ics) for APK background alarms.'
-                        : 'แถบเตือน + เสียง + สั่นในแอปทำงานอัตโนมัติ (ใน APK แนะนำกดทดสอบเสียง หรือส่งออก .ics ลงปฏิทินมือถือเพื่อรับเตือนตอนปิดแอป)'}
+                        {item.desc}
+                      </div>
                     </div>
                   </div>
-                </div>
-                <div className="flex flex-wrap gap-2">
-                  <button
-                    type="button"
-                    onClick={handleRequestBrowserNotifications}
-                    className="min-h-[40px] px-3.5 rounded-xl bg-[#2F6B4F] text-white text-xs font-medium shrink-0"
-                  >
-                    {notifPermission === 'granted'
-                      ? isEn
-                        ? 'Test Sound & Alert'
-                        : 'ทดสอบเสียงแจ้งเตือน'
-                      : isEn
-                      ? 'Enable / Test Alerts'
-                      : 'เปิด / ทดสอบแจ้งเตือน'}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={handleExportRemindersToIcs}
-                    className="min-h-[40px] px-3.5 rounded-xl border border-black/12 dark:border-white/15 text-xs font-medium hover:border-[#2F6B4F] inline-flex items-center gap-1.5"
-                  >
-                    <Download className="w-3.5 h-3.5 text-[#2F6B4F] dark:text-[#7AC49D]" />
-                    <span>
-                      {isEn ? 'Export Reminders to Calendar (.ics)' : 'ส่งออกการเตือนลงปฏิทินมือถือ (.ics)'}
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    {item.badge && (
+                      <span
+                        className={`text-[11px] font-mono-num font-semibold px-2 py-0.5 rounded-full ${
+                          active
+                            ? 'md:bg-white/20 md:text-white bg-[#2F6B4F]/15 text-[#2F6B4F] dark:text-[#7AC49D]'
+                            : 'bg-[#2F6B4F]/12 text-[#2F6B4F] dark:text-[#7AC49D]'
+                        }`}
+                      >
+                        {item.badge}
+                      </span>
+                    )}
+                    <ChevronRight
+                      className={`w-4 h-4 md:hidden ${
+                        active ? 'text-[#2F6B4F] dark:text-[#7AC49D]' : 'text-[#5E6B63]'
+                      }`}
+                    />
+                  </div>
+                </button>
+              );
+            })}
+
+            {/* Always-Visible Saturday Sister Credit Footer Card with Direct Facebook Link */}
+            <div className="pt-2 shrink-0">
+              <div className="w-full px-3.5 py-3 rounded-2xl border border-black/8 dark:border-white/10 bg-white/90 dark:bg-[#17211C]/90 flex items-center gap-2.5">
+                <img
+                  src={SISTER_AVATAR_URL}
+                  alt="Saturday Sister"
+                  className="w-10 h-10 rounded-xl object-cover border border-black/10 shrink-0"
+                />
+                <div className="min-w-0 flex-1">
+                  <div className="text-xs font-semibold leading-snug flex flex-wrap items-center gap-1">
+                    <span className="text-[#5E6B63] dark:text-[#98A69D]">
+                      {isEn ? 'Created by' : 'จัดทำโดย'}
                     </span>
-                  </button>
+                    <a
+                      href="https://www.facebook.com/share/1CWLhVCZ7Q/"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1 text-[#2F6B4F] dark:text-[#7AC49D] underline decoration-[#2F6B4F]/40 underline-offset-2 hover:decoration-[#2F6B4F]"
+                    >
+                      <span>Saturday Sister</span>
+                      <ExternalLink className="w-3 h-3 shrink-0" />
+                    </a>
+                  </div>
+                  <div className="text-[11px] text-[#5E6B63] dark:text-[#98A69D] mt-0.5 truncate">
+                    Cattery Journal · v{APP_VERSION}
+                  </div>
                 </div>
               </div>
+            </div>
+          </nav>
 
-              {onOpenTutorial && (
-                <>
+          {/* RIGHT CONTENT PANE (Shown on mobile only when a section is selected, always shown on desktop) */}
+          <div
+            className={`${
+              mobileSectionOpen ? 'block' : 'hidden md:block'
+            } flex-1 overflow-y-auto`}
+          >
+            <div className="max-w-3xl mx-auto p-4 sm:p-6 pb-20 space-y-5">
+              {statusMsg && (
+                <div className="p-3.5 rounded-2xl bg-[#2F6B4F]/10 border border-[#2F6B4F]/20 text-[#2F6B4F] dark:text-[#7AC49D] text-xs sm:text-sm font-medium leading-relaxed break-words">
+                  {statusMsg}
+                </div>
+              )}
+
+              {/* SECTION 1: DISPLAY, FONT SIZE, THEME & ALERTS */}
+              {activeTab === 'general' && (
+                <div className="space-y-5 bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 rounded-3xl p-4 sm:p-6">
+                  {/* Language Picker */}
+                  <div className="space-y-2.5">
+                    <div className="flex items-center gap-2 text-sm font-medium">
+                      <Globe className="w-4 h-4 text-[#2F6B4F] dark:text-[#7AC49D]" />
+                      <span>{isEn ? 'App Language' : 'ภาษาของแอป (Language)'}</span>
+                    </div>
+                    <div className="grid grid-cols-2 gap-2.5">
+                      {[
+                        { id: 'th' as AppLanguage, label: 'ภาษาไทย (TH)', sub: 'ค่าเริ่มต้น' },
+                        { id: 'en' as AppLanguage, label: 'English (EN)', sub: 'International' },
+                      ].map((opt) => {
+                        const active = state.language === opt.id;
+                        return (
+                          <button
+                            key={opt.id}
+                            type="button"
+                            onClick={() => onSetLanguage(opt.id)}
+                            className={`min-h-[48px] px-4 rounded-2xl border text-left flex items-center justify-between transition-colors ${
+                              active
+                                ? 'border-[#2F6B4F] bg-[#2F6B4F]/10'
+                                : 'border-black/10 dark:border-white/15 bg-[#FAF8F4] dark:bg-white/5'
+                            }`}
+                          >
+                            <div>
+                              <div className="text-sm font-semibold">{opt.label}</div>
+                              <div className="text-[11px] text-[#5E6B63] dark:text-[#98A69D]">
+                                {opt.sub}
+                              </div>
+                            </div>
+                            {active && <Check className="w-4 h-4 text-[#2F6B4F] dark:text-[#7AC49D]" />}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
                   <hr className="border-black/8 dark:border-white/10" />
-                  <div className="flex items-center justify-between gap-3">
+
+                  {/* Font Size Setting */}
+                  <div className="space-y-2.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2 text-sm font-medium">
+                        <Type className="w-4 h-4 text-[#2F6B4F] dark:text-[#7AC49D]" />
+                        <span>{isEn ? 'Text Size' : 'ขนาดตัวอักษร'}</span>
+                      </div>
+                      <span className="text-xs font-mono-num text-[#5E6B63] dark:text-[#98A69D]">
+                        {currentFontSize === 'small'
+                          ? '87.5%'
+                          : currentFontSize === 'normal'
+                          ? '100%'
+                          : currentFontSize === 'large'
+                          ? '112.5%'
+                          : '125%'}
+                      </span>
+                    </div>
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                      {(
+                        [
+                          { id: 'small' as AppFontSize, labelTh: 'เล็ก', labelEn: 'Small', samplePx: 12 },
+                          { id: 'normal' as AppFontSize, labelTh: 'ปกติ', labelEn: 'Normal', samplePx: 14 },
+                          { id: 'large' as AppFontSize, labelTh: 'ใหญ่', labelEn: 'Large', samplePx: 16 },
+                          { id: 'xlarge' as AppFontSize, labelTh: 'ใหญ่มาก', labelEn: 'XL', samplePx: 18 },
+                        ] as const
+                      ).map((opt) => {
+                        const active = currentFontSize === opt.id;
+                        return (
+                          <button
+                            key={opt.id}
+                            type="button"
+                            onClick={() => onSetFontSize?.(opt.id)}
+                            className={`min-h-[52px] px-3 py-2 rounded-2xl border flex flex-col items-center justify-center gap-0.5 transition-colors ${
+                              active
+                                ? 'border-[#2F6B4F] bg-[#2F6B4F]/12 text-[#2F6B4F] dark:text-[#7AC49D]'
+                                : 'border-black/10 dark:border-white/15 bg-[#FAF8F4] dark:bg-white/5 hover:border-[#2F6B4F]/50'
+                            }`}
+                          >
+                            <span
+                              className="font-semibold leading-none"
+                              style={{ fontSize: `${opt.samplePx}px` }}
+                            >
+                              กA
+                            </span>
+                            <span className="text-[11px] font-medium">
+                              {isEn ? opt.labelEn : opt.labelTh}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                    <div className="rounded-2xl bg-[#FAF8F4] dark:bg-white/[0.04] border border-black/6 dark:border-white/8 px-3.5 py-2.5 text-sm leading-relaxed text-[#5E6B63] dark:text-[#98A69D]">
+                      {isEn
+                        ? 'Preview: Gentle daily steps help both you and your cats grow happily.'
+                        : 'ตัวอย่างข้อความ: ค่อยๆ เดินทีละก้าวเล็กๆ ในทุกวัน เพื่อตัวคุณและน้องแมวที่น่ารัก'}
+                    </div>
+                  </div>
+
+                  <hr className="border-black/8 dark:border-white/10" />
+
+                  {/* Light / Dark Switch */}
+                  <div className="flex items-center justify-between gap-4">
                     <div>
-                      <div className="text-sm font-medium flex items-center gap-1.5">
-                        <HelpCircle className="w-4 h-4 text-[#2F6B4F] dark:text-[#7AC49D]" />
-                        <span>
-                          {isEn ? 'App Guide & Tutorial' : 'คู่มือแนะนำการใช้งานครั้งแรก'}
-                        </span>
+                      <div className="text-sm font-medium">
+                        {isEn ? 'Light / Dark Appearance' : 'โหมดแสงสว่าง / กลางคืน'}
                       </div>
                       <div className="text-xs text-[#5E6B63] dark:text-[#98A69D]">
                         {isEn
-                          ? 'Review goals, smart journal, shopping list, and cat house tips anytime.'
-                          : 'เปิดดูคำแนะนำการใช้งานเป้าหมาย สมุดบันทึก รายการซื้อของ และบ้านแมวได้ทุกเมื่อ'}
+                          ? 'Switch between crisp daylight and comfortable night journaling.'
+                          : 'โหมดกลางคืนช่วยถนอมสายตาเวลาจดบันทึกก่อนนอน'}
                       </div>
                     </div>
                     <button
                       type="button"
-                      onClick={() => {
-                        onClose();
-                        onOpenTutorial();
-                      }}
-                      className="min-h-[42px] px-3.5 rounded-xl border border-black/12 dark:border-white/15 text-xs font-medium hover:border-[#2F6B4F] shrink-0"
+                      onClick={onToggleTheme}
+                      className="min-h-[44px] px-4 rounded-xl border border-black/12 dark:border-white/15 text-sm font-medium flex items-center gap-2 shrink-0"
                     >
-                      {isEn ? 'Open Guide' : 'เปิดคู่มือ'}
+                      {state.theme === 'dark' ? (
+                        <>
+                          <Sun className="w-4 h-4" />
+                          <span>{isEn ? 'Light Mode' : 'โหมดสว่าง'}</span>
+                        </>
+                      ) : (
+                        <>
+                          <Moon className="w-4 h-4" />
+                          <span>{isEn ? 'Dark Mode' : 'โหมดมืด'}</span>
+                        </>
+                      )}
                     </button>
                   </div>
-                </>
-              )}
 
-              <hr className="border-black/8 dark:border-white/10" />
+                  <hr className="border-black/8 dark:border-white/10" />
 
-              {/* Install App (PWA) & Package Android APK */}
-              <div className="space-y-3">
-                <div className="flex items-start justify-between gap-3">
-                  <div>
-                    <div className="text-sm font-medium flex items-center gap-1.5">
-                      <Smartphone className="w-4 h-4 text-[#2F6B4F] dark:text-[#7AC49D]" />
-                      <span>
-                        {isEn
-                          ? 'Install on Android / Build Android APK'
-                          : 'ติดตั้งลงมือถือ Android / ทำไฟล์ .APK'}
-                      </span>
-                    </div>
-                    <p className="text-xs text-[#5E6B63] dark:text-[#98A69D] mt-0.5 leading-relaxed">
-                      {isEn
-                        ? 'This app is a full offline-capable PWA. Install it directly from Chrome on Android, or wrap the Shared URL into a signed Android .apk with PWABuilder.'
-                        : 'แอปรองรับการติดตั้งแบบ PWA เต็มรูปแบบ (ใช้งานออฟไลน์เต็มจอเหมือนแอปจริง) ติดตั้งผ่าน Chrome บน Android ได้ทันที หรือนำลิงก์ไปสร้างไฟล์ .APK ฟรีผ่าน PWABuilder'}
-                    </p>
-                  </div>
-                </div>
-
-                <div className="flex flex-wrap items-center gap-2">
-                  <PWAInstallButton language={state.language} alwaysShowGuide />
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const sharedUrl =
-                        'https://ais-pre-bf7wir6woveuibk4pfqq76-473011302507.asia-east1.run.app';
-                      navigator.clipboard?.writeText(sharedUrl).then(
-                        () =>
-                          notify(
-                            isEn
-                              ? 'Copied App URL! Paste it into pwabuilder.com to generate an Android .apk.'
-                              : 'คัดลอกลิงก์แอปแล้ว! นำไปวางที่ pwabuilder.com เพื่อสร้างไฟล์ Android .APK ได้เลย'
-                          ),
-                        () =>
-                          notify(
-                            isEn
-                              ? `App URL: ${sharedUrl}`
-                              : `ลิงก์แอป: ${sharedUrl}`
-                          )
+                  {/* Color Accent Theme Picker — Compact Horizontal Circular Swatches */}
+                  <div className="space-y-3">
+                    {(() => {
+                      const activeAccent =
+                        ACCENT_THEMES.find((item) => item.id === state.accentTheme) || ACCENT_THEMES[0];
+                      return (
+                        <>
+                          <div className="flex items-center justify-between gap-2">
+                            <div>
+                              <div className="text-sm font-medium">
+                                {isEn ? 'App Accent Color Theme' : 'เลือกธีมสีสำหรับแอป'}
+                              </div>
+                              <div className="text-xs text-[#5E6B63] dark:text-[#98A69D] mt-0.5">
+                                {isEn ? 'Selected: ' : 'กำลังเลือก: '}
+                                <span
+                                  className="font-semibold text-[#1A2620] dark:text-white"
+                                >
+                                  {isEn ? activeAccent.labelEn : activeAccent.labelTh}
+                                </span>
+                              </div>
+                            </div>
+                          </div>
+                          <div
+                            className="flex items-center gap-3 flex-nowrap overflow-x-auto no-scrollbar py-1 px-0.5"
+                            role="radiogroup"
+                            aria-label={isEn ? 'App accent color' : 'เลือกธีมสีหลัก'}
+                          >
+                            {ACCENT_THEMES.map((themeItem) => {
+                              const active = state.accentTheme === themeItem.id;
+                              const label = isEn ? themeItem.labelEn : themeItem.labelTh;
+                              return (
+                                <button
+                                  key={themeItem.id}
+                                  type="button"
+                                  role="radio"
+                                  aria-checked={active}
+                                  aria-label={label}
+                                  title={label}
+                                  onClick={() => onSetAccentTheme(themeItem.id)}
+                                  className={`w-11 h-11 rounded-full shrink-0 flex items-center justify-center transition-transform active:scale-95 ${
+                                    active
+                                      ? 'ring-2 ring-offset-2 ring-[#1A2620] dark:ring-white dark:ring-offset-[#17211C] scale-105 shadow-md'
+                                      : 'border border-black/15 dark:border-white/20 hover:scale-105 opacity-90 hover:opacity-100'
+                                  }`}
+                                  style={{ backgroundColor: themeItem.hex }}
+                                >
+                                  {active && <Check className="w-5 h-5 text-white drop-shadow-xs" strokeWidth={2.5} />}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </>
                       );
-                    }}
-                    className="min-h-[44px] px-3.5 rounded-xl border border-black/12 dark:border-white/15 text-xs font-medium hover:border-[#2F6B4F] inline-flex items-center gap-1.5"
-                  >
-                    <Copy className="w-3.5 h-3.5 text-[#2F6B4F] dark:text-[#7AC49D]" />
-                    <span>
-                      {isEn ? 'Copy URL for PWABuilder (.APK)' : 'คัดลอกลิงก์ทำไฟล์ .APK (PWABuilder)'}
-                    </span>
-                  </button>
-                </div>
-
-                <div className="p-3 rounded-2xl bg-[#FAF8F4] dark:bg-white/5 border border-black/8 dark:border-white/10 text-[11px] text-[#5E6B63] dark:text-[#98A69D] space-y-1 leading-relaxed">
-                  <div className="font-semibold text-[#1A2620] dark:text-[#EDF2EE]">
-                    {isEn ? 'How to create an Android .APK in 3 steps:' : 'วิธีสร้างไฟล์ติดตั้ง Android (.APK) ใน 3 ขั้นตอน:'}
+                    })()}
                   </div>
-                  <ol className="list-decimal list-inside space-y-0.5">
-                    <li>
-                      {isEn
-                        ? 'Tap "Copy URL for PWABuilder" above.'
-                        : 'กดปุ่ม "คัดลอกลิงก์ทำไฟล์ .APK" ด้านบน'}
-                    </li>
-                    <li>
-                      {isEn
-                        ? 'Visit pwabuilder.com, paste the URL, and click "Package For Stores" → "Android".'
-                        : 'เปิดเว็บ pwabuilder.com วางลิงก์แอป แล้วกด Package For Stores → เลือก Android'}
-                    </li>
-                    <li>
-                      {isEn
-                        ? 'Download the generated .apk package and install on your Android phone.'
-                        : 'ดาวน์โหลดไฟล์ .APK ที่สร้างเสร็จลงเครื่อง Android เพื่อติดตั้งได้ทันที'}
-                    </li>
-                  </ol>
-                </div>
-              </div>
 
-              <hr className="border-black/8 dark:border-white/10" />
+                  <hr className="border-black/8 dark:border-white/10" />
 
-              {/* Credits & Version Card */}
-              <div className="p-4 rounded-2xl bg-[#FAF8F4] dark:bg-white/5 border border-black/8 dark:border-white/10 space-y-3">
-                <div className="flex items-center gap-3.5">
-                  <img
-                    src={SISTER_AVATAR_URL}
-                    alt="Saturday Sister"
-                    className="w-14 h-14 rounded-2xl object-cover border border-black/10 dark:border-white/15 shrink-0"
-                  />
-                  <div className="min-w-0 flex-1">
-                    <div className="text-[11px] font-semibold text-[#2F6B4F] dark:text-[#7AC49D] flex items-center gap-1">
-                      <Heart className="w-3 h-3 fill-current" />
-                      <span>{isEn ? 'Credits' : 'เครดิตผู้จัดทำ'}</span>
-                    </div>
-                    <div className="text-sm font-semibold mt-0.5">
-                      {isEn ? 'Created by Saturday Sister' : 'จัดทำโดย Saturday Sister'}
-                    </div>
-                    <div className="text-xs text-[#5E6B63] dark:text-[#98A69D] mt-0.5">
-                      Cattery Journal - Daily Trackers · v{APP_VERSION}
-                    </div>
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  disabled={updatingApp}
-                  onClick={handleForceRefreshApp}
-                  className="w-full min-h-[38px] px-3 rounded-xl border border-black/10 dark:border-white/15 text-xs font-medium hover:border-[#2F6B4F] flex items-center justify-center gap-1.5"
-                >
-                  <RefreshCw className={`w-3.5 h-3.5 text-[#2F6B4F] dark:text-[#7AC49D] ${updatingApp ? 'animate-spin' : ''}`} />
-                  <span>
-                    {updatingApp
-                      ? isEn
-                        ? 'Refreshing latest version...'
-                        : 'กำลังอัปเดตเวอร์ชันล่าสุด...'
-                      : isEn
-                      ? 'Check for Updates & Clear Cache'
-                      : 'เช็กอัปเดตเวอร์ชันล่าสุด / ล้างแคช'}
-                  </span>
-                </button>
-              </div>
-            </div>
-          )}
-
-          {/* TAB 2: DASHBOARD WIDGET MANAGEMENT */}
-          {activeTab === 'dashboard' && (
-            <div className="space-y-4">
-              <div className="flex items-center justify-between gap-3">
-                <div>
-                  <h3 className="text-sm font-semibold">
-                    {isEn ? 'Customize Dashboard Reports' : 'จัดลำดับและเปิด-ปิดมุมมองหน้า Dashboard'}
-                  </h3>
-                  <p className="text-xs text-[#5E6B63] dark:text-[#98A69D]">
-                    {isEn
-                      ? 'Reorder sections or hide cards you do not need.'
-                      : 'กดลูกศรขึ้น-ลงเพื่อจัดลำดับรายงาน หรือแตะไอคอนตาเพื่อเปิด/ปิดแต่ละการ์ด'}
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => {
-                    onResetDashboardConfig();
-                    notify(isEn ? 'Reset to default layout.' : 'คืนค่าลำดับ Dashboard เริ่มต้นแล้ว');
-                  }}
-                  className="min-h-[36px] px-3 rounded-xl border border-black/10 dark:border-white/15 text-xs font-medium flex items-center gap-1 shrink-0"
-                >
-                  <RotateCcw className="w-3.5 h-3.5" />
-                  <span>{isEn ? 'Reset' : 'ค่าเริ่มต้น'}</span>
-                </button>
-              </div>
-
-              <div className="space-y-2">
-                {state.dashboardConfig.map((widget, idx) => {
-                  const meta = WIDGET_LABELS[widget.id];
-                  return (
-                    <div
-                      key={widget.id}
-                      className={`p-3.5 rounded-2xl border flex items-center justify-between gap-3 transition-opacity ${
-                        widget.visible
-                          ? 'bg-[#FAF8F4] dark:bg-white/5 border-black/10 dark:border-white/12'
-                          : 'bg-black/[0.02] dark:bg-white/[0.02] border-black/6 dark:border-white/8 opacity-65'
-                      }`}
-                    >
-                      <div className="min-w-0 flex-1">
-                        <div className="text-xs sm:text-sm font-semibold truncate">
-                          {idx + 1}. {isEn ? meta.en : meta.th}
-                        </div>
-                        <div className="text-[11px] text-[#5E6B63] dark:text-[#98A69D] truncate">
-                          {isEn ? meta.descEn : meta.descTh}
-                        </div>
+                  {/* Scheduled Notification Permission & In-App Chime / ICS Export */}
+                  <div className="space-y-2.5">
+                    <div>
+                      <div className="text-sm font-medium flex items-center gap-1.5">
+                        <Bell className="w-4 h-4 text-[#2F6B4F] dark:text-[#7AC49D]" />
+                        <span>{isEn ? 'Scheduled Note Notifications' : 'การแจ้งเตือนเมื่อถึงกำหนดบันทึก'}</span>
                       </div>
+                      <div className="text-xs text-[#5E6B63] dark:text-[#98A69D] mt-0.5 leading-relaxed">
+                        {notifPermission === 'granted'
+                          ? isEn
+                            ? 'System + In-App chime & vibration alerts are active.'
+                            : 'เปิดแจ้งเตือนระบบ + เสียงกระดิ่งและสั่นภายในแอปแล้ว'
+                          : isEn
+                          ? 'In-App alerts (banner + chime + vibration) work automatically. Tap Test Alert or export reminders to Phone Calendar (.ics) for APK background alarms.'
+                          : 'แถบเตือน + เสียง + สั่นในแอปทำงานอัตโนมัติ (ใน APK แนะนำกดทดสอบเสียง หรือส่งออก .ics ลงปฏิทินมือถือเพื่อรับเตือนตอนปิดแอป)'}
+                      </div>
+                    </div>
+                    <div className="flex flex-wrap gap-2">
+                      <button
+                        type="button"
+                        onClick={handleRequestBrowserNotifications}
+                        className="min-h-[40px] px-3.5 rounded-xl bg-[#2F6B4F] text-white text-xs font-medium shrink-0"
+                      >
+                        {notifPermission === 'granted'
+                          ? isEn
+                            ? 'Test Sound & Alert'
+                            : 'ทดสอบเสียงแจ้งเตือน'
+                          : isEn
+                          ? 'Enable / Test Alerts'
+                          : 'เปิด / ทดสอบแจ้งเตือน'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handleExportRemindersToIcs}
+                        className="min-h-[40px] px-3.5 rounded-xl border border-black/12 dark:border-white/15 text-xs font-medium hover:border-[#2F6B4F] inline-flex items-center gap-1.5"
+                      >
+                        <Download className="w-3.5 h-3.5 text-[#2F6B4F] dark:text-[#7AC49D]" />
+                        <span>
+                          {isEn ? 'Export Reminders (.ics)' : 'ส่งออกการเตือนลงปฏิทินมือถือ (.ics)'}
+                        </span>
+                      </button>
+                    </div>
+                  </div>
 
-                      <div className="flex items-center gap-1 shrink-0">
+                  {/* Period & Ovulation Tracking Master Switch */}
+                  {onUpdatePeriodSettings && (
+                    <>
+                      <hr className="border-black/8 dark:border-white/10" />
+                      <div className="flex items-center justify-between gap-4">
+                        <div className="min-w-0 flex-1">
+                          <div className="text-sm font-medium flex items-center gap-1.5">
+                            <Droplets className="w-4 h-4 text-[#C4557A] dark:text-[#F08CAE] shrink-0" />
+                            <span>
+                              {isEn
+                                ? 'Show Period & Ovulation Tracking'
+                                : 'แสดงการติดตามรอบเดือนและวันตกไข่'}
+                            </span>
+                          </div>
+                          <div className="text-xs text-[#5E6B63] dark:text-[#98A69D] mt-0.5 leading-relaxed">
+                            {isEn
+                              ? 'Display cycle predictions, colored dots on the Mood calendar, and assistant alerts. Turn off to hide permanently.'
+                              : 'แสดงการพยากรณ์รอบเดือน จุดสีบนปฏิทินอารมณ์ และการแจ้งเตือนจากพี่สาว (ปิดถาวรได้หากไม่ใช้งาน)'}
+                          </div>
+                        </div>
                         <button
                           type="button"
-                          disabled={idx === 0}
-                          onClick={() => onMoveDashboardWidget(widget.id, 'up')}
-                          aria-label="เลื่อนขึ้น"
-                          className="min-h-[36px] min-w-[36px] rounded-xl border border-black/10 dark:border-white/15 flex items-center justify-center disabled:opacity-30"
-                        >
-                          <ArrowUp className="w-3.5 h-3.5" />
-                        </button>
-                        <button
-                          type="button"
-                          disabled={idx === state.dashboardConfig.length - 1}
-                          onClick={() => onMoveDashboardWidget(widget.id, 'down')}
-                          aria-label="เลื่อนลง"
-                          className="min-h-[36px] min-w-[36px] rounded-xl border border-black/10 dark:border-white/15 flex items-center justify-center disabled:opacity-30"
-                        >
-                          <ArrowDown className="w-3.5 h-3.5" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => onToggleDashboardWidget(widget.id)}
-                          aria-label={widget.visible ? 'ซ่อนมุมมอง' : 'แสดงมุมมอง'}
-                          className={`min-h-[36px] px-2.5 rounded-xl text-xs font-medium flex items-center gap-1 transition-colors ${
-                            widget.visible
-                              ? 'bg-[#2F6B4F] text-white'
-                              : 'border border-black/12 dark:border-white/15 text-[#5E6B63]'
+                          role="switch"
+                          aria-checked={state.periodSettings?.enabled !== false}
+                          aria-label={
+                            isEn
+                              ? 'Toggle period and ovulation tracking'
+                              : 'เปิดหรือปิดการติดตามรอบเดือนและวันตกไข่'
+                          }
+                          onClick={() => {
+                            const nextEnabled = state.periodSettings?.enabled === false;
+                            onUpdatePeriodSettings({ enabled: nextEnabled });
+                            const msg = nextEnabled
+                              ? isEn
+                                ? 'Period & ovulation tracking is now enabled.'
+                                : 'เปิดแสดงการติดตามรอบเดือนและวันตกไข่แล้ว'
+                              : isEn
+                              ? 'Period & ovulation tracking hidden permanently across the app.'
+                              : 'ปิดซ่อนการติดตามรอบเดือนและวันตกไข่ทั่วทั้งแอปแล้ว';
+                            notify(msg);
+                            onActionToast?.(
+                              nextEnabled
+                                ? isEn
+                                  ? 'Period Tracking On'
+                                  : 'เปิดติดตามรอบเดือนแล้ว'
+                                : isEn
+                                ? 'Period Tracking Off'
+                                : 'ปิดติดตามรอบเดือนแล้ว',
+                              msg
+                            );
+                          }}
+                          className={`relative inline-flex h-7 w-12 shrink-0 cursor-pointer items-center rounded-full transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2F6B4F] ${
+                            state.periodSettings?.enabled !== false
+                              ? 'bg-[#C4557A]'
+                              : 'bg-black/15 dark:bg-white/20'
                           }`}
                         >
-                          {widget.visible ? (
-                            <Eye className="w-3.5 h-3.5" />
-                          ) : (
-                            <EyeOff className="w-3.5 h-3.5" />
-                          )}
-                          <span>{widget.visible ? (isEn ? 'On' : 'แสดง') : isEn ? 'Off' : 'ซ่อน'}</span>
+                          <span
+                            className={`inline-block h-5 w-5 transform rounded-full bg-white shadow-sm transition-transform duration-200 ${
+                              state.periodSettings?.enabled !== false ? 'translate-x-6' : 'translate-x-1'
+                            }`}
+                          />
                         </button>
                       </div>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-          )}
-
-          {/* TAB 3: DATA EXPORT, PRIVACY & LOCK */}
-          {activeTab === 'data' && (
-            <div className="space-y-5">
-              {/* Multi-Format Data Export */}
-              <div className="space-y-2.5">
-                <div>
-                  <div className="text-sm font-medium">
-                    {isEn ? 'Export Your Data' : 'ส่งออกข้อมูลส่วนตัว (Export Data)'}
-                  </div>
-                  <div className="text-xs text-[#5E6B63] dark:text-[#98A69D]">
-                    {isEn
-                      ? 'Download your goals, notes, trackers, and finance logs in open formats.'
-                      : 'เลือกดาวน์โหลดข้อมูลเป้าหมาย บันทึกประจำวัน อารมณ์ และการเงินไปใช้งานต่อได้ทันที'}
-                  </div>
+                    </>
+                  )}
                 </div>
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                  <button
-                    type="button"
-                    onClick={handleExportPlainJson}
-                    className="min-h-[44px] px-3 rounded-xl bg-[#2F6B4F] text-white text-xs font-medium flex items-center justify-center gap-1.5 hover:bg-[#25573F]"
-                  >
-                    <Download className="w-3.5 h-3.5" />
-                    <span>{isEn ? 'JSON (Full)' : 'JSON (ทั้งหมด)'}</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={handleExportCsv}
-                    className="min-h-[44px] px-3 rounded-xl border border-black/12 dark:border-white/15 text-xs font-medium flex items-center justify-center gap-1.5 hover:bg-black/5 dark:hover:bg-white/5"
-                  >
-                    <FileSpreadsheet className="w-3.5 h-3.5 text-[#2F6B4F]" />
-                    <span>CSV (Excel)</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={handleExportMarkdown}
-                    className="min-h-[44px] px-3 rounded-xl border border-black/12 dark:border-white/15 text-xs font-medium flex items-center justify-center gap-1.5 hover:bg-black/5 dark:hover:bg-white/5"
-                  >
-                    <FileText className="w-3.5 h-3.5 text-[#2F6B4F]" />
-                    <span>Markdown (.md)</span>
-                  </button>
-                </div>
-              </div>
+              )}
 
-              <hr className="border-black/8 dark:border-white/10" />
-
-              {/* Encrypted Backup & Restore */}
-              <div className="space-y-2.5">
-                <div>
-                  <div className="text-sm font-medium">
-                    {isEn ? 'Encrypted Backup & Restore (AES-GCM)' : 'สำรองข้อมูลแบบเข้ารหัส & กู้คืนข้อมูล'}
-                  </div>
-                  <div className="text-xs text-[#5E6B63] dark:text-[#98A69D]">
-                    {isEn
-                      ? 'Your journal data is stored 100% locally on your device.'
-                      : 'ข้อมูลส่วนตัวและความฝันของคุณเก็บอยู่ในเครื่อง 100%'}
-                  </div>
-                </div>
-                <input
-                  type="password"
-                  value={backupPass}
-                  onChange={(e) => setBackupPass(e.target.value)}
-                  placeholder={
-                    isEn
-                      ? 'Passphrase for encrypted backup/restore (min 4 chars)'
-                      : 'รหัสผ่านสำหรับเข้ารหัส/ถอดรหัสไฟล์สำรอง (สำหรับไฟล์เข้ารหัส)'
-                  }
-                  className="w-full min-h-[44px] rounded-xl border border-black/12 dark:border-white/15 bg-white dark:bg-[#101714] px-3.5 text-sm"
-                />
-                <div className="grid grid-cols-2 gap-2.5">
-                  <button
-                    type="button"
-                    onClick={handleExportEncrypted}
-                    className="min-h-[44px] px-3 rounded-xl border border-black/12 dark:border-white/15 text-xs sm:text-sm font-medium flex items-center justify-center gap-2"
-                  >
-                    <Lock className="w-4 h-4" />
-                    <span>{isEn ? 'Export Encrypted' : 'ส่งออกไฟล์เข้ารหัส'}</span>
-                  </button>
-                  <label className="min-h-[44px] px-3 rounded-xl border border-black/12 dark:border-white/15 text-xs sm:text-sm font-medium flex items-center justify-center gap-2 cursor-pointer">
-                    <Upload className="w-4 h-4" />
-                    <span>{isEn ? 'Import / Restore' : 'นำเข้า / กู้คืน (.json)'}</span>
-                    <input
-                      type="file"
-                      accept=".json"
-                      onChange={handleImportBackup}
-                      className="hidden"
-                    />
-                  </label>
-                </div>
-              </div>
-
-              <hr className="border-black/8 dark:border-white/10" />
-
-              {/* Hide Financial Amounts */}
-              <div className="flex items-center justify-between gap-4">
-                <div>
-                  <div className="text-sm font-medium">
-                    {isEn ? 'Auto-Hide Financial Amounts' : 'ซ่อนตัวเลขทางการเงินอัตโนมัติ'}
-                  </div>
-                  <div className="text-xs text-[#5E6B63] dark:text-[#98A69D]">
-                    {isEn
-                      ? 'Mask savings, income, and expense amounts on screen.'
-                      : 'ป้องกันคนรอบข้างมองเห็นยอดเงินออมและรายรับ-รายจ่าย'}
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  onClick={() =>
-                    onUpdatePrivacy({
-                      hideFinancialAmounts: !state.privacy.hideFinancialAmounts,
-                    })
-                  }
-                  className={`min-h-[44px] px-4 rounded-xl text-sm font-medium flex items-center gap-2 ${
-                    state.privacy.hideFinancialAmounts
-                      ? 'bg-[#2F6B4F] text-white'
-                      : 'border border-black/12 dark:border-white/15'
-                  }`}
-                >
-                  <EyeOff className="w-4 h-4" />
-                  <span>
-                    {state.privacy.hideFinancialAmounts
-                      ? isEn
-                        ? 'Hidden'
-                        : 'กำลังซ่อน'
-                      : isEn
-                      ? 'Visible'
-                      : 'แสดงปกติ'}
-                  </span>
-                </button>
-              </div>
-
-              <hr className="border-black/8 dark:border-white/10" />
-
-              {/* Device Biometric / Passcode Lock */}
-              <div className="space-y-3">
-                <div className="flex items-start justify-between gap-3">
-                  <div>
-                    <div className="text-sm font-medium flex items-center gap-1.5">
-                      <ScanFace className="w-4 h-4 text-[#2F6B4F] dark:text-[#7AC49D]" />
-                      <span>
+              {/* SECTION 2: DASHBOARD WIDGET MANAGEMENT (EYE-ICON-ONLY TOGGLE) */}
+              {activeTab === 'dashboard' && (
+                <div className="space-y-4 bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 rounded-3xl p-4 sm:p-6">
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <h3 className="text-sm sm:text-base font-semibold">
+                        {isEn ? 'Customize Dashboard Reports' : 'จัดลำดับและเปิด-ปิดมุมมองหน้า Dashboard'}
+                      </h3>
+                      <p className="text-xs text-[#5E6B63] dark:text-[#98A69D] mt-0.5 leading-relaxed">
                         {isEn
-                          ? 'Device Lock (Face ID / Fingerprint / Passcode)'
-                          : 'ล็อกแอปด้วยระบบปลดล็อกเครื่อง (Face ID / ลายนิ้วมือ / รหัสเครื่อง)'}
-                      </span>
+                          ? 'Use ↑ ↓ to reorder reports and the eye icon to show or hide.'
+                          : 'กดลูกศร ↑ ↓ เพื่อจัดลำดับรายงาน และแตะไอคอนรูปตาเพื่อซ่อนหรือแสดง'}
+                      </p>
                     </div>
-                    <p className="text-xs text-[#5E6B63] dark:text-[#98A69D] mt-0.5 leading-relaxed">
-                      {isEn
-                        ? 'Uses your device authentication via WebAuthn.'
-                        : 'ใช้วิธีปลดล็อกตามการตั้งค่าของมือถือหรือแท็บเล็ตของคุณผ่านมาตรฐาน WebAuthn'}
-                    </p>
-                  </div>
-                  {state.privacy.biometricEnabled && (
                     <button
                       type="button"
                       onClick={() => {
-                        onUpdatePrivacy({
-                          biometricEnabled: false,
-                          biometricCredentialId: undefined,
-                        });
-                        notify(isEn ? 'Device lock disabled.' : 'ปิดการล็อกด้วยระบบเครื่องแล้ว');
+                        onResetDashboardConfig();
+                        notify(isEn ? 'Reset to default layout.' : 'คืนค่าลำดับ Dashboard เริ่มต้นแล้ว');
                       }}
-                      className="min-h-[38px] px-3 rounded-xl text-xs text-rose-600 border border-rose-500/30 shrink-0"
+                      className="min-h-[36px] px-3 rounded-xl border border-black/10 dark:border-white/15 text-xs font-medium flex items-center gap-1 shrink-0"
                     >
-                      {isEn ? 'Disable' : 'ปิดใช้งาน'}
+                      <RotateCcw className="w-3.5 h-3.5" />
+                      <span>{isEn ? 'Reset' : 'ค่าเริ่มต้น'}</span>
                     </button>
-                  )}
-                </div>
-
-                <div className="flex flex-wrap gap-2">
-                  <button
-                    type="button"
-                    disabled={biometricBusy}
-                    onClick={handleEnableDeviceBiometric}
-                    className="min-h-[44px] px-4 rounded-xl bg-[#2F6B4F] text-white text-xs sm:text-sm font-medium flex items-center gap-2 hover:bg-[#25573F] disabled:opacity-60"
-                  >
-                    <Fingerprint className="w-4 h-4" />
-                    <span>
-                      {biometricBusy
-                        ? isEn
-                          ? 'Connecting to device...'
-                          : 'กำลังเชื่อมต่อกับอุปกรณ์...'
-                        : state.privacy.biometricEnabled
-                        ? isEn
-                          ? 'Re-register Face ID / Fingerprint'
-                          : 'ลงทะเบียน Face ID / ลายนิ้วมือใหม่'
-                        : isEn
-                        ? 'Enable Face ID / Fingerprint'
-                        : 'เปิดใช้ปลดล็อกด้วยใบหน้า / ลายนิ้วมือ'}
-                    </span>
-                  </button>
-
-                  {hasAnyLock && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        onClose();
-                        onLockNow();
-                      }}
-                      className="min-h-[44px] px-4 rounded-xl border border-black/12 dark:border-white/15 text-xs sm:text-sm font-medium flex items-center gap-1.5"
-                    >
-                      <Lock className="w-4 h-4" />
-                      <span>{isEn ? 'Lock Now' : 'ล็อกหน้าจอทันที'}</span>
-                    </button>
-                  )}
-                </div>
-
-                {biometricSupported === false && (
-                  <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/30 text-xs text-amber-800 dark:text-amber-300 leading-relaxed">
-                    {biometricInWebView
-                      ? isEn
-                        ? 'Android WebView APKs (e.g. freewebtoapk) restrict WebAuthn fingerprint hardware access. Use the 4–6 digit App PIN Lock below (works 100% offline in APK), or install via Chrome (PWA) for native Fingerprint Unlock.'
-                        : 'หมายเหตุ (APK WebView): แอป APK ที่สร้างจาก WebView (เช่น freewebtoapk) ถูกระบบ Android จำกัดสิทธิ์ไม่ให้เรียกเซ็นเซอร์ลายนิ้วมือผ่าน WebAuthn — แนะนำให้ตั้ง "รหัส PIN 4–6 หลัก" ด้านล่าง (ใช้งานได้ 100% ใน APK) หรือติดตั้งแอปผ่าน Chrome (PWA) เพื่อใช้สแกนลายนิ้วมือได้เต็มระบบค่ะ'
-                      : isEn
-                      ? 'Note: Device biometric authentication is not available in this browser. You can set a 4–6 digit App PIN below.'
-                      : 'หมายเหตุ: เบราว์เซอร์นี้ยังไม่เปิดใช้ระบบยืนยันตัวตนของเครื่อง คุณสามารถตั้งรหัส PIN 4–6 หลักด้านล่างได้ทันที'}
                   </div>
-                )}
 
-                {/* App PIN Lock (Primary for APK WebView & Backup for Biometric) */}
-                <div className="space-y-2 pt-2">
-                  <div className="flex items-center justify-between">
-                    <div className="text-xs font-semibold text-[#1A2620] dark:text-[#EDF2EE]">
-                      {isEn
-                        ? 'App PIN Lock (4–6 digits · Works in APK)'
-                        : 'รหัส PIN ล็อกแอป (4–6 หลัก · ใช้งานได้ทุกเครื่องรวมถึง APK)'}
+                  <div className="space-y-2">
+                    {state.dashboardConfig.map((widget, idx, list) => {
+                      const meta = WIDGET_LABELS[widget.id];
+                      if (!meta) return null;
+                      return (
+                        <React.Fragment key={widget.id}>
+                          {renderOrderableRow({
+                            index: idx,
+                            total: list.length,
+                            title: isEn ? meta.en : meta.th,
+                            subtitle: isEn ? meta.descEn : meta.descTh,
+                            visible: widget.visible,
+                            onMoveUp: () => onMoveDashboardWidget(widget.id, 'up'),
+                            onMoveDown: () => onMoveDashboardWidget(widget.id, 'down'),
+                            onToggle: () => onToggleDashboardWidget(widget.id),
+                          })}
+                        </React.Fragment>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              {/* SECTION 3: GOALS PAGE MANAGEMENT */}
+              {activeTab === 'goals' && (
+                <div className="space-y-4 bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 rounded-3xl p-4 sm:p-6">
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <h3 className="text-sm sm:text-base font-semibold">
+                        {isEn ? 'Customize Goals Page' : 'จัดการมุมมองหน้าเป้าหมาย'}
+                      </h3>
+                      <p className="text-xs text-[#5E6B63] dark:text-[#98A69D] mt-0.5 leading-relaxed">
+                        {isEn
+                          ? 'Reorder or hide filters, archive, and prompts on your Goals page.'
+                          : 'จัดลำดับและแตะไอคอนรูปตาเพื่อเปิด-ปิดแถบกรอง คลังเป้าหมายที่จบแล้ว และส่วนต่างๆ ในหน้าเป้าหมาย'}
+                      </p>
                     </div>
-                    {state.privacy.pinEnabled && (
+                    {onResetGoalsConfig && (
                       <button
                         type="button"
                         onClick={() => {
-                          onUpdatePrivacy({ pinEnabled: false, pinHash: undefined });
-                          notify(isEn ? 'Backup PIN disabled.' : 'ปิดรหัส PIN สำรองแล้ว');
+                          onResetGoalsConfig();
+                          notify(isEn ? 'Reset Goals page layout.' : 'คืนค่าเริ่มต้นหน้าเป้าหมายแล้ว');
                         }}
-                        className="text-xs text-rose-600"
+                        className="min-h-[36px] px-3 rounded-xl border border-black/10 dark:border-white/15 text-xs font-medium flex items-center gap-1 shrink-0"
                       >
-                        {isEn ? 'Disable PIN' : 'ปิด PIN'}
+                        <RotateCcw className="w-3.5 h-3.5" />
+                        <span>{isEn ? 'Reset' : 'ค่าเริ่มต้น'}</span>
                       </button>
                     )}
                   </div>
-                  <div className="flex gap-2">
-                    <input
-                      type="password"
-                      inputMode="numeric"
-                      maxLength={6}
-                      value={newPin}
-                      onChange={(e) => setNewPin(e.target.value)}
-                      placeholder={
-                        isEn ? 'Enter 4–6 digit backup PIN' : 'ตั้งรหัส PIN สำรอง 4-6 หลัก'
-                      }
-                      className="flex-1 min-h-[42px] rounded-xl border border-black/12 dark:border-white/15 bg-white dark:bg-[#101714] px-3.5 text-sm font-mono-num"
-                    />
-                    <button
-                      type="button"
-                      onClick={handleEnablePin}
-                      className="min-h-[42px] px-4 rounded-xl bg-[#1A2620] text-white dark:bg-[#EDF2EE] dark:text-[#101714] text-xs font-medium shrink-0"
-                    >
-                      {state.privacy.pinEnabled
-                        ? isEn
-                          ? 'Change PIN'
-                          : 'เปลี่ยน PIN'
-                        : isEn
-                        ? 'Set PIN'
-                        : 'ตั้ง PIN'}
-                    </button>
+
+                  <div className="space-y-2">
+                    {goalsSections.map((sec, idx) => {
+                      const meta = GOALS_SECTION_LABELS[sec.id];
+                      return (
+                        <React.Fragment key={sec.id}>
+                          {renderOrderableRow({
+                            index: idx,
+                            total: goalsSections.length,
+                            title: isEn ? meta.en : meta.th,
+                            subtitle: isEn ? meta.descEn : meta.descTh,
+                            visible: sec.visible,
+                            onMoveUp: () => onMoveGoalsSection?.(sec.id, 'up'),
+                            onMoveDown: () => onMoveGoalsSection?.(sec.id, 'down'),
+                            onToggle: () => onToggleGoalsSection?.(sec.id),
+                          })}
+                        </React.Fragment>
+                      );
+                    })}
+                  </div>
+
+                  {/* Quick Goals Summary & Actions */}
+                  <div className="pt-3 border-t border-black/8 dark:border-white/10 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div className="text-xs text-[#5E6B63] dark:text-[#98A69D]">
+                      {isEn
+                        ? `Active Goals: ${state.goals.filter((g) => !g.trackingEnded).length} · Ended: ${state.goals.filter((g) => g.trackingEnded).length}`
+                        : `กำลังติดตาม: ${state.goals.filter((g) => !g.trackingEnded).length} เป้าหมาย · จบแล้ว: ${state.goals.filter((g) => g.trackingEnded).length} เป้าหมาย`}
+                    </div>
+                    <div className="flex flex-wrap gap-2">
+                      {onOpenNewGoal && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            onClose();
+                            onOpenNewGoal();
+                          }}
+                          className="min-h-[38px] px-3.5 rounded-xl bg-[#2F6B4F] text-white text-xs font-medium inline-flex items-center gap-1.5"
+                        >
+                          <Plus className="w-3.5 h-3.5" />
+                          <span>{isEn ? 'New Goal' : 'ตั้งเป้าหมายใหม่'}</span>
+                        </button>
+                      )}
+                      {onNavigateTab && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            onClose();
+                            onNavigateTab('goals');
+                          }}
+                          className="min-h-[38px] px-3.5 rounded-xl border border-black/12 dark:border-white/15 text-xs font-medium hover:border-[#2F6B4F]"
+                        >
+                          {isEn ? 'Open Goals Page' : 'ไปที่หน้าเป้าหมาย'}
+                        </button>
+                      )}
+                    </div>
                   </div>
                 </div>
-              </div>
+              )}
 
-              <hr className="border-black/8 dark:border-white/10" />
+              {/* SECTION 4: JOURNAL / PLANNER PAGE MANAGEMENT */}
+              {activeTab === 'planner' && (
+                <div className="space-y-5">
+                  {/* Default View & Daily Layout Sections */}
+                  <div className="space-y-4 bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 rounded-3xl p-4 sm:p-6">
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="min-w-0">
+                        <h3 className="text-sm sm:text-base font-semibold">
+                          {isEn ? 'Journal Page Layout' : 'จัดการมุมมองหน้าสมุดบันทึก'}
+                        </h3>
+                        <p className="text-xs text-[#5E6B63] dark:text-[#98A69D] mt-0.5 leading-relaxed">
+                          {isEn
+                            ? 'Choose your default tab and toggle/reorder sections in Daily Journal.'
+                            : 'เลือกแท็บเริ่มต้นเมื่อเปิดสมุดบันทึก และจัดลำดับหรือแตะรูปตาเพื่อซ่อน-แสดงรายงานรายวัน'}
+                        </p>
+                      </div>
+                      {onResetPlannerConfig && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            onResetPlannerConfig();
+                            notify(isEn ? 'Reset Journal layout.' : 'คืนค่าเริ่มต้นหน้าสมุดบันทึกแล้ว');
+                          }}
+                          className="min-h-[36px] px-3 rounded-xl border border-black/10 dark:border-white/15 text-xs font-medium flex items-center gap-1 shrink-0"
+                        >
+                          <RotateCcw className="w-3.5 h-3.5" />
+                          <span>{isEn ? 'Reset' : 'ค่าเริ่มต้น'}</span>
+                        </button>
+                      )}
+                    </div>
 
-              {/* Reset */}
-              <div className="space-y-2">
-                {!confirmReset ? (
-                  <button
-                    type="button"
-                    onClick={() => setConfirmReset(true)}
-                    className="min-h-[42px] px-4 rounded-xl text-xs sm:text-sm text-rose-600 dark:text-rose-400 border border-rose-500/30 flex items-center gap-2"
-                  >
-                    <Trash2 className="w-4 h-4" />
-                    <span>{isEn ? 'Reset All Data' : 'ล้างข้อมูลเริ่มต้นใหม่ทั้งหมด'}</span>
-                  </button>
-                ) : (
-                  <div className="p-4 rounded-2xl bg-rose-500/10 border border-rose-500/30 space-y-3">
-                    <p className="text-sm font-medium text-rose-700 dark:text-rose-300">
-                      {isEn
-                        ? 'Erase ALL goals, cats, notes, to-dos, shopping items, and finance logs? This starts completely fresh (0 items) and cannot be undone.'
-                        : 'ยืนยันการล้างข้อมูลทั้งหมด? ระบบจะลบเป้าหมาย น้องแมว บันทึก To-Do รายการซื้อของ และรายรับ-รายจ่ายออกทั้งหมดให้เป็นหน้าว่าง (0 รายการ) และไม่สามารถกู้คืนได้'}
-                    </p>
-                    <div className="flex gap-2">
+                    {/* Period Tracker ON/OFF Switch (Synced with General Settings) */}
+                    {onUpdatePeriodSettings && (
+                      <>
+                        <div className="rounded-2xl bg-[#FFF6F9] dark:bg-[#23161B] border border-[#E7B6C7]/60 dark:border-[#C4557A]/35 p-3.5 flex items-center justify-between gap-3">
+                          <div className="min-w-0 flex-1 space-y-0.5">
+                            <div className="text-xs sm:text-sm font-semibold flex items-center gap-1.5 text-[#8B2B4B] dark:text-[#F4A0BE]">
+                              <Droplets className="w-4 h-4 shrink-0" />
+                              <span>
+                                {isEn
+                                  ? 'Show Period & Ovulation Tracking'
+                                  : 'แสดงการติดตามรอบเดือนและวันตกไข่'}
+                              </span>
+                            </div>
+                            <p className="text-[11px] text-[#6B4A55] dark:text-[#C5A4B0] leading-relaxed">
+                              {isEn
+                                ? 'Predicts next cycle & ovulation with colored dots on the Mood calendar and gentle reminders. Turn off to hide completely.'
+                                : 'คำนวณรอบเดือนถัดไป วันตกไข่ บันทึกอาการ และแสดงจุดสีบนปฏิทิน Mood (ปิดซ่อนได้ทันทีหากไม่ใช้งาน)'}
+                            </p>
+                          </div>
+                          <button
+                            type="button"
+                            role="switch"
+                            aria-checked={state.periodSettings?.enabled !== false}
+                            aria-label={
+                              isEn
+                                ? 'Toggle period and ovulation tracking'
+                                : 'เปิดหรือปิดการติดตามรอบเดือนและวันตกไข่'
+                            }
+                            onClick={() => {
+                              const nextEnabled = state.periodSettings?.enabled === false;
+                              onUpdatePeriodSettings({ enabled: nextEnabled });
+                              const msg = nextEnabled
+                                ? isEn
+                                  ? 'Period Tracker is now visible inside Mood Tracker.'
+                                  : 'เปิดใช้งานติดตามรอบเดือนในหน้า Mood แล้ว'
+                                : isEn
+                                ? 'Period Tracker hidden from Mood calendar & alerts.'
+                                : 'ปิดและซ่อนฟังก์ชันติดตามรอบเดือนทั้งหมดแล้ว';
+                              notify(msg);
+                              onActionToast?.(
+                                nextEnabled
+                                  ? isEn
+                                    ? 'Period Tracker Enabled'
+                                    : 'เปิดติดตามรอบเดือนแล้ว'
+                                  : isEn
+                                  ? 'Period Tracker Off'
+                                  : 'ปิดติดตามรอบเดือนแล้ว',
+                                msg
+                              );
+                            }}
+                            className={`relative inline-flex h-7 w-12 shrink-0 cursor-pointer items-center rounded-full transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C4557A] ${
+                              state.periodSettings?.enabled !== false
+                                ? 'bg-[#C4557A]'
+                                : 'bg-black/15 dark:bg-white/20'
+                            }`}
+                          >
+                            <span
+                              className={`inline-block h-5 w-5 transform rounded-full bg-white shadow-sm transition-transform duration-200 ${
+                                state.periodSettings?.enabled !== false ? 'translate-x-6' : 'translate-x-1'
+                              }`}
+                            />
+                          </button>
+                        </div>
+                        <hr className="border-black/8 dark:border-white/10" />
+                      </>
+                    )}
+
+                    {/* Default Opening Tab */}
+                    <div className="space-y-2">
+                      <div className="text-xs font-semibold text-[#1A2620] dark:text-[#EDF2EE]">
+                        {isEn ? 'Default View When Opening Journal' : 'มุมมองเริ่มต้นเมื่อเปิดหน้าสมุดบันทึก'}
+                      </div>
+                      <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                        {(
+                          [
+                            { id: 'day', th: 'รายวัน (หลัก)', en: 'Daily View' },
+                            { id: 'week', th: 'รายสัปดาห์', en: 'Weekly View' },
+                            { id: 'month', th: 'ปฏิทินเดือน', en: 'Monthly Calendar' },
+                            { id: 'notes', th: 'คลังโน้ต & ซื้อของ', en: 'Notes & Shop' },
+                            { id: 'finance', th: 'บัญชีรับจ่าย', en: 'Ledger' },
+                            {
+                              id: 'mood',
+                              th:
+                                state.periodSettings?.enabled !== false
+                                  ? 'Mood & รอบเดือน'
+                                  : 'Mood Tracker',
+                              en:
+                                state.periodSettings?.enabled !== false
+                                  ? 'Mood & Cycle'
+                                  : 'Mood Tracker',
+                            },
+                          ] as const
+                        ).map((v) => {
+                          const active = currentPlannerDefaultView === v.id;
+                          return (
+                            <button
+                              key={v.id}
+                              type="button"
+                              onClick={() => {
+                                onSetPlannerDefaultView?.(v.id);
+                                notify(
+                                  isEn
+                                    ? `Default journal view set to ${v.en}.`
+                                    : `ตั้งมุมมองเริ่มต้นสมุดบันทึกเป็น "${v.th}" แล้ว`
+                                );
+                              }}
+                              className={`min-h-[40px] px-3 rounded-xl border text-xs font-medium flex items-center justify-between gap-1.5 transition-colors ${
+                                active
+                                  ? 'border-[#2F6B4F] bg-[#2F6B4F]/12 text-[#2F6B4F] dark:text-[#7AC49D]'
+                                  : 'border-black/10 dark:border-white/15 bg-[#FAF8F4] dark:bg-white/5 hover:border-[#2F6B4F]/50'
+                              }`}
+                            >
+                              <span className="truncate">{isEn ? v.en : v.th}</span>
+                              {active && <Check className="w-3.5 h-3.5 shrink-0" />}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    <hr className="border-black/8 dark:border-white/10" />
+
+                    {/* Daily Journal Sections Order & Eye Toggle */}
+                    <div className="space-y-2">
+                      <div className="text-xs font-semibold text-[#1A2620] dark:text-[#EDF2EE]">
+                        {isEn ? 'Daily Journal Sections' : 'จัดลำดับและซ่อน-แสดงส่วนต่างๆ ในหน้ารายวัน'}
+                      </div>
+                      {plannerSections.map((sec, idx) => {
+                        const meta = PLANNER_SECTION_LABELS[sec.id];
+                        return (
+                          <React.Fragment key={sec.id}>
+                            {renderOrderableRow({
+                              index: idx,
+                              total: plannerSections.length,
+                              title: isEn ? meta.en : meta.th,
+                              subtitle: isEn ? meta.descEn : meta.descTh,
+                              visible: sec.visible,
+                              onMoveUp: () => onMovePlannerSection?.(sec.id, 'up'),
+                              onMoveDown: () => onMovePlannerSection?.(sec.id, 'down'),
+                              onToggle: () => onTogglePlannerSection?.(sec.id),
+                            })}
+                          </React.Fragment>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  {/* Custom Note Folders Manager */}
+                  {onAddCustomFolder && (
+                    <div className="space-y-3 bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 rounded-3xl p-4 sm:p-6">
+                      <div>
+                        <div className="text-sm font-semibold flex items-center gap-1.5">
+                          <FolderPlus className="w-4 h-4 text-[#2F6B4F] dark:text-[#7AC49D]" />
+                          <span>{isEn ? 'Manage Journal Folders' : 'จัดการโฟลเดอร์ในสมุดบันทึก'}</span>
+                        </div>
+                        <p className="text-xs text-[#5E6B63] dark:text-[#98A69D] mt-0.5">
+                          {isEn
+                            ? 'Add your own folders (e.g., Books, Recipes, Travel) or remove custom ones.'
+                            : 'เพิ่มโฟลเดอร์ที่ต้องการเอง เช่น หนังสือที่อ่าน สูตรอาหาร ทริปเที่ยว หรือลบโฟลเดอร์ที่สร้างเพิ่มออก'}
+                        </p>
+                      </div>
+
+                      <form onSubmit={handleAddFolderSubmit} className="flex gap-2">
+                        <input
+                          type="text"
+                          value={newFolderName}
+                          onChange={(e) => setNewFolderName(e.target.value)}
+                          placeholder={
+                            isEn ? 'New folder name (e.g. Books)...' : 'ชื่อโฟลเดอร์ใหม่ เช่น ชื่อหนังสือ, สูตรอาหาร...'
+                          }
+                          className="flex-1 min-w-0 min-h-[42px] rounded-xl border border-black/12 dark:border-white/15 bg-[#FAF8F4] dark:bg-[#101714] px-3.5 text-xs sm:text-sm"
+                        />
+                        <button
+                          type="submit"
+                          className="min-h-[42px] px-4 rounded-xl bg-[#2F6B4F] text-white text-xs font-medium shrink-0 hover:bg-[#25573F]"
+                        >
+                          {isEn ? 'Add' : 'เพิ่ม'}
+                        </button>
+                      </form>
+
+                      <div className="flex flex-wrap gap-2">
+                        {state.customFolders.map((folder) => {
+                          const isProtected = folder === 'หน้าหลัก' || DEFAULT_NOTION_FOLDERS[0] === folder;
+                          return (
+                            <div
+                              key={folder}
+                              className="inline-flex items-center gap-1.5 pl-3 pr-2 py-1.5 rounded-xl bg-[#FAF8F4] dark:bg-white/5 border border-black/8 dark:border-white/10 text-xs font-medium"
+                            >
+                              <span>{getFolderLabel(folder, state.language)}</span>
+                              {!isProtected && onDeleteCustomFolder && (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    onDeleteCustomFolder(folder);
+                                    notify(
+                                      isEn
+                                        ? `Removed folder "${folder}".`
+                                        : `ลบโฟลเดอร์ "${folder}" แล้ว`
+                                    );
+                                  }}
+                                  aria-label={isEn ? `Delete folder ${folder}` : `ลบโฟลเดอร์ ${folder}`}
+                                  className="p-0.5 rounded-md text-[#5E6B63] hover:text-rose-600 hover:bg-rose-500/10"
+                                >
+                                  <X className="w-3.5 h-3.5" />
+                                </button>
+                              )}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* SECTION 5: EXTERNAL APP SYNC (GOOGLE DRIVE CLOUD BACKUP, CALENDAR, GMAIL, .ICS & HEALTH) */}
+              {activeTab === 'sync' && (
+                <div className="space-y-5">
+                  {/* Google Drive Cloud Sync & Backup + Other Cloud / Local Device */}
+                  <div className="space-y-4 bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 rounded-3xl p-4 sm:p-6">
+                    <div className="flex items-start justify-between gap-3">
+                      <div>
+                        <h3 className="text-sm sm:text-base font-semibold flex items-center gap-2">
+                          <Cloud className="w-4 h-4 text-[#2F6B4F] dark:text-[#7AC49D]" />
+                          <span>
+                            {isEn
+                              ? 'Cloud Sync & Backup (Google Drive / Cloud / Device)'
+                              : 'ซิงค์ & สำรองข้อมูล (Google Drive / คลาวด์อื่น / ในเครื่อง)'}
+                          </span>
+                        </h3>
+                        <p className="text-xs text-[#5E6B63] dark:text-[#98A69D] mt-0.5 leading-relaxed">
+                          {isEn
+                            ? 'Back up and restore your entire journal safely via Google Drive (only accesses this app’s own backup file), or save directly to iCloud, OneDrive, Dropbox, or local storage.'
+                            : 'สำรองและกู้คืนข้อมูลสมุดบันทึก เป้าหมาย และน้องแมวทั้งหมดบน Google Drive (เข้าถึงเฉพาะไฟล์สำรองของแอปนี้เท่านั้น) หรือเลือกเก็บไว้ในคลาวด์อื่น / ในเครื่องได้เลย'}
+                        </p>
+                      </div>
+                    </div>
+
+                    {/* Sync Status Strip */}
+                    <div className="rounded-2xl bg-[#FAF8F4] dark:bg-white/5 border border-black/8 dark:border-white/10 px-3.5 py-2.5 text-xs flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-[#5E6B63] dark:text-[#98A69D]">
+                        {driveConnectedEmail
+                          ? isEn
+                            ? `Google Account: ${driveConnectedEmail}`
+                            : `บัญชี Google: ${driveConnectedEmail}`
+                          : isEn
+                          ? 'Google Drive not signed in yet'
+                          : 'ยังไม่ได้เข้าสู่ระบบ Google Drive'}
+                      </span>
+                      <span className="font-mono-num font-medium text-[#1A2620] dark:text-white">
+                        {state.lastDriveSyncAt
+                          ? isEn
+                            ? `Last backup: ${state.lastDriveSyncAt}`
+                            : `สำรองล่าสุด: ${state.lastDriveSyncAt}`
+                          : driveRemoteInfo?.modifiedTime
+                          ? isEn
+                            ? 'Cloud backup found'
+                            : 'พบไฟล์สำรองบน Drive'
+                          : isEn
+                          ? 'Not backed up yet'
+                          : 'ยังไม่เคยสำรองขึ้น Drive'}
+                      </span>
+                    </div>
+
+                    {/* Official Google Sign-In Button when not signed in */}
+                    {!driveConnectedEmail && (
                       <button
                         type="button"
-                        onClick={() => {
-                          onResetAll();
-                          setConfirmReset(false);
-                          notify(
-                            isEn
-                              ? 'All data erased cleanly! You now have a fresh blank journal.'
-                              : 'ล้างข้อมูลทั้งหมดเกลี้ยงเรียบร้อยแล้ว เริ่มต้นใหม่จาก 0 ได้เลยค่ะ'
-                          );
-                        }}
-                        className="min-h-[40px] px-4 rounded-xl bg-rose-600 text-white text-xs font-medium"
+                        disabled={driveBusy}
+                        onClick={handleSignInGoogleDrive}
+                        className="w-full min-h-[46px] px-4 rounded-xl bg-white dark:bg-[#101714] border border-black/15 dark:border-white/20 hover:bg-[#FAF8F4] dark:hover:bg-white/5 text-[#1A2620] dark:text-white text-xs sm:text-sm font-medium shadow-xs flex items-center justify-center gap-2.5 disabled:opacity-55 transition-colors"
                       >
-                        {isEn ? 'Confirm Reset' : 'ยืนยันล้างข้อมูล'}
+                        <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
+                          <path
+                            fill="#4285F4"
+                            d="M23.49 12.27c0-.79-.07-1.55-.2-2.27H12v4.3h6.45a5.52 5.52 0 0 1-2.39 3.62v3h3.87c2.26-2.08 3.56-5.15 3.56-8.65z"
+                          />
+                          <path
+                            fill="#34A853"
+                            d="M12 24c3.24 0 5.95-1.07 7.93-2.91l-3.87-3c-1.07.72-2.44 1.15-4.06 1.15-3.12 0-5.77-2.11-6.72-4.95H1.28v3.1A12 12 0 0 0 12 24z"
+                          />
+                          <path
+                            fill="#FBBC05"
+                            d="M5.28 14.29A7.2 7.2 0 0 1 4.9 12c0-.79.14-1.56.38-2.29v-3.1H1.28A12 12 0 0 0 0 12c0 1.94.46 3.77 1.28 5.39l4-3.1z"
+                          />
+                          <path
+                            fill="#EA4335"
+                            d="M12 4.76c1.76 0 3.34.61 4.58 1.8l3.44-3.44C17.95 1.19 15.24 0 12 0A12 12 0 0 0 1.28 6.61l4 3.1C6.23 6.87 8.88 4.76 12 4.76z"
+                          />
+                        </svg>
+                        <span>
+                          {driveBusy
+                            ? isEn
+                              ? 'Signing in with Google...'
+                              : 'กำลังเชื่อมต่อ Google...'
+                            : isEn
+                            ? 'Sign in with Google to use Drive Backup'
+                            : 'Sign in with Google (เชื่อมต่อ Google Drive)'}
+                        </span>
+                      </button>
+                    )}
+
+                    {/* Google Drive Upload & Restore Controls */}
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                      <button
+                        type="button"
+                        disabled={driveBusy}
+                        onClick={handlePrepareDriveUpload}
+                        className="min-h-[44px] px-4 rounded-xl bg-[#2F6B4F] hover:bg-[#25573F] text-white text-xs sm:text-sm font-medium flex items-center justify-center gap-2 disabled:opacity-55 transition-colors"
+                      >
+                        <CloudUpload className="w-4 h-4 shrink-0" />
+                        <span>
+                          {driveBusy
+                            ? isEn
+                              ? 'Working...'
+                              : 'กำลังดำเนินการ...'
+                            : isEn
+                            ? 'Back Up to Google Drive'
+                            : 'สำรองขึ้น Google Drive'}
+                        </span>
                       </button>
                       <button
                         type="button"
-                        onClick={() => setConfirmReset(false)}
-                        className="min-h-[40px] px-4 rounded-xl border border-black/15 text-xs"
+                        disabled={driveBusy}
+                        onClick={handlePrepareDriveRestore}
+                        className="min-h-[44px] px-4 rounded-xl border border-[#2F6B4F]/40 bg-[#2F6B4F]/8 hover:bg-[#2F6B4F]/15 text-[#2F6B4F] dark:text-[#7AC49D] text-xs sm:text-sm font-medium flex items-center justify-center gap-2 disabled:opacity-55 transition-colors"
                       >
-                        {isEn ? 'Cancel' : 'ยกเลิก'}
+                        <CloudDownload className="w-4 h-4 shrink-0" />
+                        <span>
+                          {isEn ? 'Restore from Google Drive' : 'กู้คืนจาก Google Drive'}
+                        </span>
+                      </button>
+                    </div>
+
+                    {/* Other Cloud (iCloud / OneDrive / Dropbox) or Local Device Backup */}
+                    <div className="pt-3 border-t border-black/8 dark:border-white/10 space-y-2.5">
+                      <div className="text-xs font-semibold flex items-center gap-1.5 text-[#1A2620] dark:text-[#EDF2EE]">
+                        <HardDrive className="w-3.5 h-3.5 text-[#2F6B4F] dark:text-[#7AC49D]" />
+                        <span>
+                          {isEn
+                            ? 'Other Cloud Services & Local Device Storage'
+                            : 'คลาวด์อื่น (iCloud / OneDrive / Dropbox) หรือเก็บในเครื่อง'}
+                        </span>
+                      </div>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                        <button
+                          type="button"
+                          onClick={handleSaveToOtherCloudOrDevice}
+                          className="min-h-[42px] px-3.5 rounded-xl border border-black/12 dark:border-white/15 hover:border-[#2F6B4F] text-xs font-medium flex items-center justify-center gap-1.5"
+                        >
+                          <Share2 className="w-3.5 h-3.5 text-[#2F6B4F] dark:text-[#7AC49D]" />
+                          <span>
+                            {isEn
+                              ? 'Save / Share to Cloud or Device'
+                              : 'บันทึก / แชร์ไฟล์ลงคลาวด์หรือเครื่อง'}
+                          </span>
+                        </button>
+                        <label className="min-h-[42px] px-3.5 rounded-xl border border-black/12 dark:border-white/15 hover:border-[#2F6B4F] text-xs font-medium flex items-center justify-center gap-1.5 cursor-pointer">
+                          <Upload className="w-3.5 h-3.5 text-[#2F6B4F] dark:text-[#7AC49D]" />
+                          <span>
+                            {isEn ? 'Restore from Cloud / Device File' : 'กู้คืนจากไฟล์ในเครื่อง / คลาวด์'}
+                          </span>
+                          <input
+                            type="file"
+                            accept=".json,application/json"
+                            onChange={handleImportBackup}
+                            className="hidden"
+                          />
+                        </label>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Google Calendar & Multi-Account Gmail */}
+                  <div className="space-y-4 bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 rounded-3xl p-4 sm:p-6">
+                    <div className="flex items-start justify-between gap-3">
+                      <div>
+                        <h3 className="text-sm sm:text-base font-semibold flex items-center gap-2">
+                          <Calendar className="w-4 h-4 text-[#2F6B4F] dark:text-[#7AC49D]" />
+                          <span>
+                            {isEn ? 'Google Calendar & Gmail Sync' : 'ซิงค์ Google Calendar & อีเมล'}
+                          </span>
+                        </h3>
+                        <p className="text-xs text-[#5E6B63] dark:text-[#98A69D] mt-0.5 leading-relaxed">
+                          {isEn
+                            ? 'Connect work or personal Google accounts to bring calendar events and important emails into your journal.'
+                            : 'เชื่อมต่อบัญชี Google (งาน / ส่วนตัว) เพื่อดึงตารางนัดหมายจาก Google Calendar และสรุปอีเมลเข้ามาในสมุดบันทึกอัตโนมัติ'}
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="rounded-2xl bg-[#FAF8F4] dark:bg-white/5 border border-black/8 dark:border-white/10 px-3.5 py-2.5 text-xs flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-[#5E6B63] dark:text-[#98A69D]">
+                        {isEn ? 'Connected status' : 'สถานะการเชื่อมต่อ'}
+                      </span>
+                      <span className="font-mono-num font-semibold text-[#1A2620] dark:text-white">
+                        {state.calendarEvents.filter((e) => e.source === 'google').length}{' '}
+                        {isEn ? 'Google events' : 'นัดหมาย Google'} · {state.emailAccounts.length}{' '}
+                        {isEn ? 'accounts' : 'บัญชีอีเมล'}
+                      </span>
+                    </div>
+
+                    <div className="space-y-2.5">
+                      <button
+                        type="button"
+                        disabled={syncBusy}
+                        onClick={() => handleConnectGoogleAccount('personal')}
+                        className="w-full min-h-[44px] px-4 rounded-xl bg-[#2F6B4F] text-white text-xs sm:text-sm font-medium hover:bg-[#25573F] flex items-center justify-center gap-2 disabled:opacity-60"
+                      >
+                        <RefreshCw className={`w-4 h-4 ${syncBusy ? 'animate-spin' : ''}`} />
+                        <span>
+                          {isEn
+                            ? 'Sync Google Calendar Now'
+                            : 'ซิงค์ Google Calendar ตอนนี้'}
+                        </span>
+                      </button>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                        <button
+                          type="button"
+                          disabled={syncBusy}
+                          onClick={() => handleConnectGoogleAccount('work')}
+                          className="min-h-[42px] px-3.5 rounded-xl border border-black/12 dark:border-white/15 text-xs font-medium flex items-center justify-center gap-2 hover:border-[#2F6B4F] disabled:opacity-50"
+                        >
+                          <Briefcase className="w-3.5 h-3.5 text-amber-700 dark:text-amber-300" />
+                          <span>{isEn ? 'Connect Work Gmail' : 'เชื่อมบัญชี Google (งาน)'}</span>
+                        </button>
+                        <button
+                          type="button"
+                          disabled={syncBusy}
+                          onClick={() => handleConnectGoogleAccount('personal')}
+                          className="min-h-[42px] px-3.5 rounded-xl border border-black/12 dark:border-white/15 text-xs font-medium flex items-center justify-center gap-2 hover:border-[#2F6B4F] disabled:opacity-50"
+                        >
+                          <User className="w-3.5 h-3.5 text-[#2F6B4F] dark:text-[#7AC49D]" />
+                          <span>{isEn ? 'Connect Personal Gmail' : 'เชื่อมบัญชี Google (ส่วนตัว)'}</span>
+                        </button>
+                      </div>
+
+                      <div className="grid grid-cols-2 gap-2 pt-1">
+                        <button
+                          type="button"
+                          onClick={handleExportAllCalendarIcs}
+                          className="min-h-[40px] px-3 rounded-xl border border-black/12 dark:border-white/15 text-xs font-medium flex items-center justify-center gap-1.5 hover:border-[#2F6B4F]"
+                        >
+                          <Download className="w-3.5 h-3.5" />
+                          <span>{isEn ? 'Export .ics' : 'ส่งออกปฏิทิน .ics'}</span>
+                        </button>
+                        <label className="min-h-[40px] px-3 rounded-xl border border-black/12 dark:border-white/15 text-xs font-medium flex items-center justify-center gap-1.5 cursor-pointer hover:border-[#2F6B4F]">
+                          <Upload className="w-3.5 h-3.5" />
+                          <span>{isEn ? 'Import .ics' : 'นำเข้าปฏิทิน .ics'}</span>
+                          <input
+                            type="file"
+                            accept=".ics,text/calendar,*/*"
+                            onChange={handleImportCalendarIcs}
+                            className="hidden"
+                          />
+                        </label>
+                      </div>
+                    </div>
+
+                    {/* Connected Gmail Accounts List */}
+                    {state.emailAccounts.length > 0 && (
+                      <div className="pt-3 border-t border-black/8 dark:border-white/10 space-y-3">
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="flex items-center gap-1.5 text-xs font-semibold">
+                            <Mail className="w-3.5 h-3.5 text-[#2F6B4F] dark:text-[#7AC49D]" />
+                            <span>{isEn ? 'Connected Accounts' : 'บัญชีอีเมลที่เชื่อมต่ออยู่'}</span>
+                          </div>
+                          <div className="flex gap-1 p-0.5 rounded-lg bg-[#FAF8F4] dark:bg-white/5 text-[11px]">
+                            {(
+                              [
+                                { id: 'all', label: isEn ? 'All' : 'ทั้งหมด' },
+                                { id: 'work', label: isEn ? 'Work' : 'งาน' },
+                                { id: 'personal', label: isEn ? 'Personal' : 'ส่วนตัว' },
+                              ] as const
+                            ).map((tabOpt) => (
+                              <button
+                                key={tabOpt.id}
+                                type="button"
+                                onClick={() => setActiveEmailTab(tabOpt.id)}
+                                className={`px-2.5 py-1 rounded-md font-medium ${
+                                  activeEmailTab === tabOpt.id
+                                    ? 'bg-white dark:bg-[#17211C] shadow-sm'
+                                    : 'text-[#5E6B63]'
+                                }`}
+                              >
+                                {tabOpt.label}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+
+                        {filteredEmails.map((acc) => (
+                          <div
+                            key={acc.id}
+                            className="rounded-2xl bg-[#FAF8F4] dark:bg-white/5 border border-black/8 dark:border-white/10 p-3.5 space-y-2"
+                          >
+                            <div className="flex items-center justify-between gap-2">
+                              <div className="min-w-0">
+                                <div className="text-xs sm:text-sm font-semibold truncate">
+                                  {acc.email}
+                                </div>
+                                <div className="text-[11px] text-[#5E6B63] dark:text-[#98A69D]">
+                                  {acc.role === 'work'
+                                    ? isEn
+                                      ? 'Work'
+                                      : 'บัญชีงาน'
+                                    : isEn
+                                    ? 'Personal'
+                                    : 'บัญชีส่วนตัว'}{' '}
+                                  · {acc.lastSyncedAt} · {acc.unreadCount} unread
+                                </div>
+                              </div>
+                              <div className="flex items-center gap-1 shrink-0">
+                                <button
+                                  type="button"
+                                  onClick={() => handleRefreshAccount(acc)}
+                                  aria-label={isEn ? 'Refresh account' : 'ซิงค์บัญชีนี้ใหม่'}
+                                  className="min-h-[34px] min-w-[34px] rounded-lg hover:bg-black/5 dark:hover:bg-white/10 flex items-center justify-center"
+                                >
+                                  <RefreshCw className={`w-3.5 h-3.5 ${syncBusy ? 'animate-spin' : ''}`} />
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => onRemoveEmailAccount?.(acc.id)}
+                                  aria-label={isEn ? 'Disconnect account' : 'ยกเลิกเชื่อมบัญชี'}
+                                  className="min-h-[34px] min-w-[34px] rounded-lg hover:bg-rose-500/10 text-rose-600 flex items-center justify-center"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                </button>
+                              </div>
+                            </div>
+
+                            {acc.messages.length > 0 && (
+                              <div className="space-y-1.5 divide-y divide-black/6 dark:divide-white/8 pt-1">
+                                {acc.messages.slice(0, 3).map((msg) => (
+                                  <div key={msg.id} className="pt-1.5 first:pt-0 text-xs space-y-0.5">
+                                    <div className="truncate font-medium">{msg.subject}</div>
+                                    {onAddBuJoEntry && (
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          onAddBuJoEntry({
+                                            date: todayKey,
+                                            type: 'task',
+                                            content: `ตอบอีเมล: ${msg.subject}`,
+                                            topic: acc.role === 'work' ? 'งาน' : 'ส่วนตัว',
+                                            folder: acc.role === 'work' ? 'งานและโปรเจกต์' : 'หน้าหลัก',
+                                            dimension: acc.role === 'work' ? 'work' : 'relationships',
+                                          });
+                                          notify(
+                                            isEn
+                                              ? 'Added email as a task for today.'
+                                              : 'เพิ่มอีเมลนี้เป็นงานของวันนี้แล้ว'
+                                          );
+                                        }}
+                                        className="text-[11px] text-[#2F6B4F] dark:text-[#7AC49D] font-medium hover:underline"
+                                      >
+                                        + {isEn ? 'Add as task today' : 'เพิ่มเป็นงานวันนี้'}
+                                      </button>
+                                    )}
+                                  </div>
+                                ))}
+                              </div>
+                            )}
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Health Apps & Wearable Devices Sync */}
+                  <div className="space-y-4 bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 rounded-3xl p-4 sm:p-6">
+                    <div>
+                      <h3 className="text-sm sm:text-base font-semibold flex items-center gap-2">
+                        <Watch className="w-4 h-4 text-[#2F6B4F] dark:text-[#7AC49D]" />
+                        <span>
+                          {isEn ? 'Health Apps & Wearable Devices' : 'ซิงค์แอปสุขภาพ & นาฬิกาอัจฉริยะ'}
+                        </span>
+                      </h3>
+                      <p className="text-xs text-[#5E6B63] dark:text-[#98A69D] mt-0.5 leading-relaxed">
+                        {isEn
+                          ? 'Import sleep, steps, heart rate, or blood pressure files from Health Connect, Samsung Health, or Apple Health, or connect a Bluetooth heart-rate wearable.'
+                          : 'นำเข้าข้อมูลการนอน จำนวนก้าว ชีพจร หรือความดันจาก Health Connect / Samsung Health / Apple Health หรือเชื่อมต่อนาฬิกา Bluetooth โดยตรง'}
+                      </p>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                      <label className="min-h-[46px] px-4 rounded-xl border border-[#2F6B4F]/40 bg-[#2F6B4F]/8 text-[#2F6B4F] dark:text-[#7AC49D] text-xs font-semibold flex items-center justify-center gap-2 cursor-pointer hover:bg-[#2F6B4F]/15">
+                        <Upload className="w-4 h-4 shrink-0" />
+                        <span>
+                          {isEn
+                            ? 'Import Health File (CSV/JSON/XML)'
+                            : 'นำเข้าไฟล์สุขภาพ (Health Connect / Samsung / Apple)'}
+                        </span>
+                        <input
+                          type="file"
+                          accept=".json,.csv,.xml,.txt,*/*"
+                          onChange={handleHealthFileSync}
+                          className="hidden"
+                        />
+                      </label>
+
+                      <button
+                        type="button"
+                        disabled={bleBusy}
+                        onClick={handleBluetoothHealthSync}
+                        className="min-h-[46px] px-4 rounded-xl border border-black/12 dark:border-white/15 text-xs font-medium flex items-center justify-center gap-2 hover:border-[#2F6B4F] disabled:opacity-50"
+                      >
+                        <HeartPulse className="w-4 h-4 text-[#2F6B4F] dark:text-[#7AC49D] shrink-0" />
+                        <span>
+                          {bleBusy
+                            ? isEn
+                              ? 'Scanning Bluetooth...'
+                              : 'กำลังค้นหานาฬิกา...'
+                            : isWebBluetoothSupported()
+                            ? isEn
+                              ? 'Connect Bluetooth Watch / HR'
+                              : 'เชื่อมต่อนาฬิกา Bluetooth (ชีพจร)'
+                            : isEn
+                            ? 'Bluetooth Info (Chrome only)'
+                            : 'ข้อมูลเชื่อมนาฬิกา (รองรับบน Chrome)'}
+                        </span>
                       </button>
                     </div>
                   </div>
-                )}
-              </div>
+                </div>
+              )}
+
+              {/* SECTION 6: DATA EXPORT, PRIVACY & LOCK */}
+              {activeTab === 'data' && (
+                <div className="space-y-5 bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 rounded-3xl p-4 sm:p-6">
+                  {/* Multi-Format Data Export */}
+                  <div className="space-y-2.5">
+                    <div>
+                      <div className="text-sm font-medium">
+                        {isEn ? 'Export Your Data' : 'ส่งออกข้อมูลส่วนตัว (Export Data)'}
+                      </div>
+                      <div className="text-xs text-[#5E6B63] dark:text-[#98A69D]">
+                        {isEn
+                          ? 'Download your goals, notes, trackers, and finance logs in open formats.'
+                          : 'เลือกดาวน์โหลดข้อมูลเป้าหมาย บันทึกประจำวัน อารมณ์ และการเงินไปใช้งานต่อได้ทันที'}
+                      </div>
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                      <button
+                        type="button"
+                        onClick={handleExportPlainJson}
+                        className="min-h-[44px] px-3 rounded-xl bg-[#2F6B4F] text-white text-xs font-medium flex items-center justify-center gap-1.5 hover:bg-[#25573F]"
+                      >
+                        <Download className="w-3.5 h-3.5" />
+                        <span>{isEn ? 'JSON (Full)' : 'JSON (ทั้งหมด)'}</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handleExportCsv}
+                        className="min-h-[44px] px-3 rounded-xl border border-black/12 dark:border-white/15 text-xs font-medium flex items-center justify-center gap-1.5 hover:bg-black/5 dark:hover:bg-white/5"
+                      >
+                        <FileSpreadsheet className="w-3.5 h-3.5 text-[#2F6B4F]" />
+                        <span>CSV (Excel)</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handleExportMarkdown}
+                        className="min-h-[44px] px-3 rounded-xl border border-black/12 dark:border-white/15 text-xs font-medium flex items-center justify-center gap-1.5 hover:bg-black/5 dark:hover:bg-white/5"
+                      >
+                        <FileText className="w-3.5 h-3.5 text-[#2F6B4F]" />
+                        <span>Markdown (.md)</span>
+                      </button>
+                    </div>
+                  </div>
+
+                  <hr className="border-black/8 dark:border-white/10" />
+
+                  {/* Encrypted Backup & Restore */}
+                  <div className="space-y-2.5">
+                    <div>
+                      <div className="text-sm font-medium">
+                        {isEn ? 'Encrypted Backup & Restore (AES-GCM)' : 'สำรองข้อมูลแบบเข้ารหัส & กู้คืนข้อมูล'}
+                      </div>
+                      <div className="text-xs text-[#5E6B63] dark:text-[#98A69D]">
+                        {isEn
+                          ? 'Your journal data is stored 100% locally on your device.'
+                          : 'ข้อมูลส่วนตัวและความฝันของคุณเก็บอยู่ในเครื่อง 100%'}
+                      </div>
+                    </div>
+                    <input
+                      type="password"
+                      value={backupPass}
+                      onChange={(e) => setBackupPass(e.target.value)}
+                      placeholder={
+                        isEn
+                          ? 'Passphrase for encrypted backup/restore (min 4 chars)'
+                          : 'รหัสผ่านสำหรับเข้ารหัส/ถอดรหัสไฟล์สำรอง (สำหรับไฟล์เข้ารหัส)'
+                      }
+                      className="w-full min-h-[44px] rounded-xl border border-black/12 dark:border-white/15 bg-white dark:bg-[#101714] px-3.5 text-sm"
+                    />
+                    <div className="grid grid-cols-2 gap-2.5">
+                      <button
+                        type="button"
+                        onClick={handleExportEncrypted}
+                        className="min-h-[44px] px-3 rounded-xl border border-black/12 dark:border-white/15 text-xs sm:text-sm font-medium flex items-center justify-center gap-2"
+                      >
+                        <Lock className="w-4 h-4" />
+                        <span>{isEn ? 'Export Encrypted' : 'ส่งออกไฟล์เข้ารหัส'}</span>
+                      </button>
+                      <label className="min-h-[44px] px-3 rounded-xl border border-black/12 dark:border-white/15 text-xs sm:text-sm font-medium flex items-center justify-center gap-2 cursor-pointer">
+                        <Upload className="w-4 h-4" />
+                        <span>{isEn ? 'Import / Restore' : 'นำเข้า / กู้คืน (.json)'}</span>
+                        <input
+                          type="file"
+                          accept=".json"
+                          onChange={handleImportBackup}
+                          className="hidden"
+                        />
+                      </label>
+                    </div>
+                  </div>
+
+                  <hr className="border-black/8 dark:border-white/10" />
+
+                  {/* Hide Financial Amounts */}
+                  <div className="flex items-center justify-between gap-4">
+                    <div>
+                      <div className="text-sm font-medium">
+                        {isEn ? 'Auto-Hide Financial Amounts' : 'ซ่อนตัวเลขทางการเงินอัตโนมัติ'}
+                      </div>
+                      <div className="text-xs text-[#5E6B63] dark:text-[#98A69D]">
+                        {isEn
+                          ? 'Mask savings, income, and expense amounts on screen.'
+                          : 'ป้องกันคนรอบข้างมองเห็นยอดเงินออมและรายรับ-รายจ่าย'}
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onUpdatePrivacy({
+                          hideFinancialAmounts: !state.privacy.hideFinancialAmounts,
+                        })
+                      }
+                      aria-label={
+                        state.privacy.hideFinancialAmounts
+                          ? isEn
+                            ? 'Show financial amounts'
+                            : 'แสดงตัวเลขทางการเงิน'
+                          : isEn
+                          ? 'Hide financial amounts'
+                          : 'ซ่อนตัวเลขทางการเงิน'
+                      }
+                      className={`min-h-[42px] min-w-[42px] rounded-xl flex items-center justify-center shrink-0 transition-colors ${
+                        state.privacy.hideFinancialAmounts
+                          ? 'bg-[#2F6B4F] text-white'
+                          : 'border border-black/12 dark:border-white/15 text-[#5E6B63]'
+                      }`}
+                    >
+                      {state.privacy.hideFinancialAmounts ? (
+                        <EyeOff className="w-4 h-4" />
+                      ) : (
+                        <Eye className="w-4 h-4" />
+                      )}
+                    </button>
+                  </div>
+
+                  <hr className="border-black/8 dark:border-white/10" />
+
+                  {/* Device Biometric / Passcode Lock */}
+                  <div className="space-y-3">
+                    <div className="flex items-start justify-between gap-3">
+                      <div>
+                        <div className="text-sm font-medium flex items-center gap-1.5">
+                          <ScanFace className="w-4 h-4 text-[#2F6B4F] dark:text-[#7AC49D]" />
+                          <span>
+                            {isEn
+                              ? 'Device Lock (Face ID / Fingerprint / Passcode)'
+                              : 'ล็อกแอปด้วยระบบปลดล็อกเครื่อง (Face ID / ลายนิ้วมือ / รหัสเครื่อง)'}
+                          </span>
+                        </div>
+                        <p className="text-xs text-[#5E6B63] dark:text-[#98A69D] mt-0.5 leading-relaxed">
+                          {isEn
+                            ? 'Uses your device authentication via WebAuthn.'
+                            : 'ใช้วิธีปลดล็อกตามการตั้งค่าของมือถือหรือแท็บเล็ตของคุณผ่านมาตรฐาน WebAuthn'}
+                        </p>
+                      </div>
+                      {state.privacy.biometricEnabled && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            onUpdatePrivacy({
+                              biometricEnabled: false,
+                              biometricCredentialId: undefined,
+                            });
+                            notify(isEn ? 'Device lock disabled.' : 'ปิดการล็อกด้วยระบบเครื่องแล้ว');
+                          }}
+                          className="min-h-[38px] px-3 rounded-xl text-xs text-rose-600 border border-rose-500/30 shrink-0"
+                        >
+                          {isEn ? 'Disable' : 'ปิดใช้งาน'}
+                        </button>
+                      )}
+                    </div>
+
+                    <div className="flex flex-wrap gap-2">
+                      <button
+                        type="button"
+                        disabled={biometricBusy}
+                        onClick={handleEnableDeviceBiometric}
+                        className="min-h-[44px] px-4 rounded-xl bg-[#2F6B4F] text-white text-xs sm:text-sm font-medium flex items-center gap-2 hover:bg-[#25573F] disabled:opacity-60"
+                      >
+                        <Fingerprint className="w-4 h-4" />
+                        <span>
+                          {biometricBusy
+                            ? isEn
+                              ? 'Connecting to device...'
+                              : 'กำลังเชื่อมต่อกับอุปกรณ์...'
+                            : state.privacy.biometricEnabled
+                            ? isEn
+                              ? 'Re-register Face ID / Fingerprint'
+                              : 'ลงทะเบียน Face ID / ลายนิ้วมือใหม่'
+                            : isEn
+                            ? 'Enable Face ID / Fingerprint'
+                            : 'เปิดใช้ปลดล็อกด้วยใบหน้า / ลายนิ้วมือ'}
+                        </span>
+                      </button>
+
+                      {hasAnyLock && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            onClose();
+                            onLockNow();
+                          }}
+                          className="min-h-[44px] px-4 rounded-xl border border-black/12 dark:border-white/15 text-xs sm:text-sm font-medium flex items-center gap-1.5"
+                        >
+                          <Lock className="w-4 h-4" />
+                          <span>{isEn ? 'Lock Now' : 'ล็อกหน้าจอทันที'}</span>
+                        </button>
+                      )}
+                    </div>
+
+                    {biometricSupported === false && (
+                      <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/30 text-xs text-amber-800 dark:text-amber-300 leading-relaxed">
+                        {biometricInWebView
+                          ? isEn
+                            ? 'Android WebView APKs (e.g. freewebtoapk) restrict WebAuthn fingerprint hardware access. Use the 4–6 digit App PIN Lock below (works 100% offline in APK), or install via Chrome (PWA) for native Fingerprint Unlock.'
+                            : 'หมายเหตุ (APK WebView): แอป APK ที่สร้างจาก WebView (เช่น freewebtoapk) ถูกระบบ Android จำกัดสิทธิ์ไม่ให้เรียกเซ็นเซอร์ลายนิ้วมือผ่าน WebAuthn — แนะนำให้ตั้ง "รหัส PIN 4–6 หลัก" ด้านล่าง (ใช้งานได้ 100% ใน APK) หรือติดตั้งแอปผ่าน Chrome (PWA) เพื่อใช้สแกนลายนิ้วมือได้เต็มระบบค่ะ'
+                          : isEn
+                          ? 'Note: Device biometric authentication is not available in this browser. You can set a 4–6 digit App PIN below.'
+                          : 'หมายเหตุ: เบราว์เซอร์นี้ยังไม่เปิดใช้ระบบยืนยันตัวตนของเครื่อง คุณสามารถตั้งรหัส PIN 4–6 หลักด้านล่างได้ทันที'}
+                      </div>
+                    )}
+
+                    {/* App PIN Lock */}
+                    <div className="space-y-2 pt-2">
+                      <div className="flex items-center justify-between">
+                        <div className="text-xs font-semibold text-[#1A2620] dark:text-[#EDF2EE]">
+                          {isEn
+                            ? 'App PIN Lock (4–6 digits · Works in APK)'
+                            : 'รหัส PIN ล็อกแอป (4–6 หลัก · ใช้งานได้ทุกเครื่องรวมถึง APK)'}
+                        </div>
+                        {state.privacy.pinEnabled && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              onUpdatePrivacy({ pinEnabled: false, pinHash: undefined });
+                              notify(isEn ? 'Backup PIN disabled.' : 'ปิดรหัส PIN สำรองแล้ว');
+                            }}
+                            className="text-xs text-rose-600"
+                          >
+                            {isEn ? 'Disable PIN' : 'ปิด PIN'}
+                          </button>
+                        )}
+                      </div>
+                      <div className="flex items-center gap-2 w-full">
+                        <input
+                          type="password"
+                          inputMode="numeric"
+                          maxLength={6}
+                          value={newPin}
+                          onChange={(e) => setNewPin(e.target.value)}
+                          placeholder={
+                            isEn ? 'Enter 4–6 digit backup PIN' : 'ตั้งรหัส PIN สำรอง 4-6 หลัก'
+                          }
+                          className="flex-1 min-w-0 min-h-[42px] rounded-xl border border-black/12 dark:border-white/15 bg-white dark:bg-[#101714] px-3 text-sm font-mono-num"
+                        />
+                        <button
+                          type="button"
+                          onClick={handleEnablePin}
+                          className="min-h-[42px] px-3.5 sm:px-4 rounded-xl bg-[#1A2620] text-white dark:bg-[#EDF2EE] dark:text-[#101714] text-xs font-medium whitespace-nowrap shrink-0"
+                        >
+                          {state.privacy.pinEnabled
+                            ? isEn
+                              ? 'Change PIN'
+                              : 'เปลี่ยน PIN'
+                            : isEn
+                            ? 'Set PIN'
+                            : 'ตั้ง PIN'}
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+
+                  <hr className="border-black/8 dark:border-white/10" />
+
+                  {/* Reset */}
+                  <div className="space-y-2">
+                    {!confirmReset ? (
+                      <button
+                        type="button"
+                        onClick={() => setConfirmReset(true)}
+                        className="min-h-[42px] px-4 rounded-xl text-xs sm:text-sm text-rose-600 dark:text-rose-400 border border-rose-500/30 flex items-center gap-2"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                        <span>{isEn ? 'Reset All Data' : 'ล้างข้อมูลเริ่มต้นใหม่ทั้งหมด'}</span>
+                      </button>
+                    ) : (
+                      <div className="p-4 rounded-2xl bg-rose-500/10 border border-rose-500/30 space-y-3">
+                        <p className="text-sm font-medium text-rose-700 dark:text-rose-300 leading-relaxed">
+                          {isEn
+                            ? 'Erase ALL goals, cats, notes, to-dos, shopping items, and finance logs? This starts completely fresh (0 items) and cannot be undone.'
+                            : 'ยืนยันการล้างข้อมูลทั้งหมด? ระบบจะลบเป้าหมาย น้องแมว บันทึก To-Do รายการซื้อของ และรายรับ-รายจ่ายออกทั้งหมดให้เป็นหน้าว่าง (0 รายการ) และไม่สามารถกู้คืนได้'}
+                        </p>
+                        <div className="flex gap-2">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              onResetAll();
+                              setConfirmReset(false);
+                              notify(
+                                isEn
+                                  ? 'All data erased cleanly! You now have a fresh blank journal.'
+                                  : 'ล้างข้อมูลทั้งหมดเกลี้ยงเรียบร้อยแล้ว เริ่มต้นใหม่จาก 0 ได้เลยค่ะ'
+                              );
+                            }}
+                            className="min-h-[40px] px-4 rounded-xl bg-rose-600 text-white text-xs font-medium"
+                          >
+                            {isEn ? 'Confirm Reset' : 'ยืนยันล้างข้อมูล'}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setConfirmReset(false)}
+                            className="min-h-[40px] px-4 rounded-xl border border-black/15 text-xs"
+                          >
+                            {isEn ? 'Cancel' : 'ยกเลิก'}
+                          </button>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )}
+
+              {/* SECTION 7: ABOUT APP, GUIDE & ANDROID INSTALL (.APK) */}
+              {activeTab === 'about' && (
+                <div className="space-y-5 bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 rounded-3xl p-4 sm:p-6">
+                  {/* Credits & Version Card */}
+                  <div className="p-4 rounded-2xl bg-[#FAF8F4] dark:bg-white/5 border border-black/8 dark:border-white/10 space-y-3">
+                    <div className="flex items-center gap-3.5">
+                      <img
+                        src={SISTER_AVATAR_URL}
+                        alt="Saturday Sister"
+                        className="w-14 h-14 rounded-2xl object-cover border border-black/10 dark:border-white/15 shrink-0"
+                      />
+                      <div className="min-w-0 flex-1">
+                        <div className="text-[11px] font-semibold text-[#2F6B4F] dark:text-[#7AC49D] flex items-center gap-1">
+                          <Heart className="w-3 h-3 fill-current" />
+                          <span>{isEn ? 'Credits' : 'เครดิตผู้จัดทำ'}</span>
+                        </div>
+                        <div className="text-sm font-semibold mt-0.5 flex flex-wrap items-center gap-1">
+                          <span>{isEn ? 'Created by' : 'จัดทำโดย'}</span>
+                          <a
+                            href="https://www.facebook.com/share/1CWLhVCZ7Q/"
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1 text-[#2F6B4F] dark:text-[#7AC49D] underline decoration-[#2F6B4F]/40 underline-offset-2 hover:decoration-[#2F6B4F] transition-colors"
+                          >
+                            <span>Saturday Sister</span>
+                            <ExternalLink className="w-3.5 h-3.5 shrink-0" />
+                          </a>
+                        </div>
+                        <div className="text-xs text-[#5E6B63] dark:text-[#98A69D] mt-0.5">
+                          Cattery Journal - Daily Trackers · v{APP_VERSION}
+                        </div>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={updatingApp}
+                      onClick={handleForceRefreshApp}
+                      className="w-full min-h-[38px] px-3 rounded-xl border border-black/10 dark:border-white/15 text-xs font-medium hover:border-[#2F6B4F] flex items-center justify-center gap-1.5"
+                    >
+                      <RefreshCw
+                        className={`w-3.5 h-3.5 text-[#2F6B4F] dark:text-[#7AC49D] ${
+                          updatingApp ? 'animate-spin' : ''
+                        }`}
+                      />
+                      <span>
+                        {updatingApp
+                          ? isEn
+                            ? 'Refreshing latest version...'
+                            : 'กำลังอัปเดตเวอร์ชันล่าสุด...'
+                          : isEn
+                          ? 'Check for Updates & Clear Cache'
+                          : 'เช็กอัปเดตเวอร์ชันล่าสุด / ล้างแคช'}
+                      </span>
+                    </button>
+                  </div>
+
+                  {/* App Guide & First-Time Tutorial */}
+                  {onOpenTutorial && (
+                    <>
+                      <hr className="border-black/8 dark:border-white/10" />
+                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                        <div>
+                          <div className="text-sm font-medium flex items-center gap-1.5">
+                            <HelpCircle className="w-4 h-4 text-[#2F6B4F] dark:text-[#7AC49D]" />
+                            <span>
+                              {isEn ? 'App Guide & Tutorial' : 'คู่มือแนะนำการใช้งานครั้งแรก'}
+                            </span>
+                          </div>
+                          <div className="text-xs text-[#5E6B63] dark:text-[#98A69D] mt-0.5 leading-relaxed">
+                            {isEn
+                              ? 'Review goals, smart journal, shopping list, and cat house tips anytime.'
+                              : 'เปิดดูคำแนะนำการใช้งานเป้าหมาย สมุดบันทึก รายการซื้อของ และบ้านแมวได้ทุกเมื่อ'}
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            onClose();
+                            onOpenTutorial();
+                          }}
+                          className="min-h-[42px] px-4 rounded-xl bg-[#2F6B4F] hover:bg-[#25573F] text-white text-xs font-medium shrink-0 self-start sm:self-auto"
+                        >
+                          {isEn ? 'Open Guide' : 'เปิดคู่มือ'}
+                        </button>
+                      </div>
+                    </>
+                  )}
+
+                  <hr className="border-black/8 dark:border-white/10" />
+
+                  {/* Install App (PWA) & Package Android APK */}
+                  <div className="space-y-3">
+                    <div>
+                      <div className="text-sm font-medium flex items-center gap-1.5">
+                        <Smartphone className="w-4 h-4 text-[#2F6B4F] dark:text-[#7AC49D]" />
+                        <span>
+                          {isEn
+                            ? 'Install on Android / Build Android APK'
+                            : 'ติดตั้งลงมือถือ Android / ทำไฟล์ .APK'}
+                        </span>
+                      </div>
+                      <p className="text-xs text-[#5E6B63] dark:text-[#98A69D] mt-0.5 leading-relaxed">
+                        {isEn
+                          ? 'This app is a full offline-capable PWA. Install it directly from Chrome on Android, or wrap the Shared URL into a signed Android .apk with PWABuilder.'
+                          : 'แอปรองรับการติดตั้งแบบ PWA เต็มรูปแบบ (ใช้งานออฟไลน์เต็มจอเหมือนแอปจริง) ติดตั้งผ่าน Chrome บน Android ได้ทันที หรือนำลิงก์ไปสร้างไฟล์ .APK ฟรีผ่าน PWABuilder'}
+                      </p>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2">
+                      <PWAInstallButton language={state.language} alwaysShowGuide />
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const sharedUrl =
+                            'https://ais-pre-bf7wir6woveuibk4pfqq76-473011302507.asia-east1.run.app';
+                          navigator.clipboard?.writeText(sharedUrl).then(
+                            () =>
+                              notify(
+                                isEn
+                                  ? 'Copied App URL! Paste it into pwabuilder.com to generate an Android .apk.'
+                                  : 'คัดลอกลิงก์แอปแล้ว! นำไปวางที่ pwabuilder.com เพื่อสร้างไฟล์ Android .APK ได้เลย'
+                              ),
+                            () =>
+                              notify(
+                                isEn ? `App URL: ${sharedUrl}` : `ลิงก์แอป: ${sharedUrl}`
+                              )
+                          );
+                        }}
+                        className="min-h-[44px] px-3.5 rounded-xl border border-black/12 dark:border-white/15 text-xs font-medium hover:border-[#2F6B4F] inline-flex items-center gap-1.5"
+                      >
+                        <Copy className="w-3.5 h-3.5 text-[#2F6B4F] dark:text-[#7AC49D]" />
+                        <span>
+                          {isEn
+                            ? 'Copy URL for PWABuilder (.APK)'
+                            : 'คัดลอกลิงก์ทำไฟล์ .APK (PWABuilder)'}
+                        </span>
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              )}
             </div>
-          )}
+          </div>
         </div>
       </div>
+
+      {/* Mandatory Explicit Confirmation Modal before Google Drive Upload or Local Data Restore */}
+      {driveConfirmDialog && (
+        <div
+          className="fixed inset-0 z-[60] bg-black/55 backdrop-blur-sm flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="drive-confirm-title"
+          onClick={() => setDriveConfirmDialog(null)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-sm bg-white dark:bg-[#17211C] border border-black/10 dark:border-white/15 rounded-3xl p-5 space-y-4 shadow-2xl"
+          >
+            <div className="flex items-start gap-2.5">
+              <div className="w-10 h-10 rounded-2xl bg-[#2F6B4F]/12 text-[#2F6B4F] dark:text-[#7AC49D] flex items-center justify-center shrink-0">
+                {driveConfirmDialog.mode === 'upload' ? (
+                  <CloudUpload className="w-5 h-5" />
+                ) : (
+                  <CloudDownload className="w-5 h-5" />
+                )}
+              </div>
+              <div className="min-w-0">
+                <h3 id="drive-confirm-title" className="text-sm sm:text-base font-semibold">
+                  {driveConfirmDialog.mode === 'upload'
+                    ? isEn
+                      ? 'Confirm Google Drive Backup'
+                      : 'ยืนยันการสำรองข้อมูลขึ้น Google Drive'
+                    : isEn
+                    ? 'Confirm Data Restore'
+                    : 'ยืนยันการกู้คืนข้อมูล'}
+                </h3>
+                <p className="text-xs text-[#5E6B63] dark:text-[#98A69D] mt-1 leading-relaxed">
+                  {driveConfirmDialog.mode === 'upload'
+                    ? isEn
+                      ? `This will ${
+                          driveConfirmDialog.existingModifiedTime ? 'overwrite' : 'create'
+                        } "${DRIVE_BACKUP_FILENAME}" in your Google Drive with ${
+                          state.goals.length
+                        } goals, ${state.cats.length} cats, and ${
+                          state.bujoEntries.length
+                        } journal entries.`
+                      : `ระบบจะ${
+                          driveConfirmDialog.existingModifiedTime ? 'บันทึกทับ' : 'สร้าง'
+                        }ไฟล์ "${DRIVE_BACKUP_FILENAME}" บน Google Drive ของคุณ (เป้าหมาย ${
+                          state.goals.length
+                        } ข้อ · น้องแมว ${state.cats.length} ตัว · บันทึก ${
+                          state.bujoEntries.length
+                        } รายการ)`
+                    : isEn
+                    ? `Restoring will replace all current data on this device with the backup (${driveConfirmDialog.payload.goals.length} goals, ${driveConfirmDialog.payload.cats.length} cats, ${driveConfirmDialog.payload.bujoEntries.length} entries). Continue?`
+                    : `การกู้คืนจะนำข้อมูลจากไฟล์สำรอง (เป้าหมาย ${driveConfirmDialog.payload.goals.length} ข้อ · น้องแมว ${driveConfirmDialog.payload.cats.length} ตัว · บันทึก ${driveConfirmDialog.payload.bujoEntries.length} รายการ) มาแทนที่ข้อมูลปัจจุบันในเครื่องนี้ ยืนยันหรือไม่?`}
+                </p>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => setDriveConfirmDialog(null)}
+                className="flex-1 min-h-[42px] rounded-xl border border-black/12 dark:border-white/15 text-xs font-medium"
+              >
+                {isEn ? 'Cancel' : 'ยกเลิก'}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  if (driveConfirmDialog.mode === 'upload') {
+                    handleConfirmDriveUpload();
+                  } else {
+                    handleConfirmRestoreData();
+                  }
+                }}
+                className="flex-1 min-h-[42px] rounded-xl bg-[#2F6B4F] hover:bg-[#25573F] text-white text-xs font-semibold"
+              >
+                {driveConfirmDialog.mode === 'upload'
+                  ? isEn
+                    ? 'Confirm Backup'
+                    : 'ยืนยันสำรองข้อมูล'
+                  : isEn
+                  ? 'Confirm Restore'
+                  : 'ยืนยันกู้คืนข้อมูล'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

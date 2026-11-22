@@ -1,0 +1,594 @@
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { ChevronRight, Folder, Search, Target, Wallet, X } from 'lucide-react';
+import {
+  AUSPICIOUS_COLORS_BY_DAY,
+  DIMENSION_MAP,
+  getFolderLabel,
+  getTagLabel,
+  sortGoalsByPriorityAndDimension,
+} from '../data/dimensions';
+import type { AppState, DashboardWidgetId, Goal } from '../types/journal';
+import type { PlannerLaunchTarget } from './DashboardView';
+import type { TimePeriod } from './TimeAssistantModal';
+
+interface GlobalSearchModalProps {
+  isOpen: boolean;
+  state: AppState;
+  onClose: () => void;
+  onOpenTimeAssistant: (
+    period?: TimePeriod,
+    morningTab?: 'focus' | 'dream' | 'tarot' | 'colors'
+  ) => void;
+  onOpenTarotDirect: () => void;
+  onOpenMoodModal: () => void;
+  onSelectGoalDetail: (goal: Goal) => void;
+  onOpenSettings: () => void;
+  onNavigateTab: (tab: 'dashboard' | 'goals' | 'planner' | 'garden') => void;
+  onOpenPlannerTarget: (target: PlannerLaunchTarget) => void;
+}
+
+interface SearchCardShortcut {
+  id: string;
+  title: string;
+  subtitle: string;
+  keywords: string[];
+  widgetId?: DashboardWidgetId;
+  action: () => void;
+}
+
+export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
+  isOpen,
+  state,
+  onClose,
+  onOpenTimeAssistant,
+  onOpenTarotDirect,
+  onOpenMoodModal,
+  onSelectGoalDetail,
+  onOpenSettings,
+  onNavigateTab,
+  onOpenPlannerTarget,
+}) => {
+  const [searchQuery, setSearchQuery] = useState('');
+  const inputRef = useRef<HTMLInputElement | null>(null);
+  const isEn = state.language === 'en';
+  const auspicious = AUSPICIOUS_COLORS_BY_DAY[new Date().getDay()];
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const focusTimer = window.setTimeout(() => {
+      inputRef.current?.focus();
+    }, 40);
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      window.clearTimeout(focusTimer);
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [isOpen, onClose]);
+
+  const orderedGoals = useMemo(
+    () => sortGoalsByPriorityAndDimension(state.goals),
+    [state.goals]
+  );
+
+  const jumpToDashboardWidget = (widgetId: DashboardWidgetId, fallback?: () => void) => {
+    onNavigateTab('dashboard');
+    window.setTimeout(() => {
+      const el = document.querySelector(`[data-widget-id="${widgetId}"]`);
+      if (el) {
+        el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      } else if (fallback) {
+        fallback();
+      }
+    }, 120);
+  };
+
+  const cardShortcuts: SearchCardShortcut[] = useMemo(
+    () => [
+      {
+        id: 'card-tarot',
+        title: isEn ? 'Daily Tarot (78-Card Deck)' : 'ไพ่ประจำวัน (Tarot 78 ใบ)',
+        subtitle: isEn
+          ? 'Draw your daily Saturday Sister tarot card right away'
+          : 'เปิดไพ่ Saturday Sister วันละใบทันที',
+        keywords: ['ไพ่', 'ไพ่ประจำวัน', 'ทาโรต์', 'tarot', 'ดูดวง', 'saturday', 'card'],
+        action: () => onOpenTarotDirect(),
+      },
+      {
+        id: 'card-colors',
+        title: isEn
+          ? `Lucky Colors · ${auspicious.dayNameEn}`
+          : `สีประจำวัน · สีมงคล${auspicious.dayNameTh}`,
+        subtitle: isEn
+          ? 'Work, wealth, love, and color to avoid today'
+          : 'สีเสริมงาน การเงิน ความรัก และสีควรเลี่ยงวันนี้',
+        keywords: ['สี', 'สีประจำวัน', 'สีมงคล', 'color', 'lucky', 'เสื้อ'],
+        action: () => onOpenTimeAssistant('morning', 'colors'),
+      },
+      {
+        id: 'card-weather',
+        title: isEn ? "Today's Weather (Live)" : 'อากาศวันนี้ (Live Weather)',
+        subtitle: isEn
+          ? 'Temperature, sky condition, humidity, and wind'
+          : 'อุณหภูมิ สภาพอากาศ ความชื้น และลม',
+        keywords: ['อากาศ', 'สภาพอากาศ', 'ฝน', 'แดด', 'weather', 'อุณหภูมิ'],
+        action: () => onOpenTimeAssistant('morning'),
+      },
+      {
+        id: 'card-mood',
+        title: isEn ? 'Mood & Daily Activities' : 'บันทึกอารมณ์ & กิจกรรมประจำวัน',
+        subtitle: isEn
+          ? 'Log your mood color and activities with cute emojis'
+          : 'เลือก Emoji อารมณ์และกิจกรรมประจำวัน',
+        keywords: ['อารมณ์', 'mood', 'กิจกรรม', 'emoji', 'ความรู้สึก', 'นอน', 'activity'],
+        widgetId: 'quickCheckin',
+        action: () => onOpenMoodModal(),
+      },
+      {
+        id: 'card-notes-lib',
+        title: isEn ? 'Notes & Folders (Smart Journal)' : 'คลังโน้ต & โฟลเดอร์ (Smart Journal)',
+        subtitle: isEn
+          ? 'Search past notes, folders, pins, and reminders'
+          : 'ค้นหาโน้ตย้อนหลัง จัดโฟลเดอร์ ปักหมุด แจ้งเตือน',
+        keywords: ['โน้ต', 'โน๊ต', 'โฟลเดอร์', 'สมุด', 'notes', 'folder', 'journal', 'ค้นหา'],
+        action: () => onOpenPlannerTarget({ horizon: 'notes', searchQuery }),
+      },
+      {
+        id: 'card-todo',
+        title: isEn ? 'To-Do List (Smart Journal)' : 'To-Do List (รายการสิ่งที่ต้องทำ)',
+        subtitle: isEn
+          ? 'Manage daily checklists, priorities, and #tags'
+          : 'จัดการเช็กลิสต์สิ่งที่ต้องทำ ระดับความสำคัญ และ #แท็ก',
+        keywords: ['todo', 'to-do', 'to do', 'checklist', 'สิ่งที่ต้องทำ', 'รายการงาน', 'เช็กลิสต์'],
+        action: () => onOpenPlannerTarget({ horizon: 'notes', folder: 'todo' }),
+      },
+      {
+        id: 'card-shopping',
+        title: isEn ? 'Shopping List (Smart Journal)' : 'รายการซื้อของ (Shopping List)',
+        subtitle: isEn
+          ? 'Track groceries, home essentials, and cat supplies'
+          : 'จดรายการของต้องซื้อ ของใช้ในบ้าน และของน้องแมว',
+        keywords: ['ซื้อของ', 'shopping', 'list', 'ของใช้', 'ตลาด', 'ของกิน'],
+        action: () => onOpenPlannerTarget({ horizon: 'notes', folder: 'shopping' }),
+      },
+      {
+        id: 'card-cats',
+        title:
+          state.cats.filter((c) => !c.inHallOfFame).length > 10
+            ? isEn
+              ? 'My Cat House & Garden'
+              : 'บ้านแมว & สวนแมวของฉัน'
+            : isEn
+            ? 'My Cat House'
+            : 'บ้านแมวของฉัน',
+        subtitle: isEn
+          ? 'Visit all your cats, feed them, and decorate with toys'
+          : 'ดูน้องแมวทุกตัว ให้อาหาร และตกแต่งของเล่นในห้อง',
+        keywords:
+          state.cats.filter((c) => !c.inHallOfFame).length > 10
+            ? ['แมว', 'บ้านแมว', 'สวนแมว', 'อาหารแมว', 'cat', 'ห้องนั่งเล่น', 'toy', 'ของเล่น']
+            : ['แมว', 'บ้านแมว', 'อาหารแมว', 'cat', 'ห้องนั่งเล่น', 'toy', 'ของเล่น'],
+        widgetId: 'catteryMini',
+        action: () => onNavigateTab('garden'),
+      },
+      {
+        id: 'card-goals',
+        title: isEn ? 'Goals & Action Plans' : 'เป้าหมาย & Action Plan',
+        subtitle: isEn
+          ? 'Manage goals across dimensions and log daily progress'
+          : 'จัดการเป้าหมายทุกมิติและบันทึกความคืบหน้า',
+        keywords: ['เป้าหมาย', 'goal', 'progress', 'tracker', 'มิติ'],
+        widgetId: 'quickHabits',
+        action: () => onNavigateTab('goals'),
+      },
+      {
+        id: 'card-finance',
+        title: isEn ? 'Finance & Savings Summary' : 'สรุปการเงิน & บันทึกรายรับ-จ่าย',
+        subtitle: isEn
+          ? 'Savings, expenses, budget control, and income ledger'
+          : 'ออมเงิน งบประมาณ รายจ่าย และรายรับประจำช่วงเวลา',
+        keywords: ['การเงิน', 'เงิน', 'ออมเงิน', 'งบประมาณ', 'รายจ่าย', 'รายรับ', 'finance', 'money', 'ledger', 'budget'],
+        widgetId: 'quickCheckin',
+        action: () => onOpenPlannerTarget({ horizon: 'finance' }),
+      },
+      {
+        id: 'card-weekly',
+        title: isEn ? 'Weekly Insights & 6D Radar' : 'กราฟแนวโน้ม 7 วัน & สมดุล 6 มิติ',
+        subtitle: isEn
+          ? '7-day mood, habits, and 6 life dimensions balance (in Goals)'
+          : 'สรุปแนวโน้มอารมณ์ กิจวัตร และ 6 มิติชีวิต (อยู่ในหน้าเป้าหมาย)',
+        keywords: ['weekly', 'insights', 'กราฟ', 'สรุปสัปดาห์', 'สถิติ', 'radar'],
+        action: () => onNavigateTab('goals'),
+      },
+      {
+        id: 'card-milestones',
+        title: isEn ? 'Milestones & Reward Coins' : 'Milestones & เหรียญความสำเร็จ',
+        subtitle: isEn
+          ? 'Earned badges and reward coins for cat room toys (in Goals)'
+          : 'ความสำเร็จสะสมและเหรียญรางวัลสำหรับซื้อของเล่นแมว (อยู่ในหน้าเป้าหมาย)',
+        keywords: ['milestone', 'เหรียญ', 'รางวัล', 'ความสำเร็จ', 'streak', 'coin'],
+        action: () => onNavigateTab('goals'),
+      },
+      {
+        id: 'card-settings',
+        title: isEn
+          ? 'Settings · Language · Theme · Layout'
+          : 'ตั้งค่า · ภาษา · ธีมสี · ซ่อน/แสดงการ์ด',
+        subtitle: isEn
+          ? 'Switch language, accent color, export data, and app lock'
+          : 'เลือกภาษา ธีมสี ส่งออกข้อมูล และล็อกความเป็นส่วนตัว',
+        keywords: ['ตั้งค่า', 'settings', 'ธีม', 'ภาษา', 'export', 'ซ่อนการ์ด', 'ตัวอักษร', 'font', 'size'],
+        action: () => onOpenSettings(),
+      },
+    ],
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [auspicious.dayNameTh, auspicious.dayNameEn, searchQuery, isEn, state.cats]
+  );
+
+  const searchResults = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    const matchedCards = q
+      ? cardShortcuts.filter(
+          (c) =>
+            c.title.toLowerCase().includes(q) ||
+            c.subtitle.toLowerCase().includes(q) ||
+            c.keywords.some((k) => k.toLowerCase().includes(q))
+        )
+      : cardShortcuts.slice(0, 6);
+
+    const matchedGoals = q
+      ? orderedGoals.filter(
+          (g) =>
+            g.title.toLowerCase().includes(q) ||
+            DIMENSION_MAP[g.dimension].labelTh.toLowerCase().includes(q) ||
+            DIMENSION_MAP[g.dimension].labelEn.toLowerCase().includes(q) ||
+            g.actionPlanTitle.toLowerCase().includes(q)
+        )
+      : [];
+
+    const allFolders = Array.from(
+      new Set([
+        ...state.customFolders,
+        ...state.bujoEntries.map((e) => e.folder || 'หน้าหลัก'),
+      ])
+    );
+    const matchedFolders = q
+      ? allFolders.filter(
+          (f) =>
+            f.toLowerCase().includes(q) ||
+            getFolderLabel(f, 'en').toLowerCase().includes(q)
+        )
+      : allFolders.slice(0, 8);
+
+    const matchedNotes = [...state.bujoEntries]
+      .filter((e) => {
+        if (!q) return true;
+        const cleanQ = q.replace(/^#/, '');
+        const tagHit = (e.tags || []).some(
+          (tg) =>
+            tg.toLowerCase().includes(cleanQ) ||
+            getTagLabel(tg, 'en').toLowerCase().includes(cleanQ) ||
+            `#${tg.toLowerCase()}`.includes(q)
+        );
+        return (
+          e.content.toLowerCase().includes(q) ||
+          e.topic.toLowerCase().includes(q) ||
+          (e.folder || '').toLowerCase().includes(q) ||
+          e.date.includes(q) ||
+          tagHit
+        );
+      })
+      .sort((a, b) => {
+        if (Boolean(a.pinned) !== Boolean(b.pinned)) return a.pinned ? -1 : 1;
+        return b.date.localeCompare(a.date);
+      })
+      .slice(0, q ? 8 : 5);
+
+    const matchedTransactions = q
+      ? [...state.transactions]
+          .filter((tx) => {
+            const typeText =
+              tx.type === 'income'
+                ? 'รายรับ income'
+                : tx.type === 'saving'
+                ? 'เงินออม ออม saving'
+                : 'รายจ่าย expense';
+            const hay = `${tx.note || ''} ${tx.category || ''} ${tx.date} ${tx.amount} ${typeText}`.toLowerCase();
+            return hay.includes(q);
+          })
+          .sort((a, b) => b.date.localeCompare(a.date))
+          .slice(0, 6)
+      : [];
+
+    return { matchedCards, matchedGoals, matchedFolders, matchedNotes, matchedTransactions };
+  }, [searchQuery, cardShortcuts, orderedGoals, state.customFolders, state.bujoEntries, state.transactions]);
+
+  if (!isOpen) return null;
+
+  return (
+    <div
+      className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-start justify-center p-3 sm:p-6 pt-12 sm:pt-16"
+      role="dialog"
+      aria-modal="true"
+      aria-label={isEn ? 'Global Search' : 'ค้นหาในแอพ'}
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
+      <div className="w-full max-w-2xl bg-white dark:bg-[#17211C] border border-black/10 dark:border-white/15 rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-[82vh]">
+        {/* Search Input Header */}
+        <div className="flex items-center gap-2 px-4 py-3 border-b border-black/8 dark:border-white/10">
+          <Search className="w-4 h-4 text-[#2F6B4F] dark:text-[#7AC49D] shrink-0" />
+          <input
+            ref={inputRef}
+            type="search"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder={
+              isEn
+                ? 'Search notes, expenses, #tags, folders, goals, or cards...'
+                : 'ค้นหาโน้ต, รายรับ-รายจ่าย, #แท็ก, โฟลเดอร์, เป้าหมาย หรือการ์ด...'
+            }
+            className="flex-1 min-w-0 bg-transparent text-sm py-1.5 focus:outline-none placeholder:text-[#5E6B63]/80 dark:placeholder:text-[#98A69D]/75"
+          />
+          {searchQuery && (
+            <button
+              type="button"
+              onClick={() => {
+                setSearchQuery('');
+                inputRef.current?.focus();
+              }}
+              aria-label={isEn ? 'Clear search' : 'ล้างคำค้นหา'}
+              className="p-1.5 rounded-lg text-[#5E6B63] hover:bg-black/5 dark:hover:bg-white/10"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label={isEn ? 'Close search' : 'ปิดหน้าต่างค้นหา'}
+            className="min-h-[34px] px-2.5 rounded-xl border border-black/10 dark:border-white/15 text-xs font-medium text-[#5E6B63] dark:text-[#98A69D] hover:text-[#1A2620] dark:hover:text-white shrink-0"
+          >
+            {isEn ? 'Close' : 'ปิด'}
+          </button>
+        </div>
+
+        {/* Results */}
+        <div className="p-4 overflow-y-auto space-y-4">
+          {/* Quick Cards & Windows */}
+          {searchResults.matchedCards.length > 0 && (
+            <div className="space-y-1.5">
+              <div className="text-[11px] font-semibold text-[#5E6B63] dark:text-[#98A69D] px-1">
+                {isEn ? 'Quick Cards & Windows' : 'หน้าต่างและการ์ดด่วน'}
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                {searchResults.matchedCards.map((item) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => {
+                      onClose();
+                      item.action();
+                    }}
+                    className="flex items-center justify-between gap-2 px-3 py-2.5 rounded-2xl bg-[#FAF8F4] dark:bg-white/5 hover:border-[#2F6B4F] border border-black/6 dark:border-white/8 text-left transition-colors"
+                  >
+                    <div className="min-w-0">
+                      <div className="text-xs font-semibold truncate">{item.title}</div>
+                      <div className="text-[11px] text-[#5E6B63] dark:text-[#98A69D] truncate">
+                        {item.subtitle}
+                      </div>
+                    </div>
+                    <ChevronRight className="w-4 h-4 text-[#2F6B4F] dark:text-[#7AC49D] shrink-0" />
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* Matching Goals */}
+          {searchResults.matchedGoals.length > 0 && (
+            <div className="space-y-1.5">
+              <div className="text-[11px] font-semibold text-[#5E6B63] dark:text-[#98A69D] px-1">
+                {isEn
+                  ? `Goals (${searchResults.matchedGoals.length})`
+                  : `เป้าหมาย (${searchResults.matchedGoals.length})`}
+              </div>
+              <div className="space-y-1">
+                {searchResults.matchedGoals.map((goal) => (
+                  <button
+                    key={goal.id}
+                    type="button"
+                    onClick={() => {
+                      onClose();
+                      onSelectGoalDetail(goal);
+                    }}
+                    className="w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl hover:bg-[#FAF8F4] dark:hover:bg-white/5 text-left"
+                  >
+                    <div className="flex items-center gap-2 min-w-0">
+                      <Target
+                        className="w-3.5 h-3.5 shrink-0"
+                        style={{ color: DIMENSION_MAP[goal.dimension].accentHex }}
+                      />
+                      <span className="text-xs font-medium truncate">{goal.title}</span>
+                    </div>
+                    <span className="text-[11px] font-mono-num text-[#5E6B63] shrink-0">
+                      {isEn
+                        ? DIMENSION_MAP[goal.dimension].labelEn
+                        : DIMENSION_MAP[goal.dimension].labelTh}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* Matching Folders */}
+          {searchResults.matchedFolders.length > 0 && (
+            <div className="space-y-1.5">
+              <div className="text-[11px] font-semibold text-[#5E6B63] dark:text-[#98A69D] px-1">
+                {isEn ? 'Note Folders' : 'โฟลเดอร์โน้ต'}
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {searchResults.matchedFolders.map((folder) => {
+                  const count = state.bujoEntries.filter(
+                    (e) => (e.folder || 'หน้าหลัก') === folder
+                  ).length;
+                  return (
+                    <button
+                      key={folder}
+                      type="button"
+                      onClick={() => {
+                        onClose();
+                        onOpenPlannerTarget({ horizon: 'notes', folder });
+                      }}
+                      className="min-h-[34px] px-3 rounded-xl bg-[#FAF8F4] dark:bg-white/5 border border-black/8 dark:border-white/10 hover:border-[#2F6B4F] text-xs font-medium flex items-center gap-1.5"
+                    >
+                      <Folder className="w-3.5 h-3.5 text-[#2F6B4F] dark:text-[#7AC49D]" />
+                      <span>{getFolderLabel(folder, state.language)}</span>
+                      <span className="text-[10px] font-mono-num text-[#5E6B63]">({count})</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {/* Matching Notes */}
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between px-1">
+              <span className="text-[11px] font-semibold text-[#5E6B63] dark:text-[#98A69D]">
+                {searchQuery.trim()
+                  ? isEn
+                    ? 'Matching Notes'
+                    : 'โน้ตและบันทึกที่ตรงกัน'
+                  : isEn
+                  ? 'Recent Notes'
+                  : 'โน้ตล่าสุดในคลัง'}
+              </span>
+              <button
+                type="button"
+                onClick={() => {
+                  onClose();
+                  onOpenPlannerTarget({ horizon: 'notes', searchQuery });
+                }}
+                className="text-[11px] font-medium text-[#2F6B4F] dark:text-[#7AC49D] hover:underline"
+              >
+                {isEn ? 'Open all notes →' : 'เปิดคลังโน้ตทั้งหมด →'}
+              </button>
+            </div>
+            {searchResults.matchedNotes.length === 0 ? (
+              <p className="text-xs text-[#5E6B63] dark:text-[#98A69D] px-2 py-2">
+                {isEn
+                  ? `No notes matching "${searchQuery}"`
+                  : `ไม่พบโน้ตที่ตรงกับ "${searchQuery}"`}
+              </p>
+            ) : (
+              <div className="divide-y divide-black/6 dark:divide-white/8">
+                {searchResults.matchedNotes.map((entry) => (
+                  <button
+                    key={entry.id}
+                    type="button"
+                    onClick={() => {
+                      onClose();
+                      onOpenPlannerTarget({
+                        horizon: 'notes',
+                        searchQuery: searchQuery.trim() || entry.content.slice(0, 18),
+                        folder: entry.folder || 'หน้าหลัก',
+                      });
+                    }}
+                    className="w-full py-2 px-2 flex items-center justify-between gap-2 hover:bg-[#FAF8F4] dark:hover:bg-white/5 rounded-xl text-left"
+                  >
+                    <div className="min-w-0">
+                      <div className="text-xs font-medium truncate">{entry.content}</div>
+                      <div className="text-[11px] text-[#5E6B63] dark:text-[#98A69D] truncate">
+                        {entry.date} · {getFolderLabel(entry.folder || 'หน้าหลัก', state.language)}
+                        {entry.tags && entry.tags.length > 0 && (
+                          <span className="text-[#2F6B4F] dark:text-[#7AC49D]">
+                            {' · '}
+                            {entry.tags.map((tg) => `#${getTagLabel(tg, state.language)}`).join(' ')}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                    <ChevronRight className="w-3.5 h-3.5 text-[#5E6B63] shrink-0" />
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {/* Matching Income & Expense Transactions */}
+          {searchResults.matchedTransactions.length > 0 && (
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between px-1">
+                <span className="text-[11px] font-semibold text-[#8E4A7D] dark:text-[#DFA0CE] inline-flex items-center gap-1">
+                  <Wallet className="w-3.5 h-3.5" />
+                  <span>
+                    {isEn
+                      ? `Income & Expenses (${searchResults.matchedTransactions.length})`
+                      : `รายรับ-รายจ่ายที่ตรงกัน (${searchResults.matchedTransactions.length})`}
+                  </span>
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    onClose();
+                    onOpenPlannerTarget({ horizon: 'finance' });
+                  }}
+                  className="text-[11px] font-medium text-[#8E4A7D] dark:text-[#DFA0CE] hover:underline"
+                >
+                  {isEn ? 'Open finance →' : 'เปิดหน้าการเงิน →'}
+                </button>
+              </div>
+              <div className="divide-y divide-black/6 dark:divide-white/8">
+                {searchResults.matchedTransactions.map((tx) => {
+                  const isIncome = tx.type === 'income';
+                  const isSaving = tx.type === 'saving';
+                  const sign = isIncome ? '+' : isSaving ? '★ ' : '-';
+                  return (
+                    <button
+                      key={tx.id}
+                      type="button"
+                      onClick={() => {
+                        onClose();
+                        onOpenPlannerTarget({ horizon: 'finance' });
+                      }}
+                      className="w-full py-2 px-2 flex items-center justify-between gap-2 hover:bg-[#FAF8F4] dark:hover:bg-white/5 rounded-xl text-left"
+                    >
+                      <div className="min-w-0">
+                        <div className="text-xs font-medium truncate">
+                          {tx.note || tx.category}
+                        </div>
+                        <div className="text-[11px] text-[#5E6B63] dark:text-[#98A69D] font-mono-num truncate">
+                          {tx.date} · {tx.category}
+                        </div>
+                      </div>
+                      <span
+                        className={`text-xs font-mono-num font-semibold shrink-0 ${
+                          isIncome
+                            ? 'text-[#2F6B4F] dark:text-[#7AC49D]'
+                            : isSaving
+                            ? 'text-[#2C6E9B] dark:text-[#7FBCE4]'
+                            : 'text-[#8E4A7D] dark:text-[#DFA0CE]'
+                        }`}
+                      >
+                        {sign}฿
+                        {state.privacy.hideFinancialAmounts
+                          ? '••••'
+                          : tx.amount.toLocaleString(isEn ? 'en-US' : 'th-TH')}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+};

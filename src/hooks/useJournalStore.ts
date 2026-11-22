@@ -4,20 +4,30 @@ import {
   CAT_COATS,
   CAT_ROOM_SHOP_MAP,
   DEFAULT_DASHBOARD_WIDGETS,
+  DEFAULT_GOALS_SECTIONS,
   DEFAULT_JOURNAL_TAGS,
   DEFAULT_NOTION_FOLDERS,
+  DEFAULT_PLANNER_SECTIONS,
   DIMENSION_MAP,
   createEmptyAppState,
   createInitialAppState,
+  detectMealPeriod,
   formatLocalDateKey,
+  getDaysBetweenDateKeys,
+  getHallOfFameEligibility,
   getIsoWeekKey,
+  inferAutoTags,
+  inferDefaultExpenseCategory,
 } from '../data/dimensions';
 import { clearMemoryTokens } from '../services/googleWorkspace';
 import { computeMilestones } from '../utils/milestones';
+import { DEFAULT_PERIOD_SETTINGS } from '../utils/periodTracker';
 import type {
   AccentTheme,
+  AppFontSize,
   AppLanguage,
   AppState,
+  BudgetSettings,
   BuJoEntry,
   BuJoStatus,
   CalendarEventItem,
@@ -29,8 +39,16 @@ import type {
   DashboardWidgetConfig,
   DashboardWidgetId,
   FinanceTransaction,
+  FolderDatabaseConfig,
   Goal,
+  GoalsSectionConfig,
+  GoalsSectionId,
   LifeDimension,
+  PeriodCycleEntry,
+  PeriodTrackerSettings,
+  PlannerDefaultView,
+  PlannerSectionConfig,
+  PlannerSectionId,
   ShoppingCategory,
   ShoppingItem,
   TarotDraw,
@@ -156,7 +174,46 @@ function migrateState(parsed: Partial<AppState>): AppState {
     }));
   }
 
-  const totalFoodUnits = migratedCats.reduce((sum, c) => sum + (c.foodUnits || 0), 0);
+  const todayKey = formatLocalDateKey();
+  const normalizedCats: CompanionCat[] = migratedCats.map((c) => {
+    if (!c.unlocked || c.inHallOfFame || c.archivedRetired) return c;
+    const careDates = [c.lastFedAt, c.lastProgressAt, c.returnedAt, c.unlockedAt, c.createdAt].filter(
+      (d): d is string => Boolean(d && /^\d{4}-\d{2}-\d{2}$/.test(d))
+    );
+    const latestCare = careDates.sort().at(-1) || todayKey;
+    const daysSinceCare = getDaysBetweenDateKeys(latestCare, todayKey);
+    const lastDecayAnchor = c.lastFullnessDecayDate || latestCare;
+    const daysToDecay =
+      daysSinceCare > 1 ? getDaysBetweenDateKeys(lastDecayAnchor, todayKey) : 0;
+
+    let nextFullness = c.fullness;
+    if (!c.isRunaway && daysToDecay > 0) {
+      nextFullness = Math.max(0, c.fullness - daysToDecay * 12);
+    }
+
+    const shouldRunAway =
+      Boolean(c.isRunaway) ||
+      daysSinceCare >= 7 ||
+      (daysSinceCare >= 5 && nextFullness <= 5);
+
+    if (shouldRunAway) {
+      return {
+        ...c,
+        fullness: 0,
+        isRunaway: true,
+        runawayAt: c.runawayAt || todayKey,
+        lastFullnessDecayDate: todayKey,
+      };
+    }
+
+    return {
+      ...c,
+      fullness: nextFullness,
+      lastFullnessDecayDate: daysToDecay > 0 ? todayKey : c.lastFullnessDecayDate,
+    };
+  });
+
+  const totalFoodUnits = normalizedCats.reduce((sum, c) => sum + (c.foodUnits || 0), 0);
 
   const validAccent: AccentTheme = ACCENT_THEMES.some((t) => t.id === parsed.accentTheme)
     ? (parsed.accentTheme as AccentTheme)
@@ -184,12 +241,51 @@ function migrateState(parsed: Partial<AppState>): AppState {
           ),
         ];
 
+  const rawFolders =
+    Array.isArray(parsed.customFolders) && parsed.customFolders.length > 0
+      ? parsed.customFolders
+      : DEFAULT_NOTION_FOLDERS;
+  const normalizedFolders = Array.from(
+    new Set(rawFolders.map((f) => (f === 'สุขภาพและความดัน' ? 'สุขภาพ' : f)))
+  );
+
+  const rawEntries: BuJoEntry[] = (
+    Array.isArray(parsed.bujoEntries) ? parsed.bujoEntries : initial.bujoEntries
+  ).map((entry: BuJoEntry) => ({
+    ...entry,
+    folder: entry.folder === 'สุขภาพและความดัน' ? 'สุขภาพ' : entry.folder,
+    topic: entry.topic === 'สุขภาพและความดัน' ? 'สุขภาพ' : entry.topic,
+  }));
+
+  // Automatic rollover: if user took no action on unfinished tasks from past days, carry them over to today automatically
+  const shouldAutoRollover = parsed.autoRolloverDate !== todayKey;
+  const normalizedBujoEntries: BuJoEntry[] = shouldAutoRollover
+    ? rawEntries.map((entry) => {
+        if (
+          (entry.type === 'task' || entry.type === 'priority') &&
+          entry.status === 'open' &&
+          entry.date < todayKey
+        ) {
+          return {
+            ...entry,
+            migratedFromDate: entry.migratedFromDate || entry.date,
+            date: todayKey,
+            ...(entry.reminderEnabled && (!entry.reminderDate || entry.reminderDate < todayKey)
+              ? { reminderDate: todayKey }
+              : {}),
+          };
+        }
+        return entry;
+      })
+    : rawEntries;
+
   return {
     ...initial,
     ...parsed,
     hasSeenTutorial: typeof parsed.hasSeenTutorial === 'boolean' ? parsed.hasSeenTutorial : false,
     goals: migratedGoals,
-    cats: migratedCats,
+    cats: normalizedCats,
+    bujoEntries: normalizedBujoEntries,
     foodUnits: totalFoodUnits,
     weeklyBonusKeys: Array.isArray(parsed.weeklyBonusKeys) ? parsed.weeklyBonusKeys : [],
     todoList: Array.isArray(parsed.todoList) ? parsed.todoList : initial.todoList,
@@ -202,10 +298,7 @@ function migrateState(parsed: Partial<AppState>): AppState {
       Array.isArray(parsed.customTopics) && parsed.customTopics.length > 0
         ? parsed.customTopics
         : initial.customTopics,
-    customFolders:
-      Array.isArray(parsed.customFolders) && parsed.customFolders.length > 0
-        ? parsed.customFolders
-        : DEFAULT_NOTION_FOLDERS,
+    customFolders: normalizedFolders.length > 0 ? normalizedFolders : DEFAULT_NOTION_FOLDERS,
     customTags:
       Array.isArray(parsed.customTags) && parsed.customTags.length > 0
         ? parsed.customTags
@@ -217,8 +310,64 @@ function migrateState(parsed: Partial<AppState>): AppState {
       ? parsed.routineReminders
       : initial.routineReminders,
     language: parsed.language === 'en' ? 'en' : 'th',
+    fontSize:
+      parsed.fontSize === 'small' ||
+      parsed.fontSize === 'normal' ||
+      parsed.fontSize === 'large' ||
+      parsed.fontSize === 'xlarge'
+        ? parsed.fontSize
+        : 'normal',
     accentTheme: validAccent,
     dashboardConfig: mergedWidgets,
+    goalsConfig: (() => {
+      const existing = Array.isArray(parsed.goalsConfig)
+        ? parsed.goalsConfig.filter((s: any) =>
+            DEFAULT_GOALS_SECTIONS.some((ds) => ds.id === s?.id)
+          )
+        : [];
+      return existing.length === 0
+        ? DEFAULT_GOALS_SECTIONS.map((s) => ({ ...s }))
+        : [
+            ...existing,
+            ...DEFAULT_GOALS_SECTIONS.filter((ds) => !existing.some((es: any) => es.id === ds.id)),
+          ];
+    })() as GoalsSectionConfig[],
+    plannerConfig: (() => {
+      const existing = Array.isArray(parsed.plannerConfig)
+        ? parsed.plannerConfig.filter((s: any) =>
+            DEFAULT_PLANNER_SECTIONS.some((ds) => ds.id === s?.id)
+          )
+        : [];
+      return existing.length === 0
+        ? DEFAULT_PLANNER_SECTIONS.map((s) => ({ ...s }))
+        : [
+            ...existing,
+            ...DEFAULT_PLANNER_SECTIONS.filter(
+              (ds) => !existing.some((es: any) => es.id === ds.id)
+            ),
+          ];
+    })() as PlannerSectionConfig[],
+    plannerDefaultView:
+      parsed.plannerDefaultView === 'day' ||
+      parsed.plannerDefaultView === 'week' ||
+      parsed.plannerDefaultView === 'month' ||
+      parsed.plannerDefaultView === 'notes' ||
+      parsed.plannerDefaultView === 'finance' ||
+      parsed.plannerDefaultView === 'mood'
+        ? parsed.plannerDefaultView
+        : parsed.plannerDefaultView === 'period'
+        ? 'mood'
+        : 'day',
+    periodSettings: {
+      ...DEFAULT_PERIOD_SETTINGS,
+      ...(parsed.periodSettings || {}),
+    },
+    periodLogs: Array.isArray(parsed.periodLogs) ? parsed.periodLogs : [],
+    budgetSettings: {
+      enabled: false,
+      ...(parsed.budgetSettings || {}),
+    },
+    autoRolloverDate: todayKey,
   };
 }
 
@@ -284,9 +433,14 @@ function computeFoodAward(
 export function useJournalStore() {
   const [state, setState] = useState<AppState>(loadState);
   const [recentlyUnlockedCat, setRecentlyUnlockedCat] = useState<CompanionCat | null>(null);
+  const [recentlyReturnedCat, setRecentlyReturnedCat] = useState<CompanionCat | null>(null);
 
   const dismissUnlockedCat = useCallback(() => {
     setRecentlyUnlockedCat(null);
+  }, []);
+
+  const dismissReturnedCat = useCallback(() => {
+    setRecentlyReturnedCat(null);
   }, []);
 
   useEffect(() => {
@@ -306,7 +460,14 @@ export function useJournalStore() {
     }
     root.dataset.accent = state.accentTheme || 'forest';
     root.lang = state.language || 'th';
-  }, [state.theme, state.accentTheme, state.language]);
+    const fontScaleMap: Record<AppFontSize, string> = {
+      small: '14px',
+      normal: '16px',
+      large: '18px',
+      xlarge: '20px',
+    };
+    root.style.fontSize = fontScaleMap[state.fontSize || 'normal'];
+  }, [state.theme, state.accentTheme, state.language, state.fontSize]);
 
   const toggleTheme = useCallback(() => {
     setState((prev) => ({
@@ -317,6 +478,10 @@ export function useJournalStore() {
 
   const setLanguage = useCallback((language: AppLanguage) => {
     setState((prev) => ({ ...prev, language }));
+  }, []);
+
+  const setFontSize = useCallback((fontSize: AppFontSize) => {
+    setState((prev) => ({ ...prev, fontSize }));
   }, []);
 
   const setAccentTheme = useCallback((accentTheme: AccentTheme) => {
@@ -369,6 +534,80 @@ export function useJournalStore() {
     setState((prev) => ({ ...prev, dashboardConfig: DEFAULT_DASHBOARD_WIDGETS }));
   }, []);
 
+  const toggleGoalsSection = useCallback((sectionId: GoalsSectionId) => {
+    setState((prev) => {
+      const current = prev.goalsConfig || DEFAULT_GOALS_SECTIONS;
+      return {
+        ...prev,
+        goalsConfig: current.map((s) =>
+          s.id === sectionId ? { ...s, visible: !s.visible } : s
+        ),
+      };
+    });
+  }, []);
+
+  const moveGoalsSection = useCallback((sectionId: GoalsSectionId, direction: 'up' | 'down') => {
+    setState((prev) => {
+      const list = [...(prev.goalsConfig || DEFAULT_GOALS_SECTIONS)];
+      const idx = list.findIndex((s) => s.id === sectionId);
+      if (idx === -1) return prev;
+      const swapIdx = direction === 'up' ? idx - 1 : idx + 1;
+      if (swapIdx < 0 || swapIdx >= list.length) return prev;
+      const temp = list[idx];
+      list[idx] = list[swapIdx];
+      list[swapIdx] = temp;
+      return { ...prev, goalsConfig: list };
+    });
+  }, []);
+
+  const resetGoalsConfig = useCallback(() => {
+    setState((prev) => ({
+      ...prev,
+      goalsConfig: DEFAULT_GOALS_SECTIONS.map((s) => ({ ...s })),
+    }));
+  }, []);
+
+  const togglePlannerSection = useCallback((sectionId: PlannerSectionId) => {
+    setState((prev) => {
+      const current = prev.plannerConfig || DEFAULT_PLANNER_SECTIONS;
+      return {
+        ...prev,
+        plannerConfig: current.map((s) =>
+          s.id === sectionId ? { ...s, visible: !s.visible } : s
+        ),
+      };
+    });
+  }, []);
+
+  const movePlannerSection = useCallback(
+    (sectionId: PlannerSectionId, direction: 'up' | 'down') => {
+      setState((prev) => {
+        const list = [...(prev.plannerConfig || DEFAULT_PLANNER_SECTIONS)];
+        const idx = list.findIndex((s) => s.id === sectionId);
+        if (idx === -1) return prev;
+        const swapIdx = direction === 'up' ? idx - 1 : idx + 1;
+        if (swapIdx < 0 || swapIdx >= list.length) return prev;
+        const temp = list[idx];
+        list[idx] = list[swapIdx];
+        list[swapIdx] = temp;
+        return { ...prev, plannerConfig: list };
+      });
+    },
+    []
+  );
+
+  const resetPlannerConfig = useCallback(() => {
+    setState((prev) => ({
+      ...prev,
+      plannerConfig: DEFAULT_PLANNER_SECTIONS.map((s) => ({ ...s })),
+      plannerDefaultView: 'day',
+    }));
+  }, []);
+
+  const setPlannerDefaultView = useCallback((plannerDefaultView: PlannerDefaultView) => {
+    setState((prev) => ({ ...prev, plannerDefaultView }));
+  }, []);
+
   const addGoal = useCallback(
     (goal: Omit<Goal, 'id' | 'createdAt' | 'currentProgress'> & { catName?: string }) => {
       const today = formatLocalDateKey();
@@ -414,10 +653,19 @@ export function useJournalStore() {
       goalId: string,
       patch: Partial<Omit<Goal, 'id' | 'createdAt'>> & { catName?: string }
     ) => {
+      const today = formatLocalDateKey();
       const { catName, ...goalPatch } = patch;
       setState((prev) => {
         const updatedGoals = prev.goals.map((g) =>
-          g.id === goalId ? { ...g, ...goalPatch } : g
+          g.id === goalId
+            ? {
+                ...g,
+                ...goalPatch,
+                coachDismissedDate: today,
+                lastScaledAt: today,
+                completionAlertDismissedAt: today,
+              }
+            : g
         );
         const updatedCats = prev.cats.map((c) => {
           if (c.goalId !== goalId) return c;
@@ -427,6 +675,9 @@ export function useJournalStore() {
             coat: goalPatch.catCoat || c.coat,
             dimension: goalPatch.dimension || c.dimension,
             goalTitle: goalPatch.title || c.goalTitle,
+            overfedScore: 0,
+            challengeDismissedAt: today,
+            runawayWarningDismissedAt: today,
           };
         });
         return {
@@ -470,7 +721,11 @@ export function useJournalStore() {
 
       const updatedGoals = prev.goals.map((g) =>
         g.id === goalId
-          ? { ...g, currentProgress: Math.max(0, g.currentProgress + amount) }
+          ? {
+              ...g,
+              currentProgress: Math.max(0, g.currentProgress + amount),
+              ...(amount > 0 ? { coachDismissedDate: targetDate } : {}),
+            }
           : g
       );
 
@@ -500,6 +755,7 @@ export function useJournalStore() {
       };
 
       let unlockedCatToReveal: CompanionCat | null = null;
+      let returnedCatToCelebrate: CompanionCat | null = null;
       const wasUnlockedBefore = prev.cats.some((c) => c.goalId === goalId && c.unlocked);
       const willUnlockNow =
         amount > 0 && !wasUnlockedBefore && prev.cats.some((c) => c.goalId === goalId);
@@ -519,6 +775,8 @@ export function useJournalStore() {
             name: resolvedName,
             unlocked: true,
             unlockedAt: targetDate,
+            lastProgressAt: targetDate,
+            lastFullnessDecayDate: targetDate,
             happiness: Math.min(100, c.happiness + 15),
             xp: c.xp + 25,
             foodUnits: (c.foodUnits || 0) + totalCatFoodAward,
@@ -526,8 +784,29 @@ export function useJournalStore() {
           unlockedCatToReveal = revealed;
           return revealed;
         }
+
+        if (c.isRunaway) {
+          const returned: CompanionCat = {
+            ...c,
+            isRunaway: false,
+            runawayAt: undefined,
+            returnedAt: targetDate,
+            lastProgressAt: targetDate,
+            lastFedAt: targetDate,
+            lastFullnessDecayDate: targetDate,
+            runawayWarningDismissedAt: undefined,
+            fullness: Math.max(45, c.fullness + 45),
+            happiness: Math.min(100, c.happiness + 20),
+            foodUnits: (c.foodUnits || 0) + totalCatFoodAward + 15,
+          };
+          returnedCatToCelebrate = returned;
+          return returned;
+        }
+
         return {
           ...c,
+          lastProgressAt: targetDate,
+          runawayWarningDismissedAt: targetDate,
           happiness: Math.min(100, c.happiness + 3),
           foodUnits: (c.foodUnits || 0) + totalCatFoodAward,
         };
@@ -535,6 +814,8 @@ export function useJournalStore() {
 
       if (unlockedCatToReveal) {
         setTimeout(() => setRecentlyUnlockedCat(unlockedCatToReveal), 0);
+      } else if (returnedCatToCelebrate) {
+        setTimeout(() => setRecentlyReturnedCat(returnedCatToCelebrate), 0);
       }
 
       const bonusPoints = (amount > 0 ? 10 + Math.round(foodDelta / 5) : 0) + unlockPointBonus;
@@ -561,23 +842,38 @@ export function useJournalStore() {
       if ((cat.foodUnits || 0) < portion.cost) return prev;
 
       const today = formatLocalDateKey();
-      const alreadyFull = cat.fullness >= 85;
-      const nextOverfedScore = alreadyFull
-        ? (cat.overfedScore || 0) + 1
-        : cat.overfedScore || 0;
+      const nextFullness = Math.min(100, cat.fullness + portion.fullnessGain);
+      const alreadyFull = cat.fullness >= 85 || nextFullness >= 92;
+      const portionWeightMap: Record<FeedPortionType, number> = {
+        snack: 0.25,
+        treat: 0.5,
+        meal: 1.0,
+        feast: 1.8,
+      };
+      const plumpGain =
+        cat.fullness >= 68 || nextFullness >= 82
+          ? portionWeightMap[portionType]
+          : Math.round(portionWeightMap[portionType] * 0.4 * 100) / 100;
+      const nextOverfedScore = Math.min(
+        6,
+        Math.round(((cat.overfedScore || 0) + plumpGain) * 100) / 100
+      );
 
       const nextCats = prev.cats.map((c) =>
         c.id === catId
           ? {
               ...c,
               xp: c.xp + portion.xpGain,
-              fullness: Math.min(100, c.fullness + portion.fullnessGain),
+              fullness: nextFullness,
               happiness: Math.min(100, c.happiness + portion.happinessGain),
               mealsEaten: c.mealsEaten + 1,
               foodUnits: Math.max(0, (c.foodUnits || 0) - portion.cost),
               overfedScore: nextOverfedScore,
               challengeDismissedAt: alreadyFull ? undefined : c.challengeDismissedAt,
+              isRunaway: false,
+              runawayWarningDismissedAt: undefined,
               lastFedAt: today,
+              lastFullnessDecayDate: today,
             }
           : c
       );
@@ -591,7 +887,18 @@ export function useJournalStore() {
     });
   }, []);
 
+  const dismissRunawayAlert = useCallback((catId: string) => {
+    const today = formatLocalDateKey();
+    setState((prev) => ({
+      ...prev,
+      cats: prev.cats.map((c) =>
+        c.id === catId ? { ...c, runawayWarningDismissedAt: today } : c
+      ),
+    }));
+  }, []);
+
   const challengeGoalUpgrade = useCallback((goalId: string, multiplier = 1.25) => {
+    const today = formatLocalDateKey();
     setState((prev) => {
       const targetGoal = prev.goals.find((g) => g.id === goalId);
       if (!targetGoal) return prev;
@@ -612,6 +919,8 @@ export function useJournalStore() {
               weeklyTarget: nextWeekly,
               monthlyTarget: nextMonthly,
               yearlyTarget: nextYearly,
+              lastScaledAt: today,
+              coachDismissedDate: today,
               rewardUnitLabel: `ทำครบ ${nextDaily.toLocaleString('th-TH')} ${g.unit}/วัน รับอาหารให้${CAT_COATS[g.catCoat].nameTh}`,
             }
           : g
@@ -624,7 +933,7 @@ export function useJournalStore() {
               overfedScore: 0,
               fullness: Math.min(c.fullness, 72),
               happiness: Math.min(100, c.happiness + 10),
-              challengeDismissedAt: undefined,
+              challengeDismissedAt: today,
             }
           : c
       );
@@ -799,16 +1108,236 @@ export function useJournalStore() {
     }));
   }, []);
 
+  const moveCatPosition = useCallback(
+    (catId: string, scene: 'room' | 'garden', xPercent: number, bottomPx: number) => {
+      const clampedX = Math.min(92, Math.max(8, Math.round(xPercent * 10) / 10));
+      const maxBottom = scene === 'garden' ? 230 : 180;
+      const clampedBottom = Math.min(maxBottom, Math.max(8, Math.round(bottomPx)));
+      setState((prev) => ({
+        ...prev,
+        cats: prev.cats.map((c) =>
+          c.id === catId
+            ? scene === 'garden'
+              ? { ...c, gardenPos: { xPercent: clampedX, bottomPx: clampedBottom } }
+              : { ...c, roomPos: { xPercent: clampedX, bottomPx: clampedBottom } }
+            : c
+        ),
+      }));
+    },
+    []
+  );
+
+  const resetCatPositions = useCallback((scene: 'room' | 'garden') => {
+    setState((prev) => ({
+      ...prev,
+      cats: prev.cats.map((c) =>
+        scene === 'garden'
+          ? { ...c, gardenPos: undefined }
+          : { ...c, roomPos: undefined }
+      ),
+    }));
+  }, []);
+
+  const dismissGoalCompletionAlert = useCallback((goalId: string, permanent = false) => {
+    const today = formatLocalDateKey();
+    setState((prev) => ({
+      ...prev,
+      goals: prev.goals.map((g) =>
+        g.id === goalId
+          ? {
+              ...g,
+              completionAlertDismissedAt: today,
+              ...(permanent ? { completionAlertPermanentlyDismissed: true } : {}),
+            }
+          : g
+      ),
+    }));
+  }, []);
+
+  const renewGoalAndLevelUp = useCallback(
+    (
+      goalId: string,
+      opts?: {
+        addDays?: number;
+        multiplier?: number;
+        customTotalTarget?: number;
+        customDailyTarget?: number;
+        customTargetDate?: string;
+      }
+    ) => {
+      const today = formatLocalDateKey();
+      setState((prev) => {
+        const goal = prev.goals.find((g) => g.id === goalId);
+        if (!goal) return prev;
+
+        const addDays = opts?.addDays ?? (goal.horizon === 'week' ? 7 : goal.horizon === 'year' ? 365 : 30);
+        const nextDateObj = new Date();
+        nextDateObj.setDate(nextDateObj.getDate() + addDays);
+        const nextTargetDate = opts?.customTargetDate || formatLocalDateKey(nextDateObj);
+
+        const mult = opts?.multiplier ?? 1.25;
+        const baseForTotal = Math.max(goal.totalTarget, goal.currentProgress);
+        const nextTotal =
+          opts?.customTotalTarget && opts.customTotalTarget > goal.currentProgress
+            ? opts.customTotalTarget
+            : Math.max(baseForTotal + Math.max(1, goal.dailyTarget), Math.ceil(baseForTotal * mult));
+        const nextDaily =
+          opts?.customDailyTarget && opts.customDailyTarget >= 1
+            ? opts.customDailyTarget
+            : Math.max(goal.dailyTarget + (mult > 1 ? 1 : 0), Math.ceil(goal.dailyTarget * mult));
+
+        return {
+          ...prev,
+          goals: prev.goals.map((g) =>
+            g.id === goalId
+              ? {
+                  ...g,
+                  targetDate: nextTargetDate,
+                  totalTarget: nextTotal,
+                  dailyTarget: nextDaily,
+                  weeklyTarget: g.weeklyTarget ? Math.max(g.weeklyTarget, nextDaily * (g.daysPerWeek || 7)) : undefined,
+                  monthlyTarget: g.monthlyTarget ? Math.max(g.monthlyTarget, nextDaily * 30) : undefined,
+                  trackingEnded: false,
+                  completedAt: undefined,
+                  completionOutcome: undefined,
+                  completionAlertDismissedAt: today,
+                  completionAlertPermanentlyDismissed: undefined,
+                  coachDismissedDate: today,
+                  lastScaledAt: today,
+                  rewardUnitLabel: `ทำครบ ${nextDaily.toLocaleString('th-TH')} ${g.unit}/วัน รับอาหารให้${CAT_COATS[g.catCoat].nameTh}`,
+                }
+              : g
+          ),
+          cats: prev.cats.map((c) =>
+            c.goalId === goalId
+              ? {
+                  ...c,
+                  inHallOfFame: false,
+                  archivedRetired: false,
+                  overfedScore: 0,
+                  challengeDismissedAt: today,
+                  runawayWarningDismissedAt: today,
+                  happiness: Math.min(100, c.happiness + 12),
+                  lastProgressAt: today,
+                }
+              : c
+          ),
+          points: prev.points + 30,
+        };
+      });
+    },
+    []
+  );
+
+  const concludeGoalAndArchiveCat = useCallback(
+    (
+      goalId: string
+    ): { outcome: 'hall_of_fame' | 'retired_ineligible'; catName: string; progressPct: number } | null => {
+      const today = formatLocalDateKey();
+      let result: {
+        outcome: 'hall_of_fame' | 'retired_ineligible';
+        catName: string;
+        progressPct: number;
+      } | null = null;
+
+      setState((prev) => {
+        const goal = prev.goals.find((g) => g.id === goalId);
+        if (!goal) return prev;
+        const linkedCat = prev.cats.find((c) => c.goalId === goalId);
+        const eligibility = getHallOfFameEligibility(goal, linkedCat, today);
+        const outcome: 'hall_of_fame' | 'retired_ineligible' = eligibility.eligible
+          ? 'hall_of_fame'
+          : 'retired_ineligible';
+
+        result = {
+          outcome,
+          catName: linkedCat?.name || CAT_COATS[goal.catCoat].defaultNameTh,
+          progressPct: eligibility.progressPct,
+        };
+
+        return {
+          ...prev,
+          goals: prev.goals.map((g) =>
+            g.id === goalId
+              ? {
+                  ...g,
+                  trackingEnded: true,
+                  completedAt: today,
+                  completionOutcome: outcome,
+                  completionAlertDismissedAt: today,
+                }
+              : g
+          ),
+          cats: prev.cats.map((c) =>
+            c.goalId === goalId
+              ? outcome === 'hall_of_fame'
+                ? {
+                    ...c,
+                    inHallOfFame: true,
+                    archivedRetired: false,
+                    isRunaway: false,
+                    hallOfFameAt: today,
+                    hallOfFameGoalTitle: goal.title,
+                    hallOfFameFinalPct: eligibility.progressPct,
+                    happiness: 100,
+                    xp: c.xp + 40,
+                  }
+                : {
+                    ...c,
+                    inHallOfFame: false,
+                    archivedRetired: true,
+                    hallOfFameGoalTitle: goal.title,
+                    hallOfFameFinalPct: eligibility.progressPct,
+                  }
+              : c
+          ),
+          points: prev.points + (outcome === 'hall_of_fame' ? 50 : 0),
+        };
+      });
+
+      return result;
+    },
+    []
+  );
+
   const addBuJoEntry = useCallback(
     (entry: Omit<BuJoEntry, 'id' | 'createdAt' | 'status'>) => {
       const today = formatLocalDateKey();
       const folderName = entry.folder?.trim() || 'หน้าหลัก';
-      const cleanedTags = Array.from(
-        new Set((entry.tags || []).map((t) => t.trim().replace(/^#/, '')).filter(Boolean))
-      );
+      const detectedMealPeriod =
+        entry.type === 'meal'
+          ? detectMealPeriod(entry.content, entry.mealPeriod)
+          : entry.mealPeriod;
+      const validExpenseAmount =
+        entry.expenseAmount && Number.isFinite(entry.expenseAmount) && entry.expenseAmount > 0
+          ? entry.expenseAmount
+          : undefined;
+      const resolvedExpenseCategory = validExpenseAmount
+        ? entry.expenseCategory ||
+          inferDefaultExpenseCategory({
+            type: entry.type,
+            folder: folderName,
+            topic: entry.topic,
+            content: entry.content,
+          })
+        : undefined;
+
+      const cleanedTags = inferAutoTags({
+        type: entry.type,
+        topic: entry.topic,
+        folder: folderName,
+        content: entry.content,
+        mealPeriod: detectedMealPeriod,
+        existingTags: entry.tags,
+        expenseAmount: validExpenseAmount,
+      });
+
       const newEntry: BuJoEntry = {
         ...entry,
         folder: folderName,
+        mealPeriod: detectedMealPeriod,
+        expenseAmount: validExpenseAmount,
+        expenseCategory: resolvedExpenseCategory,
         tags: cleanedTags.length > 0 ? cleanedTags : undefined,
         reminderDate: entry.reminderEnabled
           ? entry.reminderDate || entry.date
@@ -819,18 +1348,35 @@ export function useJournalStore() {
         status: 'open',
         createdAt: today,
       };
-      setState((prev) => ({
-        ...prev,
-        bujoEntries: [newEntry, ...prev.bujoEntries],
-        customTopics: prev.customTopics.includes(entry.topic)
-          ? prev.customTopics
-          : [...prev.customTopics, entry.topic],
-        customFolders: prev.customFolders.includes(folderName)
-          ? prev.customFolders
-          : [...prev.customFolders, folderName],
-        customTags: Array.from(new Set([...(prev.customTags || DEFAULT_JOURNAL_TAGS), ...cleanedTags])),
-        points: prev.points + 5,
-      }));
+
+      setState((prev) => {
+        const autoTx: FinanceTransaction | null = validExpenseAmount
+          ? {
+              id: `tx-note-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+              date: entry.date || today,
+              type: 'expense',
+              amount: validExpenseAmount,
+              category: resolvedExpenseCategory || 'ค่าใช้จ่ายทั่วไป',
+              note: entry.content,
+            }
+          : null;
+
+        return {
+          ...prev,
+          bujoEntries: [newEntry, ...prev.bujoEntries],
+          transactions: autoTx ? [autoTx, ...prev.transactions] : prev.transactions,
+          customTopics: prev.customTopics.includes(entry.topic)
+            ? prev.customTopics
+            : [...prev.customTopics, entry.topic],
+          customFolders: prev.customFolders.includes(folderName)
+            ? prev.customFolders
+            : [...prev.customFolders, folderName],
+          customTags: Array.from(
+            new Set([...(prev.customTags || DEFAULT_JOURNAL_TAGS), ...cleanedTags])
+          ),
+          points: prev.points + 5,
+        };
+      });
       return newEntry;
     },
     []
@@ -843,27 +1389,66 @@ export function useJournalStore() {
         Pick<
           BuJoEntry,
           | 'content'
+          | 'type'
+          | 'date'
           | 'topic'
           | 'tags'
           | 'folder'
           | 'pinned'
           | 'images'
+          | 'imageWidths'
+          | 'migratedFromDate'
+          | 'time'
           | 'reminderEnabled'
           | 'reminderDate'
           | 'reminderTime'
           | 'dimension'
+          | 'mealPeriod'
+          | 'expenseAmount'
+          | 'expenseCategory'
+          | 'customProps'
         >
       >
     ) => {
       setState((prev) => {
+        const existing = prev.bujoEntries.find((e) => e.id === id);
         const nextFolder = patch.folder?.trim();
         const cleanedTags = patch.tags
           ? Array.from(new Set(patch.tags.map((t) => t.trim().replace(/^#/, '')).filter(Boolean)))
           : undefined;
         const nextPatch = cleanedTags !== undefined ? { ...patch, tags: cleanedTags } : patch;
+
+        // If user newly adds an expense amount while editing an entry that didn't have one before, log it to that day's expenses
+        const prevAmt = existing?.expenseAmount || 0;
+        const nextAmt =
+          patch.expenseAmount !== undefined
+            ? Number.isFinite(patch.expenseAmount) && patch.expenseAmount > 0
+              ? patch.expenseAmount
+              : 0
+            : prevAmt;
+        const shouldAutoLogTx = existing && prevAmt === 0 && nextAmt > 0;
+        const autoTx: FinanceTransaction | null = shouldAutoLogTx
+          ? {
+              id: `tx-edit-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+              date: patch.date || existing.date || formatLocalDateKey(),
+              type: 'expense',
+              amount: nextAmt,
+              category:
+                patch.expenseCategory ||
+                inferDefaultExpenseCategory({
+                  type: patch.type || existing.type,
+                  folder: nextFolder || existing.folder,
+                  topic: patch.topic || existing.topic,
+                  content: patch.content || existing.content,
+                }),
+              note: patch.content || existing.content,
+            }
+          : null;
+
         return {
           ...prev,
           bujoEntries: prev.bujoEntries.map((e) => (e.id === id ? { ...e, ...nextPatch } : e)),
+          transactions: autoTx ? [autoTx, ...prev.transactions] : prev.transactions,
           customFolders:
             nextFolder && !prev.customFolders.includes(nextFolder)
               ? [...prev.customFolders, nextFolder]
@@ -888,6 +1473,46 @@ export function useJournalStore() {
         : [...prev.customFolders, clean],
     }));
   }, []);
+
+  const deleteCustomFolder = useCallback((folderName: string) => {
+    const target = folderName.trim();
+    if (!target || target === 'หน้าหลัก') return;
+    setState((prev) => {
+      const remaining = prev.customFolders.filter((f) => f !== target);
+      const safeFolders = remaining.length > 0 ? remaining : ['หน้าหลัก'];
+      const fallbackFolder = safeFolders.includes('หน้าหลัก') ? 'หน้าหลัก' : safeFolders[0];
+      const nextDbs = { ...(prev.folderDatabases || {}) };
+      delete nextDbs[target];
+      return {
+        ...prev,
+        customFolders: safeFolders,
+        folderDatabases: nextDbs,
+        bujoEntries: prev.bujoEntries.map((entry) =>
+          entry.folder === target
+            ? { ...entry, folder: fallbackFolder, topic: entry.topic === target ? fallbackFolder : entry.topic }
+            : entry
+        ),
+      };
+    });
+  }, []);
+
+  const updateFolderDatabase = useCallback(
+    (folderName: string, config: FolderDatabaseConfig) => {
+      const clean = folderName.trim();
+      if (!clean) return;
+      setState((prev) => ({
+        ...prev,
+        customFolders: prev.customFolders.includes(clean)
+          ? prev.customFolders
+          : [...prev.customFolders, clean],
+        folderDatabases: {
+          ...(prev.folderDatabases || {}),
+          [clean]: config,
+        },
+      }));
+    },
+    []
+  );
 
   const addCustomTag = useCallback((tagName: string) => {
     const clean = tagName.trim().replace(/^#/, '');
@@ -938,14 +1563,64 @@ export function useJournalStore() {
         ];
       }
 
-      const deltaPts = target.status !== 'done' && status === 'done' ? 10 : 0;
+      const isNewlyDone = target.status !== 'done' && status === 'done';
+      const deltaPts = isNewlyDone ? 10 : 0;
+
+      let nextCats = prev.cats;
+      if (isNewlyDone && prev.cats.length > 0) {
+        const eligibleCats = prev.cats.filter((c) => !c.inHallOfFame && !c.archivedRetired);
+        const targetCat =
+          (target.dimension
+            ? eligibleCats.find((c) => c.dimension === target.dimension && c.unlocked) ||
+              eligibleCats.find((c) => c.dimension === target.dimension)
+            : undefined) ||
+          eligibleCats.find((c) => c.unlocked) ||
+          eligibleCats[0];
+
+        if (targetCat) {
+          nextCats = prev.cats.map((c) =>
+            c.id === targetCat.id
+              ? {
+                  ...c,
+                  xp: c.xp + 10,
+                  happiness: Math.min(100, c.happiness + 3),
+                }
+              : c
+          );
+        }
+      }
+
       return {
         ...prev,
         bujoEntries: nextEntries,
+        cats: nextCats,
         points: prev.points + deltaPts,
       };
     });
   }, []);
+
+  const rescheduleBuJoEntry = useCallback(
+    (id: string, targetDate: string, reminderTime?: string) => {
+      setState((prev) => ({
+        ...prev,
+        bujoEntries: prev.bujoEntries.map((e) =>
+          e.id === id
+            ? {
+                ...e,
+                migratedFromDate: e.migratedFromDate || (e.date !== targetDate ? e.date : undefined),
+                date: targetDate,
+                status: 'open',
+                reminderEnabled: true,
+                reminderDate: targetDate,
+                reminderTime: reminderTime || e.reminderTime || e.time || '09:00',
+                time: reminderTime || e.time || e.reminderTime || '09:00',
+              }
+            : e
+        ),
+      }));
+    },
+    []
+  );
 
   const deleteBuJoEntry = useCallback((id: string) => {
     setState((prev) => ({
@@ -1065,6 +1740,7 @@ export function useJournalStore() {
             };
 
             let revealedCat: CompanionCat | null = null;
+            let returnedSavingCat: CompanionCat | null = null;
             const willUnlockNow = prev.cats.some(
               (c) => c.goalId === linkedGoal.id && !c.unlocked
             );
@@ -1082,6 +1758,8 @@ export function useJournalStore() {
                   name: resolvedName,
                   unlocked: true,
                   unlockedAt: tx.date,
+                  lastProgressAt: tx.date,
+                  lastFullnessDecayDate: tx.date,
                   happiness: Math.min(100, c.happiness + 15),
                   xp: c.xp + 25,
                   foodUnits: (c.foodUnits || 0) + totalCatFoodAward,
@@ -1089,12 +1767,33 @@ export function useJournalStore() {
                 revealedCat = unlockedCat;
                 return unlockedCat;
               }
+              if (c.isRunaway) {
+                const returned: CompanionCat = {
+                  ...c,
+                  isRunaway: false,
+                  runawayAt: undefined,
+                  returnedAt: tx.date,
+                  lastProgressAt: tx.date,
+                  lastFedAt: tx.date,
+                  lastFullnessDecayDate: tx.date,
+                  runawayWarningDismissedAt: undefined,
+                  fullness: Math.max(45, c.fullness + 45),
+                  happiness: Math.min(100, c.happiness + 20),
+                  foodUnits: (c.foodUnits || 0) + totalCatFoodAward + 15,
+                };
+                returnedSavingCat = returned;
+                return returned;
+              }
               return {
                 ...c,
+                lastProgressAt: tx.date,
                 foodUnits: (c.foodUnits || 0) + totalCatFoodAward,
                 happiness: Math.min(100, c.happiness + 3),
               };
             });
+            if (returnedSavingCat) {
+              setTimeout(() => setRecentlyReturnedCat(returnedSavingCat), 0);
+            }
             if (revealedCat) {
               setTimeout(() => setRecentlyUnlockedCat(revealedCat), 0);
             }
@@ -1115,6 +1814,28 @@ export function useJournalStore() {
     },
     []
   );
+
+  const updateTransaction = useCallback(
+    (
+      id: string,
+      patch: Partial<Pick<FinanceTransaction, 'date' | 'type' | 'amount' | 'category' | 'note'>>
+    ) => {
+      setState((prev) => ({
+        ...prev,
+        transactions: prev.transactions.map((tx) =>
+          tx.id === id ? { ...tx, ...patch } : tx
+        ),
+      }));
+    },
+    []
+  );
+
+  const deleteTransaction = useCallback((id: string) => {
+    setState((prev) => ({
+      ...prev,
+      transactions: prev.transactions.filter((tx) => tx.id !== id),
+    }));
+  }, []);
 
   const upsertEmailAccount = useCallback((account: ConnectedEmailAccount) => {
     setState((prev) => {
@@ -1201,38 +1922,109 @@ export function useJournalStore() {
       quantity?: string;
       estimatedPrice?: number;
       category?: ShoppingCategory;
+      logExpenseNow?: boolean;
+      expenseCategory?: string;
     }) => {
       const trimmed = item.name.trim();
       if (!trimmed) return null;
+      const validPrice =
+        item.estimatedPrice && Number.isFinite(item.estimatedPrice) && item.estimatedPrice > 0
+          ? item.estimatedPrice
+          : undefined;
+      const today = formatLocalDateKey();
+      const shouldLogNow = Boolean(item.logExpenseNow && validPrice);
       const newItem: ShoppingItem = {
         id: `shop-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
         name: trimmed,
         quantity: item.quantity?.trim() || undefined,
-        estimatedPrice:
-          item.estimatedPrice && Number.isFinite(item.estimatedPrice) && item.estimatedPrice > 0
-            ? item.estimatedPrice
-            : undefined,
+        estimatedPrice: validPrice,
         category: item.category || 'home',
-        checked: false,
-        createdAt: formatLocalDateKey(),
+        checked: shouldLogNow,
+        expenseSynced: shouldLogNow,
+        createdAt: today,
       };
-      setState((prev) => ({
-        ...prev,
-        shoppingList: [newItem, ...(prev.shoppingList || [])],
-      }));
+      setState((prev) => {
+        const autoTx: FinanceTransaction | null = shouldLogNow && validPrice
+          ? {
+              id: `tx-shop-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+              date: today,
+              type: 'expense',
+              amount: validPrice,
+              category:
+                item.expenseCategory ||
+                inferDefaultExpenseCategory({
+                  shoppingCategory: item.category || 'home',
+                  content: trimmed,
+                }),
+              note: item.quantity ? `${trimmed} (${item.quantity})` : trimmed,
+            }
+          : null;
+        return {
+          ...prev,
+          shoppingList: [newItem, ...(prev.shoppingList || [])],
+          transactions: autoTx ? [autoTx, ...prev.transactions] : prev.transactions,
+        };
+      });
       return newItem;
     },
     []
   );
 
   const toggleShoppingItem = useCallback((itemId: string) => {
-    setState((prev) => ({
-      ...prev,
-      shoppingList: (prev.shoppingList || []).map((item) =>
-        item.id === itemId ? { ...item, checked: !item.checked } : item
-      ),
-    }));
+    setState((prev) => {
+      const target = (prev.shoppingList || []).find((i) => i.id === itemId);
+      if (!target) return prev;
+      const nextChecked = !target.checked;
+      const shouldAutoLog =
+        nextChecked &&
+        Boolean(target.estimatedPrice && target.estimatedPrice > 0) &&
+        !target.expenseSynced;
+
+      const autoTx: FinanceTransaction | null =
+        shouldAutoLog && target.estimatedPrice
+          ? {
+              id: `tx-shop-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+              date: formatLocalDateKey(),
+              type: 'expense',
+              amount: target.estimatedPrice,
+              category: inferDefaultExpenseCategory({
+                shoppingCategory: target.category,
+                content: target.name,
+              }),
+              note: target.quantity ? `${target.name} (${target.quantity})` : target.name,
+            }
+          : null;
+
+      return {
+        ...prev,
+        shoppingList: (prev.shoppingList || []).map((item) =>
+          item.id === itemId
+            ? {
+                ...item,
+                checked: nextChecked,
+                expenseSynced: item.expenseSynced || shouldAutoLog,
+              }
+            : item
+        ),
+        transactions: autoTx ? [autoTx, ...prev.transactions] : prev.transactions,
+      };
+    });
   }, []);
+
+  const updateShoppingItem = useCallback(
+    (
+      itemId: string,
+      patch: Partial<Pick<ShoppingItem, 'name' | 'quantity' | 'estimatedPrice' | 'category'>>
+    ) => {
+      setState((prev) => ({
+        ...prev,
+        shoppingList: (prev.shoppingList || []).map((item) =>
+          item.id === itemId ? { ...item, ...patch } : item
+        ),
+      }));
+    },
+    []
+  );
 
   const deleteShoppingItem = useCallback((itemId: string) => {
     setState((prev) => ({
@@ -1257,9 +2049,11 @@ export function useJournalStore() {
     }) => {
       const trimmed = item.title.trim();
       if (!trimmed) return null;
-      const cleanedTags = Array.from(
-        new Set((item.tags || []).map((t) => t.trim().replace(/^#/, '')).filter(Boolean))
-      );
+      const cleanedTags = inferAutoTags({
+        type: item.priority === 'high' ? 'priority' : 'task',
+        content: trimmed,
+        existingTags: item.tags,
+      });
       const newTodo: TodoItem = {
         id: `todo-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
         title: trimmed,
@@ -1279,6 +2073,21 @@ export function useJournalStore() {
         points: prev.points + 3,
       }));
       return newTodo;
+    },
+    []
+  );
+
+  const updateTodoItem = useCallback(
+    (
+      todoId: string,
+      patch: Partial<Pick<TodoItem, 'title' | 'dueDate' | 'priority' | 'tags'>>
+    ) => {
+      setState((prev) => ({
+        ...prev,
+        todoList: (prev.todoList || []).map((item) =>
+          item.id === todoId ? { ...item, ...patch } : item
+        ),
+      }));
     },
     []
   );
@@ -1367,24 +2176,161 @@ export function useJournalStore() {
     });
   }, []);
 
+  const updatePeriodSettings = useCallback((patch: Partial<PeriodTrackerSettings>) => {
+    setState((prev) => ({
+      ...prev,
+      periodSettings: {
+        ...DEFAULT_PERIOD_SETTINGS,
+        ...(prev.periodSettings || {}),
+        ...patch,
+      },
+    }));
+  }, []);
+
+  const addPeriodCycle = useCallback(
+    (entry: Omit<PeriodCycleEntry, 'id' | 'createdAt'>): PeriodCycleEntry => {
+      const created: PeriodCycleEntry = {
+        ...entry,
+        id: `period-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        createdAt: formatLocalDateKey(),
+      };
+      setState((prev) => {
+        const existing = prev.periodLogs || [];
+        // Prevent duplicate cycle entries on the exact same startDate by updating it instead
+        const matchIdx = existing.findIndex((p) => p.startDate === entry.startDate);
+        const nextLogs =
+          matchIdx >= 0
+            ? existing.map((p, idx) =>
+                idx === matchIdx
+                  ? {
+                      ...p,
+                      ...entry,
+                    }
+                  : p
+              )
+            : [...existing, created];
+        return {
+          ...prev,
+          periodLogs: nextLogs.sort((a, b) => a.startDate.localeCompare(b.startDate)),
+        };
+      });
+      return created;
+    },
+    []
+  );
+
+  const updatePeriodCycle = useCallback(
+    (id: string, patch: Partial<Omit<PeriodCycleEntry, 'id' | 'createdAt'>>) => {
+      setState((prev) => ({
+        ...prev,
+        periodLogs: (prev.periodLogs || [])
+          .map((p) => (p.id === id ? { ...p, ...patch } : p))
+          .sort((a, b) => a.startDate.localeCompare(b.startDate)),
+      }));
+    },
+    []
+  );
+
+  const deletePeriodCycle = useCallback((id: string) => {
+    setState((prev) => ({
+      ...prev,
+      periodLogs: (prev.periodLogs || []).filter((p) => p.id !== id),
+    }));
+  }, []);
+
+  const dismissPeriodAlertToday = useCallback(() => {
+    const today = formatLocalDateKey();
+    setState((prev) => ({
+      ...prev,
+      periodSettings: {
+        ...DEFAULT_PERIOD_SETTINGS,
+        ...(prev.periodSettings || {}),
+        assistantDismissedDate: today,
+      },
+    }));
+  }, []);
+
+  const updateBudgetSettings = useCallback((patch: Partial<BudgetSettings>) => {
+    setState((prev) => ({
+      ...prev,
+      budgetSettings: {
+        enabled: false,
+        ...(prev.budgetSettings || {}),
+        ...patch,
+      },
+    }));
+  }, []);
+
+  const setDriveSyncMeta = useCallback(
+    (meta: { lastDriveSyncAt: string; driveBackupFileId?: string }) => {
+      setState((prev) => ({
+        ...prev,
+        lastDriveSyncAt: meta.lastDriveSyncAt,
+        driveBackupFileId: meta.driveBackupFileId ?? prev.driveBackupFileId,
+      }));
+    },
+    []
+  );
+
+  const awardCatTaskXp = useCallback((xpAmount: number = 10) => {
+    setState((prev) => {
+      const targetCat =
+        prev.cats.find((c) => c.unlocked && !c.inHallOfFame && !c.archivedRetired) ||
+        prev.cats.find((c) => !c.inHallOfFame && !c.archivedRetired);
+      if (!targetCat) {
+        return { ...prev, points: prev.points + xpAmount };
+      }
+      return {
+        ...prev,
+        points: prev.points + xpAmount,
+        cats: prev.cats.map((c) =>
+          c.id === targetCat.id
+            ? {
+                ...c,
+                xp: c.xp + xpAmount,
+                happiness: Math.min(100, c.happiness + 2),
+              }
+            : c
+        ),
+      };
+    });
+  }, []);
+
   return {
     state,
     recentlyUnlockedCat,
     dismissUnlockedCat,
+    recentlyReturnedCat,
+    dismissReturnedCat,
+    dismissRunawayAlert,
     toggleTheme,
     setLanguage,
+    setFontSize,
     setAccentTheme,
     toggleDashboardWidget,
     moveDashboardWidget,
     reorderDashboardWidgets,
     resetDashboardConfig,
+    toggleGoalsSection,
+    moveGoalsSection,
+    resetGoalsConfig,
+    togglePlannerSection,
+    movePlannerSection,
+    resetPlannerConfig,
+    setPlannerDefaultView,
     addGoal,
     updateGoal,
     deleteGoal,
     logGoalProgress,
     feedCat,
     petCat,
+    awardCatTaskXp,
     renameCat,
+    moveCatPosition,
+    resetCatPositions,
+    renewGoalAndLevelUp,
+    concludeGoalAndArchiveCat,
+    dismissGoalCompletionAlert,
     challengeGoalUpgrade,
     dismissChubbyChallenge,
     scaleGoalTarget,
@@ -1396,13 +2342,20 @@ export function useJournalStore() {
     addBuJoEntry,
     updateBuJoEntry,
     addCustomFolder,
+    deleteCustomFolder,
+    updateFolderDatabase,
     addCustomTag,
     toggleRoutineReminder,
     updateBuJoStatus,
+    rescheduleBuJoEntry,
     deleteBuJoEntry,
     updateDailyLog,
     saveTarotDraw,
     addTransaction,
+    updateTransaction,
+    deleteTransaction,
+    updateBudgetSettings,
+    setDriveSyncMeta,
     upsertEmailAccount,
     removeEmailAccount,
     mergeCalendarEvents,
@@ -1412,10 +2365,12 @@ export function useJournalStore() {
     markTutorialSeen,
     resetTutorial,
     addShoppingItem,
+    updateShoppingItem,
     toggleShoppingItem,
     deleteShoppingItem,
     clearCheckedShoppingItems,
     addTodoItem,
+    updateTodoItem,
     toggleTodoItem,
     deleteTodoItem,
     clearCompletedTodos,
@@ -1423,5 +2378,10 @@ export function useJournalStore() {
     restoreState,
     resetAllData,
     toggleFocusDimension,
+    updatePeriodSettings,
+    addPeriodCycle,
+    updatePeriodCycle,
+    deletePeriodCycle,
+    dismissPeriodAlertToday,
   };
 }

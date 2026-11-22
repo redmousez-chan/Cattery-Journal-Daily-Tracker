@@ -1,0 +1,633 @@
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Check, Mic, MicOff, RotateCcw, Sparkles, X } from 'lucide-react';
+import {
+  formatLocalDateKey,
+  inferAutoTags,
+  inferDefaultExpenseCategory,
+  inferDimensionFromFolder,
+} from '../data/dimensions';
+import {
+  SMART_VOICE_CATEGORY_META,
+  mapSmartCategoryToBuJoMeta,
+  parseSmartVoiceTranscript,
+  type ParsedVoiceItem,
+  type SmartVoiceCategory,
+} from '../utils/smartVoiceParser';
+import type {
+  AppLanguage,
+  BuJoEntry,
+  BuJoEntryType,
+  FinanceTransaction,
+} from '../types/journal';
+
+export interface VoiceBatchPayload {
+  entries: Omit<BuJoEntry, 'id' | 'createdAt' | 'status'>[];
+  transactions: Omit<FinanceTransaction, 'id'>[];
+  summaryCategories: SmartVoiceCategory[];
+}
+
+interface VoiceNoteModalProps {
+  isOpen: boolean;
+  language?: AppLanguage;
+  onClose: () => void;
+  onSave: (entry: Omit<BuJoEntry, 'id' | 'createdAt' | 'status'>) => void;
+  onSaveBatch?: (payload: VoiceBatchPayload) => void;
+}
+
+interface SpeechRecognitionAlternativeLike {
+  transcript: string;
+}
+
+interface SpeechRecognitionResultLike {
+  isFinal: boolean;
+  0: SpeechRecognitionAlternativeLike;
+}
+
+interface SpeechRecognitionEventLike {
+  resultIndex: number;
+  results: ArrayLike<SpeechRecognitionResultLike>;
+}
+
+interface SpeechRecognitionErrorEventLike {
+  error: string;
+}
+
+interface SpeechRecognitionLike {
+  lang: string;
+  continuous: boolean;
+  interimResults: boolean;
+  onstart: (() => void) | null;
+  onend: (() => void) | null;
+  onerror: ((ev: SpeechRecognitionErrorEventLike) => void) | null;
+  onresult: ((ev: SpeechRecognitionEventLike) => void) | null;
+  start: () => void;
+  stop: () => void;
+}
+
+type SpeechRecognitionCtor = new () => SpeechRecognitionLike;
+
+function getSpeechRecognitionCtor(): SpeechRecognitionCtor | null {
+  if (typeof window === 'undefined') return null;
+  const win = window as unknown as {
+    SpeechRecognition?: SpeechRecognitionCtor;
+    webkitSpeechRecognition?: SpeechRecognitionCtor;
+  };
+  return win.SpeechRecognition || win.webkitSpeechRecognition || null;
+}
+
+type VoiceMode = 'auto' | 'note' | 'task' | 'idea' | 'dream';
+
+const VOICE_MODES: { id: VoiceMode; emoji: string; labelTh: string; labelEn: string }[] = [
+  { id: 'auto', emoji: '✨', labelTh: 'อัตโนมัติ (AI)', labelEn: 'Auto (AI)' },
+  { id: 'note', emoji: '📝', labelTh: 'โน้ต', labelEn: 'Note' },
+  { id: 'task', emoji: '✅', labelTh: 'งาน', labelEn: 'Task' },
+  { id: 'idea', emoji: '💡', labelTh: 'ไอเดีย', labelEn: 'Idea' },
+  { id: 'dream', emoji: '🌙', labelTh: 'ความฝัน', labelEn: 'Dream' },
+];
+
+const OVERRIDE_CATEGORIES: SmartVoiceCategory[] = [
+  'expense',
+  'income',
+  'task',
+  'event',
+  'meal',
+  'note',
+  'idea',
+  'dream',
+];
+
+export const VoiceNoteModal: React.FC<VoiceNoteModalProps> = ({
+  isOpen,
+  language = 'th',
+  onClose,
+  onSave,
+  onSaveBatch,
+}) => {
+  const isEn = language === 'en';
+  const [voiceMode, setVoiceMode] = useState<VoiceMode>('auto');
+  const [transcript, setTranscript] = useState('');
+  const [interimText, setInterimText] = useState('');
+  const [isListening, setIsListening] = useState(false);
+  const [errorMsg, setErrorMsg] = useState('');
+  const [categoryOverrides, setCategoryOverrides] = useState<Record<string, SmartVoiceCategory>>({});
+  const [removedIds, setRemovedIds] = useState<string[]>([]);
+  const recognitionRef = useRef<SpeechRecognitionLike | null>(null);
+
+  const speechSupported = Boolean(getSpeechRecognitionCtor());
+
+  useEffect(() => {
+    if (isOpen) {
+      setVoiceMode('auto');
+      setCategoryOverrides({});
+      setRemovedIds([]);
+    } else {
+      try {
+        recognitionRef.current?.stop();
+      } catch {
+        // ignore stop errors
+      }
+      setIsListening(false);
+      setInterimText('');
+      setErrorMsg('');
+    }
+  }, [isOpen]);
+
+  useEffect(() => {
+    return () => {
+      try {
+        recognitionRef.current?.stop();
+      } catch {
+        // ignore
+      }
+    };
+  }, []);
+
+  const combinedText = [transcript.trim(), interimText.trim()].filter(Boolean).join(' ');
+
+  const autoParsedItems = useMemo<ParsedVoiceItem[]>(() => {
+    if (voiceMode !== 'auto' || !combinedText.trim()) return [];
+    const base = parseSmartVoiceTranscript(combinedText, language);
+    return base
+      .filter((item) => !removedIds.includes(item.id))
+      .map((item) => {
+        const override = categoryOverrides[item.id];
+        return override ? { ...item, category: override } : item;
+      });
+  }, [voiceMode, combinedText, language, removedIds, categoryOverrides]);
+
+  if (!isOpen) return null;
+
+  const stopListening = () => {
+    try {
+      recognitionRef.current?.stop();
+    } catch {
+      // ignore
+    }
+    setIsListening(false);
+    setInterimText('');
+  };
+
+  const startListening = () => {
+    const Ctor = getSpeechRecognitionCtor();
+    if (!Ctor) {
+      setErrorMsg(
+        isEn
+          ? 'Voice recognition is not supported in this browser. You can use your keyboard mic or type below.'
+          : 'เบราว์เซอร์นี้ไม่รองรับการอัดเสียงเป็นข้อความโดยตรง สามารถแตะปุ่มไมค์บนแป้นพิมพ์มือถือหรือพิมพ์ด้านล่างแทนได้เลยค่ะ'
+      );
+      return;
+    }
+
+    setErrorMsg('');
+    try {
+      const rec = new Ctor();
+      rec.lang = isEn ? 'en-US' : 'th-TH';
+      rec.continuous = true;
+      rec.interimResults = true;
+
+      rec.onstart = () => {
+        setIsListening(true);
+      };
+
+      rec.onresult = (event) => {
+        let finalChunk = '';
+        let interimChunk = '';
+        for (let i = event.resultIndex; i < event.results.length; i++) {
+          const result = event.results[i];
+          const text = result[0]?.transcript || '';
+          if (result.isFinal) {
+            finalChunk += text;
+          } else {
+            interimChunk += text;
+          }
+        }
+        if (finalChunk.trim()) {
+          setTranscript((prev) => (prev ? `${prev} ${finalChunk.trim()}` : finalChunk.trim()));
+        }
+        setInterimText(interimChunk);
+      };
+
+      rec.onerror = (ev) => {
+        setIsListening(false);
+        setInterimText('');
+        if (ev.error === 'not-allowed' || ev.error === 'service-not-allowed') {
+          setErrorMsg(
+            isEn
+              ? 'Microphone permission was denied. Please allow mic access or type your note below.'
+              : 'ยังไม่ได้อนุญาตสิทธิ์ไมโครโฟน กรุณากดอนุญาตหรือพิมพ์ข้อความด้านล่างแทนได้เลยค่ะ'
+          );
+        } else if (ev.error !== 'no-speech' && ev.error !== 'aborted') {
+          setErrorMsg(
+            isEn
+              ? `Could not capture voice (${ev.error}). Try again or type below.`
+              : `ไม่สามารถรับเสียงได้ชั่วคราว (${ev.error}) ลองกดใหม่อีกครั้งหรือพิมพ์ด้านล่างได้ค่ะ`
+          );
+        }
+      };
+
+      rec.onend = () => {
+        setIsListening(false);
+        setInterimText('');
+      };
+
+      recognitionRef.current = rec;
+      rec.start();
+    } catch {
+      setIsListening(false);
+      setErrorMsg(
+        isEn
+          ? 'Could not start microphone. Please try again or type below.'
+          : 'ไม่สามารถเริ่มไมโครโฟนได้ ลองอีกครั้งหรือพิมพ์ด้านล่างได้เลยค่ะ'
+      );
+    }
+  };
+
+  const handleSave = (e: React.FormEvent) => {
+    e.preventDefault();
+    stopListening();
+    const clean = combinedText.trim();
+    if (!clean) return;
+    const todayKey = formatLocalDateKey();
+
+    if (voiceMode === 'auto') {
+      const itemsToSave =
+        autoParsedItems.length > 0
+          ? autoParsedItems
+          : parseSmartVoiceTranscript(clean, language);
+
+      const entries: Omit<BuJoEntry, 'id' | 'createdAt' | 'status'>[] = [];
+      const transactions: Omit<FinanceTransaction, 'id'>[] = [];
+      const summaryCategories: SmartVoiceCategory[] = [];
+
+      itemsToSave.forEach((item) => {
+        summaryCategories.push(item.category);
+
+        if (item.category === 'income' && item.amount && item.amount > 0) {
+          transactions.push({
+            date: item.reminderDate || todayKey,
+            type: 'income',
+            amount: item.amount,
+            category: 'รายรับ',
+            note: item.content,
+          });
+          return;
+        }
+
+        const meta = mapSmartCategoryToBuJoMeta(item.category);
+        const validAmount =
+          item.amount && item.amount > 0 ? item.amount : undefined;
+        const resolvedExpenseCat = validAmount
+          ? item.expenseCategory ||
+            inferDefaultExpenseCategory({
+              type: meta.type,
+              folder: meta.folder,
+              topic: meta.topic,
+              content: item.content,
+            })
+          : undefined;
+
+        const tags = inferAutoTags({
+          type: meta.type,
+          topic: meta.topic,
+          folder: meta.folder,
+          content: item.content,
+          existingTags: ['บันทึกเสียง'],
+          expenseAmount: validAmount,
+        });
+
+        entries.push({
+          date: item.reminderDate || todayKey,
+          type: meta.type,
+          content: item.content,
+          topic: meta.topic,
+          folder: meta.folder,
+          tags,
+          dimension: meta.dimension,
+          expenseAmount: validAmount,
+          expenseCategory: resolvedExpenseCat,
+          reminderEnabled: Boolean(item.reminderTime || item.reminderDate),
+          reminderDate: item.reminderDate || (item.reminderTime ? todayKey : undefined),
+          reminderTime: item.reminderTime,
+        });
+      });
+
+      if (onSaveBatch) {
+        onSaveBatch({ entries, transactions, summaryCategories });
+      } else {
+        entries.forEach((entry) => onSave(entry));
+      }
+    } else {
+      const entryType: BuJoEntryType = voiceMode;
+      const folder =
+        entryType === 'task'
+          ? 'งาน'
+          : entryType === 'idea'
+          ? 'คลังไอเดีย'
+          : 'หน้าหลัก';
+      const topic =
+        entryType === 'idea'
+          ? 'ไอเดีย'
+          : entryType === 'dream'
+          ? 'ความฝัน'
+          : entryType === 'task'
+          ? 'งาน'
+          : 'บันทึกเสียง';
+      const tags = inferAutoTags({
+        type: entryType,
+        topic,
+        folder,
+        content: clean,
+        existingTags: ['บันทึกเสียง'],
+      });
+      onSave({
+        date: todayKey,
+        type: entryType,
+        content: clean,
+        topic,
+        folder,
+        tags,
+        dimension: inferDimensionFromFolder(folder),
+      });
+    }
+
+    setTranscript('');
+    setInterimText('');
+    setCategoryOverrides({});
+    setRemovedIds([]);
+    onClose();
+  };
+
+  return (
+    <div
+      className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="voice-note-title"
+      onClick={() => {
+        stopListening();
+        onClose();
+      }}
+    >
+      <form
+        onSubmit={handleSave}
+        onClick={(e) => e.stopPropagation()}
+        className="w-full max-w-md bg-white dark:bg-[#17211C] rounded-t-3xl sm:rounded-3xl border border-black/8 dark:border-white/10 p-4 sm:p-5 space-y-3.5 max-h-[90vh] overflow-y-auto pb-safe"
+      >
+        <div className="sm:hidden w-10 h-1.5 bg-black/15 dark:bg-white/20 rounded-full mx-auto -mt-0.5" />
+
+        {/* Header */}
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="w-9 h-9 rounded-2xl bg-[#2F6B4F]/12 text-[#2F6B4F] dark:text-[#7AC49D] flex items-center justify-center shrink-0">
+              <Mic className="w-4 h-4" />
+            </div>
+            <div className="min-w-0">
+              <h2 id="voice-note-title" className="text-base font-semibold text-[#1A2620] dark:text-white">
+                {isEn ? 'Voice-to-Log' : 'บันทึกด้วยเสียง'}
+              </h2>
+              <p className="text-[11px] text-[#5E6B63] dark:text-[#98A69D] truncate">
+                {voiceMode === 'auto'
+                  ? isEn
+                    ? 'Speak multiple topics — AI auto-sorts into categories'
+                    : 'พูดรวมหลายเรื่องได้เลย ระบบจะแยกหมวดให้อัตโนมัติ'
+                  : isEn
+                  ? 'Speak naturally — converts to text instantly'
+                  : 'พูดได้เลย ระบบจะแปลงเสียงเป็นข้อความลงสมุดบันทึกทันที'}
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              stopListening();
+              onClose();
+            }}
+            aria-label={isEn ? 'Close' : 'ปิดหน้าต่าง'}
+            className="min-h-[36px] min-w-[36px] rounded-xl flex items-center justify-center hover:bg-black/5 dark:hover:bg-white/10 shrink-0"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+
+        {/* Non-Truncated 1-Row Type Tabs (Default: Auto AI) */}
+        <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+          {VOICE_MODES.map((opt) => (
+            <button
+              key={opt.id}
+              type="button"
+              onClick={() => setVoiceMode(opt.id)}
+              className={`min-h-[36px] px-3 rounded-xl text-xs font-medium border whitespace-nowrap shrink-0 flex items-center gap-1 transition-colors ${
+                voiceMode === opt.id
+                  ? 'bg-[#2F6B4F] text-white border-[#2F6B4F] shadow-xs'
+                  : 'bg-[#FAF8F4] dark:bg-white/5 border-black/8 dark:border-white/10 text-[#324039] dark:text-[#C5D1CA] hover:border-[#2F6B4F]/50'
+              }`}
+            >
+              <span aria-hidden="true">{opt.emoji}</span>
+              <span>{isEn ? opt.labelEn : opt.labelTh}</span>
+            </button>
+          ))}
+        </div>
+
+        {/* Compact Warm Mic Trigger */}
+        <div className="rounded-2xl bg-[#FAF8F4] dark:bg-[#101714] border border-black/8 dark:border-white/10 py-4 px-4 flex flex-col items-center justify-center gap-2.5 text-center">
+          <button
+            type="button"
+            onClick={isListening ? stopListening : startListening}
+            className={`w-16 h-16 rounded-full flex items-center justify-center transition-all shadow-lg active:scale-95 ${
+              isListening
+                ? 'bg-rose-500 text-white ring-8 ring-rose-500/20 animate-pulse'
+                : 'bg-[#2F6B4F] hover:bg-[#25573F] text-white'
+            }`}
+            aria-label={
+              isListening
+                ? isEn
+                  ? 'Stop recording'
+                  : 'หยุดอัดเสียง'
+                : isEn
+                ? 'Start recording'
+                : 'เริ่มพูดบันทึกเสียง'
+            }
+          >
+            {isListening ? <MicOff className="w-7 h-7" /> : <Mic className="w-7 h-7" />}
+          </button>
+          <div className="space-y-0.5">
+            <div className="text-sm font-semibold text-[#1A2620] dark:text-white">
+              {isListening
+                ? isEn
+                  ? 'Listening... Tap to pause'
+                  : 'กำลังฟังเสียงของคุณ... แตะอีกครั้งเพื่อหยุด'
+                : speechSupported
+                ? isEn
+                  ? 'Tap mic to start speaking'
+                  : 'แตะไมโครโฟนเพื่อเริ่มพูด'
+                : isEn
+                ? 'Use keyboard mic or type below'
+                : 'พิมพ์หรือใช้ไมค์บนแป้นพิมพ์ด้านล่างได้เลย'}
+            </div>
+            <div className="text-[11px] text-[#5E6B63] dark:text-[#98A69D] flex items-center justify-center gap-1">
+              <Sparkles className="w-3 h-3 text-[#2F6B4F] dark:text-[#7AC49D]" />
+              <span>
+                {voiceMode === 'auto'
+                  ? isEn
+                    ? 'Try: "Coffee 85 baht and remember to send report at 5pm"'
+                    : 'ตัวอย่าง: "ซื้อกาแฟ 85 บาท แล้วอย่าลืมส่งรายงาน 5 โมงเย็น"'
+                  : isEn
+                  ? 'Language: English (US)'
+                  : 'ภาษาที่รับเสียง: ภาษาไทย (th-TH)'}
+              </span>
+            </div>
+          </div>
+        </div>
+
+        {errorMsg && (
+          <div className="rounded-2xl bg-amber-500/10 border border-amber-500/30 px-3.5 py-2 text-xs text-amber-800 dark:text-amber-300 leading-relaxed">
+            {errorMsg}
+          </div>
+        )}
+
+        {/* Editable Transcript Box */}
+        <div className="space-y-1.5">
+          <div className="flex items-center justify-between text-xs text-[#5E6B63] dark:text-[#98A69D]">
+            <span>{isEn ? 'Transcript (editable)' : 'ข้อความที่ถอดเสียงได้ (แก้ไขเพิ่มได้)'}</span>
+            {combinedText && (
+              <button
+                type="button"
+                onClick={() => {
+                  setTranscript('');
+                  setInterimText('');
+                  setCategoryOverrides({});
+                  setRemovedIds([]);
+                }}
+                className="inline-flex items-center gap-1 text-[11px] hover:text-rose-600"
+              >
+                <RotateCcw className="w-3 h-3" />
+                <span>{isEn ? 'Clear' : 'ล้างข้อความ'}</span>
+              </button>
+            )}
+          </div>
+          <textarea
+            rows={3}
+            value={interimText ? `${transcript}${transcript ? ' ' : ''}${interimText}` : transcript}
+            onChange={(e) => {
+              setInterimText('');
+              setTranscript(e.target.value);
+              setRemovedIds([]);
+            }}
+            placeholder={
+              voiceMode === 'auto'
+                ? isEn
+                  ? 'Speak or type multiple things at once, e.g. "Bought cat litter 250 baht and need to call mom tomorrow"...'
+                  : 'พูดหรือพิมพ์หลายเรื่องพร้อมกันได้เลย เช่น "ซื้อทรายแมว 250 บาท แล้วอย่าลืมโทรหาแม่พรุ่งนี้"...'
+                : isEn
+                ? 'Your spoken words will appear here...'
+                : 'ข้อความที่คุณพูดจะปรากฏตรงนี้ สามารถพิมพ์แต่งเพิ่มได้ก่อนบันทึก...'
+            }
+            className="w-full rounded-2xl border border-black/12 dark:border-white/15 bg-[#FAF8F4] dark:bg-[#101714] px-3.5 py-2.5 text-sm leading-relaxed focus:outline-none focus:ring-2 focus:ring-[#2F6B4F]"
+          />
+        </div>
+
+        {/* Live AI Auto-Categorization Preview (when Auto AI tab is active & text exists) */}
+        {voiceMode === 'auto' && autoParsedItems.length > 0 && (
+          <div className="rounded-2xl bg-[#F4F9F6] dark:bg-[#121D18] border border-[#2F6B4F]/20 p-3 space-y-2">
+            <div className="flex items-center justify-between gap-2 text-xs font-medium text-[#2F6B4F] dark:text-[#7AC49D]">
+              <span className="flex items-center gap-1.5">
+                <Sparkles className="w-3.5 h-3.5" />
+                <span>
+                  {isEn
+                    ? `AI Auto-Split (${autoParsedItems.length} ${autoParsedItems.length === 1 ? 'item' : 'items'})`
+                    : `แยกหมวดอัตโนมัติ (${autoParsedItems.length} รายการ)`}
+                </span>
+              </span>
+              <span className="text-[10px] text-[#5E6B63] dark:text-[#98A69D]">
+                {isEn ? 'Tap category to adjust' : 'แตะหมวดเพื่อปรับได้'}
+              </span>
+            </div>
+
+            <div className="space-y-1.5 max-h-40 overflow-y-auto pr-0.5">
+              {autoParsedItems.map((item) => {
+                const meta = SMART_VOICE_CATEGORY_META[item.category];
+                return (
+                  <div
+                    key={item.id}
+                    className="flex items-center gap-2 rounded-xl bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 px-2.5 py-1.5 text-xs"
+                  >
+                    <select
+                      value={item.category}
+                      onChange={(e) =>
+                        setCategoryOverrides((prev) => ({
+                          ...prev,
+                          [item.id]: e.target.value as SmartVoiceCategory,
+                        }))
+                      }
+                      aria-label={isEn ? 'Change item category' : 'เปลี่ยนหมวดรายการ'}
+                      className={`h-7 px-1.5 rounded-lg border text-[11px] font-medium shrink-0 cursor-pointer ${meta.badgeClass}`}
+                    >
+                      {OVERRIDE_CATEGORIES.map((cat) => {
+                        const cm = SMART_VOICE_CATEGORY_META[cat];
+                        return (
+                          <option key={cat} value={cat}>
+                            {cm.emoji} {isEn ? cm.labelEn : cm.labelTh}
+                          </option>
+                        );
+                      })}
+                    </select>
+
+                    <div className="flex-1 min-w-0">
+                      <p className="text-[#1A2620] dark:text-[#E8ECE9] truncate">
+                        {item.content}
+                      </p>
+                      {(item.amount || item.reminderTime || item.reminderDate) && (
+                        <div className="flex items-center gap-2 text-[10px] text-[#5E6B63] dark:text-[#98A69D] mt-0.5">
+                          {item.amount && (
+                            <span className="font-mono-num font-semibold text-[#2F6B4F] dark:text-[#7AC49D]">
+                              {item.category === 'income' ? '+' : ''}฿
+                              {item.amount.toLocaleString(isEn ? 'en-US' : 'th-TH')}
+                            </span>
+                          )}
+                          {item.reminderDate && (
+                            <span>{isEn ? 'Tomorrow' : 'พรุ่งนี้'}</span>
+                          )}
+                          {item.reminderTime && (
+                            <span className="font-mono-num">⏰ {item.reminderTime}</span>
+                          )}
+                        </div>
+                      )}
+                    </div>
+
+                    {autoParsedItems.length > 1 && (
+                      <button
+                        type="button"
+                        onClick={() => setRemovedIds((prev) => [...prev, item.id])}
+                        aria-label={isEn ? 'Remove item' : 'ลบรายการนี้'}
+                        className="w-6 h-6 rounded-lg flex items-center justify-center text-[#5E6B63] hover:text-rose-600 hover:bg-black/5 dark:hover:bg-white/10 shrink-0"
+                      >
+                        <X className="w-3 h-3" />
+                      </button>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
+        <button
+          type="submit"
+          disabled={!combinedText.trim()}
+          className="w-full min-h-[44px] rounded-2xl bg-[#2F6B4F] text-white text-sm font-semibold flex items-center justify-center gap-1.5 hover:bg-[#25573F] active:scale-[0.99] disabled:opacity-45 transition-all"
+        >
+          <Check className="w-4 h-4" />
+          <span>
+            {voiceMode === 'auto' && autoParsedItems.length > 1
+              ? isEn
+                ? `Auto-Save ${autoParsedItems.length} Categorized Items`
+                : `บันทึกแยกหมวดอัตโนมัติ (${autoParsedItems.length} รายการ)`
+              : isEn
+              ? 'Save to Today’s Journal'
+              : 'บันทึกลงสมุดบันทึกวันนี้'}
+          </span>
+        </button>
+      </form>
+    </div>
+  );
+};

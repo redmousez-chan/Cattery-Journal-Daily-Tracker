@@ -1,19 +1,25 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  AlertTriangle,
+  BellOff,
   BellRing,
+  BookHeart,
   BookOpen,
   Cat,
   Check,
   CheckCircle2,
+  CheckSquare,
   Clock,
-  FilePlus2,
-  HelpCircle,
+  Heart,
   LayoutGrid,
+  Mic,
   Plus,
+  Search,
+  Settings,
   Share2,
-  ShieldCheck,
-  Sparkles,
+  SlidersHorizontal,
   Target,
+  Wallet,
   X,
 } from 'lucide-react';
 import {
@@ -21,7 +27,9 @@ import {
   CAT_ROOM_SHOP_MAP,
   DIMENSION_MAP,
   SISTER_AVATAR_URL,
+  formatGoalActionLabel,
   formatLocalDateKey,
+  getCatCareStatus,
   getGentleReminderMessage,
   getGoalMiniAmount,
 } from './data/dimensions';
@@ -49,16 +57,23 @@ import {
   type SharePayload,
 } from './components/ShareAchievementModal';
 import { QuickNoteModal } from './components/QuickNoteModal';
+import { VoiceNoteModal } from './components/VoiceNoteModal';
+import { SMART_VOICE_CATEGORY_META } from './utils/smartVoiceParser';
 import { TarotModal } from './components/TarotModal';
 import { GoalDetailModal } from './components/GoalDetailModal';
+import { GoalCompletionModal } from './components/GoalCompletionModal';
 import { MoodCheckinModal } from './components/MoodCheckinModal';
+import { QuickTransactionModal } from './components/QuickTransactionModal';
 import { ContextualTourOverlay } from './components/ContextualTourOverlay';
+import { GlobalSearchModal } from './components/GlobalSearchModal';
 import { OfflineIndicator, PWAInstallButton } from './components/PWAInstallButton';
-import type { BuJoEntry, Goal, LifeDimension } from './types/journal';
+import type { BuJoEntry, BuJoEntryType, Goal, LifeDimension } from './types/journal';
 
 type MainTab = 'dashboard' | 'goals' | 'planner' | 'garden';
 
 const NOTIFIED_STORAGE_KEY = 'bloomnote_fired_notifications_v1';
+const MUTED_NOTIFS_STORAGE_KEY = 'cattery_muted_notifs_v1';
+const MUTE_ALL_TODAY_TOKEN = '__ALL_TODAY__';
 
 function loadFiredNotifications(): Record<string, string> {
   try {
@@ -69,63 +84,130 @@ function loadFiredNotifications(): Record<string, string> {
   }
 }
 
+function loadMutedNotifsForDate(dateKey: string): string[] {
+  try {
+    const raw = localStorage.getItem(MUTED_NOTIFS_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as Record<string, string[]>;
+    return Array.isArray(parsed?.[dateKey]) ? parsed[dateKey] : [];
+  } catch {
+    return [];
+  }
+}
+
+function formatShortHeaderDate(date: Date, isEn: boolean): string {
+  if (isEn) {
+    return date.toLocaleDateString('en-US', {
+      weekday: 'short',
+      day: 'numeric',
+      month: 'short',
+    });
+  }
+  const days = ['อา.', 'จ.', 'อ.', 'พ.', 'พฤ.', 'ศ.', 'ส.'];
+  const months = [
+    'ม.ค.',
+    'ก.พ.',
+    'มี.ค.',
+    'เม.ย.',
+    'พ.ค.',
+    'มิ.ย.',
+    'ก.ค.',
+    'ส.ค.',
+    'ก.ย.',
+    'ต.ค.',
+    'พ.ย.',
+    'ธ.ค.',
+  ];
+  return `${days[date.getDay()]} ${date.getDate()} ${months[date.getMonth()]}`;
+}
+
 export default function App() {
   const {
     state,
     recentlyUnlockedCat,
     dismissUnlockedCat,
+    recentlyReturnedCat,
+    dismissReturnedCat,
+    dismissRunawayAlert,
     toggleTheme,
     setLanguage,
+    setFontSize,
     setAccentTheme,
     toggleDashboardWidget,
     moveDashboardWidget,
-    reorderDashboardWidgets,
     resetDashboardConfig,
+    toggleGoalsSection,
+    moveGoalsSection,
+    resetGoalsConfig,
+    togglePlannerSection,
+    movePlannerSection,
+    resetPlannerConfig,
+    setPlannerDefaultView,
     addGoal,
     updateGoal,
     deleteGoal,
     logGoalProgress,
     scaleGoalTarget,
-    dismissGoalCoach,
     addCustomActivity,
     deleteCustomActivity,
     buyCatRoomItem,
     togglePlaceCatRoomItem,
     feedCat,
     petCat,
+    awardCatTaskXp,
     renameCat,
+    moveCatPosition,
+    resetCatPositions,
     challengeGoalUpgrade,
     dismissChubbyChallenge,
+    dismissGoalCompletionAlert,
+    renewGoalAndLevelUp,
+    concludeGoalAndArchiveCat,
     addBuJoEntry,
     updateBuJoEntry,
+    rescheduleBuJoEntry,
     addCustomFolder,
+    deleteCustomFolder,
+    updateFolderDatabase,
     toggleRoutineReminder,
     updateBuJoStatus,
     deleteBuJoEntry,
     updateDailyLog,
     saveTarotDraw,
     addTransaction,
+    updateTransaction,
+    deleteTransaction,
+    updateBudgetSettings,
     upsertEmailAccount,
     removeEmailAccount,
     mergeCalendarEvents,
     addLocalCalendarEvent,
+    setDriveSyncMeta,
     updatePrivacy,
     restoreState,
     resetAllData,
     toggleFocusDimension,
     markTutorialSeen,
     addShoppingItem,
+    updateShoppingItem,
     toggleShoppingItem,
     deleteShoppingItem,
     clearCheckedShoppingItems,
     addCustomTag,
     addTodoItem,
+    updateTodoItem,
     toggleTodoItem,
     deleteTodoItem,
     clearCompletedTodos,
+    updatePeriodSettings,
+    addPeriodCycle,
+    updatePeriodCycle,
+    deletePeriodCycle,
+    dismissPeriodAlertToday,
   } = useJournalStore();
 
   const [activeTab, setActiveTab] = useState<MainTab>('dashboard');
+  const [dashboardCustomizeMode, setDashboardCustomizeMode] = useState(false);
   const hasBiometricLock = Boolean(
     state.privacy.biometricEnabled && state.privacy.biometricCredentialId
   );
@@ -138,6 +220,8 @@ export default function App() {
   const [onboardingDim, setOnboardingDim] = useState<LifeDimension | undefined>(undefined);
   const [editingGoal, setEditingGoal] = useState<Goal | null>(null);
   const [quickNoteOpen, setQuickNoteOpen] = useState(false);
+  const [quickNoteInitialType, setQuickNoteInitialType] = useState<BuJoEntryType>('note');
+  const [voiceNoteOpen, setVoiceNoteOpen] = useState(false);
   const [fabOpen, setFabOpen] = useState(false);
   const [assistantOpen, setAssistantOpen] = useState(false);
   const [assistantPeriod, setAssistantPeriod] = useState<TimePeriod>(() =>
@@ -150,9 +234,28 @@ export default function App() {
   const [sharePayload, setSharePayload] = useState<SharePayload | null>(null);
   const [tarotModalOpen, setTarotModalOpen] = useState(false);
   const [moodModalOpen, setMoodModalOpen] = useState(false);
+  const [quickTxOpen, setQuickTxOpen] = useState(false);
   const [selectedGoalDetailId, setSelectedGoalDetailId] = useState<string | null>(null);
+  const [focusedGoalId, setFocusedGoalId] = useState<string | null>(null);
+  const [focusedCatId, setFocusedCatId] = useState<string | null>(null);
+  const [completionGoalId, setCompletionGoalId] = useState<string | null>(null);
   const [plannerLaunchTarget, setPlannerLaunchTarget] = useState<PlannerLaunchTarget | null>(null);
   const [showTutorial, setShowTutorial] = useState(false);
+  const [globalSearchOpen, setGlobalSearchOpen] = useState(false);
+
+  const handleSetActiveTab = useCallback((tab: MainTab) => {
+    setActiveTab(tab);
+    if (tab !== 'dashboard') {
+      setDashboardCustomizeMode(false);
+    }
+  }, []);
+
+  const navigateToSpecificGoal = useCallback((goalId?: string) => {
+    setActiveTab('goals');
+    if (goalId) {
+      setFocusedGoalId(goalId);
+    }
+  }, []);
 
   // Global Action Confirmation Toast
   const [actionToast, setActionToast] = useState<{
@@ -177,13 +280,47 @@ export default function App() {
     };
   }, []);
 
-  // Live scheduled note notifications & gentle older-sister goal reminders
+  // Live scheduled note notifications & gentle older-sister goal reminders + persistent daily mute
   const [activeNotification, setActiveNotification] = useState<BuJoEntry | null>(null);
   const [activeGoalReminder, setActiveGoalReminder] = useState<{
     goal: Goal;
     message: string;
   } | null>(null);
   const [firedMap, setFiredMap] = useState<Record<string, string>>(loadFiredNotifications);
+  const [mutedTodayIds, setMutedTodayIds] = useState<string[]>(() =>
+    loadMutedNotifsForDate(formatLocalDateKey())
+  );
+
+  const muteNotificationForToday = useCallback(
+    (token: string, toastTitle?: string) => {
+      const currentDayKey = formatLocalDateKey();
+      setMutedTodayIds((prev) => {
+        const next = prev.includes(token) ? prev : [...prev, token];
+        try {
+          localStorage.setItem(
+            MUTED_NOTIFS_STORAGE_KEY,
+            JSON.stringify({ [currentDayKey]: next })
+          );
+        } catch {
+          // ignore quota error
+        }
+        return next;
+      });
+      if (token === MUTE_ALL_TODAY_TOKEN) {
+        setActiveNotification(null);
+        setActiveGoalReminder(null);
+      }
+      if (toastTitle) {
+        showActionToast(
+          toastTitle,
+          state.language === 'en'
+            ? 'Will not show again for the rest of today.'
+            : 'ปิดการแจ้งเตือนนี้สำหรับวันนี้แล้ว จะไม่แสดงซ้ำอีกวันนี้ค่ะ'
+        );
+      }
+    },
+    [showActionToast, state.language]
+  );
 
   const t = useMemo(() => getT(state.language), [state.language]);
   const isEn = state.language === 'en';
@@ -206,11 +343,16 @@ export default function App() {
   useEffect(() => {
     const checkDueReminders = () => {
       const now = new Date();
+      const currentDayKey = formatLocalDateKey(now);
+      const todayMutes = loadMutedNotifsForDate(currentDayKey);
+      if (todayMutes.includes(MUTE_ALL_TODAY_TOKEN)) return;
+
       const sevenDaysAgoMs = now.getTime() - 7 * 86400000;
 
       const dueEntry = state.bujoEntries.find((entry) => {
         if (!entry.reminderEnabled) return false;
         if (entry.status === 'done' || entry.status === 'canceled') return false;
+        if (todayMutes.includes(`note_${entry.id}`)) return false;
 
         const targetDate = entry.reminderDate || entry.date;
         const targetTime = entry.reminderTime || entry.time || '09:00';
@@ -252,10 +394,10 @@ export default function App() {
       }
 
       // Gentle older-sister daily goal reminder check
-      const currentDayKey = formatLocalDateKey(now);
       const currentLog = state.dailyLogs[currentDayKey];
       const dueGoal = state.goals.find((goal) => {
-        if (!goal.reminderTime) return false;
+        if (goal.trackingEnded || !goal.reminderTime) return false;
+        if (todayMutes.includes(`goal_${goal.id}`)) return false;
         const loggedToday = currentLog?.goalProgress?.[goal.id] || 0;
         if (loggedToday > 0) return false;
         const fireKey = `goal_${goal.id}`;
@@ -270,7 +412,7 @@ export default function App() {
 
       if (dueGoal && dueGoal.reminderTime) {
         const msg = getGentleReminderMessage(
-          dueGoal.miniHabitLabel || dueGoal.actionPlanTitle || dueGoal.title,
+          formatGoalActionLabel(dueGoal, state.language),
           now.getHours()
         );
         setActiveGoalReminder({ goal: dueGoal, message: msg });
@@ -301,7 +443,7 @@ export default function App() {
     checkDueReminders();
     const timer = window.setInterval(checkDueReminders, 15000);
     return () => window.clearInterval(timer);
-  }, [state.bujoEntries, state.goals, state.dailyLogs, firedMap]);
+  }, [state.bujoEntries, state.goals, state.dailyLogs, state.language, firedMap, mutedTodayIds]);
 
   if ((hasBiometricLock || hasPinLock) && !isUnlocked) {
     return (
@@ -316,6 +458,8 @@ export default function App() {
   }
 
   const todayKey = formatLocalDateKey();
+  const shortHeaderDate = formatShortHeaderDate(new Date(), isEn);
+  const allAlertsMutedToday = mutedTodayIds.includes(MUTE_ALL_TODAY_TOKEN);
   const todayLog = state.dailyLogs[todayKey] || {
     date: todayKey,
     goalProgress: {},
@@ -324,6 +468,27 @@ export default function App() {
   };
   const todayEntries = state.bujoEntries.filter((e) => e.date === todayKey);
   const todayTransactionsCount = state.transactions.filter((tx) => tx.date === todayKey).length;
+
+  const catCareAlerts = allAlertsMutedToday
+    ? []
+    : state.cats
+        .filter(
+          (cat) =>
+            cat.unlocked &&
+            !cat.inHallOfFame &&
+            !cat.archivedRetired &&
+            cat.runawayWarningDismissedAt !== todayKey &&
+            !mutedTodayIds.includes(`cat_${cat.id}`)
+        )
+        .map((cat) => ({
+          cat,
+          goal: state.goals.find((g) => g.id === cat.goalId),
+          care: getCatCareStatus(cat, todayKey),
+        }));
+  const runawayAlertItems = catCareAlerts.filter((item) => item.care.isRunaway);
+  const warningAlertItems = catCareAlerts.filter(
+    (item) => !item.care.isRunaway && item.care.isWarningBeforeRunaway
+  );
 
   const openOnboarding = (dimension?: LifeDimension) => {
     setEditingGoal(null);
@@ -378,24 +543,24 @@ export default function App() {
 
   return (
     <div className="min-h-screen w-full max-w-full overflow-x-clip bg-[#FAF8F4] dark:bg-[#101714] text-[#1A2620] dark:text-[#EDF2EE] flex flex-col">
-      {/* Sticky Top Bar adhering to 3-zone contract */}
-      <header className="sticky top-0 z-30 h-[52px] md:h-16 w-full bg-white/90 dark:bg-[#101714]/90 backdrop-blur-md border-b border-black/8 dark:border-white/10">
-        <div className="max-w-6xl mx-auto h-full px-3 sm:px-6 flex items-center justify-between gap-2 sm:gap-6">
-          {/* Zone 1: Brand wordmark */}
+      {/* Top Navigation Bar (Today's Command Center contract) */}
+      <header className="sticky top-0 z-30 h-[56px] md:h-16 w-full bg-white/92 dark:bg-[#101714]/92 backdrop-blur-md border-b border-black/8 dark:border-white/10">
+        <div className="max-w-6xl mx-auto h-full px-3.5 sm:px-6 flex items-center justify-between gap-2 sm:gap-6">
+          {/* Left: App Brand Name + Short Current Date (e.g. ส. 21 พ.ย.) */}
           <button
             type="button"
-            onClick={() => setActiveTab('dashboard')}
-            className="flex items-baseline gap-1.5 whitespace-nowrap shrink min-w-0 text-left"
+            onClick={() => handleSetActiveTab('dashboard')}
+            className="flex flex-col sm:flex-row sm:items-baseline sm:gap-2 min-w-0 text-left"
           >
-            <span className="font-display text-[15px] sm:text-lg font-semibold tracking-tight truncate">
+            <span className="font-display text-[16px] sm:text-lg font-bold tracking-tight leading-tight truncate text-[#1A2620] dark:text-white">
               Cattery Journal
             </span>
-            <span className="hidden sm:inline text-xs font-medium text-[#5E6B63] dark:text-[#98A69D]">
-              · Daily Trackers
+            <span className="text-[11px] sm:text-xs font-medium text-[#5E6B63] dark:text-[#98A69D] font-mono-num leading-tight">
+              {shortHeaderDate}
             </span>
           </button>
 
-          {/* Zone 2: Clean text nav links (Desktop/Tablet) */}
+          {/* Center (Desktop/Tablet): Clean 4-tab navigation */}
           <nav
             aria-label="เมนูหลัก"
             className="hidden md:flex items-center gap-6 text-sm font-medium text-[#5E6B63] dark:text-[#98A69D]"
@@ -411,7 +576,7 @@ export default function App() {
                 <button
                   key={item.id}
                   type="button"
-                  onClick={() => setActiveTab(item.id as MainTab)}
+                  onClick={() => handleSetActiveTab(item.id as MainTab)}
                   className={`whitespace-nowrap shrink-0 py-1 border-b-2 transition-colors ${
                     active
                       ? 'text-[#1A2620] dark:text-white border-[#2F6B4F]'
@@ -422,34 +587,57 @@ export default function App() {
                 </button>
               );
             })}
-            <button
-              type="button"
-              onClick={() => setPrivacyOpen(true)}
-              className="whitespace-nowrap shrink-0 py-1 border-b-2 border-transparent hover:text-[#1A2620] dark:hover:text-white transition-colors"
-            >
-              {t.navSettings}
-            </button>
           </nav>
 
-          {/* Zone 3: PWA install (when installable) + Guide shortcut + primary action */}
+          {/* Right: Customize Dashboard + Quick Search + Settings */}
           <div className="shrink-0 flex items-center gap-1.5 sm:gap-2">
             <PWAInstallButton compact language={state.language} />
             <button
               type="button"
-              onClick={() => setShowTutorial(true)}
-              aria-label={isEn ? 'Open App Guide' : 'เปิดคู่มือแนะนำการใช้งาน'}
-              title={isEn ? 'App Guide' : 'คู่มือการใช้งาน'}
-              className="min-h-[36px] min-w-[36px] md:min-h-[42px] md:min-w-[42px] rounded-xl border border-black/10 dark:border-white/15 text-[#5E6B63] dark:text-[#98A69D] hover:text-[#2F6B4F] hover:border-[#2F6B4F] transition-colors flex items-center justify-center shrink-0"
+              onClick={() => setGlobalSearchOpen(true)}
+              aria-label={isEn ? 'Search notes, goals, and cards' : 'ค้นหาโน้ต เป้าหมาย หรือการ์ด'}
+              title={isEn ? 'Search' : 'ค้นหา'}
+              className="min-h-[38px] min-w-[38px] md:min-h-[42px] md:min-w-[42px] rounded-xl border border-black/10 dark:border-white/15 bg-white dark:bg-[#17211C] text-[#5E6B63] dark:text-[#98A69D] hover:border-[#2F6B4F] hover:text-[#2F6B4F] transition-colors flex items-center justify-center shrink-0"
             >
-              <HelpCircle className="w-4 h-4" />
+              <Search className="w-4 h-4" />
             </button>
             <button
               type="button"
-              onClick={() => openTimeAssistant()}
-              className="min-h-[36px] md:min-h-[42px] px-2.5 sm:px-3.5 md:px-4 rounded-xl bg-[#2F6B4F] text-white text-xs sm:text-sm font-medium hover:bg-[#25573F] transition-colors flex items-center gap-1.5 whitespace-nowrap shrink-0"
+              onClick={() => {
+                if (activeTab !== 'dashboard') {
+                  setActiveTab('dashboard');
+                  setDashboardCustomizeMode(true);
+                } else {
+                  setDashboardCustomizeMode((v) => !v);
+                }
+              }}
+              aria-label={isEn ? 'Customize Dashboard Layout' : 'แก้ไขหน้าจอ Dashboard'}
+              title={isEn ? 'Customize Dashboard' : 'แก้ไขหน้าจอ'}
+              className={`min-h-[38px] px-2.5 sm:px-3 md:min-h-[42px] rounded-xl border text-xs font-medium transition-colors flex items-center justify-center gap-1.5 shrink-0 ${
+                dashboardCustomizeMode && activeTab === 'dashboard'
+                  ? 'bg-[#2F6B4F] text-white border-[#2F6B4F]'
+                  : 'border-black/10 dark:border-white/15 bg-white dark:bg-[#17211C] text-[#1A2620] dark:text-white hover:border-[#2F6B4F]'
+              }`}
             >
-              <Sparkles className="w-3.5 h-3.5" />
-              <span>{t.assistantToday}</span>
+              <SlidersHorizontal className="w-4 h-4 shrink-0" />
+              <span className="hidden sm:inline">
+                {dashboardCustomizeMode && activeTab === 'dashboard'
+                  ? isEn
+                    ? 'Done'
+                    : 'เสร็จสิ้น'
+                  : isEn
+                  ? 'Customize'
+                  : 'แก้ไขหน้าจอ'}
+              </span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setPrivacyOpen(true)}
+              aria-label={isEn ? 'Open Settings' : 'ตั้งค่าแอป'}
+              title={t.navSettings}
+              className="min-h-[38px] min-w-[38px] md:min-h-[42px] md:min-w-[42px] rounded-xl border border-black/10 dark:border-white/15 bg-white dark:bg-[#17211C] text-[#1A2620] dark:text-white hover:border-[#2F6B4F] hover:text-[#2F6B4F] transition-colors flex items-center justify-center shrink-0"
+            >
+              <Settings className="w-4 h-4" />
             </button>
           </div>
         </div>
@@ -457,43 +645,181 @@ export default function App() {
 
       {/* Main Content Container */}
       <main className="flex-1 w-full max-w-6xl mx-auto px-3 sm:px-6 pt-4 sm:pt-5 pb-24 md:pb-12 overflow-x-clip">
+        {/* Global Cat Runaway & Pre-Runaway Hungry Warning Alerts (shown outside Cat Sanctuary where full banners already exist) */}
+        {activeTab !== 'garden' &&
+          (runawayAlertItems.length > 0 || warningAlertItems.length > 0) && (
+            <div className="mb-4 space-y-2.5">
+              {runawayAlertItems.map(({ cat, goal }) => (
+                <div
+                  key={`runaway-global-${cat.id}`}
+                  role="alert"
+                  className="rounded-2xl bg-rose-500/10 border border-rose-500/30 p-4 flex flex-col gap-3"
+                >
+                  <div className="flex items-start justify-between gap-2.5 w-full">
+                    <div className="flex items-start gap-2.5 min-w-0 flex-1">
+                      <span className="text-lg shrink-0 mt-0.5" aria-hidden="true">
+                        🐾
+                      </span>
+                      <div className="min-w-0 flex-1">
+                        <div className="text-xs sm:text-sm font-semibold text-rose-700 dark:text-rose-300 leading-snug break-words">
+                          {isEn
+                            ? `${cat.name} wandered off because its goal had no progress for too long!`
+                            : `แจ้งเตือน: น้อง "${cat.name}" ผอมและหนีเที่ยวไปแล้ว!`}
+                        </div>
+                        <p className="text-xs text-[#5E6B63] dark:text-[#98A69D] mt-1 leading-relaxed break-words">
+                          {goal
+                            ? isEn
+                              ? `Log any progress on "${goal.title}" to bring ${cat.name} right back home.`
+                              : `เป้าหมาย "${goal.title}" ว่างเว้นมานาน — เพียงเพิ่ม Progress ในเป้าหมายนี้ น้องจะรีบกลับมาทันที`
+                            : isEn
+                            ? 'Log progress on its linked goal to bring your cat home.'
+                            : 'เพียงเพิ่มความคืบหน้าในเป้าหมายที่ผูกไว้ น้องจะรีบวิ่งกลับมาทันที'}
+                        </p>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => dismissRunawayAlert(cat.id)}
+                      aria-label={isEn ? 'Dismiss alert for today' : 'ซ่อนการแจ้งเตือนสำหรับวันนี้'}
+                      className="min-h-[34px] min-w-[34px] rounded-xl text-[#5E6B63] hover:bg-black/5 dark:hover:bg-white/10 flex items-center justify-center shrink-0 -mt-1 -mr-1"
+                    >
+                      <X className="w-4 h-4" />
+                    </button>
+                  </div>
+                  {goal && (
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setSelectedGoalDetailId(goal.id)}
+                        className="min-h-[38px] px-4 rounded-xl bg-rose-600 text-white text-xs font-medium hover:bg-rose-700 transition-colors"
+                      >
+                        {isEn ? 'Log Progress' : 'เพิ่ม Progress เรียกกลับ'}
+                      </button>
+                    </div>
+                  )}
+                </div>
+              ))}
+
+              {warningAlertItems.map(({ cat, goal, care }) => (
+                <div
+                  key={`warn-global-${cat.id}`}
+                  role="status"
+                  className="rounded-2xl bg-amber-500/10 border border-amber-500/30 p-4 flex flex-col gap-3"
+                >
+                  <div className="flex items-start justify-between gap-2.5 w-full">
+                    <div className="flex items-start gap-2.5 min-w-0 flex-1">
+                      <AlertTriangle className="w-4 h-4 text-amber-600 dark:text-amber-300 shrink-0 mt-0.5" />
+                      <div className="min-w-0 flex-1">
+                        <div className="text-xs sm:text-sm font-semibold text-amber-800 dark:text-amber-200 leading-snug break-words">
+                          {isEn
+                            ? `${cat.name} is getting thin & hungry (${care.daysUntilRunaway}d left before wandering off)`
+                            : `เตือนก่อนน้องหนี: "${cat.name}" เริ่มผอมและหิวแล้ว (อีก ${care.daysUntilRunaway} วันอาจหนีเที่ยว)`}
+                        </div>
+                        <p className="text-xs text-[#5E6B63] dark:text-[#98A69D] mt-1 leading-relaxed break-words">
+                          {goal
+                            ? isEn
+                              ? `Update "${goal.title}" or feed ${cat.name} in the Cat House.`
+                              : `แวะอัปเดตเป้าหมาย "${goal.title}" หรือเข้าไปป้อนอาหารน้องในบ้านแมวนะ`
+                            : isEn
+                            ? 'Visit the Cat House to feed your cat.'
+                            : 'แวะเข้าไปป้อนอาหารน้องในบ้านแมวนะ'}
+                        </p>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => dismissRunawayAlert(cat.id)}
+                      aria-label={isEn ? 'Dismiss alert for today' : 'ซ่อนการแจ้งเตือนสำหรับวันนี้'}
+                      className="min-h-[34px] min-w-[34px] rounded-xl text-[#5E6B63] hover:bg-black/5 dark:hover:bg-white/10 flex items-center justify-center shrink-0 -mt-1 -mr-1"
+                    >
+                      <X className="w-4 h-4" />
+                    </button>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    {goal ? (
+                      <button
+                        type="button"
+                        onClick={() => setSelectedGoalDetailId(goal.id)}
+                        className="min-h-[38px] px-4 rounded-xl bg-amber-600 text-white text-xs font-medium hover:bg-amber-700 transition-colors"
+                      >
+                        {isEn ? 'Update Goal' : 'อัปเดตเป้า'}
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => setActiveTab('garden')}
+                        className="min-h-[38px] px-4 rounded-xl bg-amber-600 text-white text-xs font-medium hover:bg-amber-700 transition-colors"
+                      >
+                        {isEn ? 'Feed Cat' : 'ไปบ้านแมว'}
+                      </button>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
         {activeTab === 'dashboard' && (
           <DashboardView
             state={state}
+            customizeMode={dashboardCustomizeMode}
+            onExitCustomizeMode={() => setDashboardCustomizeMode(false)}
+            availableMilestoneCoins={availableMilestoneCoins}
             onOpenTimeAssistant={openTimeAssistant}
-            onOpenTarotDirect={() => setTarotModalOpen(true)}
-            onOpenMoodModal={() => setMoodModalOpen(true)}
-            onSelectGoalDetail={(goal) => setSelectedGoalDetailId(goal.id)}
-            onOpenOnboarding={openOnboarding}
-            onChallengeGoalUpgrade={(goalId) => challengeGoalUpgrade(goalId)}
-            onDismissChubbyChallenge={dismissChubbyChallenge}
-            onScaleGoalTarget={scaleGoalTarget}
-            onDismissGoalCoach={dismissGoalCoach}
+            onAddBuJoEntry={addBuJoEntry}
+            onCompleteTask={(id) => updateBuJoStatus(id, 'done')}
+            onRescheduleTask={(id, targetDate, reminderTime) =>
+              rescheduleBuJoEntry(id, targetDate, reminderTime)
+            }
+            onAwardTaskXp={(xp = 10) => awardCatTaskXp(xp)}
             onLogGoalProgress={(goalId, amount) => logGoalProgress(goalId, amount)}
-            onEditGoal={openEditGoal}
-            onReorderWidgets={reorderDashboardWidgets}
+            onSnoozeGoalToday={(goalId) =>
+              updateGoal(goalId, { coachDismissedDate: formatLocalDateKey() })
+            }
+            onUnsnoozeGoalToday={(goalId) =>
+              updateGoal(goalId, { coachDismissedDate: undefined })
+            }
+            onUpdateDailyLog={(dateKey, patch) => updateDailyLog(dateKey, patch)}
+            onAddTransaction={addTransaction}
+            onPetCat={petCat}
+            onFeedCatQuick={(catId) => {
+              const targetCat = state.cats.find((c) => c.id === catId);
+              if (targetCat && targetCat.foodUnits >= 20 && targetCat.fullness < 95) {
+                feedCat(catId, 'snack');
+                return true;
+              }
+              return false;
+            }}
+            onToggleWidget={toggleDashboardWidget}
             onMoveWidget={moveDashboardWidget}
-            onOpenSettings={() => setPrivacyOpen(true)}
-            onNavigateTab={setActiveTab}
+            onOpenOnboarding={openOnboarding}
+            onNavigateTab={handleSetActiveTab}
             onOpenPlannerTarget={(target) => {
               setPlannerLaunchTarget(target);
-              setActiveTab('planner');
+              handleSetActiveTab('planner');
             }}
+            onActionToast={showActionToast}
           />
         )}
 
         {activeTab === 'goals' && (
           <GoalsView
+            state={state}
             goals={state.goals}
             cats={state.cats}
             dailyLogs={state.dailyLogs}
             language={state.language}
+            goalsConfig={state.goalsConfig}
+            focusedGoalId={focusedGoalId}
+            onClearFocusedGoal={() => setFocusedGoalId(null)}
+            onNavigateTab={handleSetActiveTab}
             onOpenOnboarding={openOnboarding}
             onEditGoal={openEditGoal}
             onDeleteGoal={deleteGoal}
             onLogGoalProgress={(goalId, amount) => logGoalProgress(goalId, amount)}
             onScaleGoalTarget={scaleGoalTarget}
             onShareGoal={(goal, cat) => setSharePayload({ mode: 'goal', goal, cat })}
+            onOpenGoalCompletion={(goalId) => setCompletionGoalId(goalId)}
+            onDismissGoalCompletionAlert={dismissGoalCompletionAlert}
             onActionToast={showActionToast}
           />
         )}
@@ -505,27 +831,38 @@ export default function App() {
             onConsumeLaunchTarget={() => setPlannerLaunchTarget(null)}
             onAddBuJoEntry={addBuJoEntry}
             onUpdateBuJoEntry={updateBuJoEntry}
+            onRescheduleBuJoEntry={rescheduleBuJoEntry}
             onAddCustomFolder={addCustomFolder}
+            onDeleteCustomFolder={deleteCustomFolder}
+            onUpdateFolderDatabase={updateFolderDatabase}
             onUpdateBuJoStatus={updateBuJoStatus}
             onDeleteBuJoEntry={deleteBuJoEntry}
             onLogGoalProgress={logGoalProgress}
             onUpdateDailyLog={updateDailyLog}
             onAddTransaction={addTransaction}
-            onUpsertEmailAccount={upsertEmailAccount}
-            onRemoveEmailAccount={removeEmailAccount}
+            onUpdateTransaction={updateTransaction}
+            onDeleteTransaction={deleteTransaction}
+            onUpdateBudgetSettings={updateBudgetSettings}
+            onCreateBudgetGoal={() => openOnboarding('finance')}
             onMergeCalendarEvents={mergeCalendarEvents}
             onAddLocalCalendarEvent={addLocalCalendarEvent}
             onAddCustomActivity={addCustomActivity}
             onDeleteCustomActivity={deleteCustomActivity}
             onAddShoppingItem={addShoppingItem}
+            onUpdateShoppingItem={updateShoppingItem}
             onToggleShoppingItem={toggleShoppingItem}
             onDeleteShoppingItem={deleteShoppingItem}
             onClearCheckedShoppingItems={clearCheckedShoppingItems}
             onAddCustomTag={addCustomTag}
             onAddTodoItem={addTodoItem}
+            onUpdateTodoItem={updateTodoItem}
             onToggleTodoItem={toggleTodoItem}
             onDeleteTodoItem={deleteTodoItem}
             onClearCompletedTodos={clearCompletedTodos}
+            onUpdatePeriodSettings={updatePeriodSettings}
+            onAddPeriodCycle={addPeriodCycle}
+            onUpdatePeriodCycle={updatePeriodCycle}
+            onDeletePeriodCycle={deletePeriodCycle}
             onActionToast={showActionToast}
           />
         )}
@@ -548,9 +885,14 @@ export default function App() {
             onBuyRoomItem={buyCatRoomItem}
             onTogglePlaceRoomItem={togglePlaceCatRoomItem}
             onEditGoal={openEditGoal}
-            onNavigateGoals={() => setActiveTab('goals')}
+            onNavigateGoals={navigateToSpecificGoal}
             onOpenOnboarding={openOnboarding}
             onShareCat={(cat) => setSharePayload({ mode: 'cat', cat })}
+            onMoveCatPosition={moveCatPosition}
+            onResetCatPositions={resetCatPositions}
+            onOpenGoalCompletion={(goalId) => setCompletionGoalId(goalId)}
+            focusedCatId={focusedCatId}
+            onClearFocusedCat={() => setFocusedCatId(null)}
             onActionToast={showActionToast}
           />
         )}
@@ -606,25 +948,35 @@ export default function App() {
             </div>
             <button
               type="button"
-              onClick={() => setActiveGoalReminder(null)}
-              aria-label="ปิดข้อความเตือน"
+              onClick={() => {
+                muteNotificationForToday(`goal_${activeGoalReminder.goal.id}`);
+                setActiveGoalReminder(null);
+              }}
+              aria-label="ปิดข้อความเตือนวันนี้"
               className="p-1.5 rounded-lg text-[#5E6B63] hover:bg-black/5 dark:hover:bg-white/10 shrink-0"
             >
               <X className="w-4 h-4" />
             </button>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
               onClick={() => {
-                const miniAmt = getGoalMiniAmount(activeGoalReminder.goal);
-                logGoalProgress(activeGoalReminder.goal.id, miniAmt);
+                const targetGoal = activeGoalReminder.goal;
+                const miniAmt = getGoalMiniAmount(targetGoal);
+                logGoalProgress(targetGoal.id, miniAmt);
                 setActiveGoalReminder(null);
+                showActionToast(
+                  isEn
+                    ? `Logged mini step: ${targetGoal.title}`
+                    : `บันทึกก้าวเล็กๆ "${targetGoal.title}" สำเร็จแล้ว!`,
+                  `+${miniAmt} ${targetGoal.unit}`
+                );
               }}
               className="flex-1 min-h-[38px] px-3 rounded-xl bg-[#2F6B4F] text-white text-xs font-medium"
             >
-              ทำก้าวเล็กๆ วันนี้เลย
+              {isEn ? 'Do Mini Step' : 'ทำก้าวเล็กๆ วันนี้เลย'}
             </button>
             <button
               type="button"
@@ -634,9 +986,25 @@ export default function App() {
               }}
               className="min-h-[38px] px-3 rounded-xl border border-black/12 dark:border-white/15 text-xs font-medium"
             >
-              ดูเป้าหมาย
+              {isEn ? 'View Goal' : 'ดูเป้าหมาย'}
             </button>
           </div>
+
+          <button
+            type="button"
+            onClick={() =>
+              muteNotificationForToday(
+                MUTE_ALL_TODAY_TOKEN,
+                isEn ? 'Muted alerts for today' : 'ปิดการแจ้งเตือนทั้งหมดสำหรับวันนี้แล้ว'
+              )
+            }
+            className="w-full min-h-[32px] rounded-xl text-[11px] font-medium text-[#5E6B63] dark:text-[#98A69D] hover:bg-black/5 dark:hover:bg-white/5 inline-flex items-center justify-center gap-1.5"
+          >
+            <BellOff className="w-3.5 h-3.5" />
+            <span>
+              {isEn ? 'Mute all alerts for the rest of today' : 'ไม่ต้องแจ้งเตือนอีกสำหรับวันนี้'}
+            </span>
+          </button>
         </div>
       )}
 
@@ -664,8 +1032,11 @@ export default function App() {
             </div>
             <button
               type="button"
-              onClick={() => setActiveNotification(null)}
-              aria-label="ปิดการแจ้งเตือน"
+              onClick={() => {
+                muteNotificationForToday(`note_${activeNotification.id}`);
+                setActiveNotification(null);
+              }}
+              aria-label="ปิดการแจ้งเตือนวันนี้"
               className="p-1.5 rounded-lg text-[#5E6B63] hover:bg-black/5 dark:hover:bg-white/10 shrink-0"
             >
               <X className="w-4 h-4" />
@@ -682,7 +1053,7 @@ export default function App() {
               className="flex-1 min-h-[38px] px-3 rounded-xl bg-[#2F6B4F] text-white text-xs font-medium flex items-center justify-center gap-1"
             >
               <Check className="w-3.5 h-3.5" />
-              <span>ทำเสร็จแล้ว</span>
+              <span>{isEn ? 'Done' : 'ทำเสร็จแล้ว'}</span>
             </button>
             <button
               type="button"
@@ -690,18 +1061,34 @@ export default function App() {
               className="min-h-[38px] px-3 rounded-xl border border-black/12 dark:border-white/15 text-xs font-medium flex items-center justify-center gap-1"
             >
               <Clock className="w-3.5 h-3.5" />
-              <span>เลื่อน 15 น.</span>
+              <span>{isEn ? 'Snooze 15m' : 'เลื่อน 15 น.'}</span>
             </button>
           </div>
+
+          <button
+            type="button"
+            onClick={() =>
+              muteNotificationForToday(
+                MUTE_ALL_TODAY_TOKEN,
+                isEn ? 'Muted alerts for today' : 'ปิดการแจ้งเตือนทั้งหมดสำหรับวันนี้แล้ว'
+              )
+            }
+            className="w-full min-h-[32px] rounded-xl text-[11px] font-medium text-[#5E6B63] dark:text-[#98A69D] hover:bg-black/5 dark:hover:bg-white/5 inline-flex items-center justify-center gap-1.5"
+          >
+            <BellOff className="w-3.5 h-3.5" />
+            <span>
+              {isEn ? 'Do not show alerts again today' : 'ไม่ต้องแจ้งเตือนอีกสำหรับวันนี้'}
+            </span>
+          </button>
         </div>
       )}
 
-      {/* Mobile Fixed Bottom Thumb-Zone Navigation Bar (<= 60px, fits 15% mobile sticky cap) */}
+      {/* Mobile Fixed Bottom Thumb-Zone Navigation Bar (4 primary tabs) */}
       <nav
         aria-label="แถบนำทางมือถือ"
         className="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-white/95 dark:bg-[#101714]/95 backdrop-blur-md border-t border-black/8 dark:border-white/10 pb-safe"
       >
-        <div className="grid grid-cols-5 h-[58px] items-center">
+        <div className="grid grid-cols-4 h-[58px] items-center">
           {[
             { id: 'dashboard', label: t.navDashboard, icon: LayoutGrid },
             { id: 'goals', label: t.navGoals, icon: Target },
@@ -714,7 +1101,7 @@ export default function App() {
               <button
                 key={item.id}
                 type="button"
-                onClick={() => setActiveTab(item.id as MainTab)}
+                onClick={() => handleSetActiveTab(item.id as MainTab)}
                 className={`min-h-[44px] flex flex-col items-center justify-center gap-0.5 transition-colors ${
                   active
                     ? 'text-[#2F6B4F] dark:text-[#7AC49D]'
@@ -726,62 +1113,77 @@ export default function App() {
               </button>
             );
           })}
-          <button
-            type="button"
-            onClick={() => setPrivacyOpen(true)}
-            className="min-h-[44px] flex flex-col items-center justify-center gap-0.5 text-[#5E6B63] dark:text-[#98A69D]"
-          >
-            <ShieldCheck className="w-5 h-5" strokeWidth={1.75} />
-            <span className="text-[10px] font-medium whitespace-nowrap">{t.navPrivacyShort}</span>
-          </button>
         </div>
       </nav>
 
+      {/* Backdrop Dimming when Speed-Dial is open */}
+      {fabOpen && (
+        <div
+          className="fixed inset-0 z-40 bg-black/40 backdrop-blur-[2px] transition-opacity duration-200"
+          onClick={() => setFabOpen(false)}
+          aria-hidden="true"
+        />
+      )}
+
       {/* Global Floating + Speed-Dial Button (Bottom-Right) */}
-      <div className="fixed bottom-20 right-4 md:bottom-6 md:right-6 z-40 flex flex-col items-end gap-2">
+      <div className="fixed bottom-20 right-4 md:bottom-6 md:right-6 z-[45] flex flex-col items-end gap-2.5">
         {fabOpen && (
-          <>
-            <div
-              className="fixed inset-0 z-[-1]"
-              onClick={() => setFabOpen(false)}
-              aria-hidden="true"
-            />
-            <div className="flex flex-col items-end gap-2 mb-1">
-              <button
-                type="button"
-                onClick={() => {
-                  setFabOpen(false);
-                  openOnboarding();
-                }}
-                className="min-h-[42px] pl-3.5 pr-4 rounded-2xl bg-white dark:bg-[#17211C] border border-black/10 dark:border-white/15 shadow-lg text-xs sm:text-sm font-medium flex items-center gap-2.5 hover:border-[#2F6B4F]"
-              >
-                <Target className="w-4 h-4 text-[#2F6B4F] dark:text-[#7AC49D]" />
-                <span>{isEn ? 'Add New Goal' : 'เพิ่มเป้าหมายใหม่'}</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setFabOpen(false);
-                  setQuickNoteOpen(true);
-                }}
-                className="min-h-[42px] pl-3.5 pr-4 rounded-2xl bg-white dark:bg-[#17211C] border border-black/10 dark:border-white/15 shadow-lg text-xs sm:text-sm font-medium flex items-center gap-2.5 hover:border-[#2F6B4F]"
-              >
-                <FilePlus2 className="w-4 h-4 text-[#2F6B4F] dark:text-[#7AC49D]" />
-                <span>{isEn ? 'Add Note / Photo' : 'เพิ่มโน้ต / แนบรูป'}</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setFabOpen(false);
-                  openTimeAssistant();
-                }}
-                className="min-h-[42px] pl-3.5 pr-4 rounded-2xl bg-white dark:bg-[#17211C] border border-black/10 dark:border-white/15 shadow-lg text-xs sm:text-sm font-medium flex items-center gap-2.5 hover:border-[#2F6B4F]"
-              >
-                <Sparkles className="w-4 h-4 text-[#2F6B4F] dark:text-[#7AC49D]" />
-                <span>{isEn ? 'Talk to Assistant' : 'คุยกับผู้ช่วย / จดด่วน'}</span>
-              </button>
-            </div>
-          </>
+          <div className="w-[216px] sm:w-[228px] flex flex-col items-stretch gap-2 mb-1">
+            <button
+              type="button"
+              onClick={() => {
+                setFabOpen(false);
+                setQuickNoteInitialType('task');
+                setQuickNoteOpen(true);
+              }}
+              className="w-full min-h-[46px] px-3.5 rounded-2xl bg-white dark:bg-[#17211C] border border-black/10 dark:border-white/15 shadow-xl text-xs sm:text-sm font-medium text-[#1A2620] dark:text-[#E8ECE9] flex items-center gap-3 hover:border-[#2F6B4F] active:scale-[0.98] transition-all whitespace-nowrap"
+            >
+              <span className="w-7 h-7 rounded-xl bg-[#2F6B4F]/12 text-[#2F6B4F] dark:text-[#7AC49D] flex items-center justify-center shrink-0">
+                <CheckSquare className="w-4 h-4" />
+              </span>
+              <span className="truncate">{isEn ? 'Add New Task' : 'เพิ่มงานใหม่'}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setFabOpen(false);
+                setQuickTxOpen(true);
+              }}
+              className="w-full min-h-[46px] px-3.5 rounded-2xl bg-white dark:bg-[#17211C] border border-black/10 dark:border-white/15 shadow-xl text-xs sm:text-sm font-medium text-[#1A2620] dark:text-[#E8ECE9] flex items-center gap-3 hover:border-[#2F6B4F] active:scale-[0.98] transition-all whitespace-nowrap"
+            >
+              <span className="w-7 h-7 rounded-xl bg-emerald-500/12 text-emerald-600 dark:text-emerald-300 flex items-center justify-center shrink-0">
+                <Wallet className="w-4 h-4" />
+              </span>
+              <span className="truncate">{isEn ? 'Log Income / Expense' : 'จดรายรับ-รายจ่าย'}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setFabOpen(false);
+                setQuickNoteInitialType('note');
+                setQuickNoteOpen(true);
+              }}
+              className="w-full min-h-[46px] px-3.5 rounded-2xl bg-white dark:bg-[#17211C] border border-black/10 dark:border-white/15 shadow-xl text-xs sm:text-sm font-medium text-[#1A2620] dark:text-[#E8ECE9] flex items-center gap-3 hover:border-[#2F6B4F] active:scale-[0.98] transition-all whitespace-nowrap"
+            >
+              <span className="w-7 h-7 rounded-xl bg-rose-500/12 text-[#C4557A] dark:text-[#F08CAE] flex items-center justify-center shrink-0">
+                <BookHeart className="w-4 h-4" />
+              </span>
+              <span className="truncate">{isEn ? 'Write Diary' : 'เขียนไดอารี่'}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setFabOpen(false);
+                setVoiceNoteOpen(true);
+              }}
+              className="w-full min-h-[46px] px-3.5 rounded-2xl bg-white dark:bg-[#17211C] border border-black/10 dark:border-white/15 shadow-xl text-xs sm:text-sm font-medium text-[#1A2620] dark:text-[#E8ECE9] flex items-center gap-3 hover:border-[#2F6B4F] active:scale-[0.98] transition-all whitespace-nowrap"
+            >
+              <span className="w-7 h-7 rounded-xl bg-amber-500/12 text-[#C26D27] dark:text-[#F0B45A] flex items-center justify-center shrink-0">
+                <Mic className="w-4 h-4" />
+              </span>
+              <span className="truncate">{isEn ? 'Voice Note' : 'บันทึกด้วยเสียง'}</span>
+            </button>
+          </div>
         )}
 
         <button
@@ -793,8 +1195,8 @@ export default function App() {
                 ? 'Close quick actions'
                 : 'ปิดเมนูเพิ่มรายการ'
               : isEn
-              ? 'Add goal or note'
-              : 'เพิ่มเป้าหมายหรือโน้ต'
+              ? 'Quick Add'
+              : 'เพิ่มรายการด่วน'
           }
           aria-expanded={fabOpen}
           className="w-14 h-14 rounded-full bg-[#2F6B4F] text-white shadow-xl hover:bg-[#25573F] transition-transform active:scale-95 flex items-center justify-center"
@@ -835,6 +1237,8 @@ export default function App() {
         editingCatName={
           editingGoal ? state.cats.find((c) => c.goalId === editingGoal.id)?.name || '' : ''
         }
+        budgetSettings={state.budgetSettings}
+        onSyncBudgetFromGoal={updateBudgetSettings}
         onClose={() => {
           setOnboardingOpen(false);
           setEditingGoal(null);
@@ -856,6 +1260,7 @@ export default function App() {
 
       <QuickNoteModal
         isOpen={quickNoteOpen}
+        initialType={quickNoteInitialType}
         language={state.language}
         folders={state.customFolders}
         topics={state.customTopics}
@@ -863,13 +1268,87 @@ export default function App() {
         onAddTag={addCustomTag}
         onClose={() => setQuickNoteOpen(false)}
         onSave={(entry) => {
+          const saved = addBuJoEntry(entry);
+          showActionToast(
+            isEn ? 'Quick note saved' : 'บันทึกเรียบร้อยแล้ว',
+            saved.expenseAmount
+              ? isEn
+                ? `Auto-logged ฿${saved.expenseAmount.toLocaleString('en-US')} (${saved.expenseCategory})`
+                : `เพิ่มรายจ่ายวันนี้ ฿${saved.expenseAmount.toLocaleString('th-TH')} (${saved.expenseCategory}) + แท็กอัตโนมัติแล้ว`
+              : saved.tags && saved.tags.length > 0
+              ? saved.tags.map((tg) => `#${tg}`).join(' ')
+              : isEn
+              ? `Added to Smart Journal (${entry.date})`
+              : `เพิ่มเข้าไปในสมุดบันทึกวันที่ ${entry.date} แล้ว`
+          );
+        }}
+      />
+
+      <VoiceNoteModal
+        isOpen={voiceNoteOpen}
+        language={state.language}
+        onClose={() => setVoiceNoteOpen(false)}
+        onSave={(entry) => {
           addBuJoEntry(entry);
           showActionToast(
-            isEn ? 'Quick note saved' : 'บันทึกโน้ตด่วนเรียบร้อยแล้ว',
-            isEn
-              ? `Added to Smart Journal (${entry.date})`
-              : `เพิ่มเข้าไปใน Smart Journal วันที่ ${entry.date} แล้ว`
+            isEn ? 'Voice note saved' : 'บันทึกด้วยเสียงเรียบร้อยแล้ว',
+            entry.content.slice(0, 60)
           );
+        }}
+        onSaveBatch={({ entries, transactions, summaryCategories }) => {
+          entries.forEach((entry) => addBuJoEntry(entry));
+          transactions.forEach((tx) => addTransaction(tx));
+          const totalCount = entries.length + transactions.length;
+          const catCounts = summaryCategories.reduce<Record<string, number>>((acc, cat) => {
+            acc[cat] = (acc[cat] || 0) + 1;
+            return acc;
+          }, {});
+          const breakdown = Object.entries(catCounts)
+            .map(([cat, count]) => {
+              const meta = SMART_VOICE_CATEGORY_META[cat as keyof typeof SMART_VOICE_CATEGORY_META];
+              const label = meta ? (isEn ? meta.labelEn : meta.labelTh) : cat;
+              return `${label} ${count}`;
+            })
+            .join(' · ');
+          showActionToast(
+            isEn
+              ? `Auto-saved ${totalCount} ${totalCount === 1 ? 'item' : 'items'}`
+              : `บันทึกแยกหมวดอัตโนมัติ ${totalCount} รายการ`,
+            breakdown
+          );
+        }}
+      />
+
+      <QuickTransactionModal
+        isOpen={quickTxOpen}
+        language={state.language}
+        goals={state.goals}
+        onClose={() => setQuickTxOpen(false)}
+        onSave={(tx) => {
+          addTransaction(tx);
+          const typeLabel =
+            tx.type === 'expense'
+              ? isEn
+                ? 'Expense'
+                : 'รายจ่าย'
+              : tx.type === 'income'
+              ? isEn
+                ? 'Income'
+                : 'รายรับ'
+              : isEn
+              ? 'Savings'
+              : 'เงินออม';
+          showActionToast(
+            isEn ? `${typeLabel} saved` : `บันทึก${typeLabel}เรียบร้อยแล้ว`,
+            state.privacy.hideFinancialAmounts
+              ? tx.note
+              : `${tx.note} · ฿${tx.amount.toLocaleString(isEn ? 'en-US' : 'th-TH')}`
+          );
+        }}
+        onOpenFullLedger={() => {
+          setQuickTxOpen(false);
+          setPlannerLaunchTarget({ horizon: 'finance' });
+          handleSetActiveTab('planner');
         }}
       />
 
@@ -880,16 +1359,23 @@ export default function App() {
         initialMorningTab={assistantMorningTab}
         todayLog={todayLog}
         todayEntries={todayEntries}
+        allEntries={state.bujoEntries}
         todayTransactionsCount={todayTransactionsCount}
         goals={state.goals}
+        budgetSettings={state.budgetSettings}
         customActivities={state.customActivities || []}
         routineReminders={state.routineReminders}
+        periodSettings={state.periodSettings}
+        periodLogs={state.periodLogs || []}
         onToggleRoutineReminder={toggleRoutineReminder}
         onClose={() => setAssistantOpen(false)}
         onToggleFocusDimension={(dim) => toggleFocusDimension(todayKey, dim)}
         onAddBuJoEntry={addBuJoEntry}
         onCompleteTask={(id) => updateBuJoStatus(id, 'done')}
         onMigrateTask={(id, tomorrowDate) => updateBuJoStatus(id, 'migrated', tomorrowDate)}
+        onRescheduleTask={(id, targetDate, reminderTime) =>
+          rescheduleBuJoEntry(id, targetDate, reminderTime)
+        }
         onAddExpense={(amount, note, category) =>
           addTransaction({
             date: todayKey,
@@ -902,8 +1388,23 @@ export default function App() {
         onAddTransaction={addTransaction}
         onUpdateDailyLog={(patch) => updateDailyLog(todayKey, patch)}
         onLogGoalProgress={(goalId, amount) => logGoalProgress(goalId, amount)}
+        onSelectGoalDetail={(goalId) => setSelectedGoalDetailId(goalId)}
+        onOpenPeriodTracker={() => {
+          setPlannerLaunchTarget({ horizon: 'mood' });
+          handleSetActiveTab('planner');
+        }}
+        onQuickLogPeriodToday={() => {
+          addPeriodCycle({
+            startDate: todayKey,
+            flow: 'medium',
+            symptoms: [],
+            note: '',
+          });
+          dismissPeriodAlertToday();
+        }}
+        onDismissPeriodAlert={dismissPeriodAlertToday}
         onSaveTarotDraw={(draw) => saveTarotDraw(todayKey, draw)}
-        onJumpToPlanner={() => setActiveTab('planner')}
+        onJumpToPlanner={() => handleSetActiveTab('planner')}
         onNavigateAfterSave={handleAssistantNavigateAfterSave}
         onActionToast={showActionToast}
       />
@@ -914,11 +1415,32 @@ export default function App() {
         onClose={() => setPrivacyOpen(false)}
         onToggleTheme={toggleTheme}
         onSetLanguage={setLanguage}
+        onSetFontSize={setFontSize}
         onSetAccentTheme={setAccentTheme}
         onToggleDashboardWidget={toggleDashboardWidget}
         onMoveDashboardWidget={moveDashboardWidget}
         onResetDashboardConfig={resetDashboardConfig}
+        onToggleGoalsSection={toggleGoalsSection}
+        onMoveGoalsSection={moveGoalsSection}
+        onResetGoalsConfig={resetGoalsConfig}
+        onTogglePlannerSection={togglePlannerSection}
+        onMovePlannerSection={movePlannerSection}
+        onResetPlannerConfig={resetPlannerConfig}
+        onSetPlannerDefaultView={setPlannerDefaultView}
+        onAddCustomFolder={addCustomFolder}
+        onDeleteCustomFolder={deleteCustomFolder}
+        onUpsertEmailAccount={upsertEmailAccount}
+        onRemoveEmailAccount={removeEmailAccount}
+        onMergeCalendarEvents={mergeCalendarEvents}
+        onAddBuJoEntry={addBuJoEntry}
+        onUpdateDailyLog={updateDailyLog}
+        onLogGoalProgress={(goalId, amount) => logGoalProgress(goalId, amount)}
+        onNavigateTab={handleSetActiveTab}
+        onOpenNewGoal={() => openOnboarding()}
+        onActionToast={showActionToast}
         onUpdatePrivacy={updatePrivacy}
+        onUpdatePeriodSettings={updatePeriodSettings}
+        onSetDriveSyncMeta={setDriveSyncMeta}
         onRestoreState={restoreState}
         onResetAll={resetAllData}
         onLockNow={() => setIsUnlocked(false)}
@@ -973,9 +1495,73 @@ export default function App() {
           setSelectedGoalDetailId(null);
           setSharePayload({ mode: 'goal', goal, cat });
         }}
-        onNavigateGoals={() => setActiveTab('goals')}
+        onOpenGoalCompletion={(goalId) => setCompletionGoalId(goalId)}
+        onNavigateGoals={() => navigateToSpecificGoal(selectedGoalDetailId || undefined)}
         onActionToast={showActionToast}
         onClose={() => setSelectedGoalDetailId(null)}
+      />
+
+      <GoalCompletionModal
+        goal={state.goals.find((g) => g.id === completionGoalId) || null}
+        cat={state.cats.find((c) => c.goalId === completionGoalId)}
+        language={state.language}
+        onClose={() => setCompletionGoalId(null)}
+        onDismissForToday={(goalId) => {
+          dismissGoalCompletionAlert(goalId);
+          setCompletionGoalId(null);
+        }}
+        onRenewGoal={(goalId, opts) => {
+          const targetGoal = state.goals.find((g) => g.id === goalId);
+          renewGoalAndLevelUp(goalId, opts);
+          setCompletionGoalId(null);
+          showActionToast(
+            isEn ? 'Goal renewed & leveled up!' : 'ต่ออายุและอัปเกรดเป้าหมายแล้ว!',
+            targetGoal?.title
+          );
+        }}
+        onConcludeGoal={(goalId) => {
+          const result = concludeGoalAndArchiveCat(goalId);
+          setCompletionGoalId(null);
+          if (result) {
+            if (result.outcome === 'hall_of_fame') {
+              showActionToast(
+                isEn
+                  ? `🏆 ${result.catName} entered the Hall of Fame!`
+                  : `🏆 เก็บ ${result.catName} เข้าหอเกียรติยศ Hall of Fame แล้ว!`,
+                isEn
+                  ? `Goal completed at ${result.progressPct}%`
+                  : `บรรลุเป้าหมาย ${result.progressPct}% — ดูได้ในแท็บ Hall of Fame บ้านแมว`
+              );
+            } else {
+              showActionToast(
+                isEn ? 'Goal tracking concluded' : 'จบการติดตามเป้าหมายแล้ว',
+                isEn
+                  ? `${result.catName} did not qualify for Hall of Fame (${result.progressPct}%)`
+                  : `${result.catName} ไม่เข้าเกณฑ์ Hall of Fame (${result.progressPct}%)`
+              );
+            }
+          }
+        }}
+        onGoFeedCat={() => {
+          setCompletionGoalId(null);
+          setActiveTab('garden');
+        }}
+      />
+
+      <GlobalSearchModal
+        isOpen={globalSearchOpen}
+        state={state}
+        onClose={() => setGlobalSearchOpen(false)}
+        onOpenTimeAssistant={openTimeAssistant}
+        onOpenTarotDirect={() => setTarotModalOpen(true)}
+        onOpenMoodModal={() => setMoodModalOpen(true)}
+        onSelectGoalDetail={(goal) => setSelectedGoalDetailId(goal.id)}
+        onOpenSettings={() => setPrivacyOpen(true)}
+        onNavigateTab={setActiveTab}
+        onOpenPlannerTarget={(target) => {
+          setPlannerLaunchTarget(target);
+          setActiveTab('planner');
+        }}
       />
 
       {/* New Cat Unlock Celebration Modal */}
@@ -995,6 +1581,7 @@ export default function App() {
                 coat={recentlyUnlockedCat.coat}
                 stage={1}
                 animState="happy"
+                variantSeed={recentlyUnlockedCat.id}
                 size={136}
               />
             </div>
@@ -1032,12 +1619,80 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => {
+                  const unlockedId = recentlyUnlockedCat.id;
                   dismissUnlockedCat();
+                  setFocusedCatId(unlockedId);
                   setActiveTab('garden');
                 }}
                 className="flex-1 min-h-[44px] rounded-xl bg-[#2F6B4F] text-white text-xs font-medium hover:bg-[#25573F]"
               >
-                {isEn ? 'Visit Cat House' : 'ไปดูในบ้านแมว'}
+                {isEn ? 'Visit & Feed Cat' : 'ไปดูน้อง & ให้ขนมเลย'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Runaway Cat Returned Home Celebration Modal */}
+      {recentlyReturnedCat && !recentlyUnlockedCat && (
+        <div
+          className="fixed inset-0 z-50 bg-black/55 backdrop-blur-sm flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="cat-returned-title"
+        >
+          <div className="w-full max-w-sm bg-white dark:bg-[#17211C] border border-black/10 dark:border-white/15 rounded-3xl p-6 text-center space-y-4 shadow-2xl">
+            <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#2F6B4F] dark:text-[#7AC49D]">
+              <Heart className="w-3.5 h-3.5 fill-current" />
+              <span>
+                {isEn ? 'Welcome Back Home!' : 'น้องแมววิ่งกลับบ้านแล้ว!'}
+              </span>
+            </div>
+            <div className="rounded-2xl overflow-hidden bujo-dots bg-[#FAF6EC] dark:bg-[#111A15] py-5 flex items-center justify-center border border-black/6 dark:border-white/8">
+              <CatSvg
+                coat={recentlyReturnedCat.coat}
+                stage={1}
+                animState="happy"
+                variantSeed={recentlyReturnedCat.id}
+                size={136}
+              />
+            </div>
+            <div className="space-y-1">
+              <h3 id="cat-returned-title" className="text-xl font-semibold">
+                {isEn
+                  ? `${recentlyReturnedCat.name} came home!`
+                  : `${recentlyReturnedCat.name} กลับมาหาแล้ว!`}
+              </h3>
+              <p className="text-xs text-[#5E6B63] dark:text-[#98A69D] leading-relaxed">
+                {isEn
+                  ? 'Seeing your new goal progress made your cat run straight back to the house, purring happily.'
+                  : 'พอน้องเห็นว่าคุณกลับมาเดินหน้าเป้าหมายอีกครั้ง น้องก็รีบวิ่งกลับมาคลอเคลียที่บ้านทันทีเลย'}
+              </p>
+              <p className="text-xs text-[#C26D27] font-medium pt-1">
+                {isEn
+                  ? 'Welcome-home treat: +15 food & fullness restored'
+                  : 'รับขนมต้อนรับกลับบ้าน +15 หน่วย และเติมพลังให้น้องแล้ว'}
+              </p>
+            </div>
+            <div className="flex items-center gap-2 pt-1">
+              <button
+                type="button"
+                onClick={dismissReturnedCat}
+                className="min-h-[44px] px-4 rounded-xl border border-black/12 dark:border-white/15 text-xs font-medium hover:border-[#2F6B4F]"
+              >
+                {isEn ? 'Close' : 'ปิด'}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const returnedId = recentlyReturnedCat.id;
+                  dismissReturnedCat();
+                  setFocusedCatId(returnedId);
+                  setActiveTab('garden');
+                }}
+                className="flex-1 min-h-[44px] rounded-xl bg-[#2F6B4F] text-white text-xs font-medium hover:bg-[#25573F]"
+              >
+                {isEn ? 'Greet & Feed Cat' : 'ไปลูบหัว & ให้ขนมเลย'}
               </button>
             </div>
           </div>

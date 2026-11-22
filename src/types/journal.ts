@@ -45,6 +45,14 @@ export interface Goal {
   miniHabitModeDate?: string; // YYYY-MM-DD when user opted into mini-habit mode today
   coachDismissedDate?: string; // YYYY-MM-DD when user kindly paused/snoozed coach prompt
   lastScaledAt?: string; // YYYY-MM-DD last time user scaled target up or down
+  trackingEnded?: boolean; // True once goal tracking is concluded (Hall of Fame or retired)
+  completedAt?: string; // YYYY-MM-DD when tracking ended
+  completionOutcome?: 'hall_of_fame' | 'retired_ineligible';
+  completionAlertDismissedAt?: string; // YYYY-MM-DD snooze for completion/renewal prompt
+  completionAlertPermanentlyDismissed?: boolean; // Permanently hide renewal/ended card when user dismisses it
+  isNegativeHabit?: boolean; // True when created via Break Negative Habit guided flow
+  habitTrigger?: string; // Identified trigger for negative habit
+  habitReplacement?: string; // Chosen replacement habit
   createdAt: string;
 }
 
@@ -82,6 +90,19 @@ export interface CompanionCat {
   overfedScore?: number; // Increments when fed while already full (triggers chubby state + challenge prompt)
   challengeDismissedAt?: string; // YYYY-MM-DD snooze for chubby goal-upgrade prompt
   lastFedAt?: string;
+  lastProgressAt?: string; // YYYY-MM-DD last time linked goal received progress
+  lastFullnessDecayDate?: string; // YYYY-MM-DD last calendar date fullness decay was applied
+  isRunaway?: boolean; // True when neglected & starving too long
+  runawayAt?: string; // YYYY-MM-DD when the cat wandered away
+  returnedAt?: string; // YYYY-MM-DD when the cat returned home after new goal progress
+  runawayWarningDismissedAt?: string; // YYYY-MM-DD snooze for pre-runaway / runaway banner
+  inHallOfFame?: boolean; // Honored in Hall of Fame after completing goal >= 70% & well-fed
+  archivedRetired?: boolean; // Tracking ended but did not qualify for Hall of Fame (<70% or hungry)
+  hallOfFameAt?: string; // YYYY-MM-DD graduated into Hall of Fame
+  hallOfFameGoalTitle?: string;
+  hallOfFameFinalPct?: number;
+  roomPos?: { xPercent: number; bottomPx: number }; // Custom user-dragged position in Living Room
+  gardenPos?: { xPercent: number; bottomPx: number }; // Custom user-dragged position in Garden
   createdAt: string;
 }
 
@@ -101,10 +122,37 @@ export interface BuJoEntry {
   folder?: string;
   pinned?: boolean;
   images?: string[]; // Compressed JPEG base64 data URLs attached to the note
+  imageWidths?: Record<number, 'sm' | 'md' | 'lg'>; // Per-image diary display size
+  migratedFromDate?: string; // Original date when an unfinished task auto-rolled over
   reminderEnabled?: boolean;
   reminderDate?: string; // YYYY-MM-DD (when notification should fire; defaults to entry.date)
   reminderTime?: string; // HH:mm
+  mealPeriod?: 'breakfast' | 'lunch' | 'dinner' | 'snack';
+  expenseAmount?: number; // Linked daily expense amount (auto-recorded to transactions)
+  expenseCategory?: string; // Linked expense category
+  customProps?: Record<string, string | number | boolean>; // Mini-Notion custom database properties
   createdAt: string;
+}
+
+export type DatabaseFieldType = 'text' | 'number' | 'select' | 'date' | 'rating';
+
+export interface DatabaseFieldDef {
+  id: string;
+  name: string;
+  type: DatabaseFieldType;
+  options?: string[]; // Choices when type === 'select'
+  unit?: string; // Optional suffix e.g. '฿'
+}
+
+export type DatabaseTemplateId = 'general' | 'books_series' | 'shopping' | 'todo';
+
+export type DatabaseViewMode = 'list' | 'gallery' | 'checklist';
+
+export interface FolderDatabaseConfig {
+  templateId: DatabaseTemplateId;
+  viewMode: DatabaseViewMode;
+  icon?: string;
+  fields: DatabaseFieldDef[];
 }
 
 export interface TarotDraw {
@@ -137,6 +185,14 @@ export interface FinanceTransaction {
   amount: number;
   category: string;
   note: string;
+  linkedGoalId?: string;
+}
+
+export interface BudgetSettings {
+  enabled: boolean;
+  monthlyLimit?: number;
+  weeklyLimit?: number;
+  dailyLimit?: number;
   linkedGoalId?: string;
 }
 
@@ -193,25 +249,75 @@ export interface PrivacySettings {
 
 export type AppLanguage = 'th' | 'en';
 
+export type AppFontSize = 'small' | 'normal' | 'large' | 'xlarge';
+
 export type AccentTheme = 'forest' | 'ocean' | 'plum' | 'terracotta' | 'rose';
 
 export type DashboardWidgetId =
-  | 'weather'
-  | 'auspiciousColors'
-  | 'tarot'
-  | 'mood'
-  | 'dailyTrackers'
-  | 'reminders'
-  | 'calendarEmail'
-  | 'cats'
-  | 'finance'
-  | 'weeklyInsights'
-  | 'dimensions'
-  | 'milestones';
+  | 'heroAssistant'
+  | 'todayFocus'
+  | 'quickHabits'
+  | 'quickCheckin'
+  | 'catteryMini';
 
 export interface DashboardWidgetConfig {
   id: DashboardWidgetId;
   visible: boolean;
+}
+
+export type GoalsSectionId =
+  | 'horizonFilter'
+  | 'dimensionFilter'
+  | 'activeGoals'
+  | 'endedArchive'
+  | 'addGoalCta';
+
+export interface GoalsSectionConfig {
+  id: GoalsSectionId;
+  visible: boolean;
+}
+
+export type PlannerSectionId =
+  | 'pendingTasks'
+  | 'remindersEvents'
+  | 'dailyNotes'
+  | 'composer'
+  | 'todayFinance'
+  | 'dailyTrackerMood';
+
+export interface PlannerSectionConfig {
+  id: PlannerSectionId;
+  visible: boolean;
+}
+
+export type PlannerDefaultView =
+  | 'day'
+  | 'week'
+  | 'month'
+  | 'notes'
+  | 'finance'
+  | 'mood'
+  | 'period';
+
+export type PeriodFlowLevel = 'spotting' | 'light' | 'medium' | 'heavy';
+
+export interface PeriodCycleEntry {
+  id: string;
+  startDate: string; // YYYY-MM-DD
+  endDate?: string; // YYYY-MM-DD
+  flow?: PeriodFlowLevel;
+  symptoms?: string[];
+  note?: string;
+  createdAt: string;
+}
+
+export interface PeriodTrackerSettings {
+  enabled: boolean; // Can be toggled off for male users or anyone who doesn't need it
+  defaultCycleLength: number; // Fallback cycle length in days (default 28)
+  defaultPeriodLength: number; // Fallback period duration in days (default 5)
+  remindPeriodDaysBefore: number; // Days before predicted next period to alert (default 3)
+  remindOvulation: boolean; // Alert on fertile window & ovulation day
+  assistantDismissedDate?: string; // YYYY-MM-DD snooze for today's cycle assistant banner
 }
 
 export type ShoppingCategory = 'home' | 'food' | 'cat' | 'other';
@@ -223,6 +329,7 @@ export interface ShoppingItem {
   estimatedPrice?: number;
   category: ShoppingCategory;
   checked: boolean;
+  expenseSynced?: boolean;
   createdAt: string;
 }
 
@@ -252,6 +359,7 @@ export interface AppState {
   shoppingList: ShoppingItem[];
   customTopics: string[];
   customFolders: string[];
+  folderDatabases?: Record<string, FolderDatabaseConfig>;
   customTags: string[];
   customActivities: CustomActivityItem[];
   ownedCatRoomItems: string[];
@@ -266,5 +374,15 @@ export interface AppState {
   theme: 'light' | 'dark';
   accentTheme: AccentTheme;
   language: AppLanguage;
+  fontSize?: AppFontSize;
   dashboardConfig: DashboardWidgetConfig[];
+  goalsConfig?: GoalsSectionConfig[];
+  plannerConfig?: PlannerSectionConfig[];
+  plannerDefaultView?: PlannerDefaultView;
+  periodSettings?: PeriodTrackerSettings;
+  periodLogs?: PeriodCycleEntry[];
+  budgetSettings?: BudgetSettings;
+  lastDriveSyncAt?: string;
+  driveBackupFileId?: string;
+  autoRolloverDate?: string;
 }

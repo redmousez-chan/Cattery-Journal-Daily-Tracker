@@ -1,25 +1,31 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
   ArrowRight,
   Bell,
   Check,
   Minus,
+  PenLine,
   Plus,
+  ShieldCheck,
   Sparkles,
+  Sprout,
   X,
 } from 'lucide-react';
 import {
   DIMENSIONS,
   DIMENSION_MAP,
   HORIZON_META,
+  NEGATIVE_HABIT_PRESETS,
   SAMPLE_GOALS_BY_DIMENSION,
   SISTER_AVATAR_URL,
   formatLocalDateKey,
+  type NegativeHabitPreset,
   type SampleGoalTemplate,
 } from '../data/dimensions';
 import type {
   AppLanguage,
+  BudgetSettings,
   CatCoat,
   Goal,
   GoalFrequency,
@@ -35,6 +41,8 @@ interface OnboardingModalProps {
   isFirstTime?: boolean;
   editingGoal?: Goal | null;
   editingCatName?: string;
+  budgetSettings?: BudgetSettings;
+  onSyncBudgetFromGoal?: (patch: Partial<BudgetSettings>) => void;
   onClose: () => void;
   onSaveGoal: (
     goal: Omit<Goal, 'id' | 'createdAt' | 'currentProgress'> & { catName?: string }
@@ -78,6 +86,8 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
   isFirstTime = false,
   editingGoal = null,
   editingCatName = '',
+  budgetSettings,
+  onSyncBudgetFromGoal,
   onClose,
   onSaveGoal,
   onUpdateGoal,
@@ -85,7 +95,12 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
   const isEn = language === 'en';
   const numLocale = isEn ? 'en-US' : 'th-TH';
   const [step, setStep] = useState<1 | 2 | 3>(1);
+  const [habitMode, setHabitMode] = useState<'positive' | 'negative'>('positive');
+  const [selectedNegPresetId, setSelectedNegPresetId] = useState<string>(NEGATIVE_HABIT_PRESETS[0].id);
+  const [habitTrigger, setHabitTrigger] = useState('');
+  const [habitReplacement, setHabitReplacement] = useState('');
   const [startMode, setStartMode] = useState<'mini' | 'full'>('mini');
+  const [isCustomGoal, setIsCustomGoal] = useState(false);
   const [vision, setVision] = useState('');
   const [dimension, setDimension] = useState<LifeDimension>(initialDimension || 'physical');
   const [horizon, setHorizon] = useState<GoalHorizon>('month');
@@ -99,17 +114,33 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
   const [frequency, setFrequency] = useState<GoalFrequency>('daily');
   const [daysPerWeek, setDaysPerWeek] = useState<number>(3);
   const [reminderTime, setReminderTime] = useState<string>('20:00');
+  const [enableBudgetWithGoal, setEnableBudgetWithGoal] = useState<boolean>(false);
+  const [budgetMonthlyInput, setBudgetMonthlyInput] = useState<string>(
+    budgetSettings?.monthlyLimit ? String(budgetSettings.monthlyLimit) : '15000'
+  );
+  const [budgetWeeklyInput, setBudgetWeeklyInput] = useState<string>(
+    budgetSettings?.weeklyLimit ? String(budgetSettings.weeklyLimit) : '3500'
+  );
+  const [budgetDailyInput, setBudgetDailyInput] = useState<string>(
+    budgetSettings?.dailyLimit ? String(budgetSettings.dailyLimit) : '500'
+  );
   const [catCoat, setCatCoat] = useState<CatCoat>(
     DIMENSION_MAP[initialDimension || 'physical'].defaultCatCoat
   );
   const [catName, setCatName] = useState('');
+  const hasSubmittedRef = useRef(false);
 
   // Reset cleanly whenever opening for a new goal OR populate when editing an existing goal
   useEffect(() => {
     if (!isOpen) return;
+    hasSubmittedRef.current = false;
     if (editingGoal) {
       setStep(2);
+      setHabitMode(editingGoal.isNegativeHabit ? 'negative' : 'positive');
+      setHabitTrigger(editingGoal.habitTrigger || '');
+      setHabitReplacement(editingGoal.habitReplacement || '');
       setStartMode('full');
+      setIsCustomGoal(true);
       setVision(editingGoal.vision || '');
       setDimension(editingGoal.dimension);
       setHorizon(editingGoal.horizon);
@@ -129,7 +160,12 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
       const dim = initialDimension || 'physical';
       const firstSample = SAMPLE_GOALS_BY_DIMENSION[dim][0];
       setStep(1);
+      setHabitMode('positive');
+      setSelectedNegPresetId(NEGATIVE_HABIT_PRESETS[0].id);
+      setHabitTrigger('');
+      setHabitReplacement('');
       setStartMode('mini');
+      setIsCustomGoal(false);
       setDimension(dim);
       setCatCoat(DIMENSION_MAP[dim].defaultCatCoat);
       setVision(firstSample?.vision || '');
@@ -218,6 +254,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
   const isEditing = Boolean(editingGoal);
 
   const applySampleTemplate = (tpl: SampleGoalTemplate, mode: 'mini' | 'full' = startMode) => {
+    setIsCustomGoal(false);
     setDimension(tpl.dimension);
     setCatCoat(DIMENSION_MAP[tpl.dimension].defaultCatCoat);
     setTitle(tpl.title);
@@ -246,10 +283,67 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
     }
   };
 
+  const applyNegativePreset = (preset: NegativeHabitPreset) => {
+    const defaultTrigger = isEn ? preset.defaultTriggersEn[0] : preset.defaultTriggersTh[0];
+    const defaultReplacement = isEn
+      ? preset.defaultReplacementsEn[0]
+      : preset.defaultReplacementsTh[0];
+    setSelectedNegPresetId(preset.id);
+    setIsCustomGoal(false);
+    setDimension(preset.dimension);
+    setCatCoat(DIMENSION_MAP[preset.dimension].defaultCatCoat);
+    setTitle(isEn ? preset.titleEn : preset.titleTh);
+    setHabitTrigger(defaultTrigger);
+    setHabitReplacement(defaultReplacement);
+    setActionPlanTitle(defaultReplacement);
+    setMiniHabitLabel(isEn ? preset.miniHabitEn : preset.miniHabitTh);
+    setMiniHabitTarget(1);
+    setUnit(isEn ? preset.unitEn : preset.unitTh);
+    setTotalTarget(preset.totalDays);
+    setFrequency('daily');
+    setHorizon('month');
+    setTargetDate(getDefaultTargetDate(preset.totalDays));
+    setReminderTime(preset.reminderTime);
+    setVision(
+      isEn
+        ? `Trigger: ${defaultTrigger} → Replace with: ${defaultReplacement}`
+        : `ตัวกระตุ้น: ${defaultTrigger} → เปลี่ยนมาทำ: ${defaultReplacement}`
+    );
+  };
+
+  const handleSwitchHabitMode = (nextMode: 'positive' | 'negative') => {
+    setHabitMode(nextMode);
+    if (nextMode === 'negative') {
+      const preset =
+        NEGATIVE_HABIT_PRESETS.find((p) => p.id === selectedNegPresetId) ||
+        NEGATIVE_HABIT_PRESETS[0];
+      applyNegativePreset(preset);
+    } else {
+      const firstSample = SAMPLE_GOALS_BY_DIMENSION[dimension][0];
+      if (firstSample) applySampleTemplate(firstSample, startMode);
+    }
+  };
+
+  const handleSelectCustomGoal = () => {
+    const matchedSample = samplesForDim.some((s) => s.title === title);
+    setIsCustomGoal(true);
+    if (matchedSample || !isCustomGoal) {
+      setTitle('');
+      setVision('');
+      setActionPlanTitle('');
+      setMiniHabitLabel('');
+      setUnit(isEn ? 'times' : 'ครั้ง');
+      setTotalTarget(30);
+      setMiniHabitTarget(1);
+      setFrequency('daily');
+      setTargetDate(getDefaultTargetDate(30));
+    }
+  };
+
   const handleDimensionPick = (dim: LifeDimension) => {
     setDimension(dim);
     setCatCoat(DIMENSION_MAP[dim].defaultCatCoat);
-    if (!isEditing) {
+    if (!isEditing && !isCustomGoal) {
       const firstSample = SAMPLE_GOALS_BY_DIMENSION[dim][0];
       if (firstSample) {
         applySampleTemplate(firstSample, startMode);
@@ -289,6 +383,8 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
   };
 
   const handleSubmit = () => {
+    if (hasSubmittedRef.current) return;
+    hasSubmittedRef.current = true;
     const cleanUnit = unit.trim() || (isEn ? 'times' : 'ครั้ง');
     const cleanTitle =
       title.trim() ||
@@ -319,9 +415,20 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
       Math.min(breakdown.perSession, miniHabitTarget || Math.round(breakdown.perSession * 0.25))
     );
 
+    const computedVision =
+      habitMode === 'negative' && (habitTrigger.trim() || habitReplacement.trim())
+        ? isEn
+          ? `${habitTrigger.trim() ? `Trigger: ${habitTrigger.trim()}` : ''}${
+              habitTrigger.trim() && habitReplacement.trim() ? ' → ' : ''
+            }${habitReplacement.trim() ? `Replace with: ${habitReplacement.trim()}` : ''}`
+          : `${habitTrigger.trim() ? `ตัวกระตุ้น: ${habitTrigger.trim()}` : ''}${
+              habitTrigger.trim() && habitReplacement.trim() ? ' → ' : ''
+            }${habitReplacement.trim() ? `เปลี่ยนมาทำ: ${habitReplacement.trim()}` : ''}`
+        : vision.trim() || undefined;
+
     const payload = {
       title: cleanTitle,
-      vision: vision.trim() || undefined,
+      vision: computedVision,
       dimension,
       horizon,
       targetDate,
@@ -337,13 +444,35 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
       catCoat,
       catName: catName.trim() || undefined,
       reminderTime: reminderTime || undefined,
-      miniHabitLabel:
-        miniHabitLabel.trim() || `${computedMiniTarget.toLocaleString(numLocale)} ${cleanUnit}`,
+      miniHabitLabel: (() => {
+        const custom = miniHabitLabel.trim();
+        if (custom) return custom;
+        const qtyPart = `${computedMiniTarget.toLocaleString(numLocale)} ${cleanUnit}`.trim();
+        if (!cleanAction) return qtyPart;
+        return cleanAction.toLowerCase().includes(qtyPart.toLowerCase())
+          ? cleanAction
+          : `${cleanAction} ${qtyPart}`;
+      })(),
       miniHabitTarget: computedMiniTarget,
+      isNegativeHabit: habitMode === 'negative' ? true : undefined,
+      habitTrigger: habitMode === 'negative' ? habitTrigger.trim() || undefined : undefined,
+      habitReplacement: habitMode === 'negative' ? habitReplacement.trim() || undefined : undefined,
       rewardUnitLabel: isEn
         ? 'Log your first step to unlock your companion cat and earn matching cat treats.'
         : 'เริ่มบันทึกความคืบหน้าครั้งแรกเพื่อปลดล็อคน้องแมว และรับอาหารตามสัดส่วนเป้า',
     };
+
+    if (dimension === 'finance' && enableBudgetWithGoal && onSyncBudgetFromGoal) {
+      const mVal = Number(budgetMonthlyInput);
+      const wVal = Number(budgetWeeklyInput);
+      const dVal = Number(budgetDailyInput);
+      onSyncBudgetFromGoal({
+        enabled: true,
+        monthlyLimit: Number.isFinite(mVal) && mVal > 0 ? mVal : undefined,
+        weeklyLimit: Number.isFinite(wVal) && wVal > 0 ? wVal : undefined,
+        dailyLimit: Number.isFinite(dVal) && dVal > 0 ? dVal : undefined,
+      });
+    }
 
     if (editingGoal && onUpdateGoal) {
       onUpdateGoal(editingGoal.id, payload);
@@ -404,29 +533,225 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
 
         {/* Body */}
         <div className="p-6 overflow-y-auto space-y-5 flex-1">
-          {/* STEP 1: Question 1 (Choose 1 area + Sample Goals per Dimension) */}
+          {/* STEP 1: Build a Positive Goal OR Break a Negative Habit with Guided Questions */}
           {step === 1 && (
             <div className="space-y-4">
+              {/* Positive Goal vs Break Negative Habit Mode Switch */}
+              {!isEditing && (
+                <div className="grid grid-cols-2 gap-2 p-1 rounded-2xl bg-[#FAF8F4] dark:bg-white/5 border border-black/8 dark:border-white/10">
+                  <button
+                    type="button"
+                    onClick={() => handleSwitchHabitMode('positive')}
+                    className={`min-h-[42px] px-3 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors ${
+                      habitMode === 'positive'
+                        ? 'bg-[#2F6B4F] text-white'
+                        : 'text-[#5E6B63] dark:text-[#98A69D]'
+                    }`}
+                  >
+                    <Sprout className="w-3.5 h-3.5 shrink-0" />
+                    <span>{isEn ? 'Build New Habit' : 'สร้างเป้าหมายใหม่'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleSwitchHabitMode('negative')}
+                    className={`min-h-[42px] px-3 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors ${
+                      habitMode === 'negative'
+                        ? 'bg-amber-600 text-white'
+                        : 'text-[#5E6B63] dark:text-[#98A69D]'
+                    }`}
+                  >
+                    <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
+                    <span>{isEn ? 'Break Negative Habit' : 'ปรับปรุงนิสัยด้านลบ'}</span>
+                  </button>
+                </div>
+              )}
+
               <div className="p-4 rounded-2xl bg-[#FAF8F4] dark:bg-white/5 border border-black/6 dark:border-white/10">
                 <p className="text-sm leading-relaxed">
                   {isEditing
                     ? isEn
                       ? '“Want to tweak what you’re focusing on or adjust the details? Take your time.”'
                       : '“อยากปรับเปลี่ยนเรื่องที่ดูแลหรือเพิ่มรายละเอียดตรงไหน บอกพี่ได้เลยนะ”'
+                    : habitMode === 'negative'
+                    ? isEn
+                      ? '“Changing an old habit doesn’t require forcing yourself overnight. Let’s walk through 3 gentle questions together so you know what triggers it and what kind alternative to reach for.”'
+                      : '“การลดนิสัยที่ทำติดมานานไม่ต้องหักดิบนะ ลองค่อยๆ ตอบคำถามชี้นำ 3 ข้อนี้กับพี่ก่อน จะได้รู้ทันตัวกระตุ้นและมีทางเลือกเบาๆ ไว้ทำแทน”'
                     : isEn
                     ? '“Which part of life would you like to care for a little more lately? Pick just one area first so it feels light.”'
                     : '“ช่วงนี้อยากลองดูแลเรื่องไหนในชีวิตให้ดีขึ้นสักนิดไหม? เลือกมาแค่เรื่องเดียวก่อนนะ จะได้ไม่เหนื่อยเกินไป”'}
                 </p>
               </div>
 
-              <div>
-                <label className="block text-sm font-medium mb-2">
-                  {isEn ? 'Choose 1 life area to focus on' : 'เลือก 1 เรื่องที่อยากค่อยๆ ดูแลก่อน'}
-                </label>
-                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
-                  {DIMENSIONS.map((d) => {
-                    const active = dimension === d.id;
-                    return (
+              {habitMode === 'negative' ? (
+                (() => {
+                  const activeNegPreset =
+                    NEGATIVE_HABIT_PRESETS.find((p) => p.id === selectedNegPresetId) ||
+                    NEGATIVE_HABIT_PRESETS[0];
+                  const triggers = isEn
+                    ? activeNegPreset.defaultTriggersEn
+                    : activeNegPreset.defaultTriggersTh;
+                  const replacements = isEn
+                    ? activeNegPreset.defaultReplacementsEn
+                    : activeNegPreset.defaultReplacementsTh;
+
+                  return (
+                    <div className="space-y-4">
+                      {/* Guiding Question 1 */}
+                      <div className="space-y-2">
+                        <label className="block text-xs font-semibold text-amber-800 dark:text-amber-300">
+                          {isEn
+                            ? '1. Which habit would you like to gently reduce or quit?'
+                            : 'คำถามที่ 1 · นิสัยด้านลบไหนที่ช่วงนี้อยากค่อยๆ ลดหรือเลิก?'}
+                        </label>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                          {NEGATIVE_HABIT_PRESETS.map((preset) => {
+                            const active = !isCustomGoal && selectedNegPresetId === preset.id;
+                            return (
+                              <button
+                                key={preset.id}
+                                type="button"
+                                onClick={() => applyNegativePreset(preset)}
+                                className={`min-h-[46px] px-3 py-2 rounded-2xl border text-left flex items-center gap-2 transition-colors ${
+                                  active
+                                    ? 'bg-amber-600/12 border-amber-600 text-[#1A2620] dark:text-white'
+                                    : 'bg-[#FAF8F4] dark:bg-white/5 border-black/8 dark:border-white/10 hover:border-amber-500/50'
+                                }`}
+                              >
+                                <span className="text-base shrink-0">{preset.emoji}</span>
+                                <span className="text-xs font-medium leading-snug">
+                                  {isEn ? preset.titleEn : preset.titleTh}
+                                </span>
+                              </button>
+                            );
+                          })}
+                        </div>
+                        <input
+                          type="text"
+                          value={title}
+                          onChange={(e) => {
+                            setIsCustomGoal(true);
+                            setTitle(e.target.value);
+                          }}
+                          placeholder={
+                            isEn
+                              ? 'Or type your own habit to break (e.g. No sugary tea after lunch)...'
+                              : 'หรือพิมพ์นิสัยที่อยากปรับเองได้เลย (เช่น งดชานมไข่มุกช่วงบ่าย)...'
+                          }
+                          className="w-full min-h-[42px] rounded-xl border border-black/12 dark:border-white/15 bg-white dark:bg-[#101714] px-3.5 text-sm focus:outline-none focus:ring-2 focus:ring-amber-500"
+                        />
+                      </div>
+
+                      {/* Guiding Question 2: Trigger */}
+                      <div className="space-y-2">
+                        <label className="block text-xs font-semibold text-amber-800 dark:text-amber-300">
+                          {isEn
+                            ? '2. What usually triggers this habit? (Know the moment)'
+                            : 'คำถามที่ 2 · ปกติอะไรคือตัวกระตุ้น (Trigger) ที่ทำให้เผลอทำบ่อยที่สุด?'}
+                        </label>
+                        <div className="flex flex-wrap gap-1.5">
+                          {triggers.map((tr) => {
+                            const active = habitTrigger === tr;
+                            return (
+                              <button
+                                key={tr}
+                                type="button"
+                                onClick={() => setHabitTrigger(tr)}
+                                className={`min-h-[32px] px-2.5 py-1 rounded-xl text-[11px] border text-left transition-colors ${
+                                  active
+                                    ? 'bg-amber-600 text-white border-amber-600'
+                                    : 'bg-[#FAF8F4] dark:bg-white/5 border-black/10 dark:border-white/12'
+                                }`}
+                              >
+                                {tr}
+                              </button>
+                            );
+                          })}
+                        </div>
+                        <input
+                          type="text"
+                          value={habitTrigger}
+                          onChange={(e) => setHabitTrigger(e.target.value)}
+                          placeholder={
+                            isEn
+                              ? 'When does the urge happen? (e.g. stressed at 3 PM, bored in bed)...'
+                              : 'พิมพ์ตัวกระตุ้นของคุณ (เช่น เครียดช่วงบ่าย 3, เบื่อๆ ก่อนนอน)...'
+                          }
+                          className="w-full min-h-[40px] rounded-xl border border-black/12 dark:border-white/15 bg-white dark:bg-[#101714] px-3.5 text-xs focus:outline-none focus:ring-2 focus:ring-amber-500"
+                        />
+                      </div>
+
+                      {/* Guiding Question 3: Replacement Action */}
+                      <div className="space-y-2">
+                        <label className="block text-xs font-semibold text-[#2F6B4F] dark:text-[#7AC49D]">
+                          {isEn
+                            ? '3. When that urge shows up, what kinder habit will you do instead?'
+                            : 'คำถามที่ 3 · ถ้าเผลออยากทำขึ้นมา จะลองเปลี่ยนไปทำอะไรแทนดี?'}
+                        </label>
+                        <div className="flex flex-wrap gap-1.5">
+                          {replacements.map((rep) => {
+                            const active = habitReplacement === rep;
+                            return (
+                              <button
+                                key={rep}
+                                type="button"
+                                onClick={() => {
+                                  setHabitReplacement(rep);
+                                  setActionPlanTitle(rep);
+                                }}
+                                className={`min-h-[32px] px-2.5 py-1 rounded-xl text-[11px] border text-left transition-colors ${
+                                  active
+                                    ? 'bg-[#2F6B4F] text-white border-[#2F6B4F]'
+                                    : 'bg-[#FAF8F4] dark:bg-white/5 border-black/10 dark:border-white/12'
+                                }`}
+                              >
+                                {rep}
+                              </button>
+                            );
+                          })}
+                        </div>
+                        <input
+                          type="text"
+                          value={habitReplacement}
+                          onChange={(e) => {
+                            setHabitReplacement(e.target.value);
+                            setActionPlanTitle(e.target.value);
+                          }}
+                          placeholder={
+                            isEn
+                              ? 'Your easy replacement plan (e.g. drink cold water or read 5 pages)...'
+                              : 'สิ่งที่อยากทำแทน (เช่น ดื่มน้ำเย็นหรือวางมือถือไว้นอกเตียง)...'
+                          }
+                          className="w-full min-h-[40px] rounded-xl border border-black/12 dark:border-white/15 bg-white dark:bg-[#101714] px-3.5 text-xs focus:outline-none focus:ring-2 focus:ring-[#2F6B4F]"
+                        />
+                      </div>
+
+                      {/* Summary preview of If-Then implementation plan */}
+                      {(habitTrigger || habitReplacement) && (
+                        <div className="rounded-2xl bg-[#2F6B4F]/8 dark:bg-[#2F6B4F]/15 border border-[#2F6B4F]/25 p-3 text-xs space-y-1">
+                          <div className="font-semibold text-[#2F6B4F] dark:text-[#7AC49D]">
+                            {isEn ? 'Your Gentle If-Then Plan' : 'แผนรับมือเบาๆ ของคุณ'}
+                          </div>
+                          <p className="text-[#1A2620] dark:text-[#EDF2EE] leading-relaxed">
+                            {isEn ? 'When ' : 'ถ้าเกิด '}
+                            <strong>{habitTrigger || '...'}</strong>
+                            {isEn ? ' → I will ' : ' → ฉันจะลอง '}
+                            <strong>{habitReplacement || '...'}</strong>
+                          </p>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })()
+              ) : (
+                <>
+                  <div>
+                    <label className="block text-sm font-medium mb-2">
+                      {isEn ? 'Choose 1 life area to focus on' : 'เลือก 1 เรื่องที่อยากค่อยๆ ดูแลก่อน'}
+                    </label>
+                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+                      {DIMENSIONS.map((d) => {
+                        const active = dimension === d.id;
+                        return (
                       <button
                         key={d.id}
                         type="button"
@@ -476,7 +801,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                 </div>
                 <div className="space-y-2">
                   {samplesForDim.map((tpl) => {
-                    const selected = title === tpl.title;
+                    const selected = !isCustomGoal && title === tpl.title;
                     return (
                       <button
                         key={tpl.id}
@@ -502,8 +827,60 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                       </button>
                     );
                   })}
+
+                  {/* Explicit "Other / Custom Goal" option */}
+                  <div
+                    className={`rounded-2xl border transition-colors ${
+                      isCustomGoal
+                        ? 'bg-[#2F6B4F]/10 border-[#2F6B4F]'
+                        : 'bg-[#FAF8F4] dark:bg-white/5 border-dashed border-black/20 dark:border-white/20 hover:border-[#2F6B4F]'
+                    }`}
+                  >
+                    <button
+                      type="button"
+                      onClick={handleSelectCustomGoal}
+                      className="w-full text-left p-3.5 flex items-start justify-between gap-2"
+                    >
+                      <div className="flex items-start gap-2.5 min-w-0">
+                        <div className="w-8 h-8 rounded-xl bg-[#2F6B4F]/12 text-[#2F6B4F] dark:text-[#7AC49D] flex items-center justify-center shrink-0 mt-0.5">
+                          <PenLine className="w-4 h-4" />
+                        </div>
+                        <div className="min-w-0">
+                          <div className="text-sm font-semibold leading-snug">
+                            {isEn ? 'Other (Set your own goal)' : 'อื่นๆ (ตั้งเป้าหมายด้วยตัวเอง)'}
+                          </div>
+                          <div className="text-xs text-[#5E6B63] dark:text-[#98A69D] mt-0.5">
+                            {isEn
+                              ? 'Write your own goal title, unit, frequency, and action plan freely'
+                              : 'กำหนดชื่อเป้าหมาย หน่วยนับ ความถี่ และ Action Plan เองได้อิสระ'}
+                          </div>
+                        </div>
+                      </div>
+                      {isCustomGoal && (
+                        <Check className="w-4 h-4 text-[#2F6B4F] dark:text-[#7AC49D] shrink-0 mt-1" />
+                      )}
+                    </button>
+
+                    {isCustomGoal && (
+                      <div className="px-3.5 pb-3.5 pt-0.5">
+                        <input
+                          type="text"
+                          value={title}
+                          onChange={(e) => setTitle(e.target.value)}
+                          placeholder={
+                            isEn
+                              ? 'Type your custom goal here (e.g. Learn Japanese 10 min/day)...'
+                              : 'พิมพ์ชื่อเป้าหมายของคุณได้เลย (เช่น ฝึกภาษาญี่ปุ่นวันละ 10 นาที)...'
+                          }
+                          className="w-full min-h-[42px] rounded-xl border border-[#2F6B4F]/35 bg-white dark:bg-[#101714] px-3.5 text-sm focus:outline-none focus:ring-2 focus:ring-[#2F6B4F]"
+                        />
+                      </div>
+                    )}
+                  </div>
                 </div>
               </div>
+                </>
+              )}
             </div>
           )}
 
@@ -564,8 +941,9 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                       type="button"
                       onClick={() => applySampleTemplate(tpl, startMode)}
                       className={`min-h-[34px] px-3 rounded-xl text-xs border transition-colors ${
+                        !isCustomGoal &&
                         actionPlanTitle ===
-                        (startMode === 'mini' ? tpl.miniHabitLabel : tpl.actionPlanTitle)
+                          (startMode === 'mini' ? tpl.miniHabitLabel : tpl.actionPlanTitle)
                           ? 'bg-[#2F6B4F] text-white border-[#2F6B4F]'
                           : 'bg-[#FAF8F4] dark:bg-white/5 border-black/10 dark:border-white/12'
                       }`}
@@ -573,6 +951,18 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                       {startMode === 'mini' ? tpl.miniHabitLabel : tpl.actionPlanTitle}
                     </button>
                   ))}
+                  <button
+                    type="button"
+                    onClick={handleSelectCustomGoal}
+                    className={`min-h-[34px] px-3 rounded-xl text-xs border transition-colors inline-flex items-center gap-1 ${
+                      isCustomGoal
+                        ? 'bg-[#2F6B4F] text-white border-[#2F6B4F]'
+                        : 'bg-[#FAF8F4] dark:bg-white/5 border-dashed border-black/20 dark:border-white/20 hover:border-[#2F6B4F]'
+                    }`}
+                  >
+                    <PenLine className="w-3 h-3" />
+                    <span>{isEn ? 'Other (Custom)' : 'อื่นๆ (ตั้งเอง)'}</span>
+                  </button>
                 </div>
               </div>
 
@@ -824,18 +1214,131 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                     );
                   })}
                 </div>
-                <div className="flex items-center gap-2">
-                  <span className="text-xs text-[#5E6B63] dark:text-[#98A69D]">
-                    {isEn ? 'Or choose a custom time:' : 'หรือเลือกเวลาเอง:'}
-                  </span>
-                  <input
-                    type="time"
-                    value={reminderTime}
-                    onChange={(e) => setReminderTime(e.target.value)}
-                    className="min-h-[40px] rounded-xl border border-black/12 dark:border-white/15 bg-white dark:bg-[#101714] px-3 text-sm font-mono-num"
-                  />
-                </div>
+                {(() => {
+                  const [rawH = '20', rawM = '00'] = (reminderTime || '20:00').split(':');
+                  const safeH = String(Math.min(23, Math.max(0, Number(rawH) || 0))).padStart(2, '0');
+                  const safeM = String(Math.min(59, Math.max(0, Number(rawM) || 0))).padStart(2, '0');
+                  const minuteChoices = Array.from({ length: 12 }, (_, idx) =>
+                    String(idx * 5).padStart(2, '0')
+                  );
+                  if (!minuteChoices.includes(safeM)) {
+                    minuteChoices.push(safeM);
+                    minuteChoices.sort();
+                  }
+                  return (
+                    <div className="w-full max-w-full rounded-2xl border border-black/10 dark:border-white/12 bg-[#FAF8F4] dark:bg-white/5 p-3 space-y-2">
+                      <div className="text-xs font-medium text-[#5E6B63] dark:text-[#98A69D]">
+                        {isEn ? 'Or pick an exact hour & minute:' : 'หรือเลือกเวลาเอง (ชั่วโมง : นาที):'}
+                      </div>
+                      <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-2 w-full">
+                        <select
+                          aria-label={isEn ? 'Reminder hour' : 'ชั่วโมงแจ้งเตือน'}
+                          value={safeH}
+                          onChange={(e) => setReminderTime(`${e.target.value}:${safeM}`)}
+                          className="w-full min-w-0 min-h-[42px] rounded-xl border border-black/12 dark:border-white/15 bg-white dark:bg-[#101714] px-3 text-sm font-mono-num"
+                        >
+                          {Array.from({ length: 24 }, (_, h) => {
+                            const val = String(h).padStart(2, '0');
+                            return (
+                              <option key={val} value={val}>
+                                {val} {isEn ? 'hr' : 'น.'}
+                              </option>
+                            );
+                          })}
+                        </select>
+                        <span className="text-base font-bold font-mono-num text-[#5E6B63] dark:text-[#98A69D]">
+                          :
+                        </span>
+                        <select
+                          aria-label={isEn ? 'Reminder minute' : 'นาทีแจ้งเตือน'}
+                          value={safeM}
+                          onChange={(e) => setReminderTime(`${safeH}:${e.target.value}`)}
+                          className="w-full min-w-0 min-h-[42px] rounded-xl border border-black/12 dark:border-white/15 bg-white dark:bg-[#101714] px-3 text-sm font-mono-num"
+                        >
+                          {minuteChoices.map((m) => (
+                            <option key={m} value={m}>
+                              {m} {isEn ? 'min' : 'นาที'}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    </div>
+                  );
+                })()}
               </div>
+
+              {/* Optional Finance Budgeting Link */}
+              {dimension === 'finance' && onSyncBudgetFromGoal && (
+                <div className="rounded-2xl border border-[#7B4FA3]/30 bg-[#7B4FA3]/[0.06] dark:bg-[#7B4FA3]/15 p-3.5 space-y-3">
+                  <label className="flex items-start gap-2.5 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={enableBudgetWithGoal}
+                      onChange={(e) => setEnableBudgetWithGoal(e.target.checked)}
+                      className="mt-1 w-4 h-4 accent-[#7B4FA3] shrink-0"
+                    />
+                    <div className="min-w-0 flex-1">
+                      <div className="text-xs font-semibold text-[#5B367D] dark:text-[#D5B5F5]">
+                        {isEn
+                          ? 'Also enable Spending Budget (Monthly / Weekly / Daily)'
+                          : 'เปิดใช้การคุมงบประมาณ (รายเดือน / รายสัปดาห์ / รายวัน) ควบคู่กับเป้านี้'}
+                      </div>
+                      <p className="text-[11px] text-[#5E6B63] dark:text-[#98A69D] mt-0.5 leading-relaxed">
+                        {isEn
+                          ? 'Optional: track your spending limits live inside the Finance Ledger.'
+                          : 'ไม่บังคับ — ช่วยติดตามยอดรายจ่ายเทียบกับงบที่ตั้งไว้ในหน้าบัญชีรับ-จ่ายอัตโนมัติ'}
+                      </p>
+                    </div>
+                  </label>
+
+                  {enableBudgetWithGoal && (
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                      <div>
+                        <label className="block text-[11px] text-[#5E6B63] dark:text-[#98A69D] mb-1">
+                          {isEn ? 'Monthly (฿)' : 'งบรายเดือน (฿)'}
+                        </label>
+                        <input
+                          type="number"
+                          min={0}
+                          inputMode="numeric"
+                          value={budgetMonthlyInput}
+                          onChange={(e) => setBudgetMonthlyInput(e.target.value)}
+                          placeholder="15000"
+                          className="w-full min-h-[40px] rounded-xl border border-black/12 dark:border-white/15 bg-white dark:bg-[#101714] px-3 text-sm font-mono-num"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[11px] text-[#5E6B63] dark:text-[#98A69D] mb-1">
+                          {isEn ? 'Weekly (฿)' : 'งบรายสัปดาห์ (฿)'}
+                        </label>
+                        <input
+                          type="number"
+                          min={0}
+                          inputMode="numeric"
+                          value={budgetWeeklyInput}
+                          onChange={(e) => setBudgetWeeklyInput(e.target.value)}
+                          placeholder="3500"
+                          className="w-full min-h-[40px] rounded-xl border border-black/12 dark:border-white/15 bg-white dark:bg-[#101714] px-3 text-sm font-mono-num"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[11px] text-[#5E6B63] dark:text-[#98A69D] mb-1">
+                          {isEn ? 'Daily (฿)' : 'งบรายวัน (฿)'}
+                        </label>
+                        <input
+                          type="number"
+                          min={0}
+                          inputMode="numeric"
+                          value={budgetDailyInput}
+                          onChange={(e) => setBudgetDailyInput(e.target.value)}
+                          placeholder="500"
+                          className="w-full min-h-[40px] rounded-xl border border-black/12 dark:border-white/15 bg-white dark:bg-[#101714] px-3 text-sm font-mono-num"
+                        />
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
 
               {/* Mystery Companion Cat Preview */}
               <div className="rounded-3xl bujo-dots bg-[#FAF6EC] dark:bg-[#111A15] border border-black/8 dark:border-white/10 p-4 flex items-center gap-4 overflow-hidden">

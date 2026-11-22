@@ -13,7 +13,11 @@ import type {
   Goal,
   GoalFrequency,
   GoalHorizon,
+  GoalsSectionConfig,
+  GoalsSectionId,
   LifeDimension,
+  PlannerSectionConfig,
+  PlannerSectionId,
   ShoppingCategory,
 } from '../types/journal';
 
@@ -306,6 +310,22 @@ export const SAMPLE_GOALS_BY_DIMENSION: Record<LifeDimension, SampleGoalTemplate
       frequency: 'daily',
       daysPerWeek: 7,
       suggestedReminderTime: '21:00',
+    },
+    {
+      id: 'sample-finance-budget',
+      dimension: 'finance',
+      title: 'คุมงบประมาณค่าใช้จ่ายไม่เกินเป้า (Budgeting)',
+      vision: 'ใช้จ่ายอย่างมีสติ เหลือเงินเก็บตามแผนทุกเดือนโดยไม่เครียด',
+      actionPlanTitle: 'คุมงบรายวัน/รายสัปดาห์/รายเดือนในหน้าบัญชีรับจ่ายให้ผ่านเกณฑ์',
+      miniHabitLabel: 'เช็กยอดใช้จ่ายวันนี้เทียบกับงบที่ตั้งไว้',
+      miniHabitTarget: 1,
+      dailyTarget: 1,
+      totalTarget: 30,
+      unit: 'วันคุมงบอยู่',
+      horizon: 'month',
+      frequency: 'daily',
+      daysPerWeek: 7,
+      suggestedReminderTime: '20:30',
     },
   ],
   relationships: [
@@ -673,6 +693,48 @@ export function getGentleSisterCheckinFeedback(isMiniHabit: boolean): string {
   return phrases[Math.floor(Date.now() / 1000) % phrases.length];
 }
 
+/**
+ * Formats a descriptive action label for Sister reminders and guidance chips.
+ * Prevents bare quantity-only miniHabitLabels (e.g. "1 ครั้ง") from dropping the action plan title
+ * such as English plans like "no spending Day".
+ */
+export function formatGoalActionLabel(
+  goal: Pick<Goal, 'title' | 'actionPlanTitle' | 'miniHabitLabel' | 'dailyTarget' | 'miniHabitTarget' | 'unit'>,
+  language: AppLanguage = 'th'
+): string {
+  const numLocale = language === 'en' ? 'en-US' : 'th-TH';
+  const baseAction = (goal.actionPlanTitle || goal.title || '').trim();
+  const rawMini = (goal.miniHabitLabel || '').trim();
+  const cleanUnit = (goal.unit || '').trim();
+
+  const isBareQuantity = (text: string): boolean => {
+    if (!text) return true;
+    // Strip digits, punctuation, spaces, and the goal's unit to see if any descriptive words remain
+    let stripped = text;
+    if (cleanUnit) {
+      const escapedUnit = cleanUnit.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      stripped = stripped.replace(new RegExp(escapedUnit, 'gi'), '');
+    }
+    stripped = stripped.replace(/[\d.,/\-\s()฿%]+/g, '').trim();
+    return stripped.length === 0;
+  };
+
+  if (rawMini && !isBareQuantity(rawMini)) {
+    return rawMini;
+  }
+
+  const qtyText =
+    rawMini ||
+    `${getGoalMiniAmount(goal as Goal).toLocaleString(numLocale)}${cleanUnit ? ` ${cleanUnit}` : ''}`.trim();
+
+  if (!baseAction) return qtyText;
+  if (!qtyText) return baseAction;
+  if (baseAction.toLowerCase().includes(qtyText.toLowerCase())) {
+    return baseAction;
+  }
+  return `${baseAction} ${qtyText}`;
+}
+
 export function getGentleReminderMessage(actionLabel: string, hour: number): string {
   if (hour >= 18 || hour < 5) {
     return `วันนี้เหนื่อยไหม? ถ้าพอมีเวลาสัก 5 นาที ลองแวะทำ "${actionLabel}" ก่อนนอนสักหน่อยนะ จะได้หลับสบายขึ้น`;
@@ -714,7 +776,7 @@ export function sortGoalsByPriorityAndDimension(goals: Goal[]): Goal[] {
 export const DEFAULT_NOTION_FOLDERS = [
   'หน้าหลัก',
   'งานและโปรเจกต์',
-  'สุขภาพและความดัน',
+  'สุขภาพ',
   'การเงิน',
   'บ้านและกิจวัตร',
   'คลังไอเดีย',
@@ -723,17 +785,19 @@ export const DEFAULT_NOTION_FOLDERS = [
 export const FOLDER_EN_LABELS: Record<string, string> = {
   'หน้าหลัก': 'General',
   'งานและโปรเจกต์': 'Work & Projects',
-  'สุขภาพและความดัน': 'Health & Wellness',
+  'สุขภาพ': 'Health',
+  'สุขภาพและความดัน': 'Health',
   'การเงิน': 'Finance',
   'บ้านและกิจวัตร': 'Home & Routine',
   'คลังไอเดีย': 'Ideas & Learning',
 };
 
 export function getFolderLabel(folder: string, lang: AppLanguage): string {
+  const normalized = folder === 'สุขภาพและความดัน' ? 'สุขภาพ' : folder;
   if (lang === 'en') {
-    return FOLDER_EN_LABELS[folder] || folder;
+    return FOLDER_EN_LABELS[normalized] || normalized;
   }
-  return folder;
+  return normalized;
 }
 
 export function inferDimensionFromFolder(folder?: string): LifeDimension {
@@ -753,10 +817,14 @@ export const DEFAULT_JOURNAL_TAGS = [
   'งาน',
   'สุขภาพ',
   'การเงิน',
+  'มื้ออาหาร',
   'ไอเดีย',
+  'ความฝัน',
+  'นัดหมาย',
+  'บ้าน',
   'ครอบครัว',
   'แมว',
-  'ความฝัน',
+  'ช้อปปิ้ง',
   'ต้องทำ',
 ];
 
@@ -765,11 +833,21 @@ export const TAG_EN_LABELS: Record<string, string> = {
   'งาน': 'Work',
   'สุขภาพ': 'Health',
   'การเงิน': 'Finance',
+  'มื้ออาหาร': 'Meal',
   'ไอเดีย': 'Idea',
+  'ความฝัน': 'Dream',
+  'นัดหมาย': 'Event',
+  'บ้าน': 'Home',
   'ครอบครัว': 'Family',
   'แมว': 'Cats',
-  'ความฝัน': 'Dream',
+  'ช้อปปิ้ง': 'Shopping',
   'ต้องทำ': 'Action',
+  'มื้อเช้า': 'Breakfast',
+  'มื้อกลางวัน': 'Lunch',
+  'มื้อเย็น': 'Dinner',
+  'ของว่าง': 'Snack',
+  'บันทึกประจำวัน': 'Daily',
+  'ติดตามต่อ': 'Follow-up',
 };
 
 export function getTagLabel(tag: string, lang: AppLanguage): string {
@@ -778,6 +856,312 @@ export function getTagLabel(tag: string, lang: AppLanguage): string {
   }
   return tag;
 }
+
+export type MealPeriodId = 'breakfast' | 'lunch' | 'dinner' | 'snack';
+
+export const MEAL_PERIOD_OPTIONS: {
+  id: MealPeriodId;
+  emoji: string;
+  labelTh: string;
+  labelEn: string;
+  prefixTh: string;
+  prefixEn: string;
+}[] = [
+  { id: 'breakfast', emoji: '🌅', labelTh: 'มื้อเช้า', labelEn: 'Breakfast', prefixTh: 'มื้อเช้า: ', prefixEn: 'Breakfast: ' },
+  { id: 'lunch', emoji: '☀️', labelTh: 'มื้อกลางวัน', labelEn: 'Lunch', prefixTh: 'มื้อกลางวัน: ', prefixEn: 'Lunch: ' },
+  { id: 'dinner', emoji: '🌙', labelTh: 'มื้อเย็น', labelEn: 'Dinner', prefixTh: 'มื้อเย็น: ', prefixEn: 'Dinner: ' },
+  { id: 'snack', emoji: '🍵', labelTh: 'ของว่าง', labelEn: 'Snack', prefixTh: 'ของว่าง: ', prefixEn: 'Snack: ' },
+];
+
+export function detectMealPeriod(
+  content: string,
+  explicit?: MealPeriodId
+): MealPeriodId | undefined {
+  if (explicit) return explicit;
+  const lower = content.toLowerCase();
+  if (/มื้อเช้า|อาหารเช้า|ตอนเช้า|breakfast/.test(lower)) return 'breakfast';
+  if (/มื้อกลางวัน|มื้อเที่ยง|อาหารเที่ยง|lunch/.test(lower)) return 'lunch';
+  if (/มื้อเย็น|อาหารเย็น|มื้อค่ำ|dinner/.test(lower)) return 'dinner';
+  if (/ของว่าง|ขนม|กาแฟ|ชานม|บ่าย|snack/.test(lower)) return 'snack';
+  return undefined;
+}
+
+export interface ExpenseCategoryOption {
+  id: string;
+  labelTh: string;
+  labelEn: string;
+  emoji: string;
+}
+
+export const EXPENSE_CATEGORIES: ExpenseCategoryOption[] = [
+  { id: 'อาหารและเครื่องดื่ม', labelTh: 'อาหารและเครื่องดื่ม', labelEn: 'Food & Drinks', emoji: '🍲' },
+  { id: 'ของใช้ในบ้าน', labelTh: 'ของใช้ในบ้าน', labelEn: 'Household', emoji: '🏠' },
+  { id: 'ของน้องแมว', labelTh: 'ของน้องแมว', labelEn: 'Cat Supplies', emoji: '🐱' },
+  { id: 'เดินทาง', labelTh: 'เดินทาง', labelEn: 'Transport', emoji: '🚆' },
+  { id: 'สุขภาพ', labelTh: 'สุขภาพ', labelEn: 'Health', emoji: '🩺' },
+  { id: 'ช้อปปิ้ง', labelTh: 'ช้อปปิ้ง', labelEn: 'Shopping', emoji: '🛍️' },
+  { id: 'บิลและค่าสาธารณูปโภค', labelTh: 'บิล / ค่าน้ำไฟ', labelEn: 'Bills & Utilities', emoji: '🧾' },
+  { id: 'ความบันเทิง', labelTh: 'พักผ่อน / ความบันเทิง', labelEn: 'Leisure', emoji: '🌿' },
+  { id: 'ค่าใช้จ่ายทั่วไป', labelTh: 'ค่าใช้จ่ายทั่วไป', labelEn: 'General', emoji: '💳' },
+];
+
+export function inferDefaultExpenseCategory(params: {
+  type?: string;
+  folder?: string;
+  topic?: string;
+  shoppingCategory?: ShoppingCategory;
+  content?: string;
+}): string {
+  if (params.shoppingCategory === 'food') return 'อาหารและเครื่องดื่ม';
+  if (params.shoppingCategory === 'home') return 'ของใช้ในบ้าน';
+  if (params.shoppingCategory === 'cat') return 'ของน้องแมว';
+  if (params.shoppingCategory === 'other') return 'ช้อปปิ้ง';
+
+  const combined = `${params.type || ''} ${params.folder || ''} ${params.topic || ''} ${params.content || ''}`.toLowerCase();
+  if (params.type === 'meal' || /มื้อ|อาหาร|ข้าว|กาแฟ|ชา|ก๋วยเตี๋ยว|ขนม|meal|lunch|dinner|breakfast|coffee/.test(combined)) {
+    return 'อาหารและเครื่องดื่ม';
+  }
+  if (/แมว|ทรายแมว|อาหารเม็ด|cat/.test(combined)) return 'ของน้องแมว';
+  if (/สุขภาพ|ยา|หมอ|ความดัน|วิตามิน|health|clinic/.test(combined)) return 'สุขภาพ';
+  if (/เดินทาง|รถ|น้ำมัน|bts|mrt|grab|taxi|transport/.test(combined)) return 'เดินทาง';
+  if (/บิล|ค่าไฟ|ค่าน้ำ|ค่าเน็ต|ค่าโทร|bill|electric/.test(combined)) return 'บิลและค่าสาธารณูปโภค';
+  if (/บ้าน|ซักผ้า|ล้างจาน|ทิชชู่|home|house/.test(combined)) return 'ของใช้ในบ้าน';
+  if (/ซื้อ|ช้อป|shop/.test(combined)) return 'ช้อปปิ้ง';
+  return 'ค่าใช้จ่ายทั่วไป';
+}
+
+/**
+ * Automatically derives clean, relevant tags from a note's type, topic, folder, and content
+ * so entries logged via the Assistant or Quick Note are always organized automatically.
+ */
+export function inferAutoTags(input: {
+  type?: string;
+  topic?: string;
+  folder?: string;
+  content?: string;
+  mealPeriod?: MealPeriodId;
+  existingTags?: string[];
+  expenseAmount?: number;
+}): string[] {
+  const tags = new Set<string>(
+    (input.existingTags || []).map((t) => t.trim().replace(/^#/, '')).filter(Boolean)
+  );
+
+  // 1. From entry type
+  if (input.type === 'meal') tags.add('มื้ออาหาร');
+  else if (input.type === 'dream') tags.add('ความฝัน');
+  else if (input.type === 'idea') tags.add('ไอเดีย');
+  else if (input.type === 'priority') tags.add('สำคัญ');
+  else if (input.type === 'event') tags.add('นัดหมาย');
+  else if (input.type === 'task') tags.add('ต้องทำ');
+
+  // 2. From folder / topic
+  const folder = (input.folder || '').trim();
+  const topic = (input.topic || '').trim();
+  const combinedMeta = `${folder} ${topic}`.toLowerCase();
+
+  if (/งาน|โปรเจกต์|work/.test(combinedMeta)) tags.add('งาน');
+  if (/สุขภาพ|ความดัน|health/.test(combinedMeta)) tags.add('สุขภาพ');
+  if (/การเงิน|เงิน|ออม|บิล|finance|expense/.test(combinedMeta)) tags.add('การเงิน');
+  if (/บ้าน|กิจวัตร|สุดสัปดาห์|home/.test(combinedMeta)) tags.add('บ้าน');
+  if (/ไอเดีย|เรียน|idea/.test(combinedMeta)) tags.add('ไอเดีย');
+  if (/ความฝัน|ฝัน|dream/.test(combinedMeta)) tags.add('ความฝัน');
+  if (/มื้ออาหาร|อาหาร|meal/.test(combinedMeta)) tags.add('มื้ออาหาร');
+  if (/ครอบครัว|สัมพันธ์|family/.test(combinedMeta)) tags.add('ครอบครัว');
+  if (/ช้อป|ซื้อของ|shop/.test(combinedMeta)) tags.add('ช้อปปิ้ง');
+
+  // If topic itself is a concise meaningful label (not generic "หน้าหลัก"/"ทั่วไป"), include it
+  const genericTopics = new Set(['หน้าหลัก', 'ทั่วไป', 'general', 'บันทึก', 'note', '']);
+  if (topic && !genericTopics.has(topic.toLowerCase()) && topic.length <= 20) {
+    // Map folder-style long names to clean tag names
+    const topicMap: Record<string, string> = {
+      'งานและโปรเจกต์': 'งาน',
+      'สุขภาพและความดัน': 'สุขภาพ',
+      'บ้านและกิจวัตร': 'บ้าน',
+      'คลังไอเดีย': 'ไอเดีย',
+      'บันทึกก่อนนอน': 'บันทึกประจำวัน',
+      'แผนสัปดาห์': 'งาน',
+      'สุดสัปดาห์': 'บ้าน',
+    };
+    tags.add(topicMap[topic] || topic);
+  }
+
+  // 3. Meal period tag
+  const mealP = input.type === 'meal' ? detectMealPeriod(input.content || '', input.mealPeriod) : undefined;
+  if (mealP) {
+    const mealMeta = MEAL_PERIOD_OPTIONS.find((m) => m.id === mealP);
+    if (mealMeta) tags.add(mealMeta.labelTh);
+  }
+
+  // 4. Expense tag if linked expense
+  if (input.expenseAmount && input.expenseAmount > 0) {
+    tags.add('การเงิน');
+  }
+
+  // 5. Light keyword detection & explicit inline #hashtags from content
+  const content = input.content || '';
+  const inlineMatches = content.match(/#([^\s#.,!?;:]+)/g);
+  if (inlineMatches) {
+    inlineMatches.forEach((m) => {
+      const clean = m.replace(/^#/, '').trim();
+      if (clean && clean.length <= 20) tags.add(clean);
+    });
+  }
+  if (/ความดัน|ออกกำลัง|วิตามิน|เดิน|หาหมอ/.test(content)) tags.add('สุขภาพ');
+  if (/แมว|ทรายแมว|อาหารเม็ด/.test(content)) tags.add('แมว');
+
+  return Array.from(tags);
+}
+
+export type JournalCategoryGroupId =
+  | 'meal'
+  | 'dream'
+  | 'idea'
+  | 'health'
+  | 'finance'
+  | 'work'
+  | 'general';
+
+export interface JournalCategoryTheme {
+  id: JournalCategoryGroupId;
+  emoji: string;
+  labelTh: string;
+  labelEn: string;
+  accentHex: string;
+  surfaceClass: string;
+  borderClass: string;
+  badgeTextClass: string;
+}
+
+export const JOURNAL_CATEGORY_THEMES: Record<JournalCategoryGroupId, JournalCategoryTheme> = {
+  meal: {
+    id: 'meal',
+    emoji: '🍲',
+    labelTh: 'มื้ออาหารวันนี้',
+    labelEn: "Today's Meals",
+    accentHex: '#C26D27',
+    surfaceClass: 'bg-[#FFF8F1] dark:bg-[#231B15]',
+    borderClass: 'border-[#E6C5A4]/70 dark:border-[#C26D27]/30',
+    badgeTextClass: 'text-[#9F5114] dark:text-[#F0AF75]',
+  },
+  dream: {
+    id: 'dream',
+    emoji: '🌙',
+    labelTh: 'บันทึกความฝัน',
+    labelEn: 'Dreams',
+    accentHex: '#6D4C96',
+    surfaceClass: 'bg-[#F7F4FF] dark:bg-[#1B1726]',
+    borderClass: 'border-[#D5C6EC]/70 dark:border-[#8B68B8]/30',
+    badgeTextClass: 'text-[#5A3A82] dark:text-[#C5A7EA]',
+  },
+  idea: {
+    id: 'idea',
+    emoji: '💡',
+    labelTh: 'ไอเดีย & แรงบันดาลใจ',
+    labelEn: 'Ideas & Inspiration',
+    accentHex: '#B27C16',
+    surfaceClass: 'bg-[#FFFBF0] dark:bg-[#231E12]',
+    borderClass: 'border-[#EAD89D]/75 dark:border-[#C79B32]/30',
+    badgeTextClass: 'text-[#8C5E0B] dark:text-[#EDCA72]',
+  },
+  health: {
+    id: 'health',
+    emoji: '🩺',
+    labelTh: 'สุขภาพ & กิจวัตร',
+    labelEn: 'Health & Routine',
+    accentHex: '#2F6B4F',
+    surfaceClass: 'bg-[#F2FAF6] dark:bg-[#13211B]',
+    borderClass: 'border-[#B9DEC9]/75 dark:border-[#2F6B4F]/35',
+    badgeTextClass: 'text-[#23563E] dark:text-[#7AC49D]',
+  },
+  finance: {
+    id: 'finance',
+    emoji: '💰',
+    labelTh: 'การเงิน & ช้อปปิ้ง',
+    labelEn: 'Finance & Shopping',
+    accentHex: '#8E4A7D',
+    surfaceClass: 'bg-[#FCF5FA] dark:bg-[#221720]',
+    borderClass: 'border-[#E4C2DA]/70 dark:border-[#A86296]/30',
+    badgeTextClass: 'text-[#753464] dark:text-[#DFA0CE]',
+  },
+  work: {
+    id: 'work',
+    emoji: '💼',
+    labelTh: 'งาน & โปรเจกต์',
+    labelEn: 'Work & Projects',
+    accentHex: '#2E5E84',
+    surfaceClass: 'bg-[#F3F8FC] dark:bg-[#141E26]',
+    borderClass: 'border-[#BFD6E8]/75 dark:border-[#3D76A3]/30',
+    badgeTextClass: 'text-[#224B6B] dark:text-[#86BCE6]',
+  },
+  general: {
+    id: 'general',
+    emoji: '📝',
+    labelTh: 'บันทึกทั่วไป & เรื่องเล่าวันนี้',
+    labelEn: 'Notes & Reflections',
+    accentHex: '#5E6B63',
+    surfaceClass: 'bg-white dark:bg-[#17211C]',
+    borderClass: 'border-black/8 dark:border-white/10',
+    badgeTextClass: 'text-[#4B5850] dark:text-[#A4B3AA]',
+  },
+};
+
+export function getJournalCategoryGroup(entry: {
+  type?: string;
+  folder?: string;
+  topic?: string;
+  tags?: string[];
+  expenseAmount?: number;
+}): JournalCategoryGroupId {
+  if (entry.type === 'meal') return 'meal';
+  if (entry.type === 'dream') return 'dream';
+  if (entry.type === 'idea') return 'idea';
+
+  const meta = `${entry.folder || ''} ${entry.topic || ''} ${(entry.tags || []).join(' ')}`.toLowerCase();
+  if (/มื้ออาหาร|อาหาร|meal/.test(meta)) return 'meal';
+  if (/ความฝัน|dream/.test(meta)) return 'dream';
+  if (/ไอเดีย|คลังไอเดีย|idea/.test(meta)) return 'idea';
+  if (/สุขภาพ|ความดัน|health/.test(meta)) return 'health';
+  if ((entry.expenseAmount && entry.expenseAmount > 0) || /การเงิน|ช้อปปิ้ง|finance|shopping/.test(meta)) {
+    return 'finance';
+  }
+  if (/งาน|โปรเจกต์|work/.test(meta)) return 'work';
+  return 'general';
+}
+
+export const FREQUENT_SHOPPING_GUIDES: Record<
+  ShoppingCategory,
+  { nameTh: string; nameEn: string; defaultQtyTh?: string; defaultQtyEn?: string }[]
+> = {
+  home: [
+    { nameTh: 'กระดาษทิชชู่', nameEn: 'Tissue paper', defaultQtyTh: '1 แพ็ค', defaultQtyEn: '1 pack' },
+    { nameTh: 'น้ำยาล้างจาน', nameEn: 'Dish soap', defaultQtyTh: '1 ขวด', defaultQtyEn: '1 bottle' },
+    { nameTh: 'น้ำยาซักผ้า', nameEn: 'Laundry detergent', defaultQtyTh: '1 ถุง', defaultQtyEn: '1 bag' },
+    { nameTh: 'สบู่ / แชมพู', nameEn: 'Soap / Shampoo', defaultQtyTh: '1 ขวด', defaultQtyEn: '1 bottle' },
+    { nameTh: 'ถุงขยะ', nameEn: 'Trash bags', defaultQtyTh: '1 ม้วน', defaultQtyEn: '1 roll' },
+    { nameTh: 'ยาสีฟัน', nameEn: 'Toothpaste', defaultQtyTh: '1 หลอด', defaultQtyEn: '1 tube' },
+  ],
+  food: [
+    { nameTh: 'ไข่ไก่', nameEn: 'Eggs', defaultQtyTh: '1 แผง', defaultQtyEn: '1 tray' },
+    { nameTh: 'นม / นมโอ๊ต', nameEn: 'Milk / Oat milk', defaultQtyTh: '1 กล่อง', defaultQtyEn: '1 carton' },
+    { nameTh: 'น้ำดื่ม', nameEn: 'Drinking water', defaultQtyTh: '1 แพ็ค', defaultQtyEn: '1 pack' },
+    { nameTh: 'ผักสด / สลัด', nameEn: 'Fresh greens', defaultQtyTh: '1 ชุด', defaultQtyEn: '1 bunch' },
+    { nameTh: 'ผลไม้', nameEn: 'Fruits', defaultQtyTh: '1 ถุง', defaultQtyEn: '1 bag' },
+    { nameTh: 'ขนมปัง / กาแฟ', nameEn: 'Bread / Coffee', defaultQtyTh: '1 ชิ้น', defaultQtyEn: '1 item' },
+  ],
+  cat: [
+    { nameTh: 'ทรายแมว', nameEn: 'Cat litter', defaultQtyTh: '1 ถุง', defaultQtyEn: '1 bag' },
+    { nameTh: 'อาหารเม็ดน้องแมว', nameEn: 'Dry cat food', defaultQtyTh: '1 ถุง', defaultQtyEn: '1 bag' },
+    { nameTh: 'อาหารเปียกน้องแมว', nameEn: 'Wet cat food', defaultQtyTh: '1 โหล', defaultQtyEn: '12 pouches' },
+    { nameTh: 'ขนมแมวเลีย', nameEn: 'Cat treats', defaultQtyTh: '1 แพ็ค', defaultQtyEn: '1 pack' },
+    { nameTh: 'ทิชชู่เปียกสัตว์เลี้ยง', nameEn: 'Pet wipes', defaultQtyTh: '1 ห่อ', defaultQtyEn: '1 pack' },
+  ],
+  other: [
+    { nameTh: 'วิตามิน / ยาสามัญ', nameEn: 'Vitamins / Medicine', defaultQtyTh: '1 กล่อง', defaultQtyEn: '1 box' },
+    { nameTh: 'ถ่านไฟฉาย / สายชาร์จ', nameEn: 'Batteries / Cable', defaultQtyTh: '1 ชิ้น', defaultQtyEn: '1 pc' },
+    { nameTh: 'สมุด / ปากกา', nameEn: 'Notebook / Pen', defaultQtyTh: '1 ชิ้น', defaultQtyEn: '1 pc' },
+  ],
+};
 
 export const TODO_PRIORITY_META: Record<
   'high' | 'medium' | 'low',
@@ -865,21 +1249,109 @@ export const ACCENT_THEMES: AccentThemeMeta[] = [
   },
 ];
 
-// Ordered from Present (Today/Now) -> Short-Term -> Future (Long-Term Goals & Milestones)
+// Concise Today's Command Center Dashboard Layout (5 customizable cards)
 export const DEFAULT_DASHBOARD_WIDGETS: DashboardWidgetConfig[] = [
-  { id: 'weather', visible: true },
-  { id: 'auspiciousColors', visible: true },
-  { id: 'tarot', visible: true },
-  { id: 'mood', visible: true },
-  { id: 'dailyTrackers', visible: true },
-  { id: 'reminders', visible: true },
-  { id: 'calendarEmail', visible: true },
-  { id: 'cats', visible: true },
-  { id: 'finance', visible: true },
-  { id: 'weeklyInsights', visible: true },
-  { id: 'dimensions', visible: true },
-  { id: 'milestones', visible: true },
+  { id: 'heroAssistant', visible: true },
+  { id: 'todayFocus', visible: true },
+  { id: 'quickHabits', visible: true },
+  { id: 'quickCheckin', visible: true },
+  { id: 'catteryMini', visible: true },
 ];
+
+export const DEFAULT_GOALS_SECTIONS: GoalsSectionConfig[] = [
+  { id: 'horizonFilter', visible: true },
+  { id: 'dimensionFilter', visible: true },
+  { id: 'activeGoals', visible: true },
+  { id: 'endedArchive', visible: true },
+  { id: 'addGoalCta', visible: true },
+];
+
+export const GOALS_SECTION_LABELS: Record<
+  GoalsSectionId,
+  { th: string; en: string; descTh: string; descEn: string }
+> = {
+  horizonFilter: {
+    th: 'แถบกรองระยะเวลา (ชีวิต/ปี/เดือน/สัปดาห์/วัน)',
+    en: 'Time Horizon Filter Bar',
+    descTh: 'เลือกดูเป้าหมายตามช่วงเวลาที่ตั้งไว้',
+    descEn: 'Filter goals by life, year, month, week, or day horizon',
+  },
+  dimensionFilter: {
+    th: 'แถบกรอง 6 มิติชีวิต',
+    en: '6 Life Dimensions Filter Bar',
+    descTh: 'แยกดูเป้าหมายตามหมวดงาน การเงิน สุขภาพ ฯลฯ',
+    descEn: 'Filter goals by work, finance, health, growth, etc.',
+  },
+  activeGoals: {
+    th: 'การ์ดเป้าหมายที่กำลังดำเนินการ',
+    en: 'Active Goals & Check-in Cards',
+    descTh: 'แสดงรายการเป้าหมายพร้อมช่องกรอกยอดความคืบหน้า',
+    descEn: 'Active goal cards with progress bars and check-in forms',
+  },
+  endedArchive: {
+    th: 'คลังเป้าหมายที่สิ้นสุดการติดตาม',
+    en: 'Ended Goals Archive',
+    descTh: 'แสดงเป้าหมายที่จบแล้วหรือเข้า Hall of Fame',
+    descEn: 'Previously completed or concluded goals ready for renewal',
+  },
+  addGoalCta: {
+    th: 'กล่องปุ่มตั้งเป้าหมายใหม่ด้านล่าง',
+    en: 'Bottom Create Goal Card',
+    descTh: 'การ์ดทางลัดสร้างเป้าหมายใหม่ท้ายหน้าเป้าหมาย',
+    descEn: 'Quick prompt card at the bottom to create a new goal',
+  },
+};
+
+export const DEFAULT_PLANNER_SECTIONS: PlannerSectionConfig[] = [
+  { id: 'pendingTasks', visible: true },
+  { id: 'remindersEvents', visible: true },
+  { id: 'dailyNotes', visible: true },
+  { id: 'composer', visible: true },
+  { id: 'todayFinance', visible: true },
+  { id: 'dailyTrackerMood', visible: true },
+];
+
+export const PLANNER_SECTION_LABELS: Record<
+  PlannerSectionId,
+  { th: string; en: string; descTh: string; descEn: string }
+> = {
+  pendingTasks: {
+    th: 'งานที่ค้างวันนี้ (Tasks & To-Do)',
+    en: 'Pending Tasks & To-Do',
+    descTh: 'รายการงานและ To-Do ที่ยังไม่เสร็จของวันนั้น',
+    descEn: 'Open daily tasks and active To-Do items',
+  },
+  remindersEvents: {
+    th: 'แจ้งเตือน & ตารางนัดหมาย',
+    en: 'Reminders & Scheduled Events',
+    descTh: 'นัดหมายจากปฏิทินและโน้ตที่ตั้งแจ้งเตือนเวลาไว้',
+    descEn: 'Calendar events and time-scheduled reminders',
+  },
+  dailyNotes: {
+    th: 'บันทึก มื้ออาหาร ความฝัน & ไอเดีย',
+    en: 'Grouped Daily Notes & Meals',
+    descTh: 'บันทึกประจำวันแบ่งหมวดสีตามประเภทอัตโนมัติ',
+    descEn: 'Color-grouped meals, dreams, ideas, and journal notes',
+  },
+  composer: {
+    th: 'กล่องจดบันทึกด่วนรายวัน',
+    en: 'Daily Quick Entry Composer',
+    descTh: 'ฟอร์มเพิ่มงาน มื้ออาหาร รูปภาพ และค่าใช้จ่ายด่วน',
+    descEn: 'Form to add tasks, meals, photos, and quick expenses',
+  },
+  todayFinance: {
+    th: 'สรุปรายรับ-รายจ่ายวันนี้',
+    en: "Today's Spending & Quick Log",
+    descTh: 'รายการเงินเข้า-ออกของวันและฟอร์มจดด่วน',
+    descEn: 'Daily income/expense list with inline quick logger',
+  },
+  dailyTrackerMood: {
+    th: 'Daily Tracker เป้าหมาย & อารมณ์ประจำวัน',
+    en: 'Daily Goal Trackers & Mood',
+    descTh: 'บันทึกยอดเป้าหมายรายวัน ระดับอารมณ์ และกิจกรรม',
+    descEn: 'Inline goal check-ins, mood selector, and daily activities',
+  },
+};
 
 export interface CatCoatMeta {
   id: CatCoat;
@@ -1052,13 +1524,384 @@ export function getCatStageInfo(xp: number): CatStageInfo {
 }
 
 export function isCatChubby(cat: CompanionCat): boolean {
-  if (!cat.unlocked) return false;
+  if (!cat.unlocked || cat.isRunaway) return false;
   return (
     (cat.overfedScore ?? 0) >= 1 ||
     (cat.foodUnits ?? 0) >= 220 ||
     (cat.fullness >= 98 && cat.mealsEaten >= 4)
   );
 }
+
+/**
+ * Continuous plumpness factor (-0.5 thin .. 0 balanced .. 1.5 very round/chubby)
+ * that grows smoothly with fullness & portion-weighted meals eaten.
+ */
+export function getCatPlumpness(cat: CompanionCat, isThin = false): number {
+  if (!cat.unlocked || cat.isRunaway) return 0;
+  if (isThin) return -0.5;
+  const fullnessComponent = Math.max(0, (cat.fullness - 40) / 60) * 0.55;
+  const overfedComponent = Math.min(0.95, (cat.overfedScore ?? 0) * 0.24);
+  return Math.round(Math.min(1.5, fullnessComponent + overfedComponent) * 100) / 100;
+}
+
+export function getCatBodyLabel(
+  plumpness: number,
+  isThin: boolean,
+  isEn: boolean
+): string {
+  if (isThin) return isEn ? 'Thin & Hungry' : 'ผอมหิว';
+  if (plumpness >= 1.15) return isEn ? 'Super Plump' : 'กลมตุ้ยสุดๆ';
+  if (plumpness >= 0.72) return isEn ? 'Chubby' : 'อ้วนตุ้ยนุ้ย';
+  if (plumpness >= 0.38) return isEn ? 'Well-Fed' : 'อิ่มแน่นกำลังดี';
+  return isEn ? 'Healthy Fit' : 'สมส่วนแข็งแรง';
+}
+
+/** Unlock spacious Botanical Cat Garden / Expanded Conservatory when user has MORE than 10 cats (11+) */
+export const CAT_GARDEN_UNLOCK_THRESHOLD = 10;
+
+export function getDaysBetweenDateKeys(earlierKey: string, laterKey: string): number {
+  const a = new Date(`${earlierKey}T00:00:00`).getTime();
+  const b = new Date(`${laterKey}T00:00:00`).getTime();
+  if (Number.isNaN(a) || Number.isNaN(b)) return 0;
+  return Math.max(0, Math.floor((b - a) / (1000 * 60 * 60 * 24)));
+}
+
+export interface CatCareStatus {
+  daysSinceCare: number;
+  daysUntilRunaway: number;
+  isThin: boolean;
+  isWarningBeforeRunaway: boolean;
+  isRunaway: boolean;
+}
+
+export function getCatCareStatus(cat: CompanionCat, todayKey = formatLocalDateKey()): CatCareStatus {
+  if (!cat.unlocked || cat.inHallOfFame || cat.archivedRetired) {
+    return {
+      daysSinceCare: 0,
+      daysUntilRunaway: 7,
+      isThin: false,
+      isWarningBeforeRunaway: false,
+      isRunaway: false,
+    };
+  }
+
+  const careDates = [cat.lastFedAt, cat.lastProgressAt, cat.returnedAt, cat.unlockedAt, cat.createdAt].filter(
+    (d): d is string => Boolean(d && /^\d{4}-\d{2}-\d{2}$/.test(d))
+  );
+  const latestCare = careDates.sort().at(-1) || todayKey;
+  const daysSinceCare = getDaysBetweenDateKeys(latestCare, todayKey);
+  const isRunaway = Boolean(cat.isRunaway);
+  const isThin = !isRunaway && (cat.fullness <= 28 || daysSinceCare >= 4);
+  const isWarningBeforeRunaway =
+    !isRunaway && (daysSinceCare >= 4 || cat.fullness <= 25);
+  const daysUntilRunaway = isRunaway ? 0 : Math.max(1, 7 - daysSinceCare);
+
+  return {
+    daysSinceCare,
+    daysUntilRunaway,
+    isThin,
+    isWarningBeforeRunaway,
+    isRunaway,
+  };
+}
+
+export const HALL_OF_FAME_MIN_PCT = 70;
+export const HALL_OF_FAME_MIN_FULLNESS = 45;
+
+export interface HallOfFameEligibility {
+  eligible: boolean;
+  progressPct: number;
+  meetsProgress: boolean;
+  isHungryOrRunaway: boolean;
+  fullness: number;
+  reasonsTh: string[];
+  reasonsEn: string[];
+}
+
+export function getHallOfFameEligibility(
+  goal: Goal,
+  cat?: CompanionCat,
+  todayKey = formatLocalDateKey()
+): HallOfFameEligibility {
+  const progressPct =
+    goal.totalTarget > 0
+      ? Math.min(100, Math.round((goal.currentProgress / goal.totalTarget) * 100))
+      : 0;
+  const meetsProgress = progressPct >= HALL_OF_FAME_MIN_PCT;
+  const care = cat ? getCatCareStatus(cat, todayKey) : null;
+  const fullness = cat ? cat.fullness : 0;
+  const isHungryOrRunaway =
+    !cat ||
+    !cat.unlocked ||
+    Boolean(care?.isRunaway) ||
+    Boolean(care?.isThin) ||
+    fullness < HALL_OF_FAME_MIN_FULLNESS;
+
+  const reasonsTh: string[] = [];
+  const reasonsEn: string[] = [];
+
+  if (!meetsProgress) {
+    reasonsTh.push(
+      `ความคืบหน้าทำได้ ${progressPct}% (ต้องได้อย่างน้อย ${HALL_OF_FAME_MIN_PCT}% ขึ้นไป)`
+    );
+    reasonsEn.push(
+      `Progress is ${progressPct}% (requires at least ${HALL_OF_FAME_MIN_PCT}%)`
+    );
+  }
+  if (!cat || !cat.unlocked) {
+    reasonsTh.push('น้องแมวยังไม่ได้ถูกปลดล็อคจากการเริ่มลงมือทำ');
+    reasonsEn.push('Companion cat has not been unlocked yet');
+  } else if (care?.isRunaway) {
+    reasonsTh.push(`น้อง ${cat.name} หนีเที่ยวเพราะหิวมานาน (ต้องเพิ่ม Progress เรียกน้องกลับและป้อนอาหารก่อน)`);
+    reasonsEn.push(`${cat.name} ran away from hunger (log progress to call them home and feed first)`);
+  } else if (care?.isThin || fullness < HALL_OF_FAME_MIN_FULLNESS) {
+    reasonsTh.push(
+      `น้อง ${cat.name} ยังหิวอยู่ (ความอิ่ม ${fullness}% — ต้องป้อนอาหารให้อิ่มอย่างน้อย ${HALL_OF_FAME_MIN_FULLNESS}%)`
+    );
+    reasonsEn.push(
+      `${cat.name} is still hungry (${fullness}% fullness — feed to at least ${HALL_OF_FAME_MIN_FULLNESS}%)`
+    );
+  }
+
+  return {
+    eligible: meetsProgress && !isHungryOrRunaway,
+    progressPct,
+    meetsProgress,
+    isHungryOrRunaway,
+    fullness,
+    reasonsTh,
+    reasonsEn,
+  };
+}
+
+export function isGoalReadyForCompletionDecision(
+  goal: Goal,
+  todayKey = formatLocalDateKey()
+): boolean {
+  if (goal.trackingEnded) return false;
+  const reachedTarget = goal.totalTarget > 0 && goal.currentProgress >= goal.totalTarget;
+  const reachedDate = Boolean(goal.targetDate && todayKey >= goal.targetDate);
+  return reachedTarget || reachedDate;
+}
+
+export interface NegativeHabitPreset {
+  id: string;
+  emoji: string;
+  dimension: LifeDimension;
+  titleTh: string;
+  titleEn: string;
+  defaultTriggersTh: string[];
+  defaultTriggersEn: string[];
+  defaultReplacementsTh: string[];
+  defaultReplacementsEn: string[];
+  unitTh: string;
+  unitEn: string;
+  totalDays: number;
+  miniHabitTh: string;
+  miniHabitEn: string;
+  reminderTime: string;
+}
+
+export const NEGATIVE_HABIT_PRESETS: NegativeHabitPreset[] = [
+  {
+    id: 'neg-no-sweets',
+    emoji: '🍰',
+    dimension: 'physical',
+    titleTh: 'งดของหวาน / เครื่องดื่มน้ำตาลสูง',
+    titleEn: 'Cut back on sweets & sugary drinks',
+    defaultTriggersTh: [
+      'บ่ายๆ ง่วงหรือเครียดจากงานเลยอยากกินหวาน',
+      'เห็นเพื่อนสั่งชานมหรือเดินผ่านร้านขนม',
+      'กินข้าวเสร็จแล้วติดต้องตบท้ายของหวาน',
+    ],
+    defaultTriggersEn: [
+      'Afternoon slump or work stress',
+      'Seeing coworkers order sweet drinks or passing dessert shops',
+      'Habit of wanting dessert right after meals',
+    ],
+    defaultReplacementsTh: [
+      'ดื่มน้ำเย็น ชาไม่หวาน หรืออเมริกาโน่ไม่ใส่น้ำตาลแทน',
+      'หยิบผลไม้สดหรือถั่วอบแทนขนมหวาน',
+      'แปรงฟันหรือเคี้ยวหมากฝรั่งไร้น้ำตาลหลังมื้ออาหาร',
+    ],
+    defaultReplacementsEn: [
+      'Drink cold water, unsweetened tea, or black coffee instead',
+      'Reach for fresh fruit or roasted nuts instead of candy',
+      'Brush teeth or chew sugar-free gum after meals',
+    ],
+    unitTh: 'วัน',
+    unitEn: 'days',
+    totalDays: 21,
+    miniHabitTh: 'งดของหวานอย่างน้อย 1 มื้อ/วัน',
+    miniHabitEn: 'Skip sweets for at least 1 meal/day',
+    reminderTime: '14:30',
+  },
+  {
+    id: 'neg-no-phone-bed',
+    emoji: '📱',
+    dimension: 'mental',
+    titleTh: 'งดเล่นมือถือก่อนนอน 1 ชั่วโมง',
+    titleEn: 'No phone 1 hour before bedtime',
+    defaultTriggersTh: [
+      'เลื่อนฟีดหรือดูคลิปสั้นเพลินก่อนหลับ',
+      'รู้สึกว่าต้องเช็กแชต/งานให้ครบก่อนปิดตา',
+      'วางมือถือไว้ข้างหมอนเลยเผลอหยิบอัตโนมัติ',
+    ],
+    defaultTriggersEn: [
+      'Scrolling feeds or short videos in bed',
+      'Feeling the urge to check work/messages one last time',
+      'Keeping the phone right next to the pillow',
+    ],
+    defaultReplacementsTh: [
+      'วางมือถือชาร์จไว้นอกเตียงแล้วอ่านหนังสือ 5 หน้า',
+      'เปิดโหมดห้ามรบกวนและยืดเหยียดเบาๆ 3 นาที',
+      'จดเรื่องที่ค้างในหัวลงสมุดก่อนเข้านอน',
+    ],
+    defaultReplacementsEn: [
+      'Charge the phone away from bed and read 5 pages',
+      'Turn on Do Not Disturb and stretch gently for 3 min',
+      'Write a quick brain-dump note before lights out',
+    ],
+    unitTh: 'คืน',
+    unitEn: 'nights',
+    totalDays: 21,
+    miniHabitTh: 'วางมือถือห่างเตียง 30 นาทีก่อนนอน',
+    miniHabitEn: 'Put phone away 30 min before sleep',
+    reminderTime: '21:30',
+  },
+  {
+    id: 'neg-no-late-snack',
+    emoji: '🌙',
+    dimension: 'physical',
+    titleTh: 'งดกินจุกจิกหลัง 2 ทุ่ม',
+    titleEn: 'No late-night snacking after 8 PM',
+    defaultTriggersTh: [
+      'ดูซีรีส์ตอนดึกแล้วปากว่าง',
+      'นอนดึกเลยเริ่มหิวรอบสอง',
+      'กินมื้อเย็นน้อยเกินไปหรือไม่ตรงเวลา',
+    ],
+    defaultTriggersEn: [
+      'Snacking mindlessly while watching shows',
+      'Staying up late and getting second-wind hunger',
+      'Eating dinner too lightly or skipping balanced meals',
+    ],
+    defaultReplacementsTh: [
+      'จิบน้ำอุ่นหรือชาคาโมมายล์แทนของกินเล่น',
+      'แปรงฟันให้เรียบร้อยตั้งแต่ 2 ทุ่ม',
+      'เตรียมมื้อเย็นให้อิ่มพอดีตั้งแต่ก่อน 19:30 น.',
+    ],
+    defaultReplacementsEn: [
+      'Sip warm water or chamomile tea instead',
+      'Brush teeth right at 8 PM to signal kitchen closed',
+      'Eat a satisfying dinner before 7:30 PM',
+    ],
+    unitTh: 'คืน',
+    unitEn: 'nights',
+    totalDays: 21,
+    miniHabitTh: 'ปิดครัวและจิบน้ำอุ่นหลัง 2 ทุ่ม',
+    miniHabitEn: 'Close the kitchen and sip warm water after 8 PM',
+    reminderTime: '20:00',
+  },
+  {
+    id: 'neg-no-impulse-buy',
+    emoji: '🛍️',
+    dimension: 'finance',
+    titleTh: 'งดช้อปปิ้งออนไลน์ตามอารมณ์',
+    titleEn: 'Avoid impulse online shopping',
+    defaultTriggersTh: [
+      'เครียดหรือเหนื่อยเลยเปิดแอพช้อปปิ้งคลายเครียด',
+      'เห็นโปรแฟลชเซลหรือไลฟ์สดแล้วกลัวพลาด',
+      'ไถมือถือตอนดึกแล้วกดใส่ตะกร้าเพลิน',
+    ],
+    defaultTriggersEn: [
+      'Retail therapy when stressed or tired',
+      'Flash sales and FOMO notifications',
+      'Late-night browsing and instant checkout',
+    ],
+    defaultReplacementsTh: [
+      'พักของไว้ในตะกร้า 48 ชั่วโมงก่อนตัดสินใจซื้อ',
+      'โอนเงินจำนวนเท่าที่เกือบซื้อเข้าบัญชีออมแทน',
+      'ปิดแจ้งเตือนโปรโมชั่นแอพช้อปปิ้ง',
+    ],
+    defaultReplacementsEn: [
+      'Wait 48 hours in the cart before buying anything',
+      'Transfer the money you almost spent into savings',
+      'Mute promotional shopping notifications',
+    ],
+    unitTh: 'วัน',
+    unitEn: 'days',
+    totalDays: 30,
+    miniHabitTh: 'ไม่กดซื้อของนอกรายการช้อปปิ้งวันนี้',
+    miniHabitEn: 'Zero unplanned purchases today',
+    reminderTime: '20:30',
+  },
+  {
+    id: 'neg-no-sleep-late',
+    emoji: '🛌',
+    dimension: 'physical',
+    titleTh: 'งดนอนดึกเกินเที่ยงคืน',
+    titleEn: 'Stop staying up past midnight',
+    defaultTriggersTh: [
+      'อยากมีเวลาส่วนตัวตอนดึก (Revenge Bedtime)',
+      'ติดซีรีส์หรือเกมจนลืมดูเวลา',
+      'ดื่มกาแฟหรือชาตอนบ่ายแก่ๆ',
+    ],
+    defaultTriggersEn: [
+      'Revenge bedtime procrastination for me-time',
+      'Binge-watching or gaming past bedtime',
+      'Late afternoon caffeine keeping me awake',
+    ],
+    defaultReplacementsTh: [
+      'ตั้งปลุกเตือนเตรียมตัวเข้านอนตอน 23:00 น.',
+      'อาบน้ำอุ่นและหรี่ไฟในห้องก่อน 23:30 น.',
+      'จัดเวลาพักผ่อนให้ตัวเองตั้งแต่ช่วงค่ำ 20:00 น.',
+    ],
+    defaultReplacementsEn: [
+      'Set a wind-down alarm for 11:00 PM',
+      'Take a warm shower and dim lights by 11:30 PM',
+      'Schedule guilt-free relax time earlier at 8:00 PM',
+    ],
+    unitTh: 'คืน',
+    unitEn: 'nights',
+    totalDays: 21,
+    miniHabitTh: 'ปิดไฟขึ้นเตียงก่อน 23:45 น.',
+    miniHabitEn: 'Lights off and in bed before 11:45 PM',
+    reminderTime: '22:45',
+  },
+  {
+    id: 'neg-no-negative-self-talk',
+    emoji: '🌿',
+    dimension: 'mental',
+    titleTh: 'ลดการกดดันหรือตำหนิตัวเองเกินไป',
+    titleEn: 'Reduce harsh self-criticism & overthinking',
+    defaultTriggersTh: [
+      'เปรียบเทียบตัวเองกับคนอื่นในโซเชียล',
+      'ทำพลาดเรื่องเล็กน้อยแล้ววนคิดซ้ำทั้งวัน',
+      'เหนื่อยล้าแต่ยังไม่ยอมอนุญาตให้ตัวเองพัก',
+    ],
+    defaultTriggersEn: [
+      'Comparing myself to others on social media',
+      'Replaying small mistakes over and over',
+      'Feeling exhausted yet refusing to rest',
+    ],
+    defaultReplacementsTh: [
+      'พูดกับตัวเองแบบที่พูดปลอบเพื่อนสนิท 1 ประโยค',
+      'จดสิ่งที่วันนี้ทำได้ดีอย่างน้อย 1 อย่าง',
+      'วางหน้าจอแล้วหายใจเข้าออกลึกๆ 5 ครั้ง',
+    ],
+    defaultReplacementsEn: [
+      'Speak to myself as kindly as I would to a close friend',
+      'Write down at least 1 thing I handled well today',
+      'Step away from screens for 5 slow deep breaths',
+    ],
+    unitTh: 'วัน',
+    unitEn: 'days',
+    totalDays: 21,
+    miniHabitTh: 'หยุดคิดวนแล้วชมตัวเองเบาๆ 1 เรื่องวันนี้',
+    miniHabitEn: 'Pause spiraling and name 1 kind win today',
+    reminderTime: '21:00',
+  },
+];
 
 export interface AuspiciousDayColors {
   dayNameTh: string;
@@ -1217,6 +2060,9 @@ export function createEmptyAppState(options?: {
     language: options?.language || 'th',
     accentTheme: options?.accentTheme || 'forest',
     dashboardConfig: DEFAULT_DASHBOARD_WIDGETS.map((w) => ({ ...w })),
+    goalsConfig: DEFAULT_GOALS_SECTIONS.map((s) => ({ ...s })),
+    plannerConfig: DEFAULT_PLANNER_SECTIONS.map((s) => ({ ...s })),
+    plannerDefaultView: 'day',
   };
 }
 
@@ -1391,7 +2237,7 @@ export function createInitialAppState(): AppState {
         content: 'เดินตอนเย็นในสวนหรือบนลู่วิ่งให้ถึง 3,500 ก้าว',
         topic: 'สุขภาพ',
         tags: ['สุขภาพ', 'ต้องทำ'],
-        folder: 'สุขภาพและความดัน',
+        folder: 'สุขภาพ',
         reminderEnabled: true,
         reminderDate: today,
         reminderTime: '17:30',
@@ -1404,10 +2250,10 @@ export function createInitialAppState(): AppState {
         date: today,
         type: 'note',
         status: 'open',
-        content: 'ความดันเช้านี้ 118/76 mmHg ปกติดี ดื่มน้ำตามแล้ว',
+        content: 'ดื่มน้ำอุ่นตอนเช้า ยืดเส้นยืดสายเบาๆ 5 นาที รู้สึกสดชื่นขึ้นมาก',
         topic: 'สุขภาพ',
         tags: ['สุขภาพ'],
-        folder: 'สุขภาพและความดัน',
+        folder: 'สุขภาพ',
         reminderEnabled: false,
         dimension: 'physical',
         createdAt: today,
@@ -1441,7 +2287,7 @@ export function createInitialAppState(): AppState {
         status: 'done',
         content: 'ฝึกหายใจ 10 นาทีก่อนนอนเพื่อลดความเครียด',
         topic: 'สุขภาพใจ',
-        folder: 'สุขภาพและความดัน',
+        folder: 'สุขภาพ',
         dimension: 'mental',
         createdAt: threeDaysAgoKey,
       },
@@ -1512,7 +2358,7 @@ export function createInitialAppState(): AppState {
     customActivities: [],
     ownedCatRoomItems: [],
     placedCatRoomItems: [],
-    routineReminders: ['วัดความดันตอนเช้า แล้วมาบันทึกในโน๊ต'],
+    routineReminders: [],
     dailyLogs: {
       [fiveDaysAgoKey]: {
         date: fiveDaysAgoKey,
@@ -1627,5 +2473,19 @@ export function createInitialAppState(): AppState {
     accentTheme: 'forest',
     language: 'th',
     dashboardConfig: DEFAULT_DASHBOARD_WIDGETS,
+    goalsConfig: DEFAULT_GOALS_SECTIONS.map((s) => ({ ...s })),
+    plannerConfig: DEFAULT_PLANNER_SECTIONS.map((s) => ({ ...s })),
+    plannerDefaultView: 'day',
+    periodSettings: {
+      enabled: true,
+      defaultCycleLength: 28,
+      defaultPeriodLength: 5,
+      remindPeriodDaysBefore: 3,
+      remindOvulation: true,
+    },
+    periodLogs: [],
+    budgetSettings: {
+      enabled: false,
+    },
   };
 }

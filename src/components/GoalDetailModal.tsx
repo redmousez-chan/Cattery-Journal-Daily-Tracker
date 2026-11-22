@@ -1,10 +1,12 @@
 import React, { useState } from 'react';
-import { ArrowDown, ArrowUp, Bell, Fish, Pencil, Share2, Sparkles, X } from 'lucide-react';
+import { ArrowDown, ArrowUp, Bell, Fish, Pencil, Share2, Sparkles, Trophy, X } from 'lucide-react';
 import {
   CAT_COATS,
   DIMENSION_MAP,
   HORIZON_META,
   formatLocalDateKey,
+  getCatCareStatus,
+  getCatPlumpness,
   getCatStageInfo,
   getGentleSisterCheckinFeedback,
   getGoalMiniAmount,
@@ -22,6 +24,7 @@ interface GoalDetailModalProps {
   onScaleGoalTarget?: (goalId: string, mode: 'up' | 'down' | 'mini_today') => void;
   onEditGoal: (goal: Goal) => void;
   onShareGoal?: (goal: Goal, cat: CompanionCat) => void;
+  onOpenGoalCompletion?: (goalId: string) => void;
   onNavigateGoals: () => void;
   onActionToast?: (title: string, detail?: string) => void;
   onClose: () => void;
@@ -36,6 +39,7 @@ export const GoalDetailModal: React.FC<GoalDetailModalProps> = ({
   onScaleGoalTarget,
   onEditGoal,
   onShareGoal,
+  onOpenGoalCompletion,
   onNavigateGoals,
   onActionToast,
   onClose,
@@ -207,13 +211,32 @@ export const GoalDetailModal: React.FC<GoalDetailModalProps> = ({
           {/* Companion Cat + Vision Card */}
           <div className="rounded-2xl bujo-dots bg-[#FAF6EC] dark:bg-[#111A15] border border-black/8 dark:border-white/10 p-3.5 flex items-center gap-3.5 overflow-hidden">
             <div className="shrink-0">
-              <CatSvg
-                coat={goal.catCoat}
-                stage={stageInfo ? stageInfo.stage : 1}
-                chubby={chubby}
-                locked={!isCatUnlocked}
-                size={66}
-              />
+              {(() => {
+                const care = cat ? getCatCareStatus(cat, formatLocalDateKey()) : null;
+                if (care?.isRunaway) {
+                  return (
+                    <div className="w-[66px] h-[66px] rounded-2xl bg-rose-500/12 border border-dashed border-rose-500/40 flex flex-col items-center justify-center">
+                      <span className="text-2xl">🐾</span>
+                      <span className="text-[9px] font-semibold text-rose-600 dark:text-rose-300">
+                        {isEn ? 'Away' : 'หนีไป'}
+                      </span>
+                    </div>
+                  );
+                }
+                return (
+                  <CatSvg
+                    coat={goal.catCoat}
+                    stage={stageInfo ? stageInfo.stage : 1}
+                    chubby={chubby}
+                    plumpness={cat ? getCatPlumpness(cat, Boolean(care?.isThin)) : 0}
+                    thin={care?.isThin}
+                    animState={care?.isThin ? 'hungry' : 'idle'}
+                    locked={!isCatUnlocked}
+                    variantSeed={cat?.id || goal.id}
+                    size={66}
+                  />
+                );
+              })()}
             </div>
             <div className="min-w-0 flex-1 space-y-1">
               <div className="flex items-center justify-between gap-2">
@@ -232,7 +255,11 @@ export const GoalDetailModal: React.FC<GoalDetailModalProps> = ({
                 )}
               </div>
               <p className="text-xs text-[#5E6B63] dark:text-[#98A69D]">
-                {isCatUnlocked
+                {cat?.isRunaway
+                  ? isEn
+                    ? `${cat.name} wandered off because this goal was quiet for too long. Log any progress below to bring ${cat.name} home!`
+                    : `${cat.name} ผอมและหนีเที่ยวเพราะเป้าหมายนี้ว่างเว้นไปนาน เพียงบันทึกความคืบหน้าด้านล่าง น้องจะรีบวิ่งกลับบ้านทันที!`
+                  : isCatUnlocked
                   ? isEn
                     ? `Rewards from this goal exclusively feed ${cat?.name || coatMeta.nameEn}.`
                     : `รางวัลจากเป้าหมายนี้จะเก็บเป็นอาหารเฉพาะของ ${cat?.name || coatMeta.nameTh} เท่านั้น`
@@ -245,6 +272,24 @@ export const GoalDetailModal: React.FC<GoalDetailModalProps> = ({
                   {isEn ? 'Inspiration: ' : 'แรงบันดาลใจ: '}
                   {goal.vision}
                 </p>
+              )}
+              {goal.isNegativeHabit && (goal.habitTrigger || goal.habitReplacement) && (
+                <div className="pt-1 text-[11px] space-y-0.5">
+                  {goal.habitTrigger && (
+                    <p className="text-[#5E6B63] dark:text-[#98A69D]">
+                      <strong className="text-[#1A2620] dark:text-white">
+                        {isEn ? 'Trigger: ' : 'ตัวกระตุ้น: '}
+                      </strong>
+                      {goal.habitTrigger}
+                    </p>
+                  )}
+                  {goal.habitReplacement && (
+                    <p className="text-[#2F6B4F] dark:text-[#7AC49D]">
+                      <strong>{isEn ? 'Replacement: ' : 'ทำแทนด้วย: '}</strong>
+                      {goal.habitReplacement}
+                    </p>
+                  )}
+                </div>
               )}
             </div>
           </div>
@@ -412,16 +457,34 @@ export const GoalDetailModal: React.FC<GoalDetailModalProps> = ({
             )}
           </div>
 
-          <button
-            type="button"
-            onClick={() => {
-              onClose();
-              onNavigateGoals();
-            }}
-            className="w-full min-h-[40px] rounded-xl text-xs font-medium text-[#2F6B4F] dark:text-[#7AC49D] hover:bg-[#2F6B4F]/8"
-          >
-            {isEn ? 'View All Goals →' : 'ดูหน้าเป้าหมายทั้งหมด →'}
-          </button>
+          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+            {onOpenGoalCompletion && (
+              <button
+                type="button"
+                onClick={() => {
+                  const id = goal.id;
+                  onClose();
+                  onOpenGoalCompletion(id);
+                }}
+                className="flex-1 min-h-[42px] px-3 rounded-xl bg-amber-50 dark:bg-amber-950/35 border border-amber-400/50 text-amber-800 dark:text-amber-200 text-xs font-semibold inline-flex items-center justify-center gap-1.5 hover:bg-amber-100/80"
+              >
+                <Trophy className="w-3.5 h-3.5" />
+                <span>
+                  {isEn ? 'Renew / End & Hall of Fame' : 'ต่ออายุ / จบเป้าเข้า Hall of Fame'}
+                </span>
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => {
+                onClose();
+                onNavigateGoals();
+              }}
+              className="flex-1 min-h-[42px] px-3 rounded-xl text-xs font-medium text-[#2F6B4F] dark:text-[#7AC49D] hover:bg-[#2F6B4F]/8"
+            >
+              {isEn ? 'View All Goals →' : 'ดูหน้าเป้าหมายทั้งหมด →'}
+            </button>
+          </div>
         </div>
       </div>
     </div>

@@ -20,7 +20,10 @@ export const WORKSPACE_SCOPES = [
   'https://www.googleapis.com/auth/calendar.events',
   'https://www.googleapis.com/auth/calendar.calendarlist.readonly',
   'https://www.googleapis.com/auth/gmail.readonly',
+  'https://www.googleapis.com/auth/drive.file',
 ];
+
+export const DRIVE_BACKUP_FILENAME = 'cattery-journal-backup.json';
 
 const app = getApps().length > 0 ? getApp() : initializeApp(firebaseConfig);
 const auth = getAuth(app);
@@ -52,6 +55,18 @@ export function getTokenForEmail(email?: string): string | null {
     if (t) return t;
   }
   return activeAccessToken;
+}
+
+export function getAnyActiveWorkspaceToken(): string | null {
+  if (activeAccessToken) return activeAccessToken;
+  for (const val of tokenCacheByEmail.values()) {
+    if (val) return val;
+  }
+  return null;
+}
+
+export function getCurrentGoogleUserEmail(): string | null {
+  return auth.currentUser?.email || null;
 }
 
 export function clearMemoryTokens() {
@@ -329,6 +344,143 @@ export async function fetchGmailSummary(
     unreadCount,
     messages: validMessages,
   };
+}
+
+// ============================================================================
+// Google Drive Cloud Backup & Restore (drive.file scope — app-created files only)
+// ============================================================================
+
+export interface DriveBackupFileMeta {
+  id: string;
+  name: string;
+  modifiedTime?: string;
+  size?: string;
+}
+
+export async function findDriveBackupFile(
+  accessToken: string,
+  preferredFileId?: string
+): Promise<DriveBackupFileMeta | null> {
+  if (preferredFileId) {
+    try {
+      const checkRes = await fetch(
+        `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(preferredFileId)}?fields=id,name,modifiedTime,size,trashed`,
+        { headers: { Authorization: `Bearer ${accessToken}` } }
+      );
+      if (checkRes.ok) {
+        const meta = await checkRes.json();
+        if (meta && meta.id && !meta.trashed) {
+          return {
+            id: meta.id,
+            name: meta.name || DRIVE_BACKUP_FILENAME,
+            modifiedTime: meta.modifiedTime,
+            size: meta.size,
+          };
+        }
+      }
+    } catch {
+      // fall through to query by name
+    }
+  }
+
+  const q = encodeURIComponent(
+    `name='${DRIVE_BACKUP_FILENAME}' and trashed=false`
+  );
+  const res = await fetch(
+    `https://www.googleapis.com/drive/v3/files?q=${q}&orderBy=modifiedTime desc&pageSize=5&fields=files(id,name,modifiedTime,size)`,
+    { headers: { Authorization: `Bearer ${accessToken}` } }
+  );
+
+  if (!res.ok) {
+    if (res.status === 401 || res.status === 403) {
+      throw new Error(
+        'ยังไม่ได้รับสิทธิ์ Google Drive — กรุณากดลงชื่อเข้าใช้ Google ใหม่และอนุญาตสิทธิ์เข้าถึงไฟล์ Google Drive ของแอปค่ะ'
+      );
+    }
+    throw new Error(`ไม่สามารถตรวจสอบไฟล์สำรองบน Google Drive ได้ (HTTP ${res.status})`);
+  }
+
+  const data = await res.json();
+  const files: DriveBackupFileMeta[] = Array.isArray(data.files) ? data.files : [];
+  return files[0] || null;
+}
+
+export async function uploadBackupToGoogleDrive(
+  accessToken: string,
+  jsonContent: string,
+  existingFileId?: string
+): Promise<DriveBackupFileMeta> {
+  const boundary = `cattery_backup_${Date.now()}`;
+  const metadata = existingFileId
+    ? { name: DRIVE_BACKUP_FILENAME, mimeType: 'application/json' }
+    : {
+        name: DRIVE_BACKUP_FILENAME,
+        mimeType: 'application/json',
+        description: 'Cattery Journal - Daily Trackers encrypted/full local backup',
+      };
+
+  const multipartBody = [
+    `--${boundary}`,
+    'Content-Type: application/json; charset=UTF-8',
+    '',
+    JSON.stringify(metadata),
+    `--${boundary}`,
+    'Content-Type: application/json; charset=UTF-8',
+    '',
+    jsonContent,
+    `--${boundary}--`,
+  ].join('\r\n');
+
+  const url = existingFileId
+    ? `https://www.googleapis.com/upload/drive/v3/files/${encodeURIComponent(
+        existingFileId
+      )}?uploadType=multipart&fields=id,name,modifiedTime,size`
+    : 'https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,name,modifiedTime,size';
+
+  const res = await fetch(url, {
+    method: existingFileId ? 'PATCH' : 'POST',
+    headers: {
+      Authorization: `Bearer ${accessToken}`,
+      'Content-Type': `multipart/related; boundary=${boundary}`,
+    },
+    body: multipartBody,
+  });
+
+  if (!res.ok) {
+    if (res.status === 401 || res.status === 403) {
+      throw new Error(
+        'สิทธิ์ Google Drive หมดอายุหรือยังไม่ได้รับอนุญาต — กรุณากดลงชื่อเข้าใช้ Google ใหม่อีกครั้งค่ะ'
+      );
+    }
+    throw new Error(`อัปโหลดไฟล์สำรองไปยัง Google Drive ไม่สำเร็จ (HTTP ${res.status})`);
+  }
+
+  const file = await res.json();
+  return {
+    id: file.id,
+    name: file.name || DRIVE_BACKUP_FILENAME,
+    modifiedTime: file.modifiedTime || new Date().toISOString(),
+    size: file.size,
+  };
+}
+
+export async function downloadBackupFromGoogleDrive(
+  accessToken: string,
+  fileId: string
+): Promise<string> {
+  const res = await fetch(
+    `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(fileId)}?alt=media`,
+    { headers: { Authorization: `Bearer ${accessToken}` } }
+  );
+  if (!res.ok) {
+    if (res.status === 401 || res.status === 403) {
+      throw new Error(
+        'สิทธิ์ Google Drive หมดอายุ — กรุณากดลงชื่อเข้าใช้ Google ใหม่ก่อนกู้คืนข้อมูลค่ะ'
+      );
+    }
+    throw new Error(`ไม่สามารถดาวน์โหลดไฟล์สำรองจาก Google Drive ได้ (HTTP ${res.status})`);
+  }
+  return await res.text();
 }
 
 // Universal .ics Calendar Export & Import helpers
