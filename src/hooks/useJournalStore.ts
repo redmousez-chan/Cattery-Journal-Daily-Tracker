@@ -2423,6 +2423,9 @@ export function useJournalStore() {
     try {
       localStorage.removeItem(STORAGE_KEY);
       localStorage.removeItem('bloomnote_fired_notifications_v1');
+      localStorage.removeItem('cattery_muted_notifs_v1');
+      localStorage.removeItem('cattery_language_chosen_v1');
+      localStorage.removeItem('cattery_sister_cleared_v1');
     } catch {
       // ignore storage errors
     }
@@ -2431,6 +2434,7 @@ export function useJournalStore() {
         language: prev.language,
         theme: prev.theme,
         accentTheme: prev.accentTheme,
+        hasSeenTutorial: false,
       });
       try {
         localStorage.setItem(STORAGE_KEY, JSON.stringify(empty));

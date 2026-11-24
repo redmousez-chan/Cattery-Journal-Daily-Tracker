@@ -285,6 +285,20 @@ export default function App() {
     setShowLanguagePicker(false);
   };
 
+  const handleResetAllData = useCallback(() => {
+    resetAllData();
+    try {
+      localStorage.removeItem(LANGUAGE_CHOSEN_KEY);
+    } catch {
+      // ignore storage errors
+    }
+    setPrivacyOpen(false);
+    setCustomizeMode(false);
+    setActiveTab('dashboard');
+    setShowTutorial(false);
+    setShowLanguagePicker(true);
+  }, [resetAllData]);
+
   const handleSetActiveTab = useCallback((tab: MainTab) => {
     setActiveTab(tab);
     setCustomizeMode(false);
@@ -1598,7 +1612,7 @@ export default function App() {
         onUpdateTimePeriodSchedule={updateTimePeriodSchedule}
         onSetDriveSyncMeta={setDriveSyncMeta}
         onRestoreState={restoreState}
-        onResetAll={resetAllData}
+        onResetAll={handleResetAllData}
         onLockNow={() => setIsUnlocked(false)}
         onOpenTutorial={() => setShowTutorial(true)}
       />
