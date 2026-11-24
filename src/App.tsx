@@ -1345,9 +1345,9 @@ export default function App() {
       {/* Offline status indicator */}
       <OfflineIndicator language={state.language} />
 
-      {/* Contextual In-App Walkthrough Tooltips */}
+      {/* Contextual In-App Walkthrough Tooltips (opens only AFTER user chooses language on first launch) */}
       <ContextualTourOverlay
-        open={!state.hasSeenTutorial || showTutorial}
+        open={!showLanguagePicker && (!state.hasSeenTutorial || showTutorial)}
         activeTab={activeTab}
         onSwitchTab={setActiveTab}
         language={state.language}
@@ -1956,10 +1956,10 @@ export default function App() {
           </div>
         </div>
       )}
-      {/* First-Launch Language Selection Overlay */}
+      {/* First-Launch Language Selection Overlay (always shown before floating app tutorial) */}
       {showLanguagePicker && (
         <div
-          className="fixed inset-0 z-[70] bg-[#FAF8F4]/96 dark:bg-[#101714]/96 backdrop-blur-md flex items-center justify-center p-5"
+          className="fixed inset-0 z-[80] bg-[#FAF8F4]/96 dark:bg-[#101714]/96 backdrop-blur-md flex items-center justify-center p-5"
           role="dialog"
           aria-modal="true"
           aria-labelledby="first-lang-title"
