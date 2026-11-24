@@ -27,20 +27,38 @@ import { SATURDAY_SISTER_CARDS } from '../data/tarotDeckData';
 import { fetchLiveWeather } from '../services/weatherAndHealth';
 import {
   BinderHolesStrip,
+  CatPaperClipSvg,
+  CornerWashiTape,
+  DoodleCatFaceSketch,
+  DoodleCatPawPrints,
+  DoodleCatStickerStamp,
+  DoodleCatWithYarn,
   DoodleFlower,
   DoodleLeaf,
+  DoodleSleepingCat,
   DoodleStars,
+  MiniBinderClipSvg,
   PaperClipSvg,
   PeekingCatDoodle,
+  ScrapbookPinSvg,
   TornEdgeSvg,
   WashiTape,
+  drawCatFaceDoodleOnCanvas,
+  drawCatPaperClipOnCanvas,
+  drawCatPawPrintsOnCanvas,
+  drawCatStampOnCanvas,
   drawDoodleFlowerOnCanvas,
   drawDoodleStarOnCanvas,
+  drawMiniBinderClipOnCanvas,
   drawPaperClipOnCanvas,
   drawPeekingCatOnCanvas,
   drawPlaidWashiTapeOnCanvas,
+  drawPushPinOnCanvas,
+  drawSleepingCatDoodleOnCanvas,
   drawTornCardPathOnCanvas,
+  type ScrapbookDecorPack,
   type WashiColor,
+  type WashiVariant,
 } from './ScrapbookDecorations';
 import type {
   AccentTheme,
@@ -226,6 +244,29 @@ const DIARY_PAPER_THEMES: DiaryPaperThemeDef[] = [
 const PAPER_THEME_STORAGE_KEY = 'cattery_diary_paper_theme_v1';
 const SORT_MODE_STORAGE_KEY = 'cattery_diary_sort_mode_v1';
 const DATE_LAYOUT_STORAGE_KEY = 'cattery_diary_layouts_by_date_v1';
+const DECOR_PACK_STORAGE_KEY = 'cattery_diary_decor_pack_v1';
+
+const SCRAPBOOK_DECOR_PACKS: {
+  id: ScrapbookDecorPack;
+  labelTh: string;
+  labelEn: string;
+}[] = [
+  {
+    id: 'handmade_full',
+    labelTh: 'ครบเซตแฮนด์เมด (เทป+คลิป+แมว)',
+    labelEn: 'Full Handmade Kit',
+  },
+  {
+    id: 'cat_doodles',
+    labelTh: 'เน้นลายเส้นน้องแมว Doodle',
+    labelEn: 'Cat Doodles Focus',
+  },
+  {
+    id: 'minimal_stationery',
+    labelTh: 'มินิมอลเทป & คลิปหนีบ',
+    labelEn: 'Minimal Tape & Clips',
+  },
+];
 
 function loadSavedLayoutsByDate(): Record<string, ScrapbookLayoutId> {
   try {
@@ -464,6 +505,22 @@ export const DailyDiaryView: React.FC<DailyDiaryViewProps> = ({
     return 'time';
   });
 
+  const [decorPack, setDecorPack] = useState<ScrapbookDecorPack>(() => {
+    try {
+      const saved = window.localStorage.getItem(DECOR_PACK_STORAGE_KEY) as ScrapbookDecorPack | null;
+      if (
+        saved === 'handmade_full' ||
+        saved === 'cat_doodles' ||
+        saved === 'minimal_stationery'
+      ) {
+        return saved;
+      }
+    } catch {
+      // Ignore storage errors
+    }
+    return 'handmade_full';
+  });
+
   const [included, setIncluded] = useState<Record<DiarySectionKey, boolean>>({
     sleep: true,
     weather: true,
@@ -522,6 +579,15 @@ export const DailyDiaryView: React.FC<DailyDiaryViewProps> = ({
     setSortMode(mode);
     try {
       window.localStorage.setItem(SORT_MODE_STORAGE_KEY, mode);
+    } catch {
+      // Ignore storage errors
+    }
+  };
+
+  const handleSelectDecorPack = (pack: ScrapbookDecorPack) => {
+    setDecorPack(pack);
+    try {
+      window.localStorage.setItem(DECOR_PACK_STORAGE_KEY, pack);
     } catch {
       // Ignore storage errors
     }
@@ -1031,10 +1097,15 @@ export const DailyDiaryView: React.FC<DailyDiaryViewProps> = ({
     }
     ctx.restore();
 
-    // Top Center Translucent Plaid Washi Tape + Header Doodles
+    // Top Center Translucent Plaid Washi Tape + Header Doodles & Cat Postage Stamp
     drawPlaidWashiTapeOnCanvas(ctx, width / 2, 46, 210, 38, -0.03, activePaperTheme.washiColor);
-    drawDoodleStarOnCanvas(ctx, padLeft + 24, 122, 13, '#D99B38');
-    drawDoodleFlowerOnCanvas(ctx, width - padRight - 24, 126, 0.92, '#E087A6');
+    if (decorPack !== 'minimal_stationery') {
+      drawDoodleStarOnCanvas(ctx, padLeft + 26, 122, 13, '#D99B38');
+      drawCatStampOnCanvas(ctx, width - padRight - 40, 124, '#B86A54', 'PURR DAY');
+    } else {
+      drawDoodleStarOnCanvas(ctx, padLeft + 24, 122, 13, '#D99B38');
+      drawDoodleFlowerOnCanvas(ctx, width - padRight - 24, 126, 0.92, '#E087A6');
+    }
 
     // Diary Title & Date Header
     let y = 122;
@@ -1173,9 +1244,38 @@ export const DailyDiaryView: React.FC<DailyDiaryViewProps> = ({
         }
       }
 
-      // Decoration: Washi Tape or Paper Clip
-      if (layoutId === 'ruled_notebook' || style.deco === 'clip') {
-        drawPaperClipOnCanvas(ctx, x + w - 34, topY + 4, 0.16, '#8B7B6B');
+      // Corner Fastener Decoration: Cat Paperclip, Mini Binder Clip, Pushpin, or Diagonal Washi Tape
+      if (layoutId === 'sticky_scrapbook') {
+        const pinColor =
+          style.washi === 'pink'
+            ? '#E98CA8'
+            : style.washi === 'sky'
+            ? '#79B6E8'
+            : style.washi === 'mint'
+            ? '#6FC093'
+            : '#E8B85C';
+        drawPushPinOnCanvas(ctx, x + w / 2, topY + 6, pinColor, style.border);
+        if (decorPack === 'handmade_full') {
+          drawPlaidWashiTapeOnCanvas(ctx, x + w - 28, topY + h - 4, 72, 18, -0.52, style.washi);
+        }
+      } else if (layoutId === 'ruled_notebook') {
+        if (indexSeed % 2 === 0) {
+          drawCatPaperClipOnCanvas(ctx, x + w - 34, topY + 4, 0.14, '#B8892A');
+        } else {
+          drawMiniBinderClipOnCanvas(ctx, x + 42, topY - 4, -0.06, '#E3A2B6', '#C47B93');
+        }
+      } else if (style.deco === 'clip') {
+        if (decorPack === 'minimal_stationery') {
+          drawPaperClipOnCanvas(ctx, x + w - 34, topY + 4, 0.16, '#8B7B6B');
+        } else {
+          drawCatPaperClipOnCanvas(
+            ctx,
+            x + w - 34,
+            topY + 4,
+            0.14,
+            style.washi === 'lavender' ? '#7C5BA6' : '#C48B3B'
+          );
+        }
       } else if (style.deco === 'tape-corner' || layoutId === 'torn_zigzag') {
         const leftCorner = indexSeed % 2 === 0;
         drawPlaidWashiTapeOnCanvas(
@@ -1187,6 +1287,17 @@ export const DailyDiaryView: React.FC<DailyDiaryViewProps> = ({
           leftCorner ? -0.45 : 0.45,
           style.washi
         );
+        if (decorPack === 'handmade_full') {
+          drawPlaidWashiTapeOnCanvas(
+            ctx,
+            leftCorner ? x + w - 30 : x + 30,
+            topY + h - 4,
+            72,
+            18,
+            leftCorner ? -0.48 : 0.48,
+            style.washi
+          );
+        }
       } else {
         drawPlaidWashiTapeOnCanvas(
           ctx,
@@ -1347,6 +1458,23 @@ export const DailyDiaryView: React.FC<DailyDiaryViewProps> = ({
         });
       }
 
+      // Bottom-right hand-drawn Cat & Botanical Corner Doodles on PNG
+      if (decorPack !== 'minimal_stationery') {
+        if (key === 'sleep') {
+          drawSleepingCatDoodleOnCanvas(ctx, x + w - 42, topY + h - 24, 0.92, '#6A5B9E');
+        } else if (key === 'weather') {
+          drawCatFaceDoodleOnCanvas(ctx, x + w - 30, topY + h - 24, 0.85, '#3E73A3');
+        } else if (key === 'mood') {
+          drawDoodleFlowerOnCanvas(ctx, x + w - 28, topY + h - 24, 0.78, '#E087A6');
+        } else if (key === 'goals') {
+          drawCatPawPrintsOnCanvas(ctx, x + w - 50, topY + h - 20, '#B8892A');
+        } else if (key === 'finance') {
+          drawCatFaceDoodleOnCanvas(ctx, x + w - 30, topY + h - 24, 0.82, '#3C7A59');
+        } else if (key === 'tarot') {
+          drawDoodleStarOnCanvas(ctx, x + w - 26, topY + h - 22, 11, '#8C62BA');
+        }
+      }
+
       ctx.restore();
     };
 
@@ -1432,6 +1560,9 @@ export const DailyDiaryView: React.FC<DailyDiaryViewProps> = ({
       ctx.restore();
 
       drawPlaidWashiTapeOnCanvas(ctx, cardX + 96, cardTop - 2, 134, 28, -0.06, 'mint');
+      if (decorPack !== 'minimal_stationery') {
+        drawCatPawPrintsOnCanvas(ctx, cardX + cardW - 62, cardTop + notesCardH - 22, '#B07B3C');
+      }
 
       let ny = cardTop + 46;
       ctx.textAlign = 'left';
@@ -1672,8 +1803,13 @@ export const DailyDiaryView: React.FC<DailyDiaryViewProps> = ({
     tornFillClass: string;
     tornStrokeClass: string;
     washiColor: WashiColor;
-    washiVariant: 'plaid' | 'dots' | 'stripes';
-    preferClip?: boolean;
+    washiVariant: WashiVariant;
+    clipColor: string;
+    pinColor: string;
+    pinRim: string;
+    binderColor: string;
+    binderAccent: string;
+    cornerMode: 'cat-clip' | 'binder-clip' | 'corner-tape' | 'top-tape';
   }
 
   const PIECE_STYLES: Record<
@@ -1686,7 +1822,13 @@ export const DailyDiaryView: React.FC<DailyDiaryViewProps> = ({
       tornFillClass: 'fill-[#EEF7FE] dark:fill-[#15222E]',
       tornStrokeClass: 'stroke-[#B9D9F4] dark:stroke-sky-400/25',
       washiColor: 'sky',
-      washiVariant: 'plaid',
+      washiVariant: 'checkered',
+      clipColor: '#4E82B5',
+      pinColor: '#82BBE8',
+      pinRim: '#4E82B5',
+      binderColor: '#B9D9F4',
+      binderAccent: '#78ACD9',
+      cornerMode: 'corner-tape',
     },
     tarot: {
       bgClass: 'bg-[#F8F2FE] dark:bg-[#21182C]',
@@ -1695,7 +1837,12 @@ export const DailyDiaryView: React.FC<DailyDiaryViewProps> = ({
       tornStrokeClass: 'stroke-[#D7C0F0] dark:stroke-purple-400/25',
       washiColor: 'lavender',
       washiVariant: 'dots',
-      preferClip: true,
+      clipColor: '#7C5BA6',
+      pinColor: '#C2A3EB',
+      pinRim: '#8462B5',
+      binderColor: '#D6C2F0',
+      binderAccent: '#9B7AC9',
+      cornerMode: 'cat-clip',
     },
     sleep: {
       bgClass: 'bg-[#F3F1FE] dark:bg-[#1A182D]',
@@ -1703,7 +1850,13 @@ export const DailyDiaryView: React.FC<DailyDiaryViewProps> = ({
       tornFillClass: 'fill-[#F3F1FE] dark:fill-[#1A182D]',
       tornStrokeClass: 'stroke-[#C9C0F0] dark:stroke-indigo-400/25',
       washiColor: 'lavender',
-      washiVariant: 'plaid',
+      washiVariant: 'pawprint',
+      clipColor: '#695CA8',
+      pinColor: '#A89EE8',
+      pinRim: '#6A5EA8',
+      binderColor: '#C9C0F0',
+      binderAccent: '#8678C9',
+      cornerMode: 'corner-tape',
     },
     mood: {
       bgClass: 'bg-[#FFF4F7] dark:bg-[#271820]',
@@ -1711,7 +1864,13 @@ export const DailyDiaryView: React.FC<DailyDiaryViewProps> = ({
       tornFillClass: 'fill-[#FFF4F7] dark:fill-[#271820]',
       tornStrokeClass: 'stroke-[#F0C4D4] dark:stroke-pink-400/25',
       washiColor: 'pink',
-      washiVariant: 'plaid',
+      washiVariant: 'hearts',
+      clipColor: '#C26183',
+      pinColor: '#F09BB7',
+      pinRim: '#C45B7B',
+      binderColor: '#F2B8CB',
+      binderAccent: '#D17D9A',
+      cornerMode: 'top-tape',
     },
     finance: {
       bgClass: 'bg-[#EFFAF3] dark:bg-[#13231B]',
@@ -1720,6 +1879,12 @@ export const DailyDiaryView: React.FC<DailyDiaryViewProps> = ({
       tornStrokeClass: 'stroke-[#B4DFC5] dark:stroke-emerald-400/25',
       washiColor: 'mint',
       washiVariant: 'stripes',
+      clipColor: '#3E7A58',
+      pinColor: '#86CCA2',
+      pinRim: '#448A62',
+      binderColor: '#B5DFC6',
+      binderAccent: '#69AD86',
+      cornerMode: 'binder-clip',
     },
     goals: {
       bgClass: 'bg-[#FFFBE8] dark:bg-[#241E12]',
@@ -1727,10 +1892,18 @@ export const DailyDiaryView: React.FC<DailyDiaryViewProps> = ({
       tornFillClass: 'fill-[#FFFBE8] dark:fill-[#241E12]',
       tornStrokeClass: 'stroke-[#EBDA9A] dark:stroke-amber-400/25',
       washiColor: 'honey',
-      washiVariant: 'plaid',
-      preferClip: true,
+      washiVariant: 'pawprint',
+      clipColor: '#C48B3B',
+      pinColor: '#F2CB74',
+      pinRim: '#C48B3B',
+      binderColor: '#F2DC96',
+      binderAccent: '#C99F42',
+      cornerMode: 'cat-clip',
     },
   };
+
+  const showCatDoodles = decorPack !== 'minimal_stationery';
+  const showSecondaryCornerTape = decorPack === 'handmade_full';
 
   const renderScrapbookPiece = (
     key: 'weather' | 'tarot' | 'sleep' | 'mood' | 'finance' | 'goals',
@@ -1772,7 +1945,137 @@ export const DailyDiaryView: React.FC<DailyDiaryViewProps> = ({
       ? 'rounded-xl border scrapbook-ruled-card shadow-xs'
       : 'rounded-2xl border scrapbook-postit-shadow';
 
-    const useClip = isRuledBook || (cfg.preferClip && !isSticky && !isZigZag);
+    const renderTopCornerFastener = () => {
+      // Sticky-note board: Matte Pushpin at top center/corner
+      if (isSticky) {
+        return (
+          <ScrapbookPinSvg
+            color={cfg.pinColor}
+            rimColor={cfg.pinRim}
+            size={24}
+            className="absolute -top-0.5 left-1/2 -translate-x-1/2 z-20"
+          />
+        );
+      }
+
+      // Ruled notebook: alternate between Cat Paperclip & Mini Binder Clip
+      if (isRuledBook) {
+        if (isEven) {
+          return showCatDoodles ? (
+            <CatPaperClipSvg
+              color={cfg.clipColor}
+              size={34}
+              className="absolute -top-2.5 right-3.5 z-20 rotate-12"
+            />
+          ) : (
+            <PaperClipSvg
+              color={cfg.clipColor}
+              size={30}
+              className="absolute -top-2 right-4 z-20 rotate-12"
+            />
+          );
+        }
+        return (
+          <MiniBinderClipSvg
+            color={cfg.binderColor}
+            accentColor={cfg.binderAccent}
+            size={30}
+            className="absolute -top-2.5 left-4 z-20 -rotate-6"
+          />
+        );
+      }
+
+      // Zig-zag torn paper: diagonal corner Washi Tape + optional Cat Paperclip on opposite corner
+      if (isZigZag) {
+        return (
+          <>
+            <CornerWashiTape
+              corner={isEven ? 'top-left' : 'top-right'}
+              color={cfg.washiColor}
+              variant={cfg.washiVariant}
+              width={72}
+              height={19}
+            />
+            {showCatDoodles && cfg.cornerMode === 'cat-clip' && (
+              <CatPaperClipSvg
+                color={cfg.clipColor}
+                size={32}
+                className={`absolute -top-2 z-20 ${
+                  isEven ? 'right-3 rotate-12' : 'left-3 -rotate-12'
+                }`}
+              />
+            )}
+          </>
+        );
+      }
+
+      // Collage Grid & Pastel Cloud: diverse per-card handmade fasteners
+      if (cfg.cornerMode === 'cat-clip') {
+        return (
+          <>
+            {showCatDoodles ? (
+              <CatPaperClipSvg
+                color={cfg.clipColor}
+                size={34}
+                className="absolute -top-2.5 right-3.5 z-20 rotate-[10deg]"
+              />
+            ) : (
+              <PaperClipSvg
+                color={cfg.clipColor}
+                size={30}
+                className="absolute -top-2 right-4 z-20 rotate-12"
+              />
+            )}
+            {showSecondaryCornerTape && (
+              <CornerWashiTape
+                corner="top-left"
+                color={cfg.washiColor}
+                variant={cfg.washiVariant}
+                width={56}
+                height={15}
+              />
+            )}
+          </>
+        );
+      }
+
+      if (cfg.cornerMode === 'binder-clip') {
+        return (
+          <MiniBinderClipSvg
+            color={cfg.binderColor}
+            accentColor={cfg.binderAccent}
+            size={31}
+            className={`absolute -top-2.5 z-20 ${
+              isEven ? 'left-4 -rotate-6' : 'right-4 rotate-6'
+            }`}
+          />
+        );
+      }
+
+      if (cfg.cornerMode === 'corner-tape') {
+        return (
+          <CornerWashiTape
+            corner={isEven ? 'top-left' : 'top-right'}
+            color={cfg.washiColor}
+            variant={cfg.washiVariant}
+            width={68}
+            height={18}
+          />
+        );
+      }
+
+      return (
+        <WashiTape
+          color={cfg.washiColor}
+          variant={cfg.washiVariant}
+          width={86}
+          height={21}
+          className={`absolute -top-0.5 left-1/2 -translate-x-1/2 z-20 ${
+            isEven ? '-rotate-2' : 'rotate-2'
+          }`}
+        />
+      );
+    };
 
     return (
       <div
@@ -1781,34 +2084,8 @@ export const DailyDiaryView: React.FC<DailyDiaryViewProps> = ({
           spanFull && !isZigZag ? 'sm:col-span-2' : ''
         } ${tiltClass}`}
       >
-        {/* Top Decoration: Translucent Plaid Washi Tape OR Metallic Paperclip */}
-        {useClip ? (
-          <PaperClipSvg
-            className="absolute -top-2 right-4 z-20 rotate-12"
-            color={key === 'tarot' ? '#7C5BA6' : key === 'goals' ? '#B8892A' : '#8B7B6B'}
-            size={30}
-          />
-        ) : isZigZag || isSticky ? (
-          <WashiTape
-            color={cfg.washiColor}
-            variant={cfg.washiVariant}
-            width={76}
-            height={20}
-            className={`absolute top-0 z-20 ${
-              isEven ? '-left-3 -rotate-[22deg]' : '-right-3 rotate-[22deg]'
-            }`}
-          />
-        ) : (
-          <WashiTape
-            color={cfg.washiColor}
-            variant={cfg.washiVariant}
-            width={84}
-            height={21}
-            className={`absolute -top-0.5 left-1/2 -translate-x-1/2 z-20 ${
-              isEven ? '-rotate-2' : 'rotate-2'
-            }`}
-          />
-        )}
+        {/* Top Handmade Corner Fastener (Washi Tape, Cat Paperclip, Mini Binder Clip, or Pushpin) */}
+        {renderTopCornerFastener()}
 
         {/* Torn Top Edge (for Torn Zig-Zag layout) */}
         {isZigZag && (
@@ -1826,6 +2103,18 @@ export const DailyDiaryView: React.FC<DailyDiaryViewProps> = ({
           }`}
         >
           {children}
+
+          {/* Subtle opposite bottom-corner Washi Tape tab in Full Handmade mode */}
+          {showSecondaryCornerTape && !isZigZag && (key === 'weather' || key === 'mood') && (
+            <CornerWashiTape
+              corner={key === 'weather' ? 'bottom-left' : 'bottom-right'}
+              color={cfg.washiColor}
+              variant={key === 'weather' ? 'plaid' : 'dots'}
+              width={46}
+              height={13}
+              className="opacity-85"
+            />
+          )}
         </div>
 
         {/* Torn Bottom Edge (for Torn Zig-Zag layout) */}
@@ -1862,7 +2151,7 @@ export const DailyDiaryView: React.FC<DailyDiaryViewProps> = ({
   ) => {
     if (key === 'weather' && weather) {
       return (
-        <div className="flex items-start justify-between gap-2">
+        <div className="flex items-start justify-between gap-2 pr-8">
           <div className="flex items-center gap-3 min-w-0">
             <div className="w-10 h-10 rounded-xl bg-white/75 dark:bg-white/8 flex items-center justify-center shrink-0">
               <CloudSun className="w-5 h-5 text-sky-600 dark:text-sky-300" />
@@ -1879,14 +2168,22 @@ export const DailyDiaryView: React.FC<DailyDiaryViewProps> = ({
               </div>
             </div>
           </div>
-          {isCloud && <DoodleStars className="w-7 h-7 shrink-0 opacity-75" color="#6BA9DF" />}
+          {showCatDoodles ? (
+            <DoodleCatFaceSketch
+              size={36}
+              inkColor="#4C82B3"
+              className="absolute bottom-1 right-1.5 opacity-75 dark:opacity-65"
+            />
+          ) : (
+            isCloud && <DoodleStars className="w-7 h-7 shrink-0 opacity-75" color="#6BA9DF" />
+          )}
         </div>
       );
     }
 
     if (key === 'tarot' && tarotCard) {
       return (
-        <div className="space-y-1.5 pr-4">
+        <div className="space-y-1.5 pr-7 pb-1">
           <div className="flex items-center gap-1.5 text-xs font-bold text-[#5E3682] dark:text-[#DEC2FA]">
             <Sparkles className="w-3.5 h-3.5 text-[#7B4FA3] dark:text-[#CFA8F5] shrink-0" />
             <span className="truncate">{tarotCard.n}</span>
@@ -1895,7 +2192,7 @@ export const DailyDiaryView: React.FC<DailyDiaryViewProps> = ({
             {isEn ? tarotCard.generalEn : tarotCard.t}
           </p>
           <DoodleStars
-            className="absolute bottom-1.5 right-2 w-6 h-6 opacity-65"
+            className="absolute bottom-1.5 right-2 w-7 h-7 opacity-70"
             color="#9B72C7"
           />
         </div>
@@ -1905,7 +2202,7 @@ export const DailyDiaryView: React.FC<DailyDiaryViewProps> = ({
     if (key === 'sleep') {
       const wakeLabel = getWakeFeelingLabel(dayLog.wakeFeeling, isEn);
       return (
-        <div className="space-y-2">
+        <div className="space-y-2 pb-4">
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-1.5 text-xs font-bold text-[#483D8B] dark:text-[#C9C1FF]">
               <MoonStar className="w-4 h-4 shrink-0" />
@@ -1927,13 +2224,13 @@ export const DailyDiaryView: React.FC<DailyDiaryViewProps> = ({
           )}
 
           {dayLog.dreamTags && dayLog.dreamTags.length > 0 && (
-            <div className="text-[11px] text-[#6B5FA6] dark:text-[#BEB4F2]">
+            <div className="text-[11px] text-[#6B5FA6] dark:text-[#BEB4F2] pr-12">
               {dayLog.dreamTags.map((t) => `#${t}`).join('  ')}
             </div>
           )}
 
           {dreamEntries.length > 0 && (
-            <div className="space-y-1 pt-1 border-t border-dashed border-[#C9C0F0]/70 dark:border-indigo-400/20">
+            <div className="space-y-1 pt-1 border-t border-dashed border-[#C9C0F0]/70 dark:border-indigo-400/20 pr-12">
               {dreamEntries.slice(0, 2).map((d) => (
                 <p
                   key={d.id}
@@ -1945,17 +2242,25 @@ export const DailyDiaryView: React.FC<DailyDiaryViewProps> = ({
             </div>
           )}
 
-          <DoodleStars
-            className="absolute bottom-1.5 right-2 w-6 h-6 opacity-60"
-            color="#7B6FC4"
-          />
+          {showCatDoodles ? (
+            <DoodleSleepingCat
+              size={54}
+              inkColor="#6E62B0"
+              className="absolute bottom-1 right-1.5 opacity-80 dark:opacity-70"
+            />
+          ) : (
+            <DoodleStars
+              className="absolute bottom-1.5 right-2 w-6 h-6 opacity-60"
+              color="#7B6FC4"
+            />
+          )}
         </div>
       );
     }
 
     if (key === 'mood') {
       return (
-        <div className="space-y-2 pr-5">
+        <div className="space-y-2 pr-10 pb-2">
           <div className="flex items-center gap-2 text-xs font-bold text-[#9C3B5E] dark:text-[#F4ADC6]">
             <Smile className="w-4 h-4 shrink-0" />
             <span>
@@ -1984,17 +2289,26 @@ export const DailyDiaryView: React.FC<DailyDiaryViewProps> = ({
             </div>
           )}
 
-          <DoodleFlower
-            className="absolute bottom-1.5 right-1.5 w-7 h-7 opacity-75"
-            petalColor="#E087A6"
-          />
+          {showCatDoodles ? (
+            <DoodleCatWithYarn
+              size={52}
+              inkColor="#9E4B6A"
+              yarnColor="#E488A8"
+              className="absolute bottom-1 right-1.5 opacity-80 dark:opacity-70"
+            />
+          ) : (
+            <DoodleFlower
+              className="absolute bottom-1.5 right-1.5 w-7 h-7 opacity-75"
+              petalColor="#E087A6"
+            />
+          )}
         </div>
       );
     }
 
     if (key === 'finance') {
       return (
-        <div className="space-y-1.5 pr-6">
+        <div className="space-y-1.5 pr-9 pb-1">
           <div className="text-xs font-bold text-[#22583D] dark:text-[#86CFA4] flex items-center gap-1.5">
             <Wallet className="w-3.5 h-3.5 shrink-0" />
             <span>{isEn ? 'Finance Snapshot' : 'สรุปการเงินวันนี้'}</span>
@@ -2021,17 +2335,25 @@ export const DailyDiaryView: React.FC<DailyDiaryViewProps> = ({
               </div>
             )}
           </div>
-          <DoodleLeaf
-            className="absolute bottom-1.5 right-1.5 w-7 h-7 opacity-70"
-            color="#4E8C69"
-          />
+          {decorPack === 'cat_doodles' ? (
+            <DoodleCatFaceSketch
+              size={34}
+              inkColor="#3F7E5B"
+              className="absolute bottom-1 right-1.5 opacity-75 dark:opacity-65"
+            />
+          ) : (
+            <DoodleLeaf
+              className="absolute bottom-1.5 right-1.5 w-7 h-7 opacity-70"
+              color="#4E8C69"
+            />
+          )}
         </div>
       );
     }
 
     if (key === 'goals') {
       return (
-        <div className="space-y-1.5 pr-4">
+        <div className="space-y-1.5 pr-10 pb-2">
           <div className="text-xs font-bold text-[#875C0C] dark:text-[#F0CE74] flex items-center gap-1.5">
             <Target className="w-3.5 h-3.5 shrink-0" />
             <span>{isEn ? 'Goals Progressed' : 'เป้าหมายที่เดินหน้าวันนี้'}</span>
@@ -2046,10 +2368,18 @@ export const DailyDiaryView: React.FC<DailyDiaryViewProps> = ({
               </li>
             ))}
           </ul>
-          <DoodleStars
-            className="absolute bottom-1 right-1.5 w-6 h-6 opacity-70"
-            color="#D99B38"
-          />
+          {showCatDoodles ? (
+            <DoodleCatPawPrints
+              size={50}
+              color="#C48B3B"
+              className="absolute bottom-1 right-1.5 opacity-75"
+            />
+          ) : (
+            <DoodleStars
+              className="absolute bottom-1 right-1.5 w-6 h-6 opacity-70"
+              color="#D99B38"
+            />
+          )}
         </div>
       );
     }
@@ -2230,6 +2560,35 @@ export const DailyDiaryView: React.FC<DailyDiaryViewProps> = ({
               })}
             </div>
           </div>
+          <div className="space-y-2 pt-3 border-t border-black/6 dark:border-white/8">
+            <div className="text-xs font-semibold text-[#5E6B63] dark:text-[#98A69D]">
+              {isEn
+                ? 'Choose handmade SVG corner stickers (Washi Tape, Clips & Cat Doodles):'
+                : 'เลือกเซตของตกแต่งแฮนด์เมดตามมุมการ์ด (เทป Washi, คลิปหนีบ & น้องแมว Doodle):'}
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+              {SCRAPBOOK_DECOR_PACKS.map((pack) => {
+                const active = pack.id === decorPack;
+                return (
+                  <button
+                    key={pack.id}
+                    type="button"
+                    onClick={() => handleSelectDecorPack(pack.id)}
+                    className={`min-h-[42px] px-3 py-2 rounded-xl border text-xs font-medium text-left transition-all ${
+                      active
+                        ? 'border-[#C4557A] bg-[#FDF2F6] dark:bg-[#2B1B22] text-[#9C3B5E] dark:text-[#F4A6C1] ring-1 ring-[#C4557A]/30'
+                        : 'border-black/10 dark:border-white/12 hover:border-[#C4557A]/50'
+                    }`}
+                  >
+                    <span className="truncate block">
+                      {active ? '✓ ' : ''}
+                      {isEn ? pack.labelEn : pack.labelTh}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
         </div>
       )}
 
@@ -2334,16 +2693,25 @@ export const DailyDiaryView: React.FC<DailyDiaryViewProps> = ({
           />
         </div>
 
-        {/* Handmade Scrapbook Header with Corner SVG Doodles */}
+        {/* Handmade Scrapbook Header with Corner SVG Doodles & Cat Ink Stamp */}
         <header className="relative text-center space-y-1.5 pb-4 border-b border-dashed border-black/12 dark:border-white/12">
           <DoodleStars
             className="hidden sm:block absolute left-1 top-0 opacity-80"
             color="#D99B38"
           />
-          <DoodleFlower
-            className="hidden sm:block absolute right-1 top-0 opacity-80"
-            petalColor="#E087A6"
-          />
+          {showCatDoodles ? (
+            <DoodleCatStickerStamp
+              size={54}
+              color="#B86A54"
+              label="PURR DAY"
+              className="hidden sm:block absolute right-1 -top-2 rotate-[10deg] opacity-80 dark:opacity-70"
+            />
+          ) : (
+            <DoodleFlower
+              className="hidden sm:block absolute right-1 top-0 opacity-80"
+              petalColor="#E087A6"
+            />
+          )}
           <div
             className="text-xs font-semibold tracking-wide"
             style={{ color: accentMeta.hex }}
@@ -2495,11 +2863,21 @@ export const DailyDiaryView: React.FC<DailyDiaryViewProps> = ({
                         >
                           <WashiTape
                             color={imgIdx % 2 === 0 ? 'pink' : 'honey'}
-                            variant="plaid"
+                            variant={imgIdx % 2 === 0 ? 'hearts' : 'pawprint'}
                             width={68}
                             height={17}
                             className="absolute top-0 left-1/2 -translate-x-1/2 z-10 -rotate-2"
                           />
+                          {showSecondaryCornerTape && (
+                            <CornerWashiTape
+                              corner="bottom-right"
+                              color={imgIdx % 2 === 0 ? 'mint' : 'lavender'}
+                              variant="plaid"
+                              width={44}
+                              height={12}
+                              className="opacity-85"
+                            />
+                          )}
                           <div className="rounded-xl bg-white dark:bg-[#19231E] border border-black/10 dark:border-white/12 p-2 pb-2.5 scrapbook-postit-shadow space-y-2">
                             <div className="relative group overflow-hidden rounded-lg bg-[#FAF8F4] dark:bg-[#111915]">
                               <img
@@ -2558,20 +2936,37 @@ export const DailyDiaryView: React.FC<DailyDiaryViewProps> = ({
           return (
             <section className="relative pt-5">
               {/* Cute Cartoon Cat Peeking over the top right edge of the Journal Sheet */}
-              <PeekingCatDoodle
-                variant={isZigZag ? 'calico' : isCloud ? 'tuxedo' : 'ginger'}
-                size={64}
-                className="absolute top-0 right-5 sm:right-8 z-20"
-              />
+              {showCatDoodles ? (
+                <PeekingCatDoodle
+                  variant={isZigZag ? 'calico' : isCloud ? 'tuxedo' : 'ginger'}
+                  size={64}
+                  className="absolute top-0 right-5 sm:right-8 z-20"
+                />
+              ) : (
+                <PaperClipSvg
+                  color="#7E7266"
+                  size={34}
+                  className="absolute top-0.5 right-6 sm:right-8 z-20 rotate-12"
+                />
+              )}
 
-              {/* Top Left Plaid Washi Tape */}
-              <WashiTape
-                color="mint"
-                variant="plaid"
-                width={96}
-                height={23}
-                className="absolute top-2.5 left-4 sm:left-6 z-20 -rotate-3"
-              />
+              {/* Top Left Corner Washi Tape or Mini Binder Clip */}
+              {isRuledBook ? (
+                <MiniBinderClipSvg
+                  color="#B8E0C8"
+                  accentColor="#6CA885"
+                  size={32}
+                  className="absolute top-1 left-5 sm:left-7 z-20 -rotate-6"
+                />
+              ) : (
+                <WashiTape
+                  color="mint"
+                  variant={showCatDoodles ? 'pawprint' : 'plaid'}
+                  width={98}
+                  height={23}
+                  className="absolute top-2.5 left-4 sm:left-6 z-20 -rotate-3"
+                />
+              )}
 
               {isZigZag && (
                 <TornEdgeSvg
@@ -2662,6 +3057,13 @@ export const DailyDiaryView: React.FC<DailyDiaryViewProps> = ({
                     ))}
                   </div>
                 )}
+
+                {/* Hand-sketched Cat Paw Prints Trail at the bottom-right corner of the Journal Sheet */}
+                {showCatDoodles && (
+                  <div className="flex justify-end pt-1">
+                    <DoodleCatPawPrints size={56} color="#B07B3C" className="opacity-70" />
+                  </div>
+                )}
               </div>
 
               {isZigZag && (
@@ -2699,11 +3101,18 @@ export const DailyDiaryView: React.FC<DailyDiaryViewProps> = ({
                   >
                     <WashiTape
                       color={idx % 2 === 0 ? 'honey' : 'pink'}
-                      variant="plaid"
+                      variant={idx % 2 === 0 ? 'pawprint' : 'hearts'}
                       width={78}
                       height={19}
                       className="absolute top-0 left-1/2 -translate-x-1/2 z-10"
                     />
+                    {showCatDoodles && idx % 2 === 1 && (
+                      <CatPaperClipSvg
+                        color="#C48B3B"
+                        size={30}
+                        className="absolute -top-1 right-3 z-20 rotate-12"
+                      />
+                    )}
                     <div className="rounded-xl bg-white dark:bg-[#1B2520] border border-black/10 dark:border-white/12 p-2.5 scrapbook-postit-shadow space-y-2">
                       <div className="relative overflow-hidden rounded-lg bg-[#FAF8F4] dark:bg-[#111915]">
                         <img

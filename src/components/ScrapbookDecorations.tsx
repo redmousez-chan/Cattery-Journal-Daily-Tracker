@@ -1,59 +1,67 @@
 import React, { useId } from 'react';
 
 export type WashiColor = 'pink' | 'mint' | 'sky' | 'lavender' | 'honey' | 'kraft';
+export type WashiVariant = 'plaid' | 'dots' | 'stripes' | 'pawprint' | 'hearts' | 'checkered';
+export type ScrapbookDecorPack = 'handmade_full' | 'cat_doodles' | 'minimal_stationery';
 
 const WASHI_PALETTE: Record<
   WashiColor,
-  { base: string; stripeA: string; stripeB: string; border: string }
+  { base: string; stripeA: string; stripeB: string; border: string; ink: string }
 > = {
   pink: {
     base: '#F7C6D6',
     stripeA: '#E595B0',
     stripeB: '#FFF2F6',
     border: '#D986A2',
+    ink: '#A84E6F',
   },
   mint: {
     base: '#C8E6D2',
     stripeA: '#8BC4A0',
     stripeB: '#F1FBF4',
     border: '#78B58F',
+    ink: '#377352',
   },
   sky: {
     base: '#C6E2F7',
     stripeA: '#8ABCE6',
     stripeB: '#F0F8FF',
     border: '#79AFDB',
+    ink: '#3A74A8',
   },
   lavender: {
     base: '#DDD0F4',
     stripeA: '#B399E3',
     stripeB: '#F6F2FE',
     border: '#A488D6',
+    ink: '#6B4E9E',
   },
   honey: {
     base: '#F7E3AE',
     stripeA: '#E5BD68',
     stripeB: '#FFF9E8',
     border: '#D6AA4F',
+    ink: '#9E6E1F',
   },
   kraft: {
     base: '#E7D3B5',
     stripeA: '#C7A373',
     stripeB: '#FAF3E7',
     border: '#B8915E',
+    ink: '#7D582E',
   },
 };
 
 interface WashiTapeProps {
   color?: WashiColor;
-  variant?: 'plaid' | 'dots' | 'stripes';
+  variant?: WashiVariant;
   className?: string;
   width?: number;
   height?: number;
 }
 
 /**
- * Translucent hand-torn plaid / gingham / polka-dot Washi Tape SVG
+ * Translucent hand-torn Washi Tape SVG (plaid, dots, stripes, pawprint, hearts, checkered)
  */
 export const WashiTape: React.FC<WashiTapeProps> = ({
   color = 'mint',
@@ -92,7 +100,7 @@ export const WashiTape: React.FC<WashiTapeProps> = ({
         {variant === 'dots' && (
           <pattern id={patId} width="14" height="14" patternUnits="userSpaceOnUse">
             <rect width="14" height="14" fill={pal.base} fillOpacity="0.82" />
-            <circle cx="4" cy="4" r="2" fill={pal.stripeB} fillOpacity="0.85" />
+            <circle cx="4" cy="4" r="2" fill={pal.stripeB} fillOpacity="0.88" />
             <circle cx="11" cy="11" r="1.8" fill={pal.stripeA} fillOpacity="0.65" />
           </pattern>
         )}
@@ -109,6 +117,38 @@ export const WashiTape: React.FC<WashiTapeProps> = ({
             <rect x="6" y="0" width="2" height="12" fill={pal.stripeA} fillOpacity="0.45" />
           </pattern>
         )}
+        {variant === 'checkered' && (
+          <pattern id={patId} width="16" height="16" patternUnits="userSpaceOnUse">
+            <rect width="16" height="16" fill={pal.stripeB} fillOpacity="0.84" />
+            <rect x="0" y="0" width="8" height="8" fill={pal.base} fillOpacity="0.85" />
+            <rect x="8" y="8" width="8" height="8" fill={pal.base} fillOpacity="0.85" />
+          </pattern>
+        )}
+        {variant === 'hearts' && (
+          <pattern id={patId} width="22" height="22" patternUnits="userSpaceOnUse">
+            <rect width="22" height="22" fill={pal.base} fillOpacity="0.82" />
+            <path
+              d="M11 14.8 C11 14.8 6.5 11.8 6.5 8.8 C6.5 7.3 7.7 6.3 9 6.3 C10 6.3 10.7 6.9 11 7.6 C11.3 6.9 12 6.3 13 6.3 C14.3 6.3 15.5 7.3 15.5 8.8 C15.5 11.8 11 14.8 11 14.8 Z"
+              fill={pal.stripeB}
+              fillOpacity="0.82"
+              stroke={pal.ink}
+              strokeOpacity="0.32"
+              strokeWidth="0.7"
+            />
+          </pattern>
+        )}
+        {variant === 'pawprint' && (
+          <pattern id={patId} width="26" height="24" patternUnits="userSpaceOnUse">
+            <rect width="26" height="24" fill={pal.base} fillOpacity="0.82" />
+            <g fill={pal.ink} fillOpacity="0.42">
+              <ellipse cx="13" cy="14.5" rx="3.4" ry="2.6" />
+              <circle cx="9.2" cy="10.4" r="1.45" />
+              <circle cx="12" cy="8.8" r="1.45" />
+              <circle cx="14.8" cy="8.8" r="1.45" />
+              <circle cx="17.2" cy="10.6" r="1.4" />
+            </g>
+          </pattern>
+        )}
       </defs>
       <g clipPath={`url(#${clipId})`}>
         <rect x="0" y="0" width="120" height="32" fill={`url(#${patId})`} />
@@ -123,6 +163,44 @@ export const WashiTape: React.FC<WashiTapeProps> = ({
         />
       </g>
     </svg>
+  );
+};
+
+/**
+ * Corner-mounted diagonal Washi Tape helper for neatly taping card corners
+ */
+export const CornerWashiTape: React.FC<{
+  corner: 'top-left' | 'top-right' | 'bottom-left' | 'bottom-right';
+  color?: WashiColor;
+  variant?: WashiVariant;
+  width?: number;
+  height?: number;
+  className?: string;
+}> = ({
+  corner,
+  color = 'kraft',
+  variant = 'plaid',
+  width = 62,
+  height = 17,
+  className = '',
+}) => {
+  const posClass =
+    corner === 'top-left'
+      ? '-top-1.5 -left-3.5 -rotate-[34deg]'
+      : corner === 'top-right'
+      ? '-top-1.5 -right-3.5 rotate-[34deg]'
+      : corner === 'bottom-left'
+      ? '-bottom-1.5 -left-3.5 rotate-[34deg]'
+      : '-bottom-1.5 -right-3.5 -rotate-[34deg]';
+
+  return (
+    <WashiTape
+      color={color}
+      variant={variant}
+      width={width}
+      height={height}
+      className={`absolute z-20 ${posClass} ${className}`}
+    />
   );
 };
 
@@ -156,6 +234,118 @@ export const PaperClipSvg: React.FC<{
       strokeWidth="0.9"
       strokeLinecap="round"
     />
+  </svg>
+);
+
+/**
+ * Adorable Cat-Silhouette Bent Wire Paper Clip SVG!
+ * Looks like real brass/rose-gold stationery cat-head paperclips clipped onto card edges.
+ */
+export const CatPaperClipSvg: React.FC<{
+  color?: string;
+  className?: string;
+  size?: number;
+}> = ({ color = '#C48B3B', className = '', size = 38 }) => (
+  <svg
+    width={size}
+    height={Math.round(size * 1.18)}
+    viewBox="0 0 40 48"
+    fill="none"
+    aria-hidden="true"
+    className={`pointer-events-none select-none drop-shadow-[0_1.5px_2px_rgba(0,0,0,0.18)] ${className}`}
+  >
+    {/* Continuous metallic wire forming cat ears + head outline + inner paperclip loop */}
+    <path
+      d="M11 26 V15 L12.5 6.5 L18 11.5 C19.3 11.1 20.7 11.1 22 11.5 L27.5 6.5 L29 15 V33 C29 39.5 13 39.5 13 33 V20 C13 15.8 25 15.8 25 20 V31.5 C25 34.8 17 34.8 17 31.5 V22.5"
+      stroke={color}
+      strokeWidth="2.35"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    />
+    {/* Subtle metallic glint */}
+    <path
+      d="M12.8 7.5 L17.6 11.8 M27.2 7.5 L28.4 14.8 V32.2"
+      stroke="#FFFFFF"
+      strokeOpacity="0.45"
+      strokeWidth="0.9"
+      strokeLinecap="round"
+    />
+  </svg>
+);
+
+/**
+ * Cute Pastel Mini Binder / Bulldog Clip SVG for clipping journal sheets & goal cards
+ */
+export const MiniBinderClipSvg: React.FC<{
+  color?: string;
+  accentColor?: string;
+  className?: string;
+  size?: number;
+}> = ({ color = '#E3A2B6', accentColor = '#C97F97', className = '', size = 32 }) => (
+  <svg
+    width={size}
+    height={size}
+    viewBox="0 0 38 38"
+    fill="none"
+    aria-hidden="true"
+    className={`pointer-events-none select-none drop-shadow-[0_1.5px_2px_rgba(0,0,0,0.16)] ${className}`}
+  >
+    {/* Wire handles */}
+    <path
+      d="M15 16 C12 9 14 4 19 4 C24 4 26 9 23 16"
+      stroke="#8A827A"
+      strokeWidth="1.9"
+      strokeLinecap="round"
+      fill="none"
+    />
+    <path
+      d="M17 16 C15.5 11 16.5 7 19 7 C21.5 7 22.5 11 21 16"
+      stroke="#B2ABA3"
+      strokeWidth="1.3"
+      strokeLinecap="round"
+      fill="none"
+    />
+    {/* Trapezoid clip body */}
+    <path
+      d="M10 15.5 H28 L31 30.5 C31.2 31.8 30.2 33 28.8 33 H9.2 C7.8 33 6.8 31.8 7 30.5 Z"
+      fill={color}
+      stroke={accentColor}
+      strokeWidth="1.5"
+      strokeLinejoin="round"
+    />
+    {/* Metallic folded grip bar at bottom */}
+    <rect x="8.5" y="29" width="21" height="3.6" rx="1.8" fill={accentColor} fillOpacity="0.45" />
+    {/* Cute tiny white highlight */}
+    <path d="M12.5 19 H25.5" stroke="#FFFFFF" strokeOpacity="0.45" strokeWidth="1.4" strokeLinecap="round" />
+  </svg>
+);
+
+/**
+ * Handmade Matte Pastel Pushpin / Thumbtack SVG (for sticky-note card corners)
+ */
+export const ScrapbookPinSvg: React.FC<{
+  color?: string;
+  rimColor?: string;
+  className?: string;
+  size?: number;
+}> = ({ color = '#E98CA8', rimColor = '#C45B7B', className = '', size = 24 }) => (
+  <svg
+    width={size}
+    height={size}
+    viewBox="0 0 28 28"
+    fill="none"
+    aria-hidden="true"
+    className={`pointer-events-none select-none ${className}`}
+  >
+    {/* Ground shadow */}
+    <ellipse cx="16" cy="18" rx="7.5" ry="5.2" fill="#000000" fillOpacity="0.16" />
+    {/* Pin needle hint */}
+    <path d="M14 15 L17.5 21" stroke="#7A7269" strokeWidth="1.6" strokeLinecap="round" />
+    {/* Outer cap */}
+    <circle cx="13.5" cy="12.5" r="8" fill={color} stroke={rimColor} strokeWidth="1.5" />
+    {/* Inner bevel & shine */}
+    <circle cx="13.5" cy="12.5" r="5.2" fill="#FFFFFF" fillOpacity="0.18" />
+    <ellipse cx="10.8" cy="9.8" rx="2.3" ry="1.4" transform="rotate(-30 10.8 9.8)" fill="#FFFFFF" fillOpacity="0.62" />
   </svg>
 );
 
@@ -284,11 +474,11 @@ export const DoodleLeaf: React.FC<{ className?: string; color?: string }> = ({
 /**
  * Hand-drawn cute little daisy flower doodle
  */
-export const DoodleFlower: React.FC<{ className?: string; petalColor?: string; centerColor?: string }> = ({
-  className = '',
-  petalColor = '#E087A6',
-  centerColor = '#F3C65D',
-}) => (
+export const DoodleFlower: React.FC<{
+  className?: string;
+  petalColor?: string;
+  centerColor?: string;
+}> = ({ className = '', petalColor = '#E087A6', centerColor = '#F3C65D' }) => (
   <svg
     width="32"
     height="32"
@@ -308,6 +498,352 @@ export const DoodleFlower: React.FC<{ className?: string; petalColor?: string; c
       <ellipse cx="10.7" cy="23.3" rx="3.2" ry="4.6" transform="rotate(45 10.7 23.3)" />
     </g>
     <circle cx="17" cy="17" r="4.2" fill={centerColor} stroke="#C9942A" strokeWidth="1.3" />
+  </svg>
+);
+
+/* ============================================================================
+ * HAND-DRAWN CAT DOODLE LINE-ART SET (ลายเส้น Doodle น้องแมวสไตล์ Bullet Journal)
+ * ========================================================================== */
+
+/**
+ * Hand-sketched curled-up sleeping kitty doodle with floating "zZ"
+ * Ideal for the bottom-right corner of Sleep & Dream cards.
+ */
+export const DoodleSleepingCat: React.FC<{
+  className?: string;
+  inkColor?: string;
+  size?: number;
+}> = ({ className = '', inkColor = '#6A5B9E', size = 56 }) => (
+  <svg
+    width={size}
+    height={Math.round(size * 0.72)}
+    viewBox="0 0 64 46"
+    fill="none"
+    aria-hidden="true"
+    className={`pointer-events-none select-none ${className}`}
+  >
+    {/* Floating hand-drawn zZ */}
+    <path
+      d="M44 10 H50 L44.5 16 H50.5"
+      stroke={inkColor}
+      strokeWidth="1.5"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      strokeOpacity="0.78"
+    />
+    <path
+      d="M53 5 H57.5 L53.5 9.5 H58"
+      stroke={inkColor}
+      strokeWidth="1.3"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      strokeOpacity="0.58"
+    />
+    {/* Curled body loaf */}
+    <path
+      d="M13 35 C9 26 16 17 29 17 C41 17 49 23 49 32 C49 37 44 39 34 39 H19 C15 39 14 37 13 35 Z"
+      fill={inkColor}
+      fillOpacity="0.08"
+      stroke={inkColor}
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    />
+    {/* Tail curled gently around front */}
+    <path
+      d="M47 34 C53 33 56 37 51 40 C46 42 36 41 31 39.5"
+      stroke={inkColor}
+      strokeWidth="1.8"
+      strokeLinecap="round"
+    />
+    {/* Head & pointy ears resting on paws */}
+    <path
+      d="M13 31 C11 26 13 21 17 20 L16.5 13.5 L22 17.5 C24.5 17 27 17.5 29 18.8 L33 14.2 L33.5 21 C36 23 36.5 28 33 32"
+      fill={inkColor}
+      fillOpacity="0.06"
+      stroke={inkColor}
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    />
+    {/* Peaceful closed eyes */}
+    <path d="M18.5 26 Q20.5 28 22.5 26" stroke={inkColor} strokeWidth="1.5" strokeLinecap="round" />
+    <path d="M26.5 26 Q28.5 28 30.5 26" stroke={inkColor} strokeWidth="1.5" strokeLinecap="round" />
+    {/* Soft blush cheeks */}
+    <ellipse cx="16.8" cy="28.5" rx="2" ry="1.2" fill="#F29BB2" fillOpacity="0.65" />
+    <ellipse cx="32.2" cy="28.5" rx="2" ry="1.2" fill="#F29BB2" fillOpacity="0.65" />
+    {/* Tiny tucked paw */}
+    <ellipse
+      cx="24.5"
+      cy="34.5"
+      rx="4.2"
+      ry="2.5"
+      fill="#FFFFFF"
+      fillOpacity="0.4"
+      stroke={inkColor}
+      strokeWidth="1.5"
+    />
+  </svg>
+);
+
+/**
+ * Minimalist hand-drawn Cat Face Line-Art Doodle with whiskers & tiny sparkle
+ */
+export const DoodleCatFaceSketch: React.FC<{
+  className?: string;
+  inkColor?: string;
+  size?: number;
+}> = ({ className = '', inkColor = '#5E5045', size = 40 }) => (
+  <svg
+    width={size}
+    height={size}
+    viewBox="0 0 46 46"
+    fill="none"
+    aria-hidden="true"
+    className={`pointer-events-none select-none ${className}`}
+  >
+    {/* Hand-sketched cat head + ears */}
+    <path
+      d="M11 20 L9 9 L18 14 C21 13.2 25 13.2 28 14 L37 9 L35 20 C37.5 23.5 37.5 31 33 34.5 C28.5 37.8 17.5 37.8 13 34.5 C8.5 31 8.5 23.5 11 20 Z"
+      fill={inkColor}
+      fillOpacity="0.06"
+      stroke={inkColor}
+      strokeWidth="1.75"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    />
+    {/* Eyes */}
+    <circle cx="18" cy="24" r="1.6" fill={inkColor} />
+    <circle cx="28" cy="24" r="1.6" fill={inkColor} />
+    {/* Blush */}
+    <ellipse cx="14.2" cy="27.2" rx="2.3" ry="1.3" fill="#F29BB2" fillOpacity="0.62" />
+    <ellipse cx="31.8" cy="27.2" rx="2.3" ry="1.3" fill="#F29BB2" fillOpacity="0.62" />
+    {/* Nose + cute w mouth */}
+    <path
+      d="M21.7 26.2 L24.3 26.2 L23 27.6 Z"
+      fill={inkColor}
+      fillOpacity="0.7"
+    />
+    <path
+      d="M20 29.2 Q21.5 31 23 28.8 Q24.5 31 26 29.2"
+      stroke={inkColor}
+      strokeWidth="1.45"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    />
+    {/* Sketchy whiskers */}
+    <g stroke={inkColor} strokeOpacity="0.68" strokeWidth="1.3" strokeLinecap="round">
+      <path d="M4.5 24 L10.5 25" />
+      <path d="M5 28.5 L10.5 28" />
+      <path d="M41.5 24 L35.5 25" />
+      <path d="M41 28.5 L35.5 28" />
+    </g>
+    {/* Tiny sparkle above ear */}
+    <path
+      d="M39 7 V11 M37 9 H41"
+      stroke={inkColor}
+      strokeOpacity="0.6"
+      strokeWidth="1.2"
+      strokeLinecap="round"
+    />
+  </svg>
+);
+
+/**
+ * Playful hand-drawn Cat & Yarn Ball Doodle (great for Mood / Reflection card corners)
+ */
+export const DoodleCatWithYarn: React.FC<{
+  className?: string;
+  inkColor?: string;
+  yarnColor?: string;
+  size?: number;
+}> = ({ className = '', inkColor = '#9C4868', yarnColor = '#E888A8', size = 54 }) => (
+  <svg
+    width={size}
+    height={Math.round(size * 0.74)}
+    viewBox="0 0 64 48"
+    fill="none"
+    aria-hidden="true"
+    className={`pointer-events-none select-none ${className}`}
+  >
+    {/* Yarn ball */}
+    <circle
+      cx="14"
+      cy="34"
+      r="7.5"
+      fill={yarnColor}
+      fillOpacity="0.22"
+      stroke={yarnColor}
+      strokeWidth="1.6"
+    />
+    <path
+      d="M9 31 C13 29 17 31 20 35 M8.5 36 C12 37 16 35 19.5 31 M11 27.5 C13 31 13 36 11 40"
+      stroke={yarnColor}
+      strokeWidth="1.2"
+      strokeLinecap="round"
+    />
+    {/* Curving yarn string */}
+    <path
+      d="M6.5 37 C2 39 3 44 10 44 C18 44 21 41 27 42"
+      stroke={yarnColor}
+      strokeWidth="1.35"
+      strokeLinecap="round"
+    />
+    {/* Tiny heart above kitty */}
+    <path
+      d="M44 10.5 C44 10.5 40.5 8.2 40.5 6 C40.5 4.8 41.4 4 42.5 4 C43.2 4 43.8 4.4 44 5 C44.2 4.4 44.8 4 45.5 4 C46.6 4 47.5 4.8 47.5 6 C47.5 8.2 44 10.5 44 10.5 Z"
+      fill={yarnColor}
+      fillOpacity="0.55"
+    />
+    {/* Sitting kitty line-art */}
+    <path
+      d="M34 21 L32.5 13 L39 17 C41.5 16.5 44 16.5 46.5 17 L52 13 L51 21 C54 24 55 31 54 39 H32 C31.5 33 32 25 34 21 Z"
+      fill={inkColor}
+      fillOpacity="0.06"
+      stroke={inkColor}
+      strokeWidth="1.75"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    />
+    {/* Kitty tail curving up on the right */}
+    <path
+      d="M54 37 C60 35 61 27 57 24"
+      stroke={inkColor}
+      strokeWidth="1.75"
+      strokeLinecap="round"
+    />
+    {/* Paw reaching playfully toward yarn */}
+    <path
+      d="M32 33 C28 33 25 32 23 33.5 C22 34.5 23.5 36.5 26 36.5 H32"
+      fill="#FFFFFF"
+      fillOpacity="0.45"
+      stroke={inkColor}
+      strokeWidth="1.6"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    />
+    {/* Happy eyes & smile */}
+    <path d="M37.5 24 Q39 22.3 40.5 24" stroke={inkColor} strokeWidth="1.5" strokeLinecap="round" />
+    <path d="M45 24 Q46.5 22.3 48 24" stroke={inkColor} strokeWidth="1.5" strokeLinecap="round" />
+    <path
+      d="M41.2 26.8 Q42.8 28.4 44.4 26.8"
+      stroke={inkColor}
+      strokeWidth="1.4"
+      strokeLinecap="round"
+    />
+  </svg>
+);
+
+/**
+ * Hand-sketched Cat Paw Prints Trail Doodle (great for Goals & Journal Sheet corners)
+ */
+export const DoodleCatPawPrints: React.FC<{
+  className?: string;
+  color?: string;
+  size?: number;
+}> = ({ className = '', color = '#B07B3C', size = 56 }) => (
+  <svg
+    width={size}
+    height={Math.round(size * 0.56)}
+    viewBox="0 0 68 38"
+    fill="none"
+    aria-hidden="true"
+    className={`pointer-events-none select-none ${className}`}
+  >
+    {/* Paw 1 (bottom-left) */}
+    <g transform="translate(10 24) rotate(-22)" fill={color} fillOpacity="0.45">
+      <ellipse cx="0" cy="2" rx="4.2" ry="3.2" />
+      <circle cx="-4.3" cy="-2.2" r="1.6" />
+      <circle cx="-1.5" cy="-4" r="1.6" />
+      <circle cx="1.8" cy="-4" r="1.6" />
+      <circle cx="4.4" cy="-2.1" r="1.55" />
+    </g>
+    {/* Paw 2 (middle) */}
+    <g transform="translate(33 17) rotate(-14)" fill={color} fillOpacity="0.58">
+      <ellipse cx="0" cy="2" rx="4.4" ry="3.3" />
+      <circle cx="-4.4" cy="-2.2" r="1.65" />
+      <circle cx="-1.5" cy="-4.1" r="1.65" />
+      <circle cx="1.8" cy="-4.1" r="1.65" />
+      <circle cx="4.5" cy="-2.1" r="1.6" />
+    </g>
+    {/* Paw 3 (top-right) */}
+    <g transform="translate(55 11) rotate(-8)" fill={color} fillOpacity="0.72">
+      <ellipse cx="0" cy="2" rx="4" ry="3" />
+      <circle cx="-4" cy="-2" r="1.5" />
+      <circle cx="-1.3" cy="-3.8" r="1.5" />
+      <circle cx="1.7" cy="-3.8" r="1.5" />
+      <circle cx="4.2" cy="-2" r="1.45" />
+    </g>
+  </svg>
+);
+
+/**
+ * Handmade Rubber Ink Cat Postage Stamp SVG (charming stamp accent for diary header / corners)
+ */
+export const DoodleCatStickerStamp: React.FC<{
+  className?: string;
+  color?: string;
+  label?: string;
+  size?: number;
+}> = ({ className = '', color = '#B86A54', label = 'PURR DAY', size = 56 }) => (
+  <svg
+    width={size}
+    height={size}
+    viewBox="0 0 64 64"
+    fill="none"
+    aria-hidden="true"
+    className={`pointer-events-none select-none ${className}`}
+  >
+    {/* Outer ink ring */}
+    <circle
+      cx="32"
+      cy="32"
+      r="28.5"
+      stroke={color}
+      strokeWidth="1.7"
+      strokeDasharray="4 2.5"
+      strokeOpacity="0.72"
+    />
+    <circle
+      cx="32"
+      cy="32"
+      r="24.2"
+      stroke={color}
+      strokeWidth="1.15"
+      strokeOpacity="0.55"
+    />
+    {/* Mini cat head inside stamp */}
+    <path
+      d="M23 27 L21.5 18.5 L28 22.5 C30.5 21.8 33.5 21.8 36 22.5 L42.5 18.5 L41 27 C43 29.8 42.5 34.5 39 36.8 C35.5 39 28.5 39 25 36.8 C21.5 34.5 21 29.8 23 27 Z"
+      stroke={color}
+      strokeWidth="1.65"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      fill={color}
+      fillOpacity="0.1"
+    />
+    <circle cx="28.5" cy="29.5" r="1.2" fill={color} />
+    <circle cx="35.5" cy="29.5" r="1.2" fill={color} />
+    <path
+      d="M30.2 32.5 Q32 34 33.8 32.5"
+      stroke={color}
+      strokeWidth="1.3"
+      strokeLinecap="round"
+    />
+    {/* Stamp ink text along bottom */}
+    <text
+      x="32"
+      y="48.5"
+      textAnchor="middle"
+      fill={color}
+      fillOpacity="0.82"
+      fontSize="7.4"
+      fontWeight="700"
+      letterSpacing="1.2"
+      fontFamily="ui-monospace, SFMono-Regular, monospace"
+    >
+      {label}
+    </text>
   </svg>
 );
 
@@ -395,10 +931,7 @@ export const PeekingCatDoodle: React.FC<{
       <ellipse cx="56.5" cy="33" rx="3.4" ry="2" fill="#F49CAE" fillOpacity="0.7" />
 
       {/* Tiny nose & cat smile */}
-      <path
-        d="M38.5 31.5 L41.5 31.5 L40 33.4 Z"
-        fill="#E5869C"
-      />
+      <path d="M38.5 31.5 L41.5 31.5 L40 33.4 Z" fill="#E5869C" />
       <path
         d="M36.5 35 Q38.3 37 40 34.5 Q41.7 37 43.5 35"
         stroke={variant === 'tuxedo' ? '#FFFFFF' : stroke}
@@ -416,8 +949,24 @@ export const PeekingCatDoodle: React.FC<{
       </g>
 
       {/* Two little paws gripping the paper edge */}
-      <ellipse cx="24" cy="43" rx="6.5" ry="4.5" fill={variant === 'tuxedo' ? '#FFFFFF' : fur} stroke={stroke} strokeWidth="2" />
-      <ellipse cx="56" cy="43" rx="6.5" ry="4.5" fill={variant === 'tuxedo' ? '#FFFFFF' : fur} stroke={stroke} strokeWidth="2" />
+      <ellipse
+        cx="24"
+        cy="43"
+        rx="6.5"
+        ry="4.5"
+        fill={variant === 'tuxedo' ? '#FFFFFF' : fur}
+        stroke={stroke}
+        strokeWidth="2"
+      />
+      <ellipse
+        cx="56"
+        cy="43"
+        rx="6.5"
+        ry="4.5"
+        fill={variant === 'tuxedo' ? '#FFFFFF' : fur}
+        stroke={stroke}
+        strokeWidth="2"
+      />
       <path d="M22.5 41.5 V45 M25.5 41.5 V45" stroke={stroke} strokeWidth="1.2" strokeLinecap="round" />
       <path d="M54.5 41.5 V45 M57.5 41.5 V45" stroke={stroke} strokeWidth="1.2" strokeLinecap="round" />
     </svg>
@@ -443,7 +992,7 @@ export const BinderHolesStrip: React.FC<{ count?: number }> = ({ count = 10 }) =
 
 /* ============================================================================
  * HTML5 Canvas 2D Helpers (so exported PNG faithfully preserves every doodle,
- * translucent plaid washi tape, paperclip, torn edge & peeking cat!)
+ * translucent washi tape, cat paperclip, binder clip, pushpin, stamp & cat art!)
  * ========================================================================== */
 
 export function drawPlaidWashiTapeOnCanvas(
@@ -543,6 +1092,303 @@ export function drawPaperClipOnCanvas(
   ctx.bezierCurveTo(-4, 16, 4.5, 16, 4.5, 11);
   ctx.lineTo(4.5, -8);
   ctx.stroke();
+  ctx.restore();
+}
+
+export function drawCatPaperClipOnCanvas(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  angleRad = 0.14,
+  color = '#C48B3B'
+) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(angleRad);
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 3;
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  ctx.beginPath();
+  ctx.moveTo(-10, 4);
+  ctx.lineTo(-10, -8);
+  ctx.lineTo(-8, -19);
+  ctx.lineTo(-2, -13);
+  ctx.lineTo(2, -13);
+  ctx.lineTo(8, -19);
+  ctx.lineTo(10, -8);
+  ctx.lineTo(10, 14);
+  ctx.bezierCurveTo(10, 22, -8, 22, -8, 14);
+  ctx.lineTo(-8, -2);
+  ctx.bezierCurveTo(-8, -7, 5, -7, 5, -2);
+  ctx.lineTo(5, 11);
+  ctx.bezierCurveTo(5, 15, -3.5, 15, -3.5, 11);
+  ctx.lineTo(-3.5, 1);
+  ctx.stroke();
+  ctx.restore();
+}
+
+export function drawMiniBinderClipOnCanvas(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  angleRad = -0.06,
+  color = '#E3A2B6',
+  accentColor = '#C97F97'
+) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(angleRad);
+  // Wire handle
+  ctx.strokeStyle = '#8A827A';
+  ctx.lineWidth = 2.4;
+  ctx.beginPath();
+  ctx.moveTo(-5, -2);
+  ctx.bezierCurveTo(-9, -12, -6, -18, 0, -18);
+  ctx.bezierCurveTo(6, -18, 9, -12, 5, -2);
+  ctx.stroke();
+
+  // Body trapezoid
+  ctx.fillStyle = color;
+  ctx.strokeStyle = accentColor;
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(-11, -2);
+  ctx.lineTo(11, -2);
+  ctx.lineTo(14, 16);
+  ctx.lineTo(-14, 16);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+  ctx.restore();
+}
+
+export function drawPushPinOnCanvas(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  color = '#E98CA8',
+  rimColor = '#C45B7B'
+) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.fillStyle = 'rgba(0,0,0,0.16)';
+  ctx.beginPath();
+  ctx.ellipse(3, 5, 9.5, 6.5, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.fillStyle = color;
+  ctx.strokeStyle = rimColor;
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.arc(0, 0, 10, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.fillStyle = 'rgba(255,255,255,0.6)';
+  ctx.beginPath();
+  ctx.ellipse(-3.5, -3.5, 3, 1.8, -0.5, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+}
+
+export function drawSleepingCatDoodleOnCanvas(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  scale = 1,
+  inkColor = '#6A5B9E'
+) {
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.scale(scale, scale);
+  ctx.strokeStyle = inkColor;
+  ctx.fillStyle = `${inkColor}18`;
+  ctx.lineWidth = 2;
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+
+  // Body
+  ctx.beginPath();
+  ctx.moveTo(-22, 8);
+  ctx.bezierCurveTo(-25, -4, -14, -12, 0, -12);
+  ctx.bezierCurveTo(14, -12, 22, -5, 22, 5);
+  ctx.bezierCurveTo(22, 11, 14, 13, 0, 13);
+  ctx.lineTo(-16, 13);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+
+  // Ears & head outline
+  ctx.beginPath();
+  ctx.moveTo(-18, -6);
+  ctx.lineTo(-19, -16);
+  ctx.lineTo(-11, -10);
+  ctx.moveTo(-3, -10);
+  ctx.lineTo(3, -16);
+  ctx.lineTo(4, -6);
+  ctx.stroke();
+
+  // Closed eyes
+  ctx.beginPath();
+  ctx.moveTo(-15, -1);
+  ctx.quadraticCurveTo(-12.5, 2, -10, -1);
+  ctx.moveTo(-6, -1);
+  ctx.quadraticCurveTo(-3.5, 2, -1, -1);
+  ctx.stroke();
+
+  // Tail
+  ctx.beginPath();
+  ctx.moveTo(20, 7);
+  ctx.bezierCurveTo(28, 7, 29, 13, 21, 15);
+  ctx.stroke();
+
+  // Tiny Z
+  ctx.font = '700 11px ui-monospace, monospace';
+  ctx.fillStyle = inkColor;
+  ctx.fillText('zZ', 13, -14);
+  ctx.restore();
+}
+
+export function drawCatFaceDoodleOnCanvas(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  scale = 1,
+  inkColor = '#5E5045'
+) {
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.scale(scale, scale);
+  ctx.strokeStyle = inkColor;
+  ctx.fillStyle = `${inkColor}12`;
+  ctx.lineWidth = 2;
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+
+  ctx.beginPath();
+  ctx.moveTo(-13, -3);
+  ctx.lineTo(-15, -15);
+  ctx.lineTo(-5, -9);
+  ctx.quadraticCurveTo(0, -10.5, 5, -9);
+  ctx.lineTo(15, -15);
+  ctx.lineTo(13, -3);
+  ctx.bezierCurveTo(16, 2, 15, 10, 10, 13);
+  ctx.bezierCurveTo(5, 16, -5, 16, -10, 13);
+  ctx.bezierCurveTo(-15, 10, -16, 2, -13, -3);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.fillStyle = inkColor;
+  ctx.beginPath();
+  ctx.arc(-5.5, 1, 1.8, 0, Math.PI * 2);
+  ctx.arc(5.5, 1, 1.8, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.fillStyle = 'rgba(242, 155, 178, 0.65)';
+  ctx.beginPath();
+  ctx.ellipse(-9.5, 4.5, 2.5, 1.4, 0, 0, Math.PI * 2);
+  ctx.ellipse(9.5, 4.5, 2.5, 1.4, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Whiskers
+  ctx.strokeStyle = `${inkColor}AA`;
+  ctx.lineWidth = 1.4;
+  ctx.beginPath();
+  ctx.moveTo(-20, 1);
+  ctx.lineTo(-13, 2);
+  ctx.moveTo(-19, 6);
+  ctx.lineTo(-13, 5.5);
+  ctx.moveTo(20, 1);
+  ctx.lineTo(13, 2);
+  ctx.moveTo(19, 6);
+  ctx.lineTo(13, 5.5);
+  ctx.stroke();
+  ctx.restore();
+}
+
+export function drawCatPawPrintsOnCanvas(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  color = '#B07B3C'
+) {
+  const drawSinglePaw = (px: number, py: number, rot: number, alpha: number) => {
+    ctx.save();
+    ctx.translate(px, py);
+    ctx.rotate(rot);
+    ctx.globalAlpha = alpha;
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.ellipse(0, 2.5, 5, 3.8, 0, 0, Math.PI * 2);
+    ctx.fill();
+    const toes: [number, number][] = [
+      [-5.2, -2.6],
+      [-1.8, -4.8],
+      [2.1, -4.8],
+      [5.3, -2.5],
+    ];
+    toes.forEach(([tx, ty]) => {
+      ctx.beginPath();
+      ctx.arc(tx, ty, 1.9, 0, Math.PI * 2);
+      ctx.fill();
+    });
+    ctx.restore();
+  };
+
+  drawSinglePaw(x - 24, y + 7, -0.36, 0.42);
+  drawSinglePaw(x, y, -0.22, 0.56);
+  drawSinglePaw(x + 24, y - 7, -0.12, 0.7);
+}
+
+export function drawCatStampOnCanvas(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  color = '#B86A54',
+  label = 'PURR DAY'
+) {
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.rotate(0.14);
+
+  ctx.strokeStyle = color;
+  ctx.globalAlpha = 0.72;
+  ctx.lineWidth = 2;
+  ctx.setLineDash([5, 3]);
+  ctx.beginPath();
+  ctx.arc(0, 0, 34, 0, Math.PI * 2);
+  ctx.stroke();
+
+  ctx.setLineDash([]);
+  ctx.lineWidth = 1.3;
+  ctx.beginPath();
+  ctx.arc(0, 0, 29, 0, Math.PI * 2);
+  ctx.stroke();
+
+  // Mini cat head
+  ctx.beginPath();
+  ctx.moveTo(-10, -4);
+  ctx.lineTo(-12, -14);
+  ctx.lineTo(-4, -9);
+  ctx.quadraticCurveTo(0, -10.5, 4, -9);
+  ctx.lineTo(12, -14);
+  ctx.lineTo(10, -4);
+  ctx.bezierCurveTo(13, 1, 12, 6, 8, 9);
+  ctx.bezierCurveTo(4, 11.5, -4, 11.5, -8, 9);
+  ctx.bezierCurveTo(-12, 6, -13, 1, -10, -4);
+  ctx.closePath();
+  ctx.fillStyle = `${color}1C`;
+  ctx.fill();
+  ctx.lineWidth = 1.8;
+  ctx.stroke();
+
+  ctx.fillStyle = color;
+  ctx.font = '700 9px "JetBrains Mono", monospace';
+  ctx.textAlign = 'center';
+  ctx.fillText(label, 0, 21);
+
   ctx.restore();
 }
 
