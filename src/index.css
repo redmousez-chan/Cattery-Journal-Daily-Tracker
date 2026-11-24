@@ -111,6 +111,55 @@
   background-image: radial-gradient(rgba(232, 236, 233, 0.1) 1px, transparent 1px);
 }
 
+/* Handmade Bullet Journal & Scrapbook Collage Utilities */
+.scrapbook-ruled-card {
+  background-image: repeating-linear-gradient(
+    to bottom,
+    transparent 0px,
+    transparent 27px,
+    rgba(138, 121, 93, 0.14) 27px,
+    rgba(138, 121, 93, 0.14) 28px
+  );
+  background-position: 0 10px;
+}
+
+.dark .scrapbook-ruled-card {
+  background-image: repeating-linear-gradient(
+    to bottom,
+    transparent 0px,
+    transparent 27px,
+    rgba(226, 234, 229, 0.08) 27px,
+    rgba(226, 234, 229, 0.08) 28px
+  );
+}
+
+.scrapbook-postit-shadow {
+  box-shadow:
+    0 3px 10px -2px rgba(42, 34, 24, 0.1),
+    0 1px 2px rgba(42, 34, 24, 0.06);
+}
+
+.dark .scrapbook-postit-shadow {
+  box-shadow:
+    0 4px 14px -3px rgba(0, 0, 0, 0.35),
+    0 1px 2px rgba(0, 0, 0, 0.25);
+}
+
+@keyframes scrapbookShuffleSettle {
+  0% {
+    opacity: 0.65;
+    transform: translateY(6px) scale(0.985);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.scrapbook-shuffle-settle {
+  animation: scrapbookShuffleSettle 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
 .pb-safe {
   padding-bottom: env(safe-area-inset-bottom, 0px);
 }

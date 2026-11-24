@@ -24,6 +24,10 @@ export default defineConfig(() => {
           short_name: 'Cattery',
           description:
             'Daily trackers, 6-dimension life goals, smart journal, and companion cat room by Saturday Sister.',
+          lang: 'th',
+          dir: 'ltr',
+          categories: ['lifestyle', 'productivity'],
+          prefer_related_applications: false,
           theme_color: '#2F6B4F',
           background_color: '#FAF8F4',
           display: 'standalone',

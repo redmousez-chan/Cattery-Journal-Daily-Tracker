@@ -7,8 +7,10 @@ import {
   Image as ImageIcon,
   Layers,
   Maximize2,
+  MoonStar,
   Palette,
   Share2,
+  Shuffle,
   SlidersHorizontal,
   Smile,
   Sparkles,
@@ -23,6 +25,23 @@ import {
 } from '../data/dimensions';
 import { SATURDAY_SISTER_CARDS } from '../data/tarotDeckData';
 import { fetchLiveWeather } from '../services/weatherAndHealth';
+import {
+  BinderHolesStrip,
+  DoodleFlower,
+  DoodleLeaf,
+  DoodleStars,
+  PaperClipSvg,
+  PeekingCatDoodle,
+  TornEdgeSvg,
+  WashiTape,
+  drawDoodleFlowerOnCanvas,
+  drawDoodleStarOnCanvas,
+  drawPaperClipOnCanvas,
+  drawPeekingCatOnCanvas,
+  drawPlaidWashiTapeOnCanvas,
+  drawTornCardPathOnCanvas,
+  type WashiColor,
+} from './ScrapbookDecorations';
 import type {
   AccentTheme,
   AppLanguage,
@@ -35,6 +54,7 @@ import type {
 } from '../types/journal';
 
 export type DiarySectionKey =
+  | 'sleep'
   | 'weather'
   | 'tarot'
   | 'mood'
@@ -42,6 +62,13 @@ export type DiarySectionKey =
   | 'photos'
   | 'finance'
   | 'goals';
+
+export type ScrapbookLayoutId =
+  | 'collage_grid'
+  | 'torn_zigzag'
+  | 'pastel_cloud'
+  | 'ruled_notebook'
+  | 'sticky_scrapbook';
 
 type PhotoSize = 'sm' | 'md' | 'lg';
 type DiarySortMode = 'time' | 'story';
@@ -53,6 +80,52 @@ type DiaryPaperThemeId =
   | 'lavender_mist'
   | 'cozy_kraft';
 
+interface ScrapbookLayoutDef {
+  id: ScrapbookLayoutId;
+  labelTh: string;
+  labelEn: string;
+  descTh: string;
+  descEn: string;
+}
+
+const SCRAPBOOK_LAYOUTS: ScrapbookLayoutDef[] = [
+  {
+    id: 'collage_grid',
+    labelTh: 'คอลลาจ 2 คอลัมน์',
+    labelEn: '2-Column Collage',
+    descTh: 'ตัดแปะคู่กัน 2 คอลัมน์ เอียงน่ารักพอดีตา',
+    descEn: 'Balanced 2-column cut-and-paste collage',
+  },
+  {
+    id: 'torn_zigzag',
+    labelTh: 'กระดาษฉีกสลับซ้ายขวา',
+    labelEn: 'Torn Zig-Zag',
+    descTh: 'กระดาษฉีกขอบหยักเอียงสลับซ้ายขวาแปะเทปสก๊อต',
+    descEn: 'Alternating hand-torn scraps with plaid tape',
+  },
+  {
+    id: 'pastel_cloud',
+    labelTh: 'ก้อนเมฆพาสเทล',
+    labelEn: 'Pastel Cloud',
+    descTh: 'การ์ดขอบนุ่มสีพาสเทลพร้อมดาวและดอกไม้วาดมือ',
+    descEn: 'Soft pastel clouds with twinkling star doodles',
+  },
+  {
+    id: 'ruled_notebook',
+    labelTh: 'สมุดโน้ตมีเส้น',
+    labelEn: 'Ruled Notebook',
+    descTh: 'หน้าสมุดสันห่วงมีเส้นบรรทัด หนีบคลิปกระดาษ',
+    descEn: 'Loose-leaf lined notebook with clipped cards',
+  },
+  {
+    id: 'sticky_scrapbook',
+    labelTh: 'โพสต์อิทคอลลาจ',
+    labelEn: 'Post-It Board',
+    descTh: 'บอร์ดโพสต์อิทหลากสีพาสเทลแบบแฮนด์เมด',
+    descEn: 'Colorful pastel sticky-note pinboard collage',
+  },
+];
+
 interface DiaryPaperThemeDef {
   id: DiaryPaperThemeId;
   labelTh: string;
@@ -63,6 +136,7 @@ interface DiaryPaperThemeDef {
   borderHex: string;
   patternType: 'dots' | 'grid' | 'lines';
   patternRgba: string;
+  washiColor: WashiColor;
   washiHex: string;
   dashedFrame?: boolean;
   cardBgClass: string;
@@ -75,11 +149,12 @@ const DIARY_PAPER_THEMES: DiaryPaperThemeDef[] = [
     labelTh: 'ครีมจุดนวล',
     labelEn: 'Warm Cream',
     swatchHex: '#FAF6EE',
-    outerCanvasBg: '#FAF6EE',
-    sheetCanvasBg: '#FFFFFF',
+    outerCanvasBg: '#F6EFE2',
+    sheetCanvasBg: '#FFFDF8',
     borderHex: '#DFD4BE',
     patternType: 'dots',
-    patternRgba: 'rgba(26, 38, 32, 0.08)',
+    patternRgba: 'rgba(62, 54, 42, 0.11)',
+    washiColor: 'mint',
     washiHex: '#2F6B4F',
     cardBgClass: 'bg-[#FFFDF8] dark:bg-[#151D19] bujo-dots',
     cardBorderClass: 'border-2 border-[#E5DCC8] dark:border-white/12',
@@ -89,11 +164,12 @@ const DIARY_PAPER_THEMES: DiaryPaperThemeDef[] = [
     labelTh: 'มัทฉะตาราง',
     labelEn: 'Matcha Grid',
     swatchHex: '#EDF5EF',
-    outerCanvasBg: '#E9F2EC',
+    outerCanvasBg: '#E7F1EA',
     sheetCanvasBg: '#FAFDFA',
     borderHex: '#A7CBB5',
     patternType: 'grid',
     patternRgba: 'rgba(47, 107, 79, 0.09)',
+    washiColor: 'mint',
     washiHex: '#4E8C69',
     cardBgClass: 'bg-[#F4FAF6] dark:bg-[#131F19]',
     cardBorderClass: 'border-2 border-[#BBD7C6] dark:border-[#2F6B4F]/45',
@@ -103,11 +179,12 @@ const DIARY_PAPER_THEMES: DiaryPaperThemeDef[] = [
     labelTh: 'ซากุระขอบประ',
     labelEn: 'Sakura Frame',
     swatchHex: '#FDF1F5',
-    outerCanvasBg: '#FCEEF3',
-    sheetCanvasBg: '#FFFDFD',
+    outerCanvasBg: '#FCECF2',
+    sheetCanvasBg: '#FFFDFE',
     borderHex: '#E5AEC0',
     patternType: 'dots',
-    patternRgba: 'rgba(196, 85, 122, 0.11)',
+    patternRgba: 'rgba(196, 85, 122, 0.12)',
+    washiColor: 'pink',
     washiHex: '#C4557A',
     dashedFrame: true,
     cardBgClass: 'bg-[#FFF7FA] dark:bg-[#1F171B] bujo-dots',
@@ -118,11 +195,12 @@ const DIARY_PAPER_THEMES: DiaryPaperThemeDef[] = [
     labelTh: 'ลาเวนเดอร์',
     labelEn: 'Lavender Mist',
     swatchHex: '#F4F0FA',
-    outerCanvasBg: '#F1ECF9',
+    outerCanvasBg: '#EFE9F8',
     sheetCanvasBg: '#FDFCFF',
     borderHex: '#C8B9E6',
     patternType: 'lines',
-    patternRgba: 'rgba(124, 91, 166, 0.10)',
+    patternRgba: 'rgba(124, 91, 166, 0.11)',
+    washiColor: 'lavender',
     washiHex: '#7C5BA6',
     cardBgClass: 'bg-[#F9F6FE] dark:bg-[#1A1722]',
     cardBorderClass: 'border-2 border-[#D2C5EB] dark:border-[#7C5BA6]/45',
@@ -132,11 +210,12 @@ const DIARY_PAPER_THEMES: DiaryPaperThemeDef[] = [
     labelTh: 'คราฟท์วินเทจ',
     labelEn: 'Vintage Kraft',
     swatchHex: '#F3E7D3',
-    outerCanvasBg: '#EFE1CA',
-    sheetCanvasBg: '#FDF9F0',
+    outerCanvasBg: '#EDE0CA',
+    sheetCanvasBg: '#FDF8EE',
     borderHex: '#C9AE87',
     patternType: 'lines',
     patternRgba: 'rgba(143, 103, 52, 0.11)',
+    washiColor: 'kraft',
     washiHex: '#B6763C',
     dashedFrame: true,
     cardBgClass: 'bg-[#F9F1E4] dark:bg-[#1E1A15]',
@@ -146,6 +225,28 @@ const DIARY_PAPER_THEMES: DiaryPaperThemeDef[] = [
 
 const PAPER_THEME_STORAGE_KEY = 'cattery_diary_paper_theme_v1';
 const SORT_MODE_STORAGE_KEY = 'cattery_diary_sort_mode_v1';
+const DATE_LAYOUT_STORAGE_KEY = 'cattery_diary_layouts_by_date_v1';
+
+function loadSavedLayoutsByDate(): Record<string, ScrapbookLayoutId> {
+  try {
+    const raw = window.localStorage.getItem(DATE_LAYOUT_STORAGE_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as Record<string, ScrapbookLayoutId>;
+    return parsed && typeof parsed === 'object' ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+function saveLayoutForDate(dateKey: string, layoutId: ScrapbookLayoutId) {
+  try {
+    const existing = loadSavedLayoutsByDate();
+    existing[dateKey] = layoutId;
+    window.localStorage.setItem(DATE_LAYOUT_STORAGE_KEY, JSON.stringify(existing));
+  } catch {
+    // Ignore storage errors
+  }
+}
 
 function getEntryTimeLabel(entry: BuJoEntry): string {
   if (entry.time && /^\d{1,2}:\d{2}/.test(entry.time.trim())) {
@@ -165,6 +266,12 @@ function getEntryChronoKey(entry: BuJoEntry): string {
   return `${timePart}::${entry.createdAt || entry.id}`;
 }
 
+function isDreamEntry(entry: BuJoEntry): boolean {
+  const rawTopic = (entry.topic || '').trim();
+  const tags = entry.tags || [];
+  return entry.type === 'dream' || rawTopic === 'ความฝัน' || tags.includes('ความฝัน');
+}
+
 function getStoryGroupMeta(
   entry: BuJoEntry,
   isEn: boolean
@@ -173,7 +280,7 @@ function getStoryGroupMeta(
   const rawFolder = (entry.folder || '').trim();
   const tags = entry.tags || [];
 
-  if (entry.type === 'dream' || rawTopic === 'ความฝัน' || tags.includes('ความฝัน')) {
+  if (isDreamEntry(entry)) {
     return { key: 'dream', emoji: '🌙', label: isEn ? 'Dreams' : 'ความฝัน' };
   }
   if (rawTopic === 'ไพ่ทาโรต์' || tags.includes('ไพ่ทาโรต์')) {
@@ -205,6 +312,16 @@ function getStoryGroupMeta(
     emoji: '📝',
     label: isEn ? 'Daily Stories' : 'เรื่องราวทั่วไป',
   };
+}
+
+function getWakeFeelingLabel(
+  feeling: DailyTrackerLog['wakeFeeling'],
+  isEn: boolean
+): string {
+  if (feeling === 'refreshed') return isEn ? 'Refreshed' : 'ตื่นมาสดชื่น';
+  if (feeling === 'groggy') return isEn ? 'Sleepy' : 'ยังง่วงอยู่หน่อย';
+  if (feeling === 'neutral') return isEn ? 'Calm & steady' : 'สบายๆ ปกติ';
+  return '';
 }
 
 interface DailyDiaryViewProps {
@@ -304,8 +421,29 @@ export const DailyDiaryView: React.FC<DailyDiaryViewProps> = ({
 }) => {
   const isEn = language === 'en';
   const numLocale = isEn ? 'en-US' : 'th-TH';
+
   const [showSectionPicker, setShowSectionPicker] = useState(false);
   const [showPaperPicker, setShowPaperPicker] = useState(false);
+  const [shuffleTick, setShuffleTick] = useState(0);
+
+  const [layoutId, setLayoutId] = useState<ScrapbookLayoutId>(() => {
+    const savedMap = loadSavedLayoutsByDate();
+    const saved = savedMap[selectedDate];
+    if (saved && SCRAPBOOK_LAYOUTS.some((l) => l.id === saved)) return saved;
+    return 'collage_grid';
+  });
+
+  // Sync per-date saved layout whenever selectedDate changes
+  useEffect(() => {
+    const savedMap = loadSavedLayoutsByDate();
+    const saved = savedMap[selectedDate];
+    if (saved && SCRAPBOOK_LAYOUTS.some((l) => l.id === saved)) {
+      setLayoutId(saved);
+    } else {
+      setLayoutId('collage_grid');
+    }
+  }, [selectedDate]);
+
   const [paperThemeId, setPaperThemeId] = useState<DiaryPaperThemeId>(() => {
     try {
       const saved = window.localStorage.getItem(PAPER_THEME_STORAGE_KEY) as DiaryPaperThemeId | null;
@@ -315,6 +453,7 @@ export const DailyDiaryView: React.FC<DailyDiaryViewProps> = ({
     }
     return 'cream_dots';
   });
+
   const [sortMode, setSortMode] = useState<DiarySortMode>(() => {
     try {
       const saved = window.localStorage.getItem(SORT_MODE_STORAGE_KEY) as DiarySortMode | null;
@@ -324,7 +463,9 @@ export const DailyDiaryView: React.FC<DailyDiaryViewProps> = ({
     }
     return 'time';
   });
+
   const [included, setIncluded] = useState<Record<DiarySectionKey, boolean>>({
+    sleep: true,
     weather: true,
     tarot: true,
     mood: true,
@@ -333,13 +474,40 @@ export const DailyDiaryView: React.FC<DailyDiaryViewProps> = ({
     finance: true,
     goals: true,
   });
+
   const [weather, setWeather] = useState<WeatherSnapshot | null>(null);
   const [exportBusy, setExportBusy] = useState(false);
+
+  const activeLayout = useMemo(
+    () => SCRAPBOOK_LAYOUTS.find((l) => l.id === layoutId) || SCRAPBOOK_LAYOUTS[0],
+    [layoutId]
+  );
 
   const activePaperTheme = useMemo(
     () => DIARY_PAPER_THEMES.find((t) => t.id === paperThemeId) || DIARY_PAPER_THEMES[0],
     [paperThemeId]
   );
+
+  const handleSelectLayout = (nextId: ScrapbookLayoutId, notify = false) => {
+    setLayoutId(nextId);
+    setShuffleTick((t) => t + 1);
+    saveLayoutForDate(selectedDate, nextId);
+    if (notify) {
+      const def = SCRAPBOOK_LAYOUTS.find((l) => l.id === nextId);
+      if (def) {
+        onActionToast?.(
+          isEn ? `Layout: ${def.labelEn}` : `จัดหน้าใหม่แบบ: ${def.labelTh}`,
+          isEn ? 'Saved automatically for this date' : 'บันทึกรูปแบบที่ชอบไว้สำหรับวันนี้แล้ว'
+        );
+      }
+    }
+  };
+
+  const handleShuffleLayout = () => {
+    const others = SCRAPBOOK_LAYOUTS.filter((l) => l.id !== layoutId);
+    const picked = others[Math.floor(Math.random() * others.length)] || SCRAPBOOK_LAYOUTS[0];
+    handleSelectLayout(picked.id, true);
+  };
 
   const handleSelectPaperTheme = (id: DiaryPaperThemeId) => {
     setPaperThemeId(id);
@@ -411,12 +579,40 @@ export const DailyDiaryView: React.FC<DailyDiaryViewProps> = ({
     [entries]
   );
 
+  // Extract dream entries for the Sleep & Dream scrapbook card
+  const dreamEntries = useMemo(
+    () => sortedEntriesByTime.filter((e) => isDreamEntry(e)),
+    [sortedEntriesByTime]
+  );
+
+  const hasSleepOrDreamData = Boolean(
+    dayLog.sleepHours != null ||
+      dayLog.sleepQuality ||
+      dayLog.wakeFeeling ||
+      (dayLog.dreamTags && dayLog.dreamTags.length > 0) ||
+      dreamEntries.length > 0
+  );
+
+  const hasMoodData = Boolean(
+    moodMeta || dayLog.moodReason || dayLog.bedtimeStory || loggedActivities.length > 0
+  );
+
+  // Avoid showing duplicate plain-text dream notes when Sleep & Dream card is already displaying them
+  const visibleNoteEntries = useMemo(() => {
+    if (included.sleep && hasSleepOrDreamData) {
+      return sortedEntriesByTime.filter(
+        (e) => !isDreamEntry(e) || (e.images && e.images.length > 0)
+      );
+    }
+    return sortedEntriesByTime;
+  }, [sortedEntriesByTime, included.sleep, hasSleepOrDreamData]);
+
   const groupedEntriesByStory = useMemo(() => {
     const map = new Map<
       string,
       { key: string; emoji: string; label: string; items: BuJoEntry[] }
     >();
-    sortedEntriesByTime.forEach((entry) => {
+    visibleNoteEntries.forEach((entry) => {
       const meta = getStoryGroupMeta(entry, isEn);
       const existing = map.get(meta.key);
       if (existing) {
@@ -426,7 +622,7 @@ export const DailyDiaryView: React.FC<DailyDiaryViewProps> = ({
       }
     });
     return Array.from(map.values());
-  }, [sortedEntriesByTime, isEn]);
+  }, [visibleNoteEntries, isEn]);
 
   const dayPhotos = useMemo(() => {
     const list: {
@@ -462,8 +658,13 @@ export const DailyDiaryView: React.FC<DailyDiaryViewProps> = ({
       else if (tx.type === 'expense') expense += tx.amount;
       else if (tx.type === 'saving') saving += tx.amount;
     });
-    return { income, expense, saving, hasAny: income > 0 || expense > 0 || saving > 0 };
-  }, [transactions, selectedDate]);
+    return {
+      income,
+      expense,
+      saving,
+      hasAny: income > 0 || expense > 0 || saving > 0 || Boolean(dayLog.noSpendingDay),
+    };
+  }, [transactions, selectedDate, dayLog.noSpendingDay]);
 
   const dayGoalHighlights = useMemo(() => {
     return goals
@@ -473,6 +674,25 @@ export const DailyDiaryView: React.FC<DailyDiaryViewProps> = ({
       }))
       .filter((item) => item.logged > 0);
   }, [goals, dayLog.goalProgress]);
+
+  const showSleep = included.sleep && hasSleepOrDreamData;
+  const showWeather = included.weather && Boolean(weather);
+  const showTarot = included.tarot && Boolean(tarotCard);
+  const showMood = included.mood && hasMoodData;
+  const showNotes = included.notes && visibleNoteEntries.length > 0;
+  const showFallbackPhotos = !showNotes && included.photos && dayPhotos.length > 0;
+  const showFinance = included.finance && dayFinance.hasAny;
+  const showGoals = included.goals && dayGoalHighlights.length > 0;
+
+  const hasAnyVisibleContent =
+    showSleep ||
+    showWeather ||
+    showTarot ||
+    showMood ||
+    showNotes ||
+    showFallbackPhotos ||
+    showFinance ||
+    showGoals;
 
   const handleResizePhoto = (
     entryId: string,
@@ -493,6 +713,7 @@ export const DailyDiaryView: React.FC<DailyDiaryViewProps> = ({
   };
 
   const sectionToggleOptions: { key: DiarySectionKey; labelTh: string; labelEn: string }[] = [
+    { key: 'sleep', labelTh: 'การนอน & ความฝัน', labelEn: 'Sleep & Dream' },
     { key: 'weather', labelTh: 'สภาพอากาศ', labelEn: 'Weather' },
     { key: 'tarot', labelTh: 'ไพ่ประจำวัน', labelEn: 'Tarot' },
     { key: 'mood', labelTh: 'อารมณ์ & กิจกรรม', labelEn: 'Mood' },
@@ -502,13 +723,23 @@ export const DailyDiaryView: React.FC<DailyDiaryViewProps> = ({
     { key: 'goals', labelTh: 'เป้าหมายวันนี้', labelEn: 'Goals' },
   ];
 
-  // Render crisp high-resolution PNG diary page on HTML5 Canvas
+  const fmtMoney = (n: number) =>
+    hideFinancialAmounts ? '••••' : `฿${n.toLocaleString(numLocale)}`;
+
+  /* ==========================================================================
+   * Layout-Aware High-Resolution Scrapbook Collage PNG Export (Canvas 2D)
+   * Faithfully draws the active Scrapbook Template, Plaid Washi Tape,
+   * Paperclips, Torn Edges, Pastel Post-Its, Doodles & Peeking Cat!
+   * ======================================================================== */
   const renderDiaryPngBlob = async (): Promise<Blob | null> => {
     const width = 1080;
-    const padX = 76;
-    const innerW = width - padX * 2;
+    const isRuledBook = layoutId === 'ruled_notebook';
+    const padLeft = isRuledBook ? 106 : 74;
+    const padRight = 74;
+    const innerW = width - padLeft - padRight;
+    const colGap = 24;
+    const halfW = Math.floor((innerW - colGap) / 2);
 
-    // Preload attached images if photos section is enabled
     const loadedPhotos =
       included.photos && dayPhotos.length > 0
         ? await Promise.all(
@@ -535,9 +766,9 @@ export const DailyDiaryView: React.FC<DailyDiaryViewProps> = ({
         size === 'sm'
           ? Math.round(containerW * 0.46)
           : size === 'lg'
-          ? containerW - 36
-          : Math.round(containerW * 0.72);
-      const maxH = size === 'sm' ? 360 : size === 'lg' ? 680 : 520;
+          ? containerW - 44
+          : Math.round(containerW * 0.7);
+      const maxH = size === 'sm' ? 350 : size === 'lg' ? 660 : 500;
       const natW = Math.max(1, img ? img.naturalWidth || img.width : 4);
       const natH = Math.max(1, img ? img.naturalHeight || img.height : 3);
       const scale = Math.min(maxW / natW, maxH / natH);
@@ -547,466 +778,818 @@ export const DailyDiaryView: React.FC<DailyDiaryViewProps> = ({
       };
     };
 
-    const measureEntryBlockHeight = (mContext: CanvasRenderingContext2D, entry: BuJoEntry): number => {
-      mContext.font = '400 23px "IBM Plex Sans Thai", sans-serif';
+    const measureCanvas = document.createElement('canvas');
+    const mCtx = measureCanvas.getContext('2d');
+    if (!mCtx) return null;
+
+    type CompactKey = 'weather' | 'tarot' | 'sleep' | 'mood' | 'finance' | 'goals';
+
+    const measureCompactCardHeight = (key: CompactKey, cardW: number): number => {
+      const contentW = cardW - 48;
+      if (key === 'weather') return 118;
+      if (key === 'tarot' && tarotCard) {
+        mCtx.font = '400 19px "IBM Plex Sans Thai", sans-serif';
+        const lines = splitWrappedLines(
+          mCtx,
+          isEn ? tarotCard.generalEn : tarotCard.t,
+          contentW,
+          3
+        );
+        return Math.max(122, 82 + lines.length * 26);
+      }
+      if (key === 'sleep') {
+        let h = 92;
+        if (dayLog.sleepHours != null || dayLog.sleepQuality) h += 30;
+        const dreamSummary = dreamEntries.map((d) => d.content).join(' · ');
+        if (dreamSummary) {
+          mCtx.font = '400 19px "IBM Plex Sans Thai", sans-serif';
+          const lines = splitWrappedLines(mCtx, dreamSummary, contentW, 3);
+          h += lines.length * 26 + 10;
+        }
+        return Math.max(124, h);
+      }
+      if (key === 'mood') {
+        let h = 88;
+        const text = dayLog.moodReason || dayLog.bedtimeStory || '';
+        if (text) {
+          mCtx.font = '400 20px "IBM Plex Sans Thai", sans-serif';
+          const lines = splitWrappedLines(mCtx, `“${text}”`, contentW, 3);
+          h += lines.length * 28 + 10;
+        }
+        if (loggedActivities.length > 0) h += 34;
+        return Math.max(124, h);
+      }
+      if (key === 'finance') {
+        let rows = 0;
+        if (dayFinance.income > 0) rows++;
+        if (dayFinance.expense > 0) rows++;
+        if (dayFinance.saving > 0) rows++;
+        if (dayLog.noSpendingDay && rows === 0) rows = 1;
+        return Math.max(122, 74 + Math.max(1, rows) * 30);
+      }
+      if (key === 'goals') {
+        return Math.max(122, 72 + Math.min(4, dayGoalHighlights.length) * 32);
+      }
+      return 120;
+    };
+
+    const measureEntryHeight = (entry: BuJoEntry, containerW: number): number => {
+      mCtx.font = '400 22px "IBM Plex Sans Thai", sans-serif';
       const timeLabel = sortMode === 'time' ? getEntryTimeLabel(entry) : '';
-      const textMaxW = innerW - (timeLabel ? 168 : 96);
-      const lines = splitWrappedLines(mContext, entry.content, textMaxW, 4);
-      let blockH = Math.max(48, lines.length * 32 + 22);
+      const textMaxW = containerW - (timeLabel ? 160 : 88);
+      const lines = splitWrappedLines(mCtx, entry.content, textMaxW, 4);
+      let blockH = Math.max(46, lines.length * 30 + 20);
       if (included.photos && entry.images && entry.images.length > 0) {
         entry.images.forEach((_, imgIdx) => {
           const loaded = photoLookup.get(`${entry.id}::${imgIdx}`);
           if (loaded) {
-            const { drawH } = computePhotoDrawRect(loaded.img, loaded.size, innerW - 44);
-            blockH += drawH + 26;
+            const { drawH } = computePhotoDrawRect(loaded.img, loaded.size, containerW - 44);
+            blockH += drawH + 38;
           }
         });
       }
       return blockH;
     };
 
-    // Measure required vertical height using a scratch context
-    const measureCanvas = document.createElement('canvas');
-    const mCtx = measureCanvas.getContext('2d');
-    if (!mCtx) return null;
+    const topCompacts: CompactKey[] = [];
+    if (showWeather) topCompacts.push('weather');
+    if (showTarot) topCompacts.push('tarot');
+    if (showSleep) topCompacts.push('sleep');
+    if (showMood) topCompacts.push('mood');
 
-    let calcY = 230; // Header + date stamp + washi tape
-    if (included.weather && weather) calcY += 84;
-    if (included.tarot && tarotCard) calcY += 130;
-    if (included.mood && (moodMeta || dayLog.moodReason || loggedActivities.length > 0)) {
-      calcY += 126;
-      if (dayLog.moodReason) {
-        mCtx.font = '400 24px "IBM Plex Sans Thai", sans-serif';
-        const rLines = splitWrappedLines(mCtx, dayLog.moodReason, innerW - 72, 4);
-        calcY += rLines.length * 34 + 16;
+    const bottomCompacts: CompactKey[] = [];
+    if (showFinance) bottomCompacts.push('finance');
+    if (showGoals) bottomCompacts.push('goals');
+
+    const isZigZag = layoutId === 'torn_zigzag';
+
+    const buildRows = (items: CompactKey[]) => {
+      const rows: { items: CompactKey[]; cardW: number; rowH: number }[] = [];
+      if (isZigZag) {
+        const zigW = Math.round(innerW * 0.88);
+        items.forEach((key) => {
+          rows.push({
+            items: [key],
+            cardW: zigW,
+            rowH: measureCompactCardHeight(key, zigW),
+          });
+        });
+        return rows;
       }
-      if (loggedActivities.length > 0) calcY += 42;
-    }
-    if (included.notes && sortedEntriesByTime.length > 0) {
-      calcY += 64;
+      for (let i = 0; i < items.length; i += 2) {
+        if (i + 1 < items.length) {
+          const left = items[i];
+          const right = items[i + 1];
+          const h = Math.max(
+            measureCompactCardHeight(left, halfW),
+            measureCompactCardHeight(right, halfW)
+          );
+          rows.push({ items: [left, right], cardW: halfW, rowH: h });
+        } else {
+          const single = items[i];
+          rows.push({
+            items: [single],
+            cardW: innerW,
+            rowH: measureCompactCardHeight(single, innerW),
+          });
+        }
+      }
+      return rows;
+    };
+
+    const topRows = buildRows(topCompacts);
+    const bottomRows = buildRows(bottomCompacts);
+
+    // Measure total height
+    let calcY = 248;
+    topRows.forEach((r) => {
+      calcY += r.rowH + 34;
+    });
+
+    let notesCardH = 0;
+    if (showNotes) {
+      notesCardH = 82;
       if (sortMode === 'story') {
         groupedEntriesByStory.forEach((group) => {
-          calcY += 44; // Chapter heading
+          notesCardH += 42;
           group.items.slice(0, 12).forEach((entry) => {
-            calcY += measureEntryBlockHeight(mCtx, entry) + 12;
+            notesCardH += measureEntryHeight(entry, innerW - 44) + 14;
           });
-          calcY += 10;
+          notesCardH += 10;
         });
       } else {
-        sortedEntriesByTime.slice(0, 18).forEach((entry) => {
-          calcY += measureEntryBlockHeight(mCtx, entry) + 12;
+        visibleNoteEntries.slice(0, 18).forEach((entry) => {
+          notesCardH += measureEntryHeight(entry, innerW - 44) + 14;
         });
       }
-      calcY += 16;
-    } else if (!included.notes && included.photos && validPhotos.length > 0) {
-      calcY += 64;
+      notesCardH += 22;
+      calcY += notesCardH + 38;
+    } else if (showFallbackPhotos) {
+      let ph = 80;
       validPhotos.forEach((p) => {
-        const { drawH } = computePhotoDrawRect(p.img, p.size);
-        calcY += drawH + 46;
+        const { drawH } = computePhotoDrawRect(p.img, p.size, innerW - 44);
+        ph += drawH + 54;
       });
+      notesCardH = ph;
+      calcY += notesCardH + 36;
     }
-    if (included.finance && dayFinance.hasAny) calcY += 124;
-    if (included.goals && dayGoalHighlights.length > 0) {
-      calcY += 72 + dayGoalHighlights.slice(0, 5).length * 42;
-    }
-    calcY += 120; // Footer
 
-    const totalHeight = Math.max(920, Math.min(5400, calcY));
+    bottomRows.forEach((r) => {
+      calcY += r.rowH + 34;
+    });
+    calcY += 116;
+
+    const totalHeight = Math.max(960, Math.min(5800, calcY));
     const canvas = document.createElement('canvas');
     canvas.width = width;
     canvas.height = totalHeight;
     const ctx = canvas.getContext('2d');
     if (!ctx) return null;
 
-    // Themed scrapbook paper background
+    // 1. Outer desk / paper mat background
     ctx.fillStyle = activePaperTheme.outerCanvasBg;
     ctx.fillRect(0, 0, width, totalHeight);
 
-    // Subtle bullet-journal pattern (dots / grid / notebook lines)
-    if (activePaperTheme.patternType === 'dots') {
+    // 2. Main Bullet Journal Sheet
+    ctx.save();
+    ctx.shadowColor = 'rgba(42, 34, 24, 0.1)';
+    ctx.shadowBlur = 22;
+    ctx.shadowOffsetY = 8;
+    ctx.fillStyle = activePaperTheme.sheetCanvasBg;
+    ctx.strokeStyle = activePaperTheme.borderHex;
+    ctx.lineWidth = activePaperTheme.dashedFrame ? 3 : 2.2;
+    if (activePaperTheme.dashedFrame) ctx.setLineDash([12, 8]);
+    drawRoundedRect(ctx, 36, 44, width - 72, totalHeight - 88, 34);
+    ctx.fill();
+    ctx.shadowColor = 'transparent';
+    ctx.stroke();
+    ctx.restore();
+
+    // Clip inner paper texture to sheet
+    ctx.save();
+    drawRoundedRect(ctx, 38, 46, width - 76, totalHeight - 92, 32);
+    ctx.clip();
+
+    const effectivePattern =
+      layoutId === 'ruled_notebook' ? 'lines' : activePaperTheme.patternType;
+
+    if (effectivePattern === 'dots') {
       ctx.fillStyle = activePaperTheme.patternRgba;
-      for (let gx = 36; gx < width; gx += 32) {
-        for (let gy = 36; gy < totalHeight; gy += 32) {
+      for (let gx = 64; gx < width - 50; gx += 28) {
+        for (let gy = 74; gy < totalHeight - 54; gy += 28) {
           ctx.beginPath();
-          ctx.arc(gx, gy, 1.5, 0, Math.PI * 2);
+          ctx.arc(gx, gy, 1.45, 0, Math.PI * 2);
           ctx.fill();
         }
       }
-    } else if (activePaperTheme.patternType === 'grid') {
+    } else if (effectivePattern === 'grid') {
       ctx.strokeStyle = activePaperTheme.patternRgba;
       ctx.lineWidth = 1;
-      for (let gx = 32; gx < width; gx += 36) {
+      for (let gx = 54; gx < width - 44; gx += 32) {
         ctx.beginPath();
-        ctx.moveTo(gx, 0);
-        ctx.lineTo(gx, totalHeight);
+        ctx.moveTo(gx, 46);
+        ctx.lineTo(gx, totalHeight - 46);
         ctx.stroke();
       }
-      for (let gy = 32; gy < totalHeight; gy += 36) {
+      for (let gy = 54; gy < totalHeight - 44; gy += 32) {
         ctx.beginPath();
-        ctx.moveTo(0, gy);
-        ctx.lineTo(width, gy);
+        ctx.moveTo(38, gy);
+        ctx.lineTo(width - 38, gy);
         ctx.stroke();
       }
     } else {
       ctx.strokeStyle = activePaperTheme.patternRgba;
-      ctx.lineWidth = 1.25;
-      for (let gy = 48; gy < totalHeight; gy += 38) {
+      ctx.lineWidth = 1.2;
+      for (let gy = 96; gy < totalHeight - 56; gy += 36) {
         ctx.beginPath();
-        ctx.moveTo(24, gy);
-        ctx.lineTo(width - 24, gy);
+        ctx.moveTo(46, gy);
+        ctx.lineTo(width - 46, gy);
         ctx.stroke();
       }
     }
 
-    // Main paper sheet container
-    ctx.save();
-    ctx.fillStyle = activePaperTheme.sheetCanvasBg;
-    ctx.strokeStyle = activePaperTheme.borderHex;
-    ctx.lineWidth = activePaperTheme.dashedFrame ? 3 : 2.5;
-    if (activePaperTheme.dashedFrame) {
-      ctx.setLineDash([12, 8]);
+    // Notebook vertical margin & binder punch holes for ruled_notebook
+    if (isRuledBook) {
+      ctx.strokeStyle = 'rgba(217, 118, 134, 0.32)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(92, 46);
+      ctx.lineTo(92, totalHeight - 46);
+      ctx.stroke();
+
+      const holeCount = Math.max(8, Math.floor((totalHeight - 160) / 96));
+      for (let i = 0; i < holeCount; i++) {
+        const hy = 96 + (i * (totalHeight - 192)) / Math.max(1, holeCount - 1);
+        ctx.fillStyle = activePaperTheme.outerCanvasBg;
+        ctx.strokeStyle = 'rgba(62, 54, 42, 0.22)';
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.arc(64, hy, 10, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      }
     }
-    drawRoundedRect(ctx, 42, 48, width - 84, totalHeight - 96, 38);
-    ctx.fill();
-    ctx.stroke();
     ctx.restore();
 
-    // Cute decorative pastel washi tape at top center
-    ctx.save();
-    ctx.translate(width / 2, 52);
-    ctx.rotate(-0.025);
-    ctx.fillStyle = `${activePaperTheme.washiHex}50`;
-    drawRoundedRect(ctx, -110, -18, 220, 36, 8);
-    ctx.fill();
-    ctx.restore();
+    // Top Center Translucent Plaid Washi Tape + Header Doodles
+    drawPlaidWashiTapeOnCanvas(ctx, width / 2, 46, 210, 38, -0.03, activePaperTheme.washiColor);
+    drawDoodleStarOnCanvas(ctx, padLeft + 24, 122, 13, '#D99B38');
+    drawDoodleFlowerOnCanvas(ctx, width - padRight - 24, 126, 0.92, '#E087A6');
 
-    // Diary Header
-    let y = 118;
+    // Diary Title & Date Header
+    let y = 122;
     ctx.fillStyle = accentMeta.hex;
-    ctx.font = '600 22px "IBM Plex Sans Thai", sans-serif';
-    ctx.textAlign = 'left';
+    ctx.font = '600 20px "IBM Plex Sans Thai", sans-serif';
+    ctx.textAlign = 'center';
     ctx.fillText(
-      isEn ? 'MY DAILY DIARY · CATTERY JOURNAL' : 'ไดอารี่ประจำวัน · CATTERY JOURNAL',
-      padX,
+      isEn
+        ? `SCRAPBOOK DIARY · ${activeLayout.labelEn.toUpperCase()}`
+        : `สมุดไดอารี่แฮนด์เมด · ${activeLayout.labelTh}`,
+      width / 2,
       y
     );
 
-    y += 44;
+    y += 46;
     ctx.fillStyle = '#1A2620';
     ctx.font = '700 34px "IBM Plex Sans Thai", sans-serif';
-    ctx.fillText(fullDateLabel, padX, y);
+    ctx.fillText(fullDateLabel, width / 2, y);
 
-    // Subtle divider line
+    // Subtle hand-dashed underline
     y += 26;
-    ctx.strokeStyle = 'rgba(26, 38, 32, 0.09)';
+    ctx.save();
+    ctx.strokeStyle = 'rgba(26, 38, 32, 0.14)';
     ctx.lineWidth = 2;
+    ctx.setLineDash([8, 8]);
     ctx.beginPath();
-    ctx.moveTo(padX, y);
-    ctx.lineTo(width - padX, y);
+    ctx.moveTo(padLeft + 40, y);
+    ctx.lineTo(width - padRight - 40, y);
     ctx.stroke();
-    y += 30;
+    ctx.restore();
+    y += 38;
 
-    // 1. Weather strip
-    if (included.weather && weather) {
-      ctx.fillStyle = '#F3F8FD';
-      drawRoundedRect(ctx, padX, y, innerW, 64, 20);
-      ctx.fill();
-      ctx.fillStyle = '#25537C';
-      ctx.font = '600 22px "IBM Plex Sans Thai", sans-serif';
-      ctx.fillText(
-        `🌤️ ${weather.temperatureC}°C · ${weather.conditionTh} (${weather.locationLabel})`,
-        padX + 24,
-        y + 40
-      );
-      y += 84;
-    }
-
-    // 2. Tarot Card highlight
-    if (included.tarot && tarotCard) {
-      ctx.fillStyle = '#FBF6FE';
-      ctx.strokeStyle = 'rgba(123, 79, 163, 0.25)';
-      ctx.lineWidth = 1.5;
-      drawRoundedRect(ctx, padX, y, innerW, 110, 22);
-      ctx.fill();
-      ctx.stroke();
-
-      ctx.fillStyle = '#6A3E91';
-      ctx.font = '600 22px "IBM Plex Sans Thai", sans-serif';
-      ctx.fillText(
-        `✨ ${isEn ? "Today's Tarot:" : 'ไพ่ประจำวันนี้:'} ${tarotCard.n}`,
-        padX + 24,
-        y + 40
-      );
-      ctx.fillStyle = '#4B3A5E';
-      ctx.font = '400 21px "IBM Plex Sans Thai", sans-serif';
-      const tLines = splitWrappedLines(
-        ctx,
-        isEn ? tarotCard.generalEn : tarotCard.t,
-        innerW - 48,
-        2
-      );
-      tLines.forEach((ln, i) => ctx.fillText(ln, padX + 24, y + 72 + i * 28));
-      y += 130;
-    }
-
-    // 3. Mood & Reflection card
-    if (included.mood && (moodMeta || dayLog.moodReason || loggedActivities.length > 0)) {
-      ctx.font = '400 24px "IBM Plex Sans Thai", sans-serif';
-      const reasonLines = dayLog.moodReason
-        ? splitWrappedLines(ctx, dayLog.moodReason, innerW - 56, 4)
-        : [];
-      const cardH =
-        96 +
-        (reasonLines.length > 0 ? reasonLines.length * 34 + 14 : 0) +
-        (loggedActivities.length > 0 ? 40 : 0);
-
-      ctx.fillStyle = '#FFF9F2';
-      ctx.strokeStyle = 'rgba(194, 109, 39, 0.24)';
-      ctx.lineWidth = 1.5;
-      drawRoundedRect(ctx, padX, y, innerW, cardH, 24);
-      ctx.fill();
-      ctx.stroke();
-
-      ctx.fillStyle = '#8C4E19';
-      ctx.font = '600 24px "IBM Plex Sans Thai", sans-serif';
-      const moodTitle = moodMeta
-        ? `${moodMeta.emoji} ${isEn ? moodMeta.labelEn : moodMeta.labelTh}`
-        : isEn
-        ? '💭 Mood Reflection'
-        : '💭 ความรู้สึกวันนี้';
-      ctx.fillText(moodTitle, padX + 26, y + 44);
-
-      let innerY = y + 78;
-      if (reasonLines.length > 0) {
-        ctx.fillStyle = '#2B3630';
-        ctx.font = '400 23px "IBM Plex Sans Thai", sans-serif';
-        reasonLines.forEach((ln) => {
-          ctx.fillText(ln, padX + 26, innerY);
-          innerY += 34;
-        });
-        innerY += 6;
+    // Style dictionary for each compact scrapbook piece
+    const compactStyleMap: Record<
+      CompactKey,
+      {
+        bg: string;
+        border: string;
+        titleColor: string;
+        washi: WashiColor;
+        deco: 'tape-top' | 'tape-corner' | 'clip';
       }
-
-      if (loggedActivities.length > 0) {
-        ctx.fillStyle = '#5E6B63';
-        ctx.font = '500 20px "IBM Plex Sans Thai", sans-serif';
-        const actText = loggedActivities
-          .slice(0, 6)
-          .map((a) => `${a.emoji} ${isEn ? a.labelEn || a.labelTh : a.labelTh}`)
-          .join('   ');
-        ctx.fillText(actText, padX + 26, innerY + 6);
-      }
-      y += cardH + 22;
-    }
-
-    // 4. Daily Notes & Tasks (Sorted by Time or Grouped by Story, with Inline Attached Photos!)
-    const drawEntryCardOnCanvas = (entry: BuJoEntry) => {
-      const icon =
-        entry.status === 'done'
-          ? '☑'
-          : entry.type === 'meal'
-          ? '🍲'
-          : entry.type === 'dream'
-          ? '🌙'
-          : entry.type === 'idea'
-          ? '💡'
-          : entry.type === 'priority'
-          ? '★'
-          : '•';
-      const timeLabel = sortMode === 'time' ? getEntryTimeLabel(entry) : '';
-      const textStartX = timeLabel ? padX + 132 : padX + 58;
-      const textMaxW = innerW - (timeLabel ? 168 : 96);
-
-      ctx.font = '400 23px "IBM Plex Sans Thai", sans-serif';
-      const lines = splitWrappedLines(ctx, entry.content, textMaxW, 4);
-      const textBlockH = Math.max(48, lines.length * 32 + 22);
-
-      // Compute inline photo heights for this entry
-      const entryInlinePhotos: { img: HTMLImageElement; drawW: number; drawH: number }[] = [];
-      let inlinePhotosTotalH = 0;
-      if (included.photos && entry.images && entry.images.length > 0) {
-        entry.images.forEach((_, imgIdx) => {
-          const loaded = photoLookup.get(`${entry.id}::${imgIdx}`);
-          if (loaded) {
-            const rect = computePhotoDrawRect(loaded.img, loaded.size, innerW - 44);
-            entryInlinePhotos.push({ img: loaded.img, ...rect });
-            inlinePhotosTotalH += rect.drawH + 26;
-          }
-        });
-      }
-
-      const cardH = textBlockH + inlinePhotosTotalH;
-
-      ctx.fillStyle = entry.type === 'dream' ? '#F8F4FD' : '#FAF8F4';
-      ctx.strokeStyle =
-        entry.type === 'dream' ? 'rgba(123, 79, 163, 0.2)' : 'rgba(26, 38, 32, 0.08)';
-      ctx.lineWidth = 1.5;
-      drawRoundedRect(ctx, padX, y, innerW, cardH, 18);
-      ctx.fill();
-      ctx.stroke();
-
-      if (timeLabel) {
-        ctx.fillStyle = '#5E6B63';
-        ctx.font = '600 18px "JetBrains Mono", "IBM Plex Sans Thai", monospace';
-        ctx.textAlign = 'left';
-        ctx.fillText(timeLabel, padX + 18, y + 32);
-      }
-
-      ctx.fillStyle = entry.type === 'dream' ? '#6A3E91' : accentMeta.hex;
-      ctx.font = '600 22px "IBM Plex Sans Thai", sans-serif';
-      ctx.textAlign = 'left';
-      ctx.fillText(icon, timeLabel ? padX + 94 : padX + 20, y + 32);
-
-      ctx.fillStyle = entry.status === 'done' ? '#6D7A72' : '#1A2620';
-      ctx.font = '400 23px "IBM Plex Sans Thai", sans-serif';
-      lines.forEach((ln, idx) => {
-        ctx.fillText(ln, textStartX, y + 32 + idx * 32);
-      });
-
-      // Draw each photo attached to this note directly inside/below its text
-      let photoY = y + textBlockH + 6;
-      for (const p of entryInlinePhotos) {
-        const drawX = padX + Math.round((innerW - p.drawW) / 2);
-        ctx.fillStyle = '#FFFFFF';
-        ctx.strokeStyle = 'rgba(26, 38, 32, 0.1)';
-        ctx.lineWidth = 1.5;
-        drawRoundedRect(ctx, drawX - 6, photoY - 6, p.drawW + 12, p.drawH + 12, 16);
-        ctx.fill();
-        ctx.stroke();
-
-        ctx.save();
-        drawRoundedRect(ctx, drawX, photoY, p.drawW, p.drawH, 12);
-        ctx.clip();
-        ctx.drawImage(p.img, drawX, photoY, p.drawW, p.drawH);
-        ctx.restore();
-
-        photoY += p.drawH + 26;
-      }
-
-      y += cardH + 12;
+    > = {
+      weather: {
+        bg: '#EEF7FE',
+        border: '#B9D9F4',
+        titleColor: '#23527A',
+        washi: 'sky',
+        deco: 'tape-corner',
+      },
+      tarot: {
+        bg: '#F8F2FE',
+        border: '#D7C0F0',
+        titleColor: '#5D3583',
+        washi: 'lavender',
+        deco: 'clip',
+      },
+      sleep: {
+        bg: '#F3F1FE',
+        border: '#C9C0F0',
+        titleColor: '#483D8B',
+        washi: 'lavender',
+        deco: 'tape-top',
+      },
+      mood: {
+        bg: '#FFF4F7',
+        border: '#F0C4D4',
+        titleColor: '#9C3B5E',
+        washi: 'pink',
+        deco: 'tape-top',
+      },
+      finance: {
+        bg: '#EFFAF3',
+        border: '#B4DFC5',
+        titleColor: '#22583D',
+        washi: 'mint',
+        deco: 'tape-corner',
+      },
+      goals: {
+        bg: '#FFFBE8',
+        border: '#EBDA9A',
+        titleColor: '#875C0C',
+        washi: 'honey',
+        deco: 'clip',
+      },
     };
 
-    if (included.notes && sortedEntriesByTime.length > 0) {
-      ctx.fillStyle = '#1A2620';
-      ctx.font = '700 24px "IBM Plex Sans Thai", sans-serif';
+    const drawScrapbookCardFrame = (
+      x: number,
+      topY: number,
+      w: number,
+      h: number,
+      style: { bg: string; border: string; washi: WashiColor; deco: 'tape-top' | 'tape-corner' | 'clip' },
+      angleRad: number,
+      indexSeed: number
+    ) => {
+      ctx.save();
+      ctx.translate(x + w / 2, topY + h / 2);
+      ctx.rotate(angleRad);
+      ctx.translate(-(x + w / 2), -(topY + h / 2));
+
+      // Soft handmade lifted shadow
+      ctx.shadowColor = 'rgba(42, 34, 24, 0.11)';
+      ctx.shadowBlur = 14;
+      ctx.shadowOffsetX = 2;
+      ctx.shadowOffsetY = 5;
+
+      ctx.fillStyle = style.bg;
+      ctx.strokeStyle = style.border;
+      ctx.lineWidth = layoutId === 'pastel_cloud' ? 2.5 : 1.8;
+
+      if (layoutId === 'torn_zigzag') {
+        drawTornCardPathOnCanvas(ctx, x, topY, w, h, true, true);
+      } else if (layoutId === 'sticky_scrapbook') {
+        drawRoundedRect(ctx, x, topY, w, h, 8);
+      } else if (layoutId === 'pastel_cloud') {
+        ctx.setLineDash([7, 6]);
+        drawRoundedRect(ctx, x, topY, w, h, 30);
+      } else {
+        drawRoundedRect(ctx, x, topY, w, h, 20);
+      }
+      ctx.fill();
+      ctx.shadowColor = 'transparent';
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // Subtle ruled lines inside card for ruled_notebook
+      if (layoutId === 'ruled_notebook') {
+        ctx.strokeStyle = 'rgba(138, 121, 93, 0.14)';
+        ctx.lineWidth = 1;
+        for (let ly = topY + 42; ly < topY + h - 14; ly += 28) {
+          ctx.beginPath();
+          ctx.moveTo(x + 16, ly);
+          ctx.lineTo(x + w - 16, ly);
+          ctx.stroke();
+        }
+      }
+
+      // Decoration: Washi Tape or Paper Clip
+      if (layoutId === 'ruled_notebook' || style.deco === 'clip') {
+        drawPaperClipOnCanvas(ctx, x + w - 34, topY + 4, 0.16, '#8B7B6B');
+      } else if (style.deco === 'tape-corner' || layoutId === 'torn_zigzag') {
+        const leftCorner = indexSeed % 2 === 0;
+        drawPlaidWashiTapeOnCanvas(
+          ctx,
+          leftCorner ? x + 36 : x + w - 36,
+          topY + 4,
+          104,
+          26,
+          leftCorner ? -0.45 : 0.45,
+          style.washi
+        );
+      } else {
+        drawPlaidWashiTapeOnCanvas(
+          ctx,
+          x + w / 2,
+          topY - 2,
+          116,
+          26,
+          indexSeed % 2 === 0 ? -0.04 : 0.04,
+          style.washi
+        );
+      }
+    };
+
+    const drawCompactCardContent = (
+      key: CompactKey,
+      x: number,
+      topY: number,
+      w: number,
+      h: number,
+      angleRad: number,
+      indexSeed: number
+    ) => {
+      const style = compactStyleMap[key];
+      drawScrapbookCardFrame(x, topY, w, h, style, angleRad, indexSeed);
+
       ctx.textAlign = 'left';
+      const innerX = x + 24;
+      const contentW = w - 48;
+
+      if (key === 'weather' && weather) {
+        ctx.fillStyle = style.titleColor;
+        ctx.font = '700 20px "IBM Plex Sans Thai", sans-serif';
+        ctx.fillText(isEn ? '☁️ Weather Note' : '☁️ สภาพอากาศวันนี้', innerX, topY + 42);
+        ctx.fillStyle = '#1A2620';
+        ctx.font = '700 24px "JetBrains Mono", "IBM Plex Sans Thai", sans-serif';
+        ctx.fillText(`${weather.temperatureC}°C · ${weather.conditionTh}`, innerX, topY + 76);
+        ctx.fillStyle = '#5E6B63';
+        ctx.font = '400 18px "IBM Plex Sans Thai", sans-serif';
+        ctx.fillText(weather.locationLabel, innerX, topY + 104);
+      } else if (key === 'tarot' && tarotCard) {
+        ctx.fillStyle = style.titleColor;
+        ctx.font = '700 20px "IBM Plex Sans Thai", sans-serif';
+        ctx.fillText(
+          isEn ? `✨ Tarot: ${tarotCard.n}` : `✨ ไพ่ประจำวัน: ${tarotCard.n}`,
+          innerX,
+          topY + 42
+        );
+        ctx.fillStyle = '#3B2D4B';
+        ctx.font = '400 19px "IBM Plex Sans Thai", sans-serif';
+        const lines = splitWrappedLines(
+          ctx,
+          isEn ? tarotCard.generalEn : tarotCard.t,
+          contentW,
+          3
+        );
+        lines.forEach((ln, idx) => ctx.fillText(ln, innerX, topY + 74 + idx * 26));
+      } else if (key === 'sleep') {
+        ctx.fillStyle = style.titleColor;
+        ctx.font = '700 20px "IBM Plex Sans Thai", sans-serif';
+        ctx.fillText(isEn ? '🌙 Sleep & Dream' : '🌙 การนอนหลับ & ความฝัน', innerX, topY + 42);
+        let sy = topY + 74;
+        if (dayLog.sleepHours != null || dayLog.sleepQuality) {
+          ctx.fillStyle = '#252142';
+          ctx.font = '600 20px "IBM Plex Sans Thai", sans-serif';
+          const bits: string[] = [];
+          if (dayLog.sleepHours != null) {
+            bits.push(isEn ? `${dayLog.sleepHours} hrs` : `${dayLog.sleepHours} ชม.`);
+          }
+          if (dayLog.sleepQuality) bits.push(dayLog.sleepQuality);
+          const wake = getWakeFeelingLabel(dayLog.wakeFeeling, isEn);
+          if (wake) bits.push(wake);
+          ctx.fillText(bits.join(' · '), innerX, sy);
+          sy += 30;
+        }
+        const dreamSummary = dreamEntries.map((d) => d.content).join(' · ');
+        if (dreamSummary) {
+          ctx.fillStyle = '#4B446A';
+          ctx.font = '400 19px "IBM Plex Sans Thai", sans-serif';
+          const lines = splitWrappedLines(ctx, dreamSummary, contentW, 3);
+          lines.forEach((ln, idx) => ctx.fillText(ln, innerX, sy + idx * 26));
+        }
+      } else if (key === 'mood') {
+        ctx.fillStyle = style.titleColor;
+        ctx.font = '700 20px "IBM Plex Sans Thai", sans-serif';
+        const moodHeading = moodMeta
+          ? `${moodMeta.emoji} ${isEn ? moodMeta.labelEn : moodMeta.labelTh}`
+          : isEn
+          ? '💭 Mood & Feelings'
+          : '💭 ความรู้สึกวันนี้';
+        ctx.fillText(moodHeading, innerX, topY + 42);
+        let my = topY + 74;
+        const reflection = dayLog.moodReason || dayLog.bedtimeStory || '';
+        if (reflection) {
+          ctx.fillStyle = '#2B3630';
+          ctx.font = '400 20px "IBM Plex Sans Thai", sans-serif';
+          const lines = splitWrappedLines(ctx, `“${reflection}”`, contentW, 3);
+          lines.forEach((ln) => {
+            ctx.fillText(ln, innerX, my);
+            my += 28;
+          });
+        }
+        if (loggedActivities.length > 0) {
+          ctx.fillStyle = '#6A5660';
+          ctx.font = '500 17px "IBM Plex Sans Thai", sans-serif';
+          const actLine = loggedActivities
+            .slice(0, 4)
+            .map((a) => `${a.emoji} ${isEn ? a.labelEn || a.labelTh : a.labelTh}`)
+            .join('  ');
+          ctx.fillText(actLine, innerX, my + 8);
+        }
+      } else if (key === 'finance') {
+        ctx.fillStyle = style.titleColor;
+        ctx.font = '700 20px "IBM Plex Sans Thai", sans-serif';
+        ctx.fillText(isEn ? '💰 Finance Note' : '💰 สรุปการเงินวันนี้', innerX, topY + 42);
+        let fy = topY + 74;
+        ctx.font = '600 19px "JetBrains Mono", "IBM Plex Sans Thai", monospace';
+        if (dayFinance.income > 0) {
+          ctx.fillStyle = '#2F6B4F';
+          ctx.fillText(
+            `${isEn ? 'Income' : 'รายรับ'} +${fmtMoney(dayFinance.income)}`,
+            innerX,
+            fy
+          );
+          fy += 29;
+        }
+        if (dayFinance.expense > 0) {
+          ctx.fillStyle = '#8B3A71';
+          ctx.fillText(
+            `${isEn ? 'Expense' : 'รายจ่าย'} -${fmtMoney(dayFinance.expense)}`,
+            innerX,
+            fy
+          );
+          fy += 29;
+        }
+        if (dayFinance.saving > 0) {
+          ctx.fillStyle = '#8C5E0B';
+          ctx.fillText(
+            `${isEn ? 'Saved' : 'ออมเงิน'} ${fmtMoney(dayFinance.saving)}`,
+            innerX,
+            fy
+          );
+          fy += 29;
+        }
+        if (dayLog.noSpendingDay && dayFinance.expense === 0) {
+          ctx.fillStyle = '#2F6B4F';
+          ctx.fillText(isEn ? '✨ No-Spend Day!' : '✨ วันนี้ไม่ใช้จ่ายเลย!', innerX, fy);
+        }
+      } else if (key === 'goals') {
+        ctx.fillStyle = style.titleColor;
+        ctx.font = '700 20px "IBM Plex Sans Thai", sans-serif';
+        ctx.fillText(isEn ? '🎯 Goals Progressed' : '🎯 เป้าหมายที่เดินหน้า', innerX, topY + 42);
+        ctx.fillStyle = '#2B3630';
+        ctx.font = '400 19px "IBM Plex Sans Thai", sans-serif';
+        dayGoalHighlights.slice(0, 4).forEach((item, idx) => {
+          const line = `• ${item.goal.title} (+${item.logged.toLocaleString(numLocale)} ${item.goal.unit})`;
+          const clipped = splitWrappedLines(ctx, line, contentW, 1)[0] || line;
+          ctx.fillText(clipped, innerX, topY + 74 + idx * 30);
+        });
+      }
+
+      ctx.restore();
+    };
+
+    // Draw Top Compact Collage Rows
+    let cardCounter = 0;
+    const renderCompactRows = (rows: { items: CompactKey[]; cardW: number; rowH: number }[]) => {
+      rows.forEach((row) => {
+        if (row.items.length === 2) {
+          const tiltA = layoutId === 'ruled_notebook' ? -0.008 : -0.018;
+          const tiltB = layoutId === 'ruled_notebook' ? 0.008 : 0.02;
+          drawCompactCardContent(row.items[0], padLeft, y, row.cardW, row.rowH, tiltA, cardCounter++);
+          drawCompactCardContent(
+            row.items[1],
+            padLeft + row.cardW + colGap,
+            y,
+            row.cardW,
+            row.rowH,
+            tiltB,
+            cardCounter++
+          );
+        } else {
+          const isRightZig = isZigZag && cardCounter % 2 === 1;
+          const x = isZigZag ? (isRightZig ? width - padRight - row.cardW : padLeft) : padLeft;
+          const tilt = isZigZag
+            ? isRightZig
+              ? 0.022
+              : -0.022
+            : layoutId === 'ruled_notebook'
+            ? 0
+            : cardCounter % 2 === 0
+            ? -0.01
+            : 0.01;
+          drawCompactCardContent(row.items[0], x, y, row.cardW, row.rowH, tilt, cardCounter++);
+        }
+        y += row.rowH + 34;
+      });
+    };
+
+    renderCompactRows(topRows);
+
+    // Draw Centerpiece Notes & Polaroid Photos Scrapbook Card
+    if (showNotes) {
+      const cardX = padLeft;
+      const cardW = innerW;
+      const cardTop = y;
+
+      // Cute peeking cat sitting right on top right of the Notes sheet!
+      drawPeekingCatOnCanvas(
+        ctx,
+        cardX + cardW - 96,
+        cardTop - 10,
+        1.05,
+        layoutId === 'torn_zigzag' ? 'calico' : 'ginger'
+      );
+
+      ctx.save();
+      ctx.shadowColor = 'rgba(42, 34, 24, 0.1)';
+      ctx.shadowBlur = 16;
+      ctx.shadowOffsetY = 6;
+      ctx.fillStyle = '#FFFFFF';
+      ctx.strokeStyle = 'rgba(138, 121, 93, 0.28)';
+      ctx.lineWidth = 2;
+      if (layoutId === 'torn_zigzag') {
+        drawTornCardPathOnCanvas(ctx, cardX, cardTop, cardW, notesCardH, true, true);
+      } else {
+        drawRoundedRect(ctx, cardX, cardTop, cardW, notesCardH, layoutId === 'pastel_cloud' ? 30 : 22);
+      }
+      ctx.fill();
+      ctx.shadowColor = 'transparent';
+      ctx.stroke();
+      ctx.restore();
+
+      // Subtle notebook lines inside the notes card
+      ctx.save();
+      ctx.strokeStyle = 'rgba(138, 121, 93, 0.11)';
+      ctx.lineWidth = 1;
+      for (let ly = cardTop + 68; ly < cardTop + notesCardH - 18; ly += 32) {
+        ctx.beginPath();
+        ctx.moveTo(cardX + 22, ly);
+        ctx.lineTo(cardX + cardW - 22, ly);
+        ctx.stroke();
+      }
+      ctx.restore();
+
+      drawPlaidWashiTapeOnCanvas(ctx, cardX + 96, cardTop - 2, 134, 28, -0.06, 'mint');
+
+      let ny = cardTop + 46;
+      ctx.textAlign = 'left';
+      ctx.fillStyle = '#1A2620';
+      ctx.font = '700 22px "IBM Plex Sans Thai", sans-serif';
       ctx.fillText(
         sortMode === 'story'
           ? isEn
-            ? '📖 Daily Stories (By Topic)'
-            : '📖 เรื่องราววันนี้ (เรียงตามเรื่องราว)'
+            ? '📖 Daily Stories & Completed Tasks'
+            : '📖 บันทึกและเรื่องราววันนี้ (ตามเรื่องราว)'
           : isEn
-          ? '🕒 Daily Timeline'
-          : '🕒 ไทม์ไลน์บันทึกวันนี้ (เรียงตามเวลา)',
-        padX,
-        y + 26
+          ? '📝 Daily Journal & Tasks'
+          : '📝 บันทึกและงานที่ทำสำเร็จวันนี้',
+        cardX + 26,
+        ny
       );
-      y += 48;
+      ny += 28;
+
+      const drawCanvasEntry = (entry: BuJoEntry) => {
+        const icon =
+          entry.status === 'done'
+            ? '☑'
+            : entry.type === 'meal'
+            ? '🍲'
+            : entry.type === 'dream'
+            ? '🌙'
+            : entry.type === 'idea'
+            ? '💡'
+            : entry.type === 'priority'
+            ? '★'
+            : '•';
+        const timeLabel = sortMode === 'time' ? getEntryTimeLabel(entry) : '';
+        const textStartX = cardX + (timeLabel ? 142 : 66);
+        const textMaxW = cardW - (timeLabel ? 174 : 98);
+
+        ctx.font = '400 22px "IBM Plex Sans Thai", sans-serif';
+        const lines = splitWrappedLines(ctx, entry.content, textMaxW, 4);
+        const textBlockH = Math.max(44, lines.length * 30 + 18);
+
+        if (timeLabel) {
+          ctx.fillStyle = '#6D7A72';
+          ctx.font = '600 17px "JetBrains Mono", monospace';
+          ctx.fillText(timeLabel, cardX + 26, ny + 26);
+        }
+
+        ctx.fillStyle = entry.status === 'done' ? '#2F6B4F' : accentMeta.hex;
+        ctx.font = '700 21px "IBM Plex Sans Thai", sans-serif';
+        ctx.fillText(icon, cardX + (timeLabel ? 104 : 28), ny + 26);
+
+        ctx.fillStyle = entry.status === 'done' ? '#6D7A72' : '#1A2620';
+        ctx.font = '400 22px "IBM Plex Sans Thai", sans-serif';
+        lines.forEach((ln, idx) => {
+          ctx.fillText(ln, textStartX, ny + 26 + idx * 30);
+        });
+
+        ny += textBlockH;
+
+        // Draw Polaroid-framed inline photos preserving natural aspect ratio
+        if (included.photos && entry.images && entry.images.length > 0) {
+          entry.images.forEach((_, imgIdx) => {
+            const loaded = photoLookup.get(`${entry.id}::${imgIdx}`);
+            if (!loaded) return;
+            const rect = computePhotoDrawRect(loaded.img, loaded.size, cardW - 64);
+            const drawX = cardX + Math.round((cardW - rect.drawW) / 2);
+            const drawY = ny + 12;
+
+            ctx.save();
+            ctx.shadowColor = 'rgba(42, 34, 24, 0.14)';
+            ctx.shadowBlur = 12;
+            ctx.shadowOffsetY = 4;
+            ctx.fillStyle = '#FFFFFF';
+            ctx.strokeStyle = 'rgba(26, 38, 32, 0.12)';
+            ctx.lineWidth = 1.5;
+            drawRoundedRect(ctx, drawX - 10, drawY - 10, rect.drawW + 20, rect.drawH + 28, 12);
+            ctx.fill();
+            ctx.shadowColor = 'transparent';
+            ctx.stroke();
+
+            ctx.save();
+            drawRoundedRect(ctx, drawX, drawY, rect.drawW, rect.drawH, 8);
+            ctx.clip();
+            ctx.drawImage(loaded.img, drawX, drawY, rect.drawW, rect.drawH);
+            ctx.restore();
+
+            drawPlaidWashiTapeOnCanvas(ctx, drawX + rect.drawW / 2, drawY - 8, 86, 20, -0.04, 'pink');
+            ctx.restore();
+
+            ny += rect.drawH + 40;
+          });
+        }
+        ny += 12;
+      };
 
       if (sortMode === 'story') {
         groupedEntriesByStory.forEach((group) => {
           ctx.fillStyle = accentMeta.hex;
-          ctx.font = '700 21px "IBM Plex Sans Thai", sans-serif';
-          ctx.textAlign = 'left';
-          ctx.fillText(`${group.emoji} ${group.label}`, padX + 4, y + 24);
-          y += 38;
-          group.items.slice(0, 12).forEach(drawEntryCardOnCanvas);
-          y += 10;
+          ctx.font = '700 20px "IBM Plex Sans Thai", sans-serif';
+          ctx.fillText(`${group.emoji} ${group.label}`, cardX + 26, ny + 22);
+          ny += 36;
+          group.items.slice(0, 12).forEach(drawCanvasEntry);
+          ny += 8;
         });
       } else {
-        sortedEntriesByTime.slice(0, 18).forEach(drawEntryCardOnCanvas);
+        visibleNoteEntries.slice(0, 18).forEach(drawCanvasEntry);
       }
-      y += 12;
-    } else if (!included.notes && included.photos && validPhotos.length > 0) {
-      // Fallback standalone photo scrapbook when user toggles Notes OFF but keeps Photos ON
-      ctx.fillStyle = '#1A2620';
-      ctx.font = '700 24px "IBM Plex Sans Thai", sans-serif';
+
+      y += notesCardH + 38;
+    } else if (showFallbackPhotos) {
+      const cardX = padLeft;
+      const cardW = innerW;
+      let py = y + 44;
       ctx.textAlign = 'left';
-      ctx.fillText(isEn ? '📸 Photo Memories' : '📸 ภาพความทรงจำวันนี้', padX, y + 24);
-      y += 46;
+      ctx.fillStyle = '#1A2620';
+      ctx.font = '700 22px "IBM Plex Sans Thai", sans-serif';
+      ctx.fillText(isEn ? '📸 Photo Memories' : '📸 ภาพความทรงจำวันนี้', cardX + 12, py);
+      py += 26;
 
       for (const p of validPhotos) {
         if (!p.img) continue;
-        const { drawW: targetW, drawH: targetH } = computePhotoDrawRect(p.img, p.size);
-        const drawX = padX + Math.round((innerW - targetW) / 2);
+        const rect = computePhotoDrawRect(p.img, p.size, cardW - 44);
+        const drawX = cardX + Math.round((cardW - rect.drawW) / 2);
 
-        ctx.fillStyle = '#FAF8F4';
+        ctx.save();
+        ctx.shadowColor = 'rgba(42, 34, 24, 0.14)';
+        ctx.shadowBlur = 14;
+        ctx.shadowOffsetY = 5;
+        ctx.fillStyle = '#FFFFFF';
         ctx.strokeStyle = 'rgba(26, 38, 32, 0.12)';
-        ctx.lineWidth = 2;
-        drawRoundedRect(ctx, drawX - 10, y - 10, targetW + 20, targetH + 20, 22);
+        ctx.lineWidth = 1.8;
+        drawRoundedRect(ctx, drawX - 12, py - 10, rect.drawW + 24, rect.drawH + 32, 14);
         ctx.fill();
+        ctx.shadowColor = 'transparent';
         ctx.stroke();
 
         ctx.save();
-        drawRoundedRect(ctx, drawX, y, targetW, targetH, 16);
+        drawRoundedRect(ctx, drawX, py, rect.drawW, rect.drawH, 10);
         ctx.clip();
-        ctx.drawImage(p.img, drawX, y, targetW, targetH);
+        ctx.drawImage(p.img, drawX, py, rect.drawW, rect.drawH);
+        ctx.restore();
+        drawPlaidWashiTapeOnCanvas(ctx, drawX + rect.drawW / 2, py - 8, 92, 22, 0.04, 'honey');
         ctx.restore();
 
-        y += targetH + 34;
+        py += rect.drawH + 46;
       }
+      y = py + 12;
     }
 
-    // 6. Finance Summary
-    if (included.finance && dayFinance.hasAny) {
-      ctx.fillStyle = '#F4FAF6';
-      ctx.strokeStyle = 'rgba(47, 107, 79, 0.22)';
-      ctx.lineWidth = 1.5;
-      drawRoundedRect(ctx, padX, y, innerW, 96, 22);
-      ctx.fill();
-      ctx.stroke();
+    // Draw Bottom Compact Collage Rows (Finance & Goals)
+    renderCompactRows(bottomRows);
 
-      ctx.fillStyle = '#23563E';
-      ctx.font = '600 22px "IBM Plex Sans Thai", sans-serif';
-      ctx.fillText(isEn ? '💰 Finance Snapshot' : '💰 สรุปการเงินวันนี้', padX + 24, y + 36);
-
-      const fmt = (n: number) => (hideFinancialAmounts ? '••••' : `฿${n.toLocaleString(numLocale)}`);
-      ctx.fillStyle = '#1A2620';
-      ctx.font = '500 22px "JetBrains Mono", "IBM Plex Sans Thai", monospace';
-      ctx.fillText(
-        isEn
-          ? `Income +${fmt(dayFinance.income)}   ·   Expense -${fmt(dayFinance.expense)}   ·   Saved ${fmt(dayFinance.saving)}`
-          : `รายรับ +${fmt(dayFinance.income)}   ·   รายจ่าย -${fmt(dayFinance.expense)}   ·   ออม ${fmt(dayFinance.saving)}`,
-        padX + 24,
-        y + 72
-      );
-      y += 116;
-    }
-
-    // 7. Goals Progress
-    if (included.goals && dayGoalHighlights.length > 0) {
-      const boxH = 54 + dayGoalHighlights.slice(0, 5).length * 38;
-      ctx.fillStyle = '#FFFDF5';
-      ctx.strokeStyle = 'rgba(209, 154, 21, 0.28)';
-      ctx.lineWidth = 1.5;
-      drawRoundedRect(ctx, padX, y, innerW, boxH, 22);
-      ctx.fill();
-      ctx.stroke();
-
-      ctx.fillStyle = '#8C5E0B';
-      ctx.font = '600 22px "IBM Plex Sans Thai", sans-serif';
-      ctx.fillText(isEn ? '🎯 Goals Progressed Today' : '🎯 ก้าวเล็กๆ ของเป้าหมายวันนี้', padX + 24, y + 36);
-
-      ctx.fillStyle = '#2B3630';
-      ctx.font = '400 21px "IBM Plex Sans Thai", sans-serif';
-      dayGoalHighlights.slice(0, 5).forEach((item, idx) => {
-        ctx.fillText(
-          `• ${item.goal.title} (+${item.logged.toLocaleString(numLocale)} ${item.goal.unit})`,
-          padX + 24,
-          y + 74 + idx * 36
-        );
-      });
-      y += boxH + 22;
-    }
-
-    // Footer signature
+    // Footer Signature
     ctx.fillStyle = '#6D7A72';
-    ctx.font = '400 20px "IBM Plex Sans Thai", sans-serif';
+    ctx.font = '500 19px "IBM Plex Sans Thai", sans-serif';
     ctx.textAlign = 'center';
     ctx.fillText(
       `🐾 Cattery Journal - Daily Trackers · ${selectedDate}`,
       width / 2,
-      totalHeight - 72
+      totalHeight - 66
     );
 
     return await new Promise<Blob | null>((resolve) =>
@@ -1027,12 +1610,12 @@ export const DailyDiaryView: React.FC<DailyDiaryViewProps> = ({
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `cattery-diary-${selectedDate}.png`;
+      a.download = `cattery-scrapbook-${selectedDate}.png`;
       a.click();
       URL.revokeObjectURL(url);
       onActionToast?.(
-        isEn ? 'Diary image saved!' : 'บันทึกรูปภาพไดอารี่เรียบร้อยแล้ว!',
-        `cattery-diary-${selectedDate}.png`
+        isEn ? 'Scrapbook image saved!' : 'บันทึกรูปภาพไดอารี่เรียบร้อยแล้ว!',
+        `cattery-scrapbook-${selectedDate}.png`
       );
     } finally {
       setExportBusy(false);
@@ -1044,28 +1627,29 @@ export const DailyDiaryView: React.FC<DailyDiaryViewProps> = ({
     try {
       const blob = await renderDiaryPngBlob();
       if (!blob) return;
-      const file = new File([blob], `cattery-diary-${selectedDate}.png`, { type: 'image/png' });
+      const file = new File([blob], `cattery-scrapbook-${selectedDate}.png`, {
+        type: 'image/png',
+      });
       if (navigator.share && navigator.canShare && navigator.canShare({ files: [file] })) {
         await navigator.share({
-          title: isEn ? `Daily Diary · ${selectedDate}` : `ไดอารี่ประจำวัน · ${selectedDate}`,
+          title: isEn ? `Scrapbook Diary · ${selectedDate}` : `ไดอารี่ประจำวัน · ${selectedDate}`,
           text: isEn
-            ? `My daily diary page from Cattery Journal (${selectedDate})`
+            ? `My daily scrapbook from Cattery Journal (${selectedDate})`
             : `หน้าไดอารี่ประจำวันจาก Cattery Journal (${selectedDate})`,
           files: [file],
         });
-        onActionToast?.(isEn ? 'Diary shared!' : 'แชร์ภาพไดอารี่เรียบร้อยแล้ว');
+        onActionToast?.(isEn ? 'Scrapbook shared!' : 'แชร์ภาพไดอารี่เรียบร้อยแล้ว');
         return;
       }
-      // Graceful fallback to PNG download
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `cattery-diary-${selectedDate}.png`;
+      a.download = `cattery-scrapbook-${selectedDate}.png`;
       a.click();
       URL.revokeObjectURL(url);
       onActionToast?.(
         isEn ? 'Saved PNG (ready to share!)' : 'บันทึกเป็นไฟล์ PNG แล้ว (พร้อมส่งแชร์ต่อได้ทันที)',
-        `cattery-diary-${selectedDate}.png`
+        `cattery-scrapbook-${selectedDate}.png`
       );
     } catch {
       // User cancelled share sheet
@@ -1074,35 +1658,470 @@ export const DailyDiaryView: React.FC<DailyDiaryViewProps> = ({
     }
   };
 
-  const fmtMoney = (n: number) =>
-    hideFinancialAmounts ? '••••' : `฿${n.toLocaleString(numLocale)}`;
+  /* ==========================================================================
+   * Scrapbook Card Wrapper Helpers (adapts dynamically to the 5 templates!)
+   * ======================================================================== */
+  const isZigZag = layoutId === 'torn_zigzag';
+  const isCloud = layoutId === 'pastel_cloud';
+  const isRuledBook = layoutId === 'ruled_notebook';
+  const isSticky = layoutId === 'sticky_scrapbook';
+
+  interface ScrapbookPieceConfig {
+    bgClass: string;
+    borderClass: string;
+    tornFillClass: string;
+    tornStrokeClass: string;
+    washiColor: WashiColor;
+    washiVariant: 'plaid' | 'dots' | 'stripes';
+    preferClip?: boolean;
+  }
+
+  const PIECE_STYLES: Record<
+    'weather' | 'tarot' | 'sleep' | 'mood' | 'finance' | 'goals',
+    ScrapbookPieceConfig
+  > = {
+    weather: {
+      bgClass: 'bg-[#EEF7FE] dark:bg-[#15222E]',
+      borderClass: 'border-[#B9D9F4] dark:border-sky-400/25',
+      tornFillClass: 'fill-[#EEF7FE] dark:fill-[#15222E]',
+      tornStrokeClass: 'stroke-[#B9D9F4] dark:stroke-sky-400/25',
+      washiColor: 'sky',
+      washiVariant: 'plaid',
+    },
+    tarot: {
+      bgClass: 'bg-[#F8F2FE] dark:bg-[#21182C]',
+      borderClass: 'border-[#D7C0F0] dark:border-purple-400/25',
+      tornFillClass: 'fill-[#F8F2FE] dark:fill-[#21182C]',
+      tornStrokeClass: 'stroke-[#D7C0F0] dark:stroke-purple-400/25',
+      washiColor: 'lavender',
+      washiVariant: 'dots',
+      preferClip: true,
+    },
+    sleep: {
+      bgClass: 'bg-[#F3F1FE] dark:bg-[#1A182D]',
+      borderClass: 'border-[#C9C0F0] dark:border-indigo-400/25',
+      tornFillClass: 'fill-[#F3F1FE] dark:fill-[#1A182D]',
+      tornStrokeClass: 'stroke-[#C9C0F0] dark:stroke-indigo-400/25',
+      washiColor: 'lavender',
+      washiVariant: 'plaid',
+    },
+    mood: {
+      bgClass: 'bg-[#FFF4F7] dark:bg-[#271820]',
+      borderClass: 'border-[#F0C4D4] dark:border-pink-400/25',
+      tornFillClass: 'fill-[#FFF4F7] dark:fill-[#271820]',
+      tornStrokeClass: 'stroke-[#F0C4D4] dark:stroke-pink-400/25',
+      washiColor: 'pink',
+      washiVariant: 'plaid',
+    },
+    finance: {
+      bgClass: 'bg-[#EFFAF3] dark:bg-[#13231B]',
+      borderClass: 'border-[#B4DFC5] dark:border-emerald-400/25',
+      tornFillClass: 'fill-[#EFFAF3] dark:fill-[#13231B]',
+      tornStrokeClass: 'stroke-[#B4DFC5] dark:stroke-emerald-400/25',
+      washiColor: 'mint',
+      washiVariant: 'stripes',
+    },
+    goals: {
+      bgClass: 'bg-[#FFFBE8] dark:bg-[#241E12]',
+      borderClass: 'border-[#EBDA9A] dark:border-amber-400/25',
+      tornFillClass: 'fill-[#FFFBE8] dark:fill-[#241E12]',
+      tornStrokeClass: 'stroke-[#EBDA9A] dark:stroke-amber-400/25',
+      washiColor: 'honey',
+      washiVariant: 'plaid',
+      preferClip: true,
+    },
+  };
+
+  const renderScrapbookPiece = (
+    key: 'weather' | 'tarot' | 'sleep' | 'mood' | 'finance' | 'goals',
+    index: number,
+    spanFull: boolean,
+    children: React.ReactNode
+  ) => {
+    const cfg = PIECE_STYLES[key];
+    const isEven = index % 2 === 0;
+
+    // Gentle authentic cut-and-paste rotation per layout
+    const tiltClass = isRuledBook
+      ? isEven
+        ? '-rotate-[0.4deg]'
+        : 'rotate-[0.5deg]'
+      : isZigZag
+      ? isEven
+        ? '-rotate-[1.4deg] sm:w-[88%] sm:mr-auto'
+        : 'rotate-[1.4deg] sm:w-[88%] sm:ml-auto'
+      : isSticky
+      ? isEven
+        ? '-rotate-[1.3deg]'
+        : 'rotate-[1.4deg]'
+      : isCloud
+      ? isEven
+        ? '-rotate-[0.8deg]'
+        : 'rotate-[0.9deg]'
+      : isEven
+      ? '-rotate-[1deg]'
+      : 'rotate-[1.1deg]';
+
+    const shapeClass = isZigZag
+      ? 'border-x'
+      : isSticky
+      ? 'rounded-sm rounded-br-2xl border scrapbook-postit-shadow'
+      : isCloud
+      ? 'rounded-[28px] border-2 border-dashed shadow-xs'
+      : isRuledBook
+      ? 'rounded-xl border scrapbook-ruled-card shadow-xs'
+      : 'rounded-2xl border scrapbook-postit-shadow';
+
+    const useClip = isRuledBook || (cfg.preferClip && !isSticky && !isZigZag);
+
+    return (
+      <div
+        key={key}
+        className={`relative pt-2.5 transition-transform duration-200 hover:rotate-0 ${
+          spanFull && !isZigZag ? 'sm:col-span-2' : ''
+        } ${tiltClass}`}
+      >
+        {/* Top Decoration: Translucent Plaid Washi Tape OR Metallic Paperclip */}
+        {useClip ? (
+          <PaperClipSvg
+            className="absolute -top-2 right-4 z-20 rotate-12"
+            color={key === 'tarot' ? '#7C5BA6' : key === 'goals' ? '#B8892A' : '#8B7B6B'}
+            size={30}
+          />
+        ) : isZigZag || isSticky ? (
+          <WashiTape
+            color={cfg.washiColor}
+            variant={cfg.washiVariant}
+            width={76}
+            height={20}
+            className={`absolute top-0 z-20 ${
+              isEven ? '-left-3 -rotate-[22deg]' : '-right-3 rotate-[22deg]'
+            }`}
+          />
+        ) : (
+          <WashiTape
+            color={cfg.washiColor}
+            variant={cfg.washiVariant}
+            width={84}
+            height={21}
+            className={`absolute -top-0.5 left-1/2 -translate-x-1/2 z-20 ${
+              isEven ? '-rotate-2' : 'rotate-2'
+            }`}
+          />
+        )}
+
+        {/* Torn Top Edge (for Torn Zig-Zag layout) */}
+        {isZigZag && (
+          <TornEdgeSvg
+            position="top"
+            fillClassName={cfg.tornFillClass}
+            strokeClassName={cfg.tornStrokeClass}
+          />
+        )}
+
+        {/* Main Card Body */}
+        <div
+          className={`relative p-4 ${cfg.bgClass} ${cfg.borderClass} ${shapeClass} ${
+            isZigZag ? 'shadow-sm' : ''
+          }`}
+        >
+          {children}
+        </div>
+
+        {/* Torn Bottom Edge (for Torn Zig-Zag layout) */}
+        {isZigZag && (
+          <TornEdgeSvg
+            position="bottom"
+            fillClassName={cfg.tornFillClass}
+            strokeClassName={cfg.tornStrokeClass}
+          />
+        )}
+      </div>
+    );
+  };
+
+  // Build ordered active compact sections (auto-hides empty ones, zero blank slots!)
+  const topCompactSections = useMemo(() => {
+    const list: ('weather' | 'tarot' | 'sleep' | 'mood')[] = [];
+    if (showWeather) list.push('weather');
+    if (showTarot) list.push('tarot');
+    if (showSleep) list.push('sleep');
+    if (showMood) list.push('mood');
+    return list;
+  }, [showWeather, showTarot, showSleep, showMood]);
+
+  const bottomCompactSections = useMemo(() => {
+    const list: ('finance' | 'goals')[] = [];
+    if (showFinance) list.push('finance');
+    if (showGoals) list.push('goals');
+    return list;
+  }, [showFinance, showGoals]);
+
+  const renderCompactContent = (
+    key: 'weather' | 'tarot' | 'sleep' | 'mood' | 'finance' | 'goals'
+  ) => {
+    if (key === 'weather' && weather) {
+      return (
+        <div className="flex items-start justify-between gap-2">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-10 h-10 rounded-xl bg-white/75 dark:bg-white/8 flex items-center justify-center shrink-0">
+              <CloudSun className="w-5 h-5 text-sky-600 dark:text-sky-300" />
+            </div>
+            <div className="min-w-0">
+              <div className="text-[11px] font-semibold text-sky-800/80 dark:text-sky-300/85">
+                {isEn ? 'Weather Today' : 'สภาพอากาศวันนี้'}
+              </div>
+              <div className="text-sm font-bold text-sky-950 dark:text-sky-100 font-mono-num">
+                {weather.temperatureC}°C · {weather.conditionTh}
+              </div>
+              <div className="text-[11px] text-[#5E6B63] dark:text-[#98A69D] truncate">
+                {weather.locationLabel}
+              </div>
+            </div>
+          </div>
+          {isCloud && <DoodleStars className="w-7 h-7 shrink-0 opacity-75" color="#6BA9DF" />}
+        </div>
+      );
+    }
+
+    if (key === 'tarot' && tarotCard) {
+      return (
+        <div className="space-y-1.5 pr-4">
+          <div className="flex items-center gap-1.5 text-xs font-bold text-[#5E3682] dark:text-[#DEC2FA]">
+            <Sparkles className="w-3.5 h-3.5 text-[#7B4FA3] dark:text-[#CFA8F5] shrink-0" />
+            <span className="truncate">{tarotCard.n}</span>
+          </div>
+          <p className="text-xs text-[#4C3D5C] dark:text-[#CFC4DC] leading-relaxed line-clamp-3">
+            {isEn ? tarotCard.generalEn : tarotCard.t}
+          </p>
+          <DoodleStars
+            className="absolute bottom-1.5 right-2 w-6 h-6 opacity-65"
+            color="#9B72C7"
+          />
+        </div>
+      );
+    }
+
+    if (key === 'sleep') {
+      const wakeLabel = getWakeFeelingLabel(dayLog.wakeFeeling, isEn);
+      return (
+        <div className="space-y-2">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-1.5 text-xs font-bold text-[#483D8B] dark:text-[#C9C1FF]">
+              <MoonStar className="w-4 h-4 shrink-0" />
+              <span>{isEn ? 'Sleep & Dream' : 'การนอนหลับ & ความฝัน'}</span>
+            </div>
+            {dayLog.sleepHours != null && (
+              <span className="text-xs font-bold font-mono-num text-[#483D8B] dark:text-[#D9D3FF]">
+                {dayLog.sleepHours} {isEn ? 'hrs' : 'ชม.'}
+              </span>
+            )}
+          </div>
+
+          {(dayLog.sleepQuality || wakeLabel) && (
+            <div className="text-xs text-[#544E78] dark:text-[#B9B3DF] flex flex-wrap items-center gap-1.5">
+              {dayLog.sleepQuality && <span>{dayLog.sleepQuality}</span>}
+              {dayLog.sleepQuality && wakeLabel && <span aria-hidden="true">·</span>}
+              {wakeLabel && <span>{wakeLabel}</span>}
+            </div>
+          )}
+
+          {dayLog.dreamTags && dayLog.dreamTags.length > 0 && (
+            <div className="text-[11px] text-[#6B5FA6] dark:text-[#BEB4F2]">
+              {dayLog.dreamTags.map((t) => `#${t}`).join('  ')}
+            </div>
+          )}
+
+          {dreamEntries.length > 0 && (
+            <div className="space-y-1 pt-1 border-t border-dashed border-[#C9C0F0]/70 dark:border-indigo-400/20">
+              {dreamEntries.slice(0, 2).map((d) => (
+                <p
+                  key={d.id}
+                  className="text-xs leading-relaxed text-[#342F54] dark:text-[#DDD9F5] line-clamp-3 whitespace-pre-wrap"
+                >
+                  “{d.content}”
+                </p>
+              ))}
+            </div>
+          )}
+
+          <DoodleStars
+            className="absolute bottom-1.5 right-2 w-6 h-6 opacity-60"
+            color="#7B6FC4"
+          />
+        </div>
+      );
+    }
+
+    if (key === 'mood') {
+      return (
+        <div className="space-y-2 pr-5">
+          <div className="flex items-center gap-2 text-xs font-bold text-[#9C3B5E] dark:text-[#F4ADC6]">
+            <Smile className="w-4 h-4 shrink-0" />
+            <span>
+              {moodMeta
+                ? `${moodMeta.emoji} ${isEn ? moodMeta.labelEn : moodMeta.labelTh}`
+                : isEn
+                ? 'Mood & Reflection'
+                : 'อารมณ์และความรู้สึก'}
+            </span>
+          </div>
+
+          {(dayLog.moodReason || dayLog.bedtimeStory) && (
+            <p className="text-xs sm:text-sm leading-relaxed text-[#3A2830] dark:text-[#F0DFE6] whitespace-pre-wrap">
+              “{dayLog.moodReason || dayLog.bedtimeStory}”
+            </p>
+          )}
+
+          {loggedActivities.length > 0 && (
+            <div className="flex flex-wrap gap-x-2.5 gap-y-1 pt-0.5 text-[11px] text-[#6B505B] dark:text-[#D2B8C2]">
+              {loggedActivities.map((act) => (
+                <span key={act.id} className="inline-flex items-center gap-1">
+                  <span>{act.emoji}</span>
+                  <span>{isEn ? act.labelEn || act.labelTh : act.labelTh}</span>
+                </span>
+              ))}
+            </div>
+          )}
+
+          <DoodleFlower
+            className="absolute bottom-1.5 right-1.5 w-7 h-7 opacity-75"
+            petalColor="#E087A6"
+          />
+        </div>
+      );
+    }
+
+    if (key === 'finance') {
+      return (
+        <div className="space-y-1.5 pr-6">
+          <div className="text-xs font-bold text-[#22583D] dark:text-[#86CFA4] flex items-center gap-1.5">
+            <Wallet className="w-3.5 h-3.5 shrink-0" />
+            <span>{isEn ? 'Finance Snapshot' : 'สรุปการเงินวันนี้'}</span>
+          </div>
+          <div className="text-xs font-mono-num space-y-1">
+            {dayFinance.income > 0 && (
+              <div className="text-[#2F6B4F] dark:text-[#7AC49D]">
+                {isEn ? 'Income:' : 'รายรับ:'} +{fmtMoney(dayFinance.income)}
+              </div>
+            )}
+            {dayFinance.expense > 0 && (
+              <div className="text-[#8B3A71] dark:text-[#E7A3D3]">
+                {isEn ? 'Expense:' : 'รายจ่าย:'} -{fmtMoney(dayFinance.expense)}
+              </div>
+            )}
+            {dayFinance.saving > 0 && (
+              <div className="text-[#8C5E0B] dark:text-[#EDCA72]">
+                {isEn ? 'Saved:' : 'เงินออม:'} {fmtMoney(dayFinance.saving)}
+              </div>
+            )}
+            {dayLog.noSpendingDay && dayFinance.expense === 0 && (
+              <div className="text-[#2F6B4F] dark:text-[#7AC49D] font-sans font-medium">
+                {isEn ? 'No-Spend Day achieved' : 'วันนี้ไม่ใช้จ่ายเลย (No-Spend Day)'}
+              </div>
+            )}
+          </div>
+          <DoodleLeaf
+            className="absolute bottom-1.5 right-1.5 w-7 h-7 opacity-70"
+            color="#4E8C69"
+          />
+        </div>
+      );
+    }
+
+    if (key === 'goals') {
+      return (
+        <div className="space-y-1.5 pr-4">
+          <div className="text-xs font-bold text-[#875C0C] dark:text-[#F0CE74] flex items-center gap-1.5">
+            <Target className="w-3.5 h-3.5 shrink-0" />
+            <span>{isEn ? 'Goals Progressed' : 'เป้าหมายที่เดินหน้าวันนี้'}</span>
+          </div>
+          <ul className="space-y-1 text-xs text-[#3A321F] dark:text-[#EAE3D0]">
+            {dayGoalHighlights.slice(0, 5).map(({ goal, logged }) => (
+              <li key={goal.id} className="truncate">
+                • {goal.title}{' '}
+                <span className="font-mono-num font-semibold text-[#2F6B4F] dark:text-[#7AC49D]">
+                  (+{logged.toLocaleString(numLocale)} {goal.unit})
+                </span>
+              </li>
+            ))}
+          </ul>
+          <DoodleStars
+            className="absolute bottom-1 right-1.5 w-6 h-6 opacity-70"
+            color="#D99B38"
+          />
+        </div>
+      );
+    }
+
+    return null;
+  };
+
+  // Sheet background pattern CSS (ruled_notebook overrides with horizontal notebook lines)
+  const sheetPatternStyle = useMemo(() => {
+    if (isRuledBook) {
+      return {
+        backgroundImage:
+          'repeating-linear-gradient(to bottom, transparent 0px, transparent 29px, rgba(138, 121, 93, 0.14) 29px, rgba(138, 121, 93, 0.14) 30px)',
+      };
+    }
+    if (activePaperTheme.patternType === 'grid') {
+      return {
+        backgroundImage:
+          'linear-gradient(to right, rgba(47,107,79,0.06) 1px, transparent 1px), linear-gradient(to bottom, rgba(47,107,79,0.06) 1px, transparent 1px)',
+        backgroundSize: '24px 24px',
+      };
+    }
+    if (activePaperTheme.patternType === 'lines') {
+      return {
+        backgroundImage: `linear-gradient(to bottom, transparent 27px, ${activePaperTheme.patternRgba} 28px)`,
+        backgroundSize: '100% 28px',
+      };
+    }
+    return undefined;
+  }, [isRuledBook, activePaperTheme]);
 
   return (
     <div className="space-y-4">
-      {/* Top Action & Section Picker Toolbar */}
+      {/* Top Action Toolbar (Shuffle Layout + Paper Theme + Sections + Save PNG + Share) */}
       <div className="bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 rounded-2xl p-3.5 flex flex-wrap items-center justify-between gap-2.5">
-        <div className="flex items-center gap-2">
-          <BookHeart className="w-4 h-4 text-[#C4557A] dark:text-[#F095B4]" />
-          <span className="text-xs sm:text-sm font-semibold">
-            {isEn ? 'Cute Daily Diary View' : 'มุมมองไดอารี่ประจำวัน'}
-          </span>
+        <div className="flex items-center gap-2 min-w-0">
+          <BookHeart className="w-4 h-4 text-[#C4557A] dark:text-[#F095B4] shrink-0" />
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 min-w-0">
+            <span className="text-xs sm:text-sm font-semibold whitespace-nowrap">
+              {isEn ? 'Scrapbook Diary' : 'หน้าไดอารี่ Scrapbook'}
+            </span>
+            <span className="text-xs text-[#5E6B63] dark:text-[#98A69D] truncate">
+              · {isEn ? activeLayout.labelEn : activeLayout.labelTh}
+            </span>
+          </div>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          {/* Primary Shuffle Layout Button */}
+          <button
+            type="button"
+            onClick={handleShuffleLayout}
+            className="min-h-[40px] px-3.5 rounded-xl bg-[#FDF2F6] dark:bg-[#2B1B22] border border-[#E6B2C4] dark:border-[#C4557A]/45 text-[#9C3B5E] dark:text-[#F4A6C1] hover:bg-[#FCE6EE] dark:hover:bg-[#352029] text-xs font-semibold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 active:scale-[0.98]"
+          >
+            <Shuffle className="w-3.5 h-3.5 shrink-0" />
+            <span>{isEn ? '✨ Shuffle Layout' : '✨ สุ่มรูปแบบใหม่'}</span>
+          </button>
+
           <button
             type="button"
             onClick={() => {
               setShowPaperPicker((v) => !v);
               setShowSectionPicker(false);
             }}
-            className={`min-h-[38px] px-3 rounded-xl border text-xs font-medium inline-flex items-center gap-1.5 transition-colors ${
+            className={`min-h-[40px] px-3 rounded-xl border text-xs font-medium inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 ${
               showPaperPicker
                 ? 'border-[#2F6B4F] bg-[#2F6B4F]/10 text-[#2F6B4F] dark:text-[#7AC49D]'
                 : 'border-black/12 dark:border-white/15 hover:border-[#2F6B4F]'
             }`}
           >
-            <Palette className="w-3.5 h-3.5" />
-            <span>{isEn ? 'Paper Theme' : 'เลือกธีมกระดาษ'}</span>
+            <Palette className="w-3.5 h-3.5 shrink-0" />
+            <span>{isEn ? 'Paper & Layout' : 'เลือกธีมกระดาษ'}</span>
           </button>
 
           <button
@@ -1111,13 +2130,13 @@ export const DailyDiaryView: React.FC<DailyDiaryViewProps> = ({
               setShowSectionPicker((v) => !v);
               setShowPaperPicker(false);
             }}
-            className={`min-h-[38px] px-3 rounded-xl border text-xs font-medium inline-flex items-center gap-1.5 transition-colors ${
+            className={`min-h-[40px] px-3 rounded-xl border text-xs font-medium inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 ${
               showSectionPicker
                 ? 'border-[#2F6B4F] bg-[#2F6B4F]/10 text-[#2F6B4F] dark:text-[#7AC49D]'
                 : 'border-black/12 dark:border-white/15 hover:border-[#2F6B4F]'
             }`}
           >
-            <SlidersHorizontal className="w-3.5 h-3.5" />
+            <SlidersHorizontal className="w-3.5 h-3.5 shrink-0" />
             <span>{isEn ? 'Sections' : 'เลือกข้อมูล'}</span>
           </button>
 
@@ -1125,9 +2144,9 @@ export const DailyDiaryView: React.FC<DailyDiaryViewProps> = ({
             type="button"
             disabled={exportBusy}
             onClick={handleDownloadDiaryImage}
-            className="min-h-[38px] px-3.5 rounded-xl bg-[#2F6B4F] text-white text-xs font-semibold hover:bg-[#25573F] inline-flex items-center gap-1.5 disabled:opacity-60"
+            className="min-h-[40px] px-3.5 rounded-xl bg-[#2F6B4F] text-white text-xs font-semibold hover:bg-[#25573F] inline-flex items-center gap-1.5 disabled:opacity-60 whitespace-nowrap shrink-0"
           >
-            <Download className="w-3.5 h-3.5" />
+            <Download className="w-3.5 h-3.5 shrink-0" />
             <span>{isEn ? 'Save PNG' : 'บันทึกรูปภาพ'}</span>
           </button>
 
@@ -1135,50 +2154,81 @@ export const DailyDiaryView: React.FC<DailyDiaryViewProps> = ({
             type="button"
             disabled={exportBusy}
             onClick={handleShareDiaryImage}
-            className="min-h-[38px] px-3.5 rounded-xl border border-black/12 dark:border-white/15 text-xs font-semibold hover:border-[#2F6B4F] inline-flex items-center gap-1.5 disabled:opacity-60"
+            className="min-h-[40px] px-3.5 rounded-xl border border-black/12 dark:border-white/15 text-xs font-semibold hover:border-[#2F6B4F] inline-flex items-center gap-1.5 disabled:opacity-60 whitespace-nowrap shrink-0"
           >
-            <Share2 className="w-3.5 h-3.5 text-[#2F6B4F] dark:text-[#7AC49D]" />
+            <Share2 className="w-3.5 h-3.5 text-[#2F6B4F] dark:text-[#7AC49D] shrink-0" />
             <span>{isEn ? 'Share' : 'แชร์ภาพ'}</span>
           </button>
         </div>
       </div>
 
-      {/* Collapsible Paper Theme Picker */}
+      {/* Collapsible Paper Theme + Direct Scrapbook Template Picker */}
       {showPaperPicker && (
-        <div className="bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 rounded-2xl p-3.5 space-y-2.5">
-          <div className="text-xs font-semibold text-[#5E6B63] dark:text-[#98A69D]">
-            {isEn
-              ? 'Choose paper color & border style (applies to exported PNG too):'
-              : 'เลือกสีพื้นหลังกระดาษและสไตล์กรอบ (ใช้กับรูปภาพที่บันทึกและแชร์ด้วย):'}
-          </div>
-          <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
-            {DIARY_PAPER_THEMES.map((theme) => {
-              const active = theme.id === paperThemeId;
-              return (
-                <button
-                  key={theme.id}
-                  type="button"
-                  onClick={() => handleSelectPaperTheme(theme.id)}
-                  className={`min-h-[44px] px-3 py-2 rounded-xl border text-xs font-medium flex items-center gap-2 transition-all ${
-                    active
-                      ? 'border-[#2F6B4F] bg-[#2F6B4F]/10 text-[#2F6B4F] dark:text-[#7AC49D] ring-1 ring-[#2F6B4F]/30'
-                      : 'border-black/10 dark:border-white/12 hover:border-[#2F6B4F]/50'
-                  }`}
-                >
-                  <span
-                    className={`w-5 h-5 rounded-md shrink-0 border ${
-                      theme.dashedFrame ? 'border-dashed' : ''
+        <div className="bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 rounded-2xl p-4 space-y-4">
+          <div className="space-y-2">
+            <div className="text-xs font-semibold text-[#5E6B63] dark:text-[#98A69D]">
+              {isEn
+                ? 'Choose Scrapbook Layout (saved per date):'
+                : 'เลือกรูปแบบการจัดวางหน้าสมุด (บันทึกแยกตามวัน):'}
+            </div>
+            <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
+              {SCRAPBOOK_LAYOUTS.map((tpl) => {
+                const active = tpl.id === layoutId;
+                return (
+                  <button
+                    key={tpl.id}
+                    type="button"
+                    onClick={() => handleSelectLayout(tpl.id, false)}
+                    className={`min-h-[44px] px-3 py-2 rounded-xl border text-left transition-all ${
+                      active
+                        ? 'border-[#C4557A] bg-[#FDF2F6] dark:bg-[#2B1B22] text-[#9C3B5E] dark:text-[#F4A6C1] ring-1 ring-[#C4557A]/30'
+                        : 'border-black/10 dark:border-white/12 hover:border-[#C4557A]/50'
                     }`}
-                    style={{
-                      backgroundColor: theme.swatchHex,
-                      borderColor: theme.borderHex,
-                    }}
-                    aria-hidden="true"
-                  />
-                  <span className="truncate">{isEn ? theme.labelEn : theme.labelTh}</span>
-                </button>
-              );
-            })}
+                  >
+                    <div className="text-xs font-semibold truncate">
+                      {isEn ? tpl.labelEn : tpl.labelTh}
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="space-y-2 pt-3 border-t border-black/6 dark:border-white/8">
+            <div className="text-xs font-semibold text-[#5E6B63] dark:text-[#98A69D]">
+              {isEn
+                ? 'Choose paper color & border style (applies to exported PNG too):'
+                : 'เลือกสีพื้นหลังกระดาษและสไตล์กรอบ (ใช้กับรูปภาพที่บันทึกและแชร์ด้วย):'}
+            </div>
+            <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
+              {DIARY_PAPER_THEMES.map((theme) => {
+                const active = theme.id === paperThemeId;
+                return (
+                  <button
+                    key={theme.id}
+                    type="button"
+                    onClick={() => handleSelectPaperTheme(theme.id)}
+                    className={`min-h-[44px] px-3 py-2 rounded-xl border text-xs font-medium flex items-center gap-2 transition-all ${
+                      active
+                        ? 'border-[#2F6B4F] bg-[#2F6B4F]/10 text-[#2F6B4F] dark:text-[#7AC49D] ring-1 ring-[#2F6B4F]/30'
+                        : 'border-black/10 dark:border-white/12 hover:border-[#2F6B4F]/50'
+                    }`}
+                  >
+                    <span
+                      className={`w-5 h-5 rounded-md shrink-0 border ${
+                        theme.dashedFrame ? 'border-dashed' : ''
+                      }`}
+                      style={{
+                        backgroundColor: theme.swatchHex,
+                        borderColor: theme.borderHex,
+                      }}
+                      aria-hidden="true"
+                    />
+                    <span className="truncate">{isEn ? theme.labelEn : theme.labelTh}</span>
+                  </button>
+                );
+              })}
+            </div>
           </div>
         </div>
       )}
@@ -1200,7 +2250,7 @@ export const DailyDiaryView: React.FC<DailyDiaryViewProps> = ({
                     key={opt.key}
                     type="button"
                     onClick={() => toggleSection(opt.key)}
-                    className={`min-h-[34px] px-3 rounded-xl border text-xs font-medium transition-colors ${
+                    className={`min-h-[38px] px-3 rounded-xl border text-xs font-medium transition-colors ${
                       active
                         ? 'border-[#2F6B4F] bg-[#2F6B4F]/12 text-[#2F6B4F] dark:text-[#7AC49D]'
                         : 'border-black/10 dark:border-white/12 text-[#5E6B63] dark:text-[#98A69D] opacity-65'
@@ -1214,7 +2264,6 @@ export const DailyDiaryView: React.FC<DailyDiaryViewProps> = ({
             </div>
           </div>
 
-          {/* Sort Mode Selector: Chronological (By Time) vs Grouped by Story/Topic */}
           <div className="pt-2.5 border-t border-black/6 dark:border-white/8 space-y-1.5">
             <div className="text-xs font-semibold text-[#5E6B63] dark:text-[#98A69D]">
               {isEn
@@ -1251,112 +2300,110 @@ export const DailyDiaryView: React.FC<DailyDiaryViewProps> = ({
         </div>
       )}
 
-      {/* Illustrated Scrapbook Paper Canvas */}
+      {/* =================================================================== */}
+      {/* HANDMADE BULLET JOURNAL / SCRAPBOOK COLLAGE SPREAD                   */}
+      {/* =================================================================== */}
       <article
-        className={`relative mx-auto max-w-2xl rounded-[32px] shadow-sm p-5 sm:p-8 space-y-6 overflow-hidden transition-colors ${activePaperTheme.cardBgClass} ${activePaperTheme.cardBorderClass}`}
-        style={
-          activePaperTheme.patternType === 'grid'
-            ? {
-                backgroundImage:
-                  'linear-gradient(to right, rgba(47,107,79,0.06) 1px, transparent 1px), linear-gradient(to bottom, rgba(47,107,79,0.06) 1px, transparent 1px)',
-                backgroundSize: '24px 24px',
-              }
-            : activePaperTheme.patternType === 'lines'
-            ? {
-                backgroundImage: `linear-gradient(to bottom, transparent 27px, ${activePaperTheme.patternRgba} 28px)`,
-                backgroundSize: '100% 28px',
-              }
-            : undefined
-        }
+        key={`${layoutId}-${shuffleTick}`}
+        className={`scrapbook-shuffle-settle relative mx-auto max-w-3xl rounded-[32px] shadow-sm p-5 sm:p-8 ${
+          isRuledBook ? 'sm:pl-14' : ''
+        } space-y-6 overflow-hidden transition-colors ${activePaperTheme.cardBgClass} ${
+          activePaperTheme.cardBorderClass
+        }`}
+        style={sheetPatternStyle}
       >
-        {/* Cute Decorative Washi Tape Strip */}
-        <div
-          className="mx-auto -mt-2 w-32 h-5 rounded-md opacity-55 -rotate-1"
-          style={{ backgroundColor: activePaperTheme.washiHex }}
-          aria-hidden="true"
-        />
+        {/* Loose-Leaf Binder Holes & Rose Margin Line for Ruled Notebook Template */}
+        {isRuledBook && (
+          <>
+            <BinderHolesStrip count={10} />
+            <div
+              aria-hidden="true"
+              className="hidden sm:block absolute left-10 top-0 bottom-0 w-[1.5px] bg-[#E38B9E]/35 dark:bg-[#E38B9E]/20 pointer-events-none"
+            />
+          </>
+        )}
 
-        {/* Stationery Date Header */}
-        <header className="text-center space-y-1 pb-4 border-b border-dashed border-black/12 dark:border-white/12">
+        {/* Top Center Translucent Plaid Washi Tape */}
+        <div className="flex justify-center -mt-3 sm:-mt-5">
+          <WashiTape
+            color={activePaperTheme.washiColor}
+            variant="plaid"
+            width={136}
+            height={28}
+            className="-rotate-1"
+          />
+        </div>
+
+        {/* Handmade Scrapbook Header with Corner SVG Doodles */}
+        <header className="relative text-center space-y-1.5 pb-4 border-b border-dashed border-black/12 dark:border-white/12">
+          <DoodleStars
+            className="hidden sm:block absolute left-1 top-0 opacity-80"
+            color="#D99B38"
+          />
+          <DoodleFlower
+            className="hidden sm:block absolute right-1 top-0 opacity-80"
+            petalColor="#E087A6"
+          />
           <div
-            className="text-[11px] font-semibold tracking-widest uppercase"
+            className="text-xs font-semibold tracking-wide"
             style={{ color: accentMeta.hex }}
           >
-            {isEn ? 'Daily Diary Page' : 'หน้าไดอารี่ประจำวัน'}
+            {isEn
+              ? `Daily Scrapbook · ${activeLayout.labelEn}`
+              : `สมุดไดอารี่ประจำวัน · ${activeLayout.labelTh}`}
           </div>
-          <h2 className="font-display text-xl sm:text-2xl font-semibold">{fullDateLabel}</h2>
+          <h2 className="font-display text-xl sm:text-2xl font-semibold text-[#1A2620] dark:text-[#F1F5F2] text-balance">
+            {fullDateLabel}
+          </h2>
         </header>
 
-        {/* Weather & Tarot Highlights Row */}
-        {((included.weather && weather) || (included.tarot && tarotCard)) && (
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            {included.weather && weather && (
-              <div className="rounded-2xl bg-[#F3F8FD] dark:bg-[#16212C] border border-[#CBE0F5]/80 dark:border-sky-400/20 p-3.5 flex items-center gap-3">
-                <CloudSun className="w-6 h-6 text-sky-600 dark:text-sky-300 shrink-0" />
-                <div className="min-w-0">
-                  <div className="text-xs font-semibold text-sky-900 dark:text-sky-200 font-mono-num">
-                    {weather.temperatureC}°C · {weather.conditionTh}
-                  </div>
-                  <div className="text-[11px] text-[#5E6B63] dark:text-[#98A69D] truncate">
-                    {weather.locationLabel}
-                  </div>
-                </div>
+        {/* Smart Empty State if the user has logged zero items for this date */}
+        {!hasAnyVisibleContent && (
+          <div className="relative mx-auto max-w-md pt-6 pb-4">
+            <PeekingCatDoodle
+              variant="calico"
+              size={68}
+              className="mx-auto -mb-2.5 relative z-10"
+            />
+            <div className="relative rounded-2xl bg-white/90 dark:bg-[#1B241F]/90 border border-dashed border-[#D6C8AE] dark:border-white/15 p-6 text-center space-y-2 scrapbook-postit-shadow">
+              <WashiTape
+                color="honey"
+                variant="plaid"
+                width={82}
+                height={20}
+                className="absolute -top-2.5 left-4 -rotate-12"
+              />
+              <div className="text-sm font-semibold text-[#1A2620] dark:text-white">
+                {isEn ? 'A fresh blank scrapbook page' : 'หน้ากระดาษไดอารี่วันนี้ยังว่างอยู่เลย'}
               </div>
-            )}
-
-            {included.tarot && tarotCard && (
-              <div className="rounded-2xl bg-[#FBF6FE] dark:bg-[#201829] border border-[#DEC9F2]/80 dark:border-purple-400/20 p-3.5 flex items-start gap-2.5">
-                <Sparkles className="w-5 h-5 text-[#7B4FA3] dark:text-[#CFA8F5] shrink-0 mt-0.5" />
-                <div className="min-w-0">
-                  <div className="text-xs font-semibold text-[#5E3682] dark:text-[#DEC2FA]">
-                    {tarotCard.n}
-                  </div>
-                  <p className="text-[11px] text-[#5E6B63] dark:text-[#98A69D] leading-snug line-clamp-2 mt-0.5">
-                    {isEn ? tarotCard.generalEn : tarotCard.t}
-                  </p>
-                </div>
-              </div>
-            )}
+              <p className="text-xs text-[#5E6B63] dark:text-[#98A69D] leading-relaxed">
+                {isEn
+                  ? 'Log your sleep, mood, daily tarot, notes, goals, or spending and your handmade collage will assemble itself automatically.'
+                  : 'ลองบันทึกการนอน ความรู้สึก ไพ่ประจำวัน โน้ต เป้าหมาย หรือรายรับ-รายจ่ายของวันนี้ แล้วชิ้นส่วนกระดาษคอลลาจจะถูกจัดวางให้เองอัตโนมัติ'}
+              </p>
+            </div>
           </div>
         )}
 
-        {/* Mood & Reflection Card */}
-        {included.mood && (moodMeta || dayLog.moodReason || loggedActivities.length > 0) && (
-          <section className="rounded-2xl bg-[#FFF9F2] dark:bg-[#211B15] border border-[#EDD3B6]/80 dark:border-amber-500/25 p-4 space-y-2.5">
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2 text-sm font-semibold text-[#8C4E19] dark:text-[#F0BF86]">
-                <Smile className="w-4 h-4 shrink-0" />
-                <span>
-                  {moodMeta
-                    ? `${moodMeta.emoji} ${isEn ? moodMeta.labelEn : moodMeta.labelTh}`
-                    : isEn
-                    ? 'Mood & Reflection'
-                    : 'อารมณ์และความรู้สึก'}
-                </span>
-              </div>
-            </div>
-
-            {dayLog.moodReason && (
-              <p className="text-sm leading-relaxed text-[#2C3731] dark:text-[#E2EAE5] whitespace-pre-wrap">
-                “{dayLog.moodReason}”
-              </p>
-            )}
-
-            {loggedActivities.length > 0 && (
-              <div className="flex flex-wrap gap-2 pt-1 text-xs text-[#5E6B63] dark:text-[#B4C2B9]">
-                {loggedActivities.map((act) => (
-                  <span key={act.id} className="inline-flex items-center gap-1">
-                    <span>{act.emoji}</span>
-                    <span>{isEn ? act.labelEn || act.labelTh : act.labelTh}</span>
-                  </span>
-                ))}
-              </div>
-            )}
+        {/* TOP COLLAGE CLUSTER: Weather, Tarot, Sleep & Dream, Mood (Auto-packed 2-Column or Zig-Zag) */}
+        {topCompactSections.length > 0 && (
+          <section
+            className={
+              isZigZag
+                ? 'space-y-5'
+                : 'grid grid-cols-1 sm:grid-cols-2 gap-4 sm:gap-5 items-start'
+            }
+          >
+            {topCompactSections.map((key, idx) => {
+              const isLastOdd =
+                topCompactSections.length % 2 === 1 && idx === topCompactSections.length - 1;
+              return renderScrapbookPiece(key, idx, isLastOdd, renderCompactContent(key));
+            })}
           </section>
         )}
 
-        {/* Daily Notes & Tasks Story (with Inline Attached Photos & Time/Story Layout) */}
-        {included.notes && (() => {
+        {/* CENTERPIECE JOURNAL & COMPLETED TASKS SHEET (with Peeking Cat & Polaroid Photos) */}
+        {showNotes && (() => {
           const renderDiaryEntryCard = (entry: BuJoEntry, showTimelineTime: boolean) => {
             const icon =
               entry.status === 'done'
@@ -1376,42 +2423,51 @@ export const DailyDiaryView: React.FC<DailyDiaryViewProps> = ({
             return (
               <div
                 key={entry.id}
-                className={`rounded-2xl border px-3.5 py-3 space-y-2.5 ${
+                className={`rounded-xl px-3 py-2.5 space-y-2.5 border transition-colors ${
                   entry.type === 'dream'
-                    ? 'bg-[#F8F4FD]/90 dark:bg-[#201829]/80 border-[#DEC9F2]/75 dark:border-purple-400/20'
-                    : 'bg-white/88 dark:bg-white/[0.04] border-black/6 dark:border-white/8'
+                    ? 'bg-[#F8F4FD]/85 dark:bg-[#201829]/80 border-[#DEC9F2]/75 dark:border-purple-400/20'
+                    : 'bg-white/75 dark:bg-white/[0.04] border-black/6 dark:border-white/8'
                 }`}
               >
                 <div className="flex items-start gap-2.5">
                   <span
                     className="text-sm shrink-0 mt-0.5 font-semibold"
-                    style={{ color: entry.type === 'dream' ? '#7B4FA3' : accentMeta.hex }}
+                    style={{
+                      color:
+                        entry.status === 'done'
+                          ? '#2F6B4F'
+                          : entry.type === 'dream'
+                          ? '#7B4FA3'
+                          : accentMeta.hex,
+                    }}
                   >
                     {icon}
                   </span>
                   <div className="min-w-0 flex-1 space-y-1">
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      {showTimelineTime && timeStr && (
-                        <span className="text-[11px] font-mono-num font-semibold px-1.5 py-0.5 rounded-md bg-black/5 dark:bg-white/10 text-[#5E6B63] dark:text-[#C5D1CA]">
-                          {timeStr}
-                        </span>
-                      )}
-                      {entry.type === 'dream' && (
-                        <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded-md bg-[#7B4FA3]/12 text-[#6A3E91] dark:text-[#DEC2FA]">
-                          #ความฝัน
-                        </span>
-                      )}
-                      {showTimelineTime && entry.topic && entry.type !== 'dream' && (
-                        <span className="text-[10px] text-[#5E6B63] dark:text-[#98A69D]">
-                          · {entry.topic}
-                        </span>
-                      )}
-                    </div>
+                    {(showTimelineTime && (timeStr || (entry.topic && entry.type !== 'dream'))) ||
+                    entry.type === 'dream' ? (
+                      <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-[#5E6B63] dark:text-[#98A69D]">
+                        {showTimelineTime && timeStr && (
+                          <span className="font-mono-num font-semibold">{timeStr}</span>
+                        )}
+                        {showTimelineTime && timeStr && (entry.topic || entry.type === 'dream') && (
+                          <span aria-hidden="true">·</span>
+                        )}
+                        {entry.type === 'dream' && (
+                          <span className="font-medium text-[#6A3E91] dark:text-[#DEC2FA]">
+                            {isEn ? 'Dream' : 'ความฝัน'}
+                          </span>
+                        )}
+                        {showTimelineTime && entry.topic && entry.type !== 'dream' && (
+                          <span>{entry.topic}</span>
+                        )}
+                      </div>
+                    ) : null}
                     <p
                       className={`text-sm leading-relaxed break-words whitespace-pre-wrap ${
                         entry.status === 'done'
                           ? 'line-through text-[#6D7A72] dark:text-[#8E9B93]'
-                          : ''
+                          : 'text-[#1A2620] dark:text-[#EDF2EE]'
                       }`}
                     >
                       {entry.content}
@@ -1419,9 +2475,9 @@ export const DailyDiaryView: React.FC<DailyDiaryViewProps> = ({
                   </div>
                 </div>
 
-                {/* Inline Attached Photos directly inside this note */}
+                {/* Inline Polaroid-Framed Photos with Mini Washi Tape & S/M/L Resize */}
                 {entryImages.length > 0 && (
-                  <div className="space-y-2.5 pt-1">
+                  <div className="space-y-3 pt-1">
                     {entryImages.map((src, imgIdx) => {
                       const size: PhotoSize = entry.imageWidths?.[imgIdx] || 'md';
                       const widthClass =
@@ -1433,50 +2489,61 @@ export const DailyDiaryView: React.FC<DailyDiaryViewProps> = ({
                       return (
                         <figure
                           key={`${entry.id}-img-${imgIdx}`}
-                          className={`${widthClass} transition-all duration-200 rounded-2xl bg-[#FAF8F4] dark:bg-[#151E19] border border-black/8 dark:border-white/10 p-2 shadow-xs space-y-1.5`}
+                          className={`relative ${widthClass} pt-2 transition-all duration-200 ${
+                            imgIdx % 2 === 0 ? '-rotate-[0.6deg]' : 'rotate-[0.7deg]'
+                          } hover:rotate-0`}
                         >
-                          <div className="relative group overflow-hidden rounded-xl bg-white dark:bg-[#111915]">
-                            <img
-                              src={src}
-                              alt={entry.content || 'Diary photo'}
-                              onClick={() => onPreviewImage?.(src)}
-                              className="w-auto max-w-full h-auto max-h-[420px] mx-auto object-contain rounded-xl cursor-pointer"
-                            />
-                            {onPreviewImage && (
-                              <button
-                                type="button"
-                                onClick={() => onPreviewImage(src)}
-                                aria-label={isEn ? 'View full image' : 'ดูภาพขนาดเต็ม'}
-                                className="absolute top-2 right-2 w-7 h-7 rounded-lg bg-black/55 text-white flex items-center justify-center opacity-85 hover:opacity-100"
-                              >
-                                <Maximize2 className="w-3.5 h-3.5" />
-                              </button>
-                            )}
-                          </div>
-                          <div className="flex items-center justify-end px-0.5">
-                            <div className="inline-flex items-center gap-1 bg-white dark:bg-white/5 border border-black/8 dark:border-white/10 rounded-lg p-0.5">
-                              {(
-                                [
-                                  { id: 'sm' as PhotoSize, label: isEn ? 'S' : 'เล็ก' },
-                                  { id: 'md' as PhotoSize, label: isEn ? 'M' : 'กลาง' },
-                                  { id: 'lg' as PhotoSize, label: isEn ? 'L' : 'ใหญ่' },
-                                ] as const
-                              ).map((sz) => (
+                          <WashiTape
+                            color={imgIdx % 2 === 0 ? 'pink' : 'honey'}
+                            variant="plaid"
+                            width={68}
+                            height={17}
+                            className="absolute top-0 left-1/2 -translate-x-1/2 z-10 -rotate-2"
+                          />
+                          <div className="rounded-xl bg-white dark:bg-[#19231E] border border-black/10 dark:border-white/12 p-2 pb-2.5 scrapbook-postit-shadow space-y-2">
+                            <div className="relative group overflow-hidden rounded-lg bg-[#FAF8F4] dark:bg-[#111915]">
+                              <img
+                                src={src}
+                                alt={entry.content || 'Diary photo'}
+                                onClick={() => onPreviewImage?.(src)}
+                                className="w-auto max-w-full h-auto max-h-[420px] mx-auto object-contain rounded-lg cursor-pointer"
+                              />
+                              {onPreviewImage && (
                                 <button
-                                  key={sz.id}
                                   type="button"
-                                  onClick={() =>
-                                    handleResizePhoto(entry.id, imgIdx, sz.id, entry.imageWidths)
-                                  }
-                                  className={`px-2 py-0.5 rounded-md text-[10px] font-semibold transition-colors ${
-                                    size === sz.id
-                                      ? 'bg-[#2F6B4F] text-white'
-                                      : 'text-[#5E6B63] dark:text-[#98A69D] hover:text-[#1A2620] dark:hover:text-white'
-                                  }`}
+                                  onClick={() => onPreviewImage(src)}
+                                  aria-label={isEn ? 'View full image' : 'ดูภาพขนาดเต็ม'}
+                                  className="absolute top-2 right-2 w-8 h-8 rounded-lg bg-black/55 text-white flex items-center justify-center opacity-85 hover:opacity-100"
                                 >
-                                  {sz.label}
+                                  <Maximize2 className="w-3.5 h-3.5" />
                                 </button>
-                              ))}
+                              )}
+                            </div>
+                            <div className="flex items-center justify-end px-0.5">
+                              <div className="inline-flex items-center gap-1 bg-[#FAF8F4] dark:bg-white/5 border border-black/8 dark:border-white/10 rounded-lg p-0.5">
+                                {(
+                                  [
+                                    { id: 'sm' as PhotoSize, label: isEn ? 'S' : 'เล็ก' },
+                                    { id: 'md' as PhotoSize, label: isEn ? 'M' : 'กลาง' },
+                                    { id: 'lg' as PhotoSize, label: isEn ? 'L' : 'ใหญ่' },
+                                  ] as const
+                                ).map((sz) => (
+                                  <button
+                                    key={sz.id}
+                                    type="button"
+                                    onClick={() =>
+                                      handleResizePhoto(entry.id, imgIdx, sz.id, entry.imageWidths)
+                                    }
+                                    className={`px-2 py-0.5 rounded-md text-[10px] font-semibold transition-colors ${
+                                      size === sz.id
+                                        ? 'bg-[#2F6B4F] text-white'
+                                        : 'text-[#5E6B63] dark:text-[#98A69D] hover:text-[#1A2620] dark:hover:text-white'
+                                    }`}
+                                  >
+                                    {sz.label}
+                                  </button>
+                                ))}
+                              </div>
                             </div>
                           </div>
                         </figure>
@@ -1489,161 +2556,206 @@ export const DailyDiaryView: React.FC<DailyDiaryViewProps> = ({
           };
 
           return (
-            <section className="space-y-3">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <h3 className="text-xs font-semibold uppercase tracking-wide text-[#5E6B63] dark:text-[#98A69D]">
-                  {sortMode === 'story'
-                    ? isEn
-                      ? 'Journal Stories (By Topic)'
-                      : 'เรื่องราวและบันทึกวันนี้ (เรียงตามเรื่องราว)'
-                    : isEn
-                    ? 'Journal Timeline (By Time)'
-                    : 'เรื่องราวและบันทึกวันนี้ (เรียงตามเวลา)'}
-                </h3>
-                <div className="inline-flex items-center p-0.5 rounded-xl bg-black/[0.04] dark:bg-white/[0.06] border border-black/8 dark:border-white/10">
-                  <button
-                    type="button"
-                    onClick={() => handleSelectSortMode('time')}
-                    className={`px-2.5 py-1 rounded-lg text-[11px] font-medium inline-flex items-center gap-1 transition-colors ${
-                      sortMode === 'time'
-                        ? 'bg-white dark:bg-[#17211C] text-[#2F6B4F] dark:text-[#7AC49D] shadow-xs'
-                        : 'text-[#5E6B63] dark:text-[#98A69D]'
-                    }`}
-                  >
-                    <Clock className="w-3 h-3" />
-                    <span>{isEn ? 'Time' : 'ตามเวลา'}</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleSelectSortMode('story')}
-                    className={`px-2.5 py-1 rounded-lg text-[11px] font-medium inline-flex items-center gap-1 transition-colors ${
-                      sortMode === 'story'
-                        ? 'bg-white dark:bg-[#17211C] text-[#2F6B4F] dark:text-[#7AC49D] shadow-xs'
-                        : 'text-[#5E6B63] dark:text-[#98A69D]'
-                    }`}
-                  >
-                    <Layers className="w-3 h-3" />
-                    <span>{isEn ? 'Story' : 'ตามเรื่องราว'}</span>
-                  </button>
+            <section className="relative pt-5">
+              {/* Cute Cartoon Cat Peeking over the top right edge of the Journal Sheet */}
+              <PeekingCatDoodle
+                variant={isZigZag ? 'calico' : isCloud ? 'tuxedo' : 'ginger'}
+                size={64}
+                className="absolute top-0 right-5 sm:right-8 z-20"
+              />
+
+              {/* Top Left Plaid Washi Tape */}
+              <WashiTape
+                color="mint"
+                variant="plaid"
+                width={96}
+                height={23}
+                className="absolute top-2.5 left-4 sm:left-6 z-20 -rotate-3"
+              />
+
+              {isZigZag && (
+                <TornEdgeSvg
+                  position="top"
+                  fillClassName="fill-white dark:fill-[#1A241F]"
+                  strokeClassName="stroke-[#DFD3BE] dark:stroke-white/12"
+                />
+              )}
+
+              <div
+                className={`relative p-4 sm:p-5 space-y-3.5 bg-white/94 dark:bg-[#1A241F]/95 border-[#DFD3BE] dark:border-white/12 scrapbook-ruled-card ${
+                  isZigZag
+                    ? 'border-x shadow-sm'
+                    : isCloud
+                    ? 'rounded-[28px] border-2 border-dashed shadow-xs'
+                    : isSticky
+                    ? 'rounded-sm rounded-br-2xl border scrapbook-postit-shadow'
+                    : 'rounded-2xl border scrapbook-postit-shadow'
+                }`}
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2 pr-14 sm:pr-16">
+                  <h3 className="text-xs sm:text-sm font-bold text-[#1A2620] dark:text-[#EDF2EE]">
+                    {sortMode === 'story'
+                      ? isEn
+                        ? 'Daily Stories & Tasks'
+                        : 'บันทึกและงานที่ทำสำเร็จ (ตามเรื่องราว)'
+                      : isEn
+                      ? 'Daily Journal & Tasks'
+                      : 'บันทึกและงานที่ทำสำเร็จวันนี้'}
+                  </h3>
+
+                  <div className="inline-flex items-center p-0.5 rounded-xl bg-black/[0.04] dark:bg-white/[0.06] border border-black/8 dark:border-white/10">
+                    <button
+                      type="button"
+                      onClick={() => handleSelectSortMode('time')}
+                      className={`px-2.5 py-1 rounded-lg text-[11px] font-medium inline-flex items-center gap-1 transition-colors ${
+                        sortMode === 'time'
+                          ? 'bg-white dark:bg-[#17211C] text-[#2F6B4F] dark:text-[#7AC49D] shadow-xs'
+                          : 'text-[#5E6B63] dark:text-[#98A69D]'
+                      }`}
+                    >
+                      <Clock className="w-3 h-3" />
+                      <span>{isEn ? 'Time' : 'ตามเวลา'}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleSelectSortMode('story')}
+                      className={`px-2.5 py-1 rounded-lg text-[11px] font-medium inline-flex items-center gap-1 transition-colors ${
+                        sortMode === 'story'
+                          ? 'bg-white dark:bg-[#17211C] text-[#2F6B4F] dark:text-[#7AC49D] shadow-xs'
+                          : 'text-[#5E6B63] dark:text-[#98A69D]'
+                      }`}
+                    >
+                      <Layers className="w-3 h-3" />
+                      <span>{isEn ? 'Story' : 'ตามเรื่องราว'}</span>
+                    </button>
+                  </div>
                 </div>
+
+                {sortMode === 'story' ? (
+                  <div className="space-y-4">
+                    {groupedEntriesByStory.map((group) => (
+                      <div key={group.key} className="space-y-2">
+                        <div className="flex items-center gap-1.5 text-xs font-semibold text-[#1A2620] dark:text-[#EDF2EE] px-0.5">
+                          <span aria-hidden="true">{group.emoji}</span>
+                          <span>{group.label}</span>
+                          <span className="text-[11px] font-mono-num text-[#5E6B63] dark:text-[#98A69D]">
+                            ({group.items.length})
+                          </span>
+                        </div>
+                        <div className="space-y-2">
+                          {group.items.map((entry) => renderDiaryEntryCard(entry, false))}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <div className="relative pl-4 border-l-2 border-dashed border-black/12 dark:border-white/15 space-y-2.5">
+                    {visibleNoteEntries.map((entry) => (
+                      <div key={entry.id} className="relative">
+                        <span
+                          className="absolute -left-[22px] top-4 w-2.5 h-2.5 rounded-full border-2 border-white dark:border-[#1A241F]"
+                          style={{ backgroundColor: accentMeta.hex }}
+                          aria-hidden="true"
+                        />
+                        {renderDiaryEntryCard(entry, true)}
+                      </div>
+                    ))}
+                  </div>
+                )}
               </div>
 
-              {sortedEntriesByTime.length === 0 ? (
-                <p className="text-xs text-[#5E6B63] dark:text-[#98A69D] italic py-2">
-                  {isEn
-                    ? 'No journal entries written for this date yet.'
-                    : 'ยังไม่มีข้อความบันทึกในวันนี้ สลับไปโหมดรายการเพื่อจดเพิ่มเติมได้นะ'}
-                </p>
-              ) : sortMode === 'story' ? (
-                <div className="space-y-4">
-                  {groupedEntriesByStory.map((group) => (
-                    <div key={group.key} className="space-y-2">
-                      <div className="flex items-center gap-1.5 text-xs font-semibold text-[#1A2620] dark:text-[#EDF2EE] px-1">
-                        <span aria-hidden="true">{group.emoji}</span>
-                        <span>{group.label}</span>
-                        <span className="text-[10px] font-mono-num text-[#5E6B63] dark:text-[#98A69D]">
-                          ({group.items.length})
-                        </span>
-                      </div>
-                      <div className="space-y-2">
-                        {group.items.map((entry) => renderDiaryEntryCard(entry, false))}
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              ) : (
-                <div className="relative pl-4 border-l-2 border-dashed border-black/12 dark:border-white/15 space-y-2.5">
-                  {sortedEntriesByTime.map((entry) => (
-                    <div key={entry.id} className="relative">
-                      <span
-                        className="absolute -left-[22px] top-4 w-2.5 h-2.5 rounded-full border-2 border-white dark:border-[#151D19]"
-                        style={{ backgroundColor: accentMeta.hex }}
-                        aria-hidden="true"
-                      />
-                      {renderDiaryEntryCard(entry, true)}
-                    </div>
-                  ))}
-                </div>
+              {isZigZag && (
+                <TornEdgeSvg
+                  position="bottom"
+                  fillClassName="fill-white dark:fill-[#1A241F]"
+                  strokeClassName="stroke-[#DFD3BE] dark:stroke-white/12"
+                />
               )}
             </section>
           );
         })()}
 
-        {/* Fallback Photo Album ONLY when user turns off Notes section while keeping Photos ON */}
-        {!included.notes && included.photos && dayPhotos.length > 0 && (
+        {/* Fallback Standalone Polaroid Photo Scrapbook when Notes is toggled OFF */}
+        {showFallbackPhotos && (
           <section className="space-y-3">
-            <div className="flex items-center justify-between gap-2">
-              <h3 className="text-xs font-semibold uppercase tracking-wide text-[#5E6B63] dark:text-[#98A69D] flex items-center gap-1.5">
-                <ImageIcon className="w-3.5 h-3.5" />
-                <span>{isEn ? 'Photo Scrapbook (Resizable)' : 'อัลบั้มภาพวันนี้ (ปรับขนาดได้)'}</span>
-              </h3>
-            </div>
-
+            <h3 className="text-xs font-semibold text-[#5E6B63] dark:text-[#98A69D] flex items-center gap-1.5">
+              <ImageIcon className="w-3.5 h-3.5" />
+              <span>{isEn ? 'Photo Scrapbook' : 'อัลบั้มภาพความทรงจำวันนี้'}</span>
+            </h3>
             <div className="space-y-4">
-              {dayPhotos.map((photo) => {
+              {dayPhotos.map((photo, idx) => {
                 const widthClass =
                   photo.size === 'sm'
                     ? 'w-1/2 sm:w-2/5 mx-auto'
                     : photo.size === 'lg'
                     ? 'w-full'
                     : 'w-4/5 sm:w-3/4 mx-auto';
-
                 return (
                   <figure
                     key={`${photo.entryId}-${photo.imgIdx}`}
-                    className={`${widthClass} transition-all duration-200 rounded-2xl bg-white dark:bg-[#1B2520] border border-black/10 dark:border-white/12 p-2.5 shadow-sm space-y-2`}
+                    className={`relative ${widthClass} pt-2 transition-all duration-200 ${
+                      idx % 2 === 0 ? '-rotate-[0.9deg]' : 'rotate-[1deg]'
+                    } hover:rotate-0`}
                   >
-                    <div className="relative group overflow-hidden rounded-xl bg-[#FAF8F4] dark:bg-[#111915]">
-                      <img
-                        src={photo.src}
-                        alt={photo.caption || 'Diary photo'}
-                        onClick={() => onPreviewImage?.(photo.src)}
-                        className="w-auto max-w-full h-auto max-h-[420px] mx-auto object-contain rounded-xl cursor-pointer"
-                      />
-                      {onPreviewImage && (
-                        <button
-                          type="button"
-                          onClick={() => onPreviewImage(photo.src)}
-                          aria-label={isEn ? 'View full image' : 'ดูภาพขนาดเต็ม'}
-                          className="absolute top-2 right-2 w-8 h-8 rounded-lg bg-black/55 text-white flex items-center justify-center opacity-85 hover:opacity-100"
-                        >
-                          <Maximize2 className="w-3.5 h-3.5" />
-                        </button>
-                      )}
-                    </div>
-
-                    <div className="flex flex-wrap items-center justify-between gap-2 px-1">
-                      <figcaption className="text-[11px] text-[#5E6B63] dark:text-[#98A69D] truncate max-w-[65%]">
-                        {photo.caption}
-                      </figcaption>
-                      <div className="inline-flex items-center gap-1 bg-[#FAF8F4] dark:bg-white/5 border border-black/8 dark:border-white/10 rounded-lg p-0.5">
-                        {(
-                          [
-                            { id: 'sm' as PhotoSize, label: isEn ? 'S' : 'เล็ก' },
-                            { id: 'md' as PhotoSize, label: isEn ? 'M' : 'กลาง' },
-                            { id: 'lg' as PhotoSize, label: isEn ? 'L' : 'ใหญ่' },
-                          ] as const
-                        ).map((sz) => (
+                    <WashiTape
+                      color={idx % 2 === 0 ? 'honey' : 'pink'}
+                      variant="plaid"
+                      width={78}
+                      height={19}
+                      className="absolute top-0 left-1/2 -translate-x-1/2 z-10"
+                    />
+                    <div className="rounded-xl bg-white dark:bg-[#1B2520] border border-black/10 dark:border-white/12 p-2.5 scrapbook-postit-shadow space-y-2">
+                      <div className="relative overflow-hidden rounded-lg bg-[#FAF8F4] dark:bg-[#111915]">
+                        <img
+                          src={photo.src}
+                          alt={photo.caption || 'Diary photo'}
+                          onClick={() => onPreviewImage?.(photo.src)}
+                          className="w-auto max-w-full h-auto max-h-[420px] mx-auto object-contain rounded-lg cursor-pointer"
+                        />
+                        {onPreviewImage && (
                           <button
-                            key={sz.id}
                             type="button"
-                            onClick={() =>
-                              handleResizePhoto(
-                                photo.entryId,
-                                photo.imgIdx,
-                                sz.id,
-                                photo.existingWidths
-                              )
-                            }
-                            className={`px-2 py-0.5 rounded-md text-[10px] font-semibold transition-colors ${
-                              photo.size === sz.id
-                                ? 'bg-[#2F6B4F] text-white'
-                                : 'text-[#5E6B63] dark:text-[#98A69D] hover:text-[#1A2620] dark:hover:text-white'
-                            }`}
+                            onClick={() => onPreviewImage(photo.src)}
+                            aria-label={isEn ? 'View full image' : 'ดูภาพขนาดเต็ม'}
+                            className="absolute top-2 right-2 w-8 h-8 rounded-lg bg-black/55 text-white flex items-center justify-center opacity-85 hover:opacity-100"
                           >
-                            {sz.label}
+                            <Maximize2 className="w-3.5 h-3.5" />
                           </button>
-                        ))}
+                        )}
+                      </div>
+                      <div className="flex flex-wrap items-center justify-between gap-2 px-1">
+                        <figcaption className="text-[11px] text-[#5E6B63] dark:text-[#98A69D] truncate max-w-[65%]">
+                          {photo.caption}
+                        </figcaption>
+                        <div className="inline-flex items-center gap-1 bg-[#FAF8F4] dark:bg-white/5 border border-black/8 dark:border-white/10 rounded-lg p-0.5">
+                          {(
+                            [
+                              { id: 'sm' as PhotoSize, label: isEn ? 'S' : 'เล็ก' },
+                              { id: 'md' as PhotoSize, label: isEn ? 'M' : 'กลาง' },
+                              { id: 'lg' as PhotoSize, label: isEn ? 'L' : 'ใหญ่' },
+                            ] as const
+                          ).map((sz) => (
+                            <button
+                              key={sz.id}
+                              type="button"
+                              onClick={() =>
+                                handleResizePhoto(
+                                  photo.entryId,
+                                  photo.imgIdx,
+                                  sz.id,
+                                  photo.existingWidths
+                                )
+                              }
+                              className={`px-2 py-0.5 rounded-md text-[10px] font-semibold transition-colors ${
+                                photo.size === sz.id
+                                  ? 'bg-[#2F6B4F] text-white'
+                                  : 'text-[#5E6B63] dark:text-[#98A69D] hover:text-[#1A2620] dark:hover:text-white'
+                              }`}
+                            >
+                              {sz.label}
+                            </button>
+                          ))}
+                        </div>
                       </div>
                     </div>
                   </figure>
@@ -1653,59 +2765,31 @@ export const DailyDiaryView: React.FC<DailyDiaryViewProps> = ({
           </section>
         )}
 
-        {/* Finance & Goals Summary Strip */}
-        {((included.finance && dayFinance.hasAny) ||
-          (included.goals && dayGoalHighlights.length > 0)) && (
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-dashed border-black/10 dark:border-white/10">
-            {included.finance && dayFinance.hasAny && (
-              <div className="rounded-2xl bg-[#F4FAF6] dark:bg-[#13211B] border border-[#B9DEC9]/75 dark:border-[#2F6B4F]/35 p-3.5 space-y-1.5">
-                <div className="text-xs font-semibold text-[#23563E] dark:text-[#7AC49D] flex items-center gap-1.5">
-                  <Wallet className="w-3.5 h-3.5" />
-                  <span>{isEn ? 'Finance Snapshot' : 'สรุปการเงินวันนี้'}</span>
-                </div>
-                <div className="text-xs font-mono-num space-y-0.5">
-                  {dayFinance.income > 0 && (
-                    <div className="text-[#2F6B4F] dark:text-[#7AC49D]">
-                      {isEn ? 'Income:' : 'รายรับ:'} +{fmtMoney(dayFinance.income)}
-                    </div>
-                  )}
-                  {dayFinance.expense > 0 && (
-                    <div className="text-[#8B3A71] dark:text-[#E7A3D3]">
-                      {isEn ? 'Expense:' : 'รายจ่าย:'} -{fmtMoney(dayFinance.expense)}
-                    </div>
-                  )}
-                  {dayFinance.saving > 0 && (
-                    <div className="text-[#8C5E0B] dark:text-[#EDCA72]">
-                      {isEn ? 'Saved:' : 'เงินออม:'} {fmtMoney(dayFinance.saving)}
-                    </div>
-                  )}
-                </div>
-              </div>
-            )}
-
-            {included.goals && dayGoalHighlights.length > 0 && (
-              <div className="rounded-2xl bg-[#FFFDF5] dark:bg-[#221D12] border border-[#EAD89D]/75 dark:border-amber-500/25 p-3.5 space-y-1.5">
-                <div className="text-xs font-semibold text-[#8C5E0B] dark:text-[#EDCA72] flex items-center gap-1.5">
-                  <Target className="w-3.5 h-3.5" />
-                  <span>{isEn ? 'Goals Today' : 'เป้าหมายที่เดินหน้าวันนี้'}</span>
-                </div>
-                <ul className="space-y-0.5 text-xs">
-                  {dayGoalHighlights.slice(0, 4).map(({ goal, logged }) => (
-                    <li key={goal.id} className="truncate">
-                      • {goal.title}{' '}
-                      <span className="font-mono-num font-semibold text-[#2F6B4F] dark:text-[#7AC49D]">
-                        (+{logged.toLocaleString(numLocale)} {goal.unit})
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            )}
-          </div>
+        {/* BOTTOM COLLAGE CLUSTER: Finance & Goals (Auto-packed 2-Column or Zig-Zag) */}
+        {bottomCompactSections.length > 0 && (
+          <section
+            className={
+              isZigZag
+                ? 'space-y-5'
+                : 'grid grid-cols-1 sm:grid-cols-2 gap-4 sm:gap-5 items-start pt-1'
+            }
+          >
+            {bottomCompactSections.map((key, idx) => {
+              const isSingle = bottomCompactSections.length === 1;
+              return renderScrapbookPiece(
+                key,
+                idx + topCompactSections.length,
+                isSingle,
+                renderCompactContent(key)
+              );
+            })}
+          </section>
         )}
 
-        <footer className="text-center text-[11px] text-[#5E6B63] dark:text-[#98A69D] pt-2">
-          🐾 Cattery Journal - Daily Trackers
+        {/* Handmade Scrapbook Footer */}
+        <footer className="flex items-center justify-center gap-2 text-[11px] text-[#5E6B63] dark:text-[#98A69D] pt-2">
+          <span>🐾</span>
+          <span>Cattery Journal - Daily Trackers</span>
         </footer>
       </article>
     </div>
