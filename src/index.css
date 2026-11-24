@@ -48,6 +48,7 @@
 
   html {
     font-family: var(--font-sans);
+    font-size: 16px;
     scroll-behavior: smooth;
     width: 100%;
     max-width: 100%;
@@ -55,11 +56,34 @@
     -webkit-text-size-adjust: 100%;
   }
 
+  :root[data-font-size="small"] {
+    font-size: 14px;
+  }
+
+  :root[data-font-size="normal"] {
+    font-size: 16px;
+  }
+
+  :root[data-font-size="large"] {
+    font-size: clamp(16.75px, 2.3vw, 18px);
+  }
+
+  :root[data-font-size="xlarge"] {
+    font-size: clamp(17.75px, 2.6vw, 20px);
+  }
+
   body,
   #root {
     font-family: var(--font-sans);
     width: 100%;
     max-width: 100%;
+    overflow-x: clip;
+    overflow-wrap: break-word;
+  }
+
+  /* Prevent large/xlarge text from causing buttons, cards, or tabs to overflow horizontally */
+  :root[data-font-size="large"] main,
+  :root[data-font-size="xlarge"] main {
     overflow-x: clip;
   }
 }

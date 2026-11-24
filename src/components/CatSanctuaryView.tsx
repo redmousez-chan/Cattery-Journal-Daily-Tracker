@@ -668,22 +668,22 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
         </p>
       </div>
 
-      {/* Single-Row Horizontally Scrollable 4-Tab Navigation */}
+      {/* Responsive Wrapping 4-Tab Navigation (never clips off-screen on landscape/large font) */}
       <nav
         aria-label={isEn ? 'Cat Sanctuary Views' : 'เมนูหน้าบ้านแมว'}
-        className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-0.5 -mx-1 px-1"
+        className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2"
       >
         <button
           type="button"
           onClick={() => setSanctuaryTab('active')}
-          className={`min-h-[42px] px-3.5 rounded-2xl text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 ${
+          className={`min-h-[42px] px-3 sm:px-3.5 rounded-2xl text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-1.5 transition-colors min-w-0 max-w-full ${
             sanctuaryTab === 'active'
               ? 'bg-[#2F6B4F] text-white shadow-sm'
               : 'bg-white dark:bg-[#17211C] border border-black/10 dark:border-white/12 text-[#5E6B63] dark:text-[#98A69D] hover:border-[#2F6B4F]'
           }`}
         >
           <Home className="w-4 h-4 shrink-0" />
-          <span>
+          <span className="truncate">
             {isEn
               ? `Active Sanctuary (${activeCats.length})`
               : `บ้านแมวปัจจุบัน (${activeCats.length})`}
@@ -693,27 +693,27 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
         <button
           type="button"
           onClick={() => setSanctuaryTab('overview')}
-          className={`min-h-[42px] px-3.5 rounded-2xl text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 ${
+          className={`min-h-[42px] px-3 sm:px-3.5 rounded-2xl text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-1.5 transition-colors min-w-0 max-w-full ${
             sanctuaryTab === 'overview'
               ? 'bg-[#2F6B4F] text-white shadow-sm'
               : 'bg-white dark:bg-[#17211C] border border-black/10 dark:border-white/12 text-[#5E6B63] dark:text-[#98A69D] hover:border-[#2F6B4F]'
           }`}
         >
           <BarChart3 className="w-4 h-4 shrink-0" />
-          <span>{isEn ? '📊 Cat Squad Overview' : '📊 ภาพรวมแก๊งเหมียว'}</span>
+          <span className="truncate">{isEn ? '📊 Cat Squad Overview' : '📊 ภาพรวมแก๊งเหมียว'}</span>
         </button>
 
         <button
           type="button"
           onClick={() => setSanctuaryTab('hallOfFame')}
-          className={`min-h-[42px] px-3.5 rounded-2xl text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 ${
+          className={`min-h-[42px] px-3 sm:px-3.5 rounded-2xl text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-1.5 transition-colors min-w-0 max-w-full ${
             sanctuaryTab === 'hallOfFame'
               ? 'bg-amber-600 text-white shadow-sm'
               : 'bg-[#FFF9ED] dark:bg-[#231D12] border border-amber-400/40 text-amber-800 dark:text-amber-300 hover:border-amber-500'
           }`}
         >
           <Trophy className="w-4 h-4 shrink-0" />
-          <span>
+          <span className="truncate">
             {isEn
               ? `Hall of Fame (${hallOfFameCats.length})`
               : `Hall of Fame (${hallOfFameCats.length})`}
@@ -723,14 +723,14 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
         <button
           type="button"
           onClick={() => setSanctuaryTab('catdex')}
-          className={`min-h-[42px] px-3.5 rounded-2xl text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 ${
+          className={`min-h-[42px] px-3 sm:px-3.5 rounded-2xl text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-1.5 transition-colors min-w-0 max-w-full ${
             sanctuaryTab === 'catdex'
               ? 'bg-[#2F6B4F] text-white shadow-sm'
               : 'bg-white dark:bg-[#17211C] border border-black/10 dark:border-white/12 text-[#5E6B63] dark:text-[#98A69D] hover:border-[#2F6B4F]'
           }`}
         >
           <BookOpen className="w-4 h-4 shrink-0" />
-          <span>{isEn ? 'Catdex Breeds' : 'สมุดสายพันธุ์ (Catdex)'}</span>
+          <span className="truncate">{isEn ? 'Catdex Breeds' : 'สมุดสายพันธุ์ (Catdex)'}</span>
         </button>
       </nav>
 
@@ -1639,7 +1639,7 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
               )}
             </div>
 
-            <div className="flex items-center gap-1.5 ml-auto max-w-full overflow-x-auto no-scrollbar">
+            <div className="flex flex-wrap items-center gap-1.5 ml-auto max-w-full">
               {/* Short Status Filter Controls */}
               <div
                 role="group"

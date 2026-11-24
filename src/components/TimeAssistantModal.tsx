@@ -1131,9 +1131,9 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
             </button>
           </div>
 
-          {/* Interactive Period Tabs (Horizontally scrollable, zero text truncation) */}
+          {/* Interactive Period Tabs (Wraps cleanly at large font sizes with zero clipping) */}
           <div className="space-y-2">
-            <div className="flex items-center gap-1 p-1 rounded-2xl bg-[#FAF8F4] dark:bg-white/5 overflow-x-auto no-scrollbar max-w-full">
+            <div className="flex flex-wrap items-center gap-1 p-1 rounded-2xl bg-[#FAF8F4] dark:bg-white/5 max-w-full">
               {[
                 {
                   id: 'morning',

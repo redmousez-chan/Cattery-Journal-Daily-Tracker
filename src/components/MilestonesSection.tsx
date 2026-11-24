@@ -227,7 +227,7 @@ export const MilestonesSection: React.FC<MilestonesSectionProps> = ({
           <div
             role="tablist"
             aria-label={isEn ? 'Filter milestones' : 'กรองเหรียญความสำเร็จ'}
-            className="flex w-full sm:w-auto max-w-full overflow-x-auto no-scrollbar p-1 rounded-xl bg-[#FAF8F4] dark:bg-white/5 border border-black/8 dark:border-white/10"
+            className="flex flex-wrap gap-1 w-full sm:w-auto max-w-full p-1 rounded-xl bg-[#FAF8F4] dark:bg-white/5 border border-black/8 dark:border-white/10"
           >
             {(
               [

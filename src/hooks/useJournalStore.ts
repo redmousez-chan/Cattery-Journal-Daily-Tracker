@@ -618,14 +618,9 @@ export function useJournalStore() {
       root.classList.remove('dark');
     }
     root.dataset.accent = state.accentTheme || 'forest';
+    root.dataset.fontSize = state.fontSize || 'normal';
     root.lang = state.language || 'th';
-    const fontScaleMap: Record<AppFontSize, string> = {
-      small: '14px',
-      normal: '16px',
-      large: '18px',
-      xlarge: '20px',
-    };
-    root.style.fontSize = fontScaleMap[state.fontSize || 'normal'];
+    root.style.fontSize = '';
   }, [state.theme, state.accentTheme, state.language, state.fontSize]);
 
   const toggleTheme = useCallback(() => {

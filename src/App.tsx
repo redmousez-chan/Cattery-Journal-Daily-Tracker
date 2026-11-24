@@ -612,18 +612,18 @@ export default function App() {
   return (
     <div className="min-h-screen w-full max-w-full overflow-x-clip bg-[#FAF8F4] dark:bg-[#101714] text-[#1A2620] dark:text-[#EDF2EE] flex flex-col">
       {/* Top Navigation Bar (Today's Command Center contract) */}
-      <header className="sticky top-0 z-30 h-[56px] md:h-16 w-full bg-white/92 dark:bg-[#101714]/92 backdrop-blur-md border-b border-black/8 dark:border-white/10">
-        <div className="max-w-6xl mx-auto h-full px-3.5 sm:px-6 flex items-center justify-between gap-2 sm:gap-6">
+      <header className="sticky top-0 z-30 min-h-[56px] md:min-h-[64px] py-1.5 w-full bg-white/92 dark:bg-[#101714]/92 backdrop-blur-md border-b border-black/8 dark:border-white/10">
+        <div className="max-w-6xl mx-auto min-h-[44px] md:min-h-[52px] px-3 sm:px-5 lg:px-6 flex items-center justify-between gap-2 md:gap-3 lg:gap-6">
           {/* Left: App Brand Name + Short Current Date (e.g. ส. 21 พ.ย.) */}
           <button
             type="button"
             onClick={() => handleSetActiveTab('dashboard')}
-            className="flex flex-col sm:flex-row sm:items-baseline sm:gap-2 min-w-0 text-left"
+            className="flex flex-col xl:flex-row xl:items-baseline xl:gap-2 min-w-0 shrink text-left"
           >
-            <span className="font-display text-[16px] sm:text-lg font-bold tracking-tight leading-tight truncate text-[#1A2620] dark:text-white">
+            <span className="font-display text-[15px] sm:text-base lg:text-lg font-bold tracking-tight leading-tight truncate text-[#1A2620] dark:text-white">
               Cattery Journal
             </span>
-            <span className="text-[11px] sm:text-xs font-medium text-[#5E6B63] dark:text-[#98A69D] font-mono-num leading-tight">
+            <span className="text-[11px] font-medium text-[#5E6B63] dark:text-[#98A69D] font-mono-num leading-tight truncate">
               {shortHeaderDate}
             </span>
           </button>
@@ -631,7 +631,7 @@ export default function App() {
           {/* Center (Desktop/Tablet): Clean 4-tab navigation */}
           <nav
             aria-label="เมนูหลัก"
-            className="hidden md:flex items-center gap-6 text-sm font-medium text-[#5E6B63] dark:text-[#98A69D]"
+            className="hidden md:flex items-center gap-3 lg:gap-5 xl:gap-6 text-xs lg:text-sm font-medium text-[#5E6B63] dark:text-[#98A69D] min-w-0"
           >
             {[
               { id: 'dashboard', label: t.navDashboard },
@@ -665,7 +665,7 @@ export default function App() {
               onClick={() => setGlobalSearchOpen(true)}
               aria-label={isEn ? 'Search notes, goals, and cards' : 'ค้นหาโน้ต เป้าหมาย หรือการ์ด'}
               title={isEn ? 'Search' : 'ค้นหา'}
-              className="min-h-[38px] min-w-[38px] md:min-h-[42px] md:min-w-[42px] rounded-xl border border-black/10 dark:border-white/15 bg-white dark:bg-[#17211C] text-[#5E6B63] dark:text-[#98A69D] hover:border-[#2F6B4F] hover:text-[#2F6B4F] transition-colors flex items-center justify-center shrink-0"
+              className="min-h-[38px] min-w-[38px] lg:min-h-[42px] lg:min-w-[42px] rounded-xl border border-black/10 dark:border-white/15 bg-white dark:bg-[#17211C] text-[#5E6B63] dark:text-[#98A69D] hover:border-[#2F6B4F] hover:text-[#2F6B4F] transition-colors flex items-center justify-center shrink-0"
             >
               <Search className="w-4 h-4" />
             </button>
@@ -674,14 +674,14 @@ export default function App() {
               onClick={() => setCustomizeMode((v) => !v)}
               aria-label={isEn ? 'Customize current screen' : 'แก้ไขหน้าจอปัจจุบัน'}
               title={isEn ? 'Customize Screen' : 'แก้ไขหน้าจอ'}
-              className={`min-h-[38px] px-2.5 sm:px-3 md:min-h-[42px] rounded-xl border text-xs font-medium transition-colors flex items-center justify-center gap-1.5 shrink-0 ${
+              className={`min-h-[38px] px-2.5 lg:px-3 lg:min-h-[42px] rounded-xl border text-xs font-medium transition-colors flex items-center justify-center gap-1.5 shrink-0 ${
                 customizeMode
                   ? 'bg-[#2F6B4F] text-white border-[#2F6B4F]'
                   : 'border-black/10 dark:border-white/15 bg-white dark:bg-[#17211C] text-[#1A2620] dark:text-white hover:border-[#2F6B4F]'
               }`}
             >
               <SlidersHorizontal className="w-4 h-4 shrink-0" />
-              <span className="hidden sm:inline">
+              <span className="hidden lg:inline whitespace-nowrap">
                 {customizeMode
                   ? isEn
                     ? 'Done'
@@ -696,7 +696,7 @@ export default function App() {
               onClick={() => setPrivacyOpen(true)}
               aria-label={isEn ? 'Open Settings' : 'ตั้งค่าแอป'}
               title={t.navSettings}
-              className="min-h-[38px] min-w-[38px] md:min-h-[42px] md:min-w-[42px] rounded-xl border border-black/10 dark:border-white/15 bg-white dark:bg-[#17211C] text-[#1A2620] dark:text-white hover:border-[#2F6B4F] hover:text-[#2F6B4F] transition-colors flex items-center justify-center shrink-0"
+              className="min-h-[38px] min-w-[38px] lg:min-h-[42px] lg:min-w-[42px] rounded-xl border border-black/10 dark:border-white/15 bg-white dark:bg-[#17211C] text-[#1A2620] dark:text-white hover:border-[#2F6B4F] hover:text-[#2F6B4F] transition-colors flex items-center justify-center shrink-0"
             >
               <Settings className="w-4 h-4" />
             </button>
@@ -1237,14 +1237,14 @@ export default function App() {
                 key={item.id}
                 type="button"
                 onClick={() => handleSetActiveTab(item.id as MainTab)}
-                className={`min-h-[44px] flex flex-col items-center justify-center gap-0.5 transition-colors ${
+                className={`min-h-[44px] min-w-0 px-0.5 flex flex-col items-center justify-center gap-0.5 transition-colors ${
                   active
                     ? 'text-[#2F6B4F] dark:text-[#7AC49D]'
                     : 'text-[#5E6B63] dark:text-[#98A69D]'
                 }`}
               >
-                <Icon className="w-5 h-5" strokeWidth={active ? 2.2 : 1.75} />
-                <span className="text-[10px] font-medium whitespace-nowrap">{item.label}</span>
+                <Icon className="w-5 h-5 shrink-0" strokeWidth={active ? 2.2 : 1.75} />
+                <span className="text-[10px] font-medium max-w-full truncate">{item.label}</span>
               </button>
             );
           })}

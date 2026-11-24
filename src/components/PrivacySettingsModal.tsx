@@ -1266,7 +1266,7 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
             aria-label={isEn ? 'Settings menu' : 'รายการเมนูตั้งค่า'}
             className={`${
               mobileSectionOpen ? 'hidden md:flex' : 'flex'
-            } flex-col flex-1 min-h-0 w-full md:flex-none md:w-72 lg:w-80 md:shrink-0 md:border-r border-black/8 dark:border-white/10 bg-[#FAF8F4] md:bg-white/60 dark:bg-[#101714] md:dark:bg-[#131B17] overflow-y-auto overscroll-contain p-3 sm:p-4 pb-28 md:pb-12 space-y-2`}
+            } flex-col flex-1 min-h-0 w-full md:flex-none md:w-64 lg:w-72 md:shrink-0 md:border-r border-black/8 dark:border-white/10 bg-[#FAF8F4] md:bg-white/60 dark:bg-[#101714] md:dark:bg-[#131B17] overflow-y-auto overscroll-contain p-3 sm:p-4 pb-28 md:pb-12 space-y-2`}
           >
             <div className="px-2 pt-1 pb-1.5 text-[11px] font-semibold uppercase tracking-wide text-[#5E6B63] dark:text-[#98A69D]">
               {isEn ? 'Settings Menu' : 'เมนูการตั้งค่าทั้งหมด'}
@@ -1368,7 +1368,7 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
           <div
             className={`${
               mobileSectionOpen ? 'block' : 'hidden md:block'
-            } flex-1 min-h-0 overflow-y-auto overscroll-contain`}
+            } flex-1 min-w-0 min-h-0 overflow-y-auto overflow-x-hidden overscroll-contain`}
           >
             <div className="max-w-3xl mx-auto p-4 sm:p-6 pb-28 space-y-5">
               {statusMsg && (
@@ -1479,8 +1479,8 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                   <hr className="border-black/8 dark:border-white/10" />
 
                   {/* Light / Dark Switch */}
-                  <div className="flex items-center justify-between gap-4">
-                    <div>
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div className="min-w-0 flex-1">
                       <div className="text-sm font-medium">
                         {isEn ? 'Light / Dark Appearance' : 'โหมดแสงสว่าง / กลางคืน'}
                       </div>

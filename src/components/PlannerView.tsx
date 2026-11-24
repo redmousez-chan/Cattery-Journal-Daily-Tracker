@@ -1017,12 +1017,12 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
       {/* Clean 2-Tier Journal Navigation Header */}
       <section className="bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 rounded-3xl p-3.5 sm:p-4 space-y-3">
         {/* Tier 1: Compact Title + 4 Primary Tabs */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2.5 min-w-0">
           <div className="flex items-center gap-2.5 min-w-0">
             <div className="w-9 h-9 rounded-2xl bg-[#2F6B4F]/12 text-[#2F6B4F] dark:text-[#7AC49D] flex items-center justify-center shrink-0">
               <BookOpen className="w-4 h-4" />
             </div>
-            <div className="min-w-0">
+            <div className="min-w-0 flex-1">
               <h1 className="text-base sm:text-lg font-semibold leading-tight truncate">
                 {isEn ? 'Journal' : 'สมุดบันทึก'}
               </h1>
@@ -1034,12 +1034,12 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
 
           <div
             data-tour="planner-tabs"
-            className="flex items-center gap-1 p-1 rounded-2xl bg-[#FAF8F4] dark:bg-white/5 border border-black/8 dark:border-white/10 overflow-x-auto no-scrollbar max-w-full"
+            className="grid grid-cols-2 sm:flex sm:flex-wrap lg:flex-nowrap items-center gap-1 p-1 rounded-2xl bg-[#FAF8F4] dark:bg-white/5 border border-black/8 dark:border-white/10 w-full lg:w-auto max-w-full shrink-0"
           >
             <button
               type="button"
               onClick={() => setHorizon(lastTimelineHorizon)}
-              className={`min-h-[40px] px-3 sm:px-3.5 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap shrink-0 ${
+              className={`min-h-[40px] px-2.5 sm:px-3 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap sm:flex-1 lg:flex-none ${
                 isTimelineTab
                   ? 'bg-[#2F6B4F] text-white shadow-xs'
                   : 'text-[#4B5851] dark:text-[#B9C5BE] hover:text-[#1A2620] dark:hover:text-white'
@@ -1055,7 +1055,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                 setNotesInitialFolder(undefined);
                 setHorizon('notes');
               }}
-              className={`min-h-[40px] px-3 sm:px-3.5 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap shrink-0 ${
+              className={`min-h-[40px] px-2.5 sm:px-3 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap sm:flex-1 lg:flex-none ${
                 horizon === 'notes'
                   ? 'bg-[#2F6B4F] text-white shadow-xs'
                   : 'text-[#4B5851] dark:text-[#B9C5BE] hover:text-[#1A2620] dark:hover:text-white'
@@ -1068,7 +1068,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
             <button
               type="button"
               onClick={() => setHorizon('finance')}
-              className={`min-h-[40px] px-3 sm:px-3.5 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap shrink-0 ${
+              className={`min-h-[40px] px-2.5 sm:px-3 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap sm:flex-1 lg:flex-none ${
                 horizon === 'finance'
                   ? 'bg-[#8E4A7D] text-white shadow-xs'
                   : 'text-[#4B5851] dark:text-[#B9C5BE] hover:text-[#1A2620] dark:hover:text-white'
@@ -1081,7 +1081,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
             <button
               type="button"
               onClick={() => setHorizon('mood')}
-              className={`min-h-[40px] px-3 sm:px-3.5 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap shrink-0 ${
+              className={`min-h-[40px] px-2.5 sm:px-3 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap sm:flex-1 lg:flex-none ${
                 horizon === 'mood'
                   ? 'bg-[#C26D27] text-white shadow-xs'
                   : 'text-[#4B5851] dark:text-[#B9C5BE] hover:text-[#1A2620] dark:hover:text-white'

@@ -507,7 +507,7 @@ export const CatComparisonWorkspace: React.FC<CatComparisonWorkspaceProps> = ({
           <div
             role="group"
             aria-label={isEn ? 'Sort comparison list' : 'เรียงลำดับน้องแมว'}
-            className="flex items-center gap-1 p-1 rounded-xl bg-[#FAF8F4] dark:bg-white/5 border border-black/8 dark:border-white/10 overflow-x-auto no-scrollbar self-start sm:self-auto max-w-full"
+            className="flex flex-wrap items-center gap-1 p-1 rounded-xl bg-[#FAF8F4] dark:bg-white/5 border border-black/8 dark:border-white/10 self-start sm:self-auto max-w-full"
           >
             {(
               [

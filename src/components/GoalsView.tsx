@@ -339,11 +339,11 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
     switch (sectionId) {
       case 'horizonFilter':
         return (
-          <div key="horizonFilter" className="flex items-center gap-2 overflow-x-auto pb-1">
+          <div key="horizonFilter" className="flex flex-wrap items-center gap-2">
             <button
               type="button"
               onClick={() => setHorizonFilter('all')}
-              className={`min-h-[42px] px-4 rounded-xl text-sm font-medium whitespace-nowrap shrink-0 ${
+              className={`min-h-[40px] px-3.5 rounded-xl text-xs sm:text-sm font-medium whitespace-nowrap shrink-0 ${
                 horizonFilter === 'all'
                   ? 'bg-[#1A2620] text-white dark:bg-[#EDF2EE] dark:text-[#101714]'
                   : 'bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10'
@@ -356,7 +356,7 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
                 key={h}
                 type="button"
                 onClick={() => setHorizonFilter(h)}
-                className={`min-h-[42px] px-3.5 rounded-xl text-sm font-medium whitespace-nowrap shrink-0 ${
+                className={`min-h-[40px] px-3 rounded-xl text-xs sm:text-sm font-medium whitespace-nowrap shrink-0 ${
                   horizonFilter === h
                     ? 'bg-[#1A2620] text-white dark:bg-[#EDF2EE] dark:text-[#101714]'
                     : 'bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10'
@@ -370,11 +370,11 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
 
       case 'dimensionFilter':
         return (
-          <div key="dimensionFilter" className="flex items-center gap-2 overflow-x-auto pb-1">
+          <div key="dimensionFilter" className="flex flex-wrap items-center gap-2">
             <button
               type="button"
               onClick={() => setDimensionFilter('all')}
-              className={`min-h-[40px] px-3.5 rounded-xl text-xs font-medium whitespace-nowrap shrink-0 ${
+              className={`min-h-[38px] px-3 rounded-xl text-xs font-medium whitespace-nowrap shrink-0 ${
                 dimensionFilter === 'all'
                   ? 'bg-[#2F6B4F] text-white'
                   : 'bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 text-[#5E6B63] dark:text-[#98A69D]'
@@ -387,7 +387,7 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
                 key={d.id}
                 type="button"
                 onClick={() => setDimensionFilter(d.id)}
-                className={`min-h-[40px] px-3.5 rounded-xl text-xs font-medium whitespace-nowrap shrink-0 ${
+                className={`min-h-[38px] px-3 rounded-xl text-xs font-medium whitespace-nowrap shrink-0 ${
                   dimensionFilter === d.id
                     ? 'bg-[#2F6B4F] text-white'
                     : 'bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 text-[#5E6B63] dark:text-[#98A69D]'
@@ -1195,11 +1195,11 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
       {/* Header + Segmented View Switcher (Goals / Weekly & Radar Analytics / Milestones) */}
       <div
         data-tour="goals-section"
-        className="flex flex-col sm:flex-row sm:items-end justify-between gap-3"
+        className="flex flex-col lg:flex-row lg:items-end justify-between gap-3 min-w-0"
       >
-        <div>
-          <h1 className="text-2xl font-semibold">{t.goalsPageTitle}</h1>
-          <p className="text-sm text-[#5E6B63] dark:text-[#98A69D] mt-0.5">
+        <div className="min-w-0 flex-1">
+          <h1 className="text-2xl font-semibold break-words">{t.goalsPageTitle}</h1>
+          <p className="text-sm text-[#5E6B63] dark:text-[#98A69D] mt-0.5 break-words">
             {subTab === 'goals'
               ? isEn
                 ? 'Type your actual numbers directly to update progress and earn food for each companion cat.'
@@ -1218,7 +1218,7 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
           <div
             role="tablist"
             aria-label={isEn ? 'Goals sections' : 'มุมมองหน้าเป้าหมาย'}
-            className="w-full sm:w-auto max-w-full overflow-x-auto no-scrollbar flex items-center gap-1 p-1 rounded-2xl bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10"
+            className="w-full lg:w-auto max-w-full flex flex-wrap items-center gap-1 p-1 rounded-2xl bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 shrink-0"
           >
             {(
               [
@@ -1248,7 +1248,7 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
                   role="tab"
                   aria-selected={active}
                   onClick={() => setSubTab(tab.id)}
-                  className={`flex-1 sm:flex-none justify-center min-h-[38px] px-2.5 sm:px-3.5 rounded-xl text-xs font-medium inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors ${
+                  className={`flex-1 lg:flex-none justify-center min-h-[38px] px-2.5 sm:px-3.5 rounded-xl text-xs font-medium inline-flex items-center gap-1.5 whitespace-nowrap transition-colors ${
                     active
                       ? 'bg-[#2F6B4F] text-white'
                       : 'text-[#5E6B63] dark:text-[#98A69D] hover:text-[#1A2620] dark:hover:text-white'
