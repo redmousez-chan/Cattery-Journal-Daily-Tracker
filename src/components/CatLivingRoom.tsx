@@ -53,32 +53,32 @@ type LivingRoomPose = {
 
 const LIVING_ROOM_POSES: LivingRoomPose[] = [
   { activity: 'scratching', labelTh: 'ขูดเล็บเล่น', labelEn: 'Scratching', xPercent: 16, bottomPx: 48 },
-  { activity: 'sleeping', labelTh: 'งีบหลับสบาย', labelEn: 'Napping', xPercent: 39, bottomPx: 92 },
-  { activity: 'grooming', labelTh: 'เลียขนทำความสะอาด', labelEn: 'Grooming', xPercent: 60, bottomPx: 34 },
+  { activity: 'sleepingCurled', labelTh: 'นอนขดตัวกลม', labelEn: 'Curled nap', xPercent: 39, bottomPx: 92 },
+  { activity: 'scratchingEar', labelTh: 'เกาหูสบายใจ', labelEn: 'Scratching ear', xPercent: 60, bottomPx: 34 },
   { activity: 'walking', labelTh: 'เดินเล่นทั่วห้อง', labelEn: 'Wandering', xPercent: 48, bottomPx: 14, roam: true },
-  { activity: 'playing', labelTh: 'เล่นของเล่น', labelEn: 'Playing', xPercent: 80, bottomPx: 38 },
-  { activity: 'idle', labelTh: 'นั่งชมวิว', labelEn: 'Lounging', xPercent: 27, bottomPx: 22 },
-  { activity: 'grooming', labelTh: 'อาบแดดอุ่นๆ', labelEn: 'Sunbathing', xPercent: 70, bottomPx: 74 },
-  { activity: 'playing', labelTh: 'วิ่งซน', labelEn: 'Zoomies', xPercent: 88, bottomPx: 72 },
+  { activity: 'jumping', labelTh: 'กระโดดเล่น', labelEn: 'Hopping', xPercent: 80, bottomPx: 38 },
+  { activity: 'sleepingBellyUp', labelTh: 'นอนหงายท้องสบาย', labelEn: 'Belly-up nap', xPercent: 27, bottomPx: 22 },
+  { activity: 'playing', labelTh: 'เล่นของเล่น', labelEn: 'Playing', xPercent: 70, bottomPx: 74 },
+  { activity: 'lickingBody', labelTh: 'เลียขนแต่งตัว', labelEn: 'Licking fur', xPercent: 86, bottomPx: 68 },
 ];
 
 // Expanded spacious coordinates for the Botanical Cat Garden (unlocked when cats.length > 10)
 const GARDEN_POSES: LivingRoomPose[] = [
   { activity: 'walking', labelTh: 'เดินเล่นในสวน', labelEn: 'Strolling', xPercent: 14, bottomPx: 36, roam: true },
-  { activity: 'sleeping', labelTh: 'งีบใต้ต้นไม้', labelEn: 'Napping under tree', xPercent: 26, bottomPx: 112 },
-  { activity: 'playing', labelTh: 'ไล่จับผีเสื้อ', labelEn: 'Chasing butterflies', xPercent: 38, bottomPx: 48 },
-  { activity: 'grooming', labelTh: 'อาบแดดบนทางเดินหิน', labelEn: 'Sunbathing on path', xPercent: 52, bottomPx: 24 },
-  { activity: 'idle', labelTh: 'ชมสระบัว', labelEn: 'Pond watching', xPercent: 68, bottomPx: 34 },
-  { activity: 'scratching', labelTh: 'ลับเล็บต้นไม้', labelEn: 'Tree scratching', xPercent: 84, bottomPx: 46 },
-  { activity: 'sleeping', labelTh: 'นอนบนสะพานไม้', labelEn: 'Skywalk nap', xPercent: 50, bottomPx: 146 },
+  { activity: 'sleepingCurled', labelTh: 'นอนขดตัวใต้ต้นไม้', labelEn: 'Curled nap under tree', xPercent: 26, bottomPx: 112 },
+  { activity: 'jumping', labelTh: 'กระโดดจับผีเสื้อ', labelEn: 'Hopping for butterflies', xPercent: 38, bottomPx: 48 },
+  { activity: 'scratchingEar', labelTh: 'เกาหูรับแดดอุ่น', labelEn: 'Ear scratch in sun', xPercent: 52, bottomPx: 24 },
+  { activity: 'sleepingBellyUp', labelTh: 'นอนหงายท้องอาบแดด', labelEn: 'Belly-up sunbathing', xPercent: 68, bottomPx: 34 },
+  { activity: 'scratching', labelTh: 'ขูดเล็บต้นไม้', labelEn: 'Tree scratching', xPercent: 84, bottomPx: 46 },
+  { activity: 'sleepingCurled', labelTh: 'นอนตัวกลมบนสะพานไม้', labelEn: 'Skywalk curled nap', xPercent: 50, bottomPx: 146 },
   { activity: 'grooming', labelTh: 'นั่งชมเรือนกระจก', labelEn: 'Conservatory view', xPercent: 74, bottomPx: 126 },
   { activity: 'playing', labelTh: 'กลิ้งบนสนามหญ้า', labelEn: 'Grass rolling', xPercent: 22, bottomPx: 18 },
   { activity: 'walking', labelTh: 'สำรวจพุ่มดอกไม้', labelEn: 'Exploring flowers', xPercent: 88, bottomPx: 108 },
-  { activity: 'idle', labelTh: 'รับลมบนระเบียง', labelEn: 'Breeze watching', xPercent: 37, bottomPx: 132 },
-  { activity: 'grooming', labelTh: 'เลียขนริมสวน', labelEn: 'Garden grooming', xPercent: 62, bottomPx: 88 },
-  { activity: 'playing', labelTh: 'วิ่งเล่นสนามกว้าง', labelEn: 'Meadow play', xPercent: 12, bottomPx: 92 },
-  { activity: 'sleeping', labelTh: 'งีบบนเบาะสวน', labelEn: 'Gazebo nap', xPercent: 79, bottomPx: 16 },
-  { activity: 'idle', labelTh: 'มองนกบนฟ้า', labelEn: 'Bird watching', xPercent: 45, bottomPx: 86 },
+  { activity: 'scratchingEar', labelTh: 'เกาหูรับลมบนระเบียง', labelEn: 'Breeze ear scratch', xPercent: 37, bottomPx: 132 },
+  { activity: 'lickingBody', labelTh: 'เลียขนริมสวน', labelEn: 'Licking fur in garden', xPercent: 62, bottomPx: 88 },
+  { activity: 'jumping', labelTh: 'กระโดดเล่นสนามหญ้า', labelEn: 'Meadow hop', xPercent: 12, bottomPx: 92 },
+  { activity: 'sleepingBellyUp', labelTh: 'นอนหงายท้องบนเบาะสวน', labelEn: 'Gazebo belly-up nap', xPercent: 79, bottomPx: 16 },
+  { activity: 'scratching', labelTh: 'ลับเล็บริมรั้ว', labelEn: 'Claw sharpening', xPercent: 45, bottomPx: 86 },
   { activity: 'walking', labelTh: 'เดินตรวจอาณาเขต', labelEn: 'Patrolling garden', xPercent: 91, bottomPx: 18 },
 ];
 
@@ -131,6 +131,40 @@ export const CatLivingRoom: React.FC<CatLivingRoomProps> = ({
   // Random zone assignment when Garden is unlocked (>10 cats): cats roam freely between Living Room and Garden
   const [catZones, setCatZones] = useState<Record<string, 'room' | 'garden'>>({});
   const prevSelectedCatIdRef = useRef<string>(selectedCatId);
+  // Spontaneous lively bursts (jump, scratch ear, scratch claws, groom, play) so the room always feels alive
+  const [spontaneousAction, setSpontaneousAction] = useState<{
+    catId: string;
+    action: CatAnimState;
+  } | null>(null);
+
+  useEffect(() => {
+    const eligible = cats.filter((c) => c.unlocked && !c.isRunaway);
+    if (eligible.length === 0) return;
+    const pool: CatAnimState[] = [
+      'jumping',
+      'scratchingEar',
+      'scratching',
+      'playing',
+      'grooming',
+      'lickingBody',
+      'sleepingCurled',
+      'sleepingBellyUp',
+    ];
+    let clearTimer: number | null = null;
+    const intervalId = window.setInterval(() => {
+      const picked = eligible[Math.floor(Math.random() * eligible.length)];
+      const action = pool[Math.floor(Math.random() * pool.length)];
+      setSpontaneousAction({ catId: picked.id, action });
+      if (clearTimer) window.clearTimeout(clearTimer);
+      clearTimer = window.setTimeout(() => {
+        setSpontaneousAction(null);
+      }, 3200);
+    }, 4600);
+    return () => {
+      window.clearInterval(intervalId);
+      if (clearTimer) window.clearTimeout(clearTimer);
+    };
+  }, [cats]);
 
   const randomizeZones = (list: CompanionCat[]): Record<string, 'room' | 'garden'> => {
     const ids = list.map((c) => c.id);
@@ -876,6 +910,8 @@ export const CatLivingRoom: React.FC<CatLivingRoomProps> = ({
             ? 'happy'
             : care.isThin
             ? 'hungry'
+            : spontaneousAction?.catId === cat.id
+            ? spontaneousAction.action
             : pose.activity;
           const localZ = isBeingDragged
             ? 30
@@ -945,20 +981,28 @@ export const CatLivingRoom: React.FC<CatLivingRoomProps> = ({
                     chubby={chubby}
                     plumpness={getCatPlumpness(cat, care.isThin)}
                     thin={care.isThin}
+                    secretId={cat.secretId}
                     variantSeed={cat.id}
                     size={spriteSize}
                   />
                   <span
                     className={`-mt-1 px-2 py-0.5 rounded-lg text-[10px] font-semibold whitespace-nowrap border transition-colors ${
-                      care.isThin
+                      cat.isSecret
+                        ? isSelected
+                          ? 'bg-gradient-to-r from-[#7B4FA3] to-[#C26D27] text-white border-amber-300 shadow-sm'
+                          : 'bg-[#FFF9E8]/95 dark:bg-[#241E2E]/95 text-[#6D4C96] dark:text-[#F4CA64] border-amber-400/60'
+                        : care.isThin
                         ? 'bg-rose-50 dark:bg-rose-950/90 text-rose-700 dark:text-rose-200 border-rose-300 dark:border-rose-700'
                         : isSelected
                         ? 'bg-[#2F6B4F] text-white border-[#2F6B4F]'
                         : 'bg-white/95 dark:bg-[#17211C]/95 text-[#1A2620] dark:text-white border-black/10 dark:border-white/15'
                     }`}
                   >
+                    {cat.isSecret ? '✨ ' : ''}
                     {cat.name}
-                    {care.isThin
+                    {cat.isSecret
+                      ? ''
+                      : care.isThin
                       ? isEn
                         ? ' · Hungry!'
                         : ' · ผอมหิว!'

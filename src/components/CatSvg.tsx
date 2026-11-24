@@ -1,6 +1,6 @@
 import React, { useId } from 'react';
-import { CAT_COATS } from '../data/dimensions';
-import type { CatCoat, CatStage } from '../types/journal';
+import { CAT_COATS, SECRET_CAT_MAP } from '../data/dimensions';
+import type { CatCoat, CatStage, SecretCatId } from '../types/journal';
 
 export type CatAnimState =
   | 'idle'
@@ -8,8 +8,13 @@ export type CatAnimState =
   | 'happy'
   | 'hungry'
   | 'sleeping'
+  | 'sleepingCurled'
+  | 'sleepingBellyUp'
   | 'scratching'
+  | 'scratchingEar'
+  | 'jumping'
   | 'grooming'
+  | 'lickingBody'
   | 'walking'
   | 'playing';
 
@@ -22,6 +27,8 @@ interface CatSvgProps {
   plumpness?: number;
   thin?: boolean;
   locked?: boolean;
+  /** Optional Secret Cat archetype for bespoke magical illustration */
+  secretId?: SecretCatId;
   /** Unique seed (e.g. cat.id) so every cat gets a distinct color tint, fur markings, face, tail, ears & accessory */
   variantSeed?: string;
   size?: number;
@@ -718,6 +725,7 @@ export const CatSvg: React.FC<CatSvgProps> = ({
   plumpness,
   thin = false,
   locked = false,
+  secretId,
   variantSeed,
   size = 120,
   className = '',
@@ -737,6 +745,817 @@ export const CatSvg: React.FC<CatSvgProps> = ({
   const mouthStyle = MOUTH_STYLES[hashSeed(`${seedKey}:mouth`) % MOUTH_STYLES.length];
 
   const ink = '#362B26';
+
+  if (locked && secretId) {
+    return (
+      <svg
+        width={size}
+        height={size}
+        viewBox="0 0 120 120"
+        fill="none"
+        className={`select-none overflow-hidden shrink-0 ${className}`}
+        aria-label="แมวซีเคร็ตปริศนา (ยังไม่ปลดล็อค)"
+      >
+        <defs>
+          <radialGradient id={`secret-lock-glow-${uid}`} cx="50%" cy="50%" r="50%">
+            <stop offset="0%" stopColor="#E6B84C" stopOpacity="0.24" />
+            <stop offset="100%" stopColor="#1B212C" stopOpacity="0" />
+          </radialGradient>
+        </defs>
+        <circle cx="60" cy="60" r="52" fill={`url(#secret-lock-glow-${uid})`} />
+        <ellipse cx="60" cy="108" rx="25" ry="5" fill="#0F141A" opacity="0.22" />
+        <g className="cat-anim-breathe">
+          <path
+            d="M80 92 C96 92, 105 76, 98 64 C94 57, 87 62, 90 69 C92 75, 88 83, 79 84 Z"
+            fill="#1D222D"
+            stroke="#59637A"
+            strokeWidth="1.8"
+          />
+          <ellipse cx="60" cy="84" rx="24.5" ry="20.5" fill="#1A1F29" stroke="#59637A" strokeWidth="2" />
+          <path d="M36 45 L34 20 Q34 16 39 19 L53 33 Z" fill="#1A1F29" stroke="#59637A" strokeWidth="2" strokeLinejoin="round" />
+          <path d="M84 45 L86 20 Q86 16 81 19 L67 33 Z" fill="#1A1F29" stroke="#59637A" strokeWidth="2" strokeLinejoin="round" />
+          <ellipse cx="60" cy="53" rx="26" ry="22" fill="#212735" stroke="#6B7591" strokeWidth="2" />
+          <text
+            x="60"
+            y="62"
+            textAnchor="middle"
+            fontSize="26"
+            fontWeight="800"
+            fill="#F3CA62"
+          >
+            ?
+          </text>
+          <path
+            d="M23 29 L24.8 33.2 L29 35 L24.8 36.8 L23 41 L21.2 36.8 L17 35 L21.2 33.2 Z"
+            fill="#F3CA62"
+            opacity="0.88"
+          />
+          <path
+            d="M97 24 L98.4 27.6 L102 29 L98.4 30.4 L97 34 L95.6 30.4 L92 29 L95.6 27.6 Z"
+            fill="#B794F6"
+            opacity="0.85"
+          />
+        </g>
+      </svg>
+    );
+  }
+
+  if (secretId && !locked) {
+    const sMeta = SECRET_CAT_MAP[secretId];
+    const isSecretJumping = animState === 'jumping';
+    const isSecretScratchingEar = animState === 'scratchingEar';
+    const isSecretScratching = animState === 'scratching';
+    const isHappyAnim =
+      animState === 'happy' ||
+      animState === 'eating' ||
+      animState === 'playing' ||
+      isSecretJumping ||
+      isSecretScratchingEar;
+    const secretBodyAnim =
+      animState === 'eating'
+        ? 'cat-anim-eat'
+        : isSecretJumping
+        ? 'cat-anim-jump'
+        : animState === 'walking'
+        ? 'cat-anim-walk'
+        : animState === 'playing'
+        ? 'cat-anim-play'
+        : 'cat-anim-breathe';
+
+    const coatFill =
+      secretId === 'secret_harmony'
+        ? `url(#harmony-grad-${uid})`
+        : secretId === 'secret_phoenix'
+        ? `url(#phoenix-grad-${uid})`
+        : secretId === 'secret_mystic'
+        ? `url(#mystic-grad-${uid})`
+        : secretId === 'secret_maneki'
+        ? '#FFFDF9'
+        : `url(#shadow-grad-${uid})`;
+
+    const bellyFill =
+      secretId === 'secret_harmony'
+        ? '#FFFDFB'
+        : secretId === 'secret_phoenix'
+        ? '#FFF1C7'
+        : secretId === 'secret_mystic'
+        ? '#453A6E'
+        : secretId === 'secret_maneki'
+        ? '#FFFFFF'
+        : '#2D3040';
+
+    const eyeColor =
+      secretId === 'secret_harmony'
+        ? '#7E57C2'
+        : secretId === 'secret_phoenix'
+        ? '#FF9F1C'
+        : secretId === 'secret_mystic'
+        ? '#C79BFF'
+        : secretId === 'secret_maneki'
+        ? '#3E2E26'
+        : '#F7C948';
+
+    const earInner =
+      secretId === 'secret_mystic'
+        ? '#8D6FD1'
+        : secretId === 'secret_shadow'
+        ? '#4C485F'
+        : secretId === 'secret_phoenix'
+        ? '#FFD166'
+        : '#F8B6C8';
+
+    const outlineInk =
+      secretId === 'secret_shadow' || secretId === 'secret_mystic' ? '#171522' : ink;
+    const whiskerStroke =
+      secretId === 'secret_shadow' || secretId === 'secret_mystic' ? '#D6CEF5' : ink;
+    const closedEyeInk =
+      secretId === 'secret_shadow' || secretId === 'secret_mystic' ? '#FFF6D8' : outlineInk;
+
+    // Secret Cat Curled Donut Nap or Belly-Up Nap
+    if (animState === 'sleepingCurled' || animState === 'sleepingBellyUp') {
+      const isBellyUp = animState === 'sleepingBellyUp';
+      return (
+        <svg
+          width={size}
+          height={size}
+          viewBox="0 0 120 120"
+          fill="none"
+          className={`select-none overflow-hidden shrink-0 ${className}`}
+          aria-label={`${sMeta.breedTh} (${isBellyUp ? 'นอนหงายท้อง' : 'นอนตัวกลม'})`}
+        >
+          <defs>
+            <linearGradient id={`harmony-grad-${uid}`} x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stopColor="#FFD1DC" />
+              <stop offset="28%" stopColor="#FFF0B8" />
+              <stop offset="56%" stopColor="#C3F2DC" />
+              <stop offset="82%" stopColor="#C7E0FF" />
+              <stop offset="100%" stopColor="#E1C6FF" />
+            </linearGradient>
+            <linearGradient id={`phoenix-grad-${uid}`} x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="#FF9248" />
+              <stop offset="55%" stopColor="#E85A33" />
+              <stop offset="100%" stopColor="#C43B2B" />
+            </linearGradient>
+            <linearGradient id={`mystic-grad-${uid}`} x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="#3B315E" />
+              <stop offset="100%" stopColor="#241D3F" />
+            </linearGradient>
+            <linearGradient id={`shadow-grad-${uid}`} x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="#2A2B36" />
+              <stop offset="100%" stopColor="#16171E" />
+            </linearGradient>
+            <radialGradient id={`secret-aura-${uid}`} cx="50%" cy="50%" r="50%">
+              <stop offset="0%" stopColor={sMeta.accentHex} stopOpacity="0.24" />
+              <stop offset="100%" stopColor={sMeta.accentHex} stopOpacity="0" />
+            </radialGradient>
+          </defs>
+          <circle cx="60" cy="68" r="46" fill={`url(#secret-aura-${uid})`} />
+          <ellipse cx="60" cy="106" rx="38" ry="6" fill="currentColor" className="text-black/12 dark:text-white/10" />
+          <g className="cat-anim-nap-breathe">
+            {isBellyUp ? (
+              <g>
+                {/* Relaxed tail curled out to right */}
+                <path
+                  d="M90 92 C104 94, 111 82, 102 74 C96 70, 91 77, 94 82 C95 85, 92 87, 87 86 Z"
+                  fill={secretId === 'secret_maneki' ? '#F08E42' : coatFill}
+                  stroke={outlineInk}
+                  strokeWidth="2.2"
+                  strokeLinejoin="round"
+                />
+                {/* Elongated belly-up loaf body */}
+                <ellipse cx="66" cy="86" rx="30" ry="18" fill={coatFill} stroke={outlineInk} strokeWidth="2.3" />
+                {/* Soft exposed tummy facing up */}
+                <ellipse cx="68" cy="83" rx="18" ry="11.5" fill={bellyFill} opacity="0.94" />
+                {/* Head tilted comfortably to left */}
+                <g transform="translate(35, 79) rotate(-14)">
+                  <path d="M-14 -7 L-19 -20 Q-16 -23 -10 -18 L-3 -12 Z" fill={coatFill} stroke={outlineInk} strokeWidth="2.1" strokeLinejoin="round" />
+                  <path d="M6 -11 L15 -22 Q19 -20 17 -12 L13 -4 Z" fill={coatFill} stroke={outlineInk} strokeWidth="2.1" strokeLinejoin="round" />
+                  <ellipse cx="0" cy="0" rx="18.5" ry="15" fill={coatFill} stroke={outlineInk} strokeWidth="2.3" />
+                  <path d="M-9 -1 Q-5.5 3 -2 -1" stroke={closedEyeInk} strokeWidth="2" strokeLinecap="round" fill="none" />
+                  <path d="M3 -1 Q6.5 3 10 -1" stroke={closedEyeInk} strokeWidth="2" strokeLinecap="round" fill="none" />
+                  <ellipse cx="-11" cy="3.5" rx="3.5" ry="2" fill="#FF8CA4" opacity="0.58" />
+                  <ellipse cx="11" cy="3.5" rx="3.5" ry="2" fill="#FF8CA4" opacity="0.58" />
+                  <polygon points="-1.8,2.5 1.8,2.5 0,4.8" fill="#F28FA2" />
+                  <path d="M-3.5 6 Q0 8.5 3.5 6" stroke={closedEyeInk} strokeWidth="1.5" strokeLinecap="round" fill="none" />
+                </g>
+                {/* 4 adorable curled-up paws showing pink toe beans */}
+                {[
+                  { x: 52, y: 69, r: -18 },
+                  { x: 64, y: 67, r: 12 },
+                  { x: 80, y: 68, r: -12 },
+                  { x: 91, y: 72, r: 20 },
+                ].map((p, i) => (
+                  <g key={i} transform={`translate(${p.x}, ${p.y}) rotate(${p.r})`}>
+                    <ellipse cx="0" cy="0" rx="5.4" ry="6.6" fill={secretId === 'secret_maneki' ? '#FFFDF9' : coatFill} stroke={outlineInk} strokeWidth="2" />
+                    <circle cx="0" cy="0.5" r="1.8" fill="#F59FB0" />
+                    <circle cx="-1.9" cy="-2.2" r="0.85" fill="#F59FB0" />
+                    <circle cx="0.2" cy="-2.8" r="0.85" fill="#F59FB0" />
+                    <circle cx="2.1" cy="-2" r="0.85" fill="#F59FB0" />
+                  </g>
+                ))}
+              </g>
+            ) : (
+              <g>
+                {/* Curled round ball body */}
+                <ellipse cx="60" cy="84" rx="33" ry="22" fill={coatFill} stroke={outlineInk} strokeWidth="2.4" />
+                <ellipse cx="64" cy="88" rx="18" ry="12" fill={bellyFill} opacity="0.5" />
+                {/* Cozy tail wrapped snugly around front */}
+                <path
+                  d="M84 92 C98 86, 98 67, 81 66 C73 66, 70 73, 76 76 C84 80, 81 94, 62 99 C48 103, 39 99, 39 94"
+                  fill={secretId === 'secret_maneki' ? '#F08E42' : coatFill}
+                  stroke={outlineInk}
+                  strokeWidth="2.3"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+                {/* Head tucked snugly in center-left */}
+                <g transform="translate(46, 75)">
+                  <path d="M-15 -7 L-18 -22 Q-14 -25 -8 -18 L-3 -12 Z" fill={coatFill} stroke={outlineInk} strokeWidth="2.1" strokeLinejoin="round" />
+                  <path d="M5 -12 L13 -22 Q18 -20 17 -12 L13 -5 Z" fill={coatFill} stroke={outlineInk} strokeWidth="2.1" strokeLinejoin="round" />
+                  <path d="M-14 -10 L-15 -18 L-9 -14 Z" fill={earInner} />
+                  <path d="M8 -13 L13 -18 L14 -10 Z" fill={earInner} />
+                  <ellipse cx="0" cy="0" rx="19.5" ry="16" fill={coatFill} stroke={outlineInk} strokeWidth="2.3" />
+                  <path d="M-10 0 Q-6 4 -2 0" stroke={closedEyeInk} strokeWidth="2.1" strokeLinecap="round" fill="none" />
+                  <path d="M3 0 Q7 4 11 0" stroke={closedEyeInk} strokeWidth="2.1" strokeLinecap="round" fill="none" />
+                  <ellipse cx="-11.5" cy="4.5" rx="3.5" ry="2" fill="#FF8CA4" opacity="0.58" />
+                  <ellipse cx="11.5" cy="4.5" rx="3.5" ry="2" fill="#FF8CA4" opacity="0.58" />
+                  <polygon points="-2,3 2,3 0,5.2" fill="#F28FA2" />
+                  <path d="M-3.5 6.8 Q0 9 3.5 6.8" stroke={closedEyeInk} strokeWidth="1.5" strokeLinecap="round" fill="none" />
+                </g>
+                {/* Tiny tucked front paw under chin */}
+                <ellipse cx="52" cy="94" rx="6.2" ry="4.2" fill={secretId === 'secret_maneki' ? '#FFFDF9' : coatFill} stroke={outlineInk} strokeWidth="2" />
+              </g>
+            )}
+          </g>
+          <g className="cat-anim-zzz">
+            <text x="82" y="45" fontSize="13" fontWeight="700" fill="#5E6B63">z</text>
+            <text x="92" y="34" fontSize="16" fontWeight="700" fill="#2F6B4F">Z</text>
+          </g>
+        </svg>
+      );
+    }
+
+    // Secret Cat Licking Body Pose (เลียตัวแต่งขน)
+    if (animState === 'lickingBody') {
+      return (
+        <svg
+          width={size}
+          height={size}
+          viewBox="0 0 120 120"
+          fill="none"
+          className={`select-none overflow-hidden shrink-0 ${className}`}
+          aria-label={`${sMeta.breedTh} (เลียตัวแต่งขน)`}
+        >
+          <defs>
+            <linearGradient id={`harmony-grad-${uid}`} x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stopColor="#FFD1DC" />
+              <stop offset="28%" stopColor="#FFF0B8" />
+              <stop offset="56%" stopColor="#C3F2DC" />
+              <stop offset="82%" stopColor="#C7E0FF" />
+              <stop offset="100%" stopColor="#E1C6FF" />
+            </linearGradient>
+            <linearGradient id={`phoenix-grad-${uid}`} x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="#FF9248" />
+              <stop offset="55%" stopColor="#E85A33" />
+              <stop offset="100%" stopColor="#C43B2B" />
+            </linearGradient>
+            <linearGradient id={`mystic-grad-${uid}`} x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="#3B315E" />
+              <stop offset="100%" stopColor="#241D3F" />
+            </linearGradient>
+            <linearGradient id={`shadow-grad-${uid}`} x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="#2A2B36" />
+              <stop offset="100%" stopColor="#16171E" />
+            </linearGradient>
+            <radialGradient id={`secret-aura-${uid}`} cx="50%" cy="50%" r="50%">
+              <stop offset="0%" stopColor={sMeta.accentHex} stopOpacity="0.24" />
+              <stop offset="100%" stopColor={sMeta.accentHex} stopOpacity="0" />
+            </radialGradient>
+          </defs>
+          <circle cx="60" cy="68" r="46" fill={`url(#secret-aura-${uid})`} />
+          <ellipse cx="60" cy="106" rx="34" ry="5.8" fill="currentColor" className="text-black/12 dark:text-white/10" />
+
+          {/* Plush tail curling smoothly around back-right */}
+          <path
+            d="M84 95 C100 91, 105 74, 93 68 C86 65, 82 72, 87 76 C93 81, 90 93, 76 98"
+            fill={secretId === 'secret_maneki' ? '#F08E42' : coatFill}
+            stroke={outlineInk}
+            strokeWidth="2.3"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+
+          {/* Plump seated hunched body being groomed */}
+          <ellipse cx="64" cy="84" rx="25" ry="20" fill={coatFill} stroke={outlineInk} strokeWidth="2.4" />
+          {/* Soft belly/flank highlight */}
+          <ellipse cx="67" cy="87" rx="14" ry="11" fill={bellyFill} opacity="0.65" />
+          {/* Tucked hind leg haunch */}
+          <ellipse cx="77" cy="95" rx="11.5" ry="7.8" fill={coatFill} stroke={outlineInk} strokeWidth="2.2" />
+          {/* Steady front paw planted on the ground */}
+          <ellipse
+            cx="45"
+            cy="99"
+            rx="6.6"
+            ry="4.8"
+            fill={secretId === 'secret_maneki' ? '#FFFDF9' : coatFill}
+            stroke={outlineInk}
+            strokeWidth="2.1"
+          />
+          <path d="M43 98 V101 M46.5 98 V101" stroke={outlineInk} strokeWidth="1.2" strokeLinecap="round" opacity="0.65" />
+
+          {/* Animated grooming head leaning down toward flank */}
+          <g className="cat-anim-lick-head">
+            <g transform="translate(49, 60) rotate(24)">
+              {/* Ears */}
+              <path d="M-15 -7 L-19 -22 Q-14 -25 -8 -18 L-3 -12 Z" fill={coatFill} stroke={outlineInk} strokeWidth="2.1" strokeLinejoin="round" />
+              <path d="M-14 -10 L-16 -18 L-10 -14 Z" fill={earInner} />
+              <path d="M5 -12 L13 -22 Q18 -20 17 -12 L13 -4 Z" fill={coatFill} stroke={outlineInk} strokeWidth="2.1" strokeLinejoin="round" />
+              <path d="M8 -13 L13 -18 L14 -10 Z" fill={earInner} />
+              {/* Round head */}
+              <ellipse cx="0" cy="0" rx="18.5" ry="15.2" fill={coatFill} stroke={outlineInk} strokeWidth="2.3" />
+              {/* Content happy closed eyes */}
+              <path d="M-9.5 -0.5 Q-6 3.5 -2.5 -0.5" stroke={closedEyeInk} strokeWidth="2.1" strokeLinecap="round" fill="none" />
+              <path d="M2.5 -0.5 Q6 3.5 9.5 -0.5" stroke={closedEyeInk} strokeWidth="2.1" strokeLinecap="round" fill="none" />
+              {/* Rosy cheeks */}
+              <ellipse cx="-11" cy="4" rx="3.4" ry="2" fill="#FF8CA4" opacity="0.6" />
+              <ellipse cx="11" cy="4" rx="3.4" ry="2" fill="#FF8CA4" opacity="0.6" />
+              {/* Tiny nose & mouth */}
+              <polygon points="-2,3 2,3 0,5.2" fill="#F28FA2" />
+              <path d="M-3.4 6.4 Q0 8.2 3.4 6.4" stroke={closedEyeInk} strokeWidth="1.5" strokeLinecap="round" fill="none" />
+              {/* Animated cute pink tongue licking side fur */}
+              <g className="cat-anim-lick-tongue">
+                <path
+                  d="M-2.2 7.2 Q0 14.5 3.6 12.8 Q5.4 11.4 2.4 7.2 Z"
+                  fill="#F78DA7"
+                  stroke={outlineInk}
+                  strokeWidth="1.2"
+                  strokeLinejoin="round"
+                />
+                <line x1="0.4" y1="8.2" x2="1.2" y2="11.2" stroke="#D96584" strokeWidth="0.9" strokeLinecap="round" />
+              </g>
+            </g>
+          </g>
+
+          {/* Subtle grooming motion curves & sparkle over flank */}
+          <g className="cat-anim-lick-sparkle">
+            <path d="M72 60 Q76 57 80 60" stroke="#E09A5C" strokeWidth="1.6" strokeLinecap="round" fill="none" />
+            <path d="M76 54 L77.3 56.7 L80 58 L77.3 59.3 L76 62 L74.7 59.3 L72 58 L74.7 56.7 Z" fill="#F5C35B" />
+          </g>
+        </svg>
+      );
+    }
+
+    return (
+      <svg
+        width={size}
+        height={size}
+        viewBox="0 0 120 120"
+        fill="none"
+        className={`select-none overflow-hidden shrink-0 ${className}`}
+        aria-label={sMeta.breedTh}
+      >
+        <defs>
+          <linearGradient id={`harmony-grad-${uid}`} x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stopColor="#FFD1DC" />
+            <stop offset="28%" stopColor="#FFF0B8" />
+            <stop offset="56%" stopColor="#C3F2DC" />
+            <stop offset="82%" stopColor="#C7E0FF" />
+            <stop offset="100%" stopColor="#E1C6FF" />
+          </linearGradient>
+          <linearGradient id={`phoenix-grad-${uid}`} x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor="#FF9248" />
+            <stop offset="55%" stopColor="#E85A33" />
+            <stop offset="100%" stopColor="#C43B2B" />
+          </linearGradient>
+          <linearGradient id={`mystic-grad-${uid}`} x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor="#3B315E" />
+            <stop offset="100%" stopColor="#241D3F" />
+          </linearGradient>
+          <linearGradient id={`shadow-grad-${uid}`} x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor="#2A2B36" />
+            <stop offset="100%" stopColor="#16171E" />
+          </linearGradient>
+          <radialGradient id={`secret-aura-${uid}`} cx="50%" cy="50%" r="50%">
+            <stop offset="0%" stopColor={sMeta.accentHex} stopOpacity="0.28" />
+            <stop offset="100%" stopColor={sMeta.accentHex} stopOpacity="0" />
+          </radialGradient>
+        </defs>
+
+        {/* Magical Aura */}
+        <circle cx="60" cy="60" r="52" fill={`url(#secret-aura-${uid})`} />
+
+        {/* Ground Shadow */}
+        <ellipse
+          cx="60"
+          cy="108"
+          rx="27"
+          ry="5"
+          fill="currentColor"
+          className={`text-black/12 dark:text-white/10 ${isSecretJumping ? 'cat-anim-jump-shadow' : ''}`}
+        />
+
+        <g className={secretBodyAnim}>
+          {/* Phoenix Fiery Wings (behind body) */}
+          {secretId === 'secret_phoenix' && (
+            <g>
+              <path
+                d="M36 78 C15 68, 9 50, 21 44 C26 52, 31 54, 38 62 Z"
+                fill="#FFAE42"
+                stroke={outlineInk}
+                strokeWidth="2"
+                strokeLinejoin="round"
+              />
+              <path
+                d="M36 83 C18 79, 13 67, 23 61 C28 66, 32 69, 38 73 Z"
+                fill="#FFE066"
+                stroke={outlineInk}
+                strokeWidth="1.6"
+                strokeLinejoin="round"
+              />
+              <path
+                d="M84 78 C105 68, 111 50, 99 44 C94 52, 89 54, 82 62 Z"
+                fill="#FFAE42"
+                stroke={outlineInk}
+                strokeWidth="2"
+                strokeLinejoin="round"
+              />
+              <path
+                d="M84 83 C102 79, 107 67, 97 61 C92 66, 88 69, 82 73 Z"
+                fill="#FFE066"
+                stroke={outlineInk}
+                strokeWidth="1.6"
+                strokeLinejoin="round"
+              />
+            </g>
+          )}
+
+          {/* Plush Tail */}
+          <g className="cat-anim-tail">
+            <path
+              d="M80 92 C98 93, 110 73, 101 59 C96 51, 86 57, 90 67 C93 74, 89 83, 79 84 Z"
+              fill={secretId === 'secret_maneki' ? '#F08E42' : coatFill}
+              stroke={outlineInk}
+              strokeWidth="2.3"
+              strokeLinejoin="round"
+            />
+            {secretId === 'secret_phoenix' && (
+              <path
+                d="M96 58 Q103 49 107 57 Q102 64 96 62 Z"
+                fill="#FFE066"
+                stroke={outlineInk}
+                strokeWidth="1.4"
+              />
+            )}
+            {secretId === 'secret_shadow' && (
+              <circle cx="96.5" cy="61.5" r="3.5" fill="#F7C948" />
+            )}
+          </g>
+
+          {/* Body */}
+          <ellipse
+            cx="60"
+            cy="83"
+            rx="26"
+            ry="22"
+            fill={coatFill}
+            stroke={outlineInk}
+            strokeWidth="2.4"
+          />
+          <ellipse cx="60" cy="89" rx="14" ry="13.5" fill={bellyFill} opacity="0.9" />
+
+          {/* Special Collar / Charm */}
+          {secretId === 'secret_maneki' ? (
+            <g>
+              {/* Lucky Red Collar + Gold Bell */}
+              <path
+                d="M40 66.5 Q60 75 80 66.5 Q80 72 60 78 Q40 72 40 66.5 Z"
+                fill="#D9383A"
+                stroke={outlineInk}
+                strokeWidth="1.9"
+              />
+              <circle cx="60" cy="77.5" r="4.8" fill="#F7C948" stroke={outlineInk} strokeWidth="1.6" />
+              <line x1="56.5" y1="77.5" x2="63.5" y2="77.5" stroke={outlineInk} strokeWidth="1.2" />
+              {/* Gleaming Gold Koban Coin held on belly */}
+              <ellipse cx="60" cy="92.5" rx="9" ry="11" fill="#F7C948" stroke="#996515" strokeWidth="1.8" />
+              <ellipse cx="60" cy="92.5" rx="6.5" ry="8.2" fill="none" stroke="#FFF3B0" strokeWidth="1.1" />
+              <text x="60" y="95.8" textAnchor="middle" fontSize="9.5" fontWeight="800" fill="#8C5308">
+                ฿
+              </text>
+            </g>
+          ) : secretId === 'secret_mystic' ? (
+            <g>
+              <path
+                d="M40 66.5 Q60 74.5 80 66.5 Q80 71.5 60 77.5 Q40 71.5 40 66.5 Z"
+                fill="#7B4FD6"
+                stroke={outlineInk}
+                strokeWidth="1.8"
+              />
+              {/* Crescent Moon Amulet */}
+              <path
+                d="M62.5 74.5 A4.5 4.5 0 1 0 62.5 82.5 A3.3 3.3 0 1 1 62.5 74.5 Z"
+                fill="#F7D560"
+                stroke={outlineInk}
+                strokeWidth="1.1"
+              />
+            </g>
+          ) : secretId === 'secret_shadow' ? (
+            <g>
+              <path
+                d="M40 66.5 Q60 74.5 80 66.5 Q80 71.5 60 77.5 Q40 71.5 40 66.5 Z"
+                fill="#C44D6D"
+                stroke={outlineInk}
+                strokeWidth="1.8"
+              />
+              <path
+                d="M60 72.5 L61.7 76 L65.5 76.4 L62.7 79 L63.4 82.8 L60 81 L56.6 82.8 L57.3 79 L54.5 76.4 L58.3 76 Z"
+                fill="#F7C948"
+                stroke={outlineInk}
+                strokeWidth="1.1"
+              />
+            </g>
+          ) : (
+            <g>
+              <path
+                d="M40 66.5 Q60 74.5 80 66.5 Q80 71.5 60 77.5 Q40 71.5 40 66.5 Z"
+                fill={secretId === 'secret_phoenix' ? '#FFB703' : '#9B6EE8'}
+                stroke={outlineInk}
+                strokeWidth="1.8"
+              />
+              <circle cx="60" cy="77" r="4.2" fill="#FFF7D6" stroke={outlineInk} strokeWidth="1.5" />
+            </g>
+          )}
+
+          {/* Paws (with action poses: jump, claw scratch, ear scratch, or Maneki-Neko beckoning) */}
+          {isSecretJumping ? (
+            <g>
+              <ellipse
+                cx="42"
+                cy="92"
+                rx="6.4"
+                ry="4.8"
+                transform="rotate(-26 42 92)"
+                fill={secretId === 'secret_maneki' ? '#FFFDF9' : coatFill}
+                stroke={outlineInk}
+                strokeWidth="2.1"
+              />
+              <ellipse
+                cx="78"
+                cy="92"
+                rx="6.4"
+                ry="4.8"
+                transform="rotate(26 78 92)"
+                fill={secretId === 'secret_maneki' ? '#FFFDF9' : coatFill}
+                stroke={outlineInk}
+                strokeWidth="2.1"
+              />
+            </g>
+          ) : isSecretScratching ? (
+            <g>
+              <g className="cat-anim-scratch">
+                <ellipse
+                  cx="35"
+                  cy="74"
+                  rx="6.8"
+                  ry="4.8"
+                  transform="rotate(-24 35 74)"
+                  fill={secretId === 'secret_maneki' ? '#FFFDF9' : coatFill}
+                  stroke={outlineInk}
+                  strokeWidth="2.1"
+                />
+                <circle cx="34.5" cy="74.5" r="1.8" fill="#F59FB0" />
+                <path
+                  d="M24 65 L19 70 M25 71 L20 76 M27 77 L22 82"
+                  stroke="#E5892F"
+                  strokeWidth="1.9"
+                  strokeLinecap="round"
+                  className="cat-anim-scratch-spark"
+                />
+              </g>
+              <ellipse
+                cx="73"
+                cy="101.5"
+                rx="6.4"
+                ry="4.4"
+                fill={secretId === 'secret_maneki' ? '#FFFDF9' : coatFill}
+                stroke={outlineInk}
+                strokeWidth="2.1"
+              />
+            </g>
+          ) : secretId === 'secret_maneki' ? (
+            <g>
+              {/* Raised beckoning paw */}
+              <g className="cat-anim-ear">
+                <ellipse
+                  cx="33"
+                  cy="63"
+                  rx="6.6"
+                  ry="8.2"
+                  transform="rotate(-14 33 63)"
+                  fill="#FFFDF9"
+                  stroke={outlineInk}
+                  strokeWidth="2.1"
+                />
+                <circle cx="33" cy="63.5" r="2.2" fill="#F59FB0" />
+                <circle cx="30.5" cy="59.8" r="1.1" fill="#F59FB0" />
+                <circle cx="33.3" cy="59" r="1.1" fill="#F59FB0" />
+                <circle cx="35.8" cy="60.1" r="1.1" fill="#F59FB0" />
+              </g>
+              <ellipse cx="73" cy="101.5" rx="6.4" ry="4.4" fill="#FFFDF9" stroke={outlineInk} strokeWidth="2.1" />
+            </g>
+          ) : (
+            <g>
+              <ellipse cx="47" cy="101.5" rx="6.4" ry="4.4" fill={coatFill} stroke={outlineInk} strokeWidth="2.1" />
+              <ellipse cx="73" cy="101.5" rx="6.4" ry="4.4" fill={coatFill} stroke={outlineInk} strokeWidth="2.1" />
+            </g>
+          )}
+
+          {/* Head Group */}
+          <g
+            className="cat-anim-head"
+            transform={isSecretScratchingEar ? 'rotate(9 60 54)' : undefined}
+          >
+            {/* Ears */}
+            <path
+              d="M36 45 L33 19 Q33 15 39 18 L53 32 Z"
+              fill={secretId === 'secret_maneki' ? '#F08E42' : coatFill}
+              stroke={outlineInk}
+              strokeWidth="2.3"
+              strokeLinejoin="round"
+            />
+            <path d="M39 40 L37.5 24 L48.5 34 Z" fill={earInner} />
+            <path
+              d="M84 45 L87 19 Q87 15 81 18 L67 32 Z"
+              fill={secretId === 'secret_maneki' ? '#36302E' : coatFill}
+              stroke={outlineInk}
+              strokeWidth="2.3"
+              strokeLinejoin="round"
+            />
+            <path d="M81 40 L82.5 24 L71.5 34 Z" fill={earInner} />
+
+            {/* Head Oval */}
+            <ellipse
+              cx="60"
+              cy="51.5"
+              rx="27.5"
+              ry="23"
+              fill={coatFill}
+              stroke={outlineInk}
+              strokeWidth="2.4"
+            />
+
+            {/* Maneki Calico Forehead Patch */}
+            {secretId === 'secret_maneki' && (
+              <path d="M40 35 Q50 30 57 38 Q48 44 37 42 Z" fill="#F08E42" opacity="0.92" />
+            )}
+
+            {/* Phoenix Flame Crest */}
+            {secretId === 'secret_phoenix' && (
+              <path
+                d="M55 30 Q60 15 65 28 Q70 20 68 32 Q60 35 52 32 Z"
+                fill="#FFE066"
+                stroke={outlineInk}
+                strokeWidth="1.6"
+                strokeLinejoin="round"
+              />
+            )}
+
+            {/* Harmony Rainbow Crown Star */}
+            {secretId === 'secret_harmony' && (
+              <path
+                d="M60 22 L62.2 26.8 L67.4 27.4 L63.5 31 L64.6 36.2 L60 33.6 L55.4 36.2 L56.5 31 L52.6 27.4 L57.8 26.8 Z"
+                fill="#FFE066"
+                stroke="#9B6EE8"
+                strokeWidth="1.4"
+                strokeLinejoin="round"
+              />
+            )}
+
+            {/* Shadow Cat Golden Crescent Moon Forehead Mark */}
+            {secretId === 'secret_shadow' && (
+              <path
+                d="M62.8 35.2 A4.6 4.6 0 1 0 62.8 43.2 A3.4 3.4 0 1 1 62.8 35.2 Z"
+                fill="#F7C948"
+              />
+            )}
+
+            {/* Mystic Cat Pointed Starry Witch Hat */}
+            {secretId === 'secret_mystic' && (
+              <g transform="translate(0, -3)">
+                <ellipse cx="60" cy="33" rx="26" ry="5.5" fill="#2A204D" stroke="#140F28" strokeWidth="1.9" />
+                <path
+                  d="M44 32 L58 7 Q61 5 64 9 L75 32 Z"
+                  fill="#342663"
+                  stroke="#140F28"
+                  strokeWidth="1.9"
+                  strokeLinejoin="round"
+                />
+                <path d="M47.5 28.5 Q60 31.5 72.5 28.5" stroke="#F7C948" strokeWidth="2.8" fill="none" />
+                <circle cx="59" cy="18" r="1.6" fill="#FFE680" />
+                <circle cx="65" cy="24" r="1.2" fill="#D5B8FF" />
+              </g>
+            )}
+
+            {/* Rosy Cheeks */}
+            <ellipse cx="39" cy="56.5" rx="5.2" ry="3.2" fill="#FF8CA4" opacity="0.55" />
+            <ellipse cx="81" cy="56.5" rx="5.2" ry="3.2" fill="#FF8CA4" opacity="0.55" />
+
+            {/* Expressive Sparkle Eyes */}
+            <g className="cat-anim-blink">
+              {isHappyAnim ? (
+                <>
+                  <path
+                    d="M43 51 Q48 45.5 53 51"
+                    stroke={secretId === 'secret_shadow' || secretId === 'secret_mystic' ? '#FFF6D8' : ink}
+                    strokeWidth="2.4"
+                    strokeLinecap="round"
+                    fill="none"
+                  />
+                  <path
+                    d="M67 51 Q72 45.5 77 51"
+                    stroke={secretId === 'secret_shadow' || secretId === 'secret_mystic' ? '#FFF6D8' : ink}
+                    strokeWidth="2.4"
+                    strokeLinecap="round"
+                    fill="none"
+                  />
+                </>
+              ) : (
+                <>
+                  <circle cx="48" cy="50.5" r="5" fill={eyeColor} stroke={outlineInk} strokeWidth="1.5" />
+                  <circle cx="48" cy="50.5" r="2.7" fill="#1C191F" />
+                  <circle cx="46.4" cy="48.8" r="1.6" fill="#FFFFFF" />
+                  <circle cx="50" cy="52.3" r="0.8" fill="#FFFFFF" />
+
+                  <circle cx="72" cy="50.5" r="5" fill={eyeColor} stroke={outlineInk} strokeWidth="1.5" />
+                  <circle cx="72" cy="50.5" r="2.7" fill="#1C191F" />
+                  <circle cx="70.4" cy="48.8" r="1.6" fill="#FFFFFF" />
+                  <circle cx="74" cy="52.3" r="0.8" fill="#FFFFFF" />
+                </>
+              )}
+            </g>
+
+            {/* Cute Nose & Happy Mouth */}
+            <polygon points="57.6,55.2 62.4,55.2 60,57.8" fill="#F28FA2" />
+            <path
+              d="M54.5 59.3 Q57.2 62.4 60 59.1 Q62.8 62.4 65.5 59.3"
+              stroke={secretId === 'secret_shadow' || secretId === 'secret_mystic' ? '#FFF6D8' : ink}
+              strokeWidth="1.8"
+              strokeLinecap="round"
+              fill="none"
+            />
+
+            {/* Whiskers */}
+            <g stroke={whiskerStroke} strokeWidth="1.25" strokeLinecap="round" opacity="0.6">
+              <line x1="27" y1="50.5" x2="36.5" y2="52.5" />
+              <line x1="26.5" y1="55.5" x2="36.5" y2="55.8" />
+              <line x1="93" y1="50.5" x2="83.5" y2="52.5" />
+              <line x1="93.5" y1="55.5" x2="83.5" y2="55.8" />
+            </g>
+          </g>
+
+          {/* Secret Cat Ear-Scratch Raised Hind Paw */}
+          {isSecretScratchingEar && (
+            <g className="cat-anim-scratch-ear">
+              <path
+                d="M84 72 Q93 58 88 45 Q84 37 78 43 Q75 50 79 66 Z"
+                fill={secretId === 'secret_maneki' ? '#FFFDF9' : coatFill}
+                stroke={outlineInk}
+                strokeWidth="2.1"
+                strokeLinejoin="round"
+              />
+              <circle cx="83.5" cy="45.5" r="2" fill="#F59FB0" />
+              <path
+                d="M93 34 L98 30 M95 40 L101 39 M92 28 L95 23"
+                stroke="#E5892F"
+                strokeWidth="1.6"
+                strokeLinecap="round"
+              />
+            </g>
+          )}
+        </g>
+
+        {/* Magical Twinkling Stars */}
+        <path
+          d="M19 28 L20.8 32.2 L25 34 L20.8 35.8 L19 40 L17.2 35.8 L13 34 L17.2 32.2 Z"
+          fill="#F7D05A"
+          className="toy-sparkle-twinkle"
+        />
+        <path
+          d="M101 23 L102.4 26.2 L105.6 27.6 L102.4 29 L101 32.2 L99.6 29 L96.4 27.6 L99.6 26.2 Z"
+          fill={sMeta.accentHex}
+          className="toy-sparkle-twinkle"
+        />
+
+        {isHappyAnim && (
+          <g className="cat-anim-heart">
+            <path
+              d="M95 30 C95 26 90 25 89 29 C88 25 83 26 83 30 C83 35 89 39 89 39 C89 39 95 35 95 30 Z"
+              fill="#E66983"
+            />
+          </g>
+        )}
+      </svg>
+    );
+  }
 
   if (locked) {
     return (
@@ -840,6 +1659,8 @@ export const CatSvg: React.FC<CatSvgProps> = ({
   const isGrooming = animState === 'grooming';
   const isWalking = animState === 'walking';
   const isPlaying = animState === 'playing';
+  const isJumping = animState === 'jumping';
+  const isScratchingEar = animState === 'scratchingEar';
 
   const resolvedPlumpness =
     typeof plumpness === 'number'
@@ -913,6 +1734,8 @@ export const CatSvg: React.FC<CatSvgProps> = ({
 
   const bodyAnimClass = isEating
     ? 'cat-anim-eat'
+    : isJumping
+    ? 'cat-anim-jump'
     : isWalking
     ? 'cat-anim-walk'
     : isPlaying
@@ -928,6 +1751,470 @@ export const CatSvg: React.FC<CatSvgProps> = ({
       : spec.marking === 'pointed' || spec.marking === 'harlequin'
       ? spec.patchHex
       : spec.baseHex;
+
+  // Dedicated adorable sleeping poses: Curled Ball (นอนตัวกลม) & Belly-Up (นอนหงายท้อง)
+  if (animState === 'sleepingCurled' || animState === 'sleepingBellyUp') {
+    const isBellyUp = animState === 'sleepingBellyUp';
+    const sleepScale = stage === 1 ? 0.86 : stage === 2 ? 0.94 : 1;
+    return (
+      <svg
+        width={size}
+        height={size}
+        viewBox="0 0 120 120"
+        fill="none"
+        className={`select-none overflow-hidden shrink-0 ${className}`}
+        aria-label={`${meta.nameTh} (${isBellyUp ? 'นอนหงายท้อง' : 'นอนตัวกลม'})`}
+      >
+        <defs>
+          <linearGradient id={`sleep-grad-${uid}`} x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor={spec.baseHex} />
+            <stop offset="100%" stopColor={spec.shadeHex} />
+          </linearGradient>
+        </defs>
+
+        {/* Ground shadow */}
+        <ellipse
+          cx="60"
+          cy="106"
+          rx={isBellyUp ? 39 : 36}
+          ry="5.8"
+          fill="currentColor"
+          className="text-black/10 dark:text-white/10"
+        />
+
+        <g
+          transform={`translate(0 ${(1 - sleepScale) * 14}) scale(${sleepScale})`}
+          style={{ transformOrigin: '60px 104px' }}
+        >
+          <g className="cat-anim-nap-breathe">
+            {isBellyUp ? (
+              /* === BELLY-UP NAP (นอนหงายท้อง) === */
+              <g>
+                {/* Relaxed fluffy tail curled beside hip */}
+                <path
+                  d="M90 92 C104 94, 112 82, 103 74 C97 69, 91 76, 94 82 C95 85, 92 87, 86 86 Z"
+                  fill={tailFill}
+                  stroke={ink}
+                  strokeWidth="2.3"
+                  strokeLinejoin="round"
+                />
+                {/* Elongated belly-up body */}
+                <ellipse
+                  cx="66"
+                  cy="86"
+                  rx={effectiveChubby ? 32 : 29.5}
+                  ry={effectiveChubby ? 19.5 : 17.5}
+                  fill={`url(#sleep-grad-${uid})`}
+                  stroke={ink}
+                  strokeWidth="2.4"
+                />
+                {/* Coat patch accent */}
+                {(spec.marking === 'patchwork' ||
+                  spec.marking === 'cow_spots' ||
+                  spec.marking === 'spotted' ||
+                  spec.marking === 'tabby_stripes') && (
+                  <ellipse cx="83" cy="89" rx="9" ry="7" fill={spec.patchHex} opacity="0.78" />
+                )}
+                {/* Soft cozy tummy facing upward */}
+                <ellipse
+                  cx="68"
+                  cy="83"
+                  rx={effectiveChubby ? 20 : 17.5}
+                  ry={effectiveChubby ? 12.5 : 10.8}
+                  fill={spec.bellyHex}
+                  opacity="0.94"
+                />
+                {/* Collar peeking near neck */}
+                <path
+                  d="M47 75 Q52 84 48 94"
+                  stroke={spec.collarHex}
+                  strokeWidth="4.2"
+                  strokeLinecap="round"
+                  fill="none"
+                />
+                {/* Peaceful head resting back to the left */}
+                <g transform="translate(34, 79) rotate(-14)">
+                  <path
+                    d="M-14 -7 L-19 -21 Q-16 -24 -10 -18 L-3 -12 Z"
+                    fill={leftEarFill}
+                    stroke={ink}
+                    strokeWidth="2.2"
+                    strokeLinejoin="round"
+                  />
+                  <path d="M-13 -10 L-16 -18 L-10 -14 Z" fill={spec.innerEarHex} />
+                  <path
+                    d="M6 -11 L15 -22 Q19 -20 17 -12 L13 -4 Z"
+                    fill={rightEarFill}
+                    stroke={ink}
+                    strokeWidth="2.2"
+                    strokeLinejoin="round"
+                  />
+                  <path d="M8 -12 L14 -18 L14 -10 Z" fill={spec.innerEarHex} />
+                  <ellipse
+                    cx="0"
+                    cy="0"
+                    rx="18.5"
+                    ry="15.2"
+                    fill={`url(#sleep-grad-${uid})`}
+                    stroke={ink}
+                    strokeWidth="2.3"
+                  />
+                  {spec.marking === 'tabby_stripes' && (
+                    <path
+                      d="M-4 -13 L-3 -8 M0 -14 L0 -7.5 M4 -13 L3 -8"
+                      stroke={spec.patchHex}
+                      strokeWidth="1.8"
+                      strokeLinecap="round"
+                    />
+                  )}
+                  <path
+                    d="M-9.5 -0.5 Q-6 3.5 -2.5 -0.5"
+                    stroke={closedEyeStroke}
+                    strokeWidth="2.2"
+                    strokeLinecap="round"
+                    fill="none"
+                  />
+                  <path
+                    d="M2.5 -0.5 Q6 3.5 9.5 -0.5"
+                    stroke={closedEyeStroke}
+                    strokeWidth="2.2"
+                    strokeLinecap="round"
+                    fill="none"
+                  />
+                  <ellipse cx="-11.5" cy="3.8" rx="3.6" ry="2.1" fill="#FF8CA4" opacity="0.58" />
+                  <ellipse cx="11.5" cy="3.8" rx="3.6" ry="2.1" fill="#FF8CA4" opacity="0.58" />
+                  <path d="M-2 2.4 Q0 1.6 2 2.4 L0 4.8 Z" fill={spec.noseHex} />
+                  <path
+                    d="M-3.5 6.2 Q0 8.8 3.5 6.2"
+                    stroke={closedEyeStroke}
+                    strokeWidth="1.6"
+                    strokeLinecap="round"
+                    fill="none"
+                  />
+                </g>
+                {/* 4 relaxed paws curled up in the air with tiny pink toe beans */}
+                {[
+                  { x: 52, y: 69, r: -18 },
+                  { x: 64, y: 67, r: 12 },
+                  { x: 80, y: 68, r: -12 },
+                  { x: 91, y: 72, r: 20 },
+                ].map((p, i) => (
+                  <g key={i} transform={`translate(${p.x}, ${p.y}) rotate(${p.r})`}>
+                    <ellipse
+                      cx="0"
+                      cy="0"
+                      rx="5.4"
+                      ry="6.6"
+                      fill={pawFill}
+                      stroke={ink}
+                      strokeWidth="2.1"
+                    />
+                    <circle cx="0" cy="0.6" r="1.8" fill="#F59FB0" />
+                    <circle cx="-1.9" cy="-2.2" r="0.85" fill="#F59FB0" />
+                    <circle cx="0.2" cy="-2.8" r="0.85" fill="#F59FB0" />
+                    <circle cx="2.1" cy="-2" r="0.85" fill="#F59FB0" />
+                  </g>
+                ))}
+              </g>
+            ) : (
+              /* === CURLED BALL NAP (นอนตัวกลม) === */
+              <g>
+                {/* Cozy round curled-up body */}
+                <ellipse
+                  cx="61"
+                  cy="83"
+                  rx={effectiveChubby ? 36 : 33}
+                  ry={effectiveChubby ? 24 : 21.5}
+                  fill={`url(#sleep-grad-${uid})`}
+                  stroke={ink}
+                  strokeWidth="2.4"
+                />
+                {/* Cute back stripes / patches on curled back */}
+                {spec.marking === 'tabby_stripes' && (
+                  <g stroke={spec.patchHex} strokeWidth="2.6" strokeLinecap="round" opacity="0.82">
+                    <path d="M62 63 Q70 70 67 80" fill="none" />
+                    <path d="M72 65 Q80 72 77 82" fill="none" />
+                    <path d="M81 70 Q87 76 84 85" fill="none" />
+                  </g>
+                )}
+                {(spec.marking === 'patchwork' ||
+                  spec.marking === 'cow_spots' ||
+                  spec.marking === 'spotted' ||
+                  spec.marking === 'tortie_marbled') && (
+                  <>
+                    <ellipse cx="76" cy="75" rx="11" ry="8.5" fill={spec.patchHex} opacity="0.85" />
+                    <ellipse cx="64" cy="67" rx="6.5" ry="4.5" fill={spec.patch2Hex} opacity="0.72" />
+                  </>
+                )}
+                {/* Plush tail wrapped tightly around front curve */}
+                <path
+                  d="M84 91 C99 85, 99 66, 82 65 C74 65, 71 72, 77 75 C85 79, 82 94, 62 99 C48 103, 39 99, 39 94"
+                  fill={tailFill}
+                  stroke={ink}
+                  strokeWidth="2.3"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+                {/* Snug sleeping head tucked onto front paws */}
+                <g transform="translate(46, 75)">
+                  <path
+                    d="M-15 -7 L-18 -22 Q-14 -25 -8 -18 L-3 -12 Z"
+                    fill={leftEarFill}
+                    stroke={ink}
+                    strokeWidth="2.2"
+                    strokeLinejoin="round"
+                  />
+                  <path d="M-14 -10 L-15 -18 L-9 -14 Z" fill={spec.innerEarHex} />
+                  <path
+                    d="M5 -12 L13 -22 Q18 -20 17 -12 L13 -5 Z"
+                    fill={rightEarFill}
+                    stroke={ink}
+                    strokeWidth="2.2"
+                    strokeLinejoin="round"
+                  />
+                  <path d="M8 -13 L13 -18 L14 -10 Z" fill={spec.innerEarHex} />
+                  <ellipse
+                    cx="0"
+                    cy="0"
+                    rx="19.5"
+                    ry="16"
+                    fill={`url(#sleep-grad-${uid})`}
+                    stroke={ink}
+                    strokeWidth="2.3"
+                  />
+                  <path
+                    d="M-10 0 Q-6 4 -2 0"
+                    stroke={closedEyeStroke}
+                    strokeWidth="2.2"
+                    strokeLinecap="round"
+                    fill="none"
+                  />
+                  <path
+                    d="M3 0 Q7 4 11 0"
+                    stroke={closedEyeStroke}
+                    strokeWidth="2.2"
+                    strokeLinecap="round"
+                    fill="none"
+                  />
+                  <ellipse cx="-11.5" cy="4.5" rx="3.6" ry="2.1" fill="#FF8CA4" opacity="0.58" />
+                  <ellipse cx="11.5" cy="4.5" rx="3.6" ry="2.1" fill="#FF8CA4" opacity="0.58" />
+                  <path d="M-2 2.8 Q0 2 2 2.8 L0 5.2 Z" fill={spec.noseHex} />
+                  <path
+                    d="M-3.5 6.8 Q0 9 3.5 6.8"
+                    stroke={closedEyeStroke}
+                    strokeWidth="1.6"
+                    strokeLinecap="round"
+                    fill="none"
+                  />
+                </g>
+                {/* Tucked cozy front paw under chin */}
+                <ellipse cx="52" cy="94.5" rx="6.5" ry="4.2" fill={pawFill} stroke={ink} strokeWidth="2.1" />
+              </g>
+            )}
+          </g>
+        </g>
+
+        {/* Peaceful Floating Zzz */}
+        <g className="cat-anim-zzz">
+          <text x="83" y="45" fontSize="13" fontWeight="700" fill="#5E6B63">
+            z
+          </text>
+          <text x="93" y="34" fontSize="16" fontWeight="700" fill="#2F6B4F">
+            Z
+          </text>
+        </g>
+      </svg>
+    );
+  }
+
+  // Dedicated adorable body-licking pose (เลียตัวแต่งขน)
+  if (animState === 'lickingBody') {
+    const lickScale = stage === 1 ? 0.86 : stage === 2 ? 0.94 : 1;
+    return (
+      <svg
+        width={size}
+        height={size}
+        viewBox="0 0 120 120"
+        fill="none"
+        className={`select-none overflow-hidden shrink-0 ${className}`}
+        aria-label={`${meta.nameTh} (เลียตัวแต่งขน)`}
+      >
+        <defs>
+          <linearGradient id={`lick-grad-${uid}`} x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor={spec.baseHex} />
+            <stop offset="100%" stopColor={spec.shadeHex} />
+          </linearGradient>
+        </defs>
+
+        {/* Ground shadow */}
+        <ellipse
+          cx="60"
+          cy="106"
+          rx="34"
+          ry="5.8"
+          fill="currentColor"
+          className="text-black/10 dark:text-white/10"
+        />
+
+        <g
+          transform={`translate(0 ${(1 - lickScale) * 14}) scale(${lickScale})`}
+          style={{ transformOrigin: '60px 104px' }}
+        >
+          {/* Plush tail curling softly behind back-right */}
+          <path
+            d="M84 95 C100 91, 105 74, 93 68 C86 65, 82 72, 87 76 C93 81, 90 93, 76 98"
+            fill={tailFill}
+            stroke={ink}
+            strokeWidth="2.3"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+
+          {/* Plump seated hunched body curving into grooming posture */}
+          <ellipse
+            cx="64"
+            cy="84"
+            rx={effectiveChubby ? 27 : 24.5}
+            ry={effectiveChubby ? 21 : 19.5}
+            fill={`url(#lick-grad-${uid})`}
+            stroke={ink}
+            strokeWidth="2.4"
+          />
+
+          {/* Coat markings on back / flank */}
+          {spec.marking === 'tabby_stripes' && (
+            <g stroke={spec.patchHex} strokeWidth="2.3" strokeLinecap="round" opacity="0.82">
+              <path d="M68 68 Q75 74 72 82" fill="none" />
+              <path d="M77 72 Q83 78 80 86" fill="none" />
+            </g>
+          )}
+          {(spec.marking === 'patchwork' ||
+            spec.marking === 'cow_spots' ||
+            spec.marking === 'spotted' ||
+            spec.marking === 'tortie_marbled') && (
+            <>
+              <ellipse cx="75" cy="76" rx="9.5" ry="7.5" fill={spec.patchHex} opacity="0.84" />
+              <ellipse cx="64" cy="70" rx="5.5" ry="4" fill={spec.patch2Hex} opacity="0.72" />
+            </>
+          )}
+
+          {/* Soft tummy / flank highlight */}
+          <ellipse
+            cx="64"
+            cy="88"
+            rx={effectiveChubby ? 15 : 13}
+            ry={effectiveChubby ? 11.5 : 10}
+            fill={spec.bellyHex}
+            opacity="0.72"
+          />
+
+          {/* Collar peeking near shoulder */}
+          <path
+            d="M47 71 Q56 77 62 72"
+            stroke={spec.collarHex}
+            strokeWidth="3.8"
+            strokeLinecap="round"
+            fill="none"
+          />
+
+          {/* Tucked hind leg haunch */}
+          <ellipse
+            cx="77"
+            cy="95"
+            rx={effectiveChubby ? 12 : 11}
+            ry="7.8"
+            fill={`url(#lick-grad-${uid})`}
+            stroke={ink}
+            strokeWidth="2.2"
+          />
+
+          {/* Steady front paw planted on ground */}
+          <ellipse cx="45" cy="99" rx="6.6" ry="4.8" fill={pawFill} stroke={ink} strokeWidth="2.1" />
+          <path d="M43 98 V101 M46.5 98 V101" stroke={ink} strokeWidth="1.2" strokeLinecap="round" opacity="0.6" />
+
+          {/* Animated grooming head bending lovingly toward its flank */}
+          <g className="cat-anim-lick-head">
+            <g transform="translate(49, 60) rotate(24)">
+              <path
+                d="M-15 -7 L-19 -22 Q-14 -25 -8 -18 L-3 -12 Z"
+                fill={leftEarFill}
+                stroke={ink}
+                strokeWidth="2.2"
+                strokeLinejoin="round"
+              />
+              <path d="M-14 -10 L-16 -18 L-10 -14 Z" fill={spec.innerEarHex} />
+              <path
+                d="M5 -12 L13 -22 Q18 -20 17 -12 L13 -4 Z"
+                fill={rightEarFill}
+                stroke={ink}
+                strokeWidth="2.2"
+                strokeLinejoin="round"
+              />
+              <path d="M8 -13 L13 -18 L14 -10 Z" fill={spec.innerEarHex} />
+              <ellipse
+                cx="0"
+                cy="0"
+                rx="18.5"
+                ry="15.2"
+                fill={`url(#lick-grad-${uid})`}
+                stroke={ink}
+                strokeWidth="2.3"
+              />
+              {spec.marking === 'tabby_stripes' && (
+                <path
+                  d="M-4 -13 L-3 -8 M0 -14 L0 -7.5 M4 -13 L3 -8"
+                  stroke={spec.patchHex}
+                  strokeWidth="1.8"
+                  strokeLinecap="round"
+                />
+              )}
+              <path
+                d="M-9.5 -0.5 Q-6 3.5 -2.5 -0.5"
+                stroke={closedEyeStroke}
+                strokeWidth="2.2"
+                strokeLinecap="round"
+                fill="none"
+              />
+              <path
+                d="M2.5 -0.5 Q6 3.5 9.5 -0.5"
+                stroke={closedEyeStroke}
+                strokeWidth="2.2"
+                strokeLinecap="round"
+                fill="none"
+              />
+              <ellipse cx="-11" cy="4" rx="3.5" ry="2" fill="#FF8CA4" opacity="0.58" />
+              <ellipse cx="11" cy="4" rx="3.5" ry="2" fill="#FF8CA4" opacity="0.58" />
+              <path d="M-2 2.6 Q0 1.8 2 2.6 L0 5 Z" fill={spec.noseHex} />
+              <path
+                d="M-3.4 6.4 Q0 8.2 3.4 6.4"
+                stroke={closedEyeStroke}
+                strokeWidth="1.5"
+                strokeLinecap="round"
+                fill="none"
+              />
+              {/* Animated cute pink tongue licking side fur */}
+              <g className="cat-anim-lick-tongue">
+                <path
+                  d="M-2.2 7.2 Q0 14.5 3.6 12.8 Q5.4 11.4 2.4 7.2 Z"
+                  fill="#F78DA7"
+                  stroke={ink}
+                  strokeWidth="1.2"
+                  strokeLinejoin="round"
+                />
+                <line x1="0.4" y1="8.2" x2="1.2" y2="11.2" stroke="#D96584" strokeWidth="0.9" strokeLinecap="round" />
+              </g>
+            </g>
+          </g>
+
+          {/* Subtle grooming motion sparkle over flank */}
+          <g className="cat-anim-lick-sparkle">
+            <path d="M72 60 Q76 57 80 60" stroke="#E09A5C" strokeWidth="1.6" strokeLinecap="round" fill="none" />
+            <path d="M76 54 L77.3 56.7 L80 58 L77.3 59.3 L76 62 L74.7 59.3 L72 58 L74.7 56.7 Z" fill="#F5C35B" />
+          </g>
+        </g>
+      </svg>
+    );
+  }
 
   return (
     <svg
@@ -966,7 +2253,7 @@ export const CatSvg: React.FC<CatSvgProps> = ({
         rx={shadowRx}
         ry="5.2"
         fill="currentColor"
-        className="text-black/10 dark:text-white/10"
+        className={`text-black/10 dark:text-white/10 ${isJumping ? 'cat-anim-jump-shadow' : ''}`}
       />
 
       {/* Stage 4 Champion warm glow */}
@@ -1297,28 +2584,63 @@ export const CatSvg: React.FC<CatSvgProps> = ({
           )}
 
           {/* Paws with cute toe lines / tiny pink paw pads */}
-          {isScratching ? (
+          {isJumping ? (
+            <g>
+              {/* Joyful lifted paws mid-hop */}
+              <ellipse
+                cx="42"
+                cy="91.5"
+                rx="6.4"
+                ry="4.8"
+                transform="rotate(-26 42 91.5)"
+                fill={pawFill}
+                stroke={ink}
+                strokeWidth="2.1"
+              />
+              <circle cx="42" cy="92" r="1.6" fill="#F59FB0" />
+              <ellipse
+                cx="78"
+                cy="91.5"
+                rx="6.4"
+                ry="4.8"
+                transform="rotate(26 78 91.5)"
+                fill={pawFill}
+                stroke={ink}
+                strokeWidth="2.1"
+              />
+              <circle cx="78" cy="92" r="1.6" fill="#F59FB0" />
+              {/* Hop motion streaks */}
+              <path
+                d="M35 103 L33 108 M85 103 L87 108"
+                stroke="#7AC49D"
+                strokeWidth="1.8"
+                strokeLinecap="round"
+                opacity="0.85"
+              />
+            </g>
+          ) : isScratching ? (
             <g>
               <g className="cat-anim-scratch">
                 <ellipse
-                  cx="36"
+                  cx="35"
                   cy="73"
                   rx="6.8"
                   ry="4.8"
-                  transform="rotate(-24 36 73)"
+                  transform="rotate(-24 35 73)"
                   fill={pawFill}
                   stroke={ink}
                   strokeWidth="2.1"
                 />
-                <circle cx="35.5" cy="73.5" r="1.8" fill="#F59FB0" />
-                <circle cx="33" cy="71.2" r="0.9" fill="#F59FB0" />
-                <circle cx="35.5" cy="70.4" r="0.9" fill="#F59FB0" />
-                <circle cx="38" cy="71.5" r="0.9" fill="#F59FB0" />
+                <circle cx="34.5" cy="73.5" r="1.8" fill="#F59FB0" />
+                <circle cx="32" cy="71.2" r="0.9" fill="#F59FB0" />
+                <circle cx="34.5" cy="70.4" r="0.9" fill="#F59FB0" />
+                <circle cx="37" cy="71.5" r="0.9" fill="#F59FB0" />
                 <path
-                  d="M25 65 L21 69 M26 70 L22 74 M28 75 L24 79"
-                  stroke="#C26D27"
-                  strokeWidth="1.7"
+                  d="M24 64 L18.5 69.5 M25.5 70 L20 75.5 M27.5 76 L22 81.5"
+                  stroke="#D97724"
+                  strokeWidth="2"
                   strokeLinecap="round"
+                  className="cat-anim-scratch-spark"
                 />
               </g>
               <ellipse
@@ -1433,7 +2755,10 @@ export const CatSvg: React.FC<CatSvgProps> = ({
           )}
 
           {/* Head Group */}
-          <g className={isSleeping ? '' : isGrooming ? 'cat-anim-groom' : 'cat-anim-head'}>
+          <g
+            className={isSleeping ? '' : isGrooming ? 'cat-anim-groom' : 'cat-anim-head'}
+            transform={isScratchingEar ? 'rotate(9 60 54)' : undefined}
+          >
             {/* Left Ear */}
             <g className={isSleeping ? '' : 'cat-anim-ear'} transform={leftEarTransform}>
               {spec.earStyle === 'folded' ? (
@@ -1744,7 +3069,7 @@ export const CatSvg: React.FC<CatSvgProps> = ({
                   fill="none"
                 />
               </g>
-            ) : isEating || isHappy || isGrooming ? (
+            ) : isEating || isHappy || isGrooming || isScratchingEar ? (
               <g>
                 <path
                   d="M43.5 51 Q48.5 44.5 53.5 51"
@@ -1989,6 +3314,28 @@ export const CatSvg: React.FC<CatSvgProps> = ({
               <line x1="93.5" y1="55.5" x2="83.5" y2="55.8" />
             </g>
           </g>
+
+          {/* Cute Hind Paw Raised Scratching Right Ear */}
+          {isScratchingEar && (
+            <g className="cat-anim-scratch-ear">
+              <path
+                d="M84 72 Q93 58 88 45 Q84 37 78 43 Q75 50 79 66 Z"
+                fill={pawFill}
+                stroke={ink}
+                strokeWidth="2.1"
+                strokeLinejoin="round"
+              />
+              <circle cx="83.5" cy="45.5" r="1.9" fill="#F59FB0" />
+              <circle cx="81.2" cy="42.5" r="0.9" fill="#F59FB0" />
+              <circle cx="84.2" cy="41.8" r="0.9" fill="#F59FB0" />
+              <path
+                d="M93 34 L98 30 M95 40 L101 39 M92 28 L95 23"
+                stroke="#D9822B"
+                strokeWidth="1.6"
+                strokeLinecap="round"
+              />
+            </g>
+          )}
         </g>
 
         {/* Eating Food Bowl */}
@@ -2018,8 +3365,8 @@ export const CatSvg: React.FC<CatSvgProps> = ({
         </g>
       )}
 
-      {/* Floating Hearts when happy/petted/eating/playing */}
-      {(isHappy || isEating || isPlaying) && !thin && (
+      {/* Floating Hearts when happy/petted/eating/playing/jumping */}
+      {(isHappy || isEating || isPlaying || isJumping) && !thin && (
         <g className="cat-anim-heart">
           <path
             d="M95 30 C95 26 90 25 89 29 C88 25 83 26 83 30 C83 35 89 39 89 39 C89 39 95 35 95 30 Z"

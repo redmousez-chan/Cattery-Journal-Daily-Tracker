@@ -6,6 +6,8 @@ import type {
   AppState,
   CatCoat,
   CatStage,
+  CatterySectionConfig,
+  CatterySectionId,
   CompanionCat,
   CustomActivityItem,
   DailyTrackerLog,
@@ -18,6 +20,7 @@ import type {
   LifeDimension,
   PlannerSectionConfig,
   PlannerSectionId,
+  SecretCatId,
   ShoppingCategory,
 } from '../types/journal';
 
@@ -1353,6 +1356,212 @@ export const PLANNER_SECTION_LABELS: Record<
   },
 };
 
+export const DEFAULT_CATTERY_SECTIONS: CatterySectionConfig[] = [
+  { id: 'roomScene', visible: true },
+  { id: 'secretBuffs', visible: true },
+  { id: 'catDetailCard', visible: true },
+];
+
+export const CATTERY_SECTION_LABELS: Record<
+  CatterySectionId,
+  { th: string; en: string; descTh: string; descEn: string }
+> = {
+  roomScene: {
+    th: 'ฉากห้องนั่งเล่น / สวนพฤกษศาสตร์น้องแมว',
+    en: 'Cat Living Room & Botanical Garden Scene',
+    descTh: 'พื้นที่อินเทอร์แอกทีฟสำหรับดู ลูบหัว และจัดวางน้องแมว',
+    descEn: 'Interactive room and garden canvas for petting and arranging cats',
+  },
+  secretBuffs: {
+    th: 'แถบสกิลติดตัวแมวซีเคร็ต (Active Buffs)',
+    en: 'Secret Cat Active Buffs Bar',
+    descTh: 'สรุปโบนัสพิเศษจากแมวซีเคร็ตที่คุณปลดล็อคแล้ว',
+    descEn: 'Shows passive buffs granted by unlocked Secret Cats',
+  },
+  catDetailCard: {
+    th: 'การ์ดดูแลน้องแมว & ป้อนอาหาร',
+    en: 'Cat Care & Feeding Card',
+    descTh: 'ข้อมูลสถานะ อารมณ์ สกิล และการป้อนอาหารน้องแมวที่เลือก',
+    descEn: 'Selected cat profile, status bars, passive skills, and feeding controls',
+  },
+};
+
+export const DIMENSION_FOLDER_MAP: Record<LifeDimension, string> = {
+  work: 'งานและโปรเจกต์',
+  finance: 'การเงิน',
+  relationships: 'ความสัมพันธ์',
+  growth: 'การเรียนรู้',
+  physical: 'สุขภาพ',
+  mental: 'ใจและอารมณ์',
+};
+
+export interface SecretCatMeta {
+  id: SecretCatId;
+  nameTh: string;
+  nameEn: string;
+  breedTh: string;
+  breedEn: string;
+  titleTh: string;
+  titleEn: string;
+  hintTh: string;
+  hintEn: string;
+  buffTh: string;
+  buffEn: string;
+  buffShortTh: string;
+  buffShortEn: string;
+  accentHex: string;
+  baseCoat: CatCoat;
+  dimension: LifeDimension;
+}
+
+export const SECRET_CATS: SecretCatMeta[] = [
+  {
+    id: 'secret_harmony',
+    nameTh: 'น้องสายรุ้ง',
+    nameEn: 'Prism',
+    breedTh: 'แมวสีรุ้ง (The Harmony Cat)',
+    breedEn: 'The Harmony Cat',
+    titleTh: 'ผู้พิทักษ์สมดุลทั้ง 6 มิติชีวิต',
+    titleEn: 'Guardian of 6-Dimension Balance',
+    hintTh: 'จะปรากฏตัวเมื่อคุณพิชิตเป้าหมายเข้า Hall of Fame ได้ครบทั้ง 6 มิติชีวิต',
+    hintEn: 'Appears when you graduate at least 1 goal into Hall of Fame across all 6 life dimensions',
+    buffTh: 'สกิล: ช่วยเพิ่ม XP ให้เพื่อนแมวในห้อง +5%',
+    buffEn: 'Skill: +5% bonus XP for all companion cats in the house',
+    buffShortTh: '+5% XP แมวทุกตัว',
+    buffShortEn: '+5% Cat XP',
+    accentHex: '#9B6EE8',
+    baseCoat: 'white_cream',
+    dimension: 'mental',
+  },
+  {
+    id: 'secret_phoenix',
+    nameTh: 'น้องฟีนิกซ์',
+    nameEn: 'Ember',
+    breedTh: 'แมวฟีนิกซ์ (The Comeback Cat)',
+    breedEn: 'The Comeback Cat',
+    titleTh: 'เจ้าเหมียวแห่งการลุกขึ้นสู้อีกครั้ง',
+    titleEn: 'Spirit of Resilient Comebacks',
+    hintTh: 'จะบินมาหาผู้ที่ไม่ยอมแพ้ และกลับมาดูแลเป้าหมายที่เคยหยุดชะงักจนสมบูรณ์อีกครั้ง',
+    hintEn: 'Flies to those who never give up and complete a paused, renewed, or runaway cat goal',
+    buffTh: 'สกิล: ลดความหิวของน้องแมวในบ้าน 25% และเพิ่มโบนัสพลังใจ +10%',
+    buffEn: 'Skill: 25% slower hunger decay & +10% comeback check-in bonus',
+    buffShortTh: 'หิวช้าลง 25%',
+    buffShortEn: '-25% Hunger',
+    accentHex: '#E06434',
+    baseCoat: 'ginger',
+    dimension: 'physical',
+  },
+  {
+    id: 'secret_mystic',
+    nameTh: 'น้องลูน่า',
+    nameEn: 'Luna Mystic',
+    breedTh: 'แมวแม่มด (The Mystic Cat)',
+    breedEn: 'The Mystic Cat',
+    titleTh: 'คู่หูพยากรณ์และบันทึกใจก่อนนอน',
+    titleEn: 'Companion of Tarot & Night Reflection',
+    hintTh: 'หลงใหลในคำทำนายของพี่สาวประจำวัน และการสำรวจใจตัวเองก่อนนอนครบ 14 วัน',
+    hintEn: 'Drawn to Daily Sister tarot readings and 14 days of bedtime mood reflections',
+    buffTh: 'สกิล: เพิ่มโบนัสแต้มขนมส่วนกลาง +10% เมื่อบันทึกอารมณ์หรือเปิดไพ่ประจำวัน',
+    buffEn: 'Skill: +10% Shared Treat Points from mood reflections & tarot readings',
+    buffShortTh: '+10% แต้มขนมใจ',
+    buffShortEn: '+10% Treats',
+    accentHex: '#6D4C96',
+    baseCoat: 'grey_blue',
+    dimension: 'growth',
+  },
+  {
+    id: 'secret_maneki',
+    nameTh: 'น้องกวักทอง',
+    nameEn: 'Maneki Gold',
+    breedTh: 'แมวกวักนำโชค (The Maneki-Neko)',
+    breedEn: 'The Maneki-Neko',
+    titleTh: 'เหมียวเรียกทรัพย์ผู้รักวินัยการออม',
+    titleEn: 'Lucky Fortune Keeper of Mindful Spending',
+    hintTh: 'ชื่นชอบคนมีวินัยทางการเงินที่พิชิตวันงดช้อปปิ้ง (No Spending Day) ครบ 10 วัน',
+    hintEn: 'Loves mindful savers who complete 10 No Spending Days',
+    buffTh: 'สกิล: เพิ่มโบนัสแต้มออมเงินและอาหารแมวการเงิน +10%',
+    buffEn: 'Skill: +10% bonus finance goal food & savings points',
+    buffShortTh: '+10% โบนัสการเงิน',
+    buffShortEn: '+10% Finance',
+    accentHex: '#D49A2A',
+    baseCoat: 'calico',
+    dimension: 'finance',
+  },
+  {
+    id: 'secret_shadow',
+    nameTh: 'น้องชาโดว์',
+    nameEn: 'Shadow',
+    breedTh: 'แมวดำนำโชค (The Shadow Cat)',
+    breedEn: 'The Shadow Cat',
+    titleTh: 'เหมียวลึกลับที่ตกหลุมรักมืออุ่นๆ',
+    titleEn: 'Velvet Midnight Cat Who Adores Gentle Pets',
+    hintTh: 'จะแอบย่องออกมาเล่นด้วย เมื่อคุณกดลูบหัวน้องแมวในห้องนั่งเล่นครบ 100 ครั้ง',
+    hintEn: 'Sneaks out to play after you pet cats in the living room 100 times',
+    buffTh: 'สกิล: เพิ่มโบนัสความสุขและความสนิท +15% ทุกครั้งที่ลูบหัวน้องแมว',
+    buffEn: 'Skill: +15% happiness & bonding boost whenever you pet any cat',
+    buffShortTh: '+15% ลูบหัวแฮปปี้',
+    buffShortEn: '+15% Petting',
+    accentHex: '#3A3E4A',
+    baseCoat: 'tuxedo',
+    dimension: 'relationships',
+  },
+];
+
+export const SECRET_CAT_MAP: Record<SecretCatId, SecretCatMeta> = SECRET_CATS.reduce(
+  (acc, item) => {
+    acc[item.id] = item;
+    return acc;
+  },
+  {} as Record<SecretCatId, SecretCatMeta>
+);
+
+export function getBondingInfo(bondingXp = 0): {
+  level: number;
+  pct: number;
+  currentInLevel: number;
+  neededForNext: number;
+  titleTh: string;
+  titleEn: string;
+} {
+  const safeXp = Math.max(0, bondingXp);
+  const perLevel = 60;
+  const level = Math.min(10, Math.floor(safeXp / perLevel) + 1);
+  const currentInLevel = level >= 10 ? perLevel : safeXp % perLevel;
+  const pct = level >= 10 ? 100 : Math.min(100, Math.round((currentInLevel / perLevel) * 100));
+  const titlesTh = [
+    'เพิ่งทำความรู้จัก',
+    'แอบมองใกล้ๆ',
+    'เริ่มมาคลอเคลีย',
+    'เพื่อนคู่ใจ',
+    'อ้อนเก่งสุดๆ',
+    'ซี้ปึ้กประจำบ้าน',
+    'ผู้พิทักษ์ข้างกาย',
+    'สายใยวิเศษ',
+    'คู่หูระดับตำนาน',
+    'หัวใจเดียวกัน (MAX)',
+  ];
+  const titlesEn = [
+    'Curious Newcomer',
+    'Shy Admirer',
+    'Gentle Cuddler',
+    'Trusted Buddy',
+    'Affectionate Pal',
+    'Home Bestie',
+    'Loyal Guardian',
+    'Mystic Bond',
+    'Legendary Partner',
+    'Soulmates (MAX)',
+  ];
+  return {
+    level,
+    pct,
+    currentInLevel,
+    neededForNext: perLevel,
+    titleTh: titlesTh[level - 1] || titlesTh[0],
+    titleEn: titlesEn[level - 1] || titlesEn[0],
+  };
+}
+
 export interface CatCoatMeta {
   id: CatCoat;
   nameTh: string;
@@ -1575,7 +1784,7 @@ export interface CatCareStatus {
 }
 
 export function getCatCareStatus(cat: CompanionCat, todayKey = formatLocalDateKey()): CatCareStatus {
-  if (!cat.unlocked || cat.inHallOfFame || cat.archivedRetired) {
+  if (!cat.unlocked || cat.isSecret || cat.inHallOfFame || cat.archivedRetired) {
     return {
       daysSinceCare: 0,
       daysUntilRunaway: 7,
@@ -1903,80 +2112,218 @@ export const NEGATIVE_HABIT_PRESETS: NegativeHabitPreset[] = [
   },
 ];
 
+export interface AuspiciousColorSwatch {
+  name: string;
+  nameEn?: string;
+  hex: string;
+}
+
 export interface AuspiciousDayColors {
   dayNameTh: string;
   dayNameEn: string;
-  luckyWork: { name: string; nameEn?: string; hex: string }[];
-  luckyWealth: { name: string; nameEn?: string; hex: string }[];
-  luckyLove: { name: string; nameEn?: string; hex: string }[];
-  avoid: { name: string; nameEn?: string; hex: string };
+  health: AuspiciousColorSwatch[]; // สุขภาพ
+  authority: AuspiciousColorSwatch[]; // อำนาจ บารมี
+  fortune: AuspiciousColorSwatch[]; // โชคลาภ เสน่ห์
+  wealth: AuspiciousColorSwatch[]; // การเงิน
+  patron: AuspiciousColorSwatch[]; // ผู้ใหญ่อุปถัมภ์
+  avoid: AuspiciousColorSwatch[]; // เลี่ยง (กาลกิณี)
 }
 
-// Traditional Thai Auspicious Colors by Day of Week (0 = Sunday ... 6 = Saturday)
+const MAHA_YELLOW_CREAM_WHITE: AuspiciousColorSwatch[] = [
+  { name: 'สีเหลือง', nameEn: 'Yellow', hex: '#F2CB3C' },
+  { name: 'ครีม', nameEn: 'Cream', hex: '#F4EBD0' },
+  { name: 'ขาว', nameEn: 'White', hex: '#F8F9FA' },
+];
+const MAHA_YELLOW_WHITE_CREAM: AuspiciousColorSwatch[] = [
+  { name: 'สีเหลือง', nameEn: 'Yellow', hex: '#F2CB3C' },
+  { name: 'ขาว', nameEn: 'White', hex: '#F8F9FA' },
+  { name: 'ครีม', nameEn: 'Cream', hex: '#F4EBD0' },
+];
+const MAHA_PINK_OLDROSE: AuspiciousColorSwatch[] = [
+  { name: 'สีชมพู', nameEn: 'Pink', hex: '#F29CB8' },
+  { name: 'สีโอลด์โรส', nameEn: 'Old Rose', hex: '#C9828D' },
+];
+const MAHA_GREEN: AuspiciousColorSwatch[] = [
+  { name: 'สีเขียว', nameEn: 'Green', hex: '#3D9A63' },
+];
+const MAHA_BLACK_PURPLE_BROWN: AuspiciousColorSwatch[] = [
+  { name: 'สีดำ', nameEn: 'Black', hex: '#1E2024' },
+  { name: 'ม่วงเข้ม', nameEn: 'Deep Purple', hex: '#4B2A6B' },
+  { name: 'น้ำตาลเข้ม', nameEn: 'Dark Brown', hex: '#5C3A21' },
+];
+const MAHA_CHARCOAL_GRAY: AuspiciousColorSwatch[] = [
+  { name: 'สีดำหม่น', nameEn: 'Dull Black', hex: '#3B3F46' },
+  { name: 'สีเทา', nameEn: 'Gray', hex: '#8C959E' },
+];
+const MAHA_SKY_INDIGO_BLUE: AuspiciousColorSwatch[] = [
+  { name: 'สีฟ้า', nameEn: 'Sky Blue', hex: '#6EC1E4' },
+  { name: 'คราม', nameEn: 'Indigo', hex: '#3A5BA0' },
+  { name: 'น้ำเงิน', nameEn: 'Navy Blue', hex: '#1E3A8A' },
+];
+const MAHA_BLUE_SKY_INDIGO: AuspiciousColorSwatch[] = [
+  { name: 'สีน้ำเงิน', nameEn: 'Navy Blue', hex: '#1E3A8A' },
+  { name: 'ฟ้า', nameEn: 'Sky Blue', hex: '#6EC1E4' },
+  { name: 'คราม', nameEn: 'Indigo', hex: '#3A5BA0' },
+];
+const MAHA_TANGERINE_ORANGE: AuspiciousColorSwatch[] = [
+  { name: 'สีแสด', nameEn: 'Tangerine', hex: '#FF6B2B' },
+  { name: 'สีส้ม', nameEn: 'Orange', hex: '#F59331' },
+];
+const MAHA_RED: AuspiciousColorSwatch[] = [
+  { name: 'สีแดง', nameEn: 'Red', hex: '#D92D20' },
+  { name: 'โทนสีแดงสด', nameEn: 'Bright Red', hex: '#F03E3E' },
+];
+
+// Maha Thaksa Auspicious Colors by Day of Week (0 = Sunday ... 6 = Saturday)
+// อ้างอิงตามหลักมหาทักษา
 export const AUSPICIOUS_COLORS_BY_DAY: Record<number, AuspiciousDayColors> = {
   0: {
     dayNameTh: 'วันอาทิตย์',
     dayNameEn: 'Sunday',
-    luckyWork: [{ name: 'ชมพู', nameEn: 'Pink', hex: '#E07A9B' }, { name: 'แดงอ่อน', nameEn: 'Soft Red', hex: '#D95B5B' }],
-    luckyWealth: [{ name: 'เขียวเหนี่ยวทรัพย์', nameEn: 'Forest Green', hex: '#3B7A57' }],
-    luckyLove: [{ name: 'เทาเงิน', nameEn: 'Silver Gray', hex: '#8A939E' }, { name: 'ดำสุขุม', nameEn: 'Charcoal', hex: '#2B3036' }],
-    avoid: { name: 'ฟ้า / น้ำเงิน', nameEn: 'Blue / Sky', hex: '#4B83BA' },
+    health: MAHA_YELLOW_CREAM_WHITE,
+    authority: MAHA_PINK_OLDROSE,
+    fortune: MAHA_GREEN,
+    wealth: MAHA_BLACK_PURPLE_BROWN,
+    patron: MAHA_CHARCOAL_GRAY,
+    avoid: MAHA_SKY_INDIGO_BLUE,
   },
   1: {
     dayNameTh: 'วันจันทร์',
     dayNameEn: 'Monday',
-    luckyWork: [{ name: 'เขียวใบไม้', nameEn: 'Leaf Green', hex: '#4A8C64' }],
-    luckyWealth: [{ name: 'ส้ม', nameEn: 'Orange', hex: '#DF7F3E' }, { name: 'เหลืองทอง', nameEn: 'Golden Yellow', hex: '#E6B73D' }],
-    luckyLove: [{ name: 'ฟ้า', nameEn: 'Sky Blue', hex: '#5D9BD1' }, { name: 'ม่วงอ่อน', nameEn: 'Lavender', hex: '#9D79C9' }],
-    avoid: { name: 'แดงสด', nameEn: 'Bright Red', hex: '#C94242' },
+    health: MAHA_PINK_OLDROSE,
+    authority: MAHA_GREEN,
+    fortune: MAHA_BLACK_PURPLE_BROWN,
+    wealth: MAHA_TANGERINE_ORANGE,
+    patron: MAHA_BLUE_SKY_INDIGO,
+    avoid: MAHA_RED,
   },
   2: {
     dayNameTh: 'วันอังคาร',
     dayNameEn: 'Tuesday',
-    luckyWork: [{ name: 'ม่วงเข้ม', nameEn: 'Deep Purple', hex: '#774C9E' }, { name: 'เทา', nameEn: 'Gray', hex: '#7A828C' }],
-    luckyWealth: [{ name: 'ส้มอิฐ', nameEn: 'Terracotta', hex: '#D4723B' }, { name: 'ทอง', nameEn: 'Gold', hex: '#D8A62E' }],
-    luckyLove: [{ name: 'แดงทับทิม', nameEn: 'Ruby Red', hex: '#BA4250' }],
-    avoid: { name: 'ขาว / เหลืองนวล', nameEn: 'White / Cream', hex: '#EAE4D3' },
+    health: MAHA_GREEN,
+    authority: MAHA_BLACK_PURPLE_BROWN,
+    fortune: MAHA_TANGERINE_ORANGE,
+    wealth: MAHA_CHARCOAL_GRAY,
+    patron: MAHA_RED,
+    avoid: MAHA_YELLOW_WHITE_CREAM,
   },
   3: {
     dayNameTh: 'วันพุธ',
     dayNameEn: 'Wednesday',
-    luckyWork: [{ name: 'ส้ม', nameEn: 'Orange', hex: '#DB7B39' }, { name: 'น้ำตาลอบอุ่น', nameEn: 'Warm Brown', hex: '#8D6346' }],
-    luckyWealth: [{ name: 'ฟ้า', nameEn: 'Sky Blue', hex: '#5796CD' }, { name: 'น้ำเงิน', nameEn: 'Navy Blue', hex: '#376194' }],
-    luckyLove: [{ name: 'ขาวครีม', nameEn: 'Cream White', hex: '#EDE7D9' }, { name: 'เหลือง', nameEn: 'Yellow', hex: '#EAC045' }],
-    avoid: { name: 'ชมพู', nameEn: 'Pink', hex: '#E07A9B' },
+    health: MAHA_BLACK_PURPLE_BROWN,
+    authority: MAHA_TANGERINE_ORANGE,
+    fortune: MAHA_CHARCOAL_GRAY,
+    wealth: MAHA_BLUE_SKY_INDIGO,
+    patron: MAHA_YELLOW_WHITE_CREAM,
+    avoid: MAHA_PINK_OLDROSE,
   },
   4: {
     dayNameTh: 'วันพฤหัสบดี',
     dayNameEn: 'Thursday',
-    luckyWork: [{ name: 'ฟ้า', nameEn: 'Sky Blue', hex: '#5C98CE' }, { name: 'น้ำเงิน', nameEn: 'Navy', hex: '#355D8E' }],
-    luckyWealth: [{ name: 'แดง', nameEn: 'Red', hex: '#C94A4A' }, { name: 'ขาวนวล', nameEn: 'Ivory', hex: '#ECE7DC' }],
-    luckyLove: [{ name: 'เขียวเซจ', nameEn: 'Sage Green', hex: '#568D6F' }],
-    avoid: { name: 'ม่วง', nameEn: 'Purple', hex: '#7D54A3' },
+    health: MAHA_CHARCOAL_GRAY,
+    authority: MAHA_BLUE_SKY_INDIGO,
+    fortune: MAHA_RED,
+    wealth: MAHA_YELLOW_WHITE_CREAM,
+    patron: MAHA_GREEN,
+    avoid: MAHA_BLACK_PURPLE_BROWN,
   },
   5: {
     dayNameTh: 'วันศุกร์',
     dayNameEn: 'Friday',
-    luckyWork: [{ name: 'ขาว', nameEn: 'White', hex: '#EFECE4' }, { name: 'เหลืองนวล', nameEn: 'Soft Yellow', hex: '#EAD07A' }],
-    luckyWealth: [{ name: 'ชมพู', nameEn: 'Pink', hex: '#DF7C9A' }, { name: 'เขียว', nameEn: 'Green', hex: '#498863' }],
-    luckyLove: [{ name: 'ส้มพีช', nameEn: 'Peach', hex: '#E49065' }],
-    avoid: { name: 'เทาเข้ม / ดำ', nameEn: 'Dark Gray / Black', hex: '#373C42' },
+    health: MAHA_RED,
+    authority: MAHA_YELLOW_WHITE_CREAM,
+    fortune: MAHA_PINK_OLDROSE,
+    wealth: MAHA_GREEN,
+    patron: MAHA_TANGERINE_ORANGE,
+    avoid: MAHA_CHARCOAL_GRAY,
   },
   6: {
     dayNameTh: 'วันเสาร์',
     dayNameEn: 'Saturday',
-    luckyWork: [{ name: 'เทา', nameEn: 'Gray', hex: '#777F88' }, { name: 'เงิน', nameEn: 'Silver', hex: '#B4BCC4' }],
-    luckyWealth: [{ name: 'ฟ้า', nameEn: 'Sky Blue', hex: '#5995CA' }, { name: 'น้ำเงิน', nameEn: 'Deep Blue', hex: '#355C8C' }],
-    luckyLove: [{ name: 'ชมพู', nameEn: 'Pink', hex: '#DD7B98' }],
-    avoid: { name: 'เขียวสด', nameEn: 'Bright Green', hex: '#3F865B' },
+    health: MAHA_TANGERINE_ORANGE,
+    authority: MAHA_CHARCOAL_GRAY,
+    fortune: MAHA_BLUE_SKY_INDIGO,
+    wealth: MAHA_RED,
+    patron: MAHA_PINK_OLDROSE,
+    avoid: MAHA_GREEN,
   },
 };
+
+export const DEFAULT_TIME_PERIOD_SCHEDULE = {
+  morningStart: 4, // 04:00 - 09:59
+  middayStart: 10, // 10:00 - 15:59
+  eveningStart: 16, // 16:00 - 20:59
+  nightStart: 21, // 21:00 - 03:59 (next day)
+} as const;
+
+export function normalizeTimePeriodSchedule(schedule?: {
+  morningStart?: number;
+  middayStart?: number;
+  eveningStart?: number;
+  nightStart?: number;
+}): { morningStart: number; middayStart: number; eveningStart: number; nightStart: number } {
+  const clampInt = (v: unknown, fallback: number, min: number, max: number) => {
+    const n = typeof v === 'number' && Number.isFinite(v) ? Math.round(v) : fallback;
+    return Math.max(min, Math.min(max, n));
+  };
+  const morningStart = clampInt(schedule?.morningStart, DEFAULT_TIME_PERIOD_SCHEDULE.morningStart, 0, 12);
+  const middayStart = clampInt(
+    schedule?.middayStart,
+    DEFAULT_TIME_PERIOD_SCHEDULE.middayStart,
+    Math.min(20, morningStart + 1),
+    20
+  );
+  const eveningStart = clampInt(
+    schedule?.eveningStart,
+    DEFAULT_TIME_PERIOD_SCHEDULE.eveningStart,
+    Math.min(22, middayStart + 1),
+    22
+  );
+  const nightStart = clampInt(
+    schedule?.nightStart,
+    DEFAULT_TIME_PERIOD_SCHEDULE.nightStart,
+    Math.min(23, eveningStart + 1),
+    23
+  );
+  return { morningStart, middayStart, eveningStart, nightStart };
+}
+
+export function formatPeriodRangeLabel(startHour: number, nextStartHour: number): string {
+  const endHour = (nextStartHour + 23) % 24;
+  return `${String(startHour).padStart(2, '0')}:00–${String(endHour).padStart(2, '0')}:59`;
+}
+
+export function isLateNightAfterMidnight(
+  date: Date = new Date(),
+  schedule?: { morningStart?: number; middayStart?: number; eveningStart?: number; nightStart?: number }
+): boolean {
+  const norm = normalizeTimePeriodSchedule(schedule);
+  const hour = date.getHours();
+  return norm.morningStart > 0 && hour >= 0 && hour < norm.morningStart;
+}
 
 export function formatLocalDateKey(date: Date = new Date()): string {
   const y = date.getFullYear();
   const m = String(date.getMonth() + 1).padStart(2, '0');
   const d = String(date.getDate()).padStart(2, '0');
   return `${y}-${m}-${d}`;
+}
+
+/**
+ * Returns the effective "journal day" Date using a 04:00 AM rollover cutoff.
+ * Between 00:00 and 03:59, late-night check-ins still belong to the previous calendar day
+ * so bedtime prompts never falsely treat 00:03 AM as a blank new morning.
+ */
+export function getJournalDayDate(now: Date = new Date(), cutoffHour = 4): Date {
+  const d = new Date(now);
+  if (d.getHours() < cutoffHour) {
+    d.setDate(d.getDate() - 1);
+  }
+  return d;
+}
+
+export function getJournalDateKey(now: Date = new Date(), cutoffHour = 4): string {
+  return formatLocalDateKey(getJournalDayDate(now, cutoffHour));
 }
 
 export function getIsoWeekKey(dateKey: string): string {
@@ -2475,6 +2822,9 @@ export function createInitialAppState(): AppState {
     dashboardConfig: DEFAULT_DASHBOARD_WIDGETS,
     goalsConfig: DEFAULT_GOALS_SECTIONS.map((s) => ({ ...s })),
     plannerConfig: DEFAULT_PLANNER_SECTIONS.map((s) => ({ ...s })),
+    catteryConfig: DEFAULT_CATTERY_SECTIONS.map((s) => ({ ...s })),
+    sharedTreats: 30,
+    totalCatPets: 0,
     plannerDefaultView: 'day',
     periodSettings: {
       enabled: true,

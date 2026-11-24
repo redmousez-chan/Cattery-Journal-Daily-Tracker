@@ -1,5 +1,5 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import { Briefcase, Heart, Leaf, RotateCcw, Sparkles, Wallet } from 'lucide-react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Briefcase, Check, Heart, Leaf, PenLine, RotateCcw, Sparkles, Wallet } from 'lucide-react';
 import { SISTER_AVATAR_URL } from '../data/dimensions';
 import { SATURDAY_SISTER_CARDS } from '../data/tarotDeckData';
 import {
@@ -13,6 +13,7 @@ interface SaturdaySisterTarotProps {
   dateKey: string;
   language?: AppLanguage;
   onSaveTarotDraw: (draw: TarotDraw) => void;
+  onAddTarotNote?: (noteContent: string, cardName: string) => void;
 }
 
 export const SaturdaySisterTarot: React.FC<SaturdaySisterTarotProps> = ({
@@ -20,11 +21,16 @@ export const SaturdaySisterTarot: React.FC<SaturdaySisterTarotProps> = ({
   dateKey,
   language = 'th',
   onSaveTarotDraw,
+  onAddTarotNote,
 }) => {
   const [lang, setLang] = useState<'th' | 'en'>(language);
   const [isPicking, setIsPicking] = useState<boolean>(() => !tarotDraw);
   const [flipped, setFlipped] = useState<boolean>(() => Boolean(tarotDraw));
   const [pickingCardIdx, setPickingCardIdx] = useState<number | null>(null);
+  const [noteOpen, setNoteOpen] = useState(false);
+  const [noteText, setNoteText] = useState('');
+  const [noteSaved, setNoteSaved] = useState(false);
+  const noteInputRef = useRef<HTMLTextAreaElement | null>(null);
 
   useEffect(() => {
     setLang(language);
@@ -78,6 +84,34 @@ export const SaturdaySisterTarot: React.FC<SaturdaySisterTarotProps> = ({
   const handleDrawAgain = () => {
     setFlipped(false);
     setIsPicking(true);
+    setNoteOpen(false);
+    setNoteSaved(false);
+    setNoteText('');
+  };
+
+  const handleOpenTarotNote = () => {
+    if (!selectedCard) return;
+    const prefix = `${selectedCard.n}: `;
+    setNoteText((prev) => (prev.trim() ? prev : prefix));
+    setNoteSaved(false);
+    setNoteOpen(true);
+    window.setTimeout(() => {
+      const el = noteInputRef.current;
+      if (el) {
+        el.focus();
+        el.setSelectionRange(el.value.length, el.value.length);
+      }
+    }, 40);
+  };
+
+  const handleSaveTarotNote = () => {
+    if (!selectedCard || !onAddTarotNote) return;
+    const trimmed = noteText.trim();
+    if (!trimmed) return;
+    onAddTarotNote(trimmed, selectedCard.n);
+    setNoteSaved(true);
+    setNoteOpen(false);
+    setNoteText('');
   };
 
   const quoteSet = useMemo(() => {
@@ -238,7 +272,19 @@ export const SaturdaySisterTarot: React.FC<SaturdaySisterTarotProps> = ({
                 </p>
               )}
 
-              <div className="pt-1 flex justify-center sm:justify-start">
+              <div className="pt-1 flex flex-wrap items-center justify-center sm:justify-start gap-2">
+                {onAddTarotNote && (
+                  <button
+                    type="button"
+                    onClick={handleOpenTarotNote}
+                    className="min-h-[40px] px-3.5 rounded-xl bg-[#2F6B4F] text-white text-xs font-medium inline-flex items-center gap-1.5 hover:bg-[#25573F] transition-colors"
+                  >
+                    <PenLine className="w-3.5 h-3.5" />
+                    <span>
+                      {lang === 'th' ? 'จดโน้ตเกี่ยวกับไพ่ใบนี้' : 'Add note for this card'}
+                    </span>
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={handleDrawAgain}
@@ -250,6 +296,79 @@ export const SaturdaySisterTarot: React.FC<SaturdaySisterTarotProps> = ({
               </div>
             </div>
           </div>
+
+          {/* Quick Tarot Note Composer (Pre-filled with drawn card name & auto-tagged) */}
+          {onAddTarotNote && noteSaved && !noteOpen && (
+            <div className="p-3.5 rounded-2xl bg-[#2F6B4F]/10 border border-[#2F6B4F]/25 flex items-center justify-between gap-2 text-xs text-[#2F6B4F] dark:text-[#7AC49D]">
+              <div className="flex items-center gap-1.5 font-medium">
+                <Check className="w-4 h-4 shrink-0" />
+                <span>
+                  {lang === 'th'
+                    ? `บันทึกโน้ตไพ่ "${selectedCard.n}" ลงสมุดบันทึกพร้อมแท็ก #ไพ่ทาโรต์ แล้ว`
+                    : `Saved note for "${selectedCard.n}" with #ไพ่ทาโรต์ tag`}
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={handleOpenTarotNote}
+                className="underline font-semibold shrink-0"
+              >
+                {lang === 'th' ? 'จดเพิ่ม' : 'Add more'}
+              </button>
+            </div>
+          )}
+
+          {onAddTarotNote && noteOpen && (
+            <div className="p-4 rounded-2xl bg-white dark:bg-[#17211C] border border-[#7B4FA3]/30 dark:border-purple-400/25 space-y-2.5 shadow-sm">
+              <div className="flex items-center justify-between gap-2">
+                <div className="text-xs font-semibold text-[#5E3682] dark:text-[#DEC2FA] flex items-center gap-1.5">
+                  <PenLine className="w-3.5 h-3.5 shrink-0" />
+                  <span>
+                    {lang === 'th'
+                      ? 'จดความรู้สึกหรือเรื่องที่ตรงกับไพ่ใบนี้'
+                      : 'Jot down a reflection on this card'}
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setNoteOpen(false)}
+                  className="text-[11px] text-[#5E6B63] dark:text-[#98A69D] hover:underline"
+                >
+                  {lang === 'th' ? 'ปิด' : 'Cancel'}
+                </button>
+              </div>
+              <textarea
+                ref={noteInputRef}
+                rows={3}
+                value={noteText}
+                onChange={(e) => setNoteText(e.target.value)}
+                placeholder={
+                  lang === 'th'
+                    ? `${selectedCard.n}: พิมพ์สิ่งที่อยากจดต่อได้เลย...`
+                    : `${selectedCard.n}: Type your reflection right after the card name...`
+                }
+                className="w-full rounded-xl border border-black/12 dark:border-white/15 bg-[#FAF8F4] dark:bg-[#101714] p-3 text-sm focus:outline-none focus:border-[#2F6B4F]"
+              />
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-[#6A3E91] dark:text-[#CFA8F5]">
+                  <span className="px-2 py-0.5 rounded-lg bg-[#F5EEFB] dark:bg-purple-900/30">
+                    #ไพ่ทาโรต์
+                  </span>
+                  <span className="px-2 py-0.5 rounded-lg bg-[#F5EEFB] dark:bg-purple-900/30">
+                    #{selectedCard.n}
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={handleSaveTarotNote}
+                  disabled={!noteText.trim()}
+                  className="min-h-[38px] px-4 rounded-xl bg-[#2F6B4F] hover:bg-[#25573F] disabled:opacity-45 text-white text-xs font-semibold transition-colors"
+                >
+                  {lang === 'th' ? 'บันทึกโน้ตลงสมุด' : 'Save Note'}
+                </button>
+              </div>
+            </div>
+          )}
 
           {/* 4 Detailed Domain Cards (Work, Money, Love Singles/Couples, Health) */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">

@@ -28,8 +28,12 @@ import {
   getAllActivityItems,
   getCatStageInfo,
   getGoalMiniAmount,
+  getJournalDateKey,
+  getJournalDayDate,
   inferAutoTags,
   inferDefaultExpenseCategory,
+  isLateNightAfterMidnight,
+  normalizeTimePeriodSchedule,
   sortGoalsByPriorityAndDimension,
 } from '../data/dimensions';
 import { WIDGET_LABELS } from '../data/i18n';
@@ -84,6 +88,7 @@ interface DashboardViewProps {
   onMoveWidget: (id: DashboardWidgetId, direction: 'up' | 'down') => void;
   onOpenOnboarding: (dimension?: LifeDimension) => void;
   onNavigateTab: (tab: 'dashboard' | 'goals' | 'planner' | 'garden') => void;
+  onFocusCat?: (catId: string) => void;
   onOpenPlannerTarget: (target: PlannerLaunchTarget) => void;
   onActionToast?: (title: string, detail?: string) => void;
 }
@@ -94,6 +99,7 @@ interface SwipeableRowProps {
   onSwipeRight?: () => void;
   leftLabel?: string;
   rightLabel?: string;
+  rightTone?: 'complete' | 'snooze';
   disabled?: boolean;
   roundedClass?: string;
 }
@@ -104,6 +110,7 @@ const SwipeableRow: React.FC<SwipeableRowProps> = ({
   onSwipeRight,
   leftLabel = 'เลื่อนไปพรุ่งนี้',
   rightLabel = 'เสร็จแล้ว',
+  rightTone = 'complete',
   disabled = false,
   roundedClass = 'rounded-2xl',
 }) => {
@@ -196,12 +203,14 @@ const SwipeableRow: React.FC<SwipeableRowProps> = ({
       onPointerUp={finishGesture}
       onPointerCancel={finishGesture}
     >
-      {/* Reveal background when swiping left (snooze/defer) or right (complete) */}
+      {/* Reveal background when swiping left or right */}
       {(showLeftReveal || showRightReveal) && (
         <div
           className={`absolute inset-0 flex items-center px-4 text-xs font-semibold select-none pointer-events-none ${
             showLeftReveal
               ? 'justify-end bg-[#F4E6CE] dark:bg-[#3A2B18] text-[#8E5316] dark:text-[#F4C488]'
+              : rightTone === 'snooze'
+              ? 'justify-start bg-[#F4E6CE] dark:bg-[#3A2B18] text-[#8E5316] dark:text-[#F4C488]'
               : 'justify-start bg-[#DFF1E6] dark:bg-[#193426] text-[#23563D] dark:text-[#8CD6AE]'
           }`}
         >
@@ -209,6 +218,11 @@ const SwipeableRow: React.FC<SwipeableRowProps> = ({
             <span className="inline-flex items-center gap-1.5">
               <Clock3 className="w-3.5 h-3.5 shrink-0" />
               <span>{leftLabel}</span>
+            </span>
+          ) : rightTone === 'snooze' ? (
+            <span className="inline-flex items-center gap-1.5">
+              <Clock3 className="w-3.5 h-3.5 shrink-0" />
+              <span>{rightLabel}</span>
             </span>
           ) : (
             <span className="inline-flex items-center gap-1.5">
@@ -305,6 +319,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   onMoveWidget,
   onOpenOnboarding,
   onNavigateTab,
+  onFocusCat,
   onOpenPlannerTarget,
   onActionToast,
 }) => {
@@ -350,13 +365,16 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   const [miniCatReaction, setMiniCatReaction] = useState('');
   const miniCatTimerRef = useRef<number | null>(null);
 
-  const todayDate = new Date();
-  const todayKey = formatLocalDateKey(todayDate);
+  const nowDate = new Date();
+  const periodSchedule = normalizeTimePeriodSchedule(state.timePeriodSchedule);
+  const todayDate = getJournalDayDate(nowDate, periodSchedule.morningStart);
+  const todayKey = getJournalDateKey(nowDate, periodSchedule.morningStart);
   const tomorrowDate = new Date(todayDate);
   tomorrowDate.setDate(tomorrowDate.getDate() + 1);
   const tomorrowKey = formatLocalDateKey(tomorrowDate);
   const nextMondayKey = getNextMondayKey(todayDate);
-  const currentPeriod = detectCurrentTimePeriod(todayDate);
+  const currentPeriod = detectCurrentTimePeriod(nowDate, periodSchedule);
+  const isLateNight = isLateNightAfterMidnight(nowDate, periodSchedule);
 
   const todayLog = state.dailyLogs[todayKey] || {
     date: todayKey,
@@ -392,12 +410,10 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     return ownedCurrentCats.find((c) => c.id === selectedMiniCatId) || ownedCurrentCats[0];
   }, [ownedCurrentCats, selectedMiniCatId]);
 
-  // Partition today's habits: pending (shown on Dashboard) vs completed & snoozed (cleared for today)
+  // Partition today's habits: pending (shown on Dashboard) vs logged/completed & snoozed (cleared for today)
   const completedHabitsList = useMemo(
     () =>
-      activeGoals.filter(
-        (g) => (todayLog.goalProgress[g.id] || 0) >= Math.max(1, g.dailyTarget)
-      ),
+      activeGoals.filter((g) => (todayLog.goalProgress[g.id] || 0) > 0),
     [activeGoals, todayLog.goalProgress]
   );
 
@@ -405,7 +421,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     () =>
       activeGoals.filter(
         (g) =>
-          (todayLog.goalProgress[g.id] || 0) < Math.max(1, g.dailyTarget) &&
+          (todayLog.goalProgress[g.id] || 0) === 0 &&
           g.coachDismissedDate === todayKey
       ),
     [activeGoals, todayLog.goalProgress, todayKey]
@@ -415,7 +431,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     () =>
       activeGoals.filter(
         (g) =>
-          (todayLog.goalProgress[g.id] || 0) < Math.max(1, g.dailyTarget) &&
+          (todayLog.goalProgress[g.id] || 0) === 0 &&
           g.coachDismissedDate !== todayKey
       ),
     [activeGoals, todayLog.goalProgress, todayKey]
@@ -470,8 +486,13 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     return [...existing, ...missing];
   }, [state.dashboardConfig]);
 
-  // Warm greeting copy by time of day
+  // Warm greeting copy by time of day (including gentle late-night check-in after midnight)
   const sisterGreeting = useMemo(() => {
+    if (isLateNight) {
+      return isEn
+        ? "It's past midnight — still awake? Wrap up gently and get some rest tonight 🌙"
+        : 'ดึกมากแล้วนะ ยังไม่นอนอีกเหรอคนเก่ง? วางมือถือแล้วรีบเข้านอนพักผ่อนนะ 🌙';
+    }
     if (isEn) {
       if (currentPeriod === 'morning') return 'Good morning! Take today one calm step at a time.';
       if (currentPeriod === 'midday') return 'How is your day going? Don’t forget a quick water break.';
@@ -484,7 +505,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     if (currentPeriod === 'evening') return 'เก่งมากที่ผ่านวันนี้มาได้นะ เคลียร์อีกนิดแล้วพักผ่อนกัน';
     if (currentPeriod === 'night') return 'คืนนี้วางเรื่องเหนื่อยๆ ไว้ก่อน แล้วพักผ่อนให้เต็มอิ่มนะ';
     return 'สุขสันต์วันหยุดนะ เติมพลังให้ใจสบายๆ ในจังหวะของตัวเองได้เลย';
-  }, [currentPeriod, isEn]);
+  }, [currentPeriod, isLateNight, isEn]);
 
   // Handlers
   const handleCompleteFocusTask = (task: BuJoEntry) => {
@@ -1111,8 +1132,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                   </h2>
                   <p className="text-xs text-[#5E6B63] dark:text-[#98A69D] mt-0.5 break-words">
                     {isEn
-                      ? 'Swipe left to snooze for today · Completed habits clear automatically'
-                      : 'ปัดซ้ายเพื่อเลื่อนไปพรุ่งนี้ · รายการที่ทำครบวันนี้จะเคลียร์ออกให้อัตโนมัติ'}
+                      ? 'Swipe right to snooze for today · Completed habits clear automatically'
+                      : 'ปัดขวาเพื่อเลื่อนไปพรุ่งนี้ · รายการที่ทำครบวันนี้จะเคลียร์ออกให้อัตโนมัติ'}
                   </p>
                 </div>
                 <button
@@ -1130,10 +1151,25 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                   key={habitConfirm.id}
                   role="status"
                   aria-live="polite"
-                  className="rounded-2xl bg-[#EEF6F0] dark:bg-[#15281E] border border-[#2F6B4F]/35 px-3.5 py-3 flex items-start gap-3 shadow-sm"
+                  className="goal-sparkle-pop relative rounded-2xl bg-[#EEF6F0] dark:bg-[#15281E] border border-[#2F6B4F]/45 px-3.5 py-3 flex items-start gap-3 shadow-sm"
                 >
+                  <Sparkles
+                    aria-hidden="true"
+                    className="sparkle-burst pointer-events-none absolute -top-2 right-10 w-4 h-4 text-amber-400"
+                  />
                   {habitConfirm.catCoat ? (
-                    <div className="w-11 h-11 rounded-xl bg-white/90 dark:bg-[#101714] border border-[#2F6B4F]/20 flex items-center justify-center shrink-0 overflow-hidden">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (habitConfirm.catId && onFocusCat) {
+                          onFocusCat(habitConfirm.catId);
+                        } else {
+                          onNavigateTab('garden');
+                        }
+                      }}
+                      title={isEn ? 'Open this cat to feed' : 'ไปที่การ์ดน้องแมวตัวนี้เพื่อให้อาหาร'}
+                      className="w-11 h-11 rounded-xl bg-white/95 dark:bg-[#101714] border border-[#2F6B4F]/30 hover:border-[#2F6B4F] flex items-center justify-center shrink-0 overflow-hidden transition-transform active:scale-95"
+                    >
                       <CatSvg
                         coat={habitConfirm.catCoat}
                         stage={habitConfirm.catStage || 1}
@@ -1141,7 +1177,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                         variantSeed={habitConfirm.catId}
                         size={42}
                       />
-                    </div>
+                    </button>
                   ) : (
                     <CheckCircle2 className="w-5 h-5 text-[#2F6B4F] dark:text-[#7AC49D] shrink-0 mt-0.5" />
                   )}
@@ -1158,10 +1194,20 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                     <div className="text-xs text-[#324039] dark:text-[#C5D1CA] font-mono-num">
                       {isEn ? 'Today total:' : 'รวมวันนี้:'} {habitConfirm.totalText}
                     </div>
-                    <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#9E5317] dark:text-[#F4B97B] bg-[#FFF5E6] dark:bg-[#2C2014] border border-[#E7C697]/70 dark:border-[#6A4A24] rounded-xl px-2.5 py-1 break-words">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (habitConfirm.catId && onFocusCat) {
+                          onFocusCat(habitConfirm.catId);
+                        } else {
+                          onNavigateTab('garden');
+                        }
+                      }}
+                      className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#9E5317] dark:text-[#F4B97B] bg-[#FFF5E6] dark:bg-[#2C2014] border border-[#E7C697]/70 dark:border-[#6A4A24] hover:border-[#C26D27] rounded-xl px-2.5 py-1 break-words transition-colors"
+                    >
                       <Fish className="w-3.5 h-3.5 shrink-0" />
                       <span>{habitConfirm.catRewardText}</span>
-                    </div>
+                    </button>
                   </div>
 
                   <button
@@ -1234,8 +1280,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                         key={goal.id}
                         disabled={customizeMode || !onSnoozeGoalToday}
                         roundedClass="rounded-2xl"
-                        leftLabel={isEn ? 'Snooze today' : 'เลื่อนไปพรุ่งนี้'}
-                        onSwipeLeft={onSnoozeGoalToday ? handleSnoozeThisGoal : undefined}
+                        rightLabel={isEn ? 'Snooze today' : 'เลื่อนไปพรุ่งนี้'}
+                        rightTone="snooze"
+                        onSwipeRight={onSnoozeGoalToday ? handleSnoozeThisGoal : undefined}
                       >
                         <div
                           className={`rounded-2xl border p-3.5 flex flex-col justify-between gap-3 transition-colors ${
@@ -1388,8 +1435,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                           <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
                           <span>
                             {isEn
-                              ? `Done today: ${completedHabitsList.length}`
-                              : `ทำครบวันนี้แล้ว ${completedHabitsList.length} รายการ`}
+                              ? `Logged today: ${completedHabitsList.length}`
+                              : `บันทึกวันนี้แล้ว ${completedHabitsList.length} รายการ`}
                           </span>
                         </span>
                       )}

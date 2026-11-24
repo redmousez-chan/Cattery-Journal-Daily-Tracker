@@ -101,11 +101,11 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
         id: 'card-colors',
         title: isEn
           ? `Lucky Colors · ${auspicious.dayNameEn}`
-          : `สีประจำวัน · สีมงคล${auspicious.dayNameTh}`,
+          : `สีเสริมดวงมหาทักษา · ${auspicious.dayNameTh}`,
         subtitle: isEn
-          ? 'Work, wealth, love, and color to avoid today'
-          : 'สีเสริมงาน การเงิน ความรัก และสีควรเลี่ยงวันนี้',
-        keywords: ['สี', 'สีประจำวัน', 'สีมงคล', 'color', 'lucky', 'เสื้อ'],
+          ? 'Maha Thaksa: health, authority, fortune, wealth, patronage & avoid'
+          : 'หลักมหาทักษา: สุขภาพ อำนาจ โชคลาภ การเงิน อุปถัมภ์ และสีควรเลี่ยง',
+        keywords: ['สี', 'สีประจำวัน', 'สีมงคล', 'มหาทักษา', 'color', 'lucky', 'เสื้อ'],
         action: () => onOpenTimeAssistant('morning', 'colors'),
       },
       {

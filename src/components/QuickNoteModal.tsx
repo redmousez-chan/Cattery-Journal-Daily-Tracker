@@ -18,6 +18,11 @@ import type { AppLanguage, BuJoEntry, BuJoEntryType } from '../types/journal';
 interface QuickNoteModalProps {
   isOpen: boolean;
   initialType?: BuJoEntryType;
+  initialFolder?: string;
+  initialTag?: string;
+  initialReminderEnabled?: boolean;
+  initialContent?: string;
+  contextBadge?: string;
   folders: string[];
   availableTags?: string[];
   topics?: string[];
@@ -40,6 +45,11 @@ const NOTE_TYPES: { id: BuJoEntryType; emoji: string; labelTh: string; labelEn: 
 export const QuickNoteModal: React.FC<QuickNoteModalProps> = ({
   isOpen,
   initialType = 'note',
+  initialFolder,
+  initialTag,
+  initialReminderEnabled = false,
+  initialContent = '',
+  contextBadge,
   folders,
   availableTags = DEFAULT_JOURNAL_TAGS,
   language = 'th',
@@ -50,30 +60,34 @@ export const QuickNoteModal: React.FC<QuickNoteModalProps> = ({
   const isEn = language === 'en';
   const todayKey = formatLocalDateKey();
   const [type, setType] = useState<BuJoEntryType>(initialType);
-  const [content, setContent] = useState('');
-  const [folder, setFolder] = useState(folders[0] || 'หน้าหลัก');
+  const [content, setContent] = useState(initialContent);
+  const [folder, setFolder] = useState(initialFolder || folders[0] || 'หน้าหลัก');
   const [mealPeriod, setMealPeriod] = useState<MealPeriodId>('lunch');
-  const [selectedTags, setSelectedTags] = useState<string[]>([]);
+  const [selectedTags, setSelectedTags] = useState<string[]>(initialTag ? [initialTag] : []);
   const [showNewTagInput, setShowNewTagInput] = useState(false);
   const [newTagInput, setNewTagInput] = useState('');
   const [showExpenseFields, setShowExpenseFields] = useState(initialType === 'meal');
   const [expenseAmount, setExpenseAmount] = useState('');
   const [expenseCategory, setExpenseCategory] = useState('ค่าใช้จ่ายทั่วไป');
   const [images, setImages] = useState<string[]>([]);
-  const [reminderEnabled, setReminderEnabled] = useState(false);
+  const [reminderEnabled, setReminderEnabled] = useState(initialReminderEnabled);
   const [reminderDate, setReminderDate] = useState(todayKey);
   const [reminderTime, setReminderTime] = useState('09:00');
 
   useEffect(() => {
     if (isOpen) {
       setType(initialType);
+      setFolder(initialFolder || folders[0] || 'หน้าหลัก');
+      setSelectedTags(initialTag ? [initialTag] : []);
+      setReminderEnabled(initialReminderEnabled || initialType === 'event');
+      setContent(initialContent || '');
       setShowExpenseFields(initialType === 'meal');
       setShowNewTagInput(false);
       if (initialType === 'meal') {
         setExpenseCategory('อาหารและเครื่องดื่ม');
       }
     }
-  }, [isOpen, initialType]);
+  }, [isOpen, initialType, initialFolder, initialTag, initialReminderEnabled, initialContent, folders]);
 
   const autoTagsPreview = useMemo(() => {
     const amtNum = Number(expenseAmount);
@@ -205,14 +219,21 @@ export const QuickNoteModal: React.FC<QuickNoteModalProps> = ({
 
         {/* Compact Header */}
         <div className="flex items-center justify-between gap-2">
-          <h2 id="quick-note-title" className="text-base font-semibold text-[#1A2620] dark:text-white">
-            {isEn ? 'Quick Note / New Entry' : 'จดด่วน / เพิ่มบันทึกใหม่'}
-          </h2>
+          <div className="min-w-0">
+            <h2 id="quick-note-title" className="text-base font-semibold text-[#1A2620] dark:text-white truncate">
+              {isEn ? 'Quick Note / New Entry' : 'จดด่วน / เพิ่มบันทึกใหม่'}
+            </h2>
+            {contextBadge && (
+              <p className="text-[11px] font-medium text-[#2F6B4F] dark:text-[#7AC49D] truncate mt-0.5">
+                {contextBadge}
+              </p>
+            )}
+          </div>
           <button
             type="button"
             onClick={onClose}
             aria-label={isEn ? 'Close' : 'ปิดหน้าต่าง'}
-            className="min-h-[36px] min-w-[36px] rounded-xl flex items-center justify-center hover:bg-black/5 dark:hover:bg-white/10 transition-colors"
+            className="min-h-[36px] min-w-[36px] rounded-xl flex items-center justify-center hover:bg-black/5 dark:hover:bg-white/10 transition-colors shrink-0"
           >
             <X className="w-4 h-4" />
           </button>
@@ -462,7 +483,7 @@ export const QuickNoteModal: React.FC<QuickNoteModalProps> = ({
             }}
             className="flex-1 min-h-[38px] rounded-xl border border-black/10 dark:border-white/15 bg-[#FAF8F4] dark:bg-[#101714] px-3 text-xs font-medium"
           >
-            {folders.map((f) => (
+            {Array.from(new Set(initialFolder ? [initialFolder, ...folders] : folders)).map((f) => (
               <option key={f} value={f}>
                 {getFolderLabel(f, language)}
               </option>

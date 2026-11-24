@@ -1,9 +1,11 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   BookHeart,
+  Clock,
   CloudSun,
   Download,
   Image as ImageIcon,
+  Layers,
   Maximize2,
   Palette,
   Share2,
@@ -42,6 +44,7 @@ export type DiarySectionKey =
   | 'goals';
 
 type PhotoSize = 'sm' | 'md' | 'lg';
+type DiarySortMode = 'time' | 'story';
 
 type DiaryPaperThemeId =
   | 'cream_dots'
@@ -142,6 +145,67 @@ const DIARY_PAPER_THEMES: DiaryPaperThemeDef[] = [
 ];
 
 const PAPER_THEME_STORAGE_KEY = 'cattery_diary_paper_theme_v1';
+const SORT_MODE_STORAGE_KEY = 'cattery_diary_sort_mode_v1';
+
+function getEntryTimeLabel(entry: BuJoEntry): string {
+  if (entry.time && /^\d{1,2}:\d{2}/.test(entry.time.trim())) {
+    return entry.time.trim().slice(0, 5);
+  }
+  if (entry.createdAt) {
+    const dt = new Date(entry.createdAt);
+    if (!Number.isNaN(dt.getTime())) {
+      return `${String(dt.getHours()).padStart(2, '0')}:${String(dt.getMinutes()).padStart(2, '0')}`;
+    }
+  }
+  return '';
+}
+
+function getEntryChronoKey(entry: BuJoEntry): string {
+  const timePart = getEntryTimeLabel(entry) || '99:99';
+  return `${timePart}::${entry.createdAt || entry.id}`;
+}
+
+function getStoryGroupMeta(
+  entry: BuJoEntry,
+  isEn: boolean
+): { key: string; emoji: string; label: string } {
+  const rawTopic = (entry.topic || '').trim();
+  const rawFolder = (entry.folder || '').trim();
+  const tags = entry.tags || [];
+
+  if (entry.type === 'dream' || rawTopic === 'ความฝัน' || tags.includes('ความฝัน')) {
+    return { key: 'dream', emoji: '🌙', label: isEn ? 'Dreams' : 'ความฝัน' };
+  }
+  if (rawTopic === 'ไพ่ทาโรต์' || tags.includes('ไพ่ทาโรต์')) {
+    return { key: 'tarot', emoji: '✨', label: isEn ? 'Tarot Reflections' : 'ไพ่ทาโรต์' };
+  }
+  if (entry.type === 'meal' || rawTopic === 'มื้ออาหาร') {
+    return { key: 'meal', emoji: '🍲', label: isEn ? 'Meals & Food' : 'มื้ออาหาร' };
+  }
+  if (entry.type === 'idea' || rawTopic === 'ไอเดีย') {
+    return { key: 'idea', emoji: '💡', label: isEn ? 'Ideas' : 'ไอเดีย' };
+  }
+  if (rawTopic === 'การเงิน' || rawFolder === 'การเงิน' || entry.dimension === 'finance') {
+    return { key: 'finance', emoji: '💰', label: isEn ? 'Finance' : 'การเงิน' };
+  }
+  if (rawTopic === 'สุขภาพ' || rawFolder === 'สุขภาพ' || entry.dimension === 'physical') {
+    return { key: 'health', emoji: '🌿', label: isEn ? 'Health & Wellness' : 'สุขภาพ' };
+  }
+  if (rawTopic === 'งาน' || rawFolder === 'งานและโปรเจกต์' || entry.dimension === 'work') {
+    return { key: 'work', emoji: '💼', label: isEn ? 'Work & Projects' : 'งานและโปรเจกต์' };
+  }
+  if (rawTopic) {
+    return { key: `topic:${rawTopic}`, emoji: '📌', label: rawTopic };
+  }
+  if (rawFolder && rawFolder !== 'หน้าหลัก') {
+    return { key: `folder:${rawFolder}`, emoji: '📂', label: rawFolder };
+  }
+  return {
+    key: 'general',
+    emoji: '📝',
+    label: isEn ? 'Daily Stories' : 'เรื่องราวทั่วไป',
+  };
+}
 
 interface DailyDiaryViewProps {
   selectedDate: string;
@@ -251,6 +315,15 @@ export const DailyDiaryView: React.FC<DailyDiaryViewProps> = ({
     }
     return 'cream_dots';
   });
+  const [sortMode, setSortMode] = useState<DiarySortMode>(() => {
+    try {
+      const saved = window.localStorage.getItem(SORT_MODE_STORAGE_KEY) as DiarySortMode | null;
+      if (saved === 'time' || saved === 'story') return saved;
+    } catch {
+      // Ignore storage errors
+    }
+    return 'time';
+  });
   const [included, setIncluded] = useState<Record<DiarySectionKey, boolean>>({
     weather: true,
     tarot: true,
@@ -272,6 +345,15 @@ export const DailyDiaryView: React.FC<DailyDiaryViewProps> = ({
     setPaperThemeId(id);
     try {
       window.localStorage.setItem(PAPER_THEME_STORAGE_KEY, id);
+    } catch {
+      // Ignore storage errors
+    }
+  };
+
+  const handleSelectSortMode = (mode: DiarySortMode) => {
+    setSortMode(mode);
+    try {
+      window.localStorage.setItem(SORT_MODE_STORAGE_KEY, mode);
     } catch {
       // Ignore storage errors
     }
@@ -321,6 +403,31 @@ export const DailyDiaryView: React.FC<DailyDiaryViewProps> = ({
     [dayLog.activities, allActivities]
   );
 
+  const sortedEntriesByTime = useMemo(
+    () =>
+      [...entries].sort((a, b) =>
+        getEntryChronoKey(a).localeCompare(getEntryChronoKey(b))
+      ),
+    [entries]
+  );
+
+  const groupedEntriesByStory = useMemo(() => {
+    const map = new Map<
+      string,
+      { key: string; emoji: string; label: string; items: BuJoEntry[] }
+    >();
+    sortedEntriesByTime.forEach((entry) => {
+      const meta = getStoryGroupMeta(entry, isEn);
+      const existing = map.get(meta.key);
+      if (existing) {
+        existing.items.push(entry);
+      } else {
+        map.set(meta.key, { ...meta, items: [entry] });
+      }
+    });
+    return Array.from(map.values());
+  }, [sortedEntriesByTime, isEn]);
+
   const dayPhotos = useMemo(() => {
     const list: {
       entryId: string;
@@ -330,7 +437,7 @@ export const DailyDiaryView: React.FC<DailyDiaryViewProps> = ({
       size: PhotoSize;
       existingWidths?: Record<number, PhotoSize>;
     }[] = [];
-    entries.forEach((entry) => {
+    sortedEntriesByTime.forEach((entry) => {
       (entry.images || []).forEach((src, imgIdx) => {
         list.push({
           entryId: entry.id,
@@ -343,7 +450,7 @@ export const DailyDiaryView: React.FC<DailyDiaryViewProps> = ({
       });
     });
     return list;
-  }, [entries]);
+  }, [sortedEntriesByTime]);
 
   const dayFinance = useMemo(() => {
     let income = 0;
@@ -412,6 +519,51 @@ export const DailyDiaryView: React.FC<DailyDiaryViewProps> = ({
           )
         : [];
     const validPhotos = loadedPhotos.filter((p) => p.img !== null);
+    const photoLookup = new Map<string, { img: HTMLImageElement; size: PhotoSize }>();
+    validPhotos.forEach((p) => {
+      if (p.img) {
+        photoLookup.set(`${p.entryId}::${p.imgIdx}`, { img: p.img, size: p.size });
+      }
+    });
+
+    const computePhotoDrawRect = (
+      img: HTMLImageElement | null,
+      size: PhotoSize,
+      containerW = innerW
+    ): { drawW: number; drawH: number } => {
+      const maxW =
+        size === 'sm'
+          ? Math.round(containerW * 0.46)
+          : size === 'lg'
+          ? containerW - 36
+          : Math.round(containerW * 0.72);
+      const maxH = size === 'sm' ? 360 : size === 'lg' ? 680 : 520;
+      const natW = Math.max(1, img ? img.naturalWidth || img.width : 4);
+      const natH = Math.max(1, img ? img.naturalHeight || img.height : 3);
+      const scale = Math.min(maxW / natW, maxH / natH);
+      return {
+        drawW: Math.max(1, Math.round(natW * scale)),
+        drawH: Math.max(1, Math.round(natH * scale)),
+      };
+    };
+
+    const measureEntryBlockHeight = (mContext: CanvasRenderingContext2D, entry: BuJoEntry): number => {
+      mContext.font = '400 23px "IBM Plex Sans Thai", sans-serif';
+      const timeLabel = sortMode === 'time' ? getEntryTimeLabel(entry) : '';
+      const textMaxW = innerW - (timeLabel ? 168 : 96);
+      const lines = splitWrappedLines(mContext, entry.content, textMaxW, 4);
+      let blockH = Math.max(48, lines.length * 32 + 22);
+      if (included.photos && entry.images && entry.images.length > 0) {
+        entry.images.forEach((_, imgIdx) => {
+          const loaded = photoLookup.get(`${entry.id}::${imgIdx}`);
+          if (loaded) {
+            const { drawH } = computePhotoDrawRect(loaded.img, loaded.size, innerW - 44);
+            blockH += drawH + 26;
+          }
+        });
+      }
+      return blockH;
+    };
 
     // Measure required vertical height using a scratch context
     const measureCanvas = document.createElement('canvas');
@@ -430,23 +582,27 @@ export const DailyDiaryView: React.FC<DailyDiaryViewProps> = ({
       }
       if (loggedActivities.length > 0) calcY += 42;
     }
-    if (included.notes && entries.length > 0) {
-      calcY += 66;
-      mCtx.font = '400 24px "IBM Plex Sans Thai", sans-serif';
-      entries.slice(0, 12).forEach((entry) => {
-        const lines = splitWrappedLines(mCtx, entry.content, innerW - 110, 3);
-        calcY += Math.max(46, lines.length * 32 + 22);
-      });
-      calcY += 24;
-    }
-    if (included.photos && validPhotos.length > 0) {
+    if (included.notes && sortedEntriesByTime.length > 0) {
+      calcY += 64;
+      if (sortMode === 'story') {
+        groupedEntriesByStory.forEach((group) => {
+          calcY += 44; // Chapter heading
+          group.items.slice(0, 12).forEach((entry) => {
+            calcY += measureEntryBlockHeight(mCtx, entry) + 12;
+          });
+          calcY += 10;
+        });
+      } else {
+        sortedEntriesByTime.slice(0, 18).forEach((entry) => {
+          calcY += measureEntryBlockHeight(mCtx, entry) + 12;
+        });
+      }
+      calcY += 16;
+    } else if (!included.notes && included.photos && validPhotos.length > 0) {
       calcY += 64;
       validPhotos.forEach((p) => {
-        const targetW =
-          p.size === 'sm' ? innerW * 0.48 : p.size === 'lg' ? innerW - 36 : innerW * 0.72;
-        const aspect = p.img ? p.img.height / Math.max(1, p.img.width) : 0.75;
-        const clampedH = Math.min(540, Math.max(180, Math.round(targetW * aspect)));
-        calcY += clampedH + 46;
+        const { drawH } = computePhotoDrawRect(p.img, p.size);
+        calcY += drawH + 46;
       });
     }
     if (included.finance && dayFinance.hasAny) calcY += 124;
@@ -455,7 +611,7 @@ export const DailyDiaryView: React.FC<DailyDiaryViewProps> = ({
     }
     calcY += 120; // Footer
 
-    const totalHeight = Math.max(920, Math.min(4200, calcY));
+    const totalHeight = Math.max(920, Math.min(5400, calcY));
     const canvas = document.createElement('canvas');
     canvas.width = width;
     canvas.height = totalHeight;
@@ -643,64 +799,137 @@ export const DailyDiaryView: React.FC<DailyDiaryViewProps> = ({
       y += cardH + 22;
     }
 
-    // 4. Daily Notes & Tasks
-    if (included.notes && entries.length > 0) {
+    // 4. Daily Notes & Tasks (Sorted by Time or Grouped by Story, with Inline Attached Photos!)
+    const drawEntryCardOnCanvas = (entry: BuJoEntry) => {
+      const icon =
+        entry.status === 'done'
+          ? '☑'
+          : entry.type === 'meal'
+          ? '🍲'
+          : entry.type === 'dream'
+          ? '🌙'
+          : entry.type === 'idea'
+          ? '💡'
+          : entry.type === 'priority'
+          ? '★'
+          : '•';
+      const timeLabel = sortMode === 'time' ? getEntryTimeLabel(entry) : '';
+      const textStartX = timeLabel ? padX + 132 : padX + 58;
+      const textMaxW = innerW - (timeLabel ? 168 : 96);
+
+      ctx.font = '400 23px "IBM Plex Sans Thai", sans-serif';
+      const lines = splitWrappedLines(ctx, entry.content, textMaxW, 4);
+      const textBlockH = Math.max(48, lines.length * 32 + 22);
+
+      // Compute inline photo heights for this entry
+      const entryInlinePhotos: { img: HTMLImageElement; drawW: number; drawH: number }[] = [];
+      let inlinePhotosTotalH = 0;
+      if (included.photos && entry.images && entry.images.length > 0) {
+        entry.images.forEach((_, imgIdx) => {
+          const loaded = photoLookup.get(`${entry.id}::${imgIdx}`);
+          if (loaded) {
+            const rect = computePhotoDrawRect(loaded.img, loaded.size, innerW - 44);
+            entryInlinePhotos.push({ img: loaded.img, ...rect });
+            inlinePhotosTotalH += rect.drawH + 26;
+          }
+        });
+      }
+
+      const cardH = textBlockH + inlinePhotosTotalH;
+
+      ctx.fillStyle = entry.type === 'dream' ? '#F8F4FD' : '#FAF8F4';
+      ctx.strokeStyle =
+        entry.type === 'dream' ? 'rgba(123, 79, 163, 0.2)' : 'rgba(26, 38, 32, 0.08)';
+      ctx.lineWidth = 1.5;
+      drawRoundedRect(ctx, padX, y, innerW, cardH, 18);
+      ctx.fill();
+      ctx.stroke();
+
+      if (timeLabel) {
+        ctx.fillStyle = '#5E6B63';
+        ctx.font = '600 18px "JetBrains Mono", "IBM Plex Sans Thai", monospace';
+        ctx.textAlign = 'left';
+        ctx.fillText(timeLabel, padX + 18, y + 32);
+      }
+
+      ctx.fillStyle = entry.type === 'dream' ? '#6A3E91' : accentMeta.hex;
+      ctx.font = '600 22px "IBM Plex Sans Thai", sans-serif';
+      ctx.textAlign = 'left';
+      ctx.fillText(icon, timeLabel ? padX + 94 : padX + 20, y + 32);
+
+      ctx.fillStyle = entry.status === 'done' ? '#6D7A72' : '#1A2620';
+      ctx.font = '400 23px "IBM Plex Sans Thai", sans-serif';
+      lines.forEach((ln, idx) => {
+        ctx.fillText(ln, textStartX, y + 32 + idx * 32);
+      });
+
+      // Draw each photo attached to this note directly inside/below its text
+      let photoY = y + textBlockH + 6;
+      for (const p of entryInlinePhotos) {
+        const drawX = padX + Math.round((innerW - p.drawW) / 2);
+        ctx.fillStyle = '#FFFFFF';
+        ctx.strokeStyle = 'rgba(26, 38, 32, 0.1)';
+        ctx.lineWidth = 1.5;
+        drawRoundedRect(ctx, drawX - 6, photoY - 6, p.drawW + 12, p.drawH + 12, 16);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.save();
+        drawRoundedRect(ctx, drawX, photoY, p.drawW, p.drawH, 12);
+        ctx.clip();
+        ctx.drawImage(p.img, drawX, photoY, p.drawW, p.drawH);
+        ctx.restore();
+
+        photoY += p.drawH + 26;
+      }
+
+      y += cardH + 12;
+    };
+
+    if (included.notes && sortedEntriesByTime.length > 0) {
       ctx.fillStyle = '#1A2620';
       ctx.font = '700 24px "IBM Plex Sans Thai", sans-serif';
-      ctx.fillText(isEn ? '📝 Daily Notes & Moments' : '📝 บันทึกเรื่องราววันนี้', padX, y + 26);
+      ctx.textAlign = 'left';
+      ctx.fillText(
+        sortMode === 'story'
+          ? isEn
+            ? '📖 Daily Stories (By Topic)'
+            : '📖 เรื่องราววันนี้ (เรียงตามเรื่องราว)'
+          : isEn
+          ? '🕒 Daily Timeline'
+          : '🕒 ไทม์ไลน์บันทึกวันนี้ (เรียงตามเวลา)',
+        padX,
+        y + 26
+      );
       y += 48;
 
-      entries.slice(0, 12).forEach((entry) => {
-        const icon =
-          entry.status === 'done'
-            ? '☑'
-            : entry.type === 'meal'
-            ? '🍲'
-            : entry.type === 'dream'
-            ? '🌙'
-            : entry.type === 'idea'
-            ? '💡'
-            : entry.type === 'priority'
-            ? '★'
-            : '•';
-        ctx.font = '400 23px "IBM Plex Sans Thai", sans-serif';
-        const lines = splitWrappedLines(ctx, entry.content, innerW - 86, 3);
-        const rowH = Math.max(46, lines.length * 32 + 18);
-
-        ctx.fillStyle = '#FAF8F4';
-        drawRoundedRect(ctx, padX, y, innerW, rowH, 16);
-        ctx.fill();
-
-        ctx.fillStyle = accentMeta.hex;
-        ctx.font = '600 23px "IBM Plex Sans Thai", sans-serif';
-        ctx.fillText(icon, padX + 20, y + 32);
-
-        ctx.fillStyle = entry.status === 'done' ? '#6D7A72' : '#1A2620';
-        ctx.font = '400 23px "IBM Plex Sans Thai", sans-serif';
-        lines.forEach((ln, idx) => {
-          ctx.fillText(ln, padX + 58, y + 32 + idx * 32);
+      if (sortMode === 'story') {
+        groupedEntriesByStory.forEach((group) => {
+          ctx.fillStyle = accentMeta.hex;
+          ctx.font = '700 21px "IBM Plex Sans Thai", sans-serif';
+          ctx.textAlign = 'left';
+          ctx.fillText(`${group.emoji} ${group.label}`, padX + 4, y + 24);
+          y += 38;
+          group.items.slice(0, 12).forEach(drawEntryCardOnCanvas);
+          y += 10;
         });
-        y += rowH + 10;
-      });
-      y += 14;
-    }
-
-    // 5. Resized Photos Scrapbook
-    if (included.photos && validPhotos.length > 0) {
+      } else {
+        sortedEntriesByTime.slice(0, 18).forEach(drawEntryCardOnCanvas);
+      }
+      y += 12;
+    } else if (!included.notes && included.photos && validPhotos.length > 0) {
+      // Fallback standalone photo scrapbook when user toggles Notes OFF but keeps Photos ON
       ctx.fillStyle = '#1A2620';
       ctx.font = '700 24px "IBM Plex Sans Thai", sans-serif';
+      ctx.textAlign = 'left';
       ctx.fillText(isEn ? '📸 Photo Memories' : '📸 ภาพความทรงจำวันนี้', padX, y + 24);
       y += 46;
 
       for (const p of validPhotos) {
         if (!p.img) continue;
-        const targetW =
-          p.size === 'sm' ? Math.round(innerW * 0.48) : p.size === 'lg' ? innerW : Math.round(innerW * 0.74);
-        const aspect = p.img.height / Math.max(1, p.img.width);
-        const targetH = Math.min(540, Math.max(180, Math.round(targetW * aspect)));
+        const { drawW: targetW, drawH: targetH } = computePhotoDrawRect(p.img, p.size);
         const drawX = padX + Math.round((innerW - targetW) / 2);
 
-        // Polaroid-style soft mat frame
         ctx.fillStyle = '#FAF8F4';
         ctx.strokeStyle = 'rgba(26, 38, 32, 0.12)';
         ctx.lineWidth = 2;
@@ -954,33 +1183,70 @@ export const DailyDiaryView: React.FC<DailyDiaryViewProps> = ({
         </div>
       )}
 
-      {/* Collapsible Section Selector */}
+      {/* Collapsible Section Selector + Content Sort Mode */}
       {showSectionPicker && (
-        <div className="bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 rounded-2xl p-3.5 space-y-2">
-          <div className="text-xs font-semibold text-[#5E6B63] dark:text-[#98A69D]">
-            {isEn
-              ? 'Select which daily details to include in your diary & exported image:'
-              : 'ติ๊กเลือกข้อมูลที่อยากให้แสดงในหน้าไดอารี่และตอนบันทึกรูปภาพ:'}
+        <div className="bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 rounded-2xl p-3.5 space-y-3">
+          <div className="space-y-2">
+            <div className="text-xs font-semibold text-[#5E6B63] dark:text-[#98A69D]">
+              {isEn
+                ? 'Select which daily details to include in your diary & exported image:'
+                : 'ติ๊กเลือกข้อมูลที่อยากให้แสดงในหน้าไดอารี่และตอนบันทึกรูปภาพ:'}
+            </div>
+            <div className="flex flex-wrap gap-2">
+              {sectionToggleOptions.map((opt) => {
+                const active = included[opt.key];
+                return (
+                  <button
+                    key={opt.key}
+                    type="button"
+                    onClick={() => toggleSection(opt.key)}
+                    className={`min-h-[34px] px-3 rounded-xl border text-xs font-medium transition-colors ${
+                      active
+                        ? 'border-[#2F6B4F] bg-[#2F6B4F]/12 text-[#2F6B4F] dark:text-[#7AC49D]'
+                        : 'border-black/10 dark:border-white/12 text-[#5E6B63] dark:text-[#98A69D] opacity-65'
+                    }`}
+                  >
+                    {active ? '✓ ' : ''}
+                    {isEn ? opt.labelEn : opt.labelTh}
+                  </button>
+                );
+              })}
+            </div>
           </div>
-          <div className="flex flex-wrap gap-2">
-            {sectionToggleOptions.map((opt) => {
-              const active = included[opt.key];
-              return (
-                <button
-                  key={opt.key}
-                  type="button"
-                  onClick={() => toggleSection(opt.key)}
-                  className={`min-h-[34px] px-3 rounded-xl border text-xs font-medium transition-colors ${
-                    active
-                      ? 'border-[#2F6B4F] bg-[#2F6B4F]/12 text-[#2F6B4F] dark:text-[#7AC49D]'
-                      : 'border-black/10 dark:border-white/12 text-[#5E6B63] dark:text-[#98A69D] opacity-65'
-                  }`}
-                >
-                  {active ? '✓ ' : ''}
-                  {isEn ? opt.labelEn : opt.labelTh}
-                </button>
-              );
-            })}
+
+          {/* Sort Mode Selector: Chronological (By Time) vs Grouped by Story/Topic */}
+          <div className="pt-2.5 border-t border-black/6 dark:border-white/8 space-y-1.5">
+            <div className="text-xs font-semibold text-[#5E6B63] dark:text-[#98A69D]">
+              {isEn
+                ? 'Content Layout & Sorting (applies to Diary & PNG export):'
+                : 'รูปแบบการจัดเรียงเนื้อหาในไดอารี่ (มีผลทั้งหน้าไดอารี่และรูปที่บันทึก):'}
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => handleSelectSortMode('time')}
+                className={`min-h-[40px] px-3 rounded-xl border text-xs font-medium flex items-center justify-center gap-1.5 transition-colors ${
+                  sortMode === 'time'
+                    ? 'border-[#2F6B4F] bg-[#2F6B4F] text-white'
+                    : 'border-black/10 dark:border-white/12 text-[#5E6B63] dark:text-[#C5D1CA] hover:border-[#2F6B4F]/50'
+                }`}
+              >
+                <Clock className="w-3.5 h-3.5 shrink-0" />
+                <span>{isEn ? 'By Time (Timeline)' : 'เรียงตามเวลา'}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => handleSelectSortMode('story')}
+                className={`min-h-[40px] px-3 rounded-xl border text-xs font-medium flex items-center justify-center gap-1.5 transition-colors ${
+                  sortMode === 'story'
+                    ? 'border-[#2F6B4F] bg-[#2F6B4F] text-white'
+                    : 'border-black/10 dark:border-white/12 text-[#5E6B63] dark:text-[#C5D1CA] hover:border-[#2F6B4F]/50'
+                }`}
+              >
+                <Layers className="w-3.5 h-3.5 shrink-0" />
+                <span>{isEn ? 'By Story / Topic' : 'เรียงตามเรื่องราว'}</span>
+              </button>
+            </div>
           </div>
         </div>
       )}
@@ -1089,70 +1355,222 @@ export const DailyDiaryView: React.FC<DailyDiaryViewProps> = ({
           </section>
         )}
 
-        {/* Daily Notes & Tasks Story */}
-        {included.notes && (
-          <section className="space-y-2.5">
-            <h3 className="text-xs font-semibold uppercase tracking-wide text-[#5E6B63] dark:text-[#98A69D]">
-              {isEn ? 'Journal Entries' : 'เรื่องราวและรายการบันทึกวันนี้'}
-            </h3>
-            {entries.length === 0 ? (
-              <p className="text-xs text-[#5E6B63] dark:text-[#98A69D] italic py-2">
-                {isEn
-                  ? 'No journal entries written for this date yet.'
-                  : 'ยังไม่มีข้อความบันทึกในวันนี้ สลับไปโหมดรายการเพื่อจดเพิ่มเติมได้นะ'}
-              </p>
-            ) : (
-              <div className="space-y-2">
-                {entries.map((entry) => {
-                  const icon =
-                    entry.status === 'done'
-                      ? '☑'
-                      : entry.type === 'meal'
-                      ? '🍲'
-                      : entry.type === 'dream'
-                      ? '🌙'
-                      : entry.type === 'idea'
-                      ? '💡'
-                      : entry.type === 'priority'
-                      ? '★'
-                      : '•';
-                  return (
-                    <div
-                      key={entry.id}
-                      className="rounded-2xl bg-white/85 dark:bg-white/[0.04] border border-black/6 dark:border-white/8 px-3.5 py-2.5 flex items-start gap-2.5"
+        {/* Daily Notes & Tasks Story (with Inline Attached Photos & Time/Story Layout) */}
+        {included.notes && (() => {
+          const renderDiaryEntryCard = (entry: BuJoEntry, showTimelineTime: boolean) => {
+            const icon =
+              entry.status === 'done'
+                ? '☑'
+                : entry.type === 'meal'
+                ? '🍲'
+                : entry.type === 'dream'
+                ? '🌙'
+                : entry.type === 'idea'
+                ? '💡'
+                : entry.type === 'priority'
+                ? '★'
+                : '•';
+            const timeStr = getEntryTimeLabel(entry);
+            const entryImages = included.photos ? entry.images || [] : [];
+
+            return (
+              <div
+                key={entry.id}
+                className={`rounded-2xl border px-3.5 py-3 space-y-2.5 ${
+                  entry.type === 'dream'
+                    ? 'bg-[#F8F4FD]/90 dark:bg-[#201829]/80 border-[#DEC9F2]/75 dark:border-purple-400/20'
+                    : 'bg-white/88 dark:bg-white/[0.04] border-black/6 dark:border-white/8'
+                }`}
+              >
+                <div className="flex items-start gap-2.5">
+                  <span
+                    className="text-sm shrink-0 mt-0.5 font-semibold"
+                    style={{ color: entry.type === 'dream' ? '#7B4FA3' : accentMeta.hex }}
+                  >
+                    {icon}
+                  </span>
+                  <div className="min-w-0 flex-1 space-y-1">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {showTimelineTime && timeStr && (
+                        <span className="text-[11px] font-mono-num font-semibold px-1.5 py-0.5 rounded-md bg-black/5 dark:bg-white/10 text-[#5E6B63] dark:text-[#C5D1CA]">
+                          {timeStr}
+                        </span>
+                      )}
+                      {entry.type === 'dream' && (
+                        <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded-md bg-[#7B4FA3]/12 text-[#6A3E91] dark:text-[#DEC2FA]">
+                          #ความฝัน
+                        </span>
+                      )}
+                      {showTimelineTime && entry.topic && entry.type !== 'dream' && (
+                        <span className="text-[10px] text-[#5E6B63] dark:text-[#98A69D]">
+                          · {entry.topic}
+                        </span>
+                      )}
+                    </div>
+                    <p
+                      className={`text-sm leading-relaxed break-words whitespace-pre-wrap ${
+                        entry.status === 'done'
+                          ? 'line-through text-[#6D7A72] dark:text-[#8E9B93]'
+                          : ''
+                      }`}
                     >
-                      <span
-                        className="text-sm shrink-0 mt-0.5 font-semibold"
-                        style={{ color: accentMeta.hex }}
-                      >
-                        {icon}
-                      </span>
-                      <div className="min-w-0 flex-1">
-                        <p
-                          className={`text-sm leading-relaxed break-words ${
-                            entry.status === 'done'
-                              ? 'line-through text-[#6D7A72] dark:text-[#8E9B93]'
-                              : ''
-                          }`}
+                      {entry.content}
+                    </p>
+                  </div>
+                </div>
+
+                {/* Inline Attached Photos directly inside this note */}
+                {entryImages.length > 0 && (
+                  <div className="space-y-2.5 pt-1">
+                    {entryImages.map((src, imgIdx) => {
+                      const size: PhotoSize = entry.imageWidths?.[imgIdx] || 'md';
+                      const widthClass =
+                        size === 'sm'
+                          ? 'w-1/2 sm:w-2/5 mx-auto'
+                          : size === 'lg'
+                          ? 'w-full'
+                          : 'w-4/5 sm:w-3/4 mx-auto';
+                      return (
+                        <figure
+                          key={`${entry.id}-img-${imgIdx}`}
+                          className={`${widthClass} transition-all duration-200 rounded-2xl bg-[#FAF8F4] dark:bg-[#151E19] border border-black/8 dark:border-white/10 p-2 shadow-xs space-y-1.5`}
                         >
-                          {entry.content}
-                        </p>
-                        {entry.time && (
-                          <span className="text-[11px] font-mono-num text-[#5E6B63] dark:text-[#98A69D]">
-                            {entry.time}
-                          </span>
-                        )}
+                          <div className="relative group overflow-hidden rounded-xl bg-white dark:bg-[#111915]">
+                            <img
+                              src={src}
+                              alt={entry.content || 'Diary photo'}
+                              onClick={() => onPreviewImage?.(src)}
+                              className="w-auto max-w-full h-auto max-h-[420px] mx-auto object-contain rounded-xl cursor-pointer"
+                            />
+                            {onPreviewImage && (
+                              <button
+                                type="button"
+                                onClick={() => onPreviewImage(src)}
+                                aria-label={isEn ? 'View full image' : 'ดูภาพขนาดเต็ม'}
+                                className="absolute top-2 right-2 w-7 h-7 rounded-lg bg-black/55 text-white flex items-center justify-center opacity-85 hover:opacity-100"
+                              >
+                                <Maximize2 className="w-3.5 h-3.5" />
+                              </button>
+                            )}
+                          </div>
+                          <div className="flex items-center justify-end px-0.5">
+                            <div className="inline-flex items-center gap-1 bg-white dark:bg-white/5 border border-black/8 dark:border-white/10 rounded-lg p-0.5">
+                              {(
+                                [
+                                  { id: 'sm' as PhotoSize, label: isEn ? 'S' : 'เล็ก' },
+                                  { id: 'md' as PhotoSize, label: isEn ? 'M' : 'กลาง' },
+                                  { id: 'lg' as PhotoSize, label: isEn ? 'L' : 'ใหญ่' },
+                                ] as const
+                              ).map((sz) => (
+                                <button
+                                  key={sz.id}
+                                  type="button"
+                                  onClick={() =>
+                                    handleResizePhoto(entry.id, imgIdx, sz.id, entry.imageWidths)
+                                  }
+                                  className={`px-2 py-0.5 rounded-md text-[10px] font-semibold transition-colors ${
+                                    size === sz.id
+                                      ? 'bg-[#2F6B4F] text-white'
+                                      : 'text-[#5E6B63] dark:text-[#98A69D] hover:text-[#1A2620] dark:hover:text-white'
+                                  }`}
+                                >
+                                  {sz.label}
+                                </button>
+                              ))}
+                            </div>
+                          </div>
+                        </figure>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            );
+          };
+
+          return (
+            <section className="space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 className="text-xs font-semibold uppercase tracking-wide text-[#5E6B63] dark:text-[#98A69D]">
+                  {sortMode === 'story'
+                    ? isEn
+                      ? 'Journal Stories (By Topic)'
+                      : 'เรื่องราวและบันทึกวันนี้ (เรียงตามเรื่องราว)'
+                    : isEn
+                    ? 'Journal Timeline (By Time)'
+                    : 'เรื่องราวและบันทึกวันนี้ (เรียงตามเวลา)'}
+                </h3>
+                <div className="inline-flex items-center p-0.5 rounded-xl bg-black/[0.04] dark:bg-white/[0.06] border border-black/8 dark:border-white/10">
+                  <button
+                    type="button"
+                    onClick={() => handleSelectSortMode('time')}
+                    className={`px-2.5 py-1 rounded-lg text-[11px] font-medium inline-flex items-center gap-1 transition-colors ${
+                      sortMode === 'time'
+                        ? 'bg-white dark:bg-[#17211C] text-[#2F6B4F] dark:text-[#7AC49D] shadow-xs'
+                        : 'text-[#5E6B63] dark:text-[#98A69D]'
+                    }`}
+                  >
+                    <Clock className="w-3 h-3" />
+                    <span>{isEn ? 'Time' : 'ตามเวลา'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleSelectSortMode('story')}
+                    className={`px-2.5 py-1 rounded-lg text-[11px] font-medium inline-flex items-center gap-1 transition-colors ${
+                      sortMode === 'story'
+                        ? 'bg-white dark:bg-[#17211C] text-[#2F6B4F] dark:text-[#7AC49D] shadow-xs'
+                        : 'text-[#5E6B63] dark:text-[#98A69D]'
+                    }`}
+                  >
+                    <Layers className="w-3 h-3" />
+                    <span>{isEn ? 'Story' : 'ตามเรื่องราว'}</span>
+                  </button>
+                </div>
+              </div>
+
+              {sortedEntriesByTime.length === 0 ? (
+                <p className="text-xs text-[#5E6B63] dark:text-[#98A69D] italic py-2">
+                  {isEn
+                    ? 'No journal entries written for this date yet.'
+                    : 'ยังไม่มีข้อความบันทึกในวันนี้ สลับไปโหมดรายการเพื่อจดเพิ่มเติมได้นะ'}
+                </p>
+              ) : sortMode === 'story' ? (
+                <div className="space-y-4">
+                  {groupedEntriesByStory.map((group) => (
+                    <div key={group.key} className="space-y-2">
+                      <div className="flex items-center gap-1.5 text-xs font-semibold text-[#1A2620] dark:text-[#EDF2EE] px-1">
+                        <span aria-hidden="true">{group.emoji}</span>
+                        <span>{group.label}</span>
+                        <span className="text-[10px] font-mono-num text-[#5E6B63] dark:text-[#98A69D]">
+                          ({group.items.length})
+                        </span>
+                      </div>
+                      <div className="space-y-2">
+                        {group.items.map((entry) => renderDiaryEntryCard(entry, false))}
                       </div>
                     </div>
-                  );
-                })}
-              </div>
-            )}
-          </section>
-        )}
+                  ))}
+                </div>
+              ) : (
+                <div className="relative pl-4 border-l-2 border-dashed border-black/12 dark:border-white/15 space-y-2.5">
+                  {sortedEntriesByTime.map((entry) => (
+                    <div key={entry.id} className="relative">
+                      <span
+                        className="absolute -left-[22px] top-4 w-2.5 h-2.5 rounded-full border-2 border-white dark:border-[#151D19]"
+                        style={{ backgroundColor: accentMeta.hex }}
+                        aria-hidden="true"
+                      />
+                      {renderDiaryEntryCard(entry, true)}
+                    </div>
+                  ))}
+                </div>
+              )}
+            </section>
+          );
+        })()}
 
-        {/* Resizable Photo Memories Scrapbook */}
-        {included.photos && dayPhotos.length > 0 && (
+        {/* Fallback Photo Album ONLY when user turns off Notes section while keeping Photos ON */}
+        {!included.notes && included.photos && dayPhotos.length > 0 && (
           <section className="space-y-3">
             <div className="flex items-center justify-between gap-2">
               <h3 className="text-xs font-semibold uppercase tracking-wide text-[#5E6B63] dark:text-[#98A69D] flex items-center gap-1.5">
@@ -1175,12 +1593,12 @@ export const DailyDiaryView: React.FC<DailyDiaryViewProps> = ({
                     key={`${photo.entryId}-${photo.imgIdx}`}
                     className={`${widthClass} transition-all duration-200 rounded-2xl bg-white dark:bg-[#1B2520] border border-black/10 dark:border-white/12 p-2.5 shadow-sm space-y-2`}
                   >
-                    <div className="relative group overflow-hidden rounded-xl">
+                    <div className="relative group overflow-hidden rounded-xl bg-[#FAF8F4] dark:bg-[#111915]">
                       <img
                         src={photo.src}
                         alt={photo.caption || 'Diary photo'}
                         onClick={() => onPreviewImage?.(photo.src)}
-                        className="w-full h-auto max-h-[420px] object-cover rounded-xl cursor-pointer"
+                        className="w-auto max-w-full h-auto max-h-[420px] mx-auto object-contain rounded-xl cursor-pointer"
                       />
                       {onPreviewImage && (
                         <button

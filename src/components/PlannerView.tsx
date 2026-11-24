@@ -1,5 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  ArrowDown,
+  ArrowUp,
   Bell,
   BellOff,
   BookHeart,
@@ -10,10 +12,13 @@ import {
   ChevronLeft,
   ChevronRight,
   Database,
+  Eye,
+  EyeOff,
   Hash,
   ImagePlus,
   List,
   Plus,
+  RotateCcw,
   Smile,
   Sparkles,
   Wallet,
@@ -36,6 +41,7 @@ import {
   JOURNAL_CATEGORY_THEMES,
   MEAL_PERIOD_OPTIONS,
   MOOD_META,
+  PLANNER_SECTION_LABELS,
   TODO_PRIORITY_META,
   detectMealPeriod,
   formatLocalDateKey,
@@ -174,6 +180,11 @@ interface PlannerViewProps {
   onUpdateBudgetSettings?: (patch: Partial<BudgetSettings>) => void;
   onCreateBudgetGoal?: () => void;
   onActionToast?: (title: string, detail?: string) => void;
+  customizeMode?: boolean;
+  onExitCustomizeMode?: () => void;
+  onToggleSection?: (id: PlannerSectionId) => void;
+  onMoveSection?: (id: PlannerSectionId, direction: 'up' | 'down') => void;
+  onResetLayout?: () => void;
 }
 
 type HorizonView = 'day' | 'week' | 'month' | 'year' | 'notes' | 'finance' | 'mood';
@@ -317,6 +328,11 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
   onUpdateBudgetSettings,
   onCreateBudgetGoal,
   onActionToast,
+  customizeMode = false,
+  onExitCustomizeMode,
+  onToggleSection,
+  onMoveSection,
+  onResetLayout,
 }) => {
   const isEn = state.language === 'en';
   const periodEnabled = state.periodSettings?.enabled !== false;
@@ -892,8 +908,112 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
   const completedRoutineCount = completedGoalsTodayCount + (dayLog.moodScore ? 1 : 0);
   const totalRoutineCount = orderedGoals.length + 1;
 
+  const plannerSections = state.plannerConfig?.length
+    ? state.plannerConfig
+    : DEFAULT_PLANNER_SECTIONS;
+
   return (
     <div className="space-y-4">
+      {customizeMode && (
+        <section
+          aria-label={isEn ? 'Customize Journal Layout' : 'แก้ไขหน้าจอสมุดบันทึก'}
+          className="rounded-3xl border-2 border-[#2F6B4F]/45 bg-[#2F6B4F]/[0.06] dark:bg-[#2F6B4F]/15 p-4 space-y-3"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 className="text-sm font-semibold text-[#1A2620] dark:text-white">
+                {isEn ? 'Customize Journal Screen' : 'โหมดแก้ไขหน้าจอ · สมุดบันทึก'}
+              </h2>
+              <p className="text-xs text-[#5E6B63] dark:text-[#98A69D]">
+                {isEn
+                  ? 'Show, hide, or reorder sections in your Daily Timeline view.'
+                  : 'ซ่อน แสดง หรือจัดเรียงลำดับส่วนต่างๆ ในหน้าสมุดบันทึกรายวันได้ทันที'}
+              </p>
+            </div>
+            <div className="flex items-center gap-1.5">
+              {onResetLayout && (
+                <button
+                  type="button"
+                  onClick={onResetLayout}
+                  className="min-h-[34px] px-2.5 rounded-xl border border-black/10 dark:border-white/15 bg-white dark:bg-[#17211C] text-xs font-medium inline-flex items-center gap-1 hover:border-[#2F6B4F]"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" />
+                  <span>{isEn ? 'Reset' : 'รีเซ็ต'}</span>
+                </button>
+              )}
+              {onExitCustomizeMode && (
+                <button
+                  type="button"
+                  onClick={onExitCustomizeMode}
+                  className="min-h-[34px] px-3 rounded-xl bg-[#2F6B4F] text-white text-xs font-semibold hover:bg-[#25573F]"
+                >
+                  {isEn ? 'Done' : 'เสร็จสิ้น'}
+                </button>
+              )}
+            </div>
+          </div>
+
+          <div className="space-y-1.5">
+            {plannerSections.map((sec, idx) => {
+              const label = PLANNER_SECTION_LABELS[sec.id];
+              return (
+                <div
+                  key={sec.id}
+                  className={`flex items-center justify-between gap-2 px-3 py-2 rounded-2xl border transition-colors ${
+                    sec.visible
+                      ? 'bg-white dark:bg-[#17211C] border-black/10 dark:border-white/12'
+                      : 'bg-black/[0.03] dark:bg-white/[0.03] border-dashed border-black/15 dark:border-white/15 opacity-65'
+                  }`}
+                >
+                  <span className="text-xs font-medium truncate">
+                    {label ? (isEn ? label.en : label.th) : sec.id}
+                  </span>
+                  <div className="flex items-center gap-1 shrink-0">
+                    {onMoveSection && (
+                      <>
+                        <button
+                          type="button"
+                          disabled={idx === 0}
+                          onClick={() => onMoveSection(sec.id, 'up')}
+                          aria-label={isEn ? 'Move up' : 'เลื่อนขึ้น'}
+                          className="min-h-[30px] min-w-[30px] rounded-lg border border-black/10 dark:border-white/12 flex items-center justify-center disabled:opacity-30 hover:border-[#2F6B4F]"
+                        >
+                          <ArrowUp className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          disabled={idx === plannerSections.length - 1}
+                          onClick={() => onMoveSection(sec.id, 'down')}
+                          aria-label={isEn ? 'Move down' : 'เลื่อนลง'}
+                          className="min-h-[30px] min-w-[30px] rounded-lg border border-black/10 dark:border-white/12 flex items-center justify-center disabled:opacity-30 hover:border-[#2F6B4F]"
+                        >
+                          <ArrowDown className="w-3.5 h-3.5" />
+                        </button>
+                      </>
+                    )}
+                    {onToggleSection && (
+                      <button
+                        type="button"
+                        onClick={() => onToggleSection(sec.id)}
+                        aria-label={sec.visible ? (isEn ? 'Hide section' : 'ซ่อนส่วนนี้') : (isEn ? 'Show section' : 'แสดงส่วนนี้')}
+                        className={`min-h-[30px] px-2.5 rounded-lg text-[11px] font-medium inline-flex items-center gap-1 transition-colors ${
+                          sec.visible
+                            ? 'bg-[#2F6B4F]/12 text-[#2F6B4F] dark:text-[#7AC49D]'
+                            : 'bg-black/8 dark:bg-white/10 text-[#5E6B63] dark:text-[#98A69D]'
+                        }`}
+                      >
+                        {sec.visible ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
+                        <span>{sec.visible ? (isEn ? 'Shown' : 'แสดง') : (isEn ? 'Hidden' : 'ซ่อน')}</span>
+                      </button>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </section>
+      )}
+
       {/* Clean 2-Tier Journal Navigation Header */}
       <section className="bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 rounded-3xl p-3.5 sm:p-4 space-y-3">
         {/* Tier 1: Compact Title + 4 Primary Tabs */}

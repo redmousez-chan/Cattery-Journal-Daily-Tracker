@@ -395,6 +395,7 @@ export const ShareAchievementModal: React.FC<ShareAchievementModalProps> = ({
                 stage={stageInfo.stage}
                 animState="happy"
                 variantSeed={cat.id}
+                secretId={cat.secretId}
                 size={146}
               />
             </div>

@@ -15,6 +15,9 @@ interface QuickTransactionModalProps {
   isOpen: boolean;
   language?: AppLanguage;
   goals: Goal[];
+  initialType?: 'expense' | 'income' | 'saving';
+  initialGoalId?: string;
+  initialNote?: string;
   onClose: () => void;
   onSave: (tx: Omit<FinanceTransaction, 'id'>) => void;
   onOpenFullLedger?: () => void;
@@ -31,27 +34,36 @@ export const QuickTransactionModal: React.FC<QuickTransactionModalProps> = ({
   isOpen,
   language = 'th',
   goals,
+  initialType = 'expense',
+  initialGoalId = '',
+  initialNote = '',
   onClose,
   onSave,
   onOpenFullLedger,
 }) => {
   const isEn = language === 'en';
-  const [txType, setTxType] = useState<'expense' | 'income' | 'saving'>('expense');
+  const [txType, setTxType] = useState<'expense' | 'income' | 'saving'>(initialType);
   const [txDate, setTxDate] = useState(() => formatLocalDateKey());
   const [amount, setAmount] = useState('');
-  const [note, setNote] = useState('');
+  const [note, setNote] = useState(initialNote);
   const [category, setCategory] = useState('อาหารและเครื่องดื่ม');
-  const [goalId, setGoalId] = useState('');
+  const [goalId, setGoalId] = useState(initialGoalId);
 
   useEffect(() => {
     if (!isOpen) return;
-    setTxType('expense');
+    setTxType(initialType);
     setTxDate(formatLocalDateKey());
     setAmount('');
-    setNote('');
-    setCategory('อาหารและเครื่องดื่ม');
-    setGoalId('');
-  }, [isOpen]);
+    setNote(initialNote);
+    setCategory(
+      initialType === 'income'
+        ? 'เงินเดือน / รายได้หลัก'
+        : initialType === 'saving'
+        ? 'ออมเงิน'
+        : 'อาหารและเครื่องดื่ม'
+    );
+    setGoalId(initialGoalId);
+  }, [isOpen, initialType, initialGoalId, initialNote]);
 
   if (!isOpen) return null;
 

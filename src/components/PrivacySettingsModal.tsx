@@ -9,6 +9,7 @@ import {
   Calendar,
   Check,
   ChevronRight,
+  Clock,
   Cloud,
   CloudDownload,
   CloudUpload,
@@ -55,11 +56,14 @@ import {
   DEFAULT_GOALS_SECTIONS,
   DEFAULT_NOTION_FOLDERS,
   DEFAULT_PLANNER_SECTIONS,
+  DEFAULT_TIME_PERIOD_SCHEDULE,
   GOALS_SECTION_LABELS,
   PLANNER_SECTION_LABELS,
   SISTER_AVATAR_URL,
   formatLocalDateKey,
+  formatPeriodRangeLabel,
   getFolderLabel,
+  normalizeTimePeriodSchedule,
 } from '../data/dimensions';
 import { PWAInstallButton } from './PWAInstallButton';
 import { getT, WIDGET_LABELS } from '../data/i18n';
@@ -107,6 +111,7 @@ import type {
   PeriodTrackerSettings,
   PlannerDefaultView,
   PlannerSectionId,
+  TimePeriodSchedule,
 } from '../types/journal';
 
 interface PrivacySettingsModalProps {
@@ -142,6 +147,7 @@ interface PrivacySettingsModalProps {
   onOpenNewGoal?: () => void;
   onUpdatePrivacy: (patch: Partial<AppState['privacy']>) => void;
   onUpdatePeriodSettings?: (patch: Partial<PeriodTrackerSettings>) => void;
+  onUpdateTimePeriodSchedule?: (patch: Partial<TimePeriodSchedule>) => void;
   onSetDriveSyncMeta?: (meta: { lastDriveSyncAt: string; driveBackupFileId?: string }) => void;
   onRestoreState: (next: AppState) => void;
   onResetAll: () => void;
@@ -199,6 +205,7 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
   onOpenNewGoal,
   onUpdatePrivacy,
   onUpdatePeriodSettings,
+  onUpdateTimePeriodSchedule,
   onSetDriveSyncMeta,
   onRestoreState,
   onResetAll,
@@ -1201,7 +1208,7 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 w-full h-[100dvh] bg-[#FAF8F4] dark:bg-[#101714] text-[#1A2620] dark:text-[#EDF2EE] flex flex-col overflow-hidden"
+      className="fixed inset-0 z-[55] w-full h-[100dvh] bg-[#FAF8F4] dark:bg-[#101714] text-[#1A2620] dark:text-[#EDF2EE] flex flex-col overflow-hidden"
       role="dialog"
       aria-modal="true"
       aria-label={t.settingsTitle}
@@ -1252,14 +1259,14 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
       </header>
 
       {/* Full-Screen Vertical Navigation + Content Body */}
-      <div className="flex-1 overflow-hidden">
-        <div className="max-w-5xl mx-auto h-full flex flex-col md:flex-row">
+      <div className="flex-1 min-h-0 overflow-hidden">
+        <div className="max-w-5xl mx-auto h-full min-h-0 flex flex-col md:flex-row">
           {/* VERTICAL MENU SIDEBAR (Full-screen list on mobile when !mobileSectionOpen, fixed left sidebar on desktop) */}
           <nav
             aria-label={isEn ? 'Settings menu' : 'รายการเมนูตั้งค่า'}
             className={`${
               mobileSectionOpen ? 'hidden md:flex' : 'flex'
-            } flex-col w-full md:w-72 lg:w-80 shrink-0 md:border-r border-black/8 dark:border-white/10 bg-[#FAF8F4] md:bg-white/60 dark:bg-[#101714] md:dark:bg-[#131B17] overflow-y-auto p-3 sm:p-4 pb-12 space-y-2`}
+            } flex-col flex-1 min-h-0 w-full md:flex-none md:w-72 lg:w-80 md:shrink-0 md:border-r border-black/8 dark:border-white/10 bg-[#FAF8F4] md:bg-white/60 dark:bg-[#101714] md:dark:bg-[#131B17] overflow-y-auto overscroll-contain p-3 sm:p-4 pb-28 md:pb-12 space-y-2`}
           >
             <div className="px-2 pt-1 pb-1.5 text-[11px] font-semibold uppercase tracking-wide text-[#5E6B63] dark:text-[#98A69D]">
               {isEn ? 'Settings Menu' : 'เมนูการตั้งค่าทั้งหมด'}
@@ -1361,9 +1368,9 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
           <div
             className={`${
               mobileSectionOpen ? 'block' : 'hidden md:block'
-            } flex-1 overflow-y-auto`}
+            } flex-1 min-h-0 overflow-y-auto overscroll-contain`}
           >
-            <div className="max-w-3xl mx-auto p-4 sm:p-6 pb-20 space-y-5">
+            <div className="max-w-3xl mx-auto p-4 sm:p-6 pb-28 space-y-5">
               {statusMsg && (
                 <div className="p-3.5 rounded-2xl bg-[#2F6B4F]/10 border border-[#2F6B4F]/20 text-[#2F6B4F] dark:text-[#7AC49D] text-xs sm:text-sm font-medium leading-relaxed break-words">
                   {statusMsg}
@@ -1559,6 +1566,191 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                       );
                     })()}
                   </div>
+
+                  <hr className="border-black/8 dark:border-white/10" />
+
+                  {/* Customizable Daily Time Periods for Sister Greetings */}
+                  {onUpdateTimePeriodSchedule && (() => {
+                    const sched = normalizeTimePeriodSchedule(state.timePeriodSchedule);
+                    const hourOptions = Array.from({ length: 24 }, (_, h) => h);
+                    const fmtStart = (h: number) => `${String(h).padStart(2, '0')}:00`;
+                    const fmtEnd = (nextStart: number) =>
+                      `${String((nextStart + 23) % 24).padStart(2, '0')}:59`;
+
+                    const rows: {
+                      id: 'morning' | 'midday' | 'evening' | 'night';
+                      labelTh: string;
+                      labelEn: string;
+                      startKey: keyof TimePeriodSchedule;
+                      nextKey: keyof TimePeriodSchedule;
+                      startVal: number;
+                      endHourVal: number;
+                      startMin: number;
+                      startMax: number;
+                      endMin: number;
+                      endMax: number;
+                      nextDayEnd?: boolean;
+                    }[] = [
+                      {
+                        id: 'morning',
+                        labelTh: 'ช่วงเช้า',
+                        labelEn: 'Morning',
+                        startKey: 'morningStart',
+                        nextKey: 'middayStart',
+                        startVal: sched.morningStart,
+                        endHourVal: (sched.middayStart + 23) % 24,
+                        startMin: 0,
+                        startMax: Math.min(12, sched.middayStart - 1),
+                        endMin: sched.morningStart,
+                        endMax: sched.eveningStart - 2,
+                      },
+                      {
+                        id: 'midday',
+                        labelTh: 'ช่วงกลางวัน',
+                        labelEn: 'Midday',
+                        startKey: 'middayStart',
+                        nextKey: 'eveningStart',
+                        startVal: sched.middayStart,
+                        endHourVal: (sched.eveningStart + 23) % 24,
+                        startMin: sched.morningStart + 1,
+                        startMax: sched.eveningStart - 1,
+                        endMin: sched.middayStart,
+                        endMax: sched.nightStart - 2,
+                      },
+                      {
+                        id: 'evening',
+                        labelTh: 'ช่วงเย็น',
+                        labelEn: 'Evening',
+                        startKey: 'eveningStart',
+                        nextKey: 'nightStart',
+                        startVal: sched.eveningStart,
+                        endHourVal: (sched.nightStart + 23) % 24,
+                        startMin: sched.middayStart + 1,
+                        startMax: sched.nightStart - 1,
+                        endMin: sched.eveningStart,
+                        endMax: 22,
+                      },
+                      {
+                        id: 'night',
+                        labelTh: 'ก่อนนอน',
+                        labelEn: 'Bedtime',
+                        startKey: 'nightStart',
+                        nextKey: 'morningStart',
+                        startVal: sched.nightStart,
+                        endHourVal: (sched.morningStart + 23) % 24,
+                        startMin: sched.eveningStart + 1,
+                        startMax: 23,
+                        endMin: 0,
+                        endMax: Math.min(11, sched.middayStart - 2),
+                        nextDayEnd: true,
+                      },
+                    ];
+
+                    return (
+                      <div className="space-y-3">
+                        <div className="flex items-start justify-between gap-2">
+                          <div>
+                            <div className="text-sm font-medium flex items-center gap-1.5">
+                              <Clock className="w-4 h-4 text-[#2F6B4F] dark:text-[#7AC49D]" />
+                              <span>
+                                {isEn
+                                  ? 'Daily Greeting Time Periods'
+                                  : 'ตั้งค่าช่วงเวลาทักทายของพี่สาว'}
+                              </span>
+                            </div>
+                            <div className="text-xs text-[#5E6B63] dark:text-[#98A69D] mt-0.5 leading-relaxed">
+                              {isEn
+                                ? 'Customize when Morning, Midday, Evening, and Bedtime start & end. After midnight, Sister gently checks in about staying up late.'
+                                : 'ปรับเวลาเริ่มและสิ้นสุดของแต่ละช่วงได้เอง (ช่วงหลังเที่ยงคืนถึงก่อนเช้า พี่สาวจะทักเรื่องนอนดึกด้วย)'}
+                            </div>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              onUpdateTimePeriodSchedule({ ...DEFAULT_TIME_PERIOD_SCHEDULE });
+                              onActionToast?.(
+                                isEn ? 'Reset time periods to default' : 'คืนค่าช่วงเวลาเริ่มต้นแล้ว',
+                                '04:00 · 10:00 · 16:00 · 21:00'
+                              );
+                            }}
+                            className="min-h-[34px] px-2.5 rounded-xl border border-black/10 dark:border-white/15 text-[11px] font-medium text-[#5E6B63] dark:text-[#98A69D] hover:border-[#2F6B4F] hover:text-[#2F6B4F] inline-flex items-center gap-1 shrink-0"
+                          >
+                            <RotateCcw className="w-3 h-3" />
+                            <span>{isEn ? 'Default' : 'ค่าเริ่มต้น'}</span>
+                          </button>
+                        </div>
+
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                          {rows.map((row) => (
+                            <div
+                              key={row.id}
+                              className="rounded-2xl bg-[#FAF8F4] dark:bg-white/[0.04] border border-black/8 dark:border-white/10 p-3 space-y-2"
+                            >
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="text-xs font-semibold text-[#1A2620] dark:text-[#EDF2EE]">
+                                  {isEn ? row.labelEn : row.labelTh}
+                                </span>
+                                <span className="text-[11px] font-mono-num text-[#2F6B4F] dark:text-[#7AC49D] font-medium">
+                                  {formatPeriodRangeLabel(
+                                    row.startVal,
+                                    row.id === 'night'
+                                      ? sched.morningStart
+                                      : sched[row.nextKey]
+                                  )}
+                                  {row.nextDayEnd ? (isEn ? ' (+1d)' : ' (วันถัดไป)') : ''}
+                                </span>
+                              </div>
+                              <div className="grid grid-cols-2 gap-2">
+                                <label className="block space-y-1">
+                                  <span className="text-[10px] text-[#5E6B63] dark:text-[#98A69D]">
+                                    {isEn ? 'Starts' : 'เวลาเริ่ม'}
+                                  </span>
+                                  <select
+                                    value={row.startVal}
+                                    onChange={(e) => {
+                                      const val = Number(e.target.value);
+                                      onUpdateTimePeriodSchedule({ [row.startKey]: val });
+                                    }}
+                                    className="w-full min-h-[36px] rounded-xl border border-black/12 dark:border-white/15 bg-white dark:bg-[#101714] px-2 text-xs font-mono-num"
+                                  >
+                                    {hourOptions
+                                      .filter((h) => h >= row.startMin && h <= row.startMax)
+                                      .map((h) => (
+                                        <option key={h} value={h}>
+                                          {fmtStart(h)}
+                                        </option>
+                                      ))}
+                                  </select>
+                                </label>
+                                <label className="block space-y-1">
+                                  <span className="text-[10px] text-[#5E6B63] dark:text-[#98A69D]">
+                                    {isEn ? 'Ends' : 'เวลาสิ้นสุด'}
+                                  </span>
+                                  <select
+                                    value={row.endHourVal}
+                                    onChange={(e) => {
+                                      const endH = Number(e.target.value);
+                                      const nextStart = (endH + 1) % 24;
+                                      onUpdateTimePeriodSchedule({ [row.nextKey]: nextStart });
+                                    }}
+                                    className="w-full min-h-[36px] rounded-xl border border-black/12 dark:border-white/15 bg-white dark:bg-[#101714] px-2 text-xs font-mono-num"
+                                  >
+                                    {hourOptions
+                                      .filter((h) => h >= row.endMin && h <= row.endMax)
+                                      .map((h) => (
+                                        <option key={h} value={h}>
+                                          {fmtEnd((h + 1) % 24)}
+                                        </option>
+                                      ))}
+                                  </select>
+                                </label>
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    );
+                  })()}
 
                   <hr className="border-black/8 dark:border-white/10" />
 

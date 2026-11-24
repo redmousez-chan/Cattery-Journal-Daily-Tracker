@@ -18,8 +18,10 @@ import {
   BellOff,
   Droplets,
   Flower2,
+  PenLine,
   Plus,
   HeartPulse,
+  Sparkles,
 } from 'lucide-react';
 import {
   ACTIVITY_CATEGORY_META,
@@ -31,12 +33,17 @@ import {
   SISTER_AVATAR_URL,
   formatGoalActionLabel,
   formatLocalDateKey,
+  formatPeriodRangeLabel,
   getAllActivityItems,
   getGentleReminderMessage,
   getGoalMiniAmount,
+  getJournalDateKey,
+  getJournalDayDate,
   getThaiFullDate,
   inferAutoTags,
   inferDefaultExpenseCategory,
+  isLateNightAfterMidnight,
+  normalizeTimePeriodSchedule,
   type MealPeriodId,
 } from '../data/dimensions';
 import { fetchLiveWeather } from '../services/weatherAndHealth';
@@ -59,17 +66,24 @@ import type {
   PeriodCycleEntry,
   PeriodTrackerSettings,
   TarotDraw,
+  TimePeriodSchedule,
   WeatherSnapshot,
 } from '../types/journal';
 
 export type TimePeriod = 'morning' | 'midday' | 'evening' | 'night' | 'weekend';
 export type AssistantSaveDest = 'dashboard-mood' | 'dashboard-finance' | 'planner-day';
 
-export function detectCurrentTimePeriod(date: Date = new Date()): TimePeriod {
+export function detectCurrentTimePeriod(
+  date: Date = new Date(),
+  schedule?: Partial<TimePeriodSchedule>
+): TimePeriod {
+  const { morningStart, middayStart, eveningStart, nightStart } =
+    normalizeTimePeriodSchedule(schedule);
   const hour = date.getHours();
-  if (hour >= 5 && hour < 12) return 'morning';
-  if (hour >= 12 && hour < 17) return 'midday';
-  if (hour >= 17 && hour < 20) return 'evening';
+  // Default schedule: Morning 04:00-09:59, Midday 10:00-15:59, Evening 16:00-20:59, Bedtime 21:00-03:59 (next day)
+  if (hour >= morningStart && hour < middayStart) return 'morning';
+  if (hour >= middayStart && hour < eveningStart) return 'midday';
+  if (hour >= eveningStart && hour < nightStart) return 'evening';
   return 'night';
 }
 
@@ -89,22 +103,25 @@ function parseReminderHour(reminderTime?: string): number | null {
 function isReminderRelevantForPeriod(
   reminderTime: string | undefined,
   activePeriod: TimePeriod,
-  currentHour: number
+  currentHour: number,
+  schedule?: Partial<TimePeriodSchedule>
 ): boolean {
+  const { morningStart, middayStart, eveningStart, nightStart } =
+    normalizeTimePeriodSchedule(schedule);
   const hh = parseReminderHour(reminderTime);
   if (hh === null) {
     // Goals without a specific reminder clock time show gently in midday/evening/night or weekend
-    return activePeriod !== 'morning' || currentHour >= 8;
+    return activePeriod !== 'morning' || currentHour >= Math.min(8, middayStart - 1);
   }
   switch (activePeriod) {
     case 'morning':
-      return hh >= 5 && hh <= 11;
+      return hh >= morningStart && hh < middayStart;
     case 'midday':
-      return hh >= 12 && hh <= 16;
+      return hh >= middayStart && hh < eveningStart;
     case 'evening':
-      return hh >= 17 && hh <= 19;
+      return hh >= eveningStart && hh < nightStart;
     case 'night':
-      return hh >= 20 || hh <= 4;
+      return hh >= nightStart || hh < morningStart;
     case 'weekend':
       return Math.abs(hh - currentHour) <= 2;
     default:
@@ -410,6 +427,7 @@ interface TimeAssistantModalProps {
   routineReminders?: string[];
   periodSettings?: PeriodTrackerSettings;
   periodLogs?: PeriodCycleEntry[];
+  timePeriodSchedule?: TimePeriodSchedule;
   onToggleRoutineReminder?: (label: string) => void;
   onClose: () => void;
   onToggleFocusDimension: (dim: LifeDimension) => void;
@@ -422,6 +440,7 @@ interface TimeAssistantModalProps {
   onUpdateDailyLog: (patch: Partial<Omit<DailyTrackerLog, 'date' | 'goalProgress'>>) => void;
   onLogGoalProgress?: (goalId: string, amount: number) => void;
   onSelectGoalDetail?: (goalId: string) => void;
+  onQuickNoteForGoal?: (goal: Goal) => void;
   onOpenPeriodTracker?: () => void;
   onQuickLogPeriodToday?: () => void;
   onDismissPeriodAlert?: () => void;
@@ -456,6 +475,67 @@ const BASE_ROUTINE_PRESETS = [
   'เช็กยอดออมเงินและงบประมาณประจำวัน',
 ];
 
+const WAKE_FEELING_OPTIONS: {
+  id: 'refreshed' | 'neutral' | 'groggy';
+  emoji: string;
+  labelTh: string;
+  labelEn: string;
+}[] = [
+  { id: 'refreshed', emoji: '😊', labelTh: 'สดชื่น', labelEn: 'Refreshed' },
+  { id: 'neutral', emoji: '😌', labelTh: 'เฉยๆ', labelEn: 'Neutral' },
+  { id: 'groggy', emoji: '🥱', labelTh: 'งัวเงีย', labelEn: 'Groggy' },
+];
+
+const DREAM_TYPE_TAGS: { id: string; labelTh: string; labelEn: string }[] = [
+  { id: 'ฝันดี', labelTh: 'ฝันดี', labelEn: 'Good dream' },
+  { id: 'ฝันแปลก', labelTh: 'ฝันแปลก', labelEn: 'Weird dream' },
+  { id: 'ฝันถึงคนคุ้นเคย', labelTh: 'ฝันถึงคนคุ้นเคย', labelEn: 'Familiar faces' },
+  { id: 'ฝันร้าย', labelTh: 'ฝันร้าย', labelEn: 'Nightmare' },
+  { id: 'จำไม่ได้', labelTh: 'จำไม่ได้', labelEn: "Can't remember" },
+];
+
+const FOCUS_DIMENSION_GUIDES: Record<
+  LifeDimension,
+  { labelTh: string; labelEn: string; topic: string; folder: string }[]
+> = {
+  physical: [
+    { labelTh: 'ดื่มน้ำให้ครบเป้าหมายตลอดวัน', labelEn: 'Drink enough water throughout the day', topic: 'สุขภาพ', folder: 'สุขภาพ' },
+    { labelTh: 'ยืดเหยียดหรือเดินขยับร่างกาย 15 นาที', labelEn: 'Stretch or walk for 15 minutes', topic: 'สุขภาพ', folder: 'สุขภาพ' },
+    { labelTh: 'เลือกกินมื้ออาหารที่มีประโยชน์', labelEn: 'Choose nourishing meals today', topic: 'สุขภาพ', folder: 'สุขภาพ' },
+    { labelTh: 'เข้านอนให้ตรงเวลาคืนนี้', labelEn: 'Go to bed on time tonight', topic: 'สุขภาพ', folder: 'สุขภาพ' },
+  ],
+  mental: [
+    { labelTh: 'พักหายใจลึกๆ ช้าๆ 5 นาที', labelEn: 'Take 5 mins for calm deep breathing', topic: 'จิตใจ', folder: 'หน้าหลัก' },
+    { labelTh: 'ลดการไถโซเชียลแล้วอยู่กับตัวเอง', labelEn: 'Take a screen break to recharge', topic: 'จิตใจ', folder: 'หน้าหลัก' },
+    { labelTh: 'จด 3 เรื่องดีๆ ที่รู้สึกขอบคุณวันนี้', labelEn: 'Write 3 things to feel grateful for', topic: 'จิตใจ', folder: 'หน้าหลัก' },
+    { labelTh: 'ใจดีกับตัวเอง ไม่กดดันเกินไป', labelEn: 'Be gentle and kind to yourself today', topic: 'จิตใจ', folder: 'หน้าหลัก' },
+  ],
+  finance: [
+    { labelTh: 'จดรายรับ-รายจ่ายทุกบาทวันนี้', labelEn: 'Log every expense and income today', topic: 'การเงิน', folder: 'การเงิน' },
+    { labelTh: 'เช็กงบประมาณก่อนตัดสินใจซื้อ', labelEn: 'Check budget before spending', topic: 'การเงิน', folder: 'การเงิน' },
+    { labelTh: 'ออมเงินเข้ากระปุกตามเป้าหมาย', labelEn: 'Set aside savings toward my goal', topic: 'การเงิน', folder: 'การเงิน' },
+    { labelTh: 'งดรายจ่ายจุกจิกที่ไม่จำเป็นวันนี้', labelEn: 'Skip unnecessary impulse spending', topic: 'การเงิน', folder: 'การเงิน' },
+  ],
+  work: [
+    { labelTh: 'จัดลำดับ 3 งานสำคัญที่สุดของวันนี้', labelEn: "Prioritize today's top 3 tasks", topic: 'งาน', folder: 'งานและโปรเจกต์' },
+    { labelTh: 'โฟกัสทำงานสำคัญชิ้นแรกให้จบก่อน', labelEn: 'Finish the most important task first', topic: 'งาน', folder: 'งานและโปรเจกต์' },
+    { labelTh: 'อ่านหนังสือหรือเรียนรู้สิ่งใหม่ 20 นาที', labelEn: 'Read or learn something new for 20 mins', topic: 'การเรียนรู้', folder: 'งานและโปรเจกต์' },
+    { labelTh: 'เคลียร์ข้อความและอีเมลค้างให้เรียบร้อย', labelEn: 'Clear pending messages and emails', topic: 'งาน', folder: 'งานและโปรเจกต์' },
+  ],
+  relationships: [
+    { labelTh: 'ทักทายหรือส่งข้อความหาคนที่คิดถึง', labelEn: 'Message someone you care about', topic: 'ความสัมพันธ์', folder: 'หน้าหลัก' },
+    { labelTh: 'ตั้งใจรับฟังคนรอบข้างอย่างเต็มที่', labelEn: 'Listen mindfully to people around you', topic: 'ความสัมพันธ์', folder: 'หน้าหลัก' },
+    { labelTh: 'โทรคุยหรือนัดเจอกับครอบครัว/เพื่อน', labelEn: 'Call or catch up with family or a friend', topic: 'ความสัมพันธ์', folder: 'หน้าหลัก' },
+    { labelTh: 'ขอบคุณหรือชื่นชมใครสักคนวันนี้', labelEn: 'Thank or appreciate someone today', topic: 'ความสัมพันธ์', folder: 'หน้าหลัก' },
+  ],
+  growth: [
+    { labelTh: 'อ่านหนังสือหรือบทความดีๆ 15-20 นาที', labelEn: 'Read a book or article for 15-20 mins', topic: 'การพัฒนาตนเอง', folder: 'หน้าหลัก' },
+    { labelTh: 'ฝึกทักษะใหม่หรือทบทวนสิ่งที่กำลังเรียน', labelEn: 'Practice a skill or review what you are learning', topic: 'การพัฒนาตนเอง', folder: 'หน้าหลัก' },
+    { labelTh: 'จดสรุปไอเดียหรือบทเรียนที่ได้วันนี้', labelEn: 'Jot down one idea or takeaway today', topic: 'การพัฒนาตนเอง', folder: 'คลังไอเดีย' },
+    { labelTh: 'ลองทำสิ่งเล็กๆ ที่ท้าทายตัวเองขึ้นอีกนิด', labelEn: 'Try one small step outside your comfort zone', topic: 'การพัฒนาตนเอง', folder: 'หน้าหลัก' },
+  ],
+};
+
 export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
   isOpen,
   initialPeriod,
@@ -471,6 +551,7 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
   routineReminders = [],
   periodSettings,
   periodLogs = [],
+  timePeriodSchedule,
   onToggleRoutineReminder,
   onClose,
   onToggleFocusDimension,
@@ -483,6 +564,7 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
   onUpdateDailyLog,
   onLogGoalProgress,
   onSelectGoalDetail,
+  onQuickNoteForGoal,
   onOpenPeriodTracker,
   onQuickLogPeriodToday,
   onDismissPeriodAlert,
@@ -492,18 +574,24 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
   onActionToast,
 }) => {
   const isEn = language === 'en';
-  const [period, setPeriod] = useState<TimePeriod>(initialPeriod || detectCurrentTimePeriod());
+  const normSchedule = normalizeTimePeriodSchedule(timePeriodSchedule);
+  const morningCutoff = normSchedule.morningStart;
+  const [period, setPeriod] = useState<TimePeriod>(
+    initialPeriod || detectCurrentTimePeriod(new Date(), normSchedule)
+  );
   const [weather, setWeather] = useState<WeatherSnapshot | null>(null);
   const [weatherLoading, setWeatherLoading] = useState(false);
   const [weatherError, setWeatherError] = useState('');
 
-  // Persist cleared/dismissed alerts per date + time-period slot so reopening in the same slot never brings them back
+  // Persist cleared/dismissed alerts per journal date (custom morningStart cutoff) + time-period slot
   const [completedCards, setCompletedCards] = useState<string[]>(() => {
     try {
       const raw = localStorage.getItem('cattery_sister_cleared_v1');
       if (!raw) return [];
       const map = JSON.parse(raw) as Record<string, string[]>;
-      const slotKey = `${formatLocalDateKey()}::${initialPeriod || detectCurrentTimePeriod()}`;
+      const slotKey = `${getJournalDateKey(new Date(), morningCutoff)}::${
+        initialPeriod || detectCurrentTimePeriod(new Date(), normSchedule)
+      }`;
       return Array.isArray(map?.[slotKey]) ? map[slotKey] : [];
     } catch {
       return [];
@@ -526,9 +614,8 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
     try {
       const raw = localStorage.getItem('cattery_sister_cleared_v1');
       const existing = raw ? (JSON.parse(raw) as Record<string, string[]>) : {};
-      // Keep only recent entries (current day and yesterday) to avoid unbounded growth
       const pruned: Record<string, string[]> = {};
-      const cutoffDate = new Date();
+      const cutoffDate = getJournalDayDate(new Date(), morningCutoff);
       cutoffDate.setDate(cutoffDate.getDate() - 3);
       const cutoffKey = formatLocalDateKey(cutoffDate);
       for (const [k, v] of Object.entries(existing)) {
@@ -548,25 +635,34 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
     setCompletedCards((prev) => {
       if (prev.includes(id)) return prev;
       const next = [...prev, id];
-      persistClearedForSlot(formatLocalDateKey(), period, next);
+      persistClearedForSlot(getJournalDateKey(new Date(), morningCutoff), period, next);
       return next;
     });
   };
 
   // Custom date/time rescheduling picker per unfinished task
   const [rescheduleTaskId, setRescheduleTaskId] = useState<string | null>(null);
-  const [rescheduleDate, setRescheduleDate] = useState(() => formatLocalDateKey());
+  const [rescheduleDate, setRescheduleDate] = useState(() =>
+    getJournalDateKey(new Date(), morningCutoff)
+  );
   const [rescheduleTime, setRescheduleTime] = useState('09:00');
 
-  // Morning sub-panels
-  const [morningTab, setMorningTab] = useState<'focus' | 'dream' | 'tarot' | 'colors'>(
-    initialMorningTab || 'focus'
+  // Morning sub-panels ('dream' is now unified inside Sleep & Dream Card, so map it to 'focus')
+  const [morningTab, setMorningTab] = useState<'focus' | 'tarot' | 'colors'>(
+    initialMorningTab && initialMorningTab !== 'dream' ? initialMorningTab : 'focus'
   );
   const [dreamText, setDreamText] = useState('');
+  const [selectedDreamTags, setSelectedDreamTags] = useState<string[]>(todayLog.dreamTags || []);
+  const [wakeFeeling, setWakeFeeling] = useState<'refreshed' | 'neutral' | 'groggy' | undefined>(
+    todayLog.wakeFeeling
+  );
   const [healthNoteInput, setHealthNoteInput] = useState('');
   const [sleepEditing, setSleepEditing] = useState(false);
   const [sleepInput, setSleepInput] = useState(String(todayLog.sleepHours ?? 7.2));
   const [stepsInput, setStepsInput] = useState('');
+  const [selectedFocusGuides, setSelectedFocusGuides] = useState<string[]>([]);
+  const [customFocusNote, setCustomFocusNote] = useState('');
+  const [focusCardReopened, setFocusCardReopened] = useState(false);
 
   // Midday inputs
   const [middayMode, setMiddayMode] = useState<'idea' | 'expense' | 'meal' | 'task'>('idea');
@@ -580,7 +676,7 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
 
   // Shared notification toggle for notes created via assistant (OFF by default)
   const [noteReminderOn, setNoteReminderOn] = useState(false);
-  const [noteReminderDate, setNoteReminderDate] = useState(() => formatLocalDateKey());
+  const [noteReminderDate, setNoteReminderDate] = useState(() => getJournalDateKey());
   const [noteReminderTime, setNoteReminderTime] = useState('09:00');
 
   // Evening follow-up
@@ -595,6 +691,8 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
   const [bedtimeTxNote, setBedtimeTxNote] = useState('');
   const bedtimeFinanceDismissed = completedCards.includes('bedtime-finance');
   const [bedtimeMoodExpanded, setBedtimeMoodExpanded] = useState(false);
+  const [editingCompletedBedtimeMood, setEditingCompletedBedtimeMood] = useState(false);
+  const [addingAnotherDream, setAddingAnotherDream] = useState(false);
 
   // Swipe-to-dismiss state for Period/Ovulation alert + Pre-period PMS symptom check-in state
   const [periodAlertDragX, setPeriodAlertDragX] = useState(0);
@@ -607,35 +705,62 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
   } | null>(null);
   const [pmsSymptoms, setPmsSymptoms] = useState<string[]>([]);
   const [pmsNote, setPmsNote] = useState('');
+  const wasOpenRef = useRef(false);
 
   useEffect(() => {
-    if (isOpen) {
-      const targetPeriod = initialPeriod || detectCurrentTimePeriod();
+    if (isOpen && !wasOpenRef.current) {
+      const now = new Date();
+      const targetPeriod = initialPeriod || detectCurrentTimePeriod(now, normSchedule);
+      const dayKey = getJournalDateKey(now, morningCutoff);
       setPeriod(targetPeriod);
-      setCompletedCards(loadClearedForSlot(formatLocalDateKey(), targetPeriod));
+      setCompletedCards(loadClearedForSlot(dayKey, targetPeriod));
       setRescheduleTaskId(null);
+      setRescheduleDate(dayKey);
+      setNoteReminderDate(dayKey);
       setSavedNotice('');
       setHealthNoteInput('');
       setDreamText('');
+      setSelectedDreamTags(todayLog.dreamTags || []);
+      setWakeFeeling(todayLog.wakeFeeling);
+      setSleepInput(String(todayLog.sleepHours ?? 7.2));
+      setMoodReason(todayLog.moodReason || '');
+      setBedtimeStory(todayLog.bedtimeStory || '');
       setMiddayText('');
       setFollowUpText('');
       setWeekendCustomText('');
       setBedtimeMoodExpanded(false);
+      setEditingCompletedBedtimeMood(false);
+      setAddingAnotherDream(false);
       setPeriodAlertDragX(0);
       setPeriodAlertDragging(false);
       setPmsSymptoms([]);
       setPmsNote('');
+      setSelectedFocusGuides([]);
+      setCustomFocusNote('');
+      setFocusCardReopened(false);
       if (initialMorningTab) {
-        setMorningTab(initialMorningTab);
+        setMorningTab(initialMorningTab === 'dream' ? 'focus' : initialMorningTab);
       }
     }
-  }, [isOpen, initialPeriod, initialMorningTab]);
+    wasOpenRef.current = isOpen;
+  }, [
+    isOpen,
+    initialPeriod,
+    initialMorningTab,
+    morningCutoff,
+    normSchedule,
+    todayLog.dreamTags,
+    todayLog.wakeFeeling,
+    todayLog.sleepHours,
+    todayLog.moodReason,
+    todayLog.bedtimeStory,
+  ]);
 
   useEffect(() => {
     if (isOpen) {
-      setCompletedCards(loadClearedForSlot(formatLocalDateKey(), period));
+      setCompletedCards(loadClearedForSlot(getJournalDateKey(new Date(), morningCutoff), period));
     }
-  }, [isOpen, period]);
+  }, [isOpen, period, morningCutoff]);
 
   useEffect(() => {
     if (!isOpen || period !== 'morning' || weather) return;
@@ -649,8 +774,10 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
 
   if (!isOpen) return null;
 
-  const todayDate = new Date();
-  const todayKey = formatLocalDateKey(todayDate);
+  const nowDate = new Date();
+  const lateNightNow = isLateNightAfterMidnight(nowDate, normSchedule);
+  const todayDate = getJournalDayDate(nowDate, morningCutoff);
+  const todayKey = getJournalDateKey(nowDate, morningCutoff);
   const tomorrow = new Date(todayDate);
   tomorrow.setDate(tomorrow.getDate() + 1);
   const tomorrowKey = formatLocalDateKey(tomorrow);
@@ -810,7 +937,11 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
   const dayOfWeek = todayDate.getDay();
   const dayOfMonth = todayDate.getDate();
   const activeGoals = goals.filter((g) => !g.trackingEnded);
-  const hasFinanceGoal = activeGoals.some((g) => g.dimension === 'finance');
+  // Goals already logged today are automatically excluded from Sister's prompts for the rest of the day
+  const unloggedActiveGoals = activeGoals.filter(
+    (g) => (todayLog.goalProgress?.[g.id] || 0) <= 0
+  );
+  const hasFinanceGoal = unloggedActiveGoals.some((g) => g.dimension === 'finance');
   const hasWorkGoal = activeGoals.some((g) => g.dimension === 'work');
   const hasBudgetActive = Boolean(budgetSettings?.enabled);
   const isMonthBoundary = dayOfMonth <= 3 || dayOfMonth >= 27;
@@ -827,55 +958,103 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
     ...(usesBloodPressure ? ['วัดความดันตอนเช้า แล้วมาบันทึกในโน๊ต'] : []),
   ];
 
-  // Build adaptive morning guides directly from user's real goals & lifestyle
-  const goalMorningChips = activeGoals.slice(0, 2).map((g) => ({
-    label: formatGoalActionLabel(g, language),
-    topic: g.dimension === 'finance' ? 'การเงิน' : g.dimension === 'work' ? 'งาน' : 'เป้าหมาย',
-    folder:
-      g.dimension === 'finance'
-        ? 'การเงิน'
-        : g.dimension === 'work'
-        ? 'งานและโปรเจกต์'
-        : g.dimension === 'physical'
-        ? 'สุขภาพ'
-        : 'หน้าหลัก',
-    dim: g.dimension,
-  }));
+  const todayLoggedContents = new Set(todayEntries.map((e) => e.content.trim()));
+  const tomorrowLoggedContents = new Set(
+    (allEntries || []).filter((e) => e.date === tomorrowKey).map((e) => e.content.trim())
+  );
 
-  const morningGuides = [
-    ...goalMorningChips,
-    ...(usesBloodPressure
-      ? [{ label: 'วัดความดันเช้านี้แล้ว (จดค่าลงโน้ต)', topic: 'สุขภาพ', folder: 'สุขภาพ', dim: 'physical' as LifeDimension }]
-      : []),
-    ...(hasBudgetActive || isMonthBoundary
-      ? [{ label: 'เช็กงบประมาณและรายจ่ายวันนี้', topic: 'การเงิน', folder: 'การเงิน', dim: 'finance' as LifeDimension }]
-      : hasFinanceGoal
-      ? [{ label: 'เช็กยอดออมเงินประจำวัน', topic: 'การเงิน', folder: 'การเงิน', dim: 'finance' as LifeDimension }]
-      : []),
-    { label: 'จัดลำดับ 3 สิ่งสำคัญที่สุดของวันนี้', topic: 'งาน', folder: hasWorkGoal ? 'งานและโปรเจกต์' : 'หน้าหลัก', dim: 'work' as LifeDimension },
-  ]
-    .filter((g, idx, arr) => arr.findIndex((x) => x.label === g.label) === idx)
-    .filter((g) => !completedCards.includes(`morning-guide-${g.label}`));
+  const hasMorningRoutineLoggedToday =
+    completedCards.includes('morning-routine') ||
+    todayEntries.some(
+      (e) => e.topic === 'กิจวัตรเช้า' || (usesBloodPressure && e.topic === 'สุขภาพ')
+    );
 
-  const topGoalAction = activeGoals[0] ? formatGoalActionLabel(activeGoals[0], language) : undefined;
+  const hasDreamLoggedToday =
+    completedCards.includes('morning-dream') || todayEntries.some((e) => e.type === 'dream');
+
+  const hasBedtimeFinanceClearedToday =
+    todayTransactionsCount > 0 || Boolean(todayLog.noSpendingDay) || bedtimeFinanceDismissed;
+
+  // Once mood has been logged anywhere today (Mood Tracker, Mood Modal, or Bedtime), stop asking again today
+  const hasBedtimeMoodLoggedToday =
+    completedCards.includes('bedtime-mood') || Boolean(todayLog.moodScore);
+
+  // Dynamic focus guides built strictly from currently selected focusDimensions
+  const hasFocusGuideSavedToday = completedCards.includes('morning-focus-guide');
+  const focusSelectedDims = todayLog.focusDimensions || [];
+  const dynamicFocusGuides = (() => {
+    if (focusSelectedDims.length === 0) return [];
+    const items: { label: string; topic: string; folder: string; dim: LifeDimension }[] = [];
+
+    for (const dim of focusSelectedDims) {
+      // Include unlogged active goals belonging to this selected focus dimension first
+      const dimGoals = unloggedActiveGoals.filter((g) => g.dimension === dim).slice(0, 2);
+      for (const g of dimGoals) {
+        items.push({
+          label: formatGoalActionLabel(g, language),
+          topic: g.dimension === 'finance' ? 'การเงิน' : g.dimension === 'work' ? 'งาน' : 'เป้าหมาย',
+          folder:
+            g.dimension === 'finance'
+              ? 'การเงิน'
+              : g.dimension === 'work'
+              ? 'งานและโปรเจกต์'
+              : g.dimension === 'physical'
+              ? 'สุขภาพ'
+              : 'หน้าหลัก',
+          dim,
+        });
+      }
+      if (dim === 'physical' && usesBloodPressure) {
+        items.push({
+          label: isEn
+            ? 'Measure morning blood pressure & log note'
+            : 'วัดความดันเช้านี้แล้ว (จดค่าลงโน้ต)',
+          topic: 'สุขภาพ',
+          folder: 'สุขภาพ',
+          dim: 'physical',
+        });
+      }
+      const presets = FOCUS_DIMENSION_GUIDES[dim] || [];
+      for (const preset of presets) {
+        items.push({
+          label: isEn ? preset.labelEn : preset.labelTh,
+          topic: preset.topic,
+          folder: preset.folder,
+          dim,
+        });
+      }
+    }
+
+    return items
+      .filter((g, idx, arr) => arr.findIndex((x) => x.label === g.label) === idx)
+      .filter((g) => !todayLoggedContents.has(g.label.trim()));
+  })();
+
+  const topGoalAction = unloggedActiveGoals[0]
+    ? formatGoalActionLabel(unloggedActiveGoals[0], language)
+    : undefined;
   const middayGuides: Record<'idea' | 'expense' | 'meal' | 'task', string[]> = {
     idea: [
       hasWorkGoal ? 'ไอเดียต่อยอดงานที่กำลังทำอยู่' : 'ไอเดียเล็กๆ ที่อยากลองทำสัปดาห์นี้',
       'สิ่งที่ได้เรียนรู้ใหม่วันนี้',
       'บันทึกสั้นๆ กันลืมช่วงบ่าย',
-    ],
+    ].filter((c) => !todayLoggedContents.has(c.trim())),
     expense: [
       'ค่าอาหารกลางวันและเครื่องดื่ม',
       'ค่าเดินทางวันนี้',
       hasBudgetActive ? 'ค่าใช้จ่ายจิปาถะ (เช็กให้ไม่เกินงบ)' : 'ค่าของใช้จำเป็นเข้าบ้าน',
     ],
-    meal: ['มื้อเที่ยงเน้นโปรตีนและผัก', 'ข้าวกล่องทำเอง + ผลไม้', 'ดื่มน้ำเติมพลังช่วงบ่าย'],
+    meal: ['มื้อเที่ยงเน้นโปรตีนและผัก', 'ข้าวกล่องทำเอง + ผลไม้', 'ดื่มน้ำเติมพลังช่วงบ่าย'].filter(
+      (c) => !todayLoggedContents.has(c.trim())
+    ),
     task: [
       ...(topGoalAction ? [`ทำเป้าหมาย: ${topGoalAction}`] : []),
       'เคลียร์งานสำคัญให้จบก่อนเย็น',
       'พักสายตาและยืดเส้นยืดสาย 5 นาที',
       ...(usesBloodPressure ? ['วัดความดันช่วงบ่ายและจดบันทึก'] : []),
-    ].slice(0, 3),
+    ]
+      .filter((c) => !todayLoggedContents.has(c.trim()))
+      .slice(0, 3),
   };
 
   const eveningGuides = [
@@ -885,7 +1064,14 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
       ? 'วางแพลนพักผ่อนและงานบ้านวันเสาร์-อาทิตย์'
       : 'เตรียมของใช้และแผนงานสำคัญสำหรับพรุ่งนี้',
     hasFinanceGoal ? 'โอนเงินออมตามเป้าหมายประจำวัน' : 'ยืดเหยียดผ่อนคลายก่อนนอน 10 นาที',
-  ].slice(0, 3);
+  ]
+    .filter(
+      (c) =>
+        !completedCards.includes(`evening-guide-${c}`) &&
+        !tomorrowLoggedContents.has(c.trim()) &&
+        !todayLoggedContents.has(c.trim())
+    )
+    .slice(0, 3);
 
   const weekendGuides = [
     ...BASE_WEEKEND_GUIDES,
@@ -949,11 +1135,36 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
           <div className="space-y-2">
             <div className="flex items-center gap-1 p-1 rounded-2xl bg-[#FAF8F4] dark:bg-white/5 overflow-x-auto no-scrollbar max-w-full">
               {[
-                { id: 'morning', label: isEn ? 'Morning' : 'เช้า', icon: Sun },
-                { id: 'midday', label: isEn ? 'Midday' : 'กลางวัน', icon: CloudSun },
-                { id: 'evening', label: isEn ? 'Evening' : 'เย็น', icon: Sunset },
-                { id: 'night', label: isEn ? 'Bedtime' : 'ก่อนนอน', icon: Moon },
-                { id: 'weekend', label: isEn ? 'Weekend' : 'วันหยุด', icon: CalendarCheck2 },
+                {
+                  id: 'morning',
+                  label: isEn ? 'Morning' : 'เช้า',
+                  range: formatPeriodRangeLabel(normSchedule.morningStart, normSchedule.middayStart),
+                  icon: Sun,
+                },
+                {
+                  id: 'midday',
+                  label: isEn ? 'Midday' : 'กลางวัน',
+                  range: formatPeriodRangeLabel(normSchedule.middayStart, normSchedule.eveningStart),
+                  icon: CloudSun,
+                },
+                {
+                  id: 'evening',
+                  label: isEn ? 'Evening' : 'เย็น',
+                  range: formatPeriodRangeLabel(normSchedule.eveningStart, normSchedule.nightStart),
+                  icon: Sunset,
+                },
+                {
+                  id: 'night',
+                  label: isEn ? 'Bedtime' : 'ก่อนนอน',
+                  range: formatPeriodRangeLabel(normSchedule.nightStart, normSchedule.morningStart),
+                  icon: Moon,
+                },
+                {
+                  id: 'weekend',
+                  label: isEn ? 'Weekend' : 'วันหยุด',
+                  range: isEn ? 'Sat–Sun' : 'ส.-อา.',
+                  icon: CalendarCheck2,
+                },
               ].map((item) => {
                 const Icon = item.icon;
                 const active = period === item.id;
@@ -963,6 +1174,7 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
                   <button
                     key={item.id}
                     type="button"
+                    title={`${item.label} (${item.range})`}
                     onClick={() => setPeriod(item.id as TimePeriod)}
                     className={`relative min-h-[40px] flex-1 min-w-fit px-3 rounded-xl text-xs font-medium flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap shrink-0 ${
                       active
@@ -1326,16 +1538,16 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
               );
             })()}
 
-          {/* Time-Filtered Gentle Goal Nudge (Shows ONLY goals whose reminder matches the active time period) */}
+          {/* Time-Filtered Gentle Goal Nudge (Shows ONLY goals NOT yet logged today whose reminder matches the active time period) */}
           {(() => {
-            const currentHour = todayDate.getHours();
+            const currentHour = new Date().getHours();
             const unloggedGoal = goals.find(
               (g) =>
                 !g.trackingEnded &&
                 g.coachDismissedDate !== todayKey &&
                 (todayLog.goalProgress[g.id] || 0) === 0 &&
                 !completedCards.includes(`goal-nudge-${g.id}`) &&
-                isReminderRelevantForPeriod(g.reminderTime, period, currentHour)
+                isReminderRelevantForPeriod(g.reminderTime, period, currentHour, normSchedule)
             );
             if (!unloggedGoal) return null;
             const miniAmt = getGoalMiniAmount(unloggedGoal);
@@ -1389,6 +1601,19 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
                         : `ทำก้าวเล็กๆ เลย (+${miniAmt} ${unloggedGoal.unit})`}
                     </button>
                   )}
+                  {onQuickNoteForGoal && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onClose();
+                        onQuickNoteForGoal(unloggedGoal);
+                      }}
+                      className="min-h-[36px] px-3 rounded-xl bg-white dark:bg-[#17211C] border border-[#2F6B4F]/35 text-[#2F6B4F] dark:text-[#7AC49D] text-xs font-medium inline-flex items-center gap-1.5 hover:bg-[#2F6B4F]/8"
+                    >
+                      <PenLine className="w-3.5 h-3.5" />
+                      <span>{isEn ? 'Add Note' : 'จดโน้ต'}</span>
+                    </button>
+                  )}
                   {onSelectGoalDetail && (
                     <button
                       type="button"
@@ -1406,18 +1631,197 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
             );
           })()}
 
-          {/* MORNING (< 10:00) */}
-          {period === 'morning' && (
-            <div className="space-y-4">
-              <div className="p-4 rounded-2xl bg-[#FAF8F4] dark:bg-white/5 border border-black/6 dark:border-white/10">
-                <p className="text-base font-semibold leading-snug">
-                  สวัสดีตอนเช้า วันนี้{getThaiFullDate(todayDate)}
-                </p>
+          {/* MORNING (04:00 - 11:59) */}
+          {period === 'morning' && (() => {
+            const sleepHrs = todayLog.sleepHours ?? 7.2;
+            const sleepQualityLabel =
+              todayLog.sleepQuality ||
+              (sleepHrs >= 7.5 ? 'ดีมาก' : sleepHrs >= 6.5 ? 'ดี' : sleepHrs >= 6 ? 'ปานกลาง' : 'พักผ่อนน้อย');
+            const sleepBadgeStyle =
+              sleepHrs < 6
+                ? 'bg-rose-100 text-rose-700 dark:bg-rose-900/35 dark:text-rose-200 border-rose-200/80 dark:border-rose-500/30'
+                : sleepHrs < 7
+                ? 'bg-amber-100 text-amber-800 dark:bg-amber-900/35 dark:text-amber-200 border-amber-200/80 dark:border-amber-500/30'
+                : 'bg-[#2F6B4F]/12 text-[#2F6B4F] dark:text-[#7AC49D] border-[#2F6B4F]/25';
 
-                {/* Lifestyle-Aware Morning Routine Check-in (hides automatically once saved!) */}
-                {!completedCards.includes('morning-routine') &&
-                  (routineReminders.length > 0 || activeGoals.length > 0) && (
-                    <div className="mt-3 p-3.5 rounded-2xl bg-[#2F6B4F]/8 dark:bg-[#2F6B4F]/15 border border-[#2F6B4F]/20 space-y-2.5">
+            const sisterSleepGreeting =
+              todayLog.sleepHours !== undefined && todayLog.sleepHours < 6
+                ? isEn
+                  ? 'You slept under 6 hours last night — remember to rest your eyes often today and skip afternoon caffeine so tonight feels easier 💛'
+                  : 'เมื่อคืนนอนน้อยกว่า 6 ชั่วโมงเลยนะ ระหว่างวันอย่าลืมพักสายตาเป็นระยะ และงดคาเฟอีนช่วงบ่ายเพื่อให้คืนนี้หลับสบายขึ้นนะ 💛'
+                : todayLog.sleepHours !== undefined && todayLog.sleepHours < 7
+                ? isEn
+                  ? 'You got moderate rest last night — take today one gentle step at a time, no need to overwork 🌿'
+                  : 'เมื่อคืนพักผ่อนได้พอประมาณ วันนี้ค่อยๆ ลุยทีละอย่าง ไม่ต้องหักโหมนะ 🌿'
+                : todayLog.sleepHours !== undefined && todayLog.sleepHours >= 7.5
+                ? isEn
+                  ? 'You got a wonderful full night of sleep! Your energy is ready to shine today ✨'
+                  : 'เมื่อคืนหลับเต็มอิ่มดีมากเลย! วันนี้พลังงานพร้อมลุยแบบสดใสแน่นอน ✨'
+                : isEn
+                ? 'Start softly this morning — check your sleep, catch any dream before it fades, and set one gentle focus.'
+                : 'เริ่มต้นเช้านี้แบบสบายๆ เช็กการนอน จดความฝันกันลืม แล้วเลือกเรื่องที่อยากโฟกัสวันนี้ได้เลยนะ';
+
+            const handleToggleDreamTag = (tagId: string) => {
+              setSelectedDreamTags((prev) =>
+                prev.includes(tagId) ? prev.filter((t) => t !== tagId) : [...prev, tagId]
+              );
+            };
+
+            const handleSaveSleepOnly = () => {
+              const parsedHrs = Number(sleepInput);
+              if (Number.isNaN(parsedHrs) || parsedHrs <= 0 || parsedHrs > 24) return;
+              const nextQuality =
+                parsedHrs >= 7.5
+                  ? 'ดีมาก'
+                  : parsedHrs >= 6.5
+                  ? 'ดี'
+                  : parsedHrs >= 6
+                  ? 'ปานกลาง'
+                  : 'พักผ่อนน้อย';
+
+              onUpdateDailyLog({
+                sleepHours: parsedHrs,
+                sleepQuality: nextQuality,
+                sleepSource: 'บันทึกจากนาฬิกา/กรอกเอง',
+                wakeFeeling,
+              });
+
+              const steps = Number(stepsInput) || 0;
+              if (steps > 0 && onLogGoalProgress) {
+                const stepGoal = goals.find(
+                  (g) =>
+                    g.dimension === 'physical' &&
+                    /ก้าว|step/i.test(`${g.title} ${g.unit}`)
+                );
+                if (stepGoal) onLogGoalProgress(stepGoal.id, steps);
+              }
+
+              setSleepEditing(false);
+              setStepsInput('');
+              const detail =
+                steps > 0
+                  ? `${parsedHrs} ${isEn ? 'hrs' : 'ชม.'} · +${steps.toLocaleString()} ${isEn ? 'steps' : 'ก้าว'}`
+                  : `${parsedHrs} ${isEn ? 'hrs' : 'ชม.'} (${nextQuality})`;
+              showSaved(
+                isEn
+                  ? `Saved sleep duration (${detail})!`
+                  : `บันทึกเวลาการนอนหลับแล้ว (${detail})!`
+              );
+              onActionToast?.(
+                isEn ? 'Sleep hours saved' : 'บันทึกเวลาการนอนหลับแล้ว',
+                detail
+              );
+            };
+
+            const handleSaveSleepAndDream = () => {
+              const parsedHrs = Number(sleepInput);
+              const finalHrs =
+                !Number.isNaN(parsedHrs) && parsedHrs > 0 && parsedHrs <= 24
+                  ? parsedHrs
+                  : todayLog.sleepHours ?? 7.2;
+              const nextQuality =
+                finalHrs >= 7.5
+                  ? 'ดีมาก'
+                  : finalHrs >= 6.5
+                  ? 'ดี'
+                  : finalHrs >= 6
+                  ? 'ปานกลาง'
+                  : 'พักผ่อนน้อย';
+
+              onUpdateDailyLog({
+                sleepHours: finalHrs,
+                sleepQuality: nextQuality,
+                sleepSource: sleepEditing
+                  ? 'บันทึกจากนาฬิกา/กรอกเอง'
+                  : todayLog.sleepSource || 'บันทึกการนอนตอนเช้า',
+                wakeFeeling,
+                dreamTags: selectedDreamTags,
+              });
+
+              const steps = Number(stepsInput) || 0;
+              if (steps > 0 && onLogGoalProgress) {
+                const stepGoal = goals.find(
+                  (g) =>
+                    g.dimension === 'physical' &&
+                    /ก้าว|step/i.test(`${g.title} ${g.unit}`)
+                );
+                if (stepGoal) onLogGoalProgress(stepGoal.id, steps);
+              }
+
+              const trimmedDream = dreamText.trim();
+              if (trimmedDream || selectedDreamTags.length > 0) {
+                const tagSummary =
+                  selectedDreamTags.length > 0 ? `[${selectedDreamTags.join(' · ')}] ` : '';
+                const dreamContent = trimmedDream
+                  ? `${tagSummary}${trimmedDream}`
+                  : selectedDreamTags.join(' · ');
+
+                onAddBuJoEntry({
+                  date: todayKey,
+                  type: 'dream',
+                  content: dreamContent,
+                  topic: 'ความฝัน',
+                  folder: 'หน้าหลัก',
+                  tags: Array.from(new Set(['ความฝัน', ...selectedDreamTags])),
+                  dimension: 'mental',
+                  reminderEnabled: false,
+                });
+                setDreamText('');
+                setAddingAnotherDream(false);
+                markCardCompleted('morning-dream');
+              }
+
+              setSleepEditing(false);
+              setStepsInput('');
+
+              const feelingLabel = wakeFeeling
+                ? WAKE_FEELING_OPTIONS.find((o) => o.id === wakeFeeling)
+                : undefined;
+              const summaryParts = [
+                `${finalHrs} ${isEn ? 'h' : 'ชม.'}`,
+                feelingLabel ? `${feelingLabel.emoji} ${isEn ? feelingLabel.labelEn : feelingLabel.labelTh}` : '',
+                trimmedDream || selectedDreamTags.length > 0 ? '#ความฝัน' : '',
+              ].filter(Boolean);
+
+              showSaved(
+                isEn
+                  ? `Saved sleep & dream (${summaryParts.join(' · ')})!`
+                  : `บันทึกการนอนและความฝันแล้ว (${summaryParts.join(' · ')})!`
+              );
+              onActionToast?.(
+                isEn ? 'Sleep & Dream saved' : 'บันทึกการนอนและความฝันเรียบร้อยแล้ว',
+                trimmedDream || selectedDreamTags.length > 0
+                  ? isEn
+                    ? 'Auto-linked to #ความฝัน & Daily Diary'
+                    : 'เชื่อมต่อเข้า #ความฝัน และหน้าไดอารี่ประจำวันให้อัตโนมัติแล้ว'
+                  : summaryParts.join(' · ')
+              );
+            };
+
+            return (
+            <div className="space-y-4">
+              <div className="p-4 rounded-2xl bg-[#FAF8F4] dark:bg-white/5 border border-black/6 dark:border-white/10 space-y-3">
+                <div>
+                  <p className="text-base font-semibold leading-snug">
+                    {isEn
+                      ? `Good morning · ${getThaiFullDate(todayDate, 'en')}`
+                      : `สวัสดีตอนเช้า วันนี้${getThaiFullDate(todayDate)}`}
+                  </p>
+                  <p
+                    className={`mt-1.5 text-xs leading-relaxed rounded-xl px-3 py-2 border ${
+                      todayLog.sleepHours !== undefined && todayLog.sleepHours < 6
+                        ? 'bg-amber-50/90 dark:bg-amber-950/30 border-amber-200/80 dark:border-amber-500/30 text-amber-900 dark:text-amber-100'
+                        : 'bg-white/80 dark:bg-white/[0.04] border-black/6 dark:border-white/8 text-[#46564E] dark:text-[#C5D1CA]'
+                    }`}
+                  >
+                    {sisterSleepGreeting}
+                  </p>
+                </div>
+
+                {/* Lifestyle-Aware Morning Routine Check-in (hides automatically once saved today or all goals logged!) */}
+                {!hasMorningRoutineLoggedToday &&
+                  (routineReminders.length > 0 || unloggedActiveGoals.length > 0) && (
+                    <div className="p-3.5 rounded-2xl bg-[#2F6B4F]/8 dark:bg-[#2F6B4F]/15 border border-[#2F6B4F]/20 space-y-2.5">
                       <div className="flex items-start gap-2.5">
                         <HeartPulse className="w-4 h-4 text-[#2F6B4F] dark:text-[#7AC49D] shrink-0 mt-0.5" />
                         <div className="min-w-0 flex-1">
@@ -1461,7 +1865,7 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
                               topic: usesBloodPressure ? 'สุขภาพ' : 'กิจวัตรเช้า',
                               folder: usesBloodPressure ? 'สุขภาพ' : 'หน้าหลัก',
                               tags: [usesBloodPressure ? 'สุขภาพ' : 'บันทึกประจำวัน'],
-                              dimension: activeGoals[0]?.dimension || 'physical',
+                              dimension: unloggedActiveGoals[0]?.dimension || 'physical',
                               reminderEnabled: noteReminderOn,
                               reminderDate: noteReminderOn ? noteReminderDate : undefined,
                               reminderTime: noteReminderOn ? noteReminderTime : undefined,
@@ -1509,28 +1913,18 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
                     </div>
                   )}
 
-                <div className="mt-3 grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm">
-                  {/* Live Weather */}
-                  <div className="p-3 rounded-xl bg-white dark:bg-[#17211C] border border-black/6 dark:border-white/8">
-                    <div className="flex items-center justify-between text-xs text-[#5E6B63] dark:text-[#98A69D] mb-1">
-                      <span>อากาศวันนี้ (ซิงค์สด)</span>
-                      <button
-                        type="button"
-                        onClick={() => setWeather(null)}
-                        aria-label="รีเฟรชอากาศ"
-                        className="p-1 hover:text-[#1A2620]"
-                      >
-                        <RefreshCw className={`w-3.5 h-3.5 ${weatherLoading ? 'animate-spin' : ''}`} />
-                      </button>
-                    </div>
+                {/* Compact Live Weather Bar */}
+                <div className="px-3.5 py-2.5 rounded-xl bg-white dark:bg-[#17211C] border border-black/6 dark:border-white/8 flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <CloudSun className="w-4 h-4 text-sky-600 dark:text-sky-300 shrink-0" />
                     {weather ? (
-                      <div>
-                        <div className="text-lg font-mono-num font-semibold">
+                      <div className="min-w-0">
+                        <span className="text-sm font-mono-num font-semibold">
                           {weather.temperatureC}°C · {weather.conditionTh}
-                        </div>
-                        <div className="text-xs text-[#5E6B63] dark:text-[#98A69D]">
+                        </span>
+                        <span className="text-[11px] text-[#5E6B63] dark:text-[#98A69D] ml-2">
                           {weather.locationLabel} · ความชื้น {weather.humidityPercent}%
-                        </div>
+                        </span>
                       </div>
                     ) : weatherError ? (
                       <div className="text-xs text-rose-600">{weatherError}</div>
@@ -1538,27 +1932,64 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
                       <div className="text-xs text-[#5E6B63]">กำลังเชื่อมต่อข้อมูลอากาศ...</div>
                     )}
                   </div>
+                  <button
+                    type="button"
+                    onClick={() => setWeather(null)}
+                    aria-label="รีเฟรชอากาศ"
+                    className="p-1.5 rounded-lg hover:bg-black/5 dark:hover:bg-white/10 text-[#5E6B63] shrink-0"
+                  >
+                    <RefreshCw className={`w-3.5 h-3.5 ${weatherLoading ? 'animate-spin' : ''}`} />
+                  </button>
+                </div>
 
-                  {/* Sleep Sync */}
-                  <div className="p-3 rounded-xl bg-white dark:bg-[#17211C] border border-black/6 dark:border-white/8">
-                    <div className="flex items-center justify-between text-xs text-[#5E6B63] dark:text-[#98A69D] mb-1">
-                      <span>การนอนหลับเมื่อคืนนี้</span>
+                {/* Unified Sleep & Dream Card */}
+                <div className="p-3.5 sm:p-4 rounded-2xl bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 space-y-3 shadow-xs">
+                  {/* Top Half: Sleep Info + 3 Wake-up Feeling Buttons */}
+                  <div className="space-y-2.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-1.5 text-xs font-semibold text-[#1A2620] dark:text-[#EDF2EE]">
+                        <Moon className="w-3.5 h-3.5 text-[#6A4896] dark:text-[#C8ADF0]" />
+                        <span>{isEn ? "Last Night's Sleep" : 'การนอนหลับเมื่อคืนนี้'}</span>
+                      </div>
                       <button
                         type="button"
-                        onClick={() => setSleepEditing(!sleepEditing)}
-                        className="text-[#2F6B4F] dark:text-[#7AC49D] font-medium"
+                        onClick={() => {
+                          if (!sleepEditing) {
+                            setSleepInput(String(todayLog.sleepHours ?? 7.2));
+                          }
+                          setSleepEditing(!sleepEditing);
+                        }}
+                        className="text-xs text-[#2F6B4F] dark:text-[#7AC49D] font-medium hover:underline"
                       >
-                        {sleepEditing ? 'ปิด' : 'ซิงค์/แก้'}
+                        {sleepEditing
+                          ? isEn
+                            ? 'Close'
+                            : 'ปิด'
+                          : isEn
+                          ? 'Sync / Edit'
+                          : 'ซิงค์ / แก้ไข'}
                       </button>
                     </div>
-                    <div className="text-lg font-mono-num font-semibold">
-                      {todayLog.sleepHours ?? 7.2} ชั่วโมง · {todayLog.sleepQuality || 'ดี'}
+
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-baseline gap-2 flex-wrap">
+                        <span className="text-xl font-mono-num font-bold">
+                          {sleepHrs} {isEn ? 'hrs' : 'ชั่วโมง'}
+                        </span>
+                        <span
+                          className={`text-[11px] font-semibold px-2.5 py-0.5 rounded-full border ${sleepBadgeStyle}`}
+                        >
+                          {sleepQualityLabel}
+                        </span>
+                      </div>
+                      <span className="text-[11px] text-[#5E6B63] dark:text-[#98A69D] truncate max-w-full">
+                        {todayLog.sleepSource || 'ข้อมูลสุขภาพที่เชื่อมอุปกรณ์'}
+                      </span>
                     </div>
-                    <div className="text-xs text-[#5E6B63] dark:text-[#98A69D] truncate">
-                      {todayLog.sleepSource || 'ข้อมูลสุขภาพที่เชื่อมอุปกรณ์'}
-                    </div>
+
+                    {/* Inline Sleep & Steps Editor */}
                     {sleepEditing && (
-                      <div className="mt-2 pt-2 border-t border-black/8 dark:border-white/10 space-y-2.5">
+                      <div className="pt-2.5 border-t border-black/6 dark:border-white/8 space-y-2.5">
                         <div className="flex flex-wrap items-center gap-2">
                           <label className="flex items-center gap-1.5 text-xs">
                             <span className="text-[#5E6B63] dark:text-[#98A69D]">
@@ -1566,12 +1997,18 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
                             </span>
                             <input
                               type="number"
-                              step="0.5"
-                              min="0"
+                              step="0.25"
+                              min="0.5"
                               max="24"
                               value={sleepInput}
                               onChange={(e) => setSleepInput(e.target.value)}
-                              className="w-16 h-9 rounded-lg border border-black/15 dark:border-white/15 px-2 text-xs font-mono-num bg-transparent"
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter') {
+                                  e.preventDefault();
+                                  handleSaveSleepOnly();
+                                }
+                              }}
+                              className="w-20 h-9 rounded-lg border border-black/15 dark:border-white/15 px-2 text-xs font-mono-num bg-[#FAF8F4] dark:bg-[#101714]"
                             />
                           </label>
                           <label className="flex items-center gap-1.5 text-xs">
@@ -1583,69 +2020,164 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
                               min="0"
                               value={stepsInput}
                               onChange={(e) => setStepsInput(e.target.value)}
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter') {
+                                  e.preventDefault();
+                                  handleSaveSleepOnly();
+                                }
+                              }}
                               placeholder="0"
-                              className="w-20 h-9 rounded-lg border border-black/15 dark:border-white/15 px-2 text-xs font-mono-num bg-transparent"
+                              className="w-20 h-9 rounded-lg border border-black/15 dark:border-white/15 px-2 text-xs font-mono-num bg-[#FAF8F4] dark:bg-[#101714]"
                             />
                           </label>
                           <button
                             type="button"
-                            onClick={() => {
-                              const hrs = Number(sleepInput) || 7;
-                              const steps = Number(stepsInput) || 0;
-                              onUpdateDailyLog({
-                                sleepHours: hrs,
-                                sleepQuality: hrs >= 7.5 ? 'ดีมาก' : hrs >= 6.5 ? 'ดี' : 'พักผ่อนน้อย',
-                                sleepSource: 'บันทึกจากนาฬิกา/กรอกเอง',
-                              });
-                              if (steps > 0 && onLogGoalProgress) {
-                                const stepGoal = goals.find(
-                                  (g) =>
-                                    g.dimension === 'physical' &&
-                                    /ก้าว|step/i.test(`${g.title} ${g.unit}`)
-                                );
-                                if (stepGoal) onLogGoalProgress(stepGoal.id, steps);
-                              }
-                              setSleepEditing(false);
-                              setStepsInput('');
-                              finishAndNavigate(
-                                isEn
-                                  ? `Saved ${hrs}h sleep${steps > 0 ? ` + ${steps.toLocaleString('en-US')} steps` : ''}`
-                                  : `บันทึกนอน ${hrs} ชม.${steps > 0 ? ` + ${steps.toLocaleString('th-TH')} ก้าว` : ''} แล้ว`,
-                                isEn
-                                  ? 'Updated on your Mood & Sleep report'
-                                  : 'อัปเดตบนการ์ดอารมณ์และการนอนให้แล้ว',
-                                'dashboard-mood'
-                              );
-                            }}
-                            className="h-9 px-3 rounded-lg bg-[#2F6B4F] text-white text-xs font-medium"
+                            onClick={handleSaveSleepOnly}
+                            disabled={
+                              !sleepInput.trim() ||
+                              Number.isNaN(Number(sleepInput)) ||
+                              Number(sleepInput) <= 0 ||
+                              Number(sleepInput) > 24
+                            }
+                            className="min-h-[36px] px-3.5 rounded-xl bg-[#2F6B4F] hover:bg-[#25573F] disabled:opacity-45 text-white text-xs font-semibold shrink-0 transition-colors"
                           >
-                            {isEn ? 'Save' : 'บันทึก'}
+                            {isEn ? 'Save Sleep' : 'บันทึกเวลานอน'}
                           </button>
                         </div>
-
                         <p className="text-[11px] text-[#5E6B63] dark:text-[#98A69D] leading-relaxed">
                           {isEn
-                            ? 'Need to import Health Connect / Samsung / Apple Health files or sync a Bluetooth watch? Go to Settings (top-left menu) → External App Sync.'
-                            : 'ต้องการนำเข้าไฟล์สุขภาพ (Health Connect / Samsung / Apple) หรือเชื่อมนาฬิกา Bluetooth? ไปที่เมนูตั้งค่า (3 แถบมุมซ้ายบน) → เชื่อมต่อแอพภายนอก'}
+                            ? 'Want to import Health Connect / Samsung / Apple Health or connect a Bluetooth watch? Open Settings → External App Sync.'
+                            : 'ต้องการนำเข้าไฟล์สุขภาพ (Health Connect / Samsung / Apple) หรือเชื่อมนาฬิกา Bluetooth? ไปที่เมนูตั้งค่า → เชื่อมต่อแอพภายนอก'}
                         </p>
                       </div>
+                    )}
+
+                    {/* 3 Wake-up Feeling Buttons */}
+                    <div className="space-y-1.5">
+                      <div className="text-[11px] font-medium text-[#5E6B63] dark:text-[#98A69D]">
+                        {isEn ? 'How did you feel waking up?' : 'ความรู้สึกตอนตื่นนอน'}
+                      </div>
+                      <div className="grid grid-cols-3 gap-2">
+                        {WAKE_FEELING_OPTIONS.map((opt) => {
+                          const active = wakeFeeling === opt.id;
+                          return (
+                            <button
+                              key={opt.id}
+                              type="button"
+                              onClick={() => {
+                                setWakeFeeling(opt.id);
+                                onUpdateDailyLog({ wakeFeeling: opt.id });
+                              }}
+                              className={`min-h-[38px] px-2.5 rounded-xl border text-xs font-medium flex items-center justify-center gap-1.5 transition-all ${
+                                active
+                                  ? 'bg-[#2F6B4F] text-white border-[#2F6B4F] shadow-xs'
+                                  : 'bg-[#FAF8F4] dark:bg-white/5 border-black/10 dark:border-white/12 text-[#1A2620] dark:text-[#EDF2EE] hover:border-[#2F6B4F]/50'
+                              }`}
+                            >
+                              <span aria-hidden="true">{opt.emoji}</span>
+                              <span>{isEn ? opt.labelEn : opt.labelTh}</span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Divider & Bottom Half: Dream Log */}
+                  <div className="pt-3 border-t border-black/8 dark:border-white/10 space-y-2.5">
+                    {hasDreamLoggedToday && !addingAnotherDream ? (
+                      <div className="p-3 rounded-xl bg-[#2F6B4F]/10 border border-[#2F6B4F]/25 text-xs text-[#2F6B4F] dark:text-[#7AC49D] flex items-center justify-between gap-2">
+                        <span className="leading-snug">
+                          {isEn
+                            ? 'Sleep & dream saved to #ความฝัน and Daily Diary ✓'
+                            : 'บันทึกการนอนและความฝันลง #ความฝัน และไดอารี่แล้ว ✓'}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => setAddingAnotherDream(true)}
+                          className="underline font-semibold shrink-0"
+                        >
+                          {isEn ? 'Add more' : 'จดฝันเพิ่ม'}
+                        </button>
+                      </div>
+                    ) : (
+                      <>
+                        <div className="flex items-center justify-between gap-2">
+                          <label className="text-xs font-semibold text-[#5E3682] dark:text-[#DEC2FA] flex items-center gap-1.5">
+                            <Sparkles className="w-3.5 h-3.5 shrink-0" />
+                            <span>{isEn ? 'Dream Log' : 'บันทึกความฝัน'}</span>
+                          </label>
+                          <span className="text-[10px] text-[#5E6B63] dark:text-[#98A69D]">
+                            {isEn ? 'Links to #ความฝัน & Diary' : 'เชื่อม #ความฝัน & ไดอารี่อัตโนมัติ'}
+                          </span>
+                        </div>
+
+                        <textarea
+                          rows={2}
+                          value={dreamText}
+                          onChange={(e) => setDreamText(e.target.value)}
+                          placeholder={
+                            isEn
+                              ? 'Did you dream about anything last night? Jot it down here before it fades...'
+                              : 'เมื่อคืนฝันถึงอะไรไหม? พิมพ์จดกันลืมตรงนี้...'
+                          }
+                          className="w-full rounded-xl border border-black/12 dark:border-white/15 bg-[#FAF8F4] dark:bg-[#101714] px-3 py-2.5 text-sm focus:outline-none focus:border-[#2F6B4F]"
+                        />
+
+                        {/* Horizontal Scrollable Dream Type Tags */}
+                        <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+                          {DREAM_TYPE_TAGS.map((tag) => {
+                            const active = selectedDreamTags.includes(tag.id);
+                            return (
+                              <button
+                                key={tag.id}
+                                type="button"
+                                onClick={() => handleToggleDreamTag(tag.id)}
+                                className={`min-h-[32px] px-2.5 rounded-xl border text-[11px] font-medium whitespace-nowrap shrink-0 transition-colors ${
+                                  active
+                                    ? 'bg-[#6A4896] text-white border-[#6A4896]'
+                                    : 'bg-[#FAF8F4] dark:bg-white/5 border-black/10 dark:border-white/12 text-[#5E6B63] dark:text-[#C5D1CA] hover:border-[#6A4896]/50'
+                                }`}
+                              >
+                                #{isEn ? tag.labelEn : tag.labelTh}
+                              </button>
+                            );
+                          })}
+                        </div>
+
+                        <button
+                          type="button"
+                          onClick={handleSaveSleepAndDream}
+                          className="w-full min-h-[42px] px-4 rounded-xl bg-[#2F6B4F] hover:bg-[#25573F] text-white text-xs sm:text-sm font-semibold transition-colors"
+                        >
+                          {isEn ? 'Save Sleep & Dream' : 'บันทึกการนอนและความฝัน'}
+                        </button>
+                      </>
                     )}
                   </div>
                 </div>
               </div>
 
-              {/* Morning Interactive Sub-tabs */}
-              <div className="flex items-center gap-2 overflow-x-auto pb-1">
+              {/* Morning Interactive Sub-tabs (Dream tab merged into Sleep & Dream Card above) */}
+              <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1">
                 {[
-                  { id: 'focus', label: 'โฟกัสวันนี้' },
-                  { id: 'dream', label: 'บันทึกความฝัน' },
-                  { id: 'tarot', label: 'ไพ่ทาโรต์ประจำวัน' },
-                  { id: 'colors', label: 'สีมงคลประจำวัน' },
+                  { id: 'focus', label: isEn ? "Today's Focus" : 'โฟกัสวันนี้' },
+                  {
+                    id: 'tarot',
+                    label: todayLog.tarotDraw
+                      ? isEn
+                        ? 'Daily Tarot ✓'
+                        : 'ไพ่ทาโรต์ประจำวัน ✓'
+                      : isEn
+                      ? 'Daily Tarot'
+                      : 'ไพ่ทาโรต์ประจำวัน',
+                  },
+                  { id: 'colors', label: isEn ? 'Lucky Colors' : 'สีมงคลประจำวัน' },
                 ].map((t) => (
                   <button
                     key={t.id}
                     type="button"
-                    onClick={() => setMorningTab(t.id as any)}
+                    onClick={() => setMorningTab(t.id as 'focus' | 'tarot' | 'colors')}
                     className={`min-h-[40px] px-3.5 rounded-xl text-xs font-medium whitespace-nowrap shrink-0 transition-colors ${
                       morningTab === t.id
                         ? 'bg-[#1A2620] text-white dark:bg-[#EDF2EE] dark:text-[#101714]'
@@ -1664,178 +2196,256 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
                   className="min-h-[40px] px-3.5 rounded-xl text-xs font-medium whitespace-nowrap shrink-0 border border-[#2F6B4F]/40 text-[#2F6B4F] dark:text-[#7AC49D] flex items-center gap-1.5"
                 >
                   <CalendarDays className="w-3.5 h-3.5" />
-                  <span>ดูตารางกิจกรรมวันนี้</span>
+                  <span>{isEn ? "Today's Schedule" : 'ดูตารางกิจกรรมวันนี้'}</span>
                 </button>
               </div>
 
-              {morningTab === 'focus' && (
-                <div className="space-y-4">
-                  <div>
-                    <p className="text-sm font-medium mb-2.5">
-                      วันนี้คุณต้องการโฟกัสเรื่องอะไรเป็นพิเศษบ้างไหม?
-                    </p>
-                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-                      {DIMENSIONS.map((d) => {
-                        const active = todayLog.focusDimensions.includes(d.id);
-                        return (
-                          <button
-                            key={d.id}
-                            type="button"
-                            onClick={() => onToggleFocusDimension(d.id)}
-                            className={`min-h-[44px] px-3 rounded-xl text-sm font-medium border transition-colors ${
-                              active
-                                ? 'bg-[#2F6B4F] text-white border-[#2F6B4F]'
-                                : 'bg-white dark:bg-[#101714] border-black/10 dark:border-white/10'
-                            }`}
-                          >
-                            {d.labelTh}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
+              {morningTab === 'focus' && (() => {
+                const selectedDimLabels = DIMENSIONS.filter((d) =>
+                  focusSelectedDims.includes(d.id)
+                ).map((d) => (isEn ? d.labelEn : d.labelTh));
 
-                  {/* Morning Quick-Answer Guides tailored to user's day/month/goals */}
-                  <div className="p-3.5 rounded-2xl bg-[#FAF8F4] dark:bg-white/5 border border-black/6 dark:border-white/8 space-y-2.5">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-xs font-medium text-[#5E6B63] dark:text-[#98A69D]">
-                        ไกด์คำตอบเริ่มต้นวัน (แตะเพื่อเพิ่มเป็นรายการวันนี้)
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => setNoteReminderOn((v) => !v)}
-                        className={`px-2.5 py-1 rounded-lg text-[11px] font-medium flex items-center gap-1 border ${
-                          noteReminderOn
-                            ? 'bg-[#2F6B4F]/10 border-[#2F6B4F]/30 text-[#2F6B4F] dark:text-[#7AC49D]'
-                            : 'border-black/10 dark:border-white/10 text-[#5E6B63]'
-                        }`}
-                      >
-                        {noteReminderOn ? (
-                          <Bell className="w-3 h-3" />
-                        ) : (
-                          <BellOff className="w-3 h-3" />
-                        )}
-                        <span>{noteReminderOn ? 'เปิดแจ้งเตือน' : 'ปิดแจ้งเตือน'}</span>
-                      </button>
-                    </div>
-                    <div className="flex flex-wrap gap-2">
-                      {morningGuides.map((g) => (
-                        <button
-                          key={g.label}
-                          type="button"
-                          onClick={() => {
-                            onAddBuJoEntry({
-                              date: todayKey,
-                              type: 'task',
-                              content: g.label,
-                              topic: g.topic,
-                              folder: g.folder,
-                              dimension: g.dim,
-                              reminderEnabled: noteReminderOn,
-                              reminderDate: noteReminderOn ? noteReminderDate : undefined,
-                              reminderTime: noteReminderOn ? noteReminderTime : undefined,
-                            });
-                            markCardCompleted(`morning-guide-${g.label}`);
-                            showSaved(
-                              isEn ? `Added "${g.label}"` : `เพิ่ม "${g.label}" ลงรายการวันนี้แล้ว`
-                            );
-                            onActionToast?.(
-                              isEn ? 'Added to Today’s Plan' : 'เพิ่มลงรายการวันนี้แล้ว',
-                              `"${g.label}"`
-                            );
-                          }}
-                          className="min-h-[36px] px-3 rounded-xl bg-white dark:bg-[#17211C] border border-black/10 dark:border-white/10 text-xs hover:border-[#2F6B4F] transition-colors flex items-center gap-1"
-                        >
-                          <Plus className="w-3 h-3 text-[#2F6B4F]" />
-                          <span>{g.label}</span>
-                        </button>
-                      ))}
-                      {morningGuides.length === 0 && (
-                        <p className="text-xs text-[#2F6B4F] dark:text-[#7AC49D]">
-                          {isEn ? 'All suggested prompts added for today ✓' : 'เพิ่มรายการแนะนำครบแล้ว ✓'}
+                const toggleFocusGuideChip = (label: string) => {
+                  setSelectedFocusGuides((prev) =>
+                    prev.includes(label) ? prev.filter((item) => item !== label) : [...prev, label]
+                  );
+                };
+
+                const handleSaveAndCloseFocusCard = () => {
+                  const chosenItems = dynamicFocusGuides.filter((g) =>
+                    selectedFocusGuides.includes(g.label)
+                  );
+                  const trimmedCustom = customFocusNote.trim();
+                  if (chosenItems.length === 0 && !trimmedCustom) return;
+
+                  for (const g of chosenItems) {
+                    onAddBuJoEntry({
+                      date: todayKey,
+                      type: 'task',
+                      content: g.label,
+                      topic: g.topic,
+                      folder: g.folder,
+                      dimension: g.dim,
+                      reminderEnabled: noteReminderOn,
+                      reminderDate: noteReminderOn ? noteReminderDate : undefined,
+                      reminderTime: noteReminderOn ? noteReminderTime : undefined,
+                    });
+                  }
+
+                  if (trimmedCustom) {
+                    const primaryDim = focusSelectedDims[0] || 'growth';
+                    const primaryDimMeta = DIMENSIONS.find((d) => d.id === primaryDim);
+                    onAddBuJoEntry({
+                      date: todayKey,
+                      type: 'task',
+                      content: trimmedCustom,
+                      topic: primaryDimMeta ? primaryDimMeta.labelTh : 'โฟกัสวันนี้',
+                      folder:
+                        primaryDim === 'finance'
+                          ? 'การเงิน'
+                          : primaryDim === 'work'
+                          ? 'งานและโปรเจกต์'
+                          : primaryDim === 'physical'
+                          ? 'สุขภาพ'
+                          : 'หน้าหลัก',
+                      dimension: primaryDim,
+                      reminderEnabled: noteReminderOn,
+                      reminderDate: noteReminderOn ? noteReminderDate : undefined,
+                      reminderTime: noteReminderOn ? noteReminderTime : undefined,
+                    });
+                  }
+
+                  const totalAdded = chosenItems.length + (trimmedCustom ? 1 : 0);
+                  setSelectedFocusGuides([]);
+                  setCustomFocusNote('');
+                  setFocusCardReopened(false);
+                  markCardCompleted('morning-focus-guide');
+                  showSaved(
+                    isEn
+                      ? `Saved ${totalAdded} focus item(s) to today's plan!`
+                      : `บันทึกแผนโฟกัสวันนี้แล้ว ${totalAdded} รายการ!`
+                  );
+                  onActionToast?.(
+                    isEn ? "Today's focus plan saved" : 'บันทึกแผนโฟกัสวันนี้เรียบร้อยแล้ว',
+                    trimmedCustom
+                      ? `"${trimmedCustom}"${chosenItems.length > 0 ? ` และอีก ${chosenItems.length} รายการ` : ''}`
+                      : `${totalAdded} ${isEn ? 'items added' : 'รายการลงสมุดวันนี้แล้ว'}`
+                  );
+                };
+
+                return (
+                  <div className="space-y-4">
+                    <div>
+                      <p className="text-sm font-medium mb-2.5">
+                        {isEn
+                          ? 'What would you like to focus on today?'
+                          : 'วันนี้คุณต้องการโฟกัสเรื่องอะไรเป็นพิเศษบ้างไหม?'}
+                      </p>
+                      <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                        {DIMENSIONS.map((d) => {
+                          const active = focusSelectedDims.includes(d.id);
+                          return (
+                            <button
+                              key={d.id}
+                              type="button"
+                              onClick={() => {
+                                const willAdd = !active;
+                                onToggleFocusDimension(d.id);
+                                if (willAdd && hasFocusGuideSavedToday) {
+                                  setFocusCardReopened(true);
+                                }
+                              }}
+                              className={`min-h-[44px] px-3 rounded-xl text-sm font-medium border transition-colors ${
+                                active
+                                  ? 'bg-[#2F6B4F] text-white border-[#2F6B4F]'
+                                  : 'bg-white dark:bg-[#101714] border-black/10 dark:border-white/10'
+                              }`}
+                            >
+                              {isEn ? d.labelEn : d.labelTh}
+                            </button>
+                          );
+                        })}
+                      </div>
+                      {focusSelectedDims.length === 0 && (
+                        <p className="mt-2.5 text-xs text-[#5E6B63] dark:text-[#98A69D]">
+                          {isEn
+                            ? 'Select at least 1 focus area above to see tailored prompt guides and plan your day.'
+                            : 'แตะเลือกหัวข้อที่อยากโฟกัสอย่างน้อย 1 ข้อด้านบน เพื่อดูไกด์คำตอบที่ตรงกับเรื่องนั้นและจดแผนวันนี้'}
                         </p>
                       )}
                     </div>
-                  </div>
-                </div>
-              )}
 
-              {morningTab === 'dream' && (
-                <div className="space-y-3">
-                  {completedCards.includes('morning-dream') ? (
-                    <div className="p-4 rounded-2xl bg-[#2F6B4F]/10 border border-[#2F6B4F]/25 text-xs text-[#2F6B4F] dark:text-[#7AC49D] flex items-center justify-between gap-2">
-                      <span>{isEn ? 'Dream saved to today’s journal ✓' : 'บันทึกความฝันลงสมุดวันนี้เรียบร้อยแล้ว ✓'}</span>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setCompletedCards((prev) => prev.filter((k) => k !== 'morning-dream'))
-                        }
-                        className="underline font-medium"
-                      >
-                        {isEn ? 'Add another' : 'จดเพิ่มอีก'}
-                      </button>
-                    </div>
-                  ) : (
-                    <>
-                      <label className="block text-sm font-medium">
-                        เมื่อคืนฝันว่าอะไร? บันทึกเก็บไว้ก่อนลืม
-                      </label>
-                      <textarea
-                        rows={3}
-                        value={dreamText}
-                        onChange={(e) => setDreamText(e.target.value)}
-                        placeholder="เล่าความฝันหรือความรู้สึกหลังตื่นนอน..."
-                        className="w-full rounded-2xl border border-black/12 dark:border-white/15 bg-white dark:bg-[#101714] p-3.5 text-sm"
-                      />
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <button
-                          type="button"
-                          onClick={() => setNoteReminderOn((v) => !v)}
-                          className={`min-h-[40px] px-3 rounded-xl text-xs font-medium flex items-center gap-1.5 border ${
-                            noteReminderOn
-                              ? 'bg-[#2F6B4F]/10 border-[#2F6B4F]/30 text-[#2F6B4F] dark:text-[#7AC49D]'
-                              : 'border-black/10 dark:border-white/10 text-[#5E6B63]'
-                          }`}
-                        >
-                          {noteReminderOn ? <Bell className="w-3.5 h-3.5" /> : <BellOff className="w-3.5 h-3.5" />}
-                          <span>{noteReminderOn ? 'เปิดแจ้งเตือนโน้ตนี้' : 'ปิดแจ้งเตือนโน้ตนี้'}</span>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            if (!dreamText.trim()) return;
-                            const content = dreamText.trim();
-                            onAddBuJoEntry({
-                              date: todayKey,
-                              type: 'dream',
-                              content,
-                              topic: 'ความฝัน',
-                              folder: 'หน้าหลัก',
-                              tags: ['ความฝัน'],
-                              dimension: 'mental',
-                              reminderEnabled: noteReminderOn,
-                              reminderDate: noteReminderOn ? noteReminderDate : undefined,
-                              reminderTime: noteReminderOn ? noteReminderTime : undefined,
-                            });
-                            setDreamText('');
-                            markCardCompleted('morning-dream');
-                            showSaved(
-                              isEn ? 'Dream saved!' : 'บันทึกความฝันเรียบร้อยแล้ว!'
-                            );
-                            onActionToast?.(
-                              isEn ? 'Dream journal saved' : 'บันทึกความฝันเรียบร้อยแล้ว',
-                              content
-                            );
-                          }}
-                          className="min-h-[44px] px-4 rounded-xl bg-[#2F6B4F] text-white text-sm font-medium"
-                        >
-                          บันทึกความฝัน
-                        </button>
-                      </div>
-                    </>
-                  )}
-                </div>
-              )}
+                    {/* Show Focus Guide Card ONLY when at least 1 focus dimension is selected */}
+                    {focusSelectedDims.length > 0 &&
+                      (hasFocusGuideSavedToday && !focusCardReopened ? (
+                        <div className="p-3.5 rounded-2xl bg-[#2F6B4F]/10 border border-[#2F6B4F]/25 text-xs text-[#2F6B4F] dark:text-[#7AC49D] flex items-center justify-between gap-2">
+                          <span className="font-medium leading-snug">
+                            {isEn
+                              ? "Today's focus plan saved ✓"
+                              : 'บันทึกแผนโฟกัสวันนี้เรียบร้อยแล้ว ✓'}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => setFocusCardReopened(true)}
+                            className="underline font-semibold shrink-0"
+                          >
+                            {isEn ? 'Add more' : 'เพิ่ม / แก้ไข'}
+                          </button>
+                        </div>
+                      ) : (
+                        <div className="p-3.5 rounded-2xl bg-[#FAF8F4] dark:bg-white/5 border border-black/6 dark:border-white/8 space-y-3">
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="min-w-0">
+                              <span className="text-xs font-semibold text-[#1A2620] dark:text-[#EDF2EE] block">
+                                {isEn
+                                  ? `Guide ideas for: ${selectedDimLabels.join(', ')}`
+                                  : `ไกด์คำตอบสำหรับ: ${selectedDimLabels.join(', ')}`}
+                              </span>
+                              <span className="text-[11px] text-[#5E6B63] dark:text-[#98A69D]">
+                                {isEn
+                                  ? 'Tap items to pick or type your own below'
+                                  : 'แตะเลือกข้อที่อยากทำ หรือพิมพ์เพิ่มเองด้านล่าง'}
+                              </span>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => setNoteReminderOn((v) => !v)}
+                              className={`px-2.5 py-1 rounded-lg text-[11px] font-medium flex items-center gap-1 border shrink-0 ${
+                                noteReminderOn
+                                  ? 'bg-[#2F6B4F]/10 border-[#2F6B4F]/30 text-[#2F6B4F] dark:text-[#7AC49D]'
+                                  : 'border-black/10 dark:border-white/10 text-[#5E6B63]'
+                              }`}
+                            >
+                              {noteReminderOn ? (
+                                <Bell className="w-3 h-3" />
+                              ) : (
+                                <BellOff className="w-3 h-3" />
+                              )}
+                              <span>{noteReminderOn ? 'เปิดแจ้งเตือน' : 'ปิดแจ้งเตือน'}</span>
+                            </button>
+                          </div>
+
+                          <div className="flex flex-wrap gap-2">
+                            {dynamicFocusGuides.map((g) => {
+                              const picked = selectedFocusGuides.includes(g.label);
+                              return (
+                                <button
+                                  key={g.label}
+                                  type="button"
+                                  onClick={() => toggleFocusGuideChip(g.label)}
+                                  className={`min-h-[36px] px-3 rounded-xl border text-xs transition-colors flex items-center gap-1.5 text-left ${
+                                    picked
+                                      ? 'bg-[#2F6B4F] text-white border-[#2F6B4F] font-medium'
+                                      : 'bg-white dark:bg-[#17211C] border-black/10 dark:border-white/10 hover:border-[#2F6B4F]'
+                                  }`}
+                                >
+                                  {picked ? (
+                                    <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                                  ) : (
+                                    <Plus className="w-3 h-3 text-[#2F6B4F] shrink-0" />
+                                  )}
+                                  <span>{g.label}</span>
+                                </button>
+                              );
+                            })}
+                            {dynamicFocusGuides.length === 0 && (
+                              <p className="text-xs text-[#2F6B4F] dark:text-[#7AC49D]">
+                                {isEn
+                                  ? 'All suggested prompts for these topics are already logged today ✓'
+                                  : 'รายการแนะนำของหัวข้อนี้ถูกบันทึกครบแล้ววันนี้ ✓ พิมพ์เพิ่มเองด้านล่างได้เลย'}
+                              </p>
+                            )}
+                          </div>
+
+                          {/* Custom Focus Input */}
+                          <div className="pt-1">
+                            <input
+                              type="text"
+                              value={customFocusNote}
+                              onChange={(e) => setCustomFocusNote(e.target.value)}
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter' && (selectedFocusGuides.length > 0 || customFocusNote.trim())) {
+                                  e.preventDefault();
+                                  handleSaveAndCloseFocusCard();
+                                }
+                              }}
+                              placeholder={
+                                isEn
+                                  ? 'Type anything else you want to focus on today...'
+                                  : 'พิมพ์สิ่งที่ตั้งใจทำหรือโฟกัสเพิ่มเติมเองได้...'
+                              }
+                              className="w-full min-h-[40px] rounded-xl border border-black/12 dark:border-white/15 bg-white dark:bg-[#101714] px-3 text-xs text-[#1A2620] dark:text-white focus:outline-none focus:border-[#2F6B4F]"
+                            />
+                          </div>
+
+                          {/* Save & Close Actions */}
+                          <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                            <button
+                              type="button"
+                              disabled={selectedFocusGuides.length === 0 && !customFocusNote.trim()}
+                              onClick={handleSaveAndCloseFocusCard}
+                              className="flex-1 min-h-[40px] px-4 rounded-xl bg-[#2F6B4F] hover:bg-[#25573F] disabled:opacity-45 text-white text-xs font-semibold transition-colors"
+                            >
+                              {isEn
+                                ? `Save & Close Card${selectedFocusGuides.length + (customFocusNote.trim() ? 1 : 0) > 0 ? ` (${selectedFocusGuides.length + (customFocusNote.trim() ? 1 : 0)})` : ''}`
+                                : `บันทึกและปิดการ์ดนี้${selectedFocusGuides.length + (customFocusNote.trim() ? 1 : 0) > 0 ? ` (${selectedFocusGuides.length + (customFocusNote.trim() ? 1 : 0)} รายการ)` : ''}`}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setFocusCardReopened(false);
+                                markCardCompleted('morning-focus-guide');
+                              }}
+                              className="min-h-[40px] px-3 rounded-xl bg-white dark:bg-[#17211C] border border-black/12 dark:border-white/15 text-xs font-medium text-[#5E6B63] dark:text-[#C5D1CA] hover:border-[#2F6B4F]"
+                            >
+                              {isEn ? 'Close' : 'ปิดการ์ด'}
+                            </button>
+                          </div>
+                        </div>
+                      ))}
+                  </div>
+                );
+              })()}
 
               {morningTab === 'tarot' && (
                 <SaturdaySisterTarot
@@ -1843,60 +2453,129 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
                   dateKey={todayKey}
                   language={language}
                   onSaveTarotDraw={onSaveTarotDraw}
+                  onAddTarotNote={(noteContent, cardName) => {
+                    onAddBuJoEntry({
+                      date: todayKey,
+                      type: 'note',
+                      content: noteContent,
+                      topic: 'ไพ่ทาโรต์',
+                      folder: 'หน้าหลัก',
+                      tags: ['ไพ่ทาโรต์', cardName],
+                      dimension: 'mental',
+                      reminderEnabled: false,
+                    });
+                    showSaved(
+                      isEn
+                        ? `Saved Tarot note for "${cardName}"!`
+                        : `บันทึกโน้ตไพ่ "${cardName}" ลงสมุดบันทึกพร้อมแท็ก #ไพ่ทาโรต์ แล้ว!`
+                    );
+                    onActionToast?.(
+                      isEn ? 'Tarot note saved' : 'บันทึกโน้ตไพ่ทาโรต์เรียบร้อยแล้ว',
+                      noteContent
+                    );
+                  }}
                 />
               )}
 
               {morningTab === 'colors' && (
-                <div className="p-4 rounded-2xl bg-[#FAF8F4] dark:bg-white/5 border border-black/8 dark:border-white/10 space-y-3">
-                  <div className="text-sm font-semibold">
-                    {isEn ? `Lucky Colors for ${auspicious.dayNameEn}` : `สีมงคลประจำ${auspicious.dayNameTh}`}
+                <div className="p-4 rounded-2xl bg-[#FAF8F4] dark:bg-white/5 border border-black/8 dark:border-white/10 space-y-3.5">
+                  <div className="flex items-baseline justify-between gap-2 flex-wrap">
+                    <div className="text-sm font-semibold">
+                      {isEn
+                        ? `Maha Thaksa Lucky Colors · ${auspicious.dayNameEn}`
+                        : `สีเสื้อมงคลประจำ${auspicious.dayNameTh}`}
+                    </div>
+                    <span className="text-[11px] text-[#5E6B63] dark:text-[#98A69D]">
+                      {isEn ? 'Based on Maha Thaksa' : 'ตามหลักมหาทักษา'}
+                    </span>
                   </div>
+
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm">
-                    <div className="space-y-2">
-                      <div className="text-xs text-[#5E6B63] dark:text-[#98A69D]">เสริมการงาน / อำนาจ</div>
-                      <div className="flex flex-wrap gap-2">
-                        {auspicious.luckyWork.map((c) => (
-                          <div key={c.name} className="flex items-center gap-2">
-                            <span className="w-4 h-4 rounded-full border border-black/15" style={{ backgroundColor: c.hex }} />
-                            <span>{c.name}</span>
-                          </div>
-                        ))}
+                    {(
+                      [
+                        {
+                          key: 'health',
+                          labelTh: 'สุขภาพ',
+                          labelEn: 'Health',
+                          swatches: auspicious.health,
+                          isAvoid: false,
+                        },
+                        {
+                          key: 'authority',
+                          labelTh: 'อำนาจ บารมี',
+                          labelEn: 'Authority & Respect',
+                          swatches: auspicious.authority,
+                          isAvoid: false,
+                        },
+                        {
+                          key: 'fortune',
+                          labelTh: 'โชคลาภ เสน่ห์',
+                          labelEn: 'Fortune & Charm',
+                          swatches: auspicious.fortune,
+                          isAvoid: false,
+                        },
+                        {
+                          key: 'wealth',
+                          labelTh: 'การเงิน',
+                          labelEn: 'Finance & Wealth',
+                          swatches: auspicious.wealth,
+                          isAvoid: false,
+                        },
+                        {
+                          key: 'patron',
+                          labelTh: 'ผู้ใหญ่อุปถัมภ์',
+                          labelEn: 'Patronage & Support',
+                          swatches: auspicious.patron,
+                          isAvoid: false,
+                        },
+                        {
+                          key: 'avoid',
+                          labelTh: 'เลี่ยง (กาลกิณี)',
+                          labelEn: 'Avoid Today',
+                          swatches: auspicious.avoid,
+                          isAvoid: true,
+                        },
+                      ] as const
+                    ).map((row) => (
+                      <div
+                        key={row.key}
+                        className={`rounded-xl p-3 border space-y-2 ${
+                          row.isAvoid
+                            ? 'bg-rose-500/[0.05] dark:bg-rose-500/[0.08] border-rose-500/20'
+                            : 'bg-white/75 dark:bg-[#101714]/60 border-black/6 dark:border-white/8'
+                        }`}
+                      >
+                        <div
+                          className={`text-xs font-semibold ${
+                            row.isAvoid
+                              ? 'text-rose-700 dark:text-rose-300'
+                              : 'text-[#5E6B63] dark:text-[#98A69D]'
+                          }`}
+                        >
+                          {isEn ? row.labelEn : row.labelTh}
+                        </div>
+                        <div className="flex flex-wrap gap-x-3 gap-y-1.5">
+                          {row.swatches.map((c) => (
+                            <div key={c.name} className="flex items-center gap-1.5 text-xs">
+                              <span
+                                className="w-4 h-4 rounded-full border border-black/20 dark:border-white/25 shrink-0 shadow-2xs"
+                                style={{ backgroundColor: c.hex }}
+                                aria-hidden="true"
+                              />
+                              <span className="font-medium text-[#1A2620] dark:text-[#EDF2EE]">
+                                {isEn ? c.nameEn || c.name : c.name}
+                              </span>
+                            </div>
+                          ))}
+                        </div>
                       </div>
-                    </div>
-                    <div className="space-y-2">
-                      <div className="text-xs text-[#5E6B63] dark:text-[#98A69D]">เสริมการเงิน / โชคลาภ</div>
-                      <div className="flex flex-wrap gap-2">
-                        {auspicious.luckyWealth.map((c) => (
-                          <div key={c.name} className="flex items-center gap-2">
-                            <span className="w-4 h-4 rounded-full border border-black/15" style={{ backgroundColor: c.hex }} />
-                            <span>{c.name}</span>
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-                    <div className="space-y-2">
-                      <div className="text-xs text-[#5E6B63] dark:text-[#98A69D]">เมตตา / ความรัก</div>
-                      <div className="flex flex-wrap gap-2">
-                        {auspicious.luckyLove.map((c) => (
-                          <div key={c.name} className="flex items-center gap-2">
-                            <span className="w-4 h-4 rounded-full border border-black/15" style={{ backgroundColor: c.hex }} />
-                            <span>{c.name}</span>
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-                    <div className="space-y-2">
-                      <div className="text-xs text-[#5E6B63] dark:text-[#98A69D]">สีที่ควรเลี่ยง</div>
-                      <div className="flex items-center gap-2">
-                        <span className="w-4 h-4 rounded-full border border-black/15" style={{ backgroundColor: auspicious.avoid.hex }} />
-                        <span>{auspicious.avoid.name}</span>
-                      </div>
-                    </div>
+                    ))}
                   </div>
                 </div>
               )}
             </div>
-          )}
+            );
+          })()}
 
           {/* MIDDAY (10:00 - 16:59) */}
           {period === 'midday' && (
@@ -2252,6 +2931,7 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
                         reminderTime: noteReminderOn ? noteReminderTime : undefined,
                       });
                       setFollowUpText('');
+                      markCardCompleted(`evening-guide-${txt}`);
                       showSaved(
                         isEn
                           ? `Added for tomorrow: "${txt}"`
@@ -2271,17 +2951,41 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
             </div>
           )}
 
-          {/* NIGHT / BEDTIME (>= 20:30): Other Unfinished Tasks + Finance + Mood Reflection */}
+          {/* NIGHT / BEDTIME (default 21:00 - 03:59 next day, with late-night check-in after midnight) */}
           {period === 'night' && (
             <div className="space-y-4">
-              <div className="p-4 rounded-2xl bg-[#FAF8F4] dark:bg-white/5 border border-black/6 dark:border-white/10">
-                <h3 className="text-base font-semibold">
-                  {isEn
+              <div
+                className={`p-4 rounded-2xl border ${
+                  lateNightNow
+                    ? 'bg-indigo-50/80 dark:bg-indigo-950/35 border-indigo-200/80 dark:border-indigo-500/30'
+                    : 'bg-[#FAF8F4] dark:bg-white/5 border-black/6 dark:border-white/10'
+                }`}
+              >
+                {lateNightNow && (
+                  <div className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-indigo-700 dark:text-indigo-300 mb-1.5">
+                    <Moon className="w-3.5 h-3.5 shrink-0" />
+                    <span>
+                      {isEn
+                        ? `Past midnight (${String(nowDate.getHours()).padStart(2, '0')}:${String(nowDate.getMinutes()).padStart(2, '0')}) · Staying up late`
+                        : `เลยเที่ยงคืนแล้ว (${String(nowDate.getHours()).padStart(2, '0')}:${String(nowDate.getMinutes()).padStart(2, '0')} น.) · นอนดึกแล้วนะ`}
+                    </span>
+                  </div>
+                )}
+                <h3 className="text-base font-semibold leading-snug">
+                  {lateNightNow
+                    ? isEn
+                      ? "It's getting really late — still awake? Let's wrap up and head to bed soon 🌙"
+                      : 'ดึกมากแล้วนะ ยังไม่นอนอีกเหรอคนเก่ง? รีบเคลียร์แล้วเข้านอนพักผ่อนกันนะ 🌙'
+                    : isEn
                     ? 'How are you feeling tonight before bed?'
                     : 'ก่อนนอนคืนนี้รู้สึกยังไงบ้าง? อยากเล่าอะไรให้ฟังสักนิดไหม'}
                 </h3>
-                <p className="text-xs text-[#5E6B63] dark:text-[#98A69D] mt-1">
-                  {isEn
+                <p className="text-xs text-[#5E6B63] dark:text-[#98A69D] mt-1 leading-relaxed">
+                  {lateNightNow
+                    ? isEn
+                      ? 'Staying up past midnight can drain tomorrow’s energy. Drop any lingering thoughts here, put your phone down, and rest deeply.'
+                      : 'นอนดึกหลังเที่ยงคืนเดี๋ยวพรุ่งนี้จะเพลียนะ ฝากเรื่องที่ค้างในใจไว้ตรงนี้ แล้ววางมือพักสายตานอนหลับให้เต็มอิ่มนะ'
+                    : isEn
                     ? 'Whether today felt bright or tiring, set everything down here and get some rest.'
                     : 'ไม่ว่าวันนี้จะดีมากหรือเหนื่อยหน่อย ก็วางทุกอย่างไว้ตรงนี้ก่อนแล้วพักผ่อนนะ'}
                 </p>
@@ -2358,7 +3062,7 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
               )}
 
               {/* Gentle Bedtime Income/Expense Check-in when no finance logged today */}
-              {todayTransactionsCount === 0 && !bedtimeFinanceDismissed && (
+              {!hasBedtimeFinanceClearedToday && (
                 <div className="p-4 rounded-2xl bg-[#FFF8EC] dark:bg-[#231F16] border border-[#D99B38]/35 space-y-3">
                   <div className="flex items-start justify-between gap-2">
                     <div className="flex items-start gap-2.5 min-w-0">
@@ -2426,11 +3130,12 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
                     <button
                       type="button"
                       onClick={() => {
+                        onUpdateDailyLog({ noSpendingDay: true });
                         markCardCompleted('bedtime-finance');
                         showSaved(
                           isEn
-                            ? 'No-spend day noted! Great job.'
-                            : 'รับทราบจ้า วันนี้ไม่ได้ใช้จ่ายเลย เก่งมากนะ!'
+                            ? 'No-spend day recorded! Great financial discipline.'
+                            : 'บันทึกวันงดช้อปปิ้ง (No Spending Day) แล้ว! เก่งมากนะ'
                         );
                       }}
                       className="min-h-[36px] px-3 rounded-xl text-xs text-[#5E6B63] dark:text-[#98A69D] hover:bg-black/5 dark:hover:bg-white/10"
@@ -2473,6 +3178,7 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
                         }
                         setBedtimeTxAmount('');
                         setBedtimeTxNote('');
+                        markCardCompleted('bedtime-finance');
                         const msg = isEn
                           ? `Logged ฿${amt.toLocaleString('en-US')} (${label})`
                           : `บันทึกรายการ ${amt.toLocaleString('th-TH')} บาท (${label}) แล้ว`;
@@ -2490,6 +3196,26 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
                 </div>
               )}
 
+              {hasBedtimeMoodLoggedToday && !editingCompletedBedtimeMood ? (
+                <div className="p-4 rounded-2xl bg-[#2F6B4F]/10 border border-[#2F6B4F]/25 flex items-center justify-between gap-3">
+                  <div className="text-xs text-[#2F6B4F] dark:text-[#7AC49D] font-medium">
+                    {isEn
+                      ? "Today's mood is already logged and cleared for today ✓"
+                      : 'บันทึกอารมณ์วันนี้เรียบร้อยแล้ว พี่สาวเคลียร์ให้แล้วนะ 🌙'}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setEditingCompletedBedtimeMood(true);
+                      setBedtimeMoodExpanded(true);
+                    }}
+                    className="text-xs font-semibold text-[#2F6B4F] dark:text-[#7AC49D] underline shrink-0"
+                  >
+                    {isEn ? 'Edit / Add Note' : 'แก้ไข / เล่าเพิ่ม'}
+                  </button>
+                </div>
+              ) : (
+                <>
               <div>
                 <div className="flex items-center justify-between gap-2 mb-2">
                   <label className="block text-sm font-medium">
@@ -2510,8 +3236,9 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
                         key={m.score}
                         type="button"
                         onClick={() => {
-                          onUpdateDailyLog({ moodScore: m.score });
+                          setEditingCompletedBedtimeMood(true);
                           setBedtimeMoodExpanded(true);
+                          onUpdateDailyLog({ moodScore: m.score });
                         }}
                         title={isEn ? meta.labelEn : meta.labelTh}
                         className={`min-h-[68px] rounded-2xl border-2 p-1.5 flex flex-col items-center justify-center gap-1 transition-all ${
@@ -2694,6 +3421,8 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
                       reminderEnabled: false,
                     });
                   }
+                  markCardCompleted('bedtime-mood');
+                  setEditingCompletedBedtimeMood(false);
                   finishAndNavigate(
                     isEn ? 'Mood & bedtime reflection saved' : 'บันทึกอารมณ์และเรื่องราวก่อนนอนแล้ว',
                     isEn
@@ -2706,6 +3435,8 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
               >
                 บันทึกความรู้สึกวันนี้
               </button>
+                </>
+              )}
             </div>
           )}
 

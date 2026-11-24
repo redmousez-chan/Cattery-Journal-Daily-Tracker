@@ -1,6 +1,6 @@
 import React from 'react';
 import { Sparkles, X } from 'lucide-react';
-import { getThaiFullDate } from '../data/dimensions';
+import { getJournalDayDate, getThaiFullDate } from '../data/dimensions';
 import type { AppLanguage, TarotDraw } from '../types/journal';
 import { SaturdaySisterTarot } from './SaturdaySisterTarot';
 
@@ -10,6 +10,7 @@ interface TarotModalProps {
   dateKey: string;
   language?: AppLanguage;
   onSaveTarotDraw: (draw: TarotDraw) => void;
+  onAddTarotNote?: (noteContent: string, cardName: string) => void;
   onClose: () => void;
 }
 
@@ -19,6 +20,7 @@ export const TarotModal: React.FC<TarotModalProps> = ({
   dateKey,
   language = 'th',
   onSaveTarotDraw,
+  onAddTarotNote,
   onClose,
 }) => {
   if (!isOpen) return null;
@@ -51,7 +53,7 @@ export const TarotModal: React.FC<TarotModalProps> = ({
                   : 'ไพ่ทาโรต์ประจำวัน · Saturday Sister 78 ใบ'}
               </h2>
               <p className="text-xs text-[#5E6B63] dark:text-[#98A69D] truncate">
-                {getThaiFullDate(new Date(), language)}
+                {getThaiFullDate(getJournalDayDate(), language)}
               </p>
             </div>
           </div>
@@ -72,6 +74,7 @@ export const TarotModal: React.FC<TarotModalProps> = ({
             dateKey={dateKey}
             language={language}
             onSaveTarotDraw={onSaveTarotDraw}
+            onAddTarotNote={onAddTarotNote}
           />
         </div>
       </div>

@@ -4,16 +4,22 @@ import {
   ArrowUp,
   Award,
   BarChart3,
+  CalendarPlus,
   Check,
   CheckCircle2,
+  Eye,
+  EyeOff,
   MoreVertical,
+  NotebookPen,
   Pencil,
   Plus,
   RotateCcw,
   Share2,
+  Sparkles,
   Target,
   Trash2,
   Trophy,
+  Wallet,
   X,
 } from 'lucide-react';
 import {
@@ -21,6 +27,7 @@ import {
   DEFAULT_GOALS_SECTIONS,
   DIMENSIONS,
   DIMENSION_MAP,
+  GOALS_SECTION_LABELS,
   HORIZON_META,
   formatLocalDateKey,
   getCatCareStatus,
@@ -28,7 +35,9 @@ import {
   getCatStageInfo,
   getGentleSisterCheckinFeedback,
   getGoalMiniAmount,
+  getJournalDateKey,
   isGoalReadyForCompletionDecision,
+  normalizeTimePeriodSchedule,
   sortGoalsByPriorityAndDimension,
 } from '../data/dimensions';
 import { getT } from '../data/i18n';
@@ -53,10 +62,18 @@ interface GoalsViewProps {
   cats: CompanionCat[];
   dailyLogs: Record<string, DailyTrackerLog>;
   goalsConfig?: GoalsSectionConfig[];
+  customizeMode?: boolean;
+  onExitCustomizeMode?: () => void;
+  onToggleSection?: (id: GoalsSectionId) => void;
+  onMoveSection?: (id: GoalsSectionId, direction: 'up' | 'down') => void;
+  onResetLayout?: () => void;
   focusedGoalId?: string | null;
   onClearFocusedGoal?: () => void;
   language?: AppLanguage;
   onNavigateTab?: (tab: 'dashboard' | 'goals' | 'planner' | 'garden') => void;
+  onFocusCat?: (catId: string) => void;
+  onQuickNoteForGoal?: (goal: Goal, mode: 'note' | 'event') => void;
+  onQuickFinanceForGoal?: (goal: Goal) => void;
   onOpenOnboarding: (dimension?: LifeDimension) => void;
   onEditGoal: (goal: Goal) => void;
   onDeleteGoal: (goalId: string) => void;
@@ -66,6 +83,43 @@ interface GoalsViewProps {
   onOpenGoalCompletion?: (goalId: string) => void;
   onDismissGoalCompletionAlert?: (goalId: string, permanent?: boolean) => void;
   onActionToast?: (title: string, detail?: string) => void;
+}
+
+const DIMENSION_CARD_TONE: Record<LifeDimension, string> = {
+  physical:
+    'bg-[#F2FAF5] dark:bg-[#13221A] border border-[#2F6B4F]/22 dark:border-[#7AC49D]/22',
+  mental:
+    'bg-[#F6F3FB] dark:bg-[#1C1826] border border-[#7B61B8]/22 dark:border-[#B7A3EA]/22',
+  work:
+    'bg-[#F2F7FB] dark:bg-[#131D26] border border-[#3B6D96]/22 dark:border-[#84B4DC]/22',
+  finance:
+    'bg-[#FDF8EE] dark:bg-[#231D13] border border-[#C58A2B]/25 dark:border-[#E8BC6B]/22',
+  relationships:
+    'bg-[#FDF3F6] dark:bg-[#24161B] border border-[#C45874]/22 dark:border-[#E998AE]/22',
+  growth:
+    'bg-[#F1F9F8] dark:bg-[#132120] border border-[#2E8279]/22 dark:border-[#75C7BE]/22',
+};
+
+function formatLastUpdatedDate(
+  dateKey: string | undefined,
+  todayKey: string,
+  isEn: boolean
+): string {
+  if (!dateKey) return isEn ? 'Not updated yet' : 'ยังไม่เคยอัปเดต';
+  if (dateKey === todayKey) return isEn ? 'Today' : 'วันนี้';
+  const yesterday = new Date();
+  yesterday.setDate(yesterday.getDate() - 1);
+  if (dateKey === formatLocalDateKey(yesterday)) {
+    return isEn ? 'Yesterday' : 'เมื่อวาน';
+  }
+  const parts = dateKey.split('-').map(Number);
+  if (parts.length !== 3 || parts.some((n) => Number.isNaN(n))) return dateKey;
+  const parsed = new Date(parts[0], parts[1] - 1, parts[2]);
+  return parsed.toLocaleDateString(isEn ? 'en-US' : 'th-TH', {
+    day: 'numeric',
+    month: 'short',
+    year: parts[0] !== new Date().getFullYear() ? '2-digit' : undefined,
+  });
 }
 
 function getQuickGoalStep(goal: Goal): number {
@@ -91,10 +145,18 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
   cats,
   dailyLogs,
   goalsConfig,
+  customizeMode = false,
+  onExitCustomizeMode,
+  onToggleSection,
+  onMoveSection,
+  onResetLayout,
   focusedGoalId,
   onClearFocusedGoal,
   language = 'th',
   onNavigateTab,
+  onFocusCat,
+  onQuickNoteForGoal,
+  onQuickFinanceForGoal,
   onOpenOnboarding,
   onEditGoal,
   onDeleteGoal,
@@ -116,6 +178,29 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [logFeedback, setLogFeedback] = useState<string>('');
   const [highlightedGoalId, setHighlightedGoalId] = useState<string | null>(null);
+  const [sparklingGoalId, setSparklingGoalId] = useState<string | null>(null);
+
+  const lastUpdatedByGoalId = useMemo(() => {
+    const map: Record<string, string> = {};
+    for (const [dateKey, log] of Object.entries(dailyLogs)) {
+      const progressMap = log?.goalProgress;
+      if (!progressMap) continue;
+      for (const [goalId, val] of Object.entries(progressMap)) {
+        if ((val || 0) > 0 && (!map[goalId] || dateKey > map[goalId])) {
+          map[goalId] = dateKey;
+        }
+      }
+    }
+    for (const cat of cats) {
+      if (cat.goalId && cat.lastProgressAt) {
+        const key = cat.lastProgressAt.slice(0, 10);
+        if (!map[cat.goalId] || key > map[cat.goalId]) {
+          map[cat.goalId] = key;
+        }
+      }
+    }
+    return map;
+  }, [dailyLogs, cats]);
 
   // Close 3-dot card action menu when clicking outside or pressing Escape
   useEffect(() => {
@@ -168,7 +253,8 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
     [goalsConfig]
   );
 
-  const todayKey = formatLocalDateKey();
+  const morningCutoff = normalizeTimePeriodSchedule(state?.timePeriodSchedule).morningStart;
+  const todayKey = getJournalDateKey(new Date(), morningCutoff);
   const todayLog = dailyLogs[todayKey];
 
   const activeGoals = useMemo(() => goals.filter((g) => !g.trackingEnded), [goals]);
@@ -219,6 +305,10 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
     const isMini = goal.miniHabitModeDate === todayKey;
 
     onLogGoalProgress(goal.id, amount);
+    setSparklingGoalId(goal.id);
+    window.setTimeout(() => {
+      setSparklingGoalId((prev) => (prev === goal.id ? null : prev));
+    }, 1700);
 
     const sisterMsg = isEn
       ? isMini
@@ -463,19 +553,60 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
 
               const todayDone = todayVal >= Math.max(1, goal.dailyTarget);
               const todayLoggedPartial = todayVal > 0 && !todayDone;
+              const todayLoggedAny = todayVal > 0;
+              const isSparkling = sparklingGoalId === goal.id;
+              const lastUpdatedKey = lastUpdatedByGoalId[goal.id];
+              const lastUpdatedText = formatLastUpdatedDate(lastUpdatedKey, todayKey, isEn);
+              const dimCardTone = DIMENSION_CARD_TONE[goal.dimension];
 
               return (
                 <article
                   key={goal.id}
                   id={`goal-card-${goal.id}`}
-                  className={`relative rounded-3xl p-4 space-y-3 scroll-mt-24 transition-all ${
-                    isHighlighted
-                      ? 'bg-white dark:bg-[#17211C] border-2 border-[#2F6B4F] ring-4 ring-[#2F6B4F]/20 shadow-lg'
+                  className={`relative overflow-hidden rounded-3xl p-4 space-y-3 scroll-mt-24 transition-all ${dimCardTone} ${
+                    isSparkling
+                      ? 'goal-sparkle-pop ring-2 ring-[#2F6B4F] border-[#2F6B4F]'
+                      : isHighlighted
+                      ? 'border-2 border-[#2F6B4F] ring-4 ring-[#2F6B4F]/20 shadow-lg'
                       : todayDone
-                      ? 'bg-[#F5FBF7] dark:bg-[#15241C] border border-[#2F6B4F]/35'
-                      : 'bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10'
+                      ? 'ring-1 ring-[#2F6B4F]/30'
+                      : ''
                   }`}
                 >
+                  {/* Subtle "Today ✓" Watermark Stamp whenever this goal has been logged today anywhere in the app */}
+                  {todayLoggedAny && (
+                    <div
+                      aria-hidden="true"
+                      className={`pointer-events-none select-none absolute bottom-12 right-3 -rotate-6 z-0 font-display font-bold tracking-tight flex items-center gap-1 ${
+                        todayDone
+                          ? 'text-2xl sm:text-3xl text-[#2F6B4F]/[0.11] dark:text-[#7AC49D]/[0.13]'
+                          : 'text-xl sm:text-2xl text-[#2F6B4F]/[0.08] dark:text-[#7AC49D]/[0.10]'
+                      }`}
+                    >
+                      <span>{isEn ? 'Today ✓' : 'วันนี้ ✓'}</span>
+                    </div>
+                  )}
+
+                  {/* "ปิ๊งๆ" Sparkle Celebration Overlay on Goal Save */}
+                  {isSparkling && (
+                    <div
+                      aria-hidden="true"
+                      className="pointer-events-none absolute inset-0 overflow-visible z-20"
+                    >
+                      <Sparkles className="sparkle-burst absolute -top-2.5 right-14 w-5 h-5 text-amber-400 drop-shadow-xs" />
+                      <Sparkles
+                        className="sparkle-burst absolute top-3 right-3 w-4 h-4 text-[#2F6B4F] dark:text-[#7AC49D]"
+                        style={{ animationDelay: '120ms' }}
+                      />
+                      <span
+                        className="sparkle-burst absolute -top-2 left-10 text-sm"
+                        style={{ animationDelay: '70ms' }}
+                      >
+                        ✨
+                      </span>
+                    </div>
+                  )}
+
                   {isHighlighted && (
                     <div className="rounded-xl bg-[#2F6B4F]/10 border border-[#2F6B4F]/25 px-3 py-1.5 text-xs font-semibold text-[#2F6B4F] dark:text-[#7AC49D] flex items-center gap-1.5">
                       <Target className="w-3.5 h-3.5 shrink-0" />
@@ -521,17 +652,78 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
                         )}
                       </div>
 
-                      {/* Right cluster: Compact Cat Avatar + Level & 3-Dot Action Menu */}
-                      <div className="flex items-center gap-1.5 shrink-0">
-                        <div
+                      {/* Right cluster: Contextual Quick-Add Icons + Clickable Cat Avatar + 3-Dot Menu */}
+                      <div className="flex items-center gap-1 shrink-0">
+                        {/* Subtle contextual icon shortcuts matched to goal dimension */}
+                        {goal.dimension === 'finance' && onQuickFinanceForGoal && (
+                          <button
+                            type="button"
+                            onClick={() => onQuickFinanceForGoal(goal)}
+                            aria-label={isEn ? 'Log income/expense for this goal' : 'บันทึกรับ-จ่ายสำหรับเป้าหมายนี้'}
+                            title={isEn ? 'Quick Finance Entry' : 'บันทึกรับ-จ่าย / ออมเงิน'}
+                            className="w-7 h-7 rounded-xl bg-[#FAF8F4] dark:bg-white/[0.05] border border-black/8 dark:border-white/10 text-[#5E6B63] dark:text-[#98A69D] hover:text-[#2F6B4F] hover:border-[#2F6B4F]/45 flex items-center justify-center transition-colors"
+                          >
+                            <Wallet className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+                        {onQuickNoteForGoal && (
+                          <button
+                            type="button"
+                            onClick={() => onQuickNoteForGoal(goal, 'note')}
+                            aria-label={isEn ? 'Quick note for this goal' : 'จดโน้ตเกี่ยวกับเป้าหมายนี้'}
+                            title={isEn ? 'Quick Note' : 'จดโน้ตเรื่องนี้'}
+                            className="w-7 h-7 rounded-xl bg-[#FAF8F4] dark:bg-white/[0.05] border border-black/8 dark:border-white/10 text-[#5E6B63] dark:text-[#98A69D] hover:text-[#2F6B4F] hover:border-[#2F6B4F]/45 flex items-center justify-center transition-colors"
+                          >
+                            <NotebookPen className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+                        {goal.dimension !== 'finance' && onQuickNoteForGoal && (
+                          <button
+                            type="button"
+                            onClick={() => onQuickNoteForGoal(goal, 'event')}
+                            aria-label={isEn ? 'Schedule appointment for this goal' : 'เพิ่มนัดหมายเกี่ยวกับเป้าหมายนี้'}
+                            title={isEn ? 'Add Appointment / Reminder' : 'เพิ่มนัดหมายเรื่องนี้'}
+                            className="w-7 h-7 rounded-xl bg-[#FAF8F4] dark:bg-white/[0.05] border border-black/8 dark:border-white/10 text-[#5E6B63] dark:text-[#98A69D] hover:text-[#2F6B4F] hover:border-[#2F6B4F]/45 flex items-center justify-center transition-colors"
+                          >
+                            <CalendarPlus className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+
+                        {/* Clickable Cat Avatar Chip -> navigates directly to this cat in Cat House to feed */}
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (linkedCat && isCatUnlocked) {
+                              if (onFocusCat) {
+                                onFocusCat(linkedCat.id);
+                              } else {
+                                onNavigateTab?.('garden');
+                              }
+                            } else {
+                              onActionToast?.(
+                                isEn ? 'Log progress to unlock cat' : 'บันทึกยอดครั้งแรกเพื่อปลดล็อคน้องแมว',
+                                isEn
+                                  ? 'Once unlocked, tap this cat icon to feed them directly.'
+                                  : 'เมื่อปลดล็อคแล้ว แตะไอคอนน้องแมวตรงนี้เพื่อไปให้อาหารได้ทันทีเลย'
+                              );
+                            }
+                          }}
                           title={
                             isCatUnlocked && linkedCat
-                              ? `${linkedCat.name} · Lv.${catStage?.stage || 1}`
+                              ? isEn
+                                ? `Go feed ${linkedCat.name} (Lv.${catStage?.stage || 1})`
+                                : `ไปให้อาหาร ${linkedCat.name} (Lv.${catStage?.stage || 1})`
                               : isEn
                               ? 'Mystery Cat — Log progress to unlock'
                               : 'แมวปริศนา — บันทึกครั้งแรกเพื่อปลดล็อค'
                           }
-                          className="flex items-center gap-1.5 px-2 py-1 rounded-xl bg-[#FAF8F4] dark:bg-white/[0.05] border border-black/8 dark:border-white/10"
+                          className={`flex items-center gap-1.5 px-2 py-1 rounded-xl border transition-all active:scale-95 ${
+                            isSparkling
+                              ? 'bg-[#FFF9E6] dark:bg-[#2A2414] border-amber-400 shadow-xs'
+                              : isCatUnlocked && linkedCat
+                              ? 'bg-[#FAF8F4] dark:bg-white/[0.05] border-black/8 dark:border-white/10 hover:border-[#2F6B4F]/60 hover:bg-[#EEF6F0] dark:hover:bg-[#192B21] cursor-pointer'
+                              : 'bg-[#FAF8F4] dark:bg-white/[0.05] border-black/8 dark:border-white/10'
+                          }`}
                         >
                           {care?.isRunaway ? (
                             <div className="w-7 h-7 rounded-lg bg-rose-500/12 border border-dashed border-rose-500/40 flex items-center justify-center text-sm">
@@ -544,14 +736,14 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
                               locked={!isCatUnlocked}
                               thin={care?.isThin}
                               plumpness={plumpness}
-                              animState={care?.isThin ? 'hungry' : 'idle'}
+                              animState={isSparkling ? 'happy' : care?.isThin ? 'hungry' : 'idle'}
                               variantSeed={linkedCat?.id || goal.id}
                               size={30}
                             />
                           )}
                           <div className="pr-0.5 text-left leading-tight">
                             <div
-                              className={`text-[11px] font-semibold max-w-[64px] truncate ${
+                              className={`text-[11px] font-semibold max-w-[60px] truncate ${
                                 care?.isRunaway
                                   ? 'text-rose-600 dark:text-rose-300'
                                   : care?.isWarningBeforeRunaway
@@ -577,7 +769,7 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
                               {isCatUnlocked ? `Lv.${catStage?.stage || 1}` : 'Lv.0'}
                             </div>
                           </div>
-                        </div>
+                        </button>
 
                         {/* 3-Dot Overflow Menu Button */}
                         <div className="relative" onClick={(e) => e.stopPropagation()}>
@@ -786,17 +978,22 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
                       />
                     </div>
 
-                    <div className="text-xs text-[#5E6B63] dark:text-[#98A69D] font-mono-num leading-snug break-words">
-                      {freqShortLabel}: {todayVal.toLocaleString(locale)} /{' '}
-                      {goal.dailyTarget.toLocaleString(locale)} {goal.unit}
-                      {' • '}
-                      {isEn ? 'Weekly' : 'รายสัปดาห์'}: {weeklyTargetVal.toLocaleString(locale)}{' '}
-                      {goal.unit}
-                      {!isCatUnlocked && (
-                        <span className="ml-1.5 text-[#2F6B4F] dark:text-[#7AC49D] font-sans font-medium">
-                          · {isEn ? 'Log to unlock cat' : 'บันทึกครั้งแรกปลดล็อคแมว'}
-                        </span>
-                      )}
+                    <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5">
+                      <div className="text-xs text-[#5E6B63] dark:text-[#98A69D] font-mono-num leading-snug break-words">
+                        {freqShortLabel}: {todayVal.toLocaleString(locale)} /{' '}
+                        {goal.dailyTarget.toLocaleString(locale)} {goal.unit}
+                        {' • '}
+                        {isEn ? 'Weekly' : 'รายสัปดาห์'}: {weeklyTargetVal.toLocaleString(locale)}{' '}
+                        {goal.unit}
+                        {!isCatUnlocked && (
+                          <span className="ml-1.5 text-[#2F6B4F] dark:text-[#7AC49D] font-sans font-medium">
+                            · {isEn ? 'Log to unlock cat' : 'บันทึกครั้งแรกปลดล็อคแมว'}
+                          </span>
+                        )}
+                      </div>
+                      <span className="text-[10px] text-[#5E6B63]/80 dark:text-[#98A69D]/80 whitespace-nowrap ml-auto">
+                        {isEn ? `Updated: ${lastUpdatedText}` : `อัปเดตล่าสุด: ${lastUpdatedText}`}
+                      </span>
                     </div>
                   </div>
 
@@ -838,7 +1035,7 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
                           ? `Amount (${goal.unit})`
                           : `ระบุตัวเลข (${goal.unit})`
                       }
-                      className="flex-1 min-w-0 min-h-[42px] rounded-xl border border-black/12 dark:border-white/15 bg-[#FAF8F4] dark:bg-[#101714] px-3 text-sm font-mono-num text-[#1A2620] dark:text-white focus:outline-none focus:border-[#2F6B4F]"
+                      className="flex-1 min-w-0 min-h-[42px] rounded-xl border border-black/12 dark:border-white/15 bg-white/85 dark:bg-[#101714]/85 px-3 text-sm font-mono-num text-[#1A2620] dark:text-white focus:outline-none focus:border-[#2F6B4F]"
                     />
 
                     <button
@@ -1065,6 +1262,103 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
           </div>
         )}
       </div>
+
+      {/* Context-Aware Customize Mode Banner for Goals Screen */}
+      {customizeMode && (
+        <div className="rounded-3xl bg-[#EEF6F0] dark:bg-[#15281E] border border-[#2F6B4F]/40 p-4 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <div className="text-sm font-semibold text-[#2F6B4F] dark:text-[#7AC49D]">
+                {isEn ? 'Customize Goals Screen' : 'โหมดแก้ไขหน้าจอ: เป้าหมาย'}
+              </div>
+              <p className="text-xs text-[#5E6B63] dark:text-[#98A69D]">
+                {isEn
+                  ? 'Show, hide, or reorder sections on your Goals page.'
+                  : 'เลือกซ่อน แสดง หรือจัดลำดับส่วนประกอบในหน้าเป้าหมายได้ทันที'}
+              </p>
+            </div>
+            <div className="flex items-center gap-2">
+              {onResetLayout && (
+                <button
+                  type="button"
+                  onClick={onResetLayout}
+                  className="min-h-[34px] px-3 rounded-xl border border-black/10 dark:border-white/15 bg-white dark:bg-[#17211C] text-xs font-medium inline-flex items-center gap-1"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" />
+                  <span>{isEn ? 'Reset' : 'รีเซ็ต'}</span>
+                </button>
+              )}
+              {onExitCustomizeMode && (
+                <button
+                  type="button"
+                  onClick={onExitCustomizeMode}
+                  className="min-h-[34px] px-3.5 rounded-xl bg-[#2F6B4F] text-white text-xs font-semibold"
+                >
+                  {isEn ? 'Done' : 'เสร็จสิ้น'}
+                </button>
+              )}
+            </div>
+          </div>
+
+          <div className="space-y-1.5">
+            {effectiveSections.map((sec, idx) => {
+              const meta = GOALS_SECTION_LABELS[sec.id];
+              return (
+                <div
+                  key={sec.id}
+                  className={`flex items-center justify-between gap-2 rounded-2xl px-3 py-2 border text-xs ${
+                    sec.visible
+                      ? 'bg-white dark:bg-[#17211C] border-black/8 dark:border-white/10'
+                      : 'bg-black/[0.03] dark:bg-white/[0.03] border-dashed border-black/15 dark:border-white/15 opacity-65'
+                  }`}
+                >
+                  <div className="min-w-0 flex-1">
+                    <div className="font-medium truncate">{isEn ? meta.en : meta.th}</div>
+                  </div>
+                  <div className="flex items-center gap-1 shrink-0">
+                    {onMoveSection && (
+                      <>
+                        <button
+                          type="button"
+                          disabled={idx === 0}
+                          onClick={() => onMoveSection(sec.id, 'up')}
+                          aria-label={isEn ? 'Move up' : 'เลื่อนขึ้น'}
+                          className="w-7 h-7 rounded-lg border border-black/10 dark:border-white/12 flex items-center justify-center disabled:opacity-30"
+                        >
+                          <ArrowUp className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          disabled={idx === effectiveSections.length - 1}
+                          onClick={() => onMoveSection(sec.id, 'down')}
+                          aria-label={isEn ? 'Move down' : 'เลื่อนลง'}
+                          className="w-7 h-7 rounded-lg border border-black/10 dark:border-white/12 flex items-center justify-center disabled:opacity-30"
+                        >
+                          <ArrowDown className="w-3.5 h-3.5" />
+                        </button>
+                      </>
+                    )}
+                    {onToggleSection && (
+                      <button
+                        type="button"
+                        onClick={() => onToggleSection(sec.id)}
+                        className={`min-h-[28px] px-2.5 rounded-lg font-medium inline-flex items-center gap-1 ${
+                          sec.visible
+                            ? 'bg-[#2F6B4F]/12 text-[#2F6B4F] dark:text-[#7AC49D]'
+                            : 'bg-black/8 dark:bg-white/10 text-[#5E6B63] dark:text-[#98A69D]'
+                        }`}
+                      >
+                        {sec.visible ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
+                        <span>{sec.visible ? (isEn ? 'Shown' : 'แสดง') : isEn ? 'Hidden' : 'ซ่อน'}</span>
+                      </button>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
 
       {logFeedback && (
         <div className="p-3.5 rounded-2xl bg-[#2F6B4F]/10 border border-[#2F6B4F]/20 text-xs sm:text-sm font-medium text-[#2F6B4F] dark:text-[#7AC49D]">

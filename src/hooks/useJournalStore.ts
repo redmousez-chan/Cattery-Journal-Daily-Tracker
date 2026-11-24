@@ -3,21 +3,26 @@ import {
   ACCENT_THEMES,
   CAT_COATS,
   CAT_ROOM_SHOP_MAP,
+  DEFAULT_CATTERY_SECTIONS,
   DEFAULT_DASHBOARD_WIDGETS,
   DEFAULT_GOALS_SECTIONS,
   DEFAULT_JOURNAL_TAGS,
   DEFAULT_NOTION_FOLDERS,
   DEFAULT_PLANNER_SECTIONS,
   DIMENSION_MAP,
+  SECRET_CATS,
   createEmptyAppState,
   createInitialAppState,
   detectMealPeriod,
   formatLocalDateKey,
+  getBondingInfo,
   getDaysBetweenDateKeys,
   getHallOfFameEligibility,
   getIsoWeekKey,
+  getJournalDateKey,
   inferAutoTags,
   inferDefaultExpenseCategory,
+  normalizeTimePeriodSchedule,
 } from '../data/dimensions';
 import { clearMemoryTokens } from '../services/googleWorkspace';
 import { computeMilestones } from '../utils/milestones';
@@ -32,6 +37,8 @@ import type {
   BuJoStatus,
   CalendarEventItem,
   CatCoat,
+  CatterySectionConfig,
+  CatterySectionId,
   CompanionCat,
   ConnectedEmailAccount,
   CustomActivityItem,
@@ -49,9 +56,11 @@ import type {
   PlannerDefaultView,
   PlannerSectionConfig,
   PlannerSectionId,
+  SecretCatId,
   ShoppingCategory,
   ShoppingItem,
   TarotDraw,
+  TimePeriodSchedule,
   TodoItem,
   TodoPriority,
 } from '../types/journal';
@@ -175,7 +184,20 @@ function migrateState(parsed: Partial<AppState>): AppState {
   }
 
   const todayKey = formatLocalDateKey();
+  const hasPhoenixBuff = migratedCats.some((c) => c.secretId === 'secret_phoenix' && c.unlocked);
   const normalizedCats: CompanionCat[] = migratedCats.map((c) => {
+    // Secret Cats never get hungry, thin, or run away — always cheerful!
+    if (c.isSecret) {
+      return {
+        ...c,
+        unlocked: true,
+        fullness: 100,
+        happiness: 100,
+        isRunaway: false,
+        bondingXp: c.bondingXp ?? 0,
+        bondingLevel: getBondingInfo(c.bondingXp ?? 0).level,
+      };
+    }
     if (!c.unlocked || c.inHallOfFame || c.archivedRetired) return c;
     const careDates = [c.lastFedAt, c.lastProgressAt, c.returnedAt, c.unlockedAt, c.createdAt].filter(
       (d): d is string => Boolean(d && /^\d{4}-\d{2}-\d{2}$/.test(d))
@@ -188,7 +210,8 @@ function migrateState(parsed: Partial<AppState>): AppState {
 
     let nextFullness = c.fullness;
     if (!c.isRunaway && daysToDecay > 0) {
-      nextFullness = Math.max(0, c.fullness - daysToDecay * 12);
+      const decayPerDay = hasPhoenixBuff ? 9 : 12; // Phoenix Cat reduces hunger decay by 25%
+      nextFullness = Math.max(0, c.fullness - daysToDecay * decayPerDay);
     }
 
     const shouldRunAway =
@@ -347,6 +370,23 @@ function migrateState(parsed: Partial<AppState>): AppState {
             ),
           ];
     })() as PlannerSectionConfig[],
+    catteryConfig: (() => {
+      const existing = Array.isArray(parsed.catteryConfig)
+        ? parsed.catteryConfig.filter((s: any) =>
+            DEFAULT_CATTERY_SECTIONS.some((ds) => ds.id === s?.id)
+          )
+        : [];
+      return existing.length === 0
+        ? DEFAULT_CATTERY_SECTIONS.map((s) => ({ ...s }))
+        : [
+            ...existing,
+            ...DEFAULT_CATTERY_SECTIONS.filter(
+              (ds) => !existing.some((es: any) => es.id === ds.id)
+            ),
+          ];
+    })() as CatterySectionConfig[],
+    sharedTreats: typeof parsed.sharedTreats === 'number' ? Math.max(0, parsed.sharedTreats) : 30,
+    totalCatPets: typeof parsed.totalCatPets === 'number' ? Math.max(0, parsed.totalCatPets) : 0,
     plannerDefaultView:
       parsed.plannerDefaultView === 'day' ||
       parsed.plannerDefaultView === 'week' ||
@@ -430,17 +470,136 @@ function computeFoodAward(
   };
 }
 
+function hasSecretBuff(cats: CompanionCat[], secretId: SecretCatId): boolean {
+  return cats.some((c) => c.isSecret && c.secretId === secretId && c.unlocked);
+}
+
+function evaluateSecretCatUnlocks(nextState: AppState): {
+  state: AppState;
+  newlyUnlocked: CompanionCat | null;
+} {
+  const existingSecretIds = new Set(
+    nextState.cats.filter((c) => c.isSecret && c.secretId).map((c) => c.secretId as SecretCatId)
+  );
+  const today = formatLocalDateKey();
+  const newlyCreated: CompanionCat[] = [];
+
+  const checkCondition = (secretId: SecretCatId): boolean => {
+    if (existingSecretIds.has(secretId)) return false;
+    switch (secretId) {
+      case 'secret_harmony': {
+        const allDims: LifeDimension[] = [
+          'work',
+          'finance',
+          'relationships',
+          'growth',
+          'physical',
+          'mental',
+        ];
+        return allDims.every(
+          (dim) =>
+            nextState.cats.some((c) => !c.isSecret && c.dimension === dim && c.inHallOfFame) ||
+            nextState.goals.some((g) => g.dimension === dim && g.completionOutcome === 'hall_of_fame')
+        );
+      }
+      case 'secret_phoenix': {
+        return nextState.goals.some((g) => {
+          const pct = g.totalTarget > 0 ? (g.currentProgress / g.totalTarget) * 100 : 0;
+          const isCompleted = pct >= 100 || g.completionOutcome === 'hall_of_fame';
+          if (!isCompleted) return false;
+          const linkedCat = nextState.cats.find((c) => !c.isSecret && c.goalId === g.id);
+          return Boolean(linkedCat?.returnedAt || g.lastScaledAt);
+        });
+      }
+      case 'secret_mystic': {
+        const logs = Object.values(nextState.dailyLogs || {});
+        const hasTarot = logs.some((l) => Boolean(l.tarotDraw));
+        const reflectionDays = logs.filter(
+          (l) => l.moodScore != null || Boolean(l.bedtimeStory && l.bedtimeStory.trim().length > 0)
+        ).length;
+        return hasTarot && reflectionDays >= 14;
+      }
+      case 'secret_maneki': {
+        const noSpendDays = Object.values(nextState.dailyLogs || {}).filter((l) =>
+          Boolean(l.noSpendingDay)
+        ).length;
+        return noSpendDays >= 10;
+      }
+      case 'secret_shadow': {
+        return (nextState.totalCatPets || 0) >= 100;
+      }
+      default:
+        return false;
+    }
+  };
+
+  for (const meta of SECRET_CATS) {
+    if (checkCondition(meta.id)) {
+      const secretCat: CompanionCat = {
+        id: meta.id,
+        name: meta.nameTh,
+        coat: meta.baseCoat,
+        dimension: meta.dimension,
+        goalId: `secret-${meta.id}`,
+        goalTitle: meta.titleTh,
+        unlocked: true,
+        unlockedAt: today,
+        xp: 500,
+        fullness: 100,
+        happiness: 100,
+        mealsEaten: 0,
+        foodUnits: 0,
+        isSecret: true,
+        secretId: meta.id,
+        bondingXp: 0,
+        bondingLevel: 1,
+        createdAt: today,
+      };
+      newlyCreated.push(secretCat);
+    }
+  }
+
+  if (newlyCreated.length === 0) {
+    return { state: nextState, newlyUnlocked: null };
+  }
+
+  return {
+    state: {
+      ...nextState,
+      cats: [...nextState.cats, ...newlyCreated],
+      sharedTreats: (nextState.sharedTreats ?? 0) + newlyCreated.length * 25,
+      points: nextState.points + newlyCreated.length * 100,
+    },
+    newlyUnlocked: newlyCreated[0],
+  };
+}
+
 export function useJournalStore() {
   const [state, setState] = useState<AppState>(loadState);
   const [recentlyUnlockedCat, setRecentlyUnlockedCat] = useState<CompanionCat | null>(null);
+  const [recentlyUnlockedSecretCat, setRecentlyUnlockedSecretCat] = useState<CompanionCat | null>(
+    null
+  );
   const [recentlyReturnedCat, setRecentlyReturnedCat] = useState<CompanionCat | null>(null);
 
   const dismissUnlockedCat = useCallback(() => {
     setRecentlyUnlockedCat(null);
   }, []);
 
+  const dismissUnlockedSecretCat = useCallback(() => {
+    setRecentlyUnlockedSecretCat(null);
+  }, []);
+
   const dismissReturnedCat = useCallback(() => {
     setRecentlyReturnedCat(null);
+  }, []);
+
+  const withSecretUnlockCheck = useCallback((candidate: AppState): AppState => {
+    const { state: checked, newlyUnlocked } = evaluateSecretCatUnlocks(candidate);
+    if (newlyUnlocked) {
+      setTimeout(() => setRecentlyUnlockedSecretCat(newlyUnlocked), 0);
+    }
+    return checked;
   }, []);
 
   useEffect(() => {
@@ -608,6 +767,42 @@ export function useJournalStore() {
     setState((prev) => ({ ...prev, plannerDefaultView }));
   }, []);
 
+  const toggleCatterySection = useCallback((sectionId: CatterySectionId) => {
+    setState((prev) => {
+      const current = prev.catteryConfig || DEFAULT_CATTERY_SECTIONS;
+      return {
+        ...prev,
+        catteryConfig: current.map((s) =>
+          s.id === sectionId ? { ...s, visible: !s.visible } : s
+        ),
+      };
+    });
+  }, []);
+
+  const moveCatterySection = useCallback(
+    (sectionId: CatterySectionId, direction: 'up' | 'down') => {
+      setState((prev) => {
+        const list = [...(prev.catteryConfig || DEFAULT_CATTERY_SECTIONS)];
+        const idx = list.findIndex((s) => s.id === sectionId);
+        if (idx === -1) return prev;
+        const swapIdx = direction === 'up' ? idx - 1 : idx + 1;
+        if (swapIdx < 0 || swapIdx >= list.length) return prev;
+        const temp = list[idx];
+        list[idx] = list[swapIdx];
+        list[swapIdx] = temp;
+        return { ...prev, catteryConfig: list };
+      });
+    },
+    []
+  );
+
+  const resetCatteryConfig = useCallback(() => {
+    setState((prev) => ({
+      ...prev,
+      catteryConfig: DEFAULT_CATTERY_SECTIONS.map((s) => ({ ...s })),
+    }));
+  }, []);
+
   const addGoal = useCallback(
     (goal: Omit<Goal, 'id' | 'createdAt' | 'currentProgress'> & { catName?: string }) => {
       const today = formatLocalDateKey();
@@ -704,8 +899,9 @@ export function useJournalStore() {
   }, []);
 
   const logGoalProgress = useCallback((goalId: string, amount: number, dateKey?: string) => {
-    const targetDate = dateKey || formatLocalDateKey();
     setState((prev) => {
+      const targetDate =
+        dateKey || getJournalDateKey(new Date(), prev.timePeriodSchedule?.morningStart ?? 4);
       const goal = prev.goals.find((g) => g.id === goalId);
       if (!goal) return prev;
 
@@ -754,6 +950,19 @@ export function useJournalStore() {
         [goalId]: newAwardedToday,
       };
 
+      // Detect No Spending Day goal check-ins automatically for Maneki-Neko
+      if (
+        amount > 0 &&
+        /no[\s-]?spend|งดช้อป|ไม่ใช้จ่าย|งดซื้อของ/i.test(`${goal.title} ${goal.actionPlanTitle}`)
+      ) {
+        provisionalLogs[targetDate].noSpendingDay = true;
+      }
+
+      const harmonyMult = hasSecretBuff(prev.cats, 'secret_harmony') ? 1.05 : 1;
+      const phoenixBonus = hasSecretBuff(prev.cats, 'secret_phoenix') ? 1.1 : 1;
+      const manekiFinanceMult =
+        goal.dimension === 'finance' && hasSecretBuff(prev.cats, 'secret_maneki') ? 1.1 : 1;
+
       let unlockedCatToReveal: CompanionCat | null = null;
       let returnedCatToCelebrate: CompanionCat | null = null;
       const wasUnlockedBefore = prev.cats.some((c) => c.goalId === goalId && c.unlocked);
@@ -761,7 +970,8 @@ export function useJournalStore() {
         amount > 0 && !wasUnlockedBefore && prev.cats.some((c) => c.goalId === goalId);
       const unlockFoodBonus = willUnlockNow ? 30 : 0;
       const unlockPointBonus = willUnlockNow ? 35 : 0;
-      const totalCatFoodAward = foodDelta + unlockFoodBonus;
+      const buffedFoodDelta = Math.round(foodDelta * manekiFinanceMult);
+      const totalCatFoodAward = buffedFoodDelta + unlockFoodBonus;
 
       const updatedCats = prev.cats.map((c) => {
         if (c.goalId !== goalId) return c;
@@ -778,7 +988,7 @@ export function useJournalStore() {
             lastProgressAt: targetDate,
             lastFullnessDecayDate: targetDate,
             happiness: Math.min(100, c.happiness + 15),
-            xp: c.xp + 25,
+            xp: c.xp + Math.round(25 * harmonyMult),
             foodUnits: (c.foodUnits || 0) + totalCatFoodAward,
           };
           unlockedCatToReveal = revealed;
@@ -796,8 +1006,8 @@ export function useJournalStore() {
             lastFullnessDecayDate: targetDate,
             runawayWarningDismissedAt: undefined,
             fullness: Math.max(45, c.fullness + 45),
-            happiness: Math.min(100, c.happiness + 20),
-            foodUnits: (c.foodUnits || 0) + totalCatFoodAward + 15,
+            happiness: Math.min(100, c.happiness + Math.round(20 * phoenixBonus)),
+            foodUnits: (c.foodUnits || 0) + Math.round((totalCatFoodAward + 15) * phoenixBonus),
           };
           returnedCatToCelebrate = returned;
           return returned;
@@ -818,30 +1028,65 @@ export function useJournalStore() {
         setTimeout(() => setRecentlyReturnedCat(returnedCatToCelebrate), 0);
       }
 
-      const bonusPoints = (amount > 0 ? 10 + Math.round(foodDelta / 5) : 0) + unlockPointBonus;
+      const bonusPoints =
+        (amount > 0 ? Math.round((10 + Math.round(buffedFoodDelta / 5)) * phoenixBonus) : 0) +
+        unlockPointBonus;
+      const sharedTreatGain = amount > 0 ? Math.round(5 * manekiFinanceMult) : 0;
       const nextTotalFoodUnits = updatedCats.reduce((sum, c) => sum + (c.foodUnits || 0), 0);
 
-      return {
+      return withSecretUnlockCheck({
         ...prev,
         goals: updatedGoals,
         cats: updatedCats,
         foodUnits: nextTotalFoodUnits,
+        sharedTreats: (prev.sharedTreats ?? 0) + sharedTreatGain,
         weeklyBonusKeys: nextWeeklyBonusKeys,
         points: prev.points + bonusPoints,
         dailyLogs: provisionalLogs,
-      };
+      });
     });
-  }, []);
+  }, [withSecretUnlockCheck]);
 
   const feedCat = useCallback((catId: string, portionType: FeedPortionType) => {
     const portion = FOOD_PORTIONS[portionType];
     setState((prev) => {
       const cat = prev.cats.find((c) => c.id === catId);
       if (!cat || !cat.unlocked) return prev;
+      const today = formatLocalDateKey();
+
+      // Secret Cats eat from Shared Treat Points and grow Bonding Level (never hungry/chubby)
+      if (cat.isSecret) {
+        const currentShared = prev.sharedTreats ?? 0;
+        if (currentShared < portion.cost) return prev;
+        const nextBondXp = (cat.bondingXp ?? 0) + portion.xpGain;
+        const nextBondLevel = getBondingInfo(nextBondXp).level;
+        const nextCats = prev.cats.map((c) =>
+          c.id === catId
+            ? {
+                ...c,
+                bondingXp: nextBondXp,
+                bondingLevel: nextBondLevel,
+                fullness: 100,
+                happiness: 100,
+                mealsEaten: c.mealsEaten + 1,
+                lastFedAt: today,
+              }
+            : c
+        );
+        return {
+          ...prev,
+          sharedTreats: Math.max(0, currentShared - portion.cost),
+          points: prev.points + 15,
+          cats: nextCats,
+        };
+      }
+
       // Strict goal-isolated feeding: only food earned by this cat's own goal can feed this cat
       if ((cat.foodUnits || 0) < portion.cost) return prev;
 
-      const today = formatLocalDateKey();
+      const harmonyMult = hasSecretBuff(prev.cats, 'secret_harmony') ? 1.05 : 1;
+      const xpEarned = Math.round(portion.xpGain * harmonyMult);
+
       const nextFullness = Math.min(100, cat.fullness + portion.fullnessGain);
       const alreadyFull = cat.fullness >= 85 || nextFullness >= 92;
       const portionWeightMap: Record<FeedPortionType, number> = {
@@ -863,7 +1108,7 @@ export function useJournalStore() {
         c.id === catId
           ? {
               ...c,
-              xp: c.xp + portion.xpGain,
+              xp: c.xp + xpEarned,
               fullness: nextFullness,
               happiness: Math.min(100, c.happiness + portion.happinessGain),
               mealsEaten: c.mealsEaten + 1,
@@ -888,13 +1133,15 @@ export function useJournalStore() {
   }, []);
 
   const dismissRunawayAlert = useCallback((catId: string) => {
-    const today = formatLocalDateKey();
-    setState((prev) => ({
-      ...prev,
-      cats: prev.cats.map((c) =>
-        c.id === catId ? { ...c, runawayWarningDismissedAt: today } : c
-      ),
-    }));
+    setState((prev) => {
+      const today = getJournalDateKey(new Date(), prev.timePeriodSchedule?.morningStart ?? 4);
+      return {
+        ...prev,
+        cats: prev.cats.map((c) =>
+          c.id === catId ? { ...c, runawayWarningDismissedAt: today } : c
+        ),
+      };
+    });
   }, []);
 
   const challengeGoalUpgrade = useCallback((goalId: string, multiplier = 1.25) => {
@@ -1084,20 +1331,39 @@ export function useJournalStore() {
   }, []);
 
   const petCat = useCallback((catId: string) => {
-    setState((prev) => ({
-      ...prev,
-      points: prev.points + 2,
-      cats: prev.cats.map((c) =>
-        c.id === catId && c.unlocked
-          ? {
+    setState((prev) => {
+      const shadowMult = hasSecretBuff(prev.cats, 'secret_shadow') ? 1.15 : 1;
+      const harmonyMult = hasSecretBuff(prev.cats, 'secret_harmony') ? 1.05 : 1;
+      const happyGain = Math.round(8 * shadowMult);
+      const xpGain = Math.max(2, Math.round(2 * harmonyMult));
+      const bondGain = Math.round(6 * shadowMult);
+
+      const nextState: AppState = {
+        ...prev,
+        totalCatPets: (prev.totalCatPets ?? 0) + 1,
+        points: prev.points + 2,
+        cats: prev.cats.map((c) => {
+          if (c.id !== catId || !c.unlocked) return c;
+          if (c.isSecret) {
+            const nextBondXp = (c.bondingXp ?? 0) + bondGain;
+            return {
               ...c,
-              happiness: Math.min(100, c.happiness + 8),
-              xp: c.fullness >= 20 ? c.xp + 2 : c.xp,
-            }
-          : c
-      ),
-    }));
-  }, []);
+              fullness: 100,
+              happiness: 100,
+              bondingXp: nextBondXp,
+              bondingLevel: getBondingInfo(nextBondXp).level,
+            };
+          }
+          return {
+            ...c,
+            happiness: Math.min(100, c.happiness + happyGain),
+            xp: c.fullness >= 20 ? c.xp + xpGain : c.xp,
+          };
+        }),
+      };
+      return withSecretUnlockCheck(nextState);
+    });
+  }, [withSecretUnlockCheck]);
 
   const renameCat = useCallback((catId: string, name: string) => {
     const clean = name.trim();
@@ -1292,12 +1558,15 @@ export function useJournalStore() {
               : c
           ),
           points: prev.points + (outcome === 'hall_of_fame' ? 50 : 0),
+          sharedTreats: (prev.sharedTreats ?? 0) + (outcome === 'hall_of_fame' ? 20 : 0),
         };
       });
+      // Evaluate Secret Cat unlocks after Hall of Fame graduation
+      setState((curr) => withSecretUnlockCheck(curr));
 
       return result;
     },
-    []
+    [withSecretUnlockCheck]
   );
 
   const addBuJoEntry = useCallback(
@@ -1375,6 +1644,7 @@ export function useJournalStore() {
             new Set([...(prev.customTags || DEFAULT_JOURNAL_TAGS), ...cleanedTags])
           ),
           points: prev.points + 5,
+          sharedTreats: (prev.sharedTreats ?? 0) + 10,
         };
       });
       return newEntry;
@@ -1641,8 +1911,16 @@ export function useJournalStore() {
           moodTags: [],
           focusDimensions: [],
         };
-        return {
+        const mysticMult = hasSecretBuff(prev.cats, 'secret_mystic') ? 1.1 : 1;
+        const newlyLoggedMood = patch.moodScore != null && existing.moodScore == null;
+        const newlyLoggedNoSpend = patch.noSpendingDay === true && !existing.noSpendingDay;
+        const treatBonus =
+          (newlyLoggedMood ? Math.round(15 * mysticMult) : 0) +
+          (newlyLoggedNoSpend ? 10 : 0);
+
+        return withSecretUnlockCheck({
           ...prev,
+          sharedTreats: (prev.sharedTreats ?? 0) + treatBonus,
           dailyLogs: {
             ...prev.dailyLogs,
             [dateKey]: {
@@ -1650,10 +1928,10 @@ export function useJournalStore() {
               ...patch,
             },
           },
-        };
+        });
       });
     },
-    []
+    [withSecretUnlockCheck]
   );
 
   const saveTarotDraw = useCallback((dateKey: string, draw: TarotDraw) => {
@@ -1664,9 +1942,13 @@ export function useJournalStore() {
         moodTags: [],
         focusDimensions: [],
       };
-      return {
+      const mysticMult = hasSecretBuff(prev.cats, 'secret_mystic') ? 1.1 : 1;
+      const treatBonus = existing.tarotDraw ? 0 : Math.round(10 * mysticMult);
+
+      return withSecretUnlockCheck({
         ...prev,
         points: existing.tarotDraw ? prev.points : prev.points + 10,
+        sharedTreats: (prev.sharedTreats ?? 0) + treatBonus,
         dailyLogs: {
           ...prev.dailyLogs,
           [dateKey]: {
@@ -1674,9 +1956,9 @@ export function useJournalStore() {
             tarotDraw: draw,
           },
         },
-      };
+      });
     });
-  }, []);
+  }, [withSecretUnlockCheck]);
 
   const addTransaction = useCallback(
     (tx: Omit<FinanceTransaction, 'id'>) => {
@@ -1800,19 +2082,27 @@ export function useJournalStore() {
           }
         }
 
-        return {
+        const manekiMult =
+          tx.type === 'saving' && hasSecretBuff(prev.cats, 'secret_maneki') ? 1.1 : 1;
+
+        return withSecretUnlockCheck({
           ...prev,
           transactions: [newTx, ...prev.transactions],
           goals: updatedGoals,
           cats: updatedCats,
           dailyLogs: nextLogs,
           foodUnits: updatedCats.reduce((sum, c) => sum + (c.foodUnits || 0), 0),
+          sharedTreats:
+            (prev.sharedTreats ?? 0) + (tx.type === 'saving' ? Math.round(8 * manekiMult) : 3),
           weeklyBonusKeys: nextWeeklyBonusKeys,
-          points: prev.points + 5 + Math.round(foodDelta / 5) + unlockPointBonus,
-        };
+          points:
+            prev.points +
+            Math.round((5 + Math.round(foodDelta / 5)) * manekiMult) +
+            unlockPointBonus,
+        });
       });
     },
-    []
+    [withSecretUnlockCheck]
   );
 
   const updateTransaction = useCallback(
@@ -2187,6 +2477,16 @@ export function useJournalStore() {
     }));
   }, []);
 
+  const updateTimePeriodSchedule = useCallback((patch: Partial<TimePeriodSchedule>) => {
+    setState((prev) => ({
+      ...prev,
+      timePeriodSchedule: normalizeTimePeriodSchedule({
+        ...(prev.timePeriodSchedule || {}),
+        ...patch,
+      }),
+    }));
+  }, []);
+
   const addPeriodCycle = useCallback(
     (entry: Omit<PeriodCycleEntry, 'id' | 'createdAt'>): PeriodCycleEntry => {
       const created: PeriodCycleEntry = {
@@ -2239,7 +2539,7 @@ export function useJournalStore() {
   }, []);
 
   const dismissPeriodAlertToday = useCallback(() => {
-    const today = formatLocalDateKey();
+    const today = getJournalDateKey();
     setState((prev) => ({
       ...prev,
       periodSettings: {
@@ -2300,6 +2600,8 @@ export function useJournalStore() {
     state,
     recentlyUnlockedCat,
     dismissUnlockedCat,
+    recentlyUnlockedSecretCat,
+    dismissUnlockedSecretCat,
     recentlyReturnedCat,
     dismissReturnedCat,
     dismissRunawayAlert,
@@ -2317,6 +2619,9 @@ export function useJournalStore() {
     togglePlannerSection,
     movePlannerSection,
     resetPlannerConfig,
+    toggleCatterySection,
+    moveCatterySection,
+    resetCatteryConfig,
     setPlannerDefaultView,
     addGoal,
     updateGoal,
@@ -2379,6 +2684,7 @@ export function useJournalStore() {
     resetAllData,
     toggleFocusDimension,
     updatePeriodSettings,
+    updateTimePeriodSchedule,
     addPeriodCycle,
     updatePeriodCycle,
     deletePeriodCycle,

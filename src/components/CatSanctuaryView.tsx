@@ -1,6 +1,8 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
+  ArrowDown,
+  ArrowUp,
   Award,
   BarChart3,
   BookOpen,
@@ -11,9 +13,12 @@ import {
   Cookie,
   Crown,
   Edit3,
+  Eye,
+  EyeOff,
   Fish,
   Heart,
   Home,
+  Lock,
   Maximize2,
   Minimize2,
   RotateCcw,
@@ -29,21 +34,36 @@ import {
 import {
   CAT_COATS,
   CAT_ROOM_SHOP_ITEMS,
+  CATTERY_SECTION_LABELS,
+  DEFAULT_CATTERY_SECTIONS,
   DIMENSIONS,
   DIMENSION_MAP,
   HALL_OF_FAME_MIN_FULLNESS,
   HALL_OF_FAME_MIN_PCT,
+  SECRET_CATS,
+  SECRET_CAT_MAP,
   formatLocalDateKey,
+  getBondingInfo,
   getCatBodyLabel,
   getCatCareStatus,
   getCatPlumpness,
   getCatStageInfo,
   getHallOfFameEligibility,
+  getJournalDateKey,
   isCatChubby,
+  normalizeTimePeriodSchedule,
 } from '../data/dimensions';
 import { getT } from '../data/i18n';
 import { FOOD_PORTIONS, type FeedPortionType } from '../hooks/useJournalStore';
-import type { AppLanguage, CompanionCat, Goal, LifeDimension } from '../types/journal';
+import type {
+  AppLanguage,
+  CatterySectionConfig,
+  CatterySectionId,
+  CompanionCat,
+  Goal,
+  LifeDimension,
+  TimePeriodSchedule,
+} from '../types/journal';
 import { CatComparisonWorkspace } from './CatComparisonWorkspace';
 import { CatLivingRoom } from './CatLivingRoom';
 import { CatSvg, type CatAnimState } from './CatSvg';
@@ -52,11 +72,18 @@ interface CatSanctuaryViewProps {
   cats: CompanionCat[];
   goals: Goal[];
   foodUnits: number;
+  sharedTreats?: number;
   points: number;
   availableMilestoneCoins?: number;
   ownedRoomItems?: string[];
   placedRoomItems?: string[];
   language?: AppLanguage;
+  catteryConfig?: CatterySectionConfig[];
+  customizeMode?: boolean;
+  onExitCustomizeMode?: () => void;
+  onToggleSection?: (id: CatterySectionId) => void;
+  onMoveSection?: (id: CatterySectionId, direction: 'up' | 'down') => void;
+  onResetLayout?: () => void;
   onFeedCat: (catId: string, portion: FeedPortionType) => void;
   onPetCat: (catId: string) => void;
   onRenameCat: (catId: string, name: string) => void;
@@ -77,6 +104,8 @@ interface CatSanctuaryViewProps {
   ) => void;
   onResetCatPositions?: (scene: 'room' | 'garden') => void;
   onOpenGoalCompletion?: (goalId: string) => void;
+  onDismissRunawayAlert?: (catId: string) => void;
+  timePeriodSchedule?: TimePeriodSchedule;
   focusedCatId?: string | null;
   onClearFocusedCat?: () => void;
 }
@@ -201,8 +230,17 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
   onMoveCatPosition,
   onResetCatPositions,
   onOpenGoalCompletion,
+  onDismissRunawayAlert,
+  timePeriodSchedule,
   focusedCatId,
   onClearFocusedCat,
+  sharedTreats = 0,
+  catteryConfig,
+  customizeMode = false,
+  onExitCustomizeMode,
+  onToggleSection,
+  onMoveSection,
+  onResetLayout,
 }) => {
   const isEn = language === 'en';
   const locale = isEn ? 'en-US' : 'th-TH';
@@ -255,17 +293,23 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
     };
   }, [focusedCatId, onClearFocusedCat]);
 
-  const todayKey = formatLocalDateKey();
+  const morningCutoff = normalizeTimePeriodSchedule(timePeriodSchedule).morningStart;
+  const todayKey = getJournalDateKey(new Date(), morningCutoff);
 
   const activeCats = useMemo(
     () => cats.filter((c) => !c.inHallOfFame && !c.archivedRetired),
     [cats]
   );
 
+  const unlockedSecretCats = useMemo(
+    () => cats.filter((c) => c.isSecret && c.unlocked),
+    [cats]
+  );
+
   const hungryActiveCats = useMemo(
     () =>
       activeCats.filter((c) => {
-        if (!c.unlocked) return false;
+        if (!c.unlocked || c.isSecret) return false;
         const care = getCatCareStatus(c, todayKey);
         return care.isRunaway || care.isThin || c.fullness < 55;
       }),
@@ -273,7 +317,7 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
   );
 
   const chubbyActiveCats = useMemo(
-    () => activeCats.filter((c) => c.unlocked && !c.isRunaway && isCatChubby(c)),
+    () => activeCats.filter((c) => c.unlocked && !c.isSecret && !c.isRunaway && isCatChubby(c)),
     [activeCats]
   );
 
@@ -282,6 +326,11 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
     if (statusFilter === 'chubby') return chubbyActiveCats;
     return activeCats;
   }, [activeCats, hungryActiveCats, chubbyActiveCats, statusFilter]);
+
+  const catterySections = useMemo(
+    () => (catteryConfig?.length ? catteryConfig : DEFAULT_CATTERY_SECTIONS),
+    [catteryConfig]
+  );
 
   const hallOfFameCats = useMemo(
     () =>
@@ -367,36 +416,81 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
   );
 
   const runawayCats = useMemo(
-    () => activeCats.filter((c) => c.unlocked && c.isRunaway),
-    [activeCats]
+    () =>
+      activeCats.filter(
+        (c) => c.unlocked && c.isRunaway && c.runawayWarningDismissedAt !== todayKey
+      ),
+    [activeCats, todayKey]
   );
 
   const warningHungryCats = useMemo(
     () =>
       activeCats.filter((c) => {
         if (!c.unlocked || c.isRunaway) return false;
+        if (c.runawayWarningDismissedAt === todayKey) return false;
         return getCatCareStatus(c, todayKey).isWarningBeforeRunaway;
       }),
     [activeCats, todayKey]
   );
 
   const activeCatCare = activeCat ? getCatCareStatus(activeCat, todayKey) : null;
-  const activeCatChubby = activeCat ? isCatChubby(activeCat) : false;
-  const activeCatPlumpness = activeCat
-    ? getCatPlumpness(activeCat, Boolean(activeCatCare?.isThin))
-    : 0;
-  const activeCatBodyLabel = activeCat
+  const activeCatChubby = activeCat && !activeCat.isSecret ? isCatChubby(activeCat) : false;
+  const activeCatPlumpness =
+    activeCat && !activeCat.isSecret
+      ? getCatPlumpness(activeCat, Boolean(activeCatCare?.isThin))
+      : 0;
+  const activeCatBodyLabel = activeCat?.isSecret
+    ? isEn
+      ? 'Always Cheerful'
+      : 'อารมณ์ดีเสมอ'
+    : activeCat
     ? getCatBodyLabel(activeCatPlumpness, Boolean(activeCatCare?.isThin), isEn)
     : '';
   const activeCatFood = activeCat?.foodUnits ?? 0;
+  const activeSecretMeta = activeCat?.secretId ? SECRET_CAT_MAP[activeCat.secretId] : null;
+  const activeBondingInfo = activeCat?.isSecret
+    ? getBondingInfo(activeCat.bondingXp ?? 0)
+    : null;
+  const effectiveTreatBank = activeCat?.isSecret ? sharedTreats : activeCatFood;
+
+  const [autoIdlePose, setAutoIdlePose] = useState<CatAnimState>('idle');
+
+  useEffect(() => {
+    setAutoIdlePose('idle');
+    if (!activeCat || !activeCat.unlocked || activeCatCare?.isRunaway) return;
+    const pool: CatAnimState[] = [
+      'idle',
+      'jumping',
+      'scratchingEar',
+      'scratching',
+      'grooming',
+      'lickingBody',
+      'playing',
+      'sleepingCurled',
+      'sleepingBellyUp',
+    ];
+    let resetTimer: number | null = null;
+    const intervalId = window.setInterval(() => {
+      const picked = pool[Math.floor(Math.random() * pool.length)];
+      setAutoIdlePose(picked);
+      if (resetTimer) window.clearTimeout(resetTimer);
+      resetTimer = window.setTimeout(() => {
+        setAutoIdlePose('idle');
+      }, 3400);
+    }, 5200);
+    return () => {
+      window.clearInterval(intervalId);
+      if (resetTimer) window.clearTimeout(resetTimer);
+    };
+  }, [activeCat?.id, activeCat?.unlocked, activeCatCare?.isRunaway]);
 
   const stageInfo = activeCat ? getCatStageInfo(activeCat.xp) : null;
   const effectiveAnim: CatAnimState =
     animAction !== 'idle'
       ? animAction
-      : activeCat && (activeCat.fullness < 35 || activeCatCare?.isThin)
+      : activeCat && !activeCat.isSecret && (activeCat.fullness < 35 || activeCatCare?.isThin)
       ? 'hungry'
-      : 'idle';
+      : autoIdlePose;
 
   const triggerReaction = (state: CatAnimState, msg: string) => {
     setAnimAction(state);
@@ -410,6 +504,33 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
   const handleFeed = (portion: FeedPortionType) => {
     if (!activeCat) return;
     const item = FOOD_PORTIONS[portion];
+    if (activeCat.isSecret) {
+      if (sharedTreats < item.cost) {
+        setReactionText(
+          isEn
+            ? `Not enough Shared Treats yet — write journal notes, log moods, draw tarot, or log goals to earn more!`
+            : `แต้มขนมส่วนกลางยังไม่พอ — จดสมุดบันทึก เช็คอินอารมณ์ เปิดไพ่ หรืออัปเดตเป้าหมายเพื่อสะสมแต้มขนมนะ!`
+        );
+        setTimeout(() => setReactionText(''), 3000);
+        return;
+      }
+      onFeedCat(activeCat.id, portion);
+      const badgeId = Date.now();
+      setFoodDeltaBadge({ id: badgeId, amount: item.cost });
+      window.setTimeout(() => {
+        setFoodDeltaBadge((prev) => (prev?.id === badgeId ? null : prev));
+      }, 1400);
+      const msg = isEn
+        ? `Purr~ ${activeCat.name} loved the special treat! (+${item.xpGain} Bonding XP)`
+        : `เมี้ยว~ ${activeCat.name} ชอบขนมมากเลย! (+${item.xpGain} ความสนิท)`;
+      triggerReaction('eating', msg);
+      onActionToast?.(
+        isEn ? `Gave treat to ${activeCat.name}` : `ให้ขนม ${activeCat.name} แล้ว`,
+        `-${item.cost} ${isEn ? 'shared treats' : 'แต้มขนมส่วนกลาง'} · +${item.xpGain} Bonding XP`
+      );
+      return;
+    }
+
     if (activeCatFood < item.cost) {
       setReactionText(
         isEn
@@ -445,7 +566,11 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
     onPetCat(activeCat.id);
     triggerReaction(
       'happy',
-      isEn
+      activeCat.isSecret
+        ? isEn
+          ? `Sparkle purr~ ${activeCat.name} feels closer to you! (+Bonding XP)`
+          : `เมี้ยว~ ${activeCat.name} คลอเคลียอย่างมีความสุข (+ความสนิท)`
+        : isEn
         ? `Purr~ ${activeCat.name} loves the pets! (+8 Happiness)`
         : `เมี้ยว~ ${activeCat.name} อารมณ์ดีมาก (+8 ความสุข)`
     );
@@ -718,6 +843,121 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
               );
             })}
           </div>
+
+          {/* Secret Cats Special Collection (สายพันธุ์พิเศษ) */}
+          <div className="pt-2 space-y-3">
+            <div className="bg-gradient-to-br from-[#FFF9ED] via-[#FAF6EC] to-[#F3F8F5] dark:from-[#1D231E] dark:via-[#17211C] dark:to-[#131C18] border border-amber-400/35 rounded-3xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div>
+                <h2 className="text-base sm:text-lg font-semibold flex items-center gap-2 text-[#1A2620] dark:text-white">
+                  <Sparkles className="w-5 h-5 text-amber-500 shrink-0" />
+                  <span>
+                    {isEn
+                      ? 'Special Breeds (Secret Cats)'
+                      : 'สายพันธุ์พิเศษ (Secret Cats)'}
+                  </span>
+                </h2>
+                <p className="text-xs sm:text-sm text-[#5E6B63] dark:text-[#98A69D] mt-0.5 leading-relaxed">
+                  {isEn
+                    ? 'Rare guardian cats that unlock automatically from hidden achievements. They never get hungry, eat Shared Treats, and grant permanent passive buffs!'
+                    : 'น้องแมวหายากที่จะปลดล็อคอัตโนมัติเมื่อทำภารกิจลับสำเร็จ ไม่มีวันหิวหรือหนีเที่ยว ใช้แต้มขนมส่วนกลางเลี้ยงเพื่อเพิ่มความสนิท และมีสกิลติดตัวช่วยคุณทุกวัน!'}
+                </p>
+              </div>
+              <div className="text-xs font-mono-num font-semibold text-amber-700 dark:text-amber-300 shrink-0">
+                {unlockedSecretCats.length}/{SECRET_CATS.length}{' '}
+                {isEn ? 'Discovered' : 'ตัวที่ค้นพบแล้ว'}
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+              {SECRET_CATS.map((meta) => {
+                const ownedSecret = cats.find((c) => c.secretId === meta.id && c.unlocked);
+                const bonding = ownedSecret ? getBondingInfo(ownedSecret.bondingXp ?? 0) : null;
+                return (
+                  <article
+                    key={meta.id}
+                    className={`rounded-2xl border p-4 flex flex-col justify-between gap-3 transition-all ${
+                      ownedSecret
+                        ? 'bg-white dark:bg-[#17211C] border-amber-400/45 shadow-xs'
+                        : 'bg-[#FAF8F4]/90 dark:bg-white/[0.03] border-dashed border-black/15 dark:border-white/15'
+                    }`}
+                  >
+                    <div className="flex items-start gap-3">
+                      <div
+                        className={`w-20 h-20 rounded-2xl bujo-dots flex items-center justify-center shrink-0 border ${
+                          ownedSecret
+                            ? 'bg-gradient-to-br from-[#FFF9E8] to-[#F3F8F5] dark:from-[#211E14] dark:to-[#131C18] border-amber-400/35'
+                            : 'bg-black/[0.04] dark:bg-white/[0.04] border-black/10 dark:border-white/10'
+                        }`}
+                      >
+                        <CatSvg
+                          coat={meta.baseCoat}
+                          secretId={meta.id}
+                          stage={4}
+                          animState={ownedSecret ? 'happy' : 'idle'}
+                          locked={!ownedSecret}
+                          size={74}
+                        />
+                      </div>
+                      <div className="min-w-0 flex-1 space-y-1">
+                        <div className="flex items-center justify-between gap-1.5">
+                          <h3 className="text-sm font-semibold truncate">
+                            {ownedSecret
+                              ? ownedSecret.name
+                              : '???'}
+                          </h3>
+                          {ownedSecret && bonding ? (
+                            <span className="px-2 py-0.5 rounded-full bg-amber-100 dark:bg-amber-900/40 text-amber-800 dark:text-amber-200 text-[10px] font-mono-num font-semibold shrink-0">
+                              Lv.{bonding.level}
+                            </span>
+                          ) : (
+                            <span className="inline-flex items-center gap-0.5 text-[10px] font-medium text-[#5E6B63] dark:text-[#98A69D] shrink-0">
+                              <Lock className="w-3 h-3" />
+                              <span>{isEn ? 'Locked' : 'ยังไม่ปลดล็อค'}</span>
+                            </span>
+                          )}
+                        </div>
+                        <div className="text-[11px] font-medium text-amber-700 dark:text-amber-300">
+                          {ownedSecret
+                            ? isEn
+                              ? meta.breedEn
+                              : meta.breedTh
+                            : isEn
+                            ? 'Secret Guardian Cat'
+                            : 'น้องแมวปริศนาสายพันธุ์พิเศษ'}
+                        </div>
+                        <p className="text-[11px] text-[#5E6B63] dark:text-[#98A69D] leading-relaxed">
+                          {ownedSecret
+                            ? isEn
+                              ? meta.buffEn
+                              : meta.buffTh
+                            : isEn
+                            ? `Hint: ${meta.hintEn}`
+                            : `คำใบ้: ${meta.hintTh}`}
+                        </p>
+                      </div>
+                    </div>
+
+                    {ownedSecret ? (
+                      <button
+                        type="button"
+                        onClick={() => handleSelectCatFromComparison(ownedSecret.id)}
+                        className="w-full min-h-[38px] rounded-xl bg-[#2F6B4F] hover:bg-[#25573F] text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors"
+                      >
+                        <Sparkles className="w-3.5 h-3.5" />
+                        <span>{isEn ? 'Care & Give Treats' : 'ไปดูแลน้อง & ให้ขนม'}</span>
+                      </button>
+                    ) : (
+                      <div className="rounded-xl bg-black/[0.04] dark:bg-white/[0.04] px-3 py-2 text-[11px] text-[#5E6B63] dark:text-[#98A69D] text-center">
+                        {isEn
+                          ? 'Unlocks automatically when condition is met'
+                          : 'ปลดล็อคอัตโนมัติเมื่อทำเงื่อนไขลับสำเร็จ'}
+                      </div>
+                    )}
+                  </article>
+                );
+              })}
+            </div>
+          </div>
         </section>
       ) : sanctuaryTab === 'hallOfFame' ? (
         <section className="space-y-5">
@@ -932,32 +1172,47 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
             const linkedGoal = goals.find((g) => g.id === cat.goalId);
             return (
               <div key={cat.id} className="flex flex-col gap-3">
-                <div className="flex items-start gap-3 w-full">
-                  <div className="w-10 h-10 rounded-2xl bg-rose-500/15 text-rose-700 dark:text-rose-300 flex items-center justify-center shrink-0 text-lg mt-0.5">
-                    🐾
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <div className="text-xs font-semibold text-rose-700 dark:text-rose-300">
-                      {isEn
-                        ? `${cat.name} wandered away because they were hungry!`
-                        : `แจ้งเตือน: ${cat.name} ผอมหิวจนแอบหนีออกจากบ้านไปแล้ว!`}
+                <div className="flex items-start justify-between gap-2.5 w-full">
+                  <div className="flex items-start gap-3 min-w-0 flex-1">
+                    <div className="w-10 h-10 rounded-2xl bg-rose-500/15 text-rose-700 dark:text-rose-300 flex items-center justify-center shrink-0 text-lg mt-0.5">
+                      🐾
                     </div>
-                    <p className="text-sm font-medium mt-1 leading-relaxed break-words">
-                      {isEn ? (
-                        <>
-                          Log any progress on{' '}
-                          <strong>&ldquo;{linkedGoal?.title || cat.goalTitle}&rdquo;</strong> to
-                          call {cat.name} straight back home.
-                        </>
-                      ) : (
-                        <>
-                          เพียงกลับไปเพิ่มความคืบหน้าในเป้าหมาย{' '}
-                          <strong>&ldquo;{linkedGoal?.title || cat.goalTitle}&rdquo;</strong>{' '}
-                          น้อง {cat.name} จะรีบวิ่งกลับมาบ้านพร้อมความสุขทันทีนะ
-                        </>
-                      )}
-                    </p>
+                    <div className="min-w-0 flex-1">
+                      <div className="text-xs font-semibold text-rose-700 dark:text-rose-300">
+                        {isEn
+                          ? `${cat.name} wandered away because they were hungry!`
+                          : `แจ้งเตือน: ${cat.name} ผอมหิวจนแอบหนีออกจากบ้านไปแล้ว!`}
+                      </div>
+                      <p className="text-sm font-medium mt-1 leading-relaxed break-words">
+                        {isEn ? (
+                          <>
+                            Log any progress on{' '}
+                            <strong>&ldquo;{linkedGoal?.title || cat.goalTitle}&rdquo;</strong> to
+                            call {cat.name} straight back home.
+                          </>
+                        ) : (
+                          <>
+                            เพียงกลับไปเพิ่มความคืบหน้าในเป้าหมาย{' '}
+                            <strong>&ldquo;{linkedGoal?.title || cat.goalTitle}&rdquo;</strong>{' '}
+                            น้อง {cat.name} จะรีบวิ่งกลับมาบ้านพร้อมความสุขทันทีนะ
+                          </>
+                        )}
+                      </p>
+                    </div>
                   </div>
+                  {onDismissRunawayAlert && (
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onDismissRunawayAlert(cat.id);
+                      }}
+                      aria-label={isEn ? 'Dismiss alert for today' : 'ปิดการแจ้งเตือนนี้สำหรับวันนี้'}
+                      className="min-h-[38px] min-w-[38px] rounded-xl text-rose-700/75 dark:text-rose-300/80 hover:bg-rose-500/15 flex items-center justify-center shrink-0 -mt-1 -mr-1 cursor-pointer"
+                    >
+                      <X className="w-4 h-4" />
+                    </button>
+                  )}
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
                   <button
@@ -985,32 +1240,47 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
             const linkedGoal = goals.find((g) => g.id === cat.goalId);
             return (
               <div key={cat.id} className="flex flex-col gap-3">
-                <div className="flex items-start gap-3 w-full">
-                  <div className="w-10 h-10 rounded-2xl bg-amber-500/15 text-amber-700 dark:text-amber-300 flex items-center justify-center shrink-0 mt-0.5">
-                    <AlertTriangle className="w-5 h-5" />
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <div className="text-xs font-semibold text-amber-800 dark:text-amber-300">
-                      {isEn
-                        ? `Warning: ${cat.name} is getting thin & hungry (${care.daysUntilRunaway}d before wandering off)`
-                        : `เตือนก่อนน้องหนี: ${cat.name} เริ่มผอมและหิวมากแล้ว (อีก ${care.daysUntilRunaway} วันน้องอาจหนีเที่ยว)`}
+                <div className="flex items-start justify-between gap-2.5 w-full">
+                  <div className="flex items-start gap-3 min-w-0 flex-1">
+                    <div className="w-10 h-10 rounded-2xl bg-amber-500/15 text-amber-700 dark:text-amber-300 flex items-center justify-center shrink-0 mt-0.5">
+                      <AlertTriangle className="w-5 h-5" />
                     </div>
-                    <p className="text-sm font-medium mt-1 leading-relaxed break-words">
-                      {isEn ? (
-                        <>
-                          Update{' '}
-                          <strong>&ldquo;{linkedGoal?.title || cat.goalTitle}&rdquo;</strong> or
-                          feed {cat.name} to keep them happy at home.
-                        </>
-                      ) : (
-                        <>
-                          รีบอัปเดตเป้าหมาย{' '}
-                          <strong>&ldquo;{linkedGoal?.title || cat.goalTitle}&rdquo;</strong>{' '}
-                          หรือให้อาหาร {cat.name} ก่อนน้องจะหิวจนหนีไปนะ
-                        </>
-                      )}
-                    </p>
+                    <div className="min-w-0 flex-1">
+                      <div className="text-xs font-semibold text-amber-800 dark:text-amber-300">
+                        {isEn
+                          ? `Warning: ${cat.name} is getting thin & hungry (${care.daysUntilRunaway}d before wandering off)`
+                          : `เตือนก่อนน้องหนี: ${cat.name} เริ่มผอมและหิวมากแล้ว (อีก ${care.daysUntilRunaway} วันน้องอาจหนีเที่ยว)`}
+                      </div>
+                      <p className="text-sm font-medium mt-1 leading-relaxed break-words">
+                        {isEn ? (
+                          <>
+                            Update{' '}
+                            <strong>&ldquo;{linkedGoal?.title || cat.goalTitle}&rdquo;</strong> or
+                            feed {cat.name} to keep them happy at home.
+                          </>
+                        ) : (
+                          <>
+                            รีบอัปเดตเป้าหมาย{' '}
+                            <strong>&ldquo;{linkedGoal?.title || cat.goalTitle}&rdquo;</strong>{' '}
+                            หรือให้อาหาร {cat.name} ก่อนน้องจะหิวจนหนีไปนะ
+                          </>
+                        )}
+                      </p>
+                    </div>
                   </div>
+                  {onDismissRunawayAlert && (
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onDismissRunawayAlert(cat.id);
+                      }}
+                      aria-label={isEn ? 'Dismiss alert for today' : 'ปิดการแจ้งเตือนนี้สำหรับวันนี้'}
+                      className="min-h-[38px] min-w-[38px] rounded-xl text-amber-800/75 dark:text-amber-200/80 hover:bg-amber-500/15 flex items-center justify-center shrink-0 -mt-1 -mr-1 cursor-pointer"
+                    >
+                      <X className="w-4 h-4" />
+                    </button>
+                  )}
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
                   <button
@@ -1114,24 +1384,214 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
         </section>
       )}
 
-      {/* Illustrated Cozy Living Room & Conservatory Cat Garden */}
-      <div ref={livingRoomRef} data-tour="cat-living-room" className="scroll-mt-20">
-        <CatLivingRoom
-          cats={activeCats}
-          selectedCatId={activeCat?.id || ''}
-          onSelectCat={handleLivingRoomSelect}
-          onMoveCatPosition={onMoveCatPosition}
-          onResetCatPositions={onResetCatPositions}
-          pettedCatId={pettedRoomCatId}
-          speechBubble={speechBubble}
-          placedItems={placedRoomItems}
-          sparkleItemId={sparkleItemId}
-          shopCoins={availableMilestoneCoins}
-          onOpenShop={() => setShowShopModal(true)}
-          language={language}
-        />
-      </div>
+      {/* Context-Aware Customize Mode Banner for Cat Sanctuary */}
+      {customizeMode && (
+        <section
+          aria-label={isEn ? 'Customize Cattery Screen' : 'โหมดแก้ไขหน้าจอบ้านแมว'}
+          className="rounded-3xl border-2 border-[#2F6B4F]/45 bg-[#2F6B4F]/[0.06] dark:bg-[#2F6B4F]/15 p-4 space-y-3"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 className="text-sm font-semibold text-[#1A2620] dark:text-white">
+                {isEn ? 'Customize Cat House Screen' : 'โหมดแก้ไขหน้าจอ · บ้านแมวของฉัน'}
+              </h2>
+              <p className="text-xs text-[#5E6B63] dark:text-[#98A69D]">
+                {isEn
+                  ? 'Show, hide, or reorder sections, or drag cats directly inside the room scene.'
+                  : 'ซ่อน แสดง หรือจัดเรียงส่วนต่างๆ ในหน้าบ้านแมว (และลากจัดตำแหน่งน้องแมวในห้องได้ทันที)'}
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-1.5">
+              {onResetCatPositions && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onResetCatPositions('room');
+                    onResetCatPositions('garden');
+                    onActionToast?.(
+                      isEn ? 'Reset cat positions' : 'รีเซ็ตตำแหน่งน้องแมวเรียบร้อยแล้ว'
+                    );
+                  }}
+                  className="min-h-[34px] px-2.5 rounded-xl border border-black/10 dark:border-white/15 bg-white dark:bg-[#17211C] text-xs font-medium hover:border-[#2F6B4F]"
+                >
+                  {isEn ? 'Reset Cat Spots' : 'จัดตำแหน่งแมวใหม่'}
+                </button>
+              )}
+              {onResetLayout && (
+                <button
+                  type="button"
+                  onClick={onResetLayout}
+                  className="min-h-[34px] px-2.5 rounded-xl border border-black/10 dark:border-white/15 bg-white dark:bg-[#17211C] text-xs font-medium inline-flex items-center gap-1 hover:border-[#2F6B4F]"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" />
+                  <span>{isEn ? 'Reset' : 'รีเซ็ต'}</span>
+                </button>
+              )}
+              {onExitCustomizeMode && (
+                <button
+                  type="button"
+                  onClick={onExitCustomizeMode}
+                  className="min-h-[34px] px-3 rounded-xl bg-[#2F6B4F] text-white text-xs font-semibold hover:bg-[#25573F]"
+                >
+                  {isEn ? 'Done' : 'เสร็จสิ้น'}
+                </button>
+              )}
+            </div>
+          </div>
 
+          <div className="space-y-1.5">
+            {catterySections.map((sec, idx) => {
+              const label = CATTERY_SECTION_LABELS[sec.id];
+              return (
+                <div
+                  key={sec.id}
+                  className={`flex items-center justify-between gap-2 px-3 py-2 rounded-2xl border transition-colors ${
+                    sec.visible
+                      ? 'bg-white dark:bg-[#17211C] border-black/10 dark:border-white/12'
+                      : 'bg-black/[0.03] dark:bg-white/[0.03] border-dashed border-black/15 dark:border-white/15 opacity-65'
+                  }`}
+                >
+                  <span className="text-xs font-medium truncate">
+                    {label ? (isEn ? label.en : label.th) : sec.id}
+                  </span>
+                  <div className="flex items-center gap-1 shrink-0">
+                    {onMoveSection && (
+                      <>
+                        <button
+                          type="button"
+                          disabled={idx === 0}
+                          onClick={() => onMoveSection(sec.id, 'up')}
+                          aria-label={isEn ? 'Move up' : 'เลื่อนขึ้น'}
+                          className="min-h-[30px] min-w-[30px] rounded-lg border border-black/10 dark:border-white/12 flex items-center justify-center disabled:opacity-30 hover:border-[#2F6B4F]"
+                        >
+                          <ArrowUp className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          disabled={idx === catterySections.length - 1}
+                          onClick={() => onMoveSection(sec.id, 'down')}
+                          aria-label={isEn ? 'Move down' : 'เลื่อนลง'}
+                          className="min-h-[30px] min-w-[30px] rounded-lg border border-black/10 dark:border-white/12 flex items-center justify-center disabled:opacity-30 hover:border-[#2F6B4F]"
+                        >
+                          <ArrowDown className="w-3.5 h-3.5" />
+                        </button>
+                      </>
+                    )}
+                    {onToggleSection && (
+                      <button
+                        type="button"
+                        onClick={() => onToggleSection(sec.id)}
+                        aria-label={
+                          sec.visible
+                            ? isEn
+                              ? 'Hide section'
+                              : 'ซ่อนส่วนนี้'
+                            : isEn
+                            ? 'Show section'
+                            : 'แสดงส่วนนี้'
+                        }
+                        className={`min-h-[30px] px-2.5 rounded-lg text-[11px] font-medium inline-flex items-center gap-1 transition-colors ${
+                          sec.visible
+                            ? 'bg-[#2F6B4F]/12 text-[#2F6B4F] dark:text-[#7AC49D]'
+                            : 'bg-black/8 dark:bg-white/10 text-[#5E6B63] dark:text-[#98A69D]'
+                        }`}
+                      >
+                        {sec.visible ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
+                        <span>{sec.visible ? (isEn ? 'Shown' : 'แสดง') : (isEn ? 'Hidden' : 'ซ่อน')}</span>
+                      </button>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </section>
+      )}
+
+      {/* Configurable Active Sanctuary Sections (Room Scene, Active Secret Buffs, Cat Care Card) */}
+      {catterySections.map((sec) => {
+        if (!sec.visible) return null;
+
+        if (sec.id === 'roomScene') {
+          return (
+            <div key="roomScene" ref={livingRoomRef} data-tour="cat-living-room" className="scroll-mt-20">
+              <CatLivingRoom
+                cats={activeCats}
+                selectedCatId={activeCat?.id || ''}
+                onSelectCat={handleLivingRoomSelect}
+                onMoveCatPosition={onMoveCatPosition}
+                onResetCatPositions={onResetCatPositions}
+                pettedCatId={pettedRoomCatId}
+                speechBubble={speechBubble}
+                placedItems={placedRoomItems}
+                sparkleItemId={sparkleItemId}
+                shopCoins={availableMilestoneCoins}
+                onOpenShop={() => setShowShopModal(true)}
+                language={language}
+              />
+            </div>
+          );
+        }
+
+        if (sec.id === 'secretBuffs') {
+          if (unlockedSecretCats.length === 0) return null;
+          return (
+            <section
+              key="secretBuffs"
+              aria-label={isEn ? 'Secret Cat Buffs & Shared Treats' : 'บัฟพิเศษจากแมวซีเคร็ตและแต้มขนมส่วนกลาง'}
+              className="rounded-2xl bg-gradient-to-r from-[#FFF9ED] via-[#FAF8F4] to-[#F2F8F4] dark:from-[#211E15] dark:via-[#17211C] dark:to-[#131C18] border border-amber-400/35 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2"
+            >
+              <div className="flex flex-wrap items-center gap-2 min-w-0">
+                <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-amber-800 dark:text-amber-300 shrink-0">
+                  <Sparkles className="w-3.5 h-3.5 text-amber-500 shrink-0" />
+                  <span>
+                    {isEn
+                      ? `Active Buffs (${unlockedSecretCats.length})`
+                      : `สกิลแมวซีเคร็ต (${unlockedSecretCats.length})`}
+                  </span>
+                </span>
+
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {unlockedSecretCats.map((sc) => {
+                    const meta = sc.secretId ? SECRET_CAT_MAP[sc.secretId] : null;
+                    if (!meta) return null;
+                    return (
+                      <button
+                        key={sc.id}
+                        type="button"
+                        onClick={() => {
+                          setSelectedCatId(sc.id);
+                          setCatCardMode('large');
+                          detailCardRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                        }}
+                        className="min-h-[28px] px-2.5 rounded-xl bg-white/90 dark:bg-[#17211C]/90 border border-amber-400/40 text-[11px] font-medium text-[#1A2620] dark:text-[#EDF2EE] hover:border-[#2F6B4F] inline-flex items-center gap-1 transition-colors"
+                      >
+                        <span aria-hidden="true">✨</span>
+                        <span className="font-semibold">{sc.name}:</span>
+                        <span className="text-[#2F6B4F] dark:text-[#7AC49D]">
+                          {isEn ? meta.buffShortEn : meta.buffShortTh}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-white/90 dark:bg-[#17211C]/90 border border-amber-400/35 text-xs font-mono-num font-semibold text-[#C26D27] shrink-0">
+                <Cookie className="w-3.5 h-3.5 shrink-0" />
+                <span>{sharedTreats.toLocaleString(locale)}</span>
+                <span className="text-[10px] font-sans font-normal text-[#5E6B63] dark:text-[#98A69D]">
+                  {isEn ? 'Shared Treats' : 'ขนมส่วนกลาง'}
+                </span>
+              </div>
+            </section>
+          );
+        }
+
+        if (sec.id !== 'catDetailCard') return null;
+
+        return (
+          <React.Fragment key="catDetailCard">
       {/* Single Unified Cat Card: Switch effortlessly between Crisp Compact Card & Large Showcase + Compact Health Bars */}
       {activeCat && stageInfo ? (
         <div
@@ -1301,6 +1761,7 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                           thin={Boolean(activeCatCare?.isThin)}
                           locked={!activeCat.unlocked}
                           variantSeed={activeCat.id}
+                          secretId={activeCat.secretId}
                           size={50}
                         />
                       )}
@@ -1350,21 +1811,36 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                       </div>
 
                       <div className="text-xs text-[#5E6B63] dark:text-[#98A69D] flex flex-wrap items-center gap-x-1.5 gap-y-0.5 leading-snug">
-                        <span
-                          className="w-2 h-2 rounded-full shrink-0"
-                          style={{ backgroundColor: dimMeta.accentHex }}
-                        />
-                        <span className="font-medium text-[#3C4A42] dark:text-[#C5D2CA]">
-                          {isEn ? dimMeta.labelEn : dimMeta.labelTh}
-                        </span>
-                        <span aria-hidden="true">·</span>
-                        <span className="min-w-0">
-                          {activeCat.unlocked
-                            ? `${isEn ? coatMeta.breedEn : coatMeta.breedTh} (${isEn ? stageInfo.labelEn : stageInfo.labelTh})`
-                            : isEn
-                            ? 'Log 1st progress to reveal'
-                            : 'บันทึกความคืบหน้าครั้งแรกเพื่อปลดล็อค'}
-                        </span>
+                        {activeCat.isSecret && activeSecretMeta ? (
+                          <>
+                            <Sparkles className="w-3 h-3 text-amber-500 shrink-0" />
+                            <span className="font-semibold text-amber-700 dark:text-amber-300">
+                              {isEn ? 'Secret Cat' : 'สายพันธุ์พิเศษ'}
+                            </span>
+                            <span aria-hidden="true">·</span>
+                            <span className="min-w-0">
+                              {isEn ? activeSecretMeta.breedEn : activeSecretMeta.breedTh}
+                            </span>
+                          </>
+                        ) : (
+                          <>
+                            <span
+                              className="w-2 h-2 rounded-full shrink-0"
+                              style={{ backgroundColor: dimMeta.accentHex }}
+                            />
+                            <span className="font-medium text-[#3C4A42] dark:text-[#C5D2CA]">
+                              {isEn ? dimMeta.labelEn : dimMeta.labelTh}
+                            </span>
+                            <span aria-hidden="true">·</span>
+                            <span className="min-w-0">
+                              {activeCat.unlocked
+                                ? `${isEn ? coatMeta.breedEn : coatMeta.breedTh} (${isEn ? stageInfo.labelEn : stageInfo.labelTh})`
+                                : isEn
+                                ? 'Log 1st progress to reveal'
+                                : 'บันทึกความคืบหน้าครั้งแรกเพื่อปลดล็อค'}
+                            </span>
+                          </>
+                        )}
                       </div>
                     </div>
                   </div>
@@ -1381,44 +1857,78 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                     </div>
                   )}
 
-                  {/* Clean Full-Width Linked Goal Box */}
-                  <div className="rounded-2xl bg-[#FAF8F4] dark:bg-white/[0.04] border border-black/8 dark:border-white/10 p-3 space-y-1.5">
-                    <div className="flex items-center justify-between gap-2 text-xs">
-                      <span className="font-semibold text-[#1A2620] dark:text-white flex items-center gap-1.5 min-w-0 flex-1">
-                        <Target className="w-3.5 h-3.5 shrink-0" style={{ color: dimMeta.accentHex }} />
-                        <span className="truncate">
-                          {isEn ? 'Goal: ' : 'เป้าหมาย: '}
-                          {activeGoal?.title || activeCat.goalTitle}
+                  {/* Clean Full-Width Passive Skill (Secret Cat) OR Linked Goal Box */}
+                  {activeCat.isSecret && activeSecretMeta && activeBondingInfo ? (
+                    <div className="rounded-2xl bg-gradient-to-br from-[#FFF9ED] to-[#F3F8F5] dark:from-[#221E14] dark:to-[#131C18] border border-amber-400/35 p-3 space-y-2">
+                      <div className="flex items-center justify-between gap-2 text-xs">
+                        <span className="font-semibold text-amber-800 dark:text-amber-300 inline-flex items-center gap-1.5">
+                          <Sparkles className="w-3.5 h-3.5 text-amber-500 shrink-0" />
+                          <span>{isEn ? 'Passive Skill' : 'สกิลติดตัว'}</span>
                         </span>
-                      </span>
-                      {activeGoal && (
-                        <span className="font-mono-num text-xs font-bold text-[#2F6B4F] dark:text-[#7AC49D] shrink-0">
-                          {goalPct}%
+                        <span className="text-[11px] font-medium text-[#2F6B4F] dark:text-[#7AC49D]">
+                          {isEn ? 'Never gets hungry' : 'อารมณ์ดีเสมอ · ไม่หิวโซ'}
                         </span>
-                      )}
-                    </div>
-                    {activeGoal && (
-                      <>
+                      </div>
+                      <p className="text-xs font-medium text-[#1A2620] dark:text-[#EDF2EE] leading-relaxed">
+                        {isEn ? activeSecretMeta.buffEn : activeSecretMeta.buffTh}
+                      </p>
+                      <div className="space-y-1 pt-0.5">
+                        <div className="flex items-center justify-between text-[11px] text-[#5E6B63] dark:text-[#98A69D]">
+                          <span>
+                            {isEn ? 'Bonding' : 'ความสนิท'} Lv.{activeBondingInfo.level} ·{' '}
+                            {isEn ? activeBondingInfo.titleEn : activeBondingInfo.titleTh}
+                          </span>
+                          <span className="font-mono-num font-semibold text-[#2F6B4F] dark:text-[#7AC49D]">
+                            {activeBondingInfo.pct}%
+                          </span>
+                        </div>
                         <div className="h-1.5 rounded-full bg-black/8 dark:bg-white/10 overflow-hidden">
                           <div
-                            className="h-full rounded-full transition-all"
-                            style={{ width: `${goalPct}%`, backgroundColor: dimMeta.accentHex }}
+                            className="h-full rounded-full bg-amber-500 transition-all"
+                            style={{ width: `${activeBondingInfo.pct}%` }}
                           />
                         </div>
-                        <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-[11px] text-[#5E6B63] dark:text-[#98A69D] font-mono-num">
-                          <span>
-                            {activeGoal.currentProgress.toLocaleString(locale)} /{' '}
-                            {activeGoal.totalTarget.toLocaleString(locale)} {activeGoal.unit}
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="rounded-2xl bg-[#FAF8F4] dark:bg-white/[0.04] border border-black/8 dark:border-white/10 p-3 space-y-1.5">
+                      <div className="flex items-center justify-between gap-2 text-xs">
+                        <span className="font-semibold text-[#1A2620] dark:text-white flex items-center gap-1.5 min-w-0 flex-1">
+                          <Target className="w-3.5 h-3.5 shrink-0" style={{ color: dimMeta.accentHex }} />
+                          <span className="truncate">
+                            {isEn ? 'Goal: ' : 'เป้าหมาย: '}
+                            {activeGoal?.title || activeCat.goalTitle}
                           </span>
-                          <span>
-                            {isEn
-                              ? `Daily ${activeGoal.dailyTarget.toLocaleString(locale)} ${activeGoal.unit}`
-                              : `เป้ารายวัน ${activeGoal.dailyTarget.toLocaleString(locale)} ${activeGoal.unit}`}
+                        </span>
+                        {activeGoal && (
+                          <span className="font-mono-num text-xs font-bold text-[#2F6B4F] dark:text-[#7AC49D] shrink-0">
+                            {goalPct}%
                           </span>
-                        </div>
-                      </>
-                    )}
-                  </div>
+                        )}
+                      </div>
+                      {activeGoal && (
+                        <>
+                          <div className="h-1.5 rounded-full bg-black/8 dark:bg-white/10 overflow-hidden">
+                            <div
+                              className="h-full rounded-full transition-all"
+                              style={{ width: `${goalPct}%`, backgroundColor: dimMeta.accentHex }}
+                            />
+                          </div>
+                          <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-[11px] text-[#5E6B63] dark:text-[#98A69D] font-mono-num">
+                            <span>
+                              {activeGoal.currentProgress.toLocaleString(locale)} /{' '}
+                              {activeGoal.totalTarget.toLocaleString(locale)} {activeGoal.unit}
+                            </span>
+                            <span>
+                              {isEn
+                                ? `Daily ${activeGoal.dailyTarget.toLocaleString(locale)} ${activeGoal.unit}`
+                                : `เป้ารายวัน ${activeGoal.dailyTarget.toLocaleString(locale)} ${activeGoal.unit}`}
+                            </span>
+                          </div>
+                        </>
+                      )}
+                    </div>
+                  )}
 
                   {/* Quick Summary Metrics + Crisp Balanced Actions */}
                   {activeCat.unlocked && !activeCatCare?.isRunaway ? (
@@ -1426,33 +1936,59 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                       <div className="grid grid-cols-3 gap-2 text-center">
                         <div className="rounded-xl bg-[#FAF8F4] dark:bg-white/[0.04] border border-black/6 dark:border-white/10 py-1.5 px-2">
                           <div className="text-[10px] text-[#5E6B63] dark:text-[#98A69D]">
-                            {isEn ? 'Growth XP' : 'พลังเติบโต'}
+                            {activeCat.isSecret
+                              ? isEn
+                                ? 'Bonding'
+                                : 'ความสนิท'
+                              : isEn
+                              ? 'Growth XP'
+                              : 'พลังเติบโต'}
                           </div>
                           <div className="text-xs font-mono-num font-semibold text-[#2F6B4F] dark:text-[#7AC49D]">
-                            {activeCat.xp} XP
+                            {activeCat.isSecret && activeBondingInfo
+                              ? `Lv.${activeBondingInfo.level}`
+                              : `${activeCat.xp} XP`}
                           </div>
                         </div>
                         <div className="rounded-xl bg-[#FAF8F4] dark:bg-white/[0.04] border border-black/6 dark:border-white/10 py-1.5 px-2">
                           <div className="text-[10px] text-[#5E6B63] dark:text-[#98A69D]">
-                            {isEn ? 'Fullness' : 'ความอิ่ม'}
+                            {activeCat.isSecret
+                              ? isEn
+                                ? 'Mood'
+                                : 'สถานะ'
+                              : isEn
+                              ? 'Fullness'
+                              : 'ความอิ่ม'}
                           </div>
                           <div
                             className={`text-xs font-mono-num font-semibold ${
-                              activeCatCare?.isThin
+                              activeCat.isSecret
+                                ? 'text-[#2F6B4F] dark:text-[#7AC49D]'
+                                : activeCatCare?.isThin
                                 ? 'text-rose-600 dark:text-rose-400'
                                 : 'text-[#C26D27]'
                             }`}
                           >
-                            {activeCat.fullness}%
+                            {activeCat.isSecret ? '✨ 100%' : `${activeCat.fullness}%`}
                           </div>
                         </div>
                         <div className="rounded-xl bg-[#FAF8F4] dark:bg-white/[0.04] border border-black/6 dark:border-white/10 py-1.5 px-2">
                           <div className="text-[10px] text-[#5E6B63] dark:text-[#98A69D]">
-                            {isEn ? 'Cat Food' : 'อาหารคงเหลือ'}
+                            {activeCat.isSecret
+                              ? isEn
+                                ? 'Shared Treats'
+                                : 'ขนมส่วนกลาง'
+                              : isEn
+                              ? 'Cat Food'
+                              : 'อาหารคงเหลือ'}
                           </div>
                           <div className="text-xs font-mono-num font-semibold text-[#C26D27] inline-flex items-center justify-center gap-1">
-                            <Fish className="w-3 h-3 shrink-0" />
-                            <span>{activeCatFood.toLocaleString(locale)}</span>
+                            {activeCat.isSecret ? (
+                              <Cookie className="w-3 h-3 shrink-0" />
+                            ) : (
+                              <Fish className="w-3 h-3 shrink-0" />
+                            )}
+                            <span>{effectiveTreatBank.toLocaleString(locale)}</span>
                             {foodDeltaBadge && (
                               <span
                                 key={foodDeltaBadge.id}
@@ -1485,7 +2021,7 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                           type="button"
                           onClick={() => handleFeed('snack')}
                           className={`min-h-[38px] px-3 rounded-xl border text-xs font-medium inline-flex items-center gap-1.5 transition-colors whitespace-nowrap ${
-                            activeCatFood >= snackCost
+                            effectiveTreatBank >= snackCost
                               ? 'bg-[#FAF8F4] dark:bg-white/5 border-black/12 dark:border-white/15 hover:border-[#2F6B4F]'
                               : 'opacity-45 border-black/8 dark:border-white/10'
                           }`}
@@ -1495,13 +2031,15 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                             {isEn ? `Snack (-${snackCost})` : `ขนม (-${snackCost})`}
                           </span>
                         </button>
-                        <button
-                          type="button"
-                          onClick={() => onNavigateGoals(activeCat.goalId)}
-                          className="min-h-[38px] px-2.5 rounded-xl text-xs font-semibold text-[#2F6B4F] dark:text-[#7AC49D] hover:bg-[#2F6B4F]/10 ml-auto whitespace-nowrap"
-                        >
-                          {isEn ? 'Go to Goal →' : 'ไปเป้าหมาย →'}
-                        </button>
+                        {!activeCat.isSecret && (
+                          <button
+                            type="button"
+                            onClick={() => onNavigateGoals(activeCat.goalId)}
+                            className="min-h-[38px] px-2.5 rounded-xl text-xs font-semibold text-[#2F6B4F] dark:text-[#7AC49D] hover:bg-[#2F6B4F]/10 ml-auto whitespace-nowrap"
+                          >
+                            {isEn ? 'Go to Goal →' : 'ไปเป้าหมาย →'}
+                          </button>
+                        )}
                       </div>
                     </>
                   ) : activeCatCare?.isRunaway ? (
@@ -1604,7 +2142,11 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
             <div className="flex items-start justify-between gap-3">
               <div className="min-w-0">
                 <div className="text-xs text-[#5E6B63] dark:text-[#98A69D]">
-                  {isEn
+                  {activeCat.isSecret && activeSecretMeta
+                    ? isEn
+                      ? `✨ Secret Breed · ${activeSecretMeta.breedEn}`
+                      : `✨ สายพันธุ์พิเศษ · ${activeSecretMeta.breedTh}`
+                    : isEn
                     ? `${DIMENSION_MAP[activeCat.dimension].labelEn} · ${CAT_COATS[activeCat.coat].breedEn}`
                     : `${DIMENSION_MAP[activeCat.dimension].labelTh} · ${CAT_COATS[activeCat.coat].breedTh}`}
                 </div>
@@ -1632,7 +2174,9 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                     <h2 className="text-xl font-semibold">{activeCat.name}</h2>
                     <span
                       className={`text-xs font-medium ${
-                        activeCatCare?.isThin
+                        activeCat.isSecret
+                          ? 'text-amber-700 dark:text-amber-300'
+                          : activeCatCare?.isThin
                           ? 'text-rose-600 dark:text-rose-300'
                           : activeCatPlumpness >= 0.72
                           ? 'text-[#C26D27]'
@@ -1656,10 +2200,20 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
               <div className="flex items-center gap-2.5 shrink-0">
                 <div className="text-right">
                   <div className="text-xs font-semibold text-[#2F6B4F] dark:text-[#7AC49D]">
-                    {isEn ? stageInfo.labelEn : stageInfo.labelTh}
+                    {activeCat.isSecret && activeBondingInfo
+                      ? isEn
+                        ? `Bonding Lv.${activeBondingInfo.level} · ${activeBondingInfo.titleEn}`
+                        : `ความสนิท Lv.${activeBondingInfo.level} · ${activeBondingInfo.titleTh}`
+                      : isEn
+                      ? stageInfo.labelEn
+                      : stageInfo.labelTh}
                   </div>
                   <div className="text-[11px] font-mono-num text-[#5E6B63] dark:text-[#98A69D]">
-                    {isEn
+                    {activeCat.isSecret
+                      ? isEn
+                        ? 'Never hungry'
+                        : 'ไม่หิวโซ · ไม่หนีเที่ยว'
+                      : isEn
                       ? `Stage ${stageInfo.stage}/4 · ${activeCat.mealsEaten} meals`
                       : `ระยะ ${stageInfo.stage}/4 · ${activeCat.mealsEaten} มื้อ`}
                   </div>
@@ -1680,18 +2234,28 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
 
             {/* Cozy Cat Visual Stage: Remaining Food Counter (top-left) + Cat Image (center) + Food/Snack/Play Icon Controls (right side) */}
             <div className="rounded-3xl bujo-dots bg-[#FAF6EC] dark:bg-[#111915] border border-black/6 dark:border-white/8 p-3.5 sm:p-5 relative overflow-hidden">
-              {/* Top-left remaining food units counter for this specific cat */}
+              {/* Top-left remaining food units counter */}
               <div className="flex items-center justify-between gap-2 mb-2 relative z-10">
                 <div
                   aria-live="polite"
                   className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white/95 dark:bg-[#17211C]/95 border border-[#D9822B]/30 shadow-xs"
                 >
-                  <Fish className="w-4 h-4 text-[#C26D27] shrink-0" />
+                  {activeCat.isSecret ? (
+                    <Cookie className="w-4 h-4 text-[#C26D27] shrink-0" />
+                  ) : (
+                    <Fish className="w-4 h-4 text-[#C26D27] shrink-0" />
+                  )}
                   <span className="text-sm font-mono-num font-bold text-[#C26D27]">
-                    {activeCatFood.toLocaleString(locale)}
+                    {effectiveTreatBank.toLocaleString(locale)}
                   </span>
                   <span className="text-[11px] text-[#5E6B63] dark:text-[#98A69D]">
-                    {isEn ? 'food' : 'หน่วย'}
+                    {activeCat.isSecret
+                      ? isEn
+                        ? 'shared treats'
+                        : 'ขนมส่วนกลาง'
+                      : isEn
+                      ? 'food'
+                      : 'หน่วย'}
                   </span>
                   {foodDeltaBadge && (
                     <span
@@ -1757,6 +2321,7 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                         plumpness={activeCatPlumpness}
                         thin={Boolean(activeCatCare?.isThin)}
                         variantSeed={activeCat.id}
+                        secretId={activeCat.secretId}
                         size={184}
                       />
                     )}
@@ -1795,7 +2360,7 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                       ] as const
                     ).map(({ key, icon: Icon, tint }) => {
                       const portion = FOOD_PORTIONS[key];
-                      const affordable = activeCatFood >= portion.cost;
+                      const affordable = effectiveTreatBank >= portion.cost;
                       const label = isEn ? portion.labelEn : portion.labelTh;
                       return (
                         <button
@@ -1803,7 +2368,11 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                           type="button"
                           onClick={() => handleFeed(key)}
                           aria-label={`${label} (-${portion.cost})`}
-                          title={`${label} (-${portion.cost} ${isEn ? 'food' : 'หน่วย'} · ${isEn ? 'Fullness' : 'อิ่ม'} +${portion.fullnessGain}%)`}
+                          title={
+                            activeCat.isSecret
+                              ? `${label} (-${portion.cost} ${isEn ? 'shared treats' : 'ขนมส่วนกลาง'} · +${portion.xpGain} Bonding XP)`
+                              : `${label} (-${portion.cost} ${isEn ? 'food' : 'หน่วย'} · ${isEn ? 'Fullness' : 'อิ่ม'} +${portion.fullnessGain}%)`
+                          }
                           className={`min-h-[44px] min-w-[48px] px-2 py-1 rounded-2xl border flex flex-col items-center justify-center gap-0.5 transition-all active:scale-95 ${
                             affordable
                               ? 'bg-white/95 dark:bg-[#17211C]/95 border-black/10 dark:border-white/15 hover:border-[#2F6B4F] shadow-xs'
@@ -1833,113 +2402,159 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
               </div>
             </div>
 
-            {/* Compact 2-Row Cat Health & XP Scales Directly Below Cat Image */}
-            <div
-              aria-label={isEn ? 'Cat Health Scales' : 'สเกลแสดงสุขภาพแมว'}
-              className="space-y-2.5 pt-0.5"
-            >
-              {/* Row 1: Fullness (Left) + Happiness (Right) Side-by-Side */}
-              <div className="grid grid-cols-2 gap-2.5">
-                {/* Fullness */}
-                <div className="rounded-2xl bg-[#FAF8F4] dark:bg-white/[0.04] border border-black/6 dark:border-white/8 p-2.5 sm:p-3 space-y-1.5">
-                  <div className="flex items-center justify-between gap-1 text-xs">
-                    <span className="text-[#5E6B63] dark:text-[#98A69D] font-medium truncate">
-                      {isEn ? 'Fullness' : 'ความอิ่ม'}
+            {/* Secret Cat Passive Skill & Bonding Panel OR Normal Health & XP Scales */}
+            {activeCat.isSecret && activeSecretMeta && activeBondingInfo ? (
+              <div className="space-y-3 pt-0.5">
+                <div className="rounded-2xl bg-gradient-to-br from-[#FFF9ED] via-[#FAF6EC] to-[#F2F8F4] dark:from-[#221E14] dark:via-[#17211C] dark:to-[#131C18] border border-amber-400/40 p-4 space-y-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-xs font-semibold text-amber-800 dark:text-amber-300 inline-flex items-center gap-1.5">
+                      <Sparkles className="w-4 h-4 text-amber-500 shrink-0" />
+                      <span>{isEn ? 'Active Passive Skill' : 'สกิลติดตัว (Passive Skill)'}</span>
                     </span>
-                    <span
-                      className={`font-mono-num font-semibold shrink-0 ${
-                        activeCatCare?.isThin
-                          ? 'text-rose-600 dark:text-rose-400'
-                          : 'text-[#C26D27]'
-                      }`}
-                    >
-                      {activeCat.fullness}%
+                    <span className="px-2.5 py-0.5 rounded-full bg-[#2F6B4F]/12 text-[#2F6B4F] dark:text-[#7AC49D] text-[11px] font-semibold">
+                      {isEn ? 'Always Cheerful · Never Hungry' : 'อารมณ์ดีเสมอ · ไม่หิวโซ'}
                     </span>
                   </div>
-                  <div className="h-2 rounded-full bg-black/8 dark:bg-white/10 overflow-hidden">
-                    <div
-                      className={`h-full rounded-full transition-all duration-300 ${
-                        activeCatCare?.isThin ? 'bg-rose-500' : 'bg-[#D9822B]'
-                      }`}
-                      style={{ width: `${activeCat.fullness}%` }}
-                    />
-                  </div>
-                  <div className="text-[10px] text-[#5E6B63] dark:text-[#98A69D] truncate">
-                    {activeCatBodyLabel}
-                  </div>
+                  <p className="text-sm font-medium text-[#1A2620] dark:text-[#EDF2EE] leading-relaxed">
+                    {isEn ? activeSecretMeta.buffEn : activeSecretMeta.buffTh}
+                  </p>
+                  <p className="text-[11px] text-[#5E6B63] dark:text-[#98A69D]">
+                    {isEn
+                      ? 'Feed with Shared Treats (earned from journals, moods, tarot & goals) or pet to grow your Bonding Level.'
+                      : 'ใช้แต้มขนมส่วนกลาง (ได้จากการจดบันทึก เช็คอินอารมณ์ เปิดไพ่ และทำเป้าหมาย) หรือลูบหัวน้องเพื่อเพิ่มความสนิทได้เลย'}
+                  </p>
                 </div>
 
-                {/* Happiness */}
-                <div className="rounded-2xl bg-[#FAF8F4] dark:bg-white/[0.04] border border-black/6 dark:border-white/8 p-2.5 sm:p-3 space-y-1.5">
-                  <div className="flex items-center justify-between gap-1 text-xs">
-                    <span className="text-[#5E6B63] dark:text-[#98A69D] font-medium truncate">
-                      {isEn ? 'Happiness' : 'ความสุข'}
+                <div className="rounded-2xl bg-[#FAF8F4] dark:bg-white/[0.04] border border-black/6 dark:border-white/8 px-3.5 py-3 space-y-1.5">
+                  <div className="flex items-center justify-between gap-2 text-xs">
+                    <span className="text-[#5E6B63] dark:text-[#98A69D] font-medium">
+                      {isEn ? 'Bonding Level' : 'ระดับความสนิท (Bonding)'} ·{' '}
+                      <span className="text-[#1A2620] dark:text-white font-semibold">
+                        Lv.{activeBondingInfo.level} ({isEn ? activeBondingInfo.titleEn : activeBondingInfo.titleTh})
+                      </span>
                     </span>
-                    <span className="font-mono-num font-semibold text-[#C44D6D] dark:text-[#E5839E] shrink-0">
-                      {activeCat.happiness}%
+                    <span className="font-mono-num font-semibold text-amber-700 dark:text-amber-300 shrink-0">
+                      {activeBondingInfo.level >= 10
+                        ? `${activeCat.bondingXp ?? 0} XP (Max)`
+                        : `${activeBondingInfo.currentInLevel}/${activeBondingInfo.neededForNext} XP`}
                     </span>
                   </div>
                   <div className="h-2 rounded-full bg-black/8 dark:bg-white/10 overflow-hidden">
                     <div
-                      className="h-full rounded-full bg-[#C44D6D] transition-all duration-300"
-                      style={{ width: `${activeCat.happiness}%` }}
+                      className="h-full rounded-full bg-amber-500 transition-all duration-300"
+                      style={{ width: `${activeBondingInfo.pct}%` }}
                     />
-                  </div>
-                  <div className="text-[10px] text-[#5E6B63] dark:text-[#98A69D] truncate">
-                    {activeCat.happiness >= 80
-                      ? isEn
-                        ? 'Cheerful'
-                        : 'ร่าเริง แข็งแรง'
-                      : activeCat.happiness >= 50
-                      ? isEn
-                        ? 'Calm & steady'
-                        : 'สบายดี ปกติ'
-                      : isEn
-                      ? 'Needs a pet'
-                      : 'อยากให้เล่นด้วย'}
                   </div>
                 </div>
               </div>
+            ) : (
+              <div
+                aria-label={isEn ? 'Cat Health Scales' : 'สเกลแสดงสุขภาพแมว'}
+                className="space-y-2.5 pt-0.5"
+              >
+                {/* Row 1: Fullness (Left) + Happiness (Right) Side-by-Side */}
+                <div className="grid grid-cols-2 gap-2.5">
+                  {/* Fullness */}
+                  <div className="rounded-2xl bg-[#FAF8F4] dark:bg-white/[0.04] border border-black/6 dark:border-white/8 p-2.5 sm:p-3 space-y-1.5">
+                    <div className="flex items-center justify-between gap-1 text-xs">
+                      <span className="text-[#5E6B63] dark:text-[#98A69D] font-medium truncate">
+                        {isEn ? 'Fullness' : 'ความอิ่ม'}
+                      </span>
+                      <span
+                        className={`font-mono-num font-semibold shrink-0 ${
+                          activeCatCare?.isThin
+                            ? 'text-rose-600 dark:text-rose-400'
+                            : 'text-[#C26D27]'
+                        }`}
+                      >
+                        {activeCat.fullness}%
+                      </span>
+                    </div>
+                    <div className="h-2 rounded-full bg-black/8 dark:bg-white/10 overflow-hidden">
+                      <div
+                        className={`h-full rounded-full transition-all duration-300 ${
+                          activeCatCare?.isThin ? 'bg-rose-500' : 'bg-[#D9822B]'
+                        }`}
+                        style={{ width: `${activeCat.fullness}%` }}
+                      />
+                    </div>
+                    <div className="text-[10px] text-[#5E6B63] dark:text-[#98A69D] truncate">
+                      {activeCatBodyLabel}
+                    </div>
+                  </div>
 
-              {/* Row 2: Compact Level (XP) Bar */}
-              <div className="rounded-2xl bg-[#FAF8F4] dark:bg-white/[0.04] border border-black/6 dark:border-white/8 px-3 py-2.5 space-y-1.5">
-                <div className="flex items-center justify-between gap-2 text-xs">
-                  <span className="text-[#5E6B63] dark:text-[#98A69D] font-medium truncate">
-                    {isEn ? 'Level (XP)' : 'เลเวล (XP)'} ·{' '}
-                    <span className="text-[#1A2620] dark:text-white font-semibold">
-                      Lv.{stageInfo.stage} {isEn ? stageInfo.labelEn : stageInfo.labelTh}
-                    </span>
-                  </span>
-                  <span className="font-mono-num font-semibold text-[#2F6B4F] dark:text-[#7AC49D] shrink-0">
-                    {stageInfo.nextXp
-                      ? `${activeCat.xp}/${stageInfo.nextXp} XP`
-                      : `${activeCat.xp} XP (Max)`}
-                  </span>
+                  {/* Happiness */}
+                  <div className="rounded-2xl bg-[#FAF8F4] dark:bg-white/[0.04] border border-black/6 dark:border-white/8 p-2.5 sm:p-3 space-y-1.5">
+                    <div className="flex items-center justify-between gap-1 text-xs">
+                      <span className="text-[#5E6B63] dark:text-[#98A69D] font-medium truncate">
+                        {isEn ? 'Happiness' : 'ความสุข'}
+                      </span>
+                      <span className="font-mono-num font-semibold text-[#C44D6D] dark:text-[#E5839E] shrink-0">
+                        {activeCat.happiness}%
+                      </span>
+                    </div>
+                    <div className="h-2 rounded-full bg-black/8 dark:bg-white/10 overflow-hidden">
+                      <div
+                        className="h-full rounded-full bg-[#C44D6D] transition-all duration-300"
+                        style={{ width: `${activeCat.happiness}%` }}
+                      />
+                    </div>
+                    <div className="text-[10px] text-[#5E6B63] dark:text-[#98A69D] truncate">
+                      {activeCat.happiness >= 80
+                        ? isEn
+                          ? 'Cheerful'
+                          : 'ร่าเริง แข็งแรง'
+                        : activeCat.happiness >= 50
+                        ? isEn
+                          ? 'Calm & steady'
+                          : 'สบายดี ปกติ'
+                        : isEn
+                        ? 'Needs a pet'
+                        : 'อยากให้เล่นด้วย'}
+                    </div>
+                  </div>
                 </div>
-                <div className="h-2 rounded-full bg-black/8 dark:bg-white/10 overflow-hidden">
-                  <div
-                    className="h-full rounded-full bg-[#2F6B4F] transition-all duration-300"
-                    style={{
-                      width: `${
-                        stageInfo.nextXp
-                          ? Math.min(
-                              100,
-                              Math.round(
-                                ((activeCat.xp - stageInfo.minXp) /
-                                  Math.max(1, stageInfo.nextXp - stageInfo.minXp)) *
-                                  100
+
+                {/* Row 2: Compact Level (XP) Bar */}
+                <div className="rounded-2xl bg-[#FAF8F4] dark:bg-white/[0.04] border border-black/6 dark:border-white/8 px-3 py-2.5 space-y-1.5">
+                  <div className="flex items-center justify-between gap-2 text-xs">
+                    <span className="text-[#5E6B63] dark:text-[#98A69D] font-medium truncate">
+                      {isEn ? 'Level (XP)' : 'เลเวล (XP)'} ·{' '}
+                      <span className="text-[#1A2620] dark:text-white font-semibold">
+                        Lv.{stageInfo.stage} {isEn ? stageInfo.labelEn : stageInfo.labelTh}
+                      </span>
+                    </span>
+                    <span className="font-mono-num font-semibold text-[#2F6B4F] dark:text-[#7AC49D] shrink-0">
+                      {stageInfo.nextXp
+                        ? `${activeCat.xp}/${stageInfo.nextXp} XP`
+                        : `${activeCat.xp} XP (Max)`}
+                    </span>
+                  </div>
+                  <div className="h-2 rounded-full bg-black/8 dark:bg-white/10 overflow-hidden">
+                    <div
+                      className="h-full rounded-full bg-[#2F6B4F] transition-all duration-300"
+                      style={{
+                        width: `${
+                          stageInfo.nextXp
+                            ? Math.min(
+                                100,
+                                Math.round(
+                                  ((activeCat.xp - stageInfo.minXp) /
+                                    Math.max(1, stageInfo.nextXp - stageInfo.minXp)) *
+                                    100
+                                )
                               )
-                            )
-                          : 100
-                      }%`,
-                    }}
-                  />
+                            : 100
+                        }%`,
+                      }}
+                    />
+                  </div>
                 </div>
               </div>
-            </div>
+            )}
 
             {/* Linked Goal Section Directly Below Health Scales */}
-            {activeGoal && (
+            {!activeCat.isSecret && activeGoal && (
               <div className="rounded-2xl bg-[#FAF8F4] dark:bg-white/[0.04] border border-black/8 dark:border-white/10 p-4 space-y-3">
                 <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0">
@@ -2039,6 +2654,9 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
           </button>
         </div>
       )}
+          </React.Fragment>
+        );
+      })}
 
       {/* Cat Room Shop & Decor Modal (Opened via "Shop & Decor" button on the Scene) */}
       {showShopModal && (

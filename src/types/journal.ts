@@ -20,6 +20,13 @@ export type CatCoat =
 
 export type CatStage = 1 | 2 | 3 | 4;
 
+export type SecretCatId =
+  | 'secret_harmony'
+  | 'secret_phoenix'
+  | 'secret_mystic'
+  | 'secret_maneki'
+  | 'secret_shadow';
+
 export interface Goal {
   id: string;
   title: string;
@@ -103,6 +110,10 @@ export interface CompanionCat {
   hallOfFameFinalPct?: number;
   roomPos?: { xPercent: number; bottomPx: number }; // Custom user-dragged position in Living Room
   gardenPos?: { xPercent: number; bottomPx: number }; // Custom user-dragged position in Garden
+  isSecret?: boolean; // True for special hidden Secret Cats
+  secretId?: SecretCatId; // Unique secret cat archetype
+  bondingXp?: number; // Bonding XP earned via shared treats & petting (for Secret Cats)
+  bondingLevel?: number; // Bonding level 1..10 (for Secret Cats)
   createdAt: string;
 }
 
@@ -174,8 +185,11 @@ export interface DailyTrackerLog {
   sleepHours?: number;
   sleepQuality?: 'ดีมาก' | 'ดี' | 'ปานกลาง' | 'พักผ่อนน้อย';
   sleepSource?: string; // e.g. 'Apple Health', 'Google Fit', 'บันทึกเอง'
+  wakeFeeling?: 'refreshed' | 'neutral' | 'groggy';
+  dreamTags?: string[];
   waterGlasses?: number;
   tarotDraw?: TarotDraw;
+  noSpendingDay?: boolean;
 }
 
 export interface FinanceTransaction {
@@ -253,6 +267,13 @@ export type AppFontSize = 'small' | 'normal' | 'large' | 'xlarge';
 
 export type AccentTheme = 'forest' | 'ocean' | 'plum' | 'terracotta' | 'rose';
 
+export interface TimePeriodSchedule {
+  morningStart: number; // 0-23, default 4 (04:00-09:59)
+  middayStart: number; // 0-23, default 10 (10:00-15:59)
+  eveningStart: number; // 0-23, default 16 (16:00-20:59)
+  nightStart: number; // 0-23, default 21 (21:00-03:59 next day)
+}
+
 export type DashboardWidgetId =
   | 'heroAssistant'
   | 'todayFocus'
@@ -287,6 +308,13 @@ export type PlannerSectionId =
 
 export interface PlannerSectionConfig {
   id: PlannerSectionId;
+  visible: boolean;
+}
+
+export type CatterySectionId = 'roomScene' | 'secretBuffs' | 'catDetailCard';
+
+export interface CatterySectionConfig {
+  id: CatterySectionId;
   visible: boolean;
 }
 
@@ -378,10 +406,14 @@ export interface AppState {
   dashboardConfig: DashboardWidgetConfig[];
   goalsConfig?: GoalsSectionConfig[];
   plannerConfig?: PlannerSectionConfig[];
+  catteryConfig?: CatterySectionConfig[];
+  sharedTreats?: number; // Shared treat points for Secret Cats (from journals, moods, tarot, check-ins)
+  totalCatPets?: number; // Cumulative head-pet count across all cats (unlocks Shadow Cat at 100)
   plannerDefaultView?: PlannerDefaultView;
   periodSettings?: PeriodTrackerSettings;
   periodLogs?: PeriodCycleEntry[];
   budgetSettings?: BudgetSettings;
+  timePeriodSchedule?: TimePeriodSchedule;
   lastDriveSyncAt?: string;
   driveBackupFileId?: string;
   autoRolloverDate?: string;
