@@ -8,6 +8,7 @@ import {
   BookOpen,
   CalendarDays,
   Check,
+  CheckCircle2,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
@@ -61,6 +62,7 @@ import {
   createGoogleCalendarEvent,
   getTokenForEmail,
 } from '../services/googleWorkspace';
+import { DONE_WATERMARK_URL, getGoalPeriodStatus } from '../utils/goalPeriod';
 import type {
   ActivityCategory,
   AppState,
@@ -902,11 +904,15 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
   const pendingTotalCount = pendingTaskEntries.length + dayTodos.length;
   const remindersTotalCount = dayEvents.length + reminderEntries.length;
 
-  const completedGoalsTodayCount = orderedGoals.filter(
-    (g) => (dayLog.goalProgress[g.id] || 0) >= Math.max(1, g.dailyTarget)
+  const activeOrderedGoals = useMemo(
+    () => orderedGoals.filter((g) => !g.trackingEnded),
+    [orderedGoals]
+  );
+  const completedGoalsTodayCount = activeOrderedGoals.filter(
+    (g) => getGoalPeriodStatus(g, state.dailyLogs, selectedDate).isComplete
   ).length;
   const completedRoutineCount = completedGoalsTodayCount + (dayLog.moodScore ? 1 : 0);
-  const totalRoutineCount = orderedGoals.length + 1;
+  const totalRoutineCount = activeOrderedGoals.length + 1;
 
   const plannerSections = state.plannerConfig?.length
     ? state.plannerConfig
@@ -2477,77 +2483,147 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                     </button>
                   </div>
 
-              {orderedGoals.length > 0 && (
-                <div className="space-y-3">
-                  {orderedGoals.map((g) => {
-                    const val = dayLog.goalProgress[g.id] || 0;
-                    const pct = Math.min(100, Math.round((val / Math.max(1, g.dailyTarget)) * 100));
-                    return (
-                      <div key={g.id} className="space-y-1.5 text-sm">
-                        <div className="flex items-center justify-between gap-2">
-                          <div className="min-w-0">
-                            <div className="font-medium truncate">{g.actionPlanTitle}</div>
-                            <div className="text-xs font-mono-num text-[#5E6B63]">
+              {activeOrderedGoals.length > 0 && (() => {
+                const incompletePlannerGoals = activeOrderedGoals.filter(
+                  (g) => !getGoalPeriodStatus(g, state.dailyLogs, selectedDate).isComplete
+                );
+                const completedPlannerGoals = activeOrderedGoals.filter(
+                  (g) => getGoalPeriodStatus(g, state.dailyLogs, selectedDate).isComplete
+                );
+
+                const renderPlannerGoalRow = (g: (typeof activeOrderedGoals)[number], isDone: boolean) => {
+                  const ps = getGoalPeriodStatus(g, state.dailyLogs, selectedDate);
+                  const val = ps.periodLogged;
+                  const pct = ps.progressPct;
+                  return (
+                    <div
+                      key={g.id}
+                      className={`relative overflow-hidden rounded-2xl p-3 space-y-2 text-sm border transition-colors ${
+                        isDone
+                          ? 'bg-[#EDF7F0]/85 dark:bg-[#13261C]/85 border-[#2F6B4F]/35'
+                          : 'bg-[#FAF8F4]/70 dark:bg-white/[0.03] border-black/6 dark:border-white/8'
+                      }`}
+                    >
+                      {isDone && (
+                        <img
+                          src={DONE_WATERMARK_URL}
+                          alt=""
+                          aria-hidden="true"
+                          className="pointer-events-none select-none absolute -bottom-1 right-2 w-20 -rotate-6 opacity-20 dark:opacity-25 z-0 object-contain"
+                        />
+                      )}
+                      <div className="relative z-10 flex items-center justify-between gap-2">
+                        <div className="min-w-0">
+                          <div className="font-medium truncate flex items-center gap-1.5">
+                            {isDone && (
+                              <CheckCircle2 className="w-3.5 h-3.5 text-[#2F6B4F] dark:text-[#7AC49D] shrink-0" />
+                            )}
+                            <span className="truncate">{g.actionPlanTitle || g.title}</span>
+                          </div>
+                          <div className="text-xs font-mono-num text-[#5E6B63] dark:text-[#98A69D] flex flex-wrap items-center gap-1.5 mt-0.5">
+                            <span>
                               {val.toLocaleString(isEn ? 'en-US' : 'th-TH')} /{' '}
-                              {g.dailyTarget.toLocaleString(isEn ? 'en-US' : 'th-TH')} {g.unit} ({pct}%)
-                            </div>
+                              {ps.periodTarget.toLocaleString(isEn ? 'en-US' : 'th-TH')} {g.unit} ({pct}%)
+                            </span>
+                            {isDone && (
+                              <span className="font-sans font-semibold text-[#2F6B4F] dark:text-[#7AC49D]">
+                                · ✓ {isEn ? ps.doneLabelEn : ps.doneLabelTh}
+                              </span>
+                            )}
                           </div>
                         </div>
-                        <div className="h-1.5 w-full rounded-full bg-black/6 dark:bg-white/10 overflow-hidden">
-                          <div
-                            className="h-full rounded-full bg-[#2F6B4F] transition-all"
-                            style={{ width: `${pct}%` }}
-                          />
-                        </div>
-                        <form
-                          onSubmit={(e) => {
-                            e.preventDefault();
-                            const num = Number(customGoalInputs[g.id]);
-                            if (!num || num <= 0) return;
-                            onLogGoalProgress(g.id, num, selectedDate);
-                            const nextVal = val + num;
-                            const nextPct = Math.min(
-                              100,
-                              Math.round((nextVal / Math.max(1, g.dailyTarget)) * 100)
-                            );
-                            onActionToast?.(
-                              isEn ? `Logged +${num} ${g.unit}` : `บันทึก +${num} ${g.unit} แล้ว`,
-                              `${g.actionPlanTitle} · ${nextVal.toLocaleString(
-                                isEn ? 'en-US' : 'th-TH'
-                              )}/${g.dailyTarget.toLocaleString(isEn ? 'en-US' : 'th-TH')} (${nextPct}%)`
-                            );
-                            setCustomGoalInputs((prev) => ({ ...prev, [g.id]: '' }));
-                          }}
-                          className="flex items-center gap-1.5"
-                        >
-                          <input
-                            type="number"
-                            min={1}
-                            step="any"
-                            value={customGoalInputs[g.id] || ''}
-                            onChange={(e) =>
-                              setCustomGoalInputs((prev) => ({
-                                ...prev,
-                                [g.id]: e.target.value,
-                              }))
-                            }
-                            placeholder={
-                              isEn ? `Enter ${g.unit}` : `กรอก${g.unit} เช่น 25`
-                            }
-                            className="flex-1 min-w-0 h-9 rounded-lg border border-black/10 dark:border-white/15 bg-[#FAF8F4] dark:bg-[#101714] px-2.5 text-xs font-mono-num"
-                          />
-                          <button
-                            type="submit"
-                            className="h-9 px-3 rounded-lg bg-[#2F6B4F] text-white text-xs font-medium shrink-0 hover:bg-[#25573F]"
-                          >
-                            {isEn ? 'Save' : 'บันทึก'}
-                          </button>
-                        </form>
                       </div>
-                    );
-                  })}
-                </div>
-              )}
+                      <div className="relative z-10 h-1.5 w-full rounded-full bg-black/6 dark:bg-white/10 overflow-hidden">
+                        <div
+                          className="h-full rounded-full bg-[#2F6B4F] transition-all"
+                          style={{ width: `${pct}%` }}
+                        />
+                      </div>
+                      <form
+                        onSubmit={(e) => {
+                          e.preventDefault();
+                          const num = Number(customGoalInputs[g.id]);
+                          if (!num || num <= 0) return;
+                          onLogGoalProgress(g.id, num, selectedDate);
+                          const nextVal = val + num;
+                          const nextPct = Math.min(
+                            100,
+                            Math.round((nextVal / Math.max(1, ps.periodTarget)) * 100)
+                          );
+                          onActionToast?.(
+                            isEn ? `Logged +${num} ${g.unit}` : `บันทึก +${num} ${g.unit} แล้ว`,
+                            `${g.actionPlanTitle} · ${nextVal.toLocaleString(
+                              isEn ? 'en-US' : 'th-TH'
+                            )}/${ps.periodTarget.toLocaleString(isEn ? 'en-US' : 'th-TH')} (${nextPct}%)`
+                          );
+                          setCustomGoalInputs((prev) => ({ ...prev, [g.id]: '' }));
+                        }}
+                        className="relative z-10 flex items-center gap-1.5"
+                      >
+                        <input
+                          type="number"
+                          min={0.1}
+                          step="any"
+                          value={customGoalInputs[g.id] || ''}
+                          onChange={(e) =>
+                            setCustomGoalInputs((prev) => ({
+                              ...prev,
+                              [g.id]: e.target.value,
+                            }))
+                          }
+                          placeholder={
+                            isDone
+                              ? isEn
+                                ? `Log extra (${g.unit})`
+                                : `กรอกเพิ่มได้ (${g.unit})`
+                              : isEn
+                              ? `Enter ${g.unit}`
+                              : `กรอก${g.unit} เช่น 25`
+                          }
+                          className="flex-1 min-w-0 h-9 rounded-lg border border-black/10 dark:border-white/15 bg-white dark:bg-[#101714] px-2.5 text-xs font-mono-num"
+                        />
+                        <button
+                          type="submit"
+                          className="h-9 px-3 rounded-lg bg-[#2F6B4F] text-white text-xs font-medium shrink-0 hover:bg-[#25573F]"
+                        >
+                          {isEn ? 'Save' : 'บันทึก'}
+                        </button>
+                      </form>
+                    </div>
+                  );
+                };
+
+                return (
+                  <div className="space-y-4">
+                    {incompletePlannerGoals.length > 0 && (
+                      <div className="space-y-2.5">
+                        {completedPlannerGoals.length > 0 && (
+                          <div className="text-[11px] font-semibold text-[#5E6B63] dark:text-[#98A69D]">
+                            {isEn
+                              ? `Remaining this period (${incompletePlannerGoals.length})`
+                              : `ยังไม่ครบเป้าในรอบนี้ (${incompletePlannerGoals.length})`}
+                          </div>
+                        )}
+                        {incompletePlannerGoals.map((g) => renderPlannerGoalRow(g, false))}
+                      </div>
+                    )}
+
+                    {completedPlannerGoals.length > 0 && (
+                      <div className="space-y-2.5 pt-2 border-t border-black/6 dark:border-white/10">
+                        <div className="text-[11px] font-semibold text-[#2F6B4F] dark:text-[#7AC49D] flex items-center gap-1">
+                          <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                          <span>
+                            {isEn
+                              ? `Completed this period (${completedPlannerGoals.length})`
+                              : `ทำครบแล้วในรอบนี้ (${completedPlannerGoals.length})`}
+                          </span>
+                        </div>
+                        {completedPlannerGoals.map((g) => renderPlannerGoalRow(g, true))}
+                      </div>
+                    )}
+                  </div>
+                );
+              })()}
 
               {/* Mood Selector */}
               <div className="pt-2 border-t border-black/6 dark:border-white/8 space-y-3">

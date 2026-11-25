@@ -3,7 +3,9 @@ import {
   ArrowLeft,
   ArrowRight,
   Bell,
+  BellOff,
   Check,
+  Clock,
   Minus,
   PenLine,
   Plus,
@@ -30,8 +32,13 @@ import type {
   Goal,
   GoalFrequency,
   GoalHorizon,
+  GoalReminderPeriod,
   LifeDimension,
 } from '../types/journal';
+import {
+  GOAL_REMINDER_PERIOD_OPTIONS,
+  inferReminderPeriodFromTime,
+} from '../utils/goalPeriod';
 import { CatSvg } from './CatSvg';
 
 interface OnboardingModalProps {
@@ -72,13 +79,6 @@ const FREQUENCY_OPTIONS: {
   { id: 'monthly', labelTh: 'เดือนละ 1 ครั้ง', labelEn: 'Once a month', descTh: 'ทำเดือนละหน', descEn: '1 time/month' },
 ];
 
-const REMINDER_PRESETS = [
-  { time: '08:00', labelTh: 'เช้า 08:00', labelEn: 'Morning 08:00' },
-  { time: '12:30', labelTh: 'พักเที่ยง 12:30', labelEn: 'Noon 12:30' },
-  { time: '18:00', labelTh: 'เย็น 18:00', labelEn: 'Evening 18:00' },
-  { time: '21:00', labelTh: 'ก่อนนอน 21:00', labelEn: 'Bedtime 21:00' },
-];
-
 export const OnboardingModal: React.FC<OnboardingModalProps> = ({
   isOpen,
   language = 'th',
@@ -113,6 +113,9 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
   const [unit, setUnit] = useState('ครั้ง');
   const [frequency, setFrequency] = useState<GoalFrequency>('daily');
   const [daysPerWeek, setDaysPerWeek] = useState<number>(3);
+  const [reminderDisabled, setReminderDisabled] = useState<boolean>(false);
+  const [reminderPeriods, setReminderPeriods] = useState<GoalReminderPeriod[]>(['evening']);
+  const [useExactReminderTime, setUseExactReminderTime] = useState<boolean>(false);
   const [reminderTime, setReminderTime] = useState<string>('20:00');
   const [enableBudgetWithGoal, setEnableBudgetWithGoal] = useState<boolean>(false);
   const [budgetMonthlyInput, setBudgetMonthlyInput] = useState<string>(
@@ -153,7 +156,24 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
       setUnit(editingGoal.unit);
       setFrequency(editingGoal.frequency || 'daily');
       setDaysPerWeek(editingGoal.daysPerWeek || 3);
-      setReminderTime(editingGoal.reminderTime || '20:00');
+      const isDisabled = Boolean(editingGoal.reminderDisabled);
+      setReminderDisabled(isDisabled);
+      if (isDisabled) {
+        setReminderPeriods([]);
+        setUseExactReminderTime(false);
+        setReminderTime('20:00');
+      } else {
+        const inferred = inferReminderPeriodFromTime(editingGoal.reminderTime);
+        const initialPeriods: GoalReminderPeriod[] =
+          Array.isArray(editingGoal.reminderPeriods) && editingGoal.reminderPeriods.length > 0
+            ? editingGoal.reminderPeriods
+            : inferred
+            ? [inferred]
+            : ['evening'];
+        setReminderPeriods(initialPeriods);
+        setUseExactReminderTime(Boolean(editingGoal.reminderTime));
+        setReminderTime(editingGoal.reminderTime || '20:00');
+      }
       setCatCoat(editingGoal.catCoat);
       setCatName(editingCatName === 'น้องแมวปริศนา' ? '' : editingCatName);
     } else {
@@ -179,7 +199,12 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
       setUnit(firstSample?.unit || 'ครั้ง');
       setFrequency(firstSample?.frequency || 'daily');
       setDaysPerWeek(firstSample?.daysPerWeek || 3);
-      setReminderTime(firstSample?.suggestedReminderTime || '20:00');
+      const suggestedTime = firstSample?.suggestedReminderTime || '20:00';
+      const inferredPeriod = inferReminderPeriodFromTime(suggestedTime) || 'evening';
+      setReminderDisabled(false);
+      setReminderPeriods([inferredPeriod]);
+      setUseExactReminderTime(false);
+      setReminderTime(suggestedTime);
       setCatName('');
     }
   }, [isOpen, initialDimension, editingGoal, editingCatName]);
@@ -443,7 +468,10 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
       dailyTarget: breakdown.perSession,
       catCoat,
       catName: catName.trim() || undefined,
-      reminderTime: reminderTime || undefined,
+      reminderDisabled,
+      reminderPeriods: reminderDisabled ? [] : reminderPeriods,
+      reminderTime:
+        reminderDisabled || !useExactReminderTime ? undefined : reminderTime || undefined,
       miniHabitLabel: (() => {
         const custom = miniHabitLabel.trim();
         if (custom) return custom;
@@ -1188,33 +1216,85 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                 </p>
               </div>
 
-              <div className="space-y-2.5">
-                <label className="block text-xs font-medium text-[#5E6B63] dark:text-[#98A69D] flex items-center gap-1.5">
-                  <Bell className="w-3.5 h-3.5 text-[#2F6B4F] dark:text-[#7AC49D]" />
-                  <span>
-                    {isEn ? 'Gentle Reminder Time' : 'เวลาที่อยากให้พี่สาวแวะมาสะกิดเบาๆ'}
+              <div className="space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <label className="text-xs font-semibold text-[#1A2620] dark:text-white flex items-center gap-1.5">
+                    {reminderDisabled ? (
+                      <BellOff className="w-3.5 h-3.5 text-[#5E6B63]" />
+                    ) : (
+                      <Bell className="w-3.5 h-3.5 text-[#2F6B4F] dark:text-[#7AC49D]" />
+                    )}
+                    <span>
+                      {isEn
+                        ? 'Reminders from Daily Sister'
+                        : 'การแจ้งเตือนจากพี่สาวประจำวัน'}
+                    </span>
+                  </label>
+                  <span className="text-[11px] text-[#5E6B63] dark:text-[#98A69D]">
+                    {reminderDisabled
+                      ? isEn
+                        ? 'Muted'
+                        : 'ปิดการแจ้งเตือน'
+                      : isEn
+                      ? `${reminderPeriods.length} selected`
+                      : `เลือกแล้ว ${reminderPeriods.length} ช่วง`}
                   </span>
-                </label>
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                  {REMINDER_PRESETS.map((preset) => {
-                    const active = reminderTime === preset.time;
+                </div>
+
+                {/* Exclusive "No Reminder" chip + Multi-select Period chips */}
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setReminderDisabled(true);
+                      setReminderPeriods([]);
+                      setUseExactReminderTime(false);
+                    }}
+                    className={`min-h-[40px] px-3 rounded-xl text-xs font-medium border transition-colors inline-flex items-center gap-1.5 ${
+                      reminderDisabled
+                        ? 'bg-[#1A2620] text-white border-[#1A2620] dark:bg-[#EDF2EE] dark:text-[#101714] dark:border-[#EDF2EE]'
+                        : 'bg-[#FAF8F4] dark:bg-white/5 border-black/10 dark:border-white/12 text-[#5E6B63] dark:text-[#98A69D] hover:border-black/25'
+                    }`}
+                  >
+                    <span aria-hidden="true">🔕</span>
+                    <span>{isEn ? 'Do not remind' : 'ไม่แจ้งเตือน'}</span>
+                  </button>
+
+                  {GOAL_REMINDER_PERIOD_OPTIONS.map((opt) => {
+                    const active = !reminderDisabled && reminderPeriods.includes(opt.id);
                     return (
                       <button
-                        key={preset.time}
+                        key={opt.id}
                         type="button"
-                        onClick={() => setReminderTime(preset.time)}
-                        className={`min-h-[42px] px-2.5 rounded-xl text-xs font-medium border transition-colors ${
+                        onClick={() => {
+                          setReminderDisabled(false);
+                          setReminderPeriods((prev) => {
+                            const exists = prev.includes(opt.id);
+                            const next = exists
+                              ? prev.filter((p) => p !== opt.id)
+                              : [...prev, opt.id];
+                            if (next.length === 0) {
+                              setReminderDisabled(true);
+                              setUseExactReminderTime(false);
+                            }
+                            return next;
+                          });
+                        }}
+                        className={`min-h-[40px] px-3 rounded-xl text-xs font-medium border transition-colors inline-flex items-center gap-1.5 ${
                           active
-                            ? 'bg-[#2F6B4F] text-white border-[#2F6B4F]'
-                            : 'bg-[#FAF8F4] dark:bg-white/5 border-black/10 dark:border-white/12'
+                            ? 'bg-[#2F6B4F] text-white border-[#2F6B4F] shadow-xs'
+                            : 'bg-[#FAF8F4] dark:bg-white/5 border-black/10 dark:border-white/12 text-[#1A2620] dark:text-[#EDF2EE] hover:border-[#2F6B4F]/60'
                         }`}
                       >
-                        {isEn ? preset.labelEn : preset.labelTh}
+                        <span aria-hidden="true">{opt.emoji}</span>
+                        <span>{isEn ? opt.labelEn : opt.labelTh}</span>
                       </button>
                     );
                   })}
                 </div>
-                {(() => {
+
+                {/* Optional Specific Clock Time Picker when at least 1 period is active */}
+                {!reminderDisabled && reminderPeriods.length > 0 && (() => {
                   const [rawH = '20', rawM = '00'] = (reminderTime || '20:00').split(':');
                   const safeH = String(Math.min(23, Math.max(0, Number(rawH) || 0))).padStart(2, '0');
                   const safeM = String(Math.min(59, Math.max(0, Number(rawM) || 0))).padStart(2, '0');
@@ -1226,45 +1306,69 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                     minuteChoices.sort();
                   }
                   return (
-                    <div className="w-full max-w-full rounded-2xl border border-black/10 dark:border-white/12 bg-[#FAF8F4] dark:bg-white/5 p-3 space-y-2">
-                      <div className="text-xs font-medium text-[#5E6B63] dark:text-[#98A69D]">
-                        {isEn ? 'Or pick an exact hour & minute:' : 'หรือเลือกเวลาเอง (ชั่วโมง : นาที):'}
-                      </div>
-                      <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-2 w-full">
-                        <select
-                          aria-label={isEn ? 'Reminder hour' : 'ชั่วโมงแจ้งเตือน'}
-                          value={safeH}
-                          onChange={(e) => setReminderTime(`${e.target.value}:${safeM}`)}
-                          className="w-full min-w-0 min-h-[42px] rounded-xl border border-black/12 dark:border-white/15 bg-white dark:bg-[#101714] px-3 text-sm font-mono-num"
-                        >
-                          {Array.from({ length: 24 }, (_, h) => {
-                            const val = String(h).padStart(2, '0');
-                            return (
-                              <option key={val} value={val}>
-                                {val} {isEn ? 'hr' : 'น.'}
-                              </option>
-                            );
-                          })}
-                        </select>
-                        <span className="text-base font-bold font-mono-num text-[#5E6B63] dark:text-[#98A69D]">
-                          :
+                    <div className="w-full max-w-full rounded-2xl border border-black/10 dark:border-white/12 bg-[#FAF8F4] dark:bg-white/5 p-3 space-y-2.5">
+                      <label className="flex items-center justify-between gap-2 cursor-pointer">
+                        <span className="text-xs font-medium text-[#1A2620] dark:text-[#EDF2EE] flex items-center gap-1.5">
+                          <Clock className="w-3.5 h-3.5 text-[#2F6B4F] dark:text-[#7AC49D]" />
+                          <span>
+                            {isEn
+                              ? 'Also specify an exact clock time (optional)'
+                              : 'ระบุเวลาแจ้งเตือนเฉพาะเจาะจงเพิ่มเติม (ไม่บังคับ)'}
+                          </span>
                         </span>
-                        <select
-                          aria-label={isEn ? 'Reminder minute' : 'นาทีแจ้งเตือน'}
-                          value={safeM}
-                          onChange={(e) => setReminderTime(`${safeH}:${e.target.value}`)}
-                          className="w-full min-w-0 min-h-[42px] rounded-xl border border-black/12 dark:border-white/15 bg-white dark:bg-[#101714] px-3 text-sm font-mono-num"
-                        >
-                          {minuteChoices.map((m) => (
-                            <option key={m} value={m}>
-                              {m} {isEn ? 'min' : 'นาที'}
-                            </option>
-                          ))}
-                        </select>
-                      </div>
+                        <input
+                          type="checkbox"
+                          checked={useExactReminderTime}
+                          onChange={(e) => setUseExactReminderTime(e.target.checked)}
+                          className="w-4 h-4 accent-[#2F6B4F] shrink-0"
+                        />
+                      </label>
+
+                      {useExactReminderTime && (
+                        <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-2 w-full">
+                          <select
+                            aria-label={isEn ? 'Reminder hour' : 'ชั่วโมงแจ้งเตือน'}
+                            value={safeH}
+                            onChange={(e) => setReminderTime(`${e.target.value}:${safeM}`)}
+                            className="w-full min-w-0 min-h-[42px] rounded-xl border border-black/12 dark:border-white/15 bg-white dark:bg-[#101714] px-3 text-sm font-mono-num"
+                          >
+                            {Array.from({ length: 24 }, (_, h) => {
+                              const val = String(h).padStart(2, '0');
+                              return (
+                                <option key={val} value={val}>
+                                  {val} {isEn ? 'hr' : 'น.'}
+                                </option>
+                              );
+                            })}
+                          </select>
+                          <span className="text-base font-bold font-mono-num text-[#5E6B63] dark:text-[#98A69D]">
+                            :
+                          </span>
+                          <select
+                            aria-label={isEn ? 'Reminder minute' : 'นาทีแจ้งเตือน'}
+                            value={safeM}
+                            onChange={(e) => setReminderTime(`${safeH}:${e.target.value}`)}
+                            className="w-full min-w-0 min-h-[42px] rounded-xl border border-black/12 dark:border-white/15 bg-white dark:bg-[#101714] px-3 text-sm font-mono-num"
+                          >
+                            {minuteChoices.map((m) => (
+                              <option key={m} value={m}>
+                                {m} {isEn ? 'min' : 'นาที'}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                      )}
                     </div>
                   );
                 })()}
+
+                {reminderDisabled && (
+                  <p className="text-[11px] text-[#5E6B63] dark:text-[#98A69D] leading-relaxed">
+                    {isEn
+                      ? 'Daily Sister will not pop up reminders for this goal. You can still log progress anytime from Dashboard or Goals.'
+                      : 'พี่สาวประจำวันจะไม่ส่งการแจ้งเตือนหรือทักทายสำหรับเป้าหมายนี้ คุณยังสามารถกดบันทึกเองได้ตลอดเวลา'}
+                  </p>
+                )}
               </div>
 
               {/* Optional Finance Budgeting Link */}

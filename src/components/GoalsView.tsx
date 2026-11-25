@@ -4,6 +4,8 @@ import {
   ArrowUp,
   Award,
   BarChart3,
+  Bell,
+  BellOff,
   CalendarPlus,
   Check,
   CheckCircle2,
@@ -55,6 +57,11 @@ import type {
 import { CatSvg } from './CatSvg';
 import { WeeklyInsightsModule } from './WeeklyInsightsModule';
 import { MilestonesSection } from './MilestonesSection';
+import {
+  DONE_WATERMARK_URL,
+  formatGoalReminderSummary,
+  getGoalPeriodStatus,
+} from '../utils/goalPeriod';
 
 interface GoalsViewProps {
   state?: AppState;
@@ -514,9 +521,15 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
                     : 'ให้ผู้ช่วยพาคุณตั้งเป้าหมายและย่อยเป็น Action Plan ตามความถี่ที่ต้องการได้เลย'}
                 </p>
               </div>
-            ) : (
-              <div className="grid grid-cols-1 lg:grid-cols-2 gap-3.5">
-            {filteredGoals.map((goal) => {
+            ) : (() => {
+              const incompleteGoals = filteredGoals.filter(
+                (g) => !getGoalPeriodStatus(g, dailyLogs, todayKey).isComplete
+              );
+              const completedInPeriodGoals = filteredGoals.filter(
+                (g) => getGoalPeriodStatus(g, dailyLogs, todayKey).isComplete
+              );
+
+              const renderGoalCard = (goal: Goal) => {
               const dim = DIMENSION_MAP[goal.dimension];
               const coatMeta = CAT_COATS[goal.catCoat];
               const linkedCat = cats.find((c) => c.goalId === goal.id);
@@ -528,7 +541,8 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
                 100,
                 Math.round((goal.currentProgress / Math.max(1, goal.totalTarget)) * 100)
               );
-              const todayVal = todayLog?.goalProgress?.[goal.id] || 0;
+              const periodStatus = getGoalPeriodStatus(goal, dailyLogs, todayKey);
+              const todayVal = periodStatus.todayLogged;
               const weeklyTargetVal = goal.weeklyTarget ?? goal.dailyTarget * 7;
               const quickStep = getQuickGoalStep(goal);
               const isHighlighted = highlightedGoalId === goal.id;
@@ -537,12 +551,12 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
               const freqShortLabel =
                 goal.frequency === 'weekly_once'
                   ? isEn
-                    ? 'Session'
-                    : 'ต่อครั้ง'
+                    ? 'Weekly'
+                    : 'รายสัปดาห์'
                   : goal.frequency === 'custom_weekly'
                   ? isEn
-                    ? 'Session'
-                    : 'ต่อครั้ง'
+                    ? `${goal.daysPerWeek || 3}d/wk`
+                    : `${goal.daysPerWeek || 3} วัน/สัปดาห์`
                   : goal.frequency === 'monthly'
                   ? isEn
                     ? 'Monthly'
@@ -551,40 +565,39 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
                   ? 'Daily'
                   : 'เป้ารายวัน';
 
-              const todayDone = todayVal >= Math.max(1, goal.dailyTarget);
-              const todayLoggedPartial = todayVal > 0 && !todayDone;
-              const todayLoggedAny = todayVal > 0;
+              const periodDone = periodStatus.isComplete;
+              const todayDone = periodDone;
+              const todayLoggedPartial = todayVal > 0 && !periodDone;
               const isSparkling = sparklingGoalId === goal.id;
               const lastUpdatedKey = lastUpdatedByGoalId[goal.id];
               const lastUpdatedText = formatLastUpdatedDate(lastUpdatedKey, todayKey, isEn);
               const dimCardTone = DIMENSION_CARD_TONE[goal.dimension];
+              const reminderLabel = formatGoalReminderSummary(goal, isEn);
 
               return (
                 <article
                   key={goal.id}
                   id={`goal-card-${goal.id}`}
-                  className={`relative overflow-hidden rounded-3xl p-4 space-y-3 scroll-mt-24 transition-all ${dimCardTone} ${
+                  className={`relative overflow-hidden rounded-3xl p-4 space-y-3 scroll-mt-24 transition-all ${
+                    periodDone
+                      ? 'bg-[#EDF7F0]/90 dark:bg-[#13261C]/90 border border-[#2F6B4F]/40 ring-1 ring-[#2F6B4F]/20'
+                      : dimCardTone
+                  } ${
                     isSparkling
                       ? 'goal-sparkle-pop ring-2 ring-[#2F6B4F] border-[#2F6B4F]'
                       : isHighlighted
                       ? 'border-2 border-[#2F6B4F] ring-4 ring-[#2F6B4F]/20 shadow-lg'
-                      : todayDone
-                      ? 'ring-1 ring-[#2F6B4F]/30'
                       : ''
                   }`}
                 >
-                  {/* Subtle "Today ✓" Watermark Stamp whenever this goal has been logged today anywhere in the app */}
-                  {todayLoggedAny && (
-                    <div
+                  {/* Subtle Green Grunge DONE Watermark Stamp when complete for current day/week/month */}
+                  {periodDone && (
+                    <img
+                      src={DONE_WATERMARK_URL}
+                      alt=""
                       aria-hidden="true"
-                      className={`pointer-events-none select-none absolute bottom-12 right-3 -rotate-6 z-0 font-display font-bold tracking-tight flex items-center gap-1 ${
-                        todayDone
-                          ? 'text-2xl sm:text-3xl text-[#2F6B4F]/[0.11] dark:text-[#7AC49D]/[0.13]'
-                          : 'text-xl sm:text-2xl text-[#2F6B4F]/[0.08] dark:text-[#7AC49D]/[0.10]'
-                      }`}
-                    >
-                      <span>{isEn ? 'Today ✓' : 'วันนี้ ✓'}</span>
-                    </div>
+                      className="pointer-events-none select-none absolute bottom-14 right-3 w-28 sm:w-32 -rotate-6 opacity-20 dark:opacity-25 z-0 object-contain"
+                    />
                   )}
 
                   {/* "ปิ๊งๆ" Sparkle Celebration Overlay on Goal Save */}
@@ -639,9 +652,11 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
                           · {isEn ? HORIZON_META[goal.horizon].shortEn : HORIZON_META[goal.horizon].shortTh}
                         </span>
                         {todayDone && (
-                          <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#2F6B4F] dark:text-[#7AC49D] whitespace-nowrap">
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-[#2F6B4F]/15 text-[11px] font-semibold text-[#2F6B4F] dark:text-[#7AC49D] whitespace-nowrap">
                             <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
-                            <span>{isEn ? 'Done today' : 'ทำครบวันนี้แล้ว'}</span>
+                            <span>
+                              ✓ {isEn ? periodStatus.doneLabelEn : periodStatus.doneLabelTh}
+                            </span>
                           </span>
                         )}
                         {todayLoggedPartial && (
@@ -919,9 +934,28 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
                     </div>
 
                     {/* Full-width balanced goal title — never squeezed by right cluster */}
-                    <h2 className="text-base sm:text-[17px] font-bold text-[#1A2620] dark:text-[#EDF2EE] leading-snug break-words">
-                      {goal.title}
-                    </h2>
+                    <div className="space-y-1">
+                      <h2 className="text-base sm:text-[17px] font-bold text-[#1A2620] dark:text-[#EDF2EE] leading-snug break-words">
+                        {goal.title}
+                      </h2>
+                      <div className="flex flex-wrap items-center gap-2 text-[11px] text-[#5E6B63] dark:text-[#98A69D]">
+                        <span className="inline-flex items-center gap-1">
+                          {goal.reminderDisabled ? (
+                            <BellOff className="w-3 h-3 shrink-0 opacity-70" />
+                          ) : (
+                            <Bell className="w-3 h-3 shrink-0 text-[#2F6B4F] dark:text-[#7AC49D]" />
+                          )}
+                          <span>{reminderLabel}</span>
+                        </span>
+                        {periodStatus.periodKind !== 'day' && (
+                          <span className="font-mono-num">
+                            · {isEn ? periodStatus.periodLabelEn : periodStatus.periodLabelTh}:{' '}
+                            {periodStatus.periodLogged.toLocaleString(locale)}/
+                            {periodStatus.periodTarget.toLocaleString(locale)} {goal.unit}
+                          </span>
+                        )}
+                      </div>
+                    </div>
                   </div>
 
                   {/* Inline Delete Confirmation (only when Delete chosen from 3-dot menu) */}
@@ -1048,9 +1082,66 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
                   </form>
                 </article>
               );
-            })}
-              </div>
-            )}
+              };
+
+              return (
+                <div className="space-y-6">
+                  {/* TOP ZONE: Incomplete goals for the current period */}
+                  <div className="space-y-2.5">
+                    {completedInPeriodGoals.length > 0 && (
+                      <div className="flex items-center justify-between px-1">
+                        <h3 className="text-xs sm:text-sm font-semibold text-[#1A2620] dark:text-[#EDF2EE] flex items-center gap-1.5">
+                          <Target className="w-3.5 h-3.5 text-[#2F6B4F] dark:text-[#7AC49D]" />
+                          <span>
+                            {isEn
+                              ? `In Progress (${incompleteGoals.length})`
+                              : `ยังไม่ครบเป้าในรอบนี้ (${incompleteGoals.length})`}
+                          </span>
+                        </h3>
+                      </div>
+                    )}
+                    {incompleteGoals.length > 0 ? (
+                      <div className="grid grid-cols-1 lg:grid-cols-2 gap-3.5">
+                        {incompleteGoals.map(renderGoalCard)}
+                      </div>
+                    ) : (
+                      <div className="rounded-2xl bg-[#EDF7F0] dark:bg-[#13261C] border border-[#2F6B4F]/30 px-4 py-4 flex items-center gap-2.5 text-sm font-medium text-[#2F6B4F] dark:text-[#7AC49D]">
+                        <CheckCircle2 className="w-5 h-5 shrink-0" />
+                        <span>
+                          {isEn
+                            ? 'Amazing! All active goals are complete for this period!'
+                            : 'สุดยอดเลย! ทำเป้าหมายครบทุกรายการในรอบเวลานี้แล้ว'}
+                        </span>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* BOTTOM ZONE: Completed in current day/week/month (returns to top next period) */}
+                  {completedInPeriodGoals.length > 0 && (
+                    <div className="space-y-2.5 pt-2 border-t border-black/8 dark:border-white/10">
+                      <div className="flex items-center justify-between px-1">
+                        <h3 className="text-xs sm:text-sm font-semibold text-[#2F6B4F] dark:text-[#7AC49D] flex items-center gap-1.5">
+                          <CheckCircle2 className="w-4 h-4 shrink-0" />
+                          <span>
+                            {isEn
+                              ? `Completed This Period (${completedInPeriodGoals.length})`
+                              : `ทำครบแล้วในรอบนี้ (${completedInPeriodGoals.length})`}
+                          </span>
+                        </h3>
+                        <span className="text-[11px] text-[#5E6B63] dark:text-[#98A69D]">
+                          {isEn
+                            ? 'You can still log bonus progress · resets next period'
+                            : 'กรอกเพิ่มได้ตลอด · กลับมาด้านบนเมื่อขึ้นรอบใหม่'}
+                        </span>
+                      </div>
+                      <div className="grid grid-cols-1 lg:grid-cols-2 gap-3.5">
+                        {completedInPeriodGoals.map(renderGoalCard)}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              );
+            })()}
           </div>
         );
 

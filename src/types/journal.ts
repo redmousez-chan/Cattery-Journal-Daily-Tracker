@@ -10,6 +10,8 @@ export type GoalHorizon = 'life' | 'year' | 'month' | 'week' | 'day';
 
 export type GoalFrequency = 'daily' | 'weekly_once' | 'custom_weekly' | 'monthly';
 
+export type GoalReminderPeriod = 'morning' | 'midday' | 'evening' | 'night' | 'weekend';
+
 export type CatCoat =
   | 'calico'
   | 'ginger'
@@ -47,6 +49,8 @@ export interface Goal {
   catCoat: CatCoat;
   rewardUnitLabel: string; // e.g. "เดินครบ 3,334 ก้าว/วัน รับอาหารแมว 100 หน่วย"
   reminderTime?: string; // HH:mm gentle older-sister daily nudge
+  reminderDisabled?: boolean; // True when user chooses "ไม่แจ้งเตือน" for this goal
+  reminderPeriods?: GoalReminderPeriod[]; // Selected reminder periods (morning/midday/evening/night/weekend)
   miniHabitLabel?: string; // e.g. "อ่านหนังสือ 1 หน้า"
   miniHabitTarget?: number; // Reduced recovery target for low-energy days
   miniHabitModeDate?: string; // YYYY-MM-DD when user opted into mini-habit mode today
@@ -190,6 +194,15 @@ export interface DailyTrackerLog {
   waterGlasses?: number;
   tarotDraw?: TarotDraw;
   noSpendingDay?: boolean;
+  restDay?: boolean; // True when user activates "วันนี้ขอพักใจ (Rest Day / Low-Energy Mode)"
+  autoLinkedGoalIds?: string[]; // Goal IDs already auto-linked today (max 1 auto-trigger per goal/day)
+  dismissedGoalIds?: string[]; // Unified per-day goal reminder dismissal across Sister, Dashboard & Planner
+  googleFitSteps?: number;
+  googleFitCalories?: number;
+  googleFitHeartRateBpm?: number;
+  googleFitBloodPressure?: string;
+  googleFitSyncedSteps?: number; // Tracks steps already credited to health goals to prevent double-counting
+  googleFitSyncedCalories?: number; // Tracks calories already credited to health goals
 }
 
 export interface FinanceTransaction {
@@ -417,4 +430,10 @@ export interface AppState {
   lastDriveSyncAt?: string;
   driveBackupFileId?: string;
   autoRolloverDate?: string;
+  googleFitEnabled?: boolean;
+  lastGoogleFitSyncAt?: string;
+  cloudSyncEnabled?: boolean;
+  lastCloudSyncAt?: string;
+  cloudAccountEmail?: string;
+  hasCompletedWelcomeOnboarding?: boolean;
 }

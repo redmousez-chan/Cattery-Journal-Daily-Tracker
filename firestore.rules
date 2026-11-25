@@ -1,0 +1,119 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Pillar 0: Global Safety Net (Default Deny Catch-All)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Hardened Global Helper Primitives
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isVerifiedUser() && request.auth.uid == userId;
+    }
+
+    function isValidSyncStats(stats) {
+      return stats is map
+        && stats.keys().hasAll(['goalsCount', 'entriesCount', 'catsCount', 'transactionsCount'])
+        && stats.keys().hasOnly(['goalsCount', 'entriesCount', 'catsCount', 'transactionsCount'])
+        && stats.goalsCount is int && stats.goalsCount >= 0 && stats.goalsCount <= 10000
+        && stats.entriesCount is int && stats.entriesCount >= 0 && stats.entriesCount <= 100000
+        && stats.catsCount is int && stats.catsCount >= 0 && stats.catsCount <= 1000
+        && stats.transactionsCount is int && stats.transactionsCount >= 0 && stats.transactionsCount <= 100000;
+    }
+
+    function isValidUserSyncSnapshot(data, userId) {
+      return data is map
+        && data.keys().hasAll([
+          'ownerId',
+          'schemaVersion',
+          'userName',
+          'deviceLabel',
+          'stats',
+          'snapshot',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId',
+          'schemaVersion',
+          'userName',
+          'deviceLabel',
+          'stats',
+          'snapshot',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.ownerId is string
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.ownerId == userId
+        && data.schemaVersion is int
+        && data.schemaVersion >= 1
+        && data.schemaVersion <= 100
+        && data.userName is string
+        && data.userName.size() <= 100
+        && data.deviceLabel is string
+        && data.deviceLabel.size() <= 120
+        && isValidSyncStats(data.stats)
+        && data.snapshot is map
+        && data.snapshot.size() <= 80
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Collection: /userSync/{userId} — Strictly private owner-only cloud backup
+    match /userSync/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if false;
+
+      allow create: if isVerifiedUser()
+        && isValidId(userId)
+        && isOwner(userId)
+        && isValidUserSyncSnapshot(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedUser()
+        && isValidId(userId)
+        && isOwner(userId)
+        && isValidUserSyncSnapshot(incoming(), userId)
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          // Action: Push Cloud Sync Snapshot
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'schemaVersion',
+            'userName',
+            'deviceLabel',
+            'stats',
+            'snapshot',
+            'updatedAt'
+          ])
+        );
+
+      allow delete: if isValidId(userId) && isOwner(userId);
+    }
+  }
+}

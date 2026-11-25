@@ -24,9 +24,15 @@ import {
   inferDefaultExpenseCategory,
   normalizeTimePeriodSchedule,
 } from '../data/dimensions';
-import { clearMemoryTokens } from '../services/googleWorkspace';
+import { clearMemoryTokens, type GoogleFitDailySummary } from '../services/googleWorkspace';
 import { computeMilestones } from '../utils/milestones';
 import { DEFAULT_PERIOD_SETTINGS } from '../utils/periodTracker';
+import {
+  findAutoLinkTargets,
+  isNoSpendingEntryText,
+  type AutoLinkCategory,
+  type AutoLinkNotification,
+} from '../utils/smartAutoLink';
 import type {
   AccentTheme,
   AppFontSize,
@@ -184,6 +190,18 @@ function migrateState(parsed: Partial<AppState>): AppState {
   }
 
   const todayKey = formatLocalDateKey();
+  const rawDailyLogs = (parsed.dailyLogs || {}) as Record<string, DailyTrackerLog>;
+  const isTodayRestDay = Boolean(rawDailyLogs[todayKey]?.restDay);
+  const countRestDaysBetween = (startKey: string, endKey: string): number => {
+    let count = 0;
+    for (const [dKey, log] of Object.entries(rawDailyLogs)) {
+      if (log?.restDay && dKey > startKey && dKey <= endKey) {
+        count += 1;
+      }
+    }
+    return count;
+  };
+
   const hasPhoenixBuff = migratedCats.some((c) => c.secretId === 'secret_phoenix' && c.unlocked);
   const normalizedCats: CompanionCat[] = migratedCats.map((c) => {
     // Secret Cats never get hungry, thin, or run away — always cheerful!
@@ -199,14 +217,26 @@ function migrateState(parsed: Partial<AppState>): AppState {
       };
     }
     if (!c.unlocked || c.inHallOfFame || c.archivedRetired) return c;
+    // Rest Day Freeze: pause all hunger decay and runaway checks while user is resting today
+    if (isTodayRestDay) {
+      return {
+        ...c,
+        lastFullnessDecayDate: todayKey,
+      };
+    }
     const careDates = [c.lastFedAt, c.lastProgressAt, c.returnedAt, c.unlockedAt, c.createdAt].filter(
       (d): d is string => Boolean(d && /^\d{4}-\d{2}-\d{2}$/.test(d))
     );
     const latestCare = careDates.sort().at(-1) || todayKey;
-    const daysSinceCare = getDaysBetweenDateKeys(latestCare, todayKey);
+    const rawDaysSinceCare = getDaysBetweenDateKeys(latestCare, todayKey);
+    const restDaysSinceCare = countRestDaysBetween(latestCare, todayKey);
+    const daysSinceCare = Math.max(0, rawDaysSinceCare - restDaysSinceCare);
+
     const lastDecayAnchor = c.lastFullnessDecayDate || latestCare;
-    const daysToDecay =
+    const rawDaysToDecay =
       daysSinceCare > 1 ? getDaysBetweenDateKeys(lastDecayAnchor, todayKey) : 0;
+    const restDaysSinceDecay = countRestDaysBetween(lastDecayAnchor, todayKey);
+    const daysToDecay = Math.max(0, rawDaysToDecay - restDaysSinceDecay);
 
     let nextFullness = c.fullness;
     if (!c.isRunaway && daysToDecay > 0) {
@@ -306,6 +336,12 @@ function migrateState(parsed: Partial<AppState>): AppState {
     ...initial,
     ...parsed,
     hasSeenTutorial: typeof parsed.hasSeenTutorial === 'boolean' ? parsed.hasSeenTutorial : false,
+    hasCompletedWelcomeOnboarding:
+      typeof parsed.hasCompletedWelcomeOnboarding === 'boolean'
+        ? parsed.hasCompletedWelcomeOnboarding
+        : migratedGoals.length > 0,
+    googleFitEnabled: Boolean(parsed.googleFitEnabled),
+    lastGoogleFitSyncAt: parsed.lastGoogleFitSyncAt,
     goals: migratedGoals,
     cats: normalizedCats,
     bujoEntries: normalizedBujoEntries,
@@ -407,6 +443,9 @@ function migrateState(parsed: Partial<AppState>): AppState {
       enabled: false,
       ...(parsed.budgetSettings || {}),
     },
+    cloudSyncEnabled: Boolean(parsed.cloudSyncEnabled),
+    lastCloudSyncAt: parsed.lastCloudSyncAt,
+    cloudAccountEmail: parsed.cloudAccountEmail,
     autoRolloverDate: todayKey,
   };
 }
@@ -574,6 +613,142 @@ function evaluateSecretCatUnlocks(nextState: AppState): {
   };
 }
 
+function applySmartAutoLink(
+  prev: AppState,
+  dateKey: string,
+  category: AutoLinkCategory
+): {
+  nextState: AppState;
+  triggered: AutoLinkNotification[];
+} {
+  const existingLog: DailyTrackerLog = prev.dailyLogs[dateKey] || {
+    date: dateKey,
+    goalProgress: {},
+    goalFoodAwarded: {},
+    moodTags: [],
+    focusDimensions: [],
+  };
+  const alreadyLinked = Array.isArray(existingLog.autoLinkedGoalIds)
+    ? existingLog.autoLinkedGoalIds
+    : [];
+
+  const matchedGoals = findAutoLinkTargets(prev.goals, category, alreadyLinked);
+  if (matchedGoals.length === 0) {
+    return { nextState: prev, triggered: [] };
+  }
+
+  let nextGoals = prev.goals;
+  let nextCats = prev.cats;
+  let nextDailyLogs: Record<string, DailyTrackerLog> = {
+    ...prev.dailyLogs,
+    [dateKey]: {
+      ...existingLog,
+      goalProgress: { ...(existingLog.goalProgress || {}) },
+      goalFoodAwarded: { ...(existingLog.goalFoodAwarded || {}) },
+      autoLinkedGoalIds: [...alreadyLinked],
+    },
+  };
+  let nextWeeklyBonusKeys = prev.weeklyBonusKeys;
+  let nextPoints = prev.points;
+  const triggered: AutoLinkNotification[] = [];
+
+  for (const goal of matchedGoals) {
+    const dayLog = nextDailyLogs[dateKey];
+    const prevDailyVal = dayLog.goalProgress[goal.id] || 0;
+    const incrementAmt = 1;
+    const nextDailyVal = prevDailyVal + incrementAmt;
+
+    dayLog.goalProgress[goal.id] = nextDailyVal;
+    dayLog.autoLinkedGoalIds = Array.from(new Set([...(dayLog.autoLinkedGoalIds || []), goal.id]));
+
+    const foodRes = computeFoodAward(
+      { ...prev, weeklyBonusKeys: nextWeeklyBonusKeys },
+      goal,
+      dateKey,
+      prevDailyVal,
+      nextDailyVal,
+      nextDailyLogs
+    );
+    nextWeeklyBonusKeys = foodRes.nextWeeklyBonusKeys;
+    dayLog.goalFoodAwarded = {
+      ...(dayLog.goalFoodAwarded || {}),
+      [goal.id]: foodRes.newAwardedToday,
+    };
+
+    nextGoals = nextGoals.map((g) =>
+      g.id === goal.id
+        ? { ...g, currentProgress: Math.max(0, g.currentProgress + incrementAmt) }
+        : g
+    );
+
+    const xpBonus = 10;
+    nextCats = nextCats.map((c) => {
+      if (c.goalId !== goal.id) return c;
+      if (!c.unlocked) {
+        const resolvedName =
+          c.name === 'น้องแมวปริศนา' ? CAT_COATS[c.coat].defaultNameTh : c.name;
+        return {
+          ...c,
+          name: resolvedName,
+          unlocked: true,
+          unlockedAt: dateKey,
+          lastProgressAt: dateKey,
+          lastFullnessDecayDate: dateKey,
+          xp: c.xp + xpBonus,
+          happiness: Math.min(100, c.happiness + 10),
+          foodUnits: (c.foodUnits || 0) + foodRes.foodDelta + 20,
+        };
+      }
+      if (c.isRunaway) {
+        return {
+          ...c,
+          isRunaway: false,
+          runawayAt: undefined,
+          returnedAt: dateKey,
+          lastProgressAt: dateKey,
+          lastFedAt: dateKey,
+          lastFullnessDecayDate: dateKey,
+          runawayWarningDismissedAt: undefined,
+          fullness: Math.max(45, c.fullness + 40),
+          happiness: Math.min(100, c.happiness + 15),
+          xp: c.xp + xpBonus,
+          foodUnits: (c.foodUnits || 0) + foodRes.foodDelta + 15,
+        };
+      }
+      return {
+        ...c,
+        lastProgressAt: dateKey,
+        xp: c.xp + xpBonus,
+        happiness: Math.min(100, c.happiness + 4),
+        foodUnits: (c.foodUnits || 0) + foodRes.foodDelta,
+      };
+    });
+
+    nextPoints += xpBonus;
+    triggered.push({
+      id: Date.now() + triggered.length,
+      goalId: goal.id,
+      goalTitle: goal.title,
+      category,
+      xpAwarded: xpBonus,
+      dateKey,
+    });
+  }
+
+  return {
+    nextState: {
+      ...prev,
+      goals: nextGoals,
+      cats: nextCats,
+      foodUnits: nextCats.reduce((sum, c) => sum + (c.foodUnits || 0), 0),
+      dailyLogs: nextDailyLogs,
+      weeklyBonusKeys: nextWeeklyBonusKeys,
+      points: nextPoints,
+    },
+    triggered,
+  };
+}
+
 export function useJournalStore() {
   const [state, setState] = useState<AppState>(loadState);
   const [recentlyUnlockedCat, setRecentlyUnlockedCat] = useState<CompanionCat | null>(null);
@@ -581,6 +756,7 @@ export function useJournalStore() {
     null
   );
   const [recentlyReturnedCat, setRecentlyReturnedCat] = useState<CompanionCat | null>(null);
+  const [lastAutoLinkEvent, setLastAutoLinkEvent] = useState<AutoLinkNotification | null>(null);
 
   const dismissUnlockedCat = useCallback(() => {
     setRecentlyUnlockedCat(null);
@@ -592,6 +768,10 @@ export function useJournalStore() {
 
   const dismissReturnedCat = useCallback(() => {
     setRecentlyReturnedCat(null);
+  }, []);
+
+  const dismissAutoLinkEvent = useCallback(() => {
+    setLastAutoLinkEvent(null);
   }, []);
 
   const withSecretUnlockCheck = useCallback((candidate: AppState): AppState => {
@@ -1625,7 +1805,11 @@ export function useJournalStore() {
             }
           : null;
 
-        return {
+        const entryDateKey = entry.date || today;
+        const entryHaystack = `${entry.topic || ''} ${folderName} ${entry.content || ''} ${cleanedTags.join(' ')}`;
+        const isNoSpendNote = isNoSpendingEntryText(entryHaystack);
+
+        let workingState: AppState = {
           ...prev,
           bujoEntries: [newEntry, ...prev.bujoEntries],
           transactions: autoTx ? [autoTx, ...prev.transactions] : prev.transactions,
@@ -1641,10 +1825,53 @@ export function useJournalStore() {
           points: prev.points + 5,
           sharedTreats: (prev.sharedTreats ?? 0) + 10,
         };
+
+        if (isNoSpendNote) {
+          const existingDay = workingState.dailyLogs[entryDateKey] || {
+            date: entryDateKey,
+            goalProgress: {},
+            moodTags: [],
+            focusDimensions: [],
+          };
+          workingState = {
+            ...workingState,
+            dailyLogs: {
+              ...workingState.dailyLogs,
+              [entryDateKey]: {
+                ...existingDay,
+                noSpendingDay: true,
+              },
+            },
+          };
+        }
+
+        const firedEvents: AutoLinkNotification[] = [];
+        if (validExpenseAmount) {
+          const finLink = applySmartAutoLink(workingState, entryDateKey, 'finance_log');
+          workingState = finLink.nextState;
+          firedEvents.push(...finLink.triggered);
+        }
+        if (isNoSpendNote) {
+          const noSpendLink = applySmartAutoLink(workingState, entryDateKey, 'no_spending');
+          workingState = noSpendLink.nextState;
+          firedEvents.push(...noSpendLink.triggered);
+        }
+        if (entry.type === 'note' || entry.type === 'dream' || entry.type === 'idea') {
+          const journalLink = applySmartAutoLink(workingState, entryDateKey, 'journal_mood');
+          workingState = journalLink.nextState;
+          firedEvents.push(...journalLink.triggered);
+        }
+
+        if (firedEvents.length > 0) {
+          const latest = firedEvents[0];
+          setTimeout(() => setLastAutoLinkEvent(latest), 0);
+        }
+
+        return withSecretUnlockCheck(workingState);
       });
       return newEntry;
     },
-    []
+    [withSecretUnlockCheck]
   );
 
   const updateBuJoEntry = useCallback(
@@ -1913,7 +2140,7 @@ export function useJournalStore() {
           (newlyLoggedMood ? Math.round(15 * mysticMult) : 0) +
           (newlyLoggedNoSpend ? 10 : 0);
 
-        return withSecretUnlockCheck({
+        let nextWorking: AppState = {
           ...prev,
           sharedTreats: (prev.sharedTreats ?? 0) + treatBonus,
           dailyLogs: {
@@ -1923,7 +2150,29 @@ export function useJournalStore() {
               ...patch,
             },
           },
-        });
+        };
+
+        const firedEvents: AutoLinkNotification[] = [];
+        if (patch.noSpendingDay === true) {
+          const noSpendLink = applySmartAutoLink(nextWorking, dateKey, 'no_spending');
+          nextWorking = noSpendLink.nextState;
+          firedEvents.push(...noSpendLink.triggered);
+        }
+        if (
+          patch.moodScore != null ||
+          (typeof patch.bedtimeStory === 'string' && patch.bedtimeStory.trim().length > 0)
+        ) {
+          const moodLink = applySmartAutoLink(nextWorking, dateKey, 'journal_mood');
+          nextWorking = moodLink.nextState;
+          firedEvents.push(...moodLink.triggered);
+        }
+
+        if (firedEvents.length > 0) {
+          const latest = firedEvents[0];
+          setTimeout(() => setLastAutoLinkEvent(latest), 0);
+        }
+
+        return withSecretUnlockCheck(nextWorking);
       });
     },
     [withSecretUnlockCheck]
@@ -2080,7 +2329,7 @@ export function useJournalStore() {
         const manekiMult =
           tx.type === 'saving' && hasSecretBuff(prev.cats, 'secret_maneki') ? 1.1 : 1;
 
-        return withSecretUnlockCheck({
+        let workingTxState: AppState = {
           ...prev,
           transactions: [newTx, ...prev.transactions],
           goals: updatedGoals,
@@ -2094,7 +2343,19 @@ export function useJournalStore() {
             prev.points +
             Math.round((5 + Math.round(foodDelta / 5)) * manekiMult) +
             unlockPointBonus,
-        });
+        };
+
+        // Smart Auto-Link: recording expense or income auto-checks finance-tracking goals (max 1x/day)
+        if (tx.type === 'expense' || tx.type === 'income') {
+          const finLink = applySmartAutoLink(workingTxState, tx.date, 'finance_log');
+          workingTxState = finLink.nextState;
+          if (finLink.triggered.length > 0) {
+            const latest = finLink.triggered[0];
+            setTimeout(() => setLastAutoLinkEvent(latest), 0);
+          }
+        }
+
+        return withSecretUnlockCheck(workingTxState);
       });
     },
     [withSecretUnlockCheck]
@@ -2571,6 +2832,394 @@ export function useJournalStore() {
     []
   );
 
+  const setGoogleFitEnabled = useCallback((enabled: boolean) => {
+    setState((prev) => ({
+      ...prev,
+      googleFitEnabled: enabled,
+    }));
+  }, []);
+
+  const toggleRestDay = useCallback((dateKey?: string, explicitValue?: boolean) => {
+    setState((prev) => {
+      const targetDate =
+        dateKey || getJournalDateKey(new Date(), prev.timePeriodSchedule?.morningStart ?? 4);
+      const existing: DailyTrackerLog = prev.dailyLogs[targetDate] || {
+        date: targetDate,
+        goalProgress: {},
+        moodTags: [],
+        focusDimensions: [],
+      };
+      const nextRestDay =
+        typeof explicitValue === 'boolean' ? explicitValue : !Boolean(existing.restDay);
+
+      // Freeze cat hunger decay anchor for today when activating Rest Day
+      const nextCats = nextRestDay
+        ? prev.cats.map((c) =>
+            c.unlocked && !c.inHallOfFame && !c.archivedRetired
+              ? { ...c, lastFullnessDecayDate: targetDate }
+              : c
+          )
+        : prev.cats;
+
+      return {
+        ...prev,
+        cats: nextCats,
+        dailyLogs: {
+          ...prev.dailyLogs,
+          [targetDate]: {
+            ...existing,
+            restDay: nextRestDay,
+          },
+        },
+      };
+    });
+  }, []);
+
+  const setCloudSyncMeta = useCallback(
+    (patch: {
+      cloudSyncEnabled?: boolean;
+      lastCloudSyncAt?: string;
+      cloudAccountEmail?: string;
+    }) => {
+      setState((prev) => ({
+        ...prev,
+        ...(patch.cloudSyncEnabled !== undefined
+          ? { cloudSyncEnabled: patch.cloudSyncEnabled }
+          : {}),
+        ...(patch.lastCloudSyncAt !== undefined ? { lastCloudSyncAt: patch.lastCloudSyncAt } : {}),
+        ...(patch.cloudAccountEmail !== undefined
+          ? { cloudAccountEmail: patch.cloudAccountEmail }
+          : {}),
+      }));
+    },
+    []
+  );
+
+  const applyGoogleFitSync = useCallback(
+    (
+      dateKey: string,
+      summary: GoogleFitDailySummary
+    ): {
+      stepsDelta: number;
+      caloriesDelta: number;
+      updatedGoalTitles: string[];
+    } => {
+      let result = {
+        stepsDelta: 0,
+        caloriesDelta: 0,
+        updatedGoalTitles: [] as string[],
+      };
+
+      setState((prev) => {
+        const existingLog: DailyTrackerLog = prev.dailyLogs[dateKey] || {
+          date: dateKey,
+          goalProgress: {},
+          goalFoodAwarded: {},
+          moodTags: [],
+          focusDimensions: [],
+        };
+
+        const prevSyncedSteps = existingLog.googleFitSyncedSteps || 0;
+        const prevSyncedCalories = existingLog.googleFitSyncedCalories || 0;
+        const nextSteps =
+          typeof summary.steps === 'number'
+            ? Math.max(prevSyncedSteps, summary.steps)
+            : existingLog.googleFitSteps;
+        const nextCalories =
+          typeof summary.calories === 'number'
+            ? Math.max(prevSyncedCalories, summary.calories)
+            : existingLog.googleFitCalories;
+
+        const stepsDelta =
+          typeof summary.steps === 'number' ? Math.max(0, summary.steps - prevSyncedSteps) : 0;
+        const caloriesDelta =
+          typeof summary.calories === 'number'
+            ? Math.max(0, summary.calories - prevSyncedCalories)
+            : 0;
+
+        let nextDailyLogs: Record<string, DailyTrackerLog> = {
+          ...prev.dailyLogs,
+          [dateKey]: {
+            ...existingLog,
+            ...(summary.sleepHours !== undefined
+              ? {
+                  sleepHours: summary.sleepHours,
+                  sleepQuality: summary.sleepQuality || existingLog.sleepQuality,
+                  sleepSource: 'Google Fit',
+                }
+              : {}),
+            ...(nextSteps !== undefined ? { googleFitSteps: nextSteps } : {}),
+            ...(nextCalories !== undefined ? { googleFitCalories: nextCalories } : {}),
+            ...(summary.heartRateBpm !== undefined
+              ? { googleFitHeartRateBpm: summary.heartRateBpm }
+              : {}),
+            ...(summary.bloodPressure !== undefined
+              ? { googleFitBloodPressure: summary.bloodPressure }
+              : {}),
+            googleFitSyncedSteps:
+              typeof summary.steps === 'number'
+                ? Math.max(prevSyncedSteps, summary.steps)
+                : prevSyncedSteps,
+            googleFitSyncedCalories:
+              typeof summary.calories === 'number'
+                ? Math.max(prevSyncedCalories, summary.calories)
+                : prevSyncedCalories,
+          },
+        };
+
+        let nextGoals = prev.goals;
+        let nextCats = prev.cats;
+        let nextWeeklyBonusKeys = prev.weeklyBonusKeys;
+        let nextPoints = prev.points;
+        const updatedGoalTitles: string[] = [];
+
+        const applyDeltaToGoal = (goal: Goal, delta: number) => {
+          if (delta <= 0) return;
+          const dayLog = nextDailyLogs[dateKey];
+          const prevVal = dayLog.goalProgress[goal.id] || 0;
+          const nextVal = prevVal + delta;
+
+          nextDailyLogs = {
+            ...nextDailyLogs,
+            [dateKey]: {
+              ...dayLog,
+              goalProgress: {
+                ...dayLog.goalProgress,
+                [goal.id]: nextVal,
+              },
+            },
+          };
+
+          const { foodDelta, newAwardedToday, nextWeeklyBonusKeys: wbKeys } = computeFoodAward(
+            { ...prev, weeklyBonusKeys: nextWeeklyBonusKeys },
+            goal,
+            dateKey,
+            prevVal,
+            nextVal,
+            nextDailyLogs
+          );
+          nextWeeklyBonusKeys = wbKeys;
+          nextDailyLogs[dateKey].goalFoodAwarded = {
+            ...(nextDailyLogs[dateKey].goalFoodAwarded || {}),
+            [goal.id]: newAwardedToday,
+          };
+
+          nextGoals = nextGoals.map((g) =>
+            g.id === goal.id
+              ? { ...g, currentProgress: Math.max(0, g.currentProgress + delta) }
+              : g
+          );
+          nextCats = nextCats.map((c) =>
+            c.goalId === goal.id
+              ? {
+                  ...c,
+                  unlocked: true,
+                  unlockedAt: c.unlockedAt || dateKey,
+                  lastProgressAt: dateKey,
+                  foodUnits: (c.foodUnits || 0) + foodDelta,
+                }
+              : c
+          );
+          nextPoints += 10;
+          updatedGoalTitles.push(goal.title);
+        };
+
+        if (stepsDelta > 0) {
+          const stepGoals = prev.goals.filter(
+            (g) =>
+              !g.trackingEnded &&
+              g.dimension === 'physical' &&
+              /ก้าว|เดิน|step|walk/i.test(`${g.title} ${g.actionPlanTitle} ${g.unit}`)
+          );
+          stepGoals.forEach((g) => applyDeltaToGoal(g, stepsDelta));
+        }
+
+        if (caloriesDelta > 0) {
+          const calorieGoals = prev.goals.filter(
+            (g) =>
+              !g.trackingEnded &&
+              g.dimension === 'physical' &&
+              /แคล|kcal|calor|เผาผลาญ|burn/i.test(`${g.title} ${g.actionPlanTitle} ${g.unit}`)
+          );
+          calorieGoals.forEach((g) => applyDeltaToGoal(g, caloriesDelta));
+        }
+
+        result = { stepsDelta, caloriesDelta, updatedGoalTitles };
+
+        return {
+          ...prev,
+          goals: nextGoals,
+          cats: nextCats,
+          foodUnits: nextCats.reduce((sum, c) => sum + (c.foodUnits || 0), 0),
+          weeklyBonusKeys: nextWeeklyBonusKeys,
+          points: nextPoints,
+          dailyLogs: nextDailyLogs,
+          lastGoogleFitSyncAt: summary.syncedAt,
+        };
+      });
+
+      return result;
+    },
+    []
+  );
+
+  const dismissGoalReminderToday = useCallback((goalId: string, dateKey?: string) => {
+    setState((prev) => {
+      const targetDate =
+        dateKey || getJournalDateKey(new Date(), prev.timePeriodSchedule?.morningStart ?? 4);
+      const existing: DailyTrackerLog = prev.dailyLogs[targetDate] || {
+        date: targetDate,
+        goalProgress: {},
+        moodTags: [],
+        focusDimensions: [],
+      };
+      const prevDismissed = Array.isArray(existing.dismissedGoalIds)
+        ? existing.dismissedGoalIds
+        : [];
+      const nextDismissed = prevDismissed.includes(goalId)
+        ? prevDismissed
+        : [...prevDismissed, goalId];
+
+      return {
+        ...prev,
+        goals: prev.goals.map((g) =>
+          g.id === goalId ? { ...g, coachDismissedDate: targetDate } : g
+        ),
+        dailyLogs: {
+          ...prev.dailyLogs,
+          [targetDate]: {
+            ...existing,
+            dismissedGoalIds: nextDismissed,
+          },
+        },
+      };
+    });
+  }, []);
+
+  const restoreGoalReminderToday = useCallback((goalId: string, dateKey?: string) => {
+    setState((prev) => {
+      const targetDate =
+        dateKey || getJournalDateKey(new Date(), prev.timePeriodSchedule?.morningStart ?? 4);
+      const existing: DailyTrackerLog | undefined = prev.dailyLogs[targetDate];
+      const nextDismissed = (existing?.dismissedGoalIds || []).filter((id) => id !== goalId);
+
+      return {
+        ...prev,
+        goals: prev.goals.map((g) =>
+          g.id === goalId ? { ...g, coachDismissedDate: undefined } : g
+        ),
+        ...(existing
+          ? {
+              dailyLogs: {
+                ...prev.dailyLogs,
+                [targetDate]: {
+                  ...existing,
+                  dismissedGoalIds: nextDismissed,
+                },
+              },
+            }
+          : {}),
+      };
+    });
+  }, []);
+
+  const dismissWelcomeOnboarding = useCallback(() => {
+    setState((prev) => ({
+      ...prev,
+      hasCompletedWelcomeOnboarding: true,
+      hasSeenTutorial: true,
+    }));
+  }, []);
+
+  const completeFirstTimeOnboarding = useCallback(
+    (payload: {
+      goal: Omit<Goal, 'id' | 'createdAt' | 'currentProgress'>;
+      catName: string;
+      initialAmount: number;
+      fedFirstMeal: boolean;
+    }) => {
+      setState((prev) => {
+        const targetDate = getJournalDateKey(
+          new Date(),
+          prev.timePeriodSchedule?.morningStart ?? 4
+        );
+        const goalId = `goal-${Date.now()}`;
+        const initialAmt = Math.max(0, payload.initialAmount);
+
+        const newGoal: Goal = {
+          ...payload.goal,
+          id: goalId,
+          currentProgress: initialAmt,
+          createdAt: targetDate,
+        };
+
+        const existingDayLog: DailyTrackerLog = prev.dailyLogs[targetDate] || {
+          date: targetDate,
+          goalProgress: {},
+          goalFoodAwarded: {},
+          moodTags: [],
+          focusDimensions: [],
+        };
+
+        const earnedFood = initialAmt > 0 ? 55 : 25;
+        const mealCost = payload.fedFirstMeal ? 25 : 0;
+        const remainingFood = Math.max(0, earnedFood - mealCost);
+
+        const newCat: CompanionCat = {
+          id: `cat-${Date.now()}`,
+          name: payload.catName.trim() || CAT_COATS[payload.goal.catCoat].defaultNameTh,
+          coat: payload.goal.catCoat,
+          dimension: payload.goal.dimension,
+          goalId,
+          goalTitle: payload.goal.title,
+          unlocked: true,
+          unlockedAt: targetDate,
+          lastProgressAt: initialAmt > 0 ? targetDate : undefined,
+          lastFedAt: payload.fedFirstMeal ? targetDate : undefined,
+          lastFullnessDecayDate: targetDate,
+          xp: payload.fedFirstMeal ? 50 : 25,
+          fullness: payload.fedFirstMeal ? 88 : 65,
+          happiness: payload.fedFirstMeal ? 96 : 84,
+          mealsEaten: payload.fedFirstMeal ? 1 : 0,
+          foodUnits: remainingFood,
+          overfedScore: 0,
+          createdAt: targetDate,
+        };
+
+        const nextDailyLogs: Record<string, DailyTrackerLog> = {
+          ...prev.dailyLogs,
+          [targetDate]: {
+            ...existingDayLog,
+            goalProgress: {
+              ...existingDayLog.goalProgress,
+              ...(initialAmt > 0 ? { [goalId]: initialAmt } : {}),
+            },
+            goalFoodAwarded: {
+              ...(existingDayLog.goalFoodAwarded || {}),
+              ...(initialAmt > 0 ? { [goalId]: Math.min(100, Math.round((initialAmt / Math.max(1, newGoal.dailyTarget)) * 100)) } : {}),
+            },
+          },
+        };
+
+        const nextCats = [...prev.cats, newCat];
+
+        return {
+          ...prev,
+          hasCompletedFirstGoal: true,
+          hasCompletedWelcomeOnboarding: true,
+          hasSeenTutorial: true,
+          goals: [...prev.goals, newGoal],
+          cats: nextCats,
+          foodUnits: nextCats.reduce((sum, c) => sum + (c.foodUnits || 0), 0),
+          sharedTreats: (prev.sharedTreats ?? 0) + 10,
+          points: prev.points + 50,
+          dailyLogs: nextDailyLogs,
+        };
+      });
+    },
+    []
+  );
+
   const awardCatTaskXp = useCallback((xpAmount: number = 10) => {
     setState((prev) => {
       const targetCat =
@@ -2688,5 +3337,15 @@ export function useJournalStore() {
     updatePeriodCycle,
     deletePeriodCycle,
     dismissPeriodAlertToday,
+    setGoogleFitEnabled,
+    applyGoogleFitSync,
+    dismissGoalReminderToday,
+    restoreGoalReminderToday,
+    dismissWelcomeOnboarding,
+    completeFirstTimeOnboarding,
+    toggleRestDay,
+    setCloudSyncMeta,
+    lastAutoLinkEvent,
+    dismissAutoLinkEvent,
   };
 }

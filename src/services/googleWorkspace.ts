@@ -21,6 +21,10 @@ export const WORKSPACE_SCOPES = [
   'https://www.googleapis.com/auth/calendar.calendarlist.readonly',
   'https://www.googleapis.com/auth/gmail.readonly',
   'https://www.googleapis.com/auth/drive.file',
+  'https://www.googleapis.com/auth/fitness.activity.read',
+  'https://www.googleapis.com/auth/fitness.sleep.read',
+  'https://www.googleapis.com/auth/fitness.heart_rate.read',
+  'https://www.googleapis.com/auth/fitness.blood_pressure.read',
 ];
 
 export const DRIVE_BACKUP_FILENAME = 'cattery-journal-backup.json';
@@ -528,3 +532,209 @@ export function parseIcsEvents(icsText: string): CalendarEventItem[] {
   });
   return parsed;
 }
+
+export interface GoogleFitDailySummary {
+  dateKey: string;
+  steps?: number;
+  calories?: number;
+  sleepHours?: number;
+  sleepQuality?: 'ดีมาก' | 'ดี' | 'ปานกลาง' | 'พักผ่อนน้อย';
+  heartRateBpm?: number;
+  bloodPressure?: string;
+  syncedAt: string;
+}
+
+/**
+ * Connect / re-authenticate Google account with Google Fit + Workspace scopes
+ * via client-side Firebase Auth popup (access token stored in memory only).
+ */
+export async function connectGoogleFitAccount(): Promise<{
+  email: string;
+  displayName: string;
+  accessToken: string;
+}> {
+  const connected = await connectGoogleWorkspaceAccount('personal');
+  return {
+    email: connected.email,
+    displayName: connected.displayName,
+    accessToken: connected.accessToken,
+  };
+}
+
+/**
+ * Fetch today's steps, calories burned, heart rate, blood pressure, and last night's sleep
+ * directly from the Google Fit REST API.
+ */
+export async function fetchGoogleFitDailySummary(
+  accessToken: string,
+  dateKey: string = formatLocalDateKey()
+): Promise<GoogleFitDailySummary> {
+  const [y, m, d] = dateKey.split('-').map(Number);
+  const startOfDay = new Date(y, (m || 1) - 1, d || 1, 0, 0, 0, 0);
+  const endOfDay = new Date(y, (m || 1) - 1, d || 1, 23, 59, 59, 999);
+  const startTimeMillis = startOfDay.getTime();
+  const endTimeMillis = Math.min(Date.now(), endOfDay.getTime());
+
+  const headers = {
+    Authorization: `Bearer ${accessToken}`,
+    'Content-Type': 'application/json',
+  };
+
+  let steps: number | undefined;
+  let calories: number | undefined;
+  let heartRateBpm: number | undefined;
+  let bloodPressure: string | undefined;
+  let sleepHours: number | undefined;
+
+  // 1) Aggregate steps & calories (core metrics)
+  const coreRes = await fetch('https://www.googleapis.com/fitness/v1/users/me/dataset:aggregate', {
+    method: 'POST',
+    headers,
+    body: JSON.stringify({
+      aggregateBy: [
+        { dataTypeName: 'com.google.step_count.delta' },
+        { dataTypeName: 'com.google.calories.expended' },
+      ],
+      bucketByTime: { durationMillis: Math.max(60000, endTimeMillis - startTimeMillis + 1000) },
+      startTimeMillis,
+      endTimeMillis: Math.max(startTimeMillis + 60000, endTimeMillis),
+    }),
+  });
+
+  if (coreRes.status === 401 || coreRes.status === 403) {
+    throw new Error('GOOGLE_FIT_AUTH_REQUIRED');
+  }
+
+  if (coreRes.ok) {
+    const data = await coreRes.json();
+    let totalSteps = 0;
+    let totalCalories = 0;
+    let hasSteps = false;
+    let hasCalories = false;
+
+    for (const bucket of data.bucket || []) {
+      for (const dataset of bucket.dataset || []) {
+        const dsId = String(dataset.dataSourceId || '');
+        for (const point of dataset.point || []) {
+          const val = point.value?.[0];
+          if (!val) continue;
+          if (dsId.includes('step_count')) {
+            const n = Number(val.intVal ?? val.fpVal ?? 0);
+            if (!Number.isNaN(n)) {
+              totalSteps += n;
+              hasSteps = true;
+            }
+          } else if (dsId.includes('calories')) {
+            const n = Number(val.fpVal ?? val.intVal ?? 0);
+            if (!Number.isNaN(n)) {
+              totalCalories += n;
+              hasCalories = true;
+            }
+          }
+        }
+      }
+    }
+
+    if (hasSteps) steps = Math.round(totalSteps);
+    if (hasCalories) calories = Math.round(totalCalories);
+  }
+
+  // 2) Optional heart rate & blood pressure (best-effort; some accounts have no HR/BP data source)
+  try {
+    const vitalsRes = await fetch(
+      'https://www.googleapis.com/fitness/v1/users/me/dataset:aggregate',
+      {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          aggregateBy: [
+            { dataTypeName: 'com.google.heart_rate.bpm' },
+            { dataTypeName: 'com.google.blood_pressure' },
+          ],
+          bucketByTime: {
+            durationMillis: Math.max(60000, endTimeMillis - startTimeMillis + 1000),
+          },
+          startTimeMillis,
+          endTimeMillis: Math.max(startTimeMillis + 60000, endTimeMillis),
+        }),
+      }
+    );
+    if (vitalsRes.ok) {
+      const vData = await vitalsRes.json();
+      for (const bucket of vData.bucket || []) {
+        for (const dataset of bucket.dataset || []) {
+          const dsId = String(dataset.dataSourceId || '');
+          const points = Array.isArray(dataset.point) ? dataset.point : [];
+          const latest = points[points.length - 1];
+          if (!latest?.value) continue;
+          if (dsId.includes('heart_rate')) {
+            const bpm = Number(latest.value?.[0]?.fpVal ?? latest.value?.[0]?.intVal);
+            if (bpm > 30 && bpm < 230) heartRateBpm = Math.round(bpm);
+          } else if (dsId.includes('blood_pressure')) {
+            const sys = Number(latest.value?.[0]?.fpVal ?? latest.value?.[0]?.intVal);
+            const dia = Number(latest.value?.[1]?.fpVal ?? latest.value?.[1]?.intVal);
+            if (sys > 50 && dia > 30) {
+              bloodPressure = `${Math.round(sys)}/${Math.round(dia)}`;
+            }
+          }
+        }
+      }
+    }
+  } catch {
+    // Heart rate / BP optional
+  }
+
+  // 3) Sleep sessions from the past 28 hours (activityType=72 is Sleep in Google Fit)
+  try {
+    const sleepWindowStart = new Date(startOfDay.getTime() - 12 * 3600000).toISOString();
+    const sleepWindowEnd = new Date(Math.max(Date.now(), endOfDay.getTime())).toISOString();
+    const sleepUrl = new URL('https://www.googleapis.com/fitness/v1/users/me/sessions');
+    sleepUrl.searchParams.set('startTime', sleepWindowStart);
+    sleepUrl.searchParams.set('endTime', sleepWindowEnd);
+    sleepUrl.searchParams.set('activityType', '72');
+
+    const sleepRes = await fetch(sleepUrl.toString(), {
+      headers: { Authorization: `Bearer ${accessToken}` },
+    });
+    if (sleepRes.ok) {
+      const sData = await sleepRes.json();
+      const sessions = Array.isArray(sData.session) ? sData.session : [];
+      let totalSleepMs = 0;
+      for (const s of sessions) {
+        const sStart = Number(s.startTimeMillis);
+        const sEnd = Number(s.endTimeMillis);
+        if (!Number.isNaN(sStart) && !Number.isNaN(sEnd) && sEnd > sStart) {
+          totalSleepMs += sEnd - sStart;
+        }
+      }
+      if (totalSleepMs > 15 * 60000) {
+        sleepHours = Math.min(24, Math.round((totalSleepMs / 3600000) * 10) / 10);
+      }
+    }
+  } catch {
+    // Sleep optional
+  }
+
+  const sleepQuality: GoogleFitDailySummary['sleepQuality'] =
+    sleepHours !== undefined
+      ? sleepHours >= 7.5
+        ? 'ดีมาก'
+        : sleepHours >= 6.5
+        ? 'ดี'
+        : sleepHours >= 6
+        ? 'ปานกลาง'
+        : 'พักผ่อนน้อย'
+      : undefined;
+
+  return {
+    dateKey,
+    steps,
+    calories,
+    sleepHours,
+    sleepQuality,
+    heartRateBpm,
+    bloodPressure,
+    syncedAt: new Date().toISOString(),
+  };
+}
+

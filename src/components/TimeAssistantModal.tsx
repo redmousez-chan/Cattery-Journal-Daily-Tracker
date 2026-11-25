@@ -6,6 +6,7 @@ import {
   Moon,
   Sunset,
   CalendarCheck2,
+  Clock,
   RefreshCw,
   CheckCircle2,
   ArrowRightCircle,
@@ -22,6 +23,7 @@ import {
   Plus,
   HeartPulse,
   Sparkles,
+  Target,
 } from 'lucide-react';
 import {
   ACTIVITY_CATEGORY_META,
@@ -58,6 +60,7 @@ import type {
   AppLanguage,
   BudgetSettings,
   BuJoEntry,
+  CalendarEventItem,
   CustomActivityItem,
   DailyTrackerLog,
   FinanceTransaction,
@@ -69,6 +72,11 @@ import type {
   TimePeriodSchedule,
   WeatherSnapshot,
 } from '../types/journal';
+import {
+  formatGoalReminderSummary,
+  getGoalPeriodStatus,
+  shouldRemindGoal,
+} from '../utils/goalPeriod';
 
 export type TimePeriod = 'morning' | 'midday' | 'evening' | 'night' | 'weekend';
 export type AssistantSaveDest = 'dashboard-mood' | 'dashboard-finance' | 'planner-day';
@@ -87,47 +95,6 @@ export function detectCurrentTimePeriod(
   return 'night';
 }
 
-function parseReminderHour(reminderTime?: string): number | null {
-  if (!reminderTime) return null;
-  const match = reminderTime.trim().match(/^(\d{1,2}):(\d{2})$/);
-  if (!match) return null;
-  const hh = Number(match[1]);
-  if (Number.isNaN(hh) || hh < 0 || hh > 23) return null;
-  return hh;
-}
-
-/**
- * Only show time-specific goal reminders (e.g. 21:30) in the matching/nearby time tab
- * so night reminders never clutter the Morning or Midday tabs.
- */
-function isReminderRelevantForPeriod(
-  reminderTime: string | undefined,
-  activePeriod: TimePeriod,
-  currentHour: number,
-  schedule?: Partial<TimePeriodSchedule>
-): boolean {
-  const { morningStart, middayStart, eveningStart, nightStart } =
-    normalizeTimePeriodSchedule(schedule);
-  const hh = parseReminderHour(reminderTime);
-  if (hh === null) {
-    // Goals without a specific reminder clock time show gently in midday/evening/night or weekend
-    return activePeriod !== 'morning' || currentHour >= Math.min(8, middayStart - 1);
-  }
-  switch (activePeriod) {
-    case 'morning':
-      return hh >= morningStart && hh < middayStart;
-    case 'midday':
-      return hh >= middayStart && hh < eveningStart;
-    case 'evening':
-      return hh >= eveningStart && hh < nightStart;
-    case 'night':
-      return hh >= nightStart || hh < morningStart;
-    case 'weekend':
-      return Math.abs(hh - currentHour) <= 2;
-    default:
-      return true;
-  }
-}
 
 function getNextMondayDateKey(base: Date): string {
   const d = new Date(base);
@@ -418,8 +385,10 @@ interface TimeAssistantModalProps {
   initialMorningTab?: 'focus' | 'dream' | 'tarot' | 'colors';
   language?: AppLanguage;
   todayLog: DailyTrackerLog;
+  dailyLogs?: Record<string, DailyTrackerLog>;
   todayEntries: BuJoEntry[];
   allEntries?: BuJoEntry[];
+  calendarEvents?: CalendarEventItem[];
   todayTransactionsCount?: number;
   goals: Goal[];
   budgetSettings?: BudgetSettings;
@@ -438,7 +407,9 @@ interface TimeAssistantModalProps {
   onAddExpense: (amount: number, note: string, category: string) => void;
   onAddTransaction?: (tx: Omit<FinanceTransaction, 'id'>) => void;
   onUpdateDailyLog: (patch: Partial<Omit<DailyTrackerLog, 'date' | 'goalProgress'>>) => void;
+  onToggleRestDay?: (enabled?: boolean) => void;
   onLogGoalProgress?: (goalId: string, amount: number) => void;
+  onDismissGoalToday?: (goalId: string) => void;
   onSelectGoalDetail?: (goalId: string) => void;
   onQuickNoteForGoal?: (goal: Goal) => void;
   onOpenPeriodTracker?: () => void;
@@ -542,8 +513,10 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
   initialMorningTab,
   language = 'th',
   todayLog,
+  dailyLogs,
   todayEntries,
   allEntries,
+  calendarEvents = [],
   todayTransactionsCount = 0,
   goals,
   budgetSettings,
@@ -562,7 +535,9 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
   onAddExpense,
   onAddTransaction,
   onUpdateDailyLog,
+  onToggleRestDay,
   onLogGoalProgress,
+  onDismissGoalToday,
   onSelectGoalDetail,
   onQuickNoteForGoal,
   onOpenPeriodTracker,
@@ -935,16 +910,55 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
   };
 
   const dayOfWeek = todayDate.getDay();
+  const isWeekendToday = dayOfWeek === 0 || dayOfWeek === 6;
   const dayOfMonth = todayDate.getDate();
+  const effectiveDailyLogs: Record<string, DailyTrackerLog> = dailyLogs || {
+    [todayKey]: todayLog,
+  };
   const activeGoals = goals.filter((g) => !g.trackingEnded);
-  // Goals already logged today are automatically excluded from Sister's prompts for the rest of the day
+  // Period-aware incomplete goals (daily/weekly/monthly) — completed goals are cleared until next period
   const unloggedActiveGoals = activeGoals.filter(
-    (g) => (todayLog.goalProgress?.[g.id] || 0) <= 0
+    (g) => !getGoalPeriodStatus(g, effectiveDailyLogs, todayKey).isComplete
   );
   const hasFinanceGoal = unloggedActiveGoals.some((g) => g.dimension === 'finance');
   const hasWorkGoal = activeGoals.some((g) => g.dimension === 'work');
   const hasBudgetActive = Boolean(budgetSettings?.enabled);
   const isMonthBoundary = dayOfMonth <= 3 || dayOfMonth >= 27;
+
+  // Today's compact agenda items (Calendar events + timed BuJo events for today)
+  const todayAgendaItems = (() => {
+    const calItems = calendarEvents
+      .filter((ev) => ev.date === todayKey)
+      .map((ev) => ({
+        id: `cal-${ev.id}`,
+        time: ev.startTime || (isEn ? 'All day' : 'ทั้งวัน'),
+        title: ev.title,
+        source: ev.source,
+      }));
+    const entryEvents = todayEntries
+      .filter((e) => e.type === 'event' && e.status !== 'canceled')
+      .map((e) => ({
+        id: `ev-${e.id}`,
+        time: e.time || e.reminderTime || (isEn ? 'Today' : 'วันนี้'),
+        title: e.content,
+        source: 'local' as const,
+      }));
+    const merged = [...calItems, ...entryEvents];
+    const deduped = merged.filter(
+      (item, idx, arr) =>
+        arr.findIndex(
+          (x) => x.title.trim().toLowerCase() === item.title.trim().toLowerCase() && x.time === item.time
+        ) === idx
+    );
+    return deduped.sort((a, b) => {
+      const aHasClock = /^\d{1,2}:\d{2}/.test(a.time);
+      const bHasClock = /^\d{1,2}:\d{2}/.test(b.time);
+      if (aHasClock && bHasClock) return a.time.localeCompare(b.time);
+      if (aHasClock) return -1;
+      if (bHasClock) return 1;
+      return 0;
+    });
+  })();
 
   // Lifestyle-aware detection: only suggest blood pressure if user explicitly tracks it
   const entryPool = allEntries && allEntries.length > 0 ? allEntries : todayEntries;
@@ -980,18 +994,29 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
     completedCards.includes('bedtime-mood') || Boolean(todayLog.moodScore);
 
   // Dynamic focus guides built strictly from currently selected focusDimensions
+  // Split cleanly into (1) user's real active incomplete goals in those dimensions + (2) 2-3 tailored presets
   const hasFocusGuideSavedToday = completedCards.includes('morning-focus-guide');
   const focusSelectedDims = todayLog.focusDimensions || [];
-  const dynamicFocusGuides = (() => {
+  const dynamicFocusGoalOptions = (() => {
     if (focusSelectedDims.length === 0) return [];
-    const items: { label: string; topic: string; folder: string; dim: LifeDimension }[] = [];
-
+    const items: {
+      goalId: string;
+      label: string;
+      subLabel: string;
+      topic: string;
+      folder: string;
+      dim: LifeDimension;
+    }[] = [];
     for (const dim of focusSelectedDims) {
-      // Include unlogged active goals belonging to this selected focus dimension first
-      const dimGoals = unloggedActiveGoals.filter((g) => g.dimension === dim).slice(0, 2);
+      const dimGoals = unloggedActiveGoals.filter((g) => g.dimension === dim);
       for (const g of dimGoals) {
+        const ps = getGoalPeriodStatus(g, effectiveDailyLogs, todayKey);
+        const label = formatGoalActionLabel(g, language);
+        if (todayLoggedContents.has(label.trim())) continue;
         items.push({
-          label: formatGoalActionLabel(g, language),
+          goalId: g.id,
+          label,
+          subLabel: `${ps.periodLogged}/${ps.periodTarget} ${g.unit}`,
           topic: g.dimension === 'finance' ? 'การเงิน' : g.dimension === 'work' ? 'งาน' : 'เป้าหมาย',
           folder:
             g.dimension === 'finance'
@@ -1004,6 +1029,15 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
           dim,
         });
       }
+    }
+    return items.filter((g, idx, arr) => arr.findIndex((x) => x.label === g.label) === idx);
+  })();
+
+  const dynamicFocusGuides = (() => {
+    if (focusSelectedDims.length === 0) return [];
+    const items: { label: string; topic: string; folder: string; dim: LifeDimension }[] = [];
+
+    for (const dim of focusSelectedDims) {
       if (dim === 'physical' && usesBloodPressure) {
         items.push({
           label: isEn
@@ -1014,7 +1048,7 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
           dim: 'physical',
         });
       }
-      const presets = FOCUS_DIMENSION_GUIDES[dim] || [];
+      const presets = (FOCUS_DIMENSION_GUIDES[dim] || []).slice(0, 3);
       for (const preset of presets) {
         items.push({
           label: isEn ? preset.labelEn : preset.labelTh,
@@ -1025,9 +1059,11 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
       }
     }
 
+    const goalLabels = new Set(dynamicFocusGoalOptions.map((g) => g.label.trim()));
     return items
       .filter((g, idx, arr) => arr.findIndex((x) => x.label === g.label) === idx)
-      .filter((g) => !todayLoggedContents.has(g.label.trim()));
+      .filter((g) => !todayLoggedContents.has(g.label.trim()) && !goalLabels.has(g.label.trim()))
+      .slice(0, 6);
   })();
 
   const topGoalAction = unloggedActiveGoals[0]
@@ -1121,15 +1157,79 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
                 </p>
               </div>
             </div>
-            <button
-              type="button"
-              onClick={onClose}
-              aria-label={isEn ? 'Close assistant' : 'ปิดผู้ช่วย'}
-              className="min-h-[44px] min-w-[44px] rounded-xl flex items-center justify-center hover:bg-black/5 dark:hover:bg-white/10"
-            >
-              <X className="w-5 h-5" />
-            </button>
+            <div className="flex items-center gap-1.5 shrink-0">
+              {onToggleRestDay && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const nextVal = !Boolean(todayLog.restDay);
+                    onToggleRestDay(nextVal);
+                    showSaved(
+                      nextVal
+                        ? isEn
+                          ? '🌿 Rest Day enabled — cat hunger & streak frozen for today.'
+                          : '🌿 เปิดโหมดพักใจแล้ว — แช่แข็งความอิ่มน้องแมวและรักษาสถิติให้ทั้งวันค่ะ'
+                        : isEn
+                        ? 'Returned to Normal Mode.'
+                        : 'กลับมาโหมดปกติเรียบร้อยแล้วค่ะ'
+                    );
+                    onActionToast?.(
+                      nextVal
+                        ? isEn
+                          ? '🌿 Rest Day Mode enabled'
+                          : '🌿 เปิดโหมดวันนี้ขอพักใจแล้ว'
+                        : isEn
+                        ? 'Returned to Normal Mode'
+                        : 'กลับมาโหมดปกติแล้ว'
+                    );
+                  }}
+                  className={`min-h-[38px] px-3 rounded-xl border text-xs font-semibold transition-colors inline-flex items-center gap-1.5 whitespace-nowrap ${
+                    todayLog.restDay
+                      ? 'bg-[#2F6B4F] text-white border-[#2F6B4F]'
+                      : 'border-[#2F6B4F]/30 bg-[#EAF4EE] dark:bg-[#193024] text-[#2F6B4F] dark:text-[#8AD0AA] hover:border-[#2F6B4F]'
+                  }`}
+                >
+                  <span aria-hidden="true">🌿</span>
+                  <span>
+                    {todayLog.restDay
+                      ? isEn
+                        ? 'Resting'
+                        : 'พักใจอยู่'
+                      : isEn
+                      ? 'Rest Day'
+                      : 'วันนี้ขอพักใจ'}
+                  </span>
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={onClose}
+                aria-label={isEn ? 'Close assistant' : 'ปิดผู้ช่วย'}
+                className="min-h-[44px] min-w-[44px] rounded-xl flex items-center justify-center hover:bg-black/5 dark:hover:bg-white/10"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
           </div>
+
+          {todayLog.restDay && (
+            <div className="px-3.5 py-2.5 rounded-2xl bg-[#EAF4EE] dark:bg-[#172B21] border border-[#2F6B4F]/25 flex flex-wrap items-center justify-between gap-2 text-xs">
+              <span className="text-[#23543D] dark:text-[#9AD9B8] font-medium leading-relaxed">
+                {isEn
+                  ? '🌿 Rest Day active — Cat hunger is frozen and your streak is safe today.'
+                  : '🌿 โหมดพักใจกำลังทำงาน — แช่แข็งความอิ่มน้องแมวและรักษาสถิติต่อเนื่องให้ทั้งวันแล้ว พักผ่อนได้เต็มที่นะ'}
+              </span>
+              {onToggleRestDay && (
+                <button
+                  type="button"
+                  onClick={() => onToggleRestDay(false)}
+                  className="text-[11px] font-semibold text-[#2F6B4F] dark:text-[#8AD0AA] underline whitespace-nowrap shrink-0"
+                >
+                  {isEn ? 'Switch back' : 'กลับมาโหมดปกติ'}
+                </button>
+              )}
+            </div>
+          )}
 
           {/* Interactive Period Tabs (Wraps cleanly at large font sizes with zero clipping) */}
           <div className="space-y-2">
@@ -1538,16 +1638,21 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
               );
             })()}
 
-          {/* Time-Filtered Gentle Goal Nudge (Shows ONLY goals NOT yet logged today whose reminder matches the active time period) */}
+          {/* Unified Period- & Reminder-Filtered Gentle Goal Nudge */}
           {(() => {
             const currentHour = new Date().getHours();
             const unloggedGoal = goals.find(
               (g) =>
-                !g.trackingEnded &&
-                g.coachDismissedDate !== todayKey &&
-                (todayLog.goalProgress[g.id] || 0) === 0 &&
                 !completedCards.includes(`goal-nudge-${g.id}`) &&
-                isReminderRelevantForPeriod(g.reminderTime, period, currentHour, normSchedule)
+                shouldRemindGoal({
+                  goal: g,
+                  dailyLogs: effectiveDailyLogs,
+                  todayKey,
+                  activePeriod: period,
+                  currentHour,
+                  schedule: normSchedule,
+                  isWeekend: isWeekendToday,
+                })
             );
             if (!unloggedGoal) return null;
             const miniAmt = getGoalMiniAmount(unloggedGoal);
@@ -1555,22 +1660,24 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
               formatGoalActionLabel(unloggedGoal, language),
               currentHour
             );
+            const reminderTag = formatGoalReminderSummary(unloggedGoal, isEn);
             return (
               <div className="p-3.5 rounded-2xl bg-[#2F6B4F]/8 dark:bg-[#2F6B4F]/16 border border-[#2F6B4F]/20 text-xs leading-relaxed space-y-2.5">
                 <div className="flex items-start justify-between gap-2">
                   <div>
                     <div className="font-semibold text-[#2F6B4F] dark:text-[#7AC49D] mb-0.5">
                       {isEn ? 'Gentle nudge' : 'แวะมาทักเบาๆ นะ'}{' '}
-                      {unloggedGoal.reminderTime
-                        ? `(${isEn ? 'Reminder' : 'เตือน'} ${unloggedGoal.reminderTime})`
-                        : ''}
+                      <span className="font-normal opacity-80">({reminderTag})</span>
                     </div>
                     <p className="text-[#1A2620] dark:text-[#EDF2EE]">{nudge}</p>
                   </div>
                   <button
                     type="button"
-                    onClick={() => markCardCompleted(`goal-nudge-${unloggedGoal.id}`)}
-                    aria-label={isEn ? 'Dismiss goal nudge' : 'ปิดการเตือนเป้าหมายนี้ชั่วคราว'}
+                    onClick={() => {
+                      markCardCompleted(`goal-nudge-${unloggedGoal.id}`);
+                      onDismissGoalToday?.(unloggedGoal.id);
+                    }}
+                    aria-label={isEn ? 'Dismiss goal nudge for today' : 'ปิดการเตือนเป้าหมายนี้สำหรับวันนี้'}
                     className="min-h-[30px] min-w-[30px] -mt-1 -mr-1 rounded-xl flex items-center justify-center text-[#5E6B63] dark:text-[#98A69D] hover:bg-black/8 dark:hover:bg-white/10 shrink-0"
                   >
                     <X className="w-3.5 h-3.5" />
@@ -2156,6 +2263,55 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
                     )}
                   </div>
                 </div>
+
+                {/* Compact Today's Agenda Strip (Horizontal Scroll Pills directly under Sleep & Dream Card) */}
+                <div className="p-3 rounded-2xl bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="text-xs font-semibold text-[#1A2620] dark:text-[#EDF2EE] flex items-center gap-1.5">
+                      <CalendarDays className="w-3.5 h-3.5 text-[#2F6B4F] dark:text-[#7AC49D] shrink-0" />
+                      <span>
+                        {isEn
+                          ? `Today's Agenda${todayAgendaItems.length > 0 ? ` (${todayAgendaItems.length})` : ''}`
+                          : `นัดหมายวันนี้${todayAgendaItems.length > 0 ? ` (${todayAgendaItems.length})` : ''}`}
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onClose();
+                        onJumpToPlanner();
+                      }}
+                      className="text-[11px] font-medium text-[#2F6B4F] dark:text-[#7AC49D] hover:underline shrink-0"
+                    >
+                      {isEn ? 'Open Calendar →' : 'ดูปฏิทิน →'}
+                    </button>
+                  </div>
+
+                  {todayAgendaItems.length === 0 ? (
+                    <p className="text-xs text-[#5E6B63] dark:text-[#98A69D]">
+                      {isEn
+                        ? 'No appointments today — your schedule is wide open!'
+                        : 'วันนี้ไม่มีนัดหมาย จัดการเวลาได้เต็มที่เลย'}
+                    </p>
+                  ) : (
+                    <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-0.5">
+                      {todayAgendaItems.map((ev) => (
+                        <div
+                          key={ev.id}
+                          className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-[#FAF8F4] dark:bg-white/6 border border-black/8 dark:border-white/12 text-xs whitespace-nowrap shrink-0"
+                        >
+                          <Clock className="w-3 h-3 text-[#2F6B4F] dark:text-[#7AC49D] shrink-0" />
+                          <span className="font-mono-num font-semibold text-[#2F6B4F] dark:text-[#7AC49D]">
+                            {ev.time}
+                          </span>
+                          <span className="text-[#1A2620] dark:text-[#EDF2EE] max-w-[180px] truncate">
+                            {ev.title}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
               </div>
 
               {/* Morning Interactive Sub-tabs (Dream tab merged into Sleep & Dream Card above) */}
@@ -2201,27 +2357,56 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
               </div>
 
               {morningTab === 'focus' && (() => {
+                const MAX_DAILY_FOCUS = 3;
                 const selectedDimLabels = DIMENSIONS.filter((d) =>
                   focusSelectedDims.includes(d.id)
                 ).map((d) => (isEn ? d.labelEn : d.labelTh));
 
+                const allFocusOptions = [
+                  ...dynamicFocusGoalOptions.map((g) => ({
+                    label: g.label,
+                    topic: g.topic,
+                    folder: g.folder,
+                    dim: g.dim,
+                  })),
+                  ...dynamicFocusGuides,
+                ];
+
+                const customCount = customFocusNote.trim() ? 1 : 0;
+                const totalFocusSelected = Math.min(
+                  MAX_DAILY_FOCUS,
+                  selectedFocusGuides.length + customCount
+                );
+                const quotaFull = selectedFocusGuides.length + customCount >= MAX_DAILY_FOCUS;
+
                 const toggleFocusGuideChip = (label: string) => {
-                  setSelectedFocusGuides((prev) =>
-                    prev.includes(label) ? prev.filter((item) => item !== label) : [...prev, label]
-                  );
+                  setSelectedFocusGuides((prev) => {
+                    if (prev.includes(label)) {
+                      return prev.filter((item) => item !== label);
+                    }
+                    if (prev.length + customCount >= MAX_DAILY_FOCUS) {
+                      showSaved(
+                        isEn
+                          ? 'Maximum 3 daily focus items — uncheck one to swap.'
+                          : 'เลือกโฟกัสได้สูงสุด 3 อย่าง เพื่อให้โฟกัสได้จริงค่ะ แตะยกเลิกอันเดิมก่อนนะ'
+                      );
+                      return prev;
+                    }
+                    return [...prev, label];
+                  });
                 };
 
                 const handleSaveAndCloseFocusCard = () => {
-                  const chosenItems = dynamicFocusGuides.filter((g) =>
+                  const chosenItems = allFocusOptions.filter((g) =>
                     selectedFocusGuides.includes(g.label)
                   );
                   const trimmedCustom = customFocusNote.trim();
                   if (chosenItems.length === 0 && !trimmedCustom) return;
 
-                  for (const g of chosenItems) {
+                  for (const g of chosenItems.slice(0, MAX_DAILY_FOCUS)) {
                     onAddBuJoEntry({
                       date: todayKey,
-                      type: 'task',
+                      type: 'priority',
                       content: g.label,
                       topic: g.topic,
                       folder: g.folder,
@@ -2232,12 +2417,12 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
                     });
                   }
 
-                  if (trimmedCustom) {
+                  if (trimmedCustom && chosenItems.length < MAX_DAILY_FOCUS) {
                     const primaryDim = focusSelectedDims[0] || 'growth';
                     const primaryDimMeta = DIMENSIONS.find((d) => d.id === primaryDim);
                     onAddBuJoEntry({
                       date: todayKey,
-                      type: 'task',
+                      type: 'priority',
                       content: trimmedCustom,
                       topic: primaryDimMeta ? primaryDimMeta.labelTh : 'โฟกัสวันนี้',
                       folder:
@@ -2255,15 +2440,18 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
                     });
                   }
 
-                  const totalAdded = chosenItems.length + (trimmedCustom ? 1 : 0);
+                  const totalAdded = Math.min(
+                    MAX_DAILY_FOCUS,
+                    chosenItems.length + (trimmedCustom ? 1 : 0)
+                  );
                   setSelectedFocusGuides([]);
                   setCustomFocusNote('');
                   setFocusCardReopened(false);
                   markCardCompleted('morning-focus-guide');
                   showSaved(
                     isEn
-                      ? `Saved ${totalAdded} focus item(s) to today's plan!`
-                      : `บันทึกแผนโฟกัสวันนี้แล้ว ${totalAdded} รายการ!`
+                      ? `Saved ${totalAdded} daily focus item(s) to today's plan!`
+                      : `บันทึกแผนโฟกัสประจำวันแล้ว ${totalAdded} รายการ!`
                   );
                   onActionToast?.(
                     isEn ? "Today's focus plan saved" : 'บันทึกแผนโฟกัสวันนี้เรียบร้อยแล้ว',
@@ -2276,14 +2464,35 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
                 return (
                   <div className="space-y-4">
                     <div>
-                      <p className="text-sm font-medium mb-2.5">
-                        {isEn
-                          ? 'What would you like to focus on today?'
-                          : 'วันนี้คุณต้องการโฟกัสเรื่องอะไรเป็นพิเศษบ้างไหม?'}
-                      </p>
+                      <div className="flex items-center justify-between gap-2 mb-2.5">
+                        <p className="text-sm font-semibold">
+                          {isEn
+                            ? `Pick Today's Focus (${totalFocusSelected}/${MAX_DAILY_FOCUS})`
+                            : `เลือกโฟกัสวันนี้ (${totalFocusSelected}/${MAX_DAILY_FOCUS})`}
+                        </p>
+                        <span
+                          className={`text-[11px] font-semibold px-2 py-0.5 rounded-lg ${
+                            quotaFull
+                              ? 'bg-[#2F6B4F] text-white'
+                              : 'bg-[#2F6B4F]/10 text-[#2F6B4F] dark:text-[#7AC49D]'
+                          }`}
+                        >
+                          {quotaFull
+                            ? isEn
+                              ? 'Top 3 Ready ✓'
+                              : 'ครบ 3 โฟกัสแล้ว ✓'
+                            : isEn
+                            ? `Up to ${MAX_DAILY_FOCUS} priorities`
+                            : `เลือกได้ไม่เกิน ${MAX_DAILY_FOCUS} อย่าง`}
+                        </span>
+                      </div>
+
                       <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
                         {DIMENSIONS.map((d) => {
                           const active = focusSelectedDims.includes(d.id);
+                          const dimGoalCount = unloggedActiveGoals.filter(
+                            (g) => g.dimension === d.id
+                          ).length;
                           return (
                             <button
                               key={d.id}
@@ -2295,13 +2504,24 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
                                   setFocusCardReopened(true);
                                 }
                               }}
-                              className={`min-h-[44px] px-3 rounded-xl text-sm font-medium border transition-colors ${
+                              className={`min-h-[44px] px-3 rounded-xl text-xs sm:text-sm font-medium border transition-colors flex items-center justify-between gap-1.5 ${
                                 active
                                   ? 'bg-[#2F6B4F] text-white border-[#2F6B4F]'
-                                  : 'bg-white dark:bg-[#101714] border-black/10 dark:border-white/10'
+                                  : 'bg-white dark:bg-[#101714] border-black/10 dark:border-white/10 hover:border-[#2F6B4F]/50'
                               }`}
                             >
-                              {isEn ? d.labelEn : d.labelTh}
+                              <span className="truncate">{isEn ? d.labelEn : d.labelTh}</span>
+                              {dimGoalCount > 0 && (
+                                <span
+                                  className={`text-[10px] font-mono-num px-1.5 py-0.5 rounded-md shrink-0 ${
+                                    active
+                                      ? 'bg-white/20 text-white'
+                                      : 'bg-[#2F6B4F]/10 text-[#2F6B4F] dark:text-[#7AC49D]'
+                                  }`}
+                                >
+                                  {dimGoalCount}
+                                </span>
+                              )}
                             </button>
                           );
                         })}
@@ -2309,13 +2529,13 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
                       {focusSelectedDims.length === 0 && (
                         <p className="mt-2.5 text-xs text-[#5E6B63] dark:text-[#98A69D]">
                           {isEn
-                            ? 'Select at least 1 focus area above to see tailored prompt guides and plan your day.'
-                            : 'แตะเลือกหัวข้อที่อยากโฟกัสอย่างน้อย 1 ข้อด้านบน เพื่อดูไกด์คำตอบที่ตรงกับเรื่องนั้นและจดแผนวันนี้'}
+                            ? 'Select a category above to pick from your real active goals or tailored daily suggestions.'
+                            : 'แตะเลือกหมวดหมู่ด้านบนเพื่อดึงเป้าหมายจริงของคุณมาเลือกเป็นโฟกัสหลักวันนี้ (สูงสุด 3 อย่าง)'}
                         </p>
                       )}
                     </div>
 
-                    {/* Show Focus Guide Card ONLY when at least 1 focus dimension is selected */}
+                    {/* Show Focus Selector Card ONLY when at least 1 focus dimension is selected */}
                     {focusSelectedDims.length > 0 &&
                       (hasFocusGuideSavedToday && !focusCardReopened ? (
                         <div className="p-3.5 rounded-2xl bg-[#2F6B4F]/10 border border-[#2F6B4F]/25 text-xs text-[#2F6B4F] dark:text-[#7AC49D] flex items-center justify-between gap-2">
@@ -2338,13 +2558,13 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
                             <div className="min-w-0">
                               <span className="text-xs font-semibold text-[#1A2620] dark:text-[#EDF2EE] block">
                                 {isEn
-                                  ? `Guide ideas for: ${selectedDimLabels.join(', ')}`
-                                  : `ไกด์คำตอบสำหรับ: ${selectedDimLabels.join(', ')}`}
+                                  ? `Focus options for: ${selectedDimLabels.join(', ')}`
+                                  : `ตัวเลือกโฟกัสสำหรับ: ${selectedDimLabels.join(', ')}`}
                               </span>
                               <span className="text-[11px] text-[#5E6B63] dark:text-[#98A69D]">
                                 {isEn
-                                  ? 'Tap items to pick or type your own below'
-                                  : 'แตะเลือกข้อที่อยากทำ หรือพิมพ์เพิ่มเองด้านล่าง'}
+                                  ? `Selected ${totalFocusSelected}/${MAX_DAILY_FOCUS} · Pick real goals or suggestions below`
+                                  : `เลือกแล้ว ${totalFocusSelected}/${MAX_DAILY_FOCUS} อย่าง · กดเลือกจากเป้าหมายจริงหรือข้อแนะนำได้เลย`}
                               </span>
                             </div>
                             <button
@@ -2365,43 +2585,100 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
                             </button>
                           </div>
 
-                          <div className="flex flex-wrap gap-2">
-                            {dynamicFocusGuides.map((g) => {
-                              const picked = selectedFocusGuides.includes(g.label);
-                              return (
-                                <button
-                                  key={g.label}
-                                  type="button"
-                                  onClick={() => toggleFocusGuideChip(g.label)}
-                                  className={`min-h-[36px] px-3 rounded-xl border text-xs transition-colors flex items-center gap-1.5 text-left ${
-                                    picked
-                                      ? 'bg-[#2F6B4F] text-white border-[#2F6B4F] font-medium'
-                                      : 'bg-white dark:bg-[#17211C] border-black/10 dark:border-white/10 hover:border-[#2F6B4F]'
-                                  }`}
-                                >
-                                  {picked ? (
-                                    <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
-                                  ) : (
-                                    <Plus className="w-3 h-3 text-[#2F6B4F] shrink-0" />
-                                  )}
-                                  <span>{g.label}</span>
-                                </button>
-                              );
-                            })}
-                            {dynamicFocusGuides.length === 0 && (
-                              <p className="text-xs text-[#2F6B4F] dark:text-[#7AC49D]">
-                                {isEn
-                                  ? 'All suggested prompts for these topics are already logged today ✓'
-                                  : 'รายการแนะนำของหัวข้อนี้ถูกบันทึกครบแล้ววันนี้ ✓ พิมพ์เพิ่มเองด้านล่างได้เลย'}
-                              </p>
-                            )}
-                          </div>
+                          {/* 1) Real Active Incomplete Goals in Selected Dimension(s) */}
+                          {dynamicFocusGoalOptions.length > 0 && (
+                            <div className="space-y-1.5">
+                              <div className="text-[11px] font-semibold text-[#2F6B4F] dark:text-[#7AC49D] flex items-center gap-1">
+                                <Target className="w-3.5 h-3.5 shrink-0" />
+                                <span>
+                                  {isEn
+                                    ? 'Your Active Goals (Tap to add to Top 3)'
+                                    : 'เป้าหมายจริงของคุณที่ยังไม่ครบเป้า (แตะเพื่อเพิ่ม)'}
+                                </span>
+                              </div>
+                              <div className="flex flex-wrap gap-2">
+                                {dynamicFocusGoalOptions.map((g) => {
+                                  const picked = selectedFocusGuides.includes(g.label);
+                                  const disabled = !picked && quotaFull;
+                                  return (
+                                    <button
+                                      key={g.goalId}
+                                      type="button"
+                                      disabled={disabled}
+                                      onClick={() => toggleFocusGuideChip(g.label)}
+                                      className={`min-h-[38px] px-3 rounded-xl border text-xs transition-colors flex items-center gap-1.5 text-left ${
+                                        picked
+                                          ? 'bg-[#2F6B4F] text-white border-[#2F6B4F] font-semibold shadow-xs'
+                                          : disabled
+                                          ? 'bg-white/50 dark:bg-white/5 border-black/8 dark:border-white/8 opacity-45 cursor-not-allowed'
+                                          : 'bg-[#EEF7F1] dark:bg-[#172A20] border-[#2F6B4F]/35 text-[#1A2620] dark:text-[#EDF2EE] hover:border-[#2F6B4F]'
+                                      }`}
+                                    >
+                                      {picked ? (
+                                        <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                                      ) : (
+                                        <Plus className="w-3.5 h-3.5 text-[#2F6B4F] dark:text-[#7AC49D] shrink-0" />
+                                      )}
+                                      <span>{g.label}</span>
+                                      <span
+                                        className={`text-[10px] font-mono-num px-1.5 py-0.5 rounded-md ${
+                                          picked
+                                            ? 'bg-white/20 text-white'
+                                            : 'bg-white/80 dark:bg-black/20 text-[#5E6B63] dark:text-[#98A69D]'
+                                        }`}
+                                      >
+                                        {g.subLabel}
+                                      </span>
+                                    </button>
+                                  );
+                                })}
+                              </div>
+                            </div>
+                          )}
+
+                          {/* 2) 2-3 Category-Specific Suggestions */}
+                          {dynamicFocusGuides.length > 0 && (
+                            <div className="space-y-1.5">
+                              <div className="text-[11px] font-medium text-[#5E6B63] dark:text-[#98A69D]">
+                                {isEn ? 'Suggested ideas' : 'ไอเดียแนะนำเพิ่มเติม'}
+                              </div>
+                              <div className="flex flex-wrap gap-1.5">
+                                {dynamicFocusGuides.map((g) => {
+                                  const picked = selectedFocusGuides.includes(g.label);
+                                  const disabled = !picked && quotaFull;
+                                  return (
+                                    <button
+                                      key={g.label}
+                                      type="button"
+                                      disabled={disabled}
+                                      onClick={() => toggleFocusGuideChip(g.label)}
+                                      className={`min-h-[34px] px-2.5 rounded-xl border text-xs transition-colors flex items-center gap-1.5 text-left ${
+                                        picked
+                                          ? 'bg-[#2F6B4F] text-white border-[#2F6B4F] font-medium'
+                                          : disabled
+                                          ? 'bg-white/40 dark:bg-white/5 border-black/8 dark:border-white/8 opacity-45 cursor-not-allowed'
+                                          : 'bg-white dark:bg-[#17211C] border-black/10 dark:border-white/10 hover:border-[#2F6B4F]'
+                                      }`}
+                                    >
+                                      {picked ? (
+                                        <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                                      ) : (
+                                        <Plus className="w-3 h-3 text-[#2F6B4F] shrink-0" />
+                                      )}
+                                      <span>{g.label}</span>
+                                    </button>
+                                  );
+                                })}
+                              </div>
+                            </div>
+                          )}
 
                           {/* Custom Focus Input */}
                           <div className="pt-1">
                             <input
                               type="text"
                               value={customFocusNote}
+                              disabled={selectedFocusGuides.length >= MAX_DAILY_FOCUS && !customFocusNote.trim()}
                               onChange={(e) => setCustomFocusNote(e.target.value)}
                               onKeyDown={(e) => {
                                 if (e.key === 'Enter' && (selectedFocusGuides.length > 0 || customFocusNote.trim())) {
@@ -2410,11 +2687,15 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
                                 }
                               }}
                               placeholder={
-                                isEn
-                                  ? 'Type anything else you want to focus on today...'
-                                  : 'พิมพ์สิ่งที่ตั้งใจทำหรือโฟกัสเพิ่มเติมเองได้...'
+                                selectedFocusGuides.length >= MAX_DAILY_FOCUS && !customFocusNote.trim()
+                                  ? isEn
+                                    ? '3/3 selected — uncheck one to type custom focus'
+                                    : 'เลือกครบ 3 อย่างแล้ว — กดยกเลิก 1 ข้อหากต้องการพิมพ์เพิ่มเอง'
+                                  : isEn
+                                  ? 'Or type your own priority for today...'
+                                  : 'หรือพิมพ์สิ่งที่ตั้งใจโฟกัสเพิ่มเติมเองได้...'
                               }
-                              className="w-full min-h-[40px] rounded-xl border border-black/12 dark:border-white/15 bg-white dark:bg-[#101714] px-3 text-xs text-[#1A2620] dark:text-white focus:outline-none focus:border-[#2F6B4F]"
+                              className="w-full min-h-[40px] rounded-xl border border-black/12 dark:border-white/15 bg-white dark:bg-[#101714] px-3 text-xs text-[#1A2620] dark:text-white focus:outline-none focus:border-[#2F6B4F] disabled:opacity-55"
                             />
                           </div>
 
@@ -2427,8 +2708,8 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
                               className="flex-1 min-h-[40px] px-4 rounded-xl bg-[#2F6B4F] hover:bg-[#25573F] disabled:opacity-45 text-white text-xs font-semibold transition-colors"
                             >
                               {isEn
-                                ? `Save & Close Card${selectedFocusGuides.length + (customFocusNote.trim() ? 1 : 0) > 0 ? ` (${selectedFocusGuides.length + (customFocusNote.trim() ? 1 : 0)})` : ''}`
-                                : `บันทึกและปิดการ์ดนี้${selectedFocusGuides.length + (customFocusNote.trim() ? 1 : 0) > 0 ? ` (${selectedFocusGuides.length + (customFocusNote.trim() ? 1 : 0)} รายการ)` : ''}`}
+                                ? `Save Focus (${totalFocusSelected}/${MAX_DAILY_FOCUS})`
+                                : `บันทึกโฟกัสวันนี้ (${totalFocusSelected}/${MAX_DAILY_FOCUS})`}
                             </button>
                             <button
                               type="button"

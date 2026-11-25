@@ -2,6 +2,8 @@ import React, { useMemo, useRef, useState } from 'react';
 import {
   ArrowDown,
   ArrowUp,
+  Bell,
+  BellOff,
   CalendarDays,
   Check,
   CheckCircle2,
@@ -11,10 +13,13 @@ import {
   Eye,
   EyeOff,
   Fish,
+  Flame,
   Heart,
+  Leaf,
   Plus,
   RotateCcw,
   Send,
+  ShieldCheck,
   Sparkles,
   Wallet,
   X,
@@ -50,6 +55,12 @@ import type {
 import { CatLivingRoom } from './CatLivingRoom';
 import { CatSvg } from './CatSvg';
 import { detectCurrentTimePeriod, type TimePeriod } from './TimeAssistantModal';
+import {
+  DONE_WATERMARK_URL,
+  formatGoalReminderSummary,
+  getGoalPeriodStatus,
+  isGoalDismissedToday,
+} from '../utils/goalPeriod';
 
 export type DashboardPeriod = 'day' | 'week' | 'month' | 'year';
 
@@ -79,8 +90,9 @@ interface DashboardViewProps {
   onUnsnoozeGoalToday?: (goalId: string) => void;
   onUpdateDailyLog: (
     dateKey: string,
-    patch: Partial<{ moodScore: 1 | 2 | 3 | 4 | 5; activities: string[] }>
+    patch: Partial<{ moodScore: 1 | 2 | 3 | 4 | 5; activities: string[]; noSpendingDay: boolean }>
   ) => void;
+  onToggleRestDay?: (enabled?: boolean) => void;
   onAddTransaction: (tx: Omit<FinanceTransaction, 'id'>) => void;
   onPetCat: (catId: string) => void;
   onFeedCatQuick?: (catId: string) => boolean;
@@ -312,6 +324,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   onSnoozeGoalToday,
   onUnsnoozeGoalToday,
   onUpdateDailyLog,
+  onToggleRestDay,
   onAddTransaction,
   onPetCat,
   onFeedCatQuick,
@@ -383,6 +396,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     focusDimensions: [],
     activities: [],
   };
+  const isRestDayToday = Boolean(todayLog.restDay);
 
   // Active goals & currently owned present companion cats
   const activeGoals = useMemo(
@@ -410,31 +424,36 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     return ownedCurrentCats.find((c) => c.id === selectedMiniCatId) || ownedCurrentCats[0];
   }, [ownedCurrentCats, selectedMiniCatId]);
 
-  // Partition today's habits: pending (shown on Dashboard) vs logged/completed & snoozed (cleared for today)
+  // Partition habits using period-aware completion (Day / Week / Month) + unified dismissal.
+  // Multi-count daily goals stay in pendingHabitsList until today's dailyTarget is reached;
+  // single-count goals logged today or period-completed goals move cleanly to completedHabitsList.
   const completedHabitsList = useMemo(
     () =>
-      activeGoals.filter((g) => (todayLog.goalProgress[g.id] || 0) > 0),
-    [activeGoals, todayLog.goalProgress]
+      activeGoals.filter((g) => {
+        const status = getGoalPeriodStatus(g, state.dailyLogs, todayKey);
+        return status.isComplete || (status.isTodayLogged && !status.isMultiPerDay);
+      }),
+    [activeGoals, state.dailyLogs, todayKey]
   );
 
   const snoozedHabitsList = useMemo(
     () =>
-      activeGoals.filter(
-        (g) =>
-          (todayLog.goalProgress[g.id] || 0) === 0 &&
-          g.coachDismissedDate === todayKey
-      ),
-    [activeGoals, todayLog.goalProgress, todayKey]
+      activeGoals.filter((g) => {
+        const status = getGoalPeriodStatus(g, state.dailyLogs, todayKey);
+        const doneOrLogged = status.isComplete || (status.isTodayLogged && !status.isMultiPerDay);
+        return !doneOrLogged && isGoalDismissedToday(g, state.dailyLogs, todayKey);
+      }),
+    [activeGoals, state.dailyLogs, todayKey]
   );
 
   const pendingHabitsList = useMemo(
     () =>
-      activeGoals.filter(
-        (g) =>
-          (todayLog.goalProgress[g.id] || 0) === 0 &&
-          g.coachDismissedDate !== todayKey
-      ),
-    [activeGoals, todayLog.goalProgress, todayKey]
+      activeGoals.filter((g) => {
+        const status = getGoalPeriodStatus(g, state.dailyLogs, todayKey);
+        const doneOrLogged = status.isComplete || (status.isTodayLogged && !status.isMultiPerDay);
+        return !doneOrLogged && !isGoalDismissedToday(g, state.dailyLogs, todayKey);
+      }),
+    [activeGoals, state.dailyLogs, todayKey]
   );
 
   const completedGoalsToday = completedHabitsList.length;
@@ -797,7 +816,210 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         </div>
       )}
 
-      {orderedWidgets.map((widget, idx) => {
+      {/* Minimalist Rest Day / Low-Energy Mode Dashboard */}
+      {isRestDayToday && !customizeMode && (
+        <div className="space-y-4">
+          {/* 1. Warm Comforting Sister Rest Card */}
+          <section className="rounded-3xl bg-gradient-to-br from-[#F2F8F4] via-[#FAF8F4] to-[#EDF5EF] dark:from-[#16241C] dark:via-[#15201A] dark:to-[#121D17] border border-[#2F6B4F]/25 dark:border-[#7AC49D]/25 p-5 sm:p-6 space-y-4 shadow-sm">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div className="flex items-center gap-3 min-w-0 flex-1">
+                {!avatarFailed ? (
+                  <img
+                    src={SISTER_AVATAR_URL}
+                    alt={isEn ? 'Daily Sister' : 'พี่สาวประจำวัน'}
+                    referrerPolicy="no-referrer"
+                    onError={() => setAvatarFailed(true)}
+                    className="w-14 h-14 sm:w-16 sm:h-16 rounded-2xl object-cover border-2 border-white dark:border-[#17211C] shadow-sm shrink-0"
+                  />
+                ) : (
+                  <div className="w-14 h-14 sm:w-16 sm:h-16 rounded-2xl bg-[#2F6B4F]/15 text-[#2F6B4F] dark:text-[#7AC49D] flex items-center justify-center font-semibold text-lg shrink-0">
+                    🌿
+                  </div>
+                )}
+                <div className="min-w-0 flex-1">
+                  <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#2F6B4F] dark:text-[#86CEA6]">
+                    <Leaf className="w-3.5 h-3.5" />
+                    <span>
+                      {isEn
+                        ? 'Rest Day · Low-Energy Mode Active'
+                        : 'โหมดวันนี้ขอพักใจ (Rest Day Mode)'}
+                    </span>
+                  </div>
+                  <h2 className="text-base sm:text-lg font-bold text-[#1A2620] dark:text-white mt-0.5 leading-snug">
+                    {isEn
+                      ? 'Take a slow breath — you have done enough'
+                      : 'วันนี้พักให้เต็มที่นะ ไม่ต้องฝืนทำอะไรเลย'}
+                  </h2>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => {
+                  onToggleRestDay?.(false);
+                  onActionToast?.(
+                    isEn ? 'Returned to Normal Mode' : 'กลับมาโหมดปกติแล้ว',
+                    isEn
+                      ? 'Your tasks and goals are visible again.'
+                      : 'แสดงรายการงานและเป้าหมายตามปกติแล้วค่ะ'
+                  );
+                }}
+                className="min-h-[38px] px-3.5 rounded-xl border border-[#2F6B4F]/35 bg-white/90 dark:bg-[#17211C] text-[#2F6B4F] dark:text-[#86CEA6] text-xs font-semibold hover:bg-[#2F6B4F] hover:text-white transition-colors shrink-0"
+              >
+                {isEn ? 'Return to Normal Mode' : 'กลับมาโหมดปกติ'}
+              </button>
+            </div>
+
+            <div className="rounded-2xl bg-white/85 dark:bg-[#101714]/70 border border-[#2F6B4F]/15 px-4 py-3.5">
+              <p className="text-sm sm:text-base font-medium text-[#1A2620] dark:text-[#EDF2EE] leading-relaxed">
+                {isEn
+                  ? '“Tasks and goals are gently tucked away for today. Your cats’ fullness & happiness are safely frozen, and your streak is protected. Just rest, sip some warm water, and cuddle the cats.”'
+                  : '“พี่สาวซ่อนรายการงานและเป้าหมายทั้งหมดให้ชั่วคราวแล้วนะ แช่แข็งความอิ่มของน้องแมวทุกตัวและรักษาสถิติต่อเนื่องให้เรียบร้อย วันนี้แค่พักผ่อนให้สบายใจและแวะลูบหัวน้องแมวก็เก่งมากแล้วค่ะ”'}
+              </p>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2 text-xs">
+              <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#2F6B4F]/12 text-[#2F6B4F] dark:text-[#86CEA6] font-medium">
+                <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
+                <span>
+                  {isEn ? 'Cat Hunger & Mood Frozen Today' : 'แช่แข็งความอิ่มและอารมณ์น้องแมวทั้งวัน'}
+                </span>
+              </span>
+              <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-500/12 text-amber-800 dark:text-amber-300 font-medium">
+                <Flame className="w-3.5 h-3.5 shrink-0" />
+                <span>{isEn ? 'Streak Freeze Protected' : 'รักษาสถิติต่อเนื่อง (Streak Freeze)'}</span>
+              </span>
+              <button
+                type="button"
+                onClick={() => onOpenTimeAssistant()}
+                className="ml-auto text-xs font-semibold text-[#2F6B4F] dark:text-[#86CEA6] hover:underline inline-flex items-center gap-1"
+              >
+                <Sparkles className="w-3.5 h-3.5" />
+                <span>{isEn ? 'Talk to Daily Sister' : 'คุยกับพี่สาว / เปิดไพ่ฮีลใจ'}</span>
+              </button>
+            </div>
+          </section>
+
+          {/* 2. Minimal 3-Second Mood Check-In */}
+          <section className="rounded-3xl bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 p-4 sm:p-5 space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="text-sm font-semibold text-[#1A2620] dark:text-white">
+                {isEn ? '3-Second Gentle Mood Check-In' : 'เช็กอินอารมณ์ 3 วินาที'}
+              </h3>
+              <span className="text-[11px] text-[#5E6B63] dark:text-[#98A69D]">
+                {isEn ? 'No pressure — tap how you feel' : 'แตะบอกความรู้สึกตอนนี้ได้เลย'}
+              </span>
+            </div>
+            <div className="grid grid-cols-5 gap-1.5">
+              {([5, 4, 3, 2, 1] as const).map((score) => {
+                const meta = MOOD_META[score];
+                const active = todayLog.moodScore === score;
+                return (
+                  <button
+                    key={score}
+                    type="button"
+                    onClick={() => {
+                      onUpdateDailyLog(todayKey, { moodScore: score });
+                      onActionToast?.(
+                        isEn
+                          ? `Mood saved: ${meta.emoji} ${meta.shortEn}`
+                          : `บันทึกอารมณ์แล้ว: ${meta.emoji} ${meta.shortTh}`
+                      );
+                    }}
+                    className={`min-h-[60px] rounded-2xl border-2 flex flex-col items-center justify-center gap-1 transition-all ${
+                      active
+                        ? 'shadow-sm'
+                        : 'border-black/8 dark:border-white/10 bg-[#FAF8F4]/70 dark:bg-white/5 hover:border-black/20'
+                    }`}
+                    style={
+                      active
+                        ? {
+                            borderColor: meta.colorHex,
+                            backgroundColor: `${meta.colorHex}1F`,
+                          }
+                        : undefined
+                    }
+                  >
+                    <span className="text-xl sm:text-2xl leading-none" aria-hidden="true">
+                      {meta.emoji}
+                    </span>
+                    <span className="text-[10px] font-medium truncate max-w-full px-1">
+                      {isEn ? meta.shortEn : meta.shortTh}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </section>
+
+          {/* 3. Healing Cat Living Room Corner */}
+          <section className="rounded-3xl bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 p-4 sm:p-5 space-y-3.5">
+            <div className="flex items-start justify-between gap-2">
+              <div className="min-w-0">
+                <h3 className="text-sm sm:text-base font-semibold">
+                  {isEn ? 'Healing Cattery Corner' : 'มุมฮีลใจห้องแมว'}
+                  {ownedCurrentCats.length > 0 && (
+                    <span className="ml-1.5 text-xs font-mono-num font-normal text-[#5E6B63] dark:text-[#98A69D]">
+                      ({ownedCurrentCats.length} {isEn ? 'cats resting with you' : 'ตัวพักอยู่เป็นเพื่อน'})
+                    </span>
+                  )}
+                </h3>
+                <p className="text-xs text-[#2F6B4F] dark:text-[#86CEA6] mt-0.5">
+                  {isEn
+                    ? 'All cats are cozy and their hunger is paused for your Rest Day.'
+                    : 'น้องแมวทุกตัวกำลังนอนพักเป็นเพื่อน ความอิ่มและความสุขถูกแช่แข็งไว้อย่างปลอดภัย'}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => onNavigateTab('garden')}
+                className="min-h-[36px] px-3 rounded-xl border border-black/10 dark:border-white/12 text-xs font-semibold text-[#2F6B4F] dark:text-[#7AC49D] inline-flex items-center gap-1 hover:border-[#2F6B4F] whitespace-nowrap shrink-0"
+              >
+                <span>{isEn ? 'Cat House' : 'เข้าบ้านแมว'}</span>
+                <ChevronRight className="w-3.5 h-3.5" />
+              </button>
+            </div>
+
+            <div className="relative">
+              {miniCatReaction && (
+                <div className="pointer-events-none absolute top-3 right-3 z-20 px-3 py-1.5 rounded-xl bg-white/95 dark:bg-[#17211C]/95 border border-[#C4557A]/35 text-xs font-medium text-[#A83E62] dark:text-[#F29CB9] shadow-sm">
+                  {miniCatReaction}
+                </div>
+              )}
+              <CatLivingRoom
+                embedded
+                cats={ownedCurrentCats}
+                selectedCatId={focusedMiniCat?.id || ''}
+                onSelectCat={(catId) => setSelectedMiniCatId(catId)}
+                pettedCatId={miniPettedCatId}
+                eatingCatId={miniEatingCatId}
+                placedItems={state.placedCatRoomItems}
+                language={state.language}
+              />
+            </div>
+
+            <button
+              type="button"
+              onClick={handleMiniCatInteract}
+              className="w-full min-h-[44px] px-4 rounded-2xl bg-[#2F6B4F] text-white text-sm font-semibold hover:bg-[#25573F] transition-colors inline-flex items-center justify-center gap-2 whitespace-nowrap"
+            >
+              <Heart className="w-4 h-4 fill-current shrink-0" />
+              <span>
+                {focusedMiniCat
+                  ? isEn
+                    ? `Cuddle ${focusedMiniCat.name} (+Happiness)`
+                    : `ลูบหัวน้อง${focusedMiniCat.name} (+ความสุข)`
+                  : isEn
+                  ? 'Visit Cat House'
+                  : 'แวะเยี่ยมชมบ้านแมว'}
+              </span>
+            </button>
+          </section>
+        </div>
+      )}
+
+      {(!isRestDayToday || customizeMode) &&
+        orderedWidgets.map((widget, idx) => {
         // ------------------------------------------------------------------
         // 1. HERO CARD: พี่สาวประจำวัน (สะอาดตา กล่องข้อความขยายตามขนาดฟอนต์)
         // ------------------------------------------------------------------
@@ -860,31 +1082,53 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 </p>
               </div>
 
-              {/* Clean Wrapping Status Strip (Goals & Mood only — no Milestone Coins or Cat Food) */}
-              <div className="pt-1 flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5 text-xs sm:text-sm text-[#324039] dark:text-[#C5D1CA]">
-                <span className="inline-flex items-center gap-1.5">
-                  <span className="text-[#5E6B63] dark:text-[#98A69D]">
-                    {isEn ? 'Goals today' : 'เป้าหมายวันนี้'}
-                  </span>
-                  <strong className="font-mono-num text-[#2F6B4F] dark:text-[#7AC49D]">
-                    {completedGoalsToday}/{activeGoals.length}
-                  </strong>
-                </span>
-
-                <span className="inline-flex items-center gap-1.5">
-                  {moodMeta ? (
-                    <>
-                      <span aria-hidden="true">{moodMeta.emoji}</span>
-                      <span className="font-medium">
-                        {isEn ? moodMeta.shortEn : moodMeta.shortTh}
-                      </span>
-                    </>
-                  ) : (
+              {/* Clean Wrapping Status Strip + Rest Day Toggle */}
+              <div className="pt-1 flex flex-wrap items-center justify-between gap-x-3 gap-y-2 text-xs sm:text-sm text-[#324039] dark:text-[#C5D1CA]">
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+                  <span className="inline-flex items-center gap-1.5">
                     <span className="text-[#5E6B63] dark:text-[#98A69D]">
-                      {isEn ? 'Mood: Not logged' : 'อารมณ์: ยังไม่จด'}
+                      {isEn ? 'Goals today' : 'เป้าหมายวันนี้'}
                     </span>
-                  )}
-                </span>
+                    <strong className="font-mono-num text-[#2F6B4F] dark:text-[#7AC49D]">
+                      {completedGoalsToday}/{activeGoals.length}
+                    </strong>
+                  </span>
+
+                  <span className="inline-flex items-center gap-1.5">
+                    {moodMeta ? (
+                      <>
+                        <span aria-hidden="true">{moodMeta.emoji}</span>
+                        <span className="font-medium">
+                          {isEn ? moodMeta.shortEn : moodMeta.shortTh}
+                        </span>
+                      </>
+                    ) : (
+                      <span className="text-[#5E6B63] dark:text-[#98A69D]">
+                        {isEn ? 'Mood: Not logged' : 'อารมณ์: ยังไม่จด'}
+                      </span>
+                    )}
+                  </span>
+                </div>
+
+                {onToggleRestDay && !customizeMode && (
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onToggleRestDay(true);
+                      onActionToast?.(
+                        isEn ? '🌿 Rest Day Mode enabled' : '🌿 เปิดโหมดวันนี้ขอพักใจแล้ว',
+                        isEn
+                          ? 'Cat hunger & streak are safely frozen for today.'
+                          : 'แช่แข็งความอิ่มน้องแมวและรักษาสถิติให้ตลอดวันนี้แล้ว พักให้สบายนะคะ'
+                      );
+                    }}
+                    className="min-h-[34px] px-3 rounded-xl border border-[#2F6B4F]/30 bg-[#EAF4EE] dark:bg-[#193024] text-[#2F6B4F] dark:text-[#8AD0AA] text-xs font-semibold hover:bg-[#2F6B4F] hover:text-white transition-colors inline-flex items-center gap-1.5 shrink-0"
+                  >
+                    <span aria-hidden="true">🌿</span>
+                    <span>{isEn ? 'Rest Day' : 'วันนี้ขอพักใจ'}</span>
+                  </button>
+                )}
               </div>
             </section>
           );
@@ -1340,13 +1584,28 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                                 )}
                               </div>
                               <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs">
-                                <span className="font-mono-num text-[#324039] dark:text-[#C5D1CA] font-medium">
-                                  {todayVal.toLocaleString(locale)}/{target.toLocaleString(locale)}{' '}
-                                  {goal.unit}
-                                </span>
-                                <span className="font-mono-num text-[#2F6B4F] dark:text-[#7AC49D] font-semibold">
-                                  ({pct}%)
-                                </span>
+                                {(() => {
+                                  const ps = getGoalPeriodStatus(goal, state.dailyLogs, todayKey);
+                                  return (
+                                    <>
+                                      <span className="font-mono-num text-[#324039] dark:text-[#C5D1CA] font-medium">
+                                        {ps.periodLogged.toLocaleString(locale)}/
+                                        {ps.periodTarget.toLocaleString(locale)} {goal.unit}
+                                      </span>
+                                      <span className="font-mono-num text-[#2F6B4F] dark:text-[#7AC49D] font-semibold">
+                                        ({ps.progressPct}%)
+                                      </span>
+                                    </>
+                                  );
+                                })()}
+                              </div>
+                              <div className="text-[10px] text-[#5E6B63] dark:text-[#98A69D] flex items-center gap-1">
+                                {goal.reminderDisabled ? (
+                                  <BellOff className="w-2.5 h-2.5 shrink-0" />
+                                ) : (
+                                  <Bell className="w-2.5 h-2.5 shrink-0 text-[#2F6B4F] dark:text-[#7AC49D]" />
+                                )}
+                                <span className="truncate">{formatGoalReminderSummary(goal, isEn)}</span>
                               </div>
                               {linkedCat && (
                                 <div className="text-[11px] text-[#8E5724] dark:text-[#EBB87E] flex items-center gap-1 break-words">
@@ -1421,22 +1680,22 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 </div>
               )}
 
-              {/* Compact collapsible summary for today's completed & snoozed habits */}
+              {/* Bottom Zone: Completed in this period (soft green + DONE watermark + bonus logging) & Snoozed */}
               {(completedHabitsList.length > 0 || snoozedHabitsList.length > 0) && (
-                <div className="rounded-2xl bg-white/80 dark:bg-[#17211C]/80 border border-black/8 dark:border-white/10 px-3.5 py-2.5 space-y-2">
+                <div className="rounded-2xl bg-[#EDF7F0]/75 dark:bg-[#13261C]/75 border border-[#2F6B4F]/25 px-3.5 py-3 space-y-2.5">
                   <button
                     type="button"
                     onClick={() => setShowClearedHabits((v) => !v)}
-                    className="w-full flex items-center justify-between gap-2 text-xs text-[#5E6B63] dark:text-[#98A69D] hover:text-[#1A2620] dark:hover:text-white"
+                    className="w-full flex items-center justify-between gap-2 text-xs text-[#2F6B4F] dark:text-[#7AC49D]"
                   >
                     <span className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-left">
                       {completedHabitsList.length > 0 && (
-                        <span className="inline-flex items-center gap-1 font-medium text-[#2F6B4F] dark:text-[#7AC49D]">
+                        <span className="inline-flex items-center gap-1 font-semibold">
                           <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
                           <span>
                             {isEn
-                              ? `Logged today: ${completedHabitsList.length}`
-                              : `บันทึกวันนี้แล้ว ${completedHabitsList.length} รายการ`}
+                              ? `Completed this period (${completedHabitsList.length})`
+                              : `ทำครบแล้วในรอบนี้ (${completedHabitsList.length})`}
                           </span>
                         </span>
                       )}
@@ -1445,38 +1704,96 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                           <Clock3 className="w-3.5 h-3.5 shrink-0" />
                           <span>
                             {isEn
-                              ? `Snoozed: ${snoozedHabitsList.length}`
-                              : `เลื่อนไปพรุ่งนี้ ${snoozedHabitsList.length} รายการ`}
+                              ? `Snoozed (${snoozedHabitsList.length})`
+                              : `เลื่อนไปพรุ่งนี้ (${snoozedHabitsList.length})`}
                           </span>
                         </span>
                       )}
                     </span>
-                    <ChevronDown
-                      className={`w-4 h-4 shrink-0 transition-transform ${
-                        showClearedHabits ? 'rotate-180' : ''
-                      }`}
-                    />
+                    <span className="inline-flex items-center gap-1 text-[11px] font-medium shrink-0">
+                      <span>{showClearedHabits ? (isEn ? 'Hide' : 'ซ่อน') : (isEn ? 'Log more' : 'ดู / กรอกเพิ่ม')}</span>
+                      <ChevronDown
+                        className={`w-4 h-4 shrink-0 transition-transform ${
+                          showClearedHabits ? 'rotate-180' : ''
+                        }`}
+                      />
+                    </span>
                   </button>
 
                   {showClearedHabits && (
-                    <div className="pt-1.5 border-t border-black/6 dark:border-white/8 space-y-1.5">
-                      {completedHabitsList.map((g) => (
-                        <div
-                          key={`done-${g.id}`}
-                          className="flex items-center justify-between gap-2 text-xs py-1"
-                        >
-                          <span className="inline-flex items-center gap-1.5 text-[#2F6B4F] dark:text-[#7AC49D] min-w-0">
-                            <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
-                            <span className="truncate font-medium">
-                              {g.actionPlanTitle || g.title}
-                            </span>
-                          </span>
-                          <span className="font-mono-num text-[11px] text-[#5E6B63] dark:text-[#98A69D] shrink-0">
-                            {(todayLog.goalProgress[g.id] || 0).toLocaleString(locale)}/
-                            {Math.max(1, g.dailyTarget).toLocaleString(locale)} {g.unit}
-                          </span>
-                        </div>
-                      ))}
+                    <div className="pt-2 border-t border-[#2F6B4F]/15 space-y-2.5">
+                      {completedHabitsList.map((g) => {
+                        const ps = getGoalPeriodStatus(g, state.dailyLogs, todayKey);
+                        const step = getOneTapHabitStep(g);
+                        const inputVal = habitAmounts[g.id] ?? '';
+                        return (
+                          <div
+                            key={`done-${g.id}`}
+                            className="relative overflow-hidden rounded-2xl bg-white/85 dark:bg-[#17211C]/90 border border-[#2F6B4F]/30 p-3 space-y-2"
+                          >
+                            <img
+                              src={DONE_WATERMARK_URL}
+                              alt=""
+                              aria-hidden="true"
+                              className="pointer-events-none select-none absolute -bottom-1 right-2 w-20 -rotate-6 opacity-20 dark:opacity-25 z-0 object-contain"
+                            />
+                            <div className="relative z-10 flex items-center justify-between gap-2">
+                              <div className="min-w-0">
+                                <div className="flex items-center gap-1.5 text-xs font-semibold text-[#2F6B4F] dark:text-[#7AC49D]">
+                                  <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                                  <span className="truncate">{g.actionPlanTitle || g.title}</span>
+                                </div>
+                                <div className="text-[11px] text-[#5E6B63] dark:text-[#98A69D] mt-0.5 flex flex-wrap items-center gap-1.5">
+                                  <span className="font-semibold text-[#2F6B4F] dark:text-[#7AC49D]">
+                                    ✓ {isEn ? ps.doneLabelEn : ps.doneLabelTh}
+                                  </span>
+                                  <span className="font-mono-num">
+                                    · {ps.periodLogged.toLocaleString(locale)}/
+                                    {ps.periodTarget.toLocaleString(locale)} {g.unit}
+                                  </span>
+                                </div>
+                              </div>
+                            </div>
+
+                            {/* Still allow logging bonus progress today */}
+                            <form
+                              onSubmit={(e) => handleSubmitHabitInput(e, g)}
+                              className="relative z-10 flex items-center gap-1.5"
+                            >
+                              <button
+                                type="button"
+                                onClick={() => handleLogHabitAmount(g, step)}
+                                className="min-h-[34px] px-2.5 rounded-xl bg-[#2F6B4F]/12 text-[#2F6B4F] dark:text-[#7AC49D] hover:bg-[#2F6B4F]/20 text-xs font-mono-num font-semibold shrink-0"
+                              >
+                                +{step.toLocaleString(locale)}
+                              </button>
+                              <input
+                                type="number"
+                                inputMode="decimal"
+                                step="any"
+                                min="0.1"
+                                value={inputVal}
+                                onChange={(e) =>
+                                  setHabitAmounts((prev) => ({
+                                    ...prev,
+                                    [g.id]: e.target.value,
+                                  }))
+                                }
+                                placeholder={
+                                  isEn ? `Log extra (${g.unit})` : `กรอกเพิ่มได้ (${g.unit})`
+                                }
+                                className="flex-1 min-w-0 min-h-[34px] rounded-xl border border-black/10 dark:border-white/15 bg-[#FAF8F4] dark:bg-[#101714] px-2.5 text-xs font-mono-num"
+                              />
+                              <button
+                                type="submit"
+                                className="min-h-[34px] px-3 rounded-xl bg-[#2F6B4F] hover:bg-[#25573F] text-white text-xs font-medium shrink-0"
+                              >
+                                {isEn ? 'Add' : 'เพิ่ม'}
+                              </button>
+                            </form>
+                          </div>
+                        );
+                      })}
 
                       {snoozedHabitsList.map((g) => (
                         <div
@@ -1685,11 +2002,41 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                   {smartExpenseError ? (
                     <p className="text-xs text-rose-600 dark:text-rose-400">{smartExpenseError}</p>
                   ) : (
-                    <p className="text-[11px] text-[#5E6B63] dark:text-[#98A69D]">
-                      {isEn
-                        ? 'Auto-splits item name, amount, and category in one tap.'
-                        : 'ระบบแยกชื่อรายการ จำนวนเงิน และหมวดหมู่ให้โดยอัตโนมัติในบรรทัดเดียว'}
-                    </p>
+                    <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
+                      <p className="text-[11px] text-[#5E6B63] dark:text-[#98A69D]">
+                        {isEn
+                          ? 'Auto-splits item name, amount, and category in one tap.'
+                          : 'ระบบแยกชื่อรายการ จำนวนเงิน และหมวดหมู่ให้อัตโนมัติ'}
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onUpdateDailyLog(todayKey, { noSpendingDay: true });
+                          onActionToast?.(
+                            isEn ? 'No-Spending Day logged!' : 'บันทึก "วันนี้ไม่มีรายจ่ายฟุ่มเฟือย" แล้ว!',
+                            isEn
+                              ? 'Great financial mindfulness today.'
+                              : 'เยี่ยมมากเลยค่ะ รักษาวินัยการเงินได้ดีสุดๆ'
+                          );
+                        }}
+                        className={`min-h-[32px] px-2.5 rounded-xl border text-[11px] font-semibold transition-colors inline-flex items-center gap-1 shrink-0 ${
+                          todayLog.noSpendingDay
+                            ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-700 dark:text-emerald-300'
+                            : 'border-[#2F6B4F]/30 bg-[#FAF8F4] dark:bg-white/5 text-[#2F6B4F] dark:text-[#7AC49D] hover:border-[#2F6B4F]'
+                        }`}
+                      >
+                        <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                        <span>
+                          {todayLog.noSpendingDay
+                            ? isEn
+                              ? 'No-Spend Day ✓'
+                              : 'วันนี้ไม่มีรายจ่ายฟุ่มเฟือย ✓'
+                            : isEn
+                            ? 'No Impulse Spending Today'
+                            : 'วันนี้ไม่มีรายจ่ายฟุ่มเฟือย'}
+                        </span>
+                      </button>
+                    </div>
                   )}
                 </form>
               )}

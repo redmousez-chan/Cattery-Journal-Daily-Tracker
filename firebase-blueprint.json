@@ -1,0 +1,68 @@
+{
+  "entities": {
+    "UserSyncSnapshot": {
+      "title": "UserSyncSnapshot",
+      "description": "Private per-user cloud backup document storing the Cattery Journal state snapshot for cross-device sync.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the owner; must match document ID and request.auth.uid.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "schemaVersion": {
+          "type": "number",
+          "description": "Monotonic integer version of the journal snapshot schema (1..100)."
+        },
+        "userName": {
+          "type": "string",
+          "description": "Display name stored inside the user's journal.",
+          "maxLength": 100
+        },
+        "deviceLabel": {
+          "type": "string",
+          "description": "Short label identifying the last device that pushed this backup.",
+          "maxLength": 120
+        },
+        "stats": {
+          "type": "object",
+          "description": "Summary counts (goalsCount, entriesCount, catsCount, transactionsCount) for sync status UI."
+        },
+        "snapshot": {
+          "type": "object",
+          "description": "Structured native Firestore map representing the user's Cattery Journal AppState."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set on initial creation (immutable)."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp updated on every cloud sync write."
+        }
+      },
+      "required": [
+        "ownerId",
+        "schemaVersion",
+        "userName",
+        "deviceLabel",
+        "stats",
+        "snapshot",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/userSync/{userId}": {
+      "schema": {
+        "$ref": "#/entities/UserSyncSnapshot"
+      },
+      "description": "Strictly owner-only private cloud backup document for each authenticated user's Cattery Journal."
+    }
+  }
+}

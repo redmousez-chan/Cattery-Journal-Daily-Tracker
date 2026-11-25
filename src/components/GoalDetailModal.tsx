@@ -1,5 +1,16 @@
 import React, { useState } from 'react';
-import { ArrowDown, ArrowUp, Bell, Fish, Pencil, Share2, Sparkles, Trophy, X } from 'lucide-react';
+import {
+  ArrowDown,
+  ArrowUp,
+  Bell,
+  BellOff,
+  Fish,
+  Pencil,
+  Share2,
+  Sparkles,
+  Trophy,
+  X,
+} from 'lucide-react';
 import {
   CAT_COATS,
   DIMENSION_MAP,
@@ -13,6 +24,7 @@ import {
   isCatChubby,
 } from '../data/dimensions';
 import type { AppLanguage, CompanionCat, Goal } from '../types/journal';
+import { formatGoalReminderSummary } from '../utils/goalPeriod';
 import { CatSvg } from './CatSvg';
 
 interface GoalDetailModalProps {
@@ -163,6 +175,14 @@ export const GoalDetailModal: React.FC<GoalDetailModalProps> = ({
             <h2 id="goal-detail-title" className="text-lg font-semibold leading-snug">
               {goal.title}
             </h2>
+            <div className="text-[11px] text-[#5E6B63] dark:text-[#98A69D] inline-flex items-center gap-1 pt-0.5">
+              {goal.reminderDisabled ? (
+                <BellOff className="w-3 h-3 shrink-0" />
+              ) : (
+                <Bell className="w-3 h-3 text-[#2F6B4F] dark:text-[#7AC49D] shrink-0" />
+              )}
+              <span>{formatGoalReminderSummary(goal, isEn)}</span>
+            </div>
           </div>
 
           <div className="flex items-center gap-1 shrink-0">

@@ -31,6 +31,7 @@ import {
   LayoutGrid,
   Link2,
   Lock,
+  LogOut,
   Mail,
   Moon,
   Palette,
@@ -48,6 +49,7 @@ import {
   Upload,
   User,
   Watch,
+  WifiOff,
   X,
 } from 'lucide-react';
 import {
@@ -66,6 +68,9 @@ import {
   normalizeTimePeriodSchedule,
 } from '../data/dimensions';
 import { PWAInstallButton } from './PWAInstallButton';
+import { useOnlineStatus } from '../hooks/usePWAInstall';
+import { formatRelativeSyncTime } from '../utils/smartAutoLink';
+import type { CloudUserProfile } from '../services/firebaseCloudSync';
 import { getT, WIDGET_LABELS } from '../data/i18n';
 import {
   decryptBackupPayload,
@@ -149,10 +154,22 @@ interface PrivacySettingsModalProps {
   onUpdatePeriodSettings?: (patch: Partial<PeriodTrackerSettings>) => void;
   onUpdateTimePeriodSchedule?: (patch: Partial<TimePeriodSchedule>) => void;
   onSetDriveSyncMeta?: (meta: { lastDriveSyncAt: string; driveBackupFileId?: string }) => void;
+  onSetGoogleFitEnabled?: (enabled: boolean) => void;
+  onSyncGoogleFitNow?: (forceConnect?: boolean) => Promise<void>;
+  googleFitSyncBusy?: boolean;
+  cloudUser?: CloudUserProfile | null;
+  cloudSyncBusy?: boolean;
+  cloudPendingOfflineSync?: boolean;
+  onSignInCloud?: () => Promise<void>;
+  onSignOutCloud?: () => Promise<void>;
+  onToggleCloudAutoSync?: (enabled: boolean) => void;
+  onSyncCloudNow?: () => Promise<void>;
+  onPullCloudNow?: () => Promise<void>;
   onRestoreState: (next: AppState) => void;
   onResetAll: () => void;
   onLockNow: () => void;
   onOpenTutorial?: () => void;
+  onOpenFirstTimeOnboarding?: () => void;
   onActionToast?: (title: string, detail?: string) => void;
 }
 
@@ -207,12 +224,25 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
   onUpdatePeriodSettings,
   onUpdateTimePeriodSchedule,
   onSetDriveSyncMeta,
+  onSetGoogleFitEnabled,
+  onSyncGoogleFitNow,
+  googleFitSyncBusy = false,
+  cloudUser = null,
+  cloudSyncBusy = false,
+  cloudPendingOfflineSync = false,
+  onSignInCloud,
+  onSignOutCloud,
+  onToggleCloudAutoSync,
+  onSyncCloudNow,
+  onPullCloudNow,
   onRestoreState,
   onResetAll,
   onLockNow,
   onOpenTutorial,
+  onOpenFirstTimeOnboarding,
   onActionToast,
 }) => {
+  const isOnline = useOnlineStatus();
   const [activeTab, setActiveTab] = useState<SettingsTab>('general');
   // Mobile drill-down: show crisp vertical menu list first when opened on mobile
   const [mobileSectionOpen, setMobileSectionOpen] = useState(false);
@@ -331,13 +361,16 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
     },
     {
       id: 'sync',
-      label: isEn ? 'External App Sync' : 'ซิงค์ข้อมูลกับแอปภายนอก',
-      desc: isEn ? 'Google Calendar, Gmail, .ics & Health apps' : 'Google Calendar, Gmail, ปฏิทิน .ics และแอปสุขภาพ',
+      label: isEn ? 'Account & External App Sync' : 'ซิงค์ข้อมูลกับแอปภายนอก',
+      desc: isEn
+        ? 'Cloud Backup, Google Drive, Calendar, Gmail & Health'
+        : 'บัญชี Cloud Backup, Google Drive, ปฏิทิน, Gmail และสุขภาพ',
       icon: Link2,
-      badge:
-        state.emailAccounts.length > 0
-          ? String(state.emailAccounts.length)
-          : undefined,
+      badge: cloudUser
+        ? 'Cloud'
+        : state.emailAccounts.length > 0
+        ? String(state.emailAccounts.length)
+        : undefined,
     },
     {
       id: 'data',
@@ -2250,9 +2283,174 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                 </div>
               )}
 
-              {/* SECTION 5: EXTERNAL APP SYNC (GOOGLE DRIVE CLOUD BACKUP, CALENDAR, GMAIL, .ICS & HEALTH) */}
+              {/* SECTION 5: EXTERNAL APP SYNC (ACCOUNT CLOUD BACKUP, GOOGLE DRIVE, CALENDAR, GMAIL, .ICS & HEALTH) */}
               {activeTab === 'sync' && (
                 <div className="space-y-5">
+                  {/* Account & Cross-Device Cloud Backup (Firebase Firestore) */}
+                  <section className="rounded-3xl bg-gradient-to-br from-[#F3F8F5] via-white to-[#FAF8F4] dark:from-[#16241C] dark:via-[#17211C] dark:to-[#131C18] border border-[#2F6B4F]/25 dark:border-[#7AC49D]/20 p-4 sm:p-5 space-y-4 shadow-xs">
+                    <div className="flex flex-wrap items-start justify-between gap-3">
+                      <div className="flex items-center gap-3 min-w-0 flex-1">
+                        {cloudUser?.photoURL ? (
+                          <img
+                            src={cloudUser.photoURL}
+                            alt={cloudUser.displayName}
+                            referrerPolicy="no-referrer"
+                            className="w-12 h-12 rounded-2xl object-cover border-2 border-white dark:border-[#17211C] shadow-xs shrink-0"
+                          />
+                        ) : (
+                          <div className="w-12 h-12 rounded-2xl bg-[#2F6B4F]/14 text-[#2F6B4F] dark:text-[#7AC49D] flex items-center justify-center shrink-0">
+                            <Cloud className="w-6 h-6" />
+                          </div>
+                        )}
+                        <div className="min-w-0 flex-1">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <h3 className="text-sm sm:text-base font-bold text-[#1A2620] dark:text-white leading-snug">
+                              {isEn
+                                ? 'Account & Cloud Backup'
+                                : 'บัญชีผู้ใช้และการซิงค์ข้อมูล (Cloud Backup)'}
+                            </h3>
+                            <span
+                              className={`text-[11px] font-semibold px-2.5 py-0.5 rounded-full ${
+                                !isOnline
+                                  ? 'bg-amber-500/15 text-amber-800 dark:text-amber-300'
+                                  : cloudUser
+                                  ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                                  : 'bg-black/6 dark:bg-white/10 text-[#5E6B63] dark:text-[#98A69D]'
+                              }`}
+                            >
+                              {!isOnline
+                                ? isEn
+                                  ? 'Offline Mode'
+                                  : 'ออฟไลน์ · บันทึกในเครื่อง'
+                                : cloudUser
+                                ? isEn
+                                  ? 'Cloud Connected'
+                                  : 'เชื่อมต่อ Cloud แล้ว'
+                                : isEn
+                                ? 'Guest · LocalStorage'
+                                : 'โหมด Guest · ในเครื่อง'}
+                            </span>
+                          </div>
+                          <p className="text-xs text-[#5E6B63] dark:text-[#98A69D] mt-0.5 leading-relaxed">
+                            {cloudUser ? (
+                              <>
+                                <span className="font-medium text-[#1A2620] dark:text-[#EDF2EE]">
+                                  {cloudUser.displayName}
+                                </span>{' '}
+                                · {cloudUser.email}
+                              </>
+                            ) : isEn ? (
+                              'Currently using Guest / Offline LocalStorage mode. Connect your Google Account to auto-backup and sync seamlessly across phone, tablet & desktop.'
+                            ) : (
+                              'ใช้งานโหมด Guest (บันทึกในเครื่องอัตโนมัติ) อยู่ — เชื่อมต่อบัญชี Google เพื่อสำรองข้อมูลขึ้น Cloud และซิงค์ข้อมูลระหว่างมือถือกับแท็บเล็ตได้ทันที'
+                            )}
+                          </p>
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Sync Status Strip */}
+                    <div className="rounded-2xl bg-white/80 dark:bg-[#101714]/65 border border-black/6 dark:border-white/8 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+                      <div className="flex items-center gap-2 min-w-0">
+                        {!isOnline ? (
+                          <WifiOff className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0" />
+                        ) : (
+                          <Clock className="w-3.5 h-3.5 text-[#2F6B4F] dark:text-[#7AC49D] shrink-0" />
+                        )}
+                        <span className="text-[#324039] dark:text-[#C5D1CA] font-medium truncate">
+                          {!isOnline && cloudPendingOfflineSync
+                            ? isEn
+                              ? 'Pending offline edits — will auto-sync once online'
+                              : 'มีข้อมูลใหม่รอซิงก์ — ระบบจะซิงก์ขึ้น Cloud อัตโนมัติเมื่อกลับมาออนไลน์'
+                            : formatRelativeSyncTime(state.lastCloudSyncAt, isEn)}
+                        </span>
+                      </div>
+
+                      {cloudUser && onToggleCloudAutoSync && (
+                        <button
+                          type="button"
+                          onClick={() => onToggleCloudAutoSync(!Boolean(state.cloudSyncEnabled))}
+                          className={`min-h-[30px] px-2.5 rounded-xl text-[11px] font-semibold border transition-colors shrink-0 ${
+                            state.cloudSyncEnabled
+                              ? 'bg-[#2F6B4F]/12 border-[#2F6B4F]/35 text-[#2F6B4F] dark:text-[#8AD0AA]'
+                              : 'bg-[#FAF8F4] dark:bg-white/5 border-black/10 dark:border-white/15 text-[#5E6B63] dark:text-[#98A69D]'
+                          }`}
+                        >
+                          {state.cloudSyncEnabled
+                            ? isEn
+                              ? 'Auto-Sync: ON'
+                              : 'ซิงก์อัตโนมัติ: เปิด'
+                            : isEn
+                            ? 'Auto-Sync: OFF'
+                            : 'ซิงก์อัตโนมัติ: ปิด'}
+                        </button>
+                      )}
+                    </div>
+
+                    {/* Action Buttons */}
+                    <div className="flex flex-wrap items-center gap-2">
+                      {cloudUser ? (
+                        <>
+                          <button
+                            type="button"
+                            disabled={cloudSyncBusy || !isOnline}
+                            onClick={() => onSyncCloudNow?.()}
+                            className="min-h-[42px] px-4 rounded-xl bg-[#2F6B4F] text-white text-xs font-semibold hover:bg-[#25573F] disabled:opacity-50 inline-flex items-center gap-1.5 shadow-xs"
+                          >
+                            <RefreshCw className={`w-3.5 h-3.5 ${cloudSyncBusy ? 'animate-spin' : ''}`} />
+                            <span>
+                              {cloudSyncBusy
+                                ? isEn
+                                  ? 'Syncing...'
+                                  : 'กำลังซิงก์ข้อมูล...'
+                                : isEn
+                                ? 'Sync Now'
+                                : 'ซิงก์ข้อมูลเดี๋ยวนี้'}
+                            </span>
+                          </button>
+                          <button
+                            type="button"
+                            disabled={cloudSyncBusy || !isOnline}
+                            onClick={() => onPullCloudNow?.()}
+                            className="min-h-[42px] px-3.5 rounded-xl border border-[#2F6B4F]/30 bg-white dark:bg-[#17211C] text-[#2F6B4F] dark:text-[#7AC49D] text-xs font-semibold hover:border-[#2F6B4F] disabled:opacity-50 inline-flex items-center gap-1.5"
+                          >
+                            <CloudDownload className="w-3.5 h-3.5" />
+                            <span>{isEn ? 'Pull from Cloud' : 'ดึงข้อมูลจาก Cloud'}</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => onSignOutCloud?.()}
+                            className="min-h-[42px] px-3 rounded-xl border border-black/12 dark:border-white/15 text-[#5E6B63] dark:text-[#98A69D] hover:text-rose-600 hover:border-rose-400/40 text-xs font-medium inline-flex items-center gap-1.5 ml-auto"
+                          >
+                            <LogOut className="w-3.5 h-3.5" />
+                            <span>{isEn ? 'Switch to Guest' : 'ออกจากระบบ (โหมด Guest)'}</span>
+                          </button>
+                        </>
+                      ) : (
+                        <>
+                          <button
+                            type="button"
+                            disabled={cloudSyncBusy || !isOnline}
+                            onClick={() => onSignInCloud?.()}
+                            className="min-h-[42px] px-4 rounded-xl bg-[#2F6B4F] text-white text-xs font-semibold hover:bg-[#25573F] disabled:opacity-50 inline-flex items-center gap-2 shadow-xs"
+                          >
+                            <CloudUpload className="w-4 h-4 shrink-0" />
+                            <span>
+                              {cloudSyncBusy
+                                ? isEn
+                                  ? 'Connecting...'
+                                  : 'กำลังเชื่อมต่อ...'
+                                : isEn
+                                ? 'Connect Google Account for Cloud Sync'
+                                : 'เชื่อมต่อบัญชี Google (สำรองข้อมูลขึ้น Cloud)'}
+                            </span>
+                          </button>
+                          <PWAInstallButton language={state.language} alwaysShowGuide />
+                        </>
+                      )}
+                    </div>
+                  </section>
+
                   {/* Google Drive Cloud Sync & Backup + Other Cloud / Local Device */}
                   <div className="space-y-4 bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 rounded-3xl p-4 sm:p-6">
                     <div className="flex items-start justify-between gap-3">
@@ -2606,21 +2804,163 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                     )}
                   </div>
 
-                  {/* Health Apps & Wearable Devices Sync */}
+                  {/* Health Apps, Google Fit & Wearable Devices Sync */}
                   <div className="space-y-4 bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 rounded-3xl p-4 sm:p-6">
                     <div>
                       <h3 className="text-sm sm:text-base font-semibold flex items-center gap-2">
                         <Watch className="w-4 h-4 text-[#2F6B4F] dark:text-[#7AC49D]" />
                         <span>
-                          {isEn ? 'Health Apps & Wearable Devices' : 'ซิงค์แอปสุขภาพ & นาฬิกาอัจฉริยะ'}
+                          {isEn
+                            ? 'Google Fit, Health Apps & Wearables'
+                            : 'Google Fit, แอปสุขภาพ & นาฬิกาอัจฉริยะ'}
                         </span>
                       </h3>
                       <p className="text-xs text-[#5E6B63] dark:text-[#98A69D] mt-0.5 leading-relaxed">
                         {isEn
-                          ? 'Import sleep, steps, heart rate, or blood pressure files from Health Connect, Samsung Health, or Apple Health, or connect a Bluetooth heart-rate wearable.'
-                          : 'นำเข้าข้อมูลการนอน จำนวนก้าว ชีพจร หรือความดันจาก Health Connect / Samsung Health / Apple Health หรือเชื่อมต่อนาฬิกา Bluetooth โดยตรง'}
+                          ? 'Periodically sync steps, calories burned, and sleep directly from Google Fit into your health goals, or import health files.'
+                          : 'เชื่อมต่อ Google Fit เพื่อซิงก์จำนวนก้าว แคลอรี และการนอนเข้าเป้าหมายสุขภาพอัตโนมัติ หรือเลือกนำเข้าไฟล์สุขภาพ'}
                       </p>
                     </div>
+
+                    {/* Google Fit Auto-Sync Toggle Card */}
+                    {onSetGoogleFitEnabled && onSyncGoogleFitNow && (() => {
+                      const fitEnabled = Boolean(state.googleFitEnabled);
+                      const todayFitLog = state.dailyLogs[formatLocalDateKey()];
+                      const lastFitTime = state.lastGoogleFitSyncAt
+                        ? new Date(state.lastGoogleFitSyncAt).toLocaleString(
+                            isEn ? 'en-US' : 'th-TH',
+                            { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }
+                          )
+                        : null;
+
+                      return (
+                        <div className="rounded-2xl bg-[#FAF8F4] dark:bg-white/[0.04] border border-[#2F6B4F]/25 p-3.5 sm:p-4 space-y-3">
+                          <div className="flex items-start justify-between gap-3">
+                            <div className="min-w-0 space-y-0.5">
+                              <div className="text-xs sm:text-sm font-semibold text-[#1A2620] dark:text-white flex items-center gap-1.5">
+                                <HeartPulse className="w-4 h-4 text-[#2F6B4F] dark:text-[#7AC49D] shrink-0" />
+                                <span>
+                                  {isEn ? 'Google Fit Periodic Health Sync' : 'เชื่อมต่อและซิงก์ Google Fit อัตโนมัติ'}
+                                </span>
+                              </div>
+                              <p className="text-[11px] text-[#5E6B63] dark:text-[#98A69D] leading-relaxed">
+                                {fitEnabled
+                                  ? isEn
+                                    ? 'Enabled — syncs steps, calories & sleep into your health goals every 30 min while signed in.'
+                                    : 'เปิดใช้งานอยู่ — ซิงก์ก้าวเดิน แคลอรี และการนอนเข้าเป้าหมายสุขภาพอัตโนมัติทุก 30 นาที'
+                                  : isEn
+                                  ? 'Turn on to authorize Google Fit (read-only) and sync daily steps & calories.'
+                                  : 'เปิดสวิตช์เพื่อเชื่อมบัญชี Google Fit และดึงก้าวเดิน แคลอรี การนอนแบบอัตโนมัติ'}
+                              </p>
+                            </div>
+                            <button
+                              type="button"
+                              role="switch"
+                              aria-checked={fitEnabled}
+                              aria-label={isEn ? 'Toggle Google Fit sync' : 'เปิด/ปิดการเชื่อมต่อ Google Fit'}
+                              disabled={googleFitSyncBusy}
+                              onClick={async () => {
+                                if (!fitEnabled) {
+                                  onSetGoogleFitEnabled(true);
+                                  await onSyncGoogleFitNow(true);
+                                } else {
+                                  onSetGoogleFitEnabled(false);
+                                  onActionToast?.(
+                                    isEn ? 'Google Fit sync paused' : 'ปิดการเชื่อมต่อ Google Fit แล้ว',
+                                    isEn
+                                      ? 'You can re-enable anytime in Settings.'
+                                      : 'เปิดใช้งานใหม่ได้ตลอดในหน้าตั้งค่า'
+                                  );
+                                }
+                              }}
+                              className={`relative inline-flex h-7 w-12 shrink-0 cursor-pointer items-center rounded-full transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2F6B4F] ${
+                                fitEnabled ? 'bg-[#2F6B4F]' : 'bg-black/20 dark:bg-white/20'
+                              }`}
+                            >
+                              <span
+                                className={`inline-block h-5 w-5 transform rounded-full bg-white shadow-sm transition-transform duration-200 ${
+                                  fitEnabled ? 'translate-x-6' : 'translate-x-1'
+                                }`}
+                              />
+                            </button>
+                          </div>
+
+                          {fitEnabled && (
+                            <div className="space-y-2.5 pt-1 border-t border-black/6 dark:border-white/8">
+                              {(todayFitLog?.googleFitSteps !== undefined ||
+                                todayFitLog?.googleFitCalories !== undefined ||
+                                todayFitLog?.sleepHours !== undefined ||
+                                todayFitLog?.googleFitHeartRateBpm !== undefined) && (
+                                <div className="flex flex-wrap gap-2 text-[11px]">
+                                  {todayFitLog?.googleFitSteps !== undefined && (
+                                    <span className="px-2.5 py-1 rounded-xl bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 font-mono-num font-medium">
+                                      👟 {todayFitLog.googleFitSteps.toLocaleString(isEn ? 'en-US' : 'th-TH')}{' '}
+                                      {isEn ? 'steps' : 'ก้าว'}
+                                    </span>
+                                  )}
+                                  {todayFitLog?.googleFitCalories !== undefined && (
+                                    <span className="px-2.5 py-1 rounded-xl bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 font-mono-num font-medium">
+                                      🔥 {todayFitLog.googleFitCalories.toLocaleString(isEn ? 'en-US' : 'th-TH')} kcal
+                                    </span>
+                                  )}
+                                  {todayFitLog?.sleepHours !== undefined && (
+                                    <span className="px-2.5 py-1 rounded-xl bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 font-mono-num font-medium">
+                                      😴 {todayFitLog.sleepHours} {isEn ? 'hrs' : 'ชม.'}
+                                    </span>
+                                  )}
+                                  {todayFitLog?.googleFitHeartRateBpm !== undefined && (
+                                    <span className="px-2.5 py-1 rounded-xl bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 font-mono-num font-medium">
+                                      ❤️ {todayFitLog.googleFitHeartRateBpm} bpm
+                                    </span>
+                                  )}
+                                </div>
+                              )}
+
+                              <div className="flex flex-wrap items-center justify-between gap-2">
+                                <span className="text-[11px] text-[#5E6B63] dark:text-[#98A69D]">
+                                  {lastFitTime
+                                    ? isEn
+                                      ? `Last synced: ${lastFitTime}`
+                                      : `ซิงก์ล่าสุด: ${lastFitTime}`
+                                    : isEn
+                                    ? 'Ready to sync with Google Fit'
+                                    : 'พร้อมซิงก์ข้อมูลจาก Google Fit'}
+                                </span>
+                                <div className="flex items-center gap-2">
+                                  <button
+                                    type="button"
+                                    disabled={googleFitSyncBusy}
+                                    onClick={() => onSyncGoogleFitNow(false)}
+                                    className="min-h-[36px] px-3 rounded-xl bg-[#2F6B4F] hover:bg-[#25573F] disabled:opacity-50 text-white text-xs font-semibold inline-flex items-center gap-1.5"
+                                  >
+                                    <RefreshCw
+                                      className={`w-3.5 h-3.5 ${googleFitSyncBusy ? 'animate-spin' : ''}`}
+                                    />
+                                    <span>
+                                      {googleFitSyncBusy
+                                        ? isEn
+                                          ? 'Syncing...'
+                                          : 'กำลังซิงก์...'
+                                        : isEn
+                                        ? 'Sync Now'
+                                        : 'ซิงก์ทันที'}
+                                    </span>
+                                  </button>
+                                  <button
+                                    type="button"
+                                    disabled={googleFitSyncBusy}
+                                    onClick={() => onSyncGoogleFitNow(true)}
+                                    className="min-h-[36px] px-3 rounded-xl border border-black/12 dark:border-white/15 bg-white dark:bg-[#17211C] text-xs font-medium hover:border-[#2F6B4F] disabled:opacity-50"
+                                  >
+                                    {isEn ? 'Reconnect' : 'เชื่อมบัญชีใหม่'}
+                                  </button>
+                                </div>
+                              </div>
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })()}
 
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                       <label className="min-h-[46px] px-4 rounded-xl border border-[#2F6B4F]/40 bg-[#2F6B4F]/8 text-[#2F6B4F] dark:text-[#7AC49D] text-xs font-semibold flex items-center justify-center gap-2 cursor-pointer hover:bg-[#2F6B4F]/15">
@@ -3041,8 +3381,8 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                     </button>
                   </div>
 
-                  {/* App Guide & First-Time Tutorial */}
-                  {onOpenTutorial && (
+                  {/* App Guide & First-Time Onboarding */}
+                  {(onOpenFirstTimeOnboarding || onOpenTutorial) && (
                     <>
                       <hr className="border-black/8 dark:border-white/10" />
                       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -3050,25 +3390,41 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                           <div className="text-sm font-medium flex items-center gap-1.5">
                             <HelpCircle className="w-4 h-4 text-[#2F6B4F] dark:text-[#7AC49D]" />
                             <span>
-                              {isEn ? 'App Guide & Tutorial' : 'คู่มือแนะนำการใช้งานครั้งแรก'}
+                              {isEn ? 'First-Time Interactive Guide' : 'เปิดคู่มือแนะนำการใช้งานครั้งแรก'}
                             </span>
                           </div>
                           <div className="text-xs text-[#5E6B63] dark:text-[#98A69D] mt-0.5 leading-relaxed">
                             {isEn
-                              ? 'Review goals, smart journal, shopping list, and cat house tips anytime.'
-                              : 'เปิดดูคำแนะนำการใช้งานเป้าหมาย สมุดบันทึก รายการซื้อของ และบ้านแมวได้ทุกเมื่อ'}
+                              ? 'Revisit the 3-step Daily Sister guide to set an easy goal, meet a cat, and try feeding.'
+                              : 'เปิดขั้นตอนแนะนำ 3 ขั้นโดยพี่สาวประจำวัน เพื่อลองตั้งเป้าหมายง่ายๆ ตั้งชื่อน้องแมว และทดลองป้อนอาหาร'}
                           </div>
                         </div>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            onClose();
-                            onOpenTutorial();
-                          }}
-                          className="min-h-[42px] px-4 rounded-xl bg-[#2F6B4F] hover:bg-[#25573F] text-white text-xs font-medium shrink-0 self-start sm:self-auto"
-                        >
-                          {isEn ? 'Open Guide' : 'เปิดคู่มือ'}
-                        </button>
+                        <div className="flex flex-wrap items-center gap-2 shrink-0">
+                          {onOpenFirstTimeOnboarding && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                onClose();
+                                onOpenFirstTimeOnboarding();
+                              }}
+                              className="min-h-[42px] px-4 rounded-xl bg-[#2F6B4F] hover:bg-[#25573F] text-white text-xs font-medium shrink-0"
+                            >
+                              {isEn ? 'Open First-Time Guide' : 'เปิดคู่มือแนะนำการใช้งานครั้งแรก'}
+                            </button>
+                          )}
+                          {onOpenTutorial && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                onClose();
+                                onOpenTutorial();
+                              }}
+                              className="min-h-[42px] px-3.5 rounded-xl border border-black/12 dark:border-white/15 text-xs font-medium hover:border-[#2F6B4F] shrink-0"
+                            >
+                              {isEn ? 'Quick Tour' : 'ทัวร์ปุ่มต่างๆ'}
+                            </button>
+                          )}
+                        </div>
                       </div>
                     </>
                   )}

@@ -62,7 +62,7 @@ export function computeStreakStats(state: AppState): {
 
   for (const [dateKey, log] of Object.entries(state.dailyLogs)) {
     const hasGoal = Object.values(log.goalProgress || {}).some((v) => v > 0);
-    if (hasGoal || Boolean(log.moodScore) || Boolean(log.tarotDraw)) {
+    if (hasGoal || Boolean(log.moodScore) || Boolean(log.tarotDraw) || Boolean(log.restDay)) {
       activeDateSet.add(dateKey);
     }
   }

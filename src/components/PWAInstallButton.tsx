@@ -145,23 +145,65 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
   );
 };
 
-export const OfflineIndicator: React.FC<{ language?: AppLanguage }> = ({ language = 'th' }) => {
+export const OfflineIndicator: React.FC<{
+  language?: AppLanguage;
+  hasPendingCloudSync?: boolean;
+}> = ({ language = 'th', hasPendingCloudSync = false }) => {
   const isOnline = useOnlineStatus();
-  if (isOnline) return null;
+  const [justReconnected, setJustReconnected] = React.useState(false);
+  const wasOfflineRef = React.useRef(false);
+
+  React.useEffect(() => {
+    if (!isOnline) {
+      wasOfflineRef.current = true;
+      setJustReconnected(false);
+    } else if (wasOfflineRef.current) {
+      wasOfflineRef.current = false;
+      setJustReconnected(true);
+      const timer = window.setTimeout(() => setJustReconnected(false), 3800);
+      return () => window.clearTimeout(timer);
+    }
+  }, [isOnline]);
 
   const isEn = language === 'en';
-  return (
-    <div
-      role="status"
-      aria-live="polite"
-      className="fixed bottom-20 lg:bottom-4 left-1/2 -translate-x-1/2 z-[65] flex items-center gap-2 rounded-xl border border-amber-500/40 bg-amber-950/90 text-amber-100 px-3.5 py-2 text-xs font-medium shadow-lg backdrop-blur-md"
-    >
-      <WifiOff className="w-3.5 h-3.5 shrink-0 text-amber-300" />
-      <span>
-        {isEn
-          ? 'Offline mode — Your notes & progress are still saved locally'
-          : 'โหมดออฟไลน์ — บันทึกและเป้าหมายทั้งหมดยังคงเซฟในเครื่องตามปกติ'}
-      </span>
-    </div>
-  );
+
+  if (!isOnline) {
+    return (
+      <div
+        role="status"
+        aria-live="polite"
+        className="fixed bottom-20 lg:bottom-4 left-1/2 -translate-x-1/2 z-[65] flex items-center gap-2 rounded-xl border border-amber-500/40 bg-amber-950/90 text-amber-100 px-3.5 py-2 text-xs font-medium shadow-lg backdrop-blur-md max-w-[92vw]"
+      >
+        <WifiOff className="w-3.5 h-3.5 shrink-0 text-amber-300" />
+        <span className="truncate">
+          {isEn
+            ? 'Offline mode — Saved locally & will sync when back online'
+            : 'โหมดออฟไลน์ — บันทึกในเครื่องตามปกติ และจะซิงก์เมื่อกลับมาออนไลน์'}
+        </span>
+      </div>
+    );
+  }
+
+  if (justReconnected) {
+    return (
+      <div
+        role="status"
+        aria-live="polite"
+        className="fixed bottom-20 lg:bottom-4 left-1/2 -translate-x-1/2 z-[65] flex items-center gap-2 rounded-xl border border-emerald-500/40 bg-[#1B4230]/95 text-emerald-50 px-3.5 py-2 text-xs font-medium shadow-lg backdrop-blur-md max-w-[92vw]"
+      >
+        <Check className="w-3.5 h-3.5 shrink-0 text-emerald-300" />
+        <span className="truncate">
+          {hasPendingCloudSync
+            ? isEn
+              ? 'Back online — Syncing your journal to Cloud...'
+              : 'กลับมาออนไลน์แล้ว — กำลังซิงก์ข้อมูลขึ้น Cloud...'
+            : isEn
+            ? 'Back online — Ready to sync'
+            : 'กลับมาออนไลน์แล้ว — พร้อมใช้งานและซิงก์ข้อมูล'}
+        </span>
+      </div>
+    );
+  }
+
+  return null;
 };
