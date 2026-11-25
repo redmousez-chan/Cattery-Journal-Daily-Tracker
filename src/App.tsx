@@ -65,7 +65,10 @@ import { GoalsView } from './components/GoalsView';
 import { PlannerView } from './components/PlannerView';
 import { CatSanctuaryView } from './components/CatSanctuaryView';
 import { OnboardingModal } from './components/OnboardingModal';
-import { FirstTimeOnboardingModal } from './components/FirstTimeOnboardingModal';
+import {
+  FirstTimeOnboardingModal,
+  type OnboardingStartStage,
+} from './components/FirstTimeOnboardingModal';
 import {
   TimeAssistantModal,
   detectCurrentTimePeriod,
@@ -87,7 +90,6 @@ import { GoalDetailModal } from './components/GoalDetailModal';
 import { GoalCompletionModal } from './components/GoalCompletionModal';
 import { MoodCheckinModal } from './components/MoodCheckinModal';
 import { QuickTransactionModal } from './components/QuickTransactionModal';
-import { ContextualTourOverlay } from './components/ContextualTourOverlay';
 import { GlobalSearchModal } from './components/GlobalSearchModal';
 import { OfflineIndicator, PWAInstallButton } from './components/PWAInstallButton';
 import type { BuJoEntry, BuJoEntryType, Goal, LifeDimension } from './types/journal';
@@ -291,8 +293,22 @@ export default function App() {
   const [focusedCatId, setFocusedCatId] = useState<string | null>(null);
   const [completionGoalId, setCompletionGoalId] = useState<string | null>(null);
   const [plannerLaunchTarget, setPlannerLaunchTarget] = useState<PlannerLaunchTarget | null>(null);
-  const [showTutorial, setShowTutorial] = useState(false);
-  const [firstTimeOnboardingOpen, setFirstTimeOnboardingOpen] = useState(false);
+  const [onboardingStartStage, setOnboardingStartStage] = useState<OnboardingStartStage>(() => {
+    try {
+      return !localStorage.getItem(LANGUAGE_CHOSEN_KEY) ? 'language' : 'goal';
+    } catch {
+      return 'goal';
+    }
+  });
+  const [onboardingModalOpen, setOnboardingModalOpen] = useState<boolean>(() => {
+    try {
+      const langChosen = Boolean(localStorage.getItem(LANGUAGE_CHOSEN_KEY));
+      if (!langChosen) return true;
+    } catch {
+      // ignore storage errors
+    }
+    return !state.hasCompletedWelcomeOnboarding && state.goals.length === 0;
+  });
   const [googleFitSyncBusy, setGoogleFitSyncBusy] = useState(false);
   const googleFitSyncBusyRef = useRef(false);
   const isOnline = useOnlineStatus();
@@ -305,23 +321,23 @@ export default function App() {
   const latestStateRef = useRef(state);
   latestStateRef.current = state;
   const [globalSearchOpen, setGlobalSearchOpen] = useState(false);
-  const [showLanguagePicker, setShowLanguagePicker] = useState<boolean>(() => {
-    try {
-      return !localStorage.getItem(LANGUAGE_CHOSEN_KEY);
-    } catch {
-      return false;
-    }
-  });
 
-  const handleChooseInitialLanguage = (lang: 'th' | 'en') => {
-    setLanguage(lang);
-    try {
-      localStorage.setItem(LANGUAGE_CHOSEN_KEY, lang);
-    } catch {
-      // ignore storage errors
-    }
-    setShowLanguagePicker(false);
-  };
+  const handleChooseInitialLanguage = useCallback(
+    (lang: 'th' | 'en') => {
+      setLanguage(lang);
+      try {
+        localStorage.setItem(LANGUAGE_CHOSEN_KEY, lang);
+      } catch {
+        // ignore storage errors
+      }
+    },
+    [setLanguage]
+  );
+
+  const openOnboardingGuide = useCallback((stage: OnboardingStartStage) => {
+    setOnboardingStartStage(stage);
+    setOnboardingModalOpen(true);
+  }, []);
 
   const handleResetAllData = useCallback(() => {
     resetAllData();
@@ -333,9 +349,8 @@ export default function App() {
     setPrivacyOpen(false);
     setCustomizeMode(false);
     setActiveTab('dashboard');
-    setShowTutorial(false);
-    setFirstTimeOnboardingOpen(false);
-    setShowLanguagePicker(true);
+    setOnboardingStartStage('language');
+    setOnboardingModalOpen(true);
   }, [resetAllData]);
 
   const handleSetActiveTab = useCallback((tab: MainTab) => {
@@ -1861,53 +1876,45 @@ export default function App() {
         hasPendingCloudSync={cloudPendingOfflineSync && Boolean(cloudUser)}
       />
 
-      {/* First-Time 3-Step Interactive Onboarding by Older Sister */}
+      {/* Unified 3-Stage Onboarding & 4-Screen Interactive App Tour */}
       <FirstTimeOnboardingModal
-        isOpen={
-          !showLanguagePicker &&
-          (firstTimeOnboardingOpen ||
-            (!state.hasCompletedWelcomeOnboarding && state.goals.length === 0))
-        }
+        isOpen={onboardingModalOpen}
         language={state.language}
-        onComplete={(payload) => {
+        initialStage={onboardingStartStage}
+        onSelectLanguage={handleChooseInitialLanguage}
+        onSaveFirstGoal={(payload) => {
           completeFirstTimeOnboarding(payload);
-          setFirstTimeOnboardingOpen(false);
+        }}
+        onPreviewTab={(tab) => {
+          setActiveTab(tab);
+        }}
+        onFinishAll={() => {
+          try {
+            localStorage.setItem(LANGUAGE_CHOSEN_KEY, state.language);
+          } catch {
+            // ignore storage errors
+          }
+          dismissWelcomeOnboarding();
+          markTutorialSeen();
+          setOnboardingModalOpen(false);
           setActiveTab('dashboard');
           showActionToast(
+            isEn ? 'All set! Welcome to Cattery Journal' : 'พร้อมเริ่มต้นใช้งาน Cattery Journal แล้ว!',
             isEn
-              ? `Welcome! ${payload.catName} joined your home`
-              : `ยินดีต้อนรับ! ${payload.catName} มาอยู่เป็นเพื่อนแล้วนะ`,
-            isEn
-              ? `Goal "${payload.goal.title}" is ready on your Dashboard`
-              : `เป้าหมาย "${payload.goal.title}" พร้อมใช้งานบนหน้าหลักแล้วค่ะ`
+              ? 'You can reopen the 4-screen tour anytime in Settings'
+              : 'สามารถเปิดดูคู่มือและทัวร์ 4 หน้าจอซ้ำได้ทุกเมื่อในหน้าตั้งค่าค่ะ'
           );
         }}
         onSkip={() => {
+          try {
+            localStorage.setItem(LANGUAGE_CHOSEN_KEY, state.language);
+          } catch {
+            // ignore storage errors
+          }
           dismissWelcomeOnboarding();
-          setFirstTimeOnboardingOpen(false);
-        }}
-      />
-
-      {/* Contextual In-App Walkthrough Tooltips (opens only AFTER language & first-time onboarding) */}
-      <ContextualTourOverlay
-        open={
-          !showLanguagePicker &&
-          !firstTimeOnboardingOpen &&
-          (state.hasCompletedWelcomeOnboarding || state.goals.length > 0) &&
-          (!state.hasSeenTutorial || showTutorial)
-        }
-        activeTab={activeTab}
-        onSwitchTab={setActiveTab}
-        language={state.language}
-        onFinish={() => {
           markTutorialSeen();
-          setShowTutorial(false);
-          showActionToast(
-            isEn ? 'All set! Ready to begin' : 'พร้อมเริ่มต้นใช้งานแล้ว!',
-            isEn
-              ? 'You can reopen this guide anytime from ? or Settings'
-              : 'เปิดดูคู่มืออีกครั้งได้ทุกเมื่อจากปุ่ม ? หรือการตั้งค่า'
-          );
+          setOnboardingModalOpen(false);
+          setActiveTab('dashboard');
         }}
       />
 
@@ -2163,8 +2170,8 @@ export default function App() {
         onRestoreState={restoreState}
         onResetAll={handleResetAllData}
         onLockNow={() => setIsUnlocked(false)}
-        onOpenTutorial={() => setShowTutorial(true)}
-        onOpenFirstTimeOnboarding={() => setFirstTimeOnboardingOpen(true)}
+        onOpenTutorial={() => openOnboardingGuide('tour')}
+        onOpenFirstTimeOnboarding={(stage) => openOnboardingGuide(stage || 'goal')}
       />
 
       <ShareAchievementModal
@@ -2515,59 +2522,6 @@ export default function App() {
                 className="flex-1 min-h-[44px] rounded-xl bg-[#2F6B4F] text-white text-xs font-medium hover:bg-[#25573F]"
               >
                 {isEn ? 'Greet & Feed Cat' : 'ไปลูบหัว & ให้ขนมเลย'}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-      {/* First-Launch Language Selection Overlay (always shown before floating app tutorial) */}
-      {showLanguagePicker && (
-        <div
-          className="fixed inset-0 z-[80] bg-[#FAF8F4]/96 dark:bg-[#101714]/96 backdrop-blur-md flex items-center justify-center p-5"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="first-lang-title"
-        >
-          <div className="w-full max-w-sm bg-white dark:bg-[#17211C] border border-black/10 dark:border-white/15 rounded-3xl p-6 sm:p-7 text-center space-y-5 shadow-2xl">
-            <div className="mx-auto w-24 h-24 rounded-3xl bujo-dots bg-[#FAF6EC] dark:bg-[#111A15] border border-black/6 dark:border-white/10 flex items-center justify-center">
-              <CatSvg coat="calico" stage={2} animState="happy" size={84} />
-            </div>
-
-            <div className="space-y-1.5">
-              <div className="text-[11px] font-semibold uppercase tracking-widest text-[#2F6B4F] dark:text-[#7AC49D]">
-                Cattery Journal
-              </div>
-              <h2 id="first-lang-title" className="text-xl font-bold text-[#1A2620] dark:text-white leading-snug">
-                เลือกภาษาที่ต้องการใช้งาน
-              </h2>
-              <p className="text-xs text-[#5E6B63] dark:text-[#98A69D] leading-relaxed">
-                Choose your preferred language · เปลี่ยนภาษาทีหลังได้ตลอดในเมนูตั้งค่า
-              </p>
-            </div>
-
-            <div className="grid grid-cols-1 gap-2.5 pt-1">
-              <button
-                type="button"
-                onClick={() => handleChooseInitialLanguage('th')}
-                className="w-full min-h-[54px] px-4 rounded-2xl bg-[#2F6B4F] hover:bg-[#25573F] text-white font-semibold text-sm flex items-center justify-between transition-colors shadow-sm"
-              >
-                <span className="flex items-center gap-2.5">
-                  <span className="text-lg" aria-hidden="true">🇹🇭</span>
-                  <span>ภาษาไทย (Thai)</span>
-                </span>
-                <span className="text-xs opacity-85">เริ่มต้นเลย →</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => handleChooseInitialLanguage('en')}
-                className="w-full min-h-[54px] px-4 rounded-2xl bg-[#FAF8F4] dark:bg-white/6 hover:border-[#2F6B4F] border border-black/12 dark:border-white/15 text-[#1A2620] dark:text-white font-semibold text-sm flex items-center justify-between transition-colors"
-              >
-                <span className="flex items-center gap-2.5">
-                  <span className="text-lg" aria-hidden="true">🇬🇧</span>
-                  <span>English</span>
-                </span>
-                <span className="text-xs text-[#5E6B63] dark:text-[#98A69D]">Get started →</span>
               </button>
             </div>
           </div>

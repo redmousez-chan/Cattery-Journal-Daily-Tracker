@@ -169,7 +169,7 @@ interface PrivacySettingsModalProps {
   onResetAll: () => void;
   onLockNow: () => void;
   onOpenTutorial?: () => void;
-  onOpenFirstTimeOnboarding?: () => void;
+  onOpenFirstTimeOnboarding?: (stage?: 'language' | 'goal' | 'tour') => void;
   onActionToast?: (title: string, detail?: string) => void;
 }
 
@@ -3385,33 +3385,23 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                   {(onOpenFirstTimeOnboarding || onOpenTutorial) && (
                     <>
                       <hr className="border-black/8 dark:border-white/10" />
-                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                      <div className="space-y-3">
                         <div>
-                          <div className="text-sm font-medium flex items-center gap-1.5">
+                          <div className="text-sm font-semibold flex items-center gap-1.5">
                             <HelpCircle className="w-4 h-4 text-[#2F6B4F] dark:text-[#7AC49D]" />
                             <span>
-                              {isEn ? 'First-Time Interactive Guide' : 'เปิดคู่มือแนะนำการใช้งานครั้งแรก'}
+                              {isEn
+                                ? 'Onboarding & 4-Screen Interactive App Tour'
+                                : 'เปิดคู่มือแนะนำการใช้งานครั้งแรก & ทัวร์หน้าจอแอป'}
                             </span>
                           </div>
                           <div className="text-xs text-[#5E6B63] dark:text-[#98A69D] mt-0.5 leading-relaxed">
                             {isEn
-                              ? 'Revisit the 3-step Daily Sister guide to set an easy goal, meet a cat, and try feeding.'
-                              : 'เปิดขั้นตอนแนะนำ 3 ขั้นโดยพี่สาวประจำวัน เพื่อลองตั้งเป้าหมายง่ายๆ ตั้งชื่อน้องแมว และทดลองป้อนอาหาร'}
+                              ? 'Reopen the 4-screen app tour, set up a starter goal & cat with Daily Sister, or replay the full guide starting from language selection.'
+                              : 'เปิดดูทัวร์แนะนำ 4 หน้าจอหลักของแอป ลองตั้งเป้าหมายเริ่มต้นกับพี่สาว หรือเริ่มดูคู่มือใหม่ทั้งหมดตั้งแต่ขั้นตอนเลือกภาษาได้ทุกเมื่อ'}
                           </div>
                         </div>
-                        <div className="flex flex-wrap items-center gap-2 shrink-0">
-                          {onOpenFirstTimeOnboarding && (
-                            <button
-                              type="button"
-                              onClick={() => {
-                                onClose();
-                                onOpenFirstTimeOnboarding();
-                              }}
-                              className="min-h-[42px] px-4 rounded-xl bg-[#2F6B4F] hover:bg-[#25573F] text-white text-xs font-medium shrink-0"
-                            >
-                              {isEn ? 'Open First-Time Guide' : 'เปิดคู่มือแนะนำการใช้งานครั้งแรก'}
-                            </button>
-                          )}
+                        <div className="flex flex-wrap items-center gap-2">
                           {onOpenTutorial && (
                             <button
                               type="button"
@@ -3419,9 +3409,33 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                                 onClose();
                                 onOpenTutorial();
                               }}
-                              className="min-h-[42px] px-3.5 rounded-xl border border-black/12 dark:border-white/15 text-xs font-medium hover:border-[#2F6B4F] shrink-0"
+                              className="min-h-[44px] px-4 rounded-xl bg-[#2F6B4F] hover:bg-[#25573F] text-white text-xs font-semibold shrink-0 transition-colors"
                             >
-                              {isEn ? 'Quick Tour' : 'ทัวร์ปุ่มต่างๆ'}
+                              {isEn ? '4-Screen App Tour' : 'ทัวร์แนะนำ 4 หน้าจอแอป'}
+                            </button>
+                          )}
+                          {onOpenFirstTimeOnboarding && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                onClose();
+                                onOpenFirstTimeOnboarding('goal');
+                              }}
+                              className="min-h-[44px] px-3.5 rounded-xl border border-[#2F6B4F]/35 bg-[#2F6B4F]/8 text-[#2F6B4F] dark:text-[#7AC49D] text-xs font-semibold hover:bg-[#2F6B4F]/15 shrink-0 transition-colors"
+                            >
+                              {isEn ? 'Starter Goal & Cat Setup' : 'ตั้งเป้าหมายเริ่มต้น & รับเลี้ยงแมว'}
+                            </button>
+                          )}
+                          {onOpenFirstTimeOnboarding && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                onClose();
+                                onOpenFirstTimeOnboarding('language');
+                              }}
+                              className="min-h-[44px] px-3.5 rounded-xl border border-black/12 dark:border-white/15 text-xs font-medium hover:border-[#2F6B4F] shrink-0 transition-colors"
+                            >
+                              {isEn ? 'Replay Full Guide (From Language)' : 'เริ่มคู่มือใหม่ตั้งแต่เลือกภาษา'}
                             </button>
                           )}
                         </div>
