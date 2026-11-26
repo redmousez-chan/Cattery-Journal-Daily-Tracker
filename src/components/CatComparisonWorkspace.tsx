@@ -11,12 +11,12 @@ import {
 import {
   CAT_COATS,
   DIMENSION_MAP,
-  formatLocalDateKey,
   getCatCareStatus,
   getCatPlumpness,
   getCatStageInfo,
   isCatChubby,
 } from '../data/dimensions';
+import { getLogicalTodayKey } from '../utils/logicalDate';
 import type { AppLanguage, CompanionCat, Goal } from '../types/journal';
 import { CatSvg } from './CatSvg';
 
@@ -56,22 +56,30 @@ export const CatComparisonWorkspace: React.FC<CatComparisonWorkspaceProps> = ({
   onOpenOnboarding,
 }) => {
   const isEn = language === 'en';
-  const todayKey = formatLocalDateKey();
+  const todayKey = getLogicalTodayKey();
 
   const [sortBy, setSortBy] = useState<SortKey>('health_asc');
   const [selectedPlotCatId, setSelectedPlotCatId] = useState<string | null>(null);
 
   const rows = useMemo<ComparisonRow[]>(() => {
-    const base = cats.map((cat) => {
-      const goal = goals.find((g) => g.id === cat.goalId);
-      const goalPct = goal
-        ? Math.min(100, Math.max(0, Math.round((goal.currentProgress / Math.max(1, goal.totalTarget)) * 100)))
-        : 0;
+    const safeCats = Array.isArray(cats) ? cats.filter(Boolean) : [];
+    const safeGoals = Array.isArray(goals) ? goals.filter(Boolean) : [];
+    const base = safeCats.map((cat) => {
+      const goal = safeGoals.find((g) => g.id === cat.goalId);
+      const rawProgress = Number(goal?.currentProgress);
+      const rawTarget = Number(goal?.totalTarget);
+      const goalPct =
+        goal && Number.isFinite(rawProgress) && Number.isFinite(rawTarget)
+          ? Math.min(100, Math.max(0, Math.round((rawProgress / Math.max(1, rawTarget)) * 100)))
+          : 0;
       const care = getCatCareStatus(cat, todayKey);
-      const fullness = care.isRunaway ? 0 : Math.min(100, Math.max(0, Math.round(cat.fullness)));
-      const happiness = care.isRunaway ? 0 : Math.min(100, Math.max(0, Math.round(cat.happiness)));
+      const safeFullness = Number.isFinite(Number(cat.fullness)) ? Number(cat.fullness) : 70;
+      const safeHappiness = Number.isFinite(Number(cat.happiness)) ? Number(cat.happiness) : 70;
+      const safeXp = Number.isFinite(Number(cat.xp)) ? Math.max(0, Number(cat.xp)) : 0;
+      const fullness = care.isRunaway ? 0 : Math.min(100, Math.max(0, Math.round(safeFullness)));
+      const happiness = care.isRunaway ? 0 : Math.min(100, Math.max(0, Math.round(safeHappiness)));
       const healthPct = Math.round((fullness + happiness) / 2);
-      const stageInfo = getCatStageInfo(cat.xp);
+      const stageInfo = getCatStageInfo(safeXp);
       const chubby = isCatChubby(cat);
       const plumpness = getCatPlumpness(cat, care.isThin);
 

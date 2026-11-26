@@ -26,6 +26,7 @@ import {
   SISTER_AVATAR_URL,
   formatLocalDateKey,
 } from '../data/dimensions';
+import { getLogicalTodayDate } from '../utils/logicalDate';
 import { CatSvg } from './CatSvg';
 import type {
   AppLanguage,
@@ -379,7 +380,7 @@ export const FirstTimeOnboardingModal: React.FC<FirstTimeOnboardingModalProps> =
 
   const handleContinueToTourFromGoal = () => {
     if (!savedGoalInSessionRef.current) {
-      const targetDateObj = new Date();
+      const targetDateObj = getLogicalTodayDate();
       targetDateObj.setDate(targetDateObj.getDate() + 30);
       const targetDate = formatLocalDateKey(targetDateObj);
       const coatMeta = CAT_COATS[activeCoat];

@@ -33,14 +33,16 @@ import {
   getAllActivityItems,
   getCatStageInfo,
   getGoalMiniAmount,
-  getJournalDateKey,
-  getJournalDayDate,
   inferAutoTags,
   inferDefaultExpenseCategory,
-  isLateNightAfterMidnight,
   normalizeTimePeriodSchedule,
   sortGoalsByPriorityAndDimension,
 } from '../data/dimensions';
+import {
+  getLogicalTodayDate,
+  getLogicalTodayKey,
+  isInLateNightCarryover,
+} from '../utils/logicalDate';
 import { WIDGET_LABELS } from '../data/i18n';
 import type {
   AppState,
@@ -128,6 +130,8 @@ const SwipeableRow: React.FC<SwipeableRowProps> = ({
 }) => {
   const [offsetX, setOffsetX] = useState(0);
   const [dragging, setDragging] = useState(false);
+  const offsetXRef = useRef(0);
+  const cooldownUntilRef = useRef(0);
   const gestureRef = useRef<{
     pointerId: number;
     startX: number;
@@ -137,8 +141,24 @@ const SwipeableRow: React.FC<SwipeableRowProps> = ({
 
   const SWIPE_THRESHOLD = 72;
 
+  const setSwipeOffset = (value: number) => {
+    offsetXRef.current = value;
+    setOffsetX(value);
+  };
+
+  const releaseCaptureSafely = (el: HTMLDivElement, pointerId: number) => {
+    try {
+      if (el.hasPointerCapture?.(pointerId)) {
+        el.releasePointerCapture(pointerId);
+      }
+    } catch {
+      // Ignore release errors on unsupported devices
+    }
+  };
+
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if (disabled || (!onSwipeLeft && !onSwipeRight)) return;
+    if (Date.now() < cooldownUntilRef.current) return;
     if (e.button !== 0 && e.pointerType === 'mouse') return;
     const target = e.target as HTMLElement | null;
     if (target?.closest('input, textarea, select, button, a, [data-no-swipe="true"]')) {
@@ -179,28 +199,41 @@ const SwipeableRow: React.FC<SwipeableRowProps> = ({
       if (!onSwipeLeft && clamped < 0) clamped = 0;
       if (!onSwipeRight && clamped > 0) clamped = 0;
       clamped = Math.max(-120, Math.min(120, clamped));
-      setOffsetX(clamped);
+      setSwipeOffset(clamped);
     }
   };
 
-  const finishGesture = (e: React.PointerEvent<HTMLDivElement>) => {
+  const handlePointerCancel = (e: React.PointerEvent<HTMLDivElement>) => {
     const g = gestureRef.current;
     if (!g || g.pointerId !== e.pointerId) return;
-    const finalOffset = offsetX;
+    releaseCaptureSafely(e.currentTarget, e.pointerId);
     gestureRef.current = null;
     setDragging(false);
+    setSwipeOffset(0);
+  };
+
+  const handlePointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
+    const g = gestureRef.current;
+    if (!g || g.pointerId !== e.pointerId) return;
+    const wasHorizontal = g.locked === 'h';
+    const finalOffset = offsetXRef.current;
+    releaseCaptureSafely(e.currentTarget, e.pointerId);
+    gestureRef.current = null;
+    setDragging(false);
+    setSwipeOffset(0);
+
+    if (!wasHorizontal) return;
 
     if (finalOffset <= -SWIPE_THRESHOLD && onSwipeLeft) {
-      setOffsetX(0);
+      cooldownUntilRef.current = Date.now() + 350;
       onSwipeLeft();
       return;
     }
     if (finalOffset >= SWIPE_THRESHOLD && onSwipeRight) {
-      setOffsetX(0);
+      cooldownUntilRef.current = Date.now() + 350;
       onSwipeRight();
       return;
     }
-    setOffsetX(0);
   };
 
   const showLeftReveal = offsetX < -8 && Boolean(onSwipeLeft);
@@ -212,8 +245,8 @@ const SwipeableRow: React.FC<SwipeableRowProps> = ({
       style={{ touchAction: 'pan-y' }}
       onPointerDown={handlePointerDown}
       onPointerMove={handlePointerMove}
-      onPointerUp={finishGesture}
-      onPointerCancel={finishGesture}
+      onPointerUp={handlePointerUp}
+      onPointerCancel={handlePointerCancel}
     >
       {/* Reveal background when swiping left or right */}
       {(showLeftReveal || showRightReveal) && (
@@ -380,14 +413,14 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
 
   const nowDate = new Date();
   const periodSchedule = normalizeTimePeriodSchedule(state.timePeriodSchedule);
-  const todayDate = getJournalDayDate(nowDate, periodSchedule.morningStart);
-  const todayKey = getJournalDateKey(nowDate, periodSchedule.morningStart);
+  const todayDate = getLogicalTodayDate(state.customDayStart, nowDate);
+  const todayKey = getLogicalTodayKey(state.customDayStart, nowDate);
   const tomorrowDate = new Date(todayDate);
   tomorrowDate.setDate(tomorrowDate.getDate() + 1);
   const tomorrowKey = formatLocalDateKey(tomorrowDate);
   const nextMondayKey = getNextMondayKey(todayDate);
-  const currentPeriod = detectCurrentTimePeriod(nowDate, periodSchedule);
-  const isLateNight = isLateNightAfterMidnight(nowDate, periodSchedule);
+  const currentPeriod = detectCurrentTimePeriod(nowDate, periodSchedule, state.customDayStart);
+  const isLateNight = isInLateNightCarryover(state.customDayStart, nowDate);
 
   const todayLog = state.dailyLogs[todayKey] || {
     date: todayKey,
@@ -795,12 +828,12 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     <div className="space-y-4 max-w-4xl mx-auto">
       {/* Customization Mode Active Banner */}
       {customizeMode && (
-        <div className="rounded-2xl bg-[#2F6B4F] text-white px-4 py-3 flex items-center justify-between gap-3 shadow-sm">
-          <div className="min-w-0">
-            <div className="text-xs sm:text-sm font-semibold">
+        <div className="rounded-2xl bg-[#2F6B4F] text-white px-4 py-3 flex flex-wrap sm:flex-nowrap items-center justify-between gap-3 shadow-sm">
+          <div className="flex-1 min-w-0">
+            <div className="text-xs sm:text-sm font-semibold break-words">
               {isEn ? 'Customize Home Layout' : 'โหมดแก้ไขหน้าหลัก'}
             </div>
-            <p className="text-[11px] opacity-90">
+            <p className="text-[11px] opacity-90 break-words">
               {isEn
                 ? 'Toggle cards ON/OFF or reorder them with arrows. Changes save automatically.'
                 : 'แตะเปิด-ปิด หรือกดลูกศรขึ้น-ลงเพื่อจัดลำดับการ์ด ระบบบันทึกให้อัตโนมัติ'}
@@ -809,7 +842,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           <button
             type="button"
             onClick={onExitCustomizeMode}
-            className="min-h-[38px] px-4 rounded-xl bg-white text-[#2F6B4F] text-xs font-semibold shrink-0"
+            className="min-h-[38px] px-4 rounded-xl bg-white text-[#2F6B4F] text-xs font-semibold whitespace-nowrap shrink-0"
           >
             {isEn ? 'Done' : 'เสร็จสิ้น'}
           </button>
@@ -864,7 +897,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                       : 'แสดงรายการงานและเป้าหมายตามปกติแล้วค่ะ'
                   );
                 }}
-                className="min-h-[38px] px-3.5 rounded-xl border border-[#2F6B4F]/35 bg-white/90 dark:bg-[#17211C] text-[#2F6B4F] dark:text-[#86CEA6] text-xs font-semibold hover:bg-[#2F6B4F] hover:text-white transition-colors shrink-0"
+                className="min-h-[38px] px-3.5 rounded-xl border border-[#2F6B4F]/35 bg-white/90 dark:bg-[#17211C] text-[#2F6B4F] dark:text-[#86CEA6] text-xs font-semibold hover:bg-[#2F6B4F] hover:text-white transition-colors whitespace-nowrap shrink-0"
               >
                 {isEn ? 'Return to Normal Mode' : 'กลับมาโหมดปกติ'}
               </button>
@@ -954,9 +987,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
 
           {/* 3. Healing Cat Living Room Corner */}
           <section className="rounded-3xl bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 p-4 sm:p-5 space-y-3.5">
-            <div className="flex items-start justify-between gap-2">
-              <div className="min-w-0">
-                <h3 className="text-sm sm:text-base font-semibold">
+            <div className="flex flex-wrap sm:flex-nowrap items-start justify-between gap-2">
+              <div className="flex-1 min-w-[180px]">
+                <h3 className="text-sm sm:text-base font-semibold break-words">
                   {isEn ? 'Healing Cattery Corner' : 'มุมฮีลใจห้องแมว'}
                   {ownedCurrentCats.length > 0 && (
                     <span className="ml-1.5 text-xs font-mono-num font-normal text-[#5E6B63] dark:text-[#98A69D]">
@@ -964,7 +997,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                     </span>
                   )}
                 </h3>
-                <p className="text-xs text-[#2F6B4F] dark:text-[#86CEA6] mt-0.5">
+                <p className="text-xs text-[#2F6B4F] dark:text-[#86CEA6] mt-0.5 break-words">
                   {isEn
                     ? 'All cats are cozy and their hunger is paused for your Rest Day.'
                     : 'น้องแมวทุกตัวกำลังนอนพักเป็นเพื่อน ความอิ่มและความสุขถูกแช่แข็งไว้อย่างปลอดภัย'}
@@ -1123,7 +1156,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                           : 'แช่แข็งความอิ่มน้องแมวและรักษาสถิติให้ตลอดวันนี้แล้ว พักให้สบายนะคะ'
                       );
                     }}
-                    className="min-h-[34px] px-3 rounded-xl border border-[#2F6B4F]/30 bg-[#EAF4EE] dark:bg-[#193024] text-[#2F6B4F] dark:text-[#8AD0AA] text-xs font-semibold hover:bg-[#2F6B4F] hover:text-white transition-colors inline-flex items-center gap-1.5 shrink-0"
+                    className="min-h-[34px] px-3 rounded-xl border border-[#2F6B4F]/30 bg-[#EAF4EE] dark:bg-[#193024] text-[#2F6B4F] dark:text-[#8AD0AA] text-xs font-semibold hover:bg-[#2F6B4F] hover:text-white transition-colors inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
                   >
                     <span aria-hidden="true">🌿</span>
                     <span>{isEn ? 'Rest Day' : 'วันนี้ขอพักใจ'}</span>
@@ -1153,9 +1186,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 </div>
               )}
 
-              <div className="flex items-center justify-between gap-2">
-                <div className="min-w-0">
-                  <h2 className="text-sm sm:text-base font-semibold">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex-1 min-w-[140px]">
+                  <h2 className="text-sm sm:text-base font-semibold break-words">
                     {isEn ? "Today's Top 3 Focus" : 'โฟกัส 3 งานสำคัญวันนี้'}
                   </h2>
                 </div>
@@ -1163,9 +1196,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                   <button
                     type="button"
                     onClick={() => setAddingTaskOpen((v) => !v)}
-                    className="min-h-[34px] px-2.5 rounded-xl bg-[#2F6B4F]/10 text-[#2F6B4F] dark:text-[#7AC49D] text-xs font-semibold inline-flex items-center gap-1 hover:bg-[#2F6B4F]/18 transition-colors"
+                    className="min-h-[34px] px-2.5 rounded-xl bg-[#2F6B4F]/10 text-[#2F6B4F] dark:text-[#7AC49D] text-xs font-semibold inline-flex items-center gap-1 hover:bg-[#2F6B4F]/18 transition-colors whitespace-nowrap shrink-0"
                   >
-                    <Plus className="w-3.5 h-3.5" />
+                    <Plus className="w-3.5 h-3.5 shrink-0" />
                     <span>{isEn ? 'Add' : 'เพิ่มงาน'}</span>
                   </button>
                   <button
@@ -1370,8 +1403,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             widget.visible,
             <section className="space-y-3">
               <div className="flex items-start justify-between gap-2 px-1">
-                <div className="min-w-0">
-                  <h2 className="text-sm sm:text-base font-semibold">
+                <div className="flex-1 min-w-0">
+                  <h2 className="text-sm sm:text-base font-semibold break-words">
                     {isEn ? 'Habit Check-in' : 'เช็คอินกิจวัตร'}
                   </h2>
                   <p className="text-xs text-[#5E6B63] dark:text-[#98A69D] mt-0.5 break-words">
@@ -1476,10 +1509,10 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 </button>
               ) : pendingHabitsList.length === 0 ? (
                 <div className="rounded-2xl bg-[#EEF6F0] dark:bg-[#15281E] border border-[#2F6B4F]/25 px-4 py-4 flex items-center justify-between gap-3">
-                  <div className="flex items-center gap-2.5 min-w-0">
+                  <div className="flex items-center gap-2.5 flex-1 min-w-0">
                     <CheckCircle2 className="w-5 h-5 text-[#2F6B4F] dark:text-[#7AC49D] shrink-0" />
-                    <div className="min-w-0">
-                      <div className="text-sm font-semibold text-[#1A2620] dark:text-[#EDF2EE]">
+                    <div className="flex-1 min-w-0">
+                      <div className="text-sm font-semibold text-[#1A2620] dark:text-[#EDF2EE] break-words">
                         {snoozedHabitsList.length === 0
                           ? isEn
                             ? 'All daily habits completed!'
@@ -1488,7 +1521,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                           ? 'Today’s habit queue is clear!'
                           : 'เคลียร์รายการกิจวัตรหน้าหลักวันนี้เรียบร้อยแล้ว'}
                       </div>
-                      <p className="text-xs text-[#5E6B63] dark:text-[#98A69D] mt-0.5">
+                      <p className="text-xs text-[#5E6B63] dark:text-[#98A69D] mt-0.5 break-words">
                         {isEn
                           ? 'Completed & snoozed items are tucked away for a calm Home screen.'
                           : 'รายการที่ทำครบหรือเลื่อนไปวันอื่นถูกเก็บไว้อย่างเป็นระเบียบแล้ว'}
@@ -1568,7 +1601,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
 
                             <div className="min-w-0 flex-1 space-y-0.5">
                               <div className="flex items-start justify-between gap-1.5">
-                                <div className="text-sm font-semibold text-[#1A2620] dark:text-[#EDF2EE] leading-snug break-words">
+                                <div className="flex-1 min-w-0 text-sm font-semibold text-[#1A2620] dark:text-[#EDF2EE] leading-snug break-words">
                                   {goal.actionPlanTitle || goal.title}
                                 </div>
                                 {onSnoozeGoalToday && (
@@ -2053,9 +2086,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             idx,
             widget.visible,
             <section className="rounded-3xl bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 p-4 sm:p-5 space-y-3.5">
-              <div className="flex items-start justify-between gap-2">
-                <div className="min-w-0">
-                  <h2 className="text-sm sm:text-base font-semibold">
+              <div className="flex flex-wrap sm:flex-nowrap items-start justify-between gap-2">
+                <div className="flex-1 min-w-[160px]">
+                  <h2 className="text-sm sm:text-base font-semibold break-words">
                     {isEn ? 'Daily Cattery Corner' : 'มุมฮีลใจประจำวัน'}
                     {ownedCurrentCats.length > 0 && (
                       <span className="ml-1.5 text-xs font-mono-num font-normal text-[#5E6B63] dark:text-[#98A69D]">
@@ -2079,7 +2112,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                   className="min-h-[36px] px-3 rounded-xl border border-black/10 dark:border-white/12 text-xs font-semibold text-[#2F6B4F] dark:text-[#7AC49D] inline-flex items-center gap-1 hover:border-[#2F6B4F] whitespace-nowrap shrink-0"
                 >
                   <span>{isEn ? 'Cat House' : 'เข้าบ้านแมว'}</span>
-                  <ChevronRight className="w-3.5 h-3.5" />
+                  <ChevronRight className="w-3.5 h-3.5 shrink-0" />
                 </button>
               </div>
 

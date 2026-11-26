@@ -15,7 +15,6 @@ import {
   CAT_COATS,
   DIMENSION_MAP,
   HORIZON_META,
-  formatLocalDateKey,
   getCatCareStatus,
   getCatPlumpness,
   getCatStageInfo,
@@ -23,6 +22,7 @@ import {
   getGoalMiniAmount,
   isCatChubby,
 } from '../data/dimensions';
+import { getLogicalTodayKey } from '../utils/logicalDate';
 import type { AppLanguage, CompanionCat, Goal } from '../types/journal';
 import { formatGoalReminderSummary } from '../utils/goalPeriod';
 import { CatSvg } from './CatSvg';
@@ -95,7 +95,7 @@ export const GoalDetailModal: React.FC<GoalDetailModalProps> = ({
       ? 'Daily Target'
       : 'เป้ารายวัน';
 
-  const todayKey = formatLocalDateKey();
+  const todayKey = getLogicalTodayKey();
   const isMiniHabitToday = goal.miniHabitModeDate === todayKey;
   const miniAmount = getGoalMiniAmount(goal);
 
@@ -158,21 +158,58 @@ export const GoalDetailModal: React.FC<GoalDetailModalProps> = ({
       >
         <div className="sm:hidden w-10 h-1.5 bg-black/15 dark:bg-white/20 rounded-full mx-auto mt-3" />
 
-        {/* Header */}
-        <div className="px-5 pt-4 pb-3 border-b border-black/8 dark:border-white/10 flex items-start justify-between gap-3">
-          <div className="min-w-0 space-y-0.5">
-            <div className="text-xs text-[#5E6B63] dark:text-[#98A69D] flex flex-wrap items-center gap-1.5">
-              <span className="font-semibold" style={{ color: dim.accentHex }}>
+        {/* Header — 2-row mobile-safe structure so 3 action buttons never squeeze long titles */}
+        <div className="px-5 pt-4 pb-3 border-b border-black/8 dark:border-white/10 space-y-1.5">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex-1 min-w-0 text-xs text-[#5E6B63] dark:text-[#98A69D] flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
+              <span className="font-semibold whitespace-nowrap" style={{ color: dim.accentHex }}>
                 {isEn ? dim.labelEn : dim.labelTh}
               </span>
               <span aria-hidden="true">·</span>
-              <span>{isEn ? HORIZON_META[goal.horizon].shortEn : HORIZON_META[goal.horizon].shortTh}</span>
+              <span className="whitespace-nowrap">{isEn ? HORIZON_META[goal.horizon].shortEn : HORIZON_META[goal.horizon].shortTh}</span>
               <span aria-hidden="true">·</span>
-              <span className="font-mono-num">
+              <span className="font-mono-num whitespace-nowrap">
                 {isEn ? `Due ${goal.targetDate}` : `เป้า ${goal.targetDate}`}
               </span>
             </div>
-            <h2 id="goal-detail-title" className="text-lg font-semibold leading-snug">
+
+            <div className="flex items-center gap-1 shrink-0">
+              {onShareGoal && isCatUnlocked && cat && (
+                <button
+                  type="button"
+                  onClick={() => onShareGoal(goal, cat)}
+                  aria-label={isEn ? 'Share milestone' : 'แชร์ความสำเร็จ'}
+                  title={isEn ? 'Share milestone' : 'แชร์ความสำเร็จ'}
+                  className="min-h-[38px] min-w-[38px] rounded-xl border border-black/10 dark:border-white/15 flex items-center justify-center text-[#2F6B4F] dark:text-[#7AC49D] hover:border-[#2F6B4F] shrink-0"
+                >
+                  <Share2 className="w-4 h-4" />
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => {
+                  onClose();
+                  onEditGoal(goal);
+                }}
+                aria-label={isEn ? 'Edit goal' : 'แก้ไขเป้าหมาย'}
+                title={isEn ? 'Edit goal' : 'แก้ไขเป้าหมาย'}
+                className="min-h-[38px] min-w-[38px] rounded-xl border border-black/10 dark:border-white/15 flex items-center justify-center text-[#5E6B63] hover:text-[#1A2620] dark:hover:text-white shrink-0"
+              >
+                <Pencil className="w-4 h-4" />
+              </button>
+              <button
+                type="button"
+                onClick={onClose}
+                aria-label={isEn ? 'Close goal details' : 'ปิดรายละเอียดเป้าหมาย'}
+                className="min-h-[38px] min-w-[38px] rounded-xl flex items-center justify-center hover:bg-black/5 dark:hover:bg-white/10 shrink-0"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+          </div>
+
+          <div className="min-w-0 space-y-0.5">
+            <h2 id="goal-detail-title" className="text-lg font-semibold leading-snug break-words">
               {goal.title}
             </h2>
             <div className="text-[11px] text-[#5E6B63] dark:text-[#98A69D] inline-flex items-center gap-1 pt-0.5">
@@ -181,42 +218,8 @@ export const GoalDetailModal: React.FC<GoalDetailModalProps> = ({
               ) : (
                 <Bell className="w-3 h-3 text-[#2F6B4F] dark:text-[#7AC49D] shrink-0" />
               )}
-              <span>{formatGoalReminderSummary(goal, isEn)}</span>
+              <span className="break-words">{formatGoalReminderSummary(goal, isEn)}</span>
             </div>
-          </div>
-
-          <div className="flex items-center gap-1 shrink-0">
-            {onShareGoal && isCatUnlocked && cat && (
-              <button
-                type="button"
-                onClick={() => onShareGoal(goal, cat)}
-                aria-label={isEn ? 'Share milestone' : 'แชร์ความสำเร็จ'}
-                title={isEn ? 'Share milestone' : 'แชร์ความสำเร็จ'}
-                className="min-h-[38px] min-w-[38px] rounded-xl border border-black/10 dark:border-white/15 flex items-center justify-center text-[#2F6B4F] dark:text-[#7AC49D] hover:border-[#2F6B4F]"
-              >
-                <Share2 className="w-4 h-4" />
-              </button>
-            )}
-            <button
-              type="button"
-              onClick={() => {
-                onClose();
-                onEditGoal(goal);
-              }}
-              aria-label={isEn ? 'Edit goal' : 'แก้ไขเป้าหมาย'}
-              title={isEn ? 'Edit goal' : 'แก้ไขเป้าหมาย'}
-              className="min-h-[38px] min-w-[38px] rounded-xl border border-black/10 dark:border-white/15 flex items-center justify-center text-[#5E6B63] hover:text-[#1A2620] dark:hover:text-white"
-            >
-              <Pencil className="w-4 h-4" />
-            </button>
-            <button
-              type="button"
-              onClick={onClose}
-              aria-label={isEn ? 'Close goal details' : 'ปิดรายละเอียดเป้าหมาย'}
-              className="min-h-[38px] min-w-[38px] rounded-xl flex items-center justify-center hover:bg-black/5 dark:hover:bg-white/10"
-            >
-              <X className="w-5 h-5" />
-            </button>
           </div>
         </div>
 
@@ -232,7 +235,7 @@ export const GoalDetailModal: React.FC<GoalDetailModalProps> = ({
           <div className="rounded-2xl bujo-dots bg-[#FAF6EC] dark:bg-[#111A15] border border-black/8 dark:border-white/10 p-3.5 flex items-center gap-3.5 overflow-hidden">
             <div className="shrink-0">
               {(() => {
-                const care = cat ? getCatCareStatus(cat, formatLocalDateKey()) : null;
+                const care = cat ? getCatCareStatus(cat, todayKey) : null;
                 if (care?.isRunaway) {
                   return (
                     <div className="w-[66px] h-[66px] rounded-2xl bg-rose-500/12 border border-dashed border-rose-500/40 flex flex-col items-center justify-center">
@@ -260,7 +263,7 @@ export const GoalDetailModal: React.FC<GoalDetailModalProps> = ({
             </div>
             <div className="min-w-0 flex-1 space-y-1">
               <div className="flex items-center justify-between gap-2">
-                <span className="text-sm font-semibold truncate">
+                <span className="flex-1 min-w-0 text-sm font-semibold truncate">
                   {isCatUnlocked
                     ? cat?.name || (isEn ? coatMeta.defaultNameEn : coatMeta.defaultNameTh)
                     : isEn
@@ -268,8 +271,8 @@ export const GoalDetailModal: React.FC<GoalDetailModalProps> = ({
                     : 'น้องแมวปริศนา (รอปลดล็อค)'}
                 </span>
                 {isCatUnlocked && cat && (
-                  <span className="text-xs font-mono-num font-semibold text-[#C26D27] flex items-center gap-1 shrink-0">
-                    <Fish className="w-3.5 h-3.5" />
+                  <span className="text-xs font-mono-num font-semibold text-[#C26D27] flex items-center gap-1 shrink-0 whitespace-nowrap">
+                    <Fish className="w-3.5 h-3.5 shrink-0" />
                     <span>{cat.foodUnits ?? 0}</span>
                   </span>
                 )}

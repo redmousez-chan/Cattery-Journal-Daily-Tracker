@@ -386,6 +386,14 @@ export interface TodoItem {
   createdAt: string;
 }
 
+export type CustomDayStartMode = 'midnight' | 'custom_hour' | 'manual_morning';
+
+export interface CustomDayStartSettings {
+  mode: CustomDayStartMode;
+  cutoffHour: number; // 1..5 for custom_hour mode
+  manualRolloverConfirmedDate?: string; // Real calendar YYYY-MM-DD when user tapped "Start New Day"
+}
+
 export interface AppState {
   hasCompletedFirstGoal: boolean;
   hasSeenTutorial: boolean;
@@ -427,6 +435,7 @@ export interface AppState {
   periodLogs?: PeriodCycleEntry[];
   budgetSettings?: BudgetSettings;
   timePeriodSchedule?: TimePeriodSchedule;
+  customDayStart?: CustomDayStartSettings;
   lastDriveSyncAt?: string;
   driveBackupFileId?: string;
   autoRolloverDate?: string;

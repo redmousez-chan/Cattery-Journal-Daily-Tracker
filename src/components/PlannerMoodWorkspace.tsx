@@ -26,6 +26,7 @@ import {
   getAllActivityItems,
   getThaiFullDate,
 } from '../data/dimensions';
+import { getLogicalTodayKey } from '../utils/logicalDate';
 import {
   DEFAULT_PERIOD_SETTINGS,
   PERIOD_FLOW_META,
@@ -92,7 +93,7 @@ export const PlannerMoodWorkspace: React.FC<PlannerMoodWorkspaceProps> = ({
   onActionToast,
 }) => {
   const isEn = language === 'en';
-  const todayKey = formatLocalDateKey();
+  const todayKey = getLogicalTodayKey();
   const periodEnabled = periodSettings?.enabled !== false;
   const selectedDateObj = useMemo(() => new Date(`${selectedDate}T00:00:00`), [selectedDate]);
   const monthKey = selectedDate.slice(0, 7);
@@ -879,7 +880,7 @@ export const PlannerMoodWorkspace: React.FC<PlannerMoodWorkspaceProps> = ({
           >
             <div className="w-10 h-1 rounded-full bg-black/15 dark:bg-white/20 mx-auto sm:hidden" />
             <div className="flex items-center justify-between gap-2">
-              <div className="min-w-0">
+              <div className="flex-1 min-w-0">
                 <h3 className="text-base font-semibold truncate">
                   {periodEnabled
                     ? isEn
@@ -889,7 +890,7 @@ export const PlannerMoodWorkspace: React.FC<PlannerMoodWorkspaceProps> = ({
                     ? 'Log Daily Mood'
                     : 'บันทึกอารมณ์ประจำวัน'}
                 </h3>
-                <p className="text-xs text-[#5E6B63] dark:text-[#98A69D]">
+                <p className="text-xs text-[#5E6B63] dark:text-[#98A69D] truncate">
                   {getThaiFullDate(selectedDateObj, language)}
                 </p>
               </div>

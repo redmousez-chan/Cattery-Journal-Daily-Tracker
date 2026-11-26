@@ -63,6 +63,7 @@ import {
   getTokenForEmail,
 } from '../services/googleWorkspace';
 import { DONE_WATERMARK_URL, getGoalPeriodStatus } from '../utils/goalPeriod';
+import { getLogicalTodayKey } from '../utils/logicalDate';
 import type {
   ActivityCategory,
   AppState,
@@ -346,7 +347,9 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
   const [dayDisplayMode, setDayDisplayMode] = useState<'list' | 'diary'>('list');
   const [lastTimelineHorizon, setLastTimelineHorizon] = useState<'day' | 'week' | 'month' | 'year'>('day');
   const [calendarMenuOpen, setCalendarMenuOpen] = useState(false);
-  const [selectedDate, setSelectedDate] = useState<string>(formatLocalDateKey());
+  const initialLogicalToday = getLogicalTodayKey(state.customDayStart);
+  const [selectedDate, setSelectedDate] = useState<string>(initialLogicalToday);
+  const prevLogicalTodayRef = useRef<string>(initialLogicalToday);
   const [notesInitialQuery, setNotesInitialQuery] = useState('');
   const [notesInitialFolder, setNotesInitialFolder] = useState<string | undefined>(undefined);
   const [editingEntry, setEditingEntry] = useState<BuJoEntry | null>(null);
@@ -438,7 +441,9 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
   const [entryOptionsOpen, setEntryOptionsOpen] = useState(false);
   const [entryTime, setEntryTime] = useState('09:00');
   const [entryReminderOn, setEntryReminderOn] = useState(false);
-  const [entryReminderDate, setEntryReminderDate] = useState(formatLocalDateKey());
+  const [entryReminderDate, setEntryReminderDate] = useState(() =>
+    getLogicalTodayKey(state.customDayStart)
+  );
   const [entryImages, setEntryImages] = useState<string[]>([]);
   const [previewImage, setPreviewImage] = useState<string | null>(null);
   const [customGoalInputs, setCustomGoalInputs] = useState<Record<string, string>>({});
@@ -488,7 +493,15 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
   } | null>(null);
 
   const selectedDateObj = useMemo(() => new Date(`${selectedDate}T00:00:00`), [selectedDate]);
-  const todayKey = formatLocalDateKey();
+  const todayKey = getLogicalTodayKey(state.customDayStart);
+  useEffect(() => {
+    if (prevLogicalTodayRef.current !== todayKey) {
+      if (selectedDate === prevLogicalTodayRef.current) {
+        setSelectedDate(todayKey);
+      }
+      prevLogicalTodayRef.current = todayKey;
+    }
+  }, [todayKey, selectedDate]);
   const tomorrowKey = useMemo(() => {
     const d = new Date(selectedDateObj);
     d.setDate(d.getDate() + 1);
@@ -2156,10 +2169,10 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
               className="rounded-3xl bg-[#F1FAF9] dark:bg-[#132221] border border-[#B5DDD9]/75 dark:border-[#2C7A75]/35 p-4 sm:p-5 space-y-3"
             >
               <div className="flex items-center justify-between gap-2">
-                <h2 className="text-base font-semibold text-[#175B57] dark:text-[#7CD0CE]">
+                <h2 className="flex-1 min-w-0 text-base font-semibold text-[#175B57] dark:text-[#7CD0CE] break-words">
                   {isEn ? '2. Reminders & Schedule' : '2. โน้ตแจ้งเตือน & นัดหมายวันนี้'}
                 </h2>
-                <span className="text-xs font-mono-num text-[#356D69] dark:text-[#88BEBC]">
+                <span className="text-xs font-mono-num text-[#356D69] dark:text-[#88BEBC] whitespace-nowrap shrink-0">
                   {remindersTotalCount} {isEn ? 'items' : 'รายการ'}
                 </span>
               </div>
@@ -2177,13 +2190,13 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                       key={ev.id}
                       className="py-2.5 first:pt-0.5 last:pb-0.5 flex items-center justify-between gap-3"
                     >
-                      <div className="flex items-start gap-3 min-w-0">
-                        <span className="min-w-[54px] pt-0.5 text-xs font-mono-num font-semibold text-[#175B57] dark:text-[#7CD0CE] shrink-0">
+                      <div className="flex-1 flex items-start gap-3 min-w-0">
+                        <span className="min-w-[54px] pt-0.5 text-xs font-mono-num font-semibold text-[#175B57] dark:text-[#7CD0CE] shrink-0 whitespace-nowrap">
                           {ev.startTime}
                         </span>
-                        <div className="min-w-0">
-                          <div className="text-sm font-medium leading-snug">{ev.title}</div>
-                          <div className="text-xs text-[#5E6B63] dark:text-[#98A69D] mt-0.5">
+                        <div className="flex-1 min-w-0">
+                          <div className="text-sm font-medium leading-snug break-words">{ev.title}</div>
+                          <div className="text-xs text-[#5E6B63] dark:text-[#98A69D] mt-0.5 break-words">
                             {ev.source === 'google'
                               ? `Google Calendar (${ev.accountLabel === 'work' ? 'งาน' : 'ส่วนตัว'})`
                               : ev.source === 'ics'
@@ -2437,17 +2450,17 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                 aria-expanded={dailyTrackerOpen}
                 className="w-full px-4 sm:px-5 py-4 flex items-center justify-between gap-3 text-left hover:bg-black/[0.015] dark:hover:bg-white/[0.02] transition-colors"
               >
-                <div className="flex items-center gap-2.5 min-w-0">
+                <div className="flex-1 flex items-center gap-2.5 min-w-0">
                   <span className="w-9 h-9 rounded-xl bg-[#2F6B4F]/12 text-[#2F6B4F] dark:text-[#7AC49D] flex items-center justify-center shrink-0 text-xs font-mono-num font-bold">
                     {completedRoutineCount}/{totalRoutineCount}
                   </span>
-                  <div className="min-w-0">
+                  <div className="flex-1 min-w-0">
                     <div className="text-sm font-semibold truncate">
                       {isEn
                         ? `Daily Routine & Mood Check-in (${completedRoutineCount}/${totalRoutineCount})`
                         : `เช็กอินกิจวัตรวันนี้ (${completedRoutineCount}/${totalRoutineCount})`}
                     </div>
-                    <div className="text-[11px] text-[#5E6B63] dark:text-[#98A69D]">
+                    <div className="text-[11px] text-[#5E6B63] dark:text-[#98A69D] truncate">
                       {dailyTrackerOpen
                         ? isEn
                           ? 'Tap to collapse'

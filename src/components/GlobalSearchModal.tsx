@@ -7,6 +7,7 @@ import {
   getTagLabel,
   sortGoalsByPriorityAndDimension,
 } from '../data/dimensions';
+import { getLogicalTodayDate } from '../utils/logicalDate';
 import type { AppState, DashboardWidgetId, Goal } from '../types/journal';
 import type { PlannerLaunchTarget } from './DashboardView';
 import type { TimePeriod } from './TimeAssistantModal';
@@ -51,7 +52,7 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
   const [searchQuery, setSearchQuery] = useState('');
   const inputRef = useRef<HTMLInputElement | null>(null);
   const isEn = state.language === 'en';
-  const auspicious = AUSPICIOUS_COLORS_BY_DAY[new Date().getDay()];
+  const auspicious = AUSPICIOUS_COLORS_BY_DAY[getLogicalTodayDate(state.customDayStart).getDay()];
 
   useEffect(() => {
     if (!isOpen) return;

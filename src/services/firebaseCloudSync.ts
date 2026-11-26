@@ -1,10 +1,11 @@
-import { initializeApp, getApps, getApp } from 'firebase/app';
+import { initializeApp, getApps, getApp, type FirebaseApp } from 'firebase/app';
 import {
   getAuth,
   GoogleAuthProvider,
   onAuthStateChanged,
   signInWithPopup,
   signOut,
+  type Auth,
   type User,
 } from 'firebase/auth';
 import {
@@ -15,15 +16,32 @@ import {
   onSnapshot,
   serverTimestamp,
   setDoc,
+  type Firestore,
   type Timestamp,
   type Unsubscribe,
 } from 'firebase/firestore';
 import firebaseConfig from '../../firebase-applet-config.json';
 import type { AppState } from '../types/journal';
 
-const app = getApps().length > 0 ? getApp() : initializeApp(firebaseConfig);
-export const auth = getAuth(app);
-export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
+let appInstance: FirebaseApp | null = null;
+let authInstance: Auth | null = null;
+let dbInstance: Firestore | null = null;
+
+try {
+  if (firebaseConfig && firebaseConfig.apiKey && firebaseConfig.projectId) {
+    appInstance = getApps().length > 0 ? getApp() : initializeApp(firebaseConfig);
+    authInstance = getAuth(appInstance);
+    dbInstance = getFirestore(appInstance, firebaseConfig.firestoreDatabaseId);
+  }
+} catch {
+  appInstance = null;
+  authInstance = null;
+  dbInstance = null;
+}
+
+export const isFirebaseCloudConfigured = Boolean(appInstance && authInstance && dbInstance);
+export const auth = authInstance;
+export const db = dbInstance;
 
 export const CLOUD_SYNC_COLLECTION = 'userSync';
 const SCHEMA_VERSION = 1;
@@ -59,16 +77,17 @@ export function handleFirestoreError(
   operationType: OperationType,
   path: string | null
 ): never {
+  const currentUser = auth?.currentUser;
   const errInfo: FirestoreErrorInfo = {
     error: error instanceof Error ? error.message : String(error),
     authInfo: {
-      userId: auth.currentUser?.uid,
-      email: auth.currentUser?.email,
-      emailVerified: auth.currentUser?.emailVerified,
-      isAnonymous: auth.currentUser?.isAnonymous,
-      tenantId: auth.currentUser?.tenantId,
+      userId: currentUser?.uid,
+      email: currentUser?.email,
+      emailVerified: currentUser?.emailVerified,
+      isAnonymous: currentUser?.isAnonymous,
+      tenantId: currentUser?.tenantId,
       providerInfo:
-        auth.currentUser?.providerData?.map((provider) => ({
+        currentUser?.providerData?.map((provider) => ({
           providerId: provider.providerId,
           email: provider.email,
         })) || [],
@@ -82,6 +101,7 @@ export function handleFirestoreError(
 
 // Validate Firestore connectivity once at startup
 async function testConnection() {
+  if (!db) return;
   try {
     await getDocFromServer(doc(db, 'test', 'connection'));
   } catch (error) {
@@ -129,18 +149,25 @@ function toCloudUserProfile(user: User | null): CloudUserProfile | null {
 }
 
 export function getCurrentCloudUser(): CloudUserProfile | null {
-  return toCloudUserProfile(auth.currentUser);
+  return auth ? toCloudUserProfile(auth.currentUser) : null;
 }
 
 export function subscribeCloudAuth(
   callback: (user: CloudUserProfile | null) => void
 ): Unsubscribe {
+  if (!auth) {
+    callback(null);
+    return () => {};
+  }
   return onAuthStateChanged(auth, (user) => {
     callback(toCloudUserProfile(user));
   });
 }
 
 export async function signInCloudGoogle(): Promise<CloudUserProfile> {
+  if (!auth) {
+    throw new Error('Cloud sync is not configured in this environment. Local device storage remains active.');
+  }
   const provider = new GoogleAuthProvider();
   provider.setCustomParameters({
     prompt: 'select_account',
@@ -154,6 +181,7 @@ export async function signInCloudGoogle(): Promise<CloudUserProfile> {
 }
 
 export async function signOutCloud(): Promise<void> {
+  if (!auth) return;
   await signOut(auth);
 }
 
@@ -236,6 +264,9 @@ export async function pushJournalToCloud(
   user: CloudUserProfile,
   appState: AppState
 ): Promise<{ syncedAtIso: string; stats: CloudSyncStats }> {
+  if (!db) {
+    throw new Error('Cloud sync is unavailable in this environment.');
+  }
   const path = `${CLOUD_SYNC_COLLECTION}/${user.uid}`;
   const docRef = doc(db, CLOUD_SYNC_COLLECTION, user.uid);
 
@@ -285,6 +316,7 @@ export async function pushJournalToCloud(
 export async function pullJournalFromCloud(
   user: CloudUserProfile
 ): Promise<CloudSnapshotRecord | null> {
+  if (!db) return null;
   const path = `${CLOUD_SYNC_COLLECTION}/${user.uid}`;
   const docRef = doc(db, CLOUD_SYNC_COLLECTION, user.uid);
   try {
@@ -316,6 +348,9 @@ export function subscribeCloudSnapshot(
   onRemoteRecord: (record: CloudSnapshotRecord | null, hasPendingWrites: boolean) => void,
   onError?: (err: Error) => void
 ): Unsubscribe {
+  if (!db) {
+    return () => {};
+  }
   const path = `${CLOUD_SYNC_COLLECTION}/${user.uid}`;
   const docRef = doc(db, CLOUD_SYNC_COLLECTION, user.uid);
   return onSnapshot(

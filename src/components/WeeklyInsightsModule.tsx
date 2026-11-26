@@ -24,7 +24,9 @@ import {
   TrendingUp,
 } from 'lucide-react';
 import { DIMENSIONS, MOOD_META, formatLocalDateKey } from '../data/dimensions';
+import { getLogicalTodayDate } from '../utils/logicalDate';
 import type { AppState, LifeDimension } from '../types/journal';
+import { ErrorBoundary } from './ErrorBoundary';
 
 interface WeeklyInsightsModuleProps {
   state: AppState;
@@ -58,10 +60,10 @@ interface DimensionRadarPoint {
 const THAI_SHORT_DAYS = ['อา.', 'จ.', 'อ.', 'พ.', 'พฤ.', 'ศ.', 'ส.'];
 const EN_SHORT_DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
-function getWindowDateKeys(weekOffset: number): string[] {
-  const now = new Date();
+function getWindowDateKeys(weekOffset: number, customDayStart?: AppState['customDayStart']): string[] {
+  const now = getLogicalTodayDate(customDayStart);
   const keys: string[] = [];
-  // Rolling 7-day window ending today (weekOffset = 0) or ending 7 days ago (weekOffset = 1)
+  // Rolling 7-day window ending logical today (weekOffset = 0) or ending 7 days ago (weekOffset = 1)
   for (let i = 6; i >= 0; i--) {
     const d = new Date(now);
     d.setDate(d.getDate() - (i + weekOffset * 7));
@@ -76,10 +78,13 @@ function computeDimensionWeeklyScores(
 ): Record<LifeDimension, { score: number; completedTasks: number }> {
   const dateSet = new Set(dateKeys);
   const result = {} as Record<LifeDimension, { score: number; completedTasks: number }>;
+  const safeGoals = Array.isArray(state.goals) ? state.goals : [];
+  const safeEntries = Array.isArray(state.bujoEntries) ? state.bujoEntries : [];
+  const safeLogs = state.dailyLogs || {};
 
   for (const dim of DIMENSIONS) {
-    const dimGoals = state.goals.filter((g) => g.dimension === dim.id);
-    const dimEntries = state.bujoEntries.filter(
+    const dimGoals = safeGoals.filter((g) => g.dimension === dim.id);
+    const dimEntries = safeEntries.filter(
       (e) => e.dimension === dim.id && dateSet.has(e.date)
     );
     const completedTasks = dimEntries.filter((e) => e.status === 'done').length;
@@ -90,7 +95,7 @@ function computeDimensionWeeklyScores(
     let focusCount = 0;
 
     for (const dateKey of dateKeys) {
-      const log = state.dailyLogs[dateKey];
+      const log = safeLogs[dateKey];
       if (!log) continue;
       if (log.focusDimensions?.includes(dim.id)) {
         focusCount += 1;
@@ -149,7 +154,7 @@ const DailyTrendTooltip: React.FC<{
       </div>
       <div className="flex justify-between items-center gap-4">
         <span className="text-[#5E6B63] dark:text-[#98A69D]">{isEn ? 'Mood:' : 'อารมณ์:'}</span>
-        {item.moodScore !== null ? (
+        {item.moodScore !== null && MOOD_META[item.moodScore as 1 | 2 | 3 | 4 | 5] ? (
           <span className="inline-flex items-center gap-1.5 font-mono-num font-semibold">
             <span
               className="w-5 h-5 rounded-full border-2 flex items-center justify-center text-xs leading-none"
@@ -198,13 +203,22 @@ export const WeeklyInsightsModule: React.FC<WeeklyInsightsModuleProps> = ({
   const isEn = state.language === 'en';
   const [weekOffset, setWeekOffset] = useState<0 | 1>(0);
 
-  const selectedKeys = useMemo(() => getWindowDateKeys(weekOffset), [weekOffset]);
-  const prevKeys = useMemo(() => getWindowDateKeys(weekOffset + 1), [weekOffset]);
+  const selectedKeys = useMemo(
+    () => getWindowDateKeys(weekOffset, state.customDayStart),
+    [weekOffset, state.customDayStart]
+  );
+  const prevKeys = useMemo(
+    () => getWindowDateKeys(weekOffset + 1, state.customDayStart),
+    [weekOffset, state.customDayStart]
+  );
 
   const dailySeries: DayPoint[] = useMemo(() => {
+    const safeGoals = Array.isArray(state.goals) ? state.goals : [];
+    const safeEntries = Array.isArray(state.bujoEntries) ? state.bujoEntries : [];
+    const safeLogs = state.dailyLogs || {};
     return selectedKeys.map((dateKey) => {
       const d = new Date(`${dateKey}T00:00:00`);
-      const log = state.dailyLogs[dateKey];
+      const log = safeLogs[dateKey];
       const dayLabel = `${(isEn ? EN_SHORT_DAYS : THAI_SHORT_DAYS)[d.getDay()]} ${d.getDate()}`;
       const fullDateLabel = d.toLocaleDateString(isEn ? 'en-US' : 'th-TH', {
         weekday: 'short',
@@ -212,7 +226,7 @@ export const WeeklyInsightsModule: React.FC<WeeklyInsightsModuleProps> = ({
         month: 'short',
       });
 
-      const dayGoalPcts = state.goals.map((g) => {
+      const dayGoalPcts = safeGoals.map((g) => {
         const val = log?.goalProgress?.[g.id] || 0;
         return Math.min(100, (val / Math.max(1, g.dailyTarget)) * 100);
       });
@@ -221,7 +235,7 @@ export const WeeklyInsightsModule: React.FC<WeeklyInsightsModuleProps> = ({
           ? Math.round(dayGoalPcts.reduce((s, v) => s + v, 0) / dayGoalPcts.length)
           : 0;
 
-      const dayTasks = state.bujoEntries.filter(
+      const dayTasks = safeEntries.filter(
         (e) => e.date === dateKey && (e.type === 'task' || e.type === 'priority')
       );
       const habitsDone = dayTasks.filter((e) => e.status === 'done').length;
@@ -415,15 +429,16 @@ export const WeeklyInsightsModule: React.FC<WeeklyInsightsModuleProps> = ({
       </div>
 
       {/* Charts Grid: Daily Habit/Goal vs Mood Trend + 6 Dimensions Radar */}
+      <ErrorBoundary variant="section" language={state.language} sectionLabel={isEn ? 'Weekly Insights Charts' : 'กราฟวิเคราะห์ประจำสัปดาห์'}>
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
         {/* Chart 1: 7-Day Goal Completion % & Mood Score */}
         <div className="lg:col-span-7 rounded-2xl bg-[#FAF8F4] dark:bg-[#111A15] border border-black/6 dark:border-white/8 p-4 flex flex-col justify-between min-w-0">
           <div className="flex items-center justify-between gap-2 mb-3">
-            <div>
-              <h3 className="text-sm font-semibold">
+            <div className="flex-1 min-w-0">
+              <h3 className="text-sm font-semibold break-words">
                 {isEn ? 'Daily Goal Progress vs. Mood' : 'ความสำเร็จเป้ารายวันเทียบกับอารมณ์'}
               </h3>
-              <p className="text-[11px] text-[#5E6B63] dark:text-[#98A69D]">
+              <p className="text-[11px] text-[#5E6B63] dark:text-[#98A69D] break-words">
                 {isEn
                   ? 'Green bars = Goal % · Amber line = Mood score (1–5)'
                   : 'แท่งสีเขียว = % เป้าที่ทำได้ · เส้นสีส้ม = คะแนนอารมณ์ (1-5)'}
@@ -484,7 +499,8 @@ export const WeeklyInsightsModule: React.FC<WeeklyInsightsModuleProps> = ({
                     if (cx === undefined || cy === undefined || !payload?.moodScore) {
                       return <g key={`empty-${cx}-${cy}`} />;
                     }
-                    const color = MOOD_META[payload.moodScore as 1 | 2 | 3 | 4 | 5].colorHex;
+                    const moodMeta = MOOD_META[payload.moodScore as 1 | 2 | 3 | 4 | 5];
+                    const color = moodMeta?.colorHex || '#C26D27';
                     return (
                       <circle
                         key={`mood-dot-${payload.dateKey}`}
@@ -556,6 +572,7 @@ export const WeeklyInsightsModule: React.FC<WeeklyInsightsModuleProps> = ({
           </div>
         </div>
       </div>
+      </ErrorBoundary>
 
       {/* 6 Dimensions Trend Breakdown + Automated Insight */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 items-stretch">

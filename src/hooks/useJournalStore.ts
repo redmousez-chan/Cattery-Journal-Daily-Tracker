@@ -19,13 +19,13 @@ import {
   getDaysBetweenDateKeys,
   getHallOfFameEligibility,
   getIsoWeekKey,
-  getJournalDateKey,
   inferAutoTags,
   inferDefaultExpenseCategory,
   normalizeTimePeriodSchedule,
 } from '../data/dimensions';
 import { clearMemoryTokens, type GoogleFitDailySummary } from '../services/googleWorkspace';
 import { computeMilestones } from '../utils/milestones';
+import { getGoalPeriodStatus } from '../utils/goalPeriod';
 import { DEFAULT_PERIOD_SETTINGS } from '../utils/periodTracker';
 import {
   findAutoLinkTargets,
@@ -33,6 +33,13 @@ import {
   type AutoLinkCategory,
   type AutoLinkNotification,
 } from '../utils/smartAutoLink';
+import {
+  formatCalendarDateKey,
+  getLogicalTodayDate,
+  getLogicalTodayKey,
+  normalizeCustomDayStart,
+  setActiveLogicalDaySettings,
+} from '../utils/logicalDate';
 import type {
   AccentTheme,
   AppFontSize,
@@ -48,6 +55,7 @@ import type {
   CompanionCat,
   ConnectedEmailAccount,
   CustomActivityItem,
+  CustomDayStartSettings,
   DailyTrackerLog,
   DashboardWidgetConfig,
   DashboardWidgetId,
@@ -185,11 +193,15 @@ function migrateState(parsed: Partial<AppState>): AppState {
       mealsEaten: 2,
       foodUnits: g.currentProgress > 0 ? perCat : 0,
       overfedScore: 0,
-      createdAt: g.createdAt || formatLocalDateKey(),
+      createdAt: g.createdAt || getLogicalTodayKey(parsed.customDayStart),
     }));
   }
 
-  const todayKey = formatLocalDateKey();
+  const normalizedCustomDayStart = normalizeCustomDayStart(
+    parsed.customDayStart as Partial<CustomDayStartSettings> | undefined
+  );
+  setActiveLogicalDaySettings(normalizedCustomDayStart);
+  const todayKey = getLogicalTodayKey(normalizedCustomDayStart);
   const rawDailyLogs = (parsed.dailyLogs || {}) as Record<string, DailyTrackerLog>;
   const isTodayRestDay = Boolean(rawDailyLogs[todayKey]?.restDay);
   const countRestDaysBetween = (startKey: string, endKey: string): number => {
@@ -517,10 +529,12 @@ function evaluateSecretCatUnlocks(nextState: AppState): {
   state: AppState;
   newlyUnlocked: CompanionCat | null;
 } {
-  const existingSecretIds = new Set(
-    nextState.cats.filter((c) => c.isSecret && c.secretId).map((c) => c.secretId as SecretCatId)
+  const existingSecretIds = new Set<string>(
+    nextState.cats
+      .filter((c) => c.isSecret || Boolean(c.secretId))
+      .flatMap((c) => [c.secretId, c.id].filter((v): v is string => Boolean(v)))
   );
-  const today = formatLocalDateKey();
+  const today = getLogicalTodayKey(nextState.customDayStart);
   const newlyCreated: CompanionCat[] = [];
 
   const checkCondition = (secretId: SecretCatId): boolean => {
@@ -594,6 +608,7 @@ function evaluateSecretCatUnlocks(nextState: AppState): {
         bondingLevel: 1,
         createdAt: today,
       };
+      existingSecretIds.add(meta.id);
       newlyCreated.push(secretCat);
     }
   }
@@ -632,7 +647,9 @@ function applySmartAutoLink(
     ? existingLog.autoLinkedGoalIds
     : [];
 
-  const matchedGoals = findAutoLinkTargets(prev.goals, category, alreadyLinked);
+  const matchedGoals = findAutoLinkTargets(prev.goals, category, alreadyLinked).filter(
+    (goal) => !getGoalPeriodStatus(goal, prev.dailyLogs, dateKey).isComplete
+  );
   if (matchedGoals.length === 0) {
     return { nextState: prev, triggered: [] };
   }
@@ -781,6 +798,25 @@ export function useJournalStore() {
     }
     return checked;
   }, []);
+
+  useEffect(() => {
+    setActiveLogicalDaySettings(state.customDayStart);
+  }, [state.customDayStart]);
+
+  // Automatic mid-session rollover when crossing Custom Day Start cutoff (e.g. 00:00 or 04:00)
+  // Carries over unfinished open tasks & updates cat decay (honoring Rest Day freeze) without touching long-term progress
+  useEffect(() => {
+    const checkRollover = () => {
+      setState((prev) => {
+        const currentLogicalKey = getLogicalTodayKey(prev.customDayStart);
+        if (prev.autoRolloverDate === currentLogicalKey) return prev;
+        return migrateState(prev);
+      });
+    };
+    checkRollover();
+    const timer = window.setInterval(checkRollover, 60000);
+    return () => window.clearInterval(timer);
+  }, [state.customDayStart]);
 
   useEffect(() => {
     try {
@@ -980,7 +1016,7 @@ export function useJournalStore() {
 
   const addGoal = useCallback(
     (goal: Omit<Goal, 'id' | 'createdAt' | 'currentProgress'> & { catName?: string }) => {
-      const today = formatLocalDateKey();
+      const today = getLogicalTodayKey();
       const { catName, ...goalFields } = goal;
       const goalId = `goal-${Date.now()}`;
       const newGoal: Goal = {
@@ -1023,9 +1059,9 @@ export function useJournalStore() {
       goalId: string,
       patch: Partial<Omit<Goal, 'id' | 'createdAt'>> & { catName?: string }
     ) => {
-      const today = formatLocalDateKey();
       const { catName, ...goalPatch } = patch;
       setState((prev) => {
+        const today = getLogicalTodayKey(prev.customDayStart);
         const updatedGoals = prev.goals.map((g) =>
           g.id === goalId
             ? {
@@ -1075,8 +1111,7 @@ export function useJournalStore() {
 
   const logGoalProgress = useCallback((goalId: string, amount: number, dateKey?: string) => {
     setState((prev) => {
-      const targetDate =
-        dateKey || getJournalDateKey(new Date(), prev.timePeriodSchedule?.morningStart ?? 4);
+      const targetDate = dateKey || getLogicalTodayKey(prev.customDayStart);
       const goal = prev.goals.find((g) => g.id === goalId);
       if (!goal) return prev;
 
@@ -1224,14 +1259,15 @@ export function useJournalStore() {
 
   const feedCat = useCallback((catId: string, portionType: FeedPortionType) => {
     const portion = FOOD_PORTIONS[portionType];
+    if (!portion || portion.cost <= 0) return;
     setState((prev) => {
       const cat = prev.cats.find((c) => c.id === catId);
       if (!cat || !cat.unlocked) return prev;
-      const today = formatLocalDateKey();
+      const today = getLogicalTodayKey(prev.customDayStart);
 
       // Secret Cats eat from Shared Treat Points and grow Bonding Level (never hungry/chubby)
       if (cat.isSecret) {
-        const currentShared = prev.sharedTreats ?? 0;
+        const currentShared = Math.max(0, prev.sharedTreats ?? 0);
         if (currentShared < portion.cost) return prev;
         const nextBondXp = (cat.bondingXp ?? 0) + portion.xpGain;
         const nextBondLevel = getBondingInfo(nextBondXp).level;
@@ -1309,7 +1345,7 @@ export function useJournalStore() {
 
   const dismissRunawayAlert = useCallback((catId: string) => {
     setState((prev) => {
-      const today = getJournalDateKey(new Date(), prev.timePeriodSchedule?.morningStart ?? 4);
+      const today = getLogicalTodayKey(prev.customDayStart);
       return {
         ...prev,
         cats: prev.cats.map((c) =>
@@ -1320,8 +1356,8 @@ export function useJournalStore() {
   }, []);
 
   const challengeGoalUpgrade = useCallback((goalId: string, multiplier = 1.25) => {
-    const today = formatLocalDateKey();
     setState((prev) => {
+      const today = getLogicalTodayKey(prev.customDayStart);
       const targetGoal = prev.goals.find((g) => g.id === goalId);
       if (!targetGoal) return prev;
 
@@ -1370,19 +1406,21 @@ export function useJournalStore() {
   }, []);
 
   const dismissChubbyChallenge = useCallback((catId: string) => {
-    const today = formatLocalDateKey();
-    setState((prev) => ({
-      ...prev,
-      cats: prev.cats.map((c) =>
-        c.id === catId ? { ...c, challengeDismissedAt: today } : c
-      ),
-    }));
+    setState((prev) => {
+      const today = getLogicalTodayKey(prev.customDayStart);
+      return {
+        ...prev,
+        cats: prev.cats.map((c) =>
+          c.id === catId ? { ...c, challengeDismissedAt: today } : c
+        ),
+      };
+    });
   }, []);
 
   const scaleGoalTarget = useCallback(
     (goalId: string, mode: 'up' | 'down' | 'mini_today') => {
-      const today = formatLocalDateKey();
       setState((prev) => {
+        const today = getLogicalTodayKey(prev.customDayStart);
         const targetGoal = prev.goals.find((g) => g.id === goalId);
         if (!targetGoal) return prev;
 
@@ -1433,13 +1471,15 @@ export function useJournalStore() {
   );
 
   const dismissGoalCoach = useCallback((goalId: string) => {
-    const today = formatLocalDateKey();
-    setState((prev) => ({
-      ...prev,
-      goals: prev.goals.map((g) =>
-        g.id === goalId ? { ...g, coachDismissedDate: today } : g
-      ),
-    }));
+    setState((prev) => {
+      const today = getLogicalTodayKey(prev.customDayStart);
+      return {
+        ...prev,
+        goals: prev.goals.map((g) =>
+          g.id === goalId ? { ...g, coachDismissedDate: today } : g
+        ),
+      };
+    });
   }, []);
 
   const addCustomActivity = useCallback(
@@ -1580,19 +1620,21 @@ export function useJournalStore() {
   }, []);
 
   const dismissGoalCompletionAlert = useCallback((goalId: string, permanent = false) => {
-    const today = formatLocalDateKey();
-    setState((prev) => ({
-      ...prev,
-      goals: prev.goals.map((g) =>
-        g.id === goalId
-          ? {
-              ...g,
-              completionAlertDismissedAt: today,
-              ...(permanent ? { completionAlertPermanentlyDismissed: true } : {}),
-            }
-          : g
-      ),
-    }));
+    setState((prev) => {
+      const today = getLogicalTodayKey(prev.customDayStart);
+      return {
+        ...prev,
+        goals: prev.goals.map((g) =>
+          g.id === goalId
+            ? {
+                ...g,
+                completionAlertDismissedAt: today,
+                ...(permanent ? { completionAlertPermanentlyDismissed: true } : {}),
+              }
+            : g
+        ),
+      };
+    });
   }, []);
 
   const renewGoalAndLevelUp = useCallback(
@@ -1606,13 +1648,13 @@ export function useJournalStore() {
         customTargetDate?: string;
       }
     ) => {
-      const today = formatLocalDateKey();
       setState((prev) => {
+        const today = getLogicalTodayKey(prev.customDayStart);
         const goal = prev.goals.find((g) => g.id === goalId);
         if (!goal) return prev;
 
         const addDays = opts?.addDays ?? (goal.horizon === 'week' ? 7 : goal.horizon === 'year' ? 365 : 30);
-        const nextDateObj = new Date();
+        const nextDateObj = getLogicalTodayDate(prev.customDayStart);
         nextDateObj.setDate(nextDateObj.getDate() + addDays);
         const nextTargetDate = opts?.customTargetDate || formatLocalDateKey(nextDateObj);
 
@@ -1674,7 +1716,6 @@ export function useJournalStore() {
     (
       goalId: string
     ): { outcome: 'hall_of_fame' | 'retired_ineligible'; catName: string; progressPct: number } | null => {
-      const today = formatLocalDateKey();
       let result: {
         outcome: 'hall_of_fame' | 'retired_ineligible';
         catName: string;
@@ -1682,6 +1723,7 @@ export function useJournalStore() {
       } | null = null;
 
       setState((prev) => {
+        const today = getLogicalTodayKey(prev.customDayStart);
         const goal = prev.goals.find((g) => g.id === goalId);
         if (!goal) return prev;
         const linkedCat = prev.cats.find((c) => c.goalId === goalId);
@@ -1746,7 +1788,7 @@ export function useJournalStore() {
 
   const addBuJoEntry = useCallback(
     (entry: Omit<BuJoEntry, 'id' | 'createdAt' | 'status'>) => {
-      const today = formatLocalDateKey();
+      const today = getLogicalTodayKey();
       const folderName = entry.folder?.trim() || 'หน้าหลัก';
       const detectedMealPeriod =
         entry.type === 'meal'
@@ -2477,7 +2519,7 @@ export function useJournalStore() {
         item.estimatedPrice && Number.isFinite(item.estimatedPrice) && item.estimatedPrice > 0
           ? item.estimatedPrice
           : undefined;
-      const today = formatLocalDateKey();
+      const today = getLogicalTodayKey();
       const shouldLogNow = Boolean(item.logExpenseNow && validPrice);
       const newItem: ShoppingItem = {
         id: `shop-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
@@ -2530,7 +2572,7 @@ export function useJournalStore() {
         shouldAutoLog && target.estimatedPrice
           ? {
               id: `tx-shop-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
-              date: formatLocalDateKey(),
+              date: getLogicalTodayKey(prev.customDayStart),
               type: 'expense',
               amount: target.estimatedPrice,
               category: inferDefaultExpenseCategory({
@@ -2747,6 +2789,35 @@ export function useJournalStore() {
     }));
   }, []);
 
+  const updateCustomDayStart = useCallback((patch: Partial<CustomDayStartSettings>) => {
+    setState((prev) => {
+      const next = normalizeCustomDayStart({
+        ...(prev.customDayStart || {}),
+        ...patch,
+      });
+      setActiveLogicalDaySettings(next);
+      return {
+        ...prev,
+        customDayStart: next,
+      };
+    });
+  }, []);
+
+  const confirmMorningNewDay = useCallback(() => {
+    const realTodayKey = formatCalendarDateKey(new Date());
+    setState((prev) => {
+      const next = normalizeCustomDayStart({
+        ...(prev.customDayStart || {}),
+        manualRolloverConfirmedDate: realTodayKey,
+      });
+      setActiveLogicalDaySettings(next);
+      return {
+        ...prev,
+        customDayStart: next,
+      };
+    });
+  }, []);
+
   const addPeriodCycle = useCallback(
     (entry: Omit<PeriodCycleEntry, 'id' | 'createdAt'>): PeriodCycleEntry => {
       const created: PeriodCycleEntry = {
@@ -2799,15 +2870,17 @@ export function useJournalStore() {
   }, []);
 
   const dismissPeriodAlertToday = useCallback(() => {
-    const today = getJournalDateKey();
-    setState((prev) => ({
-      ...prev,
-      periodSettings: {
-        ...DEFAULT_PERIOD_SETTINGS,
-        ...(prev.periodSettings || {}),
-        assistantDismissedDate: today,
-      },
-    }));
+    setState((prev) => {
+      const today = getLogicalTodayKey(prev.customDayStart);
+      return {
+        ...prev,
+        periodSettings: {
+          ...DEFAULT_PERIOD_SETTINGS,
+          ...(prev.periodSettings || {}),
+          assistantDismissedDate: today,
+        },
+      };
+    });
   }, []);
 
   const updateBudgetSettings = useCallback((patch: Partial<BudgetSettings>) => {
@@ -2841,8 +2914,7 @@ export function useJournalStore() {
 
   const toggleRestDay = useCallback((dateKey?: string, explicitValue?: boolean) => {
     setState((prev) => {
-      const targetDate =
-        dateKey || getJournalDateKey(new Date(), prev.timePeriodSchedule?.morningStart ?? 4);
+      const targetDate = dateKey || getLogicalTodayKey(prev.customDayStart);
       const existing: DailyTrackerLog = prev.dailyLogs[targetDate] || {
         date: targetDate,
         goalProgress: {},
@@ -3065,8 +3137,7 @@ export function useJournalStore() {
 
   const dismissGoalReminderToday = useCallback((goalId: string, dateKey?: string) => {
     setState((prev) => {
-      const targetDate =
-        dateKey || getJournalDateKey(new Date(), prev.timePeriodSchedule?.morningStart ?? 4);
+      const targetDate = dateKey || getLogicalTodayKey(prev.customDayStart);
       const existing: DailyTrackerLog = prev.dailyLogs[targetDate] || {
         date: targetDate,
         goalProgress: {},
@@ -3098,8 +3169,7 @@ export function useJournalStore() {
 
   const restoreGoalReminderToday = useCallback((goalId: string, dateKey?: string) => {
     setState((prev) => {
-      const targetDate =
-        dateKey || getJournalDateKey(new Date(), prev.timePeriodSchedule?.morningStart ?? 4);
+      const targetDate = dateKey || getLogicalTodayKey(prev.customDayStart);
       const existing: DailyTrackerLog | undefined = prev.dailyLogs[targetDate];
       const nextDismissed = (existing?.dismissedGoalIds || []).filter((id) => id !== goalId);
 
@@ -3139,10 +3209,7 @@ export function useJournalStore() {
       fedFirstMeal: boolean;
     }) => {
       setState((prev) => {
-        const targetDate = getJournalDateKey(
-          new Date(),
-          prev.timePeriodSchedule?.morningStart ?? 4
-        );
+        const targetDate = getLogicalTodayKey(prev.customDayStart);
         const goalId = `goal-${Date.now()}`;
         const initialAmt = Math.max(0, payload.initialAmount);
 
@@ -3333,6 +3400,8 @@ export function useJournalStore() {
     toggleFocusDimension,
     updatePeriodSettings,
     updateTimePeriodSchedule,
+    updateCustomDayStart,
+    confirmMorningNewDay,
     addPeriodCycle,
     updatePeriodCycle,
     deletePeriodCycle,

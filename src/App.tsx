@@ -36,10 +36,8 @@ import {
   getCatCareStatus,
   getGentleReminderMessage,
   getGoalMiniAmount,
-  getJournalDateKey,
-  getJournalDayDate,
-  normalizeTimePeriodSchedule,
 } from './data/dimensions';
+import { getLogicalTodayDate, getLogicalTodayKey } from './utils/logicalDate';
 import { getT } from './data/i18n';
 import { useJournalStore } from './hooks/useJournalStore';
 import { computeMilestones } from './utils/milestones';
@@ -92,6 +90,7 @@ import { MoodCheckinModal } from './components/MoodCheckinModal';
 import { QuickTransactionModal } from './components/QuickTransactionModal';
 import { GlobalSearchModal } from './components/GlobalSearchModal';
 import { OfflineIndicator, PWAInstallButton } from './components/PWAInstallButton';
+import { ErrorBoundary } from './components/ErrorBoundary';
 import type { BuJoEntry, BuJoEntryType, Goal, LifeDimension } from './types/journal';
 
 type MainTab = 'dashboard' | 'goals' | 'planner' | 'garden';
@@ -232,6 +231,8 @@ export default function App() {
     clearCompletedTodos,
     updatePeriodSettings,
     updateTimePeriodSchedule,
+    updateCustomDayStart,
+    confirmMorningNewDay,
     addPeriodCycle,
     updatePeriodCycle,
     deletePeriodCycle,
@@ -247,6 +248,13 @@ export default function App() {
     lastAutoLinkEvent,
     dismissAutoLinkEvent,
   } = useJournalStore();
+
+  // Periodic minute tick so crossing Custom Day Start cutoff refreshes logical date automatically
+  const [, setLogicalClockTick] = useState(0);
+  useEffect(() => {
+    const id = window.setInterval(() => setLogicalClockTick((v) => v + 1), 60000);
+    return () => window.clearInterval(id);
+  }, []);
 
   const [activeTab, setActiveTab] = useState<MainTab>('dashboard');
   const [customizeMode, setCustomizeMode] = useState(false);
@@ -273,7 +281,7 @@ export default function App() {
   const [fabOpen, setFabOpen] = useState(false);
   const [assistantOpen, setAssistantOpen] = useState(false);
   const [assistantPeriod, setAssistantPeriod] = useState<TimePeriod>(() =>
-    detectCurrentTimePeriod(new Date(), state.timePeriodSchedule)
+    detectCurrentTimePeriod(new Date(), state.timePeriodSchedule, state.customDayStart)
   );
   const [assistantMorningTab, setAssistantMorningTab] = useState<
     'focus' | 'dream' | 'tarot' | 'colors' | undefined
@@ -401,15 +409,21 @@ export default function App() {
     goal: Goal;
     message: string;
   } | null>(null);
-  const morningStartHour = normalizeTimePeriodSchedule(state.timePeriodSchedule).morningStart;
   const [firedMap, setFiredMap] = useState<Record<string, string>>(loadFiredNotifications);
+  const logicalDayKey = getLogicalTodayKey(state.customDayStart);
   const [mutedTodayIds, setMutedTodayIds] = useState<string[]>(() =>
-    loadMutedNotifsForDate(getJournalDateKey(new Date(), morningStartHour))
+    loadMutedNotifsForDate(logicalDayKey)
   );
+
+  // Cleanly reset daily muted alert badges and stale popups when crossing logical day cutoff (e.g. 00:00 or 04:00)
+  useEffect(() => {
+    setMutedTodayIds(loadMutedNotifsForDate(logicalDayKey));
+    setActiveGoalReminder(null);
+  }, [logicalDayKey, state.autoRolloverDate]);
 
   const muteNotificationForToday = useCallback(
     (token: string, toastTitle?: string) => {
-      const currentDayKey = getJournalDateKey(new Date(), morningStartHour);
+      const currentDayKey = getLogicalTodayKey(state.customDayStart);
       setMutedTodayIds((prev) => {
         const next = prev.includes(token) ? prev : [...prev, token];
         try {
@@ -435,7 +449,7 @@ export default function App() {
         );
       }
     },
-    [showActionToast, state.language]
+    [showActionToast, state.customDayStart, state.language]
   );
 
   const t = useMemo(() => getT(state.language), [state.language]);
@@ -745,7 +759,7 @@ export default function App() {
           token = connected.accessToken;
         }
 
-        const currentDayKey = getJournalDateKey(new Date(), morningStartHour);
+        const currentDayKey = getLogicalTodayKey(state.customDayStart);
         let summary;
         try {
           summary = await fetchGoogleFitDailySummary(token, currentDayKey);
@@ -820,7 +834,7 @@ export default function App() {
     },
     [
       applyGoogleFitSync,
-      morningStartHour,
+      state.customDayStart,
       setGoogleFitEnabled,
       showActionToast,
       state.googleFitEnabled,
@@ -846,7 +860,7 @@ export default function App() {
   useEffect(() => {
     const checkDueReminders = () => {
       const now = new Date();
-      const currentDayKey = getJournalDateKey(now, morningStartHour);
+      const currentDayKey = getLogicalTodayKey(state.customDayStart, now);
       const todayMutes = loadMutedNotifsForDate(currentDayKey);
       if (todayMutes.includes(MUTE_ALL_TODAY_TOKEN)) return;
 
@@ -900,7 +914,7 @@ export default function App() {
       const isRestDayNow = Boolean(state.dailyLogs[currentDayKey]?.restDay);
       if (isRestDayNow) return;
 
-      const currentPeriod = detectCurrentTimePeriod(now, state.timePeriodSchedule);
+      const currentPeriod = detectCurrentTimePeriod(now, state.timePeriodSchedule, state.customDayStart);
       const isWeekendNow = now.getDay() === 0 || now.getDay() === 6;
       const dueGoal = state.goals.find((goal) => {
         if (goal.trackingEnded || goal.reminderDisabled || !goal.reminderTime) return false;
@@ -968,7 +982,7 @@ export default function App() {
     state.dailyLogs,
     state.language,
     state.timePeriodSchedule,
-    morningStartHour,
+    state.customDayStart,
     firedMap,
     mutedTodayIds,
   ]);
@@ -985,9 +999,9 @@ export default function App() {
     );
   }
 
-  const todayKey = getJournalDateKey(new Date(), morningStartHour);
+  const todayKey = getLogicalTodayKey(state.customDayStart);
   const shortHeaderDate = formatShortHeaderDate(
-    getJournalDayDate(new Date(), morningStartHour),
+    getLogicalTodayDate(state.customDayStart),
     isEn
   );
   const allAlertsMutedToday = mutedTodayIds.includes(MUTE_ALL_TODAY_TOKEN);
@@ -1060,7 +1074,9 @@ export default function App() {
     period?: TimePeriod,
     morningTab?: 'focus' | 'dream' | 'tarot' | 'colors'
   ) => {
-    setAssistantPeriod(period || detectCurrentTimePeriod(new Date(), state.timePeriodSchedule));
+    setAssistantPeriod(
+      period || detectCurrentTimePeriod(new Date(), state.timePeriodSchedule, state.customDayStart)
+    );
     setAssistantMorningTab(morningTab);
     setAssistantOpen(true);
   };
@@ -1092,7 +1108,7 @@ export default function App() {
     } else if (dest === 'planner-day') {
       setPlannerLaunchTarget({
         horizon: 'day',
-        date: getJournalDateKey(new Date(), morningStartHour),
+        date: getLogicalTodayKey(state.customDayStart),
       });
       setActiveTab('planner');
     }
@@ -1317,6 +1333,7 @@ export default function App() {
             </div>
           )}
         {activeTab === 'dashboard' && (
+          <ErrorBoundary variant="section" language={state.language} sectionLabel={isEn ? 'Dashboard' : 'หน้าหลัก'}>
           <DashboardView
             state={state}
             customizeMode={customizeMode}
@@ -1355,9 +1372,11 @@ export default function App() {
             onToggleRestDay={handleToggleRestDay}
             onActionToast={showActionToast}
           />
+          </ErrorBoundary>
         )}
 
         {activeTab === 'goals' && (
+          <ErrorBoundary variant="section" language={state.language} sectionLabel={isEn ? 'Goals & Insights' : 'เป้าหมายและสถิติ'}>
           <GoalsView
             state={state}
             goals={state.goals}
@@ -1405,9 +1424,11 @@ export default function App() {
             }}
             onActionToast={showActionToast}
           />
+          </ErrorBoundary>
         )}
 
         {activeTab === 'planner' && (
+          <ErrorBoundary variant="section" language={state.language} sectionLabel={isEn ? 'Journal & Planner' : 'สมุดบันทึกและแพลนเนอร์'}>
           <PlannerView
             state={state}
             customizeMode={customizeMode}
@@ -1453,9 +1474,11 @@ export default function App() {
             onDeletePeriodCycle={deletePeriodCycle}
             onActionToast={showActionToast}
           />
+          </ErrorBoundary>
         )}
 
         {activeTab === 'garden' && (
+          <ErrorBoundary variant="section" language={state.language} sectionLabel={isEn ? 'Cat Sanctuary' : 'บ้านแมวของฉัน'}>
           <CatSanctuaryView
             cats={state.cats}
             goals={state.goals}
@@ -1491,10 +1514,12 @@ export default function App() {
               muteNotificationForToday(`cat_${catId}`);
             }}
             timePeriodSchedule={state.timePeriodSchedule}
+            customDayStart={state.customDayStart}
             focusedCatId={focusedCatId}
             onClearFocusedCat={() => setFocusedCatId(null)}
             onActionToast={showActionToast}
           />
+          </ErrorBoundary>
         )}
       </main>
 
@@ -1558,17 +1583,17 @@ export default function App() {
           className="fixed bottom-36 md:bottom-24 right-4 left-4 sm:left-auto sm:w-96 z-50 bg-white dark:bg-[#17211C] border border-[#2F6B4F]/40 rounded-3xl p-4 shadow-2xl space-y-3"
         >
           <div className="flex items-start justify-between gap-2.5">
-            <div className="flex items-start gap-2.5 min-w-0">
+            <div className="flex-1 flex items-start gap-2.5 min-w-0">
               <img
                 src={SISTER_AVATAR_URL}
                 alt="Saturday Sister"
                 className="w-9 h-9 rounded-2xl object-cover border border-[#2F6B4F]/25 shrink-0"
               />
-              <div className="min-w-0">
-                <div className="text-[11px] font-semibold text-[#2F6B4F] dark:text-[#7AC49D]">
+              <div className="flex-1 min-w-0">
+                <div className="text-[11px] font-semibold text-[#2F6B4F] dark:text-[#7AC49D] break-words">
                   พี่สาวแวะมาเตือนเบาๆ · {activeGoalReminder.goal.reminderTime}
                 </div>
-                <p className="text-sm font-medium mt-0.5 leading-snug">
+                <p className="text-sm font-medium mt-0.5 leading-snug break-words">
                   {activeGoalReminder.message}
                 </p>
               </div>
@@ -1602,7 +1627,7 @@ export default function App() {
                   `+${miniAmt} ${targetGoal.unit}`
                 );
               }}
-              className="flex-1 min-h-[38px] px-3 rounded-xl bg-[#2F6B4F] text-white text-xs font-medium"
+              className="flex-1 min-h-[38px] px-3 rounded-xl bg-[#2F6B4F] text-white text-xs font-medium whitespace-nowrap"
             >
               {isEn ? 'Do Mini Step' : 'ทำก้าวเล็กๆ วันนี้เลย'}
             </button>
@@ -1622,9 +1647,9 @@ export default function App() {
                 setActiveGoalReminder(null);
                 setQuickNoteOpen(true);
               }}
-              className="min-h-[38px] px-3 rounded-xl border border-[#2F6B4F]/30 bg-[#2F6B4F]/8 text-[#2F6B4F] dark:text-[#7AC49D] text-xs font-medium inline-flex items-center gap-1.5"
+              className="min-h-[38px] px-3 rounded-xl border border-[#2F6B4F]/30 bg-[#2F6B4F]/8 text-[#2F6B4F] dark:text-[#7AC49D] text-xs font-medium inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
             >
-              <PenLine className="w-3.5 h-3.5" />
+              <PenLine className="w-3.5 h-3.5 shrink-0" />
               <span>{isEn ? 'Note' : 'จดโน้ต'}</span>
             </button>
             <button
@@ -1633,7 +1658,7 @@ export default function App() {
                 setSelectedGoalDetailId(activeGoalReminder.goal.id);
                 setActiveGoalReminder(null);
               }}
-              className="min-h-[38px] px-3 rounded-xl border border-black/12 dark:border-white/15 text-xs font-medium"
+              className="min-h-[38px] px-3 rounded-xl border border-black/12 dark:border-white/15 text-xs font-medium whitespace-nowrap shrink-0"
             >
               {isEn ? 'View Goal' : 'ดูเป้าหมาย'}
             </button>
@@ -1664,17 +1689,17 @@ export default function App() {
           className="fixed bottom-36 md:bottom-24 right-4 left-4 sm:left-auto sm:w-96 z-50 bg-white dark:bg-[#17211C] border border-[#2F6B4F]/40 rounded-3xl p-4 shadow-2xl space-y-3"
         >
           <div className="flex items-start justify-between gap-2.5">
-            <div className="flex items-start gap-2.5 min-w-0">
+            <div className="flex-1 flex items-start gap-2.5 min-w-0">
               <div className="w-9 h-9 rounded-2xl bg-[#2F6B4F]/12 text-[#2F6B4F] dark:text-[#7AC49D] flex items-center justify-center shrink-0">
                 <BellRing className="w-4 h-4" />
               </div>
-              <div className="min-w-0">
-                <div className="text-[11px] font-semibold text-[#2F6B4F] dark:text-[#7AC49D]">
+              <div className="flex-1 min-w-0">
+                <div className="text-[11px] font-semibold text-[#2F6B4F] dark:text-[#7AC49D] break-words">
                   ถึงกำหนดแจ้งเตือนบันทึก ·{' '}
                   {activeNotification.reminderDate || activeNotification.date}{' '}
                   {activeNotification.reminderTime || '09:00'}
                 </div>
-                <p className="text-sm font-medium mt-0.5 leading-snug">
+                <p className="text-sm font-medium mt-0.5 leading-snug break-words">
                   {activeNotification.content}
                 </p>
               </div>
@@ -1692,24 +1717,24 @@ export default function App() {
             </button>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
               onClick={() => {
                 updateBuJoStatus(activeNotification.id, 'done');
                 setActiveNotification(null);
               }}
-              className="flex-1 min-h-[38px] px-3 rounded-xl bg-[#2F6B4F] text-white text-xs font-medium flex items-center justify-center gap-1"
+              className="flex-1 min-h-[38px] px-3 rounded-xl bg-[#2F6B4F] text-white text-xs font-medium flex items-center justify-center gap-1 whitespace-nowrap"
             >
-              <Check className="w-3.5 h-3.5" />
+              <Check className="w-3.5 h-3.5 shrink-0" />
               <span>{isEn ? 'Done' : 'ทำเสร็จแล้ว'}</span>
             </button>
             <button
               type="button"
               onClick={() => handleSnoozeNotification(activeNotification)}
-              className="min-h-[38px] px-3 rounded-xl border border-black/12 dark:border-white/15 text-xs font-medium flex items-center justify-center gap-1"
+              className="min-h-[38px] px-3 rounded-xl border border-black/12 dark:border-white/15 text-xs font-medium flex items-center justify-center gap-1 whitespace-nowrap shrink-0"
             >
-              <Clock className="w-3.5 h-3.5" />
+              <Clock className="w-3.5 h-3.5 shrink-0" />
               <span>{isEn ? 'Snooze 15m' : 'เลื่อน 15 น.'}</span>
             </button>
           </div>
@@ -2067,6 +2092,8 @@ export default function App() {
         periodSettings={state.periodSettings}
         periodLogs={state.periodLogs || []}
         timePeriodSchedule={state.timePeriodSchedule}
+        customDayStart={state.customDayStart}
+        onConfirmMorningNewDay={confirmMorningNewDay}
         onToggleRoutineReminder={toggleRoutineReminder}
         onClose={() => setAssistantOpen(false)}
         onToggleFocusDimension={(dim) => toggleFocusDimension(todayKey, dim)}
@@ -2155,6 +2182,7 @@ export default function App() {
         onUpdatePrivacy={updatePrivacy}
         onUpdatePeriodSettings={updatePeriodSettings}
         onUpdateTimePeriodSchedule={updateTimePeriodSchedule}
+        onUpdateCustomDayStart={updateCustomDayStart}
         onSetDriveSyncMeta={setDriveSyncMeta}
         onSetGoogleFitEnabled={setGoogleFitEnabled}
         onSyncGoogleFitNow={(force) => handleSyncGoogleFit(force, false)}

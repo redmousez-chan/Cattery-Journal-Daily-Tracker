@@ -3,6 +3,7 @@ import {
   inferDefaultExpenseCategory,
   inferDimensionFromFolder,
 } from '../data/dimensions';
+import { getLogicalTodayDate } from './logicalDate';
 import type { AppLanguage, BuJoEntryType, LifeDimension } from '../types/journal';
 
 export type SmartVoiceCategory =
@@ -93,7 +94,7 @@ export const SMART_VOICE_CATEGORY_META: Record<
 };
 
 function getTomorrowKey(): string {
-  const d = new Date();
+  const d = getLogicalTodayDate();
   d.setDate(d.getDate() + 1);
   return formatLocalDateKey(d);
 }

@@ -17,6 +17,7 @@ import {
   X,
 } from 'lucide-react';
 import { EXPENSE_CATEGORIES, formatLocalDateKey, getIsoWeekKey } from '../data/dimensions';
+import { getLogicalTodayKey } from '../utils/logicalDate';
 import type { AppLanguage, BudgetSettings, FinanceTransaction, Goal } from '../types/journal';
 
 interface PlannerLedgerWorkspaceProps {
@@ -80,7 +81,7 @@ export const PlannerLedgerWorkspace: React.FC<PlannerLedgerWorkspaceProps> = ({
   // New transaction Bottom Sheet & form state
   const [showAddSheet, setShowAddSheet] = useState(false);
   const [txType, setTxType] = useState<'expense' | 'income' | 'saving'>('expense');
-  const [txDate, setTxDate] = useState(selectedDate || formatLocalDateKey());
+  const [txDate, setTxDate] = useState(selectedDate || getLogicalTodayKey());
   const [txAmount, setTxAmount] = useState('');
   const [txNote, setTxNote] = useState('');
   const [txCategory, setTxCategory] = useState('อาหารและเครื่องดื่ม');
@@ -95,7 +96,7 @@ export const PlannerLedgerWorkspace: React.FC<PlannerLedgerWorkspaceProps> = ({
   const [editCategory, setEditCategory] = useState('');
 
   const monthKey = selectedDate.slice(0, 7);
-  const todayKey = formatLocalDateKey();
+  const todayKey = getLogicalTodayKey();
   const currentWeekKey = getIsoWeekKey(selectedDate || todayKey);
 
   const budgetUsage = useMemo(() => {
@@ -369,7 +370,7 @@ export const PlannerLedgerWorkspace: React.FC<PlannerLedgerWorkspaceProps> = ({
             <button
               type="button"
               onClick={() => {
-                setTxDate(selectedDate || formatLocalDateKey());
+                setTxDate(selectedDate || getLogicalTodayKey());
                 setShowAddSheet(true);
               }}
               className="min-h-[40px] px-4 rounded-xl bg-[#2F6B4F] text-white text-xs sm:text-sm font-semibold hover:bg-[#25573F] inline-flex items-center gap-1.5 shadow-xs"

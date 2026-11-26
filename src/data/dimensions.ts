@@ -1,4 +1,9 @@
 import saturdaySisterAvatar from '../assets/images/saturday_sister_avatar.jpg';
+import {
+  DEFAULT_CUSTOM_DAY_START,
+  getLogicalTodayDate,
+  getLogicalTodayKey,
+} from '../utils/logicalDate';
 import type {
   AccentTheme,
   ActivityCategory,
@@ -2314,16 +2319,22 @@ export function formatLocalDateKey(date: Date = new Date()): string {
  * Between 00:00 and 03:59, late-night check-ins still belong to the previous calendar day
  * so bedtime prompts never falsely treat 00:03 AM as a blank new morning.
  */
-export function getJournalDayDate(now: Date = new Date(), cutoffHour = 4): Date {
-  const d = new Date(now);
-  if (d.getHours() < cutoffHour) {
-    d.setDate(d.getDate() - 1);
+export function getJournalDayDate(now: Date = new Date(), cutoffHour?: number): Date {
+  if (typeof cutoffHour === 'number') {
+    const d = new Date(now);
+    if (d.getHours() < cutoffHour) {
+      d.setDate(d.getDate() - 1);
+    }
+    return d;
   }
-  return d;
+  return getLogicalTodayDate(undefined, now);
 }
 
-export function getJournalDateKey(now: Date = new Date(), cutoffHour = 4): string {
-  return formatLocalDateKey(getJournalDayDate(now, cutoffHour));
+export function getJournalDateKey(now: Date = new Date(), cutoffHour?: number): string {
+  if (typeof cutoffHour === 'number') {
+    return formatLocalDateKey(getJournalDayDate(now, cutoffHour));
+  }
+  return getLogicalTodayKey(undefined, now);
 }
 
 export function getIsoWeekKey(dateKey: string): string {
@@ -2426,6 +2437,7 @@ export function createEmptyAppState(options?: {
       enabled: false,
     },
     timePeriodSchedule: { ...DEFAULT_TIME_PERIOD_SCHEDULE },
+    customDayStart: { ...DEFAULT_CUSTOM_DAY_START },
   };
 }
 

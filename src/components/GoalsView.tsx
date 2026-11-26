@@ -9,6 +9,7 @@ import {
   CalendarPlus,
   Check,
   CheckCircle2,
+  ChevronDown,
   Eye,
   EyeOff,
   MoreVertical,
@@ -37,11 +38,10 @@ import {
   getCatStageInfo,
   getGentleSisterCheckinFeedback,
   getGoalMiniAmount,
-  getJournalDateKey,
   isGoalReadyForCompletionDecision,
-  normalizeTimePeriodSchedule,
   sortGoalsByPriorityAndDimension,
 } from '../data/dimensions';
+import { getLogicalTodayKey } from '../utils/logicalDate';
 import { getT } from '../data/i18n';
 import type {
   AppLanguage,
@@ -114,7 +114,12 @@ function formatLastUpdatedDate(
 ): string {
   if (!dateKey) return isEn ? 'Not updated yet' : 'ยังไม่เคยอัปเดต';
   if (dateKey === todayKey) return isEn ? 'Today' : 'วันนี้';
-  const yesterday = new Date();
+  const todayParts = todayKey.split('-').map(Number);
+  const logicalToday =
+    todayParts.length === 3 && !todayParts.some((n) => Number.isNaN(n))
+      ? new Date(todayParts[0], todayParts[1] - 1, todayParts[2])
+      : new Date();
+  const yesterday = new Date(logicalToday);
   yesterday.setDate(yesterday.getDate() - 1);
   if (dateKey === formatLocalDateKey(yesterday)) {
     return isEn ? 'Yesterday' : 'เมื่อวาน';
@@ -125,7 +130,7 @@ function formatLastUpdatedDate(
   return parsed.toLocaleDateString(isEn ? 'en-US' : 'th-TH', {
     day: 'numeric',
     month: 'short',
-    year: parts[0] !== new Date().getFullYear() ? '2-digit' : undefined,
+    year: parts[0] !== logicalToday.getFullYear() ? '2-digit' : undefined,
   });
 }
 
@@ -180,6 +185,7 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
   const [subTab, setSubTab] = useState<'goals' | 'insights' | 'milestones'>('goals');
   const [horizonFilter, setHorizonFilter] = useState<GoalHorizon | 'all'>('all');
   const [dimensionFilter, setDimensionFilter] = useState<LifeDimension | 'all'>('all');
+  const [openFilterMenu, setOpenFilterMenu] = useState<'horizon' | 'dimension' | null>(null);
   const [customAmounts, setCustomAmounts] = useState<Record<string, string>>({});
   const [openMenuGoalId, setOpenMenuGoalId] = useState<string | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
@@ -209,12 +215,18 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
     return map;
   }, [dailyLogs, cats]);
 
-  // Close 3-dot card action menu when clicking outside or pressing Escape
+  // Close 3-dot card action menu or filter dropdowns when clicking outside or pressing Escape
   useEffect(() => {
-    if (!openMenuGoalId) return;
-    const handleOutsideClick = () => setOpenMenuGoalId(null);
+    if (!openMenuGoalId && !openFilterMenu) return;
+    const handleOutsideClick = () => {
+      setOpenMenuGoalId(null);
+      setOpenFilterMenu(null);
+    };
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setOpenMenuGoalId(null);
+      if (e.key === 'Escape') {
+        setOpenMenuGoalId(null);
+        setOpenFilterMenu(null);
+      }
     };
     window.addEventListener('click', handleOutsideClick);
     window.addEventListener('keydown', handleKeyDown);
@@ -222,7 +234,7 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
       window.removeEventListener('click', handleOutsideClick);
       window.removeEventListener('keydown', handleKeyDown);
     };
-  }, [openMenuGoalId]);
+  }, [openMenuGoalId, openFilterMenu]);
 
   useEffect(() => {
     if (!focusedGoalId) return;
@@ -260,8 +272,7 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
     [goalsConfig]
   );
 
-  const morningCutoff = normalizeTimePeriodSchedule(state?.timePeriodSchedule).morningStart;
-  const todayKey = getJournalDateKey(new Date(), morningCutoff);
+  const todayKey = getLogicalTodayKey(state?.customDayStart);
   const todayLog = dailyLogs[todayKey];
 
   const activeGoals = useMemo(() => goals.filter((g) => !g.trackingEnded), [goals]);
@@ -342,67 +353,263 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
     setCustomAmounts((prev) => ({ ...prev, [goal.id]: '' }));
   };
 
+  const renderHorizonDropdown = () => {
+    const isSelected = horizonFilter !== 'all';
+    const isMenuOpen = openFilterMenu === 'horizon';
+    const selectedLabel = isSelected
+      ? isEn
+        ? HORIZON_META[horizonFilter].shortEn
+        : HORIZON_META[horizonFilter].shortTh
+      : isEn
+      ? `All Horizons (${activeGoals.length})`
+      : `ทุกระยะเวลา (${activeGoals.length})`;
+
+    return (
+      <div
+        className="relative min-w-0"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div
+          className={`w-full min-h-[42px] rounded-xl flex items-center transition-colors border ${
+            isSelected
+              ? 'bg-[#1A2620] text-white dark:bg-[#EDF2EE] dark:text-[#101714] border-transparent shadow-xs'
+              : 'bg-white dark:bg-[#17211C] border-black/10 dark:border-white/12 text-[#1A2620] dark:text-[#EDF2EE] hover:border-[#2F6B4F]'
+          }`}
+        >
+          <button
+            type="button"
+            aria-haspopup="listbox"
+            aria-expanded={isMenuOpen}
+            onClick={() =>
+              setOpenFilterMenu((prev) => (prev === 'horizon' ? null : 'horizon'))
+            }
+            className="flex-1 min-w-0 min-h-[42px] px-2.5 sm:px-3 flex items-center justify-between gap-1.5 text-xs font-medium whitespace-nowrap cursor-pointer"
+          >
+            <span className="truncate whitespace-nowrap">{selectedLabel}</span>
+            <ChevronDown
+              className={`w-3.5 h-3.5 shrink-0 opacity-75 transition-transform ${
+                isMenuOpen ? 'rotate-180' : ''
+              }`}
+            />
+          </button>
+          {isSelected && (
+            <button
+              type="button"
+              onClick={() => {
+                setHorizonFilter('all');
+                setOpenFilterMenu(null);
+              }}
+              aria-label={isEn ? 'Reset horizon filter' : 'ล้างตัวกรองระยะเวลา'}
+              title={isEn ? 'All Horizons' : 'ทุกระยะเวลา'}
+              className="w-8 min-h-[42px] shrink-0 flex items-center justify-center border-l border-white/20 dark:border-black/15 hover:bg-black/10 dark:hover:bg-black/10 rounded-r-xl cursor-pointer"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          )}
+        </div>
+
+        {isMenuOpen && (
+          <div
+            role="listbox"
+            aria-label={isEn ? 'Filter by horizon' : 'ตัวกรองระยะเวลา'}
+            className="absolute left-0 top-full mt-1.5 z-40 min-w-full w-48 sm:w-52 rounded-2xl bg-white dark:bg-[#1B2620] border border-black/10 dark:border-white/15 shadow-xl p-1.5 space-y-0.5"
+          >
+            <button
+              type="button"
+              role="option"
+              aria-selected={horizonFilter === 'all'}
+              onClick={() => {
+                setHorizonFilter('all');
+                setOpenFilterMenu(null);
+              }}
+              className={`w-full min-h-[38px] px-2.5 rounded-xl text-xs font-medium flex items-center justify-between gap-2 whitespace-nowrap transition-colors ${
+                horizonFilter === 'all'
+                  ? 'bg-[#1A2620] text-white dark:bg-[#EDF2EE] dark:text-[#101714]'
+                  : 'text-[#1A2620] dark:text-[#EDF2EE] hover:bg-black/5 dark:hover:bg-white/8'
+              }`}
+            >
+              <span className="truncate whitespace-nowrap">
+                {isEn ? `All Horizons (${activeGoals.length})` : `ทุกระยะเวลา (${activeGoals.length})`}
+              </span>
+              {horizonFilter === 'all' && <Check className="w-3.5 h-3.5 shrink-0" />}
+            </button>
+
+            {(['life', 'year', 'month', 'week', 'day'] as GoalHorizon[]).map((h) => {
+              const count = activeGoals.filter((g) => g.horizon === h).length;
+              const active = horizonFilter === h;
+              return (
+                <button
+                  key={h}
+                  type="button"
+                  role="option"
+                  aria-selected={active}
+                  onClick={() => {
+                    setHorizonFilter(h);
+                    setOpenFilterMenu(null);
+                  }}
+                  className={`w-full min-h-[38px] px-2.5 rounded-xl text-xs font-medium flex items-center justify-between gap-2 whitespace-nowrap transition-colors ${
+                    active
+                      ? 'bg-[#1A2620] text-white dark:bg-[#EDF2EE] dark:text-[#101714]'
+                      : 'text-[#1A2620] dark:text-[#EDF2EE] hover:bg-black/5 dark:hover:bg-white/8'
+                  }`}
+                >
+                  <span className="truncate whitespace-nowrap">
+                    {isEn ? HORIZON_META[h].shortEn : HORIZON_META[h].shortTh}
+                  </span>
+                  <span className="inline-flex items-center gap-1.5 shrink-0">
+                    <span
+                      className={`text-[11px] font-mono-num tabular-nums ${
+                        active ? 'opacity-85' : 'text-[#5E6B63] dark:text-[#98A69D]'
+                      }`}
+                    >
+                      {count}
+                    </span>
+                    {active && <Check className="w-3.5 h-3.5 shrink-0" />}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        )}
+      </div>
+    );
+  };
+
+  const renderDimensionDropdown = () => {
+    const isSelected = dimensionFilter !== 'all';
+    const isMenuOpen = openFilterMenu === 'dimension';
+    const selectedLabel = isSelected
+      ? isEn
+        ? DIMENSION_MAP[dimensionFilter].labelEn
+        : DIMENSION_MAP[dimensionFilter].labelTh
+      : isEn
+      ? 'All Dimensions'
+      : 'ทุกมิติ';
+
+    return (
+      <div
+        className="relative min-w-0"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div
+          className={`w-full min-h-[42px] rounded-xl flex items-center transition-colors border ${
+            isSelected
+              ? 'bg-[#2F6B4F] text-white border-transparent shadow-xs'
+              : 'bg-white dark:bg-[#17211C] border-black/10 dark:border-white/12 text-[#1A2620] dark:text-[#EDF2EE] hover:border-[#2F6B4F]'
+          }`}
+        >
+          <button
+            type="button"
+            aria-haspopup="listbox"
+            aria-expanded={isMenuOpen}
+            onClick={() =>
+              setOpenFilterMenu((prev) => (prev === 'dimension' ? null : 'dimension'))
+            }
+            className="flex-1 min-w-0 min-h-[42px] px-2.5 sm:px-3 flex items-center justify-between gap-1.5 text-xs font-medium whitespace-nowrap cursor-pointer"
+          >
+            <span className="truncate whitespace-nowrap">{selectedLabel}</span>
+            <ChevronDown
+              className={`w-3.5 h-3.5 shrink-0 opacity-75 transition-transform ${
+                isMenuOpen ? 'rotate-180' : ''
+              }`}
+            />
+          </button>
+          {isSelected && (
+            <button
+              type="button"
+              onClick={() => {
+                setDimensionFilter('all');
+                setOpenFilterMenu(null);
+              }}
+              aria-label={isEn ? 'Reset dimension filter' : 'ล้างตัวกรองมิติชีวิต'}
+              title={isEn ? 'All Dimensions' : 'ทุกมิติ'}
+              className="w-8 min-h-[42px] shrink-0 flex items-center justify-center border-l border-white/25 hover:bg-black/10 rounded-r-xl cursor-pointer"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          )}
+        </div>
+
+        {isMenuOpen && (
+          <div
+            role="listbox"
+            aria-label={isEn ? 'Filter by life dimension' : 'ตัวกรอง 6 มิติชีวิต'}
+            className="absolute right-0 top-full mt-1.5 z-40 min-w-full w-48 sm:w-52 rounded-2xl bg-white dark:bg-[#1B2620] border border-black/10 dark:border-white/15 shadow-xl p-1.5 space-y-0.5"
+          >
+            <button
+              type="button"
+              role="option"
+              aria-selected={dimensionFilter === 'all'}
+              onClick={() => {
+                setDimensionFilter('all');
+                setOpenFilterMenu(null);
+              }}
+              className={`w-full min-h-[38px] px-2.5 rounded-xl text-xs font-medium flex items-center justify-between gap-2 whitespace-nowrap transition-colors ${
+                dimensionFilter === 'all'
+                  ? 'bg-[#2F6B4F] text-white'
+                  : 'text-[#1A2620] dark:text-[#EDF2EE] hover:bg-black/5 dark:hover:bg-white/8'
+              }`}
+            >
+              <span className="truncate whitespace-nowrap">
+                {isEn ? 'All Dimensions' : 'ทุกมิติ'}
+              </span>
+              {dimensionFilter === 'all' && <Check className="w-3.5 h-3.5 shrink-0" />}
+            </button>
+
+            {DIMENSIONS.map((d) => {
+              const count = activeGoals.filter((g) => g.dimension === d.id).length;
+              const active = dimensionFilter === d.id;
+              return (
+                <button
+                  key={d.id}
+                  type="button"
+                  role="option"
+                  aria-selected={active}
+                  onClick={() => {
+                    setDimensionFilter(d.id);
+                    setOpenFilterMenu(null);
+                  }}
+                  className={`w-full min-h-[38px] px-2.5 rounded-xl text-xs font-medium flex items-center justify-between gap-2 whitespace-nowrap transition-colors ${
+                    active
+                      ? 'bg-[#2F6B4F] text-white'
+                      : 'text-[#1A2620] dark:text-[#EDF2EE] hover:bg-black/5 dark:hover:bg-white/8'
+                  }`}
+                >
+                  <span className="truncate whitespace-nowrap">
+                    {isEn ? d.labelEn : d.labelTh}
+                  </span>
+                  <span className="inline-flex items-center gap-1.5 shrink-0">
+                    <span
+                      className={`text-[11px] font-mono-num tabular-nums ${
+                        active ? 'opacity-85' : 'text-[#5E6B63] dark:text-[#98A69D]'
+                      }`}
+                    >
+                      {count}
+                    </span>
+                    {active && <Check className="w-3.5 h-3.5 shrink-0" />}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        )}
+      </div>
+    );
+  };
+
   const renderSection = (sectionId: GoalsSectionId) => {
     switch (sectionId) {
       case 'horizonFilter':
         return (
-          <div key="horizonFilter" className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={() => setHorizonFilter('all')}
-              className={`min-h-[40px] px-3.5 rounded-xl text-xs sm:text-sm font-medium whitespace-nowrap shrink-0 ${
-                horizonFilter === 'all'
-                  ? 'bg-[#1A2620] text-white dark:bg-[#EDF2EE] dark:text-[#101714]'
-                  : 'bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10'
-              }`}
-            >
-              {isEn ? `All Horizons (${activeGoals.length})` : `ทุกระยะเวลา (${activeGoals.length})`}
-            </button>
-            {(['life', 'year', 'month', 'week', 'day'] as GoalHorizon[]).map((h) => (
-              <button
-                key={h}
-                type="button"
-                onClick={() => setHorizonFilter(h)}
-                className={`min-h-[40px] px-3 rounded-xl text-xs sm:text-sm font-medium whitespace-nowrap shrink-0 ${
-                  horizonFilter === h
-                    ? 'bg-[#1A2620] text-white dark:bg-[#EDF2EE] dark:text-[#101714]'
-                    : 'bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10'
-                }`}
-              >
-                {isEn ? HORIZON_META[h].shortEn : HORIZON_META[h].shortTh}
-              </button>
-            ))}
+          <div key="horizonFilter" className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            {renderHorizonDropdown()}
           </div>
         );
 
       case 'dimensionFilter':
         return (
-          <div key="dimensionFilter" className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={() => setDimensionFilter('all')}
-              className={`min-h-[38px] px-3 rounded-xl text-xs font-medium whitespace-nowrap shrink-0 ${
-                dimensionFilter === 'all'
-                  ? 'bg-[#2F6B4F] text-white'
-                  : 'bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 text-[#5E6B63] dark:text-[#98A69D]'
-              }`}
-            >
-              {isEn ? 'All Dimensions' : 'ทุกมิติ'}
-            </button>
-            {DIMENSIONS.map((d) => (
-              <button
-                key={d.id}
-                type="button"
-                onClick={() => setDimensionFilter(d.id)}
-                className={`min-h-[38px] px-3 rounded-xl text-xs font-medium whitespace-nowrap shrink-0 ${
-                  dimensionFilter === d.id
-                    ? 'bg-[#2F6B4F] text-white'
-                    : 'bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 text-[#5E6B63] dark:text-[#98A69D]'
-                }`}
-              >
-                {isEn ? d.labelEn : d.labelTh}
-              </button>
-            ))}
+          <div key="dimensionFilter" className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            {renderDimensionDropdown()}
           </div>
         );
 
@@ -637,8 +844,8 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
 
                   {/* 1. HEADER: Balanced 2-row micro-header so long titles always span full card width */}
                   <div className="space-y-2">
-                    <div className="flex items-center justify-between gap-2">
-                      <div className="flex flex-wrap items-center gap-1.5 min-w-0">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex-1 min-w-[120px] flex flex-wrap items-center gap-1.5">
                         <span
                           className="inline-flex items-center px-2 py-0.5 rounded-lg text-[11px] font-semibold whitespace-nowrap"
                           style={{
@@ -960,15 +1167,15 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
 
                   {/* Inline Delete Confirmation (only when Delete chosen from 3-dot menu) */}
                   {confirmDeleteId === goal.id && (
-                    <div className="rounded-2xl bg-rose-500/10 border border-rose-500/25 px-3 py-2.5 flex items-center justify-between gap-2 text-xs">
-                      <span className="text-rose-700 dark:text-rose-300 font-medium">
+                    <div className="rounded-2xl bg-rose-500/10 border border-rose-500/25 px-3 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+                      <span className="flex-1 min-w-[140px] text-rose-700 dark:text-rose-300 font-medium break-words">
                         {isEn ? 'Delete this goal?' : 'ต้องการลบเป้าหมายนี้ใช่ไหม?'}
                       </span>
                       <div className="flex items-center gap-1.5 shrink-0">
                         <button
                           type="button"
                           onClick={() => setConfirmDeleteId(null)}
-                          className="min-h-[32px] px-2.5 rounded-lg bg-white dark:bg-[#17211C] border border-black/10"
+                          className="min-h-[32px] px-2.5 rounded-lg bg-white dark:bg-[#17211C] border border-black/10 whitespace-nowrap shrink-0"
                         >
                           {isEn ? 'Cancel' : 'ยกเลิก'}
                         </button>
@@ -1119,7 +1326,7 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
                   {/* BOTTOM ZONE: Completed in current day/week/month (returns to top next period) */}
                   {completedInPeriodGoals.length > 0 && (
                     <div className="space-y-2.5 pt-2 border-t border-black/8 dark:border-white/10">
-                      <div className="flex items-center justify-between px-1">
+                      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 px-1">
                         <h3 className="text-xs sm:text-sm font-semibold text-[#2F6B4F] dark:text-[#7AC49D] flex items-center gap-1.5">
                           <CheckCircle2 className="w-4 h-4 shrink-0" />
                           <span>
@@ -1128,7 +1335,7 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
                               : `ทำครบแล้วในรอบนี้ (${completedInPeriodGoals.length})`}
                           </span>
                         </h3>
-                        <span className="text-[11px] text-[#5E6B63] dark:text-[#98A69D]">
+                        <span className="text-[11px] text-[#5E6B63] dark:text-[#98A69D] break-words">
                           {isEn
                             ? 'You can still log bonus progress · resets next period'
                             : 'กรอกเพิ่มได้ตลอด · กลับมาด้านบนเมื่อขึ้นรอบใหม่'}
@@ -1282,18 +1489,18 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
   };
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-3.5 sm:space-y-4">
       {/* Header + Segmented View Switcher (Goals / Weekly & Radar Analytics / Milestones) */}
       <div
         data-tour="goals-section"
-        className="flex flex-col lg:flex-row lg:items-end justify-between gap-3 min-w-0"
+        className="flex flex-col lg:flex-row lg:items-end justify-between gap-2.5 sm:gap-3 min-w-0"
       >
         <div className="min-w-0 flex-1">
-          <h1 className="text-2xl font-semibold break-words">{t.goalsPageTitle}</h1>
-          <p className="text-sm text-[#5E6B63] dark:text-[#98A69D] mt-0.5 break-words">
+          <h1 className="text-xl sm:text-2xl font-semibold break-words">{t.goalsPageTitle}</h1>
+          <p className="text-xs sm:text-sm text-[#5E6B63] dark:text-[#98A69D] mt-0.5 break-words">
             {subTab === 'goals'
               ? isEn
-                ? 'Type your actual numbers directly to update progress and earn food for each companion cat.'
+                ? 'Log your progress directly to update goals and earn food for each companion cat.'
                 : 'กรอกตัวเลขความคืบหน้าที่ทำได้จริงลงช่องได้เลย เพื่ออัปเดตเป้าและรับอาหารเฉพาะแมวของเป้านั้น'
               : subTab === 'insights'
               ? isEn
@@ -1309,7 +1516,7 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
           <div
             role="tablist"
             aria-label={isEn ? 'Goals sections' : 'มุมมองหน้าเป้าหมาย'}
-            className="w-full lg:w-auto max-w-full flex flex-wrap items-center gap-1 p-1 rounded-2xl bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 shrink-0"
+            className="w-full lg:w-auto max-w-full grid grid-cols-3 items-center gap-1 p-1 rounded-2xl bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 shrink-0"
           >
             {(
               [
@@ -1320,12 +1527,12 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
                 },
                 {
                   id: 'insights' as const,
-                  label: isEn ? 'Charts & Radar' : 'กราฟ & สมดุล',
+                  label: isEn ? 'Charts' : 'กราฟ & สมดุล',
                   icon: BarChart3,
                 },
                 {
                   id: 'milestones' as const,
-                  label: isEn ? 'Milestones' : 'เหรียญรางวัล',
+                  label: isEn ? 'Badges' : 'เหรียญรางวัล',
                   icon: Award,
                 },
               ] as const
@@ -1339,14 +1546,14 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
                   role="tab"
                   aria-selected={active}
                   onClick={() => setSubTab(tab.id)}
-                  className={`flex-1 lg:flex-none justify-center min-h-[38px] px-2.5 sm:px-3.5 rounded-xl text-xs font-medium inline-flex items-center gap-1.5 whitespace-nowrap transition-colors ${
+                  className={`min-w-0 justify-center min-h-[38px] px-1.5 sm:px-3.5 rounded-xl text-[11px] sm:text-xs font-medium inline-flex items-center gap-1 sm:gap-1.5 whitespace-nowrap transition-colors ${
                     active
                       ? 'bg-[#2F6B4F] text-white'
                       : 'text-[#5E6B63] dark:text-[#98A69D] hover:text-[#1A2620] dark:hover:text-white'
                   }`}
                 >
                   <Icon className="w-3.5 h-3.5 shrink-0" />
-                  <span>{tab.label}</span>
+                  <span className="truncate whitespace-nowrap">{tab.label}</span>
                 </button>
               );
             })}
@@ -1457,13 +1664,39 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
         </div>
       )}
 
-      {subTab === 'goals' && (
-        <div className="space-y-6">
-          {effectiveSections
-            .filter((s) => s.visible || (s.id === 'activeGoals' && Boolean(highlightedGoalId)))
-            .map((s) => renderSection(s.id))}
-        </div>
-      )}
+      {subTab === 'goals' && (() => {
+        const visibleSections = effectiveSections.filter(
+          (s) => s.visible || (s.id === 'activeGoals' && Boolean(highlightedGoalId))
+        );
+        const hasHorizon = visibleSections.some((s) => s.id === 'horizonFilter');
+        const hasDimension = visibleSections.some((s) => s.id === 'dimensionFilter');
+        let renderedCombinedFilterRow = false;
+
+        return (
+          <div className="space-y-4">
+            {visibleSections.map((s) => {
+              if (
+                hasHorizon &&
+                hasDimension &&
+                (s.id === 'horizonFilter' || s.id === 'dimensionFilter')
+              ) {
+                if (renderedCombinedFilterRow) return null;
+                renderedCombinedFilterRow = true;
+                return (
+                  <div
+                    key="combinedFilterRow"
+                    className="grid grid-cols-2 gap-2 items-center"
+                  >
+                    {renderHorizonDropdown()}
+                    {renderDimensionDropdown()}
+                  </div>
+                );
+              }
+              return renderSection(s.id);
+            })}
+          </div>
+        );
+      })()}
 
       {subTab === 'insights' && state && (
         <WeeklyInsightsModule

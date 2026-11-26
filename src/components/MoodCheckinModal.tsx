@@ -8,6 +8,7 @@ import {
   getAllActivityItems,
   getThaiFullDate,
 } from '../data/dimensions';
+import { getLogicalTodayDate } from '../utils/logicalDate';
 import type {
   ActivityCategory,
   AppLanguage,
@@ -137,19 +138,19 @@ export const MoodCheckinModal: React.FC<MoodCheckinModalProps> = ({
         <div className="sm:hidden w-10 h-1.5 bg-black/15 dark:bg-white/20 rounded-full mx-auto mt-3" />
 
         <div className="px-5 pt-4 pb-3 border-b border-black/8 dark:border-white/10 flex items-center justify-between gap-3">
-          <div>
-            <h2 id="mood-checkin-title" className="text-base font-semibold">
+          <div className="flex-1 min-w-0">
+            <h2 id="mood-checkin-title" className="text-base font-semibold truncate">
               {isEn ? "Log Today's Mood & Activities" : 'บันทึกอารมณ์ & กิจกรรมวันนี้'}
             </h2>
-            <p className="text-xs text-[#5E6B63] dark:text-[#98A69D]">
-              {getThaiFullDate(new Date(), language)}
+            <p className="text-xs text-[#5E6B63] dark:text-[#98A69D] truncate">
+              {getThaiFullDate(getLogicalTodayDate(), language)}
             </p>
           </div>
           <button
             type="button"
             onClick={onClose}
             aria-label={isEn ? 'Close mood check-in' : 'ปิดหน้าต่างบันทึกอารมณ์'}
-            className="min-h-[40px] min-w-[40px] rounded-xl flex items-center justify-center hover:bg-black/5 dark:hover:bg-white/10"
+            className="min-h-[40px] min-w-[40px] rounded-xl flex items-center justify-center hover:bg-black/5 dark:hover:bg-white/10 shrink-0"
           >
             <X className="w-5 h-5" />
           </button>

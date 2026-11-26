@@ -128,21 +128,21 @@ export const SaturdaySisterTarot: React.FC<SaturdaySisterTarotProps> = ({
   return (
     <div className="space-y-4">
       {/* Header harmonized with Cattery Journal */}
-      <div className="flex items-center justify-between gap-3 bg-[#FAF8F4] dark:bg-white/5 border border-black/8 dark:border-white/10 rounded-2xl p-3.5">
-        <div className="flex items-center gap-3 min-w-0">
+      <div className="flex flex-wrap sm:flex-nowrap items-center justify-between gap-3 bg-[#FAF8F4] dark:bg-white/5 border border-black/8 dark:border-white/10 rounded-2xl p-3.5">
+        <div className="flex-1 flex items-center gap-3 min-w-[190px]">
           <img
             src={SISTER_AVATAR_URL}
             alt="Saturday Sister"
             className="w-12 h-12 shrink-0 rounded-xl object-cover border border-black/10 dark:border-white/15"
           />
-          <div className="min-w-0">
-            <div className="text-[11px] font-medium text-[#2F6B4F] dark:text-[#7AC49D]">
+          <div className="flex-1 min-w-0">
+            <div className="text-[11px] font-medium text-[#2F6B4F] dark:text-[#7AC49D] truncate">
               {lang === 'en' ? 'Saturday Sister · 78-Card Deck' : 'Saturday Sister · สำรับ 78 ใบ'}
             </div>
             <h3 className="text-base font-semibold truncate">
               {lang === 'th' ? 'ไพ่ทาโรต์ประจำวัน' : 'Daily Tarot Reading'}
             </h3>
-            <p className="text-xs text-[#5E6B63] dark:text-[#98A69D] truncate">
+            <p className="text-xs text-[#5E6B63] dark:text-[#98A69D] break-words leading-snug">
               {lang === 'th'
                 ? 'คำทำนายอ่านง่ายๆ เป็นกำลังใจและแนวทางวางแผนวันนี้'
                 : 'Warm, clear daily guidance for planning your day'}
@@ -155,7 +155,7 @@ export const SaturdaySisterTarot: React.FC<SaturdaySisterTarotProps> = ({
           <button
             type="button"
             onClick={() => setLang('th')}
-            className={`min-h-[34px] px-2.5 rounded-lg text-xs font-medium ${
+            className={`min-h-[34px] px-2.5 rounded-lg text-xs font-medium whitespace-nowrap ${
               lang === 'th'
                 ? 'bg-[#2F6B4F] text-white'
                 : 'text-[#5E6B63] dark:text-[#98A69D]'
@@ -166,7 +166,7 @@ export const SaturdaySisterTarot: React.FC<SaturdaySisterTarotProps> = ({
           <button
             type="button"
             onClick={() => setLang('en')}
-            className={`min-h-[34px] px-2.5 rounded-lg text-xs font-medium ${
+            className={`min-h-[34px] px-2.5 rounded-lg text-xs font-medium whitespace-nowrap ${
               lang === 'en'
                 ? 'bg-[#2F6B4F] text-white'
                 : 'text-[#5E6B63] dark:text-[#98A69D]'

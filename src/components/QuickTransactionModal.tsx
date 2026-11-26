@@ -8,7 +8,8 @@ import {
   Wallet,
   X,
 } from 'lucide-react';
-import { EXPENSE_CATEGORIES, formatLocalDateKey } from '../data/dimensions';
+import { EXPENSE_CATEGORIES } from '../data/dimensions';
+import { getLogicalTodayKey } from '../utils/logicalDate';
 import type { AppLanguage, FinanceTransaction, Goal } from '../types/journal';
 
 interface QuickTransactionModalProps {
@@ -43,7 +44,7 @@ export const QuickTransactionModal: React.FC<QuickTransactionModalProps> = ({
 }) => {
   const isEn = language === 'en';
   const [txType, setTxType] = useState<'expense' | 'income' | 'saving'>(initialType);
-  const [txDate, setTxDate] = useState(() => formatLocalDateKey());
+  const [txDate, setTxDate] = useState(() => getLogicalTodayKey());
   const [amount, setAmount] = useState('');
   const [note, setNote] = useState(initialNote);
   const [category, setCategory] = useState('อาหารและเครื่องดื่ม');
@@ -52,7 +53,7 @@ export const QuickTransactionModal: React.FC<QuickTransactionModalProps> = ({
   useEffect(() => {
     if (!isOpen) return;
     setTxType(initialType);
-    setTxDate(formatLocalDateKey());
+    setTxDate(getLogicalTodayKey());
     setAmount('');
     setNote(initialNote);
     setCategory(
@@ -93,7 +94,7 @@ export const QuickTransactionModal: React.FC<QuickTransactionModalProps> = ({
         : category || (txType === 'income' ? 'รายรับอื่นๆ' : 'อื่นๆ');
 
     onSave({
-      date: txDate || formatLocalDateKey(),
+      date: txDate || getLogicalTodayKey(),
       type: txType,
       amount: numeric,
       category: finalCategory,
@@ -124,11 +125,11 @@ export const QuickTransactionModal: React.FC<QuickTransactionModalProps> = ({
 
         {/* Header */}
         <div className="px-5 pt-4 pb-3 border-b border-black/8 dark:border-white/10 flex items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5 min-w-0">
+          <div className="flex-1 flex items-center gap-2.5 min-w-0">
             <div className="w-9 h-9 rounded-2xl bg-[#2F6B4F]/10 text-[#2F6B4F] dark:text-[#7AC49D] flex items-center justify-center shrink-0">
               <Wallet className="w-4 h-4" />
             </div>
-            <div className="min-w-0">
+            <div className="flex-1 min-w-0">
               <h2 id="quick-tx-title" className="text-base font-semibold truncate">
                 {isEn ? 'Quick Income & Expense' : 'บันทึกรายรับ-รายจ่ายด่วน'}
               </h2>

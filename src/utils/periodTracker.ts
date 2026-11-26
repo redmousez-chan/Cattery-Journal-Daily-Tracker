@@ -1,4 +1,5 @@
 import { formatLocalDateKey } from '../data/dimensions';
+import { getLogicalTodayKey } from './logicalDate';
 import type {
   AppLanguage,
   PeriodCycleEntry,
@@ -37,7 +38,9 @@ export const PERIOD_FLOW_META: Record<
 };
 
 export function parseDateKeyToUtcMs(dateKey: string): number {
+  if (!dateKey || typeof dateKey !== 'string') return Date.now();
   const [y, m, d] = dateKey.split('-').map(Number);
+  if (!Number.isFinite(y) || !Number.isFinite(m) || !Number.isFinite(d)) return Date.now();
   return Date.UTC(y, (m || 1) - 1, d || 1);
 }
 
@@ -46,12 +49,19 @@ export function diffDaysBetweenKeys(startKey: string, endKey: string): number {
 }
 
 export function addDaysToDateKey(dateKey: string, days: number): string {
-  const [y, m, d] = dateKey.split('-').map(Number);
+  const safeKey =
+    typeof dateKey === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(dateKey)
+      ? dateKey
+      : getLogicalTodayKey();
+  const [y, m, d] = safeKey.split('-').map(Number);
   const dt = new Date(y, (m || 1) - 1, (d || 1) + days);
   return formatLocalDateKey(dt);
 }
 
 export function formatShortThaiOrEnDate(dateKey: string, language: AppLanguage): string {
+  if (!dateKey || typeof dateKey !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(dateKey)) {
+    return dateKey || '';
+  }
   const [y, m, d] = dateKey.split('-').map(Number);
   const dt = new Date(y, (m || 1) - 1, d || 1);
   return dt.toLocaleDateString(language === 'en' ? 'en-US' : 'th-TH', {
@@ -100,11 +110,15 @@ export interface PeriodPredictionSummary {
 export function computePeriodPredictions(
   logs: PeriodCycleEntry[] = [],
   settings: PeriodTrackerSettings = DEFAULT_PERIOD_SETTINGS,
-  todayKey = formatLocalDateKey()
+  todayKey = getLogicalTodayKey()
 ): PeriodPredictionSummary {
-  const sortedLogs = [...logs].sort((a, b) => a.startDate.localeCompare(b.startDate));
-  const fallbackCycle = Math.min(45, Math.max(20, settings.defaultCycleLength || 28));
-  const fallbackPeriod = Math.min(10, Math.max(2, settings.defaultPeriodLength || 5));
+  const safeLogs = Array.isArray(logs)
+    ? logs.filter((entry) => Boolean(entry && typeof entry.startDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(entry.startDate)))
+    : [];
+  const sortedLogs = [...safeLogs].sort((a, b) => a.startDate.localeCompare(b.startDate));
+  const safeSettings = settings || DEFAULT_PERIOD_SETTINGS;
+  const fallbackCycle = Math.min(45, Math.max(20, safeSettings.defaultCycleLength || 28));
+  const fallbackPeriod = Math.min(10, Math.max(2, safeSettings.defaultPeriodLength || 5));
 
   if (sortedLogs.length === 0) {
     return {

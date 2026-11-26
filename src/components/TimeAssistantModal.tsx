@@ -39,15 +39,19 @@ import {
   getAllActivityItems,
   getGentleReminderMessage,
   getGoalMiniAmount,
-  getJournalDateKey,
-  getJournalDayDate,
   getThaiFullDate,
   inferAutoTags,
   inferDefaultExpenseCategory,
-  isLateNightAfterMidnight,
   normalizeTimePeriodSchedule,
   type MealPeriodId,
 } from '../data/dimensions';
+import {
+  getDayStartCutoffLabel,
+  getLogicalTodayDate,
+  getLogicalTodayKey,
+  getWeekdayName,
+  isInLateNightCarryover,
+} from '../utils/logicalDate';
 import { fetchLiveWeather } from '../services/weatherAndHealth';
 import { SaturdaySisterTarot } from './SaturdaySisterTarot';
 import {
@@ -62,6 +66,7 @@ import type {
   BuJoEntry,
   CalendarEventItem,
   CustomActivityItem,
+  CustomDayStartSettings,
   DailyTrackerLog,
   FinanceTransaction,
   Goal,
@@ -83,8 +88,12 @@ export type AssistantSaveDest = 'dashboard-mood' | 'dashboard-finance' | 'planne
 
 export function detectCurrentTimePeriod(
   date: Date = new Date(),
-  schedule?: Partial<TimePeriodSchedule>
+  schedule?: Partial<TimePeriodSchedule>,
+  customDayStart?: Partial<CustomDayStartSettings> | null
 ): TimePeriod {
+  if (isInLateNightCarryover(customDayStart, date)) {
+    return 'night';
+  }
   const { morningStart, middayStart, eveningStart, nightStart } =
     normalizeTimePeriodSchedule(schedule);
   const hour = date.getHours();
@@ -397,6 +406,8 @@ interface TimeAssistantModalProps {
   periodSettings?: PeriodTrackerSettings;
   periodLogs?: PeriodCycleEntry[];
   timePeriodSchedule?: TimePeriodSchedule;
+  customDayStart?: CustomDayStartSettings;
+  onConfirmMorningNewDay?: () => void;
   onToggleRoutineReminder?: (label: string) => void;
   onClose: () => void;
   onToggleFocusDimension: (dim: LifeDimension) => void;
@@ -525,6 +536,8 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
   periodSettings,
   periodLogs = [],
   timePeriodSchedule,
+  customDayStart,
+  onConfirmMorningNewDay,
   onToggleRoutineReminder,
   onClose,
   onToggleFocusDimension,
@@ -550,22 +563,21 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
 }) => {
   const isEn = language === 'en';
   const normSchedule = normalizeTimePeriodSchedule(timePeriodSchedule);
-  const morningCutoff = normSchedule.morningStart;
   const [period, setPeriod] = useState<TimePeriod>(
-    initialPeriod || detectCurrentTimePeriod(new Date(), normSchedule)
+    initialPeriod || detectCurrentTimePeriod(new Date(), normSchedule, customDayStart)
   );
   const [weather, setWeather] = useState<WeatherSnapshot | null>(null);
   const [weatherLoading, setWeatherLoading] = useState(false);
   const [weatherError, setWeatherError] = useState('');
 
-  // Persist cleared/dismissed alerts per journal date (custom morningStart cutoff) + time-period slot
+  // Persist cleared/dismissed alerts per logical journal date + time-period slot
   const [completedCards, setCompletedCards] = useState<string[]>(() => {
     try {
       const raw = localStorage.getItem('cattery_sister_cleared_v1');
       if (!raw) return [];
       const map = JSON.parse(raw) as Record<string, string[]>;
-      const slotKey = `${getJournalDateKey(new Date(), morningCutoff)}::${
-        initialPeriod || detectCurrentTimePeriod(new Date(), normSchedule)
+      const slotKey = `${getLogicalTodayKey(customDayStart)}::${
+        initialPeriod || detectCurrentTimePeriod(new Date(), normSchedule, customDayStart)
       }`;
       return Array.isArray(map?.[slotKey]) ? map[slotKey] : [];
     } catch {
@@ -590,7 +602,7 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
       const raw = localStorage.getItem('cattery_sister_cleared_v1');
       const existing = raw ? (JSON.parse(raw) as Record<string, string[]>) : {};
       const pruned: Record<string, string[]> = {};
-      const cutoffDate = getJournalDayDate(new Date(), morningCutoff);
+      const cutoffDate = getLogicalTodayDate(customDayStart);
       cutoffDate.setDate(cutoffDate.getDate() - 3);
       const cutoffKey = formatLocalDateKey(cutoffDate);
       for (const [k, v] of Object.entries(existing)) {
@@ -610,7 +622,7 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
     setCompletedCards((prev) => {
       if (prev.includes(id)) return prev;
       const next = [...prev, id];
-      persistClearedForSlot(getJournalDateKey(new Date(), morningCutoff), period, next);
+      persistClearedForSlot(getLogicalTodayKey(customDayStart), period, next);
       return next;
     });
   };
@@ -618,7 +630,7 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
   // Custom date/time rescheduling picker per unfinished task
   const [rescheduleTaskId, setRescheduleTaskId] = useState<string | null>(null);
   const [rescheduleDate, setRescheduleDate] = useState(() =>
-    getJournalDateKey(new Date(), morningCutoff)
+    getLogicalTodayKey(customDayStart)
   );
   const [rescheduleTime, setRescheduleTime] = useState('09:00');
 
@@ -651,7 +663,7 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
 
   // Shared notification toggle for notes created via assistant (OFF by default)
   const [noteReminderOn, setNoteReminderOn] = useState(false);
-  const [noteReminderDate, setNoteReminderDate] = useState(() => getJournalDateKey());
+  const [noteReminderDate, setNoteReminderDate] = useState(() => getLogicalTodayKey(customDayStart));
   const [noteReminderTime, setNoteReminderTime] = useState('09:00');
 
   // Evening follow-up
@@ -685,8 +697,8 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
   useEffect(() => {
     if (isOpen && !wasOpenRef.current) {
       const now = new Date();
-      const targetPeriod = initialPeriod || detectCurrentTimePeriod(now, normSchedule);
-      const dayKey = getJournalDateKey(now, morningCutoff);
+      const targetPeriod = initialPeriod || detectCurrentTimePeriod(now, normSchedule, customDayStart);
+      const dayKey = getLogicalTodayKey(customDayStart, now);
       setPeriod(targetPeriod);
       setCompletedCards(loadClearedForSlot(dayKey, targetPeriod));
       setRescheduleTaskId(null);
@@ -722,7 +734,7 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
     isOpen,
     initialPeriod,
     initialMorningTab,
-    morningCutoff,
+    customDayStart,
     normSchedule,
     todayLog.dreamTags,
     todayLog.wakeFeeling,
@@ -733,9 +745,9 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
 
   useEffect(() => {
     if (isOpen) {
-      setCompletedCards(loadClearedForSlot(getJournalDateKey(new Date(), morningCutoff), period));
+      setCompletedCards(loadClearedForSlot(getLogicalTodayKey(customDayStart), period));
     }
-  }, [isOpen, period, morningCutoff]);
+  }, [isOpen, period, customDayStart]);
 
   useEffect(() => {
     if (!isOpen || period !== 'morning' || weather) return;
@@ -750,9 +762,9 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
   if (!isOpen) return null;
 
   const nowDate = new Date();
-  const lateNightNow = isLateNightAfterMidnight(nowDate, normSchedule);
-  const todayDate = getJournalDayDate(nowDate, morningCutoff);
-  const todayKey = getJournalDateKey(nowDate, morningCutoff);
+  const lateNightNow = isInLateNightCarryover(customDayStart, nowDate);
+  const todayDate = getLogicalTodayDate(customDayStart, nowDate);
+  const todayKey = getLogicalTodayKey(customDayStart, nowDate);
   const tomorrow = new Date(todayDate);
   tomorrow.setDate(tomorrow.getDate() + 1);
   const tomorrowKey = formatLocalDateKey(tomorrow);
@@ -1138,78 +1150,79 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
       <div className="w-full max-w-2xl bg-white dark:bg-[#17211C] rounded-t-3xl sm:rounded-3xl border border-black/8 dark:border-white/10 max-h-[92vh] flex flex-col overflow-hidden">
         <div className="sm:hidden w-10 h-1.5 bg-black/15 dark:bg-white/20 rounded-full mx-auto mt-3" />
 
-        {/* Header + Period Selector */}
-        <div className="px-5 pt-4 pb-3 border-b border-black/8 dark:border-white/10 space-y-3">
-          <div className="flex items-center justify-between gap-3">
-            <div className="flex items-center gap-3">
+        {/* Header + Period Selector (2-Row Mobile-Safe Structure: zero vertical squeezing) */}
+        <div className="px-4 sm:px-5 pt-4 pb-3 border-b border-black/8 dark:border-white/10 space-y-2.5">
+          {/* Row 1: Sister Avatar + Title (flex-1 min-w-0) + Close button (shrink-0) */}
+          <div className="flex items-center justify-between gap-2.5">
+            <div className="flex items-center gap-2.5 flex-1 min-w-0">
               <img
                 src={SISTER_AVATAR_URL}
                 alt={isEn ? 'Saturday Sister Assistant' : 'พี่สาวผู้ช่วย Saturday Sister'}
-                className="w-10 h-10 rounded-full object-cover border border-black/10"
+                className="w-10 h-10 rounded-full object-cover border border-black/10 shrink-0"
               />
-              <div>
-                <h2 className="text-base font-semibold">
-                  {isEn ? 'Your Caring Daily Assistant' : 'พี่สาวประจำวันของคุณ'}
-                </h2>
-                <p className="text-xs text-[#5E6B63] dark:text-[#98A69D]">
-                  {getThaiFullDate(todayDate, language)} ·{' '}
-                  {isEn ? 'Gentle, thoughtful, one step at a time' : 'เรียบง่ายและใส่ใจ ค่อยๆ ไปด้วยกันนะ'}
-                </p>
-              </div>
+              <h2 className="flex-1 min-w-0 text-base font-semibold leading-tight truncate text-[#1A2620] dark:text-[#EDF2EE]">
+                {isEn ? 'Your Caring Daily Assistant' : 'พี่สาวประจำวันของคุณ'}
+              </h2>
             </div>
-            <div className="flex items-center gap-1.5 shrink-0">
-              {onToggleRestDay && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    const nextVal = !Boolean(todayLog.restDay);
-                    onToggleRestDay(nextVal);
-                    showSaved(
-                      nextVal
-                        ? isEn
-                          ? '🌿 Rest Day enabled — cat hunger & streak frozen for today.'
-                          : '🌿 เปิดโหมดพักใจแล้ว — แช่แข็งความอิ่มน้องแมวและรักษาสถิติให้ทั้งวันค่ะ'
-                        : isEn
-                        ? 'Returned to Normal Mode.'
-                        : 'กลับมาโหมดปกติเรียบร้อยแล้วค่ะ'
-                    );
-                    onActionToast?.(
-                      nextVal
-                        ? isEn
-                          ? '🌿 Rest Day Mode enabled'
-                          : '🌿 เปิดโหมดวันนี้ขอพักใจแล้ว'
-                        : isEn
-                        ? 'Returned to Normal Mode'
-                        : 'กลับมาโหมดปกติแล้ว'
-                    );
-                  }}
-                  className={`min-h-[38px] px-3 rounded-xl border text-xs font-semibold transition-colors inline-flex items-center gap-1.5 whitespace-nowrap ${
-                    todayLog.restDay
-                      ? 'bg-[#2F6B4F] text-white border-[#2F6B4F]'
-                      : 'border-[#2F6B4F]/30 bg-[#EAF4EE] dark:bg-[#193024] text-[#2F6B4F] dark:text-[#8AD0AA] hover:border-[#2F6B4F]'
-                  }`}
-                >
-                  <span aria-hidden="true">🌿</span>
-                  <span>
-                    {todayLog.restDay
-                      ? isEn
-                        ? 'Resting'
-                        : 'พักใจอยู่'
-                      : isEn
-                      ? 'Rest Day'
-                      : 'วันนี้ขอพักใจ'}
-                  </span>
-                </button>
-              )}
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label={isEn ? 'Close assistant' : 'ปิดผู้ช่วย'}
+              className="shrink-0 min-h-[40px] min-w-[40px] rounded-xl flex items-center justify-center hover:bg-black/5 dark:hover:bg-white/10 transition-colors"
+            >
+              <X className="w-5 h-5" />
+            </button>
+          </div>
+
+          {/* Row 2: Date & gentle tagline (flex-1 min-w-0) + Rest Day toggle button (shrink-0 whitespace-nowrap) */}
+          <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+            <p className="flex-1 min-w-[160px] text-xs text-[#5E6B63] dark:text-[#98A69D] leading-snug break-words">
+              {getThaiFullDate(todayDate, language)} ·{' '}
+              {isEn ? 'Gentle, thoughtful, one step at a time' : 'เรียบง่ายและใส่ใจ ค่อยๆ ไปด้วยกันนะ'}
+            </p>
+            {onToggleRestDay && (
               <button
                 type="button"
-                onClick={onClose}
-                aria-label={isEn ? 'Close assistant' : 'ปิดผู้ช่วย'}
-                className="min-h-[44px] min-w-[44px] rounded-xl flex items-center justify-center hover:bg-black/5 dark:hover:bg-white/10"
+                onClick={() => {
+                  const nextVal = !Boolean(todayLog.restDay);
+                  onToggleRestDay(nextVal);
+                  showSaved(
+                    nextVal
+                      ? isEn
+                        ? '🌿 Rest Day enabled — cat hunger & streak frozen for today.'
+                        : '🌿 เปิดโหมดพักใจแล้ว — แช่แข็งความอิ่มน้องแมวและรักษาสถิติให้ทั้งวันค่ะ'
+                      : isEn
+                      ? 'Returned to Normal Mode.'
+                      : 'กลับมาโหมดปกติเรียบร้อยแล้วค่ะ'
+                  );
+                  onActionToast?.(
+                    nextVal
+                      ? isEn
+                        ? '🌿 Rest Day Mode enabled'
+                        : '🌿 เปิดโหมดวันนี้ขอพักใจแล้ว'
+                      : isEn
+                      ? 'Returned to Normal Mode'
+                      : 'กลับมาโหมดปกติแล้ว'
+                  );
+                }}
+                className={`shrink-0 min-h-[34px] px-2.5 py-1 rounded-xl border text-xs font-semibold transition-colors inline-flex items-center gap-1.5 whitespace-nowrap ${
+                  todayLog.restDay
+                    ? 'bg-[#2F6B4F] text-white border-[#2F6B4F]'
+                    : 'border-[#2F6B4F]/30 bg-[#EAF4EE] dark:bg-[#193024] text-[#2F6B4F] dark:text-[#8AD0AA] hover:border-[#2F6B4F]'
+                }`}
               >
-                <X className="w-5 h-5" />
+                <span aria-hidden="true">🌿</span>
+                <span>
+                  {todayLog.restDay
+                    ? isEn
+                      ? 'Resting'
+                      : 'พักใจอยู่'
+                    : isEn
+                    ? 'Rest Day'
+                    : 'วันนี้ขอพักใจ'}
+                </span>
               </button>
-            </div>
+            )}
           </div>
 
           {todayLog.restDay && (
@@ -1552,16 +1565,16 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
               return (
                 <div className="p-3.5 rounded-2xl bg-[#FFF6F9] dark:bg-[#23161C] border border-[#EBC0D1]/75 dark:border-[#C4557A]/30 text-xs space-y-2.5">
                   <div className="flex items-start justify-between gap-2">
-                    <div className="space-y-0.5">
+                    <div className="flex-1 min-w-0 space-y-0.5">
                       <div className="font-semibold text-[#A83E62] dark:text-[#F29CB9] flex items-center gap-1.5">
                         <HeartPulse className="w-3.5 h-3.5 shrink-0" />
-                        <span>
+                        <span className="break-words">
                           {isEn
                             ? `Pre-Period Check-in (${daysLeft}d before expected period)`
                             : `เช็คอินช่วงก่อนมีรอบเดือน (อีก ${daysLeft} วัน)`}
                         </span>
                       </div>
-                      <p className="text-[#324039] dark:text-[#D5DFD8] leading-relaxed">
+                      <p className="text-[#324039] dark:text-[#D5DFD8] leading-relaxed break-words">
                         {isEn
                           ? 'Are you noticing any PMS symptoms today? Tap any below to keep a quick record.'
                           : 'ช่วงนี้ก่อนรอบเดือนจะมา มีอาการ PMS อะไรบ้างไหมคะ? แตะเลือกเก็บไว้ดูแนวโน้มได้เลยนะ'}
@@ -1664,12 +1677,12 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
             return (
               <div className="p-3.5 rounded-2xl bg-[#2F6B4F]/8 dark:bg-[#2F6B4F]/16 border border-[#2F6B4F]/20 text-xs leading-relaxed space-y-2.5">
                 <div className="flex items-start justify-between gap-2">
-                  <div>
-                    <div className="font-semibold text-[#2F6B4F] dark:text-[#7AC49D] mb-0.5">
+                  <div className="flex-1 min-w-0">
+                    <div className="font-semibold text-[#2F6B4F] dark:text-[#7AC49D] mb-0.5 break-words">
                       {isEn ? 'Gentle nudge' : 'แวะมาทักเบาๆ นะ'}{' '}
                       <span className="font-normal opacity-80">({reminderTag})</span>
                     </div>
-                    <p className="text-[#1A2620] dark:text-[#EDF2EE]">{nudge}</p>
+                    <p className="text-[#1A2620] dark:text-[#EDF2EE] break-words">{nudge}</p>
                   </div>
                   <button
                     type="button"
@@ -1907,6 +1920,39 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
 
             return (
             <div className="space-y-4">
+              {customDayStart?.mode === 'manual_morning' && lateNightNow && onConfirmMorningNewDay && (
+                <div className="p-3.5 rounded-2xl bg-amber-50/90 dark:bg-amber-950/35 border border-amber-200/90 dark:border-amber-500/35 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div className="min-w-0 space-y-0.5">
+                    <div className="text-xs font-semibold text-amber-900 dark:text-amber-200">
+                      {isEn
+                        ? `🌙 Still on ${getWeekdayName(todayDate, 'en')} night — ready to start the new day?`
+                        : `🌙 ตอนนี้ยังนับเป็นคืนวัน${getWeekdayName(todayDate, 'th')}อยู่ พร้อมขึ้นวันใหม่หรือยัง?`}
+                    </div>
+                    <p className="text-[11px] text-amber-800/80 dark:text-amber-300/80 leading-relaxed">
+                      {isEn
+                        ? 'Tap below to switch dates to today and reset your daily goals (auto-switches at 06:00).'
+                        : 'กดปุ่มด้านข้างเพื่อเปลี่ยนวันที่เป็นวันใหม่และรีเซ็ตเป้าหมายประจำวัน (ระบบจะตัดรอบอัตโนมัติเวลา 06:00 น.)'}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onConfirmMorningNewDay();
+                      onActionToast?.(
+                        isEn ? 'Started a brand new day!' : 'เริ่มวันใหม่เรียบร้อยแล้ว!',
+                        isEn
+                          ? 'Switched to today’s date and refreshed your daily trackers.'
+                          : 'อัปเดตเป็นวันที่ใหม่และพร้อมจดบันทึกของวันนี้แล้วนะ ☀️'
+                      );
+                    }}
+                    className="shrink-0 min-h-[44px] px-4 rounded-xl bg-[#2F6B4F] hover:bg-[#25573F] text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 shadow-xs transition-colors"
+                  >
+                    <Sun className="w-4 h-4 shrink-0" />
+                    <span>{isEn ? "I'm Awake / Start New Day" : 'ตื่นนอนแล้ว / เริ่มวันใหม่'}</span>
+                  </button>
+                </div>
+              )}
+
               <div className="p-4 rounded-2xl bg-[#FAF8F4] dark:bg-white/5 border border-black/6 dark:border-white/10 space-y-3">
                 <div>
                   <p className="text-base font-semibold leading-snug">
@@ -2267,9 +2313,9 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
                 {/* Compact Today's Agenda Strip (Horizontal Scroll Pills directly under Sleep & Dream Card) */}
                 <div className="p-3 rounded-2xl bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 space-y-2">
                   <div className="flex items-center justify-between gap-2">
-                    <div className="text-xs font-semibold text-[#1A2620] dark:text-[#EDF2EE] flex items-center gap-1.5">
+                    <div className="flex-1 min-w-0 text-xs font-semibold text-[#1A2620] dark:text-[#EDF2EE] flex items-center gap-1.5">
                       <CalendarDays className="w-3.5 h-3.5 text-[#2F6B4F] dark:text-[#7AC49D] shrink-0" />
-                      <span>
+                      <span className="truncate">
                         {isEn
                           ? `Today's Agenda${todayAgendaItems.length > 0 ? ` (${todayAgendaItems.length})` : ''}`
                           : `นัดหมายวันนี้${todayAgendaItems.length > 0 ? ` (${todayAgendaItems.length})` : ''}`}
@@ -2281,7 +2327,7 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
                         onClose();
                         onJumpToPlanner();
                       }}
-                      className="text-[11px] font-medium text-[#2F6B4F] dark:text-[#7AC49D] hover:underline shrink-0"
+                      className="text-[11px] font-medium text-[#2F6B4F] dark:text-[#7AC49D] hover:underline whitespace-nowrap shrink-0"
                     >
                       {isEn ? 'Open Calendar →' : 'ดูปฏิทิน →'}
                     </button>
@@ -3232,9 +3278,20 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
             </div>
           )}
 
-          {/* NIGHT / BEDTIME (default 21:00 - 03:59 next day, with late-night check-in after midnight) */}
+          {/* NIGHT / BEDTIME (supports Custom Day Start / Night-Owl Carryover banner) */}
           {period === 'night' && (
             <div className="space-y-4">
+              {lateNightNow && (
+                <div className="px-3.5 py-2.5 rounded-2xl bg-indigo-100/85 dark:bg-indigo-950/60 border border-indigo-200 dark:border-indigo-500/40 flex items-center gap-2 text-xs font-semibold text-indigo-900 dark:text-indigo-200">
+                  <span aria-hidden="true">🌙</span>
+                  <span className="leading-snug">
+                    {isEn
+                      ? `Logging for ${getWeekdayName(todayDate, 'en')} night (new day starts at ${getDayStartCutoffLabel(customDayStart, 'en')})`
+                      : `กำลังบันทึกข้อมูลของคืนวัน${getWeekdayName(todayDate, 'th')} (ตัดรอบวันใหม่เวลา ${getDayStartCutoffLabel(customDayStart, 'th')})`}
+                  </span>
+                </div>
+              )}
+
               <div
                 className={`p-4 rounded-2xl border ${
                   lateNightNow
@@ -3346,13 +3403,13 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
               {!hasBedtimeFinanceClearedToday && (
                 <div className="p-4 rounded-2xl bg-[#FFF8EC] dark:bg-[#231F16] border border-[#D99B38]/35 space-y-3">
                   <div className="flex items-start justify-between gap-2">
-                    <div className="flex items-start gap-2.5 min-w-0">
+                    <div className="flex items-start gap-2.5 flex-1 min-w-0">
                       <Wallet className="w-4 h-4 text-[#B5721A] dark:text-[#F0B45A] shrink-0 mt-0.5" />
-                      <div className="min-w-0">
-                        <div className="text-xs font-semibold text-[#9A6012] dark:text-[#F0B45A]">
+                      <div className="flex-1 min-w-0">
+                        <div className="text-xs font-semibold text-[#9A6012] dark:text-[#F0B45A] break-words">
                           {isEn ? 'Gentle Finance Check-in' : 'พี่สาวแวะถามเรื่องรายรับ-รายจ่ายวันนี้'}
                         </div>
-                        <p className="text-xs text-[#1A2620] dark:text-[#EDF2EE] mt-0.5 leading-relaxed">
+                        <p className="text-xs text-[#1A2620] dark:text-[#EDF2EE] mt-0.5 leading-relaxed break-words">
                           {isEn
                             ? "You haven't logged any income or expenses today yet. Did you spend or save anything before bed?"
                             : 'วันนี้ยังไม่ได้จดรายรับ-รายจ่ายเลย มีค่าใช้จ่าย รายรับ หรือเงินออมวันนี้ไหม? จดสั้นๆ ตรงนี้ได้เลยนะ'}
@@ -3361,7 +3418,7 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
                     </div>
                   </div>
 
-                  <div className="flex items-center gap-1.5">
+                  <div className="flex flex-wrap items-center gap-1.5">
                     {(
                       [
                         { id: 'expense', th: 'รายจ่าย', en: 'Expense' },
@@ -3373,7 +3430,7 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
                         key={opt.id}
                         type="button"
                         onClick={() => setBedtimeTxType(opt.id)}
-                        className={`min-h-[34px] px-3 rounded-xl text-xs font-medium border transition-colors ${
+                        className={`min-h-[34px] px-3 rounded-xl text-xs font-medium border whitespace-nowrap shrink-0 transition-colors ${
                           bedtimeTxType === opt.id
                             ? 'bg-[#2F6B4F] text-white border-[#2F6B4F]'
                             : 'bg-white dark:bg-[#17211C] border-black/10 dark:border-white/15'

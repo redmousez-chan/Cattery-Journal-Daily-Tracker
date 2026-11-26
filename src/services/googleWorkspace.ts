@@ -1,10 +1,11 @@
-import { initializeApp, getApps, getApp } from 'firebase/app';
+import { initializeApp, getApps, getApp, type FirebaseApp } from 'firebase/app';
 import {
   getAuth,
   GoogleAuthProvider,
   onAuthStateChanged,
   signInWithPopup,
   signOut,
+  type Auth,
   type User,
 } from 'firebase/auth';
 import firebaseConfig from '../../firebase-applet-config.json';
@@ -29,8 +30,17 @@ export const WORKSPACE_SCOPES = [
 
 export const DRIVE_BACKUP_FILENAME = 'cattery-journal-backup.json';
 
-const app = getApps().length > 0 ? getApp() : initializeApp(firebaseConfig);
-const auth = getAuth(app);
+let app: FirebaseApp | null = null;
+let auth: Auth | null = null;
+try {
+  if (firebaseConfig && firebaseConfig.apiKey && firebaseConfig.projectId) {
+    app = getApps().length > 0 ? getApp() : initializeApp(firebaseConfig);
+    auth = getAuth(app);
+  }
+} catch {
+  app = null;
+  auth = null;
+}
 
 // In-memory only OAuth token store (never written to localStorage/sessionStorage)
 const tokenCacheByEmail = new Map<string, string>();
@@ -40,6 +50,10 @@ let isSigningIn = false;
 export function initGoogleWorkspaceAuth(
   onAuthChange?: (user: User | null, hasToken: boolean) => void
 ) {
+  if (!auth) {
+    onAuthChange?.(null, false);
+    return () => {};
+  }
   return onAuthStateChanged(auth, (user) => {
     if (!user) {
       activeAccessToken = null;
@@ -70,7 +84,7 @@ export function getAnyActiveWorkspaceToken(): string | null {
 }
 
 export function getCurrentGoogleUserEmail(): string | null {
-  return auth.currentUser?.email || null;
+  return auth?.currentUser?.email || null;
 }
 
 export function clearMemoryTokens() {
@@ -80,6 +94,7 @@ export function clearMemoryTokens() {
 
 export async function signOutWorkspace() {
   clearMemoryTokens();
+  if (!auth) return;
   await signOut(auth);
 }
 
@@ -91,6 +106,9 @@ export async function connectGoogleWorkspaceAccount(
   accessToken: string;
   role: EmailAccountRole;
 }> {
+  if (!auth) {
+    throw new Error('ระบบเชื่อมต่อบัญชี Google ยังไม่ได้ตั้งค่าในสภาพแวดล้อมนี้');
+  }
   const provider = new GoogleAuthProvider();
   for (const scope of WORKSPACE_SCOPES) {
     provider.addScope(scope);

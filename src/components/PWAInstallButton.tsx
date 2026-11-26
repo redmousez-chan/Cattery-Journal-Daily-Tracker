@@ -48,14 +48,14 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
       <button
         type="button"
         onClick={handleClick}
-        className={`inline-flex items-center justify-center gap-1.5 rounded-xl font-semibold transition-colors cursor-pointer ${
+        className={`inline-flex items-center justify-center gap-1.5 rounded-xl font-semibold transition-colors cursor-pointer shrink-0 ${
           compact
-            ? 'h-9 px-2.5 text-xs border border-[#2F6B4F]/30 bg-[#EAF3EE] dark:bg-[#193024] text-[#2F6B4F] dark:text-[#8AD0AA] hover:bg-[#DCECE4]'
+            ? 'h-9 px-2.5 text-xs whitespace-nowrap border border-[#2F6B4F]/30 bg-[#EAF3EE] dark:bg-[#193024] text-[#2F6B4F] dark:text-[#8AD0AA] hover:bg-[#DCECE4]'
             : 'min-h-[44px] px-4 py-2.5 text-xs bg-[#2F6B4F] text-white hover:bg-[#25573F]'
         } ${className}`}
         title={isEn ? 'Install App on Phone / Desktop' : 'ติดตั้งแอปลงมือถือ / คอมพิวเตอร์'}
       >
-        {compact ? <Download className="w-3.5 h-3.5" /> : <Smartphone className="w-4 h-4" />}
+        {compact ? <Download className="w-3.5 h-3.5 shrink-0" /> : <Smartphone className="w-4 h-4 shrink-0" />}
         <span>
           {compact
             ? isEn
@@ -77,16 +77,16 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <Smartphone className="w-4 h-4 text-[#2F6B4F] dark:text-[#7AC49D]" />
-                <h3 className="text-sm font-bold text-[#1A2620] dark:text-[#EFF3F0]">
+              <div className="flex items-center gap-2 flex-1 min-w-0">
+                <Smartphone className="w-4 h-4 text-[#2F6B4F] dark:text-[#7AC49D] shrink-0" />
+                <h3 className="text-sm font-bold text-[#1A2620] dark:text-[#EFF3F0] break-words">
                   {isEn ? 'Install Cattery Journal' : 'วิธีติดตั้ง Cattery Journal ลงมือถือ'}
                 </h3>
               </div>
               <button
                 type="button"
                 onClick={() => setShowManualGuide(false)}
-                className="w-8 h-8 rounded-lg flex items-center justify-center text-[#78887F] hover:bg-[#F2EFE8] dark:hover:bg-[#1A2620]"
+                className="w-8 h-8 rounded-lg flex items-center justify-center text-[#78887F] hover:bg-[#F2EFE8] dark:hover:bg-[#1A2620] shrink-0"
                 aria-label="Close"
               >
                 <X className="w-4 h-4" />

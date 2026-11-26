@@ -1,4 +1,5 @@
 import { DIMENSIONS, formatLocalDateKey } from '../data/dimensions';
+import { getLogicalTodayKey } from './logicalDate';
 import type { AppLanguage, AppState } from '../types/journal';
 
 export type MilestoneCategory = 'streak' | 'cats' | 'goals' | 'journal';
@@ -77,7 +78,7 @@ export function computeStreakStats(state: AppState): {
     activeDateSet.add(tx.date);
   }
 
-  const todayKey = formatLocalDateKey();
+  const todayKey = getLogicalTodayKey(state.customDayStart);
   const yesterdayKey = addDays(todayKey, -1);
 
   // Current streak: starts from today if active today, otherwise yesterday

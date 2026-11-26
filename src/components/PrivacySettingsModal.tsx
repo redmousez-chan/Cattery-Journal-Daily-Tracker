@@ -8,6 +8,7 @@ import {
   Briefcase,
   Calendar,
   Check,
+  ChevronDown,
   ChevronRight,
   Clock,
   Cloud,
@@ -109,6 +110,8 @@ import type {
   BuJoEntry,
   CalendarEventItem,
   ConnectedEmailAccount,
+  CustomDayStartMode,
+  CustomDayStartSettings,
   DailyTrackerLog,
   DashboardWidgetId,
   EmailAccountRole,
@@ -118,6 +121,11 @@ import type {
   PlannerSectionId,
   TimePeriodSchedule,
 } from '../types/journal';
+import {
+  getLogicalTodayDate,
+  getLogicalTodayKey,
+  normalizeCustomDayStart,
+} from '../utils/logicalDate';
 
 interface PrivacySettingsModalProps {
   isOpen: boolean;
@@ -153,6 +161,7 @@ interface PrivacySettingsModalProps {
   onUpdatePrivacy: (patch: Partial<AppState['privacy']>) => void;
   onUpdatePeriodSettings?: (patch: Partial<PeriodTrackerSettings>) => void;
   onUpdateTimePeriodSchedule?: (patch: Partial<TimePeriodSchedule>) => void;
+  onUpdateCustomDayStart?: (patch: Partial<CustomDayStartSettings>) => void;
   onSetDriveSyncMeta?: (meta: { lastDriveSyncAt: string; driveBackupFileId?: string }) => void;
   onSetGoogleFitEnabled?: (enabled: boolean) => void;
   onSyncGoogleFitNow?: (forceConnect?: boolean) => Promise<void>;
@@ -223,6 +232,7 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
   onUpdatePrivacy,
   onUpdatePeriodSettings,
   onUpdateTimePeriodSchedule,
+  onUpdateCustomDayStart,
   onSetDriveSyncMeta,
   onSetGoogleFitEnabled,
   onSyncGoogleFitNow,
@@ -246,6 +256,7 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
   const [activeTab, setActiveTab] = useState<SettingsTab>('general');
   // Mobile drill-down: show crisp vertical menu list first when opened on mobile
   const [mobileSectionOpen, setMobileSectionOpen] = useState(false);
+  const [showGreetingSchedule, setShowGreetingSchedule] = useState(false);
 
   const [newPin, setNewPin] = useState('');
   const [backupPass, setBackupPass] = useState('');
@@ -285,7 +296,7 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
 
   const t = getT(state.language);
   const isEn = state.language === 'en';
-  const todayKey = formatLocalDateKey();
+  const todayKey = getLogicalTodayKey(state.customDayStart);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -458,7 +469,7 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
     const ics = exportEventsToIcs(reminderEvents);
     triggerDownload(
       new Blob([ics], { type: 'text/calendar;charset=utf-8' }),
-      `cattery-reminders-${new Date().toISOString().slice(0, 10)}.ics`
+      `cattery-reminders-${getLogicalTodayKey(state.customDayStart)}.ics`
     );
     notify(
       isEn
@@ -765,7 +776,7 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
     const blob = new Blob([JSON.stringify(state, null, 2)], {
       type: 'application/json;charset=utf-8',
     });
-    triggerDownload(blob, `cattery-journal-export-${new Date().toISOString().slice(0, 10)}.json`);
+    triggerDownload(blob, `cattery-journal-export-${getLogicalTodayKey(state.customDayStart)}.json`);
     notify(isEn ? 'Exported full JSON data file.' : 'ส่งออกไฟล์ข้อมูล JSON ทั้งหมดเรียบร้อยแล้ว');
   };
 
@@ -837,13 +848,13 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
 
     const csvContent = `\uFEFF${lines.join('\n')}`;
     const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8' });
-    triggerDownload(blob, `cattery-journal-report-${new Date().toISOString().slice(0, 10)}.csv`);
+    triggerDownload(blob, `cattery-journal-report-${getLogicalTodayKey(state.customDayStart)}.csv`);
     notify(isEn ? 'Exported CSV spreadsheet file.' : 'ส่งออกไฟล์ตาราง CSV (เปิดใน Excel ได้ทันที) แล้ว');
   };
 
   const handleExportMarkdown = () => {
     const md: string[] = [];
-    md.push(`# Cattery Journal - Daily Trackers Export (${new Date().toISOString().slice(0, 10)})\n`);
+    md.push(`# Cattery Journal - Daily Trackers Export (${getLogicalTodayKey(state.customDayStart)})\n`);
 
     md.push(`## Goals (${state.goals.length})`);
     state.goals.forEach((g) => {
@@ -876,7 +887,7 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
     });
 
     const blob = new Blob([md.join('\n')], { type: 'text/markdown;charset=utf-8' });
-    triggerDownload(blob, `cattery-journal-notes-${new Date().toISOString().slice(0, 10)}.md`);
+    triggerDownload(blob, `cattery-journal-notes-${getLogicalTodayKey(state.customDayStart)}.md`);
     notify(isEn ? 'Exported Markdown notes (.md).' : 'ส่งออกไฟล์สมุดบันทึก Markdown (.md) แล้ว');
   };
 
@@ -887,7 +898,7 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
     }
     const encrypted = await encryptBackupPayload(JSON.stringify(state), backupPass);
     const blob = new Blob([encrypted], { type: 'application/json' });
-    triggerDownload(blob, `cattery-journal-encrypted-backup-${new Date().toISOString().slice(0, 10)}.json`);
+    triggerDownload(blob, `cattery-journal-encrypted-backup-${getLogicalTodayKey(state.customDayStart)}.json`);
     notify('ส่งออกไฟล์สำรองข้อมูลแบบเข้ารหัส AES-GCM แล้ว');
   };
 
@@ -1058,7 +1069,7 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
   };
 
   const handleSaveToOtherCloudOrDevice = async () => {
-    const filename = `cattery-journal-backup-${new Date().toISOString().slice(0, 10)}.json`;
+    const filename = `cattery-journal-backup-${getLogicalTodayKey(state.customDayStart)}.json`;
     const jsonString = JSON.stringify(state, null, 2);
     const blob = new Blob([jsonString], { type: 'application/json;charset=utf-8' });
 
@@ -1366,34 +1377,9 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
               );
             })}
 
-            {/* Always-Visible Saturday Sister Credit Footer Card with Direct Facebook Link */}
-            <div className="pt-2 shrink-0">
-              <div className="w-full px-3.5 py-3 rounded-2xl border border-black/8 dark:border-white/10 bg-white/90 dark:bg-[#17211C]/90 flex items-center gap-2.5">
-                <img
-                  src={SISTER_AVATAR_URL}
-                  alt="Saturday Sister"
-                  className="w-10 h-10 rounded-xl object-cover border border-black/10 shrink-0"
-                />
-                <div className="min-w-0 flex-1">
-                  <div className="text-xs font-semibold leading-snug flex flex-wrap items-center gap-1">
-                    <span className="text-[#5E6B63] dark:text-[#98A69D]">
-                      {isEn ? 'Created by' : 'จัดทำโดย'}
-                    </span>
-                    <a
-                      href="https://www.facebook.com/share/1CWLhVCZ7Q/"
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1 text-[#2F6B4F] dark:text-[#7AC49D] underline decoration-[#2F6B4F]/40 underline-offset-2 hover:decoration-[#2F6B4F]"
-                    >
-                      <span>Saturday Sister</span>
-                      <ExternalLink className="w-3 h-3 shrink-0" />
-                    </a>
-                  </div>
-                  <div className="text-[11px] text-[#5E6B63] dark:text-[#98A69D] mt-0.5 truncate">
-                    Cattery Journal · v{APP_VERSION}
-                  </div>
-                </div>
-              </div>
+            {/* Subtle App Version Footer Caption */}
+            <div className="pt-3 pb-1 text-center text-[11px] text-[#5E6B63]/75 dark:text-[#98A69D]/70 shrink-0 select-none">
+              Cattery Journal • v{APP_VERSION}
             </div>
           </nav>
 
@@ -1602,6 +1588,159 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
 
                   <hr className="border-black/8 dark:border-white/10" />
 
+                  {/* Custom Day Start / Logical Date (For Night Owls) */}
+                  {onUpdateCustomDayStart && (() => {
+                    const dayStart = normalizeCustomDayStart(state.customDayStart);
+                    const logicalNow = getLogicalTodayDate(dayStart);
+                    const logicalDateLabel = logicalNow.toLocaleDateString(
+                      isEn ? 'en-US' : 'th-TH',
+                      { weekday: 'short', day: 'numeric', month: 'short' }
+                    );
+                    const hourChoices = [1, 2, 3, 4, 5];
+
+                    const modeOptions: {
+                      id: CustomDayStartMode;
+                      titleTh: string;
+                      titleEn: string;
+                      descTh: string;
+                      descEn: string;
+                    }[] = [
+                      {
+                        id: 'midnight',
+                        titleTh: '00:00 น. (เที่ยงคืนตรง - ค่าเริ่มต้น)',
+                        titleEn: '00:00 (Midnight — Default)',
+                        descTh: 'ตัดรอบขึ้นวันใหม่ตามปฏิทินปกติเวลาเที่ยงคืนตรง',
+                        descEn: 'Switches to the new date at exact midnight.',
+                      },
+                      {
+                        id: 'custom_hour',
+                        titleTh: 'กำหนดเวลาเอง (ช่วงตี 1 - ตี 5)',
+                        titleEn: 'Custom Hour (01:00 – 05:00)',
+                        descTh: `เหมาะกับคนนอนดึก หากตั้ง ${String(dayStart.cutoffHour).padStart(2, '0')}:00 น. การเปิดแอปช่วง 01:30 น. จะยังนับเป็นวันเมื่อวาน`,
+                        descEn: `Great for night owls: with ${String(dayStart.cutoffHour).padStart(2, '0')}:00 set, opening the app at 01:30 AM still counts as yesterday.`,
+                      },
+                      {
+                        id: 'manual_morning',
+                        titleTh: 'เริ่มวันใหม่เมื่อกดเช็กอินตอนเช้า',
+                        titleEn: 'Start New Day on Morning Check-in',
+                        descTh: 'หลังเที่ยงคืนยังคงวันที่เมื่อวานไว้จนกว่าจะกดปุ่ม "ตื่นนอนแล้ว / เริ่มวันใหม่" ในแท็บเช้า (ตัดรอบอัตโนมัติ 06:00 น.)',
+                        descEn: 'Keeps yesterday’s date after midnight until you tap "I’m Awake / Start New Day" in Morning Check-in (auto-rolls over at 06:00).',
+                      },
+                    ];
+
+                    return (
+                      <div className="space-y-3">
+                        <div className="flex flex-wrap items-start justify-between gap-2">
+                          <div className="flex-1 min-w-[180px]">
+                            <div className="text-sm font-medium flex items-center gap-2 text-[#1A2620] dark:text-[#EDF2EE]">
+                              <Moon className="w-4 h-4 text-[#2F6B4F] dark:text-[#7AC49D] shrink-0" />
+                              <span className="break-words">
+                                {isEn
+                                  ? 'Custom Day Start (For Night Owls)'
+                                  : 'เวลาเริ่มต้นวันใหม่ (สำหรับคนนอนดึก)'}
+                              </span>
+                            </div>
+                            <p className="text-xs text-[#5E6B63] dark:text-[#98A69D] mt-0.5 leading-relaxed break-words">
+                              {isEn
+                                ? 'Control when daily goals, journal dates, streaks, and cat care roll over to the next day.'
+                                : 'กำหนดเวลาตัดรอบวันใหม่สำหรับเป้าหมายรายวัน สมุดบันทึก สถิติต่อเนื่อง และความอิ่มของน้องแมว'}
+                            </p>
+                          </div>
+                          <span className="shrink-0 whitespace-nowrap px-2.5 py-1 rounded-xl bg-[#EBF3EE] dark:bg-[#2F6B4F]/25 text-[#2F6B4F] dark:text-[#7AC49D] text-[11px] font-semibold">
+                            {isEn ? `Now: ${logicalDateLabel}` : `วันนี้: ${logicalDateLabel}`}
+                          </span>
+                        </div>
+
+                        <div className="space-y-2" role="radiogroup" aria-label={isEn ? 'Custom Day Start mode' : 'โหมดเวลาเริ่มต้นวันใหม่'}>
+                          {modeOptions.map((opt) => {
+                            const selected = dayStart.mode === opt.id;
+                            return (
+                              <div
+                                key={opt.id}
+                                className={`rounded-2xl border transition-colors ${
+                                  selected
+                                    ? 'border-[#2F6B4F] bg-[#EBF3EE]/70 dark:bg-[#2F6B4F]/20'
+                                    : 'border-black/10 dark:border-white/12 bg-[#FAF8F4] dark:bg-white/[0.03] hover:border-[#2F6B4F]/50'
+                                }`}
+                              >
+                                <button
+                                  type="button"
+                                  role="radio"
+                                  aria-checked={selected}
+                                  onClick={() => {
+                                    onUpdateCustomDayStart({ mode: opt.id });
+                                    onActionToast?.(
+                                      isEn ? 'Updated day start setting' : 'บันทึกเวลาเริ่มต้นวันใหม่แล้ว',
+                                      isEn ? opt.titleEn : opt.titleTh
+                                    );
+                                  }}
+                                  className="w-full min-h-[52px] p-3 text-left flex items-start gap-3"
+                                >
+                                  <span
+                                    className={`mt-0.5 w-4 h-4 rounded-full border flex items-center justify-center shrink-0 ${
+                                      selected
+                                        ? 'border-[#2F6B4F] bg-[#2F6B4F]'
+                                        : 'border-black/25 dark:border-white/30 bg-white dark:bg-[#101714]'
+                                    }`}
+                                  >
+                                    {selected && <span className="w-1.5 h-1.5 rounded-full bg-white" />}
+                                  </span>
+                                  <div className="flex-1 min-w-0">
+                                    <div className="text-xs sm:text-sm font-semibold text-[#1A2620] dark:text-[#EDF2EE]">
+                                      {isEn ? opt.titleEn : opt.titleTh}
+                                    </div>
+                                    <p className="text-[11px] text-[#5E6B63] dark:text-[#98A69D] mt-0.5 leading-relaxed">
+                                      {isEn ? opt.descEn : opt.descTh}
+                                    </p>
+                                  </div>
+                                </button>
+
+                                {opt.id === 'custom_hour' && selected && (
+                                  <div className="px-3 pb-3 pt-1 pl-10 space-y-2">
+                                    <div className="text-[11px] font-medium text-[#2F6B4F] dark:text-[#7AC49D]">
+                                      {isEn ? 'Choose cutoff hour (new day begins at):' : 'เลือกเวลาตัดรอบขึ้นวันใหม่:'}
+                                    </div>
+                                    <div className="grid grid-cols-5 gap-1.5">
+                                      {hourChoices.map((h) => {
+                                        const activeHour = dayStart.cutoffHour === h;
+                                        return (
+                                          <button
+                                            key={h}
+                                            type="button"
+                                            onClick={() => {
+                                              onUpdateCustomDayStart({ mode: 'custom_hour', cutoffHour: h });
+                                              onActionToast?.(
+                                                isEn
+                                                  ? `New day starts at 0${h}:00`
+                                                  : `ตัดรอบวันใหม่เวลา 0${h}:00 น.`,
+                                                isEn
+                                                  ? `Late-night logs before 0${h}:00 count as yesterday.`
+                                                  : `การบันทึกก่อน 0${h}:00 น. จะยังนับเป็นวันเมื่อวาน`
+                                              );
+                                            }}
+                                            className={`min-h-[38px] rounded-xl text-xs font-mono-num font-semibold border transition-colors ${
+                                              activeHour
+                                                ? 'bg-[#2F6B4F] text-white border-[#2F6B4F]'
+                                                : 'bg-white dark:bg-[#101714] text-[#1A2620] dark:text-[#EDF2EE] border-black/12 dark:border-white/15 hover:border-[#2F6B4F]'
+                                            }`}
+                                          >
+                                            {`0${h}:00`}
+                                          </button>
+                                        );
+                                      })}
+                                    </div>
+                                  </div>
+                                )}
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    );
+                  })()}
+
+                  <hr className="border-black/8 dark:border-white/10" />
+
                   {/* Customizable Daily Time Periods for Sister Greetings */}
                   {onUpdateTimePeriodSchedule && (() => {
                     const sched = normalizeTimePeriodSchedule(state.timePeriodSchedule);
@@ -1679,108 +1818,143 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                       },
                     ];
 
+                    const summaryText = isEn
+                      ? `Morning ${fmtStart(sched.morningStart)} · Midday ${fmtStart(sched.middayStart)} · Evening ${fmtStart(sched.eveningStart)} · Bedtime ${fmtStart(sched.nightStart)}`
+                      : `เช้า ${fmtStart(sched.morningStart)} · กลางวัน ${fmtStart(sched.middayStart)} · เย็น ${fmtStart(sched.eveningStart)} · ก่อนนอน ${fmtStart(sched.nightStart)}`;
+
                     return (
                       <div className="space-y-3">
-                        <div className="flex items-start justify-between gap-2">
-                          <div>
+                        <div className="flex items-start justify-between gap-2.5">
+                          <div className="flex-1 min-w-0">
                             <div className="text-sm font-medium flex items-center gap-1.5">
-                              <Clock className="w-4 h-4 text-[#2F6B4F] dark:text-[#7AC49D]" />
-                              <span>
+                              <Clock className="w-4 h-4 text-[#2F6B4F] dark:text-[#7AC49D] shrink-0" />
+                              <span className="break-words">
                                 {isEn
                                   ? 'Daily Greeting Time Periods'
                                   : 'ตั้งค่าช่วงเวลาทักทายของพี่สาว'}
                               </span>
                             </div>
-                            <div className="text-xs text-[#5E6B63] dark:text-[#98A69D] mt-0.5 leading-relaxed">
-                              {isEn
-                                ? 'Customize when Morning, Midday, Evening, and Bedtime start & end. After midnight, Sister gently checks in about staying up late.'
-                                : 'ปรับเวลาเริ่มและสิ้นสุดของแต่ละช่วงได้เอง (ช่วงหลังเที่ยงคืนถึงก่อนเช้า พี่สาวจะทักเรื่องนอนดึกด้วย)'}
+                            <div className="text-xs text-[#5E6B63] dark:text-[#98A69D] mt-1 font-mono-num leading-relaxed break-words">
+                              {summaryText}
                             </div>
                           </div>
                           <button
                             type="button"
-                            onClick={() => {
-                              onUpdateTimePeriodSchedule({ ...DEFAULT_TIME_PERIOD_SCHEDULE });
-                              onActionToast?.(
-                                isEn ? 'Reset time periods to default' : 'คืนค่าช่วงเวลาเริ่มต้นแล้ว',
-                                '04:00 · 10:00 · 16:00 · 21:00'
-                              );
-                            }}
-                            className="min-h-[34px] px-2.5 rounded-xl border border-black/10 dark:border-white/15 text-[11px] font-medium text-[#5E6B63] dark:text-[#98A69D] hover:border-[#2F6B4F] hover:text-[#2F6B4F] inline-flex items-center gap-1 shrink-0"
+                            aria-expanded={showGreetingSchedule}
+                            onClick={() => setShowGreetingSchedule((prev) => !prev)}
+                            className="min-h-[36px] px-3 rounded-xl border border-black/12 dark:border-white/15 bg-[#FAF8F4] dark:bg-white/[0.04] text-xs font-medium text-[#1A2620] dark:text-[#EDF2EE] hover:border-[#2F6B4F] hover:text-[#2F6B4F] dark:hover:text-[#7AC49D] inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors cursor-pointer"
                           >
-                            <RotateCcw className="w-3 h-3" />
-                            <span>{isEn ? 'Default' : 'ค่าเริ่มต้น'}</span>
+                            <span>
+                              {showGreetingSchedule
+                                ? isEn
+                                  ? 'Hide'
+                                  : 'ซ่อน'
+                                : isEn
+                                ? 'Edit Times'
+                                : 'แก้ไขเวลา'}
+                            </span>
+                            <ChevronDown
+                              className={`w-3.5 h-3.5 shrink-0 transition-transform ${
+                                showGreetingSchedule ? 'rotate-180' : ''
+                              }`}
+                            />
                           </button>
                         </div>
 
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                          {rows.map((row) => (
-                            <div
-                              key={row.id}
-                              className="rounded-2xl bg-[#FAF8F4] dark:bg-white/[0.04] border border-black/8 dark:border-white/10 p-3 space-y-2"
-                            >
-                              <div className="flex items-center justify-between gap-2">
-                                <span className="text-xs font-semibold text-[#1A2620] dark:text-[#EDF2EE]">
-                                  {isEn ? row.labelEn : row.labelTh}
-                                </span>
-                                <span className="text-[11px] font-mono-num text-[#2F6B4F] dark:text-[#7AC49D] font-medium">
-                                  {formatPeriodRangeLabel(
-                                    row.startVal,
-                                    row.id === 'night'
-                                      ? sched.morningStart
-                                      : sched[row.nextKey]
-                                  )}
-                                  {row.nextDayEnd ? (isEn ? ' (+1d)' : ' (วันถัดไป)') : ''}
-                                </span>
-                              </div>
-                              <div className="grid grid-cols-2 gap-2">
-                                <label className="block space-y-1">
-                                  <span className="text-[10px] text-[#5E6B63] dark:text-[#98A69D]">
-                                    {isEn ? 'Starts' : 'เวลาเริ่ม'}
-                                  </span>
-                                  <select
-                                    value={row.startVal}
-                                    onChange={(e) => {
-                                      const val = Number(e.target.value);
-                                      onUpdateTimePeriodSchedule({ [row.startKey]: val });
-                                    }}
-                                    className="w-full min-h-[36px] rounded-xl border border-black/12 dark:border-white/15 bg-white dark:bg-[#101714] px-2 text-xs font-mono-num"
-                                  >
-                                    {hourOptions
-                                      .filter((h) => h >= row.startMin && h <= row.startMax)
-                                      .map((h) => (
-                                        <option key={h} value={h}>
-                                          {fmtStart(h)}
-                                        </option>
-                                      ))}
-                                  </select>
-                                </label>
-                                <label className="block space-y-1">
-                                  <span className="text-[10px] text-[#5E6B63] dark:text-[#98A69D]">
-                                    {isEn ? 'Ends' : 'เวลาสิ้นสุด'}
-                                  </span>
-                                  <select
-                                    value={row.endHourVal}
-                                    onChange={(e) => {
-                                      const endH = Number(e.target.value);
-                                      const nextStart = (endH + 1) % 24;
-                                      onUpdateTimePeriodSchedule({ [row.nextKey]: nextStart });
-                                    }}
-                                    className="w-full min-h-[36px] rounded-xl border border-black/12 dark:border-white/15 bg-white dark:bg-[#101714] px-2 text-xs font-mono-num"
-                                  >
-                                    {hourOptions
-                                      .filter((h) => h >= row.endMin && h <= row.endMax)
-                                      .map((h) => (
-                                        <option key={h} value={h}>
-                                          {fmtEnd((h + 1) % 24)}
-                                        </option>
-                                      ))}
-                                  </select>
-                                </label>
-                              </div>
+                        {showGreetingSchedule && (
+                          <div className="space-y-3 pt-1">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <p className="text-xs text-[#5E6B63] dark:text-[#98A69D] flex-1 min-w-[180px] leading-relaxed break-words">
+                                {isEn
+                                  ? 'Customize when Morning, Midday, Evening, and Bedtime start & end. After midnight, Sister gently checks in about staying up late.'
+                                  : 'ปรับเวลาเริ่มและสิ้นสุดของแต่ละช่วงได้เอง (ช่วงหลังเที่ยงคืนถึงก่อนเช้า พี่สาวจะทักเรื่องนอนดึกด้วย)'}
+                              </p>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  onUpdateTimePeriodSchedule({ ...DEFAULT_TIME_PERIOD_SCHEDULE });
+                                  onActionToast?.(
+                                    isEn ? 'Reset time periods to default' : 'คืนค่าช่วงเวลาเริ่มต้นแล้ว',
+                                    '04:00 · 10:00 · 16:00 · 21:00'
+                                  );
+                                }}
+                                className="min-h-[34px] px-2.5 rounded-xl border border-black/10 dark:border-white/15 text-[11px] font-medium text-[#5E6B63] dark:text-[#98A69D] hover:border-[#2F6B4F] hover:text-[#2F6B4F] inline-flex items-center gap-1 whitespace-nowrap shrink-0"
+                              >
+                                <RotateCcw className="w-3 h-3 shrink-0" />
+                                <span>{isEn ? 'Default' : 'ค่าเริ่มต้น'}</span>
+                              </button>
                             </div>
-                          ))}
-                        </div>
+
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                              {rows.map((row) => (
+                                <div
+                                  key={row.id}
+                                  className="rounded-2xl bg-[#FAF8F4] dark:bg-white/[0.04] border border-black/8 dark:border-white/10 p-3 space-y-2"
+                                >
+                                  <div className="flex items-center justify-between gap-2">
+                                    <span className="text-xs font-semibold text-[#1A2620] dark:text-[#EDF2EE]">
+                                      {isEn ? row.labelEn : row.labelTh}
+                                    </span>
+                                    <span className="text-[11px] font-mono-num text-[#2F6B4F] dark:text-[#7AC49D] font-medium">
+                                      {formatPeriodRangeLabel(
+                                        row.startVal,
+                                        row.id === 'night'
+                                          ? sched.morningStart
+                                          : sched[row.nextKey]
+                                      )}
+                                      {row.nextDayEnd ? (isEn ? ' (+1d)' : ' (วันถัดไป)') : ''}
+                                    </span>
+                                  </div>
+                                  <div className="grid grid-cols-2 gap-2">
+                                    <label className="block space-y-1">
+                                      <span className="text-[10px] text-[#5E6B63] dark:text-[#98A69D]">
+                                        {isEn ? 'Starts' : 'เวลาเริ่ม'}
+                                      </span>
+                                      <select
+                                        value={row.startVal}
+                                        onChange={(e) => {
+                                          const val = Number(e.target.value);
+                                          onUpdateTimePeriodSchedule({ [row.startKey]: val });
+                                        }}
+                                        className="w-full min-h-[36px] rounded-xl border border-black/12 dark:border-white/15 bg-white dark:bg-[#101714] px-2 text-xs font-mono-num"
+                                      >
+                                        {hourOptions
+                                          .filter((h) => h >= row.startMin && h <= row.startMax)
+                                          .map((h) => (
+                                            <option key={h} value={h}>
+                                              {fmtStart(h)}
+                                            </option>
+                                          ))}
+                                      </select>
+                                    </label>
+                                    <label className="block space-y-1">
+                                      <span className="text-[10px] text-[#5E6B63] dark:text-[#98A69D]">
+                                        {isEn ? 'Ends' : 'เวลาสิ้นสุด'}
+                                      </span>
+                                      <select
+                                        value={row.endHourVal}
+                                        onChange={(e) => {
+                                          const endH = Number(e.target.value);
+                                          const nextStart = (endH + 1) % 24;
+                                          onUpdateTimePeriodSchedule({ [row.nextKey]: nextStart });
+                                        }}
+                                        className="w-full min-h-[36px] rounded-xl border border-black/12 dark:border-white/15 bg-white dark:bg-[#101714] px-2 text-xs font-mono-num"
+                                      >
+                                        {hourOptions
+                                          .filter((h) => h >= row.endMin && h <= row.endMax)
+                                          .map((h) => (
+                                            <option key={h} value={h}>
+                                              {fmtEnd((h + 1) % 24)}
+                                            </option>
+                                          ))}
+                                      </select>
+                                    </label>
+                                  </div>
+                                </div>
+                              ))}
+                            </div>
+                          </div>
+                        )}
                       </div>
                     );
                   })()}
@@ -1903,12 +2077,12 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
               {/* SECTION 2: DASHBOARD WIDGET MANAGEMENT (EYE-ICON-ONLY TOGGLE) */}
               {activeTab === 'dashboard' && (
                 <div className="space-y-4 bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 rounded-3xl p-4 sm:p-6">
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="min-w-0">
-                      <h3 className="text-sm sm:text-base font-semibold">
+                  <div className="flex flex-wrap sm:flex-nowrap items-start justify-between gap-3">
+                    <div className="flex-1 min-w-[180px]">
+                      <h3 className="text-sm sm:text-base font-semibold break-words">
                         {isEn ? 'Customize Dashboard Reports' : 'จัดลำดับและเปิด-ปิดมุมมองหน้า Dashboard'}
                       </h3>
-                      <p className="text-xs text-[#5E6B63] dark:text-[#98A69D] mt-0.5 leading-relaxed">
+                      <p className="text-xs text-[#5E6B63] dark:text-[#98A69D] mt-0.5 leading-relaxed break-words">
                         {isEn
                           ? 'Use ↑ ↓ to reorder reports and the eye icon to show or hide.'
                           : 'กดลูกศร ↑ ↓ เพื่อจัดลำดับรายงาน และแตะไอคอนรูปตาเพื่อซ่อนหรือแสดง'}
@@ -1953,12 +2127,12 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
               {/* SECTION 3: GOALS PAGE MANAGEMENT */}
               {activeTab === 'goals' && (
                 <div className="space-y-4 bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 rounded-3xl p-4 sm:p-6">
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="min-w-0">
-                      <h3 className="text-sm sm:text-base font-semibold">
+                  <div className="flex flex-wrap sm:flex-nowrap items-start justify-between gap-3">
+                    <div className="flex-1 min-w-[180px]">
+                      <h3 className="text-sm sm:text-base font-semibold break-words">
                         {isEn ? 'Customize Goals Page' : 'จัดการมุมมองหน้าเป้าหมาย'}
                       </h3>
-                      <p className="text-xs text-[#5E6B63] dark:text-[#98A69D] mt-0.5 leading-relaxed">
+                      <p className="text-xs text-[#5E6B63] dark:text-[#98A69D] mt-0.5 leading-relaxed break-words">
                         {isEn
                           ? 'Reorder or hide filters, archive, and prompts on your Goals page.'
                           : 'จัดลำดับและแตะไอคอนรูปตาเพื่อเปิด-ปิดแถบกรอง คลังเป้าหมายที่จบแล้ว และส่วนต่างๆ ในหน้าเป้าหมาย'}
@@ -2042,12 +2216,12 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                 <div className="space-y-5">
                   {/* Default View & Daily Layout Sections */}
                   <div className="space-y-4 bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 rounded-3xl p-4 sm:p-6">
-                    <div className="flex items-start justify-between gap-3">
-                      <div className="min-w-0">
-                        <h3 className="text-sm sm:text-base font-semibold">
+                    <div className="flex flex-wrap sm:flex-nowrap items-start justify-between gap-3">
+                      <div className="flex-1 min-w-[180px]">
+                        <h3 className="text-sm sm:text-base font-semibold break-words">
                           {isEn ? 'Journal Page Layout' : 'จัดการมุมมองหน้าสมุดบันทึก'}
                         </h3>
-                        <p className="text-xs text-[#5E6B63] dark:text-[#98A69D] mt-0.5 leading-relaxed">
+                        <p className="text-xs text-[#5E6B63] dark:text-[#98A69D] mt-0.5 leading-relaxed break-words">
                           {isEn
                             ? 'Choose your default tab and toggle/reorder sections in Daily Journal.'
                             : 'เลือกแท็บเริ่มต้นเมื่อเปิดสมุดบันทึก และจัดลำดับหรือแตะรูปตาเพื่อซ่อน-แสดงรายงานรายวัน'}
@@ -2825,7 +2999,7 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                     {/* Google Fit Auto-Sync Toggle Card */}
                     {onSetGoogleFitEnabled && onSyncGoogleFitNow && (() => {
                       const fitEnabled = Boolean(state.googleFitEnabled);
-                      const todayFitLog = state.dailyLogs[formatLocalDateKey()];
+                      const todayFitLog = state.dailyLogs[getLogicalTodayKey(state.customDayStart)];
                       const lastFitTime = state.lastGoogleFitSyncAt
                         ? new Date(state.lastGoogleFitSyncAt).toLocaleString(
                             isEn ? 'en-US' : 'th-TH',
@@ -2836,14 +3010,14 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                       return (
                         <div className="rounded-2xl bg-[#FAF8F4] dark:bg-white/[0.04] border border-[#2F6B4F]/25 p-3.5 sm:p-4 space-y-3">
                           <div className="flex items-start justify-between gap-3">
-                            <div className="min-w-0 space-y-0.5">
+                            <div className="flex-1 min-w-0 space-y-0.5">
                               <div className="text-xs sm:text-sm font-semibold text-[#1A2620] dark:text-white flex items-center gap-1.5">
                                 <HeartPulse className="w-4 h-4 text-[#2F6B4F] dark:text-[#7AC49D] shrink-0" />
-                                <span>
+                                <span className="break-words">
                                   {isEn ? 'Google Fit Periodic Health Sync' : 'เชื่อมต่อและซิงก์ Google Fit อัตโนมัติ'}
                                 </span>
                               </div>
-                              <p className="text-[11px] text-[#5E6B63] dark:text-[#98A69D] leading-relaxed">
+                              <p className="text-[11px] text-[#5E6B63] dark:text-[#98A69D] leading-relaxed break-words">
                                 {fitEnabled
                                   ? isEn
                                     ? 'Enabled — syncs steps, calories & sleep into your health goals every 30 min while signed in.'
@@ -3072,18 +3246,22 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                       }
                       className="w-full min-h-[44px] rounded-xl border border-black/12 dark:border-white/15 bg-white dark:bg-[#101714] px-3.5 text-sm"
                     />
-                    <div className="grid grid-cols-2 gap-2.5">
+                    <div className="grid grid-cols-2 gap-2">
                       <button
                         type="button"
                         onClick={handleExportEncrypted}
-                        className="min-h-[44px] px-3 rounded-xl border border-black/12 dark:border-white/15 text-xs sm:text-sm font-medium flex items-center justify-center gap-2"
+                        className="min-h-[44px] px-2.5 sm:px-3 rounded-xl border border-black/12 dark:border-white/15 hover:border-[#2F6B4F] text-[11px] sm:text-xs font-medium flex items-center justify-center gap-1.5 whitespace-nowrap min-w-0 transition-colors"
                       >
-                        <Lock className="w-4 h-4" />
-                        <span>{isEn ? 'Export Encrypted' : 'ส่งออกไฟล์เข้ารหัส'}</span>
+                        <Lock className="w-3.5 h-3.5 shrink-0" />
+                        <span className="truncate whitespace-nowrap">
+                          {isEn ? 'Export Encrypted' : 'ส่งออก (เข้ารหัส)'}
+                        </span>
                       </button>
-                      <label className="min-h-[44px] px-3 rounded-xl border border-black/12 dark:border-white/15 text-xs sm:text-sm font-medium flex items-center justify-center gap-2 cursor-pointer">
-                        <Upload className="w-4 h-4" />
-                        <span>{isEn ? 'Import / Restore' : 'นำเข้า / กู้คืน (.json)'}</span>
+                      <label className="min-h-[44px] px-2.5 sm:px-3 rounded-xl border border-black/12 dark:border-white/15 hover:border-[#2F6B4F] text-[11px] sm:text-xs font-medium flex items-center justify-center gap-1.5 whitespace-nowrap min-w-0 cursor-pointer transition-colors">
+                        <Upload className="w-3.5 h-3.5 shrink-0" />
+                        <span className="truncate whitespace-nowrap">
+                          {isEn ? 'Import / Restore' : 'นำเข้า / กู้คืน (.json)'}
+                        </span>
                         <input
                           type="file"
                           accept=".json"
@@ -3240,7 +3418,7 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                               onUpdatePrivacy({ pinEnabled: false, pinHash: undefined });
                               notify(isEn ? 'Backup PIN disabled.' : 'ปิดรหัส PIN สำรองแล้ว');
                             }}
-                            className="text-xs text-rose-600"
+                            className="text-xs text-rose-600 whitespace-nowrap shrink-0"
                           >
                             {isEn ? 'Disable PIN' : 'ปิด PIN'}
                           </button>
@@ -3409,7 +3587,7 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                                 onClose();
                                 onOpenTutorial();
                               }}
-                              className="min-h-[44px] px-4 rounded-xl bg-[#2F6B4F] hover:bg-[#25573F] text-white text-xs font-semibold shrink-0 transition-colors"
+                              className="min-h-[44px] px-4 rounded-xl bg-[#2F6B4F] hover:bg-[#25573F] text-white text-xs font-semibold shrink-0 whitespace-nowrap transition-colors"
                             >
                               {isEn ? '4-Screen App Tour' : 'ทัวร์แนะนำ 4 หน้าจอแอป'}
                             </button>
@@ -3421,7 +3599,7 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                                 onClose();
                                 onOpenFirstTimeOnboarding('goal');
                               }}
-                              className="min-h-[44px] px-3.5 rounded-xl border border-[#2F6B4F]/35 bg-[#2F6B4F]/8 text-[#2F6B4F] dark:text-[#7AC49D] text-xs font-semibold hover:bg-[#2F6B4F]/15 shrink-0 transition-colors"
+                              className="min-h-[44px] px-3.5 rounded-xl border border-[#2F6B4F]/35 bg-[#2F6B4F]/8 text-[#2F6B4F] dark:text-[#7AC49D] text-xs font-semibold hover:bg-[#2F6B4F]/15 shrink-0 whitespace-nowrap transition-colors"
                             >
                               {isEn ? 'Starter Goal & Cat Setup' : 'ตั้งเป้าหมายเริ่มต้น & รับเลี้ยงแมว'}
                             </button>
@@ -3433,7 +3611,7 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                                 onClose();
                                 onOpenFirstTimeOnboarding('language');
                               }}
-                              className="min-h-[44px] px-3.5 rounded-xl border border-black/12 dark:border-white/15 text-xs font-medium hover:border-[#2F6B4F] shrink-0 transition-colors"
+                              className="min-h-[44px] px-3.5 rounded-xl border border-black/12 dark:border-white/15 text-xs font-medium hover:border-[#2F6B4F] shrink-0 whitespace-nowrap transition-colors"
                             >
                               {isEn ? 'Replay Full Guide (From Language)' : 'เริ่มคู่มือใหม่ตั้งแต่เลือกภาษา'}
                             </button>

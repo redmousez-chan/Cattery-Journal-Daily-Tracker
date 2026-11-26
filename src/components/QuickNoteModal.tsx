@@ -4,7 +4,6 @@ import {
   DEFAULT_JOURNAL_TAGS,
   EXPENSE_CATEGORIES,
   MEAL_PERIOD_OPTIONS,
-  formatLocalDateKey,
   getFolderLabel,
   getTagLabel,
   inferAutoTags,
@@ -12,6 +11,7 @@ import {
   inferDimensionFromFolder,
   type MealPeriodId,
 } from '../data/dimensions';
+import { getLogicalTodayKey } from '../utils/logicalDate';
 import { compressImageFiles } from '../utils/imageAttachment';
 import type { AppLanguage, BuJoEntry, BuJoEntryType } from '../types/journal';
 
@@ -58,7 +58,7 @@ export const QuickNoteModal: React.FC<QuickNoteModalProps> = ({
   onSave,
 }) => {
   const isEn = language === 'en';
-  const todayKey = formatLocalDateKey();
+  const todayKey = getLogicalTodayKey();
   const [type, setType] = useState<BuJoEntryType>(initialType);
   const [content, setContent] = useState(initialContent);
   const [folder, setFolder] = useState(initialFolder || folders[0] || 'หน้าหลัก');
@@ -219,7 +219,7 @@ export const QuickNoteModal: React.FC<QuickNoteModalProps> = ({
 
         {/* Compact Header */}
         <div className="flex items-center justify-between gap-2">
-          <div className="min-w-0">
+          <div className="flex-1 min-w-0">
             <h2 id="quick-note-title" className="text-base font-semibold text-[#1A2620] dark:text-white truncate">
               {isEn ? 'Quick Note / New Entry' : 'จดด่วน / เพิ่มบันทึกใหม่'}
             </h2>

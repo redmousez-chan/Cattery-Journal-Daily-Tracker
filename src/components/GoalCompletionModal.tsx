@@ -20,6 +20,7 @@ import {
   getCatStageInfo,
   getHallOfFameEligibility,
 } from '../data/dimensions';
+import { getLogicalTodayDate, getLogicalTodayKey } from '../utils/logicalDate';
 import type { AppLanguage, CompanionCat, Goal } from '../types/journal';
 import { CatSvg } from './CatSvg';
 
@@ -55,7 +56,7 @@ export const GoalCompletionModal: React.FC<GoalCompletionModalProps> = ({
 }) => {
   const isEn = language === 'en';
   const locale = isEn ? 'en-US' : 'th-TH';
-  const todayKey = formatLocalDateKey();
+  const todayKey = getLogicalTodayKey();
 
   const [extendDays, setExtendDays] = useState<number>(30);
   const [nextTotal, setNextTotal] = useState<number>(100);
@@ -81,7 +82,7 @@ export const GoalCompletionModal: React.FC<GoalCompletionModalProps> = ({
   const reached100 = goal.totalTarget > 0 && goal.currentProgress >= goal.totalTarget;
 
   const previewTargetDate = (() => {
-    const d = new Date();
+    const d = getLogicalTodayDate();
     d.setDate(d.getDate() + extendDays);
     return formatLocalDateKey(d);
   })();
@@ -101,7 +102,7 @@ export const GoalCompletionModal: React.FC<GoalCompletionModalProps> = ({
 
         {/* Header */}
         <div className="px-5 pt-4 pb-3 border-b border-black/8 dark:border-white/10 flex items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5 min-w-0">
+          <div className="flex-1 flex items-center gap-2.5 min-w-0">
             <div
               className={`w-9 h-9 rounded-2xl flex items-center justify-center shrink-0 ${
                 eligibility.eligible
@@ -111,8 +112,8 @@ export const GoalCompletionModal: React.FC<GoalCompletionModalProps> = ({
             >
               {eligibility.eligible ? <Trophy className="w-5 h-5" /> : <Award className="w-5 h-5" />}
             </div>
-            <div className="min-w-0">
-              <div className="text-[11px] font-semibold text-[#2F6B4F] dark:text-[#7AC49D]">
+            <div className="flex-1 min-w-0">
+              <div className="text-[11px] font-semibold text-[#2F6B4F] dark:text-[#7AC49D] truncate">
                 {reached100
                   ? isEn
                     ? 'Goal Target Reached!'
@@ -163,11 +164,11 @@ export const GoalCompletionModal: React.FC<GoalCompletionModalProps> = ({
             </div>
             <div className="min-w-0 flex-1 space-y-1.5">
               <div className="flex items-center justify-between gap-2">
-                <span className="text-sm font-bold truncate">
+                <span className="flex-1 min-w-0 text-sm font-bold truncate">
                   {cat?.unlocked ? cat.name : isEn ? 'Mystery Cat' : 'น้องแมวปริศนา'}
                 </span>
                 <span
-                  className="text-[11px] font-semibold px-2 py-0.5 rounded-lg"
+                  className="text-[11px] font-semibold px-2 py-0.5 rounded-lg whitespace-nowrap shrink-0"
                   style={{
                     backgroundColor: `${dim.accentHex}1A`,
                     color: dim.accentHex,
@@ -280,15 +281,15 @@ export const GoalCompletionModal: React.FC<GoalCompletionModalProps> = ({
 
           {/* Option 1: Renew & Level Up Goal */}
           <div className="rounded-2xl border border-[#2F6B4F]/30 bg-[#2F6B4F]/[0.04] dark:bg-[#2F6B4F]/10 p-4 space-y-3">
-            <div className="flex items-start justify-between gap-2">
-              <div>
-                <div className="text-sm font-semibold flex items-center gap-1.5 text-[#1A2620] dark:text-white">
-                  <RefreshCw className="w-4 h-4 text-[#2F6B4F] dark:text-[#7AC49D]" />
+            <div className="flex flex-wrap sm:flex-nowrap items-start justify-between gap-2.5">
+              <div className="flex-1 min-w-[180px]">
+                <div className="text-sm font-semibold flex items-center gap-1.5 text-[#1A2620] dark:text-white break-words">
+                  <RefreshCw className="w-4 h-4 text-[#2F6B4F] dark:text-[#7AC49D] shrink-0" />
                   <span>
                     {isEn ? 'Option 1: Renew & Level Up Goal' : 'ทางเลือกที่ 1: ต่ออายุและเพิ่มเป้าหมาย'}
                   </span>
                 </div>
-                <p className="text-xs text-[#5E6B63] dark:text-[#98A69D] mt-0.5">
+                <p className="text-xs text-[#5E6B63] dark:text-[#98A69D] mt-0.5 break-words">
                   {isEn
                     ? 'Extend the deadline, raise your target gently, and keep tracking with your cat.'
                     : 'ขยายเวลาเป้าหมาย ปรับเป้าให้ท้าทายขึ้น และดูแลน้องแมวต่อในห้องนั่งเล่น'}
@@ -298,10 +299,10 @@ export const GoalCompletionModal: React.FC<GoalCompletionModalProps> = ({
                 <button
                   type="button"
                   onClick={() => setShowRenewPanel(true)}
-                  className="min-h-[36px] px-3 rounded-xl bg-[#2F6B4F] text-white text-xs font-semibold shrink-0 hover:bg-[#25573F] flex items-center gap-1"
+                  className="min-h-[36px] px-3 rounded-xl bg-[#2F6B4F] text-white text-xs font-semibold shrink-0 whitespace-nowrap hover:bg-[#25573F] flex items-center gap-1"
                 >
                   <span>{isEn ? 'Configure' : 'ต่ออายุ'}</span>
-                  <ArrowUpRight className="w-3.5 h-3.5" />
+                  <ArrowUpRight className="w-3.5 h-3.5 shrink-0" />
                 </button>
               )}
             </div>

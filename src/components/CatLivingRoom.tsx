@@ -11,12 +11,12 @@ import {
 } from 'lucide-react';
 import {
   CAT_GARDEN_UNLOCK_THRESHOLD,
-  formatLocalDateKey,
   getCatCareStatus,
   getCatPlumpness,
   getCatStageInfo,
   isCatChubby,
 } from '../data/dimensions';
+import { getLogicalTodayKey } from '../utils/logicalDate';
 import type { AppLanguage, CompanionCat } from '../types/journal';
 import { CatSvg, type CatAnimState } from './CatSvg';
 
@@ -123,7 +123,7 @@ export const CatLivingRoom: React.FC<CatLivingRoomProps> = ({
   embedded = false,
 }) => {
   const isEn = language === 'en';
-  const todayKey = formatLocalDateKey();
+  const todayKey = getLogicalTodayKey();
 
   const gardenSplitActive = cats.length > CAT_GARDEN_UNLOCK_THRESHOLD;
   const [scene, setScene] = useState<'room' | 'garden'>('room');

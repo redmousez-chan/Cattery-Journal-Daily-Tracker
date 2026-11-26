@@ -1,11 +1,11 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Check, Mic, MicOff, RotateCcw, Sparkles, X } from 'lucide-react';
 import {
-  formatLocalDateKey,
   inferAutoTags,
   inferDefaultExpenseCategory,
   inferDimensionFromFolder,
 } from '../data/dimensions';
+import { getLogicalTodayKey } from '../utils/logicalDate';
 import {
   SMART_VOICE_CATEGORY_META,
   mapSmartCategoryToBuJoMeta,
@@ -112,8 +112,10 @@ export const VoiceNoteModal: React.FC<VoiceNoteModalProps> = ({
   const [categoryOverrides, setCategoryOverrides] = useState<Record<string, SmartVoiceCategory>>({});
   const [removedIds, setRemovedIds] = useState<string[]>([]);
   const recognitionRef = useRef<SpeechRecognitionLike | null>(null);
+  const isStartingRef = useRef(false);
 
-  const speechSupported = Boolean(getSpeechRecognitionCtor());
+  const isSecureEnv = typeof window === 'undefined' ? true : window.isSecureContext !== false;
+  const speechSupported = Boolean(getSpeechRecognitionCtor()) && isSecureEnv;
 
   useEffect(() => {
     if (isOpen) {
@@ -121,11 +123,13 @@ export const VoiceNoteModal: React.FC<VoiceNoteModalProps> = ({
       setCategoryOverrides({});
       setRemovedIds([]);
     } else {
+      isStartingRef.current = false;
       try {
         recognitionRef.current?.stop();
       } catch {
         // ignore stop errors
       }
+      recognitionRef.current = null;
       setIsListening(false);
       setInterimText('');
       setErrorMsg('');
@@ -134,11 +138,13 @@ export const VoiceNoteModal: React.FC<VoiceNoteModalProps> = ({
 
   useEffect(() => {
     return () => {
+      isStartingRef.current = false;
       try {
         recognitionRef.current?.stop();
       } catch {
         // ignore
       }
+      recognitionRef.current = null;
     };
   }, []);
 
@@ -158,16 +164,29 @@ export const VoiceNoteModal: React.FC<VoiceNoteModalProps> = ({
   if (!isOpen) return null;
 
   const stopListening = () => {
+    isStartingRef.current = false;
     try {
       recognitionRef.current?.stop();
     } catch {
       // ignore
     }
+    recognitionRef.current = null;
     setIsListening(false);
     setInterimText('');
   };
 
   const startListening = () => {
+    if (isStartingRef.current || isListening) return;
+
+    if (!isSecureEnv) {
+      setErrorMsg(
+        isEn
+          ? 'Microphone requires a secure HTTPS connection. Please type your note or use your keyboard mic below.'
+          : 'การใช้ไมโครโฟนจำเป็นต้องเปิดผ่าน HTTPS กรุณาพิมพ์ข้อความหรือใช้ไมค์บนแป้นพิมพ์มือถือแทนนะคะ'
+      );
+      return;
+    }
+
     const Ctor = getSpeechRecognitionCtor();
     if (!Ctor) {
       setErrorMsg(
@@ -178,14 +197,25 @@ export const VoiceNoteModal: React.FC<VoiceNoteModalProps> = ({
       return;
     }
 
+    isStartingRef.current = true;
     setErrorMsg('');
     try {
+      if (recognitionRef.current) {
+        try {
+          recognitionRef.current.stop();
+        } catch {
+          // ignore stale session stop error
+        }
+        recognitionRef.current = null;
+      }
+
       const rec = new Ctor();
       rec.lang = isEn ? 'en-US' : 'th-TH';
       rec.continuous = true;
       rec.interimResults = true;
 
       rec.onstart = () => {
+        isStartingRef.current = false;
         setIsListening(true);
       };
 
@@ -194,8 +224,8 @@ export const VoiceNoteModal: React.FC<VoiceNoteModalProps> = ({
         let interimChunk = '';
         for (let i = event.resultIndex; i < event.results.length; i++) {
           const result = event.results[i];
-          const text = result[0]?.transcript || '';
-          if (result.isFinal) {
+          const text = result?.[0]?.transcript || '';
+          if (result?.isFinal) {
             finalChunk += text;
           } else {
             interimChunk += text;
@@ -208,6 +238,7 @@ export const VoiceNoteModal: React.FC<VoiceNoteModalProps> = ({
       };
 
       rec.onerror = (ev) => {
+        isStartingRef.current = false;
         setIsListening(false);
         setInterimText('');
         if (ev.error === 'not-allowed' || ev.error === 'service-not-allowed') {
@@ -215,6 +246,12 @@ export const VoiceNoteModal: React.FC<VoiceNoteModalProps> = ({
             isEn
               ? 'Microphone permission was denied. Please allow mic access or type your note below.'
               : 'ยังไม่ได้อนุญาตสิทธิ์ไมโครโฟน กรุณากดอนุญาตหรือพิมพ์ข้อความด้านล่างแทนได้เลยค่ะ'
+          );
+        } else if (ev.error === 'audio-capture') {
+          setErrorMsg(
+            isEn
+              ? 'No microphone was detected on this device. Please type your note below.'
+              : 'ไม่พบไมโครโฟนบนอุปกรณ์นี้ กรุณาพิมพ์ข้อความด้านล่างแทนได้เลยค่ะ'
           );
         } else if (ev.error !== 'no-speech' && ev.error !== 'aborted') {
           setErrorMsg(
@@ -226,6 +263,10 @@ export const VoiceNoteModal: React.FC<VoiceNoteModalProps> = ({
       };
 
       rec.onend = () => {
+        isStartingRef.current = false;
+        if (recognitionRef.current === rec) {
+          recognitionRef.current = null;
+        }
         setIsListening(false);
         setInterimText('');
       };
@@ -233,6 +274,8 @@ export const VoiceNoteModal: React.FC<VoiceNoteModalProps> = ({
       recognitionRef.current = rec;
       rec.start();
     } catch {
+      isStartingRef.current = false;
+      recognitionRef.current = null;
       setIsListening(false);
       setErrorMsg(
         isEn
@@ -247,7 +290,7 @@ export const VoiceNoteModal: React.FC<VoiceNoteModalProps> = ({
     stopListening();
     const clean = combinedText.trim();
     if (!clean) return;
-    const todayKey = formatLocalDateKey();
+    const todayKey = getLogicalTodayKey();
 
     if (voiceMode === 'auto') {
       const itemsToSave =
@@ -377,12 +420,12 @@ export const VoiceNoteModal: React.FC<VoiceNoteModalProps> = ({
 
         {/* Header */}
         <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2.5 min-w-0">
+          <div className="flex-1 flex items-center gap-2.5 min-w-0">
             <div className="w-9 h-9 rounded-2xl bg-[#2F6B4F]/12 text-[#2F6B4F] dark:text-[#7AC49D] flex items-center justify-center shrink-0">
               <Mic className="w-4 h-4" />
             </div>
-            <div className="min-w-0">
-              <h2 id="voice-note-title" className="text-base font-semibold text-[#1A2620] dark:text-white">
+            <div className="flex-1 min-w-0">
+              <h2 id="voice-note-title" className="text-base font-semibold text-[#1A2620] dark:text-white truncate">
                 {isEn ? 'Voice-to-Log' : 'บันทึกด้วยเสียง'}
               </h2>
               <p className="text-[11px] text-[#5E6B63] dark:text-[#98A69D] truncate">

@@ -39,6 +39,7 @@ import {
   GOAL_REMINDER_PERIOD_OPTIONS,
   inferReminderPeriodFromTime,
 } from '../utils/goalPeriod';
+import { getLogicalTodayDate } from '../utils/logicalDate';
 import { CatSvg } from './CatSvg';
 
 interface OnboardingModalProps {
@@ -61,7 +62,7 @@ interface OnboardingModalProps {
 }
 
 const getDefaultTargetDate = (daysAhead = 30) => {
-  const d = new Date();
+  const d = getLogicalTodayDate();
   d.setDate(d.getDate() + daysAhead);
   return formatLocalDateKey(d);
 };
@@ -215,7 +216,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
   );
 
   const daysUntilTarget = useMemo(() => {
-    const now = new Date();
+    const now = getLogicalTodayDate();
     const target = new Date(`${targetDate}T00:00:00`);
     const diff = Math.ceil((target.getTime() - now.getTime()) / (1000 * 60 * 60 * 24));
     return Math.max(1, Number.isNaN(diff) ? 30 : diff);
@@ -398,7 +399,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
 
   const handleHorizonPick = (h: GoalHorizon) => {
     setHorizon(h);
-    const d = new Date();
+    const d = getLogicalTodayDate();
     if (h === 'day') d.setDate(d.getDate() + 1);
     else if (h === 'week') d.setDate(d.getDate() + 7);
     else if (h === 'month') d.setMonth(d.getMonth() + 1);
@@ -521,15 +522,15 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
         <div className="sm:hidden w-10 h-1.5 bg-black/15 dark:bg-white/20 rounded-full mx-auto mt-3" />
 
         {/* Header */}
-        <div className="px-6 pt-4 pb-3 border-b border-black/8 dark:border-white/10 flex items-center justify-between gap-4">
-          <div className="flex items-center gap-3 min-w-0">
+        <div className="px-5 sm:px-6 pt-4 pb-3 border-b border-black/8 dark:border-white/10 flex items-center justify-between gap-3">
+          <div className="flex-1 flex items-center gap-3 min-w-0">
             <img
               src={SISTER_AVATAR_URL}
               alt="พี่สาวผู้ช่วย Saturday Sister"
               className="w-10 h-10 rounded-full object-cover border border-black/10 shrink-0"
             />
-            <div className="min-w-0">
-              <div className="text-xs text-[#5E6B63] dark:text-[#98A69D]">
+            <div className="flex-1 min-w-0">
+              <div className="text-xs text-[#5E6B63] dark:text-[#98A69D] truncate">
                 {isEn
                   ? `Step ${step} of 3 · ${isEditing ? 'Adjust at your own pace' : 'Let’s start gently together'}`
                   : `ขั้นตอนที่ ${step} จาก 3 · ${isEditing ? 'ปรับเป้าหมายให้พอดีกับตัวเอง' : 'ค่อยๆ เริ่มไปด้วยกันนะ'}`}
@@ -553,7 +554,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
             type="button"
             onClick={onClose}
             aria-label={isEn ? 'Close modal' : 'ปิดหน้าต่าง'}
-            className="min-h-[44px] min-w-[44px] rounded-xl flex items-center justify-center hover:bg-black/5 dark:hover:bg-white/10"
+            className="min-h-[44px] min-w-[44px] rounded-xl flex items-center justify-center hover:bg-black/5 dark:hover:bg-white/10 shrink-0"
           >
             <X className="w-5 h-5" />
           </button>
@@ -842,7 +843,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                         }`}
                       >
                         <div className="flex items-start justify-between gap-2">
-                          <div className="text-sm font-semibold leading-snug">{tpl.title}</div>
+                          <div className="flex-1 min-w-0 text-sm font-semibold leading-snug break-words">{tpl.title}</div>
                           {selected && (
                             <Check className="w-4 h-4 text-[#2F6B4F] dark:text-[#7AC49D] shrink-0 mt-0.5" />
                           )}
@@ -1503,34 +1504,34 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
         </div>
 
         {/* Footer Actions */}
-        <div className="p-4 sm:px-6 border-t border-black/8 dark:border-white/10 flex items-center justify-between gap-3">
+        <div className="p-4 sm:px-6 border-t border-black/8 dark:border-white/10 flex flex-wrap items-center justify-between gap-2.5">
           {step > 1 ? (
             <button
               type="button"
               onClick={() => setStep((s) => (s - 1) as 1 | 2 | 3)}
-              className="min-h-[44px] px-4 rounded-xl border border-black/12 dark:border-white/15 text-sm font-medium flex items-center gap-1.5"
+              className="min-h-[44px] px-3.5 sm:px-4 rounded-xl border border-black/12 dark:border-white/15 text-sm font-medium flex items-center gap-1.5 whitespace-nowrap shrink-0"
             >
-              <ArrowLeft className="w-4 h-4" />
+              <ArrowLeft className="w-4 h-4 shrink-0" />
               <span>{isEn ? 'Back' : 'ย้อนกลับ'}</span>
             </button>
           ) : (
             <button
               type="button"
               onClick={onClose}
-              className="min-h-[44px] px-4 rounded-xl text-sm text-[#5E6B63] dark:text-[#98A69D]"
+              className="min-h-[44px] px-3.5 sm:px-4 rounded-xl text-sm text-[#5E6B63] dark:text-[#98A69D] whitespace-nowrap shrink-0"
             >
               {isEn ? 'Maybe later' : 'ไว้ทีหลังนะ'}
             </button>
           )}
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center justify-end gap-2">
             {isEditing && step < 3 && (
               <button
                 type="button"
                 onClick={handleSubmit}
-                className="min-h-[44px] px-4 rounded-xl border border-[#2F6B4F] text-[#2F6B4F] dark:text-[#7AC49D] text-sm font-medium flex items-center gap-1.5"
+                className="min-h-[44px] px-3.5 sm:px-4 rounded-xl border border-[#2F6B4F] text-[#2F6B4F] dark:text-[#7AC49D] text-sm font-medium flex items-center gap-1.5 whitespace-nowrap shrink-0"
               >
-                <Check className="w-4 h-4" />
+                <Check className="w-4 h-4 shrink-0" />
                 <span>{isEn ? 'Save Now' : 'บันทึกเลย'}</span>
               </button>
             )}
@@ -1539,18 +1540,18 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
               <button
                 type="button"
                 onClick={() => setStep((s) => (s + 1) as 1 | 2 | 3)}
-                className="min-h-[44px] px-5 rounded-xl bg-[#2F6B4F] text-white text-sm font-medium flex items-center gap-1.5 hover:bg-[#25573F] transition-colors"
+                className="min-h-[44px] px-4 sm:px-5 rounded-xl bg-[#2F6B4F] text-white text-sm font-medium flex items-center gap-1.5 hover:bg-[#25573F] transition-colors whitespace-nowrap shrink-0"
               >
                 <span>{isEn ? 'Next' : 'ถัดไป'}</span>
-                <ArrowRight className="w-4 h-4" />
+                <ArrowRight className="w-4 h-4 shrink-0" />
               </button>
             ) : (
               <button
                 type="button"
                 onClick={handleSubmit}
-                className="min-h-[44px] px-5 rounded-xl bg-[#2F6B4F] text-white text-sm font-medium flex items-center gap-1.5 hover:bg-[#25573F] transition-colors"
+                className="min-h-[44px] px-4 sm:px-5 rounded-xl bg-[#2F6B4F] text-white text-sm font-medium flex items-center gap-1.5 hover:bg-[#25573F] transition-colors whitespace-nowrap shrink-0"
               >
-                <Check className="w-4 h-4" />
+                <Check className="w-4 h-4 shrink-0" />
                 <span>
                   {isEditing
                     ? isEn

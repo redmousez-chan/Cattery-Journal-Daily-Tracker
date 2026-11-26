@@ -7,6 +7,7 @@ import {
   getCatStageInfo,
 } from '../data/dimensions';
 import type { AccentTheme, AppLanguage, CompanionCat, Goal } from '../types/journal';
+import { getLogicalTodayDate, getLogicalTodayKey } from '../utils/logicalDate';
 import { CatSvg } from './CatSvg';
 
 export interface SharePayload {
@@ -253,7 +254,7 @@ export const ShareAchievementModal: React.FC<ShareAchievementModalProps> = ({
       ctx.fillStyle = '#5E6B63';
       ctx.font = '400 20px "IBM Plex Sans Thai", sans-serif';
       ctx.fillText(
-        `Cattery Journal - Daily Trackers · ${new Date().toLocaleDateString(numLocale)}`,
+        `Cattery Journal - Daily Trackers · ${getLogicalTodayDate().toLocaleDateString(numLocale)}`,
         width / 2,
         984
       );
@@ -274,13 +275,14 @@ export const ShareAchievementModal: React.FC<ShareAchievementModalProps> = ({
         setStatusMsg(isEn ? 'Unable to generate image in this browser.' : 'ไม่สามารถสร้างภาพได้ในเบราว์เซอร์นี้');
         return;
       }
+      const dateKey = getLogicalTodayKey();
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
       a.download =
         mode === 'goal'
-          ? `cattery-journal-goal-${new Date().toISOString().slice(0, 10)}.png`
-          : `cattery-journal-cat-${cat.coat}-${new Date().toISOString().slice(0, 10)}.png`;
+          ? `cattery-journal-goal-${dateKey}.png`
+          : `cattery-journal-cat-${cat.coat}-${dateKey}.png`;
       a.click();
       URL.revokeObjectURL(url);
       setStatusMsg(

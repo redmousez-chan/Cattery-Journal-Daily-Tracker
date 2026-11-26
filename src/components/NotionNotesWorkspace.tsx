@@ -31,6 +31,7 @@ import {
   inferDefaultExpenseCategory,
   inferDimensionFromFolder,
 } from '../data/dimensions';
+import { getLogicalTodayKey } from '../utils/logicalDate';
 import { EntryEditModal } from './EntryEditModal';
 import type {
   AppLanguage,
@@ -298,7 +299,7 @@ export const NotionNotesWorkspace: React.FC<NotionNotesWorkspaceProps> = ({
   onActionToast,
 }) => {
   const isEn = language === 'en';
-  const todayKey = formatLocalDateKey();
+  const todayKey = getLogicalTodayKey();
   const tomorrowKey = useMemo(() => {
     const d = new Date(`${todayKey}T00:00:00`);
     d.setDate(d.getDate() + 1);
