@@ -20,8 +20,10 @@ import {
   List,
   Plus,
   RotateCcw,
+  Settings,
   Smile,
   Sparkles,
+  Trash2,
   Wallet,
   X,
 } from 'lucide-react';
@@ -30,6 +32,7 @@ import { EntryEditModal } from './EntryEditModal';
 import { PlannerLedgerWorkspace } from './PlannerLedgerWorkspace';
 import { PlannerMoodWorkspace } from './PlannerMoodWorkspace';
 import { DailyDiaryView } from './DailyDiaryView';
+import { UnifiedSwipeCard } from './UnifiedSwipeCard';
 import type { PlannerLaunchTarget } from './DashboardView';
 import { compressImageFiles } from '../utils/imageAttachment';
 import {
@@ -72,6 +75,9 @@ import type {
   BuJoEntryType,
   CalendarEventItem,
   DailyTrackerLog,
+  FamilyHouseListItem,
+  FamilyPrivacySettings,
+  FamilyRoom,
   FinanceTransaction,
   FolderDatabaseConfig,
   PeriodCycleEntry,
@@ -188,6 +194,17 @@ interface PlannerViewProps {
   onToggleSection?: (id: PlannerSectionId) => void;
   onMoveSection?: (id: PlannerSectionId, direction: 'up' | 'down') => void;
   onResetLayout?: () => void;
+  familyRoom?: FamilyRoom | null;
+  familyPrivacy?: FamilyPrivacySettings;
+  onAddFamilyCalendarItem?: (input: { title: string; date: string; time?: string }) => Promise<void>;
+  onDeleteFamilyCalendarItem?: (id: string) => Promise<void>;
+  onAddFamilyHouseItem?: (input: {
+    title: string;
+    kind: FamilyHouseListItem['kind'];
+  }) => Promise<void>;
+  onToggleFamilyHouseItem?: (id: string) => Promise<void>;
+  onDeleteFamilyHouseItem?: (id: string) => Promise<void>;
+  onOpenFamilyManage?: () => void;
 }
 
 type HorizonView = 'day' | 'week' | 'month' | 'year' | 'notes' | 'finance' | 'mood';
@@ -336,8 +353,22 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
   onToggleSection,
   onMoveSection,
   onResetLayout,
+  familyRoom = null,
+  familyPrivacy,
+  onAddFamilyCalendarItem,
+  onDeleteFamilyCalendarItem,
+  onAddFamilyHouseItem,
+  onToggleFamilyHouseItem,
+  onDeleteFamilyHouseItem,
+  onOpenFamilyManage,
 }) => {
   const isEn = state.language === 'en';
+  const shareFamilyCalList = familyPrivacy?.shareFamilyCalendarAndList !== false;
+  const [famCalTitle, setFamCalTitle] = useState('');
+  const [famCalTime, setFamCalTime] = useState('18:30');
+  const [famCalDate, setFamCalDate] = useState('');
+  const [famHouseTitle, setFamHouseTitle] = useState('');
+  const [famHouseKind, setFamHouseKind] = useState<FamilyHouseListItem['kind']>('shopping');
   const periodEnabled = state.periodSettings?.enabled !== false;
   const [horizon, setHorizon] = useState<HorizonView>(() => {
     const def = state.plannerDefaultView || 'day';
@@ -914,8 +945,13 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
   const isTimelineTab =
     horizon === 'day' || horizon === 'week' || horizon === 'month' || horizon === 'year';
 
+  const dayFamilyEvents = useMemo(() => {
+    if (!familyRoom || !shareFamilyCalList) return [];
+    return (familyRoom.sharedCalendarItems || []).filter((ev) => ev.date === selectedDate);
+  }, [familyRoom, shareFamilyCalList, selectedDate]);
+
   const pendingTotalCount = pendingTaskEntries.length + dayTodos.length;
-  const remindersTotalCount = dayEvents.length + reminderEntries.length;
+  const remindersTotalCount = dayEvents.length + reminderEntries.length + dayFamilyEvents.length;
 
   const activeOrderedGoals = useMemo(
     () => orderedGoals.filter((g) => !g.trackingEnded),
@@ -1396,12 +1432,16 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                       </div>
                     ))}
 
-                    {/* 2. Tasks & Priority Items (Actionable Highlight Strip) */}
+                    {/* 2. Tasks & Priority Items (Actionable Highlight Strip with Unified Swipe) */}
                     {taskEntries.map((en) => {
                       const isPriority = en.type === 'priority';
-                      return (
+                      const nextDayKey = (() => {
+                        const d = new Date(`${wd.key}T00:00:00`);
+                        d.setDate(d.getDate() + 1);
+                        return formatLocalDateKey(d);
+                      })();
+                      const rowEl = (
                         <div
-                          key={en.id}
                           className={`px-2 py-1 rounded-r-lg border-l-2 truncate font-medium ${
                             en.status === 'done'
                               ? 'border-black/15 dark:border-white/15 bg-black/[0.03] dark:bg-white/[0.04] text-[#5E6B63] dark:text-[#98A69D] line-through opacity-65'
@@ -1414,6 +1454,38 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                           {en.status === 'done' ? '✓ ' : isPriority ? '★ ' : '• '}
                           {en.content}
                         </div>
+                      );
+                      if (en.status === 'done') {
+                        return <React.Fragment key={en.id}>{rowEl}</React.Fragment>;
+                      }
+                      return (
+                        <UnifiedSwipeCard
+                          key={en.id}
+                          language={state.language}
+                          roundedClass="rounded-lg"
+                          snoozeLabel={isEn ? 'Tomorrow ➡️' : 'เลื่อนไปพรุ่งนี้ ➡️'}
+                          completeLabel={isEn ? '⬅️ Done' : '⬅️ ทำเสร็จแล้ว'}
+                          onSnoozeTomorrow={() => {
+                            if (onRescheduleBuJoEntry) {
+                              onRescheduleBuJoEntry(en.id, nextDayKey);
+                            } else {
+                              onUpdateBuJoStatus(en.id, 'migrated', nextDayKey);
+                            }
+                            onActionToast?.(
+                              isEn ? 'Moved to next day' : 'เลื่อนไปวันถัดไปแล้ว',
+                              en.content
+                            );
+                          }}
+                          onComplete={() => {
+                            onUpdateBuJoStatus(en.id, 'done');
+                            onActionToast?.(
+                              isEn ? 'Task completed!' : 'ทำเสร็จแล้ว!',
+                              en.content
+                            );
+                          }}
+                        >
+                          {rowEl}
+                        </UnifiedSwipeCard>
                       );
                     })}
 
@@ -1511,12 +1583,18 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
               {monthCells.map((cell, idx) => {
                 if (!cell) return <div key={`empty-${idx}`} />;
                 const cellEntries = state.bujoEntries.filter((e) => e.date === cell);
+                const familyCellEventsCount =
+                  familyRoom && shareFamilyCalList
+                    ? (familyRoom.sharedCalendarItems || []).filter((e) => e.date === cell).length
+                    : 0;
                 const eventsCount =
                   state.calendarEvents.filter((e) => e.date === cell).length +
-                  cellEntries.filter((e) => e.type === 'event').length;
+                  cellEntries.filter((e) => e.type === 'event').length +
+                  familyCellEventsCount;
                 const count =
                   cellEntries.length +
-                  state.calendarEvents.filter((e) => e.date === cell).length;
+                  state.calendarEvents.filter((e) => e.date === cell).length +
+                  familyCellEventsCount;
                 const cellMood = state.dailyLogs[cell]?.moodScore;
                 const moodMeta = cellMood ? MOOD_META[cellMood] : null;
                 const active = cell === selectedDate;
@@ -1540,11 +1618,18 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                       className={`w-full min-h-[66px] rounded-xl p-1.5 flex flex-col items-center justify-between text-xs transition-colors border ${
                         active
                           ? 'bg-[#2F6B4F] text-white border-[#2F6B4F]'
+                          : familyCellEventsCount > 0
+                          ? 'bg-[#FFFBF2] dark:bg-[#221D13]/70 hover:bg-amber-50 dark:hover:bg-amber-900/20 border-amber-400/50'
                           : 'bg-[#FAF8F4] dark:bg-white/5 hover:bg-black/5 border-transparent'
                       }`}
                     >
-                      <span className="font-mono-num font-medium text-[11px]">
+                      <span className="font-mono-num font-medium text-[11px] inline-flex items-center gap-0.5">
                         {Number(cell.slice(8))}
+                        {familyCellEventsCount > 0 && (
+                          <span className="text-[9px]" aria-label={isEn ? 'Family event' : 'นัดครอบครัว'}>
+                            🏠
+                          </span>
+                        )}
                       </span>
                       {moodMeta ? (
                         <span
@@ -1566,6 +1651,8 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                         className={`text-[9px] font-mono-num truncate max-w-full ${
                           active
                             ? 'text-white/90'
+                            : familyCellEventsCount > 0
+                            ? 'text-amber-700 dark:text-amber-300 font-semibold'
                             : eventsCount > 0
                             ? 'text-[#1F7A7A] dark:text-[#7CD0CE] font-semibold'
                             : 'opacity-80'
@@ -1625,6 +1712,136 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                 </div>
               );
             })()}
+
+            {/* Integrated Family Shared Calendar Section */}
+            {familyRoom && shareFamilyCalList ? (
+              <div className="mt-4 pt-4 border-t border-amber-400/30 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-500/15 text-amber-800 dark:text-amber-300 text-[11px] font-bold shrink-0">
+                      🏠 {isEn ? 'Shared' : 'ส่วนกลาง'}
+                    </span>
+                    <h3 className="text-sm font-semibold truncate">
+                      {isEn
+                        ? `Family Calendar · ${familyRoom.roomName}`
+                        : `นัดหมายครอบครัว · ${familyRoom.roomName}`}
+                    </h3>
+                  </div>
+                  {onOpenFamilyManage && (
+                    <button
+                      type="button"
+                      onClick={onOpenFamilyManage}
+                      className="min-h-[30px] px-2.5 rounded-xl bg-[#FAF8F4] dark:bg-white/5 border border-black/10 dark:border-white/12 text-[11px] font-medium inline-flex items-center gap-1 hover:border-[#2F6B4F] whitespace-nowrap shrink-0"
+                    >
+                      <Settings className="w-3 h-3" />
+                      <span>{isEn ? 'Manage Home' : 'จัดการบ้านครอบครัว'}</span>
+                    </button>
+                  )}
+                </div>
+
+                {onAddFamilyCalendarItem && (
+                  <form
+                    onSubmit={async (e) => {
+                      e.preventDefault();
+                      if (!famCalTitle.trim()) return;
+                      const targetDate = famCalDate || selectedDate;
+                      await onAddFamilyCalendarItem({
+                        title: famCalTitle.trim(),
+                        date: targetDate,
+                        time: famCalTime || undefined,
+                      });
+                      setFamCalTitle('');
+                    }}
+                    className="grid grid-cols-1 sm:grid-cols-[1fr_auto_auto_auto] gap-2"
+                  >
+                    <input
+                      type="text"
+                      value={famCalTitle}
+                      onChange={(e) => setFamCalTitle(e.target.value)}
+                      placeholder={
+                        isEn
+                          ? 'Add shared family event (e.g., Dinner at mom’s)...'
+                          : 'เพิ่มนัดครอบครัว เช่น กินข้าวบ้านแม่, พาแมวหาหมอ...'
+                      }
+                      className="min-h-[38px] px-3 rounded-xl bg-[#FFFBF2] dark:bg-[#101714] border border-amber-400/40 text-xs sm:text-sm"
+                    />
+                    <input
+                      type="date"
+                      value={famCalDate || selectedDate}
+                      onChange={(e) => setFamCalDate(e.target.value)}
+                      className="min-h-[38px] px-2.5 rounded-xl bg-[#FAF8F4] dark:bg-[#101714] border border-black/10 dark:border-white/12 text-xs font-mono-num"
+                    />
+                    <input
+                      type="time"
+                      value={famCalTime}
+                      onChange={(e) => setFamCalTime(e.target.value)}
+                      className="min-h-[38px] px-2.5 rounded-xl bg-[#FAF8F4] dark:bg-[#101714] border border-black/10 dark:border-white/12 text-xs font-mono-num"
+                    />
+                    <button
+                      type="submit"
+                      className="min-h-[38px] px-3.5 rounded-xl bg-[#2F6B4F] hover:bg-[#25573F] text-white text-xs font-semibold whitespace-nowrap"
+                    >
+                      + {isEn ? 'Add' : 'เพิ่มนัด'}
+                    </button>
+                  </form>
+                )}
+
+                {(familyRoom.sharedCalendarItems || []).length === 0 ? (
+                  <p className="text-xs text-[#5E6B63] dark:text-[#98A69D]">
+                    {isEn
+                      ? 'No shared family events yet. Add one above so everyone sees it.'
+                      : 'ยังไม่มีนัดหมายครอบครัวส่วนกลาง เพิ่มด้านบนเพื่อให้ทุกคนในบ้านเห็นพร้อมกัน'}
+                  </p>
+                ) : (
+                  <div className="space-y-1.5">
+                    {(familyRoom.sharedCalendarItems || []).slice(0, 6).map((ev) => (
+                      <div
+                        key={ev.id}
+                        className="rounded-xl bg-[#FFFBF2] dark:bg-[#221D13]/70 border border-amber-400/40 px-3 py-2 flex items-center justify-between gap-2"
+                      >
+                        <div className="min-w-0 flex-1">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-800 dark:text-amber-300 text-[10px] font-bold shrink-0">
+                              🏠 {isEn ? 'Shared' : 'ส่วนกลาง'}
+                            </span>
+                            <span className="text-xs sm:text-sm font-medium break-words">
+                              {ev.title}
+                            </span>
+                          </div>
+                          <div className="text-[11px] font-mono-num text-[#5E6B63] dark:text-[#98A69D] mt-0.5">
+                            {ev.date}
+                            {ev.time ? ` · ${ev.time}` : ''} · {ev.addedByName}
+                          </div>
+                        </div>
+                        {onDeleteFamilyCalendarItem && (
+                          <button
+                            type="button"
+                            onClick={() => void onDeleteFamilyCalendarItem(ev.id)}
+                            aria-label={isEn ? 'Delete family event' : 'ลบนัดครอบครัว'}
+                            className="p-1.5 rounded-lg text-[#5E6B63] hover:text-rose-600 hover:bg-rose-500/10 shrink-0"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            ) : !familyRoom && onOpenFamilyManage ? (
+              <div className="mt-4 pt-3 border-t border-black/6 dark:border-white/8 flex flex-wrap items-center justify-between gap-2 text-xs text-[#5E6B63] dark:text-[#98A69D]">
+                <span>
+                  🏠 {isEn ? 'Want a shared Family Calendar here?' : 'อยากมีปฏิทินนัดหมายครอบครัวส่วนกลางที่นี่ไหม?'}
+                </span>
+                <button
+                  type="button"
+                  onClick={onOpenFamilyManage}
+                  className="px-2.5 py-1 rounded-lg bg-[#2F6B4F]/10 text-[#2F6B4F] dark:text-[#7AC49D] font-semibold hover:bg-[#2F6B4F]/18 whitespace-nowrap"
+                >
+                  ⚙️ {isEn ? 'Manage Family Home' : 'จัดการบ้านครอบครัว'}
+                </button>
+              </div>
+            ) : null}
           </div>
 
           {/* Weekly Planning Summary Cards below Monthly Calendar (Focused on Appointments & Tasks) */}
@@ -1734,43 +1951,191 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
 
       {/* SMART JOURNAL ARCHIVE / TO-DO / SHOPPING WORKSPACE */}
       {horizon === 'notes' && (
-        <NotionNotesWorkspace
-          entries={state.bujoEntries}
-          folders={state.customFolders}
-          availableTags={state.customTags || DEFAULT_JOURNAL_TAGS}
-          transactions={state.transactions}
-          hideFinancialAmounts={state.privacy.hideFinancialAmounts}
-          onOpenFinance={() => setHorizon('finance')}
-          language={state.language}
-          initialQuery={notesInitialQuery}
-          initialFolder={notesInitialFolder}
-          todoList={state.todoList || []}
-          onAddTodoItem={onAddTodoItem}
-          onUpdateTodoItem={onUpdateTodoItem}
-          onToggleTodoItem={onToggleTodoItem}
-          onDeleteTodoItem={onDeleteTodoItem}
-          onClearCompletedTodos={onClearCompletedTodos}
-          shoppingList={state.shoppingList || []}
-          onAddShoppingItem={onAddShoppingItem}
-          onUpdateShoppingItem={onUpdateShoppingItem}
-          onToggleShoppingItem={onToggleShoppingItem}
-          onDeleteShoppingItem={onDeleteShoppingItem}
-          onClearCheckedShoppingItems={onClearCheckedShoppingItems}
-          onAddEntry={onAddBuJoEntry}
-          onUpdateEntry={onUpdateBuJoEntry}
-          onToggleEntryDone={(id, nextDone) => onUpdateBuJoStatus(id, nextDone ? 'done' : 'open')}
-          folderDatabases={state.folderDatabases}
-          onUpdateFolderDatabase={onUpdateFolderDatabase}
-          onAddFolder={onAddCustomFolder}
-          onDeleteFolder={onDeleteCustomFolder}
-          onAddTag={onAddCustomTag}
-          onDeleteEntry={onDeleteBuJoEntry}
-          onJumpToDate={(dateKey) => {
-            setSelectedDate(dateKey);
-            selectTimelineHorizon('day');
-          }}
-          onActionToast={onActionToast}
-        />
+        <div className="space-y-4">
+          {familyRoom && shareFamilyCalList && (
+            <section className="rounded-3xl bg-gradient-to-br from-[#FFFBF2] via-white to-[#F4FAF6] dark:from-[#221D13]/90 dark:via-[#17211C] dark:to-[#15221B] border-2 border-amber-400/45 p-4 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2 min-w-0">
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-500/15 text-amber-800 dark:text-amber-300 text-[11px] font-bold shrink-0">
+                    🏠 {isEn ? 'Shared' : 'ส่วนกลาง'}
+                  </span>
+                  <h3 className="text-sm font-bold truncate">
+                    {isEn
+                      ? `House Shopping & Meals · ${familyRoom.roomName}`
+                      : `ลิสต์ของใช้ & มื้ออาหารในบ้าน · ${familyRoom.roomName}`}
+                  </h3>
+                </div>
+                {onOpenFamilyManage && (
+                  <button
+                    type="button"
+                    onClick={onOpenFamilyManage}
+                    className="min-h-[30px] px-2.5 rounded-xl bg-white/90 dark:bg-[#101714] border border-black/10 dark:border-white/12 text-[11px] font-medium inline-flex items-center gap-1 hover:border-[#2F6B4F] whitespace-nowrap shrink-0"
+                  >
+                    <Settings className="w-3 h-3" />
+                    <span>{isEn ? 'Manage Home' : 'จัดการบ้านครอบครัว'}</span>
+                  </button>
+                )}
+              </div>
+
+              {onAddFamilyHouseItem && (
+                <form
+                  onSubmit={async (e) => {
+                    e.preventDefault();
+                    if (!famHouseTitle.trim()) return;
+                    await onAddFamilyHouseItem({
+                      title: famHouseTitle.trim(),
+                      kind: famHouseKind,
+                    });
+                    setFamHouseTitle('');
+                  }}
+                  className="flex flex-wrap sm:flex-nowrap items-center gap-2"
+                >
+                  <div className="inline-flex rounded-xl bg-white dark:bg-[#101714] border border-black/10 dark:border-white/12 p-0.5 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => setFamHouseKind('shopping')}
+                      className={`min-h-[32px] px-2.5 rounded-lg text-[11px] font-semibold whitespace-nowrap ${
+                        famHouseKind === 'shopping'
+                          ? 'bg-amber-500 text-white'
+                          : 'text-[#5E6B63] dark:text-[#98A69D]'
+                      }`}
+                    >
+                      🛒 {isEn ? 'Buy' : 'ของใช้'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setFamHouseKind('meal')}
+                      className={`min-h-[32px] px-2.5 rounded-lg text-[11px] font-semibold whitespace-nowrap ${
+                        famHouseKind === 'meal'
+                          ? 'bg-amber-500 text-white'
+                          : 'text-[#5E6B63] dark:text-[#98A69D]'
+                      }`}
+                    >
+                      🍽️ {isEn ? 'Meal' : 'มื้ออาหาร'}
+                    </button>
+                  </div>
+                  <input
+                    type="text"
+                    value={famHouseTitle}
+                    onChange={(e) => setFamHouseTitle(e.target.value)}
+                    placeholder={
+                      famHouseKind === 'shopping'
+                        ? isEn
+                          ? 'Add shared grocery item (e.g., Cat litter, milk)...'
+                          : 'เพิ่มของที่ต้องซื้อเข้าบ้าน เช่น ทรายแมว, ไข่ไก่...'
+                        : isEn
+                        ? 'Add family meal idea (e.g., Shabu tonight)...'
+                        : 'เพิ่มไอเดียมื้ออาหารบ้านเรา เช่น เย็นนี้กินชาบู...'
+                    }
+                    className="flex-1 min-w-[160px] min-h-[38px] px-3 rounded-xl bg-white dark:bg-[#101714] border border-amber-400/40 text-xs sm:text-sm"
+                  />
+                  <button
+                    type="submit"
+                    className="min-h-[38px] px-3.5 rounded-xl bg-[#2F6B4F] hover:bg-[#25573F] text-white text-xs font-semibold whitespace-nowrap shrink-0"
+                  >
+                    + {isEn ? 'Add' : 'เพิ่ม'}
+                  </button>
+                </form>
+              )}
+
+              {(familyRoom.sharedHouseList || []).length === 0 ? (
+                <p className="text-xs text-[#5E6B63] dark:text-[#98A69D]">
+                  {isEn
+                    ? 'Shared house list is empty — add groceries or dinner plans for everyone!'
+                    : 'ยังไม่มีรายการของใช้หรือมื้ออาหารส่วนกลาง พิมพ์เพิ่มด้านบนเพื่อช่วยกันจดได้เลย'}
+                </p>
+              ) : (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                  {(familyRoom.sharedHouseList || []).map((item) => (
+                    <div
+                      key={item.id}
+                      className="rounded-xl bg-white/90 dark:bg-[#101714]/80 border border-amber-400/30 px-2.5 py-2 flex items-center justify-between gap-2"
+                    >
+                      <button
+                        type="button"
+                        onClick={() => onToggleFamilyHouseItem && void onToggleFamilyHouseItem(item.id)}
+                        className="flex items-center gap-2 min-w-0 flex-1 text-left"
+                      >
+                        <span
+                          className={`w-5 h-5 rounded-md border flex items-center justify-center shrink-0 text-[11px] ${
+                            item.checked
+                              ? 'bg-[#2F6B4F] border-[#2F6B4F] text-white'
+                              : 'border-amber-500/50 bg-amber-500/5'
+                          }`}
+                        >
+                          {item.checked ? '✓' : ''}
+                        </span>
+                        <span className="text-xs shrink-0">
+                          {item.kind === 'meal' ? '🍽️' : '🛒'}
+                        </span>
+                        <span
+                          className={`text-xs sm:text-sm truncate ${
+                            item.checked ? 'line-through opacity-55' : 'font-medium'
+                          }`}
+                        >
+                          {item.title}
+                        </span>
+                      </button>
+                      <div className="flex items-center gap-1 shrink-0">
+                        <span className="text-[10px] text-[#5E6B63] dark:text-[#98A69D] hidden sm:inline">
+                          {item.addedByName}
+                        </span>
+                        {onDeleteFamilyHouseItem && (
+                          <button
+                            type="button"
+                            onClick={() => void onDeleteFamilyHouseItem(item.id)}
+                            aria-label={isEn ? 'Remove shared item' : 'ลบรายการส่วนกลาง'}
+                            className="p-1 rounded-lg text-[#5E6B63] hover:text-rose-600 hover:bg-rose-500/10"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </section>
+          )}
+
+          <NotionNotesWorkspace
+            entries={state.bujoEntries}
+            folders={state.customFolders}
+            availableTags={state.customTags || DEFAULT_JOURNAL_TAGS}
+            transactions={state.transactions}
+            hideFinancialAmounts={state.privacy.hideFinancialAmounts}
+            onOpenFinance={() => setHorizon('finance')}
+            language={state.language}
+            initialQuery={notesInitialQuery}
+            initialFolder={notesInitialFolder}
+            todoList={state.todoList || []}
+            onAddTodoItem={onAddTodoItem}
+            onUpdateTodoItem={onUpdateTodoItem}
+            onToggleTodoItem={onToggleTodoItem}
+            onDeleteTodoItem={onDeleteTodoItem}
+            onClearCompletedTodos={onClearCompletedTodos}
+            shoppingList={state.shoppingList || []}
+            onAddShoppingItem={onAddShoppingItem}
+            onUpdateShoppingItem={onUpdateShoppingItem}
+            onToggleShoppingItem={onToggleShoppingItem}
+            onDeleteShoppingItem={onDeleteShoppingItem}
+            onClearCheckedShoppingItems={onClearCheckedShoppingItems}
+            onAddEntry={onAddBuJoEntry}
+            onUpdateEntry={onUpdateBuJoEntry}
+            onToggleEntryDone={(id, nextDone) => onUpdateBuJoStatus(id, nextDone ? 'done' : 'open')}
+            folderDatabases={state.folderDatabases}
+            onUpdateFolderDatabase={onUpdateFolderDatabase}
+            onAddFolder={onAddCustomFolder}
+            onDeleteFolder={onDeleteCustomFolder}
+            onAddTag={onAddCustomTag}
+            onDeleteEntry={onDeleteBuJoEntry}
+            onJumpToDate={(dateKey) => {
+              setSelectedDate(dateKey);
+              selectTimelineHorizon('day');
+            }}
+            onActionToast={onActionToast}
+          />
+        </div>
       )}
 
       {/* INCOME & EXPENSE LEDGER WORKSPACE */}
@@ -1900,13 +2265,22 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
               style={{ order: getSectionOrder('pendingTasks') }}
               className="rounded-3xl bg-[#F4F8FB] dark:bg-[#141E25] border border-[#C5D9E8]/75 dark:border-[#3A6D92]/35 p-4 sm:p-5 space-y-3"
             >
-              <div className="flex items-center justify-between gap-2">
-                <h2 className="text-base font-semibold text-[#1D4461] dark:text-[#8BC0E8]">
-                  {isEn ? '1. Pending Tasks' : '1. งานที่ค้างวันนี้'}
-                </h2>
-                <span className="text-xs font-mono-num text-[#4A6B82] dark:text-[#8FB0C9]">
-                  {pendingTotalCount} {isEn ? 'open' : 'รายการ'}
-                </span>
+              <div className="space-y-0.5">
+                <div className="flex items-center justify-between gap-2">
+                  <h2 className="text-base font-semibold text-[#1D4461] dark:text-[#8BC0E8]">
+                    {isEn ? '1. Pending Tasks' : '1. งานที่ค้างวันนี้'}
+                  </h2>
+                  <span className="text-xs font-mono-num text-[#4A6B82] dark:text-[#8FB0C9]">
+                    {pendingTotalCount} {isEn ? 'open' : 'รายการ'}
+                  </span>
+                </div>
+                {pendingTotalCount > 0 && (
+                  <p className="text-[11px] text-[#4A6B82]/85 dark:text-[#8FB0C9]/85">
+                    {isEn
+                      ? 'Swipe right = Tomorrow ➡️ · Swipe left = Done ⬅️'
+                      : 'ปัดขวา = เลื่อนไปพรุ่งนี้ ➡️ · ปัดซ้าย = ทำเสร็จแล้ว ⬅️'}
+                  </p>
+                )}
               </div>
 
               {pendingTotalCount === 0 ? (
@@ -1930,9 +2304,36 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                       <LongPressCard
                         key={entry.id}
                         onLongPress={() => setEditingEntry(entry)}
-                        className="py-2.5 first:pt-0.5 last:pb-0.5 select-none space-y-2"
+                        className="py-2 first:pt-0.5 last:pb-0.5 select-none space-y-2"
                       >
-                        <div className="flex items-start gap-2">
+                        <UnifiedSwipeCard
+                          language={state.language}
+                          roundedClass="rounded-xl"
+                          allowDragOnButtons
+                          animateExit
+                          snoozeLabel={isEn ? 'Tomorrow ➡️' : 'เลื่อนไปพรุ่งนี้ ➡️'}
+                          completeLabel={isEn ? '⬅️ Done' : '⬅️ ทำเสร็จแล้ว'}
+                          onSnoozeTomorrow={() => {
+                            if (onRescheduleBuJoEntry) {
+                              onRescheduleBuJoEntry(entry.id, tomorrowKey);
+                            } else {
+                              onUpdateBuJoStatus(entry.id, 'migrated', tomorrowKey);
+                            }
+                            setReschedulePendingId(null);
+                            onActionToast?.(
+                              isEn ? 'Moved to tomorrow' : 'เลื่อนไปวันพรุ่งนี้แล้ว',
+                              entry.content
+                            );
+                          }}
+                          onComplete={() => {
+                            onUpdateBuJoStatus(entry.id, 'done');
+                            onActionToast?.(
+                              isEn ? 'Task completed!' : 'ทำเสร็จแล้ว!',
+                              entry.content
+                            );
+                          }}
+                        >
+                        <div className="flex items-start gap-2 bg-[#F4F8FB] dark:bg-[#141E25] py-0.5">
                           <button
                             type="button"
                             onClick={() => onUpdateBuJoStatus(entry.id, 'done')}
@@ -1991,6 +2392,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                           </button>
                           <button
                             type="button"
+                            data-no-swipe="true"
                             onClick={() => {
                               if (isRescheduling) {
                                 setReschedulePendingId(null);
@@ -2006,6 +2408,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                             <CalendarDays className="w-4 h-4" />
                           </button>
                         </div>
+                        </UnifiedSwipeCard>
 
                         {isRescheduling && (
                           <div className="pl-9 flex flex-wrap items-center gap-1.5 text-xs">
@@ -2083,33 +2486,64 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                   {dayTodos.map((todo) => {
                     const pMeta = TODO_PRIORITY_META[todo.priority] || TODO_PRIORITY_META.medium;
                     return (
-                      <div key={todo.id} className="py-2.5 last:pb-0.5">
-                        <button
-                          type="button"
-                          onClick={() => onToggleTodoItem?.(todo.id)}
-                          className="w-full text-left flex items-start gap-3 min-h-[44px]"
+                      <div key={todo.id} className="py-2 last:pb-0.5">
+                        <UnifiedSwipeCard
+                          language={state.language}
+                          roundedClass="rounded-xl"
+                          allowDragOnButtons
+                          animateExit
+                          snoozeLabel={isEn ? 'Tomorrow ➡️' : 'เลื่อนไปพรุ่งนี้ ➡️'}
+                          completeLabel={isEn ? '⬅️ Done' : '⬅️ ทำเสร็จแล้ว'}
+                          onSnoozeTomorrow={
+                            onUpdateTodoItem
+                              ? () => {
+                                  onUpdateTodoItem(todo.id, { dueDate: tomorrowKey });
+                                  onActionToast?.(
+                                    isEn ? 'Moved to tomorrow' : 'เลื่อนไปวันพรุ่งนี้แล้ว',
+                                    todo.title
+                                  );
+                                }
+                              : undefined
+                          }
+                          onComplete={
+                            onToggleTodoItem
+                              ? () => {
+                                  onToggleTodoItem(todo.id);
+                                  onActionToast?.(
+                                    isEn ? 'To-Do completed!' : 'ทำเสร็จแล้ว!',
+                                    todo.title
+                                  );
+                                }
+                              : undefined
+                          }
                         >
-                          <span
-                            className="w-6 h-6 mt-0.5 rounded-lg border-2 flex items-center justify-center shrink-0 bg-white dark:bg-[#101714]"
-                            style={{ borderColor: pMeta.dotColor }}
-                          />
-                          <div className="min-w-0 flex-1">
-                            <div className="text-sm font-medium leading-snug">{todo.title}</div>
-                            <div className="text-xs text-[#5E6B63] dark:text-[#98A69D] mt-0.5 flex flex-wrap items-center gap-x-1.5">
-                              <span className={pMeta.textClass}>
-                                {isEn ? pMeta.labelEn : pMeta.labelTh}
-                              </span>
-                              <span aria-hidden="true">·</span>
-                              <span>To-Do</span>
-                              {todo.dueDate && (
-                                <>
-                                  <span aria-hidden="true">·</span>
-                                  <span className="font-mono-num">{todo.dueDate}</span>
-                                </>
-                              )}
+                          <button
+                            type="button"
+                            onClick={() => onToggleTodoItem?.(todo.id)}
+                            className="w-full text-left flex items-start gap-3 min-h-[44px] bg-[#F4F8FB] dark:bg-[#141E25] py-0.5"
+                          >
+                            <span
+                              className="w-6 h-6 mt-0.5 rounded-lg border-2 flex items-center justify-center shrink-0 bg-white dark:bg-[#101714]"
+                              style={{ borderColor: pMeta.dotColor }}
+                            />
+                            <div className="min-w-0 flex-1">
+                              <div className="text-sm font-medium leading-snug">{todo.title}</div>
+                              <div className="text-xs text-[#5E6B63] dark:text-[#98A69D] mt-0.5 flex flex-wrap items-center gap-x-1.5">
+                                <span className={pMeta.textClass}>
+                                  {isEn ? pMeta.labelEn : pMeta.labelTh}
+                                </span>
+                                <span aria-hidden="true">·</span>
+                                <span>To-Do</span>
+                                {todo.dueDate && (
+                                  <>
+                                    <span aria-hidden="true">·</span>
+                                    <span className="font-mono-num">{todo.dueDate}</span>
+                                  </>
+                                )}
+                              </div>
                             </div>
-                          </div>
-                        </button>
+                          </button>
+                        </UnifiedSwipeCard>
                       </div>
                     );
                   })}
@@ -2185,6 +2619,41 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                 </p>
               ) : (
                 <div className="divide-y divide-[#175B57]/10 dark:divide-white/8">
+                  {dayFamilyEvents.map((fev) => (
+                    <div
+                      key={`fam-${fev.id}`}
+                      className="py-2.5 first:pt-0.5 last:pb-0.5 flex items-center justify-between gap-3 bg-amber-500/[0.06] -mx-2 px-2 rounded-xl"
+                    >
+                      <div className="flex-1 flex items-start gap-3 min-w-0">
+                        <span className="min-w-[54px] pt-0.5 text-xs font-mono-num font-semibold text-amber-700 dark:text-amber-300 shrink-0 whitespace-nowrap">
+                          {fev.time || (isEn ? 'All day' : 'ทั้งวัน')}
+                        </span>
+                        <div className="flex-1 min-w-0">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="px-1.5 py-0.5 rounded bg-amber-500/18 text-amber-800 dark:text-amber-300 text-[10px] font-bold shrink-0">
+                              🏠 {isEn ? 'Shared' : 'ส่วนกลาง'}
+                            </span>
+                            <span className="text-sm font-medium leading-snug break-words">
+                              {fev.title}
+                            </span>
+                          </div>
+                          <div className="text-xs text-[#5E6B63] dark:text-[#98A69D] mt-0.5">
+                            {isEn ? `Family Calendar · by ${fev.addedByName}` : `นัดหมายครอบครัว · โดย ${fev.addedByName}`}
+                          </div>
+                        </div>
+                      </div>
+                      {onDeleteFamilyCalendarItem && (
+                        <button
+                          type="button"
+                          onClick={() => void onDeleteFamilyCalendarItem(fev.id)}
+                          aria-label={isEn ? 'Delete family event' : 'ลบนัดครอบครัว'}
+                          className="p-1.5 rounded-lg text-[#5E6B63] hover:text-rose-600 hover:bg-rose-500/10 shrink-0"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                    </div>
+                  ))}
                   {dayEvents.map((ev) => (
                     <div
                       key={ev.id}
@@ -2232,42 +2701,68 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                     <LongPressCard
                       key={`rem-${entry.id}`}
                       onLongPress={() => setEditingEntry(entry)}
-                      className="py-2.5 first:pt-0.5 last:pb-0.5 select-none"
+                      className="py-2 first:pt-0.5 last:pb-0.5 select-none"
                     >
-                      <div className="flex items-start gap-3">
-                        <span className="min-w-[54px] pt-0.5 text-xs font-mono-num font-semibold text-[#175B57] dark:text-[#7CD0CE] shrink-0">
-                          {entry.reminderTime || entry.time || (isEn ? 'Alert' : 'เตือน')}
-                        </span>
-                        <div className="min-w-0 flex-1">
-                          <div
-                            className={`text-sm leading-snug ${
-                              entry.status === 'done' ? 'line-through opacity-55' : 'font-medium'
-                            }`}
-                          >
-                            {entry.content}
-                          </div>
-                          <div className="text-xs text-[#5E6B63] dark:text-[#98A69D] mt-0.5 flex flex-wrap items-center gap-x-1.5">
-                            <span>{getFolderLabel(entry.folder || entry.topic, state.language)}</span>
-                            {entry.reminderDate && entry.reminderDate !== selectedDate && (
-                              <>
-                                <span aria-hidden="true">·</span>
-                                <span className="font-mono-num">{entry.reminderDate}</span>
-                              </>
-                            )}
-                            {entry.tags && entry.tags.length > 0 && (
-                              <>
-                                <span aria-hidden="true">·</span>
-                                <span className="text-[#175B57] dark:text-[#7CD0CE]">
-                                  {entry.tags
-                                    .slice(0, 3)
-                                    .map((tg) => `#${getTagLabel(tg, state.language)}`)
-                                    .join(' ')}
-                                </span>
-                              </>
-                            )}
+                      <UnifiedSwipeCard
+                        language={state.language}
+                        roundedClass="rounded-xl"
+                        disabled={entry.status === 'done'}
+                        snoozeLabel={isEn ? 'Tomorrow ➡️' : 'เลื่อนไปพรุ่งนี้ ➡️'}
+                        completeLabel={isEn ? '⬅️ Done' : '⬅️ ทำเสร็จแล้ว'}
+                        onSnoozeTomorrow={() => {
+                          if (onRescheduleBuJoEntry) {
+                            onRescheduleBuJoEntry(entry.id, tomorrowKey);
+                          } else {
+                            onUpdateBuJoStatus(entry.id, 'migrated', tomorrowKey);
+                          }
+                          onActionToast?.(
+                            isEn ? 'Moved to tomorrow' : 'เลื่อนไปวันพรุ่งนี้แล้ว',
+                            entry.content
+                          );
+                        }}
+                        onComplete={() => {
+                          onUpdateBuJoStatus(entry.id, 'done');
+                          onActionToast?.(
+                            isEn ? 'Marked as done!' : 'ทำเสร็จแล้ว!',
+                            entry.content
+                          );
+                        }}
+                      >
+                        <div className="flex items-start gap-3 bg-[#F1FAF9] dark:bg-[#132221] py-0.5">
+                          <span className="min-w-[54px] pt-0.5 text-xs font-mono-num font-semibold text-[#175B57] dark:text-[#7CD0CE] shrink-0">
+                            {entry.reminderTime || entry.time || (isEn ? 'Alert' : 'เตือน')}
+                          </span>
+                          <div className="min-w-0 flex-1">
+                            <div
+                              className={`text-sm leading-snug ${
+                                entry.status === 'done' ? 'line-through opacity-55' : 'font-medium'
+                              }`}
+                            >
+                              {entry.content}
+                            </div>
+                            <div className="text-xs text-[#5E6B63] dark:text-[#98A69D] mt-0.5 flex flex-wrap items-center gap-x-1.5">
+                              <span>{getFolderLabel(entry.folder || entry.topic, state.language)}</span>
+                              {entry.reminderDate && entry.reminderDate !== selectedDate && (
+                                <>
+                                  <span aria-hidden="true">·</span>
+                                  <span className="font-mono-num">{entry.reminderDate}</span>
+                                </>
+                              )}
+                              {entry.tags && entry.tags.length > 0 && (
+                                <>
+                                  <span aria-hidden="true">·</span>
+                                  <span className="text-[#175B57] dark:text-[#7CD0CE]">
+                                    {entry.tags
+                                      .slice(0, 3)
+                                      .map((tg) => `#${getTagLabel(tg, state.language)}`)
+                                      .join(' ')}
+                                  </span>
+                                </>
+                              )}
+                            </div>
                           </div>
                         </div>
-                      </div>
+                      </UnifiedSwipeCard>
                     </LongPressCard>
                   ))}
                 </div>

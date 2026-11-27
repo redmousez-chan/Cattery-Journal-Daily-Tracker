@@ -52,8 +52,13 @@ import {
   getWeekdayName,
   isInLateNightCarryover,
 } from '../utils/logicalDate';
+import {
+  detectAdaptiveEmotionalTone,
+  getSisterConversation,
+} from '../utils/sisterPsychology';
 import { fetchLiveWeather } from '../services/weatherAndHealth';
 import { SaturdaySisterTarot } from './SaturdaySisterTarot';
+import { UnifiedSwipeCard } from './UnifiedSwipeCard';
 import {
   PERIOD_SYMPTOM_OPTIONS,
   computePeriodPredictions,
@@ -156,128 +161,18 @@ const SwipeablePendingTaskCard: React.FC<SwipeablePendingTaskCardProps> = ({
   onSnoozeMonday,
   onConfirmCustom,
 }) => {
-  const [offsetX, setOffsetX] = useState(0);
-  const [isDragging, setIsDragging] = useState(false);
-  const [exitDirection, setExitDirection] = useState<'left' | 'right' | null>(null);
-  const dragRef = React.useRef<{
-    pointerId: number;
-    startX: number;
-    startY: number;
-    locked: 'horizontal' | 'vertical' | null;
-  } | null>(null);
-
-  const SWIPE_THRESHOLD = 76;
-
-  const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
-    if ((e.target as HTMLElement).closest('button, input, select')) return;
-    if (e.button !== 0 && e.pointerType === 'mouse') return;
-    dragRef.current = {
-      pointerId: e.pointerId,
-      startX: e.clientX,
-      startY: e.clientY,
-      locked: null,
-    };
-  };
-
-  const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
-    const state = dragRef.current;
-    if (!state || state.pointerId !== e.pointerId) return;
-    const dx = e.clientX - state.startX;
-    const dy = e.clientY - state.startY;
-
-    if (!state.locked) {
-      if (Math.hypot(dx, dy) < 8) return;
-      if (Math.abs(dx) > Math.abs(dy) * 1.15) {
-        state.locked = 'horizontal';
-        setIsDragging(true);
-        try {
-          e.currentTarget.setPointerCapture(e.pointerId);
-        } catch {
-          // ignore
-        }
-      } else {
-        state.locked = 'vertical';
-        return;
-      }
-    }
-
-    if (state.locked === 'horizontal') {
-      const clamped = Math.max(-130, Math.min(130, dx));
-      setOffsetX(clamped);
-    }
-  };
-
-  const finishSwipe = (e: React.PointerEvent<HTMLDivElement>) => {
-    const state = dragRef.current;
-    if (!state || state.pointerId !== e.pointerId) return;
-    dragRef.current = null;
-    setIsDragging(false);
-    try {
-      e.currentTarget.releasePointerCapture(e.pointerId);
-    } catch {
-      // ignore
-    }
-
-    if (offsetX >= SWIPE_THRESHOLD) {
-      setExitDirection('right');
-      setOffsetX(260);
-      window.setTimeout(() => onComplete(), 170);
-    } else if (offsetX <= -SWIPE_THRESHOLD) {
-      setExitDirection('left');
-      setOffsetX(-260);
-      window.setTimeout(() => onSnoozeTomorrow(), 170);
-    } else {
-      setOffsetX(0);
-    }
-  };
-
-  const rightProgress = Math.min(1, Math.max(0, offsetX / SWIPE_THRESHOLD));
-  const leftProgress = Math.min(1, Math.max(0, -offsetX / SWIPE_THRESHOLD));
-
   return (
-    <div
-      className={`relative rounded-2xl overflow-hidden transition-opacity duration-200 ${
-        exitDirection ? 'opacity-0' : 'opacity-100'
-      }`}
+    <UnifiedSwipeCard
+      language={isEn ? 'en' : 'th'}
+      roundedClass="rounded-2xl"
+      animateExit
+      snoozeLabel={isEn ? 'Tomorrow ➡️' : 'เลื่อนไปพรุ่งนี้ ➡️'}
+      completeLabel={isEn ? '⬅️ Done (+10 XP)' : '⬅️ ทำเสร็จแล้ว (+10 XP)'}
+      onSnoozeTomorrow={onSnoozeTomorrow}
+      onComplete={onComplete}
     >
-      {/* Background Swipe Feedback Layer */}
-      <div
-        aria-hidden="true"
-        className={`absolute inset-0 flex items-center justify-between px-4 transition-colors ${
-          offsetX > 0
-            ? 'bg-[#2F6B4F] text-white'
-            : offsetX < 0
-            ? 'bg-[#F39C52] dark:bg-[#C9732B] text-white'
-            : 'bg-[#FAF8F4] dark:bg-white/5 text-transparent'
-        }`}
-      >
-        <div
-          className="flex items-center gap-2 text-xs font-semibold transition-opacity"
-          style={{ opacity: offsetX > 6 ? Math.max(0.35, rightProgress) : 0 }}
-        >
-          <CheckCircle2 className="w-4 h-4 shrink-0" />
-          <span>{isEn ? 'Done · +10 Cat XP' : 'เสร็จแล้ว · +10 XP แมว'}</span>
-        </div>
-        <div
-          className="flex items-center gap-2 text-xs font-semibold transition-opacity"
-          style={{ opacity: offsetX < -6 ? Math.max(0.35, leftProgress) : 0 }}
-        >
-          <span>{isEn ? 'Move to Tomorrow' : 'เลื่อนไปพรุ่งนี้'}</span>
-          <CalendarDays className="w-4 h-4 shrink-0" />
-        </div>
-      </div>
-
       {/* Foreground Draggable Card */}
       <div
-        onPointerDown={handlePointerDown}
-        onPointerMove={handlePointerMove}
-        onPointerUp={finishSwipe}
-        onPointerCancel={finishSwipe}
-        style={{
-          transform: `translate3d(${offsetX}px, 0, 0)`,
-          transition: isDragging ? 'none' : 'transform 200ms cubic-bezier(0.16, 1, 0.3, 1)',
-          touchAction: 'pan-y',
-        }}
         className={`relative z-10 ${
           compact ? 'p-3' : 'p-3.5'
         } rounded-2xl border border-black/8 dark:border-white/10 bg-white dark:bg-[#101714] space-y-2.5 select-none cursor-grab active:cursor-grabbing`}
@@ -384,7 +279,7 @@ const SwipeablePendingTaskCard: React.FC<SwipeablePendingTaskCardProps> = ({
           </div>
         )}
       </div>
-    </div>
+    </UnifiedSwipeCard>
   );
 };
 
@@ -680,6 +575,7 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
   const [bedtimeMoodExpanded, setBedtimeMoodExpanded] = useState(false);
   const [editingCompletedBedtimeMood, setEditingCompletedBedtimeMood] = useState(false);
   const [addingAnotherDream, setAddingAnotherDream] = useState(false);
+  const [mindfulOffset, setMindfulOffset] = useState(0);
 
   // Swipe-to-dismiss state for Period/Ovulation alert + Pre-period PMS symptom check-in state
   const [periodAlertDragX, setPeriodAlertDragX] = useState(0);
@@ -932,6 +828,22 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
   const unloggedActiveGoals = activeGoals.filter(
     (g) => !getGoalPeriodStatus(g, effectiveDailyLogs, todayKey).isComplete
   );
+  const completedGoalsTodayCount = activeGoals.length - unloggedActiveGoals.length;
+  const adaptiveTone = detectAdaptiveEmotionalTone({
+    todayLog,
+    completedGoalsToday: completedGoalsTodayCount,
+    totalActiveGoals: activeGoals.length,
+  });
+  const sisterChat = getSisterConversation({
+    period,
+    tone: adaptiveTone.tone,
+    isLateNight: lateNightNow,
+    sleepHours: todayLog.sleepHours,
+    isRestDay: Boolean(todayLog.restDay),
+    dateKey: todayKey,
+    language,
+    chatOffset: mindfulOffset,
+  });
   const hasFinanceGoal = unloggedActiveGoals.some((g) => g.dimension === 'finance');
   const hasWorkGoal = activeGoals.some((g) => g.dimension === 'work');
   const hasBudgetActive = Boolean(budgetSettings?.enabled);
@@ -1174,11 +1086,10 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
             </button>
           </div>
 
-          {/* Row 2: Date & gentle tagline (flex-1 min-w-0) + Rest Day toggle button (shrink-0 whitespace-nowrap) */}
+          {/* Row 2: Clean Date (flex-1 min-w-0) + Rest Day toggle button (shrink-0 whitespace-nowrap) */}
           <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
             <p className="flex-1 min-w-[160px] text-xs text-[#5E6B63] dark:text-[#98A69D] leading-snug break-words">
-              {getThaiFullDate(todayDate, language)} ·{' '}
-              {isEn ? 'Gentle, thoughtful, one step at a time' : 'เรียบง่ายและใส่ใจ ค่อยๆ ไปด้วยกันนะ'}
+              {getThaiFullDate(todayDate, language)}
             </p>
             {onToggleRestDay && (
               <button
@@ -1288,7 +1199,10 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
                     key={item.id}
                     type="button"
                     title={`${item.label} (${item.range})`}
-                    onClick={() => setPeriod(item.id as TimePeriod)}
+                    onClick={() => {
+                      setPeriod(item.id as TimePeriod);
+                      setMindfulOffset(0);
+                    }}
                     className={`relative min-h-[40px] flex-1 min-w-fit px-3 rounded-xl text-xs font-medium flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap shrink-0 ${
                       active
                         ? 'bg-[#2F6B4F] text-white shadow-sm'
@@ -1330,6 +1244,43 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
               {savedNotice}
             </div>
           )}
+
+          {/* Single Natural Daily Sister Conversation Box (Silent Mood/Energy Adaptation) */}
+          <div
+            className={`p-4 rounded-2xl border space-y-2.5 ${
+              lateNightNow && period === 'night'
+                ? 'bg-indigo-50/80 dark:bg-indigo-950/35 border-indigo-200/80 dark:border-indigo-500/30'
+                : adaptiveTone.surfaceClass
+            }`}
+          >
+            {lateNightNow && period === 'night' && (
+              <div className="inline-flex items-center gap-1.5 text-[11px] font-medium text-indigo-700 dark:text-indigo-300">
+                <Moon className="w-3.5 h-3.5 shrink-0" />
+                <span>
+                  {isEn
+                    ? `${String(nowDate.getHours()).padStart(2, '0')}:${String(nowDate.getMinutes()).padStart(2, '0')} · Past midnight`
+                    : `เลยเที่ยงคืนแล้วนะ (${String(nowDate.getHours()).padStart(2, '0')}:${String(nowDate.getMinutes()).padStart(2, '0')} น.)`}
+                </span>
+              </div>
+            )}
+            <p className="text-sm sm:text-base font-medium text-[#1A2620] dark:text-[#EDF2EE] leading-relaxed break-words">
+              {sisterChat.primary}
+            </p>
+            {sisterChat.secondary && (
+              <p className="text-xs sm:text-sm text-[#4A5851] dark:text-[#B5C4BC] leading-relaxed break-words">
+                {sisterChat.secondary}
+              </p>
+            )}
+            <div className="flex justify-end pt-0.5">
+              <button
+                type="button"
+                onClick={() => setMindfulOffset((prev) => prev + 1)}
+                className="min-h-[32px] px-3 rounded-xl bg-white/85 dark:bg-[#101714]/75 border border-black/10 dark:border-white/12 text-xs font-medium text-[#2F6B4F] dark:text-[#86CEA6] hover:border-[#2F6B4F] transition-colors whitespace-nowrap shrink-0"
+              >
+                {isEn ? '✨ Chat a bit more' : '✨ คุยต่ออีกนิด'}
+              </button>
+            </div>
+          </div>
 
           {/* Saturday Sister Period & Ovulation Reminder (Swipe left/right or tap X to dismiss for today) */}
           {periodSettings?.assistantDismissedDate !== todayKey &&
@@ -1652,7 +1603,7 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
             })()}
 
           {/* Unified Period- & Reminder-Filtered Gentle Goal Nudge */}
-          {(() => {
+          {!todayLog.restDay && (() => {
             const currentHour = new Date().getHours();
             const unloggedGoal = goals.find(
               (g) =>
@@ -1671,83 +1622,121 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
             const miniAmt = getGoalMiniAmount(unloggedGoal);
             const nudge = getGentleReminderMessage(
               formatGoalActionLabel(unloggedGoal, language),
-              currentHour
+              currentHour,
+              language,
+              adaptiveTone.tone
             );
             const reminderTag = formatGoalReminderSummary(unloggedGoal, isEn);
+            const loggedSoFar = todayLog.goalProgress[unloggedGoal.id] || 0;
+            const remainingAmt = Math.max(1, unloggedGoal.dailyTarget - loggedSoFar);
             return (
-              <div className="p-3.5 rounded-2xl bg-[#2F6B4F]/8 dark:bg-[#2F6B4F]/16 border border-[#2F6B4F]/20 text-xs leading-relaxed space-y-2.5">
-                <div className="flex items-start justify-between gap-2">
-                  <div className="flex-1 min-w-0">
-                    <div className="font-semibold text-[#2F6B4F] dark:text-[#7AC49D] mb-0.5 break-words">
-                      {isEn ? 'Gentle nudge' : 'แวะมาทักเบาๆ นะ'}{' '}
-                      <span className="font-normal opacity-80">({reminderTag})</span>
-                    </div>
-                    <p className="text-[#1A2620] dark:text-[#EDF2EE] break-words">{nudge}</p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      markCardCompleted(`goal-nudge-${unloggedGoal.id}`);
-                      onDismissGoalToday?.(unloggedGoal.id);
-                    }}
-                    aria-label={isEn ? 'Dismiss goal nudge for today' : 'ปิดการเตือนเป้าหมายนี้สำหรับวันนี้'}
-                    className="min-h-[30px] min-w-[30px] -mt-1 -mr-1 rounded-xl flex items-center justify-center text-[#5E6B63] dark:text-[#98A69D] hover:bg-black/8 dark:hover:bg-white/10 shrink-0"
-                  >
-                    <X className="w-3.5 h-3.5" />
-                  </button>
-                </div>
-                <div className="flex flex-wrap items-center gap-2">
-                  {onLogGoalProgress && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        onLogGoalProgress(unloggedGoal.id, miniAmt);
+              <UnifiedSwipeCard
+                language={language}
+                roundedClass="rounded-2xl"
+                animateExit
+                snoozeLabel={isEn ? 'Tomorrow ➡️' : 'เลื่อนไปพรุ่งนี้ ➡️'}
+                completeLabel={isEn ? '⬅️ Done' : '⬅️ ทำเสร็จแล้ว'}
+                onSnoozeTomorrow={() => {
+                  markCardCompleted(`goal-nudge-${unloggedGoal.id}`);
+                  onDismissGoalToday?.(unloggedGoal.id);
+                  onActionToast?.(
+                    isEn ? 'Moved to tomorrow' : 'เลื่อนไปวันพรุ่งนี้แล้ว',
+                    unloggedGoal.title
+                  );
+                }}
+                onComplete={
+                  onLogGoalProgress
+                    ? () => {
+                        onLogGoalProgress(unloggedGoal.id, remainingAmt);
                         markCardCompleted(`goal-nudge-${unloggedGoal.id}`);
-                        const detail = `+${miniAmt} ${unloggedGoal.unit} · ${unloggedGoal.title}`;
+                        const detail = `+${remainingAmt} ${unloggedGoal.unit} · ${unloggedGoal.title}`;
                         showSaved(
                           isEn
-                            ? `Logged mini step: ${detail}`
-                            : `บันทึกก้าวเล็กๆ สำเร็จแล้ว! (${detail})`
+                            ? `Completed for today: ${detail}`
+                            : `ทำเป้าหมายวันนี้ครบแล้ว! (${detail})`
                         );
                         onActionToast?.(
-                          isEn ? 'Logged mini step!' : 'บันทึกก้าวเล็กๆ สำเร็จแล้ว!',
+                          isEn ? 'Goal completed today!' : 'บันทึกทำเสร็จแล้ววันนี้!',
                           detail
                         );
-                      }}
-                      className="min-h-[36px] px-3 rounded-xl bg-[#2F6B4F] text-white text-xs font-medium hover:bg-[#25573F]"
-                    >
-                      {isEn
-                        ? `Do Mini Step (+${miniAmt} ${unloggedGoal.unit})`
-                        : `ทำก้าวเล็กๆ เลย (+${miniAmt} ${unloggedGoal.unit})`}
-                    </button>
-                  )}
-                  {onQuickNoteForGoal && (
+                      }
+                    : undefined
+                }
+              >
+                <div className="p-3.5 rounded-2xl bg-[#EEF6F1] dark:bg-[#16271F] border border-[#2F6B4F]/20 text-xs leading-relaxed space-y-2.5">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="flex-1 min-w-0">
+                      <div className="font-semibold text-[#2F6B4F] dark:text-[#7AC49D] mb-0.5 break-words">
+                        {isEn ? 'Gentle nudge · No pressure' : 'แวะมาสะกิดเบาๆ นะ'}{' '}
+                        <span className="font-normal opacity-80">({reminderTag})</span>
+                      </div>
+                      <p className="text-[#1A2620] dark:text-[#EDF2EE] break-words">{nudge}</p>
+                    </div>
                     <button
                       type="button"
                       onClick={() => {
-                        onClose();
-                        onQuickNoteForGoal(unloggedGoal);
+                        markCardCompleted(`goal-nudge-${unloggedGoal.id}`);
+                        onDismissGoalToday?.(unloggedGoal.id);
                       }}
-                      className="min-h-[36px] px-3 rounded-xl bg-white dark:bg-[#17211C] border border-[#2F6B4F]/35 text-[#2F6B4F] dark:text-[#7AC49D] text-xs font-medium inline-flex items-center gap-1.5 hover:bg-[#2F6B4F]/8"
+                      aria-label={isEn ? 'Dismiss goal nudge for today' : 'ปิดการเตือนเป้าหมายนี้สำหรับวันนี้'}
+                      className="min-h-[30px] min-w-[30px] -mt-1 -mr-1 rounded-xl flex items-center justify-center text-[#5E6B63] dark:text-[#98A69D] hover:bg-black/8 dark:hover:bg-white/10 shrink-0"
                     >
-                      <PenLine className="w-3.5 h-3.5" />
-                      <span>{isEn ? 'Add Note' : 'จดโน้ต'}</span>
+                      <X className="w-3.5 h-3.5" />
                     </button>
-                  )}
-                  {onSelectGoalDetail && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        onClose();
-                        onSelectGoalDetail(unloggedGoal.id);
-                      }}
-                      className="min-h-[36px] px-3 rounded-xl bg-white dark:bg-[#17211C] border border-black/12 dark:border-white/15 text-xs font-medium"
-                    >
-                      {isEn ? 'View Goal' : 'ดูเป้าหมาย'}
-                    </button>
-                  )}
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    {onLogGoalProgress && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onLogGoalProgress(unloggedGoal.id, miniAmt);
+                          markCardCompleted(`goal-nudge-${unloggedGoal.id}`);
+                          const detail = `+${miniAmt} ${unloggedGoal.unit} · ${unloggedGoal.title}`;
+                          showSaved(
+                            isEn
+                              ? `Logged mini step: ${detail}`
+                              : `บันทึกก้าวเล็กๆ สำเร็จแล้ว! (${detail})`
+                          );
+                          onActionToast?.(
+                            isEn ? 'Logged mini step!' : 'บันทึกก้าวเล็กๆ สำเร็จแล้ว!',
+                            detail
+                          );
+                        }}
+                        className="min-h-[36px] px-3 rounded-xl bg-[#2F6B4F] text-white text-xs font-medium hover:bg-[#25573F]"
+                      >
+                        {isEn
+                          ? `Do Mini Step (+${miniAmt} ${unloggedGoal.unit})`
+                          : `ทำก้าวเล็กๆ เลย (+${miniAmt} ${unloggedGoal.unit})`}
+                      </button>
+                    )}
+                    {onQuickNoteForGoal && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onClose();
+                          onQuickNoteForGoal(unloggedGoal);
+                        }}
+                        className="min-h-[36px] px-3 rounded-xl bg-white dark:bg-[#17211C] border border-[#2F6B4F]/35 text-[#2F6B4F] dark:text-[#7AC49D] text-xs font-medium inline-flex items-center gap-1.5 hover:bg-[#2F6B4F]/8"
+                      >
+                        <PenLine className="w-3.5 h-3.5" />
+                        <span>{isEn ? 'Add Note' : 'จดโน้ต'}</span>
+                      </button>
+                    )}
+                    {onSelectGoalDetail && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onClose();
+                          onSelectGoalDetail(unloggedGoal.id);
+                        }}
+                        className="min-h-[36px] px-3 rounded-xl bg-white dark:bg-[#17211C] border border-black/12 dark:border-white/15 text-xs font-medium"
+                      >
+                        {isEn ? 'View Goal' : 'ดูเป้าหมาย'}
+                      </button>
+                    )}
+                  </div>
                 </div>
-              </div>
+              </UnifiedSwipeCard>
             );
           })()}
 
@@ -1764,22 +1753,6 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
                 ? 'bg-amber-100 text-amber-800 dark:bg-amber-900/35 dark:text-amber-200 border-amber-200/80 dark:border-amber-500/30'
                 : 'bg-[#2F6B4F]/12 text-[#2F6B4F] dark:text-[#7AC49D] border-[#2F6B4F]/25';
 
-            const sisterSleepGreeting =
-              todayLog.sleepHours !== undefined && todayLog.sleepHours < 6
-                ? isEn
-                  ? 'You slept under 6 hours last night — remember to rest your eyes often today and skip afternoon caffeine so tonight feels easier 💛'
-                  : 'เมื่อคืนนอนน้อยกว่า 6 ชั่วโมงเลยนะ ระหว่างวันอย่าลืมพักสายตาเป็นระยะ และงดคาเฟอีนช่วงบ่ายเพื่อให้คืนนี้หลับสบายขึ้นนะ 💛'
-                : todayLog.sleepHours !== undefined && todayLog.sleepHours < 7
-                ? isEn
-                  ? 'You got moderate rest last night — take today one gentle step at a time, no need to overwork 🌿'
-                  : 'เมื่อคืนพักผ่อนได้พอประมาณ วันนี้ค่อยๆ ลุยทีละอย่าง ไม่ต้องหักโหมนะ 🌿'
-                : todayLog.sleepHours !== undefined && todayLog.sleepHours >= 7.5
-                ? isEn
-                  ? 'You got a wonderful full night of sleep! Your energy is ready to shine today ✨'
-                  : 'เมื่อคืนหลับเต็มอิ่มดีมากเลย! วันนี้พลังงานพร้อมลุยแบบสดใสแน่นอน ✨'
-                : isEn
-                ? 'Start softly this morning — check your sleep, catch any dream before it fades, and set one gentle focus.'
-                : 'เริ่มต้นเช้านี้แบบสบายๆ เช็กการนอน จดความฝันกันลืม แล้วเลือกเรื่องที่อยากโฟกัสวันนี้ได้เลยนะ';
 
             const handleToggleDreamTag = (tagId: string) => {
               setSelectedDreamTags((prev) =>
@@ -1954,22 +1927,6 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
               )}
 
               <div className="p-4 rounded-2xl bg-[#FAF8F4] dark:bg-white/5 border border-black/6 dark:border-white/10 space-y-3">
-                <div>
-                  <p className="text-base font-semibold leading-snug">
-                    {isEn
-                      ? `Good morning · ${getThaiFullDate(todayDate, 'en')}`
-                      : `สวัสดีตอนเช้า วันนี้${getThaiFullDate(todayDate)}`}
-                  </p>
-                  <p
-                    className={`mt-1.5 text-xs leading-relaxed rounded-xl px-3 py-2 border ${
-                      todayLog.sleepHours !== undefined && todayLog.sleepHours < 6
-                        ? 'bg-amber-50/90 dark:bg-amber-950/30 border-amber-200/80 dark:border-amber-500/30 text-amber-900 dark:text-amber-100'
-                        : 'bg-white/80 dark:bg-white/[0.04] border-black/6 dark:border-white/8 text-[#46564E] dark:text-[#C5D1CA]'
-                    }`}
-                  >
-                    {sisterSleepGreeting}
-                  </p>
-                </div>
 
                 {/* Lifestyle-Aware Morning Routine Check-in (hides automatically once saved today or all goals logged!) */}
                 {!hasMorningRoutineLoggedToday &&
@@ -2907,28 +2864,6 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
           {/* MIDDAY (10:00 - 16:59) */}
           {period === 'midday' && (
             <div className="space-y-4">
-              <div className="p-4 rounded-2xl bg-gradient-to-br from-[#FBF6EC] via-[#FFFDF9] to-[#EFF6F0] dark:from-[#1B251F] dark:via-[#17211C] dark:to-[#142019] border border-[#E7DEC9] dark:border-white/10 flex items-start gap-3">
-                <img
-                  src={SISTER_AVATAR_URL}
-                  alt="Saturday Sister"
-                  className="w-11 h-11 rounded-2xl object-cover border border-black/10 shrink-0"
-                />
-                <div className="min-w-0 flex-1 space-y-1">
-                  <div className="text-[11px] font-semibold text-[#2F6B4F] dark:text-[#7AC49D]">
-                    {isEn ? 'Midday Check-in' : 'ทักทายช่วงกลางวัน'}
-                  </div>
-                  <h3 className="text-sm sm:text-base font-semibold leading-snug text-[#1A2620] dark:text-[#EDF2EE]">
-                    {isEn
-                      ? 'How is your afternoon going? Take a quick sip of water and rest your eyes.'
-                      : 'ช่วงบ่ายเป็นยังไงบ้าง? พักสายตาดื่มน้ำสักนิดนะ'}
-                  </h3>
-                  <p className="text-xs text-[#5E6B63] dark:text-[#98A69D] leading-relaxed">
-                    {isEn
-                      ? 'Got a quick idea, expense, meal, or task? Drop it here anytime.'
-                      : 'ถ้ามีไอเดีย ค่าใช้จ่าย มื้ออาหาร หรืองานด่วนก็ฝากพี่จดไว้ตรงนี้ได้เลย'}
-                  </p>
-                </div>
-              </div>
 
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                 {[
@@ -3112,18 +3047,6 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
           {/* EVENING (17:00 - 20:29): Work-focused Unfinished Task Rescheduler */}
           {period === 'evening' && (
             <div className="space-y-4">
-              <div className="p-4 rounded-2xl bg-[#FAF8F4] dark:bg-white/5 border border-black/6 dark:border-white/10">
-                <h3 className="text-base font-semibold">
-                  {isEn
-                    ? 'Great job getting through today! Let’s check unfinished work tasks.'
-                    : 'เก่งมากที่ผ่านวันนี้มาได้นะ งานที่ยังค้างอยู่ อยากตั้งเตือนต่อวันไหนดี?'}
-                </h3>
-                <p className="text-xs text-[#5E6B63] dark:text-[#98A69D] mt-1 leading-relaxed">
-                  {isEn
-                    ? 'Choose Tomorrow, Next Monday (great for Fridays), or any custom date. Unhandled tasks automatically roll over to tomorrow.'
-                    : 'เลือกเลื่อนไปพรุ่งนี้ ข้ามไปวันจันทร์หน้า (เช่น งานค้างวันศุกร์) หรือกำหนดวันเองได้เลย หากไม่ได้เลือก ระบบจะยกยอดไปวันพรุ่งนี้ให้อัตโนมัติ'}
-                </p>
-              </div>
 
               {unfinishedTasks.length === 0 ? (
                 <div className="p-6 text-center rounded-2xl border border-dashed border-black/15 dark:border-white/15">
@@ -3136,14 +3059,14 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
                 </div>
               ) : (
                 <div className="space-y-3">
-                  <div className="flex items-center justify-between gap-2 text-[11px] text-[#5E6B63] dark:text-[#98A69D] px-1">
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#5E6B63] dark:text-[#98A69D] px-1">
                     <span>
-                      {isEn
-                        ? 'Swipe right = Done (+10 Cat XP)'
-                        : 'ปัดขวา = เสร็จแล้ว (+10 XP แมว)'}
+                      {isEn ? 'Swipe right = Tomorrow ➡️' : 'ปัดขวา = เลื่อนไปพรุ่งนี้ ➡️'}
                     </span>
                     <span>
-                      {isEn ? 'Swipe left = Move to Tomorrow' : 'ปัดซ้าย = เลื่อนไปพรุ่งนี้'}
+                      {isEn
+                        ? 'Swipe left = Done (+10 Cat XP) ⬅️'
+                        : 'ปัดซ้าย = ทำเสร็จแล้ว (+10 XP แมว) ⬅️'}
                     </span>
                   </div>
                   {[
@@ -3292,43 +3215,6 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
                 </div>
               )}
 
-              <div
-                className={`p-4 rounded-2xl border ${
-                  lateNightNow
-                    ? 'bg-indigo-50/80 dark:bg-indigo-950/35 border-indigo-200/80 dark:border-indigo-500/30'
-                    : 'bg-[#FAF8F4] dark:bg-white/5 border-black/6 dark:border-white/10'
-                }`}
-              >
-                {lateNightNow && (
-                  <div className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-indigo-700 dark:text-indigo-300 mb-1.5">
-                    <Moon className="w-3.5 h-3.5 shrink-0" />
-                    <span>
-                      {isEn
-                        ? `Past midnight (${String(nowDate.getHours()).padStart(2, '0')}:${String(nowDate.getMinutes()).padStart(2, '0')}) · Staying up late`
-                        : `เลยเที่ยงคืนแล้ว (${String(nowDate.getHours()).padStart(2, '0')}:${String(nowDate.getMinutes()).padStart(2, '0')} น.) · นอนดึกแล้วนะ`}
-                    </span>
-                  </div>
-                )}
-                <h3 className="text-base font-semibold leading-snug">
-                  {lateNightNow
-                    ? isEn
-                      ? "It's getting really late — still awake? Let's wrap up and head to bed soon 🌙"
-                      : 'ดึกมากแล้วนะ ยังไม่นอนอีกเหรอคนเก่ง? รีบเคลียร์แล้วเข้านอนพักผ่อนกันนะ 🌙'
-                    : isEn
-                    ? 'How are you feeling tonight before bed?'
-                    : 'ก่อนนอนคืนนี้รู้สึกยังไงบ้าง? อยากเล่าอะไรให้ฟังสักนิดไหม'}
-                </h3>
-                <p className="text-xs text-[#5E6B63] dark:text-[#98A69D] mt-1 leading-relaxed">
-                  {lateNightNow
-                    ? isEn
-                      ? 'Staying up past midnight can drain tomorrow’s energy. Drop any lingering thoughts here, put your phone down, and rest deeply.'
-                      : 'นอนดึกหลังเที่ยงคืนเดี๋ยวพรุ่งนี้จะเพลียนะ ฝากเรื่องที่ค้างในใจไว้ตรงนี้ แล้ววางมือพักสายตานอนหลับให้เต็มอิ่มนะ'
-                    : isEn
-                    ? 'Whether today felt bright or tiring, set everything down here and get some rest.'
-                    : 'ไม่ว่าวันนี้จะดีมากหรือเหนื่อยหน่อย ก็วางทุกอย่างไว้ตรงนี้ก่อนแล้วพักผ่อนนะ'}
-                </p>
-              </div>
-
               {/* Bedtime Unfinished Tasks Check-in with Swipe-to-Clear / Swipe-to-Snooze */}
               {unfinishedTasks.length > 0 && (
                 <div className="p-4 rounded-2xl bg-[#F4F8FB] dark:bg-[#141E25] border border-[#C5D9E8]/75 dark:border-[#3A6D92]/35 space-y-3">
@@ -3340,8 +3226,8 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
                     </div>
                     <p className="text-[11px] text-[#5E6B63] dark:text-[#98A69D] mt-0.5">
                       {isEn
-                        ? 'Swipe right = Done (+10 Cat XP) · Swipe left = Move to Tomorrow.'
-                        : 'ปัดขวา = เสร็จแล้ว (+10 XP แมว) · ปัดซ้าย = ย้ายไปเตือนวันพรุ่งนี้'}
+                        ? 'Swipe right = Tomorrow ➡️ · Swipe left = Done (+10 Cat XP) ⬅️'
+                        : 'ปัดขวา = เลื่อนไปพรุ่งนี้ ➡️ · ปัดซ้าย = ทำเสร็จแล้ว (+10 XP แมว) ⬅️'}
                     </p>
                   </div>
                   <div className="space-y-2">
@@ -3781,28 +3667,6 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
           {/* WEEKEND WEEKLY ROUTINE (Saturday / Sunday & Weekly Planning) */}
           {period === 'weekend' && (
             <div className="space-y-4">
-              <div className="p-4 rounded-2xl bg-gradient-to-br from-[#FBF6EC] via-[#FFFDF9] to-[#EFF6F0] dark:from-[#1B251F] dark:via-[#17211C] dark:to-[#142019] border border-[#E7DEC9] dark:border-white/10 flex items-start gap-3">
-                <img
-                  src={SISTER_AVATAR_URL}
-                  alt="Saturday Sister"
-                  className="w-11 h-11 rounded-2xl object-cover border border-black/10 shrink-0"
-                />
-                <div className="min-w-0 flex-1 space-y-1">
-                  <div className="text-[11px] font-semibold text-[#2F6B4F] dark:text-[#7AC49D]">
-                    {isEn ? 'Weekend Greeting · Weekly Routine' : 'ทักทายวันหยุด · แผนประจำสัปดาห์'}
-                  </div>
-                  <h3 className="text-sm sm:text-base font-semibold leading-snug text-[#1A2620] dark:text-[#EDF2EE]">
-                    {isEn
-                      ? 'Happy weekend! Any relaxing plans or special tasks you want to take care of today?'
-                      : 'สุขสันต์วันหยุด! วันนี้มีแพลนพักผ่อนหรือจัดการเรื่องไหนเป็นพิเศษไหม?'}
-                  </h3>
-                  <p className="text-xs text-[#5E6B63] dark:text-[#98A69D] leading-relaxed">
-                    {isEn
-                      ? 'Tap a routine below to add it to today, or type your own gentle plan.'
-                      : 'เลือกจากไกด์ด้านล่างเพื่อเพิ่มเข้าสมุดบันทึกทันที หรือพิมพ์แพลนของตัวเองเพิ่มเติมได้เลย'}
-                  </p>
-                </div>
-              </div>
 
               {/* Reminder Toggle for Weekend Notes */}
               <div className="flex flex-wrap items-center justify-between gap-2 p-3 rounded-2xl bg-[#FAF8F4] dark:bg-white/5 border border-black/6 dark:border-white/8">

@@ -677,6 +677,414 @@ const COAT_VARIANTS: Record<CatCoat, CatVariantSpec[]> = {
       tailTipHex: '#8E7B6D',
     },
   ],
+  brown_tabby: [
+    {
+      baseHex: '#BA8B5C',
+      shadeHex: '#9E7044',
+      patchHex: '#5E3E22',
+      patch2Hex: '#F5E7D3',
+      bellyHex: '#F6E9D6',
+      innerEarHex: '#E9A8B0',
+      noseHex: '#B66B63',
+      eyeLeftHex: '#5B9248',
+      eyeRightHex: '#5B9248',
+      collarHex: '#C26D27',
+      marking: 'tabby_stripes',
+      accessory: 'bowtie',
+      earStyle: 'perky',
+      tailTipHex: '#4E331B',
+    },
+    {
+      baseHex: '#C89B6E',
+      shadeHex: '#AE7E52',
+      patchHex: '#6E492A',
+      patch2Hex: '#FFF5E6',
+      bellyHex: '#FFF4E4',
+      innerEarHex: '#F0B2BA',
+      noseHex: '#C87B70',
+      eyeLeftHex: '#C8922A',
+      eyeRightHex: '#C8922A',
+      collarHex: '#2F6B4F',
+      marking: 'tabby_stripes',
+      accessory: 'bell',
+      earStyle: 'tufted',
+      tailTipHex: '#5C3C20',
+    },
+  ],
+  scottish_fold: [
+    {
+      baseHex: '#BDC7D1',
+      shadeHex: '#A2B0BD',
+      patchHex: '#7A8999',
+      patch2Hex: '#F2F5F8',
+      bellyHex: '#EEF2F6',
+      innerEarHex: '#F2BAC5',
+      noseHex: '#8C959E',
+      eyeLeftHex: '#E09F2D',
+      eyeRightHex: '#E09F2D',
+      collarHex: '#C26D27',
+      marking: 'classic',
+      accessory: 'bell',
+      earStyle: 'folded',
+      tailTipHex: '#7A8999',
+    },
+    {
+      baseHex: '#CED5DC',
+      shadeHex: '#B2BCC7',
+      patchHex: '#7E8A98',
+      patch2Hex: '#FFFFFF',
+      bellyHex: '#F7F9FB',
+      innerEarHex: '#F4C0CA',
+      noseHex: '#D88D9B',
+      eyeLeftHex: '#D99326',
+      eyeRightHex: '#D99326',
+      collarHex: '#35699E',
+      marking: 'tabby_stripes',
+      accessory: 'bowtie',
+      earStyle: 'folded',
+      tailTipHex: '#7E8A98',
+    },
+  ],
+  ragdoll: [
+    {
+      baseHex: '#FAF7F2',
+      shadeHex: '#EAE3D9',
+      patchHex: '#7A8797',
+      patch2Hex: '#FFFFFF',
+      bellyHex: '#FFFFFF',
+      innerEarHex: '#E8B6C0',
+      noseHex: '#6E7987',
+      eyeLeftHex: '#3B91D6',
+      eyeRightHex: '#3B91D6',
+      collarHex: '#C44D6D',
+      marking: 'pointed',
+      accessory: 'ribbon',
+      earStyle: 'tufted',
+      tailTipHex: '#7A8797',
+    },
+    {
+      baseHex: '#FCF9F4',
+      shadeHex: '#EDE5DA',
+      patchHex: '#745B4C',
+      patch2Hex: '#FFFFFF',
+      bellyHex: '#FFFFFF',
+      innerEarHex: '#F0BCC6',
+      noseHex: '#E59AA8',
+      eyeLeftHex: '#499CE0',
+      eyeRightHex: '#499CE0',
+      collarHex: '#E07A9B',
+      marking: 'bicolor_mask',
+      accessory: 'flower',
+      earStyle: 'wide_round',
+      tailTipHex: '#745B4C',
+    },
+  ],
+  birman: [
+    {
+      baseHex: '#FCF6EA',
+      shadeHex: '#ECE2CE',
+      patchHex: '#C9935B',
+      patch2Hex: '#FFFFFF',
+      bellyHex: '#FFFDF8',
+      innerEarHex: '#F2B8B8',
+      noseHex: '#B87C4B',
+      eyeLeftHex: '#3D8FD4',
+      eyeRightHex: '#3D8FD4',
+      collarHex: '#C44D6D',
+      marking: 'pointed',
+      accessory: 'flower',
+      earStyle: 'tufted',
+      tailTipHex: '#C9935B',
+    },
+    {
+      baseHex: '#FAF3E6',
+      shadeHex: '#EAE0CD',
+      patchHex: '#B68052',
+      patch2Hex: '#FFFFFF',
+      bellyHex: '#FFFFFF',
+      innerEarHex: '#EFAFB6',
+      noseHex: '#9E6942',
+      eyeLeftHex: '#4FA0E0',
+      eyeRightHex: '#4FA0E0',
+      collarHex: '#8459B0',
+      marking: 'pointed',
+      accessory: 'bell',
+      earStyle: 'perky',
+      tailTipHex: '#B68052',
+    },
+  ],
+  bombay: [
+    {
+      baseHex: '#25262E',
+      shadeHex: '#17181E',
+      patchHex: '#353742',
+      patch2Hex: '#14151A',
+      bellyHex: '#2D2F38',
+      innerEarHex: '#59505C',
+      noseHex: '#18181D',
+      eyeLeftHex: '#F4B92E',
+      eyeRightHex: '#F4B92E',
+      collarHex: '#D9822B',
+      marking: 'classic',
+      accessory: 'star',
+      earStyle: 'perky',
+      tailTipHex: '#17181E',
+    },
+    {
+      baseHex: '#2A2930',
+      shadeHex: '#1B1A20',
+      patchHex: '#3B3942',
+      patch2Hex: '#16151B',
+      bellyHex: '#32303A',
+      innerEarHex: '#635664',
+      noseHex: '#1D1B22',
+      eyeLeftHex: '#F7C644',
+      eyeRightHex: '#F7C644',
+      collarHex: '#C44D6D',
+      marking: 'classic',
+      accessory: 'bell',
+      earStyle: 'wide_round',
+      tailTipHex: '#1B1A20',
+    },
+  ],
+  russian_blue: [
+    {
+      baseHex: '#738699',
+      shadeHex: '#5B6E82',
+      patchHex: '#4D6073',
+      patch2Hex: '#B4C4D4',
+      bellyHex: '#97AABF',
+      innerEarHex: '#CE9DAA',
+      noseHex: '#485564',
+      eyeLeftHex: '#3EB472',
+      eyeRightHex: '#3EB472',
+      collarHex: '#35699E',
+      marking: 'classic',
+      accessory: 'star',
+      earStyle: 'perky',
+      tailTipHex: '#5B6E82',
+    },
+    {
+      baseHex: '#8092A6',
+      shadeHex: '#677B8F',
+      patchHex: '#586B80',
+      patch2Hex: '#C5D3E2',
+      bellyHex: '#A5B6C9',
+      innerEarHex: '#D7A8B5',
+      noseHex: '#516070',
+      eyeLeftHex: '#48C27C',
+      eyeRightHex: '#48C27C',
+      collarHex: '#7B4FA3',
+      marking: 'classic',
+      accessory: 'ribbon',
+      earStyle: 'tufted',
+      tailTipHex: '#677B8F',
+    },
+  ],
+  bengal: [
+    {
+      baseHex: '#E8AC54',
+      shadeHex: '#D1913A',
+      patchHex: '#6B3E1A',
+      patch2Hex: '#FFF2D6',
+      bellyHex: '#FFF4DC',
+      innerEarHex: '#F0AEBA',
+      noseHex: '#C96B5C',
+      eyeLeftHex: '#4B9658',
+      eyeRightHex: '#4B9658',
+      collarHex: '#2F6B4F',
+      marking: 'spotted',
+      accessory: 'bandana',
+      earStyle: 'perky',
+      tailTipHex: '#4D2C12',
+    },
+    {
+      baseHex: '#DF9B43',
+      shadeHex: '#C7802B',
+      patchHex: '#593214',
+      patch2Hex: '#FCEBD0',
+      bellyHex: '#FDF0DA',
+      innerEarHex: '#EDA6B3',
+      noseHex: '#B85D4E',
+      eyeLeftHex: '#D69B24',
+      eyeRightHex: '#D69B24',
+      collarHex: '#35699E',
+      marking: 'spotted',
+      accessory: 'leaf',
+      earStyle: 'tufted',
+      tailTipHex: '#46260E',
+    },
+  ],
+  cow_cat: [
+    {
+      baseHex: '#FFFFFF',
+      shadeHex: '#ECEEF1',
+      patchHex: '#2A2C32',
+      patch2Hex: '#444852',
+      bellyHex: '#FFFFFF',
+      innerEarHex: '#F8BAC6',
+      noseHex: '#F192A5',
+      eyeLeftHex: '#4E8C58',
+      eyeRightHex: '#4E8C58',
+      collarHex: '#D19A15',
+      marking: 'cow_spots',
+      accessory: 'bandana',
+      earStyle: 'perky',
+      tailTipHex: '#2A2C32',
+    },
+    {
+      baseHex: '#FCFDFE',
+      shadeHex: '#E8ECEF',
+      patchHex: '#23252A',
+      patch2Hex: '#3C3F47',
+      bellyHex: '#FFFFFF',
+      innerEarHex: '#F7B4C2',
+      noseHex: '#2E3036',
+      eyeLeftHex: '#D89B2E',
+      eyeRightHex: '#D89B2E',
+      collarHex: '#C44D6D',
+      marking: 'cow_spots',
+      accessory: 'bell',
+      earStyle: 'wide_round',
+      tailTipHex: '#FFFFFF',
+    },
+  ],
+  abyssinian: [
+    {
+      baseHex: '#CE6F3E',
+      shadeHex: '#B2572B',
+      patchHex: '#843819',
+      patch2Hex: '#FADFC2',
+      bellyHex: '#F7D8B6',
+      innerEarHex: '#F2A7A2',
+      noseHex: '#B55543',
+      eyeLeftHex: '#5C994C',
+      eyeRightHex: '#5C994C',
+      collarHex: '#2F6B4F',
+      marking: 'classic',
+      accessory: 'leaf',
+      earStyle: 'tufted',
+      tailTipHex: '#6E2D12',
+    },
+    {
+      baseHex: '#D97E4A',
+      shadeHex: '#BD6433',
+      patchHex: '#94431F',
+      patch2Hex: '#FDE7CF',
+      bellyHex: '#FCE2C6',
+      innerEarHex: '#F5B0AB',
+      noseHex: '#C4604E',
+      eyeLeftHex: '#D69924',
+      eyeRightHex: '#D69924',
+      collarHex: '#35699E',
+      marking: 'socks_bib',
+      accessory: 'scarf',
+      earStyle: 'perky',
+      tailTipHex: '#7A3516',
+    },
+  ],
+  turkish_angora: [
+    {
+      baseHex: '#FFFFFF',
+      shadeHex: '#EEF2F6',
+      patchHex: '#E6ECF2',
+      patch2Hex: '#F7C2CE',
+      bellyHex: '#FFFFFF',
+      innerEarHex: '#F9C0CD',
+      noseHex: '#F598AA',
+      eyeLeftHex: '#4EA2D9',
+      eyeRightHex: '#4EA2D9',
+      collarHex: '#D19A15',
+      marking: 'classic',
+      accessory: 'ribbon',
+      earStyle: 'tufted',
+      tailTipHex: '#FFFFFF',
+    },
+    {
+      baseHex: '#FFFDFB',
+      shadeHex: '#F0ECE7',
+      patchHex: '#EAE4DC',
+      patch2Hex: '#F7C2CE',
+      bellyHex: '#FFFFFF',
+      innerEarHex: '#FAC2CE',
+      noseHex: '#F394A7',
+      eyeLeftHex: '#499AD4',
+      eyeRightHex: '#E0A134',
+      collarHex: '#2F6B4F',
+      marking: 'classic',
+      accessory: 'flower',
+      earStyle: 'perky',
+      tailTipHex: '#FFFDFB',
+    },
+  ],
+  havana_brown: [
+    {
+      baseHex: '#734A35',
+      shadeHex: '#593624',
+      patchHex: '#45281A',
+      patch2Hex: '#C9A892',
+      bellyHex: '#9A6F57',
+      innerEarHex: '#B87C7A',
+      noseHex: '#4A2B1D',
+      eyeLeftHex: '#77B542',
+      eyeRightHex: '#77B542',
+      collarHex: '#2F6B4F',
+      marking: 'classic',
+      accessory: 'scarf',
+      earStyle: 'perky',
+      tailTipHex: '#45281A',
+    },
+    {
+      baseHex: '#80553E',
+      shadeHex: '#633F2C',
+      patchHex: '#4E2E1F',
+      patch2Hex: '#D8BBA6',
+      bellyHex: '#A67A62',
+      innerEarHex: '#C48A86',
+      noseHex: '#543222',
+      eyeLeftHex: '#86C24E',
+      eyeRightHex: '#86C24E',
+      collarHex: '#D9822B',
+      marking: 'socks_bib',
+      accessory: 'bell',
+      earStyle: 'wide_round',
+      tailTipHex: '#4E2E1F',
+    },
+  ],
+  tortoiseshell: [
+    {
+      baseHex: '#3B302D',
+      shadeHex: '#29211F',
+      patchHex: '#E07F2F',
+      patch2Hex: '#F5C467',
+      bellyHex: '#5A453A',
+      innerEarHex: '#DC9A9A',
+      noseHex: '#342724',
+      eyeLeftHex: '#E0A12C',
+      eyeRightHex: '#E0A12C',
+      collarHex: '#2F6B4F',
+      marking: 'tortie_marbled',
+      accessory: 'flower',
+      earStyle: 'perky',
+      tailTipHex: '#E07F2F',
+    },
+    {
+      baseHex: '#322928',
+      shadeHex: '#221B1A',
+      patchHex: '#D46E24',
+      patch2Hex: '#F2B857',
+      bellyHex: '#4F3D34',
+      innerEarHex: '#D69294',
+      noseHex: '#D48A7E',
+      eyeLeftHex: '#62A358',
+      eyeRightHex: '#62A358',
+      collarHex: '#C44D6D',
+      marking: 'tortie_marbled',
+      accessory: 'leaf',
+      earStyle: 'tufted',
+      tailTipHex: '#F2B857',
+    },
+  ],
 };
 
 const EYE_STYLES: EyeStyle[] = [
@@ -731,17 +1139,26 @@ export const CatSvg: React.FC<CatSvgProps> = ({
   className = '',
 }) => {
   const uid = useId().replace(/:/g, '');
-  const meta = CAT_COATS[coat];
-  const variants = COAT_VARIANTS[coat];
-  const seedKey = variantSeed || coat;
+  const safeCoat: CatCoat = coat in CAT_COATS ? coat : 'calico';
+  const meta = CAT_COATS[safeCoat];
+  const variants = COAT_VARIANTS[safeCoat] || COAT_VARIANTS.calico;
+  const seedKey = variantSeed || safeCoat;
   const seedHash = hashSeed(seedKey);
   const spec = variants[seedHash % variants.length];
 
   // Independent facial & morphological traits derived from secondary hashes so every cat looks unmistakably individual
   const eyeStyle = EYE_STYLES[hashSeed(`${seedKey}:eye`) % EYE_STYLES.length];
   const faceDetail = FACE_DETAILS[hashSeed(`${seedKey}:face`) % FACE_DETAILS.length];
-  const hairStyle = HAIR_STYLES[hashSeed(`${seedKey}:hair`) % HAIR_STYLES.length];
-  const tailStyle = TAIL_STYLES[hashSeed(`${seedKey}:tail`) % TAIL_STYLES.length];
+  const hairStyle: HairStyle =
+    safeCoat === 'ragdoll' || safeCoat === 'birman' || safeCoat === 'turkish_angora'
+      ? 'fluffy_mane'
+      : HAIR_STYLES[hashSeed(`${seedKey}:hair`) % HAIR_STYLES.length];
+  const tailStyle: TailStyle =
+    safeCoat === 'turkish_angora' || safeCoat === 'ragdoll'
+      ? 'fluffy_squirrel'
+      : safeCoat === 'brown_tabby' || safeCoat === 'bengal'
+      ? 'long_striped'
+      : TAIL_STYLES[hashSeed(`${seedKey}:tail`) % TAIL_STYLES.length];
   const mouthStyle = MOUTH_STYLES[hashSeed(`${seedKey}:mouth`) % MOUTH_STYLES.length];
 
   const ink = '#362B26';
@@ -831,6 +1248,12 @@ export const CatSvg: React.FC<CatSvgProps> = ({
         ? `url(#mystic-grad-${uid})`
         : secretId === 'secret_maneki'
         ? '#FFFDF9'
+        : secretId === 'secret_harmony_twins'
+        ? '#FBF4E9'
+        : secretId === 'secret_cozy_homemaker'
+        ? '#E7B98A'
+        : secretId === 'secret_active_buddy'
+        ? '#D7EAF7'
         : `url(#shadow-grad-${uid})`;
 
     const bellyFill =
@@ -841,6 +1264,12 @@ export const CatSvg: React.FC<CatSvgProps> = ({
         : secretId === 'secret_mystic'
         ? '#453A6E'
         : secretId === 'secret_maneki'
+        ? '#FFFFFF'
+        : secretId === 'secret_harmony_twins'
+        ? '#FFFDF9'
+        : secretId === 'secret_cozy_homemaker'
+        ? '#FFF4E4'
+        : secretId === 'secret_active_buddy'
         ? '#FFFFFF'
         : '#2D3040';
 
@@ -853,6 +1282,12 @@ export const CatSvg: React.FC<CatSvgProps> = ({
         ? '#C79BFF'
         : secretId === 'secret_maneki'
         ? '#3E2E26'
+        : secretId === 'secret_harmony_twins'
+        ? '#4F8F5F'
+        : secretId === 'secret_cozy_homemaker'
+        ? '#7A4C32'
+        : secretId === 'secret_active_buddy'
+        ? '#2F76AD'
         : '#F7C948';
 
     const earInner =
@@ -862,6 +1297,12 @@ export const CatSvg: React.FC<CatSvgProps> = ({
         ? '#4C485F'
         : secretId === 'secret_phoenix'
         ? '#FFD166'
+        : secretId === 'secret_harmony_twins'
+        ? '#F6B4C4'
+        : secretId === 'secret_cozy_homemaker'
+        ? '#F5C4B4'
+        : secretId === 'secret_active_buddy'
+        ? '#F7C5D2'
         : '#F8B6C8';
 
     const outlineInk =
@@ -1273,6 +1714,58 @@ export const CatSvg: React.FC<CatSvgProps> = ({
                 strokeWidth="1.1"
               />
             </g>
+          ) : secretId === 'secret_harmony_twins' ? (
+            <g>
+              {/* Soft Matcha & Blush Ribbon Collar with Twin Heart Charm */}
+              <path
+                d="M40 66.5 Q60 75 80 66.5 Q80 72 60 78 Q40 72 40 66.5 Z"
+                fill="#76B882"
+                stroke={outlineInk}
+                strokeWidth="1.8"
+              />
+              <path
+                d="M60 74.8 C58.2 72.4, 54.5 73.2, 55.2 76.5 C55.8 79.3, 60 82, 60 82 C60 82, 64.2 79.3, 64.8 76.5 C65.5 73.2, 61.8 72.4, 60 74.8 Z"
+                fill="#F48CA4"
+                stroke={outlineInk}
+                strokeWidth="1.2"
+              />
+            </g>
+          ) : secretId === 'secret_cozy_homemaker' ? (
+            <g>
+              {/* Cozy Knitted Blush Scarf with Hanging Tail */}
+              <path
+                d="M37 65 Q60 76 83 65 Q83 73 60 80 Q37 73 37 65 Z"
+                fill="#E38B78"
+                stroke={outlineInk}
+                strokeWidth="1.8"
+              />
+              <path
+                d="M65 73 L74 73 L77 91 Q71 93 66 90 Z"
+                fill="#D97865"
+                stroke={outlineInk}
+                strokeWidth="1.7"
+                strokeLinejoin="round"
+              />
+              <line x1="67" y1="80" x2="75" y2="80" stroke="#FBE3D7" strokeWidth="1.5" strokeLinecap="round" />
+              <line x1="67.5" y1="85.5" x2="75.5" y2="85.5" stroke="#FBE3D7" strokeWidth="1.5" strokeLinecap="round" />
+            </g>
+          ) : secretId === 'secret_active_buddy' ? (
+            <g>
+              {/* Explorer Sky-Gold Bandana */}
+              <path
+                d="M39 66.5 Q60 74.5 81 66.5 L60 86 Z"
+                fill="#F0A538"
+                stroke={outlineInk}
+                strokeWidth="1.8"
+                strokeLinejoin="round"
+              />
+              <path
+                d="M60 72 L61.5 75.1 L65 75.5 L62.4 77.9 L63.1 81.2 L60 79.6 L56.9 81.2 L57.6 77.9 L55 75.5 L58.5 75.1 Z"
+                fill="#FFF7D6"
+                stroke={outlineInk}
+                strokeWidth="0.9"
+              />
+            </g>
           ) : (
             <g>
               <path
@@ -1377,7 +1870,13 @@ export const CatSvg: React.FC<CatSvgProps> = ({
             {/* Ears */}
             <path
               d="M36 45 L33 19 Q33 15 39 18 L53 32 Z"
-              fill={secretId === 'secret_maneki' ? '#F08E42' : coatFill}
+              fill={
+                secretId === 'secret_maneki'
+                  ? '#F08E42'
+                  : secretId === 'secret_harmony_twins'
+                  ? '#8EC89A'
+                  : coatFill
+              }
               stroke={outlineInk}
               strokeWidth="2.3"
               strokeLinejoin="round"
@@ -1385,7 +1884,13 @@ export const CatSvg: React.FC<CatSvgProps> = ({
             <path d="M39 40 L37.5 24 L48.5 34 Z" fill={earInner} />
             <path
               d="M84 45 L87 19 Q87 15 81 18 L67 32 Z"
-              fill={secretId === 'secret_maneki' ? '#36302E' : coatFill}
+              fill={
+                secretId === 'secret_maneki'
+                  ? '#36302E'
+                  : secretId === 'secret_harmony_twins'
+                  ? '#F4B4C2'
+                  : coatFill
+              }
               stroke={outlineInk}
               strokeWidth="2.3"
               strokeLinejoin="round"
@@ -1452,6 +1957,36 @@ export const CatSvg: React.FC<CatSvgProps> = ({
                 <path d="M47.5 28.5 Q60 31.5 72.5 28.5" stroke="#F7C948" strokeWidth="2.8" fill="none" />
                 <circle cx="59" cy="18" r="1.6" fill="#FFE680" />
                 <circle cx="65" cy="24" r="1.2" fill="#D5B8FF" />
+              </g>
+            )}
+
+            {/* Family Harmony Twins: Cute Twin Leaf Sprout on Head */}
+            {secretId === 'secret_harmony_twins' && (
+              <g>
+                <path d="M60 30 Q60 22 54 19 Q50 25 58 29 Z" fill="#7AC48A" stroke={outlineInk} strokeWidth="1.4" />
+                <path d="M60 30 Q61 21 67 19 Q70 25 62 29 Z" fill="#F29CB0" stroke={outlineInk} strokeWidth="1.4" />
+              </g>
+            )}
+
+            {/* Cozy Homemaker: Soft Warm Headband Bow */}
+            {secretId === 'secret_cozy_homemaker' && (
+              <g>
+                <path d="M46 33 Q60 28 74 33" stroke="#E38B78" strokeWidth="3.2" strokeLinecap="round" fill="none" />
+                <circle cx="60" cy="30" r="3.2" fill="#FFF4E4" stroke={outlineInk} strokeWidth="1.3" />
+              </g>
+            )}
+
+            {/* Active Co-op Buddy: Fluffy Cloud Forehead Tuft & Mini Star */}
+            {secretId === 'secret_active_buddy' && (
+              <g>
+                <path
+                  d="M52 34 Q55 28 60 31 Q65 28 68 34"
+                  fill="#FFFFFF"
+                  stroke={outlineInk}
+                  strokeWidth="1.5"
+                  strokeLinejoin="round"
+                />
+                <circle cx="60" cy="24.5" r="2.2" fill="#F5B942" />
               </g>
             )}
 

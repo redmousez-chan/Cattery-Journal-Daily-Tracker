@@ -50,6 +50,7 @@ import type {
   CatCoat,
   CatStage,
   DashboardWidgetId,
+  FamilyRoom,
   FinanceTransaction,
   Goal,
   LifeDimension,
@@ -63,6 +64,11 @@ import {
   getGoalPeriodStatus,
   isGoalDismissedToday,
 } from '../utils/goalPeriod';
+import {
+  detectAdaptiveEmotionalTone,
+  getSisterConversation,
+} from '../utils/sisterPsychology';
+import { UnifiedSwipeCard } from './UnifiedSwipeCard';
 
 export type DashboardPeriod = 'day' | 'week' | 'month' | 'year';
 
@@ -105,188 +111,19 @@ interface DashboardViewProps {
   onFocusCat?: (catId: string) => void;
   onOpenPlannerTarget: (target: PlannerLaunchTarget) => void;
   onActionToast?: (title: string, detail?: string) => void;
+  familyRoom?: FamilyRoom | null;
+  currentFamilyUid?: string;
+  currentUserName?: string;
+  onLogFamilyGoalProgress?: (goalId: string, delta: number) => Promise<void>;
+  onSendFamilyCheer?: (input: {
+    emoji: string;
+    message: string;
+    toUid?: string;
+    toName?: string;
+    goalTitle?: string;
+  }) => Promise<void>;
+  onOpenFamilyManage?: () => void;
 }
-
-interface SwipeableRowProps {
-  children: React.ReactNode;
-  onSwipeLeft?: () => void;
-  onSwipeRight?: () => void;
-  leftLabel?: string;
-  rightLabel?: string;
-  rightTone?: 'complete' | 'snooze';
-  disabled?: boolean;
-  roundedClass?: string;
-}
-
-const SwipeableRow: React.FC<SwipeableRowProps> = ({
-  children,
-  onSwipeLeft,
-  onSwipeRight,
-  leftLabel = 'เลื่อนไปพรุ่งนี้',
-  rightLabel = 'เสร็จแล้ว',
-  rightTone = 'complete',
-  disabled = false,
-  roundedClass = 'rounded-2xl',
-}) => {
-  const [offsetX, setOffsetX] = useState(0);
-  const [dragging, setDragging] = useState(false);
-  const offsetXRef = useRef(0);
-  const cooldownUntilRef = useRef(0);
-  const gestureRef = useRef<{
-    pointerId: number;
-    startX: number;
-    startY: number;
-    locked: 'h' | 'v' | null;
-  } | null>(null);
-
-  const SWIPE_THRESHOLD = 72;
-
-  const setSwipeOffset = (value: number) => {
-    offsetXRef.current = value;
-    setOffsetX(value);
-  };
-
-  const releaseCaptureSafely = (el: HTMLDivElement, pointerId: number) => {
-    try {
-      if (el.hasPointerCapture?.(pointerId)) {
-        el.releasePointerCapture(pointerId);
-      }
-    } catch {
-      // Ignore release errors on unsupported devices
-    }
-  };
-
-  const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (disabled || (!onSwipeLeft && !onSwipeRight)) return;
-    if (Date.now() < cooldownUntilRef.current) return;
-    if (e.button !== 0 && e.pointerType === 'mouse') return;
-    const target = e.target as HTMLElement | null;
-    if (target?.closest('input, textarea, select, button, a, [data-no-swipe="true"]')) {
-      return;
-    }
-    gestureRef.current = {
-      pointerId: e.pointerId,
-      startX: e.clientX,
-      startY: e.clientY,
-      locked: null,
-    };
-  };
-
-  const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
-    const g = gestureRef.current;
-    if (!g || g.pointerId !== e.pointerId) return;
-    const dx = e.clientX - g.startX;
-    const dy = e.clientY - g.startY;
-
-    if (!g.locked) {
-      if (Math.abs(dx) < 10 && Math.abs(dy) < 10) return;
-      if (Math.abs(dx) > Math.abs(dy) * 1.2) {
-        g.locked = 'h';
-        setDragging(true);
-        try {
-          e.currentTarget.setPointerCapture(e.pointerId);
-        } catch {
-          // Ignore capture errors on unsupported devices
-        }
-      } else {
-        g.locked = 'v';
-        return;
-      }
-    }
-
-    if (g.locked === 'h') {
-      let clamped = dx;
-      if (!onSwipeLeft && clamped < 0) clamped = 0;
-      if (!onSwipeRight && clamped > 0) clamped = 0;
-      clamped = Math.max(-120, Math.min(120, clamped));
-      setSwipeOffset(clamped);
-    }
-  };
-
-  const handlePointerCancel = (e: React.PointerEvent<HTMLDivElement>) => {
-    const g = gestureRef.current;
-    if (!g || g.pointerId !== e.pointerId) return;
-    releaseCaptureSafely(e.currentTarget, e.pointerId);
-    gestureRef.current = null;
-    setDragging(false);
-    setSwipeOffset(0);
-  };
-
-  const handlePointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
-    const g = gestureRef.current;
-    if (!g || g.pointerId !== e.pointerId) return;
-    const wasHorizontal = g.locked === 'h';
-    const finalOffset = offsetXRef.current;
-    releaseCaptureSafely(e.currentTarget, e.pointerId);
-    gestureRef.current = null;
-    setDragging(false);
-    setSwipeOffset(0);
-
-    if (!wasHorizontal) return;
-
-    if (finalOffset <= -SWIPE_THRESHOLD && onSwipeLeft) {
-      cooldownUntilRef.current = Date.now() + 350;
-      onSwipeLeft();
-      return;
-    }
-    if (finalOffset >= SWIPE_THRESHOLD && onSwipeRight) {
-      cooldownUntilRef.current = Date.now() + 350;
-      onSwipeRight();
-      return;
-    }
-  };
-
-  const showLeftReveal = offsetX < -8 && Boolean(onSwipeLeft);
-  const showRightReveal = offsetX > 8 && Boolean(onSwipeRight);
-
-  return (
-    <div
-      className={`relative overflow-hidden ${roundedClass}`}
-      style={{ touchAction: 'pan-y' }}
-      onPointerDown={handlePointerDown}
-      onPointerMove={handlePointerMove}
-      onPointerUp={handlePointerUp}
-      onPointerCancel={handlePointerCancel}
-    >
-      {/* Reveal background when swiping left or right */}
-      {(showLeftReveal || showRightReveal) && (
-        <div
-          className={`absolute inset-0 flex items-center px-4 text-xs font-semibold select-none pointer-events-none ${
-            showLeftReveal
-              ? 'justify-end bg-[#F4E6CE] dark:bg-[#3A2B18] text-[#8E5316] dark:text-[#F4C488]'
-              : rightTone === 'snooze'
-              ? 'justify-start bg-[#F4E6CE] dark:bg-[#3A2B18] text-[#8E5316] dark:text-[#F4C488]'
-              : 'justify-start bg-[#DFF1E6] dark:bg-[#193426] text-[#23563D] dark:text-[#8CD6AE]'
-          }`}
-        >
-          {showLeftReveal ? (
-            <span className="inline-flex items-center gap-1.5">
-              <Clock3 className="w-3.5 h-3.5 shrink-0" />
-              <span>{leftLabel}</span>
-            </span>
-          ) : rightTone === 'snooze' ? (
-            <span className="inline-flex items-center gap-1.5">
-              <Clock3 className="w-3.5 h-3.5 shrink-0" />
-              <span>{rightLabel}</span>
-            </span>
-          ) : (
-            <span className="inline-flex items-center gap-1.5">
-              <Check className="w-3.5 h-3.5 shrink-0" />
-              <span>{rightLabel}</span>
-            </span>
-          )}
-        </div>
-      )}
-
-      <div
-        className={dragging ? '' : 'transition-transform duration-200 ease-out'}
-        style={{ transform: offsetX !== 0 ? `translateX(${offsetX}px)` : undefined }}
-      >
-        {children}
-      </div>
-    </div>
-  );
-};
 
 function getNextMondayKey(base: Date): string {
   const d = new Date(base);
@@ -368,10 +205,17 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   onFocusCat,
   onOpenPlannerTarget,
   onActionToast,
+  familyRoom = null,
+  currentFamilyUid = '',
+  currentUserName = '',
+  onLogFamilyGoalProgress,
+  onSendFamilyCheer,
+  onOpenFamilyManage,
 }) => {
   const isEn = state.language === 'en';
   const locale = isEn ? 'en-US' : 'th-TH';
   const [avatarFailed, setAvatarFailed] = useState(false);
+  const [mindfulOffset, setMindfulOffset] = useState(0);
 
   // Today's Focus states
   const [addingTaskOpen, setAddingTaskOpen] = useState(false);
@@ -382,6 +226,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
 
   // Quick Habit numeric inputs & confirmation + cat reward banner
   const [habitAmounts, setHabitAmounts] = useState<Record<string, string>>({});
+  const [familyCustomAmounts, setFamilyCustomAmounts] = useState<Record<string, string>>({});
   const [habitConfirm, setHabitConfirm] = useState<{
     id: number;
     goalId: string;
@@ -397,6 +242,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     unlockedCat: boolean;
   } | null>(null);
   const habitConfirmTimerRef = useRef<number | null>(null);
+  const animSeqRef = useRef<number>(0);
   const [showClearedHabits, setShowClearedHabits] = useState(false);
 
   // 3-Second Check-in states
@@ -538,32 +384,48 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     return [...existing, ...missing];
   }, [state.dashboardConfig]);
 
-  // Warm greeting copy by time of day (including gentle late-night check-in after midnight)
-  const sisterGreeting = useMemo(() => {
-    if (isLateNight) {
-      return isEn
-        ? "It's past midnight — still awake? Wrap up gently and get some rest tonight 🌙"
-        : 'ดึกมากแล้วนะ ยังไม่นอนอีกเหรอคนเก่ง? วางมือถือแล้วรีบเข้านอนพักผ่อนนะ 🌙';
-    }
-    if (isEn) {
-      if (currentPeriod === 'morning') return 'Good morning! Take today one calm step at a time.';
-      if (currentPeriod === 'midday') return 'How is your day going? Don’t forget a quick water break.';
-      if (currentPeriod === 'evening') return 'You did well today. Let’s wrap up gently and unwind.';
-      if (currentPeriod === 'night') return 'Set everything down for tonight and rest easy.';
-      return 'Happy weekend! Enjoy a gentle, unhurried pace today.';
-    }
-    if (currentPeriod === 'morning') return 'อรุณสวัสดิ์นะคนเก่ง ค่อยๆ เริ่มวันใหม่ทีละก้าวไปด้วยกันนะ';
-    if (currentPeriod === 'midday') return 'ช่วงกลางวันเป็นยังไงบ้าง? แวะดื่มน้ำพักสายตาสักนิดนะ';
-    if (currentPeriod === 'evening') return 'เก่งมากที่ผ่านวันนี้มาได้นะ เคลียร์อีกนิดแล้วพักผ่อนกัน';
-    if (currentPeriod === 'night') return 'คืนนี้วางเรื่องเหนื่อยๆ ไว้ก่อน แล้วพักผ่อนให้เต็มอิ่มนะ';
-    return 'สุขสันต์วันหยุดนะ เติมพลังให้ใจสบายๆ ในจังหวะของตัวเองได้เลย';
-  }, [currentPeriod, isLateNight, isEn]);
+  // Adaptive emotional tone linked to today's mood check-in, sleep hours, Rest Day, and goal momentum
+  const adaptiveTone = useMemo(
+    () =>
+      detectAdaptiveEmotionalTone({
+        todayLog,
+        completedGoalsToday,
+        totalActiveGoals: activeGoals.length,
+      }),
+    [todayLog, completedGoalsToday, activeGoals.length]
+  );
+
+  // Single natural spoken message from Daily Sister (silently adapted to time, mood, sleep & Rest Day)
+  const sisterChat = useMemo(
+    () =>
+      getSisterConversation({
+        period: currentPeriod,
+        tone: adaptiveTone.tone,
+        isLateNight,
+        sleepHours: todayLog.sleepHours,
+        isRestDay: isRestDayToday,
+        dateKey: todayKey,
+        language: state.language,
+        chatOffset: mindfulOffset,
+      }),
+    [
+      currentPeriod,
+      adaptiveTone.tone,
+      isLateNight,
+      todayLog.sleepHours,
+      isRestDayToday,
+      todayKey,
+      state.language,
+      mindfulOffset,
+    ]
+  );
 
   // Handlers
   const handleCompleteFocusTask = (task: BuJoEntry) => {
     onCompleteTask(task.id);
     onAwardTaskXp(10);
-    const burst = Date.now();
+    animSeqRef.current += 1;
+    const burst = Date.now() * 1000 + (animSeqRef.current % 1000);
     setXpPopId(burst);
     window.setTimeout(() => {
       setXpPopId((prev) => (prev === burst ? null : prev));
@@ -635,7 +497,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
 
     const loggedText = `+${amount.toLocaleString(locale)} ${goal.unit}`;
     const totalText = `${nextToday.toLocaleString(locale)}/${target.toLocaleString(locale)} ${goal.unit}`;
-    const confirmId = Date.now();
+    animSeqRef.current += 1;
+    const confirmId = Date.now() * 1000 + (animSeqRef.current % 1000);
 
     setHabitConfirm({
       id: confirmId,
@@ -903,12 +766,24 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               </button>
             </div>
 
-            <div className="rounded-2xl bg-white/85 dark:bg-[#101714]/70 border border-[#2F6B4F]/15 px-4 py-3.5">
-              <p className="text-sm sm:text-base font-medium text-[#1A2620] dark:text-[#EDF2EE] leading-relaxed">
-                {isEn
-                  ? '“Tasks and goals are gently tucked away for today. Your cats’ fullness & happiness are safely frozen, and your streak is protected. Just rest, sip some warm water, and cuddle the cats.”'
-                  : '“พี่สาวซ่อนรายการงานและเป้าหมายทั้งหมดให้ชั่วคราวแล้วนะ แช่แข็งความอิ่มของน้องแมวทุกตัวและรักษาสถิติต่อเนื่องให้เรียบร้อย วันนี้แค่พักผ่อนให้สบายใจและแวะลูบหัวน้องแมวก็เก่งมากแล้วค่ะ”'}
+            <div className="rounded-2xl bg-white/85 dark:bg-[#101714]/70 border border-[#2F6B4F]/15 px-4 py-3.5 space-y-2">
+              <p className="text-sm sm:text-base font-medium text-[#1A2620] dark:text-[#EDF2EE] leading-relaxed break-words">
+                {sisterChat.primary}
               </p>
+              {sisterChat.secondary && (
+                <p className="text-xs sm:text-sm text-[#324039] dark:text-[#D1DDD6] leading-relaxed break-words">
+                  {sisterChat.secondary}
+                </p>
+              )}
+              <div className="flex justify-end pt-0.5">
+                <button
+                  type="button"
+                  onClick={() => setMindfulOffset((prev) => prev + 1)}
+                  className="min-h-[32px] px-3 rounded-xl bg-[#2F6B4F]/10 hover:bg-[#2F6B4F]/18 text-[#2F6B4F] dark:text-[#86CEA6] text-xs font-medium transition-colors whitespace-nowrap shrink-0"
+                >
+                  {isEn ? '✨ Chat a bit more' : '✨ คุยต่ออีกนิด'}
+                </button>
+              </div>
             </div>
 
             <div className="flex flex-wrap items-center gap-2 text-xs">
@@ -1100,7 +975,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                       </span>
                     </div>
                     <div className="text-xs text-[#5E6B63] dark:text-[#98A69D] mt-0.5 break-words">
-                      {isEn ? 'Tap to chat, draw tarot, or review your day' : 'แตะเพื่อคุยกับพี่สาว ดูไพ่ประจำวัน หรือวางแผน'}
+                      {isEn ? 'Tap to chat or draw tarot' : 'แตะคุยหรือเปิดไพ่ประจำวัน'}
                     </div>
                   </div>
                 </div>
@@ -1108,11 +983,30 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 <ChevronRight className="w-5 h-5 text-[#5E6B63] dark:text-[#98A69D] group-hover:translate-x-0.5 transition-transform shrink-0" />
               </div>
 
-              {/* Auto-expanding full-width greeting box — never clips at Large / Extra-Large font sizes */}
-              <div className="w-full rounded-2xl bg-white/80 dark:bg-[#101714]/65 border border-[#E7DEC9]/80 dark:border-white/10 px-4 py-3">
+              {/* Single natural conversation box from Daily Sister */}
+              <div className="w-full rounded-2xl bg-white/80 dark:bg-[#101714]/65 border border-[#E7DEC9]/80 dark:border-white/10 px-4 py-3.5 space-y-2">
                 <p className="text-sm sm:text-base font-medium text-[#1A2620] dark:text-[#EDF2EE] leading-relaxed break-words whitespace-normal">
-                  “{sisterGreeting}”
+                  {sisterChat.primary}
                 </p>
+                {sisterChat.secondary && (
+                  <p className="text-xs sm:text-sm text-[#4A5851] dark:text-[#C5D1CA] leading-relaxed break-words">
+                    {sisterChat.secondary}
+                  </p>
+                )}
+                {!customizeMode && (
+                  <div className="flex justify-end pt-0.5">
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setMindfulOffset((prev) => prev + 1);
+                      }}
+                      className="min-h-[32px] px-3 rounded-xl bg-[#2F6B4F]/10 hover:bg-[#2F6B4F]/18 text-[#2F6B4F] dark:text-[#8AD0AA] text-xs font-medium transition-colors whitespace-nowrap shrink-0"
+                    >
+                      {isEn ? '✨ Chat a bit more' : '✨ คุยต่ออีกนิด'}
+                    </button>
+                  </div>
+                )}
               </div>
 
               {/* Clean Wrapping Status Strip + Rest Day Toggle */}
@@ -1232,19 +1126,19 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 </form>
               )}
 
-              {top3Tasks.length === 0 ? (
+              {top3Tasks.length === 0 && (!familyRoom || familyRoom.sharedGoals.length === 0) ? (
                 <div className="py-3 text-center text-xs sm:text-sm text-[#5E6B63] dark:text-[#98A69D]">
                   {isEn
                     ? 'All caught up! Add up to 3 priority tasks or enjoy your calm day.'
                     : 'ยอดเยี่ยมมาก! เคลียร์งานสำคัญวันนี้ครบแล้ว แตะ "+ เพิ่มงาน" หากมีรายการเพิ่มเติม'}
                 </div>
-              ) : (
+              ) : top3Tasks.length > 0 ? (
                 <div className="space-y-1.5">
                   <div className="text-[11px] text-[#5E6B63] dark:text-[#98A69D] flex items-center justify-between gap-2">
                     <span>
                       {isEn
-                        ? 'Swipe left to move to tomorrow · Swipe right to complete'
-                        : 'ปัดซ้ายเพื่อเลื่อนไปพรุ่งนี้ · ปัดขวาเพื่อติ๊กเสร็จทันที'}
+                        ? 'Swipe right = Tomorrow ➡️ · Swipe left = Done ⬅️'
+                        : 'ปัดขวา = เลื่อนไปพรุ่งนี้ ➡️ · ปัดซ้าย = ทำเสร็จแล้ว ⬅️'}
                     </span>
                   </div>
                   <div className="divide-y divide-black/6 dark:divide-white/8">
@@ -1253,12 +1147,14 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                       const isRescheduling = rescheduleTaskId === task.id;
                       return (
                         <div key={task.id} className="py-1.5 first:pt-0 last:pb-0 space-y-2">
-                          <SwipeableRow
+                          <UnifiedSwipeCard
                             disabled={customizeMode}
                             roundedClass="rounded-xl"
-                            leftLabel={isEn ? 'Tomorrow' : 'เลื่อนไปพรุ่งนี้'}
-                            rightLabel={isEn ? 'Done +10 XP' : 'เสร็จแล้ว +10 XP'}
-                            onSwipeLeft={() => {
+                            language={state.language}
+                            animateExit
+                            snoozeLabel={isEn ? 'Tomorrow ➡️' : 'เลื่อนไปพรุ่งนี้ ➡️'}
+                            completeLabel={isEn ? '⬅️ Done (+10 XP)' : '⬅️ ทำเสร็จแล้ว (+10 XP)'}
+                            onSnoozeTomorrow={() => {
                               onRescheduleTask(task.id, tomorrowKey);
                               setRescheduleTaskId(null);
                               onActionToast?.(
@@ -1266,7 +1162,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                                 task.content
                               );
                             }}
-                            onSwipeRight={() => handleCompleteFocusTask(task)}
+                            onComplete={() => handleCompleteFocusTask(task)}
                           >
                             <div className="flex items-center gap-2.5 py-1 px-1 bg-white dark:bg-[#17211C]">
                               <button
@@ -1311,7 +1207,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                                 <CalendarDays className="w-4 h-4" />
                               </button>
                             </div>
-                          </SwipeableRow>
+                          </UnifiedSwipeCard>
 
                         {isRescheduling && (
                           <div className="pl-8 flex flex-wrap items-center gap-1.5 text-xs">
@@ -1380,7 +1276,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                     })}
                   </div>
                 </div>
-              )}
+              ) : null}
 
               {openTasksToday.length > 3 && (
                 <div className="text-[11px] text-[#5E6B63] dark:text-[#98A69D] pt-1">
@@ -1389,6 +1285,281 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                     : `และอีก ${openTasksToday.length - 3} รายการในสมุดบันทึก`}
                 </div>
               )}
+
+              {/* Integrated Family Co-op Focus Goals (visually distinct warm amber cards with standard swipe gestures) */}
+              {familyRoom && familyRoom.sharedGoals.length > 0 && (() => {
+                const dismissedTodaySet = new Set(
+                  state.dailyLogs[todayKey]?.dismissedGoalIds || []
+                );
+                const snoozedFamilyGoals = familyRoom.sharedGoals.filter((g) =>
+                  dismissedTodaySet.has(`family:${g.id}`)
+                );
+                const activeFamilyGoals = familyRoom.sharedGoals.filter(
+                  (g) => !dismissedTodaySet.has(`family:${g.id}`)
+                );
+                const prioritizedFamilyGoals = [
+                  ...activeFamilyGoals.filter((g) => g.currentTotal < g.targetTotal),
+                  ...activeFamilyGoals.filter((g) => g.currentTotal >= g.targetTotal),
+                ].slice(0, 3);
+                const memberList = Object.values(familyRoom.members || {});
+                const otherMembers = memberList.filter((m) => m.uid !== currentFamilyUid);
+                const cheerTarget = otherMembers[0];
+
+                return (
+                  <div className="pt-2.5 mt-1 border-t border-amber-400/25 space-y-2">
+                    <div className="space-y-0.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-amber-800 dark:text-amber-300">
+                          <span>🏠</span>
+                          <span>
+                            {isEn
+                              ? `Family Co-op (${familyRoom.roomName})`
+                              : `เป้าหมายร่วมครอบครัว · ${familyRoom.roomName}`}
+                          </span>
+                        </div>
+                        <div className="flex items-center gap-2 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => onNavigateTab('goals')}
+                            className="text-[11px] font-medium text-amber-700 dark:text-amber-300 hover:underline whitespace-nowrap"
+                          >
+                            {isEn ? 'All goals →' : 'ดูทั้งหมด →'}
+                          </button>
+                          {onOpenFamilyManage && (
+                            <button
+                              type="button"
+                              onClick={onOpenFamilyManage}
+                              className="text-[11px] text-[#5E6B63] dark:text-[#98A69D] hover:text-[#2F6B4F] whitespace-nowrap"
+                              title={isEn ? 'Manage Family Home' : 'จัดการบ้านครอบครัว'}
+                            >
+                              ⚙️
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                      <p className="text-[10px] text-[#5E6B63] dark:text-[#98A69D]">
+                        {isEn
+                          ? 'Swipe right = Tomorrow ➡️ · Swipe left = Done ⬅️'
+                          : 'ปัดขวา = เลื่อนไปพรุ่งนี้ ➡️ · ปัดซ้าย = ทำเสร็จแล้ว ⬅️'}
+                      </p>
+                    </div>
+
+                    <div className="space-y-2.5">
+                      {prioritizedFamilyGoals.map((fg) => {
+                        const pct = Math.min(
+                          100,
+                          Math.round((fg.currentTotal / Math.max(1, fg.targetTotal)) * 100)
+                        );
+                        const isDone = fg.currentTotal >= fg.targetTotal;
+                        const step =
+                          fg.dailyStepHint && fg.dailyStepHint > 0
+                            ? fg.dailyStepHint
+                            : fg.unit.includes('นาที')
+                            ? 15
+                            : fg.unit.includes('กม')
+                            ? 1
+                            : fg.targetTotal >= 1000
+                            ? 100
+                            : 1;
+                        const swipeDoneDelta =
+                          fg.currentTotal < fg.targetTotal
+                            ? Math.min(step, Math.max(1, fg.targetTotal - fg.currentTotal))
+                            : step;
+                        const memberShares = memberList.map((m) => ({
+                          uid: m.uid,
+                          label:
+                            m.uid === currentFamilyUid
+                              ? isEn
+                                ? 'You'
+                                : 'คุณ'
+                              : m.displayName,
+                          amount:
+                            fg.contributions[m.uid]?.amount ??
+                            (m.uid === currentFamilyUid && currentUserName
+                              ? Object.values(fg.contributions).find(
+                                  (c) => c.displayName === currentUserName
+                                )?.amount ?? 0
+                              : 0),
+                        }));
+
+                        return (
+                          <UnifiedSwipeCard
+                            key={fg.id}
+                            language={state.language}
+                            roundedClass="rounded-2xl"
+                            snoozeLabel={isEn ? 'Tomorrow ➡️' : 'เลื่อนไปพรุ่งนี้ ➡️'}
+                            completeLabel={isEn ? '⬅️ Done' : '⬅️ ทำเสร็จแล้ว'}
+                            onSnoozeTomorrow={
+                              onSnoozeGoalToday
+                                ? () => {
+                                    onSnoozeGoalToday(`family:${fg.id}`);
+                                    onActionToast?.(
+                                      isEn
+                                        ? 'Snoozed until tomorrow'
+                                        : 'เลื่อนไปพรุ่งนี้แล้ว',
+                                      fg.title
+                                    );
+                                  }
+                                : undefined
+                            }
+                            onComplete={
+                              onLogFamilyGoalProgress
+                                ? () => {
+                                    void onLogFamilyGoalProgress(fg.id, swipeDoneDelta);
+                                  }
+                                : undefined
+                            }
+                          >
+                            <div className="rounded-2xl border-2 border-amber-400/50 bg-gradient-to-r from-[#FFFBF2] via-white to-[#F4FAF5] dark:from-[#221D13]/90 dark:via-[#17211C] dark:to-[#15221B] p-3 space-y-2.5">
+                              {/* Top Row: Family Badge + Title on left; Send Cheer safely at top-right */}
+                              <div className="flex items-start justify-between gap-2">
+                                <div className="min-w-0 flex-1 space-y-1">
+                                  <div className="flex flex-wrap items-center gap-1.5">
+                                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-500/15 text-amber-800 dark:text-amber-300 text-[10px] font-bold shrink-0">
+                                      🏠 {isEn ? 'Family' : 'ครอบครัว'}
+                                    </span>
+                                    {isDone && (
+                                      <span className="inline-flex items-center px-1.5 py-0.5 rounded-md bg-emerald-600/15 text-emerald-700 dark:text-emerald-300 text-[10px] font-bold shrink-0">
+                                        ✓ {isEn ? 'Done' : 'ครบแล้ว'}
+                                      </span>
+                                    )}
+                                  </div>
+                                  <div className="text-sm font-bold leading-snug break-words">
+                                    {fg.title}
+                                  </div>
+                                </div>
+
+                                {onSendFamilyCheer && (
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      void onSendFamilyCheer({
+                                        emoji: '🐾',
+                                        message: isEn
+                                          ? `Sent warm paw cheers on "${fg.title}"!`
+                                          : `ส่งกำลังใจให้กันในเป้าหมาย "${fg.title}" สู้ๆ นะ! 🐾`,
+                                        toUid: cheerTarget?.uid,
+                                        toName: cheerTarget?.displayName,
+                                        goalTitle: fg.title,
+                                      })
+                                    }
+                                    title={isEn ? 'Send Paw Cheer' : 'ส่งกำลังใจให้ครอบครัว'}
+                                    className="min-h-[30px] px-2.5 rounded-xl bg-amber-500/12 hover:bg-amber-500/22 border border-amber-500/35 text-amber-800 dark:text-amber-300 text-[11px] font-semibold whitespace-nowrap shrink-0"
+                                  >
+                                    🐾 {isEn ? 'Cheer' : 'ส่งกำลังใจ'}
+                                  </button>
+                                )}
+                              </div>
+
+                              {/* Progress Bar + Full Member Breakdown */}
+                              <div className="space-y-1">
+                                <div className="flex items-center justify-between gap-2 text-[11px]">
+                                  <span className="font-mono-num font-semibold text-amber-800 dark:text-amber-300">
+                                    {fg.currentTotal.toLocaleString(locale)} /{' '}
+                                    {fg.targetTotal.toLocaleString(locale)} {fg.unit}
+                                  </span>
+                                  <span className="font-mono-num font-bold text-amber-700 dark:text-amber-300">
+                                    • {pct}%
+                                  </span>
+                                </div>
+                                <div className="h-2 rounded-full bg-amber-900/10 dark:bg-white/10 overflow-hidden">
+                                  <div
+                                    className="h-full rounded-full bg-gradient-to-r from-amber-500 to-[#2F6B4F] transition-all duration-500"
+                                    style={{ width: `${pct}%` }}
+                                  />
+                                </div>
+                                {memberShares.length > 0 && (
+                                  <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-[#5E6B63] dark:text-[#98A69D]">
+                                    {memberShares.map((ms, idx) => (
+                                      <React.Fragment key={ms.uid}>
+                                        {idx > 0 && <span>•</span>}
+                                        <span>
+                                          {ms.label}:{' '}
+                                          <span className="font-mono-num font-semibold text-[#1A2620] dark:text-[#EDF2EE]">
+                                            {ms.amount.toLocaleString(locale)} {fg.unit}
+                                          </span>
+                                        </span>
+                                      </React.Fragment>
+                                    ))}
+                                  </div>
+                                )}
+                              </div>
+
+                              {/* Cohesive Hybrid Numeric Input Bar matching Personal Goals */}
+                              {onLogFamilyGoalProgress && (
+                                <form
+                                  onSubmit={(e) => {
+                                    e.preventDefault();
+                                    const raw = Number(familyCustomAmounts[fg.id]);
+                                    const delta = raw > 0 ? raw : step;
+                                    void onLogFamilyGoalProgress(fg.id, delta);
+                                    setFamilyCustomAmounts((prev) => ({ ...prev, [fg.id]: '' }));
+                                  }}
+                                  className="flex items-center gap-1.5"
+                                >
+                                  <button
+                                    type="button"
+                                    onClick={() => void onLogFamilyGoalProgress(fg.id, step)}
+                                    className="min-h-[36px] px-2.5 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 text-amber-800 dark:text-amber-300 text-xs font-mono-num font-semibold whitespace-nowrap shrink-0"
+                                  >
+                                    +{step.toLocaleString(locale)}
+                                  </button>
+                                  <input
+                                    type="number"
+                                    inputMode="decimal"
+                                    min={0.1}
+                                    step="any"
+                                    value={familyCustomAmounts[fg.id] || ''}
+                                    onChange={(e) =>
+                                      setFamilyCustomAmounts((prev) => ({
+                                        ...prev,
+                                        [fg.id]: e.target.value,
+                                      }))
+                                    }
+                                    placeholder={
+                                      isEn ? `Amount (${fg.unit})` : `ระบุตัวเลข (${fg.unit})`
+                                    }
+                                    className="flex-1 min-w-0 min-h-[36px] rounded-xl border border-amber-400/40 dark:border-amber-400/25 bg-white/90 dark:bg-[#101714]/85 px-2.5 text-xs font-mono-num text-[#1A2620] dark:text-white focus:outline-none focus:border-[#2F6B4F]"
+                                  />
+                                  <button
+                                    type="submit"
+                                    className="min-h-[36px] px-3 rounded-xl bg-[#2F6B4F] hover:bg-[#25573F] text-white text-xs font-semibold inline-flex items-center gap-1 shrink-0"
+                                  >
+                                    <Check className="w-3.5 h-3.5 shrink-0" />
+                                    <span>{isEn ? 'Save' : 'บันทึก'}</span>
+                                  </button>
+                                </form>
+                              )}
+                            </div>
+                          </UnifiedSwipeCard>
+                        );
+                      })}
+                    </div>
+
+                    {snoozedFamilyGoals.length > 0 && (
+                      <div className="flex flex-wrap items-center gap-1.5 pt-1 text-[11px] text-[#5E6B63] dark:text-[#98A69D]">
+                        <span>
+                          {isEn
+                            ? `Snoozed to tomorrow (${snoozedFamilyGoals.length}):`
+                            : `เลื่อนไปพรุ่งนี้ (${snoozedFamilyGoals.length}):`}
+                        </span>
+                        {snoozedFamilyGoals.map((fg) => (
+                          <button
+                            key={`snoozed-fg-${fg.id}`}
+                            type="button"
+                            onClick={() => onUnsnoozeGoalToday?.(`family:${fg.id}`)}
+                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-amber-500/12 hover:bg-amber-500/20 text-amber-800 dark:text-amber-300 font-medium"
+                            title={isEn ? 'Restore to today' : 'นำกลับมาทำวันนี้'}
+                          >
+                            <span className="truncate max-w-[140px]">{fg.title}</span>
+                            <span>↩</span>
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                );
+              })()}
             </section>
           );
         }
@@ -1409,8 +1580,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                   </h2>
                   <p className="text-xs text-[#5E6B63] dark:text-[#98A69D] mt-0.5 break-words">
                     {isEn
-                      ? 'Swipe right to snooze for today · Completed habits clear automatically'
-                      : 'ปัดขวาเพื่อเลื่อนไปพรุ่งนี้ · รายการที่ทำครบวันนี้จะเคลียร์ออกให้อัตโนมัติ'}
+                      ? 'Swipe right = Tomorrow ➡️ · Swipe left = Done ⬅️'
+                      : 'ปัดขวา = เลื่อนไปพรุ่งนี้ ➡️ · ปัดซ้าย = ทำเสร็จแล้ว ⬅️'}
                   </p>
                 </div>
                 <button
@@ -1552,14 +1723,19 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                       );
                     };
 
+                    const remainingToComplete = Math.max(1, target - todayVal);
+
                     return (
-                      <SwipeableRow
+                      <UnifiedSwipeCard
                         key={goal.id}
-                        disabled={customizeMode || !onSnoozeGoalToday}
+                        disabled={customizeMode}
                         roundedClass="rounded-2xl"
-                        rightLabel={isEn ? 'Snooze today' : 'เลื่อนไปพรุ่งนี้'}
-                        rightTone="snooze"
-                        onSwipeRight={onSnoozeGoalToday ? handleSnoozeThisGoal : undefined}
+                        language={state.language}
+                        animateExit
+                        snoozeLabel={isEn ? 'Tomorrow ➡️' : 'เลื่อนไปพรุ่งนี้ ➡️'}
+                        completeLabel={isEn ? '⬅️ Done' : '⬅️ ทำเสร็จแล้ว'}
+                        onSnoozeTomorrow={onSnoozeGoalToday ? handleSnoozeThisGoal : undefined}
+                        onComplete={() => handleLogHabitAmount(goal, remainingToComplete)}
                       >
                         <div
                           className={`rounded-2xl border p-3.5 flex flex-col justify-between gap-3 transition-colors ${
@@ -1608,8 +1784,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                                   <button
                                     type="button"
                                     onClick={handleSnoozeThisGoal}
-                                    title={isEn ? 'Snooze until tomorrow' : 'ยังไม่ได้ทำวันนี้ · เลื่อนไปพรุ่งนี้'}
-                                    aria-label={isEn ? 'Snooze until tomorrow' : 'เลื่อนไปพรุ่งนี้'}
+                                    title={isEn ? 'Pause for today · Move to tomorrow' : 'พักเป้าหมายนี้ไว้ก่อน · เลื่อนไปพรุ่งนี้'}
+                                    aria-label={isEn ? 'Pause for today and move to tomorrow' : 'พักเป้าหมายนี้ไว้ก่อน เลื่อนไปพรุ่งนี้'}
                                     className="w-7 h-7 -mt-0.5 -mr-1 rounded-lg text-[#5E6B63] dark:text-[#98A69D] hover:text-[#8E5316] hover:bg-[#F4E6CE]/60 dark:hover:bg-white/10 flex items-center justify-center shrink-0 transition-colors"
                                   >
                                     <Clock3 className="w-3.5 h-3.5" />
@@ -1707,7 +1883,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                             </button>
                           </form>
                         </div>
-                      </SwipeableRow>
+                      </UnifiedSwipeCard>
                     );
                   })}
                 </div>

@@ -11,6 +11,7 @@ import {
   DEFAULT_PLANNER_SECTIONS,
   DIMENSION_MAP,
   SECRET_CATS,
+  SECRET_CAT_MAP,
   createEmptyAppState,
   createInitialAppState,
   detectMealPeriod,
@@ -22,6 +23,7 @@ import {
   inferAutoTags,
   inferDefaultExpenseCategory,
   normalizeTimePeriodSchedule,
+  pickUniqueCatName,
 } from '../data/dimensions';
 import { clearMemoryTokens, type GoogleFitDailySummary } from '../services/googleWorkspace';
 import { computeMilestones } from '../utils/milestones';
@@ -59,6 +61,8 @@ import type {
   DailyTrackerLog,
   DashboardWidgetConfig,
   DashboardWidgetId,
+  FamilyPrivacySettings,
+  FamilyRoom,
   FinanceTransaction,
   FolderDatabaseConfig,
   Goal,
@@ -215,6 +219,9 @@ function migrateState(parsed: Partial<AppState>): AppState {
   };
 
   const hasPhoenixBuff = migratedCats.some((c) => c.secretId === 'secret_phoenix' && c.unlocked);
+  const hasCozyHomemakerBuff = migratedCats.some(
+    (c) => c.secretId === 'secret_cozy_homemaker' && c.unlocked
+  );
   const normalizedCats: CompanionCat[] = migratedCats.map((c) => {
     // Secret Cats never get hungry, thin, or run away — always cheerful!
     if (c.isSecret) {
@@ -252,7 +259,10 @@ function migrateState(parsed: Partial<AppState>): AppState {
 
     let nextFullness = c.fullness;
     if (!c.isRunaway && daysToDecay > 0) {
-      const decayPerDay = hasPhoenixBuff ? 9 : 12; // Phoenix Cat reduces hunger decay by 25%
+      let decayPerDay = hasPhoenixBuff ? 9 : 12; // Phoenix Cat reduces hunger decay by 25%
+      if (hasCozyHomemakerBuff) {
+        decayPerDay = Math.max(5, Math.round(decayPerDay * 0.8)); // Cozy Homemaker reduces hunger decay by 20%
+      }
       nextFullness = Math.max(0, c.fullness - daysToDecay * decayPerDay);
     }
 
@@ -703,7 +713,12 @@ function applySmartAutoLink(
       if (c.goalId !== goal.id) return c;
       if (!c.unlocked) {
         const resolvedName =
-          c.name === 'น้องแมวปริศนา' ? CAT_COATS[c.coat].defaultNameTh : c.name;
+          c.name === 'น้องแมวปริศนา'
+            ? pickUniqueCatName(
+                nextCats.map((x) => x.name),
+                prev.language
+              )
+            : c.name;
         return {
           ...c,
           name: resolvedName,
@@ -1025,30 +1040,38 @@ export function useJournalStore() {
         currentProgress: 0,
         createdAt: today,
       };
-      const newCat: CompanionCat = {
-        id: `cat-${Date.now()}`,
-        name: catName?.trim() || 'น้องแมวปริศนา',
-        coat: goalFields.catCoat,
-        dimension: goalFields.dimension,
-        goalId,
-        goalTitle: goalFields.title,
-        unlocked: false,
-        xp: 0,
-        fullness: 55,
-        happiness: 78,
-        mealsEaten: 0,
-        foodUnits: 0,
-        overfedScore: 0,
-        createdAt: today,
-      };
-      setState((prev) => ({
-        ...prev,
-        hasCompletedFirstGoal: true,
-        // Append new goals so the first-created goal keeps top priority by default
-        goals: [...prev.goals, newGoal],
-        cats: [...prev.cats, newCat],
-        points: prev.points + 15,
-      }));
+      setState((prev) => {
+        const existingNames = [
+          ...prev.cats.map((c) => c.name),
+          ...((prev.localFamilyRoom?.sharedGoals || []).map((g) => g.catName || '')),
+        ];
+        const resolvedName =
+          catName?.trim() || pickUniqueCatName(existingNames, prev.language);
+        const newCat: CompanionCat = {
+          id: `cat-${Date.now()}`,
+          name: resolvedName,
+          coat: goalFields.catCoat,
+          dimension: goalFields.dimension,
+          goalId,
+          goalTitle: goalFields.title,
+          unlocked: false,
+          xp: 0,
+          fullness: 55,
+          happiness: 78,
+          mealsEaten: 0,
+          foodUnits: 0,
+          overfedScore: 0,
+          createdAt: today,
+        };
+        return {
+          ...prev,
+          hasCompletedFirstGoal: true,
+          // Append new goals so the first-created goal keeps top priority by default
+          goals: [...prev.goals, newGoal],
+          cats: [...prev.cats, newCat],
+          points: prev.points + 15,
+        };
+      });
       return newGoal;
     },
     []
@@ -1168,10 +1191,13 @@ export function useJournalStore() {
         provisionalLogs[targetDate].noSpendingDay = true;
       }
 
-      const harmonyMult = hasSecretBuff(prev.cats, 'secret_harmony') ? 1.05 : 1;
+      const harmonyMult =
+        (hasSecretBuff(prev.cats, 'secret_harmony') ? 1.05 : 1) *
+        (hasSecretBuff(prev.cats, 'secret_harmony_twins') ? 1.05 : 1);
       const phoenixBonus = hasSecretBuff(prev.cats, 'secret_phoenix') ? 1.1 : 1;
       const manekiFinanceMult =
         goal.dimension === 'finance' && hasSecretBuff(prev.cats, 'secret_maneki') ? 1.1 : 1;
+      const activeBuddyFoodMult = hasSecretBuff(prev.cats, 'secret_active_buddy') ? 1.1 : 1;
 
       let unlockedCatToReveal: CompanionCat | null = null;
       let returnedCatToCelebrate: CompanionCat | null = null;
@@ -1180,7 +1206,7 @@ export function useJournalStore() {
         amount > 0 && !wasUnlockedBefore && prev.cats.some((c) => c.goalId === goalId);
       const unlockFoodBonus = willUnlockNow ? 30 : 0;
       const unlockPointBonus = willUnlockNow ? 35 : 0;
-      const buffedFoodDelta = Math.round(foodDelta * manekiFinanceMult);
+      const buffedFoodDelta = Math.round(foodDelta * manekiFinanceMult * activeBuddyFoodMult);
       const totalCatFoodAward = buffedFoodDelta + unlockFoodBonus;
 
       const updatedCats = prev.cats.map((c) => {
@@ -1189,7 +1215,12 @@ export function useJournalStore() {
 
         if (!c.unlocked) {
           const resolvedName =
-            c.name === 'น้องแมวปริศนา' ? CAT_COATS[c.coat].defaultNameTh : c.name;
+            c.name === 'น้องแมวปริศนา'
+              ? pickUniqueCatName(
+                  prev.cats.map((x) => x.name),
+                  prev.language
+                )
+              : c.name;
           const revealed: CompanionCat = {
             ...c,
             name: resolvedName,
@@ -2320,7 +2351,12 @@ export function useJournalStore() {
               if (c.goalId !== linkedGoal.id) return c;
               if (!c.unlocked) {
                 const resolvedName =
-                  c.name === 'น้องแมวปริศนา' ? CAT_COATS[c.coat].defaultNameTh : c.name;
+                  c.name === 'น้องแมวปริศนา'
+                    ? pickUniqueCatName(
+                        prev.cats.map((x) => x.name),
+                        prev.language
+                      )
+                    : c.name;
                 const unlockedCat: CompanionCat = {
                   ...c,
                   name: resolvedName,
@@ -3311,6 +3347,143 @@ export function useJournalStore() {
     });
   }, []);
 
+  const updateFamilyPrivacy = useCallback((patch: Partial<FamilyPrivacySettings>) => {
+    setState((prev) => {
+      const current: FamilyPrivacySettings = prev.familyPrivacy || {
+        shareMood: true,
+        shareRestDay: true,
+        shareSharedGoals: true,
+        shareFamilyCalendarAndList: true,
+        shareCatsHighlight: true,
+      };
+      return {
+        ...prev,
+        familyPrivacy: { ...current, ...patch },
+      };
+    });
+  }, []);
+
+  const awardCoopGoalTreats = useCallback((baseTreats = 25) => {
+    setState((prev) => {
+      const hasTwinsBuff = hasSecretBuff(prev.cats, 'secret_harmony_twins');
+      const bonusTreats = Math.round(baseTreats * (hasTwinsBuff ? 1.2 : 1));
+      return {
+        ...prev,
+        sharedTreats: (prev.sharedTreats ?? 0) + bonusTreats,
+        points: prev.points + bonusTreats,
+      };
+    });
+  }, []);
+
+  const spendSharedTreats = useCallback((amount: number) => {
+    const cost = Math.max(0, Math.round(amount));
+    if (cost <= 0) return;
+    setState((prev) => ({
+      ...prev,
+      sharedTreats: Math.max(0, (prev.sharedTreats ?? 0) - cost),
+    }));
+  }, []);
+
+  const setFamilyAvatarEmoji = useCallback((emoji: string) => {
+    setState((prev) => ({
+      ...prev,
+      familyAvatarEmoji: emoji.slice(0, 8) || '🐱',
+    }));
+  }, []);
+
+  const setFamilyRoomLink = useCallback((roomId?: string, inviteCode?: string) => {
+    setState((prev) => ({
+      ...prev,
+      familyRoomId: roomId,
+      familyInviteCode: inviteCode,
+    }));
+  }, []);
+
+  const setLocalFamilyRoom = useCallback(
+    (updater: FamilyRoom | null | ((prev: FamilyRoom | null) => FamilyRoom | null)) => {
+      setState((prev) => {
+        const current = prev.localFamilyRoom ?? null;
+        const nextRoom = typeof updater === 'function' ? updater(current) : updater;
+        return {
+          ...prev,
+          localFamilyRoom: nextRoom,
+        };
+      });
+    },
+    []
+  );
+
+  const linkGoalToFamily = useCallback((goalId: string, familyGoalId?: string) => {
+    setState((prev) => ({
+      ...prev,
+      goals: prev.goals.map((g) =>
+        g.id === goalId
+          ? {
+              ...g,
+              isFamilyShared: Boolean(familyGoalId),
+              linkedFamilyGoalId: familyGoalId,
+            }
+          : g
+      ),
+    }));
+  }, []);
+
+  const unlockFamilySecretCats = useCallback((secretIds: SecretCatId[]) => {
+    if (!secretIds || secretIds.length === 0) return;
+    let firstNewlyUnlocked: CompanionCat | null = null;
+    setState((prev) => {
+      const existingIds = new Set<string>(
+        prev.cats
+          .filter((c) => c.isSecret || Boolean(c.secretId))
+          .flatMap((c) => [c.secretId, c.id].filter((v): v is string => Boolean(v)))
+      );
+      const today = getLogicalTodayKey(prev.customDayStart);
+      const created: CompanionCat[] = [];
+
+      for (const secretId of secretIds) {
+        if (existingIds.has(secretId)) continue;
+        const meta = SECRET_CAT_MAP[secretId];
+        if (!meta) continue;
+        const newCat: CompanionCat = {
+          id: meta.id,
+          name: meta.nameTh,
+          coat: meta.baseCoat,
+          dimension: meta.dimension,
+          goalId: `secret-${meta.id}`,
+          goalTitle: meta.titleTh,
+          unlocked: true,
+          unlockedAt: today,
+          xp: 500,
+          fullness: 100,
+          happiness: 100,
+          mealsEaten: 0,
+          foodUnits: 0,
+          isSecret: true,
+          secretId: meta.id,
+          bondingXp: 0,
+          bondingLevel: 1,
+          createdAt: today,
+        };
+        existingIds.add(secretId);
+        created.push(newCat);
+      }
+
+      if (created.length === 0) return prev;
+      firstNewlyUnlocked = created[0];
+      return {
+        ...prev,
+        cats: [...prev.cats, ...created],
+        sharedTreats: (prev.sharedTreats ?? 0) + created.length * 30,
+        points: prev.points + created.length * 120,
+      };
+    });
+    setTimeout(() => {
+      if (firstNewlyUnlocked) {
+        setRecentlyUnlockedSecretCat(firstNewlyUnlocked);
+      }
+    }, 0);
+  }, []);
+
   return {
     state,
     recentlyUnlockedCat,
@@ -3414,6 +3587,14 @@ export function useJournalStore() {
     completeFirstTimeOnboarding,
     toggleRestDay,
     setCloudSyncMeta,
+    updateFamilyPrivacy,
+    awardCoopGoalTreats,
+    spendSharedTreats,
+    setFamilyAvatarEmoji,
+    setFamilyRoomLink,
+    setLocalFamilyRoom,
+    linkGoalToFamily,
+    unlockFamilySecretCats,
     lastAutoLinkEvent,
     dismissAutoLinkEvent,
   };

@@ -12,6 +12,10 @@ service cloud.firestore {
       return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
     }
 
+    function isValidInviteCode(code) {
+      return code is string && code.size() >= 6 && code.size() <= 12 && code.matches('^[A-Z0-9]+$');
+    }
+
     function incoming() {
       return request.resource.data;
     }
@@ -82,6 +86,92 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
+    function isValidFamilyInvite(data, inviteCode) {
+      return data is map
+        && data.keys().hasAll(['inviteCode', 'roomId', 'roomName', 'ownerId', 'createdAt'])
+        && data.keys().hasOnly(['inviteCode', 'roomId', 'roomName', 'ownerId', 'createdAt'])
+        && isValidInviteCode(data.inviteCode)
+        && data.inviteCode == inviteCode
+        && isValidId(data.roomId)
+        && data.roomName is string
+        && data.roomName.size() >= 1
+        && data.roomName.size() <= 80
+        && isValidId(data.ownerId)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidFamilyRoom(data, roomId) {
+      return data is map
+        && data.keys().hasAll([
+          'roomId',
+          'inviteCode',
+          'roomName',
+          'ownerId',
+          'memberIds',
+          'members',
+          'sharedGoals',
+          'cheers',
+          'unlockedFamilySecretCats',
+          'totalCoopCheckIns',
+          'totalCheersSent',
+          'completedGoalsCount',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'roomId',
+          'inviteCode',
+          'roomName',
+          'ownerId',
+          'memberIds',
+          'members',
+          'sharedGoals',
+          'cheers',
+          'unlockedFamilySecretCats',
+          'totalCoopCheckIns',
+          'totalCheersSent',
+          'completedGoalsCount',
+          'sharedCalendarItems',
+          'sharedHouseList',
+          'coopStats',
+          'createdAt',
+          'updatedAt'
+        ])
+        && isValidId(data.roomId)
+        && data.roomId == roomId
+        && isValidInviteCode(data.inviteCode)
+        && data.roomName is string
+        && data.roomName.size() >= 1
+        && data.roomName.size() <= 80
+        && isValidId(data.ownerId)
+        && data.memberIds is list
+        && data.memberIds.size() >= 1
+        && data.memberIds.size() <= 12
+        && data.members is map
+        && data.members.size() >= 1
+        && data.members.size() <= 12
+        && data.sharedGoals is list
+        && data.sharedGoals.size() <= 100
+        && data.cheers is list
+        && data.cheers.size() <= 50
+        && data.unlockedFamilySecretCats is list
+        && data.unlockedFamilySecretCats.size() <= 10
+        && data.totalCoopCheckIns is int
+        && data.totalCoopCheckIns >= 0
+        && data.totalCoopCheckIns <= 1000000
+        && data.totalCheersSent is int
+        && data.totalCheersSent >= 0
+        && data.totalCheersSent <= 1000000
+        && data.completedGoalsCount is int
+        && data.completedGoalsCount >= 0
+        && data.completedGoalsCount <= 10000
+        && (!('sharedCalendarItems' in data) || (data.sharedCalendarItems is list && data.sharedCalendarItems.size() <= 60))
+        && (!('sharedHouseList' in data) || (data.sharedHouseList is list && data.sharedHouseList.size() <= 80))
+        && (!('coopStats' in data) || (data.coopStats is map && data.coopStats.size() <= 12))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
     // Collection: /userSync/{userId} — Strictly private owner-only cloud backup
     match /userSync/{userId} {
       allow get: if isValidId(userId) && isOwner(userId);
@@ -114,6 +204,98 @@ service cloud.firestore {
         );
 
       allow delete: if isValidId(userId) && isOwner(userId);
+    }
+
+    // Collection: /familyInvites/{inviteCode} — Exact-code invite lookup (never listable)
+    match /familyInvites/{inviteCode} {
+      allow get: if isVerifiedUser() && isValidInviteCode(inviteCode);
+      allow list: if false;
+
+      allow create: if isVerifiedUser()
+        && isValidInviteCode(inviteCode)
+        && isValidFamilyInvite(incoming(), inviteCode)
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time;
+
+      allow update: if false;
+
+      allow delete: if isVerifiedUser()
+        && isValidInviteCode(inviteCode)
+        && existing().ownerId == request.auth.uid;
+    }
+
+    // Collection: /familyRooms/{roomId} — Member-isolated Family & Couple Co-op Space
+    match /familyRooms/{roomId} {
+      allow get: if isVerifiedUser()
+        && isValidId(roomId)
+        && request.auth.uid in existing().memberIds;
+
+      allow list: if isVerifiedUser()
+        && request.auth.uid in resource.data.memberIds;
+
+      allow create: if isVerifiedUser()
+        && isValidId(roomId)
+        && isValidFamilyRoom(incoming(), roomId)
+        && incoming().ownerId == request.auth.uid
+        && incoming().memberIds.size() == 1
+        && request.auth.uid in incoming().memberIds
+        && incoming().members.keys().hasOnly([request.auth.uid])
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedUser()
+        && isValidId(roomId)
+        && isValidFamilyRoom(incoming(), roomId)
+        && incoming().roomId == existing().roomId
+        && incoming().inviteCode == existing().inviteCode
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          // Action A: Existing member updates shared room state (goals, cheers, own status, or leaving)
+          (
+            request.auth.uid in existing().memberIds
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'roomName',
+              'memberIds',
+              'members',
+              'sharedGoals',
+              'cheers',
+              'unlockedFamilySecretCats',
+              'totalCoopCheckIns',
+              'totalCheersSent',
+              'completedGoalsCount',
+              'sharedCalendarItems',
+              'sharedHouseList',
+              'coopStats',
+              'updatedAt'
+            ])
+            && (
+              incoming().roomName == existing().roomName
+              || existing().ownerId == request.auth.uid
+            )
+          )
+          ||
+          // Action B: Verified user joins room using valid invite code (can only add self)
+          (
+            !(request.auth.uid in existing().memberIds)
+            && request.auth.uid in incoming().memberIds
+            && incoming().memberIds.size() == existing().memberIds.size() + 1
+            && incoming().memberIds.hasAll(existing().memberIds)
+            && incoming().members.keys().hasAll(existing().members.keys())
+            && incoming().members.size() == existing().members.size() + 1
+            && request.auth.uid in incoming().members
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'memberIds',
+              'members',
+              'updatedAt'
+            ])
+          )
+        );
+
+      allow delete: if isVerifiedUser()
+        && isValidId(roomId)
+        && existing().ownerId == request.auth.uid;
     }
   }
 }

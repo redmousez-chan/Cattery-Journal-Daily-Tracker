@@ -1,0 +1,695 @@
+import {
+  db,
+  isFirebaseCloudConfigured,
+  type CloudUserProfile,
+} from './firebaseCloudSync';
+import {
+  FAMILY_AVATAR_OPTIONS,
+  FAMILY_INVITES_COLLECTION,
+  FAMILY_ROOMS_COLLECTION,
+  FAMILY_SECRET_CAT_IDS,
+  createCloudFamilyRoom,
+  findUserCloudFamilyRoom,
+  generateInviteCode,
+  generateRoomId,
+  joinCloudFamilyRoomByCode,
+  leaveCloudFamilyRoom,
+  mutateCloudFamilyRoom,
+  normalizeInviteCode,
+  subscribeCloudFamilyRoom,
+  syncCloudMemberProfile,
+} from './familyRoomService';
+import type {
+  CatCoat,
+  FamilyCalendarItem,
+  FamilyCatCareState,
+  FamilyCheerMessage,
+  FamilyCoopGoalCategory,
+  FamilyCoopStats,
+  FamilyHouseListItem,
+  FamilyMemberProfile,
+  FamilyPrivacySettings,
+  FamilyRoom,
+  FamilySharedGoal,
+  LifeDimension,
+  SecretCatId,
+} from '../types/journal';
+
+export {
+  FAMILY_AVATAR_OPTIONS,
+  FAMILY_INVITES_COLLECTION,
+  FAMILY_ROOMS_COLLECTION,
+  FAMILY_SECRET_CAT_IDS,
+  createCloudFamilyRoom,
+  findUserCloudFamilyRoom,
+  generateInviteCode,
+  generateRoomId,
+  joinCloudFamilyRoomByCode,
+  leaveCloudFamilyRoom,
+  mutateCloudFamilyRoom,
+  normalizeInviteCode,
+  subscribeCloudFamilyRoom,
+  syncCloudMemberProfile,
+};
+
+export const DEFAULT_FAMILY_PRIVACY: FamilyPrivacySettings = {
+  shareMood: true,
+  shareRestDay: true,
+  shareSharedGoals: true,
+  shareFamilyCalendarAndList: true,
+  shareCatsHighlight: true,
+};
+
+const GUEST_UID_STORAGE_KEY = 'cattery_guest_uid_v1';
+
+export function getOrCreateGuestUserId(): string {
+  try {
+    const existing = localStorage.getItem(GUEST_UID_STORAGE_KEY);
+    if (existing && /^guest_[a-zA-Z0-9_-]{4,40}$/.test(existing)) {
+      return existing;
+    }
+    const fresh = `guest_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
+    localStorage.setItem(GUEST_UID_STORAGE_KEY, fresh);
+    return fresh;
+  } catch {
+    return `guest_${Date.now().toString(36)}`;
+  }
+}
+
+export function isCloudFamilySyncAvailable(): boolean {
+  return Boolean(isFirebaseCloudConfigured && db);
+}
+
+export function inferCoopGoalCategory(
+  title: string,
+  dimension: LifeDimension,
+  explicit?: FamilyCoopGoalCategory
+): FamilyCoopGoalCategory {
+  if (explicit && explicit !== 'general') return explicit;
+  const text = title.toLowerCase();
+  if (
+    /งานบ้าน|จัดบ้าน|เก็บบ้าน|เก็บห้อง|จัดห้อง|จัดโต๊ะ|เก็บของ|ทำความสะอาด|กวาด|ถู|ดูดฝุ่น|เช็ด|ซักผ้า|พับผ้า|รีดผ้า|ล้างจาน|ล้างห้องน้ำ|ขัดห้องน้ำ|ทิ้งขยะ|ทำอาหาร|ทำกับข้าว|ซื้อของเข้าบ้าน|ดูแลบ้าน|รดน้ำต้นไม้|ตักทราย|ดูแลแมว|tidy|clean|chore|cook|laundry|dishes|home|house|room|declutter|trash|vacuum/i.test(
+      text
+    )
+  ) {
+    return 'chore';
+  }
+  if (
+    dimension === 'physical' ||
+    /วิ่ง|เดิน|ออกกำลัง|โยคะ|ฟิตเนส|ปั่น|จักรยาน|ว่ายน้ำ|ก้าว|เต้น|ยืดเส้น|กีฬา|ตีแบด|เวท|สควอท|คาร์ดิโอ|สุขภาพ|workout|run|walk|exercise|steps|gym|active|yoga|sport|swim|bike|cardio|fitness/i.test(
+      text
+    )
+  ) {
+    return 'active';
+  }
+  if (dimension === 'finance' || /ออม|เก็บเงิน|ทริป|งบ|save|saving|budget/i.test(text)) {
+    return 'finance';
+  }
+  return explicit || 'general';
+}
+
+function getTodayDateStr(): string {
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, '0');
+  const d = String(now.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+function getYesterdayDateStr(): string {
+  const d = new Date();
+  d.setDate(d.getDate() - 1);
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+
+export function getRoomCoopStats(room: FamilyRoom | null | undefined): FamilyCoopStats {
+  const raw = room?.coopStats;
+  return {
+    streakDays: Math.max(0, Number(raw?.streakDays || 0)),
+    lastActiveDate: raw?.lastActiveDate,
+    choreCheckIns: Math.max(0, Number(raw?.choreCheckIns || 0)),
+    activeCheckIns: Math.max(0, Number(raw?.activeCheckIns || 0)),
+    sharedCatCare: raw?.sharedCatCare || {},
+  };
+}
+
+export function evaluateFamilySecretCatUnlocks(room: FamilyRoom): SecretCatId[] {
+  const unlocked = new Set<SecretCatId>(room.unlockedFamilySecretCats || []);
+  const stats = getRoomCoopStats(room);
+
+  // 1. Harmony Twins: 7 consecutive days of co-op family goals
+  if (stats.streakDays >= 7) {
+    unlocked.add('secret_harmony_twins');
+  }
+  // 2. Cozy Homemaker Cat: 15 household/chore co-op check-ins
+  if (stats.choreCheckIns >= 15) {
+    unlocked.add('secret_cozy_homemaker');
+  }
+  // 3. Active Buddy Cat: 10 exercise/walking/running co-op check-ins
+  if (stats.activeCheckIns >= 10) {
+    unlocked.add('secret_active_buddy');
+  }
+
+  return Array.from(unlocked).slice(0, 10);
+}
+
+/**
+ * Offline / Local Fallback Room Creator:
+ * Creates a full-featured local room WITH 1 warm demo household partner ("พี่มิ้นท์")
+ * and starter co-op goals + house list so users can test immediately without cloud env vars or 2 devices.
+ */
+export function createLocalFallbackRoom(
+  ownerUid: string,
+  roomName: string,
+  ownerProfile: FamilyMemberProfile,
+  language: 'th' | 'en' = 'th'
+): FamilyRoom {
+  const nowIso = new Date().toISOString();
+  const todayStr = getTodayDateStr();
+  const isEn = language === 'en';
+  const demoUid = 'demo_partner_mint';
+  const demoName = isEn ? 'Mint (Demo Partner)' : 'พี่มิ้นท์ (สมาชิกจำลอง)';
+
+  const targetDateObj = new Date();
+  targetDateObj.setDate(targetDateObj.getDate() + 30);
+  const targetDate = `${targetDateObj.getFullYear()}-${String(targetDateObj.getMonth() + 1).padStart(
+    2,
+    '0'
+  )}-${String(targetDateObj.getDate()).padStart(2, '0')}`;
+
+  const starterGoal1: FamilySharedGoal = {
+    id: `fgoal_demo_active_${Date.now().toString(36)}`,
+    title: isEn ? 'Walk & exercise together (10 sessions)' : 'ออกกำลังกาย / เดินวิ่งสะสมด้วยกัน',
+    dimension: 'physical',
+    category: 'active',
+    unit: isEn ? 'sessions' : 'ครั้ง',
+    targetTotal: 10,
+    currentTotal: 3,
+    dailyStepHint: 1,
+    targetDate,
+    catCoat: 'ginger',
+    catName: isEn ? 'Marmalade' : 'น้องส้มจี๊ด',
+    createdByUid: ownerUid,
+    createdByName: ownerProfile.displayName,
+    contributions: {
+      [ownerUid]: { displayName: ownerProfile.displayName, amount: 1, lastUpdatedAt: nowIso },
+      [demoUid]: { displayName: demoName, amount: 2, lastUpdatedAt: nowIso },
+    },
+    completed: false,
+    createdAt: nowIso,
+  };
+
+  const starterGoal2: FamilySharedGoal = {
+    id: `fgoal_demo_chore_${Date.now().toString(36)}`,
+    title: isEn ? 'Tidy home & cook meals together' : 'ช่วยกันจัดบ้านและทำอาหารกินเอง',
+    dimension: 'relationships',
+    category: 'chore',
+    unit: isEn ? 'times' : 'ครั้ง',
+    targetTotal: 15,
+    currentTotal: 4,
+    dailyStepHint: 1,
+    targetDate,
+    catCoat: 'white_cream',
+    catName: isEn ? 'Cloudy' : 'น้องปุย',
+    createdByUid: demoUid,
+    createdByName: demoName,
+    contributions: {
+      [ownerUid]: { displayName: ownerProfile.displayName, amount: 2, lastUpdatedAt: nowIso },
+      [demoUid]: { displayName: demoName, amount: 2, lastUpdatedAt: nowIso },
+    },
+    completed: false,
+    createdAt: nowIso,
+  };
+
+  const demoMember: FamilyMemberProfile = {
+    uid: demoUid,
+    displayName: demoName,
+    avatarEmoji: '🦊',
+    role: 'member',
+    isDemoMember: true,
+    joinedAt: nowIso,
+    todayDate: todayStr,
+    todayMoodScore: 4,
+    todayMoodLabel: isEn ? 'Calm & Happy' : 'สบายใจ',
+    activeCatsCount: 2,
+    favoriteCatCoat: 'ginger',
+    privacy: { ...DEFAULT_FAMILY_PRIVACY },
+    lastActiveAt: nowIso,
+  };
+
+  return {
+    roomId: generateRoomId(),
+    inviteCode: generateInviteCode(6),
+    roomName: roomName.trim().slice(0, 80) || (isEn ? 'Our Cozy Home' : 'บ้านแมวของเรา'),
+    ownerId: ownerUid,
+    memberIds: [ownerUid, demoUid],
+    members: {
+      [ownerUid]: {
+        ...ownerProfile,
+        uid: ownerUid,
+        role: 'owner',
+        joinedAt: nowIso,
+        lastActiveAt: nowIso,
+      },
+      [demoUid]: demoMember,
+    },
+    sharedGoals: [starterGoal1, starterGoal2],
+    cheers: [
+      {
+        id: `cheer_welcome_${Date.now().toString(36)}`,
+        fromUid: demoUid,
+        fromName: demoName,
+        toUid: ownerUid,
+        toName: ownerProfile.displayName,
+        emoji: '🐾',
+        message: isEn
+          ? 'Welcome to our Family Space! Tap "+1" or "Send Cheer" anytime to try co-op mode together.'
+          : 'ยินดีต้อนรับสู่บ้านครอบครัวของเรา! ลองกดเพิ่มความคืบหน้าหรือปุ่ม "🐾 ส่งกำลังใจ" ดูได้เลยนะ',
+        createdAt: nowIso,
+      },
+    ],
+    unlockedFamilySecretCats: [],
+    totalCoopCheckIns: 3,
+    totalCheersSent: 1,
+    completedGoalsCount: 0,
+    sharedCalendarItems: [
+      {
+        id: `fcal_demo_${Date.now().toString(36)}`,
+        title: isEn ? 'Family Sunday Dinner & Movie Night' : 'นัดกินข้าวเย็นและดูหนังพร้อมหน้า',
+        date: todayStr,
+        time: '19:00',
+        addedByName: demoName,
+        createdAt: nowIso,
+      },
+    ],
+    sharedHouseList: [
+      {
+        id: `fhouse_1_${Date.now().toString(36)}`,
+        title: isEn ? 'Fresh milk & cat treats' : 'นมสดและขนมแมวเลีย',
+        kind: 'shopping',
+        checked: false,
+        addedByName: demoName,
+        createdAt: nowIso,
+      },
+      {
+        id: `fhouse_2_${Date.now().toString(36)}`,
+        title: isEn ? 'Dinner idea: Warm tofu & veggie soup' : 'มื้อเย็นวันนี้: แกงจืดเต้าหู้หมูสับร้อนๆ',
+        kind: 'meal',
+        checked: false,
+        addedByName: ownerProfile.displayName,
+        createdAt: nowIso,
+      },
+    ],
+    coopStats: {
+      streakDays: 1,
+      lastActiveDate: getYesterdayDateStr(),
+      choreCheckIns: 4,
+      activeCheckIns: 3,
+      sharedCatCare: {},
+    },
+    createdAt: nowIso,
+    updatedAt: nowIso,
+  };
+}
+
+export function buildSharedCoopGoal(input: {
+  title: string;
+  description?: string;
+  dimension: LifeDimension;
+  category?: FamilyCoopGoalCategory;
+  unit: string;
+  targetTotal: number;
+  dailyStepHint?: number;
+  targetDate: string;
+  catCoat: CatCoat;
+  catName?: string;
+  createdByUid: string;
+  createdByName: string;
+}): FamilySharedGoal {
+  const nowIso = new Date().toISOString();
+  const category = inferCoopGoalCategory(input.title, input.dimension, input.category);
+  const cleanCatName = input.catName?.trim().slice(0, 40) || undefined;
+  return {
+    id: `fgoal_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
+    title: input.title.trim().slice(0, 100),
+    description: input.description?.trim().slice(0, 200) || undefined,
+    dimension: input.dimension,
+    category,
+    unit: input.unit.trim().slice(0, 24) || 'ครั้ง',
+    targetTotal: Math.max(1, Math.round(input.targetTotal)),
+    currentTotal: 0,
+    dailyStepHint: input.dailyStepHint ? Math.max(1, Math.round(input.dailyStepHint)) : undefined,
+    targetDate: input.targetDate,
+    catCoat: input.catCoat,
+    ...(cleanCatName ? { catName: cleanCatName } : {}),
+    createdByUid: input.createdByUid,
+    createdByName: input.createdByName.trim().slice(0, 60) || 'สมาชิกบ้าน',
+    contributions: {},
+    completed: false,
+    createdAt: nowIso,
+  };
+}
+
+export function applyCoopGoalCheckIn(
+  room: FamilyRoom,
+  goalId: string,
+  contributorUid: string,
+  contributorName: string,
+  delta: number
+): {
+  nextRoom: FamilyRoom;
+  justCompletedGoal?: FamilySharedGoal;
+  newlyUnlockedCats: SecretCatId[];
+} {
+  const safeDelta = Math.max(0.1, Number(delta) || 0);
+  const nowIso = new Date().toISOString();
+  const todayStr = getTodayDateStr();
+  const yesterdayStr = getYesterdayDateStr();
+  let justCompletedGoal: FamilySharedGoal | undefined;
+  const matchedGoal = room.sharedGoals.find((g) => g.id === goalId);
+  const targetCategory: FamilyCoopGoalCategory = matchedGoal
+    ? inferCoopGoalCategory(matchedGoal.title, matchedGoal.dimension, matchedGoal.category)
+    : 'general';
+
+  const nextGoals = room.sharedGoals.map((goal) => {
+    if (goal.id !== goalId) return goal;
+    const prevContribution = goal.contributions?.[contributorUid]?.amount || 0;
+    const nextAmount = Number((prevContribution + safeDelta).toFixed(2));
+    const nextContributions = {
+      ...(goal.contributions || {}),
+      [contributorUid]: {
+        displayName: contributorName.trim().slice(0, 60) || 'สมาชิกบ้าน',
+        amount: nextAmount,
+        lastUpdatedAt: nowIso,
+      },
+    };
+    const nextTotal = Number((goal.currentTotal + safeDelta).toFixed(2));
+    const reachedNow = !goal.completed && nextTotal >= goal.targetTotal;
+    const updated: FamilySharedGoal = {
+      ...goal,
+      category: targetCategory,
+      currentTotal: nextTotal,
+      contributions: nextContributions,
+      completed: goal.completed || reachedNow,
+      completedAt: reachedNow ? nowIso : goal.completedAt,
+    };
+    if (reachedNow) {
+      justCompletedGoal = updated;
+    }
+    return updated;
+  });
+
+  const prevStats = getRoomCoopStats(room);
+  let nextStreak = prevStats.streakDays;
+  if (!prevStats.lastActiveDate) {
+    nextStreak = 1;
+  } else if (prevStats.lastActiveDate === todayStr) {
+    nextStreak = Math.max(1, prevStats.streakDays);
+    if (justCompletedGoal) {
+      nextStreak = prevStats.streakDays + 1;
+    }
+  } else if (prevStats.lastActiveDate === yesterdayStr) {
+    nextStreak = prevStats.streakDays + 1;
+  } else {
+    nextStreak = 1;
+  }
+
+  const nextStats: FamilyCoopStats = {
+    ...prevStats,
+    streakDays: nextStreak,
+    lastActiveDate: todayStr,
+    choreCheckIns:
+      prevStats.choreCheckIns + (targetCategory === 'chore' ? 1 : 0),
+    activeCheckIns:
+      prevStats.activeCheckIns + (targetCategory === 'active' ? 1 : 0),
+  };
+
+  const nextCompletedCount = justCompletedGoal
+    ? (room.completedGoalsCount || 0) + 1
+    : room.completedGoalsCount || 0;
+  const nextCheckIns = (room.totalCoopCheckIns || 0) + 1;
+
+  const prevUnlocked = new Set<SecretCatId>(room.unlockedFamilySecretCats || []);
+  const candidateRoom: FamilyRoom = {
+    ...room,
+    sharedGoals: nextGoals,
+    completedGoalsCount: nextCompletedCount,
+    totalCoopCheckIns: nextCheckIns,
+    coopStats: nextStats,
+    updatedAt: nowIso,
+  };
+  const nextUnlocked = evaluateFamilySecretCatUnlocks(candidateRoom);
+  const newlyUnlockedCats = nextUnlocked.filter((id) => !prevUnlocked.has(id));
+
+  return {
+    nextRoom: {
+      ...candidateRoom,
+      unlockedFamilySecretCats: nextUnlocked,
+    },
+    justCompletedGoal,
+    newlyUnlockedCats,
+  };
+}
+
+export function applyFamilyCheer(
+  room: FamilyRoom,
+  cheerInput: Omit<FamilyCheerMessage, 'id' | 'createdAt'>
+): { nextRoom: FamilyRoom; cheer: FamilyCheerMessage } {
+  const nowIso = new Date().toISOString();
+  const cheer: FamilyCheerMessage = {
+    id: `cheer_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
+    fromUid: cheerInput.fromUid,
+    fromName: cheerInput.fromName.trim().slice(0, 60) || 'สมาชิกบ้าน',
+    toUid: cheerInput.toUid,
+    toName: cheerInput.toName?.trim().slice(0, 60),
+    goalTitle: cheerInput.goalTitle?.trim().slice(0, 100),
+    emoji: cheerInput.emoji.slice(0, 8) || '🐾',
+    message: cheerInput.message.trim().slice(0, 180),
+    createdAt: nowIso,
+  };
+  const nextCheers = [cheer, ...(room.cheers || [])].slice(0, 40);
+  return {
+    cheer,
+    nextRoom: {
+      ...room,
+      cheers: nextCheers,
+      totalCheersSent: (room.totalCheersSent || 0) + 1,
+      updatedAt: nowIso,
+    },
+  };
+}
+
+export function applySharedFamilyCatCare(
+  room: FamilyRoom,
+  secretId: SecretCatId,
+  action: 'pet' | 'treat',
+  memberName: string
+): FamilyRoom {
+  const nowIso = new Date().toISOString();
+  const prevStats = getRoomCoopStats(room);
+  const existingCare: FamilyCatCareState = prevStats.sharedCatCare?.[secretId] || {
+    bondingXp: 0,
+    petCount: 0,
+    treatCount: 0,
+  };
+  const updatedCare: FamilyCatCareState = {
+    bondingXp: existingCare.bondingXp + (action === 'treat' ? 18 : 6),
+    petCount: existingCare.petCount + (action === 'pet' ? 1 : 0),
+    treatCount: existingCare.treatCount + (action === 'treat' ? 1 : 0),
+    lastCaredByName: memberName.trim().slice(0, 60) || 'สมาชิกบ้าน',
+    lastCaredAt: nowIso,
+  };
+  return {
+    ...room,
+    coopStats: {
+      ...prevStats,
+      sharedCatCare: {
+        ...(prevStats.sharedCatCare || {}),
+        [secretId]: updatedCare,
+      },
+    },
+    updatedAt: nowIso,
+  };
+}
+
+export const FAMILY_PARK_TREAT_COST = 5;
+
+export function getFamilyGoalCatCareKey(goalId: string): string {
+  return `goal:${goalId}`;
+}
+
+export function computeCoopGoalCatStats(
+  goal: FamilySharedGoal,
+  care?: FamilyCatCareState
+): {
+  totalXp: number;
+  level: number;
+  xpInLevel: number;
+  xpPerLevel: number;
+  happiness: number;
+  petCount: number;
+  treatCount: number;
+  progressPct: number;
+  lastCaredByName?: string;
+} {
+  const progressPct = Math.min(
+    100,
+    Math.round((Math.max(0, goal.currentTotal) / Math.max(1, goal.targetTotal)) * 100)
+  );
+  const goalProgressXp = Math.round(progressPct * 1.2) + (goal.completed ? 60 : 0);
+  const careXp = Math.max(0, care?.bondingXp || 0);
+  const totalXp = goalProgressXp + careXp;
+  const xpPerLevel = 30;
+  const level = Math.max(1, Math.floor(totalXp / xpPerLevel) + 1);
+  const xpInLevel = totalXp % xpPerLevel;
+  const baseHappiness = Math.min(92, 68 + Math.round(progressPct * 0.24));
+  const happiness = Math.min(100, Math.max(50, care?.happiness ?? baseHappiness));
+
+  return {
+    totalXp,
+    level,
+    xpInLevel,
+    xpPerLevel,
+    happiness,
+    petCount: care?.petCount || 0,
+    treatCount: care?.treatCount || 0,
+    progressPct,
+    lastCaredByName: care?.lastCaredByName,
+  };
+}
+
+export function applySharedFamilyGoalCatCare(
+  room: FamilyRoom,
+  goalId: string,
+  action: 'pet' | 'treat',
+  memberName: string
+): {
+  nextRoom: FamilyRoom;
+  xpGain: number;
+  happinessGain: number;
+  levelBefore: number;
+  levelAfter: number;
+  leveledUp: boolean;
+} {
+  const nowIso = new Date().toISOString();
+  const prevStats = getRoomCoopStats(room);
+  const careKey = getFamilyGoalCatCareKey(goalId);
+  const goal = (room.sharedGoals || []).find((g) => g.id === goalId);
+  const existingCare: FamilyCatCareState | undefined = prevStats.sharedCatCare?.[careKey];
+  const beforeStats = goal
+    ? computeCoopGoalCatStats(goal, existingCare)
+    : { level: 1, happiness: 70 };
+
+  const xpGain = action === 'treat' ? 20 : 8;
+  const happinessGain = action === 'treat' ? 15 : 8;
+  const nextHappiness = Math.min(100, beforeStats.happiness + happinessGain);
+
+  const updatedCare: FamilyCatCareState = {
+    bondingXp: (existingCare?.bondingXp || 0) + xpGain,
+    happiness: nextHappiness,
+    petCount: (existingCare?.petCount || 0) + (action === 'pet' ? 1 : 0),
+    treatCount: (existingCare?.treatCount || 0) + (action === 'treat' ? 1 : 0),
+    lastCaredByName: memberName.trim().slice(0, 60) || 'สมาชิกบ้าน',
+    lastCaredAt: nowIso,
+  };
+
+  const afterStats = goal
+    ? computeCoopGoalCatStats(goal, updatedCare)
+    : { level: beforeStats.level };
+
+  return {
+    nextRoom: {
+      ...room,
+      coopStats: {
+        ...prevStats,
+        sharedCatCare: {
+          ...(prevStats.sharedCatCare || {}),
+          [careKey]: updatedCare,
+        },
+      },
+      updatedAt: nowIso,
+    },
+    xpGain,
+    happinessGain,
+    levelBefore: beforeStats.level,
+    levelAfter: afterStats.level,
+    leveledUp: afterStats.level > beforeStats.level,
+  };
+}
+
+export async function persistCloudRoomExtras(
+  roomId: string,
+  patch: Partial<
+    Pick<
+      FamilyRoom,
+      | 'roomName'
+      | 'sharedGoals'
+      | 'cheers'
+      | 'unlockedFamilySecretCats'
+      | 'totalCoopCheckIns'
+      | 'totalCheersSent'
+      | 'completedGoalsCount'
+      | 'sharedCalendarItems'
+      | 'sharedHouseList'
+      | 'coopStats'
+    >
+  >
+): Promise<void> {
+  if (!db || !roomId) return;
+  const { doc, serverTimestamp, updateDoc } = await import('firebase/firestore');
+  const { handleFirestoreError, OperationType } = await import('./firebaseCloudSync');
+  const path = `${FAMILY_ROOMS_COLLECTION}/${roomId}`;
+
+  const clean = (v: unknown): unknown => {
+    if (v === undefined || v === null) return null;
+    if (Array.isArray(v)) return v.filter((x) => x !== undefined).map(clean);
+    if (typeof v === 'object') {
+      const out: Record<string, unknown> = {};
+      for (const [k, val] of Object.entries(v as Record<string, unknown>)) {
+        if (val === undefined) continue;
+        out[k] = clean(val);
+      }
+      return out;
+    }
+    return v;
+  };
+
+  const payload: Record<string, unknown> = {
+    updatedAt: serverTimestamp(),
+  };
+  if (patch.roomName !== undefined) payload.roomName = patch.roomName.trim().slice(0, 80) || 'บ้านแมวของเรา';
+  if (patch.sharedGoals !== undefined) payload.sharedGoals = clean(patch.sharedGoals.slice(0, 100));
+  if (patch.cheers !== undefined) payload.cheers = clean(patch.cheers.slice(0, 50));
+  if (patch.unlockedFamilySecretCats !== undefined) {
+    payload.unlockedFamilySecretCats = patch.unlockedFamilySecretCats.slice(0, 10);
+  }
+  if (patch.totalCoopCheckIns !== undefined) {
+    payload.totalCoopCheckIns = Math.max(0, Math.min(1_000_000, Math.floor(patch.totalCoopCheckIns)));
+  }
+  if (patch.totalCheersSent !== undefined) {
+    payload.totalCheersSent = Math.max(0, Math.min(1_000_000, Math.floor(patch.totalCheersSent)));
+  }
+  if (patch.completedGoalsCount !== undefined) {
+    payload.completedGoalsCount = Math.max(0, Math.min(10_000, Math.floor(patch.completedGoalsCount)));
+  }
+  if (patch.sharedCalendarItems !== undefined) {
+    payload.sharedCalendarItems = clean(patch.sharedCalendarItems.slice(0, 60));
+  }
+  if (patch.sharedHouseList !== undefined) {
+    payload.sharedHouseList = clean(patch.sharedHouseList.slice(0, 80));
+  }
+  if (patch.coopStats !== undefined) {
+    payload.coopStats = clean(patch.coopStats);
+  }
+
+  try {
+    await updateDoc(doc(db, FAMILY_ROOMS_COLLECTION, roomId), payload);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export type { CloudUserProfile, FamilyCalendarItem, FamilyHouseListItem };

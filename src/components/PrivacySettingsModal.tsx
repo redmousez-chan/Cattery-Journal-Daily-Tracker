@@ -29,6 +29,8 @@ import {
   Heart,
   HeartPulse,
   HelpCircle,
+  Home,
+  KeyRound,
   LayoutGrid,
   Link2,
   Lock,
@@ -49,6 +51,7 @@ import {
   Type,
   Upload,
   User,
+  Users,
   Watch,
   WifiOff,
   X,
@@ -115,12 +118,19 @@ import type {
   DailyTrackerLog,
   DashboardWidgetId,
   EmailAccountRole,
+  FamilyPrivacySettings,
+  FamilyRoom,
   GoalsSectionId,
   PeriodTrackerSettings,
   PlannerDefaultView,
   PlannerSectionId,
   TimePeriodSchedule,
 } from '../types/journal';
+import {
+  DEFAULT_FAMILY_PRIVACY,
+  FAMILY_AVATAR_OPTIONS,
+  normalizeInviteCode,
+} from '../services/familySyncService';
 import {
   getLogicalTodayDate,
   getLogicalTodayKey,
@@ -180,9 +190,20 @@ interface PrivacySettingsModalProps {
   onOpenTutorial?: () => void;
   onOpenFirstTimeOnboarding?: (stage?: 'language' | 'goal' | 'tour') => void;
   onActionToast?: (title: string, detail?: string) => void;
+  initialTab?: SettingsTab;
+  familyRoom?: FamilyRoom | null;
+  isFamilyCloudMode?: boolean;
+  currentFamilyUid?: string;
+  onUpdateUserName?: (name: string) => void;
+  onChangeFamilyAvatar?: (emoji: string) => void;
+  onAddLocalMember?: (name: string, emoji: string) => void;
+  onUpdateFamilyPrivacy?: (patch: Partial<FamilyPrivacySettings>) => void;
+  onCreateFamilyRoom?: (roomName: string, useCloud: boolean) => Promise<void>;
+  onJoinFamilyRoom?: (inviteCode: string) => Promise<void>;
+  onLeaveFamilyRoom?: () => Promise<void>;
 }
 
-type SettingsTab = 'general' | 'dashboard' | 'goals' | 'planner' | 'sync' | 'data' | 'about';
+export type SettingsTab = 'general' | 'dashboard' | 'goals' | 'planner' | 'family' | 'sync' | 'data' | 'about';
 
 function triggerDownload(blob: Blob, filename: string) {
   const url = URL.createObjectURL(blob);
@@ -251,11 +272,30 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
   onOpenTutorial,
   onOpenFirstTimeOnboarding,
   onActionToast,
+  initialTab,
+  familyRoom = null,
+  isFamilyCloudMode = false,
+  currentFamilyUid = '',
+  onUpdateUserName,
+  onChangeFamilyAvatar,
+  onAddLocalMember,
+  onUpdateFamilyPrivacy,
+  onCreateFamilyRoom,
+  onJoinFamilyRoom,
+  onLeaveFamilyRoom,
 }) => {
+  const [settingsFamilyName, setSettingsFamilyName] = useState(
+    state.userName ? `บ้านแมวของ${state.userName}` : 'บ้านแมวของเรา'
+  );
+  const [settingsDisplayName, setSettingsDisplayName] = useState(state.userName || '');
+  const [settingsFamilyCode, setSettingsFamilyCode] = useState('');
+  const [settingsFamilyBusy, setSettingsFamilyBusy] = useState(false);
+  const [newLocalMemberName, setNewLocalMemberName] = useState('');
+  const [newLocalMemberEmoji, setNewLocalMemberEmoji] = useState('🦊');
   const isOnline = useOnlineStatus();
-  const [activeTab, setActiveTab] = useState<SettingsTab>('general');
+  const [activeTab, setActiveTab] = useState<SettingsTab>(initialTab || 'general');
   // Mobile drill-down: show crisp vertical menu list first when opened on mobile
-  const [mobileSectionOpen, setMobileSectionOpen] = useState(false);
+  const [mobileSectionOpen, setMobileSectionOpen] = useState(Boolean(initialTab));
   const [showGreetingSchedule, setShowGreetingSchedule] = useState(false);
 
   const [newPin, setNewPin] = useState('');
@@ -300,7 +340,13 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
 
   useEffect(() => {
     if (!isOpen) return;
-    setMobileSectionOpen(false);
+    if (initialTab) {
+      setActiveTab(initialTab);
+      setMobileSectionOpen(true);
+    } else {
+      setMobileSectionOpen(false);
+    }
+    setSettingsDisplayName(state.userName || '');
     setDriveConnectedEmail(getCurrentGoogleUserEmail());
     getBiometricEnvironmentStatus().then((res) => {
       setBiometricSupported(res.supported);
@@ -309,7 +355,7 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
     if (typeof Notification !== 'undefined') {
       setNotifPermission(Notification.permission);
     }
-  }, [isOpen]);
+  }, [isOpen, initialTab, state.userName]);
 
   const goalsSections = useMemo(
     () => (state.goalsConfig && state.goalsConfig.length > 0 ? state.goalsConfig : DEFAULT_GOALS_SECTIONS),
@@ -369,6 +415,13 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
       label: isEn ? 'Journal Page Management' : 'จัดการหน้าสมุดบันทึก',
       desc: isEn ? 'Default view, daily sections & folders' : 'มุมมองเริ่มต้น จัดลำดับรายงาน และโฟลเดอร์โน้ต',
       icon: BookOpen,
+    },
+    {
+      id: 'family',
+      label: isEn ? 'Family Space' : 'พื้นที่ครอบครัว',
+      desc: isEn ? 'Family room, invite code, selective sharing & co-op cats' : 'บ้านครอบครัว รหัสเชิญ เลือกแชร์ข้อมูล และแมวสายพันธุ์ครอบครัว',
+      icon: Users,
+      badge: familyRoom ? `${Object.keys(familyRoom.members || {}).length} คน` : undefined,
     },
     {
       id: 'sync',
@@ -3672,6 +3725,390 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                       </button>
                     </div>
                   </div>
+                </div>
+              )}
+
+              {/* FAMILY & COUPLE CO-OP SPACE SETTINGS */}
+              {activeTab === 'family' && (
+                <div className="space-y-4 bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 rounded-3xl p-4 sm:p-6">
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="flex items-start gap-3">
+                      <div className="w-10 h-10 rounded-2xl bg-[#2F6B4F]/12 text-[#2F6B4F] dark:text-[#7AC49D] flex items-center justify-center shrink-0">
+                        <Users className="w-5 h-5" />
+                      </div>
+                      <div>
+                        <h3 className="text-base font-semibold">
+                          {isEn ? 'Family & Couple Co-op Space' : 'พื้นที่ครอบครัวและเป้าหมายร่วมกัน'}
+                        </h3>
+                        <p className="text-xs text-[#5E6B63] dark:text-[#98A69D] mt-0.5 leading-relaxed">
+                          {isEn
+                            ? 'Create or join a cozy home to track shared goals, exchange daily warmth, and unlock 3 Family Secret Cats—while personal diaries & finances remain strictly private.'
+                            : 'สร้างหรือเข้าร่วมบ้านครอบครัวด้วยรหัส 6 หลัก เพื่อทำเป้าหมายร่วมกัน ส่งกอดให้กัน และปลดล็อกแมวซีเคร็ตสายพันธุ์ครอบครัว โดยไดอารี่และรายรับรายจ่ายส่วนตัวไม่ถูกแชร์ออกไป'}
+                        </p>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Lightweight Profile: Display Name & Avatar */}
+                  <div className="rounded-2xl bg-[#FAF8F4] dark:bg-white/[0.04] border border-black/8 dark:border-white/10 p-4 space-y-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="text-xs sm:text-sm font-semibold flex items-center gap-1.5">
+                        <User className="w-4 h-4 text-[#2F6B4F] dark:text-[#7AC49D]" />
+                        <span>
+                          {isEn ? 'My Profile (Nickname & Avatar)' : 'โปรไฟล์ของฉัน (ชื่อเล่น & อวาตาร์)'}
+                        </span>
+                      </div>
+                      <span className="text-[11px] font-mono-num text-[#5E6B63] dark:text-[#98A69D]">
+                        {cloudUser
+                          ? isEn
+                            ? `Google · ${cloudUser.email}`
+                            : `Google · ${cloudUser.email}`
+                          : `Guest ID: ${(currentFamilyUid || state.guestUserId || 'guest').slice(0, 14)}`}
+                      </span>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="w-10 h-10 rounded-xl bg-white dark:bg-[#101714] border border-black/10 dark:border-white/15 text-xl flex items-center justify-center shrink-0">
+                        {state.familyAvatarEmoji || '🐱'}
+                      </span>
+                      <input
+                        type="text"
+                        maxLength={40}
+                        value={settingsDisplayName}
+                        onChange={(e) => setSettingsDisplayName(e.target.value)}
+                        placeholder={isEn ? 'Your nickname...' : 'ชื่อเล่นที่ใช้แสดงในบ้านครอบครัว...'}
+                        className="flex-1 min-w-[150px] min-h-[40px] px-3 rounded-xl bg-white dark:bg-[#101714] border border-black/10 dark:border-white/15 text-xs sm:text-sm outline-none focus:border-[#2F6B4F]"
+                      />
+                      {onUpdateUserName && (
+                        <button
+                          type="button"
+                          disabled={!settingsDisplayName.trim() || settingsDisplayName.trim() === state.userName}
+                          onClick={() => {
+                            const cleaned = settingsDisplayName.trim();
+                            if (!cleaned) return;
+                            onUpdateUserName(cleaned);
+                            notify(
+                              isEn ? `Saved display name "${cleaned}"` : `บันทึกชื่อเล่น "${cleaned}" แล้ว`
+                            );
+                          }}
+                          className="min-h-[40px] px-3.5 rounded-xl bg-[#2F6B4F] hover:bg-[#25573F] text-white text-xs font-medium disabled:opacity-45"
+                        >
+                          {isEn ? 'Save' : 'บันทึกชื่อ'}
+                        </button>
+                      )}
+                    </div>
+
+                    {onChangeFamilyAvatar && (
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {FAMILY_AVATAR_OPTIONS.map((em) => (
+                          <button
+                            key={em}
+                            type="button"
+                            onClick={() => onChangeFamilyAvatar(em)}
+                            className={`w-8 h-8 rounded-xl text-base flex items-center justify-center border transition-all ${
+                              (state.familyAvatarEmoji || '🐱') === em
+                                ? 'border-[#2F6B4F] bg-[#2F6B4F]/15 scale-105'
+                                : 'border-black/8 dark:border-white/10 bg-white dark:bg-white/5 hover:border-[#2F6B4F]/50'
+                            }`}
+                          >
+                            {em}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+
+                  {familyRoom ? (
+                    <div className="space-y-4">
+                      <div className="rounded-2xl bg-[#FAF8F4] dark:bg-white/[0.04] border border-black/8 dark:border-white/10 p-4 space-y-3">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div>
+                            <div className="text-sm font-bold flex items-center gap-2">
+                              <span>🏡 {familyRoom.roomName}</span>
+                              <span className="text-[11px] font-medium px-2 py-0.5 rounded-lg bg-[#2F6B4F]/12 text-[#2F6B4F] dark:text-[#7AC49D]">
+                                {isFamilyCloudMode
+                                  ? isEn
+                                    ? 'Live Cloud Sync'
+                                    : 'ซิงค์เรียลไทม์'
+                                  : isEn
+                                  ? 'Local Mode'
+                                  : 'โหมดในเครื่อง'}
+                              </span>
+                            </div>
+                            <div className="text-xs text-[#5E6B63] dark:text-[#98A69D] mt-0.5">
+                              {Object.keys(familyRoom.members || {}).length}{' '}
+                              {isEn ? 'members' : 'สมาชิก'} · {familyRoom.sharedGoals.length}{' '}
+                              {isEn ? 'shared goals' : 'เป้าหมายร่วมกัน'}
+                            </div>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              navigator.clipboard?.writeText(familyRoom.inviteCode).catch(() => {});
+                              notify(
+                                isEn
+                                  ? `Copied room code ${familyRoom.inviteCode}`
+                                  : `คัดลอกรหัสบ้าน ${familyRoom.inviteCode} แล้ว`
+                              );
+                            }}
+                            className="min-h-[38px] px-3 rounded-xl bg-white dark:bg-[#101714] border border-black/10 dark:border-white/15 hover:border-[#2F6B4F] text-xs font-mono-num font-semibold inline-flex items-center gap-1.5"
+                          >
+                            <span>{familyRoom.inviteCode}</span>
+                            <Copy className="w-3.5 h-3.5 text-[#2F6B4F] dark:text-[#7AC49D]" />
+                          </button>
+                        </div>
+
+                        {/* Household Members List */}
+                        <div className="pt-2 border-t border-black/8 dark:border-white/10 space-y-2.5">
+                          <div className="text-xs font-semibold text-[#5E6B63] dark:text-[#98A69D]">
+                            {isEn ? 'Home Members' : 'รายชื่อสมาชิกในบ้าน'}
+                          </div>
+                          <div className="flex flex-wrap gap-2">
+                            {Object.values(familyRoom.members || {}).map((mem) => {
+                              const isSelf = mem.uid === currentFamilyUid;
+                              const moodEmoji =
+                                mem.privacy?.shareMood && mem.todayMoodScore
+                                  ? ['', '🌧️', '🥺', '😌', '😊', '🥰'][mem.todayMoodScore]
+                                  : null;
+                              return (
+                                <div
+                                  key={mem.uid}
+                                  className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-white dark:bg-[#101714] border border-black/8 dark:border-white/10 text-xs"
+                                >
+                                  <span>{mem.avatarEmoji || '🐱'}</span>
+                                  <span className="font-medium">{mem.displayName}</span>
+                                  {isSelf && (
+                                    <span className="text-[10px] px-1.5 py-0.5 rounded-md bg-[#2F6B4F]/12 text-[#2F6B4F] dark:text-[#7AC49D]">
+                                      {isEn ? 'You' : 'คุณ'}
+                                    </span>
+                                  )}
+                                  {moodEmoji && <span title="Mood">{moodEmoji}</span>}
+                                </div>
+                              );
+                            })}
+                          </div>
+
+                          {!isFamilyCloudMode && onAddLocalMember && (
+                            <div className="flex flex-wrap items-center gap-1.5 pt-1">
+                              <select
+                                value={newLocalMemberEmoji}
+                                onChange={(e) => setNewLocalMemberEmoji(e.target.value)}
+                                aria-label="Member Avatar"
+                                className="min-h-[36px] px-2 rounded-xl bg-white dark:bg-[#101714] border border-black/10 dark:border-white/15 text-sm"
+                              >
+                                {FAMILY_AVATAR_OPTIONS.map((em) => (
+                                  <option key={em} value={em}>
+                                    {em}
+                                  </option>
+                                ))}
+                              </select>
+                              <input
+                                type="text"
+                                maxLength={40}
+                                value={newLocalMemberName}
+                                onChange={(e) => setNewLocalMemberName(e.target.value)}
+                                placeholder={isEn ? 'Add partner / family member...' : 'เพิ่มชื่อคนรักหรือคนในบ้าน...'}
+                                className="flex-1 min-w-[140px] min-h-[36px] px-3 rounded-xl bg-white dark:bg-[#101714] border border-black/10 dark:border-white/15 text-xs outline-none focus:border-[#2F6B4F]"
+                              />
+                              <button
+                                type="button"
+                                disabled={!newLocalMemberName.trim()}
+                                onClick={() => {
+                                  const cleaned = newLocalMemberName.trim();
+                                  if (!cleaned) return;
+                                  onAddLocalMember(cleaned, newLocalMemberEmoji);
+                                  setNewLocalMemberName('');
+                                  notify(isEn ? `Added ${cleaned}` : `เพิ่ม "${cleaned}" เข้าบ้านแล้ว`);
+                                }}
+                                className="min-h-[36px] px-3 rounded-xl bg-[#2F6B4F] text-white text-xs font-medium disabled:opacity-45"
+                              >
+                                + {isEn ? 'Add' : 'เพิ่มสมาชิก'}
+                              </button>
+                            </div>
+                          )}
+                        </div>
+
+                        <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                          {!isFamilyCloudMode && onSignInCloud && (
+                            <button
+                              type="button"
+                              onClick={() => void onSignInCloud()}
+                              className="min-h-[38px] px-3.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-medium inline-flex items-center gap-1.5"
+                            >
+                              <Cloud className="w-3.5 h-3.5" />
+                              <span>{isEn ? 'Connect Google Live Sync' : 'เชื่อม Google ซิงค์ข้ามเครื่อง'}</span>
+                            </button>
+                          )}
+                          {onLeaveFamilyRoom && (
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                setSettingsFamilyBusy(true);
+                                try {
+                                  await onLeaveFamilyRoom();
+                                  notify(isEn ? 'Left family home.' : 'ออกจากบ้านครอบครัวแล้ว');
+                                } finally {
+                                  setSettingsFamilyBusy(false);
+                                }
+                              }}
+                              disabled={settingsFamilyBusy}
+                              className="min-h-[38px] px-3.5 rounded-xl border border-rose-500/30 text-rose-600 dark:text-rose-400 hover:bg-rose-500/10 text-xs font-medium inline-flex items-center gap-1.5"
+                            >
+                              <LogOut className="w-3.5 h-3.5" />
+                              <span>{isEn ? 'Leave Home' : 'ออกจากบ้านนี้'}</span>
+                            </button>
+                          )}
+                        </div>
+                      </div>
+
+                      {/* Selective Sharing Toggles */}
+                      {onUpdateFamilyPrivacy && (
+                        <div className="space-y-2.5">
+                          <div className="text-xs font-semibold text-[#5E6B63] dark:text-[#98A69D]">
+                            {isEn ? 'Choose what to share with family' : 'เลือกข้อมูลที่อนุญาตให้แชร์ในบ้าน'}
+                          </div>
+                          {(
+                            [
+                              {
+                                key: 'shareSharedGoals' as const,
+                                th: 'เป้าหมายร่วมกัน (Co-op Goals)',
+                                en: 'Co-op Shared Goals',
+                              },
+                              {
+                                key: 'shareFamilyCalendarAndList' as const,
+                                th: 'ปฏิทินนัดหมายครอบครัว & ลิสต์ของใช้/มื้ออาหารในบ้าน',
+                                en: 'Family Calendar & House Shopping/Meal List',
+                              },
+                              {
+                                key: 'shareMood' as const,
+                                th: 'อัปเดตสถานะอารมณ์ประจำวันแบบย่อ (เฉพาะไอคอน ไม่แชร์ไดอารี่)',
+                                en: 'Daily mood status (icon only, no diary text)',
+                              },
+                              {
+                                key: 'shareRestDay' as const,
+                                th: 'แชร์สถานะวันพักใจ (Rest Day)',
+                                en: 'Share Rest Day status',
+                              },
+                            ] as const
+                          ).map((row) => {
+                            const fp = { ...DEFAULT_FAMILY_PRIVACY, ...(state.familyPrivacy || {}) };
+                            const active = fp[row.key];
+                            return (
+                              <button
+                                key={row.key}
+                                type="button"
+                                onClick={() => onUpdateFamilyPrivacy({ [row.key]: !active })}
+                                className="w-full min-h-[46px] px-3.5 py-2.5 rounded-2xl bg-[#FAF8F4] dark:bg-white/[0.04] border border-black/8 dark:border-white/10 flex items-center justify-between gap-3 text-left"
+                              >
+                                <span className="text-xs sm:text-sm font-medium leading-snug">
+                                  {isEn ? row.en : row.th}
+                                </span>
+                                <span
+                                  className={`w-10 h-6 rounded-full p-0.5 transition-colors shrink-0 flex items-center ${
+                                    active
+                                      ? 'bg-[#2F6B4F] justify-end'
+                                      : 'bg-black/15 dark:bg-white/20 justify-start'
+                                  }`}
+                                >
+                                  <span className="w-5 h-5 rounded-full bg-white shadow-sm" />
+                                </span>
+                              </button>
+                            );
+                          })}
+                          <p className="text-[11px] text-[#5E6B63] dark:text-[#98A69D] pt-1">
+                            {isEn
+                              ? '🔒 Private diaries, Scrapbook pages, and personal finances never leave your private space.'
+                              : '🔒 หน้าไดอารี่ บันทึกความฝัน และรายรับ-รายจ่ายส่วนตัวจะไม่มีวันถูกแชร์ออกไป'}
+                          </p>
+                        </div>
+                      )}
+                    </div>
+                  ) : (
+                    <div className="space-y-4">
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div className="rounded-2xl bg-[#FAF8F4] dark:bg-white/[0.04] border border-black/8 dark:border-white/10 p-4 space-y-2.5">
+                          <div className="text-xs font-semibold flex items-center gap-1.5">
+                            <Plus className="w-3.5 h-3.5 text-[#2F6B4F] dark:text-[#7AC49D]" />
+                            <span>{isEn ? 'Create Family Home' : 'สร้างบ้านครอบครัวใหม่'}</span>
+                          </div>
+                          <input
+                            type="text"
+                            maxLength={80}
+                            value={settingsFamilyName}
+                            onChange={(e) => setSettingsFamilyName(e.target.value)}
+                            className="w-full min-h-[40px] px-3 rounded-xl bg-white dark:bg-[#101714] border border-black/10 dark:border-white/15 text-xs outline-none focus:border-[#2F6B4F]"
+                          />
+                          <button
+                            type="button"
+                            disabled={settingsFamilyBusy || !onCreateFamilyRoom}
+                            onClick={async () => {
+                              if (!onCreateFamilyRoom) return;
+                              setSettingsFamilyBusy(true);
+                              try {
+                                await onCreateFamilyRoom(
+                                  settingsFamilyName.trim() || 'บ้านแมวของเรา',
+                                  Boolean(cloudUser)
+                                );
+                                notify(
+                                  isEn ? 'Created your Family Home!' : 'สร้างบ้านครอบครัวเรียบร้อยแล้ว!'
+                                );
+                              } catch (err) {
+                                notify(err instanceof Error ? err.message : String(err));
+                              } finally {
+                                setSettingsFamilyBusy(false);
+                              }
+                            }}
+                            className="w-full min-h-[40px] rounded-xl bg-[#2F6B4F] hover:bg-[#25573F] text-white text-xs font-semibold disabled:opacity-50"
+                          >
+                            {cloudUser
+                              ? isEn
+                                ? 'Create Cloud Home'
+                                : 'สร้างบ้าน & รับรหัสเชิญ'
+                              : isEn
+                              ? 'Create Local Home'
+                              : 'สร้างบ้านในเครื่องนี้'}
+                          </button>
+                        </div>
+
+                        <div className="rounded-2xl bg-[#FAF8F4] dark:bg-white/[0.04] border border-black/8 dark:border-white/10 p-4 space-y-2.5">
+                          <div className="text-xs font-semibold flex items-center gap-1.5">
+                            <KeyRound className="w-3.5 h-3.5 text-amber-600" />
+                            <span>{isEn ? 'Join with Room Code' : 'เข้าร่วมด้วยรหัส 6 หลัก'}</span>
+                          </div>
+                          <input
+                            type="text"
+                            maxLength={12}
+                            value={settingsFamilyCode}
+                            onChange={(e) => setSettingsFamilyCode(normalizeInviteCode(e.target.value))}
+                            placeholder="CAT7K9"
+                            className="w-full min-h-[40px] px-3 rounded-xl bg-white dark:bg-[#101714] border border-black/10 dark:border-white/15 text-xs font-mono-num uppercase tracking-wider outline-none focus:border-[#2F6B4F]"
+                          />
+                          <button
+                            type="button"
+                            disabled={settingsFamilyBusy || settingsFamilyCode.length < 6 || !onJoinFamilyRoom}
+                            onClick={async () => {
+                              if (!onJoinFamilyRoom) return;
+                              setSettingsFamilyBusy(true);
+                              try {
+                                await onJoinFamilyRoom(settingsFamilyCode);
+                                setSettingsFamilyCode('');
+                                notify(
+                                  isEn ? 'Joined family home!' : 'เข้าร่วมบ้านครอบครัวเรียบร้อยแล้ว!'
+                                );
+                              } catch (err) {
+                                notify(err instanceof Error ? err.message : String(err));
+                              } finally {
+                                setSettingsFamilyBusy(false);
+                              }
+                            }}
+                            className="w-full min-h-[40px] rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold disabled:opacity-50"
+                          >
+                            {isEn ? 'Join Home' : 'เข้าร่วมบ้านครอบครัว'}
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  )}
                 </div>
               )}
             </div>

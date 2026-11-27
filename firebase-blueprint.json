@@ -55,6 +55,156 @@
         "createdAt",
         "updatedAt"
       ]
+    },
+    "FamilyRoom": {
+      "title": "FamilyRoom",
+      "description": "Shared Family & Couple Co-op Space document storing opted-in member snapshots, co-op goals, gentle cheers, and family secret cat progress.",
+      "type": "object",
+      "properties": {
+        "roomId": {
+          "type": "string",
+          "description": "Unique room identifier matching the document ID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "inviteCode": {
+          "type": "string",
+          "description": "Uppercase 6-12 character invite code used to join this family room.",
+          "minLength": 6,
+          "maxLength": 12,
+          "pattern": "^[A-Z0-9]+$"
+        },
+        "roomName": {
+          "type": "string",
+          "description": "Display name of the family house.",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the room creator.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "memberIds": {
+          "type": "array",
+          "description": "List of Firebase Auth UIDs belonging to this family room (max 12)."
+        },
+        "members": {
+          "type": "object",
+          "description": "Map of UID to opted-in FamilyMemberProfile snapshots (mood, rest day, privacy settings, cat highlights)."
+        },
+        "sharedGoals": {
+          "type": "array",
+          "description": "Shared Family Co-op goals and per-member contributions (max 100)."
+        },
+        "cheers": {
+          "type": "array",
+          "description": "Recent warm family cheer messages and hugs (max 50)."
+        },
+        "unlockedFamilySecretCats": {
+          "type": "array",
+          "description": "List of Family Co-op Secret Cat IDs unlocked together (max 10)."
+        },
+        "totalCoopCheckIns": {
+          "type": "number",
+          "description": "Cumulative count of co-op goal progress check-ins across all members."
+        },
+        "totalCheersSent": {
+          "type": "number",
+          "description": "Cumulative count of gentle cheers sent within this room."
+        },
+        "completedGoalsCount": {
+          "type": "number",
+          "description": "Total number of shared family goals completed together."
+        },
+        "sharedCalendarItems": {
+          "type": "array",
+          "description": "Shared family appointments and dates (max 60)."
+        },
+        "sharedHouseList": {
+          "type": "array",
+          "description": "Shared household shopping & meal items (max 80)."
+        },
+        "coopStats": {
+          "type": "object",
+          "description": "Co-op streak days, chore check-in count, active workout count, and shared family cat care map."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when room was created (immutable)."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp updated on every family room change."
+        }
+      },
+      "required": [
+        "roomId",
+        "inviteCode",
+        "roomName",
+        "ownerId",
+        "memberIds",
+        "members",
+        "sharedGoals",
+        "cheers",
+        "unlockedFamilySecretCats",
+        "totalCoopCheckIns",
+        "totalCheersSent",
+        "completedGoalsCount",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "FamilyInvite": {
+      "title": "FamilyInvite",
+      "description": "Exact-code invite lookup document mapping a 6-12 character uppercase code to its FamilyRoom ID.",
+      "type": "object",
+      "properties": {
+        "inviteCode": {
+          "type": "string",
+          "description": "Uppercase 6-12 character invite code matching document ID.",
+          "minLength": 6,
+          "maxLength": 12,
+          "pattern": "^[A-Z0-9]+$"
+        },
+        "roomId": {
+          "type": "string",
+          "description": "Target FamilyRoom document ID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "roomName": {
+          "type": "string",
+          "description": "Display name of the family room for join confirmation.",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the room creator.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the invite was generated."
+        }
+      },
+      "required": [
+        "inviteCode",
+        "roomId",
+        "roomName",
+        "ownerId",
+        "createdAt"
+      ]
     }
   },
   "firestore": {
@@ -63,6 +213,18 @@
         "$ref": "#/entities/UserSyncSnapshot"
       },
       "description": "Strictly owner-only private cloud backup document for each authenticated user's Cattery Journal."
+    },
+    "/familyRooms/{roomId}": {
+      "schema": {
+        "$ref": "#/entities/FamilyRoom"
+      },
+      "description": "Member-isolated Family & Couple Co-op Space document for shared goals, opted-in moods, and family secret cats."
+    },
+    "/familyInvites/{inviteCode}": {
+      "schema": {
+        "$ref": "#/entities/FamilyInvite"
+      },
+      "description": "Non-listable exact-match invite code lookup table for joining a FamilyRoom."
     }
   }
 }

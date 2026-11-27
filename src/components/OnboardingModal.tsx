@@ -15,6 +15,7 @@ import {
   X,
 } from 'lucide-react';
 import {
+  CAT_COATS,
   DIMENSIONS,
   DIMENSION_MAP,
   HORIZON_META,
@@ -22,6 +23,10 @@ import {
   SAMPLE_GOALS_BY_DIMENSION,
   SISTER_AVATAR_URL,
   formatLocalDateKey,
+  getCatCoatMeta,
+  pickDiverseCatCoat,
+  pickUniqueCatName,
+  rollRandomCatCoat,
   type NegativeHabitPreset,
   type SampleGoalTemplate,
 } from '../data/dimensions';
@@ -50,6 +55,10 @@ interface OnboardingModalProps {
   editingGoal?: Goal | null;
   editingCatName?: string;
   budgetSettings?: BudgetSettings;
+  hasFamilyRoom?: boolean;
+  defaultFamilyShared?: boolean;
+  existingCatNames?: string[];
+  existingCatCoats?: CatCoat[];
   onSyncBudgetFromGoal?: (patch: Partial<BudgetSettings>) => void;
   onClose: () => void;
   onSaveGoal: (
@@ -88,6 +97,10 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
   editingGoal = null,
   editingCatName = '',
   budgetSettings,
+  hasFamilyRoom = false,
+  defaultFamilyShared = false,
+  existingCatNames = [],
+  existingCatCoats = [],
   onSyncBudgetFromGoal,
   onClose,
   onSaveGoal,
@@ -96,6 +109,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
   const isEn = language === 'en';
   const numLocale = isEn ? 'en-US' : 'th-TH';
   const [step, setStep] = useState<1 | 2 | 3>(1);
+  const [isFamilyShared, setIsFamilyShared] = useState<boolean>(defaultFamilyShared);
   const [habitMode, setHabitMode] = useState<'positive' | 'negative'>('positive');
   const [selectedNegPresetId, setSelectedNegPresetId] = useState<string>(NEGATIVE_HABIT_PRESETS[0].id);
   const [habitTrigger, setHabitTrigger] = useState('');
@@ -132,7 +146,12 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
     DIMENSION_MAP[initialDimension || 'physical'].defaultCatCoat
   );
   const [catName, setCatName] = useState('');
+  const [catRollAnim, setCatRollAnim] = useState<'idle' | 'happy'>('idle');
   const hasSubmittedRef = useRef(false);
+  const existingNamesRef = useRef(existingCatNames);
+  const existingCoatsRef = useRef(existingCatCoats);
+  existingNamesRef.current = existingCatNames;
+  existingCoatsRef.current = existingCatCoats;
 
   // Reset cleanly whenever opening for a new goal OR populate when editing an existing goal
   useEffect(() => {
@@ -140,6 +159,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
     hasSubmittedRef.current = false;
     if (editingGoal) {
       setStep(2);
+      setIsFamilyShared(Boolean(editingGoal.isFamilyShared || editingGoal.linkedFamilyGoalId));
       setHabitMode(editingGoal.isNegativeHabit ? 'negative' : 'positive');
       setHabitTrigger(editingGoal.habitTrigger || '');
       setHabitReplacement(editingGoal.habitReplacement || '');
@@ -181,6 +201,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
       const dim = initialDimension || 'physical';
       const firstSample = SAMPLE_GOALS_BY_DIMENSION[dim][0];
       setStep(1);
+      setIsFamilyShared(Boolean(defaultFamilyShared));
       setHabitMode('positive');
       setSelectedNegPresetId(NEGATIVE_HABIT_PRESETS[0].id);
       setHabitTrigger('');
@@ -188,7 +209,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
       setStartMode('mini');
       setIsCustomGoal(false);
       setDimension(dim);
-      setCatCoat(DIMENSION_MAP[dim].defaultCatCoat);
+      setCatCoat(pickDiverseCatCoat(dim, existingCoatsRef.current));
       setVision(firstSample?.vision || '');
       setHorizon(firstSample?.horizon || 'month');
       setTitle(firstSample?.title || '');
@@ -206,9 +227,9 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
       setReminderPeriods([inferredPeriod]);
       setUseExactReminderTime(false);
       setReminderTime(suggestedTime);
-      setCatName('');
+      setCatName(pickUniqueCatName(existingNamesRef.current, language));
     }
-  }, [isOpen, initialDimension, editingGoal, editingCatName]);
+  }, [isOpen, initialDimension, editingGoal, editingCatName, defaultFamilyShared, language]);
 
   const samplesForDim = useMemo(
     () => SAMPLE_GOALS_BY_DIMENSION[dimension] || [],
@@ -282,7 +303,9 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
   const applySampleTemplate = (tpl: SampleGoalTemplate, mode: 'mini' | 'full' = startMode) => {
     setIsCustomGoal(false);
     setDimension(tpl.dimension);
-    setCatCoat(DIMENSION_MAP[tpl.dimension].defaultCatCoat);
+    if (!isEditing) {
+      setCatCoat(pickDiverseCatCoat(tpl.dimension, existingCoatsRef.current));
+    }
     setTitle(tpl.title);
     setVision(tpl.vision);
     setHorizon(tpl.horizon);
@@ -368,13 +391,25 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
 
   const handleDimensionPick = (dim: LifeDimension) => {
     setDimension(dim);
-    setCatCoat(DIMENSION_MAP[dim].defaultCatCoat);
+    if (!isEditing) {
+      setCatCoat(pickDiverseCatCoat(dim, existingCoatsRef.current));
+    }
     if (!isEditing && !isCustomGoal) {
       const firstSample = SAMPLE_GOALS_BY_DIMENSION[dim][0];
       if (firstSample) {
         applySampleTemplate(firstSample, startMode);
       }
     }
+  };
+
+  const handleRollNewCatCoat = () => {
+    setCatCoat((prev) => rollRandomCatCoat(prev, dimension, true));
+    setCatRollAnim('happy');
+    window.setTimeout(() => setCatRollAnim('idle'), 1100);
+  };
+
+  const handleRollNewCatName = () => {
+    setCatName(pickUniqueCatName([...existingNamesRef.current, catName], language));
   };
 
   const handleModeSwitch = (nextMode: 'mini' | 'full') => {
@@ -486,6 +521,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
       isNegativeHabit: habitMode === 'negative' ? true : undefined,
       habitTrigger: habitMode === 'negative' ? habitTrigger.trim() || undefined : undefined,
       habitReplacement: habitMode === 'negative' ? habitReplacement.trim() || undefined : undefined,
+      isFamilyShared: isFamilyShared ? true : undefined,
       rewardUnitLabel: isEn
         ? 'Log your first step to unlock your companion cat and earn matching cat treats.'
         : 'เริ่มบันทึกความคืบหน้าครั้งแรกเพื่อปลดล็อคน้องแมว และรับอาหารตามสัดส่วนเป้า',
@@ -562,9 +598,80 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
 
         {/* Body */}
         <div className="p-6 overflow-y-auto space-y-5 flex-1">
+          {/* Persistent Clear Family Co-op Mode Indicator Banner (Steps 1-3) */}
+          {!isEditing && isFamilyShared && (
+            <div className="rounded-2xl bg-gradient-to-r from-[#FFF7E6] to-[#F1FAF4] dark:from-[#261F13] dark:to-[#16241C] border-2 border-amber-400/60 px-3.5 py-2.5 flex items-center justify-between gap-2">
+              <div className="min-w-0">
+                <div className="text-xs font-bold text-amber-800 dark:text-amber-300 flex items-center gap-1.5">
+                  <span>🏠</span>
+                  <span>
+                    {isEn
+                      ? 'Creating a Family Co-op Goal'
+                      : 'กำลังสร้าง "เป้าหมายร่วมกับครอบครัว"'}
+                  </span>
+                </div>
+                <p className="text-[11px] text-[#5E6B63] dark:text-[#98A69D] mt-0.5 leading-snug">
+                  {hasFamilyRoom
+                    ? isEn
+                      ? 'Synced directly to your Family Goals & Cat Park — not duplicated as a personal goal.'
+                      : 'จะบันทึกเข้าแท็บ "เป้าหมายร่วมครอบครัว" และเชื่อมกับสวนแมวส่วนกลางทันที'
+                    : isEn
+                    ? 'A Family Home will be created automatically so everyone can track & cheer together.'
+                    : 'ระบบจะเปิดบ้านครอบครัวให้อัตโนมัติเพื่อให้ช่วยกันอัปเดตและส่งกำลังใจได้ทันที'}
+                </p>
+              </div>
+              {step > 1 && (
+                <button
+                  type="button"
+                  onClick={() => setIsFamilyShared(false)}
+                  className="text-[10px] font-semibold px-2 py-1 rounded-lg bg-white/80 dark:bg-white/10 border border-black/10 dark:border-white/15 text-[#5E6B63] dark:text-[#C5D1CA] hover:text-[#1A2620] whitespace-nowrap shrink-0"
+                >
+                  {isEn ? 'Switch to Personal' : 'เปลี่ยนเป็นส่วนตัว'}
+                </button>
+              )}
+            </div>
+          )}
+
           {/* STEP 1: Build a Positive Goal OR Break a Negative Habit with Guided Questions */}
           {step === 1 && (
             <div className="space-y-4">
+              {/* Personal vs Family Co-op Goal Type Selector */}
+              {!isEditing && (
+                <div className="space-y-1.5">
+                  <div className="text-[11px] font-semibold text-[#5E6B63] dark:text-[#98A69D]">
+                    {isEn ? 'Goal Type' : 'ประเภทเป้าหมาย'}
+                  </div>
+                  <div className="grid grid-cols-2 gap-2 p-1 rounded-2xl bg-[#FAF8F4] dark:bg-white/5 border border-black/8 dark:border-white/10">
+                    <button
+                      type="button"
+                      onClick={() => setIsFamilyShared(false)}
+                      className={`min-h-[40px] px-2.5 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors ${
+                        !isFamilyShared
+                          ? 'bg-white dark:bg-[#1E2B24] text-[#1A2620] dark:text-white shadow-sm border border-black/8 dark:border-white/10'
+                          : 'text-[#5E6B63] dark:text-[#98A69D]'
+                      }`}
+                    >
+                      <span>👤</span>
+                      <span className="truncate">{isEn ? 'Personal Goal' : 'เป้าหมายส่วนตัว'}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setIsFamilyShared(true)}
+                      className={`min-h-[40px] px-2.5 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors ${
+                        isFamilyShared
+                          ? 'bg-amber-600 text-white shadow-sm'
+                          : 'text-[#5E6B63] dark:text-[#98A69D]'
+                      }`}
+                    >
+                      <span>🏠</span>
+                      <span className="truncate">
+                        {isEn ? 'Family Co-op Goal' : 'เป้าหมายร่วมกับครอบครัว'}
+                      </span>
+                    </button>
+                  </div>
+                </div>
+              )}
+
               {/* Positive Goal vs Break Negative Habit Mode Switch */}
               {!isEditing && (
                 <div className="grid grid-cols-2 gap-2 p-1 rounded-2xl bg-[#FAF8F4] dark:bg-white/5 border border-black/8 dark:border-white/10">
@@ -1445,51 +1552,134 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                 </div>
               )}
 
-              {/* Mystery Companion Cat Preview */}
-              <div className="rounded-3xl bujo-dots bg-[#FAF6EC] dark:bg-[#111A15] border border-black/8 dark:border-white/10 p-4 flex items-center gap-4 overflow-hidden">
-                <CatSvg
-                  coat={catCoat}
-                  locked={!isEditing || (editingGoal?.currentProgress ?? 0) === 0}
-                  size={78}
-                />
-                <div className="space-y-1 min-w-0 flex-1">
-                  <h3 className="text-sm font-semibold">
-                    {isEditing
-                      ? isEn
-                        ? 'Companion Cat for This Goal'
-                        : 'น้องแมวคู่ใจประจำเป้าหมายนี้'
-                      : isEn
-                      ? 'A Mystery Cat Is Waiting for You'
-                      : 'มีน้องแมวปริศนามารอเป็นเพื่อนด้วยนะ'}
-                  </h3>
-                  <p className="text-xs text-[#5E6B63] dark:text-[#98A69D] leading-relaxed">
-                    {isEditing
-                      ? isEn
-                        ? 'Rename your companion cat or save your changes anytime.'
-                        : 'ปรับชื่อเล่นน้องแมวและบันทึกการเปลี่ยนแปลงได้เลย'
-                      : isEn
-                      ? 'Log your very first step to reveal this companion cat in your Living Room!'
-                      : 'แค่ลองทำก้าวแรกครั้งแรก น้องแมวตัวนี้จะเผยโฉมออกมาอยู่เป็นเพื่อนในห้องนั่งเล่นเลย'}
-                  </p>
-                  <input
-                    type="text"
-                    value={catName}
-                    onChange={(e) => setCatName(e.target.value)}
-                    maxLength={24}
-                    placeholder={
-                      isEn ? 'Give your cat a nickname (optional)' : 'ตั้งชื่อเล่นน้องแมวรอไว้ได้นะ (ไม่บังคับ)'
-                    }
-                    className="w-full min-h-[38px] mt-1 rounded-xl border border-black/12 dark:border-white/15 bg-white dark:bg-[#101714] px-3 text-xs"
-                  />
+              {/* Companion Cat Breed & Nickname Picker (18 breeds + Roll New Breed) */}
+              <div className="rounded-3xl bujo-dots bg-[#FAF6EC] dark:bg-[#111A15] border border-black/8 dark:border-white/10 p-4 space-y-3 overflow-hidden">
+                <div className="flex items-start gap-3.5">
+                  <div className="flex flex-col items-center gap-1 shrink-0">
+                    <CatSvg
+                      coat={catCoat}
+                      animState={catRollAnim}
+                      variantSeed={`${catCoat}:${catName || 'preview'}`}
+                      size={82}
+                    />
+                    <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-white/90 dark:bg-white/10 border border-black/8 dark:border-white/10 text-[#1A2620] dark:text-[#EDF2EE] max-w-[115px] truncate text-center">
+                      {isEn ? getCatCoatMeta(catCoat).nameEn : getCatCoatMeta(catCoat).nameTh}
+                    </span>
+                  </div>
+                  <div className="space-y-2 min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center justify-between gap-1.5">
+                      <h3 className="text-sm font-semibold">
+                        {isEditing
+                          ? isEn
+                            ? 'Companion Cat for This Goal'
+                            : 'น้องแมวคู่ใจประจำเป้าหมายนี้'
+                          : isFamilyShared
+                          ? isEn
+                            ? 'Family Park Cat for This Goal'
+                            : 'น้องแมวประจำเป้าหมายร่วมครอบครัว'
+                          : isEn
+                          ? 'Companion Cat Waiting for You'
+                          : 'น้องแมวคู่ใจที่มารอเป็นเพื่อน'}
+                      </h3>
+                      <button
+                        type="button"
+                        onClick={handleRollNewCatCoat}
+                        className="min-h-[30px] px-2.5 rounded-xl bg-white dark:bg-[#17211C] border border-[#2F6B4F]/35 hover:border-[#2F6B4F] text-[#2F6B4F] dark:text-[#7AC49D] text-[11px] font-semibold inline-flex items-center gap-1 shadow-xs transition-colors whitespace-nowrap"
+                      >
+                        <span>🎲</span>
+                        <span>{isEn ? 'Roll New Breed' : 'สุ่มลายแมวใหม่'}</span>
+                      </button>
+                    </div>
+                    <p className="text-[11px] text-[#5E6B63] dark:text-[#98A69D] leading-relaxed">
+                      {isEn
+                        ? `${getCatCoatMeta(catCoat).breedEn} — ${getCatCoatMeta(catCoat).taglineEn}`
+                        : `${getCatCoatMeta(catCoat).breedTh} — ${getCatCoatMeta(catCoat).taglineTh}`}
+                    </p>
+                    <div className="flex items-center gap-1.5">
+                      <input
+                        type="text"
+                        value={catName}
+                        onChange={(e) => setCatName(e.target.value)}
+                        maxLength={24}
+                        placeholder={
+                          isEn ? 'Cat nickname (e.g. Mochi)' : 'ชื่อเล่นน้องแมว (เช่น ถุงทอง, กะทิ, โมจิ)'
+                        }
+                        className="flex-1 min-w-0 min-h-[38px] rounded-xl border border-black/12 dark:border-white/15 bg-white dark:bg-[#101714] px-3 text-xs"
+                      />
+                      <button
+                        type="button"
+                        onClick={handleRollNewCatName}
+                        title={isEn ? 'Roll cute nickname' : 'สุ่มชื่อเล่นใหม่'}
+                        aria-label={isEn ? 'Roll cute nickname' : 'สุ่มชื่อเล่นใหม่'}
+                        className="min-h-[38px] px-2.5 rounded-xl border border-black/12 dark:border-white/15 bg-white dark:bg-[#101714] hover:border-[#2F6B4F] text-xs font-medium shrink-0"
+                      >
+                        🎲
+                      </button>
+                    </div>
+                  </div>
+                </div>
+
+                {/* 3 Signature Breeds for this Dimension */}
+                <div className="pt-2 border-t border-black/8 dark:border-white/10 space-y-1.5">
+                  <div className="text-[10px] font-medium text-[#5E6B63] dark:text-[#98A69D]">
+                    {isEn
+                      ? `3 signature breeds for ${DIMENSION_MAP[dimension].labelEn} (or roll any of 18 breeds above):`
+                      : `3 สายพันธุ์ประจำด้าน${DIMENSION_MAP[dimension].labelTh} (หรือกด "🎲 สุ่มลายแมวใหม่" เพื่อสุ่มทั้ง 18 สายพันธุ์):`}
+                  </div>
+                  <div className="grid grid-cols-3 gap-1.5">
+                    {DIMENSION_MAP[dimension].catCoats.map((coatId) => {
+                      const cMeta = CAT_COATS[coatId];
+                      const active = catCoat === coatId;
+                      return (
+                        <button
+                          key={coatId}
+                          type="button"
+                          onClick={() => {
+                            setCatCoat(coatId);
+                            setCatRollAnim('happy');
+                            window.setTimeout(() => setCatRollAnim('idle'), 900);
+                          }}
+                          className={`px-2 py-1.5 rounded-xl border text-[10px] font-medium flex items-center gap-1.5 min-w-0 transition-colors ${
+                            active
+                              ? 'bg-[#2F6B4F]/12 border-[#2F6B4F] text-[#2F6B4F] dark:text-[#7AC49D]'
+                              : 'bg-white/80 dark:bg-white/5 border-black/8 dark:border-white/10 text-[#5E6B63] dark:text-[#98A69D] hover:border-[#2F6B4F]/50'
+                          }`}
+                        >
+                          <span
+                            className="w-3 h-3 rounded-full shrink-0 border border-black/15"
+                            style={{
+                              background: `linear-gradient(135deg, ${cMeta.baseHex} 50%, ${cMeta.patchHex} 50%)`,
+                            }}
+                          />
+                          <span className="truncate">
+                            {isEn ? cMeta.nameEn : cMeta.nameTh}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
               </div>
 
-              <div className="p-3.5 rounded-2xl bg-[#FAF8F4] dark:bg-white/5 border border-black/8 dark:border-white/10 text-sm space-y-1">
-                <div className="font-semibold">
-                  {title ||
-                    (isEn
-                      ? `${DIMENSION_MAP[dimension].labelEn} Goal`
-                      : `เป้าหมายด้าน${DIMENSION_MAP[dimension].labelTh}`)}
+              <div
+                className={`p-3.5 rounded-2xl border text-sm space-y-1.5 ${
+                  isFamilyShared && !isEditing
+                    ? 'bg-[#FFFBF2] dark:bg-[#221C12] border-2 border-amber-400/55'
+                    : 'bg-[#FAF8F4] dark:bg-white/5 border-black/8 dark:border-white/10'
+                }`}
+              >
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {isFamilyShared && !isEditing && (
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-500/20 text-amber-800 dark:text-amber-300 text-[10px] font-bold">
+                      🏠 {isEn ? 'Family Co-op Goal' : 'เป้าหมายร่วมครอบครัว'}
+                    </span>
+                  )}
+                  <div className="font-semibold">
+                    {title ||
+                      (isEn
+                        ? `${DIMENSION_MAP[dimension].labelEn} Goal`
+                        : `เป้าหมายด้าน${DIMENSION_MAP[dimension].labelTh}`)}
+                  </div>
                 </div>
                 <div className="text-xs text-[#5E6B63] dark:text-[#98A69D]">
                   {isEn ? DIMENSION_MAP[dimension].labelEn : DIMENSION_MAP[dimension].labelTh} ·{' '}
@@ -1549,7 +1739,11 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
               <button
                 type="button"
                 onClick={handleSubmit}
-                className="min-h-[44px] px-4 sm:px-5 rounded-xl bg-[#2F6B4F] text-white text-sm font-medium flex items-center gap-1.5 hover:bg-[#25573F] transition-colors whitespace-nowrap shrink-0"
+                className={`min-h-[44px] px-4 sm:px-5 rounded-xl text-white text-sm font-medium flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 ${
+                  isFamilyShared && !isEditing
+                    ? 'bg-amber-600 hover:bg-amber-700'
+                    : 'bg-[#2F6B4F] hover:bg-[#25573F]'
+                }`}
               >
                 <Check className="w-4 h-4 shrink-0" />
                 <span>
@@ -1557,6 +1751,10 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                     ? isEn
                       ? 'Save Changes'
                       : 'บันทึกการแก้ไข'
+                    : isFamilyShared
+                    ? isEn
+                      ? '🏠 Save Family Goal'
+                      : '🏠 สร้างเป้าหมายร่วมครอบครัว'
                     : isEn
                     ? 'Start First Step'
                     : 'เริ่มก้าวแรกกันเลย'}

@@ -4,6 +4,11 @@ import {
   getLogicalTodayDate,
   getLogicalTodayKey,
 } from '../utils/logicalDate';
+import {
+  getNonJudgmentalGoalNudge,
+  getWarmCheckinFeedback,
+  type EmotionalTone,
+} from '../utils/sisterPsychology';
 import type {
   AccentTheme,
   ActivityCategory,
@@ -40,6 +45,7 @@ export interface DimensionMeta {
   descriptionTh: string;
   descriptionEn: string;
   defaultCatCoat: CatCoat;
+  catCoats: [CatCoat, CatCoat, CatCoat];
   accentHex: string;
   softBgClass: string;
   textClass: string;
@@ -55,6 +61,7 @@ export const DIMENSIONS: DimensionMeta[] = [
     descriptionTh: 'โปรเจกต์ โฟกัส อาชีพ และความก้าวหน้า',
     descriptionEn: 'Projects, deep focus, career, and steady progress',
     defaultCatCoat: 'tuxedo',
+    catCoats: ['tuxedo', 'brown_tabby', 'scottish_fold'],
     accentHex: '#C26D27',
     softBgClass: 'bg-amber-500/10',
     textClass: 'text-amber-700 dark:text-amber-300',
@@ -67,7 +74,8 @@ export const DIMENSIONS: DimensionMeta[] = [
     shortEn: 'Finance',
     descriptionTh: 'เงินออม งบประมาณ รายรับ-รายจ่าย และความมั่นคง',
     descriptionEn: 'Savings, budget, income/expenses, and peace of mind',
-    defaultCatCoat: 'calico',
+    defaultCatCoat: 'siamese',
+    catCoats: ['siamese', 'ginger', 'white_cream'],
     accentHex: '#7B4FA3',
     softBgClass: 'bg-purple-500/10',
     textClass: 'text-purple-700 dark:text-purple-300',
@@ -80,7 +88,8 @@ export const DIMENSIONS: DimensionMeta[] = [
     shortEn: 'Social',
     descriptionTh: 'ครอบครัว คนรัก เพื่อน และเวลาที่มีคุณภาพ',
     descriptionEn: 'Family, loved ones, friends, and quality moments',
-    defaultCatCoat: 'siamese',
+    defaultCatCoat: 'calico',
+    catCoats: ['calico', 'ragdoll', 'birman'],
     accentHex: '#C44D6D',
     softBgClass: 'bg-rose-500/10',
     textClass: 'text-rose-700 dark:text-rose-300',
@@ -93,7 +102,8 @@ export const DIMENSIONS: DimensionMeta[] = [
     shortEn: 'Growth',
     descriptionTh: 'ทักษะใหม่ การอ่านหนังสือ ภาษา และความรู้',
     descriptionEn: 'Reading, new skills, languages, and curiosity',
-    defaultCatCoat: 'grey_blue',
+    defaultCatCoat: 'bombay',
+    catCoats: ['bombay', 'russian_blue', 'bengal'],
     accentHex: '#35699E',
     softBgClass: 'bg-sky-500/10',
     textClass: 'text-sky-700 dark:text-sky-300',
@@ -106,7 +116,8 @@ export const DIMENSIONS: DimensionMeta[] = [
     shortEn: 'Health',
     descriptionTh: 'การเดิน ออกกำลังกาย การนอน และโภชนาการ',
     descriptionEn: 'Walking, workouts, restful sleep, and nutrition',
-    defaultCatCoat: 'ginger',
+    defaultCatCoat: 'cow_cat',
+    catCoats: ['cow_cat', 'abyssinian', 'turkish_angora'],
     accentHex: '#D19A15',
     softBgClass: 'bg-yellow-500/12',
     textClass: 'text-yellow-700 dark:text-yellow-300',
@@ -119,7 +130,8 @@ export const DIMENSIONS: DimensionMeta[] = [
     shortEn: 'Mind',
     descriptionTh: 'สติ ความสงบ อารมณ์ และการดูแลใจตัวเอง',
     descriptionEn: 'Mindfulness, calm, emotions, and gentle self-care',
-    defaultCatCoat: 'white_cream',
+    defaultCatCoat: 'grey_blue',
+    catCoats: ['grey_blue', 'havana_brown', 'tortoiseshell'],
     accentHex: '#2F6B4F',
     softBgClass: 'bg-emerald-600/10',
     textClass: 'text-emerald-700 dark:text-emerald-300',
@@ -690,15 +702,11 @@ export function getGoalCoachPrompt(
   return null;
 }
 
-export function getGentleSisterCheckinFeedback(isMiniHabit: boolean): string {
-  if (isMiniHabit) {
-    return 'ถึงวันนี้จะเหนื่อย แต่ก็ยังแวะมาทำจนได้ ขอบคุณที่ใจดีกับตัวเองนะ';
-  }
-  const phrases = [
-    'เก่งมากเลย วันนี้ทำสำเร็จไปอีกหนึ่งอย่างแล้วนะ',
-    'ค่อยๆ สะสมไปวันละนิดแบบนี้แหละ ดีมากเลย',
-  ];
-  return phrases[Math.floor(Date.now() / 1000) % phrases.length];
+export function getGentleSisterCheckinFeedback(
+  isMiniHabit: boolean,
+  language: AppLanguage = 'th'
+): string {
+  return getWarmCheckinFeedback(isMiniHabit, language);
 }
 
 /**
@@ -743,11 +751,13 @@ export function formatGoalActionLabel(
   return `${baseAction} ${qtyText}`;
 }
 
-export function getGentleReminderMessage(actionLabel: string, hour: number): string {
-  if (hour >= 18 || hour < 5) {
-    return `วันนี้เหนื่อยไหม? ถ้าพอมีเวลาสัก 5 นาที ลองแวะทำ "${actionLabel}" ก่อนนอนสักหน่อยนะ จะได้หลับสบายขึ้น`;
-  }
-  return `แวะมาสะกิดเบาๆ ถึงเวลา "${actionLabel}" แล้วนะ ทำแค่นิดเดียวก็พอแล้ว`;
+export function getGentleReminderMessage(
+  actionLabel: string,
+  hour: number,
+  language: AppLanguage = 'th',
+  tone: EmotionalTone = 'gentle'
+): string {
+  return getNonJudgmentalGoalNudge(actionLabel, hour, tone, language);
 }
 
 /**
@@ -1417,6 +1427,7 @@ export interface SecretCatMeta {
   accentHex: string;
   baseCoat: CatCoat;
   dimension: LifeDimension;
+  isFamilyCoop?: boolean;
 }
 
 export const SECRET_CATS: SecretCatMeta[] = [
@@ -1510,6 +1521,63 @@ export const SECRET_CATS: SecretCatMeta[] = [
     baseCoat: 'tuxedo',
     dimension: 'relationships',
   },
+  {
+    id: 'secret_harmony_twins',
+    nameTh: 'แมวคู่แฝดหัวใจเดียวกัน',
+    nameEn: 'Harmony Twins',
+    breedTh: 'แมวคู่แฝดหัวใจเดียวกัน (Harmony Twins)',
+    breedEn: 'Harmony Twins',
+    titleTh: 'คู่หูสายใยบ้านแห่งความสม่ำเสมอ 7 วันติด',
+    titleEn: 'Twin Guardians of 7-Day Family Harmony',
+    hintTh: 'ปลดล็อกเมื่อสมาชิกในบ้านช่วยกันทำเป้าหมายครอบครัวครบตามเป้าต่อเนื่อง 7 วัน',
+    hintEn: 'Unlocks when your family keeps up co-op goal check-ins for 7 consecutive days',
+    buffTh: 'สกิลครอบครัว: เพิ่มโบนัสขนมส่วนกลาง +20% เมื่อทำเป้าหมายครอบครัวสำเร็จ',
+    buffEn: 'Family Skill: +20% Shared Treats bonus when completing family goals',
+    buffShortTh: '+20% ขนมส่วนกลาง',
+    buffShortEn: '+20% Shared Treats',
+    accentHex: '#6BAE75',
+    baseCoat: 'white_cream',
+    dimension: 'relationships',
+    isFamilyCoop: true,
+  },
+  {
+    id: 'secret_cozy_homemaker',
+    nameTh: 'แมวพ่อบ้านแม่เรือน',
+    nameEn: 'Cozy Homemaker Cat',
+    breedTh: 'แมวพ่อบ้านแม่เรือน (Cozy Homemaker Cat)',
+    breedEn: 'Cozy Homemaker Cat',
+    titleTh: 'เจ้าเหมียวผ้าพันคอผู้ช่วยดูแลบ้านให้อบอุ่น',
+    titleEn: 'Scarf-Wrapped Keeper of a Tidy, Cozy Home',
+    hintTh: 'ปลดล็อกเมื่อช่วยกันสะสมเป้าหมายหมวดงานบ้าน/ดูแลบ้านครบ 15 ครั้ง',
+    hintEn: 'Unlocks when your family completes 15 household or home-care check-ins together',
+    buffTh: 'สกิลครอบครัว: ชะลอความหิวของน้องแมวทั้งบ้านลง 20%',
+    buffEn: 'Family Skill: 20% slower hunger decay for every cat at home',
+    buffShortTh: 'หิวช้าลง 20%',
+    buffShortEn: '-20% Hunger',
+    accentHex: '#D98A6C',
+    baseCoat: 'ginger',
+    dimension: 'mental',
+    isFamilyCoop: true,
+  },
+  {
+    id: 'secret_active_buddy',
+    nameTh: 'แมวนักวิ่งคู่หู',
+    nameEn: 'Active Buddy Cat',
+    breedTh: 'แมวนักวิ่งคู่หู (Active Buddy Cat)',
+    breedEn: 'Active Buddy Cat',
+    titleTh: 'เจ้าเหมียวสายลุยคู่หูออกกำลังกายและเดินวิ่ง',
+    titleEn: 'Energetic Partner for Family Walks & Workouts',
+    hintTh: 'ปลดล็อกเมื่อสะสมเป้าหมายออกกำลังกาย/เดินวิ่งร่วมกันครบ 10 ครั้ง',
+    hintEn: 'Unlocks when your family logs 10 shared exercise or walking check-ins together',
+    buffTh: 'สกิลครอบครัว: เพิ่มอาหารแมวโบนัส +10% ทุกครั้งที่เช็กอินเป้าหมาย',
+    buffEn: 'Family Skill: +10% bonus cat food whenever you log goal progress',
+    buffShortTh: '+10% อาหารแมว',
+    buffShortEn: '+10% Food',
+    accentHex: '#4E94C4',
+    baseCoat: 'grey_blue',
+    dimension: 'physical',
+    isFamilyCoop: true,
+  },
 ];
 
 export const SECRET_CAT_MAP: Record<SecretCatId, SecretCatMeta> = SECRET_CATS.reduce(
@@ -1569,6 +1637,7 @@ export function getBondingInfo(bondingXp = 0): {
 
 export interface CatCoatMeta {
   id: CatCoat;
+  dimension: LifeDimension;
   nameTh: string;
   nameEn: string;
   breedTh: string;
@@ -1584,97 +1653,457 @@ export interface CatCoatMeta {
 }
 
 export const CAT_COATS: Record<CatCoat, CatCoatMeta> = {
-  calico: {
-    id: 'calico',
-    nameTh: 'แมวสามสี',
-    nameEn: 'Calico Cat',
-    breedTh: 'สามสีนำโชค (Calico)',
-    breedEn: 'Lucky Calico',
-    defaultNameTh: 'น้องสามสี',
-    defaultNameEn: 'Mochi Calico',
-    taglineTh: 'แมวสามสีเรียกทรัพย์ ประจำเป้าหมายการเงิน',
-    taglineEn: 'Lucky charm companion for Finance goals',
-    baseHex: '#FFFDF8',
-    patchHex: '#EC8F47',
-    patch2Hex: '#373230',
-    collarHex: '#7B4FA3',
-  },
-  ginger: {
-    id: 'ginger',
-    nameTh: 'แมวส้มลายเสือ',
-    nameEn: 'Ginger Tabby',
-    breedTh: 'ส้มแท็บบี้ (Ginger Tabby)',
-    breedEn: 'Ginger Tabby',
-    defaultNameTh: 'น้องส้มจี๊ด',
-    defaultNameEn: 'Marmalade',
-    taglineTh: 'จอมพลังร่าเริง ประจำเป้าหมายสุขภาพกาย',
-    taglineEn: 'Energetic buddy for Physical Health goals',
-    baseHex: '#F4A656',
-    patchHex: '#CF732A',
-    patch2Hex: '#FFF6E8',
-    collarHex: '#2F6B4F',
-  },
+  // === WORK (งาน) ===
   tuxedo: {
     id: 'tuxedo',
+    dimension: 'work',
     nameTh: 'แมวทักซิโด้',
-    nameEn: 'Tuxedo Cat',
-    breedTh: 'ดำ-ขาวสุขุม (Tuxedo)',
-    breedEn: 'Classic Tuxedo',
-    defaultNameTh: 'คุณทักซิโด้',
-    defaultNameEn: 'Mr. Tuxedo',
-    taglineTh: 'มาดเนี้ยบตั้งใจทำงาน ประจำเป้าหมายการงาน',
-    taglineEn: 'Focused partner for Work & Career goals',
+    nameEn: 'Tuxedo',
+    breedTh: 'ทักซิโด้ (Tuxedo)',
+    breedEn: 'Tuxedo Cat',
+    defaultNameTh: 'โอเลี้ยง',
+    defaultNameEn: 'Oreo',
+    taglineTh: 'มาดเนี้ยบตั้งใจทำงาน ประจำเป้าหมายด้านงาน',
+    taglineEn: 'Sharp & focused partner for Work goals',
     baseHex: '#2F3338',
     patchHex: '#FFFFFF',
     patch2Hex: '#1C1F23',
     collarHex: '#C26D27',
   },
+  brown_tabby: {
+    id: 'brown_tabby',
+    dimension: 'work',
+    nameTh: 'แมวลายสลิดน้ำตาล',
+    nameEn: 'Brown Tabby',
+    breedTh: 'ลายสลิดน้ำตาล (Brown Tabby)',
+    breedEn: 'Brown Tabby',
+    defaultNameTh: 'ชาไทย',
+    defaultNameEn: 'Chai',
+    taglineTh: 'ขยันสม่ำเสมอ มีวินัย ประจำเป้าหมายด้านงาน',
+    taglineEn: 'Steady & dependable buddy for Work goals',
+    baseHex: '#B6895B',
+    patchHex: '#634328',
+    patch2Hex: '#F3E4CE',
+    collarHex: '#C26D27',
+  },
+  scottish_fold: {
+    id: 'scottish_fold',
+    dimension: 'work',
+    nameTh: 'แมวสก็อตติชโฟลด์สีเทาเงิน',
+    nameEn: 'Scottish Fold',
+    breedTh: 'สก็อตติชโฟลด์สีเทาเงิน (Scottish Fold)',
+    breedEn: 'Silver Scottish Fold',
+    defaultNameTh: 'โมจิ',
+    defaultNameEn: 'Mochi',
+    taglineTh: 'หูพับสุขุม ช่างคิดวางแผน ประจำเป้าหมายด้านงาน',
+    taglineEn: 'Calm folded-ear planner for Work goals',
+    baseHex: '#B8C2CC',
+    patchHex: '#83919F',
+    patch2Hex: '#EEF2F6',
+    collarHex: '#C26D27',
+  },
+
+  // === FINANCE (การเงิน) ===
   siamese: {
     id: 'siamese',
+    dimension: 'finance',
     nameTh: 'แมววิเชียรมาศ',
-    nameEn: 'Siamese Cat',
-    breedTh: 'วิเชียรมาศไทย (Siamese)',
+    nameEn: 'Siamese',
+    breedTh: 'วิเชียรมาศ (Siamese)',
     breedEn: 'Royal Siamese',
-    defaultNameTh: 'น้องมาศ',
-    defaultNameEn: 'Milo Siamese',
-    taglineTh: 'ขี้อ้อนตาสีฟ้า ประจำเป้าหมายความสัมพันธ์',
-    taglineEn: 'Affectionate companion for Relationship goals',
+    defaultNameTh: 'ถุงทอง',
+    defaultNameEn: 'Milo',
+    taglineTh: 'แมวมงคลคู่ทรัพย์ ประจำเป้าหมายการเงิน',
+    taglineEn: 'Royal auspicious companion for Finance goals',
     baseHex: '#F3E7D3',
     patchHex: '#5C4638',
     patch2Hex: '#75AEE3',
-    collarHex: '#C44D6D',
+    collarHex: '#7B4FA3',
   },
-  grey_blue: {
-    id: 'grey_blue',
-    nameTh: 'แมวเทาฟ้า',
-    nameEn: 'Blue Shorthair',
-    breedTh: 'บริติชเทาฟ้า (Blue Shorthair)',
-    breedEn: 'British Blue Shorthair',
-    defaultNameTh: 'น้องหมอก',
-    defaultNameEn: 'Misty Blue',
-    taglineTh: 'ช่างสังเกตและใฝ่รู้ ประจำการพัฒนาตัวเอง',
-    taglineEn: 'Curious scholar for Self-Growth goals',
-    baseHex: '#8E9EAD',
-    patchHex: '#6F7F8E',
-    patch2Hex: '#DCE3EA',
-    collarHex: '#35699E',
+  ginger: {
+    id: 'ginger',
+    dimension: 'finance',
+    nameTh: 'แมวส้มอ้วนนำโชค',
+    nameEn: 'Ginger Cat',
+    breedTh: 'ส้มอ้วนนำโชค (Ginger Cat)',
+    breedEn: 'Lucky Ginger Cat',
+    defaultNameTh: 'ไข่ตุ๋น',
+    defaultNameEn: 'Marmalade',
+    taglineTh: 'แมวส้มพุงอุ่นกวักโชค ประจำเป้าหมายการเงิน',
+    taglineEn: 'Chubby lucky ginger buddy for Finance goals',
+    baseHex: '#F4A656',
+    patchHex: '#CF732A',
+    patch2Hex: '#FFF6E8',
+    collarHex: '#7B4FA3',
   },
   white_cream: {
     id: 'white_cream',
-    nameTh: 'แมวขาวมณี',
+    dimension: 'finance',
+    nameTh: 'แมวขาวมณีตาสองสี',
     nameEn: 'Khao Manee',
-    breedTh: 'ขาวมณีนุ่มฟู (Khao Manee)',
-    breedEn: 'Fluffy Khao Manee',
-    defaultNameTh: 'น้องปุย',
-    defaultNameEn: 'Cloudy',
-    taglineTh: 'อ่อนโยนสงบใจ ประจำเป้าหมายสุขภาพใจ',
-    taglineEn: 'Peaceful companion for Mental Wellness goals',
-    baseHex: '#FAF7F0',
+    breedTh: 'ขาวมณีตาสองสี (Khao Manee)',
+    breedEn: 'Odd-Eyed Khao Manee',
+    defaultNameTh: 'กะทิ',
+    defaultNameEn: 'Pearl',
+    taglineTh: 'ขาวสะอาดตาเพชรสองสี เรียกโชคลาภด้านการเงิน',
+    taglineEn: 'Diamond-eyed lucky Khao Manee for Finance goals',
+    baseHex: '#FCF9F2',
     patchHex: '#F3DFC8',
-    patch2Hex: '#F2A3B2',
+    patch2Hex: '#67B0DE',
+    collarHex: '#7B4FA3',
+  },
+
+  // === RELATIONSHIPS (ความสัมพันธ์) ===
+  calico: {
+    id: 'calico',
+    dimension: 'relationships',
+    nameTh: 'แมวสามสี',
+    nameEn: 'Calico',
+    breedTh: 'สามสี (Calico)',
+    breedEn: 'Calico Cat',
+    defaultNameTh: 'ขนมผิง',
+    defaultNameEn: 'Peaches',
+    taglineTh: 'สดใสขี้อ้อน สร้างความอบอุ่นให้เป้าหมายความสัมพันธ์',
+    taglineEn: 'Warm-hearted companion for Relationship goals',
+    baseHex: '#FFFDF8',
+    patchHex: '#EC8F47',
+    patch2Hex: '#373230',
+    collarHex: '#C44D6D',
+  },
+  ragdoll: {
+    id: 'ragdoll',
+    dimension: 'relationships',
+    nameTh: 'แมวแร็กดอลล์ขนฟู',
+    nameEn: 'Ragdoll',
+    breedTh: 'แร็กดอลล์ขนฟู (Ragdoll)',
+    breedEn: 'Fluffy Ragdoll',
+    defaultNameTh: 'ปุยฝ้าย',
+    defaultNameEn: 'Cotton',
+    taglineTh: 'ขนฟูตาสีฟ้า ขี้อ้อนติดคน ประจำเป้าหมายความสัมพันธ์',
+    taglineEn: 'Cuddly blue-eyed Ragdoll for Relationship goals',
+    baseHex: '#FAF7F2',
+    patchHex: '#7D8A99',
+    patch2Hex: '#63A8E0',
+    collarHex: '#C44D6D',
+  },
+  birman: {
+    id: 'birman',
+    dimension: 'relationships',
+    nameTh: 'แมวลายจุดสีครีม',
+    nameEn: 'Birman',
+    breedTh: 'เบอร์แมนลายจุดสีครีม (Birman)',
+    breedEn: 'Cream Point Birman',
+    defaultNameTh: 'นมสด',
+    defaultNameEn: 'Latte',
+    taglineTh: 'อ่อนโยนถุงเท้าขาว ประจำเป้าหมายความสัมพันธ์',
+    taglineEn: 'Gentle white-gloved Birman for Relationship goals',
+    baseHex: '#FCF6EA',
+    patchHex: '#C99562',
+    patch2Hex: '#FFFFFF',
+    collarHex: '#C44D6D',
+  },
+
+  // === SELF-GROWTH (การพัฒนาตัวเอง) ===
+  bombay: {
+    id: 'bombay',
+    dimension: 'growth',
+    nameTh: 'แมวดำตาสีทอง',
+    nameEn: 'Bombay',
+    breedTh: 'บอมเบย์ดำตาสีทอง (Bombay)',
+    breedEn: 'Golden-Eyed Bombay',
+    defaultNameTh: 'เฉาก๊วย',
+    defaultNameEn: 'Shadow',
+    taglineTh: 'ดำเงางามตาสีทองฉลาดเฉลียว ประจำการพัฒนาตัวเอง',
+    taglineEn: 'Clever glossy black cat for Self-Growth goals',
+    baseHex: '#23242B',
+    patchHex: '#15161B',
+    patch2Hex: '#F4BC33',
+    collarHex: '#35699E',
+  },
+  russian_blue: {
+    id: 'russian_blue',
+    dimension: 'growth',
+    nameTh: 'แมวรัสเซียนบลู',
+    nameEn: 'Russian Blue',
+    breedTh: 'รัสเซียนบลู (Russian Blue)',
+    breedEn: 'Russian Blue',
+    defaultNameTh: 'มัทฉะ',
+    defaultNameEn: 'Matcha',
+    taglineTh: 'ขนเงินเงาตาสีมรกต ช่างเรียนรู้ ประจำการพัฒนาตัวเอง',
+    taglineEn: 'Elegant emerald-eyed scholar for Self-Growth goals',
+    baseHex: '#738599',
+    patchHex: '#55677A',
+    patch2Hex: '#43B574',
+    collarHex: '#35699E',
+  },
+  bengal: {
+    id: 'bengal',
+    dimension: 'growth',
+    nameTh: 'แมวลายเสือเบงกอล',
+    nameEn: 'Bengal',
+    breedTh: 'ลายเสือเบงกอล (Bengal)',
+    breedEn: 'Bengal Cat',
+    defaultNameTh: 'ปังปิ้ง',
+    defaultNameEn: 'Leo',
+    taglineTh: 'ลายจุดเสือดาวใฝ่รู้ชอบผจญภัย ประจำการพัฒนาตัวเอง',
+    taglineEn: 'Curious spotted explorer for Self-Growth goals',
+    baseHex: '#E5A852',
+    patchHex: '#6F421D',
+    patch2Hex: '#FFF1D6',
+    collarHex: '#35699E',
+  },
+
+  // === PHYSICAL HEALTH (สุขภาพกาย) ===
+  cow_cat: {
+    id: 'cow_cat',
+    dimension: 'physical',
+    nameTh: 'แมวลายวัวขาว-ดำ',
+    nameEn: 'Cow Cat',
+    breedTh: 'ลายวัวขาว-ดำ (Cow Cat)',
+    breedEn: 'Cow-Spotted Cat',
+    defaultNameTh: 'บัวลอย',
+    defaultNameEn: 'Boba',
+    taglineTh: 'ซุกซนพลังงานล้นเหลือ ชวนขยับตัวด้านสุขภาพกาย',
+    taglineEn: 'Playful energetic buddy for Physical Health goals',
+    baseHex: '#FFFFFF',
+    patchHex: '#2C2E33',
+    patch2Hex: '#F2F4F7',
+    collarHex: '#D19A15',
+  },
+  abyssinian: {
+    id: 'abyssinian',
+    dimension: 'physical',
+    nameTh: 'แมวอะบิสซิเนียนสีน้ำตาลแดง',
+    nameEn: 'Abyssinian',
+    breedTh: 'อะบิสซิเนียนน้ำตาลแดง (Abyssinian)',
+    breedEn: 'Ruddy Abyssinian',
+    defaultNameTh: 'ทับทิม',
+    defaultNameEn: 'Cinnamon',
+    taglineTh: 'ปราดเปรียวว่องไว ประจำเป้าหมายสุขภาพกาย',
+    taglineEn: 'Agile & athletic runner for Physical Health goals',
+    baseHex: '#C96A3B',
+    patchHex: '#8C3F1E',
+    patch2Hex: '#F8DFC4',
+    collarHex: '#D19A15',
+  },
+  turkish_angora: {
+    id: 'turkish_angora',
+    dimension: 'physical',
+    nameTh: 'แมวสีขาวหางฟู',
+    nameEn: 'Turkish Angora',
+    breedTh: 'เตอร์กิชแองโกร่าขาวหางฟู (Turkish Angora)',
+    breedEn: 'Turkish Angora',
+    defaultNameTh: 'เต้าหู้',
+    defaultNameEn: 'Tofu',
+    taglineTh: 'ขนขาวหางฟูพลิ้วไหว ชอบกระโดดเล่นด้านสุขภาพกาย',
+    taglineEn: 'Graceful fluffy-tailed jumper for Physical Health goals',
+    baseHex: '#FFFFFF',
+    patchHex: '#F2F5F8',
+    patch2Hex: '#7BC0E3',
+    collarHex: '#D19A15',
+  },
+
+  // === MENTAL WELLNESS (สุขภาพใจ) ===
+  grey_blue: {
+    id: 'grey_blue',
+    dimension: 'mental',
+    nameTh: 'แมวบริติชช็อตแฮร์สีเทา',
+    nameEn: 'British Shorthair',
+    breedTh: 'บริติชช็อตแฮร์สีเทา (British Shorthair)',
+    breedEn: 'British Shorthair',
+    defaultNameTh: 'ข้าวต้ม',
+    defaultNameEn: 'Cloudy',
+    taglineTh: 'แก้มกลมอ่อนโยน สงบใจ ประจำเป้าหมายสุขภาพใจ',
+    taglineEn: 'Plush peaceful companion for Mental Wellness goals',
+    baseHex: '#8E9EAD',
+    patchHex: '#6F7F8E',
+    patch2Hex: '#DCE3EA',
+    collarHex: '#2F6B4F',
+  },
+  havana_brown: {
+    id: 'havana_brown',
+    dimension: 'mental',
+    nameTh: 'แมวสีช็อกโกแลต',
+    nameEn: 'Havana Brown',
+    breedTh: 'ฮาวานาบราวน์สีช็อกโกแลต (Havana Brown)',
+    breedEn: 'Havana Brown',
+    defaultNameTh: 'โกโก้',
+    defaultNameEn: 'Cocoa',
+    taglineTh: 'สีช็อกโกแลตอุ่นใจ ตาสีเขียวอ่อนโยน ประจำสุขภาพใจ',
+    taglineEn: 'Warm chocolate comfort cat for Mental Wellness goals',
+    baseHex: '#6F4834',
+    patchHex: '#4E3021',
+    patch2Hex: '#D8B9A3',
+    collarHex: '#2F6B4F',
+  },
+  tortoiseshell: {
+    id: 'tortoiseshell',
+    dimension: 'mental',
+    nameTh: 'แมวลายกระดองเต่า',
+    nameEn: 'Tortoiseshell',
+    breedTh: 'ลายกระดองเต่า (Tortoiseshell)',
+    breedEn: 'Tortoiseshell Cat',
+    defaultNameTh: 'น้ำตาล',
+    defaultNameEn: 'Caramel',
+    taglineTh: 'ลวดลายเอกลักษณ์อบอุ่นใจ ประจำเป้าหมายสุขภาพใจ',
+    taglineEn: 'Unique cozy marbled tortie for Mental Wellness goals',
+    baseHex: '#3A2F2C',
+    patchHex: '#DE8233',
+    patch2Hex: '#F5C469',
     collarHex: '#2F6B4F',
   },
 };
+
+export const ALL_CAT_COATS: CatCoat[] = Object.keys(CAT_COATS) as CatCoat[];
+
+export const CUTE_CAT_NAMES_TH: string[] = [
+  'ถุงทอง',
+  'กะทิ',
+  'โมจิ',
+  'เฉาก๊วย',
+  'ชาไทย',
+  'โอเลี้ยง',
+  'ไข่ตุ๋น',
+  'ขนมผิง',
+  'นมสด',
+  'มัทฉะ',
+  'ปังปิ้ง',
+  'บัวลอย',
+  'ข้าวต้ม',
+  'ถั่วแดง',
+  'โกโก้',
+  'น้ำตาล',
+  'ทับทิม',
+  'ข้าวเหนียว',
+  'ชานม',
+  'ปุยฝ้าย',
+  'ลูกชิ้น',
+  'มะลิ',
+  'ส้มโอ',
+  'มังคุด',
+  'เต้าหู้',
+  'พุดดิ้ง',
+  'คุกกี้',
+  'มาการอง',
+  'ลอดช่อง',
+  'สาคู',
+  'สังขยา',
+  'ข้าวปั้น',
+  'ป๊อปคอร์น',
+  'กาแฟ',
+  'เนยสด',
+  'ไข่มุก',
+];
+
+export const CUTE_CAT_NAMES_EN: string[] = [
+  'Mochi',
+  'Matcha',
+  'Latte',
+  'Boba',
+  'Pudding',
+  'Cookie',
+  'Tofu',
+  'Sesame',
+  'Waffle',
+  'Biscuit',
+  'Peanut',
+  'Honey',
+  'Cinnamon',
+  'Pumpkin',
+  'Noodle',
+  'Cocoa',
+  'Caramel',
+  'Peach',
+  'Yuzu',
+  'Miso',
+  'Dumpling',
+  'Bento',
+  'Truffle',
+  'Olive',
+  'Maple',
+  'Clover',
+  'Muffin',
+  'Chai',
+  'Oreo',
+  'Pearl',
+];
+
+export function getCatCoatMeta(coat?: string): CatCoatMeta {
+  if (coat && coat in CAT_COATS) {
+    return CAT_COATS[coat as CatCoat];
+  }
+  return CAT_COATS.calico;
+}
+
+export function pickUniqueCatName(
+  existingNames: string[],
+  language: AppLanguage = 'th'
+): string {
+  const pool = language === 'en' ? CUTE_CAT_NAMES_EN : CUTE_CAT_NAMES_TH;
+  const normalize = (s: string) =>
+    s
+      .trim()
+      .toLowerCase()
+      .replace(/^น้อง/, '')
+      .replace(/^คุณ/, '');
+  const used = new Set(existingNames.filter(Boolean).map(normalize));
+  const available = pool.filter((name) => !used.has(normalize(name)));
+  if (available.length > 0) {
+    return available[Math.floor(Math.random() * available.length)];
+  }
+  const base = pool[Math.floor(Math.random() * pool.length)];
+  for (let i = 2; i <= 99; i += 1) {
+    const candidate = `${base} ${i}`;
+    if (!used.has(normalize(candidate))) return candidate;
+  }
+  return `${base} ✨`;
+}
+
+/**
+ * Picks a diverse breed from the 3 signature breeds of a life dimension,
+ * favoring breeds that are least used (or unused) among existing cats.
+ */
+export function pickDiverseCatCoat(
+  dimension: LifeDimension,
+  existingCoats: CatCoat[] = [],
+  excludeCoat?: CatCoat
+): CatCoat {
+  const dimCoats = DIMENSION_MAP[dimension]?.catCoats || ['calico', 'ginger', 'tuxedo'];
+  const candidates = excludeCoat
+    ? dimCoats.filter((c) => c !== excludeCoat)
+    : [...dimCoats];
+  const pool = candidates.length > 0 ? candidates : [...dimCoats];
+  const counts = new Map<CatCoat, number>();
+  pool.forEach((c) => counts.set(c, 0));
+  existingCoats.forEach((c) => {
+    if (counts.has(c)) counts.set(c, (counts.get(c) || 0) + 1);
+  });
+  let minCount = Infinity;
+  counts.forEach((n) => {
+    if (n < minCount) minCount = n;
+  });
+  const leastUsed = pool.filter((c) => (counts.get(c) || 0) === minCount);
+  return leastUsed[Math.floor(Math.random() * leastUsed.length)] || pool[0];
+}
+
+/**
+ * Rolls a fresh random breed different from currentCoat.
+ * When preferDimension is given and includeAllBreeds is false, rolls among that dimension's 3 breeds;
+ * otherwise rolls across all 18 breeds.
+ */
+export function rollRandomCatCoat(
+  currentCoat: CatCoat,
+  dimension?: LifeDimension,
+  includeAllBreeds = true
+): CatCoat {
+  const source: CatCoat[] =
+    !includeAllBreeds && dimension && DIMENSION_MAP[dimension]
+      ? [...DIMENSION_MAP[dimension].catCoats]
+      : ALL_CAT_COATS;
+  const filtered = source.filter((c) => c !== currentCoat);
+  const pool = filtered.length > 0 ? filtered : ALL_CAT_COATS;
+  return pool[Math.floor(Math.random() * pool.length)];
+}
 
 export interface CatStageInfo {
   stage: CatStage;

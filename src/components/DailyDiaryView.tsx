@@ -33,10 +33,20 @@ import {
   DoodleCatPawPrints,
   DoodleCatStickerStamp,
   DoodleCatWithYarn,
+  DoodleCheerfulCat,
+  DoodleComfortCat,
+  DoodleCozyBlanket,
+  DoodleCrescentMoon,
   DoodleFlower,
   DoodleLeaf,
+  DoodleRainCloud,
   DoodleSleepingCat,
+  DoodleSoftCloud,
+  DoodleSprout,
   DoodleStars,
+  DoodleSun,
+  DoodleUmbrella,
+  DoodleWarmCoffee,
   MiniBinderClipSvg,
   PaperClipSvg,
   PeekingCatDoodle,
@@ -47,8 +57,19 @@ import {
   drawCatPaperClipOnCanvas,
   drawCatPawPrintsOnCanvas,
   drawCatStampOnCanvas,
+  drawCheerfulCatDoodleOnCanvas,
+  drawComfortCatDoodleOnCanvas,
+  drawDoodleBlanketOnCanvas,
+  drawDoodleCloudOnCanvas,
+  drawDoodleCoffeeOnCanvas,
   drawDoodleFlowerOnCanvas,
+  drawDoodleLeafOnCanvas,
+  drawDoodleMoonOnCanvas,
+  drawDoodleRainCloudOnCanvas,
+  drawDoodleSproutOnCanvas,
   drawDoodleStarOnCanvas,
+  drawDoodleSunOnCanvas,
+  drawDoodleUmbrellaOnCanvas,
   drawMiniBinderClipOnCanvas,
   drawPaperClipOnCanvas,
   drawPeekingCatOnCanvas,
@@ -91,12 +112,21 @@ export type ScrapbookLayoutId =
 type PhotoSize = 'sm' | 'md' | 'lg';
 type DiarySortMode = 'time' | 'story';
 
-type DiaryPaperThemeId =
+type MoodScrapbookThemeId =
+  | 'mood_sunny'
+  | 'mood_calm'
+  | 'mood_night_rest'
+  | 'mood_rainy_hug';
+
+type ClassicPaperThemeId =
   | 'cream_dots'
   | 'matcha_grid'
   | 'sakura_blush'
   | 'lavender_mist'
   | 'cozy_kraft';
+
+type DiaryPaperThemeId = MoodScrapbookThemeId | ClassicPaperThemeId;
+type PaperThemeSelection = 'auto_mood' | DiaryPaperThemeId;
 
 interface ScrapbookLayoutDef {
   id: ScrapbookLayoutId;
@@ -144,8 +174,144 @@ const SCRAPBOOK_LAYOUTS: ScrapbookLayoutDef[] = [
   },
 ];
 
+interface MoodThemeVisualMeta {
+  id: MoodScrapbookThemeId;
+  emoji: string;
+  labelTh: string;
+  labelEn: string;
+  accentHex: string;
+  stampLabel: string;
+  stampColor: string;
+  washiSecondary: WashiColor;
+  healingQuoteTh: string;
+  healingQuoteEn: string;
+  healingCardBg: string;
+  healingCardBorder: string;
+  healingTextColor: string;
+  healingCardClass: string;
+}
+
+const MOOD_THEME_META: Record<MoodScrapbookThemeId, MoodThemeVisualMeta> = {
+  mood_sunny: {
+    id: 'mood_sunny',
+    emoji: '☀️',
+    labelTh: 'สดใส',
+    labelEn: 'Sunny & Bright',
+    accentHex: '#C97824',
+    stampLabel: 'SUNNY DAY',
+    stampColor: '#D48636',
+    washiSecondary: 'mint',
+    healingQuoteTh: 'เก็บความสดใสของวันนี้ไว้เป็นพลังใจนะ ✨',
+    healingQuoteEn: 'Keep today’s bright warmth tucked in your heart ✨',
+    healingCardBg: '#FFF7E4',
+    healingCardBorder: '#F0CB94',
+    healingTextColor: '#7C4B16',
+    healingCardClass:
+      'bg-[#FFF7E4]/95 dark:bg-[#261F14]/90 border-[#F0CB94] dark:border-amber-400/30 text-[#7C4B16] dark:text-[#F6D59B]',
+  },
+  mood_calm: {
+    id: 'mood_calm',
+    emoji: '🍃',
+    labelTh: 'สงบอบอุ่น',
+    labelEn: 'Warm & Calm',
+    accentHex: '#4D7A5C',
+    stampLabel: 'CALM DAY',
+    stampColor: '#8C6640',
+    washiSecondary: 'mint',
+    healingQuoteTh: 'ความเรียบง่ายที่สงบสุข คือของขวัญที่ดีที่สุดของวันธรรมดา 🍃',
+    healingQuoteEn: 'Peaceful simplicity is the sweetest gift of an ordinary day 🍃',
+    healingCardBg: '#F5EFE4',
+    healingCardBorder: '#D4C2A8',
+    healingTextColor: '#5B4631',
+    healingCardClass:
+      'bg-[#F5EFE4]/95 dark:bg-[#211C16]/90 border-[#D4C2A8] dark:border-[#8C6A44]/40 text-[#5B4631] dark:text-[#DFCCB4]',
+  },
+  mood_night_rest: {
+    id: 'mood_night_rest',
+    emoji: '🌙',
+    labelTh: 'พักใจยามค่ำ',
+    labelEn: 'Night Rest',
+    accentHex: '#6E53A3',
+    stampLabel: 'REST EASY',
+    stampColor: '#7E63B3',
+    washiSecondary: 'honey',
+    healingQuoteTh: 'วันนี้เก่งมากแล้วที่ผ่านมันมาได้ วางทุกอย่างลงแล้วพักผ่อนให้เต็มที่นะ 🌙',
+    healingQuoteEn: 'You did wonderfully getting through today — set everything down and rest deeply 🌙',
+    healingCardBg: '#F4EEFC',
+    healingCardBorder: '#D1C1EB',
+    healingTextColor: '#553E82',
+    healingCardClass:
+      'bg-[#F4EEFC]/95 dark:bg-[#201A2D]/90 border-[#D1C1EB] dark:border-purple-400/30 text-[#553E82] dark:text-[#DACBF5]',
+  },
+  mood_rainy_hug: {
+    id: 'mood_rainy_hug',
+    emoji: '🌧️',
+    labelTh: 'โอบกอดใจในวันฝนตก',
+    labelEn: 'Rainy Day Hug',
+    accentHex: '#4C7DA6',
+    stampLabel: 'WARM HUG',
+    stampColor: '#9E6078',
+    washiSecondary: 'pink',
+    healingQuoteTh: 'ทุกวันที่ฝนตกกำลังรดน้ำให้หัวใจคุณเติบโต ฟ้าหลังฝนสวยงามเสมอ 🌧️🌱',
+    healingQuoteEn: 'Every rainy day gently waters your heart to grow — clear skies always follow 🌧️🌱',
+    healingCardBg: '#FBF0F4',
+    healingCardBorder: '#E3BAC8',
+    healingTextColor: '#7C465A',
+    healingCardClass:
+      'bg-[#FBF0F4]/95 dark:bg-[#25181E]/90 border-[#E3BAC8] dark:border-pink-400/30 text-[#7C465A] dark:text-[#F0C4D4]',
+  },
+};
+
+const RAINY_MOOD_TAG_PATTERN =
+  /เศร้า|เครียด|กังวล|ท้อ|กดดัน|ร้องไห้|นอยด์|เสียใจ|หงุดหงิด|เหงา|sad|stress|anxious|worry|overwhelm|cry|down|lonely|upset/i;
+const REST_TIRED_TAG_PATTERN =
+  /เหนื่อย|ง่วง|เพลีย|หมดไฟ|ล้า|ไม่ไหว|พัก|tired|sleepy|exhaust|burnout|drain|groggy|rest/i;
+const SUNNY_MOOD_TAG_PATTERN =
+  /มีความสุข|สนุก|สดใส|ดีใจ|ภูมิใจ|ตื่นเต้น|แฮปปี้|อิ่มใจ|happy|fun|joy|bright|excited|proud|great/i;
+
+function detectMoodScrapbookTheme(dayLog: DailyTrackerLog): MoodScrapbookThemeId {
+  // 1. Rest Day mode always activates Night Rest soothing lavender theme
+  if (dayLog.restDay) {
+    return 'mood_night_rest';
+  }
+
+  const tagBlob = (dayLog.moodTags || []).join(' ');
+  const hasRainyTag = RAINY_MOOD_TAG_PATTERN.test(tagBlob);
+  const hasTiredTag = REST_TIRED_TAG_PATTERN.test(tagBlob);
+  const hasSunnyTag = SUNNY_MOOD_TAG_PATTERN.test(tagBlob);
+
+  // 2. Explicit emotional tags take gentle precedence
+  if (hasRainyTag) return 'mood_rainy_hug';
+  if (hasTiredTag) return 'mood_night_rest';
+
+  // 3. Mood score mapping
+  if (dayLog.moodScore === 1) return 'mood_rainy_hug';
+  if (dayLog.moodScore === 2) return 'mood_night_rest';
+  if (dayLog.moodScore === 4 || dayLog.moodScore === 5) return 'mood_sunny';
+  if (dayLog.moodScore === 3) {
+    if (
+      (typeof dayLog.sleepHours === 'number' && dayLog.sleepHours > 0 && dayLog.sleepHours < 6) ||
+      dayLog.wakeFeeling === 'groggy'
+    ) {
+      return 'mood_night_rest';
+    }
+    return 'mood_calm';
+  }
+
+  // 4. Fallback signals when no moodScore is recorded yet
+  if (hasSunnyTag) return 'mood_sunny';
+  if (
+    (typeof dayLog.sleepHours === 'number' && dayLog.sleepHours > 0 && dayLog.sleepHours < 6) ||
+    dayLog.wakeFeeling === 'groggy'
+  ) {
+    return 'mood_night_rest';
+  }
+  return 'mood_calm';
+}
+
 interface DiaryPaperThemeDef {
   id: DiaryPaperThemeId;
+  isMoodTheme?: boolean;
   labelTh: string;
   labelEn: string;
   swatchHex: string;
@@ -161,7 +327,79 @@ interface DiaryPaperThemeDef {
   cardBorderClass: string;
 }
 
-const DIARY_PAPER_THEMES: DiaryPaperThemeDef[] = [
+const MOOD_PAPER_THEMES: DiaryPaperThemeDef[] = [
+  {
+    id: 'mood_sunny',
+    isMoodTheme: true,
+    labelTh: '☀️ สดใส',
+    labelEn: '☀️ Sunny',
+    swatchHex: '#FFF6CC',
+    outerCanvasBg: '#FBF0D9',
+    sheetCanvasBg: '#FFFDF3',
+    borderHex: '#F0CA8E',
+    patternType: 'dots',
+    patternRgba: 'rgba(225, 162, 68, 0.14)',
+    washiColor: 'honey',
+    washiHex: '#DF9836',
+    cardBgClass:
+      'bg-gradient-to-br from-[#FFFDF2] via-[#FFF8EC] to-[#F1FAF4] dark:from-[#211E14] dark:via-[#1E1A16] dark:to-[#13201B] bujo-dots',
+    cardBorderClass: 'border-2 border-[#F1CD99] dark:border-amber-400/30',
+  },
+  {
+    id: 'mood_calm',
+    isMoodTheme: true,
+    labelTh: '🍃 สงบอบอุ่น',
+    labelEn: '🍃 Warm Calm',
+    swatchHex: '#F4ECE0',
+    outerCanvasBg: '#ECE1D1',
+    sheetCanvasBg: '#FCF9F2',
+    borderHex: '#CBB69A',
+    patternType: 'dots',
+    patternRgba: 'rgba(118, 96, 68, 0.12)',
+    washiColor: 'kraft',
+    washiHex: '#8F6A42',
+    cardBgClass:
+      'bg-gradient-to-br from-[#FCF9F2] via-[#F8F3E8] to-[#EEF5EF] dark:from-[#1C1915] dark:via-[#1A1815] dark:to-[#141E18] bujo-dots',
+    cardBorderClass: 'border-2 border-[#D4C2A8] dark:border-[#8C6A44]/40',
+  },
+  {
+    id: 'mood_night_rest',
+    isMoodTheme: true,
+    labelTh: '🌙 พักใจยามค่ำ',
+    labelEn: '🌙 Night Rest',
+    swatchHex: '#F0E9FA',
+    outerCanvasBg: '#EAE2F6',
+    sheetCanvasBg: '#FCF9FF',
+    borderHex: '#CBBBE8',
+    patternType: 'dots',
+    patternRgba: 'rgba(125, 98, 176, 0.13)',
+    washiColor: 'lavender',
+    washiHex: '#7E63B3',
+    cardBgClass:
+      'bg-gradient-to-br from-[#FAF6FF] via-[#FDF9F5] to-[#F2ECFC] dark:from-[#1A1624] dark:via-[#191722] dark:to-[#161421] bujo-dots',
+    cardBorderClass: 'border-2 border-[#D2C3ED] dark:border-purple-400/30',
+  },
+  {
+    id: 'mood_rainy_hug',
+    isMoodTheme: true,
+    labelTh: '🌧️ วันฝนตก',
+    labelEn: '🌧️ Rainy Hug',
+    swatchHex: '#E8F3FC',
+    outerCanvasBg: '#E3EEF8',
+    sheetCanvasBg: '#F8FBFE',
+    borderHex: '#B9D4EC',
+    patternType: 'dots',
+    patternRgba: 'rgba(93, 146, 189, 0.14)',
+    washiColor: 'sky',
+    washiHex: '#5D92BD',
+    dashedFrame: true,
+    cardBgClass:
+      'bg-gradient-to-br from-[#F4F9FE] via-[#FBF7FA] to-[#FBEFF4] dark:from-[#141E28] dark:via-[#1B1821] dark:to-[#22171D] bujo-dots',
+    cardBorderClass: 'border-2 border-dashed border-[#BBD6EE] dark:border-sky-400/30',
+  },
+];
+
+const CLASSIC_PAPER_THEMES: DiaryPaperThemeDef[] = [
   {
     id: 'cream_dots',
     labelTh: 'ครีมจุดนวล',
@@ -241,7 +479,12 @@ const DIARY_PAPER_THEMES: DiaryPaperThemeDef[] = [
   },
 ];
 
-const PAPER_THEME_STORAGE_KEY = 'cattery_diary_paper_theme_v1';
+const DIARY_PAPER_THEMES: DiaryPaperThemeDef[] = [
+  ...MOOD_PAPER_THEMES,
+  ...CLASSIC_PAPER_THEMES,
+];
+
+const PAPER_THEME_STORAGE_KEY = 'cattery_diary_paper_theme_v2';
 const SORT_MODE_STORAGE_KEY = 'cattery_diary_sort_mode_v1';
 const DATE_LAYOUT_STORAGE_KEY = 'cattery_diary_layouts_by_date_v1';
 const DECOR_PACK_STORAGE_KEY = 'cattery_diary_decor_pack_v1';
@@ -485,14 +728,15 @@ export const DailyDiaryView: React.FC<DailyDiaryViewProps> = ({
     }
   }, [selectedDate]);
 
-  const [paperThemeId, setPaperThemeId] = useState<DiaryPaperThemeId>(() => {
+  const [paperThemeSelection, setPaperThemeSelection] = useState<PaperThemeSelection>(() => {
     try {
-      const saved = window.localStorage.getItem(PAPER_THEME_STORAGE_KEY) as DiaryPaperThemeId | null;
+      const saved = window.localStorage.getItem(PAPER_THEME_STORAGE_KEY) as PaperThemeSelection | null;
+      if (saved === 'auto_mood') return 'auto_mood';
       if (saved && DIARY_PAPER_THEMES.some((t) => t.id === saved)) return saved;
     } catch {
       // Ignore storage errors
     }
-    return 'cream_dots';
+    return 'auto_mood';
   });
 
   const [sortMode, setSortMode] = useState<DiarySortMode>(() => {
@@ -540,10 +784,30 @@ export const DailyDiaryView: React.FC<DailyDiaryViewProps> = ({
     [layoutId]
   );
 
-  const activePaperTheme = useMemo(
-    () => DIARY_PAPER_THEMES.find((t) => t.id === paperThemeId) || DIARY_PAPER_THEMES[0],
-    [paperThemeId]
-  );
+  // Auto-detect today's mood theme from daily check-in, mood tags, sleep, or Rest Day mode
+  const detectedMoodThemeId = useMemo(() => detectMoodScrapbookTheme(dayLog), [dayLog]);
+
+  const isAutoMoodActive = paperThemeSelection === 'auto_mood';
+
+  const resolvedMoodThemeId: MoodScrapbookThemeId = useMemo(() => {
+    if (
+      paperThemeSelection === 'mood_sunny' ||
+      paperThemeSelection === 'mood_calm' ||
+      paperThemeSelection === 'mood_night_rest' ||
+      paperThemeSelection === 'mood_rainy_hug'
+    ) {
+      return paperThemeSelection;
+    }
+    return detectedMoodThemeId;
+  }, [paperThemeSelection, detectedMoodThemeId]);
+
+  const activeMoodMeta = MOOD_THEME_META[resolvedMoodThemeId];
+
+  const activePaperTheme = useMemo(() => {
+    const effectiveId: DiaryPaperThemeId =
+      paperThemeSelection === 'auto_mood' ? detectedMoodThemeId : paperThemeSelection;
+    return DIARY_PAPER_THEMES.find((t) => t.id === effectiveId) || MOOD_PAPER_THEMES[1];
+  }, [paperThemeSelection, detectedMoodThemeId]);
 
   const handleSelectLayout = (nextId: ScrapbookLayoutId, notify = false) => {
     setLayoutId(nextId);
@@ -554,7 +818,9 @@ export const DailyDiaryView: React.FC<DailyDiaryViewProps> = ({
       if (def) {
         onActionToast?.(
           isEn ? `Layout: ${def.labelEn}` : `จัดหน้าใหม่แบบ: ${def.labelTh}`,
-          isEn ? 'Saved automatically for this date' : 'บันทึกรูปแบบที่ชอบไว้สำหรับวันนี้แล้ว'
+          isEn
+            ? `Keeping ${activeMoodMeta.labelEn} mood theme`
+            : `คงโทนสีและของตกแต่งธีม “${activeMoodMeta.labelTh}” ไว้ครบถ้วน`
         );
       }
     }
@@ -566,8 +832,8 @@ export const DailyDiaryView: React.FC<DailyDiaryViewProps> = ({
     handleSelectLayout(picked.id, true);
   };
 
-  const handleSelectPaperTheme = (id: DiaryPaperThemeId) => {
-    setPaperThemeId(id);
+  const handleSelectPaperTheme = (id: PaperThemeSelection) => {
+    setPaperThemeSelection(id);
     try {
       window.localStorage.setItem(PAPER_THEME_STORAGE_KEY, id);
     } catch {
@@ -1003,9 +1269,10 @@ export const DailyDiaryView: React.FC<DailyDiaryViewProps> = ({
     bottomRows.forEach((r) => {
       calcY += r.rowH + 34;
     });
-    calcY += 116;
+    // Reserve space for the Mood-Synced Corner Healing Note card + Footer Signature
+    calcY += 256;
 
-    const totalHeight = Math.max(960, Math.min(5800, calcY));
+    const totalHeight = Math.max(1060, Math.min(5900, calcY));
     const canvas = document.createElement('canvas');
     canvas.width = width;
     canvas.height = totalHeight;
@@ -1097,25 +1364,49 @@ export const DailyDiaryView: React.FC<DailyDiaryViewProps> = ({
     }
     ctx.restore();
 
-    // Top Center Translucent Plaid Washi Tape + Header Doodles & Cat Postage Stamp
+    // Top Center Translucent Plaid Washi Tape + Mood-Synced Header Doodles & Cat Postage Stamp
     drawPlaidWashiTapeOnCanvas(ctx, width / 2, 46, 210, 38, -0.03, activePaperTheme.washiColor);
-    if (decorPack !== 'minimal_stationery') {
-      drawDoodleStarOnCanvas(ctx, padLeft + 26, 122, 13, '#D99B38');
-      drawCatStampOnCanvas(ctx, width - padRight - 40, 124, '#B86A54', 'PURR DAY');
+    if (resolvedMoodThemeId === 'mood_sunny') {
+      drawDoodleSunOnCanvas(ctx, padLeft + 34, 126, 1.05, '#E7A23A');
+      drawDoodleStarOnCanvas(ctx, padLeft + 84, 102, 9, '#E7A23A');
+      if (decorPack !== 'minimal_stationery') {
+        drawCatStampOnCanvas(ctx, width - padRight - 42, 124, activeMoodMeta.stampColor, activeMoodMeta.stampLabel);
+      } else {
+        drawDoodleFlowerOnCanvas(ctx, width - padRight - 30, 126, 1, '#EE9B7A');
+      }
+    } else if (resolvedMoodThemeId === 'mood_calm') {
+      drawDoodleCoffeeOnCanvas(ctx, padLeft + 34, 128, 1.05, '#8C6239');
+      drawDoodleLeafOnCanvas(ctx, padLeft + 82, 106, 0.9, '#5E916F');
+      if (decorPack !== 'minimal_stationery') {
+        drawCatStampOnCanvas(ctx, width - padRight - 42, 124, activeMoodMeta.stampColor, activeMoodMeta.stampLabel);
+      } else {
+        drawDoodleCloudOnCanvas(ctx, width - padRight - 36, 124, 1.05, '#8CA894');
+      }
+    } else if (resolvedMoodThemeId === 'mood_night_rest') {
+      drawDoodleMoonOnCanvas(ctx, padLeft + 34, 126, 1.05, '#846BB3');
+      drawDoodleStarOnCanvas(ctx, padLeft + 84, 104, 9, '#C9A43B');
+      if (decorPack !== 'minimal_stationery') {
+        drawCatStampOnCanvas(ctx, width - padRight - 42, 124, activeMoodMeta.stampColor, activeMoodMeta.stampLabel);
+      } else {
+        drawDoodleBlanketOnCanvas(ctx, width - padRight - 36, 128, 1.05, '#8C74BC');
+      }
     } else {
-      drawDoodleStarOnCanvas(ctx, padLeft + 24, 122, 13, '#D99B38');
-      drawDoodleFlowerOnCanvas(ctx, width - padRight - 24, 126, 0.92, '#E087A6');
+      // mood_rainy_hug
+      drawDoodleRainCloudOnCanvas(ctx, padLeft + 36, 126, 1.05, '#5D92BD');
+      if (decorPack !== 'minimal_stationery') {
+        drawCatStampOnCanvas(ctx, width - padRight - 42, 124, activeMoodMeta.stampColor, activeMoodMeta.stampLabel);
+      } else {
+        drawDoodleUmbrellaOnCanvas(ctx, width - padRight - 34, 126, 1.05, '#E7A8BC', '#9B5870');
+      }
     }
 
     // Diary Title & Date Header
     let y = 122;
-    ctx.fillStyle = accentMeta.hex;
+    ctx.fillStyle = activePaperTheme.isMoodTheme ? activeMoodMeta.accentHex : accentMeta.hex;
     ctx.font = '600 20px "IBM Plex Sans Thai", sans-serif';
     ctx.textAlign = 'center';
     ctx.fillText(
-      isEn
-        ? `SCRAPBOOK DIARY · ${activeLayout.labelEn.toUpperCase()}`
-        : `สมุดไดอารี่แฮนด์เมด · ${activeLayout.labelTh}`,
+      isEn ? 'Daily Scrapbook' : 'สมุดไดอารี่ประจำวัน',
       width / 2,
       y
     );
@@ -1559,7 +1850,15 @@ export const DailyDiaryView: React.FC<DailyDiaryViewProps> = ({
       }
       ctx.restore();
 
-      drawPlaidWashiTapeOnCanvas(ctx, cardX + 96, cardTop - 2, 134, 28, -0.06, 'mint');
+      drawPlaidWashiTapeOnCanvas(
+        ctx,
+        cardX + 96,
+        cardTop - 2,
+        134,
+        28,
+        -0.06,
+        activeMoodMeta.washiSecondary
+      );
       if (decorPack !== 'minimal_stationery') {
         drawCatPawPrintsOnCanvas(ctx, cardX + cardW - 62, cardTop + notesCardH - 22, '#B07B3C');
       }
@@ -1712,6 +2011,65 @@ export const DailyDiaryView: React.FC<DailyDiaryViewProps> = ({
 
     // Draw Bottom Compact Collage Rows (Finance & Goals)
     renderCompactRows(bottomRows);
+
+    // Draw Mood-Synced Corner Healing Note Strip + Companion Cat & Mood Doodle
+    const healH = 122;
+    const healY = Math.min(y + 6, totalHeight - 104 - healH);
+    const healX = padLeft;
+    const healW = innerW;
+    ctx.save();
+    ctx.shadowColor = 'rgba(42, 34, 24, 0.08)';
+    ctx.shadowBlur = 12;
+    ctx.shadowOffsetY = 4;
+    ctx.fillStyle = activeMoodMeta.healingCardBg;
+    ctx.strokeStyle = activeMoodMeta.healingCardBorder;
+    ctx.lineWidth = 2;
+    ctx.setLineDash([7, 5]);
+    drawRoundedRect(ctx, healX, healY, healW, healH, 24);
+    ctx.fill();
+    ctx.shadowColor = 'transparent';
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.restore();
+
+    // Diagonal Washi Tape at top-left of healing note
+    drawPlaidWashiTapeOnCanvas(
+      ctx,
+      healX + 46,
+      healY + 2,
+      86,
+      20,
+      -0.36,
+      activeMoodMeta.washiSecondary
+    );
+
+    // Mood-specific secondary doodle on left + companion cat on right
+    if (resolvedMoodThemeId === 'mood_sunny') {
+      drawDoodleFlowerOnCanvas(ctx, healX + 48, healY + healH / 2 + 6, 0.95, '#EE9B7A');
+      drawCheerfulCatDoodleOnCanvas(ctx, healX + healW - 56, healY + healH / 2 + 4, 1.15, '#B56B2A');
+    } else if (resolvedMoodThemeId === 'mood_calm') {
+      drawDoodleCloudOnCanvas(ctx, healX + 50, healY + healH / 2 + 6, 0.95, '#8CA894');
+      drawSleepingCatDoodleOnCanvas(ctx, healX + healW - 60, healY + healH / 2 + 8, 1.05, '#8C6239');
+    } else if (resolvedMoodThemeId === 'mood_night_rest') {
+      drawDoodleBlanketOnCanvas(ctx, healX + 50, healY + healH / 2 + 6, 1, '#8C74BC');
+      drawSleepingCatDoodleOnCanvas(ctx, healX + healW - 60, healY + healH / 2 + 8, 1.05, '#6E53A3');
+    } else {
+      drawDoodleSproutOnCanvas(ctx, healX + 48, healY + healH / 2 + 6, 1.05, '#4F8F6B');
+      drawComfortCatDoodleOnCanvas(ctx, healX + healW - 56, healY + healH / 2 + 6, 1.15, '#567899', '#D985A2');
+    }
+
+    // Healing Note Text (clean natural message without header badge or quotation marks)
+    ctx.save();
+    ctx.textAlign = 'center';
+    ctx.fillStyle = activeMoodMeta.healingTextColor;
+    ctx.font = '600 22px "IBM Plex Sans Thai", sans-serif';
+    const quoteText = isEn ? activeMoodMeta.healingQuoteEn : activeMoodMeta.healingQuoteTh;
+    const quoteLines = splitWrappedLines(ctx, quoteText, healW - 210, 2);
+    const startTextY = quoteLines.length === 1 ? healY + healH / 2 + 8 : healY + healH / 2 - 7;
+    quoteLines.forEach((ln, idx) => {
+      ctx.fillText(ln, healX + healW / 2, startTextY + idx * 32);
+    });
+    ctx.restore();
 
     // Footer Signature
     ctx.fillStyle = '#6D7A72';
@@ -2414,20 +2772,21 @@ export const DailyDiaryView: React.FC<DailyDiaryViewProps> = ({
   return (
     <div className="space-y-4">
       {/* Top Action Toolbar (Shuffle Layout + Paper Theme + Sections + Save PNG + Share) */}
-      <div className="bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 rounded-2xl p-3.5 flex flex-wrap items-center justify-between gap-2.5">
-        <div className="flex items-center gap-2 min-w-0">
-          <BookHeart className="w-4 h-4 text-[#C4557A] dark:text-[#F095B4] shrink-0" />
-          <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 min-w-0">
-            <span className="text-xs sm:text-sm font-semibold whitespace-nowrap">
-              {isEn ? 'Scrapbook Diary' : 'หน้าไดอารี่ Scrapbook'}
-            </span>
-            <span className="text-xs text-[#5E6B63] dark:text-[#98A69D] truncate">
-              · {isEn ? activeLayout.labelEn : activeLayout.labelTh}
-            </span>
+      <div className="bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 rounded-2xl p-3.5 space-y-2.5">
+        <div className="flex flex-wrap items-center justify-between gap-2.5">
+          <div className="flex items-center gap-2 min-w-0 flex-1">
+            <BookHeart className="w-4 h-4 text-[#C4557A] dark:text-[#F095B4] shrink-0" />
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 min-w-0">
+              <span className="text-xs sm:text-sm font-semibold whitespace-nowrap">
+                {isEn ? 'Scrapbook Diary' : 'หน้าไดอารี่ Scrapbook'}
+              </span>
+              <span className="text-xs text-[#5E6B63] dark:text-[#98A69D] truncate">
+                · {isEn ? activeLayout.labelEn : activeLayout.labelTh}
+              </span>
+            </div>
           </div>
-        </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
           {/* Primary Shuffle Layout Button */}
           <button
             type="button"
@@ -2489,6 +2848,7 @@ export const DailyDiaryView: React.FC<DailyDiaryViewProps> = ({
             <Share2 className="w-3.5 h-3.5 text-[#2F6B4F] dark:text-[#7AC49D] shrink-0" />
             <span>{isEn ? 'Share' : 'แชร์ภาพ'}</span>
           </button>
+          </div>
         </div>
       </div>
 
@@ -2524,15 +2884,38 @@ export const DailyDiaryView: React.FC<DailyDiaryViewProps> = ({
             </div>
           </div>
 
-          <div className="space-y-2 pt-3 border-t border-black/6 dark:border-white/8">
+          <div className="space-y-2.5 pt-3 border-t border-black/6 dark:border-white/8">
             <div className="text-xs font-semibold text-[#5E6B63] dark:text-[#98A69D]">
               {isEn
-                ? 'Choose paper color & border style (applies to exported PNG too):'
-                : 'เลือกสีพื้นหลังกระดาษและสไตล์กรอบ (ใช้กับรูปภาพที่บันทึกและแชร์ด้วย):'}
+                ? 'Choose mood-synced or custom paper theme (applies to exported PNG too):'
+                : 'เลือกธีมกระดาษ (ปรับอัตโนมัติตามอารมณ์ หรือเลือกเปลี่ยนเองได้ มีผลกับรูปที่บันทึกด้วย):'}
             </div>
+
+            {/* Auto Mood-Synced Option */}
+            <button
+              type="button"
+              onClick={() => handleSelectPaperTheme('auto_mood')}
+              className={`w-full min-h-[44px] px-3.5 py-2 rounded-xl border text-xs font-semibold flex items-center justify-between gap-2 transition-all ${
+                paperThemeSelection === 'auto_mood'
+                  ? 'border-[#2F6B4F] bg-[#2F6B4F]/10 text-[#2F6B4F] dark:text-[#7AC49D] ring-1 ring-[#2F6B4F]/30'
+                  : 'border-black/10 dark:border-white/12 hover:border-[#2F6B4F]/50'
+              }`}
+            >
+              <span className="truncate">
+                {paperThemeSelection === 'auto_mood' ? '✓ ' : ''}
+                {isEn
+                  ? `✨ Auto Mood-Synced (${MOOD_THEME_META[detectedMoodThemeId].emoji} ${MOOD_THEME_META[detectedMoodThemeId].labelEn})`
+                  : `✨ อัตโนมัติตามอารมณ์วันนี้ (${MOOD_THEME_META[detectedMoodThemeId].emoji} ${MOOD_THEME_META[detectedMoodThemeId].labelTh})`}
+              </span>
+              <span className="text-[11px] font-normal opacity-80 whitespace-nowrap shrink-0">
+                {isEn ? 'Recommended' : 'แนะนำ'}
+              </span>
+            </button>
+
+            {/* 4 Mood-Synced Themes + Classic Paper Styles */}
             <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
               {DIARY_PAPER_THEMES.map((theme) => {
-                const active = theme.id === paperThemeId;
+                const active = paperThemeSelection === theme.id;
                 return (
                   <button
                     key={theme.id}
@@ -2671,6 +3054,18 @@ export const DailyDiaryView: React.FC<DailyDiaryViewProps> = ({
         }`}
         style={sheetPatternStyle}
       >
+        {/* Subtle BuJo Dot-Grid Overlay for Mood Gradient Paper Themes */}
+        {!isRuledBook && activePaperTheme.isMoodTheme && activePaperTheme.patternType === 'dots' && (
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0"
+            style={{
+              backgroundImage: `radial-gradient(${activePaperTheme.patternRgba} 1.35px, transparent 1.35px)`,
+              backgroundSize: '20px 20px',
+            }}
+          />
+        )}
+
         {/* Loose-Leaf Binder Holes & Rose Margin Line for Ruled Notebook Template */}
         {isRuledBook && (
           <>
@@ -2693,32 +3088,74 @@ export const DailyDiaryView: React.FC<DailyDiaryViewProps> = ({
           />
         </div>
 
-        {/* Handmade Scrapbook Header with Corner SVG Doodles & Cat Ink Stamp */}
+        {/* Handmade Scrapbook Header with Mood-Synced SVG Doodles & Cat Ink Stamp */}
         <header className="relative text-center space-y-1.5 pb-4 border-b border-dashed border-black/12 dark:border-white/12">
-          <DoodleStars
-            className="hidden sm:block absolute left-1 top-0 opacity-80"
-            color="#D99B38"
-          />
+          {/* Left Header Mood Doodle */}
+          {resolvedMoodThemeId === 'mood_sunny' && (
+            <div className="hidden sm:flex items-center gap-1 absolute left-0 -top-1 opacity-90">
+              <DoodleSun size={42} color="#E7A23A" />
+              <DoodleStars className="w-6 h-6 -mt-4 opacity-80" color="#E7A23A" />
+            </div>
+          )}
+          {resolvedMoodThemeId === 'mood_calm' && (
+            <div className="hidden sm:flex items-center gap-1 absolute left-0 -top-1 opacity-90">
+              <DoodleWarmCoffee size={42} inkColor="#8C6239" />
+              <DoodleLeaf className="w-7 h-7 -mt-3 opacity-80" color="#5E916F" />
+            </div>
+          )}
+          {resolvedMoodThemeId === 'mood_night_rest' && (
+            <div className="hidden sm:flex items-center gap-1 absolute left-0 -top-1 opacity-90">
+              <DoodleCrescentMoon size={42} color="#846BB3" />
+              <DoodleStars className="w-6 h-6 -mt-4 opacity-80" color="#C9A43B" />
+            </div>
+          )}
+          {resolvedMoodThemeId === 'mood_rainy_hug' && (
+            <div className="hidden sm:flex items-center gap-1 absolute left-0 -top-1 opacity-90">
+              <DoodleRainCloud size={46} color="#5D92BD" />
+            </div>
+          )}
+
+          {/* Right Header Stamp / Mood Doodle */}
           {showCatDoodles ? (
             <DoodleCatStickerStamp
               size={54}
-              color="#B86A54"
-              label="PURR DAY"
-              className="hidden sm:block absolute right-1 -top-2 rotate-[10deg] opacity-80 dark:opacity-70"
+              color={activeMoodMeta.stampColor}
+              label={activeMoodMeta.stampLabel}
+              className="hidden sm:block absolute right-1 -top-2 rotate-[10deg] opacity-85 dark:opacity-75"
+            />
+          ) : resolvedMoodThemeId === 'mood_sunny' ? (
+            <DoodleFlower
+              className="hidden sm:block absolute right-1 top-0 opacity-85"
+              petalColor="#EE9B7A"
+            />
+          ) : resolvedMoodThemeId === 'mood_calm' ? (
+            <DoodleSoftCloud
+              size={46}
+              color="#8CA894"
+              className="hidden sm:block absolute right-1 top-0 opacity-85"
+            />
+          ) : resolvedMoodThemeId === 'mood_night_rest' ? (
+            <DoodleCozyBlanket
+              size={44}
+              color="#8C74BC"
+              className="hidden sm:block absolute right-1 top-0 opacity-85"
             />
           ) : (
-            <DoodleFlower
-              className="hidden sm:block absolute right-1 top-0 opacity-80"
-              petalColor="#E087A6"
+            <DoodleUmbrella
+              size={42}
+              canopyColor="#E7A8BC"
+              inkColor="#9B5870"
+              className="hidden sm:block absolute right-1 top-0 opacity-85"
             />
           )}
+
           <div
             className="text-xs font-semibold tracking-wide"
-            style={{ color: accentMeta.hex }}
+            style={{
+              color: activePaperTheme.isMoodTheme ? activeMoodMeta.accentHex : accentMeta.hex,
+            }}
           >
-            {isEn
-              ? `Daily Scrapbook · ${activeLayout.labelEn}`
-              : `สมุดไดอารี่ประจำวัน · ${activeLayout.labelTh}`}
+            {isEn ? 'Daily Scrapbook' : 'สมุดไดอารี่ประจำวัน'}
           </div>
           <h2 className="font-display text-xl sm:text-2xl font-semibold text-[#1A2620] dark:text-[#F1F5F2] text-balance">
             {fullDateLabel}
@@ -2960,7 +3397,7 @@ export const DailyDiaryView: React.FC<DailyDiaryViewProps> = ({
                 />
               ) : (
                 <WashiTape
-                  color="mint"
+                  color={activeMoodMeta.washiSecondary}
                   variant={showCatDoodles ? 'pawprint' : 'plaid'}
                   width={98}
                   height={23}
@@ -3195,8 +3632,61 @@ export const DailyDiaryView: React.FC<DailyDiaryViewProps> = ({
           </section>
         )}
 
+        {/* Mood-Synced Corner Healing Note Strip (with Taped Corner + Mood & Cat SVG Doodles) */}
+        <section className="relative pt-2">
+          <CornerWashiTape
+            corner="top-left"
+            color={activeMoodMeta.washiSecondary}
+            variant="plaid"
+            width={60}
+            height={16}
+          />
+          <div
+            className={`relative rounded-2xl border border-dashed px-4 py-3.5 sm:px-5 sm:py-4 flex items-center justify-between gap-3 shadow-xs ${activeMoodMeta.healingCardClass}`}
+          >
+            {/* Left mood-specific botanical / weather SVG doodle */}
+            <div className="flex items-center shrink-0 opacity-90 scale-90 sm:scale-100">
+              {resolvedMoodThemeId === 'mood_sunny' && (
+                <DoodleFlower petalColor="#EE9B7A" centerColor="#F5CA59" className="w-9 h-9" />
+              )}
+              {resolvedMoodThemeId === 'mood_calm' && (
+                <DoodleSoftCloud size={44} color="#8CA894" />
+              )}
+              {resolvedMoodThemeId === 'mood_night_rest' && (
+                <DoodleCozyBlanket size={44} color="#8C74BC" />
+              )}
+              {resolvedMoodThemeId === 'mood_rainy_hug' && (
+                <DoodleSprout size={40} color="#4F8F6B" />
+              )}
+            </div>
+
+            {/* Center Healing Message (clean, warm, zero labels or quotation marks) */}
+            <div className="flex-1 min-w-0 text-center">
+              <p className="text-xs sm:text-sm font-semibold leading-relaxed break-words">
+                {isEn ? activeMoodMeta.healingQuoteEn : activeMoodMeta.healingQuoteTh}
+              </p>
+            </div>
+
+            {/* Right mood-specific companion cat doodle */}
+            <div className="shrink-0 opacity-90">
+              {resolvedMoodThemeId === 'mood_sunny' && (
+                <DoodleCheerfulCat size={52} inkColor="#B56B2A" accentColor="#F3A871" />
+              )}
+              {resolvedMoodThemeId === 'mood_calm' && (
+                <DoodleSleepingCat size={54} inkColor="#8C6239" />
+              )}
+              {resolvedMoodThemeId === 'mood_night_rest' && (
+                <DoodleSleepingCat size={54} inkColor="#6E53A3" />
+              )}
+              {resolvedMoodThemeId === 'mood_rainy_hug' && (
+                <DoodleComfortCat size={52} inkColor="#567899" heartColor="#D985A2" />
+              )}
+            </div>
+          </div>
+        </section>
+
         {/* Handmade Scrapbook Footer */}
-        <footer className="flex items-center justify-center gap-2 text-[11px] text-[#5E6B63] dark:text-[#98A69D] pt-2">
+        <footer className="flex items-center justify-center gap-2 text-[11px] text-[#5E6B63] dark:text-[#98A69D] pt-1">
           <span>🐾</span>
           <span>Cattery Journal - Daily Trackers</span>
         </footer>

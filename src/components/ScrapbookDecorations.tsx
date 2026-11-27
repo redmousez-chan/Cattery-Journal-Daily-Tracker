@@ -991,6 +991,389 @@ export const BinderHolesStrip: React.FC<{ count?: number }> = ({ count = 10 }) =
 );
 
 /* ============================================================================
+ * MOOD-SYNCED SCRAPBOOK SVG DOODLES (4 Mood Themes: Sunny, Calm, Night Rest, Rainy Hug)
+ * ========================================================================== */
+
+/** Smiling Pastel Sun Doodle (Sunny Theme) */
+export const DoodleSun: React.FC<{
+  className?: string;
+  color?: string;
+  size?: number;
+}> = ({ className = '', color = '#E7A23A', size = 44 }) => (
+  <svg
+    width={size}
+    height={size}
+    viewBox="0 0 48 48"
+    fill="none"
+    aria-hidden="true"
+    className={`pointer-events-none select-none ${className}`}
+  >
+    <g stroke={color} strokeWidth="1.8" strokeLinecap="round">
+      <path d="M24 4 V9" />
+      <path d="M24 39 V44" />
+      <path d="M4 24 H9" />
+      <path d="M39 24 H44" />
+      <path d="M9.8 9.8 L13.4 13.4" />
+      <path d="M34.6 34.6 L38.2 38.2" />
+      <path d="M38.2 9.8 L34.6 13.4" />
+      <path d="M13.4 34.6 L9.8 38.2" />
+    </g>
+    <circle
+      cx="24"
+      cy="24"
+      r="11"
+      fill="#FDE79B"
+      fillOpacity="0.82"
+      stroke={color}
+      strokeWidth="1.8"
+    />
+    <path d="M20 22.8 Q21 21.5 22 22.8" stroke="#9B6318" strokeWidth="1.4" strokeLinecap="round" />
+    <path d="M26 22.8 Q27 21.5 28 22.8" stroke="#9B6318" strokeWidth="1.4" strokeLinecap="round" />
+    <path d="M21.8 26.2 Q24 28.2 26.2 26.2" stroke="#9B6318" strokeWidth="1.4" strokeLinecap="round" />
+    <ellipse cx="18.3" cy="25.2" rx="1.6" ry="1" fill="#F59B8C" fillOpacity="0.72" />
+    <ellipse cx="29.7" cy="25.2" rx="1.6" ry="1" fill="#F59B8C" fillOpacity="0.72" />
+  </svg>
+);
+
+/** Cheerful Kitty with Raised Paw & Sparkles (Sunny Theme) */
+export const DoodleCheerfulCat: React.FC<{
+  className?: string;
+  inkColor?: string;
+  accentColor?: string;
+  size?: number;
+}> = ({ className = '', inkColor = '#B56B2A', accentColor = '#F3A871', size = 54 }) => (
+  <svg
+    width={size}
+    height={Math.round(size * 0.86)}
+    viewBox="0 0 64 56"
+    fill="none"
+    aria-hidden="true"
+    className={`pointer-events-none select-none ${className}`}
+  >
+    {/* Tiny sparkles */}
+    <path d="M10 12 V17 M7.5 14.5 H12.5" stroke={accentColor} strokeWidth="1.5" strokeLinecap="round" />
+    <path d="M54 10 V14 M52 12 H56" stroke="#62B58D" strokeWidth="1.5" strokeLinecap="round" />
+    {/* Happy kitty body + ears */}
+    <path
+      d="M21 25 L19 13 L28 18 C31 17.2 34 17.2 37 18 L46 13 L44 25 C48 29 48 39 44 46 H21 C17 39 17 29 21 25 Z"
+      fill="#FFF4DF"
+      stroke={inkColor}
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    />
+    {/* Raised cheering left paw */}
+    <path
+      d="M19 35 C13 33 11 27 14.5 24.5 C17 23 19.5 26 20.5 30"
+      fill="#FFF4DF"
+      stroke={inkColor}
+      strokeWidth="1.75"
+      strokeLinecap="round"
+    />
+    {/* Tail wagging joyfully */}
+    <path
+      d="M45 42 C53 40 56 32 51 27"
+      stroke={inkColor}
+      strokeWidth="1.8"
+      strokeLinecap="round"
+    />
+    {/* Smiling crescent eyes */}
+    <path d="M26 28 Q28 25.5 30 28" stroke={inkColor} strokeWidth="1.6" strokeLinecap="round" />
+    <path d="M35 28 Q37 25.5 39 28" stroke={inkColor} strokeWidth="1.6" strokeLinecap="round" />
+    <ellipse cx="23.5" cy="31" rx="2.4" ry="1.4" fill="#F59B8C" fillOpacity="0.72" />
+    <ellipse cx="41.5" cy="31" rx="2.4" ry="1.4" fill="#F59B8C" fillOpacity="0.72" />
+    <path d="M30.5 31.2 Q32.5 34 34.5 31.2" stroke={inkColor} strokeWidth="1.5" strokeLinecap="round" />
+  </svg>
+);
+
+/** Cozy Steaming Coffee / Tea Mug Doodle (Calm Theme) */
+export const DoodleWarmCoffee: React.FC<{
+  className?: string;
+  inkColor?: string;
+  size?: number;
+}> = ({ className = '', inkColor = '#8C6239', size = 44 }) => (
+  <svg
+    width={size}
+    height={size}
+    viewBox="0 0 48 48"
+    fill="none"
+    aria-hidden="true"
+    className={`pointer-events-none select-none ${className}`}
+  >
+    {/* Warm steam curls */}
+    <path d="M18 15 C16.5 12 19.5 10 18 7" stroke={inkColor} strokeOpacity="0.65" strokeWidth="1.5" strokeLinecap="round" />
+    <path d="M24 14 C22.5 11 25.5 9 24 6" stroke={inkColor} strokeOpacity="0.65" strokeWidth="1.5" strokeLinecap="round" />
+    <path d="M30 15 C28.5 12 31.5 10 30 7" stroke={inkColor} strokeOpacity="0.65" strokeWidth="1.5" strokeLinecap="round" />
+    {/* Mug handle */}
+    <path
+      d="M35 22 C41 22 41 33 34 33"
+      stroke={inkColor}
+      strokeWidth="1.8"
+      strokeLinecap="round"
+    />
+    {/* Mug body */}
+    <path
+      d="M12 19 H35 V32 C35 37 31 40 23.5 40 C16 40 12 37 12 32 Z"
+      fill="#F5E5CE"
+      stroke={inkColor}
+      strokeWidth="1.8"
+      strokeLinejoin="round"
+    />
+    {/* Cozy tiny leaf/heart emblem on cup */}
+    <path
+      d="M23.5 32 C23.5 32 19.8 29.4 19.8 27 C19.8 25.7 20.8 24.8 22 24.8 C22.7 24.8 23.2 25.2 23.5 25.8 C23.8 25.2 24.3 24.8 25 24.8 C26.2 24.8 27.2 25.7 27.2 27 C27.2 29.4 23.5 32 23.5 32 Z"
+      fill="#7AA887"
+      fillOpacity="0.6"
+    />
+    {/* Saucer line */}
+    <path d="M9 41.5 H38" stroke={inkColor} strokeOpacity="0.55" strokeWidth="1.5" strokeLinecap="round" />
+  </svg>
+);
+
+/** Soft Fluffy Cloud Doodle (Calm Theme) */
+export const DoodleSoftCloud: React.FC<{
+  className?: string;
+  color?: string;
+  size?: number;
+}> = ({ className = '', color = '#8CA894', size = 46 }) => (
+  <svg
+    width={size}
+    height={Math.round(size * 0.66)}
+    viewBox="0 0 54 36"
+    fill="none"
+    aria-hidden="true"
+    className={`pointer-events-none select-none ${className}`}
+  >
+    <path
+      d="M14 29 H41 C46 29 49 25.5 49 21.5 C49 17.5 45.8 14.5 41.8 14.5 C40.5 9.2 35.8 6 30.2 6 C25.2 6 21 9 19.4 13.4 C18.5 13 17.5 12.8 16.4 12.8 C11.4 12.8 7.5 16.5 7.5 21.2 C7.5 25.5 10.4 29 14 29 Z"
+      fill="#FFFFFF"
+      fillOpacity="0.82"
+      stroke={color}
+      strokeWidth="1.7"
+      strokeLinejoin="round"
+    />
+  </svg>
+);
+
+/** Dreamy Crescent Moon & Tiny Hanging Star Doodle (Night Rest Theme) */
+export const DoodleCrescentMoon: React.FC<{
+  className?: string;
+  color?: string;
+  size?: number;
+}> = ({ className = '', color = '#846BB3', size = 44 }) => (
+  <svg
+    width={size}
+    height={size}
+    viewBox="0 0 48 48"
+    fill="none"
+    aria-hidden="true"
+    className={`pointer-events-none select-none ${className}`}
+  >
+    <path
+      d="M29.5 8.5 C21 9.5 14.5 16.8 14.5 25.6 C14.5 34.8 22 41.8 31.2 41.8 C34.8 41.8 38.2 40.6 40.8 38.5 C32.5 39.2 25.2 32.8 25.2 24.4 C25.2 17.8 28.8 12.2 33.8 9.2 C32.4 8.7 31 8.4 29.5 8.5 Z"
+      fill="#EDE2FA"
+      stroke={color}
+      strokeWidth="1.8"
+      strokeLinejoin="round"
+    />
+    <path d="M35 16 V22" stroke={color} strokeOpacity="0.55" strokeWidth="1.2" strokeDasharray="2 2" />
+    <path
+      d="M35 22 L36.3 25 L39.5 25.4 L37 27.5 L37.7 30.6 L35 28.9 L32.3 30.6 L33 27.5 L30.5 25.4 L33.7 25 Z"
+      fill="#F6D587"
+      stroke="#C99B3B"
+      strokeWidth="1.1"
+      strokeLinejoin="round"
+    />
+  </svg>
+);
+
+/** Cozy Folded Quilt / Blanket Doodle (Night Rest Theme) */
+export const DoodleCozyBlanket: React.FC<{
+  className?: string;
+  color?: string;
+  size?: number;
+}> = ({ className = '', color = '#8C74BC', size = 46 }) => (
+  <svg
+    width={size}
+    height={Math.round(size * 0.72)}
+    viewBox="0 0 54 38"
+    fill="none"
+    aria-hidden="true"
+    className={`pointer-events-none select-none ${className}`}
+  >
+    <rect
+      x="6"
+      y="8"
+      width="42"
+      height="22"
+      rx="6"
+      fill="#EFE7FA"
+      stroke={color}
+      strokeWidth="1.7"
+    />
+    <path d="M12 14 H42" stroke={color} strokeOpacity="0.45" strokeWidth="1.2" strokeDasharray="4 3" />
+    <path d="M12 24 H42" stroke={color} strokeOpacity="0.45" strokeWidth="1.2" strokeDasharray="4 3" />
+    <path d="M27 8 V30" stroke={color} strokeOpacity="0.35" strokeWidth="1.2" strokeDasharray="3 3" />
+    {/* Soft blanket tassels */}
+    <g stroke={color} strokeOpacity="0.7" strokeWidth="1.4" strokeLinecap="round">
+      <path d="M11 30 V34" />
+      <path d="M19 30 V34" />
+      <path d="M27 30 V34" />
+      <path d="M35 30 V34" />
+      <path d="M43 30 V34" />
+    </g>
+  </svg>
+);
+
+/** Gentle Pastel Rain Cloud with Soft Drops Doodle (Rainy Hug Theme) */
+export const DoodleRainCloud: React.FC<{
+  className?: string;
+  color?: string;
+  size?: number;
+}> = ({ className = '', color = '#5D92BD', size = 48 }) => (
+  <svg
+    width={size}
+    height={size}
+    viewBox="0 0 52 50"
+    fill="none"
+    aria-hidden="true"
+    className={`pointer-events-none select-none ${className}`}
+  >
+    <path
+      d="M14 27 H39 C43.5 27 46.5 24 46.5 20 C46.5 16.2 43.6 13.4 39.8 13.4 C38.6 8.5 34.2 5.5 29 5.5 C24.2 5.5 20.4 8.3 18.8 12.4 C17.9 12 17 11.8 16 11.8 C11.4 11.8 7.8 15.2 7.8 19.6 C7.8 23.8 10.6 27 14 27 Z"
+      fill="#E3F1FC"
+      stroke={color}
+      strokeWidth="1.75"
+      strokeLinejoin="round"
+    />
+    {/* Delicate rain drops */}
+    <g stroke={color} strokeWidth="1.6" strokeLinecap="round">
+      <path d="M17 32 L15 37" />
+      <path d="M26 32 L24 38.5" />
+      <path d="M35 32 L33 37" />
+      <path d="M21 40 L19.5 44" strokeOpacity="0.65" />
+      <path d="M30.5 40 L29 44" strokeOpacity="0.65" />
+    </g>
+  </svg>
+);
+
+/** Cute Mini Pastel Umbrella Doodle (Rainy Hug Theme) */
+export const DoodleUmbrella: React.FC<{
+  className?: string;
+  canopyColor?: string;
+  inkColor?: string;
+  size?: number;
+}> = ({ className = '', canopyColor = '#E7A8BC', inkColor = '#9B5870', size = 42 }) => (
+  <svg
+    width={size}
+    height={size}
+    viewBox="0 0 46 46"
+    fill="none"
+    aria-hidden="true"
+    className={`pointer-events-none select-none ${className}`}
+  >
+    <path
+      d="M7 24 C8 13 15 8 23 8 C31 8 38 13 39 24 C36 22 33 22 31 24 C28 22 25.5 22 23 24 C20.5 22 18 22 15 24 C13 22 10 22 7 24 Z"
+      fill={canopyColor}
+      fillOpacity="0.45"
+      stroke={inkColor}
+      strokeWidth="1.7"
+      strokeLinejoin="round"
+    />
+    <path d="M23 5 V8" stroke={inkColor} strokeWidth="1.7" strokeLinecap="round" />
+    <path d="M23 23 V36 C23 39.5 18.5 39.5 18.5 36.5" stroke={inkColor} strokeWidth="1.75" strokeLinecap="round" />
+  </svg>
+);
+
+/** Hopeful Sprout Catching Raindrops Doodle (Rainy Hug Theme) */
+export const DoodleSprout: React.FC<{
+  className?: string;
+  color?: string;
+  size?: number;
+}> = ({ className = '', color = '#4F8F6B', size = 40 }) => (
+  <svg
+    width={size}
+    height={size}
+    viewBox="0 0 44 44"
+    fill="none"
+    aria-hidden="true"
+    className={`pointer-events-none select-none ${className}`}
+  >
+    {/* Ground arc */}
+    <path d="M10 36 Q22 33 34 36" stroke="#8C7B6E" strokeOpacity="0.6" strokeWidth="1.6" strokeLinecap="round" />
+    {/* Stem */}
+    <path d="M22 35 V21" stroke={color} strokeWidth="1.8" strokeLinecap="round" />
+    {/* Left & right tender leaves */}
+    <path
+      d="M22 23 C14 23 11 16 14 12 C19 12 22 16 22 23 Z"
+      fill={color}
+      fillOpacity="0.26"
+      stroke={color}
+      strokeWidth="1.6"
+      strokeLinejoin="round"
+    />
+    <path
+      d="M22 21 C30 21 33 14 30 10 C25 10 22 14 22 21 Z"
+      fill={color}
+      fillOpacity="0.2"
+      stroke={color}
+      strokeWidth="1.6"
+      strokeLinejoin="round"
+    />
+    {/* Tiny raindrop blessing */}
+    <path
+      d="M22 5.5 C22 5.5 24.5 9 24.5 10.6 C24.5 12 23.4 13 22 13 C20.6 13 19.5 12 19.5 10.6 C19.5 9 22 5.5 22 5.5 Z"
+      fill="#8AC1EC"
+      fillOpacity="0.65"
+      stroke="#5D92BD"
+      strokeWidth="1.1"
+    />
+  </svg>
+);
+
+/** Gentle Comforting Cat Nuzzling with Warm Heart Doodle (Rainy Hug Theme) */
+export const DoodleComfortCat: React.FC<{
+  className?: string;
+  inkColor?: string;
+  heartColor?: string;
+  size?: number;
+}> = ({ className = '', inkColor = '#567899', heartColor = '#D985A2', size = 54 }) => (
+  <svg
+    width={size}
+    height={Math.round(size * 0.82)}
+    viewBox="0 0 64 52"
+    fill="none"
+    aria-hidden="true"
+    className={`pointer-events-none select-none ${className}`}
+  >
+    {/* Warm floating heart */}
+    <path
+      d="M32 13.5 C32 13.5 26 9.6 26 6.2 C26 4.4 27.4 3.2 29 3.2 C30.3 3.2 31.4 3.9 32 5 C32.6 3.9 33.7 3.2 35 3.2 C36.6 3.2 38 4.4 38 6.2 C38 9.6 32 13.5 32 13.5 Z"
+      fill={heartColor}
+      fillOpacity="0.58"
+      stroke={heartColor}
+      strokeWidth="1.2"
+    />
+    {/* Cozy seated cat leaning softly */}
+    <path
+      d="M20 24 L18.5 15 L26.5 19.2 C29.5 18.5 33.5 18.5 36.5 19.2 L44.5 15 L43 24 C46.5 28 47 37 44 45 H20 C17 37 17.5 28 20 24 Z"
+      fill="#F3F8FD"
+      stroke={inkColor}
+      strokeWidth="1.8"
+      strokeLinejoin="round"
+    />
+    {/* Gentle closed comforting eyes */}
+    <path d="M25 28 Q27 30 29 28" stroke={inkColor} strokeWidth="1.5" strokeLinecap="round" />
+    <path d="M35 28 Q37 30 39 28" stroke={inkColor} strokeWidth="1.5" strokeLinecap="round" />
+    <ellipse cx="22.8" cy="30.5" rx="2.3" ry="1.3" fill={heartColor} fillOpacity="0.6" />
+    <ellipse cx="41.2" cy="30.5" rx="2.3" ry="1.3" fill={heartColor} fillOpacity="0.6" />
+    <path d="M30 31.2 Q32 33 34 31.2" stroke={inkColor} strokeWidth="1.4" strokeLinecap="round" />
+    {/* Soft curled tail */}
+    <path d="M44 42 C51 42 54 37 51 33" stroke={inkColor} strokeWidth="1.75" strokeLinecap="round" />
+  </svg>
+);
+
+/* ============================================================================
  * HTML5 Canvas 2D Helpers (so exported PNG faithfully preserves every doodle,
  * translucent washi tape, cat paperclip, binder clip, pushpin, stamp & cat art!)
  * ========================================================================== */
@@ -1574,3 +1957,453 @@ export function drawPeekingCatOnCanvas(
 
   ctx.restore();
 }
+
+export function drawDoodleSunOnCanvas(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  scale = 1,
+  color = '#E7A23A'
+) {
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.scale(scale, scale);
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 2.1;
+  ctx.lineCap = 'round';
+  for (let i = 0; i < 8; i++) {
+    ctx.save();
+    ctx.rotate((i * Math.PI) / 4);
+    ctx.beginPath();
+    ctx.moveTo(0, -15);
+    ctx.lineTo(0, -21);
+    ctx.stroke();
+    ctx.restore();
+  }
+  ctx.fillStyle = '#FDE79B';
+  ctx.beginPath();
+  ctx.arc(0, 0, 11.5, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.strokeStyle = '#9B6318';
+  ctx.lineWidth = 1.6;
+  ctx.beginPath();
+  ctx.moveTo(-4.5, -1.5);
+  ctx.quadraticCurveTo(-3.2, -3.5, -2, -1.5);
+  ctx.moveTo(2, -1.5);
+  ctx.quadraticCurveTo(3.2, -3.5, 4.5, -1.5);
+  ctx.moveTo(-2.5, 2.5);
+  ctx.quadraticCurveTo(0, 5, 2.5, 2.5);
+  ctx.stroke();
+  ctx.restore();
+}
+
+export function drawDoodleLeafOnCanvas(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  scale = 1,
+  color = '#4E8C69'
+) {
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.scale(scale, scale);
+  ctx.strokeStyle = color;
+  ctx.fillStyle = `${color}36`;
+  ctx.lineWidth = 1.9;
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+
+  ctx.beginPath();
+  ctx.moveTo(-14, 12);
+  ctx.quadraticCurveTo(0, 0, 14, -12);
+  ctx.stroke();
+
+  ctx.beginPath();
+  ctx.moveTo(-5, 4);
+  ctx.quadraticCurveTo(-11, -3, -2, -7);
+  ctx.quadraticCurveTo(0, 0, -5, 4);
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.beginPath();
+  ctx.moveTo(2, -1);
+  ctx.quadraticCurveTo(9, 4, 13, -3);
+  ctx.quadraticCurveTo(7, -6, 2, -1);
+  ctx.fill();
+  ctx.stroke();
+  ctx.restore();
+}
+
+export function drawDoodleCoffeeOnCanvas(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  scale = 1,
+  inkColor = '#8C6239'
+) {
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.scale(scale, scale);
+  ctx.strokeStyle = inkColor;
+  ctx.lineWidth = 2;
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+
+  // Steam lines
+  ctx.globalAlpha = 0.65;
+  [-6, 0, 6].forEach((sx) => {
+    ctx.beginPath();
+    ctx.moveTo(sx, -11);
+    ctx.bezierCurveTo(sx - 2.5, -14, sx + 2.5, -17, sx, -20);
+    ctx.stroke();
+  });
+  ctx.globalAlpha = 1;
+
+  // Handle
+  ctx.beginPath();
+  ctx.moveTo(11, -4);
+  ctx.bezierCurveTo(18, -4, 18, 9, 10, 9);
+  ctx.stroke();
+
+  // Cup body
+  ctx.fillStyle = '#F5E5CE';
+  ctx.beginPath();
+  ctx.moveTo(-12, -7);
+  ctx.lineTo(11, -7);
+  ctx.lineTo(11, 7);
+  ctx.bezierCurveTo(11, 13, 6, 16, -0.5, 16);
+  ctx.bezierCurveTo(-7, 16, -12, 13, -12, 7);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+
+  // Saucer
+  ctx.beginPath();
+  ctx.moveTo(-15, 18);
+  ctx.lineTo(14, 18);
+  ctx.stroke();
+  ctx.restore();
+}
+
+export function drawDoodleCloudOnCanvas(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  scale = 1,
+  color = '#8CA894'
+) {
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.scale(scale, scale);
+  ctx.fillStyle = 'rgba(255,255,255,0.85)';
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 2;
+  ctx.lineJoin = 'round';
+  ctx.beginPath();
+  ctx.moveTo(-14, 10);
+  ctx.lineTo(14, 10);
+  ctx.bezierCurveTo(21, 10, 23, 2, 17, -2);
+  ctx.bezierCurveTo(16, -10, 6, -13, 0, -7);
+  ctx.bezierCurveTo(-5, -12, -16, -9, -16, -1);
+  ctx.bezierCurveTo(-22, 1, -21, 10, -14, 10);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+  ctx.restore();
+}
+
+export function drawDoodleMoonOnCanvas(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  scale = 1,
+  color = '#846BB3'
+) {
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.scale(scale, scale);
+  ctx.fillStyle = '#EDE2FA';
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 2;
+  ctx.lineJoin = 'round';
+  ctx.beginPath();
+  ctx.arc(0, 0, 15, 0.35 * Math.PI, 1.65 * Math.PI, false);
+  ctx.quadraticCurveTo(-2, 0, 6.8, 13.4);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+
+  drawDoodleStarOnCanvas(ctx, 13, 3, 6.5, '#D9A43A');
+  ctx.restore();
+}
+
+export function drawDoodleBlanketOnCanvas(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  scale = 1,
+  color = '#8C74BC'
+) {
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.scale(scale, scale);
+  ctx.fillStyle = '#EFE7FA';
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 1.8;
+  ctx.beginPath();
+  ctx.moveTo(-13, -9);
+  ctx.lineTo(13, -9);
+  ctx.quadraticCurveTo(18, -9, 18, -4);
+  ctx.lineTo(18, 4);
+  ctx.quadraticCurveTo(18, 9, 13, 9);
+  ctx.lineTo(-13, 9);
+  ctx.quadraticCurveTo(-18, 9, -18, 4);
+  ctx.lineTo(-18, -4);
+  ctx.quadraticCurveTo(-18, -9, -13, -9);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.strokeStyle = `${color}88`;
+  ctx.lineWidth = 1.2;
+  ctx.setLineDash([3, 3]);
+  ctx.beginPath();
+  ctx.moveTo(-13, -3);
+  ctx.lineTo(13, -3);
+  ctx.moveTo(-13, 3);
+  ctx.lineTo(13, 3);
+  ctx.stroke();
+  ctx.setLineDash([]);
+
+  ctx.strokeStyle = `${color}AA`;
+  ctx.lineWidth = 1.4;
+  [-12, -4, 4, 12].forEach((tx) => {
+    ctx.beginPath();
+    ctx.moveTo(tx, 9);
+    ctx.lineTo(tx, 13);
+    ctx.stroke();
+  });
+  ctx.restore();
+}
+
+export function drawDoodleRainCloudOnCanvas(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  scale = 1,
+  color = '#5D92BD'
+) {
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.scale(scale, scale);
+  ctx.fillStyle = '#E3F1FC';
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 2;
+  ctx.lineJoin = 'round';
+  ctx.beginPath();
+  ctx.moveTo(-14, 4);
+  ctx.lineTo(14, 4);
+  ctx.bezierCurveTo(21, 4, 23, -4, 17, -8);
+  ctx.bezierCurveTo(16, -16, 6, -18, 0, -13);
+  ctx.bezierCurveTo(-5, -17, -16, -14, -16, -6);
+  ctx.bezierCurveTo(-22, -4, -21, 4, -14, 4);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.lineCap = 'round';
+  ctx.lineWidth = 1.8;
+  [
+    [-9, 9, -11, 16],
+    [0, 10, -2, 18],
+    [9, 9, 7, 16],
+  ].forEach(([x1, y1, x2, y2]) => {
+    ctx.beginPath();
+    ctx.moveTo(x1, y1);
+    ctx.lineTo(x2, y2);
+    ctx.stroke();
+  });
+  ctx.restore();
+}
+
+export function drawDoodleUmbrellaOnCanvas(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  scale = 1,
+  canopyColor = '#E7A8BC',
+  inkColor = '#9B5870'
+) {
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.scale(scale, scale);
+  ctx.fillStyle = `${canopyColor}78`;
+  ctx.strokeStyle = inkColor;
+  ctx.lineWidth = 1.9;
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+
+  ctx.beginPath();
+  ctx.arc(0, 2, 16, Math.PI, 0, false);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.beginPath();
+  ctx.moveTo(0, -17);
+  ctx.lineTo(0, -14);
+  ctx.moveTo(0, 2);
+  ctx.lineTo(0, 14);
+  ctx.arc(-3, 14, 3, 0, Math.PI, false);
+  ctx.stroke();
+  ctx.restore();
+}
+
+export function drawDoodleSproutOnCanvas(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  scale = 1,
+  color = '#4F8F6B'
+) {
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.scale(scale, scale);
+  ctx.strokeStyle = color;
+  ctx.fillStyle = `${color}40`;
+  ctx.lineWidth = 2;
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+
+  ctx.beginPath();
+  ctx.moveTo(0, 14);
+  ctx.lineTo(0, -2);
+  ctx.stroke();
+
+  ctx.beginPath();
+  ctx.moveTo(0, 1);
+  ctx.bezierCurveTo(-11, 1, -13, -8, -8, -12);
+  ctx.bezierCurveTo(-2, -12, 0, -6, 0, 1);
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.beginPath();
+  ctx.moveTo(0, -1);
+  ctx.bezierCurveTo(11, -1, 13, -10, 8, -14);
+  ctx.bezierCurveTo(2, -14, 0, -8, 0, -1);
+  ctx.fill();
+  ctx.stroke();
+  ctx.restore();
+}
+
+export function drawCheerfulCatDoodleOnCanvas(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  scale = 1,
+  inkColor = '#B56B2A'
+) {
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.scale(scale, scale);
+  ctx.fillStyle = '#FFF4DF';
+  ctx.strokeStyle = inkColor;
+  ctx.lineWidth = 2;
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+
+  // Body & head
+  ctx.beginPath();
+  ctx.moveTo(-12, -2);
+  ctx.lineTo(-14, -15);
+  ctx.lineTo(-4, -9);
+  ctx.quadraticCurveTo(0, -10.5, 4, -9);
+  ctx.lineTo(14, -15);
+  ctx.lineTo(12, -2);
+  ctx.bezierCurveTo(16, 3, 16, 13, 12, 18);
+  ctx.lineTo(-12, 18);
+  ctx.bezierCurveTo(-16, 13, -16, 3, -12, -2);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+
+  // Happy arc eyes & smile
+  ctx.beginPath();
+  ctx.moveTo(-7, 2);
+  ctx.quadraticCurveTo(-5, -1, -3, 2);
+  ctx.moveTo(3, 2);
+  ctx.quadraticCurveTo(5, -1, 7, 2);
+  ctx.moveTo(-2, 6);
+  ctx.quadraticCurveTo(0, 9, 2, 6);
+  ctx.stroke();
+
+  // Rosy cheeks
+  ctx.fillStyle = 'rgba(245, 155, 140, 0.72)';
+  ctx.beginPath();
+  ctx.ellipse(-9, 5, 2.5, 1.4, 0, 0, Math.PI * 2);
+  ctx.ellipse(9, 5, 2.5, 1.4, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Wagging tail
+  ctx.strokeStyle = inkColor;
+  ctx.beginPath();
+  ctx.moveTo(13, 14);
+  ctx.bezierCurveTo(21, 12, 23, 4, 18, -1);
+  ctx.stroke();
+  ctx.restore();
+}
+
+export function drawComfortCatDoodleOnCanvas(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  scale = 1,
+  inkColor = '#567899',
+  heartColor = '#D985A2'
+) {
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.scale(scale, scale);
+
+  // Floating heart above kitty
+  ctx.fillStyle = `${heartColor}95`;
+  ctx.beginPath();
+  ctx.moveTo(0, -14);
+  ctx.bezierCurveTo(-7, -18, -7, -25, -2.5, -25);
+  ctx.bezierCurveTo(-0.8, -25, 0, -23.5, 0, -22.5);
+  ctx.bezierCurveTo(0, -23.5, 0.8, -25, 2.5, -25);
+  ctx.bezierCurveTo(7, -25, 7, -18, 0, -14);
+  ctx.fill();
+
+  ctx.fillStyle = '#F3F8FD';
+  ctx.strokeStyle = inkColor;
+  ctx.lineWidth = 2;
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+
+  ctx.beginPath();
+  ctx.moveTo(-12, -2);
+  ctx.lineTo(-14, -12);
+  ctx.lineTo(-5, -7);
+  ctx.quadraticCurveTo(0, -8.5, 5, -7);
+  ctx.lineTo(14, -12);
+  ctx.lineTo(12, -2);
+  ctx.bezierCurveTo(16, 3, 16, 12, 12, 17);
+  ctx.lineTo(-12, 17);
+  ctx.bezierCurveTo(-16, 12, -16, 3, -12, -2);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+
+  // Soft closed eyes
+  ctx.beginPath();
+  ctx.moveTo(-7, 2);
+  ctx.quadraticCurveTo(-5, 4.5, -3, 2);
+  ctx.moveTo(3, 2);
+  ctx.quadraticCurveTo(5, 4.5, 7, 2);
+  ctx.stroke();
+  ctx.restore();
+}
+

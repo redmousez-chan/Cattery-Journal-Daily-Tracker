@@ -13,12 +13,30 @@ export type GoalFrequency = 'daily' | 'weekly_once' | 'custom_weekly' | 'monthly
 export type GoalReminderPeriod = 'morning' | 'midday' | 'evening' | 'night' | 'weekend';
 
 export type CatCoat =
-  | 'calico'
-  | 'ginger'
+  // Work (งาน)
   | 'tuxedo'
+  | 'brown_tabby'
+  | 'scottish_fold'
+  // Finance (การเงิน)
   | 'siamese'
+  | 'ginger'
+  | 'white_cream'
+  // Relationships (ความสัมพันธ์)
+  | 'calico'
+  | 'ragdoll'
+  | 'birman'
+  // Self-Growth (การพัฒนาตัวเอง)
+  | 'bombay'
+  | 'russian_blue'
+  | 'bengal'
+  // Physical Health (สุขภาพกาย)
+  | 'cow_cat'
+  | 'abyssinian'
+  | 'turkish_angora'
+  // Mental Wellness (สุขภาพใจ)
   | 'grey_blue'
-  | 'white_cream';
+  | 'havana_brown'
+  | 'tortoiseshell';
 
 export type CatStage = 1 | 2 | 3 | 4;
 
@@ -27,7 +45,10 @@ export type SecretCatId =
   | 'secret_phoenix'
   | 'secret_mystic'
   | 'secret_maneki'
-  | 'secret_shadow';
+  | 'secret_shadow'
+  | 'secret_harmony_twins'
+  | 'secret_cozy_homemaker'
+  | 'secret_active_buddy';
 
 export interface Goal {
   id: string;
@@ -64,6 +85,8 @@ export interface Goal {
   isNegativeHabit?: boolean; // True when created via Break Negative Habit guided flow
   habitTrigger?: string; // Identified trigger for negative habit
   habitReplacement?: string; // Chosen replacement habit
+  isFamilyShared?: boolean; // True when shared/synced with Family Co-op Space
+  linkedFamilyGoalId?: string; // Linked FamilySharedGoal ID
   createdAt: string;
 }
 
@@ -394,11 +417,135 @@ export interface CustomDayStartSettings {
   manualRolloverConfirmedDate?: string; // Real calendar YYYY-MM-DD when user tapped "Start New Day"
 }
 
+export interface FamilyPrivacySettings {
+  shareMood: boolean;
+  shareRestDay: boolean;
+  shareSharedGoals: boolean;
+  shareFamilyCalendarAndList: boolean;
+  shareCatsHighlight: boolean;
+}
+
+export type FamilyMemberRole = 'owner' | 'member';
+
+export interface FamilyMemberProfile {
+  uid: string;
+  displayName: string;
+  avatarEmoji: string;
+  role: FamilyMemberRole;
+  joinedAt: string;
+  isDemoMember?: boolean;
+  todayMoodScore?: 1 | 2 | 3 | 4 | 5;
+  todayMoodLabel?: string;
+  todayRestDay?: boolean;
+  todayDate?: string; // YYYY-MM-DD
+  activeCatsCount?: number;
+  favoriteCatCoat?: CatCoat;
+  privacy: FamilyPrivacySettings;
+  lastActiveAt: string;
+}
+
+export interface FamilyGoalContribution {
+  displayName: string;
+  amount: number;
+  lastUpdatedAt: string;
+}
+
+export type FamilyCoopGoalCategory = 'general' | 'chore' | 'active' | 'finance';
+
+export interface FamilySharedGoal {
+  id: string;
+  title: string;
+  description?: string;
+  dimension: LifeDimension;
+  category?: FamilyCoopGoalCategory;
+  unit: string;
+  targetTotal: number;
+  currentTotal: number;
+  dailyStepHint?: number;
+  targetDate: string; // YYYY-MM-DD
+  catCoat: CatCoat;
+  catName?: string;
+  createdByUid: string;
+  createdByName: string;
+  contributions: Record<string, FamilyGoalContribution>;
+  completed: boolean;
+  completedAt?: string;
+  createdAt: string;
+}
+
+export interface FamilyCheerMessage {
+  id: string;
+  fromUid: string;
+  fromName: string;
+  toUid?: string;
+  toName?: string;
+  goalTitle?: string;
+  emoji: string;
+  message: string;
+  createdAt: string;
+}
+
+export interface FamilyCalendarItem {
+  id: string;
+  title: string;
+  date: string; // YYYY-MM-DD
+  time?: string; // HH:mm
+  addedByName: string;
+  createdAt: string;
+}
+
+export interface FamilyHouseListItem {
+  id: string;
+  title: string;
+  kind: 'shopping' | 'meal';
+  checked: boolean;
+  addedByName: string;
+  createdAt: string;
+}
+
+export interface FamilyCatCareState {
+  bondingXp: number;
+  happiness?: number;
+  petCount: number;
+  treatCount: number;
+  lastCaredByName?: string;
+  lastCaredAt?: string;
+}
+
+export interface FamilyCoopStats {
+  streakDays: number;
+  lastActiveDate?: string;
+  choreCheckIns: number;
+  activeCheckIns: number;
+  sharedCatCare?: Record<string, FamilyCatCareState>;
+}
+
+export interface FamilyRoom {
+  roomId: string;
+  inviteCode: string;
+  roomName: string;
+  ownerId: string;
+  memberIds: string[];
+  members: Record<string, FamilyMemberProfile>;
+  sharedGoals: FamilySharedGoal[];
+  cheers: FamilyCheerMessage[];
+  unlockedFamilySecretCats: SecretCatId[];
+  totalCoopCheckIns: number;
+  totalCheersSent: number;
+  completedGoalsCount: number;
+  sharedCalendarItems?: FamilyCalendarItem[];
+  sharedHouseList?: FamilyHouseListItem[];
+  coopStats?: FamilyCoopStats;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface AppState {
   hasCompletedFirstGoal: boolean;
   hasSeenTutorial: boolean;
   lastProgressivePromptDate?: string;
   userName: string;
+  guestUserId?: string;
   goals: Goal[];
   cats: CompanionCat[];
   foodUnits: number; // Cat food earned proportionally from daily/weekly goals
@@ -445,4 +592,9 @@ export interface AppState {
   lastCloudSyncAt?: string;
   cloudAccountEmail?: string;
   hasCompletedWelcomeOnboarding?: boolean;
+  familyRoomId?: string;
+  familyInviteCode?: string;
+  familyPrivacy?: FamilyPrivacySettings;
+  familyAvatarEmoji?: string;
+  localFamilyRoom?: FamilyRoom | null;
 }

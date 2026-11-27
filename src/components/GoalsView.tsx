@@ -48,6 +48,7 @@ import type {
   AppState,
   CompanionCat,
   DailyTrackerLog,
+  FamilyRoom,
   Goal,
   GoalHorizon,
   GoalsSectionConfig,
@@ -61,7 +62,9 @@ import {
   DONE_WATERMARK_URL,
   formatGoalReminderSummary,
   getGoalPeriodStatus,
+  isGoalDismissedToday,
 } from '../utils/goalPeriod';
+import { UnifiedSwipeCard } from './UnifiedSwipeCard';
 
 interface GoalsViewProps {
   state?: AppState;
@@ -85,11 +88,28 @@ interface GoalsViewProps {
   onEditGoal: (goal: Goal) => void;
   onDeleteGoal: (goalId: string) => void;
   onLogGoalProgress: (goalId: string, amount: number) => void;
+  onSnoozeGoalToday?: (goalId: string) => void;
+  onUnsnoozeGoalToday?: (goalId: string) => void;
   onScaleGoalTarget?: (goalId: string, mode: 'up' | 'down' | 'mini_today') => void;
   onShareGoal?: (goal: Goal, cat: CompanionCat) => void;
   onOpenGoalCompletion?: (goalId: string) => void;
   onDismissGoalCompletionAlert?: (goalId: string, permanent?: boolean) => void;
   onActionToast?: (title: string, detail?: string) => void;
+  familyRoom?: FamilyRoom | null;
+  currentFamilyUid?: string;
+  currentUserName?: string;
+  initialScope?: 'personal' | 'family' | 'all';
+  onScopeChange?: (scope: 'personal' | 'family' | 'all') => void;
+  onOpenFamilyManage?: () => void;
+  onCreateFamilyGoal?: () => void;
+  onLogFamilyGoalProgress?: (goalId: string, delta: number) => Promise<void>;
+  onSendFamilyCheer?: (input: {
+    emoji: string;
+    message: string;
+    toUid?: string;
+    toName?: string;
+    goalTitle?: string;
+  }) => Promise<void>;
 }
 
 const DIMENSION_CARD_TONE: Record<LifeDimension, string> = {
@@ -173,15 +193,41 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
   onEditGoal,
   onDeleteGoal,
   onLogGoalProgress,
+  onSnoozeGoalToday,
+  onUnsnoozeGoalToday,
   onScaleGoalTarget,
   onShareGoal,
   onOpenGoalCompletion,
   onDismissGoalCompletionAlert,
   onActionToast,
+  familyRoom = null,
+  currentFamilyUid = '',
+  currentUserName = '',
+  initialScope,
+  onScopeChange,
+  onOpenFamilyManage,
+  onCreateFamilyGoal,
+  onLogFamilyGoalProgress,
+  onSendFamilyCheer,
 }) => {
   const isEn = language === 'en';
   const locale = isEn ? 'en-US' : 'th-TH';
   const t = getT(language);
+  const [scopeView, setScopeView] = useState<'personal' | 'family' | 'all'>(
+    initialScope || 'personal'
+  );
+  const [familyCustomAmounts, setFamilyCustomAmounts] = useState<Record<string, string>>({});
+
+  const changeScopeView = (next: 'personal' | 'family' | 'all') => {
+    setScopeView(next);
+    onScopeChange?.(next);
+  };
+
+  useEffect(() => {
+    if (initialScope && initialScope !== scopeView) {
+      setScopeView(initialScope);
+    }
+  }, [initialScope]);
   const [subTab, setSubTab] = useState<'goals' | 'insights' | 'milestones'>('goals');
   const [horizonFilter, setHorizonFilter] = useState<GoalHorizon | 'all'>('all');
   const [dimensionFilter, setDimensionFilter] = useState<LifeDimension | 'all'>('all');
@@ -780,10 +826,31 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
               const lastUpdatedText = formatLastUpdatedDate(lastUpdatedKey, todayKey, isEn);
               const dimCardTone = DIMENSION_CARD_TONE[goal.dimension];
               const reminderLabel = formatGoalReminderSummary(goal, isEn);
+              const isSnoozedToday = isGoalDismissedToday(goal, dailyLogs, todayKey);
+              const remainingToComplete = Math.max(1, goal.dailyTarget - todayVal);
 
               return (
-                <article
+                <UnifiedSwipeCard
                   key={goal.id}
+                  language={language}
+                  roundedClass="rounded-3xl"
+                  disabled={customizeMode || periodDone}
+                  snoozeLabel={isEn ? 'Tomorrow ➡️' : 'เลื่อนไปพรุ่งนี้ ➡️'}
+                  completeLabel={isEn ? '⬅️ Done' : '⬅️ ทำเสร็จแล้ว'}
+                  onSnoozeTomorrow={
+                    onSnoozeGoalToday
+                      ? () => {
+                          onSnoozeGoalToday(goal.id);
+                          onActionToast?.(
+                            isEn ? 'Moved to tomorrow' : 'เลื่อนไปวันพรุ่งนี้แล้ว',
+                            goal.actionPlanTitle || goal.title
+                          );
+                        }
+                      : undefined
+                  }
+                  onComplete={() => handleLogWithFeedback(goal, remainingToComplete)}
+                >
+                <article
                   id={`goal-card-${goal.id}`}
                   className={`relative overflow-hidden rounded-3xl p-4 space-y-3 scroll-mt-24 transition-all ${
                     periodDone
@@ -864,6 +931,11 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
                             <span>
                               ✓ {isEn ? periodStatus.doneLabelEn : periodStatus.doneLabelTh}
                             </span>
+                          </span>
+                        )}
+                        {!todayDone && isSnoozedToday && (
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-[#FCECD2] dark:bg-[#3B2A14] text-[11px] font-semibold text-[#9A5512] dark:text-[#F6C586] whitespace-nowrap">
+                            <span>{isEn ? 'Snoozed → Tomorrow' : 'เลื่อนไปพรุ่งนี้แล้ว'}</span>
                           </span>
                         )}
                         {todayLoggedPartial && (
@@ -1288,6 +1360,7 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
                     </button>
                   </form>
                 </article>
+                </UnifiedSwipeCard>
               );
               };
 
@@ -1295,8 +1368,8 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
                 <div className="space-y-6">
                   {/* TOP ZONE: Incomplete goals for the current period */}
                   <div className="space-y-2.5">
-                    {completedInPeriodGoals.length > 0 && (
-                      <div className="flex items-center justify-between px-1">
+                    <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 px-1">
+                      {completedInPeriodGoals.length > 0 ? (
                         <h3 className="text-xs sm:text-sm font-semibold text-[#1A2620] dark:text-[#EDF2EE] flex items-center gap-1.5">
                           <Target className="w-3.5 h-3.5 text-[#2F6B4F] dark:text-[#7AC49D]" />
                           <span>
@@ -1305,8 +1378,17 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
                               : `ยังไม่ครบเป้าในรอบนี้ (${incompleteGoals.length})`}
                           </span>
                         </h3>
-                      </div>
-                    )}
+                      ) : (
+                        <span />
+                      )}
+                      {incompleteGoals.length > 0 && (
+                        <span className="text-[11px] text-[#5E6B63] dark:text-[#98A69D]">
+                          {isEn
+                            ? 'Swipe right = Tomorrow ➡️ · Swipe left = Done ⬅️'
+                            : 'ปัดขวา = เลื่อนไปพรุ่งนี้ ➡️ · ปัดซ้าย = ทำเสร็จแล้ว ⬅️'}
+                        </span>
+                      )}
+                    </div>
                     {incompleteGoals.length > 0 ? (
                       <div className="grid grid-cols-1 lg:grid-cols-2 gap-3.5">
                         {incompleteGoals.map(renderGoalCard)}
@@ -1489,16 +1571,74 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
   };
 
   return (
-    <div className="space-y-3.5 sm:space-y-4">
+    <div className="space-y-3.5 sm:space-y-4 pb-24">
       {/* Header + Segmented View Switcher (Goals / Weekly & Radar Analytics / Milestones) */}
       <div
         data-tour="goals-section"
         className="flex flex-col lg:flex-row lg:items-end justify-between gap-2.5 sm:gap-3 min-w-0"
       >
-        <div className="min-w-0 flex-1">
-          <h1 className="text-xl sm:text-2xl font-semibold break-words">{t.goalsPageTitle}</h1>
-          <p className="text-xs sm:text-sm text-[#5E6B63] dark:text-[#98A69D] mt-0.5 break-words">
-            {subTab === 'goals'
+        <div className="min-w-0 flex-1 space-y-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h1 className="text-xl sm:text-2xl font-semibold break-words">{t.goalsPageTitle}</h1>
+            <div className="flex flex-wrap items-center gap-1.5">
+              <div
+                role="group"
+                aria-label={isEn ? 'Personal or Family view' : 'สลับมุมมองส่วนตัวและครอบครัว'}
+                className="inline-flex items-center gap-1 p-1 rounded-xl bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 shrink-0"
+              >
+                <button
+                  type="button"
+                  onClick={() => changeScopeView('personal')}
+                  className={`min-h-[32px] px-2.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1 whitespace-nowrap transition-colors ${
+                    scopeView === 'personal'
+                      ? 'bg-[#2F6B4F] text-white'
+                      : 'text-[#5E6B63] dark:text-[#98A69D] hover:text-[#1A2620] dark:hover:text-white'
+                  }`}
+                >
+                  <span>👤</span>
+                  <span>{isEn ? 'Personal' : 'เป้าหมายส่วนตัว'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => changeScopeView('family')}
+                  className={`min-h-[32px] px-2.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1 whitespace-nowrap transition-colors ${
+                    scopeView === 'family'
+                      ? 'bg-amber-600 text-white'
+                      : 'text-[#5E6B63] dark:text-[#98A69D] hover:text-[#1A2620] dark:hover:text-white'
+                  }`}
+                >
+                  <span>🏠</span>
+                  <span>{isEn ? 'Family' : 'เป้าหมายร่วมครอบครัว'}</span>
+                  {familyRoom && familyRoom.sharedGoals.length > 0 && (
+                    <span className="font-mono-num text-[10px] opacity-90">
+                      ({familyRoom.sharedGoals.length})
+                    </span>
+                  )}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => changeScopeView('all')}
+                  className={`min-h-[32px] px-2 rounded-lg text-xs font-semibold inline-flex items-center gap-1 whitespace-nowrap transition-colors ${
+                    scopeView === 'all'
+                      ? 'bg-[#2F6B4F] text-white'
+                      : 'text-[#5E6B63] dark:text-[#98A69D] hover:text-[#1A2620] dark:hover:text-white'
+                  }`}
+                >
+                  <span>{isEn ? 'All' : 'รวม'}</span>
+                </button>
+              </div>
+            </div>
+          </div>
+          <p className="text-xs sm:text-sm text-[#5E6B63] dark:text-[#98A69D] break-words">
+            {scopeView === 'family'
+              ? isEn
+                ? 'Track shared goals together, celebrate each member’s steps, and send warm cat cheers.'
+                : 'ช่วยกันขยับหลอดเป้าหมายครอบครัว ดูสัดส่วนความตั้งใจของแต่ละคน และส่งกำลังใจให้กันได้ทันที'
+              : scopeView === 'all'
+              ? isEn
+                ? 'Viewing both your Family Co-op goals and Personal goals side-by-side.'
+                : 'แสดงเป้าหมายร่วมครอบครัวและเป้าหมายส่วนตัวรวมไว้ในหน้าเดียว'
+              : subTab === 'goals'
               ? isEn
                 ? 'Log your progress directly to update goals and earn food for each companion cat.'
                 : 'กรอกตัวเลขความคืบหน้าที่ทำได้จริงลงช่องได้เลย เพื่ออัปเดตเป้าและรับอาหารเฉพาะแมวของเป้านั้น'
@@ -1512,7 +1652,7 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
           </p>
         </div>
 
-        {state && (
+        {state && scopeView !== 'family' && (
           <div
             role="tablist"
             aria-label={isEn ? 'Goals sections' : 'มุมมองหน้าเป้าหมาย'}
@@ -1664,53 +1804,417 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
         </div>
       )}
 
-      {subTab === 'goals' && (() => {
-        const visibleSections = effectiveSections.filter(
-          (s) => s.visible || (s.id === 'activeGoals' && Boolean(highlightedGoalId))
-        );
-        const hasHorizon = visibleSections.some((s) => s.id === 'horizonFilter');
-        const hasDimension = visibleSections.some((s) => s.id === 'dimensionFilter');
-        let renderedCombinedFilterRow = false;
-
-        return (
-          <div className="space-y-4">
-            {visibleSections.map((s) => {
-              if (
-                hasHorizon &&
-                hasDimension &&
-                (s.id === 'horizonFilter' || s.id === 'dimensionFilter')
-              ) {
-                if (renderedCombinedFilterRow) return null;
-                renderedCombinedFilterRow = true;
-                return (
-                  <div
-                    key="combinedFilterRow"
-                    className="grid grid-cols-2 gap-2 items-center"
-                  >
-                    {renderHorizonDropdown()}
-                    {renderDimensionDropdown()}
+      {(scopeView === 'family' || scopeView === 'all') && (
+        <section className="space-y-3">
+          {!familyRoom ? (
+            scopeView === 'family' && (
+              <div className="rounded-3xl bg-gradient-to-br from-[#FFFBF3] to-[#F4FAF6] dark:from-[#211C13] dark:to-[#15221B] border-2 border-amber-400/40 p-6 text-center space-y-3">
+                <div className="text-3xl">🏡🐾</div>
+                <h2 className="text-base font-bold">
+                  {isEn ? 'Start Your Family Co-op Goals' : 'เริ่มสร้างเป้าหมายร่วมกับครอบครัว'}
+                </h2>
+                <p className="text-xs sm:text-sm text-[#5E6B63] dark:text-[#98A69D] max-w-md mx-auto leading-relaxed">
+                  {isEn
+                    ? 'Create a family home for a 6-digit invite code or join an existing one to track shared goals and send warm cheers together.'
+                    : 'สร้างบ้านครอบครัวเพื่อรับรหัสเชิญ 6 หลัก หรือกรอกรหัสเข้าร่วมกับคนรักและครอบครัว เพื่อช่วยกันทำเป้าหมายและส่งกำลังใจให้กัน'}
+                </p>
+                <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
+                  {onOpenFamilyManage && (
+                    <button
+                      type="button"
+                      onClick={onOpenFamilyManage}
+                      className="min-h-[42px] px-4 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs sm:text-sm font-semibold"
+                    >
+                      ⚙️ {isEn ? 'Manage Family Home' : 'จัดการบ้านครอบครัว / รับรหัสเชิญ'}
+                    </button>
+                  )}
+                  {onCreateFamilyGoal && (
+                    <button
+                      type="button"
+                      onClick={onCreateFamilyGoal}
+                      className="min-h-[42px] px-4 rounded-xl border border-[#2F6B4F]/35 text-[#2F6B4F] dark:text-[#7AC49D] hover:bg-[#2F6B4F]/8 text-xs sm:text-sm font-semibold"
+                    >
+                      + {isEn ? 'Create Co-op Goal' : 'สร้างเป้าหมายครอบครัวแรก'}
+                    </button>
+                  )}
+                </div>
+              </div>
+            )
+          ) : (
+            <>
+              <div className="rounded-2xl bg-[#FFF9ED] dark:bg-[#211C13] border border-amber-400/45 px-4 py-3 flex flex-wrap items-center justify-between gap-2.5">
+                <div className="min-w-0">
+                  <div className="text-sm font-bold flex items-center gap-2 flex-wrap">
+                    <span>🏠 {familyRoom.roomName}</span>
+                    <span className="text-[11px] font-mono-num px-2 py-0.5 rounded-lg bg-white/85 dark:bg-white/10 text-amber-800 dark:text-amber-300 border border-amber-400/30">
+                      {familyRoom.inviteCode}
+                    </span>
                   </div>
-                );
-              }
-              return renderSection(s.id);
-            })}
-          </div>
-        );
-      })()}
+                  <p className="text-xs text-[#5E6B63] dark:text-[#98A69D] mt-0.5">
+                    {Object.keys(familyRoom.members || {}).length}{' '}
+                    {isEn ? 'members' : 'สมาชิกในบ้าน'} · {familyRoom.sharedGoals.length}{' '}
+                    {isEn ? 'shared goals' : 'เป้าหมายร่วมกัน'}
+                  </p>
+                  <p className="text-[11px] text-[#5E6B63] dark:text-[#98A69D] mt-0.5">
+                    {isEn
+                      ? 'Swipe right = Tomorrow ➡️ · Swipe left = Done ⬅️'
+                      : 'ปัดขวา = เลื่อนไปพรุ่งนี้ ➡️ · ปัดซ้าย = ทำเสร็จแล้ว ⬅️'}
+                  </p>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  {onCreateFamilyGoal && (
+                    <button
+                      type="button"
+                      onClick={onCreateFamilyGoal}
+                      className="min-h-[36px] px-3 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold inline-flex items-center gap-1 whitespace-nowrap"
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                      <span>{isEn ? 'New Co-op Goal' : 'เพิ่มเป้าหมายครอบครัว'}</span>
+                    </button>
+                  )}
+                  {onOpenFamilyManage && (
+                    <button
+                      type="button"
+                      onClick={onOpenFamilyManage}
+                      className="min-h-[36px] px-3 rounded-xl bg-white dark:bg-[#101714] border border-amber-400/40 hover:border-amber-500 text-xs font-semibold whitespace-nowrap"
+                    >
+                      ⚙️ {isEn ? 'Manage Home' : 'จัดการบ้านครอบครัว'}
+                    </button>
+                  )}
+                </div>
+              </div>
 
-      {subTab === 'insights' && state && (
-        <WeeklyInsightsModule
-          state={state}
-          onNavigateTab={(tab) => onNavigateTab?.(tab)}
-          onOpenOnboarding={onOpenOnboarding}
-        />
+              {familyRoom.sharedGoals.length === 0 ? (
+                scopeView === 'family' && (
+                  <div className="rounded-3xl bg-white dark:bg-[#17211C] border border-dashed border-amber-400/40 p-6 text-center space-y-2.5">
+                    <div className="text-2xl">🌱🐾</div>
+                    <div className="text-sm font-semibold">
+                      {isEn ? 'No shared goals yet' : 'ยังไม่มีเป้าหมายที่ทำร่วมกัน'}
+                    </div>
+                    {onCreateFamilyGoal && (
+                      <button
+                        type="button"
+                        onClick={onCreateFamilyGoal}
+                        className="min-h-[38px] px-4 rounded-xl bg-amber-600 text-white text-xs font-semibold"
+                      >
+                        + {isEn ? 'Create First Co-op Goal' : 'สร้างเป้าหมายร่วมกับครอบครัว'}
+                      </button>
+                    )}
+                  </div>
+                )
+              ) : (
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-3.5">
+                  {familyRoom.sharedGoals.map((fg) => {
+                    const pct = Math.min(
+                      100,
+                      Math.round((fg.currentTotal / Math.max(1, fg.targetTotal)) * 100)
+                    );
+                    const dim = DIMENSION_MAP[fg.dimension];
+                    const step = fg.dailyStepHint || Math.max(1, Math.round(fg.targetTotal / 20));
+                    const swipeDoneDelta =
+                      fg.currentTotal < fg.targetTotal
+                        ? Math.min(step, Math.max(1, fg.targetTotal - fg.currentTotal))
+                        : step;
+                    const isSnoozedToday = (
+                      dailyLogs[todayKey]?.dismissedGoalIds || []
+                    ).includes(`family:${fg.id}`);
+                    const memberList = Object.values(familyRoom.members || {});
+                    const partner = memberList.find((m) => m.uid !== currentFamilyUid);
+                    // Show every member's share (including 0) so the split is always clear
+                    const memberShares = memberList.map((m) => ({
+                      uid: m.uid,
+                      emoji: m.avatarEmoji || '🐾',
+                      label:
+                        m.uid === currentFamilyUid
+                          ? isEn
+                            ? 'You'
+                            : 'คุณ'
+                          : m.displayName,
+                      amount: fg.contributions?.[m.uid]?.amount ?? 0,
+                    }));
+
+                    return (
+                      <UnifiedSwipeCard
+                        key={fg.id}
+                        language={language}
+                        roundedClass="rounded-3xl"
+                        snoozeLabel={isEn ? 'Tomorrow ➡️' : 'เลื่อนไปพรุ่งนี้ ➡️'}
+                        completeLabel={isEn ? '⬅️ Done' : '⬅️ ทำเสร็จแล้ว'}
+                        onSnoozeTomorrow={
+                          onSnoozeGoalToday
+                            ? () => {
+                                onSnoozeGoalToday(`family:${fg.id}`);
+                                onActionToast?.(
+                                  isEn ? 'Snoozed until tomorrow' : 'เลื่อนไปพรุ่งนี้แล้ว',
+                                  fg.title
+                                );
+                              }
+                            : undefined
+                        }
+                        onComplete={
+                          onLogFamilyGoalProgress
+                            ? () => {
+                                void onLogFamilyGoalProgress(fg.id, swipeDoneDelta);
+                              }
+                            : undefined
+                        }
+                      >
+                        <article
+                          className={`relative overflow-hidden rounded-3xl p-4 space-y-3 border-2 shadow-xs transition-all ${
+                            fg.completed
+                              ? 'bg-[#EDF7F0]/95 dark:bg-[#13261C]/95 border-emerald-500/45 ring-1 ring-emerald-500/20'
+                              : isSnoozedToday
+                              ? 'bg-[#FAF8F4]/90 dark:bg-[#171E1A]/90 border-amber-400/35 opacity-80'
+                              : 'bg-gradient-to-br from-[#FFFBF3] via-white to-[#F4FAF6] dark:from-[#221D14] dark:via-[#17211C] dark:to-[#13221A] border-amber-400/55 dark:border-amber-400/35'
+                          }`}
+                        >
+                          {/* 1. HEADER: Matches Personal Goal Card structure; Send Cheer safely in top-right */}
+                          <div className="space-y-2">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <div className="flex-1 min-w-[120px] flex flex-wrap items-center gap-1.5">
+                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[11px] font-bold bg-amber-500/18 text-amber-800 dark:text-amber-300 border border-amber-400/35 whitespace-nowrap">
+                                  🏠 {isEn ? 'Family' : 'ครอบครัว'}
+                                </span>
+                                {dim && (
+                                  <span
+                                    className="inline-flex items-center px-2 py-0.5 rounded-lg text-[11px] font-semibold whitespace-nowrap"
+                                    style={{
+                                      color: dim.accentHex,
+                                      backgroundColor: `${dim.accentHex}18`,
+                                    }}
+                                  >
+                                    {isEn ? dim.labelEn : dim.labelTh}
+                                  </span>
+                                )}
+                                {fg.completed && (
+                                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-[#2F6B4F]/15 text-[11px] font-semibold text-[#2F6B4F] dark:text-[#7AC49D] whitespace-nowrap">
+                                    <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                                    <span>{isEn ? 'Done Together' : 'สำเร็จด้วยกัน'}</span>
+                                  </span>
+                                )}
+                                {!fg.completed && isSnoozedToday && (
+                                  <button
+                                    type="button"
+                                    onClick={() => onUnsnoozeGoalToday?.(`family:${fg.id}`)}
+                                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-amber-500/15 text-[11px] font-semibold text-amber-800 dark:text-amber-300 whitespace-nowrap hover:bg-amber-500/25"
+                                    title={isEn ? 'Tap to restore today' : 'แตะเพื่อนำกลับมาทำวันนี้'}
+                                  >
+                                    <span>
+                                      {isEn ? 'Snoozed → Tomorrow ↩' : 'เลื่อนไปพรุ่งนี้แล้ว ↩'}
+                                    </span>
+                                  </button>
+                                )}
+                              </div>
+
+                              {/* Top-Right Cluster: Send Cheer (never blocked by bottom-right FAB) + Cat Avatar */}
+                              <div className="flex items-center gap-1.5 shrink-0">
+                                {onSendFamilyCheer && (
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      const sender =
+                                        currentUserName?.trim() ||
+                                        (isEn ? 'Your partner' : 'สมาชิกในบ้าน');
+                                      void onSendFamilyCheer({
+                                        emoji: '🐾',
+                                        message: isEn
+                                          ? `${sender} sent a happy cat high-five on "${fg.title}"!`
+                                          : `${sender} ส่งน้องแมวมาแปะมือส่งกำลังใจในเป้าหมาย "${fg.title}"!`,
+                                        toUid: partner?.uid,
+                                        toName: partner?.displayName,
+                                        goalTitle: fg.title,
+                                      });
+                                    }}
+                                    className="min-h-[30px] px-2.5 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-400/50 text-amber-800 dark:text-amber-200 hover:bg-amber-100 dark:hover:bg-amber-900/50 text-[11px] font-semibold inline-flex items-center gap-1 whitespace-nowrap"
+                                  >
+                                    <span>🐾</span>
+                                    <span>{isEn ? 'Cheer' : 'ส่งกำลังใจ'}</span>
+                                  </button>
+                                )}
+                                <div className="w-9 h-9 rounded-xl bg-white dark:bg-[#101714] border border-amber-400/35 flex items-center justify-center shrink-0">
+                                  <CatSvg
+                                    coat={fg.catCoat || 'calico'}
+                                    size={32}
+                                    animState={fg.completed ? 'happy' : 'idle'}
+                                  />
+                                </div>
+                              </div>
+                            </div>
+
+                            {/* Full-width balanced goal title matching Personal Goal Card */}
+                            <h2 className="text-base sm:text-[17px] font-bold text-[#1A2620] dark:text-[#EDF2EE] leading-snug break-words">
+                              {fg.title}
+                            </h2>
+                          </div>
+
+                          {/* 2. PROGRESS SUMMARY & MEMBER CONTRIBUTION SPLIT */}
+                          <div className="space-y-1.5">
+                            <div className="flex items-center justify-between gap-2 text-xs">
+                              <span className="font-mono-num font-semibold text-[#1A2620] dark:text-[#EDF2EE]">
+                                {fg.currentTotal.toLocaleString(locale)} /{' '}
+                                {fg.targetTotal.toLocaleString(locale)} {fg.unit}
+                              </span>
+                              <span className="font-mono-num font-bold text-amber-700 dark:text-amber-300 shrink-0">
+                                • {pct}%
+                              </span>
+                            </div>
+
+                            <div className="h-2.5 w-full rounded-full bg-black/8 dark:bg-white/10 overflow-hidden">
+                              <div
+                                className="h-full rounded-full transition-all duration-500"
+                                style={{
+                                  width: `${pct}%`,
+                                  backgroundColor: fg.completed ? '#16A34A' : '#D97706',
+                                }}
+                              />
+                            </div>
+
+                            {memberShares.length > 0 && (
+                              <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-[#425249] dark:text-[#B8C7BE] pt-0.5">
+                                {memberShares.map((ms, idx) => (
+                                  <React.Fragment key={ms.uid}>
+                                    {idx > 0 && <span className="text-[#8FA095]">•</span>}
+                                    <span className="inline-flex items-center gap-1 whitespace-nowrap">
+                                      <span>{ms.emoji}</span>
+                                      <span className="font-medium">
+                                        {ms.label}:{' '}
+                                        <span className="font-mono-num font-semibold text-[#1A2620] dark:text-white">
+                                          {ms.amount.toLocaleString(locale)} {fg.unit}
+                                        </span>
+                                      </span>
+                                    </span>
+                                  </React.Fragment>
+                                ))}
+                              </div>
+                            )}
+                          </div>
+
+                          {/* 3. COHESIVE HYBRID INPUT BAR (Exact match with Personal Goal Card) */}
+                          {onLogFamilyGoalProgress && (
+                            <form
+                              onSubmit={(e) => {
+                                e.preventDefault();
+                                const rawVal = Number(familyCustomAmounts[fg.id]);
+                                const delta = rawVal > 0 ? rawVal : step;
+                                void onLogFamilyGoalProgress(fg.id, delta);
+                                setFamilyCustomAmounts((prev) => ({ ...prev, [fg.id]: '' }));
+                              }}
+                              className="flex items-center gap-1.5 sm:gap-2 pt-0.5"
+                            >
+                              <button
+                                type="button"
+                                onClick={() => void onLogFamilyGoalProgress(fg.id, step)}
+                                title={
+                                  isEn
+                                    ? `Quick add +${step.toLocaleString(locale)} ${fg.unit}`
+                                    : `บวกด่วน +${step.toLocaleString(locale)} ${fg.unit}`
+                                }
+                                className="min-h-[42px] px-3 rounded-xl bg-amber-500/14 text-amber-800 dark:text-amber-300 hover:bg-amber-500/22 text-xs sm:text-sm font-mono-num font-semibold whitespace-nowrap shrink-0 transition-colors"
+                              >
+                                +{step.toLocaleString(locale)}
+                              </button>
+
+                              <input
+                                type="number"
+                                inputMode="decimal"
+                                min={0.1}
+                                step="any"
+                                value={familyCustomAmounts[fg.id] || ''}
+                                onChange={(e) =>
+                                  setFamilyCustomAmounts((prev) => ({
+                                    ...prev,
+                                    [fg.id]: e.target.value,
+                                  }))
+                                }
+                                aria-label={
+                                  isEn
+                                    ? `Enter progress for ${fg.title} in ${fg.unit}`
+                                    : `ระบุตัวเลขสำหรับ ${fg.title} (${fg.unit})`
+                                }
+                                placeholder={
+                                  isEn
+                                    ? `Amount (${fg.unit})`
+                                    : `ระบุตัวเลข (${fg.unit})`
+                                }
+                                className="flex-1 min-w-0 min-h-[42px] rounded-xl border border-amber-400/40 dark:border-amber-400/25 bg-white/90 dark:bg-[#101714]/85 px-3 text-sm font-mono-num text-[#1A2620] dark:text-white focus:outline-none focus:border-[#2F6B4F]"
+                              />
+
+                              <button
+                                type="submit"
+                                className="min-h-[42px] px-3.5 sm:px-4 rounded-xl bg-[#2F6B4F] hover:bg-[#25573F] text-white text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 shrink-0 transition-colors"
+                              >
+                                <Check className="w-3.5 h-3.5 shrink-0" />
+                                <span>{isEn ? 'Save' : 'บันทึก'}</span>
+                              </button>
+                            </form>
+                          )}
+                        </article>
+                      </UnifiedSwipeCard>
+                    );
+                  })}
+                </div>
+              )}
+            </>
+          )}
+        </section>
       )}
 
-      {subTab === 'milestones' && state && (
-        <MilestonesSection
-          state={state}
-          onNavigateCatShop={onNavigateTab ? () => onNavigateTab('garden') : undefined}
-        />
+      {(scopeView === 'personal' || scopeView === 'all') && (
+        <>
+          {scopeView === 'all' && (
+            <div className="pt-1 flex items-center gap-2 text-xs font-semibold text-[#5E6B63] dark:text-[#98A69D]">
+              <span>👤 {isEn ? 'Personal Goals' : 'เป้าหมายส่วนตัวของคุณ'}</span>
+            </div>
+          )}
+          {subTab === 'goals' && (() => {
+            const visibleSections = effectiveSections.filter(
+              (s) => s.visible || (s.id === 'activeGoals' && Boolean(highlightedGoalId))
+            );
+            const hasHorizon = visibleSections.some((s) => s.id === 'horizonFilter');
+            const hasDimension = visibleSections.some((s) => s.id === 'dimensionFilter');
+            let renderedCombinedFilterRow = false;
+
+            return (
+              <div className="space-y-4">
+                {visibleSections.map((s) => {
+                  if (
+                    hasHorizon &&
+                    hasDimension &&
+                    (s.id === 'horizonFilter' || s.id === 'dimensionFilter')
+                  ) {
+                    if (renderedCombinedFilterRow) return null;
+                    renderedCombinedFilterRow = true;
+                    return (
+                      <div
+                        key="combinedFilterRow"
+                        className="grid grid-cols-2 gap-2 items-center"
+                      >
+                        {renderHorizonDropdown()}
+                        {renderDimensionDropdown()}
+                      </div>
+                    );
+                  }
+                  return renderSection(s.id);
+                })}
+              </div>
+            );
+          })()}
+
+          {subTab === 'insights' && state && (
+            <WeeklyInsightsModule
+              state={state}
+              onNavigateTab={(tab) => onNavigateTab?.(tab)}
+              onOpenOnboarding={onOpenOnboarding}
+            />
+          )}
+
+          {subTab === 'milestones' && state && (
+            <MilestonesSection
+              state={state}
+              onNavigateCatShop={onNavigateTab ? () => onNavigateTab('garden') : undefined}
+            />
+          )}
+        </>
       )}
     </div>
   );
