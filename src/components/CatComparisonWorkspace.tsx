@@ -380,8 +380,8 @@ export const CatComparisonWorkspace: React.FC<CatComparisonWorkspaceProps> = ({
                         {row.cat.unlocked
                           ? row.cat.name
                           : isEn
-                          ? 'Mystery'
-                          : 'ปริศนา'}
+                          ? 'Pending (?)'
+                          : 'รอเปิดตัว'}
                       </span>
                     </button>
                   );
@@ -429,8 +429,8 @@ export const CatComparisonWorkspace: React.FC<CatComparisonWorkspaceProps> = ({
                     {selectedRow.cat.unlocked
                       ? selectedRow.cat.name
                       : isEn
-                      ? 'Mystery Cat'
-                      : 'น้องแมวปริศนา'}
+                      ? 'Mystery Cat (Pending Reveal)'
+                      : 'น้องแมวปริศนา (รอเปิดตัว)'}
                   </span>
                   <span className="text-xs text-[#5E6B63] dark:text-[#98A69D]">·</span>
                   <span className={`text-xs font-semibold ${getQuadrantTextClass(selectedRow.quadrantId)}`}>

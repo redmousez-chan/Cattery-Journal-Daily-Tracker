@@ -8,7 +8,11 @@ export type LifeDimension =
 
 export type GoalHorizon = 'life' | 'year' | 'month' | 'week' | 'day';
 
+export type GoalTrackingMode = 'cumulative' | 'periodic';
+
 export type GoalFrequency = 'daily' | 'weekly_once' | 'custom_weekly' | 'monthly';
+
+export type FamilyGoalFrequency = 'daily' | 'weekly' | 'monthly';
 
 export type GoalReminderPeriod = 'morning' | 'midday' | 'evening' | 'night' | 'weekend';
 
@@ -61,6 +65,8 @@ export interface Goal {
   unit: string;
   totalTarget: number;
   currentProgress: number;
+  trackingMode?: GoalTrackingMode; // 'cumulative' (accumulate total until 100%) | 'periodic' (reset per day/week/month)
+  periodTarget?: number; // Explicit per-cycle target when trackingMode === 'periodic' (e.g., 3 times/week)
   frequency?: GoalFrequency;
   daysPerWeek?: number;
   yearlyTarget?: number;
@@ -76,6 +82,7 @@ export interface Goal {
   miniHabitTarget?: number; // Reduced recovery target for low-energy days
   miniHabitModeDate?: string; // YYYY-MM-DD when user opted into mini-habit mode today
   coachDismissedDate?: string; // YYYY-MM-DD when user kindly paused/snoozed coach prompt
+  snoozedUntil?: string; // YYYY-MM-DD (Logical tomorrow date when user swipes right to snooze)
   lastScaledAt?: string; // YYYY-MM-DD last time user scaled target up or down
   trackingEnded?: boolean; // True once goal tracking is concluded (Hall of Fame or retired)
   completedAt?: string; // YYYY-MM-DD when tracking ended
@@ -137,12 +144,15 @@ export interface CompanionCat {
   hallOfFameFinalPct?: number;
   roomPos?: { xPercent: number; bottomPx: number }; // Custom user-dragged position in Living Room
   gardenPos?: { xPercent: number; bottomPx: number }; // Custom user-dragged position in Garden
+  bedroomPos?: { xPercent: number; bottomPx: number }; // Custom user-dragged position in Cozy Bedroom
   isSecret?: boolean; // True for special hidden Secret Cats
   secretId?: SecretCatId; // Unique secret cat archetype
   bondingXp?: number; // Bonding XP earned via shared treats & petting (for Secret Cats)
   bondingLevel?: number; // Bonding level 1..10 (for Secret Cats)
   createdAt: string;
 }
+
+export type CatSanctuaryScene = 'room' | 'garden' | 'bedroom';
 
 export type BuJoEntryType = 'task' | 'event' | 'note' | 'idea' | 'dream' | 'meal' | 'priority';
 export type BuJoStatus = 'open' | 'done' | 'migrated' | 'canceled';
@@ -205,6 +215,8 @@ export interface DailyTrackerLog {
   goalFoodAwarded?: Record<string, number>; // goalId -> food units already awarded today (proportional cap)
   moodScore?: 1 | 2 | 3 | 4 | 5;
   moodTags: string[];
+  subEmotions?: string[]; // Contextual sub-emotions selected in 2-step mood check-in (max 3)
+  weatherSnapshot?: WeatherSnapshot; // Frozen historical weather snapshot captured for this date
   activities?: string[]; // Daylio-style daily activity IDs with cute emojis
   moodReason?: string;
   bedtimeStory?: string;
@@ -461,6 +473,11 @@ export interface FamilySharedGoal {
   unit: string;
   targetTotal: number;
   currentTotal: number;
+  trackingMode?: GoalTrackingMode; // 'cumulative' (default) | 'periodic' (daily/weekly/monthly cycle)
+  frequency?: FamilyGoalFrequency; // 'daily' | 'weekly' | 'monthly' when trackingMode === 'periodic'
+  periodTarget?: number; // Target per cycle when trackingMode === 'periodic'
+  periodLogs?: Record<string, number>; // periodKey (YYYY-MM-DD | YYYY-Www | YYYY-MM) -> total logged in period
+  memberPeriodContributions?: Record<string, Record<string, number>>; // periodKey -> { [uid]: amount }
   dailyStepHint?: number;
   targetDate: string; // YYYY-MM-DD
   catCoat: CatCoat;
@@ -470,6 +487,7 @@ export interface FamilySharedGoal {
   contributions: Record<string, FamilyGoalContribution>;
   completed: boolean;
   completedAt?: string;
+  snoozedUntil?: string; // YYYY-MM-DD (Logical tomorrow date when snoozed)
   createdAt: string;
 }
 
@@ -560,6 +578,7 @@ export interface AppState {
   customActivities: CustomActivityItem[];
   ownedCatRoomItems: string[];
   placedCatRoomItems: string[];
+  placedParkItems?: string[]; // Owned decor items placed in the Public Family Cat Park
   routineReminders: string[];
   dailyLogs: Record<string, DailyTrackerLog>;
   transactions: FinanceTransaction[];
@@ -597,4 +616,5 @@ export interface AppState {
   familyPrivacy?: FamilyPrivacySettings;
   familyAvatarEmoji?: string;
   localFamilyRoom?: FamilyRoom | null;
+  snoozedGoalsUntil?: Record<string, string>; // goalId or `family:${id}` -> YYYY-MM-DD (logical tomorrow)
 }

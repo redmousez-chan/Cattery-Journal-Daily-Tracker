@@ -1,6 +1,6 @@
 import type { Goal } from '../types/journal';
 
-export type AutoLinkCategory = 'finance_log' | 'no_spending' | 'journal_mood';
+export type AutoLinkCategory = 'finance_log' | 'no_spending' | 'journal_mood' | 'sleep_log';
 
 export interface AutoLinkNotification {
   id: number;
@@ -20,6 +20,9 @@ const NO_SPENDING_GOAL_REGEX =
 const JOURNAL_MOOD_GOAL_REGEX =
   /สำรวจใจ|จดบันทึก|เขียนไดอารี่|ไดอารี่|บันทึกอารมณ์|บันทึกประจำวัน|เขียนบันทึก|เช็กอินอารมณ์|เช็คอินอารมณ์|บันทึกความฝัน|ขอบคุณตัวเอง|เขียนขอบคุณ|journal|diary|mood\s*check|self[\s-]*reflect|reflect|mindful|gratitude|dream\s*log/i;
 
+const SLEEP_LOG_GOAL_REGEX =
+  /นอนหลับ|การนอน|นอนให้ครบ|นอนให้พอ|เข้านอน|ชั่วโมงนอน|พักผ่อนให้พอ|sleep|bedtime/i;
+
 export function isNoSpendingEntryText(text: string): boolean {
   return NO_SPENDING_GOAL_REGEX.test(text);
 }
@@ -38,6 +41,8 @@ export function findAutoLinkTargets(
       ? FINANCE_LOG_GOAL_REGEX
       : category === 'no_spending'
       ? NO_SPENDING_GOAL_REGEX
+      : category === 'sleep_log'
+      ? SLEEP_LOG_GOAL_REGEX
       : JOURNAL_MOOD_GOAL_REGEX;
 
   const alreadySet = new Set(alreadyLinkedIds);

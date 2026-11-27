@@ -2100,7 +2100,7 @@ export const CatSvg: React.FC<CatSvgProps> = ({
         viewBox="0 0 120 120"
         fill="none"
         className={`select-none overflow-hidden shrink-0 ${className}`}
-        aria-label="น้องแมวปริศนา (ยังไม่ปลดล็อค)"
+        aria-label="น้องแมวปริศนา (รอเปิดตัว)"
       >
         <ellipse
           cx="60"
@@ -2108,14 +2108,14 @@ export const CatSvg: React.FC<CatSvgProps> = ({
           rx="23"
           ry="5"
           fill="currentColor"
-          className="text-black/10 dark:text-white/10"
+          className="text-black/18 dark:text-black/45"
         />
         <g className="cat-anim-breathe">
           <path
             d="M80 92 C95 92, 103 76, 97 65 C93 58, 86 62, 89 69 C92 75, 88 83, 79 84 Z"
-            fill="#CBD2CE"
-            className="dark:fill-[#2B3731]"
-            stroke="#7B8780"
+            fill="#25302B"
+            className="dark:fill-[#1A241F]"
+            stroke="#46584E"
             strokeWidth="2"
             strokeDasharray="4 3"
           />
@@ -2124,25 +2124,24 @@ export const CatSvg: React.FC<CatSvgProps> = ({
             cy="84"
             rx="24"
             ry="20"
-            fill="#D9DFDC"
-            className="dark:fill-[#26322C]"
-            stroke="#7B8780"
+            fill="#2A3630"
+            className="dark:fill-[#1E2924]"
+            stroke="#46584E"
             strokeWidth="2.2"
-            strokeDasharray="4 3"
           />
           <path
             d="M37 45 L35 21 Q35 17 40 20 L53 33 Z"
-            fill="#D9DFDC"
-            className="dark:fill-[#26322C]"
-            stroke="#7B8780"
+            fill="#2A3630"
+            className="dark:fill-[#1E2924]"
+            stroke="#46584E"
             strokeWidth="2.2"
             strokeLinejoin="round"
           />
           <path
             d="M83 45 L85 21 Q85 17 80 20 L67 33 Z"
-            fill="#D9DFDC"
-            className="dark:fill-[#26322C]"
-            stroke="#7B8780"
+            fill="#2A3630"
+            className="dark:fill-[#1E2924]"
+            stroke="#46584E"
             strokeWidth="2.2"
             strokeLinejoin="round"
           />
@@ -2151,32 +2150,31 @@ export const CatSvg: React.FC<CatSvgProps> = ({
             cy="53"
             rx="25.5"
             ry="21.5"
-            fill="#E3E8E5"
-            className="dark:fill-[#2D3A33]"
-            stroke="#7B8780"
+            fill="#324039"
+            className="dark:fill-[#24312B]"
+            stroke="#566B60"
             strokeWidth="2.2"
-            strokeDasharray="4 3"
           />
           <text
             x="60"
-            y="60"
+            y="61"
             textAnchor="middle"
-            fontSize="24"
-            fontWeight="700"
-            fill="#5E6B63"
-            className="dark:fill-[#9BB0A4]"
+            fontSize="26"
+            fontWeight="800"
+            fill="#F6E6B4"
+            className="dark:fill-[#F4D88A]"
           >
             ?
           </text>
           <path
             d="M24 31 L25.5 34.5 L29 36 L25.5 37.5 L24 41 L22.5 37.5 L19 36 L22.5 34.5 Z"
-            fill="#D19A15"
-            opacity="0.75"
+            fill="#E5B23E"
+            opacity="0.85"
           />
           <path
             d="M96 26 L97.2 28.8 L100 30 L97.2 31.2 L96 34 L94.8 31.2 L92 30 L94.8 28.8 Z"
-            fill="#2F6B4F"
-            opacity="0.75"
+            fill="#7AC49D"
+            opacity="0.85"
           />
         </g>
       </svg>

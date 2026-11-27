@@ -5,9 +5,12 @@ import {
   ACTIVITY_CATEGORY_META,
   ACTIVITY_EMOJI_CHOICES,
   MOOD_META,
+  SUB_EMOTION_GROUPS,
+  formatSubEmotionLabel,
   getAllActivityItems,
   getThaiFullDate,
 } from '../data/dimensions';
+import { SubEmotionPicker } from './SubEmotionPicker';
 import { getLogicalTodayDate } from '../utils/logicalDate';
 import type {
   ActivityCategory,
@@ -43,6 +46,10 @@ export const MoodCheckinModal: React.FC<MoodCheckinModalProps> = ({
   const [selectedMood, setSelectedMood] = useState<1 | 2 | 3 | 4 | 5 | undefined>(
     todayLog.moodScore
   );
+  const [selectedSubEmotions, setSelectedSubEmotions] = useState<string[]>(
+    todayLog.subEmotions || []
+  );
+  const [showSubPicker, setShowSubPicker] = useState(false);
   const [selectedActivities, setSelectedActivities] = useState<string[]>(
     todayLog.activities || []
   );
@@ -58,6 +65,8 @@ export const MoodCheckinModal: React.FC<MoodCheckinModalProps> = ({
   useEffect(() => {
     if (!isOpen) return;
     setSelectedMood(todayLog.moodScore);
+    setSelectedSubEmotions(todayLog.subEmotions || []);
+    setShowSubPicker(false);
     setSelectedActivities(todayLog.activities || []);
     setReason(todayLog.moodReason || '');
     setSleepHours(String(todayLog.sleepHours ?? 7.2));
@@ -97,6 +106,7 @@ export const MoodCheckinModal: React.FC<MoodCheckinModalProps> = ({
     const hrs = Number(sleepHours);
     onUpdateDailyLog({
       moodScore: selectedMood,
+      subEmotions: selectedSubEmotions,
       activities: selectedActivities,
       moodReason: reason.trim(),
       sleepHours: !Number.isNaN(hrs) && hrs > 0 ? hrs : todayLog.sleepHours,
@@ -172,7 +182,14 @@ export const MoodCheckinModal: React.FC<MoodCheckinModalProps> = ({
                   <button
                     key={score}
                     type="button"
-                    onClick={() => setSelectedMood(score)}
+                    onClick={() => {
+                      const validIds = new Set(
+                        SUB_EMOTION_GROUPS[score].options.map((o) => o.id)
+                      );
+                      setSelectedSubEmotions((prev) => prev.filter((id) => validIds.has(id)));
+                      setSelectedMood(score);
+                      setShowSubPicker(true);
+                    }}
                     className={`min-h-[74px] rounded-2xl border p-2 flex flex-col items-center justify-center gap-1.5 transition-all ${
                       active
                         ? 'bg-[#FAF8F4] dark:bg-white/10 scale-[1.03]'
@@ -204,20 +221,50 @@ export const MoodCheckinModal: React.FC<MoodCheckinModalProps> = ({
                 );
               })}
             </div>
-            {selectedMood && (
-              <div className="flex items-center gap-2 text-xs text-[#5E6B63] dark:text-[#98A69D]">
-                <span
-                  className="w-5 h-5 rounded-full flex items-center justify-center text-xs border-2"
-                  style={{
-                    borderColor: MOOD_META[selectedMood].colorHex,
-                    backgroundColor: `${MOOD_META[selectedMood].colorHex}22`,
-                  }}
+            {selectedMood && showSubPicker && (
+              <SubEmotionPicker
+                moodScore={selectedMood}
+                selected={selectedSubEmotions}
+                language={language}
+                compact
+                onChange={setSelectedSubEmotions}
+                onSkip={() => setShowSubPicker(false)}
+                onDone={() => setShowSubPicker(false)}
+              />
+            )}
+            {selectedMood && !showSubPicker && (
+              <div className="flex items-center justify-between gap-2 text-xs text-[#5E6B63] dark:text-[#98A69D]">
+                <div className="flex items-center gap-2 min-w-0">
+                  <span
+                    className="w-5 h-5 rounded-full flex items-center justify-center text-xs border-2 shrink-0"
+                    style={{
+                      borderColor: MOOD_META[selectedMood].colorHex,
+                      backgroundColor: `${MOOD_META[selectedMood].colorHex}22`,
+                    }}
+                  >
+                    {MOOD_META[selectedMood].emoji}
+                  </span>
+                  <span className="truncate">
+                    {isEn ? MOOD_META[selectedMood].shortEn : MOOD_META[selectedMood].shortTh}
+                    {selectedSubEmotions.length > 0 &&
+                      ` • ${selectedSubEmotions
+                        .map((id) => formatSubEmotionLabel(id, language))
+                        .join(', ')}`}
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowSubPicker(true)}
+                  className="text-[11px] font-semibold text-[#2F6B4F] dark:text-[#7AC49D] hover:underline shrink-0"
                 >
-                  {MOOD_META[selectedMood].emoji}
-                </span>
-                <span>
-                  {isEn ? MOOD_META[selectedMood].labelEn : MOOD_META[selectedMood].labelTh}
-                </span>
+                  {selectedSubEmotions.length > 0
+                    ? isEn
+                      ? 'Edit'
+                      : 'แก้ไข'
+                    : isEn
+                    ? '+ Detail'
+                    : '+ ระบุย่อย'}
+                </button>
               </div>
             )}
           </div>

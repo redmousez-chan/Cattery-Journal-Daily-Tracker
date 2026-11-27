@@ -32,6 +32,7 @@ import { EntryEditModal } from './EntryEditModal';
 import { PlannerLedgerWorkspace } from './PlannerLedgerWorkspace';
 import { PlannerMoodWorkspace } from './PlannerMoodWorkspace';
 import { DailyDiaryView } from './DailyDiaryView';
+import { SubEmotionPicker } from './SubEmotionPicker';
 import { UnifiedSwipeCard } from './UnifiedSwipeCard';
 import type { PlannerLaunchTarget } from './DashboardView';
 import { compressImageFiles } from '../utils/imageAttachment';
@@ -46,9 +47,11 @@ import {
   MEAL_PERIOD_OPTIONS,
   MOOD_META,
   PLANNER_SECTION_LABELS,
+  SUB_EMOTION_GROUPS,
   TODO_PRIORITY_META,
   detectMealPeriod,
   formatLocalDateKey,
+  formatSubEmotionLabel,
   getAllActivityItems,
   getFolderLabel,
   getJournalCategoryGroup,
@@ -392,6 +395,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
   const [quickCaptureText, setQuickCaptureText] = useState('');
   const [showDetailedComposer, setShowDetailedComposer] = useState(false);
   const [dailyTrackerOpen, setDailyTrackerOpen] = useState(false);
+  const [plannerSubEmotionOpen, setPlannerSubEmotionOpen] = useState(false);
 
   // Long-Press Date Quick-Add modal state (Week & Month views)
   const [quickAddDateTarget, setQuickAddDateTarget] = useState<string | null>(null);
@@ -2195,6 +2199,9 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
               language={state.language}
               accentTheme={state.accentTheme}
               onUpdateBuJoEntry={(id, patch) => onUpdateBuJoEntry(id, patch)}
+              onSaveWeatherSnapshot={(dateKey, snap) =>
+                onUpdateDailyLog(dateKey, { weatherSnapshot: snap })
+              }
               onPreviewImage={setPreviewImage}
               onActionToast={onActionToast}
             />
@@ -3136,16 +3143,24 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
               {/* Mood Selector */}
               <div className="pt-2 border-t border-black/6 dark:border-white/8 space-y-3">
                 <div>
-                  <div className="flex items-center justify-between mb-2">
+                  <div className="flex items-center justify-between gap-2 mb-2">
                     <div className="text-xs font-medium">
                       {isEn ? 'Daily Mood' : 'อารมณ์ประจำวัน'}
                     </div>
                     {dayLog.moodScore && (
-                      <div className="text-[11px] font-medium text-[#5E6B63] dark:text-[#98A69D]">
+                      <div className="text-[11px] font-medium text-[#5E6B63] dark:text-[#98A69D] truncate">
                         {MOOD_META[dayLog.moodScore].emoji}{' '}
                         {isEn
-                          ? MOOD_META[dayLog.moodScore].labelEn
-                          : MOOD_META[dayLog.moodScore].labelTh}
+                          ? MOOD_META[dayLog.moodScore].shortEn
+                          : MOOD_META[dayLog.moodScore].shortTh}
+                        {(dayLog.subEmotions || []).length > 0 && (
+                          <span>
+                            {' • '}
+                            {(dayLog.subEmotions || [])
+                              .map((id) => formatSubEmotionLabel(id, state.language))
+                              .join(', ')}
+                          </span>
+                        )}
                       </div>
                     )}
                   </div>
@@ -3158,7 +3173,17 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                           key={score}
                           type="button"
                           onClick={() => {
-                            onUpdateDailyLog(selectedDate, { moodScore: score });
+                            const validSubIds = new Set(
+                              SUB_EMOTION_GROUPS[score].options.map((o) => o.id)
+                            );
+                            const preservedSubs = (dayLog.subEmotions || []).filter((id) =>
+                              validSubIds.has(id)
+                            );
+                            onUpdateDailyLog(selectedDate, {
+                              moodScore: score,
+                              subEmotions: preservedSubs,
+                            });
+                            setPlannerSubEmotionOpen(true);
                             onActionToast?.(
                               isEn
                                 ? `Mood saved: ${meta.emoji} ${meta.shortEn}`
@@ -3191,6 +3216,39 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                     })}
                   </div>
                 </div>
+
+                {dayLog.moodScore && (
+                  <SubEmotionPicker
+                    moodScore={dayLog.moodScore}
+                    selected={dayLog.subEmotions || []}
+                    isOpen={plannerSubEmotionOpen}
+                    language={state.language}
+                    compact
+                    onChange={(nextSubs) =>
+                      onUpdateDailyLog(selectedDate, { subEmotions: nextSubs })
+                    }
+                    onSkip={() => setPlannerSubEmotionOpen(false)}
+                    onDone={() => setPlannerSubEmotionOpen(false)}
+                  />
+                )}
+
+                {dayLog.moodScore && !plannerSubEmotionOpen && (
+                  <div className="flex justify-end">
+                    <button
+                      type="button"
+                      onClick={() => setPlannerSubEmotionOpen(true)}
+                      className="text-[11px] font-semibold text-[#2F6B4F] dark:text-[#7AC49D] hover:underline"
+                    >
+                      {(dayLog.subEmotions || []).length > 0
+                        ? isEn
+                          ? 'Edit detailed feelings'
+                          : 'ปรับความรู้สึกย่อย'
+                        : isEn
+                        ? '+ Add detailed feelings'
+                        : '+ เพิ่มความรู้สึกย่อย'}
+                    </button>
+                  </div>
+                )}
 
                 {/* Daily Activities */}
                 <div className="space-y-2">

@@ -19,6 +19,8 @@ import {
   subscribeCloudFamilyRoom,
   syncCloudMemberProfile,
 } from './familyRoomService';
+import { pickDiverseCatCoat } from '../data/dimensions';
+import { getFamilyGoalPeriodKey, getFamilyGoalPeriodStatus } from '../utils/goalPeriod';
 import type {
   CatCoat,
   FamilyCalendarItem,
@@ -26,11 +28,13 @@ import type {
   FamilyCheerMessage,
   FamilyCoopGoalCategory,
   FamilyCoopStats,
+  FamilyGoalFrequency,
   FamilyHouseListItem,
   FamilyMemberProfile,
   FamilyPrivacySettings,
   FamilyRoom,
   FamilySharedGoal,
+  GoalTrackingMode,
   LifeDimension,
   SecretCatId,
 } from '../types/journal';
@@ -322,6 +326,9 @@ export function buildSharedCoopGoal(input: {
   category?: FamilyCoopGoalCategory;
   unit: string;
   targetTotal: number;
+  trackingMode?: GoalTrackingMode;
+  frequency?: FamilyGoalFrequency;
+  periodTarget?: number;
   dailyStepHint?: number;
   targetDate: string;
   catCoat: CatCoat;
@@ -332,6 +339,13 @@ export function buildSharedCoopGoal(input: {
   const nowIso = new Date().toISOString();
   const category = inferCoopGoalCategory(input.title, input.dimension, input.category);
   const cleanCatName = input.catName?.trim().slice(0, 40) || undefined;
+  const trackingMode: GoalTrackingMode = input.trackingMode === 'periodic' ? 'periodic' : 'cumulative';
+  const frequency: FamilyGoalFrequency | undefined =
+    trackingMode === 'periodic' ? input.frequency || 'weekly' : undefined;
+  const periodTarget =
+    trackingMode === 'periodic'
+      ? Math.max(1, Math.round(input.periodTarget || input.dailyStepHint || 1))
+      : undefined;
   return {
     id: `fgoal_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
     title: input.title.trim().slice(0, 100),
@@ -341,6 +355,10 @@ export function buildSharedCoopGoal(input: {
     unit: input.unit.trim().slice(0, 24) || 'ครั้ง',
     targetTotal: Math.max(1, Math.round(input.targetTotal)),
     currentTotal: 0,
+    trackingMode,
+    ...(frequency ? { frequency } : {}),
+    ...(periodTarget ? { periodTarget } : {}),
+    ...(trackingMode === 'periodic' ? { periodLogs: {}, memberPeriodContributions: {} } : {}),
     dailyStepHint: input.dailyStepHint ? Math.max(1, Math.round(input.dailyStepHint)) : undefined,
     targetDate: input.targetDate,
     catCoat: input.catCoat,
@@ -358,24 +376,41 @@ export function applyCoopGoalCheckIn(
   goalId: string,
   contributorUid: string,
   contributorName: string,
-  delta: number
+  delta: number,
+  existingUnlockedCoats: CatCoat[] = [],
+  referenceDateKey?: string
 ): {
   nextRoom: FamilyRoom;
   justCompletedGoal?: FamilySharedGoal;
+  justCompletedPeriod?: FamilySharedGoal;
+  justRevealedGoal?: FamilySharedGoal;
   newlyUnlockedCats: SecretCatId[];
 } {
   const safeDelta = Math.max(0.1, Number(delta) || 0);
   const nowIso = new Date().toISOString();
-  const todayStr = getTodayDateStr();
+  const todayStr = referenceDateKey || getTodayDateStr();
   const yesterdayStr = getYesterdayDateStr();
   let justCompletedGoal: FamilySharedGoal | undefined;
+  let justCompletedPeriod: FamilySharedGoal | undefined;
+  let justRevealedGoal: FamilySharedGoal | undefined;
   const matchedGoal = room.sharedGoals.find((g) => g.id === goalId);
   const targetCategory: FamilyCoopGoalCategory = matchedGoal
     ? inferCoopGoalCategory(matchedGoal.title, matchedGoal.dimension, matchedGoal.category)
     : 'general';
 
+  const revealedCoatsPool: CatCoat[] = [
+    ...existingUnlockedCoats,
+    ...room.sharedGoals
+      .filter((g) => g.id !== goalId && g.currentTotal > 0 && g.catCoat)
+      .map((g) => g.catCoat),
+  ];
+
   const nextGoals = room.sharedGoals.map((goal) => {
     if (goal.id !== goalId) return goal;
+    const wasUnrevealed = goal.currentTotal <= 0 && safeDelta > 0;
+    const rolledCoat = wasUnrevealed
+      ? pickDiverseCatCoat(goal.dimension, revealedCoatsPool)
+      : goal.catCoat;
     const prevContribution = goal.contributions?.[contributorUid]?.amount || 0;
     const nextAmount = Number((prevContribution + safeDelta).toFixed(2));
     const nextContributions = {
@@ -387,17 +422,56 @@ export function applyCoopGoalCheckIn(
       },
     };
     const nextTotal = Number((goal.currentTotal + safeDelta).toFixed(2));
-    const reachedNow = !goal.completed && nextTotal >= goal.targetTotal;
+
+    let nextPeriodLogs = goal.periodLogs;
+    let nextMemberPeriodContributions = goal.memberPeriodContributions;
+    let reachedNow = false;
+    let reachedPeriodNow = false;
+
+    if (goal.trackingMode === 'periodic') {
+      const prevStatus = getFamilyGoalPeriodStatus(goal, todayStr);
+      const pKey = getFamilyGoalPeriodKey(goal, todayStr);
+      const prevPeriodVal = Number(goal.periodLogs?.[pKey] || 0);
+      const nextPeriodVal = Number((prevPeriodVal + safeDelta).toFixed(2));
+      nextPeriodLogs = {
+        ...(goal.periodLogs || {}),
+        [pKey]: nextPeriodVal,
+      };
+      const prevMemberMap = goal.memberPeriodContributions?.[pKey] || {};
+      nextMemberPeriodContributions = {
+        ...(goal.memberPeriodContributions || {}),
+        [pKey]: {
+          ...prevMemberMap,
+          [contributorUid]: Number(((prevMemberMap[contributorUid] || 0) + safeDelta).toFixed(2)),
+        },
+      };
+      reachedPeriodNow = !prevStatus.isComplete && nextPeriodVal >= prevStatus.periodTarget;
+    } else {
+      reachedNow = !goal.completed && nextTotal >= goal.targetTotal;
+    }
+
     const updated: FamilySharedGoal = {
       ...goal,
+      catCoat: rolledCoat,
       category: targetCategory,
       currentTotal: nextTotal,
+      ...(nextPeriodLogs ? { periodLogs: nextPeriodLogs } : {}),
+      ...(nextMemberPeriodContributions
+        ? { memberPeriodContributions: nextMemberPeriodContributions }
+        : {}),
       contributions: nextContributions,
-      completed: goal.completed || reachedNow,
+      completed: goal.trackingMode === 'periodic' ? false : goal.completed || reachedNow,
       completedAt: reachedNow ? nowIso : goal.completedAt,
+      snoozedUntil: undefined,
     };
+    if (wasUnrevealed) {
+      justRevealedGoal = updated;
+    }
     if (reachedNow) {
       justCompletedGoal = updated;
+    }
+    if (reachedPeriodNow) {
+      justCompletedPeriod = updated;
     }
     return updated;
   });
@@ -408,7 +482,7 @@ export function applyCoopGoalCheckIn(
     nextStreak = 1;
   } else if (prevStats.lastActiveDate === todayStr) {
     nextStreak = Math.max(1, prevStats.streakDays);
-    if (justCompletedGoal) {
+    if (justCompletedGoal || justCompletedPeriod) {
       nextStreak = prevStats.streakDays + 1;
     }
   } else if (prevStats.lastActiveDate === yesterdayStr) {
@@ -427,9 +501,10 @@ export function applyCoopGoalCheckIn(
       prevStats.activeCheckIns + (targetCategory === 'active' ? 1 : 0),
   };
 
-  const nextCompletedCount = justCompletedGoal
-    ? (room.completedGoalsCount || 0) + 1
-    : room.completedGoalsCount || 0;
+  const nextCompletedCount =
+    justCompletedGoal || justCompletedPeriod
+      ? (room.completedGoalsCount || 0) + 1
+      : room.completedGoalsCount || 0;
   const nextCheckIns = (room.totalCoopCheckIns || 0) + 1;
 
   const prevUnlocked = new Set<SecretCatId>(room.unlockedFamilySecretCats || []);
@@ -450,6 +525,8 @@ export function applyCoopGoalCheckIn(
       unlockedFamilySecretCats: nextUnlocked,
     },
     justCompletedGoal,
+    justCompletedPeriod,
+    justRevealedGoal,
     newlyUnlockedCats,
   };
 }

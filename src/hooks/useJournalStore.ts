@@ -23,6 +23,7 @@ import {
   inferAutoTags,
   inferDefaultExpenseCategory,
   normalizeTimePeriodSchedule,
+  pickDiverseCatCoat,
   pickUniqueCatName,
 } from '../data/dimensions';
 import { clearMemoryTokens, type GoogleFitDailySummary } from '../services/googleWorkspace';
@@ -39,6 +40,7 @@ import {
   formatCalendarDateKey,
   getLogicalTodayDate,
   getLogicalTodayKey,
+  getNextDateKey,
   normalizeCustomDayStart,
   setActiveLogicalDaySettings,
 } from '../utils/logicalDate';
@@ -257,19 +259,44 @@ function migrateState(parsed: Partial<AppState>): AppState {
     const restDaysSinceDecay = countRestDaysBetween(lastDecayAnchor, todayKey);
     const daysToDecay = Math.max(0, rawDaysToDecay - restDaysSinceDecay);
 
+    const linkedGoal = migratedGoals.find((g) => g.id === c.goalId);
+    const goalFreq = linkedGoal?.frequency || 'daily';
+    const goalHorizon = linkedGoal?.horizon || 'month';
+
+    // Period-balanced hunger decay & runaway grace period so weekly/monthly/yearly cats don't starve unfairly
+    let baseDecayPerDay = 10;
+    let runawayGraceDays = 7;
+    let criticalHungerDays = 5;
+    if (goalFreq === 'monthly' || goalHorizon === 'year' || goalHorizon === 'life') {
+      baseDecayPerDay = 2;
+      runawayGraceDays = 21;
+      criticalHungerDays = 16;
+    } else if (goalFreq === 'weekly_once') {
+      baseDecayPerDay = 4;
+      runawayGraceDays = 14;
+      criticalHungerDays = 11;
+    } else if (goalFreq === 'custom_weekly') {
+      const dpw = Math.max(1, Math.min(6, linkedGoal?.daysPerWeek || 3));
+      baseDecayPerDay = dpw <= 2 ? 5 : 6;
+      runawayGraceDays = 10;
+      criticalHungerDays = 8;
+    }
+
     let nextFullness = c.fullness;
     if (!c.isRunaway && daysToDecay > 0) {
-      let decayPerDay = hasPhoenixBuff ? 9 : 12; // Phoenix Cat reduces hunger decay by 25%
+      let decayPerDay = hasPhoenixBuff
+        ? Math.max(1, Math.round(baseDecayPerDay * 0.75))
+        : baseDecayPerDay; // Phoenix Cat reduces hunger decay by 25%
       if (hasCozyHomemakerBuff) {
-        decayPerDay = Math.max(5, Math.round(decayPerDay * 0.8)); // Cozy Homemaker reduces hunger decay by 20%
+        decayPerDay = Math.max(1, Math.round(decayPerDay * 0.8)); // Cozy Homemaker reduces hunger decay by 20%
       }
       nextFullness = Math.max(0, c.fullness - daysToDecay * decayPerDay);
     }
 
     const shouldRunAway =
       Boolean(c.isRunaway) ||
-      daysSinceCare >= 7 ||
-      (daysSinceCare >= 5 && nextFullness <= 5);
+      daysSinceCare >= runawayGraceDays ||
+      (daysSinceCare >= criticalHungerDays && nextFullness <= 5);
 
     if (shouldRunAway) {
       return {
@@ -387,6 +414,7 @@ function migrateState(parsed: Partial<AppState>): AppState {
     customActivities: Array.isArray(parsed.customActivities) ? parsed.customActivities : [],
     ownedCatRoomItems: Array.isArray(parsed.ownedCatRoomItems) ? parsed.ownedCatRoomItems : [],
     placedCatRoomItems: Array.isArray(parsed.placedCatRoomItems) ? parsed.placedCatRoomItems : [],
+    placedParkItems: Array.isArray(parsed.placedParkItems) ? parsed.placedParkItems : [],
     routineReminders: Array.isArray(parsed.routineReminders)
       ? parsed.routineReminders
       : initial.routineReminders,
@@ -493,41 +521,147 @@ function computeFoodAward(
 ) {
   const existingDayLog = nextDailyLogs[targetDate];
   const alreadyAwardedToday = existingDayLog.goalFoodAwarded?.[goal.id] ?? 0;
+  const deltaAdded = Math.max(0, nextDailyVal - prevDailyVal);
 
-  const targetDaily = Math.max(1, goal.dailyTarget);
-  const ratio = Math.min(1, nextDailyVal / targetDaily);
-  const baseEarnedForToday = Math.round(ratio * 100);
-  const reachedDailyBonus = nextDailyVal >= targetDaily ? 25 : 0;
-  const totalEntitledToday = baseEarnedForToday + reachedDailyBonus;
+  const isCumulative = goal.trackingMode === 'cumulative';
+  const isMonthly = !isCumulative && goal.frequency === 'monthly';
+  const isWeekly =
+    !isCumulative && (goal.frequency === 'weekly_once' || goal.frequency === 'custom_weekly');
 
-  let foodDelta = Math.max(0, totalEntitledToday - alreadyAwardedToday);
+  // Period-balanced economy:
+  // - Daily goals: steady moderate rewards (1.0x, damped slightly if 5+ daily goals active)
+  // - Weekly goals: higher per-session & completion bonus (1.6x) to honor stronger weekly commitment
+  // - Monthly goals: highest per-session & completion bonus (2.35x) to honor deeper monthly milestones
+  // - Cumulative goals: proportional rewards per logged increment + 100% completion celebration bonus
+  const activeDailyGoalsCount = prev.goals.filter(
+    (g) =>
+      !g.trackingEnded &&
+      g.trackingMode !== 'cumulative' &&
+      (g.frequency || 'daily') === 'daily'
+  ).length;
+
+  let periodFoodMult = 1;
+  let xpMult = 1;
+
+  if (isMonthly) {
+    periodFoodMult = 2.35;
+    xpMult = 2.2;
+  } else if (isWeekly) {
+    periodFoodMult = 1.65;
+    xpMult = 1.6;
+  } else if (isCumulative) {
+    periodFoodMult = 1.35;
+    xpMult = 1.3;
+  } else if (goal.horizon === 'year' || goal.horizon === 'life') {
+    periodFoodMult = 1.5;
+    xpMult = 1.4;
+  } else if (activeDailyGoalsCount > 4) {
+    periodFoodMult = Math.max(0.65, Number((4 / activeDailyGoalsCount).toFixed(2)));
+  }
+
+  let foodDelta = 0;
+  let newAwardedToday = alreadyAwardedToday;
   let nextWeeklyBonusKeys = prev.weeklyBonusKeys;
 
-  // Check weekly target milestone
-  const weekKey = getIsoWeekKey(targetDate);
-  const weeklyKey = `${goal.id}:${weekKey}`;
-  const weeklyTarget = goal.weeklyTarget ?? goal.dailyTarget * 7;
-  if (
-    weeklyTarget > 0 &&
-    nextDailyVal > prevDailyVal &&
-    !prev.weeklyBonusKeys.includes(weeklyKey)
-  ) {
+  if (isCumulative) {
+    const safeTotal = Math.max(1, goal.totalTarget || 1);
+    const prevTotal = Math.max(0, goal.currentProgress);
+    const nextTotal = prevTotal + deltaAdded;
+    const stepShare = Math.min(1, deltaAdded / Math.max(1, goal.dailyTarget || safeTotal / 10));
+    const proportionalToTotal = Math.min(1, deltaAdded / safeTotal) * 260;
+    const sessionFood = deltaAdded > 0 ? Math.max(30, Math.round(Math.max(stepShare * 85, proportionalToTotal) * periodFoodMult)) : 0;
+    const reached100Bonus = prevTotal < safeTotal && nextTotal >= safeTotal ? 180 : 0;
+    foodDelta = sessionFood + reached100Bonus;
+    newAwardedToday = alreadyAwardedToday + foodDelta;
+  } else if (isWeekly) {
+    const weekKey = getIsoWeekKey(targetDate);
+    const weeklyKey = `${goal.id}:${weekKey}`;
+    const pTarget = Math.max(1, goal.periodTarget ?? goal.weeklyTarget ?? goal.dailyTarget ?? 1);
     let weekSum = 0;
     for (const [dKey, log] of Object.entries(nextDailyLogs)) {
       if (getIsoWeekKey(dKey) === weekKey) {
         weekSum += log.goalProgress?.[goal.id] || 0;
       }
     }
-    if (weekSum >= weeklyTarget) {
-      foodDelta += 120;
+    const prevWeekSum = Math.max(0, weekSum - deltaAdded);
+    const sessionShare = Math.min(1, deltaAdded / pTarget);
+    const baseSessionFood =
+      deltaAdded > 0 ? Math.max(45, Math.round(Math.max(0.45, sessionShare) * 110 * periodFoodMult)) : 0;
+    foodDelta = baseSessionFood;
+    if (
+      deltaAdded > 0 &&
+      prevWeekSum < pTarget &&
+      weekSum >= pTarget &&
+      !prev.weeklyBonusKeys.includes(weeklyKey)
+    ) {
+      foodDelta += Math.round(115 * periodFoodMult);
       nextWeeklyBonusKeys = [...prev.weeklyBonusKeys, weeklyKey];
+    }
+    newAwardedToday = alreadyAwardedToday + foodDelta;
+  } else if (isMonthly) {
+    const monthKey = targetDate.slice(0, 7);
+    const monthlyBonusKey = `${goal.id}:M:${monthKey}`;
+    const pTarget = Math.max(1, goal.periodTarget ?? goal.monthlyTarget ?? goal.dailyTarget ?? 1);
+    let monthSum = 0;
+    for (const [dKey, log] of Object.entries(nextDailyLogs)) {
+      if (dKey.startsWith(monthKey)) {
+        monthSum += log.goalProgress?.[goal.id] || 0;
+      }
+    }
+    const prevMonthSum = Math.max(0, monthSum - deltaAdded);
+    const sessionShare = Math.min(1, deltaAdded / pTarget);
+    const baseSessionFood =
+      deltaAdded > 0 ? Math.max(70, Math.round(Math.max(0.5, sessionShare) * 120 * periodFoodMult)) : 0;
+    foodDelta = baseSessionFood;
+    if (
+      deltaAdded > 0 &&
+      prevMonthSum < pTarget &&
+      monthSum >= pTarget &&
+      !prev.weeklyBonusKeys.includes(monthlyBonusKey)
+    ) {
+      foodDelta += Math.round(145 * periodFoodMult);
+      nextWeeklyBonusKeys = [...prev.weeklyBonusKeys, monthlyBonusKey];
+    }
+    newAwardedToday = alreadyAwardedToday + foodDelta;
+  } else {
+    // Daily periodic goal
+    const targetDaily = Math.max(1, goal.periodTarget ?? goal.dailyTarget ?? 1);
+    const ratio = Math.min(1, nextDailyVal / targetDaily);
+    const baseEarnedForToday = Math.round(ratio * 90 * periodFoodMult);
+    const reachedDailyBonus = nextDailyVal >= targetDaily ? Math.round(25 * periodFoodMult) : 0;
+    const totalEntitledToday = baseEarnedForToday + reachedDailyBonus;
+
+    foodDelta = Math.max(0, totalEntitledToday - alreadyAwardedToday);
+    newAwardedToday = Math.max(alreadyAwardedToday, totalEntitledToday);
+
+    // Optional weekly consistency milestone for daily habits
+    const weekKey = getIsoWeekKey(targetDate);
+    const weeklyKey = `${goal.id}:${weekKey}`;
+    const weeklyTarget = goal.weeklyTarget ?? targetDaily * 7;
+    if (
+      weeklyTarget > 0 &&
+      nextDailyVal > prevDailyVal &&
+      !prev.weeklyBonusKeys.includes(weeklyKey)
+    ) {
+      let weekSum = 0;
+      for (const [dKey, log] of Object.entries(nextDailyLogs)) {
+        if (getIsoWeekKey(dKey) === weekKey) {
+          weekSum += log.goalProgress?.[goal.id] || 0;
+        }
+      }
+      if (weekSum >= weeklyTarget) {
+        const weeklyBonus = Math.round(110 * Math.min(1.5, periodFoodMult));
+        foodDelta += weeklyBonus;
+        nextWeeklyBonusKeys = [...prev.weeklyBonusKeys, weeklyKey];
+      }
     }
   }
 
   return {
     foodDelta,
-    newAwardedToday: Math.max(alreadyAwardedToday, totalEntitledToday),
+    newAwardedToday,
     nextWeeklyBonusKeys,
+    xpMult,
   };
 }
 
@@ -666,6 +800,7 @@ function applySmartAutoLink(
 
   let nextGoals = prev.goals;
   let nextCats = prev.cats;
+  const nextSnoozedGoalsUntil = { ...(prev.snoozedGoalsUntil || {}) };
   let nextDailyLogs: Record<string, DailyTrackerLog> = {
     ...prev.dailyLogs,
     [dateKey]: {
@@ -673,6 +808,9 @@ function applySmartAutoLink(
       goalProgress: { ...(existingLog.goalProgress || {}) },
       goalFoodAwarded: { ...(existingLog.goalFoodAwarded || {}) },
       autoLinkedGoalIds: [...alreadyLinked],
+      dismissedGoalIds: Array.isArray(existingLog.dismissedGoalIds)
+        ? [...existingLog.dismissedGoalIds]
+        : [],
     },
   };
   let nextWeeklyBonusKeys = prev.weeklyBonusKeys;
@@ -687,6 +825,10 @@ function applySmartAutoLink(
 
     dayLog.goalProgress[goal.id] = nextDailyVal;
     dayLog.autoLinkedGoalIds = Array.from(new Set([...(dayLog.autoLinkedGoalIds || []), goal.id]));
+    if (Array.isArray(dayLog.dismissedGoalIds)) {
+      dayLog.dismissedGoalIds = dayLog.dismissedGoalIds.filter((id) => id !== goal.id);
+    }
+    delete nextSnoozedGoalsUntil[goal.id];
 
     const foodRes = computeFoodAward(
       { ...prev, weeklyBonusKeys: nextWeeklyBonusKeys },
@@ -704,14 +846,23 @@ function applySmartAutoLink(
 
     nextGoals = nextGoals.map((g) =>
       g.id === goal.id
-        ? { ...g, currentProgress: Math.max(0, g.currentProgress + incrementAmt) }
+        ? { ...g, currentProgress: Math.max(0, g.currentProgress + incrementAmt), snoozedUntil: undefined }
         : g
     );
 
+    let rolledCoatForAutoLink: CatCoat | null = null;
     const xpBonus = 10;
     nextCats = nextCats.map((c) => {
       if (c.goalId !== goal.id) return c;
       if (!c.unlocked) {
+        const unlockedPool: CatCoat[] = [
+          ...nextCats.filter((x) => x.unlocked && !x.isSecret).map((x) => x.coat),
+          ...((prev.localFamilyRoom?.sharedGoals || [])
+            .filter((fg) => fg.currentTotal > 0 && fg.catCoat)
+            .map((fg) => fg.catCoat)),
+        ];
+        const freshCoat = pickDiverseCatCoat(c.dimension, unlockedPool);
+        rolledCoatForAutoLink = freshCoat;
         const resolvedName =
           c.name === 'น้องแมวปริศนา'
             ? pickUniqueCatName(
@@ -721,6 +872,7 @@ function applySmartAutoLink(
             : c.name;
         return {
           ...c,
+          coat: freshCoat,
           name: resolvedName,
           unlocked: true,
           unlockedAt: dateKey,
@@ -755,6 +907,12 @@ function applySmartAutoLink(
         foodUnits: (c.foodUnits || 0) + foodRes.foodDelta,
       };
     });
+    if (rolledCoatForAutoLink) {
+      const assignedCoat = rolledCoatForAutoLink;
+      nextGoals = nextGoals.map((g) =>
+        g.id === goal.id ? { ...g, catCoat: assignedCoat } : g
+      );
+    }
 
     nextPoints += xpBonus;
     triggered.push({
@@ -776,6 +934,7 @@ function applySmartAutoLink(
       dailyLogs: nextDailyLogs,
       weeklyBonusKeys: nextWeeklyBonusKeys,
       points: nextPoints,
+      snoozedGoalsUntil: nextSnoozedGoalsUntil,
     },
     triggered,
   };
@@ -1148,20 +1307,31 @@ export function useJournalStore() {
       const prevDailyVal = existingDayLog.goalProgress[goalId] || 0;
       const nextDailyVal = Math.max(0, prevDailyVal + amount);
 
+      const nextSnoozedGoalsUntil = { ...(prev.snoozedGoalsUntil || {}) };
+      if (amount > 0) {
+        delete nextSnoozedGoalsUntil[goalId];
+      }
+
       const updatedGoals = prev.goals.map((g) =>
         g.id === goalId
           ? {
               ...g,
               currentProgress: Math.max(0, g.currentProgress + amount),
-              ...(amount > 0 ? { coachDismissedDate: targetDate } : {}),
+              ...(amount > 0 ? { coachDismissedDate: targetDate, snoozedUntil: undefined } : {}),
             }
           : g
       );
+
+      const nextDismissedGoalIds =
+        amount > 0 && Array.isArray(existingDayLog.dismissedGoalIds)
+          ? existingDayLog.dismissedGoalIds.filter((id) => id !== goalId)
+          : existingDayLog.dismissedGoalIds;
 
       const provisionalLogs: Record<string, DailyTrackerLog> = {
         ...prev.dailyLogs,
         [targetDate]: {
           ...existingDayLog,
+          ...(nextDismissedGoalIds ? { dismissedGoalIds: nextDismissedGoalIds } : {}),
           goalProgress: {
             ...existingDayLog.goalProgress,
             [goalId]: nextDailyVal,
@@ -1169,7 +1339,7 @@ export function useJournalStore() {
         },
       };
 
-      const { foodDelta, newAwardedToday, nextWeeklyBonusKeys } = computeFoodAward(
+      const { foodDelta, newAwardedToday, nextWeeklyBonusKeys, xpMult } = computeFoodAward(
         prev,
         goal,
         targetDate,
@@ -1201,6 +1371,7 @@ export function useJournalStore() {
 
       let unlockedCatToReveal: CompanionCat | null = null;
       let returnedCatToCelebrate: CompanionCat | null = null;
+      let revealedCoatForGoal: CatCoat | null = null;
       const wasUnlockedBefore = prev.cats.some((c) => c.goalId === goalId && c.unlocked);
       const willUnlockNow =
         amount > 0 && !wasUnlockedBefore && prev.cats.some((c) => c.goalId === goalId);
@@ -1208,12 +1379,23 @@ export function useJournalStore() {
       const unlockPointBonus = willUnlockNow ? 35 : 0;
       const buffedFoodDelta = Math.round(foodDelta * manekiFinanceMult * activeBuddyFoodMult);
       const totalCatFoodAward = buffedFoodDelta + unlockFoodBonus;
+      const catSessionXpGain =
+        amount > 0 ? Math.round(12 * xpMult * harmonyMult) : 0;
+
+      const existingUnlockedCoats: CatCoat[] = [
+        ...prev.cats.filter((x) => x.unlocked && !x.isSecret).map((x) => x.coat),
+        ...((prev.localFamilyRoom?.sharedGoals || [])
+          .filter((fg) => fg.currentTotal > 0 && fg.catCoat)
+          .map((fg) => fg.catCoat)),
+      ];
 
       const updatedCats = prev.cats.map((c) => {
         if (c.goalId !== goalId) return c;
         if (amount <= 0) return c;
 
         if (!c.unlocked) {
+          const freshCoat = pickDiverseCatCoat(c.dimension, existingUnlockedCoats);
+          revealedCoatForGoal = freshCoat;
           const resolvedName =
             c.name === 'น้องแมวปริศนา'
               ? pickUniqueCatName(
@@ -1223,13 +1405,14 @@ export function useJournalStore() {
               : c.name;
           const revealed: CompanionCat = {
             ...c,
+            coat: freshCoat,
             name: resolvedName,
             unlocked: true,
             unlockedAt: targetDate,
             lastProgressAt: targetDate,
             lastFullnessDecayDate: targetDate,
             happiness: Math.min(100, c.happiness + 15),
-            xp: c.xp + Math.round(25 * harmonyMult),
+            xp: c.xp + Math.round(25 * xpMult * harmonyMult),
             foodUnits: (c.foodUnits || 0) + totalCatFoodAward,
           };
           unlockedCatToReveal = revealed;
@@ -1248,6 +1431,7 @@ export function useJournalStore() {
             runawayWarningDismissedAt: undefined,
             fullness: Math.max(45, c.fullness + 45),
             happiness: Math.min(100, c.happiness + Math.round(20 * phoenixBonus)),
+            xp: c.xp + catSessionXpGain,
             foodUnits: (c.foodUnits || 0) + Math.round((totalCatFoodAward + 15) * phoenixBonus),
           };
           returnedCatToCelebrate = returned;
@@ -1258,10 +1442,17 @@ export function useJournalStore() {
           ...c,
           lastProgressAt: targetDate,
           runawayWarningDismissedAt: targetDate,
-          happiness: Math.min(100, c.happiness + 3),
+          happiness: Math.min(100, c.happiness + 4),
+          xp: c.xp + catSessionXpGain,
           foodUnits: (c.foodUnits || 0) + totalCatFoodAward,
         };
       });
+
+      const finalGoals = revealedCoatForGoal
+        ? updatedGoals.map((g) =>
+            g.id === goalId ? { ...g, catCoat: revealedCoatForGoal as CatCoat } : g
+          )
+        : updatedGoals;
 
       if (unlockedCatToReveal) {
         setTimeout(() => setRecentlyUnlockedCat(unlockedCatToReveal), 0);
@@ -1270,20 +1461,21 @@ export function useJournalStore() {
       }
 
       const bonusPoints =
-        (amount > 0 ? Math.round((10 + Math.round(buffedFoodDelta / 5)) * phoenixBonus) : 0) +
+        (amount > 0 ? Math.round((10 * xpMult + Math.round(buffedFoodDelta / 5)) * phoenixBonus) : 0) +
         unlockPointBonus;
-      const sharedTreatGain = amount > 0 ? Math.round(5 * manekiFinanceMult) : 0;
+      const sharedTreatGain = amount > 0 ? Math.round(5 * xpMult * manekiFinanceMult) : 0;
       const nextTotalFoodUnits = updatedCats.reduce((sum, c) => sum + (c.foodUnits || 0), 0);
 
       return withSecretUnlockCheck({
         ...prev,
-        goals: updatedGoals,
+        goals: finalGoals,
         cats: updatedCats,
         foodUnits: nextTotalFoodUnits,
         sharedTreats: (prev.sharedTreats ?? 0) + sharedTreatGain,
         weeklyBonusKeys: nextWeeklyBonusKeys,
         points: prev.points + bonusPoints,
         dailyLogs: provisionalLogs,
+        snoozedGoalsUntil: nextSnoozedGoalsUntil,
       });
     });
   }, [withSecretUnlockCheck]);
@@ -1576,6 +1768,21 @@ export function useJournalStore() {
     });
   }, []);
 
+  const togglePlaceCatParkItem = useCallback((itemId: string) => {
+    setState((prev) => {
+      const owned = prev.ownedCatRoomItems || [];
+      if (!owned.includes(itemId)) return prev;
+      const placed = prev.placedParkItems || [];
+      const isPlaced = placed.includes(itemId);
+      return {
+        ...prev,
+        placedParkItems: isPlaced
+          ? placed.filter((id) => id !== itemId)
+          : [...placed, itemId],
+      };
+    });
+  }, []);
+
   const petCat = useCallback((catId: string) => {
     setState((prev) => {
       const shadowMult = hasSecretBuff(prev.cats, 'secret_shadow') ? 1.15 : 1;
@@ -1621,7 +1828,12 @@ export function useJournalStore() {
   }, []);
 
   const moveCatPosition = useCallback(
-    (catId: string, scene: 'room' | 'garden', xPercent: number, bottomPx: number) => {
+    (
+      catId: string,
+      scene: 'room' | 'garden' | 'bedroom',
+      xPercent: number,
+      bottomPx: number
+    ) => {
       const clampedX = Math.min(92, Math.max(8, Math.round(xPercent * 10) / 10));
       const maxBottom = scene === 'garden' ? 230 : 180;
       const clampedBottom = Math.min(maxBottom, Math.max(8, Math.round(bottomPx)));
@@ -1631,6 +1843,8 @@ export function useJournalStore() {
           c.id === catId
             ? scene === 'garden'
               ? { ...c, gardenPos: { xPercent: clampedX, bottomPx: clampedBottom } }
+              : scene === 'bedroom'
+              ? { ...c, bedroomPos: { xPercent: clampedX, bottomPx: clampedBottom } }
               : { ...c, roomPos: { xPercent: clampedX, bottomPx: clampedBottom } }
             : c
         ),
@@ -1639,12 +1853,14 @@ export function useJournalStore() {
     []
   );
 
-  const resetCatPositions = useCallback((scene: 'room' | 'garden') => {
+  const resetCatPositions = useCallback((scene: 'room' | 'garden' | 'bedroom') => {
     setState((prev) => ({
       ...prev,
       cats: prev.cats.map((c) =>
         scene === 'garden'
           ? { ...c, gardenPos: undefined }
+          : scene === 'bedroom'
+          ? { ...c, bedroomPos: undefined }
           : { ...c, roomPos: undefined }
       ),
     }));
@@ -2239,6 +2455,11 @@ export function useJournalStore() {
           nextWorking = moodLink.nextState;
           firedEvents.push(...moodLink.triggered);
         }
+        if (typeof patch.sleepHours === 'number' && patch.sleepHours > 0) {
+          const sleepLink = applySmartAutoLink(nextWorking, dateKey, 'sleep_log');
+          nextWorking = sleepLink.nextState;
+          firedEvents.push(...sleepLink.triggered);
+        }
 
         if (firedEvents.length > 0) {
           const latest = firedEvents[0];
@@ -2286,6 +2507,7 @@ export function useJournalStore() {
       setState((prev) => {
         let updatedGoals = prev.goals;
         let nextLogs = prev.dailyLogs;
+        const nextSnoozedGoalsUntil = { ...(prev.snoozedGoalsUntil || {}) };
         let foodDelta = 0;
         let nextWeeklyBonusKeys = prev.weeklyBonusKeys;
 
@@ -2296,9 +2518,16 @@ export function useJournalStore() {
         if (tx.type === 'saving' && tx.linkedGoalId) {
           const linkedGoal = prev.goals.find((g) => g.id === tx.linkedGoalId);
           if (linkedGoal) {
+            if (tx.amount > 0) {
+              delete nextSnoozedGoalsUntil[linkedGoal.id];
+            }
             updatedGoals = prev.goals.map((g) =>
               g.id === tx.linkedGoalId
-                ? { ...g, currentProgress: g.currentProgress + tx.amount }
+                ? {
+                    ...g,
+                    currentProgress: g.currentProgress + tx.amount,
+                    ...(tx.amount > 0 ? { snoozedUntil: undefined } : {}),
+                  }
                 : g
             );
 
@@ -2316,6 +2545,13 @@ export function useJournalStore() {
               ...prev.dailyLogs,
               [tx.date]: {
                 ...existingDayLog,
+                ...(tx.amount > 0 && Array.isArray(existingDayLog.dismissedGoalIds)
+                  ? {
+                      dismissedGoalIds: existingDayLog.dismissedGoalIds.filter(
+                        (id) => id !== linkedGoal.id
+                      ),
+                    }
+                  : {}),
                 goalProgress: {
                   ...existingDayLog.goalProgress,
                   [linkedGoal.id]: nextDailyVal,
@@ -2340,6 +2576,7 @@ export function useJournalStore() {
 
             let revealedCat: CompanionCat | null = null;
             let returnedSavingCat: CompanionCat | null = null;
+            let revealedSavingCoat: CatCoat | null = null;
             const willUnlockNow = prev.cats.some(
               (c) => c.goalId === linkedGoal.id && !c.unlocked
             );
@@ -2347,9 +2584,18 @@ export function useJournalStore() {
             unlockPointBonus = willUnlockNow ? 35 : 0;
             const totalCatFoodAward = foodDelta + unlockFoodBonus;
 
+            const existingUnlockedSavingCoats: CatCoat[] = [
+              ...prev.cats.filter((x) => x.unlocked && !x.isSecret).map((x) => x.coat),
+              ...((prev.localFamilyRoom?.sharedGoals || [])
+                .filter((fg) => fg.currentTotal > 0 && fg.catCoat)
+                .map((fg) => fg.catCoat)),
+            ];
+
             updatedCats = prev.cats.map((c) => {
               if (c.goalId !== linkedGoal.id) return c;
               if (!c.unlocked) {
+                const freshCoat = pickDiverseCatCoat(c.dimension, existingUnlockedSavingCoats);
+                revealedSavingCoat = freshCoat;
                 const resolvedName =
                   c.name === 'น้องแมวปริศนา'
                     ? pickUniqueCatName(
@@ -2359,6 +2605,7 @@ export function useJournalStore() {
                     : c.name;
                 const unlockedCat: CompanionCat = {
                   ...c,
+                  coat: freshCoat,
                   name: resolvedName,
                   unlocked: true,
                   unlockedAt: tx.date,
@@ -2395,6 +2642,12 @@ export function useJournalStore() {
                 happiness: Math.min(100, c.happiness + 3),
               };
             });
+            if (revealedSavingCoat) {
+              const assignedCoat = revealedSavingCoat;
+              updatedGoals = updatedGoals.map((g) =>
+                g.id === linkedGoal.id ? { ...g, catCoat: assignedCoat } : g
+              );
+            }
             if (returnedSavingCat) {
               setTimeout(() => setRecentlyReturnedCat(returnedSavingCat), 0);
             }
@@ -2413,6 +2666,7 @@ export function useJournalStore() {
           goals: updatedGoals,
           cats: updatedCats,
           dailyLogs: nextLogs,
+          snoozedGoalsUntil: nextSnoozedGoalsUntil,
           foodUnits: updatedCats.reduce((sum, c) => sum + (c.foodUnits || 0), 0),
           sharedTreats:
             (prev.sharedTreats ?? 0) + (tx.type === 'saving' ? Math.round(8 * manekiMult) : 3),
@@ -3079,10 +3333,12 @@ export function useJournalStore() {
         let nextCats = prev.cats;
         let nextWeeklyBonusKeys = prev.weeklyBonusKeys;
         let nextPoints = prev.points;
+        const nextSnoozedGoalsUntil = { ...(prev.snoozedGoalsUntil || {}) };
         const updatedGoalTitles: string[] = [];
 
         const applyDeltaToGoal = (goal: Goal, delta: number) => {
           if (delta <= 0) return;
+          delete nextSnoozedGoalsUntil[goal.id];
           const dayLog = nextDailyLogs[dateKey];
           const prevVal = dayLog.goalProgress[goal.id] || 0;
           const nextVal = prevVal + delta;
@@ -3091,6 +3347,11 @@ export function useJournalStore() {
             ...nextDailyLogs,
             [dateKey]: {
               ...dayLog,
+              ...(Array.isArray(dayLog.dismissedGoalIds)
+                ? {
+                    dismissedGoalIds: dayLog.dismissedGoalIds.filter((id) => id !== goal.id),
+                  }
+                : {}),
               goalProgress: {
                 ...dayLog.goalProgress,
                 [goal.id]: nextVal,
@@ -3112,22 +3373,55 @@ export function useJournalStore() {
             [goal.id]: newAwardedToday,
           };
 
+          let fitRolledCoat: CatCoat | null = null;
+          let fitRevealedCat: CompanionCat | null = null;
+          nextCats = nextCats.map((c) => {
+            if (c.goalId !== goal.id) return c;
+            if (!c.unlocked) {
+              const unlockedPool: CatCoat[] = [
+                ...nextCats.filter((x) => x.unlocked && !x.isSecret).map((x) => x.coat),
+                ...((prev.localFamilyRoom?.sharedGoals || [])
+                  .filter((fg) => fg.currentTotal > 0 && fg.catCoat)
+                  .map((fg) => fg.catCoat)),
+              ];
+              const freshCoat = pickDiverseCatCoat(c.dimension, unlockedPool);
+              fitRolledCoat = freshCoat;
+              const revealed: CompanionCat = {
+                ...c,
+                coat: freshCoat,
+                unlocked: true,
+                unlockedAt: dateKey,
+                lastProgressAt: dateKey,
+                lastFullnessDecayDate: dateKey,
+                happiness: Math.min(100, c.happiness + 15),
+                xp: c.xp + 25,
+                foodUnits: (c.foodUnits || 0) + foodDelta + 30,
+              };
+              fitRevealedCat = revealed;
+              return revealed;
+            }
+            return {
+              ...c,
+              unlocked: true,
+              unlockedAt: c.unlockedAt || dateKey,
+              lastProgressAt: dateKey,
+              foodUnits: (c.foodUnits || 0) + foodDelta,
+            };
+          });
           nextGoals = nextGoals.map((g) =>
             g.id === goal.id
-              ? { ...g, currentProgress: Math.max(0, g.currentProgress + delta) }
+              ? {
+                  ...g,
+                  currentProgress: Math.max(0, g.currentProgress + delta),
+                  snoozedUntil: undefined,
+                  ...(fitRolledCoat ? { catCoat: fitRolledCoat } : {}),
+                }
               : g
           );
-          nextCats = nextCats.map((c) =>
-            c.goalId === goal.id
-              ? {
-                  ...c,
-                  unlocked: true,
-                  unlockedAt: c.unlockedAt || dateKey,
-                  lastProgressAt: dateKey,
-                  foodUnits: (c.foodUnits || 0) + foodDelta,
-                }
-              : c
-          );
+          if (fitRevealedCat) {
+            const toShow = fitRevealedCat;
+            setTimeout(() => setRecentlyUnlockedCat(toShow), 0);
+          }
           nextPoints += 10;
           updatedGoalTitles.push(goal.title);
         };
@@ -3152,9 +3446,7 @@ export function useJournalStore() {
           calorieGoals.forEach((g) => applyDeltaToGoal(g, caloriesDelta));
         }
 
-        result = { stepsDelta, caloriesDelta, updatedGoalTitles };
-
-        return {
+        let workingFitState: AppState = {
           ...prev,
           goals: nextGoals,
           cats: nextCats,
@@ -3162,8 +3454,19 @@ export function useJournalStore() {
           weeklyBonusKeys: nextWeeklyBonusKeys,
           points: nextPoints,
           dailyLogs: nextDailyLogs,
+          snoozedGoalsUntil: nextSnoozedGoalsUntil,
           lastGoogleFitSyncAt: summary.syncedAt,
         };
+
+        if (typeof summary.sleepHours === 'number' && summary.sleepHours > 0) {
+          const sleepLink = applySmartAutoLink(workingFitState, dateKey, 'sleep_log');
+          workingFitState = sleepLink.nextState;
+          sleepLink.triggered.forEach((ev) => updatedGoalTitles.push(ev.goalTitle));
+        }
+
+        result = { stepsDelta, caloriesDelta, updatedGoalTitles };
+
+        return workingFitState;
       });
 
       return result;
@@ -3174,6 +3477,7 @@ export function useJournalStore() {
   const dismissGoalReminderToday = useCallback((goalId: string, dateKey?: string) => {
     setState((prev) => {
       const targetDate = dateKey || getLogicalTodayKey(prev.customDayStart);
+      const tomorrowKey = getNextDateKey(targetDate);
       const existing: DailyTrackerLog = prev.dailyLogs[targetDate] || {
         date: targetDate,
         goalProgress: {},
@@ -3187,11 +3491,30 @@ export function useJournalStore() {
         ? prevDismissed
         : [...prevDismissed, goalId];
 
+      const nextSnoozedGoalsUntil = {
+        ...(prev.snoozedGoalsUntil || {}),
+        [goalId]: tomorrowKey,
+      };
+
+      const isFamilyId = goalId.startsWith('family:');
+      const rawFamilyId = isFamilyId ? goalId.slice('family:'.length) : null;
+      const nextLocalFamilyRoom =
+        rawFamilyId && prev.localFamilyRoom
+          ? {
+              ...prev.localFamilyRoom,
+              sharedGoals: prev.localFamilyRoom.sharedGoals.map((fg) =>
+                fg.id === rawFamilyId ? { ...fg, snoozedUntil: tomorrowKey } : fg
+              ),
+            }
+          : prev.localFamilyRoom;
+
       return {
         ...prev,
         goals: prev.goals.map((g) =>
-          g.id === goalId ? { ...g, coachDismissedDate: targetDate } : g
+          g.id === goalId ? { ...g, snoozedUntil: tomorrowKey, coachDismissedDate: targetDate } : g
         ),
+        localFamilyRoom: nextLocalFamilyRoom,
+        snoozedGoalsUntil: nextSnoozedGoalsUntil,
         dailyLogs: {
           ...prev.dailyLogs,
           [targetDate]: {
@@ -3209,11 +3532,34 @@ export function useJournalStore() {
       const existing: DailyTrackerLog | undefined = prev.dailyLogs[targetDate];
       const nextDismissed = (existing?.dismissedGoalIds || []).filter((id) => id !== goalId);
 
+      const nextSnoozedGoalsUntil = { ...(prev.snoozedGoalsUntil || {}) };
+      delete nextSnoozedGoalsUntil[goalId];
+
+      const isFamilyId = goalId.startsWith('family:');
+      const rawFamilyId = isFamilyId ? goalId.slice('family:'.length) : null;
+      const nextLocalFamilyRoom =
+        rawFamilyId && prev.localFamilyRoom
+          ? {
+              ...prev.localFamilyRoom,
+              sharedGoals: prev.localFamilyRoom.sharedGoals.map((fg) =>
+                fg.id === rawFamilyId ? { ...fg, snoozedUntil: undefined } : fg
+              ),
+            }
+          : prev.localFamilyRoom;
+
       return {
         ...prev,
         goals: prev.goals.map((g) =>
-          g.id === goalId ? { ...g, coachDismissedDate: undefined } : g
+          g.id === goalId
+            ? {
+                ...g,
+                snoozedUntil: undefined,
+                coachDismissedDate: g.coachDismissedDate === targetDate ? undefined : g.coachDismissedDate,
+              }
+            : g
         ),
+        localFamilyRoom: nextLocalFamilyRoom,
+        snoozedGoalsUntil: nextSnoozedGoalsUntil,
         ...(existing
           ? {
               dailyLogs: {
@@ -3532,6 +3878,7 @@ export function useJournalStore() {
     deleteCustomActivity,
     buyCatRoomItem,
     togglePlaceCatRoomItem,
+    togglePlaceCatParkItem,
     addBuJoEntry,
     updateBuJoEntry,
     addCustomFolder,

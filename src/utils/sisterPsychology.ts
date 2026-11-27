@@ -61,11 +61,22 @@ export function detectAdaptiveEmotionalTone(params: {
   const isRestDay = Boolean(todayLog?.restDay);
   const moodScore = todayLog?.moodScore;
   const sleepHours = todayLog?.sleepHours;
-  const moodTags = todayLog?.moodTags || [];
+  const moodTags = [
+    ...(todayLog?.moodTags || []),
+    ...(todayLog?.subEmotions || []),
+  ];
   const wakeFeeling = todayLog?.wakeFeeling;
 
-  const hasLowEnergyTag = moodTags.some((tag) => LOW_ENERGY_TAG_PATTERN.test(tag));
-  const hasHighEnergyTag = moodTags.some((tag) => HIGH_ENERGY_TAG_PATTERN.test(tag));
+  const hasLowEnergyTag = moodTags.some((tag) =>
+    /หมดไฟ|กดดัน|รำคาญ|หวั่นใจ|ล้าทางใจ|อ่อนแรง|อยากพักเงียบๆ|หม่นหมอง|เสียใจ|กังวล|โกรธ|อึดอัด|น้อยใจ|โดดเดี่ยว/i.test(
+      tag
+    ) || LOW_ENERGY_TAG_PATTERN.test(tag)
+  );
+  const hasHighEnergyTag = moodTags.some((tag) =>
+    /เบิกบาน|ภูมิใจ|ตื่นเต้น|มีพลัง|อบอุ่นใจ|มองในแง่ดี|สันติสุข|ผ่อนคลาย|โล่งใจ|เชื่อมั่น|พึงพอใจ/i.test(
+      tag
+    ) || HIGH_ENERGY_TAG_PATTERN.test(tag)
+  );
   const isLowSleep = typeof sleepHours === 'number' && sleepHours > 0 && sleepHours < 6;
   const isGroggyWake = wakeFeeling === 'groggy';
 
@@ -571,10 +582,11 @@ export function getAdaptiveSisterGreeting(params: {
   tone: EmotionalTone;
   isLateNight?: boolean;
   sleepHours?: number;
+  subEmotions?: string[];
   dateKey: string;
   language: AppLanguage;
 }): AdaptiveGreetingPair {
-  const { period, tone, isLateNight, sleepHours, dateKey, language } = params;
+  const { period, tone, isLateNight, sleepHours, subEmotions = [], dateKey, language } = params;
   const isEn = language === 'en';
 
   // Late night past-midnight carryover always takes affectionate, zero-pressure care tone
@@ -609,6 +621,101 @@ export function getAdaptiveSisterGreeting(params: {
           subtext:
             'ในวันที่พักผ่อนน้อย แค่ดูแลตัวเองให้ผ่านวันไปอย่างอ่อนโยนก็เก่งมากๆ แล้วค่ะ',
         };
+  }
+
+  // Subtle sub-emotion aware empathy (never announces labels or system tags)
+  if (subEmotions.length > 0) {
+    const joined = subEmotions.join(' ');
+    if (/หมดไฟ|ล้าทางใจ|อ่อนแรง|อยากพักเงียบๆ/.test(joined)) {
+      return isEn
+        ? {
+            headline:
+              'You do not have to push through exhaustion — let your mind unplug quietly and recharge at your own gentle pace 🕯️',
+            subtext:
+              'Setting heavy expectations down for a while is the bravest way to care for yourself today.',
+          }
+        : {
+            headline:
+              'วันไหนที่ใจมันล้าจนไม่อยากฝืน อนุญาตให้ตัวเองพักเงียบๆ แบบไม่ต้องรีบเก่งก็ได้นะ 🕯️',
+            subtext:
+              'วางภาระหนักๆ ลงก่อนสักพัก ดื่มน้ำอุ่นๆ แล้วค่อยๆ ชาร์จพลังกลับมาทีละนิด พี่อยู่เป็นเพื่อนตรงนี้นะ',
+          };
+    }
+    if (/กดดัน|กังวล|หวั่นใจ|อึดอัด|สับสนนิดหน่อย/.test(joined)) {
+      return isEn
+        ? {
+            headline:
+              'Take one slow, steady exhale — you only need to handle one tiny piece at a time, not everything at once 🌿',
+            subtext:
+              'Write down whatever is crowding your mind so it feels lighter and clearer.',
+          }
+        : {
+            headline:
+              'ค่อยๆ ผ่อนลมหายใจออกยาวๆ นะ ไม่ต้องรีบแก้ทุกเรื่องพร้อมกัน แค่ค่อยๆ ดูแลทีละก้าวเล็กๆ ก็พอแล้ว 🌿',
+            subtext:
+              'ถ้าในหัวมีเรื่องตีกันเยอะ ลองระบายออกมาเป็นข้อสั้นๆ ดูนะ ใจจะโล่งขึ้นเยอะเลย',
+          };
+    }
+    if (/โดดเดี่ยว|น้อยใจ|เสียใจ|หม่นหมอง/.test(joined)) {
+      return isEn
+        ? {
+            headline:
+              'Sending you a quiet, warm hug right here — whatever hurts today, you do not have to carry it alone 🤍',
+            subtext:
+              'Be extra gentle with your heart tonight. Even small comforts count.',
+          }
+        : {
+            headline:
+              'ขอกอดแน่นๆ ผ่านหน้าจอเลยนะ ไม่ว่าเรื่องอะไรที่ทำให้ใจบางวันนี้ เธอไม่ได้อยู่คนเดียวหรอกนะ 🤍',
+            subtext:
+              'คืนนี้ใจดีกับตัวเองให้มากๆ นะ พี่สาวกับแก๊งน้องแมวคอยอยู่ข้างๆ เสมอเลย',
+          };
+    }
+    if (/โกรธ|รำคาญ/.test(joined)) {
+      return isEn
+        ? {
+            headline:
+              'It makes total sense to feel frustrated when things cross your boundaries — let yourself vent safely and cool down 🍃',
+            subtext:
+              'Step away from what drained your patience and protect your own peace first.',
+          }
+        : {
+            headline:
+              'ไม่แปลกเลยที่จะหงุดหงิดเมื่อเจอเรื่องที่ไม่น่ารัก ลองถอยออกมาพักหายใจแล้วดูแลความสบายใจของตัวเองก่อนนะ 🍃',
+            subtext:
+              'ปล่อยเรื่องที่กวนใจไว้ข้างหลัง แล้วกลับมาอยู่กับมุมสงบของตัวเองดีกว่านะ',
+          };
+    }
+    if (/ภูมิใจ|เบิกบาน|ตื่นเต้น|มีพลัง|อบอุ่นใจ/.test(joined)) {
+      return isEn
+        ? {
+            headline:
+              'What a lovely spark you are carrying today — savor this warm feeling and celebrate your wins ✨',
+            subtext:
+              'Jot down a quick line about what made today shine so future-you can smile back at it.',
+          }
+        : {
+            headline:
+              'วันนี้ใจฟูและมีประกายสดใสมากเลยนะ เก็บโมเมนต์ดีๆ นี้ไว้ให้เต็มที่แล้วชื่นชมตัวเองเยอะๆ เลย ✨',
+            subtext:
+              'ลองจดเรื่องเล็กๆ ที่ทำให้ยิ้มได้วันนี้เก็บไว้ในไดอารี่นะ เวลากลับมาอ่านจะได้ใจฟูอีกครั้ง',
+          };
+    }
+    if (/โล่งใจ|ผ่อนคลาย|สันติสุข|ปลอดภัย|พึงพอใจ/.test(joined)) {
+      return isEn
+        ? {
+            headline:
+              'This peaceful steadiness looks wonderful on you — enjoy the unhurried rhythm of today 🍵',
+            subtext:
+              'A calm, grounded day is a quiet gift worth cherishing.',
+          }
+        : {
+            headline:
+              'ความสบายใจและสงบเงียบของวันนี้ช่างน่ารักจัง ค่อยๆ ซึมซับจังหวะช้าๆ ที่อบอุ่นนี้ไว้นะ 🍵',
+            subtext:
+              'วันธรรมดาที่ใจโล่งและปลอดภัย คือวันที่มีค่ามากที่สุดวันหนึ่งเลยค่ะ',
+          };
+    }
   }
 
   const pool = ADAPTIVE_GREETINGS[period][tone];
@@ -870,6 +977,7 @@ export function getSisterConversation(params: {
   tone: EmotionalTone;
   isLateNight?: boolean;
   sleepHours?: number;
+  subEmotions?: string[];
   isRestDay?: boolean;
   dateKey: string;
   language: AppLanguage;
@@ -880,6 +988,7 @@ export function getSisterConversation(params: {
     tone,
     isLateNight,
     sleepHours,
+    subEmotions,
     isRestDay,
     dateKey,
     language,
@@ -909,6 +1018,7 @@ export function getSisterConversation(params: {
       tone,
       isLateNight,
       sleepHours,
+      subEmotions,
       dateKey,
       language,
     });

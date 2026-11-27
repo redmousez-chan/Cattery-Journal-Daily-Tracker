@@ -61,8 +61,12 @@ import { MilestonesSection } from './MilestonesSection';
 import {
   DONE_WATERMARK_URL,
   formatGoalReminderSummary,
+  getFamilyGoalPeriodStatus,
+  getFamilyGoalSwipeIncrement,
   getGoalPeriodStatus,
-  isGoalDismissedToday,
+  getGoalSwipeIncrement,
+  isFamilyGoalSnoozedForToday,
+  isGoalSnoozedForToday,
 } from '../utils/goalPeriod';
 import { UnifiedSwipeCard } from './UnifiedSwipeCard';
 
@@ -217,6 +221,11 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
     initialScope || 'personal'
   );
   const [familyCustomAmounts, setFamilyCustomAmounts] = useState<Record<string, string>>({});
+  const [showCompletedPersonalGoals, setShowCompletedPersonalGoals] = useState(false);
+  const [showSnoozedPersonalGoals, setShowSnoozedPersonalGoals] = useState(false);
+  const [showCompletedFamilyGoals, setShowCompletedFamilyGoals] = useState(false);
+  const [showSnoozedFamilyGoals, setShowSnoozedFamilyGoals] = useState(false);
+  const [locallyDoneFamilyGoalIds, setLocallyDoneFamilyGoalIds] = useState<string[]>([]);
 
   const changeScopeView = (next: 'personal' | 'family' | 'all') => {
     setScopeView(next);
@@ -775,11 +784,18 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
                 </p>
               </div>
             ) : (() => {
-              const incompleteGoals = filteredGoals.filter(
-                (g) => !getGoalPeriodStatus(g, dailyLogs, todayKey).isComplete
-              );
               const completedInPeriodGoals = filteredGoals.filter(
                 (g) => getGoalPeriodStatus(g, dailyLogs, todayKey).isComplete
+              );
+              const snoozedGoals = filteredGoals.filter(
+                (g) =>
+                  !getGoalPeriodStatus(g, dailyLogs, todayKey).isComplete &&
+                  isGoalSnoozedForToday(g, dailyLogs, todayKey, state?.snoozedGoalsUntil)
+              );
+              const incompleteGoals = filteredGoals.filter(
+                (g) =>
+                  !getGoalPeriodStatus(g, dailyLogs, todayKey).isComplete &&
+                  !isGoalSnoozedForToday(g, dailyLogs, todayKey, state?.snoozedGoalsUntil)
               );
 
               const renderGoalCard = (goal: Goal) => {
@@ -826,8 +842,13 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
               const lastUpdatedText = formatLastUpdatedDate(lastUpdatedKey, todayKey, isEn);
               const dimCardTone = DIMENSION_CARD_TONE[goal.dimension];
               const reminderLabel = formatGoalReminderSummary(goal, isEn);
-              const isSnoozedToday = isGoalDismissedToday(goal, dailyLogs, todayKey);
-              const remainingToComplete = Math.max(1, goal.dailyTarget - todayVal);
+              const isSnoozedToday = isGoalSnoozedForToday(
+                goal,
+                dailyLogs,
+                todayKey,
+                state?.snoozedGoalsUntil
+              );
+              const swipeInfo = getGoalSwipeIncrement(goal, periodStatus, quickStep);
 
               return (
                 <UnifiedSwipeCard
@@ -835,20 +856,30 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
                   language={language}
                   roundedClass="rounded-3xl"
                   disabled={customizeMode || periodDone}
+                  animateExit
+                  animateExitOnComplete={swipeInfo.willComplete || isSnoozedToday}
                   snoozeLabel={isEn ? 'Tomorrow ➡️' : 'เลื่อนไปพรุ่งนี้ ➡️'}
-                  completeLabel={isEn ? '⬅️ Done' : '⬅️ ทำเสร็จแล้ว'}
+                  completeLabel={
+                    swipeInfo.willComplete
+                      ? isEn
+                        ? '⬅️ Done'
+                        : '⬅️ ทำเสร็จแล้ว'
+                      : isEn
+                      ? `⬅️ +${swipeInfo.delta} ${goal.unit}`
+                      : `⬅️ +${swipeInfo.delta} ${goal.unit}`
+                  }
                   onSnoozeTomorrow={
-                    onSnoozeGoalToday
+                    onSnoozeGoalToday && !isSnoozedToday
                       ? () => {
                           onSnoozeGoalToday(goal.id);
                           onActionToast?.(
-                            isEn ? 'Moved to tomorrow' : 'เลื่อนไปวันพรุ่งนี้แล้ว',
+                            isEn ? 'Snoozed until tomorrow ➡️' : 'เลื่อนไปทำวันพรุ่งนี้แล้ว ➡️',
                             goal.actionPlanTitle || goal.title
                           );
                         }
                       : undefined
                   }
-                  onComplete={() => handleLogWithFeedback(goal, remainingToComplete)}
+                  onComplete={() => handleLogWithFeedback(goal, swipeInfo.delta)}
                 >
                 <article
                   id={`goal-card-${goal.id}`}
@@ -922,6 +953,10 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
                         >
                           {isEn ? dim.labelEn : dim.labelTh}
                         </span>
+                        <span className="inline-flex items-center px-2 py-0.5 rounded-lg text-[10px] font-semibold bg-black/5 dark:bg-white/10 text-[#425249] dark:text-[#C5D1CA] whitespace-nowrap">
+                          {periodStatus.trackingMode === 'cumulative' ? '🎯' : '🔄'}{' '}
+                          {isEn ? periodStatus.frequencyBadgeEn : periodStatus.frequencyBadgeTh}
+                        </span>
                         <span className="text-[11px] text-[#5E6B63] dark:text-[#98A69D] whitespace-nowrap">
                           · {isEn ? HORIZON_META[goal.horizon].shortEn : HORIZON_META[goal.horizon].shortTh}
                         </span>
@@ -934,9 +969,21 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
                           </span>
                         )}
                         {!todayDone && isSnoozedToday && (
-                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-[#FCECD2] dark:bg-[#3B2A14] text-[11px] font-semibold text-[#9A5512] dark:text-[#F6C586] whitespace-nowrap">
-                            <span>{isEn ? 'Snoozed → Tomorrow' : 'เลื่อนไปพรุ่งนี้แล้ว'}</span>
-                          </span>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              onUnsnoozeGoalToday?.(goal.id);
+                              onActionToast?.(
+                                isEn ? 'Restored to today ↩️' : 'ดึงกลับมาทำวันนี้แล้ว ↩️',
+                                goal.actionPlanTitle || goal.title
+                              );
+                            }}
+                            className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-lg bg-[#FCECD2] dark:bg-[#3B2A14] hover:bg-[#F8DFB6] dark:hover:bg-[#4C361A] border border-amber-400/35 text-[11px] font-semibold text-[#9A5512] dark:text-[#F6C586] whitespace-nowrap transition-colors"
+                          >
+                            <span>
+                              {isEn ? '↩️ Restore Today' : '↩️ ดึงกลับมาทำวันนี้'}
+                            </span>
+                          </button>
                         )}
                         {todayLoggedPartial && (
                           <span className="inline-flex items-center gap-1 text-[11px] font-medium text-[#2F6B4F] dark:text-[#7AC49D] whitespace-nowrap">
@@ -995,10 +1042,10 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
                               }
                             } else {
                               onActionToast?.(
-                                isEn ? 'Log progress to unlock cat' : 'บันทึกยอดครั้งแรกเพื่อปลดล็อคน้องแมว',
+                                isEn ? 'Log progress to reveal cat' : 'บันทึกครั้งแรกเพื่อเปิดตัวน้องแมว',
                                 isEn
-                                  ? 'Once unlocked, tap this cat icon to feed them directly.'
-                                  : 'เมื่อปลดล็อคแล้ว แตะไอคอนน้องแมวตรงนี้เพื่อไปให้อาหารได้ทันทีเลย'
+                                  ? 'Once revealed, tap this cat icon to feed them directly.'
+                                  : 'เมื่อเปิดตัวแล้ว แตะไอคอนน้องแมวตรงนี้เพื่อไปให้อาหารได้ทันทีเลย'
                               );
                             }
                           }}
@@ -1008,8 +1055,8 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
                                 ? `Go feed ${linkedCat.name} (Lv.${catStage?.stage || 1})`
                                 : `ไปให้อาหาร ${linkedCat.name} (Lv.${catStage?.stage || 1})`
                               : isEn
-                              ? 'Mystery Cat — Log progress to unlock'
-                              : 'แมวปริศนา — บันทึกครั้งแรกเพื่อปลดล็อค'
+                              ? 'Mystery Cat — Log first progress to reveal (?)'
+                              : 'รอเปิดตัว (?) — บันทึกครั้งแรกเพื่อเฉลยสายพันธุ์น้องแมว'
                           }
                           className={`flex items-center gap-1.5 px-2 py-1 rounded-xl border transition-all active:scale-95 ${
                             isSparkling
@@ -1056,11 +1103,11 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
                                   ? coatMeta.nameEn
                                   : coatMeta.nameTh
                                 : isEn
-                                ? 'Locked'
-                                : 'รอปลดล็อค'}
+                                ? 'Pending'
+                                : 'รอเปิดตัว'}
                             </div>
                             <div className="text-[10px] font-mono-num font-semibold text-[#2F6B4F] dark:text-[#7AC49D]">
-                              {isCatUnlocked ? `Lv.${catStage?.stage || 1}` : 'Lv.0'}
+                              {isCatUnlocked ? `Lv.${catStage?.stage || 1}` : '?'}
                             </div>
                           </div>
                         </button>
@@ -1269,38 +1316,49 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
                     </div>
                   )}
 
-                  {/* 2. PROGRESS SUMMARY: Progress Bar + Total/Pct + Single-Line Daily & Weekly Text */}
+                  {/* 2. PROGRESS SUMMARY: Explicit Period / Cumulative Label + Progress Bar */}
                   <div className="space-y-1.5">
                     <div className="flex items-center justify-between gap-2 text-xs">
                       <span className="font-mono-num font-semibold text-[#1A2620] dark:text-[#EDF2EE]">
-                        {goal.currentProgress.toLocaleString(locale)} /{' '}
-                        {goal.totalTarget.toLocaleString(locale)} {goal.unit}
+                        {isEn ? periodStatus.periodLabelEn : periodStatus.periodLabelTh}:{' '}
+                        {periodStatus.periodLogged.toLocaleString(locale)} /{' '}
+                        {periodStatus.periodTarget.toLocaleString(locale)} {goal.unit}
                       </span>
                       <span
                         className="font-mono-num font-bold shrink-0"
                         style={{ color: dim.accentHex }}
                       >
-                        • {totalPct}%
+                        • {periodStatus.progressPct}%
                       </span>
                     </div>
 
                     <div className="h-2.5 w-full rounded-full bg-black/8 dark:bg-white/10 overflow-hidden">
                       <div
                         className="h-full rounded-full transition-all duration-300"
-                        style={{ width: `${totalPct}%`, backgroundColor: dim.accentHex }}
+                        style={{
+                          width: `${periodStatus.progressPct}%`,
+                          backgroundColor: periodDone ? '#16A34A' : dim.accentHex,
+                        }}
                       />
                     </div>
 
                     <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5">
                       <div className="text-xs text-[#5E6B63] dark:text-[#98A69D] font-mono-num leading-snug break-words">
-                        {freqShortLabel}: {todayVal.toLocaleString(locale)} /{' '}
-                        {goal.dailyTarget.toLocaleString(locale)} {goal.unit}
-                        {' • '}
-                        {isEn ? 'Weekly' : 'รายสัปดาห์'}: {weeklyTargetVal.toLocaleString(locale)}{' '}
-                        {goal.unit}
+                        {periodStatus.trackingMode === 'periodic' ? (
+                          <>
+                            {isEn ? 'All-time' : 'สะสมทั้งหมด'}:{' '}
+                            {goal.currentProgress.toLocaleString(locale)} /{' '}
+                            {goal.totalTarget.toLocaleString(locale)} {goal.unit} ({totalPct}%)
+                          </>
+                        ) : (
+                          <>
+                            {isEn ? 'Today' : 'วันนี้'}: {todayVal.toLocaleString(locale)}{' '}
+                            {goal.unit} · {freqShortLabel}
+                          </>
+                        )}
                         {!isCatUnlocked && (
                           <span className="ml-1.5 text-[#2F6B4F] dark:text-[#7AC49D] font-sans font-medium">
-                            · {isEn ? 'Log to unlock cat' : 'บันทึกครั้งแรกปลดล็อคแมว'}
+                            · {isEn ? 'Pending reveal (?) — log first step' : 'รอเปิดตัว (?) · บันทึกครั้งแรกเพื่อเฉลยน้องแมว'}
                           </span>
                         )}
                       </div>
@@ -1365,11 +1423,11 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
               };
 
               return (
-                <div className="space-y-6">
-                  {/* TOP ZONE: Incomplete goals for the current period */}
+                <div className="space-y-5">
+                  {/* TOP ZONE: Incomplete goals for the current period (excludes snoozed-until-tomorrow) */}
                   <div className="space-y-2.5">
                     <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 px-1">
-                      {completedInPeriodGoals.length > 0 ? (
+                      {(completedInPeriodGoals.length > 0 || snoozedGoals.length > 0) ? (
                         <h3 className="text-xs sm:text-sm font-semibold text-[#1A2620] dark:text-[#EDF2EE] flex items-center gap-1.5">
                           <Target className="w-3.5 h-3.5 text-[#2F6B4F] dark:text-[#7AC49D]" />
                           <span>
@@ -1397,7 +1455,15 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
                       <div className="rounded-2xl bg-[#EDF7F0] dark:bg-[#13261C] border border-[#2F6B4F]/30 px-4 py-4 flex items-center gap-2.5 text-sm font-medium text-[#2F6B4F] dark:text-[#7AC49D]">
                         <CheckCircle2 className="w-5 h-5 shrink-0" />
                         <span>
-                          {isEn
+                          {snoozedGoals.length > 0 && completedInPeriodGoals.length === 0
+                            ? isEn
+                              ? 'All remaining goals have been snoozed to tomorrow. Take a calm breather!'
+                              : 'เคลียร์รายการวันนี้เรียบร้อยแล้ว! เป้าหมายที่เลื่อนไว้จะกลับมาในวันพรุ่งนี้'
+                            : snoozedGoals.length > 0
+                            ? isEn
+                              ? `All active goals for today are complete (${snoozedGoals.length} snoozed to tomorrow)!`
+                              : `ยอดเยี่ยม! ทำเป้าหมายที่เหลือของวันนี้ครบแล้ว (และมี ${snoozedGoals.length} รายการเลื่อนไปพรุ่งนี้)`
+                            : isEn
                             ? 'Amazing! All active goals are complete for this period!'
                             : 'สุดยอดเลย! ทำเป้าหมายครบทุกรายการในรอบเวลานี้แล้ว'}
                         </span>
@@ -1405,27 +1471,72 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
                     )}
                   </div>
 
-                  {/* BOTTOM ZONE: Completed in current day/week/month (returns to top next period) */}
+                  {/* COMPLETED COLLAPSIBLE ZONE: Done in current period */}
                   {completedInPeriodGoals.length > 0 && (
                     <div className="space-y-2.5 pt-2 border-t border-black/8 dark:border-white/10">
-                      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 px-1">
-                        <h3 className="text-xs sm:text-sm font-semibold text-[#2F6B4F] dark:text-[#7AC49D] flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => setShowCompletedPersonalGoals((v) => !v)}
+                        className="w-full flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-2xl bg-[#EDF7F0]/90 dark:bg-[#13241B] border border-[#2F6B4F]/25 text-xs sm:text-sm font-semibold text-[#2F6B4F] dark:text-[#7AC49D] hover:bg-[#E2F3E8] dark:hover:bg-[#172E22] transition-colors"
+                      >
+                        <span className="inline-flex items-center gap-1.5">
                           <CheckCircle2 className="w-4 h-4 shrink-0" />
                           <span>
                             {isEn
-                              ? `Completed This Period (${completedInPeriodGoals.length})`
-                              : `ทำครบแล้วในรอบนี้ (${completedInPeriodGoals.length})`}
+                              ? `✅ Completed This Period (${completedInPeriodGoals.length})`
+                              : `✅ ทำสำเร็จแล้วในรอบนี้ (${completedInPeriodGoals.length})`}
                           </span>
-                        </h3>
-                        <span className="text-[11px] text-[#5E6B63] dark:text-[#98A69D] break-words">
-                          {isEn
-                            ? 'You can still log bonus progress · resets next period'
-                            : 'กรอกเพิ่มได้ตลอด · กลับมาด้านบนเมื่อขึ้นรอบใหม่'}
                         </span>
-                      </div>
-                      <div className="grid grid-cols-1 lg:grid-cols-2 gap-3.5">
-                        {completedInPeriodGoals.map(renderGoalCard)}
-                      </div>
+                        <span className="inline-flex items-center gap-1.5 text-[11px] font-medium opacity-85 shrink-0">
+                          <span className="hidden sm:inline">
+                            {isEn ? 'Resets next period' : 'กรอกเพิ่มได้ · รีเซ็ตรอบใหม่'}
+                          </span>
+                          <ChevronDown
+                            className={`w-4 h-4 transition-transform ${
+                              showCompletedPersonalGoals ? 'rotate-180' : ''
+                            }`}
+                          />
+                        </span>
+                      </button>
+                      {showCompletedPersonalGoals && (
+                        <div className="grid grid-cols-1 lg:grid-cols-2 gap-3.5">
+                          {completedInPeriodGoals.map(renderGoalCard)}
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  {/* SNOOZED COLLAPSIBLE ZONE: Moved to tomorrow (auto-returns next logical day) */}
+                  {snoozedGoals.length > 0 && (
+                    <div className="space-y-2.5">
+                      <button
+                        type="button"
+                        onClick={() => setShowSnoozedPersonalGoals((v) => !v)}
+                        className="w-full flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-2xl bg-[#FAF6EE] dark:bg-[#1E1A14] border border-amber-500/25 text-xs sm:text-sm font-semibold text-[#8A5A1E] dark:text-[#E8BE82] hover:bg-[#F5EDE0] dark:hover:bg-[#262017] transition-colors"
+                      >
+                        <span className="inline-flex items-center gap-1.5">
+                          <span>
+                            {isEn
+                              ? `➡️ Snoozed to Tomorrow (${snoozedGoals.length})`
+                              : `➡️ เลื่อนไปทำพรุ่งนี้ (${snoozedGoals.length})`}
+                          </span>
+                        </span>
+                        <span className="inline-flex items-center gap-1.5 text-[11px] font-medium opacity-80 shrink-0">
+                          <span className="hidden sm:inline">
+                            {isEn ? 'Returns automatically tomorrow' : 'กลับมาแสดงอัตโนมัติพรุ่งนี้'}
+                          </span>
+                          <ChevronDown
+                            className={`w-4 h-4 transition-transform ${
+                              showSnoozedPersonalGoals ? 'rotate-180' : ''
+                            }`}
+                          />
+                        </span>
+                      </button>
+                      {showSnoozedPersonalGoals && (
+                        <div className="grid grid-cols-1 lg:grid-cols-2 gap-3.5">
+                          {snoozedGoals.map(renderGoalCard)}
+                        </div>
+                      )}
                     </div>
                   )}
                 </div>
@@ -1902,258 +2013,434 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
                     )}
                   </div>
                 )
-              ) : (
-                <div className="grid grid-cols-1 lg:grid-cols-2 gap-3.5">
-                  {familyRoom.sharedGoals.map((fg) => {
-                    const pct = Math.min(
-                      100,
-                      Math.round((fg.currentTotal / Math.max(1, fg.targetTotal)) * 100)
+              ) : (() => {
+                const isFamilyGoalDone = (fg: FamilyRoom['sharedGoals'][number]) => {
+                  const famStatus = getFamilyGoalPeriodStatus(fg, todayKey);
+                  if (famStatus.isComplete) return true;
+                  if (locallyDoneFamilyGoalIds.includes(`${fg.id}:${famStatus.periodKey}`)) return true;
+                  return false;
+                };
+
+                const completedFamilyCards = familyRoom.sharedGoals.filter((fg) =>
+                  isFamilyGoalDone(fg)
+                );
+                const snoozedFamilyCards = familyRoom.sharedGoals.filter(
+                  (fg) =>
+                    !isFamilyGoalDone(fg) &&
+                    isFamilyGoalSnoozedForToday(fg, dailyLogs, todayKey, state?.snoozedGoalsUntil)
+                );
+                const activeFamilyCards = familyRoom.sharedGoals.filter(
+                  (fg) =>
+                    !isFamilyGoalDone(fg) &&
+                    !isFamilyGoalSnoozedForToday(fg, dailyLogs, todayKey, state?.snoozedGoalsUntil)
+                );
+
+                const handleLogCoopCard = (
+                  fg: FamilyRoom['sharedGoals'][number],
+                  delta: number
+                ) => {
+                  const famStatus = getFamilyGoalPeriodStatus(fg, todayKey);
+                  if (famStatus.periodLogged + delta >= famStatus.periodTarget) {
+                    const doneToken = `${fg.id}:${famStatus.periodKey}`;
+                    setLocallyDoneFamilyGoalIds((prev) =>
+                      prev.includes(doneToken) ? prev : [...prev, doneToken]
                     );
-                    const dim = DIMENSION_MAP[fg.dimension];
-                    const step = fg.dailyStepHint || Math.max(1, Math.round(fg.targetTotal / 20));
-                    const swipeDoneDelta =
-                      fg.currentTotal < fg.targetTotal
-                        ? Math.min(step, Math.max(1, fg.targetTotal - fg.currentTotal))
-                        : step;
-                    const isSnoozedToday = (
-                      dailyLogs[todayKey]?.dismissedGoalIds || []
-                    ).includes(`family:${fg.id}`);
-                    const memberList = Object.values(familyRoom.members || {});
-                    const partner = memberList.find((m) => m.uid !== currentFamilyUid);
-                    // Show every member's share (including 0) so the split is always clear
-                    const memberShares = memberList.map((m) => ({
-                      uid: m.uid,
-                      emoji: m.avatarEmoji || '🐾',
-                      label:
-                        m.uid === currentFamilyUid
-                          ? isEn
-                            ? 'You'
-                            : 'คุณ'
-                          : m.displayName,
-                      amount: fg.contributions?.[m.uid]?.amount ?? 0,
-                    }));
+                  }
+                  void onLogFamilyGoalProgress?.(fg.id, delta);
+                };
 
-                    return (
-                      <UnifiedSwipeCard
-                        key={fg.id}
-                        language={language}
-                        roundedClass="rounded-3xl"
-                        snoozeLabel={isEn ? 'Tomorrow ➡️' : 'เลื่อนไปพรุ่งนี้ ➡️'}
-                        completeLabel={isEn ? '⬅️ Done' : '⬅️ ทำเสร็จแล้ว'}
-                        onSnoozeTomorrow={
-                          onSnoozeGoalToday
-                            ? () => {
-                                onSnoozeGoalToday(`family:${fg.id}`);
-                                onActionToast?.(
-                                  isEn ? 'Snoozed until tomorrow' : 'เลื่อนไปพรุ่งนี้แล้ว',
-                                  fg.title
-                                );
-                              }
-                            : undefined
-                        }
-                        onComplete={
-                          onLogFamilyGoalProgress
-                            ? () => {
-                                void onLogFamilyGoalProgress(fg.id, swipeDoneDelta);
-                              }
-                            : undefined
-                        }
-                      >
-                        <article
-                          className={`relative overflow-hidden rounded-3xl p-4 space-y-3 border-2 shadow-xs transition-all ${
-                            fg.completed
-                              ? 'bg-[#EDF7F0]/95 dark:bg-[#13261C]/95 border-emerald-500/45 ring-1 ring-emerald-500/20'
-                              : isSnoozedToday
-                              ? 'bg-[#FAF8F4]/90 dark:bg-[#171E1A]/90 border-amber-400/35 opacity-80'
-                              : 'bg-gradient-to-br from-[#FFFBF3] via-white to-[#F4FAF6] dark:from-[#221D14] dark:via-[#17211C] dark:to-[#13221A] border-amber-400/55 dark:border-amber-400/35'
-                          }`}
-                        >
-                          {/* 1. HEADER: Matches Personal Goal Card structure; Send Cheer safely in top-right */}
-                          <div className="space-y-2">
-                            <div className="flex flex-wrap items-center justify-between gap-2">
-                              <div className="flex-1 min-w-[120px] flex flex-wrap items-center gap-1.5">
-                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[11px] font-bold bg-amber-500/18 text-amber-800 dark:text-amber-300 border border-amber-400/35 whitespace-nowrap">
-                                  🏠 {isEn ? 'Family' : 'ครอบครัว'}
-                                </span>
-                                {dim && (
-                                  <span
-                                    className="inline-flex items-center px-2 py-0.5 rounded-lg text-[11px] font-semibold whitespace-nowrap"
-                                    style={{
-                                      color: dim.accentHex,
-                                      backgroundColor: `${dim.accentHex}18`,
-                                    }}
-                                  >
-                                    {isEn ? dim.labelEn : dim.labelTh}
-                                  </span>
-                                )}
-                                {fg.completed && (
-                                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-[#2F6B4F]/15 text-[11px] font-semibold text-[#2F6B4F] dark:text-[#7AC49D] whitespace-nowrap">
-                                    <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
-                                    <span>{isEn ? 'Done Together' : 'สำเร็จด้วยกัน'}</span>
-                                  </span>
-                                )}
-                                {!fg.completed && isSnoozedToday && (
-                                  <button
-                                    type="button"
-                                    onClick={() => onUnsnoozeGoalToday?.(`family:${fg.id}`)}
-                                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-amber-500/15 text-[11px] font-semibold text-amber-800 dark:text-amber-300 whitespace-nowrap hover:bg-amber-500/25"
-                                    title={isEn ? 'Tap to restore today' : 'แตะเพื่อนำกลับมาทำวันนี้'}
-                                  >
-                                    <span>
-                                      {isEn ? 'Snoozed → Tomorrow ↩' : 'เลื่อนไปพรุ่งนี้แล้ว ↩'}
-                                    </span>
-                                  </button>
-                                )}
-                              </div>
+                const renderFamilyGoalCard = (
+                  fg: FamilyRoom['sharedGoals'][number],
+                  inCompletedZone: boolean
+                ) => {
+                  const famStatus = getFamilyGoalPeriodStatus(fg, todayKey);
+                  const famSwipe = getFamilyGoalSwipeIncrement(fg, famStatus);
+                  const pct = famStatus.progressPct;
+                  const isFullyReached = famStatus.isComplete;
+                  const dim = DIMENSION_MAP[fg.dimension];
+                  const step =
+                    famStatus.trackingMode === 'periodic' && famStatus.periodTarget <= 12
+                      ? 1
+                      : fg.dailyStepHint || Math.max(1, Math.round(fg.targetTotal / 20));
+                  const isSnoozedToday = isFamilyGoalSnoozedForToday(
+                    fg,
+                    dailyLogs,
+                    todayKey,
+                    state?.snoozedGoalsUntil
+                  );
+                  const memberList = Object.values(familyRoom.members || {});
+                  const partner = memberList.find((m) => m.uid !== currentFamilyUid);
+                  const periodContribs =
+                    famStatus.trackingMode === 'periodic'
+                      ? fg.memberPeriodContributions?.[famStatus.periodKey]
+                      : undefined;
+                  const memberShares = memberList.map((m) => ({
+                    uid: m.uid,
+                    emoji: m.avatarEmoji || '🐾',
+                    label:
+                      m.uid === currentFamilyUid
+                        ? isEn
+                          ? 'You'
+                          : 'คุณ'
+                        : m.displayName,
+                    amount:
+                      periodContribs !== undefined
+                        ? periodContribs[m.uid] ?? 0
+                        : fg.contributions?.[m.uid]?.amount ?? 0,
+                  }));
 
-                              {/* Top-Right Cluster: Send Cheer (never blocked by bottom-right FAB) + Cat Avatar */}
-                              <div className="flex items-center gap-1.5 shrink-0">
-                                {onSendFamilyCheer && (
-                                  <button
-                                    type="button"
-                                    onClick={() => {
-                                      const sender =
-                                        currentUserName?.trim() ||
-                                        (isEn ? 'Your partner' : 'สมาชิกในบ้าน');
-                                      void onSendFamilyCheer({
-                                        emoji: '🐾',
-                                        message: isEn
-                                          ? `${sender} sent a happy cat high-five on "${fg.title}"!`
-                                          : `${sender} ส่งน้องแมวมาแปะมือส่งกำลังใจในเป้าหมาย "${fg.title}"!`,
-                                        toUid: partner?.uid,
-                                        toName: partner?.displayName,
-                                        goalTitle: fg.title,
-                                      });
-                                    }}
-                                    className="min-h-[30px] px-2.5 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-400/50 text-amber-800 dark:text-amber-200 hover:bg-amber-100 dark:hover:bg-amber-900/50 text-[11px] font-semibold inline-flex items-center gap-1 whitespace-nowrap"
-                                  >
-                                    <span>🐾</span>
-                                    <span>{isEn ? 'Cheer' : 'ส่งกำลังใจ'}</span>
-                                  </button>
-                                )}
-                                <div className="w-9 h-9 rounded-xl bg-white dark:bg-[#101714] border border-amber-400/35 flex items-center justify-center shrink-0">
-                                  <CatSvg
-                                    coat={fg.catCoat || 'calico'}
-                                    size={32}
-                                    animState={fg.completed ? 'happy' : 'idle'}
-                                  />
-                                </div>
-                              </div>
-                            </div>
-
-                            {/* Full-width balanced goal title matching Personal Goal Card */}
-                            <h2 className="text-base sm:text-[17px] font-bold text-[#1A2620] dark:text-[#EDF2EE] leading-snug break-words">
-                              {fg.title}
-                            </h2>
-                          </div>
-
-                          {/* 2. PROGRESS SUMMARY & MEMBER CONTRIBUTION SPLIT */}
-                          <div className="space-y-1.5">
-                            <div className="flex items-center justify-between gap-2 text-xs">
-                              <span className="font-mono-num font-semibold text-[#1A2620] dark:text-[#EDF2EE]">
-                                {fg.currentTotal.toLocaleString(locale)} /{' '}
-                                {fg.targetTotal.toLocaleString(locale)} {fg.unit}
-                              </span>
-                              <span className="font-mono-num font-bold text-amber-700 dark:text-amber-300 shrink-0">
-                                • {pct}%
-                              </span>
-                            </div>
-
-                            <div className="h-2.5 w-full rounded-full bg-black/8 dark:bg-white/10 overflow-hidden">
-                              <div
-                                className="h-full rounded-full transition-all duration-500"
+                  const cardInner = (
+                    <article
+                      className={`relative overflow-hidden rounded-3xl p-4 space-y-3 border-2 shadow-xs transition-all ${
+                        isFullyReached || inCompletedZone
+                          ? 'bg-[#EDF7F0]/95 dark:bg-[#13261C]/95 border-emerald-500/45 ring-1 ring-emerald-500/15'
+                          : isSnoozedToday
+                          ? 'bg-[#FAF8F4]/90 dark:bg-[#171E1A]/90 border-amber-400/35 opacity-80'
+                          : 'bg-gradient-to-br from-[#FFFBF3] via-white to-[#F4FAF6] dark:from-[#221D14] dark:via-[#17211C] dark:to-[#13221A] border-amber-400/55 dark:border-amber-400/35'
+                      }`}
+                    >
+                      <div className="space-y-2">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="flex-1 min-w-[120px] flex flex-wrap items-center gap-1.5">
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[11px] font-bold bg-amber-500/18 text-amber-800 dark:text-amber-300 border border-amber-400/35 whitespace-nowrap">
+                              🏠 {isEn ? 'Family' : 'ครอบครัว'}
+                            </span>
+                            <span className="inline-flex items-center px-2 py-0.5 rounded-lg text-[10px] font-semibold bg-black/5 dark:bg-white/10 text-[#425249] dark:text-[#C5D1CA] whitespace-nowrap">
+                              {famStatus.trackingMode === 'cumulative' ? '🎯' : '🔄'}{' '}
+                              {isEn ? famStatus.frequencyBadgeEn : famStatus.frequencyBadgeTh}
+                            </span>
+                            {dim && (
+                              <span
+                                className="inline-flex items-center px-2 py-0.5 rounded-lg text-[11px] font-semibold whitespace-nowrap"
                                 style={{
-                                  width: `${pct}%`,
-                                  backgroundColor: fg.completed ? '#16A34A' : '#D97706',
+                                  color: dim.accentHex,
+                                  backgroundColor: `${dim.accentHex}18`,
                                 }}
-                              />
-                            </div>
-
-                            {memberShares.length > 0 && (
-                              <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-[#425249] dark:text-[#B8C7BE] pt-0.5">
-                                {memberShares.map((ms, idx) => (
-                                  <React.Fragment key={ms.uid}>
-                                    {idx > 0 && <span className="text-[#8FA095]">•</span>}
-                                    <span className="inline-flex items-center gap-1 whitespace-nowrap">
-                                      <span>{ms.emoji}</span>
-                                      <span className="font-medium">
-                                        {ms.label}:{' '}
-                                        <span className="font-mono-num font-semibold text-[#1A2620] dark:text-white">
-                                          {ms.amount.toLocaleString(locale)} {fg.unit}
-                                        </span>
-                                      </span>
-                                    </span>
-                                  </React.Fragment>
-                                ))}
-                              </div>
+                              >
+                                {isEn ? dim.labelEn : dim.labelTh}
+                              </span>
+                            )}
+                            {(isFullyReached || inCompletedZone) && (
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-[#2F6B4F]/15 text-[11px] font-semibold text-[#2F6B4F] dark:text-[#7AC49D] whitespace-nowrap">
+                                <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                                <span>
+                                  {isEn ? famStatus.doneLabelEn : famStatus.doneLabelTh}
+                                </span>
+                              </span>
+                            )}
+                            {!inCompletedZone && !isFullyReached && isSnoozedToday && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  onUnsnoozeGoalToday?.(`family:${fg.id}`);
+                                  onActionToast?.(
+                                    isEn ? 'Restored to today ↩️' : 'ดึงกลับมาทำวันนี้แล้ว ↩️',
+                                    fg.title
+                                  );
+                                }}
+                                className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-lg bg-amber-500/15 border border-amber-400/35 text-[11px] font-semibold text-amber-800 dark:text-amber-300 whitespace-nowrap hover:bg-amber-500/25 transition-colors"
+                                title={isEn ? 'Restore to today' : 'ดึงกลับมาทำวันนี้'}
+                              >
+                                <span>
+                                  {isEn ? '↩️ Restore Today' : '↩️ ดึงกลับมาทำวันนี้'}
+                                </span>
+                              </button>
                             )}
                           </div>
 
-                          {/* 3. COHESIVE HYBRID INPUT BAR (Exact match with Personal Goal Card) */}
-                          {onLogFamilyGoalProgress && (
-                            <form
-                              onSubmit={(e) => {
-                                e.preventDefault();
-                                const rawVal = Number(familyCustomAmounts[fg.id]);
-                                const delta = rawVal > 0 ? rawVal : step;
-                                void onLogFamilyGoalProgress(fg.id, delta);
-                                setFamilyCustomAmounts((prev) => ({ ...prev, [fg.id]: '' }));
-                              }}
-                              className="flex items-center gap-1.5 sm:gap-2 pt-0.5"
-                            >
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            {onSendFamilyCheer && (
                               <button
                                 type="button"
-                                onClick={() => void onLogFamilyGoalProgress(fg.id, step)}
-                                title={
-                                  isEn
-                                    ? `Quick add +${step.toLocaleString(locale)} ${fg.unit}`
-                                    : `บวกด่วน +${step.toLocaleString(locale)} ${fg.unit}`
-                                }
-                                className="min-h-[42px] px-3 rounded-xl bg-amber-500/14 text-amber-800 dark:text-amber-300 hover:bg-amber-500/22 text-xs sm:text-sm font-mono-num font-semibold whitespace-nowrap shrink-0 transition-colors"
+                                onClick={() => {
+                                  const sender =
+                                    currentUserName?.trim() ||
+                                    (isEn ? 'Your partner' : 'สมาชิกในบ้าน');
+                                  void onSendFamilyCheer({
+                                    emoji: '🐾',
+                                    message: isEn
+                                      ? `${sender} sent a happy cat high-five on "${fg.title}"!`
+                                      : `${sender} ส่งน้องแมวมาแปะมือส่งกำลังใจในเป้าหมาย "${fg.title}"!`,
+                                    toUid: partner?.uid,
+                                    toName: partner?.displayName,
+                                    goalTitle: fg.title,
+                                  });
+                                }}
+                                className="min-h-[30px] px-2.5 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-400/50 text-amber-800 dark:text-amber-200 hover:bg-amber-100 dark:hover:bg-amber-900/50 text-[11px] font-semibold inline-flex items-center gap-1 whitespace-nowrap"
                               >
-                                +{step.toLocaleString(locale)}
+                                <span>🐾</span>
+                                <span>{isEn ? 'Cheer' : 'ส่งกำลังใจ'}</span>
                               </button>
-
-                              <input
-                                type="number"
-                                inputMode="decimal"
-                                min={0.1}
-                                step="any"
-                                value={familyCustomAmounts[fg.id] || ''}
-                                onChange={(e) =>
-                                  setFamilyCustomAmounts((prev) => ({
-                                    ...prev,
-                                    [fg.id]: e.target.value,
-                                  }))
-                                }
-                                aria-label={
-                                  isEn
-                                    ? `Enter progress for ${fg.title} in ${fg.unit}`
-                                    : `ระบุตัวเลขสำหรับ ${fg.title} (${fg.unit})`
-                                }
-                                placeholder={
-                                  isEn
-                                    ? `Amount (${fg.unit})`
-                                    : `ระบุตัวเลข (${fg.unit})`
-                                }
-                                className="flex-1 min-w-0 min-h-[42px] rounded-xl border border-amber-400/40 dark:border-amber-400/25 bg-white/90 dark:bg-[#101714]/85 px-3 text-sm font-mono-num text-[#1A2620] dark:text-white focus:outline-none focus:border-[#2F6B4F]"
+                            )}
+                            <div
+                              title={
+                                fg.currentTotal <= 0
+                                  ? isEn
+                                    ? 'Mystery Cat — Pending reveal (?)'
+                                    : 'น้องแมวปริศนา — รอเปิดตัว (?)'
+                                  : undefined
+                              }
+                              className="flex items-center gap-1 px-1.5 py-1 rounded-xl bg-white dark:bg-[#101714] border border-amber-400/35 shrink-0"
+                            >
+                              <CatSvg
+                                coat={fg.catCoat || 'calico'}
+                                locked={fg.currentTotal <= 0}
+                                size={30}
+                                animState={isFullyReached || inCompletedZone ? 'happy' : 'idle'}
                               />
+                              {fg.currentTotal <= 0 && (
+                                <span className="text-[10px] font-semibold text-[#5E6B63] dark:text-[#98A69D] pr-1 whitespace-nowrap">
+                                  {isEn ? 'Pending' : 'รอเปิดตัว'}
+                                </span>
+                              )}
+                            </div>
+                          </div>
+                        </div>
 
-                              <button
-                                type="submit"
-                                className="min-h-[42px] px-3.5 sm:px-4 rounded-xl bg-[#2F6B4F] hover:bg-[#25573F] text-white text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 shrink-0 transition-colors"
-                              >
-                                <Check className="w-3.5 h-3.5 shrink-0" />
-                                <span>{isEn ? 'Save' : 'บันทึก'}</span>
-                              </button>
-                            </form>
-                          )}
-                        </article>
-                      </UnifiedSwipeCard>
-                    );
-                  })}
-                </div>
-              )}
+                        <h2 className="text-base sm:text-[17px] font-bold text-[#1A2620] dark:text-[#EDF2EE] leading-snug break-words">
+                          {fg.title}
+                        </h2>
+                      </div>
+
+                      <div className="space-y-1.5">
+                        <div className="flex items-center justify-between gap-2 text-xs">
+                          <span className="font-mono-num font-semibold text-[#1A2620] dark:text-[#EDF2EE]">
+                            {isEn ? famStatus.periodLabelEn : famStatus.periodLabelTh}:{' '}
+                            {famStatus.periodLogged.toLocaleString(locale)} /{' '}
+                            {famStatus.periodTarget.toLocaleString(locale)} {fg.unit}
+                          </span>
+                          <span className="font-mono-num font-bold text-amber-700 dark:text-amber-300 shrink-0">
+                            • {pct}%
+                          </span>
+                        </div>
+
+                        <div className="h-2.5 w-full rounded-full bg-black/8 dark:bg-white/10 overflow-hidden">
+                          <div
+                            className="h-full rounded-full transition-all duration-500"
+                            style={{
+                              width: `${pct}%`,
+                              backgroundColor:
+                                isFullyReached || inCompletedZone ? '#16A34A' : '#D97706',
+                            }}
+                          />
+                        </div>
+
+                        {memberShares.length > 0 && (
+                          <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-[#425249] dark:text-[#B8C7BE] pt-0.5">
+                            {memberShares.map((ms, idx) => (
+                              <React.Fragment key={ms.uid}>
+                                {idx > 0 && <span className="text-[#8FA095]">•</span>}
+                                <span className="inline-flex items-center gap-1 whitespace-nowrap">
+                                  <span>{ms.emoji}</span>
+                                  <span className="font-medium">
+                                    {ms.label}:{' '}
+                                    <span className="font-mono-num font-semibold text-[#1A2620] dark:text-white">
+                                      {ms.amount.toLocaleString(locale)} {fg.unit}
+                                    </span>
+                                  </span>
+                                </span>
+                              </React.Fragment>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+
+                      {onLogFamilyGoalProgress && !(famStatus.trackingMode === 'cumulative' && isFullyReached) && (
+                        <form
+                          onSubmit={(e) => {
+                            e.preventDefault();
+                            const rawVal = Number(familyCustomAmounts[fg.id]);
+                            const delta = rawVal > 0 ? rawVal : step;
+                            handleLogCoopCard(fg, delta);
+                            setFamilyCustomAmounts((prev) => ({ ...prev, [fg.id]: '' }));
+                          }}
+                          className="flex items-center gap-1.5 sm:gap-2 pt-0.5"
+                        >
+                          <button
+                            type="button"
+                            onClick={() => handleLogCoopCard(fg, step)}
+                            title={
+                              isEn
+                                ? `Quick add +${step.toLocaleString(locale)} ${fg.unit}`
+                                : `บวกด่วน +${step.toLocaleString(locale)} ${fg.unit}`
+                            }
+                            className="min-h-[42px] px-3 rounded-xl bg-amber-500/14 text-amber-800 dark:text-amber-300 hover:bg-amber-500/22 text-xs sm:text-sm font-mono-num font-semibold whitespace-nowrap shrink-0 transition-colors"
+                          >
+                            +{step.toLocaleString(locale)}
+                          </button>
+
+                          <input
+                            type="number"
+                            inputMode="decimal"
+                            min={0.1}
+                            step="any"
+                            value={familyCustomAmounts[fg.id] || ''}
+                            onChange={(e) =>
+                              setFamilyCustomAmounts((prev) => ({
+                                ...prev,
+                                [fg.id]: e.target.value,
+                              }))
+                            }
+                            aria-label={
+                              isEn
+                                ? `Enter progress for ${fg.title} in ${fg.unit}`
+                                : `ระบุตัวเลขสำหรับ ${fg.title} (${fg.unit})`
+                            }
+                            placeholder={
+                              isEn ? `Amount (${fg.unit})` : `ระบุตัวเลข (${fg.unit})`
+                            }
+                            className="flex-1 min-w-0 min-h-[42px] rounded-xl border border-amber-400/40 dark:border-amber-400/25 bg-white/90 dark:bg-[#101714]/85 px-3 text-sm font-mono-num text-[#1A2620] dark:text-white focus:outline-none focus:border-[#2F6B4F]"
+                          />
+
+                          <button
+                            type="submit"
+                            className="min-h-[42px] px-3.5 sm:px-4 rounded-xl bg-[#2F6B4F] hover:bg-[#25573F] text-white text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 shrink-0 transition-colors"
+                          >
+                            <Check className="w-3.5 h-3.5 shrink-0" />
+                            <span>{isEn ? 'Save' : 'บันทึก'}</span>
+                          </button>
+                        </form>
+                      )}
+                    </article>
+                  );
+
+                  if (inCompletedZone) {
+                    return <div key={`fam-done-${fg.id}`}>{cardInner}</div>;
+                  }
+
+                  return (
+                    <UnifiedSwipeCard
+                      key={fg.id}
+                      language={language}
+                      roundedClass="rounded-3xl"
+                      animateExit
+                      animateExitOnComplete={famSwipe.willComplete || isSnoozedToday}
+                      snoozeLabel={isEn ? 'Tomorrow ➡️' : 'เลื่อนไปพรุ่งนี้ ➡️'}
+                      completeLabel={
+                        famSwipe.willComplete
+                          ? isEn
+                            ? '⬅️ Done'
+                            : '⬅️ ทำเสร็จแล้ว'
+                          : `⬅️ +${famSwipe.delta} ${fg.unit}`
+                      }
+                      onSnoozeTomorrow={
+                        onSnoozeGoalToday && !isSnoozedToday
+                          ? () => {
+                              onSnoozeGoalToday(`family:${fg.id}`);
+                              onActionToast?.(
+                                isEn ? 'Snoozed until tomorrow ➡️' : 'เลื่อนไปทำวันพรุ่งนี้แล้ว ➡️',
+                                fg.title
+                              );
+                            }
+                          : undefined
+                      }
+                      onComplete={
+                        onLogFamilyGoalProgress
+                          ? () => {
+                              handleLogCoopCard(fg, famSwipe.delta);
+                            }
+                          : undefined
+                      }
+                    >
+                      {cardInner}
+                    </UnifiedSwipeCard>
+                  );
+                };
+
+                return (
+                  <div className="space-y-4">
+                    {/* Active Family Goals ("ยังไม่ครบเป้าในรอบนี้") */}
+                    {activeFamilyCards.length > 0 ? (
+                      <div className="space-y-2.5">
+                        <div className="flex items-center justify-between px-1">
+                          <span className="text-xs font-semibold text-amber-800 dark:text-amber-300">
+                            {isEn
+                              ? `In progress (${activeFamilyCards.length})`
+                              : `ยังไม่ครบเป้าในรอบนี้ (${activeFamilyCards.length})`}
+                          </span>
+                        </div>
+                        <div className="grid grid-cols-1 lg:grid-cols-2 gap-3.5">
+                          {activeFamilyCards.map((fg) => renderFamilyGoalCard(fg, false))}
+                        </div>
+                      </div>
+                    ) : (
+                      (completedFamilyCards.length > 0 || snoozedFamilyCards.length > 0) && (
+                        <div className="rounded-2xl bg-[#EDF7F0] dark:bg-[#13261C] border border-emerald-500/35 px-4 py-3 text-xs sm:text-sm font-medium text-[#2F6B4F] dark:text-[#7AC49D] flex items-center gap-2">
+                          <CheckCircle2 className="w-4 h-4 shrink-0" />
+                          <span>
+                            {snoozedFamilyCards.length > 0 && completedFamilyCards.length === 0
+                              ? isEn
+                                ? 'All family goals for today are snoozed to tomorrow!'
+                                : 'เคลียร์เป้าหมายครอบครัววันนี้แล้ว รายการที่เลื่อนไว้จะกลับมาในวันพรุ่งนี้'
+                              : isEn
+                              ? 'Every Family Co-op goal is completed for this round! 🎉'
+                              : 'เป้าหมายร่วมครอบครัวในรอบนี้ทำครบทุกข้อแล้ว เยี่ยมมากเลยทั้งบ้าน! 🎉'}
+                          </span>
+                        </div>
+                      )
+                    )}
+
+                    {/* Completed Family Goals Collapsible Zone */}
+                    {completedFamilyCards.length > 0 && (
+                      <div className="space-y-2.5 pt-1">
+                        <button
+                          type="button"
+                          onClick={() => setShowCompletedFamilyGoals((v) => !v)}
+                          className="w-full flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-2xl bg-[#EDF7F0]/90 dark:bg-[#13241B] border border-emerald-500/30 text-xs font-semibold text-[#2F6B4F] dark:text-[#7AC49D] hover:bg-[#E2F3E8] dark:hover:bg-[#172E22] transition-colors"
+                        >
+                          <span className="inline-flex items-center gap-1.5">
+                            <CheckCircle2 className="w-4 h-4 shrink-0" />
+                            <span>
+                              {isEn
+                                ? `✅ Completed This Period (${completedFamilyCards.length})`
+                                : `✅ ทำสำเร็จแล้วในรอบนี้ (${completedFamilyCards.length})`}
+                            </span>
+                          </span>
+                          <ChevronDown
+                            className={`w-4 h-4 transition-transform ${
+                              showCompletedFamilyGoals ? 'rotate-180' : ''
+                            }`}
+                          />
+                        </button>
+                        {showCompletedFamilyGoals && (
+                          <div className="grid grid-cols-1 lg:grid-cols-2 gap-3.5">
+                            {completedFamilyCards.map((fg) => renderFamilyGoalCard(fg, true))}
+                          </div>
+                        )}
+                      </div>
+                    )}
+
+                    {/* Snoozed Family Goals Collapsible Zone */}
+                    {snoozedFamilyCards.length > 0 && (
+                      <div className="space-y-2.5">
+                        <button
+                          type="button"
+                          onClick={() => setShowSnoozedFamilyGoals((v) => !v)}
+                          className="w-full flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-2xl bg-[#FAF6EE] dark:bg-[#1E1A14] border border-amber-500/25 text-xs font-semibold text-[#8A5A1E] dark:text-[#E8BE82] hover:bg-[#F5EDE0] dark:hover:bg-[#262017] transition-colors"
+                        >
+                          <span className="inline-flex items-center gap-1.5">
+                            <span>
+                              {isEn
+                                ? `➡️ Snoozed to Tomorrow (${snoozedFamilyCards.length})`
+                                : `➡️ เลื่อนไปทำพรุ่งนี้ (${snoozedFamilyCards.length})`}
+                            </span>
+                          </span>
+                          <ChevronDown
+                            className={`w-4 h-4 transition-transform ${
+                              showSnoozedFamilyGoals ? 'rotate-180' : ''
+                            }`}
+                          />
+                        </button>
+                        {showSnoozedFamilyGoals && (
+                          <div className="grid grid-cols-1 lg:grid-cols-2 gap-3.5">
+                            {snoozedFamilyCards.map((fg) => renderFamilyGoalCard(fg, false))}
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                );
+              })()}
             </>
           )}
         </section>

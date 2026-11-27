@@ -22,10 +22,13 @@ import {
   ACTIVITY_EMOJI_CHOICES,
   MOOD_META,
   SISTER_AVATAR_URL,
+  SUB_EMOTION_GROUPS,
   formatLocalDateKey,
+  formatSubEmotionLabel,
   getAllActivityItems,
   getThaiFullDate,
 } from '../data/dimensions';
+import { SubEmotionPicker } from './SubEmotionPicker';
 import { getLogicalTodayKey } from '../utils/logicalDate';
 import {
   DEFAULT_PERIOD_SETTINGS,
@@ -114,6 +117,7 @@ export const PlannerMoodWorkspace: React.FC<PlannerMoodWorkspaceProps> = ({
   // Slide-up Bottom Sheet state for logging mood & period without cluttering main stats/calendar
   const [showCheckinSheet, setShowCheckinSheet] = useState(false);
   const [checkinSheetTab, setCheckinSheetTab] = useState<'mood' | 'period'>('mood');
+  const [subEmotionOpen, setSubEmotionOpen] = useState(false);
 
   // Period quick check-in & settings drawer state
   const [periodSettingsOpen, setPeriodSettingsOpen] = useState(false);
@@ -582,15 +586,22 @@ export const PlannerMoodWorkspace: React.FC<PlannerMoodWorkspaceProps> = ({
           <div className="flex flex-wrap items-center gap-2 min-w-0">
             {dayLog.moodScore ? (
               <span
-                className="inline-flex items-center gap-1.5 font-semibold"
+                className="inline-flex flex-wrap items-center gap-1.5 font-semibold"
                 style={{ color: MOOD_META[dayLog.moodScore].colorHex }}
               >
                 <span className="text-base">{MOOD_META[dayLog.moodScore].emoji}</span>
                 <span>
                   {isEn
-                    ? MOOD_META[dayLog.moodScore].labelEn
-                    : MOOD_META[dayLog.moodScore].labelTh}
+                    ? MOOD_META[dayLog.moodScore].shortEn
+                    : MOOD_META[dayLog.moodScore].shortTh}
                 </span>
+                {(dayLog.subEmotions || []).length > 0 && (
+                  <span className="font-normal text-[#5E6B63] dark:text-[#98A69D]">
+                    • {(dayLog.subEmotions || [])
+                      .map((id) => formatSubEmotionLabel(id, language))
+                      .join(', ')}
+                  </span>
+                )}
               </span>
             ) : (
               <span className="text-[#5E6B63] dark:text-[#98A69D]">
@@ -942,13 +953,17 @@ export const PlannerMoodWorkspace: React.FC<PlannerMoodWorkspaceProps> = ({
                 </span>
                 {dayLog.moodScore && (
                   <span
-                    className="text-xs font-semibold"
+                    className="text-xs font-semibold truncate max-w-[60%]"
                     style={{ color: MOOD_META[dayLog.moodScore].colorHex }}
                   >
                     {MOOD_META[dayLog.moodScore].emoji}{' '}
                     {isEn
-                      ? MOOD_META[dayLog.moodScore].labelEn
-                      : MOOD_META[dayLog.moodScore].labelTh}
+                      ? MOOD_META[dayLog.moodScore].shortEn
+                      : MOOD_META[dayLog.moodScore].shortTh}
+                    {(dayLog.subEmotions || []).length > 0 &&
+                      ` • ${(dayLog.subEmotions || [])
+                        .map((id) => formatSubEmotionLabel(id, language))
+                        .join(', ')}`}
                   </span>
                 )}
               </div>
@@ -962,7 +977,17 @@ export const PlannerMoodWorkspace: React.FC<PlannerMoodWorkspaceProps> = ({
                       key={score}
                       type="button"
                       onClick={() => {
-                        onUpdateDailyLog(selectedDate, { moodScore: score });
+                        const validIds = new Set(
+                          SUB_EMOTION_GROUPS[score].options.map((o) => o.id)
+                        );
+                        const preserved = (dayLog.subEmotions || []).filter((id) =>
+                          validIds.has(id)
+                        );
+                        onUpdateDailyLog(selectedDate, {
+                          moodScore: score,
+                          subEmotions: preserved,
+                        });
+                        setSubEmotionOpen(true);
                         onActionToast?.(
                           isEn
                             ? `Mood saved: ${meta.emoji} ${meta.shortEn}`
@@ -994,6 +1019,46 @@ export const PlannerMoodWorkspace: React.FC<PlannerMoodWorkspaceProps> = ({
                   );
                 })}
               </div>
+
+              {dayLog.moodScore && subEmotionOpen && (
+                <SubEmotionPicker
+                  moodScore={dayLog.moodScore}
+                  selected={dayLog.subEmotions || []}
+                  language={language}
+                  compact
+                  onChange={(next) =>
+                    onUpdateDailyLog(selectedDate, { subEmotions: next })
+                  }
+                  onSkip={() => setSubEmotionOpen(false)}
+                  onDone={() => setSubEmotionOpen(false)}
+                />
+              )}
+              {dayLog.moodScore && !subEmotionOpen && (
+                <div className="flex items-center justify-between gap-2 text-[11px] text-[#5E6B63] dark:text-[#98A69D]">
+                  <span className="truncate">
+                    {(dayLog.subEmotions || []).length > 0
+                      ? (dayLog.subEmotions || [])
+                          .map((id) => formatSubEmotionLabel(id, language))
+                          .join(' · ')
+                      : isEn
+                      ? 'Want to pinpoint the feeling?'
+                      : 'ระบุความรู้สึกย่อยเพิ่มเติมได้นะ'}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setSubEmotionOpen(true)}
+                    className="font-semibold text-[#2F6B4F] dark:text-[#7AC49D] hover:underline shrink-0"
+                  >
+                    {(dayLog.subEmotions || []).length > 0
+                      ? isEn
+                        ? 'Edit details'
+                        : 'แก้ไขความรู้สึกย่อย'
+                      : isEn
+                      ? '+ Add nuance'
+                      : '+ ระบุเพิ่ม'}
+                  </button>
+                </div>
+              )}
             </div>
 
             {/* Daily Activities Picker */}

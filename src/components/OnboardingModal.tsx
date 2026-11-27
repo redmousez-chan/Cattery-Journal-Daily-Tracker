@@ -15,9 +15,9 @@ import {
   X,
 } from 'lucide-react';
 import {
-  CAT_COATS,
   DIMENSIONS,
   DIMENSION_MAP,
+  FAMILY_SAMPLE_GOALS,
   HORIZON_META,
   NEGATIVE_HABIT_PRESETS,
   SAMPLE_GOALS_BY_DIMENSION,
@@ -26,7 +26,7 @@ import {
   getCatCoatMeta,
   pickDiverseCatCoat,
   pickUniqueCatName,
-  rollRandomCatCoat,
+  type FamilySampleGoalTemplate,
   type NegativeHabitPreset,
   type SampleGoalTemplate,
 } from '../data/dimensions';
@@ -34,10 +34,12 @@ import type {
   AppLanguage,
   BudgetSettings,
   CatCoat,
+  FamilyGoalFrequency,
   Goal,
   GoalFrequency,
   GoalHorizon,
   GoalReminderPeriod,
+  GoalTrackingMode,
   LifeDimension,
 } from '../types/journal';
 import {
@@ -54,6 +56,7 @@ interface OnboardingModalProps {
   isFirstTime?: boolean;
   editingGoal?: Goal | null;
   editingCatName?: string;
+  editingCatUnlocked?: boolean;
   budgetSettings?: BudgetSettings;
   hasFamilyRoom?: boolean;
   defaultFamilyShared?: boolean;
@@ -76,18 +79,90 @@ const getDefaultTargetDate = (daysAhead = 30) => {
   return formatLocalDateKey(d);
 };
 
-const FREQUENCY_OPTIONS: {
-  id: GoalFrequency;
+const PERIODIC_FREQUENCY_OPTIONS: {
+  id: FamilyGoalFrequency;
   labelTh: string;
   labelEn: string;
-  descTh: string;
-  descEn: string;
+  resetTh: string;
+  resetEn: string;
 }[] = [
-  { id: 'daily', labelTh: 'ทำทุกวัน', labelEn: 'Every day', descTh: '7 วัน/สัปดาห์', descEn: '7 days/week' },
-  { id: 'weekly_once', labelTh: 'สัปดาห์ละ 1 ครั้ง', labelEn: 'Once a week', descTh: 'ทำสัปดาห์ละหน', descEn: '1 time/week' },
-  { id: 'custom_weekly', labelTh: 'เลือกวัน/สัปดาห์', labelEn: 'Custom weekly', descTh: 'กำหนดเอง 2–6 วัน', descEn: 'Pick 2–6 days' },
-  { id: 'monthly', labelTh: 'เดือนละ 1 ครั้ง', labelEn: 'Once a month', descTh: 'ทำเดือนละหน', descEn: '1 time/month' },
+  {
+    id: 'daily',
+    labelTh: 'ต่อวัน',
+    labelEn: 'Per day',
+    resetTh: 'ระบบจะรีเซ็ตยอดเริ่มต้นใหม่ทุกวันตามเวลาตัดรอบวันใหม่',
+    resetEn: 'resets daily according to your Logical Day start time',
+  },
+  {
+    id: 'weekly',
+    labelTh: 'ต่อสัปดาห์',
+    labelEn: 'Per week',
+    resetTh: 'ระบบจะรีเซ็ตยอดเริ่มต้นใหม่ทุกเช้าวันจันทร์',
+    resetEn: 'resets every Monday morning',
+  },
+  {
+    id: 'monthly',
+    labelTh: 'ต่อเดือน',
+    labelEn: 'Per month',
+    resetTh: 'ระบบจะรีเซ็ตยอดเริ่มต้นใหม่ทุกวันที่ 1 ของเดือน',
+    resetEn: 'resets on the 1st of every month',
+  },
 ];
+
+function inferTemplateTrackingSetup(
+  tpl: SampleGoalTemplate,
+  mode: 'mini' | 'full'
+): {
+  trackingMode: GoalTrackingMode;
+  periodicFreq: FamilyGoalFrequency;
+  periodTarget: number;
+  totalTarget: number;
+} {
+  const isMoneyCumulative =
+    (tpl.unit === 'บาท' || tpl.unit === 'THB' || tpl.unit === '฿') && tpl.totalTarget >= 1000;
+  if (isMoneyCumulative) {
+    const targetVal = mode === 'mini' ? Math.max(500, Math.round(tpl.totalTarget * 0.35)) : tpl.totalTarget;
+    return {
+      trackingMode: 'cumulative',
+      periodicFreq: 'daily',
+      periodTarget: Math.max(1, tpl.miniHabitTarget || 100),
+      totalTarget: targetVal,
+    };
+  }
+  if (tpl.frequency === 'monthly') {
+    const pTarget = mode === 'mini' ? Math.max(1, tpl.miniHabitTarget) : Math.max(1, Math.round(tpl.totalTarget));
+    return {
+      trackingMode: 'periodic',
+      periodicFreq: 'monthly',
+      periodTarget: pTarget,
+      totalTarget: pTarget,
+    };
+  }
+  if (tpl.frequency === 'weekly_once' || tpl.frequency === 'custom_weekly') {
+    const pTarget =
+      tpl.frequency === 'custom_weekly'
+        ? Math.max(1, tpl.daysPerWeek * (mode === 'mini' ? tpl.miniHabitTarget : Math.max(1, Math.round(tpl.totalTarget / Math.max(1, tpl.daysPerWeek * 4)))))
+        : mode === 'mini'
+        ? Math.max(1, tpl.miniHabitTarget)
+        : Math.max(1, Math.ceil(tpl.totalTarget / 4));
+    return {
+      trackingMode: 'periodic',
+      periodicFreq: 'weekly',
+      periodTarget: pTarget,
+      totalTarget: pTarget * 4,
+    };
+  }
+  const dailyVal =
+    mode === 'mini'
+      ? Math.max(1, tpl.miniHabitTarget)
+      : Math.max(1, Math.ceil(tpl.totalTarget / 30));
+  return {
+    trackingMode: 'periodic',
+    periodicFreq: 'daily',
+    periodTarget: dailyVal,
+    totalTarget: dailyVal * 30,
+  };
+}
 
 export const OnboardingModal: React.FC<OnboardingModalProps> = ({
   isOpen,
@@ -96,6 +171,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
   isFirstTime = false,
   editingGoal = null,
   editingCatName = '',
+  editingCatUnlocked = false,
   budgetSettings,
   hasFamilyRoom = false,
   defaultFamilyShared = false,
@@ -124,10 +200,11 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
   const [actionPlanTitle, setActionPlanTitle] = useState('');
   const [miniHabitLabel, setMiniHabitLabel] = useState('');
   const [miniHabitTarget, setMiniHabitTarget] = useState<number>(1);
+  const [trackingMode, setTrackingMode] = useState<GoalTrackingMode>('periodic');
+  const [periodicFreq, setPeriodicFreq] = useState<FamilyGoalFrequency>('daily');
+  const [periodTarget, setPeriodTarget] = useState<number>(1);
   const [totalTarget, setTotalTarget] = useState<number>(30);
   const [unit, setUnit] = useState('ครั้ง');
-  const [frequency, setFrequency] = useState<GoalFrequency>('daily');
-  const [daysPerWeek, setDaysPerWeek] = useState<number>(3);
   const [reminderDisabled, setReminderDisabled] = useState<boolean>(false);
   const [reminderPeriods, setReminderPeriods] = useState<GoalReminderPeriod[]>(['evening']);
   const [useExactReminderTime, setUseExactReminderTime] = useState<boolean>(false);
@@ -146,7 +223,6 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
     DIMENSION_MAP[initialDimension || 'physical'].defaultCatCoat
   );
   const [catName, setCatName] = useState('');
-  const [catRollAnim, setCatRollAnim] = useState<'idle' | 'happy'>('idle');
   const hasSubmittedRef = useRef(false);
   const existingNamesRef = useRef(existingCatNames);
   const existingCoatsRef = useRef(existingCatCoats);
@@ -175,8 +251,23 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
       setMiniHabitTarget(editingGoal.miniHabitTarget || Math.max(1, Math.round(editingGoal.dailyTarget * 0.25)));
       setTotalTarget(editingGoal.totalTarget);
       setUnit(editingGoal.unit);
-      setFrequency(editingGoal.frequency || 'daily');
-      setDaysPerWeek(editingGoal.daysPerWeek || 3);
+      const mode: GoalTrackingMode = editingGoal.trackingMode === 'cumulative' ? 'cumulative' : 'periodic';
+      setTrackingMode(mode);
+      const editFreq: FamilyGoalFrequency =
+        editingGoal.frequency === 'monthly'
+          ? 'monthly'
+          : editingGoal.frequency === 'weekly_once' || editingGoal.frequency === 'custom_weekly'
+          ? 'weekly'
+          : 'daily';
+      setPeriodicFreq(editFreq);
+      const resolvedPeriodTarget =
+        editingGoal.periodTarget ??
+        (editFreq === 'monthly'
+          ? editingGoal.monthlyTarget ?? editingGoal.dailyTarget
+          : editFreq === 'weekly'
+          ? editingGoal.weeklyTarget ?? editingGoal.dailyTarget
+          : editingGoal.dailyTarget);
+      setPeriodTarget(Math.max(1, resolvedPeriodTarget || 1));
       const isDisabled = Boolean(editingGoal.reminderDisabled);
       setReminderDisabled(isDisabled);
       if (isDisabled) {
@@ -217,10 +308,19 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
       setActionPlanTitle(firstSample?.miniHabitLabel || '');
       setMiniHabitLabel(firstSample?.miniHabitLabel || '');
       setMiniHabitTarget(firstSample?.miniHabitTarget || 1);
-      setTotalTarget(firstSample ? firstSample.miniHabitTarget * 30 : 30);
+      if (firstSample) {
+        const setup = inferTemplateTrackingSetup(firstSample, 'mini');
+        setTrackingMode(setup.trackingMode);
+        setPeriodicFreq(setup.periodicFreq);
+        setPeriodTarget(setup.periodTarget);
+        setTotalTarget(setup.totalTarget);
+      } else {
+        setTrackingMode('periodic');
+        setPeriodicFreq('daily');
+        setPeriodTarget(1);
+        setTotalTarget(30);
+      }
       setUnit(firstSample?.unit || 'ครั้ง');
-      setFrequency(firstSample?.frequency || 'daily');
-      setDaysPerWeek(firstSample?.daysPerWeek || 3);
       const suggestedTime = firstSample?.suggestedReminderTime || '20:00';
       const inferredPeriod = inferReminderPeriodFromTime(suggestedTime) || 'evening';
       setReminderDisabled(false);
@@ -231,10 +331,15 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
     }
   }, [isOpen, initialDimension, editingGoal, editingCatName, defaultFamilyShared, language]);
 
-  const samplesForDim = useMemo(
-    () => SAMPLE_GOALS_BY_DIMENSION[dimension] || [],
-    [dimension]
-  );
+  const samplesForDim = useMemo(() => {
+    if (isFamilyShared) {
+      // Put templates matching the selected dimension first, followed by other popular family co-op ideas
+      const matched = FAMILY_SAMPLE_GOALS.filter((g) => g.dimension === dimension);
+      const others = FAMILY_SAMPLE_GOALS.filter((g) => g.dimension !== dimension);
+      return [...matched, ...others].slice(0, 4);
+    }
+    return SAMPLE_GOALS_BY_DIMENSION[dimension] || [];
+  }, [dimension, isFamilyShared]);
 
   const daysUntilTarget = useMemo(() => {
     const now = getLogicalTodayDate();
@@ -245,56 +350,56 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
 
   const breakdown = useMemo(() => {
     const safeTotal = Math.max(1, Number(totalTarget) || 1);
+    const safePeriod = Math.max(1, Number(periodTarget) || 1);
     const weeksUntilTarget = Math.max(1, Math.ceil(daysUntilTarget / 7));
     const monthsUntilTarget = Math.max(1, Math.ceil(daysUntilTarget / 30));
 
-    if (frequency === 'weekly_once') {
-      const weekly = Math.max(1, Math.ceil(safeTotal / weeksUntilTarget));
-      const monthly = Math.min(safeTotal, weekly * 4);
+    if (trackingMode === 'cumulative') {
+      const daily = Math.max(1, Math.ceil(safeTotal / daysUntilTarget));
+      const weekly = Math.min(safeTotal, Math.ceil(safeTotal / weeksUntilTarget));
+      const monthly = Math.min(safeTotal, Math.ceil(safeTotal / monthsUntilTarget));
       return {
-        perSession: weekly,
+        effectiveTotal: safeTotal,
+        perSession: daily,
         weekly,
         monthly,
-        sessionLabel: isEn ? 'Per session (1x/wk)' : 'ต่อครั้ง (สัปดาห์ละ 1 ครั้ง)',
+        sessionLabel: isEn ? 'Suggested pace/day' : 'เฉลี่ยต่อวัน',
       };
     }
 
-    if (frequency === 'custom_weekly') {
-      const safeDays = Math.min(6, Math.max(2, daysPerWeek));
-      const totalSessions = Math.max(1, weeksUntilTarget * safeDays);
-      const perSession = Math.max(1, Math.ceil(safeTotal / totalSessions));
-      const weekly = Math.min(safeTotal, perSession * safeDays);
-      const monthly = Math.min(safeTotal, weekly * 4);
+    if (periodicFreq === 'weekly') {
+      const effectiveTotal = Math.max(safePeriod, safePeriod * weeksUntilTarget);
+      const monthly = safePeriod * 4;
       return {
-        perSession,
-        weekly,
+        effectiveTotal,
+        perSession: safePeriod,
+        weekly: safePeriod,
         monthly,
-        sessionLabel: isEn
-          ? `Per active day (${safeDays}d/wk)`
-          : `ต่อวันที่ทำ (${safeDays} วัน/สัปดาห์)`,
+        sessionLabel: isEn ? 'Per week' : 'ต่อสัปดาห์',
       };
     }
 
-    if (frequency === 'monthly') {
-      const monthly = Math.max(1, Math.ceil(safeTotal / monthsUntilTarget));
+    if (periodicFreq === 'monthly') {
+      const effectiveTotal = Math.max(safePeriod, safePeriod * monthsUntilTarget);
       return {
-        perSession: monthly,
-        weekly: monthly,
-        monthly,
-        sessionLabel: isEn ? 'Per session (1x/mo)' : 'ต่อครั้ง (เดือนละ 1 ครั้ง)',
+        effectiveTotal,
+        perSession: safePeriod,
+        weekly: Math.max(1, Math.ceil(safePeriod / 4)),
+        monthly: safePeriod,
+        sessionLabel: isEn ? 'Per month' : 'ต่อเดือน',
       };
     }
 
-    const daily = Math.max(1, Math.ceil(safeTotal / daysUntilTarget));
-    const weekly = Math.min(safeTotal, Math.ceil(daily * 7));
-    const monthly = Math.min(safeTotal, Math.ceil(daily * 30));
+    // periodicFreq === 'daily'
+    const effectiveTotal = Math.max(safePeriod, safePeriod * daysUntilTarget);
     return {
-      perSession: daily,
-      weekly,
-      monthly,
-      sessionLabel: isEn ? 'Daily target' : 'เป้ารายวัน',
+      effectiveTotal,
+      perSession: safePeriod,
+      weekly: safePeriod * 7,
+      monthly: safePeriod * 30,
+      sessionLabel: isEn ? 'Per day' : 'ต่อวัน',
     };
-  }, [totalTarget, daysUntilTarget, frequency, daysPerWeek, isEn]);
+  }, [trackingMode, periodicFreq, periodTarget, totalTarget, daysUntilTarget, isEn]);
 
   if (!isOpen) return null;
 
@@ -310,25 +415,21 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
     setVision(tpl.vision);
     setHorizon(tpl.horizon);
     setUnit(tpl.unit);
-    setFrequency(tpl.frequency);
-    setDaysPerWeek(tpl.daysPerWeek);
     setMiniHabitLabel(tpl.miniHabitLabel);
     setMiniHabitTarget(tpl.miniHabitTarget);
     setReminderTime(tpl.suggestedReminderTime);
     setTargetDate(getDefaultTargetDate(30));
 
+    const setup = inferTemplateTrackingSetup(tpl, mode);
+    setTrackingMode(setup.trackingMode);
+    setPeriodicFreq(setup.periodicFreq);
+    setPeriodTarget(setup.periodTarget);
+    setTotalTarget(setup.totalTarget);
+
     if (mode === 'mini') {
       setActionPlanTitle(tpl.miniHabitLabel);
-      const sessionsPerMonth =
-        tpl.frequency === 'weekly_once'
-          ? 4
-          : tpl.frequency === 'custom_weekly'
-          ? tpl.daysPerWeek * 4
-          : 30;
-      setTotalTarget(Math.max(1, tpl.miniHabitTarget * sessionsPerMonth));
     } else {
       setActionPlanTitle(tpl.actionPlanTitle);
-      setTotalTarget(tpl.totalTarget);
     }
   };
 
@@ -348,8 +449,10 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
     setMiniHabitLabel(isEn ? preset.miniHabitEn : preset.miniHabitTh);
     setMiniHabitTarget(1);
     setUnit(isEn ? preset.unitEn : preset.unitTh);
+    setTrackingMode('periodic');
+    setPeriodicFreq('daily');
+    setPeriodTarget(1);
     setTotalTarget(preset.totalDays);
-    setFrequency('daily');
     setHorizon('month');
     setTargetDate(getDefaultTargetDate(preset.totalDays));
     setReminderTime(preset.reminderTime);
@@ -382,9 +485,11 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
       setActionPlanTitle('');
       setMiniHabitLabel('');
       setUnit(isEn ? 'times' : 'ครั้ง');
+      setTrackingMode('periodic');
+      setPeriodicFreq('weekly');
+      setPeriodTarget(3);
       setTotalTarget(30);
       setMiniHabitTarget(1);
-      setFrequency('daily');
       setTargetDate(getDefaultTargetDate(30));
     }
   };
@@ -402,12 +507,6 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
     }
   };
 
-  const handleRollNewCatCoat = () => {
-    setCatCoat((prev) => rollRandomCatCoat(prev, dimension, true));
-    setCatRollAnim('happy');
-    window.setTimeout(() => setCatRollAnim('idle'), 1100);
-  };
-
   const handleRollNewCatName = () => {
     setCatName(pickUniqueCatName([...existingNamesRef.current, catName], language));
   };
@@ -417,14 +516,28 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
     const matched = samplesForDim.find((s) => s.title === title);
     if (matched) {
       applySampleTemplate(matched, nextMode);
+    } else if (trackingMode === 'cumulative') {
+      if (nextMode === 'mini') {
+        setTotalTarget((prev) => Math.max(1, Math.round(prev * 0.4)));
+      } else {
+        setTotalTarget((prev) => Math.max(prev + 5, Math.round(prev * 1.8)));
+      }
     } else if (nextMode === 'mini') {
-      setTotalTarget((prev) => Math.max(1, Math.round(prev * 0.4)));
+      setPeriodTarget((prev) => Math.max(1, Math.round(prev * 0.5)));
     } else {
-      setTotalTarget((prev) => Math.max(prev + 5, Math.round(prev * 1.8)));
+      setPeriodTarget((prev) => Math.max(prev + 1, Math.round(prev * 1.5)));
     }
   };
 
   const handleAdjustTotal = (direction: 'down' | 'up') => {
+    if (trackingMode === 'periodic') {
+      setPeriodTarget((prev) => {
+        const safe = Math.max(1, Number(prev) || 1);
+        if (direction === 'up') return safe < 10 ? safe + 1 : Math.ceil(safe * 1.2);
+        return safe <= 10 ? Math.max(1, safe - 1) : Math.max(1, Math.floor(safe * 0.8));
+      });
+      return;
+    }
     setTotalTarget((prev) => {
       const safe = Math.max(1, Number(prev) || 1);
       if (direction === 'up') return Math.max(safe + 1, Math.ceil(safe * 1.2));
@@ -454,21 +567,33 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
         ? `${DIMENSION_MAP[dimension].labelEn} Goal`
         : `เป้าหมายด้าน${DIMENSION_MAP[dimension].labelTh}`);
 
-    const freqSentence = isEn
-      ? frequency === 'weekly_once'
-        ? `Once a week · ${breakdown.perSession.toLocaleString('en-US')} ${cleanUnit} per session`
-        : frequency === 'custom_weekly'
-        ? `${daysPerWeek} days/week · ${breakdown.perSession.toLocaleString('en-US')} ${cleanUnit}/day`
-        : frequency === 'monthly'
-        ? `Once a month · ${breakdown.perSession.toLocaleString('en-US')} ${cleanUnit} per session`
-        : `Gentle daily step · ${breakdown.perSession.toLocaleString('en-US')} ${cleanUnit}/day`
-      : frequency === 'weekly_once'
-      ? `ทำสัปดาห์ละ 1 ครั้ง ครั้งละ ${breakdown.perSession.toLocaleString('th-TH')} ${cleanUnit}`
-      : frequency === 'custom_weekly'
-      ? `ทำสัปดาห์ละ ${daysPerWeek} วัน วันละ ${breakdown.perSession.toLocaleString('th-TH')} ${cleanUnit}`
-      : frequency === 'monthly'
-      ? `ทำเดือนละ 1 ครั้ง ครั้งละ ${breakdown.perSession.toLocaleString('th-TH')} ${cleanUnit}`
-      : `ลงมือทำเบาๆ วันละ ${breakdown.perSession.toLocaleString('th-TH')} ${cleanUnit}`;
+    const safePeriodTarget = Math.max(1, Number(periodTarget) || 1);
+    const safeCumulativeTotal = Math.max(1, Number(totalTarget) || 1);
+    const mappedFrequency: GoalFrequency =
+      trackingMode === 'cumulative'
+        ? 'daily'
+        : periodicFreq === 'weekly'
+        ? 'weekly_once'
+        : periodicFreq === 'monthly'
+        ? 'monthly'
+        : 'daily';
+
+    const freqSentence =
+      trackingMode === 'cumulative'
+        ? isEn
+          ? `Accumulate ${safeCumulativeTotal.toLocaleString('en-US')} ${cleanUnit} in total`
+          : `สะสมรวมให้ครบ ${safeCumulativeTotal.toLocaleString('th-TH')} ${cleanUnit}`
+        : isEn
+        ? periodicFreq === 'weekly'
+          ? `${safePeriodTarget.toLocaleString('en-US')} ${cleanUnit} per week`
+          : periodicFreq === 'monthly'
+          ? `${safePeriodTarget.toLocaleString('en-US')} ${cleanUnit} per month`
+          : `${safePeriodTarget.toLocaleString('en-US')} ${cleanUnit} per day`
+        : periodicFreq === 'weekly'
+        ? `ทำ ${safePeriodTarget.toLocaleString('th-TH')} ${cleanUnit} ต่อสัปดาห์`
+        : periodicFreq === 'monthly'
+        ? `ทำ ${safePeriodTarget.toLocaleString('th-TH')} ${cleanUnit} ต่อเดือน`
+        : `ทำ ${safePeriodTarget.toLocaleString('th-TH')} ${cleanUnit} ต่อวัน`;
 
     const cleanAction = actionPlanTitle.trim() || freqSentence;
     const computedMiniTarget = Math.max(
@@ -495,10 +620,12 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
       targetDate,
       actionPlanTitle: cleanAction,
       unit: cleanUnit,
-      totalTarget: Math.max(1, Number(totalTarget) || 1),
-      frequency,
-      daysPerWeek: frequency === 'custom_weekly' ? daysPerWeek : undefined,
-      yearlyTarget: horizon === 'year' || horizon === 'life' ? totalTarget : undefined,
+      trackingMode,
+      periodTarget: trackingMode === 'periodic' ? safePeriodTarget : undefined,
+      totalTarget: breakdown.effectiveTotal,
+      frequency: mappedFrequency,
+      daysPerWeek: undefined,
+      yearlyTarget: horizon === 'year' || horizon === 'life' ? breakdown.effectiveTotal : undefined,
       monthlyTarget: breakdown.monthly,
       weeklyTarget: breakdown.weekly,
       dailyTarget: breakdown.perSession,
@@ -920,13 +1047,17 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                 </div>
               </div>
 
-              {/* Sample Goals & Action Plans for Selected Dimension */}
+              {/* Sample Goals & Action Plans for Selected Dimension or Family Co-op */}
               <div className="space-y-2">
                 <div className="flex items-center justify-between">
                   <label className="text-xs font-semibold text-[#2F6B4F] dark:text-[#7AC49D] flex items-center gap-1.5">
                     <Sparkles className="w-3.5 h-3.5" />
                     <span>
-                      {isEn
+                      {isFamilyShared
+                        ? isEn
+                          ? 'Recommended Family Co-op Goals'
+                          : 'ตัวอย่างเป้าหมายร่วมกันของครอบครัว'
+                        : isEn
                         ? `Sample Goals · ${DIMENSION_MAP[dimension].labelEn}`
                         : `ตัวอย่างเป้าหมาย & Action Plan ด้าน${DIMENSION_MAP[dimension].labelTh}`}
                     </span>
@@ -937,28 +1068,49 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                 </div>
                 <div className="space-y-2">
                   {samplesForDim.map((tpl) => {
+                    const famTpl = tpl as Partial<FamilySampleGoalTemplate>;
+                    const displayTitle =
+                      isEn && famTpl.titleEn ? famTpl.titleEn : tpl.title;
+                    const displayMini =
+                      isEn && famTpl.miniHabitLabelEn
+                        ? famTpl.miniHabitLabelEn
+                        : tpl.miniHabitLabel;
+                    const displayAction =
+                      isEn && famTpl.actionPlanTitleEn
+                        ? famTpl.actionPlanTitleEn
+                        : tpl.actionPlanTitle;
                     const selected = !isCustomGoal && title === tpl.title;
                     return (
                       <button
                         key={tpl.id}
                         type="button"
-                        onClick={() => applySampleTemplate(tpl, startMode)}
+                        onClick={() => {
+                          if (isFamilyShared && tpl.dimension !== dimension) {
+                            setDimension(tpl.dimension);
+                          }
+                          applySampleTemplate(tpl, isFamilyShared ? 'full' : startMode);
+                        }}
                         className={`w-full text-left p-3.5 rounded-2xl border transition-colors ${
                           selected
-                            ? 'bg-[#2F6B4F]/10 border-[#2F6B4F]'
+                            ? isFamilyShared
+                              ? 'bg-amber-500/12 border-amber-500'
+                              : 'bg-[#2F6B4F]/10 border-[#2F6B4F]'
                             : 'bg-[#FAF8F4] dark:bg-white/5 border-black/8 dark:border-white/10 hover:border-[#2F6B4F]/50'
                         }`}
                       >
                         <div className="flex items-start justify-between gap-2">
-                          <div className="flex-1 min-w-0 text-sm font-semibold leading-snug break-words">{tpl.title}</div>
+                          <div className="flex-1 min-w-0 text-sm font-semibold leading-snug break-words flex items-center gap-1.5">
+                            {famTpl.emoji && <span aria-hidden="true">{famTpl.emoji}</span>}
+                            <span>{displayTitle}</span>
+                          </div>
                           {selected && (
                             <Check className="w-4 h-4 text-[#2F6B4F] dark:text-[#7AC49D] shrink-0 mt-0.5" />
                           )}
                         </div>
                         <div className="text-xs text-[#5E6B63] dark:text-[#98A69D] mt-1">
                           {isEn
-                            ? `Gentle start: ${tpl.miniHabitLabel} · Full plan: ${tpl.actionPlanTitle}`
-                            : `เริ่มเบาๆ: ${tpl.miniHabitLabel} · แผนเต็ม: ${tpl.actionPlanTitle}`}
+                            ? `Gentle start: ${displayMini} · Plan: ${displayAction}`
+                            : `เริ่มเบาๆ: ${displayMini} · แผนเต็ม: ${displayAction}`}
                         </div>
                       </button>
                     );
@@ -1004,7 +1156,11 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                           value={title}
                           onChange={(e) => setTitle(e.target.value)}
                           placeholder={
-                            isEn
+                            isFamilyShared
+                              ? isEn
+                                ? 'e.g. Save ฿50,000 for Japan trip, Exercise together 30 mins...'
+                                : 'พิมพ์เป้าหมายร่วมครอบครัว เช่น ออกกำลังกายด้วยกัน 30 นาที, เก็บเงินเที่ยว 50,000 บาท...'
+                              : isEn
                               ? 'Type your custom goal here (e.g. Learn Japanese 10 min/day)...'
                               : 'พิมพ์ชื่อเป้าหมายของคุณได้เลย (เช่น ฝึกภาษาญี่ปุ่นวันละ 10 นาที)...'
                           }
@@ -1132,70 +1288,75 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                 />
               </div>
 
-              {/* Frequency Selector */}
-              <div className="space-y-2">
-                <label className="block text-xs font-medium text-[#5E6B63] dark:text-[#98A69D]">
-                  {isEn ? 'Comfortable Frequency' : 'จังหวะความถี่ที่สบายใจ'}
+              {/* Dual Goal Tracking Style Selector: Cumulative Total vs Periodic Frequency */}
+              <div className="space-y-2.5">
+                <label className="block text-xs font-semibold text-[#1A2620] dark:text-[#EDF2EE]">
+                  {isEn ? 'Goal Tracking Style' : 'รูปแบบการตั้งเป้า'}
                 </label>
-                <div className="grid grid-cols-2 gap-2">
-                  {FREQUENCY_OPTIONS.map((opt) => {
-                    const active = frequency === opt.id;
-                    return (
-                      <button
-                        key={opt.id}
-                        type="button"
-                        onClick={() => setFrequency(opt.id)}
-                        className={`min-h-[46px] px-3 py-2 rounded-2xl border text-left transition-colors ${
-                          active
-                            ? 'bg-[#2F6B4F] text-white border-[#2F6B4F]'
-                            : 'bg-[#FAF8F4] dark:bg-white/5 border-black/8 dark:border-white/10'
-                        }`}
-                      >
-                        <div className="text-xs font-medium">
-                          {isEn ? opt.labelEn : opt.labelTh}
-                        </div>
-                        <div
-                          className={`text-[10px] ${
-                            active ? 'text-white/80' : 'text-[#5E6B63] dark:text-[#98A69D]'
-                          }`}
-                        >
-                          {isEn ? opt.descEn : opt.descTh}
-                        </div>
-                      </button>
-                    );
-                  })}
-                </div>
-
-                {frequency === 'custom_weekly' && (
-                  <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-[#FAF8F4] dark:bg-white/5 border border-black/8 dark:border-white/10">
-                    <span className="text-xs font-medium">
-                      {isEn ? 'How many days per week?' : 'ทำสัปดาห์ละกี่วัน?'}
-                    </span>
-                    <div className="flex items-center gap-1">
-                      {[2, 3, 4, 5, 6].map((n) => (
-                        <button
-                          key={n}
-                          type="button"
-                          onClick={() => setDaysPerWeek(n)}
-                          className={`w-8 h-8 rounded-lg text-xs font-mono-num font-semibold ${
-                            daysPerWeek === n
-                              ? 'bg-[#2F6B4F] text-white'
-                              : 'bg-white dark:bg-[#17211C] border border-black/10 dark:border-white/10'
-                          }`}
-                        >
-                          {n}
-                        </button>
-                      ))}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setTrackingMode('cumulative')}
+                    className={`min-h-[66px] p-3 rounded-2xl border text-left transition-all ${
+                      trackingMode === 'cumulative'
+                        ? 'bg-[#2F6B4F] text-white border-[#2F6B4F] shadow-xs'
+                        : 'bg-[#FAF8F4] dark:bg-white/5 border-black/10 dark:border-white/12 hover:border-[#2F6B4F]/50'
+                    }`}
+                  >
+                    <div className="text-xs font-semibold leading-snug">
+                      🎯 {isEn ? 'Cumulative Goal (Total)' : 'เป้าหมายรวม (สะสมยอดทั้งหมด)'}
                     </div>
-                  </div>
-                )}
+                    <div
+                      className={`text-[11px] mt-0.5 leading-snug ${
+                        trackingMode === 'cumulative'
+                          ? 'text-white/85'
+                          : 'text-[#5E6B63] dark:text-[#98A69D]'
+                      }`}
+                    >
+                      {isEn
+                        ? 'Save ฿50,000, read 300 pages — accumulates until 100%'
+                        : 'สะสมไปเรื่อยๆ จนครบ เช่น เก็บเงิน 50,000 บาท, อ่าน 300 หน้า'}
+                    </div>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setTrackingMode('periodic')}
+                    className={`min-h-[66px] p-3 rounded-2xl border text-left transition-all ${
+                      trackingMode === 'periodic'
+                        ? 'bg-[#2F6B4F] text-white border-[#2F6B4F] shadow-xs'
+                        : 'bg-[#FAF8F4] dark:bg-white/5 border-black/10 dark:border-white/12 hover:border-[#2F6B4F]/50'
+                    }`}
+                  >
+                    <div className="text-xs font-semibold leading-snug">
+                      🔄 {isEn ? 'Periodic Goal (By Cycle)' : 'เป้าหมายย่อยตามรอบความถี่'}
+                    </div>
+                    <div
+                      className={`text-[11px] mt-0.5 leading-snug ${
+                        trackingMode === 'periodic'
+                          ? 'text-white/85'
+                          : 'text-[#5E6B63] dark:text-[#98A69D]'
+                      }`}
+                    >
+                      {isEn
+                        ? '3 times/week, 8 cups/day, 2 books/month — resets each cycle'
+                        : 'ทำสม่ำเสมอเป็นรอบ เช่น 3 ครั้ง/สัปดาห์, 8 แก้ว/วัน, 2 เล่ม/เดือน'}
+                    </div>
+                  </button>
+                </div>
               </div>
 
-              {/* Target + Scale Up/Down + Unit */}
+              {/* Target Number + Unit */}
               <div className="grid grid-cols-12 gap-2.5">
                 <div className="col-span-7">
                   <label className="block text-xs font-medium mb-1 text-[#5E6B63] dark:text-[#98A69D]">
-                    {isEn ? 'Total Target (adjustable)' : 'เป้าหมายรวม (ปรับเพิ่ม/ลดได้)'}
+                    {trackingMode === 'cumulative'
+                      ? isEn
+                        ? 'Total Target'
+                        : 'ตัวเลขเป้าหมายรวม'
+                      : isEn
+                      ? 'Target per Cycle'
+                      : 'จำนวนเป้าหมายต่อรอบ'}
                   </label>
                   <div className="flex items-center gap-1.5">
                     <button
@@ -1209,8 +1370,12 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                     <input
                       type="number"
                       min={1}
-                      value={totalTarget}
-                      onChange={(e) => setTotalTarget(Number(e.target.value))}
+                      value={trackingMode === 'cumulative' ? totalTarget : periodTarget}
+                      onChange={(e) => {
+                        const val = Number(e.target.value);
+                        if (trackingMode === 'cumulative') setTotalTarget(val);
+                        else setPeriodTarget(val);
+                      }}
                       className="w-full min-w-0 min-h-[44px] rounded-xl border border-black/12 dark:border-white/15 bg-white dark:bg-[#101714] px-3 text-sm font-mono-num text-center"
                     />
                     <button
@@ -1225,23 +1390,93 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                 </div>
                 <div className="col-span-5">
                   <label className="block text-xs font-medium mb-1 text-[#5E6B63] dark:text-[#98A69D]">
-                    {isEn ? 'Unit' : 'หน่วยนับ'}
+                    {isEn ? 'Unit' : 'หน่วย'}
                   </label>
                   <input
                     type="text"
                     value={unit}
                     onChange={(e) => setUnit(e.target.value)}
-                    placeholder={isEn ? 'pages / cups / min' : 'หน้า / แก้ว / นาที'}
+                    placeholder={
+                      trackingMode === 'cumulative'
+                        ? isEn
+                          ? 'THB / pages / km'
+                          : 'บาท / หน้า / กม.'
+                        : isEn
+                        ? 'times / cups / min'
+                        : 'ครั้ง / แก้ว / นาที / เล่ม'
+                    }
                     className="w-full min-h-[44px] rounded-xl border border-black/12 dark:border-white/15 bg-white dark:bg-[#101714] px-3 text-sm"
                   />
                 </div>
               </div>
 
+              {/* Periodic Cycle Frequency Selector (Only shown for Periodic Mode) */}
+              {trackingMode === 'periodic' && (
+                <div className="space-y-1.5">
+                  <label className="block text-xs font-medium text-[#5E6B63] dark:text-[#98A69D]">
+                    {isEn ? 'Cycle Frequency' : 'รอบความถี่'}
+                  </label>
+                  <div className="grid grid-cols-3 gap-2">
+                    {PERIODIC_FREQUENCY_OPTIONS.map((opt) => {
+                      const active = periodicFreq === opt.id;
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() => setPeriodicFreq(opt.id)}
+                          className={`min-h-[44px] px-2.5 py-2 rounded-2xl border text-center text-xs font-semibold transition-colors whitespace-nowrap ${
+                            active
+                              ? 'bg-[#2F6B4F] text-white border-[#2F6B4F] shadow-xs'
+                              : 'bg-[#FAF8F4] dark:bg-white/5 border-black/10 dark:border-white/12 hover:border-[#2F6B4F]/50'
+                          }`}
+                        >
+                          {isEn ? opt.labelEn : opt.labelTh}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              {/* Real-time Goal Summary Preview */}
+              {(() => {
+                const cleanUnitPreview = unit.trim() || (isEn ? 'times' : 'ครั้ง');
+                const activeFreqMeta =
+                  PERIODIC_FREQUENCY_OPTIONS.find((o) => o.id === periodicFreq) ||
+                  PERIODIC_FREQUENCY_OPTIONS[0];
+                const safeTotalVal = Math.max(1, Number(totalTarget) || 1);
+                const safePeriodVal = Math.max(1, Number(periodTarget) || 1);
+                return (
+                  <div className="rounded-2xl bg-[#EEF6F0] dark:bg-[#14261C] border border-[#2F6B4F]/25 p-3.5 space-y-1">
+                    <div className="text-xs font-semibold text-[#1D543B] dark:text-[#86D1A9] leading-relaxed">
+                      {trackingMode === 'cumulative'
+                        ? isEn
+                          ? `Summary: Accumulate ${safeTotalVal.toLocaleString(numLocale)} ${cleanUnitPreview} in total (never resets — tracks continuously until 100%).`
+                          : `สรุป: คุณตั้งเป้าสะสมรวมให้ครบ ${safeTotalVal.toLocaleString(numLocale)} ${cleanUnitPreview} (ไม่รีเซ็ตยอด สะสมต่อเนื่องจนครบ 100%)`
+                        : isEn
+                        ? `Summary: You aim for ${safePeriodVal.toLocaleString(numLocale)} ${cleanUnitPreview} ${activeFreqMeta.labelEn.toLowerCase()} (${activeFreqMeta.resetEn}).`
+                        : `สรุป: คุณตั้งเป้าทำ ${safePeriodVal.toLocaleString(numLocale)} ${cleanUnitPreview} ${activeFreqMeta.labelTh} (${activeFreqMeta.resetTh})`}
+                    </div>
+                    {trackingMode === 'periodic' && (periodicFreq === 'weekly' || periodicFreq === 'monthly') && (
+                      <div className="text-[11px] text-[#2F6B4F]/90 dark:text-[#7AC49D]/90">
+                        {isEn
+                          ? periodicFreq === 'monthly'
+                            ? 'Monthly goals earn higher cat food & XP bonuses per milestone check-in.'
+                            : 'Weekly goals earn higher cat food & XP bonuses per check-in than daily habits.'
+                          : periodicFreq === 'monthly'
+                          ? 'เป้าหมายรายเดือนจะได้รับโบนัสอาหารแมวและ XP ต่อครั้งสูงเป็นพิเศษเมื่อบันทึกความคืบหน้า'
+                          : 'เป้าหมายรายสัปดาห์จะได้รับโบนัสอาหารแมวและ XP ต่อครั้งสูงกว่าเป้าหมายรายวันอย่างสมดุล'}
+                      </div>
+                    )}
+                  </div>
+                );
+              })()}
+
               {/* Horizon & Target Date */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                 <div>
                   <label className="block text-xs font-medium mb-1 text-[#5E6B63] dark:text-[#98A69D]">
-                    {isEn ? 'Timeframe' : 'ระยะเวลา'}
+                    {isEn ? 'Timeframe' : 'ระยะเวลาติดตาม'}
                   </label>
                   <div className="flex flex-wrap gap-1">
                     {(['week', 'month', 'year'] as GoalHorizon[]).map((h) => (
@@ -1270,44 +1505,6 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                     onChange={(e) => setTargetDate(e.target.value)}
                     className="w-full min-h-[38px] rounded-xl border border-black/12 dark:border-white/15 bg-white dark:bg-[#101714] px-3 text-xs font-mono-num"
                   />
-                </div>
-              </div>
-
-              {/* Automatic Gentle Breakdown */}
-              <div className="rounded-2xl bg-[#FAF8F4] dark:bg-white/5 border border-black/8 dark:border-white/10 p-3.5">
-                <div className="text-[11px] text-[#5E6B63] dark:text-[#98A69D] mb-2">
-                  {isEn
-                    ? 'Gentle pace breakdown (you can adjust anytime):'
-                    : 'พี่สาวคำนวณจังหวะเบาๆ ไว้ให้ (ปรับเพิ่ม-ลดได้ตลอดเลยนะ)'}
-                </div>
-                <div className="grid grid-cols-3 gap-2 text-center">
-                  <div className="p-2 rounded-xl bg-white dark:bg-[#17211C] border border-black/6 dark:border-white/8">
-                    <div className="text-[10px] text-[#5E6B63] dark:text-[#98A69D]">
-                      {isEn ? 'Monthly' : 'ต่อเดือน'}
-                    </div>
-                    <div className="text-sm font-mono-num font-semibold mt-0.5">
-                      {breakdown.monthly.toLocaleString(numLocale)}
-                    </div>
-                    <div className="text-[10px] text-[#5E6B63] dark:text-[#98A69D]">{unit}</div>
-                  </div>
-                  <div className="p-2 rounded-xl bg-white dark:bg-[#17211C] border border-black/6 dark:border-white/8">
-                    <div className="text-[10px] text-[#5E6B63] dark:text-[#98A69D]">
-                      {isEn ? 'Weekly' : 'ต่อสัปดาห์'}
-                    </div>
-                    <div className="text-sm font-mono-num font-semibold mt-0.5">
-                      {breakdown.weekly.toLocaleString(numLocale)}
-                    </div>
-                    <div className="text-[10px] text-[#5E6B63] dark:text-[#98A69D]">{unit}</div>
-                  </div>
-                  <div className="p-2 rounded-xl bg-[#2F6B4F]/10 border border-[#2F6B4F]/25">
-                    <div className="text-[10px] text-[#2F6B4F] dark:text-[#7AC49D] font-medium leading-tight">
-                      {breakdown.sessionLabel}
-                    </div>
-                    <div className="text-sm font-mono-num font-semibold text-[#2F6B4F] dark:text-[#7AC49D] mt-0.5">
-                      {breakdown.perSession.toLocaleString(numLocale)}
-                    </div>
-                    <div className="text-[10px] text-[#2F6B4F] dark:text-[#7AC49D]">{unit}</div>
-                  </div>
                 </div>
               </div>
             </div>
@@ -1552,114 +1749,124 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                 </div>
               )}
 
-              {/* Companion Cat Breed & Nickname Picker (18 breeds + Roll New Breed) */}
-              <div className="rounded-3xl bujo-dots bg-[#FAF6EC] dark:bg-[#111A15] border border-black/8 dark:border-white/10 p-4 space-y-3 overflow-hidden">
-                <div className="flex items-start gap-3.5">
-                  <div className="flex flex-col items-center gap-1 shrink-0">
-                    <CatSvg
-                      coat={catCoat}
-                      animState={catRollAnim}
-                      variantSeed={`${catCoat}:${catName || 'preview'}`}
-                      size={82}
-                    />
-                    <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-white/90 dark:bg-white/10 border border-black/8 dark:border-white/10 text-[#1A2620] dark:text-[#EDF2EE] max-w-[115px] truncate text-center">
-                      {isEn ? getCatCoatMeta(catCoat).nameEn : getCatCoatMeta(catCoat).nameTh}
-                    </span>
-                  </div>
-                  <div className="space-y-2 min-w-0 flex-1">
-                    <div className="flex flex-wrap items-center justify-between gap-1.5">
-                      <h3 className="text-sm font-semibold">
-                        {isEditing
-                          ? isEn
-                            ? 'Companion Cat for This Goal'
-                            : 'น้องแมวคู่ใจประจำเป้าหมายนี้'
-                          : isFamilyShared
-                          ? isEn
-                            ? 'Family Park Cat for This Goal'
-                            : 'น้องแมวประจำเป้าหมายร่วมครอบครัว'
-                          : isEn
-                          ? 'Companion Cat Waiting for You'
-                          : 'น้องแมวคู่ใจที่มารอเป็นเพื่อน'}
-                      </h3>
-                      <button
-                        type="button"
-                        onClick={handleRollNewCatCoat}
-                        className="min-h-[30px] px-2.5 rounded-xl bg-white dark:bg-[#17211C] border border-[#2F6B4F]/35 hover:border-[#2F6B4F] text-[#2F6B4F] dark:text-[#7AC49D] text-[11px] font-semibold inline-flex items-center gap-1 shadow-xs transition-colors whitespace-nowrap"
-                      >
-                        <span>🎲</span>
-                        <span>{isEn ? 'Roll New Breed' : 'สุ่มลายแมวใหม่'}</span>
-                      </button>
-                    </div>
-                    <p className="text-[11px] text-[#5E6B63] dark:text-[#98A69D] leading-relaxed">
-                      {isEn
-                        ? `${getCatCoatMeta(catCoat).breedEn} — ${getCatCoatMeta(catCoat).taglineEn}`
-                        : `${getCatCoatMeta(catCoat).breedTh} — ${getCatCoatMeta(catCoat).taglineTh}`}
-                    </p>
-                    <div className="flex items-center gap-1.5">
-                      <input
-                        type="text"
-                        value={catName}
-                        onChange={(e) => setCatName(e.target.value)}
-                        maxLength={24}
-                        placeholder={
-                          isEn ? 'Cat nickname (e.g. Mochi)' : 'ชื่อเล่นน้องแมว (เช่น ถุงทอง, กะทิ, โมจิ)'
-                        }
-                        className="flex-1 min-w-0 min-h-[38px] rounded-xl border border-black/12 dark:border-white/15 bg-white dark:bg-[#101714] px-3 text-xs"
+              {/* Companion Cat Card: Mystery Box for New / Unrevealed Goals (No Breed Spoiler!) */}
+              {isEditing && editingCatUnlocked ? (
+                <div className="rounded-3xl bujo-dots bg-[#FAF6EC] dark:bg-[#111A15] border border-black/8 dark:border-white/10 p-4 space-y-3 overflow-hidden">
+                  <div className="flex items-start gap-3.5">
+                    <div className="flex flex-col items-center gap-1 shrink-0">
+                      <CatSvg
+                        coat={catCoat}
+                        animState="idle"
+                        variantSeed={editingGoal?.id || catCoat}
+                        size={82}
                       />
-                      <button
-                        type="button"
-                        onClick={handleRollNewCatName}
-                        title={isEn ? 'Roll cute nickname' : 'สุ่มชื่อเล่นใหม่'}
-                        aria-label={isEn ? 'Roll cute nickname' : 'สุ่มชื่อเล่นใหม่'}
-                        className="min-h-[38px] px-2.5 rounded-xl border border-black/12 dark:border-white/15 bg-white dark:bg-[#101714] hover:border-[#2F6B4F] text-xs font-medium shrink-0"
-                      >
-                        🎲
-                      </button>
+                    </div>
+                    <div className="space-y-2 min-w-0 flex-1">
+                      <div>
+                        <h3 className="text-sm font-semibold text-[#1A2620] dark:text-white">
+                          {isEn ? 'Companion Cat for This Goal' : 'น้องแมวคู่ใจประจำเป้าหมายนี้'}
+                        </h3>
+                        <p className="text-[11px] text-[#5E6B63] dark:text-[#98A69D] mt-0.5">
+                          {isEn
+                            ? `${getCatCoatMeta(catCoat).breedEn} · ${DIMENSION_MAP[dimension].labelEn}`
+                            : `${getCatCoatMeta(catCoat).breedTh} · มิติ${DIMENSION_MAP[dimension].labelTh}`}
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-1.5">
+                        <input
+                          type="text"
+                          value={catName}
+                          onChange={(e) => setCatName(e.target.value)}
+                          maxLength={24}
+                          placeholder={
+                            isEn ? 'Cat nickname (e.g. Mochi)' : 'ชื่อเล่นน้องแมว (เช่น ถุงทอง, กะทิ, โมจิ)'
+                          }
+                          className="flex-1 min-w-0 min-h-[38px] rounded-xl border border-black/12 dark:border-white/15 bg-white dark:bg-[#101714] px-3 text-xs"
+                        />
+                        <button
+                          type="button"
+                          onClick={handleRollNewCatName}
+                          title={isEn ? 'Roll cute nickname' : 'สุ่มชื่อเล่นใหม่'}
+                          aria-label={isEn ? 'Roll cute nickname' : 'สุ่มชื่อเล่นใหม่'}
+                          className="min-h-[38px] px-2.5 rounded-xl border border-black/12 dark:border-white/15 bg-white dark:bg-[#101714] hover:border-[#2F6B4F] text-xs font-medium shrink-0"
+                        >
+                          🎲
+                        </button>
+                      </div>
                     </div>
                   </div>
                 </div>
-
-                {/* 3 Signature Breeds for this Dimension */}
-                <div className="pt-2 border-t border-black/8 dark:border-white/10 space-y-1.5">
-                  <div className="text-[10px] font-medium text-[#5E6B63] dark:text-[#98A69D]">
-                    {isEn
-                      ? `3 signature breeds for ${DIMENSION_MAP[dimension].labelEn} (or roll any of 18 breeds above):`
-                      : `3 สายพันธุ์ประจำด้าน${DIMENSION_MAP[dimension].labelTh} (หรือกด "🎲 สุ่มลายแมวใหม่" เพื่อสุ่มทั้ง 18 สายพันธุ์):`}
-                  </div>
-                  <div className="grid grid-cols-3 gap-1.5">
-                    {DIMENSION_MAP[dimension].catCoats.map((coatId) => {
-                      const cMeta = CAT_COATS[coatId];
-                      const active = catCoat === coatId;
-                      return (
-                        <button
-                          key={coatId}
-                          type="button"
-                          onClick={() => {
-                            setCatCoat(coatId);
-                            setCatRollAnim('happy');
-                            window.setTimeout(() => setCatRollAnim('idle'), 900);
-                          }}
-                          className={`px-2 py-1.5 rounded-xl border text-[10px] font-medium flex items-center gap-1.5 min-w-0 transition-colors ${
-                            active
-                              ? 'bg-[#2F6B4F]/12 border-[#2F6B4F] text-[#2F6B4F] dark:text-[#7AC49D]'
-                              : 'bg-white/80 dark:bg-white/5 border-black/8 dark:border-white/10 text-[#5E6B63] dark:text-[#98A69D] hover:border-[#2F6B4F]/50'
-                          }`}
-                        >
-                          <span
-                            className="w-3 h-3 rounded-full shrink-0 border border-black/15"
-                            style={{
-                              background: `linear-gradient(135deg, ${cMeta.baseHex} 50%, ${cMeta.patchHex} 50%)`,
-                            }}
+              ) : (
+                <div className="rounded-3xl bujo-dots bg-[#FAF6EC] dark:bg-[#111A15] border border-dashed border-[#2F6B4F]/35 dark:border-white/15 p-4 space-y-3 overflow-hidden">
+                  <div className="flex items-start gap-3.5">
+                    <div className="w-[86px] h-[86px] rounded-2xl bg-[#1F2A25]/8 dark:bg-black/35 border border-black/10 dark:border-white/10 flex flex-col items-center justify-center shrink-0">
+                      <CatSvg
+                        coat={catCoat}
+                        locked
+                        size={76}
+                      />
+                    </div>
+                    <div className="space-y-2 min-w-0 flex-1">
+                      <div>
+                        <div className="text-[11px] font-medium text-[#2F6B4F] dark:text-[#7AC49D]">
+                          {isFamilyShared
+                            ? isEn
+                              ? `Family Co-op · ${DIMENSION_MAP[dimension].labelEn}`
+                              : `เป้าหมายร่วมครอบครัว · มิติ${DIMENSION_MAP[dimension].labelTh}`
+                            : isEn
+                            ? `${DIMENSION_MAP[dimension].labelEn} · Mystery Breed`
+                            : `มิติ${DIMENSION_MAP[dimension].labelTh} · ลุ้นสายพันธุ์พิเศษ`}
+                        </div>
+                        <h3 className="text-sm font-semibold text-[#1A2620] dark:text-white mt-0.5">
+                          {isEn ? 'Mystery Cat Waiting to Debut' : 'น้องแมวปริศนารอเปิดตัว'}
+                        </h3>
+                      </div>
+                      <p className="text-xs text-[#5E6B63] dark:text-[#98A69D] leading-relaxed">
+                        {(() => {
+                          const dimLabelTh = DIMENSION_MAP[dimension].labelTh;
+                          const dimLabelEn = DIMENSION_MAP[dimension].labelEn;
+                          if (isFamilyShared) {
+                            return isEn
+                              ? `A mystery ${dimLabelEn} cat is waiting to greet your family... Log the first progress on this shared goal to reveal who it is ✨`
+                              : `น้องแมวปริศนาสายมิติ${dimLabelTh}กำลังรอทักทายครอบครัวคุณอยู่... บันทึกความคืบหน้าของเป้าหมายนี้ครั้งแรกเพื่อเปิดตัวน้องแมวกันเถอะ ✨`;
+                          }
+                          return isEn
+                            ? `A mystery ${dimLabelEn} cat is waiting to say hello... Log your first progress on this goal to reveal their breed and welcome them home ✨`
+                            : `น้องแมวปริศนาสายมิติ${dimLabelTh}กำลังรอทักทายคุณอยู่... บันทึกความคืบหน้าของเป้าหมายนี้ครั้งแรกเพื่อเปิดตัวน้องแมวกันเถอะ ✨`;
+                        })()}
+                      </p>
+                      <div className="space-y-1 pt-0.5">
+                        <label className="block text-[11px] font-medium text-[#5E6B63] dark:text-[#98A69D]">
+                          {isEn
+                            ? 'Pre-name your mystery cat (optional)'
+                            : 'ตั้งชื่อเล่นให้น้องแมวรอล่วงหน้าได้นะ'}
+                        </label>
+                        <div className="flex items-center gap-1.5">
+                          <input
+                            type="text"
+                            value={catName}
+                            onChange={(e) => setCatName(e.target.value)}
+                            maxLength={24}
+                            placeholder={
+                              isEn ? 'Cat nickname (e.g. Mochi)' : 'ชื่อเล่นน้องแมว (เช่น ถุงทอง, กะทิ, โมจิ)'
+                            }
+                            className="flex-1 min-w-0 min-h-[40px] rounded-xl border border-black/12 dark:border-white/15 bg-white dark:bg-[#101714] px-3 text-xs"
                           />
-                          <span className="truncate">
-                            {isEn ? cMeta.nameEn : cMeta.nameTh}
-                          </span>
-                        </button>
-                      );
-                    })}
+                          <button
+                            type="button"
+                            onClick={handleRollNewCatName}
+                            title={isEn ? 'Roll cute nickname' : 'สุ่มชื่อเล่นใหม่'}
+                            aria-label={isEn ? 'Roll cute nickname' : 'สุ่มชื่อเล่นใหม่'}
+                            className="min-h-[40px] min-w-[40px] px-2.5 rounded-xl border border-black/12 dark:border-white/15 bg-white dark:bg-[#101714] hover:border-[#2F6B4F] text-sm font-medium shrink-0 flex items-center justify-center"
+                          >
+                            🎲
+                          </button>
+                        </div>
+                      </div>
+                    </div>
                   </div>
                 </div>
-              </div>
+              )}
 
               <div
                 className={`p-3.5 rounded-2xl border text-sm space-y-1.5 ${

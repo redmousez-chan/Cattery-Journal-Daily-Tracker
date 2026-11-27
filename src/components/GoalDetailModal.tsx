@@ -267,8 +267,8 @@ export const GoalDetailModal: React.FC<GoalDetailModalProps> = ({
                   {isCatUnlocked
                     ? cat?.name || (isEn ? coatMeta.defaultNameEn : coatMeta.defaultNameTh)
                     : isEn
-                    ? 'Mystery Cat (Locked)'
-                    : 'น้องแมวปริศนา (รอปลดล็อค)'}
+                    ? 'Mystery Cat (Pending Reveal)'
+                    : 'น้องแมวปริศนา (รอเปิดตัว)'}
                 </span>
                 {isCatUnlocked && cat && (
                   <span className="text-xs font-mono-num font-semibold text-[#C26D27] flex items-center gap-1 shrink-0 whitespace-nowrap">
@@ -287,8 +287,8 @@ export const GoalDetailModal: React.FC<GoalDetailModalProps> = ({
                     ? `Rewards from this goal exclusively feed ${cat?.name || coatMeta.nameEn}.`
                     : `รางวัลจากเป้าหมายนี้จะเก็บเป็นอาหารเฉพาะของ ${cat?.name || coatMeta.nameTh} เท่านั้น`
                   : isEn
-                  ? 'Log your first progress today to reveal this mystery cat!'
-                  : 'บันทึกความคืบหน้าครั้งแรกวันนี้เพื่อปลดล็อคน้องแมวตัวใหม่!'}
+                  ? 'Log your first progress on this goal to reveal your mystery cat!'
+                  : 'บันทึกความคืบหน้าของเป้าหมายนี้ครั้งแรกเพื่อเปิดตัวน้องแมวกันเถอะ!'}
               </p>
               {goal.vision && (
                 <p className="text-[11px] text-[#5E6B63] dark:text-[#98A69D] pt-0.5">

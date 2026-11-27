@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowDown,
   ArrowUp,
@@ -29,7 +29,9 @@ import {
   DIMENSION_MAP,
   MOOD_META,
   SISTER_AVATAR_URL,
+  SUB_EMOTION_GROUPS,
   formatLocalDateKey,
+  formatSubEmotionLabel,
   getAllActivityItems,
   getCatStageInfo,
   getGoalMiniAmount,
@@ -57,12 +59,17 @@ import type {
 } from '../types/journal';
 import { CatLivingRoom } from './CatLivingRoom';
 import { CatSvg } from './CatSvg';
+import { SubEmotionPicker } from './SubEmotionPicker';
 import { detectCurrentTimePeriod, type TimePeriod } from './TimeAssistantModal';
 import {
   DONE_WATERMARK_URL,
   formatGoalReminderSummary,
+  getFamilyGoalPeriodStatus,
+  getFamilyGoalSwipeIncrement,
   getGoalPeriodStatus,
-  isGoalDismissedToday,
+  getGoalSwipeIncrement,
+  isFamilyGoalSnoozedForToday,
+  isGoalSnoozedForToday,
 } from '../utils/goalPeriod';
 import {
   detectAdaptiveEmotionalTone,
@@ -98,7 +105,12 @@ interface DashboardViewProps {
   onUnsnoozeGoalToday?: (goalId: string) => void;
   onUpdateDailyLog: (
     dateKey: string,
-    patch: Partial<{ moodScore: 1 | 2 | 3 | 4 | 5; activities: string[]; noSpendingDay: boolean }>
+    patch: Partial<{
+      moodScore: 1 | 2 | 3 | 4 | 5;
+      subEmotions: string[];
+      activities: string[];
+      noSpendingDay: boolean;
+    }>
   ) => void;
   onToggleRestDay?: (enabled?: boolean) => void;
   onAddTransaction: (tx: Omit<FinanceTransaction, 'id'>) => void;
@@ -217,6 +229,15 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   const [avatarFailed, setAvatarFailed] = useState(false);
   const [mindfulOffset, setMindfulOffset] = useState(0);
 
+  // Restore Dashboard Daily Sister card if a previous version saved a dismissal key
+  useEffect(() => {
+    try {
+      localStorage.removeItem('cattery_sister_greeting_dismissed_v1');
+    } catch {
+      // ignore storage errors
+    }
+  }, []);
+
   // Today's Focus states
   const [addingTaskOpen, setAddingTaskOpen] = useState(false);
   const [newTaskTitle, setNewTaskTitle] = useState('');
@@ -244,9 +265,12 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   const habitConfirmTimerRef = useRef<number | null>(null);
   const animSeqRef = useRef<number>(0);
   const [showClearedHabits, setShowClearedHabits] = useState(false);
+  const [showCompletedFamilyGoals, setShowCompletedFamilyGoals] = useState(false);
+  const [locallyDoneFamilyGoalIds, setLocallyDoneFamilyGoalIds] = useState<string[]>([]);
 
   // 3-Second Check-in states
   const [checkinTab, setCheckinTab] = useState<'mood' | 'finance'>('mood');
+  const [subEmotionOpen, setSubEmotionOpen] = useState(false);
   const [smartExpenseText, setSmartExpenseText] = useState('');
   const [smartExpenseError, setSmartExpenseError] = useState('');
 
@@ -303,15 +327,11 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     return ownedCurrentCats.find((c) => c.id === selectedMiniCatId) || ownedCurrentCats[0];
   }, [ownedCurrentCats, selectedMiniCatId]);
 
-  // Partition habits using period-aware completion (Day / Week / Month) + unified dismissal.
-  // Multi-count daily goals stay in pendingHabitsList until today's dailyTarget is reached;
-  // single-count goals logged today or period-completed goals move cleanly to completedHabitsList.
+  // Partition habits strictly by period completion (Day / Week / Month / Cumulative) + unified dismissal.
+  // Periodic goals (e.g. 3x/week) remain active at 1/3 and 2/3, then move to Completed immediately at 3/3.
   const completedHabitsList = useMemo(
     () =>
-      activeGoals.filter((g) => {
-        const status = getGoalPeriodStatus(g, state.dailyLogs, todayKey);
-        return status.isComplete || (status.isTodayLogged && !status.isMultiPerDay);
-      }),
+      activeGoals.filter((g) => getGoalPeriodStatus(g, state.dailyLogs, todayKey).isComplete),
     [activeGoals, state.dailyLogs, todayKey]
   );
 
@@ -319,20 +339,24 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     () =>
       activeGoals.filter((g) => {
         const status = getGoalPeriodStatus(g, state.dailyLogs, todayKey);
-        const doneOrLogged = status.isComplete || (status.isTodayLogged && !status.isMultiPerDay);
-        return !doneOrLogged && isGoalDismissedToday(g, state.dailyLogs, todayKey);
+        return (
+          !status.isComplete &&
+          isGoalSnoozedForToday(g, state.dailyLogs, todayKey, state.snoozedGoalsUntil)
+        );
       }),
-    [activeGoals, state.dailyLogs, todayKey]
+    [activeGoals, state.dailyLogs, state.snoozedGoalsUntil, todayKey]
   );
 
   const pendingHabitsList = useMemo(
     () =>
       activeGoals.filter((g) => {
         const status = getGoalPeriodStatus(g, state.dailyLogs, todayKey);
-        const doneOrLogged = status.isComplete || (status.isTodayLogged && !status.isMultiPerDay);
-        return !doneOrLogged && !isGoalDismissedToday(g, state.dailyLogs, todayKey);
+        return (
+          !status.isComplete &&
+          !isGoalSnoozedForToday(g, state.dailyLogs, todayKey, state.snoozedGoalsUntil)
+        );
       }),
-    [activeGoals, state.dailyLogs, todayKey]
+    [activeGoals, state.dailyLogs, state.snoozedGoalsUntil, todayKey]
   );
 
   const completedGoalsToday = completedHabitsList.length;
@@ -403,6 +427,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         tone: adaptiveTone.tone,
         isLateNight,
         sleepHours: todayLog.sleepHours,
+        subEmotions: todayLog.subEmotions,
         isRestDay: isRestDayToday,
         dateKey: todayKey,
         language: state.language,
@@ -413,6 +438,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
       adaptiveTone.tone,
       isLateNight,
       todayLog.sleepHours,
+      todayLog.subEmotions,
       isRestDayToday,
       todayKey,
       state.language,
@@ -500,34 +526,36 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     animSeqRef.current += 1;
     const confirmId = Date.now() * 1000 + (animSeqRef.current % 1000);
 
-    setHabitConfirm({
-      id: confirmId,
-      goalId: goal.id,
-      goalTitle: goal.actionPlanTitle || goal.title,
-      loggedText,
-      totalText,
-      catRewardText,
-      catName: linkedCat?.name,
-      catCoat: linkedCat?.coat,
-      catId: linkedCat?.id,
-      catStage: linkedCat ? getCatStageInfo(linkedCat.xp).stage : 1,
-      earnedFood: unlockedCat ? Math.max(30, earnedFood) : earnedFood,
-      unlockedCat,
-    });
+    if (!unlockedCat) {
+      setHabitConfirm({
+        id: confirmId,
+        goalId: goal.id,
+        goalTitle: goal.actionPlanTitle || goal.title,
+        loggedText,
+        totalText,
+        catRewardText,
+        catName: linkedCat?.name,
+        catCoat: linkedCat?.coat,
+        catId: linkedCat?.id,
+        catStage: linkedCat ? getCatStageInfo(linkedCat.xp).stage : 1,
+        earnedFood,
+        unlockedCat: false,
+      });
 
-    if (habitConfirmTimerRef.current) {
-      window.clearTimeout(habitConfirmTimerRef.current);
+      if (habitConfirmTimerRef.current) {
+        window.clearTimeout(habitConfirmTimerRef.current);
+      }
+      habitConfirmTimerRef.current = window.setTimeout(() => {
+        setHabitConfirm((prev) => (prev?.id === confirmId ? null : prev));
+      }, 6500);
+
+      onActionToast?.(
+        isEn
+          ? `Saved ${goal.actionPlanTitle || goal.title} (${loggedText})`
+          : `บันทึก "${goal.actionPlanTitle || goal.title}" (${loggedText}) แล้ว`,
+        catRewardText
+      );
     }
-    habitConfirmTimerRef.current = window.setTimeout(() => {
-      setHabitConfirm((prev) => (prev?.id === confirmId ? null : prev));
-    }, 6500);
-
-    onActionToast?.(
-      isEn
-        ? `Saved ${goal.actionPlanTitle || goal.title} (${loggedText})`
-        : `บันทึก "${goal.actionPlanTitle || goal.title}" (${loggedText}) แล้ว`,
-      catRewardText
-    );
   };
 
   const handleSubmitHabitInput = (e: React.FormEvent, goal: Goal) => {
@@ -827,7 +855,14 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                     key={score}
                     type="button"
                     onClick={() => {
-                      onUpdateDailyLog(todayKey, { moodScore: score });
+                      const validSubIds = new Set(
+                        SUB_EMOTION_GROUPS[score].options.map((o) => o.id)
+                      );
+                      const preservedSubs = (todayLog.subEmotions || []).filter((id) =>
+                        validSubIds.has(id)
+                      );
+                      onUpdateDailyLog(todayKey, { moodScore: score, subEmotions: preservedSubs });
+                      setSubEmotionOpen(true);
                       onActionToast?.(
                         isEn
                           ? `Mood saved: ${meta.emoji} ${meta.shortEn}`
@@ -858,6 +893,18 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 );
               })}
             </div>
+            {todayLog.moodScore && (
+              <SubEmotionPicker
+                moodScore={todayLog.moodScore}
+                selected={todayLog.subEmotions || []}
+                isOpen={subEmotionOpen}
+                language={state.language}
+                compact
+                onChange={(nextSubs) => onUpdateDailyLog(todayKey, { subEmotions: nextSubs })}
+                onSkip={() => setSubEmotionOpen(false)}
+                onDone={() => setSubEmotionOpen(false)}
+              />
+            )}
           </section>
 
           {/* 3. Healing Cat Living Room Corner */}
@@ -1141,12 +1188,12 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                         : 'ปัดขวา = เลื่อนไปพรุ่งนี้ ➡️ · ปัดซ้าย = ทำเสร็จแล้ว ⬅️'}
                     </span>
                   </div>
-                  <div className="divide-y divide-black/6 dark:divide-white/8">
+                  <div className="space-y-1.5">
                     {top3Tasks.map((task) => {
                       const isPriority = task.type === 'priority';
                       const isRescheduling = rescheduleTaskId === task.id;
                       return (
-                        <div key={task.id} className="py-1.5 first:pt-0 last:pb-0 space-y-2">
+                        <div key={task.id} className="space-y-2">
                           <UnifiedSwipeCard
                             disabled={customizeMode}
                             roundedClass="rounded-xl"
@@ -1288,22 +1335,51 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
 
               {/* Integrated Family Co-op Focus Goals (visually distinct warm amber cards with standard swipe gestures) */}
               {familyRoom && familyRoom.sharedGoals.length > 0 && (() => {
-                const dismissedTodaySet = new Set(
-                  state.dailyLogs[todayKey]?.dismissedGoalIds || []
+                const isFamilyGoalDoneForToday = (g: FamilyRoom['sharedGoals'][number]) => {
+                  const famStatus = getFamilyGoalPeriodStatus(g, todayKey);
+                  if (famStatus.isComplete) return true;
+                  if (locallyDoneFamilyGoalIds.includes(`${g.id}:${famStatus.periodKey}`)) return true;
+                  return false;
+                };
+
+                const snoozedFamilyGoals = familyRoom.sharedGoals.filter(
+                  (g) =>
+                    !isFamilyGoalDoneForToday(g) &&
+                    isFamilyGoalSnoozedForToday(
+                      g,
+                      state.dailyLogs,
+                      todayKey,
+                      state.snoozedGoalsUntil
+                    )
                 );
-                const snoozedFamilyGoals = familyRoom.sharedGoals.filter((g) =>
-                  dismissedTodaySet.has(`family:${g.id}`)
+                const completedFamilyGoals = familyRoom.sharedGoals.filter((g) =>
+                  isFamilyGoalDoneForToday(g)
                 );
-                const activeFamilyGoals = familyRoom.sharedGoals.filter(
-                  (g) => !dismissedTodaySet.has(`family:${g.id}`)
+                const pendingFamilyGoals = familyRoom.sharedGoals.filter(
+                  (g) =>
+                    !isFamilyGoalDoneForToday(g) &&
+                    !isFamilyGoalSnoozedForToday(
+                      g,
+                      state.dailyLogs,
+                      todayKey,
+                      state.snoozedGoalsUntil
+                    )
                 );
-                const prioritizedFamilyGoals = [
-                  ...activeFamilyGoals.filter((g) => g.currentTotal < g.targetTotal),
-                  ...activeFamilyGoals.filter((g) => g.currentTotal >= g.targetTotal),
-                ].slice(0, 3);
+                const prioritizedFamilyGoals = pendingFamilyGoals.slice(0, 3);
                 const memberList = Object.values(familyRoom.members || {});
                 const otherMembers = memberList.filter((m) => m.uid !== currentFamilyUid);
                 const cheerTarget = otherMembers[0];
+
+                const markFamilyGoalLogged = (fg: FamilyRoom['sharedGoals'][number], delta: number) => {
+                  const famStatus = getFamilyGoalPeriodStatus(fg, todayKey);
+                  if (famStatus.periodLogged + delta >= famStatus.periodTarget) {
+                    const doneToken = `${fg.id}:${famStatus.periodKey}`;
+                    setLocallyDoneFamilyGoalIds((prev) =>
+                      prev.includes(doneToken) ? prev : [...prev, doneToken]
+                    );
+                  }
+                  void onLogFamilyGoalProgress?.(fg.id, delta);
+                };
 
                 return (
                   <div className="pt-2.5 mt-1 border-t border-amber-400/25 space-y-2">
@@ -1337,222 +1413,315 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                           )}
                         </div>
                       </div>
-                      <p className="text-[10px] text-[#5E6B63] dark:text-[#98A69D]">
-                        {isEn
-                          ? 'Swipe right = Tomorrow ➡️ · Swipe left = Done ⬅️'
-                          : 'ปัดขวา = เลื่อนไปพรุ่งนี้ ➡️ · ปัดซ้าย = ทำเสร็จแล้ว ⬅️'}
-                      </p>
+                      {prioritizedFamilyGoals.length > 0 && (
+                        <p className="text-[10px] text-[#5E6B63] dark:text-[#98A69D]">
+                          {isEn
+                            ? 'Swipe right = Tomorrow ➡️ · Swipe left = Done ⬅️'
+                            : 'ปัดขวา = เลื่อนไปพรุ่งนี้ ➡️ · ปัดซ้าย = ทำเสร็จแล้ว ⬅️'}
+                        </p>
+                      )}
                     </div>
 
-                    <div className="space-y-2.5">
-                      {prioritizedFamilyGoals.map((fg) => {
-                        const pct = Math.min(
-                          100,
-                          Math.round((fg.currentTotal / Math.max(1, fg.targetTotal)) * 100)
-                        );
-                        const isDone = fg.currentTotal >= fg.targetTotal;
-                        const step =
-                          fg.dailyStepHint && fg.dailyStepHint > 0
-                            ? fg.dailyStepHint
-                            : fg.unit.includes('นาที')
-                            ? 15
-                            : fg.unit.includes('กม')
-                            ? 1
-                            : fg.targetTotal >= 1000
-                            ? 100
-                            : 1;
-                        const swipeDoneDelta =
-                          fg.currentTotal < fg.targetTotal
-                            ? Math.min(step, Math.max(1, fg.targetTotal - fg.currentTotal))
-                            : step;
-                        const memberShares = memberList.map((m) => ({
-                          uid: m.uid,
-                          label:
-                            m.uid === currentFamilyUid
-                              ? isEn
-                                ? 'You'
-                                : 'คุณ'
-                              : m.displayName,
-                          amount:
-                            fg.contributions[m.uid]?.amount ??
-                            (m.uid === currentFamilyUid && currentUserName
-                              ? Object.values(fg.contributions).find(
-                                  (c) => c.displayName === currentUserName
-                                )?.amount ?? 0
-                              : 0),
-                        }));
+                    {prioritizedFamilyGoals.length > 0 ? (
+                      <div className="space-y-2.5">
+                        {prioritizedFamilyGoals.map((fg) => {
+                          const famStatus = getFamilyGoalPeriodStatus(fg, todayKey);
+                          const famSwipe = getFamilyGoalSwipeIncrement(fg, famStatus);
+                          const pct = famStatus.progressPct;
+                          const step =
+                            famStatus.trackingMode === 'periodic' && famStatus.periodTarget <= 12
+                              ? 1
+                              : fg.dailyStepHint && fg.dailyStepHint > 0
+                              ? fg.dailyStepHint
+                              : fg.unit.includes('นาที')
+                              ? 15
+                              : fg.unit.includes('กม')
+                              ? 1
+                              : fg.targetTotal >= 1000
+                              ? 100
+                              : 1;
+                          const periodContribs =
+                            famStatus.trackingMode === 'periodic'
+                              ? fg.memberPeriodContributions?.[famStatus.periodKey]
+                              : undefined;
+                          const memberShares = memberList.map((m) => ({
+                            uid: m.uid,
+                            label:
+                              m.uid === currentFamilyUid
+                                ? isEn
+                                  ? 'You'
+                                  : 'คุณ'
+                                : m.displayName,
+                            amount:
+                              periodContribs !== undefined
+                                ? periodContribs[m.uid] ?? 0
+                                : fg.contributions[m.uid]?.amount ??
+                                  (m.uid === currentFamilyUid && currentUserName
+                                    ? Object.values(fg.contributions).find(
+                                        (c) => c.displayName === currentUserName
+                                      )?.amount ?? 0
+                                    : 0),
+                          }));
 
-                        return (
-                          <UnifiedSwipeCard
-                            key={fg.id}
-                            language={state.language}
-                            roundedClass="rounded-2xl"
-                            snoozeLabel={isEn ? 'Tomorrow ➡️' : 'เลื่อนไปพรุ่งนี้ ➡️'}
-                            completeLabel={isEn ? '⬅️ Done' : '⬅️ ทำเสร็จแล้ว'}
-                            onSnoozeTomorrow={
-                              onSnoozeGoalToday
-                                ? () => {
-                                    onSnoozeGoalToday(`family:${fg.id}`);
-                                    onActionToast?.(
-                                      isEn
-                                        ? 'Snoozed until tomorrow'
-                                        : 'เลื่อนไปพรุ่งนี้แล้ว',
-                                      fg.title
-                                    );
-                                  }
-                                : undefined
-                            }
-                            onComplete={
-                              onLogFamilyGoalProgress
-                                ? () => {
-                                    void onLogFamilyGoalProgress(fg.id, swipeDoneDelta);
-                                  }
-                                : undefined
-                            }
-                          >
-                            <div className="rounded-2xl border-2 border-amber-400/50 bg-gradient-to-r from-[#FFFBF2] via-white to-[#F4FAF5] dark:from-[#221D13]/90 dark:via-[#17211C] dark:to-[#15221B] p-3 space-y-2.5">
-                              {/* Top Row: Family Badge + Title on left; Send Cheer safely at top-right */}
-                              <div className="flex items-start justify-between gap-2">
-                                <div className="min-w-0 flex-1 space-y-1">
-                                  <div className="flex flex-wrap items-center gap-1.5">
-                                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-500/15 text-amber-800 dark:text-amber-300 text-[10px] font-bold shrink-0">
-                                      🏠 {isEn ? 'Family' : 'ครอบครัว'}
-                                    </span>
-                                    {isDone && (
-                                      <span className="inline-flex items-center px-1.5 py-0.5 rounded-md bg-emerald-600/15 text-emerald-700 dark:text-emerald-300 text-[10px] font-bold shrink-0">
-                                        ✓ {isEn ? 'Done' : 'ครบแล้ว'}
+                          return (
+                            <UnifiedSwipeCard
+                              key={fg.id}
+                              language={state.language}
+                              roundedClass="rounded-2xl"
+                              animateExit
+                              animateExitOnComplete={famSwipe.willComplete}
+                              snoozeLabel={isEn ? 'Tomorrow ➡️' : 'เลื่อนไปพรุ่งนี้ ➡️'}
+                              completeLabel={
+                                famSwipe.willComplete
+                                  ? isEn
+                                    ? '⬅️ Done'
+                                    : '⬅️ ทำเสร็จแล้ว'
+                                  : `⬅️ +${famSwipe.delta} ${fg.unit}`
+                              }
+                              onSnoozeTomorrow={
+                                onSnoozeGoalToday
+                                  ? () => {
+                                      onSnoozeGoalToday(`family:${fg.id}`);
+                                      onActionToast?.(
+                                        isEn
+                                          ? 'Snoozed until tomorrow ➡️'
+                                          : 'เลื่อนไปทำวันพรุ่งนี้แล้ว ➡️',
+                                        fg.title
+                                      );
+                                    }
+                                  : undefined
+                              }
+                              onComplete={
+                                onLogFamilyGoalProgress
+                                  ? () => {
+                                      markFamilyGoalLogged(fg, famSwipe.delta);
+                                    }
+                                  : undefined
+                              }
+                            >
+                              <div className="rounded-2xl border-2 border-amber-400/50 bg-gradient-to-r from-[#FFFBF2] via-white to-[#F4FAF5] dark:from-[#221D13]/90 dark:via-[#17211C] dark:to-[#15221B] p-3 space-y-2.5">
+                                <div className="flex items-start justify-between gap-2">
+                                  <div className="min-w-0 flex-1 space-y-1">
+                                    <div className="flex flex-wrap items-center gap-1.5">
+                                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-500/15 text-amber-800 dark:text-amber-300 text-[10px] font-bold shrink-0">
+                                        🏠 {isEn ? 'Family' : 'ครอบครัว'}
                                       </span>
-                                    )}
+                                      <span className="inline-flex items-center px-1.5 py-0.5 rounded-md bg-black/5 dark:bg-white/10 text-[#425249] dark:text-[#C5D1CA] text-[10px] font-semibold shrink-0">
+                                        {famStatus.trackingMode === 'cumulative' ? '🎯' : '🔄'}{' '}
+                                        {isEn ? famStatus.frequencyBadgeEn : famStatus.frequencyBadgeTh}
+                                      </span>
+                                    </div>
+                                    <div className="text-sm font-bold leading-snug break-words">
+                                      {fg.title}
+                                    </div>
                                   </div>
-                                  <div className="text-sm font-bold leading-snug break-words">
-                                    {fg.title}
-                                  </div>
+
+                                  {onSendFamilyCheer && (
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        void onSendFamilyCheer({
+                                          emoji: '🐾',
+                                          message: isEn
+                                            ? `Sent warm paw cheers on "${fg.title}"!`
+                                            : `ส่งกำลังใจให้กันในเป้าหมาย "${fg.title}" สู้ๆ นะ! 🐾`,
+                                          toUid: cheerTarget?.uid,
+                                          toName: cheerTarget?.displayName,
+                                          goalTitle: fg.title,
+                                        })
+                                      }
+                                      title={isEn ? 'Send Paw Cheer' : 'ส่งกำลังใจให้ครอบครัว'}
+                                      className="min-h-[30px] px-2.5 rounded-xl bg-amber-500/12 hover:bg-amber-500/22 border border-amber-500/35 text-amber-800 dark:text-amber-300 text-[11px] font-semibold whitespace-nowrap shrink-0"
+                                    >
+                                      🐾 {isEn ? 'Cheer' : 'ส่งกำลังใจ'}
+                                    </button>
+                                  )}
                                 </div>
 
-                                {onSendFamilyCheer && (
-                                  <button
-                                    type="button"
-                                    onClick={() =>
-                                      void onSendFamilyCheer({
-                                        emoji: '🐾',
-                                        message: isEn
-                                          ? `Sent warm paw cheers on "${fg.title}"!`
-                                          : `ส่งกำลังใจให้กันในเป้าหมาย "${fg.title}" สู้ๆ นะ! 🐾`,
-                                        toUid: cheerTarget?.uid,
-                                        toName: cheerTarget?.displayName,
-                                        goalTitle: fg.title,
-                                      })
-                                    }
-                                    title={isEn ? 'Send Paw Cheer' : 'ส่งกำลังใจให้ครอบครัว'}
-                                    className="min-h-[30px] px-2.5 rounded-xl bg-amber-500/12 hover:bg-amber-500/22 border border-amber-500/35 text-amber-800 dark:text-amber-300 text-[11px] font-semibold whitespace-nowrap shrink-0"
-                                  >
-                                    🐾 {isEn ? 'Cheer' : 'ส่งกำลังใจ'}
-                                  </button>
-                                )}
-                              </div>
-
-                              {/* Progress Bar + Full Member Breakdown */}
-                              <div className="space-y-1">
-                                <div className="flex items-center justify-between gap-2 text-[11px]">
-                                  <span className="font-mono-num font-semibold text-amber-800 dark:text-amber-300">
-                                    {fg.currentTotal.toLocaleString(locale)} /{' '}
-                                    {fg.targetTotal.toLocaleString(locale)} {fg.unit}
-                                  </span>
-                                  <span className="font-mono-num font-bold text-amber-700 dark:text-amber-300">
-                                    • {pct}%
-                                  </span>
-                                </div>
-                                <div className="h-2 rounded-full bg-amber-900/10 dark:bg-white/10 overflow-hidden">
-                                  <div
-                                    className="h-full rounded-full bg-gradient-to-r from-amber-500 to-[#2F6B4F] transition-all duration-500"
-                                    style={{ width: `${pct}%` }}
-                                  />
-                                </div>
-                                {memberShares.length > 0 && (
-                                  <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-[#5E6B63] dark:text-[#98A69D]">
-                                    {memberShares.map((ms, idx) => (
-                                      <React.Fragment key={ms.uid}>
-                                        {idx > 0 && <span>•</span>}
-                                        <span>
-                                          {ms.label}:{' '}
-                                          <span className="font-mono-num font-semibold text-[#1A2620] dark:text-[#EDF2EE]">
-                                            {ms.amount.toLocaleString(locale)} {fg.unit}
+                                <div className="space-y-1">
+                                  <div className="flex items-center justify-between gap-2 text-[11px]">
+                                    <span className="font-mono-num font-semibold text-amber-800 dark:text-amber-300">
+                                      {isEn ? famStatus.periodLabelEn : famStatus.periodLabelTh}:{' '}
+                                      {famStatus.periodLogged.toLocaleString(locale)} /{' '}
+                                      {famStatus.periodTarget.toLocaleString(locale)} {fg.unit}
+                                    </span>
+                                    <span className="font-mono-num font-bold text-amber-700 dark:text-amber-300">
+                                      • {pct}%
+                                    </span>
+                                  </div>
+                                  <div className="h-2 rounded-full bg-amber-900/10 dark:bg-white/10 overflow-hidden">
+                                    <div
+                                      className="h-full rounded-full bg-gradient-to-r from-amber-500 to-[#2F6B4F] transition-all duration-500"
+                                      style={{ width: `${pct}%` }}
+                                    />
+                                  </div>
+                                  {memberShares.length > 0 && (
+                                    <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-[#5E6B63] dark:text-[#98A69D]">
+                                      {memberShares.map((ms, idx) => (
+                                        <React.Fragment key={ms.uid}>
+                                          {idx > 0 && <span>•</span>}
+                                          <span>
+                                            {ms.label}:{' '}
+                                            <span className="font-mono-num font-semibold text-[#1A2620] dark:text-[#EDF2EE]">
+                                              {ms.amount.toLocaleString(locale)} {fg.unit}
+                                            </span>
                                           </span>
-                                        </span>
-                                      </React.Fragment>
-                                    ))}
-                                  </div>
+                                        </React.Fragment>
+                                      ))}
+                                    </div>
+                                  )}
+                                </div>
+
+                                {onLogFamilyGoalProgress && (
+                                  <form
+                                    onSubmit={(e) => {
+                                      e.preventDefault();
+                                      const raw = Number(familyCustomAmounts[fg.id]);
+                                      const delta = raw > 0 ? raw : step;
+                                      markFamilyGoalLogged(fg, delta);
+                                      setFamilyCustomAmounts((prev) => ({ ...prev, [fg.id]: '' }));
+                                    }}
+                                    className="flex items-center gap-1.5"
+                                  >
+                                    <button
+                                      type="button"
+                                      onClick={() => markFamilyGoalLogged(fg, step)}
+                                      className="min-h-[36px] px-2.5 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 text-amber-800 dark:text-amber-300 text-xs font-mono-num font-semibold whitespace-nowrap shrink-0"
+                                    >
+                                      +{step.toLocaleString(locale)}
+                                    </button>
+                                    <input
+                                      type="number"
+                                      inputMode="decimal"
+                                      min={0.1}
+                                      step="any"
+                                      value={familyCustomAmounts[fg.id] || ''}
+                                      onChange={(e) =>
+                                        setFamilyCustomAmounts((prev) => ({
+                                          ...prev,
+                                          [fg.id]: e.target.value,
+                                        }))
+                                      }
+                                      placeholder={
+                                        isEn ? `Amount (${fg.unit})` : `ระบุตัวเลข (${fg.unit})`
+                                      }
+                                      className="flex-1 min-w-0 min-h-[36px] rounded-xl border border-amber-400/40 dark:border-amber-400/25 bg-white/90 dark:bg-[#101714]/85 px-2.5 text-xs font-mono-num text-[#1A2620] dark:text-white focus:outline-none focus:border-[#2F6B4F]"
+                                    />
+                                    <button
+                                      type="submit"
+                                      className="min-h-[36px] px-3 rounded-xl bg-[#2F6B4F] hover:bg-[#25573F] text-white text-xs font-semibold inline-flex items-center gap-1 shrink-0"
+                                    >
+                                      <Check className="w-3.5 h-3.5 shrink-0" />
+                                      <span>{isEn ? 'Save' : 'บันทึก'}</span>
+                                    </button>
+                                  </form>
                                 )}
                               </div>
+                            </UnifiedSwipeCard>
+                          );
+                        })}
+                      </div>
+                    ) : (
+                      completedFamilyGoals.length > 0 && (
+                        <div className="rounded-2xl bg-[#EDF7F0]/90 dark:bg-[#14251C] border border-[#2F6B4F]/25 px-3 py-2 text-xs text-[#2F6B4F] dark:text-[#7AC49D] font-medium flex items-center gap-2">
+                          <CheckCircle2 className="w-4 h-4 shrink-0" />
+                          <span>
+                            {isEn
+                              ? 'All Family Co-op goals are cleared for today! 🐾'
+                              : 'เป้าหมายร่วมครอบครัววันนี้ครบเรียบร้อยแล้ว เก่งมากเลยทั้งบ้าน! 🐾'}
+                          </span>
+                        </div>
+                      )
+                    )}
 
-                              {/* Cohesive Hybrid Numeric Input Bar matching Personal Goals */}
-                              {onLogFamilyGoalProgress && (
-                                <form
-                                  onSubmit={(e) => {
-                                    e.preventDefault();
-                                    const raw = Number(familyCustomAmounts[fg.id]);
-                                    const delta = raw > 0 ? raw : step;
-                                    void onLogFamilyGoalProgress(fg.id, delta);
-                                    setFamilyCustomAmounts((prev) => ({ ...prev, [fg.id]: '' }));
-                                  }}
-                                  className="flex items-center gap-1.5"
+                    {/* Collapsible Completed / Logged-Today Family Goals Zone */}
+                    {completedFamilyGoals.length > 0 && (
+                      <div className="pt-0.5">
+                        <button
+                          type="button"
+                          onClick={() => setShowCompletedFamilyGoals((v) => !v)}
+                          className="w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl bg-[#2F6B4F]/8 dark:bg-[#2F6B4F]/15 text-[11px] font-semibold text-[#2F6B4F] dark:text-[#7AC49D] hover:bg-[#2F6B4F]/14 transition-colors"
+                        >
+                          <span className="inline-flex items-center gap-1.5">
+                            <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                            <span>
+                              {isEn
+                                ? `Completed / Logged today (${completedFamilyGoals.length})`
+                                : `สำเร็จแล้วในรอบนี้ (${completedFamilyGoals.length})`}
+                            </span>
+                          </span>
+                          <ChevronDown
+                            className={`w-3.5 h-3.5 transition-transform ${
+                              showCompletedFamilyGoals ? 'rotate-180' : ''
+                            }`}
+                          />
+                        </button>
+                        {showCompletedFamilyGoals && (
+                          <div className="mt-1.5 space-y-1.5">
+                            {completedFamilyGoals.map((fg) => {
+                              const pct = Math.min(
+                                100,
+                                Math.round((fg.currentTotal / Math.max(1, fg.targetTotal)) * 100)
+                              );
+                              return (
+                                <div
+                                  key={`done-fg-${fg.id}`}
+                                  className="rounded-xl bg-[#EDF7F0]/75 dark:bg-[#14231B] border border-[#2F6B4F]/20 px-3 py-2 flex items-center justify-between gap-2 text-xs"
                                 >
-                                  <button
-                                    type="button"
-                                    onClick={() => void onLogFamilyGoalProgress(fg.id, step)}
-                                    className="min-h-[36px] px-2.5 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 text-amber-800 dark:text-amber-300 text-xs font-mono-num font-semibold whitespace-nowrap shrink-0"
-                                  >
-                                    +{step.toLocaleString(locale)}
-                                  </button>
-                                  <input
-                                    type="number"
-                                    inputMode="decimal"
-                                    min={0.1}
-                                    step="any"
-                                    value={familyCustomAmounts[fg.id] || ''}
-                                    onChange={(e) =>
-                                      setFamilyCustomAmounts((prev) => ({
-                                        ...prev,
-                                        [fg.id]: e.target.value,
-                                      }))
-                                    }
-                                    placeholder={
-                                      isEn ? `Amount (${fg.unit})` : `ระบุตัวเลข (${fg.unit})`
-                                    }
-                                    className="flex-1 min-w-0 min-h-[36px] rounded-xl border border-amber-400/40 dark:border-amber-400/25 bg-white/90 dark:bg-[#101714]/85 px-2.5 text-xs font-mono-num text-[#1A2620] dark:text-white focus:outline-none focus:border-[#2F6B4F]"
-                                  />
-                                  <button
-                                    type="submit"
-                                    className="min-h-[36px] px-3 rounded-xl bg-[#2F6B4F] hover:bg-[#25573F] text-white text-xs font-semibold inline-flex items-center gap-1 shrink-0"
-                                  >
-                                    <Check className="w-3.5 h-3.5 shrink-0" />
-                                    <span>{isEn ? 'Save' : 'บันทึก'}</span>
-                                  </button>
-                                </form>
-                              )}
-                            </div>
-                          </UnifiedSwipeCard>
-                        );
-                      })}
-                    </div>
+                                  <div className="min-w-0">
+                                    <div className="font-semibold text-[#1A2620] dark:text-[#EDF2EE] truncate">
+                                      ✓ {fg.title}
+                                    </div>
+                                    <div className="text-[11px] font-mono-num text-[#5E6B63] dark:text-[#98A69D]">
+                                      {fg.currentTotal.toLocaleString(locale)} /{' '}
+                                      {fg.targetTotal.toLocaleString(locale)} {fg.unit} ({pct}%)
+                                    </div>
+                                  </div>
+                                  {fg.currentTotal < fg.targetTotal && (
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        setLocallyDoneFamilyGoalIds((prev) =>
+                                          prev.filter((id) => id !== fg.id)
+                                        );
+                                        onUnsnoozeGoalToday?.(`family_done:${fg.id}`);
+                                      }}
+                                      className="text-[11px] font-semibold text-[#2F6B4F] dark:text-[#7AC49D] hover:underline whitespace-nowrap shrink-0"
+                                    >
+                                      {isEn ? 'Log more' : 'บันทึกเพิ่ม'}
+                                    </button>
+                                  )}
+                                </div>
+                              );
+                            })}
+                          </div>
+                        )}
+                      </div>
+                    )}
 
                     {snoozedFamilyGoals.length > 0 && (
                       <div className="flex flex-wrap items-center gap-1.5 pt-1 text-[11px] text-[#5E6B63] dark:text-[#98A69D]">
                         <span>
                           {isEn
-                            ? `Snoozed to tomorrow (${snoozedFamilyGoals.length}):`
-                            : `เลื่อนไปพรุ่งนี้ (${snoozedFamilyGoals.length}):`}
+                            ? `➡️ Snoozed to tomorrow (${snoozedFamilyGoals.length}):`
+                            : `➡️ เลื่อนไปทำพรุ่งนี้ (${snoozedFamilyGoals.length}):`}
                         </span>
                         {snoozedFamilyGoals.map((fg) => (
                           <button
                             key={`snoozed-fg-${fg.id}`}
                             type="button"
-                            onClick={() => onUnsnoozeGoalToday?.(`family:${fg.id}`)}
+                            onClick={() => {
+                              onUnsnoozeGoalToday?.(`family:${fg.id}`);
+                              onActionToast?.(
+                                isEn ? 'Restored to today ↩️' : 'ดึงกลับมาทำวันนี้แล้ว ↩️',
+                                fg.title
+                              );
+                            }}
                             className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-amber-500/12 hover:bg-amber-500/20 text-amber-800 dark:text-amber-300 font-medium"
-                            title={isEn ? 'Restore to today' : 'นำกลับมาทำวันนี้'}
+                            title={isEn ? 'Restore to today' : 'ดึงกลับมาทำวันนี้'}
                           >
                             <span className="truncate max-w-[140px]">{fg.title}</span>
-                            <span>↩</span>
+                            <span>↩️</span>
                           </button>
                         ))}
                       </div>
@@ -1703,10 +1872,10 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               ) : (
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   {pendingHabitsList.slice(0, 6).map((goal) => {
-                    const todayVal = todayLog.goalProgress[goal.id] || 0;
-                    const target = Math.max(1, goal.dailyTarget);
-                    const pct = Math.min(100, Math.round((todayVal / target) * 100));
+                    const ps = getGoalPeriodStatus(goal, state.dailyLogs, todayKey);
+                    const pct = ps.progressPct;
                     const step = getOneTapHabitStep(goal);
+                    const swipeInfo = getGoalSwipeIncrement(goal, ps, step);
                     const dimMeta = DIMENSION_MAP[goal.dimension];
                     const linkedCat = state.cats.find((c) => c.goalId === goal.id);
                     const inputVal = habitAmounts[goal.id] ?? '';
@@ -1718,12 +1887,10 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                     const handleSnoozeThisGoal = () => {
                       onSnoozeGoalToday?.(goal.id);
                       onActionToast?.(
-                        isEn ? 'Snoozed until tomorrow' : 'เลื่อนการแจ้งเตือนไปพรุ่งนี้แล้ว',
+                        isEn ? 'Snoozed until tomorrow ➡️' : 'เลื่อนไปทำวันพรุ่งนี้แล้ว ➡️',
                         goal.actionPlanTitle || goal.title
                       );
                     };
-
-                    const remainingToComplete = Math.max(1, target - todayVal);
 
                     return (
                       <UnifiedSwipeCard
@@ -1732,10 +1899,17 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                         roundedClass="rounded-2xl"
                         language={state.language}
                         animateExit
+                        animateExitOnComplete={swipeInfo.willComplete}
                         snoozeLabel={isEn ? 'Tomorrow ➡️' : 'เลื่อนไปพรุ่งนี้ ➡️'}
-                        completeLabel={isEn ? '⬅️ Done' : '⬅️ ทำเสร็จแล้ว'}
+                        completeLabel={
+                          swipeInfo.willComplete
+                            ? isEn
+                              ? '⬅️ Done'
+                              : '⬅️ ทำเสร็จแล้ว'
+                            : `⬅️ +${swipeInfo.delta} ${goal.unit}`
+                        }
                         onSnoozeTomorrow={onSnoozeGoalToday ? handleSnoozeThisGoal : undefined}
-                        onComplete={() => handleLogHabitAmount(goal, remainingToComplete)}
+                        onComplete={() => handleLogHabitAmount(goal, swipeInfo.delta)}
                       >
                         <div
                           className={`rounded-2xl border p-3.5 flex flex-col justify-between gap-3 transition-colors ${
@@ -1793,20 +1967,14 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                                 )}
                               </div>
                               <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs">
-                                {(() => {
-                                  const ps = getGoalPeriodStatus(goal, state.dailyLogs, todayKey);
-                                  return (
-                                    <>
-                                      <span className="font-mono-num text-[#324039] dark:text-[#C5D1CA] font-medium">
-                                        {ps.periodLogged.toLocaleString(locale)}/
-                                        {ps.periodTarget.toLocaleString(locale)} {goal.unit}
-                                      </span>
-                                      <span className="font-mono-num text-[#2F6B4F] dark:text-[#7AC49D] font-semibold">
-                                        ({ps.progressPct}%)
-                                      </span>
-                                    </>
-                                  );
-                                })()}
+                                <span className="font-mono-num text-[#324039] dark:text-[#C5D1CA] font-medium">
+                                  {isEn ? ps.periodLabelEn : ps.periodLabelTh}:{' '}
+                                  {ps.periodLogged.toLocaleString(locale)} /{' '}
+                                  {ps.periodTarget.toLocaleString(locale)} {goal.unit}
+                                </span>
+                                <span className="font-mono-num text-[#2F6B4F] dark:text-[#7AC49D] font-semibold">
+                                  ({ps.progressPct}%)
+                                </span>
                               </div>
                               <div className="text-[10px] text-[#5E6B63] dark:text-[#98A69D] flex items-center gap-1">
                                 {goal.reminderDisabled ? (
@@ -1817,17 +1985,28 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                                 <span className="truncate">{formatGoalReminderSummary(goal, isEn)}</span>
                               </div>
                               {linkedCat && (
-                                <div className="text-[11px] text-[#8E5724] dark:text-[#EBB87E] flex items-center gap-1 break-words">
-                                  <Fish className="w-3 h-3 shrink-0" />
-                                  <span>
-                                    {linkedCat.unlocked
-                                      ? isEn
-                                        ? `Rewards ${linkedCat.name}`
-                                        : `อาหารให้น้อง${linkedCat.name}`
-                                      : isEn
-                                      ? `Log to unlock ${linkedCat.name}`
-                                      : `บันทึกเพื่อปลดล็อกน้อง${linkedCat.name}`}
-                                  </span>
+                                <div className="text-[11px] text-[#8E5724] dark:text-[#EBB87E] flex items-center gap-1.5 break-words">
+                                  {linkedCat.unlocked ? (
+                                    <>
+                                      <Fish className="w-3 h-3 shrink-0" />
+                                      <span>
+                                        {isEn
+                                          ? `Rewards ${linkedCat.name}`
+                                          : `อาหารให้น้อง${linkedCat.name}`}
+                                      </span>
+                                    </>
+                                  ) : (
+                                    <>
+                                      <span className="inline-flex items-center justify-center w-4 h-4 rounded-full bg-[#2A3630] text-[#F6E6B4] text-[10px] font-bold shrink-0">
+                                        ?
+                                      </span>
+                                      <span className="text-[#2F6B4F] dark:text-[#7AC49D] font-medium">
+                                        {isEn
+                                          ? 'Pending reveal (?) · Log first step to meet your cat'
+                                          : 'รอเปิดตัว (?) · บันทึกครั้งแรกเพื่อเปิดตัวน้องแมว'}
+                                      </span>
+                                    </>
+                                  )}
                                 </div>
                               )}
                             </div>
@@ -2019,14 +2198,14 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                               onClick={() => {
                                 onUnsnoozeGoalToday(g.id);
                                 onActionToast?.(
-                                  isEn ? 'Restored to today' : 'นำกลับมาแสดงวันนี้แล้ว',
+                                  isEn ? 'Restored to today ↩️' : 'ดึงกลับมาทำวันนี้แล้ว ↩️',
                                   g.actionPlanTitle || g.title
                                 );
                               }}
                               className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-medium text-[#2F6B4F] dark:text-[#7AC49D] bg-[#2F6B4F]/10 hover:bg-[#2F6B4F]/18 shrink-0"
                             >
                               <RotateCcw className="w-3 h-3" />
-                              <span>{isEn ? 'Restore' : 'นำกลับมา'}</span>
+                              <span>{isEn ? 'Restore today' : 'ดึงกลับมาทำวันนี้'}</span>
                             </button>
                           )}
                         </div>
@@ -2103,7 +2282,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 )}
               </div>
 
-              {/* Tab 1: 5-Level Mood Emojis in 1 Row + Instant Activity Tags */}
+              {/* Tab 1: 5-Level Mood Emojis + 2-Step Contextual Sub-Emotions + Activity Tags */}
               {checkinTab === 'mood' && (
                 <div className="space-y-3">
                   <div className="grid grid-cols-5 gap-1.5">
@@ -2115,7 +2294,17 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                           key={score}
                           type="button"
                           onClick={() => {
-                            onUpdateDailyLog(todayKey, { moodScore: score });
+                            const validSubIds = new Set(
+                              SUB_EMOTION_GROUPS[score].options.map((o) => o.id)
+                            );
+                            const preservedSubs = (todayLog.subEmotions || []).filter((id) =>
+                              validSubIds.has(id)
+                            );
+                            onUpdateDailyLog(todayKey, {
+                              moodScore: score,
+                              subEmotions: preservedSubs,
+                            });
+                            setSubEmotionOpen(true);
                             onActionToast?.(
                               isEn
                                 ? `Mood saved: ${meta.emoji} ${meta.shortEn}`
@@ -2146,6 +2335,64 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                       );
                     })}
                   </div>
+
+                  {/* Step 2: Contextual Sub-Emotion Picker (Smooth Expand with Skip / Done) */}
+                  {selectedMood && (
+                    <SubEmotionPicker
+                      moodScore={selectedMood}
+                      selected={todayLog.subEmotions || []}
+                      isOpen={subEmotionOpen}
+                      language={state.language}
+                      compact
+                      onChange={(nextSubs) =>
+                        onUpdateDailyLog(todayKey, { subEmotions: nextSubs })
+                      }
+                      onSkip={() => setSubEmotionOpen(false)}
+                      onDone={() => {
+                        setSubEmotionOpen(false);
+                        if ((todayLog.subEmotions || []).length > 0) {
+                          onActionToast?.(
+                            isEn ? 'Detailed mood saved' : 'บันทึกความรู้สึกย่อยแล้ว'
+                          );
+                        }
+                      }}
+                    />
+                  )}
+
+                  {/* Selected Sub-Emotions Compact Summary Row when picker is closed */}
+                  {selectedMood && !subEmotionOpen && (
+                    <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-[#FAF8F4] dark:bg-white/5 border border-black/6 dark:border-white/10 text-xs">
+                      <div className="min-w-0 truncate text-[#1A2620] dark:text-[#EDF2EE]">
+                        <span className="font-semibold">
+                          {MOOD_META[selectedMood].emoji}{' '}
+                          {isEn
+                            ? MOOD_META[selectedMood].shortEn
+                            : MOOD_META[selectedMood].shortTh}
+                        </span>
+                        {(todayLog.subEmotions || []).length > 0 && (
+                          <span className="text-[#5E6B63] dark:text-[#98A69D]">
+                            {' • '}
+                            {(todayLog.subEmotions || [])
+                              .map((id) => formatSubEmotionLabel(id, state.language))
+                              .join(', ')}
+                          </span>
+                        )}
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setSubEmotionOpen(true)}
+                        className="text-[11px] font-semibold text-[#2F6B4F] dark:text-[#7AC49D] hover:underline whitespace-nowrap shrink-0"
+                      >
+                        {(todayLog.subEmotions || []).length > 0
+                          ? isEn
+                            ? 'Edit feelings'
+                            : 'ปรับความรู้สึก'
+                          : isEn
+                          ? '+ Detail feelings'
+                          : '+ เลือกรายละเอียดอารมณ์'}
+                      </button>
+                    </div>
+                  )}
 
                   {/* Reveal short activity tags once a mood is chosen */}
                   {selectedMood && (

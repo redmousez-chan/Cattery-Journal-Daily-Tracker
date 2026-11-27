@@ -1,6 +1,7 @@
 import { getIsoWeekKey, normalizeTimePeriodSchedule } from '../data/dimensions';
 import type {
   DailyTrackerLog,
+  FamilySharedGoal,
   Goal,
   GoalReminderPeriod,
   TimePeriodSchedule,
@@ -22,10 +23,12 @@ export const GOAL_REMINDER_PERIOD_OPTIONS: {
   { id: 'weekend', emoji: '📅', labelTh: 'วันหยุดสุดสัปดาห์', labelEn: 'Weekend' },
 ];
 
-export type GoalPeriodKind = 'day' | 'week' | 'month';
+export type GoalPeriodKind = 'cumulative' | 'day' | 'week' | 'month';
 
 export interface GoalPeriodStatus {
   periodKind: GoalPeriodKind;
+  trackingMode: 'cumulative' | 'periodic';
+  periodKey: string;
   periodLogged: number;
   periodTarget: number;
   todayLogged: number;
@@ -38,34 +41,79 @@ export interface GoalPeriodStatus {
   doneLabelEn: string;
   periodLabelTh: string;
   periodLabelEn: string;
+  frequencyBadgeTh: string;
+  frequencyBadgeEn: string;
+}
+
+const DISCRETE_COUNT_UNIT_PATTERN =
+  /^(ครั้ง|รอบ|เล่ม|แก้ว|บท|ตอน|ชุด|วัน|แผ่น|ชั่วโมง|ชม\.?|times?|sessions?|books?|cups?|glasses?|chapters?|sets?|days?)$/i;
+
+/**
+ * Resolve whether a personal goal tracks by Cumulative total or Periodic cycle (Day / Week / Month).
+ */
+export function resolveGoalTrackingMode(goal: Goal): 'cumulative' | 'periodic' {
+  if (goal.trackingMode === 'cumulative') return 'cumulative';
+  if (goal.trackingMode === 'periodic') return 'periodic';
+  // Legacy goals without explicit trackingMode behave as periodic habits
+  return 'periodic';
 }
 
 /**
- * Determine whether a goal tracks completion by Day, Week, or Month,
- * sum logged progress across that exact period, and compute completion status.
+ * Determine whether a goal tracks completion by Cumulative total, Day, Week (Monday reset),
+ * or Month (1st of month reset), sum logged progress across that exact period,
+ * and compute completion status and display labels.
  */
 export function getGoalPeriodStatus(
   goal: Goal,
   dailyLogs: Record<string, DailyTrackerLog>,
   referenceDateKey: string
 ): GoalPeriodStatus {
+  const trackingMode = resolveGoalTrackingMode(goal);
   const todayLogged = dailyLogs[referenceDateKey]?.goalProgress?.[goal.id] || 0;
   const todayTarget = Math.max(1, goal.dailyTarget || 1);
-  const isMultiPerDay = todayTarget > 1;
 
-  // Determine period kind from goal.frequency
-  let periodKind: GoalPeriodKind = 'day';
+  if (trackingMode === 'cumulative') {
+    const periodTarget = Math.max(1, goal.totalTarget || 1);
+    const periodLogged = Math.max(0, goal.currentProgress || 0);
+    const isComplete = periodLogged >= periodTarget;
+    const progressPct = Math.min(100, Math.round((periodLogged / periodTarget) * 100));
+
+    return {
+      periodKind: 'cumulative',
+      trackingMode: 'cumulative',
+      periodKey: 'cumulative',
+      periodLogged,
+      periodTarget,
+      todayLogged,
+      todayTarget,
+      progressPct,
+      isComplete,
+      isTodayLogged: todayLogged > 0,
+      isMultiPerDay: true,
+      doneLabelTh: 'สะสมครบเป้า 100% แล้ว',
+      doneLabelEn: '100% target reached',
+      periodLabelTh: 'สะสมรวม',
+      periodLabelEn: 'Total',
+      frequencyBadgeTh: 'เป้าหมายรวม',
+      frequencyBadgeEn: 'Cumulative',
+    };
+  }
+
+  // Periodic frequency goal: determine Day / Week / Month
+  let periodKind: 'day' | 'week' | 'month' = 'day';
   if (goal.frequency === 'monthly') {
     periodKind = 'month';
   } else if (goal.frequency === 'weekly_once' || goal.frequency === 'custom_weekly') {
     periodKind = 'week';
   }
 
+  let periodKey = referenceDateKey;
   let periodLogged = todayLogged;
-  let periodTarget = todayTarget;
+  let periodTarget = Math.max(1, goal.periodTarget ?? todayTarget);
 
   if (periodKind === 'week') {
     const targetWeekKey = getIsoWeekKey(referenceDateKey);
+    periodKey = targetWeekKey;
     let weekSum = 0;
     for (const [dateKey, log] of Object.entries(dailyLogs || {})) {
       if (getIsoWeekKey(dateKey) === targetWeekKey) {
@@ -77,9 +125,10 @@ export function getGoalPeriodStatus(
       goal.frequency === 'custom_weekly'
         ? todayTarget * Math.max(1, goal.daysPerWeek || 1)
         : todayTarget;
-    periodTarget = Math.max(1, goal.weeklyTarget ?? fallbackWeekly);
+    periodTarget = Math.max(1, goal.periodTarget ?? goal.weeklyTarget ?? fallbackWeekly);
   } else if (periodKind === 'month') {
-    const monthPrefix = referenceDateKey.slice(0, 7); // YYYY-MM
+    const monthPrefix = referenceDateKey.slice(0, 7); // YYYY-MM (resets every 1st of month)
+    periodKey = monthPrefix;
     let monthSum = 0;
     for (const [dateKey, log] of Object.entries(dailyLogs || {})) {
       if (dateKey.startsWith(monthPrefix)) {
@@ -87,11 +136,12 @@ export function getGoalPeriodStatus(
       }
     }
     periodLogged = monthSum;
-    periodTarget = Math.max(1, goal.monthlyTarget ?? todayTarget);
+    periodTarget = Math.max(1, goal.periodTarget ?? goal.monthlyTarget ?? todayTarget);
   }
 
   const isComplete = periodLogged >= periodTarget;
   const progressPct = Math.min(100, Math.round((periodLogged / Math.max(1, periodTarget)) * 100));
+  const isMultiPerDay = periodTarget > 1;
 
   const doneLabelTh =
     periodKind === 'month'
@@ -111,12 +161,19 @@ export function getGoalPeriodStatus(
   const periodLabelEn =
     periodKind === 'month' ? 'This month' : periodKind === 'week' ? 'This week' : 'Today';
 
+  const frequencyBadgeTh =
+    periodKind === 'month' ? 'ต่อเดือน' : periodKind === 'week' ? 'ต่อสัปดาห์' : 'ต่อวัน';
+  const frequencyBadgeEn =
+    periodKind === 'month' ? 'Monthly' : periodKind === 'week' ? 'Weekly' : 'Daily';
+
   return {
     periodKind,
+    trackingMode: 'periodic',
+    periodKey,
     periodLogged,
     periodTarget,
     todayLogged,
-    todayTarget,
+    todayTarget: periodKind === 'day' ? periodTarget : todayTarget,
     progressPct,
     isComplete,
     isTodayLogged: todayLogged > 0,
@@ -125,7 +182,202 @@ export function getGoalPeriodStatus(
     doneLabelEn,
     periodLabelTh,
     periodLabelEn,
+    frequencyBadgeTh,
+    frequencyBadgeEn,
   };
+}
+
+/**
+ * Compute the ideal increment when the user Swipes Left ("⬅️ ทำเสร็จแล้ว") on a Personal Goal:
+ * - Weekly / Monthly multi-count periodic goals (e.g. 3 ครั้ง ต่อสัปดาห์, 2 เล่ม ต่อเดือน):
+ *   increments +1 session per swipe (or single step) so 1/3 -> 2/3 stays active, and 2/3 -> 3/3 moves to Completed!
+ * - Daily discrete count goals (e.g. 8 แก้ว ต่อวัน with small count <= 12): +1 per swipe,
+ *   while daily duration/step goals (e.g. 30 นาที, 5,000 ก้าว) complete today's remaining target.
+ * - Cumulative goals (e.g. เก็บเงิน 50,000 บาท): logs one meaningful step (capped at remaining),
+ *   moving to Completed as soon as cumulative total reaches 100%.
+ */
+export function getGoalSwipeIncrement(
+  goal: Goal,
+  status: GoalPeriodStatus,
+  fallbackStep = 1
+): { delta: number; willComplete: boolean } {
+  const remaining = Math.max(0, status.periodTarget - status.periodLogged);
+  if (remaining <= 0) {
+    return { delta: Math.max(1, fallbackStep), willComplete: true };
+  }
+
+  const unitTrim = (goal.unit || '').trim();
+  const isDiscreteCount = DISCRETE_COUNT_UNIT_PATTERN.test(unitTrim);
+
+  if (status.periodKind === 'cumulative') {
+    const baseStep = Math.max(1, fallbackStep);
+    const delta = Math.min(remaining, baseStep);
+    return { delta, willComplete: status.periodLogged + delta >= status.periodTarget };
+  }
+
+  if (status.periodKind === 'week' || status.periodKind === 'month') {
+    if (status.periodTarget <= 12 || isDiscreteCount) {
+      const delta = Math.min(remaining, 1);
+      return { delta, willComplete: status.periodLogged + delta >= status.periodTarget };
+    }
+    const sessionStep = Math.max(1, Math.min(remaining, fallbackStep));
+    return {
+      delta: sessionStep,
+      willComplete: status.periodLogged + sessionStep >= status.periodTarget,
+    };
+  }
+
+  // Daily periodic goal
+  if (status.periodTarget <= 1) {
+    return { delta: remaining, willComplete: true };
+  }
+  if (isDiscreteCount && status.periodTarget <= 12) {
+    const delta = Math.min(remaining, 1);
+    return { delta, willComplete: status.periodLogged + delta >= status.periodTarget };
+  }
+  return { delta: remaining, willComplete: true };
+}
+
+/**
+ * Compute the current period key & status for a Family Shared Goal
+ * (supports both Cumulative total and Periodic daily/weekly/monthly cycles).
+ */
+export function getFamilyGoalPeriodKey(
+  goal: FamilySharedGoal,
+  referenceDateKey: string
+): string {
+  if (goal.trackingMode !== 'periodic') return 'cumulative';
+  if (goal.frequency === 'monthly') return referenceDateKey.slice(0, 7);
+  if (goal.frequency === 'weekly') return getIsoWeekKey(referenceDateKey);
+  return referenceDateKey;
+}
+
+export interface FamilyGoalPeriodStatus {
+  periodKind: GoalPeriodKind;
+  trackingMode: 'cumulative' | 'periodic';
+  periodKey: string;
+  periodLogged: number;
+  periodTarget: number;
+  progressPct: number;
+  isComplete: boolean;
+  periodLabelTh: string;
+  periodLabelEn: string;
+  doneLabelTh: string;
+  doneLabelEn: string;
+  frequencyBadgeTh: string;
+  frequencyBadgeEn: string;
+}
+
+export function getFamilyGoalPeriodStatus(
+  goal: FamilySharedGoal,
+  referenceDateKey: string
+): FamilyGoalPeriodStatus {
+  if (goal.trackingMode === 'periodic') {
+    const freq = goal.frequency || 'weekly';
+    const periodKind: 'day' | 'week' | 'month' =
+      freq === 'monthly' ? 'month' : freq === 'weekly' ? 'week' : 'day';
+    const periodKey = getFamilyGoalPeriodKey(goal, referenceDateKey);
+    const periodLogged = Number(goal.periodLogs?.[periodKey] || 0);
+    const periodTarget = Math.max(1, goal.periodTarget || goal.dailyStepHint || 1);
+    const isComplete = periodLogged >= periodTarget;
+    const progressPct = Math.min(100, Math.round((periodLogged / periodTarget) * 100));
+
+    return {
+      periodKind,
+      trackingMode: 'periodic',
+      periodKey,
+      periodLogged,
+      periodTarget,
+      progressPct,
+      isComplete,
+      periodLabelTh:
+        periodKind === 'month' ? 'เดือนนี้' : periodKind === 'week' ? 'สัปดาห์นี้' : 'วันนี้',
+      periodLabelEn:
+        periodKind === 'month' ? 'This month' : periodKind === 'week' ? 'This week' : 'Today',
+      doneLabelTh:
+        periodKind === 'month'
+          ? 'ครบเป้าเดือนนี้แล้ว'
+          : periodKind === 'week'
+          ? 'ครบเป้าสัปดาห์นี้แล้ว'
+          : 'ครบเป้าวันนี้แล้ว',
+      doneLabelEn:
+        periodKind === 'month'
+          ? 'Monthly goal done'
+          : periodKind === 'week'
+          ? 'Weekly goal done'
+          : "Today's goal done",
+      frequencyBadgeTh:
+        periodKind === 'month' ? 'ต่อเดือน' : periodKind === 'week' ? 'ต่อสัปดาห์' : 'ต่อวัน',
+      frequencyBadgeEn:
+        periodKind === 'month' ? 'Monthly' : periodKind === 'week' ? 'Weekly' : 'Daily',
+    };
+  }
+
+  const periodTarget = Math.max(1, goal.targetTotal || 1);
+  const periodLogged = Math.max(0, goal.currentTotal || 0);
+  const isComplete = Boolean(goal.completed) || periodLogged >= periodTarget;
+  const progressPct = Math.min(100, Math.round((periodLogged / periodTarget) * 100));
+
+  return {
+    periodKind: 'cumulative',
+    trackingMode: 'cumulative',
+    periodKey: 'cumulative',
+    periodLogged,
+    periodTarget,
+    progressPct,
+    isComplete,
+    periodLabelTh: 'สะสมรวม',
+    periodLabelEn: 'Total',
+    doneLabelTh: 'สำเร็จครบ 100% แล้ว',
+    doneLabelEn: '100% Completed',
+    frequencyBadgeTh: 'เป้าหมายรวม',
+    frequencyBadgeEn: 'Cumulative',
+  };
+}
+
+export function getFamilyGoalSwipeIncrement(
+  goal: FamilySharedGoal,
+  status: FamilyGoalPeriodStatus
+): { delta: number; willComplete: boolean } {
+  const remaining = Math.max(0, status.periodTarget - status.periodLogged);
+  if (remaining <= 0) {
+    return { delta: 1, willComplete: true };
+  }
+
+  const unitTrim = (goal.unit || '').trim();
+  const isDiscreteCount = DISCRETE_COUNT_UNIT_PATTERN.test(unitTrim);
+
+  if (status.periodKind === 'week' || status.periodKind === 'month') {
+    if (status.periodTarget <= 12 || isDiscreteCount) {
+      const delta = Math.min(remaining, 1);
+      return { delta, willComplete: status.periodLogged + delta >= status.periodTarget };
+    }
+    const step = Math.max(1, Math.min(remaining, goal.dailyStepHint || Math.round(status.periodTarget / 4) || 1));
+    return { delta: step, willComplete: status.periodLogged + step >= status.periodTarget };
+  }
+
+  if (status.periodKind === 'day') {
+    if (status.periodTarget <= 1) return { delta: remaining, willComplete: true };
+    if (isDiscreteCount && status.periodTarget <= 12) {
+      const delta = Math.min(remaining, 1);
+      return { delta, willComplete: status.periodLogged + delta >= status.periodTarget };
+    }
+    return { delta: remaining, willComplete: true };
+  }
+
+  // Cumulative family goal
+  const defaultStep =
+    goal.dailyStepHint && goal.dailyStepHint > 0
+      ? goal.dailyStepHint
+      : goal.unit.includes('นาที')
+      ? 15
+      : goal.unit.includes('กม')
+      ? 1
+      : goal.targetTotal >= 1000
+      ? 100
+      : Math.max(1, Math.round(goal.targetTotal / 20));
+  const delta = Math.min(remaining, defaultStep);
+  return { delta, willComplete: status.periodLogged + delta >= status.periodTarget };
 }
 
 /**
@@ -158,25 +410,55 @@ export function inferReminderPeriodFromTime(
 }
 
 /**
- * Check whether a goal is dismissed for today via unified state
- * (either `dailyLogs[todayKey].dismissedGoalIds` or `goal.coachDismissedDate`).
+ * Check whether a personal goal is snoozed for today (snoozedUntil > todayKey,
+ * or recorded in today's dismissedGoalIds). Automatically clears once todayKey reaches snoozedUntil.
  */
-export function isGoalDismissedToday(
+export function isGoalSnoozedForToday(
   goal: Goal,
   dailyLogs: Record<string, DailyTrackerLog>,
-  todayKey: string
+  todayKey: string,
+  snoozedGoalsUntil?: Record<string, string>
 ): boolean {
-  if (goal.coachDismissedDate === todayKey) return true;
+  const until = goal.snoozedUntil || snoozedGoalsUntil?.[goal.id];
+  if (until && until > todayKey) return true;
   const dismissedList = dailyLogs[todayKey]?.dismissedGoalIds;
   return Array.isArray(dismissedList) && dismissedList.includes(goal.id);
 }
 
 /**
+ * Check whether a goal is dismissed/snoozed for today via unified state.
+ */
+export function isGoalDismissedToday(
+  goal: Goal,
+  dailyLogs: Record<string, DailyTrackerLog>,
+  todayKey: string,
+  snoozedGoalsUntil?: Record<string, string>
+): boolean {
+  return isGoalSnoozedForToday(goal, dailyLogs, todayKey, snoozedGoalsUntil);
+}
+
+/**
+ * Check whether a Family Co-op goal is snoozed for today (snoozedUntil > todayKey,
+ * or recorded in today's dismissedGoalIds as `family:${goal.id}`).
+ */
+export function isFamilyGoalSnoozedForToday(
+  goal: FamilySharedGoal,
+  dailyLogs: Record<string, DailyTrackerLog>,
+  todayKey: string,
+  snoozedGoalsUntil?: Record<string, string>
+): boolean {
+  const famKey = `family:${goal.id}`;
+  const until = snoozedGoalsUntil?.[famKey] || goal.snoozedUntil;
+  if (until && until > todayKey) return true;
+  const dismissedList = dailyLogs[todayKey]?.dismissedGoalIds;
+  return Array.isArray(dismissedList) && dismissedList.includes(famKey);
+}
+
+/**
  * Unified Reminder Engine across Sister Assistant, Dashboard, and Planner:
  * - Never reminds if trackingEnded or reminderDisabled is true
- * - Never reminds if goal is already complete for its current period (day/week/month)
- * - Never reminds if already logged today on a single-count daily/weekly/monthly goal
- *   (multi-count daily goals continue until dailyTarget is reached)
+ * - Never reminds if goal is already complete for its current period (day/week/month/cumulative)
+ * - Keeps incomplete periodic goals (e.g. 1/3 -> 2/3 times/week) & cumulative goals active until target is reached
  * - Never reminds if dismissed/snoozed today on any screen
  * - Respects chosen `reminderPeriods` (and weekend matching) or falls back to `reminderTime`
  */
@@ -208,24 +490,17 @@ export function shouldRemindGoal(options: {
   const status = getGoalPeriodStatus(goal, dailyLogs, todayKey);
   if (status.isComplete) return false;
 
-  // If logged today and NOT a multi-per-day goal, clear from active reminders until next day
-  if (status.isTodayLogged && !status.isMultiPerDay) {
-    return false;
-  }
-
   if (ignorePeriodMatch) return true;
 
   const explicitPeriods = Array.isArray(goal.reminderPeriods) ? goal.reminderPeriods : [];
   if (explicitPeriods.length > 0) {
     if (explicitPeriods.includes(activePeriod)) return true;
-    // Also allow 'weekend' chip to show on Sat/Sun if activePeriod is weekend or if checking daytime on weekend
     if (isWeekend && activePeriod === 'weekend' && explicitPeriods.includes('weekend')) {
       return true;
     }
     return false;
   }
 
-  // Fallback for legacy goals with only reminderTime
   const inferred = inferReminderPeriodFromTime(goal.reminderTime, schedule);
   if (inferred) {
     if (activePeriod === 'weekend') {
@@ -235,7 +510,6 @@ export function shouldRemindGoal(options: {
     return inferred === activePeriod;
   }
 
-  // Legacy goals with neither reminderPeriods nor reminderTime: show gently outside early morning
   const { middayStart } = normalizeTimePeriodSchedule(schedule);
   return activePeriod !== 'morning' || currentHour >= Math.min(8, middayStart - 1);
 }

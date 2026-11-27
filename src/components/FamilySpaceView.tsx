@@ -44,6 +44,8 @@ import {
   normalizeInviteCode,
 } from '../services/familySyncService';
 import { CatSvg } from './CatSvg';
+import { getFamilyGoalPeriodStatus } from '../utils/goalPeriod';
+import { getLogicalTodayKey } from '../utils/logicalDate';
 
 interface FamilySpaceViewProps {
   language: AppLanguage;
@@ -74,6 +76,9 @@ interface FamilySpaceViewProps {
     dailyStepHint?: number;
     targetDate: string;
     catCoat: CatCoat;
+    trackingMode?: 'cumulative' | 'periodic';
+    frequency?: 'daily' | 'weekly' | 'monthly';
+    periodTarget?: number;
   }) => Promise<void>;
   onSharePersonalGoal?: (goal: Goal) => Promise<void>;
   onLogSharedGoalProgress: (
@@ -230,8 +235,10 @@ export const FamilySpaceView: React.FC<FamilySpaceViewProps> = ({
   const [showCreateGoal, setShowCreateGoal] = useState(false);
   const [goalTitle, setGoalTitle] = useState('');
   const [goalDimension, setGoalDimension] = useState<LifeDimension>('relationships');
+  const [goalTrackingMode, setGoalTrackingMode] = useState<'cumulative' | 'periodic'>('periodic');
+  const [goalFrequency, setGoalFrequency] = useState<'daily' | 'weekly' | 'monthly'>('weekly');
   const [goalUnit, setGoalUnit] = useState(isEn ? 'times' : 'ครั้ง');
-  const [goalTarget, setGoalTarget] = useState('20');
+  const [goalTarget, setGoalTarget] = useState('3');
   const [goalStep, setGoalStep] = useState('1');
   const [goalDate, setGoalDate] = useState(() => getDefaultTargetDate(30));
   const [goalCoat, setGoalCoat] = useState<CatCoat>('calico');
@@ -367,17 +374,30 @@ export const FamilySpaceView: React.FC<FamilySpaceViewProps> = ({
   const handleCreateGoalSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const cleanTitle = goalTitle.trim();
-    const targetNum = Math.max(1, Number(goalTarget) || 1);
+    const numVal = Math.max(1, Number(goalTarget) || 1);
     const stepNum = Math.max(1, Number(goalStep) || 1);
     if (!cleanTitle) return;
+
+    const computedTotal =
+      goalTrackingMode === 'cumulative'
+        ? numVal
+        : goalFrequency === 'daily'
+        ? numVal * 30
+        : goalFrequency === 'weekly'
+        ? numVal * 4
+        : numVal * 3;
+
     await onAddSharedGoal({
       title: cleanTitle,
       dimension: goalDimension,
       unit: goalUnit.trim() || (isEn ? 'times' : 'ครั้ง'),
-      targetTotal: targetNum,
-      dailyStepHint: stepNum,
+      targetTotal: computedTotal,
+      dailyStepHint: goalTrackingMode === 'periodic' && numVal <= 12 ? 1 : stepNum,
       targetDate: goalDate || getDefaultTargetDate(30),
       catCoat: goalCoat,
+      trackingMode: goalTrackingMode,
+      frequency: goalTrackingMode === 'periodic' ? goalFrequency : undefined,
+      periodTarget: goalTrackingMode === 'periodic' ? numVal : undefined,
     });
     setGoalTitle('');
     setShowCreateGoal(false);
@@ -387,6 +407,7 @@ export const FamilySpaceView: React.FC<FamilySpaceViewProps> = ({
     setGoalTitle(isEn ? preset.titleEn : preset.titleTh);
     setGoalDimension(preset.dimension);
     setGoalUnit(isEn ? preset.unitEn : preset.unitTh);
+    setGoalTrackingMode('cumulative');
     setGoalTarget(String(preset.targetTotal));
     setGoalStep(String(preset.dailyStepHint));
     setGoalCoat(preset.catCoat);
@@ -1245,10 +1266,82 @@ export const FamilySpaceView: React.FC<FamilySpaceViewProps> = ({
                 />
               </div>
 
-              <div className="grid grid-cols-3 gap-2 sm:col-span-2">
+              {/* Tracking Mode Selector (Cumulative vs Periodic Frequency) */}
+              <div className="sm:col-span-2 space-y-2 pt-1">
+                <label className="text-[11px] font-semibold text-[#5E6B63] dark:text-[#98A69D] block">
+                  {isEn ? 'Goal Tracking Style' : 'รูปแบบการตั้งเป้า'}
+                </label>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setGoalTrackingMode('cumulative')}
+                    className={`rounded-xl border px-3 py-2 text-left transition-all ${
+                      goalTrackingMode === 'cumulative'
+                        ? 'border-[#2F6B4F] bg-[#2F6B4F]/10 text-[#1A2620] dark:text-white'
+                        : 'border-black/10 dark:border-white/12 bg-white dark:bg-[#101714] text-[#5E6B63] dark:text-[#98A69D]'
+                    }`}
+                  >
+                    <div className="text-xs font-semibold">
+                      🎯 {isEn ? 'Cumulative Total' : 'เป้าหมายรวม (สะสมยอดทั้งหมด)'}
+                    </div>
+                    <div className="text-[10px] opacity-80 mt-0.5">
+                      {isEn ? 'Accumulate continuously until 100%' : 'สะสมยอดต่อเนื่องจนครบ 100%'}
+                    </div>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setGoalTrackingMode('periodic')}
+                    className={`rounded-xl border px-3 py-2 text-left transition-all ${
+                      goalTrackingMode === 'periodic'
+                        ? 'border-[#2F6B4F] bg-[#2F6B4F]/10 text-[#1A2620] dark:text-white'
+                        : 'border-black/10 dark:border-white/12 bg-white dark:bg-[#101714] text-[#5E6B63] dark:text-[#98A69D]'
+                    }`}
+                  >
+                    <div className="text-xs font-semibold">
+                      🔄 {isEn ? 'Periodic Frequency' : 'เป้าหมายย่อยตามรอบความถี่'}
+                    </div>
+                    <div className="text-[10px] opacity-80 mt-0.5">
+                      {isEn ? 'Reset every day / week / month' : 'รีเซ็ตยอดตามรอบ วัน / สัปดาห์ / เดือน'}
+                    </div>
+                  </button>
+                </div>
+
+                {goalTrackingMode === 'periodic' && (
+                  <div className="grid grid-cols-3 gap-1.5">
+                    {(
+                      [
+                        { id: 'daily' as const, th: 'ต่อวัน', en: 'Per Day' },
+                        { id: 'weekly' as const, th: 'ต่อสัปดาห์', en: 'Per Week' },
+                        { id: 'monthly' as const, th: 'ต่อเดือน', en: 'Per Month' },
+                      ] as const
+                    ).map((opt) => (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => setGoalFrequency(opt.id)}
+                        className={`min-h-[36px] rounded-xl border text-xs font-semibold transition-all ${
+                          goalFrequency === opt.id
+                            ? 'bg-[#2F6B4F] text-white border-[#2F6B4F]'
+                            : 'bg-white dark:bg-[#101714] border-black/10 dark:border-white/12 text-[#5E6B63] dark:text-[#98A69D]'
+                        }`}
+                      >
+                        {isEn ? opt.en : opt.th}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              <div className={`grid gap-2 sm:col-span-2 ${goalTrackingMode === 'cumulative' ? 'grid-cols-3' : 'grid-cols-2'}`}>
                 <div>
                   <label className="text-[11px] text-[#5E6B63] dark:text-[#98A69D] block mb-1">
-                    {isEn ? 'Total Target' : 'เป้ารวมทั้งหมด'}
+                    {goalTrackingMode === 'cumulative'
+                      ? isEn
+                        ? 'Total Target'
+                        : 'เป้ารวมทั้งหมด'
+                      : isEn
+                      ? 'Target per Cycle'
+                      : 'เป้าหมายต่อรอบ'}
                   </label>
                   <input
                     type="number"
@@ -1258,18 +1351,20 @@ export const FamilySpaceView: React.FC<FamilySpaceViewProps> = ({
                     className="w-full min-h-[40px] px-3 rounded-xl bg-white dark:bg-[#101714] border border-black/10 dark:border-white/15 text-xs font-mono-num outline-none focus:border-[#2F6B4F]"
                   />
                 </div>
-                <div>
-                  <label className="text-[11px] text-[#5E6B63] dark:text-[#98A69D] block mb-1">
-                    {isEn ? 'Quick Step' : 'กดเพิ่มครั้งละ'}
-                  </label>
-                  <input
-                    type="number"
-                    min={1}
-                    value={goalStep}
-                    onChange={(e) => setGoalStep(e.target.value)}
-                    className="w-full min-h-[40px] px-3 rounded-xl bg-white dark:bg-[#101714] border border-black/10 dark:border-white/15 text-xs font-mono-num outline-none focus:border-[#2F6B4F]"
-                  />
-                </div>
+                {goalTrackingMode === 'cumulative' && (
+                  <div>
+                    <label className="text-[11px] text-[#5E6B63] dark:text-[#98A69D] block mb-1">
+                      {isEn ? 'Quick Step' : 'กดเพิ่มครั้งละ'}
+                    </label>
+                    <input
+                      type="number"
+                      min={1}
+                      value={goalStep}
+                      onChange={(e) => setGoalStep(e.target.value)}
+                      className="w-full min-h-[40px] px-3 rounded-xl bg-white dark:bg-[#101714] border border-black/10 dark:border-white/15 text-xs font-mono-num outline-none focus:border-[#2F6B4F]"
+                    />
+                  </div>
+                )}
                 <div>
                   <label className="text-[11px] text-[#5E6B63] dark:text-[#98A69D] block mb-1">
                     {isEn ? 'Unit' : 'หน่วย'}
@@ -1283,6 +1378,25 @@ export const FamilySpaceView: React.FC<FamilySpaceViewProps> = ({
                     className="w-full min-h-[40px] px-3 rounded-xl bg-white dark:bg-[#101714] border border-black/10 dark:border-white/15 text-xs outline-none focus:border-[#2F6B4F]"
                   />
                 </div>
+              </div>
+
+              {/* Real-time Summary Preview */}
+              <div className="sm:col-span-2 rounded-xl bg-[#EEF6F0] dark:bg-[#14241B] border border-[#2F6B4F]/25 px-3 py-2 text-[11px] text-[#224C37] dark:text-[#9CD4B5]">
+                {goalTrackingMode === 'cumulative'
+                  ? isEn
+                    ? `Summary: Cumulative family target of ${(Number(goalTarget) || 0).toLocaleString(locale)} ${goalUnit || 'units'} (never resets until 100% reached).`
+                    : `สรุป: ตั้งเป้ารวมสะสม ${(Number(goalTarget) || 0).toLocaleString(locale)} ${goalUnit || 'หน่วย'} (สะสมต่อเนื่องไม่รีเซ็ตจนกว่าจะครบ 100%)`
+                  : goalFrequency === 'daily'
+                  ? isEn
+                    ? `Summary: ${(Number(goalTarget) || 0).toLocaleString(locale)} ${goalUnit || 'units'} per day (resets every morning).`
+                    : `สรุป: คุณตั้งเป้าทำ ${(Number(goalTarget) || 0).toLocaleString(locale)} ${goalUnit || 'หน่วย'} ต่อวัน (ระบบจะรีเซ็ตยอดเริ่มต้นใหม่ทุกวัน)`
+                  : goalFrequency === 'weekly'
+                  ? isEn
+                    ? `Summary: ${(Number(goalTarget) || 0).toLocaleString(locale)} ${goalUnit || 'units'} per week (resets every Monday morning).`
+                    : `สรุป: คุณตั้งเป้าทำ ${(Number(goalTarget) || 0).toLocaleString(locale)} ${goalUnit || 'หน่วย'} ต่อสัปดาห์ (ระบบจะรีเซ็ตยอดเริ่มต้นใหม่ทุกเช้าวันจันทร์)`
+                  : isEn
+                  ? `Summary: ${(Number(goalTarget) || 0).toLocaleString(locale)} ${goalUnit || 'units'} per month (resets on the 1st of each month).`
+                  : `สรุป: คุณตั้งเป้าทำ ${(Number(goalTarget) || 0).toLocaleString(locale)} ${goalUnit || 'หน่วย'} ต่อเดือน (ระบบจะรีเซ็ตยอดเริ่มต้นใหม่ทุกวันที่ 1 ของเดือน)`}
               </div>
             </div>
 
@@ -1353,12 +1467,13 @@ export const FamilySpaceView: React.FC<FamilySpaceViewProps> = ({
         ) : (
           <div className="space-y-3">
             {[...activeGoals, ...completedGoals].map((goal: FamilySharedGoal) => {
-              const pct = Math.min(
-                100,
-                Math.round((goal.currentTotal / Math.max(1, goal.targetTotal)) * 100)
-              );
+              const famStatus = getFamilyGoalPeriodStatus(goal, getLogicalTodayKey());
+              const pct = famStatus.progressPct;
               const dim = DIMENSION_MAP[goal.dimension];
-              const step = goal.dailyStepHint || Math.max(1, Math.round(goal.targetTotal / 20));
+              const step =
+                famStatus.trackingMode === 'periodic' && famStatus.periodTarget <= 12
+                  ? 1
+                  : goal.dailyStepHint || Math.max(1, Math.round(goal.targetTotal / 20));
               const customVal = customLogValues[goal.id] ?? '';
               const contributionsList = Object.entries(goal.contributions || {}).sort(
                 (a, b) => b[1].amount - a[1].amount
@@ -1368,7 +1483,7 @@ export const FamilySpaceView: React.FC<FamilySpaceViewProps> = ({
                 <div
                   key={goal.id}
                   className={`rounded-2xl p-4 border space-y-3 ${
-                    goal.completed
+                    famStatus.isComplete
                       ? 'bg-emerald-50/60 dark:bg-emerald-950/15 border-emerald-500/30'
                       : 'bg-[#FAF8F4] dark:bg-white/[0.04] border-black/8 dark:border-white/10'
                   }`}
@@ -1378,16 +1493,26 @@ export const FamilySpaceView: React.FC<FamilySpaceViewProps> = ({
                       <div className="w-11 h-11 rounded-2xl bg-white dark:bg-[#141D18] border border-black/8 dark:border-white/10 flex items-center justify-center shrink-0">
                         <CatSvg
                           coat={goal.catCoat || 'calico'}
+                          locked={goal.currentTotal <= 0}
                           size={40}
-                          animState={goal.completed ? 'happy' : 'idle'}
+                          animState={famStatus.isComplete ? 'happy' : 'idle'}
                         />
                       </div>
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center gap-2 flex-wrap">
                           <span className="text-sm font-semibold break-words">{goal.title}</span>
-                          {goal.completed && (
+                          <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded-md bg-black/5 dark:bg-white/10 text-[#425249] dark:text-[#C5D1CA]">
+                            {famStatus.trackingMode === 'cumulative' ? '🎯' : '🔄'}{' '}
+                            {isEn ? famStatus.frequencyBadgeEn : famStatus.frequencyBadgeTh}
+                          </span>
+                          {goal.currentTotal <= 0 && (
+                            <span className="text-[10px] font-semibold text-[#2F6B4F] dark:text-[#7AC49D]">
+                              · {isEn ? 'Pending reveal (?)' : 'รอเปิดตัว (?)'}
+                            </span>
+                          )}
+                          {famStatus.isComplete && (
                             <span className="text-[10px] font-semibold px-2 py-0.5 rounded-md bg-emerald-600 text-white">
-                              🎉 {isEn ? 'Completed Together!' : 'สำเร็จด้วยกันแล้ว!'}
+                              🎉 {isEn ? famStatus.doneLabelEn : famStatus.doneLabelTh}
                             </span>
                           )}
                         </div>
@@ -1397,8 +1522,9 @@ export const FamilySpaceView: React.FC<FamilySpaceViewProps> = ({
                           </span>
                           <span>•</span>
                           <span className="font-mono-num">
-                            {goal.currentTotal.toLocaleString(locale)} /{' '}
-                            {goal.targetTotal.toLocaleString(locale)} {goal.unit} ({pct}%)
+                            {isEn ? famStatus.periodLabelEn : famStatus.periodLabelTh}:{' '}
+                            {famStatus.periodLogged.toLocaleString(locale)} /{' '}
+                            {famStatus.periodTarget.toLocaleString(locale)} {goal.unit} ({pct}%)
                           </span>
                         </div>
                       </div>
@@ -1420,7 +1546,7 @@ export const FamilySpaceView: React.FC<FamilySpaceViewProps> = ({
                       className="h-full rounded-full transition-all duration-500"
                       style={{
                         width: `${pct}%`,
-                        backgroundColor: goal.completed ? '#16A34A' : dim?.accentHex || '#2F6B4F',
+                        backgroundColor: famStatus.isComplete ? '#16A34A' : dim?.accentHex || '#2F6B4F',
                       }}
                     />
                   </div>

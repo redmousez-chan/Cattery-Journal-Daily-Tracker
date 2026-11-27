@@ -24,6 +24,7 @@ import {
   HeartPulse,
   Sparkles,
   Target,
+  Footprints,
 } from 'lucide-react';
 import {
   ACTIVITY_CATEGORY_META,
@@ -33,9 +34,11 @@ import {
   MEAL_PERIOD_OPTIONS,
   MOOD_META,
   SISTER_AVATAR_URL,
+  SUB_EMOTION_GROUPS,
   formatGoalActionLabel,
   formatLocalDateKey,
   formatPeriodRangeLabel,
+  formatSubEmotionLabel,
   getAllActivityItems,
   getGentleReminderMessage,
   getGoalMiniAmount,
@@ -58,6 +61,7 @@ import {
 } from '../utils/sisterPsychology';
 import { fetchLiveWeather } from '../services/weatherAndHealth';
 import { SaturdaySisterTarot } from './SaturdaySisterTarot';
+import { SubEmotionPicker } from './SubEmotionPicker';
 import { UnifiedSwipeCard } from './UnifiedSwipeCard';
 import {
   PERIOD_SYMPTOM_OPTIONS,
@@ -321,6 +325,9 @@ interface TimeAssistantModalProps {
   onOpenPeriodTracker?: () => void;
   onQuickLogPeriodToday?: () => void;
   onDismissPeriodAlert?: () => void;
+  googleFitEnabled?: boolean;
+  googleFitSyncBusy?: boolean;
+  onSyncGoogleFitNow?: (force?: boolean) => Promise<void> | void;
   onSaveTarotDraw: (draw: TarotDraw) => void;
   onJumpToPlanner: () => void;
   onNavigateAfterSave?: (dest: AssistantSaveDest) => void;
@@ -334,8 +341,6 @@ const MOOD_OPTIONS: { score: 1 | 2 | 3 | 4 | 5; label: string }[] = [
   { score: 2, label: 'เหนื่อยล้า นิดหน่อย' },
   { score: 1, label: 'เครียด ต้องการพัก' },
 ];
-
-const EMOTION_TAGS = ['ภูมิใจ', 'สงบ', 'ขอบคุณ', 'กระตือรือร้น', 'กังวล', 'เหนื่อยล้า', 'มีความหวัง'];
 
 const BASE_WEEKEND_GUIDES = [
   { label: 'ซักผ้า / พับผ้า', folder: 'บ้านและกิจวัตร', topic: 'บ้าน' },
@@ -451,6 +456,9 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
   onOpenPeriodTracker,
   onQuickLogPeriodToday,
   onDismissPeriodAlert,
+  googleFitEnabled,
+  googleFitSyncBusy,
+  onSyncGoogleFitNow,
   onSaveTarotDraw,
   onJumpToPlanner,
   onNavigateAfterSave,
@@ -522,6 +530,42 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
     });
   };
 
+  // Collapsible green greeting bubble inside the modal (persisted per date + period; easily re-expandable anytime)
+  const [collapsedGreetingSlots, setCollapsedGreetingSlots] = useState<Record<string, boolean>>(() => {
+    try {
+      const raw = localStorage.getItem('cattery_sister_modal_greeting_collapsed_v1');
+      if (!raw) return {};
+      const parsed = JSON.parse(raw);
+      return parsed && typeof parsed === 'object' ? parsed : {};
+    } catch {
+      return {};
+    }
+  });
+
+  const setGreetingCollapsedForSlot = (slotKey: string, collapsed: boolean) => {
+    setCollapsedGreetingSlots((prev) => {
+      const next: Record<string, boolean> = {};
+      // Keep only today's entries so localStorage stays lean
+      const todayPrefix = `${getLogicalTodayKey(customDayStart)}::`;
+      for (const [k, v] of Object.entries(prev)) {
+        if (k.startsWith(todayPrefix) && v) {
+          next[k] = true;
+        }
+      }
+      if (collapsed) {
+        next[slotKey] = true;
+      } else {
+        delete next[slotKey];
+      }
+      try {
+        localStorage.setItem('cattery_sister_modal_greeting_collapsed_v1', JSON.stringify(next));
+      } catch {
+        // ignore storage errors
+      }
+      return next;
+    });
+  };
+
   // Custom date/time rescheduling picker per unfinished task
   const [rescheduleTaskId, setRescheduleTaskId] = useState<string | null>(null);
   const [rescheduleDate, setRescheduleDate] = useState(() =>
@@ -573,6 +617,11 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
   const [bedtimeTxNote, setBedtimeTxNote] = useState('');
   const bedtimeFinanceDismissed = completedCards.includes('bedtime-finance');
   const [bedtimeMoodExpanded, setBedtimeMoodExpanded] = useState(false);
+  const [bedtimeSubEmotionOpen, setBedtimeSubEmotionOpen] = useState(false);
+  const [bedtimeStepsEditing, setBedtimeStepsEditing] = useState(false);
+  const [bedtimeStepsDraft, setBedtimeStepsDraft] = useState(
+    todayLog.googleFitSteps != null ? String(todayLog.googleFitSteps) : ''
+  );
   const [editingCompletedBedtimeMood, setEditingCompletedBedtimeMood] = useState(false);
   const [addingAnotherDream, setAddingAnotherDream] = useState(false);
   const [mindfulOffset, setMindfulOffset] = useState(0);
@@ -646,14 +695,28 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
   }, [isOpen, period, customDayStart]);
 
   useEffect(() => {
-    if (!isOpen || period !== 'morning' || weather) return;
+    setBedtimeStepsDraft(
+      todayLog.googleFitSteps != null ? String(todayLog.googleFitSteps) : ''
+    );
+  }, [todayLog.googleFitSteps, isOpen]);
+
+  useEffect(() => {
+    if (!isOpen || period !== 'morning') return;
+    if (todayLog.weatherSnapshot && !weather) {
+      setWeather(todayLog.weatherSnapshot);
+      return;
+    }
+    if (weather) return;
     setWeatherLoading(true);
     setWeatherError('');
     fetchLiveWeather()
-      .then((w) => setWeather(w))
+      .then((w) => {
+        setWeather(w);
+        onUpdateDailyLog({ weatherSnapshot: w });
+      })
       .catch(() => setWeatherError('ไม่สามารถเชื่อมข้อมูลอากาศได้'))
       .finally(() => setWeatherLoading(false));
-  }, [isOpen, period, weather]);
+  }, [isOpen, period, weather, todayLog.weatherSnapshot]);
 
   if (!isOpen) return null;
 
@@ -837,6 +900,7 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
   const sisterChat = getSisterConversation({
     period,
     tone: adaptiveTone.tone,
+    subEmotions: todayLog.subEmotions,
     isLateNight: lateNightNow,
     sleepHours: todayLog.sleepHours,
     isRestDay: Boolean(todayLog.restDay),
@@ -1043,14 +1107,79 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
       : []),
   ];
 
-  const nightMoodGuides = [
-    ...(activeGoals.length > 0
-      ? [`ได้ลงมือทำเป้าหมาย "${activeGoals[0].title}" วันนี้แล้วภูมิใจ`]
-      : ['ทำสิ่งสำคัญของวันนี้สำเร็จไปอีกก้าว']),
-    'ได้พักผ่อนและใช้เวลากับสิ่งที่ชอบ',
-    'วันนี้ค่อนข้างยุ่งแต่ก็ผ่านมาได้ดี',
-    'รู้สึกเหนื่อยเล็กน้อย อยากนอนพักให้เต็มอิ่ม',
-  ];
+  const nightMoodGuides = (() => {
+    const score = todayLog.moodScore;
+    if (score === 5) {
+      return isEn
+        ? [
+            ...(activeGoals.length > 0
+              ? [`Proud of making progress on "${activeGoals[0].title}" today`]
+              : ['Completed something meaningful today']),
+            'Enjoyed warm moments with people or things I love',
+            'Felt energized and grateful for how today went',
+          ]
+        : [
+            ...(activeGoals.length > 0
+              ? [`ได้ลงมือทำเป้าหมาย "${activeGoals[0].title}" วันนี้แล้วภูมิใจ`]
+              : ['ทำสิ่งสำคัญของวันนี้สำเร็จไปอีกก้าว']),
+            'ได้ใช้เวลาดีๆ กับสิ่งที่ชอบและรู้สึกใจฟู',
+            'วันนี้พลังงานดีมาก รู้สึกขอบคุณสิ่งดีๆ ที่เกิดขึ้น',
+          ];
+    }
+    if (score === 4) {
+      return isEn
+        ? [
+            'Everything flowed smoothly at a comfortable pace',
+            'Found a calm pocket of time to rest and recharge',
+            'Feeling steady and content with today',
+          ]
+        : [
+            'วันนี้ทุกอย่างราบรื่น เป็นจังหวะที่สบายใจดี',
+            'ได้พักผ่อนและใช้เวลากับสิ่งที่ชอบอย่างสงบ',
+            'รู้สึกพอใจกับสิ่งเล็กๆ ที่ทำได้ในวันนี้',
+          ];
+    }
+    if (score === 3) {
+      return isEn
+        ? [
+            'A quiet, ordinary day with nothing too heavy',
+            'Busy in parts, yet managed to get through okay',
+            'Just taking things slow and letting the day pass',
+          ]
+        : [
+            'เป็นวันเรียบง่ายธรรมดาๆ ไม่ได้มีเรื่องหวือหวา',
+            'วันนี้ค่อนข้างยุ่งแต่ก็ผ่านมาได้ตามปกติ',
+            'ค่อยๆ ใช้ชีวิตไปเรื่อยๆ และพร้อมพักผ่อนแล้ว',
+          ];
+    }
+    if (score === 2) {
+      return isEn
+        ? [
+            'Feeling drained from a packed schedule and need good sleep',
+            'Low energy today, ready to put everything down and rest',
+            'A bit worn out mentally and craving quiet time',
+          ]
+        : [
+            'วันนี้ใช้พลังไปเยอะ รู้สึกเหนื่อยอยากนอนพักให้เต็มอิ่ม',
+            'ค่อนข้างล้าจากงานหรือเรื่องระหว่างวัน ขอวางทุกอย่างลงก่อน',
+            'พลังงานเหลือน้อย แต่อย่างน้อยก็ผ่านวันนี้มาได้แล้ว',
+          ];
+    }
+    if (score === 1) {
+      return isEn
+        ? [
+            'Today felt heavy and overwhelming — I just need to breathe',
+            'Carrying a lot of stress and hoping tomorrow feels lighter',
+            'Feeling rough right now, letting myself rest without guilt',
+          ]
+        : [
+            'วันนี้มีเรื่องหนักใจหรือกดดันเยอะ อยากพักหายใจยาวๆ',
+            'รู้สึกเครียดและแบกหลายอย่างไว้ ขอวางลงก่อนนอนคืนนี้',
+            'วันนี้ไม่ง่ายเลย ขออนุญาตใจดีกับตัวเองและพักให้เต็มที่',
+          ];
+    }
+    return [];
+  })();
 
   return (
     <div
@@ -1245,42 +1374,81 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
             </div>
           )}
 
-          {/* Single Natural Daily Sister Conversation Box (Silent Mood/Energy Adaptation) */}
-          <div
-            className={`p-4 rounded-2xl border space-y-2.5 ${
-              lateNightNow && period === 'night'
-                ? 'bg-indigo-50/80 dark:bg-indigo-950/35 border-indigo-200/80 dark:border-indigo-500/30'
-                : adaptiveTone.surfaceClass
-            }`}
-          >
-            {lateNightNow && period === 'night' && (
-              <div className="inline-flex items-center gap-1.5 text-[11px] font-medium text-indigo-700 dark:text-indigo-300">
-                <Moon className="w-3.5 h-3.5 shrink-0" />
-                <span>
-                  {isEn
-                    ? `${String(nowDate.getHours()).padStart(2, '0')}:${String(nowDate.getMinutes()).padStart(2, '0')} · Past midnight`
-                    : `เลยเที่ยงคืนแล้วนะ (${String(nowDate.getHours()).padStart(2, '0')}:${String(nowDate.getMinutes()).padStart(2, '0')} น.)`}
-                </span>
-              </div>
-            )}
-            <p className="text-sm sm:text-base font-medium text-[#1A2620] dark:text-[#EDF2EE] leading-relaxed break-words">
-              {sisterChat.primary}
-            </p>
-            {sisterChat.secondary && (
-              <p className="text-xs sm:text-sm text-[#4A5851] dark:text-[#B5C4BC] leading-relaxed break-words">
-                {sisterChat.secondary}
-              </p>
-            )}
-            <div className="flex justify-end pt-0.5">
-              <button
-                type="button"
-                onClick={() => setMindfulOffset((prev) => prev + 1)}
-                className="min-h-[32px] px-3 rounded-xl bg-white/85 dark:bg-[#101714]/75 border border-black/10 dark:border-white/12 text-xs font-medium text-[#2F6B4F] dark:text-[#86CEA6] hover:border-[#2F6B4F] transition-colors whitespace-nowrap shrink-0"
+          {/* Single Natural Daily Sister Conversation Box (Collapsible so tools move up; 1-tap restore) */}
+          {(() => {
+            const greetingSlotKey = `${todayKey}::${period}`;
+            const isGreetingCollapsed = Boolean(collapsedGreetingSlots[greetingSlotKey]);
+
+            if (isGreetingCollapsed) {
+              return (
+                <button
+                  type="button"
+                  onClick={() => setGreetingCollapsedForSlot(greetingSlotKey, false)}
+                  className="w-full min-h-[38px] px-3.5 py-2 rounded-2xl bg-[#EAF4EE]/85 dark:bg-[#172920] border border-[#2F6B4F]/25 text-xs font-medium text-[#2F6B4F] dark:text-[#86CEA6] hover:bg-[#EAF4EE] dark:hover:bg-[#1C3327] transition-colors flex items-center justify-between gap-2"
+                >
+                  <span className="inline-flex items-center gap-1.5 truncate">
+                    <span aria-hidden="true">💬</span>
+                    <span className="truncate">
+                      {isEn
+                        ? 'Show greeting from Daily Sister'
+                        : 'เปิดดูข้อความทักทายจากพี่สาว'}
+                    </span>
+                  </span>
+                  <span className="text-[11px] font-semibold opacity-80 shrink-0">
+                    {isEn ? 'Expand' : 'กางออก'}
+                  </span>
+                </button>
+              );
+            }
+
+            return (
+              <div
+                className={`relative p-4 pr-11 rounded-2xl border space-y-2.5 ${
+                  lateNightNow && period === 'night'
+                    ? 'bg-indigo-50/80 dark:bg-indigo-950/35 border-indigo-200/80 dark:border-indigo-500/30'
+                    : adaptiveTone.surfaceClass
+                }`}
               >
-                {isEn ? '✨ Chat a bit more' : '✨ คุยต่ออีกนิด'}
-              </button>
-            </div>
-          </div>
+                <button
+                  type="button"
+                  onClick={() => setGreetingCollapsedForSlot(greetingSlotKey, true)}
+                  aria-label={isEn ? 'Hide greeting message' : 'ซ่อนกล่องข้อความทักทาย'}
+                  title={isEn ? 'Hide greeting message' : 'พับเก็บกล่องข้อความทักทาย'}
+                  className="absolute top-2.5 right-2.5 min-h-[30px] min-w-[30px] rounded-xl flex items-center justify-center text-[#5E6B63] dark:text-[#98A69D] hover:text-[#1A2620] dark:hover:text-white hover:bg-black/6 dark:hover:bg-white/10 transition-colors"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+
+                {lateNightNow && period === 'night' && (
+                  <div className="inline-flex items-center gap-1.5 text-[11px] font-medium text-indigo-700 dark:text-indigo-300">
+                    <Moon className="w-3.5 h-3.5 shrink-0" />
+                    <span>
+                      {isEn
+                        ? `${String(nowDate.getHours()).padStart(2, '0')}:${String(nowDate.getMinutes()).padStart(2, '0')} · Past midnight`
+                        : `เลยเที่ยงคืนแล้วนะ (${String(nowDate.getHours()).padStart(2, '0')}:${String(nowDate.getMinutes()).padStart(2, '0')} น.)`}
+                    </span>
+                  </div>
+                )}
+                <p className="text-sm sm:text-base font-medium text-[#1A2620] dark:text-[#EDF2EE] leading-relaxed break-words">
+                  {sisterChat.primary}
+                </p>
+                {sisterChat.secondary && (
+                  <p className="text-xs sm:text-sm text-[#4A5851] dark:text-[#B5C4BC] leading-relaxed break-words">
+                    {sisterChat.secondary}
+                  </p>
+                )}
+                <div className="flex justify-end pt-0.5 -mr-7">
+                  <button
+                    type="button"
+                    onClick={() => setMindfulOffset((prev) => prev + 1)}
+                    className="min-h-[32px] px-3 rounded-xl bg-white/85 dark:bg-[#101714]/75 border border-black/10 dark:border-white/12 text-xs font-medium text-[#2F6B4F] dark:text-[#86CEA6] hover:border-[#2F6B4F] transition-colors whitespace-nowrap shrink-0"
+                  >
+                    {isEn ? '✨ Chat a bit more' : '✨ คุยต่ออีกนิด'}
+                  </button>
+                </div>
+              </div>
+            );
+          })()}
 
           {/* Saturday Sister Period & Ovulation Reminder (Swipe left/right or tap X to dismiss for today) */}
           {periodSettings?.assistantDismissedDate !== todayKey &&
@@ -3420,12 +3588,189 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
                 </div>
               )}
 
+              {/* Bedtime Today's Steps Summary Card (Matches Morning Sleep card feel + manual edit + smart goal auto-link) */}
+              {(() => {
+                const currentSteps = todayLog.googleFitSteps ?? 0;
+                const linkedStepGoal = activeGoals.find(
+                  (g) =>
+                    g.dimension === 'physical' &&
+                    /ก้าว|step|เดิน|walk/i.test(`${g.title} ${g.unit} ${g.actionPlanTitle || ''}`)
+                );
+                const stepGoalTarget =
+                  linkedStepGoal && /ก้าว|step/i.test(linkedStepGoal.unit || '')
+                    ? Math.max(1000, linkedStepGoal.dailyTarget)
+                    : 8000;
+                const stepPct = Math.min(100, Math.round((currentSteps / stepGoalTarget) * 100));
+
+                const handleSaveBedtimeSteps = () => {
+                  const parsed = Math.max(0, Math.round(Number(bedtimeStepsDraft.replace(/,/g, '')) || 0));
+                  const prevSynced = Math.max(
+                    todayLog.googleFitSyncedSteps ?? 0,
+                    todayLog.googleFitSteps ?? 0
+                  );
+                  const delta = Math.max(0, parsed - prevSynced);
+
+                  onUpdateDailyLog({
+                    googleFitSteps: parsed,
+                    googleFitSyncedSteps: Math.max(prevSynced, parsed),
+                  });
+
+                  let linkedNotice = '';
+                  if (delta > 0 && linkedStepGoal && onLogGoalProgress && /ก้าว|step/i.test(linkedStepGoal.unit || '')) {
+                    onLogGoalProgress(linkedStepGoal.id, delta);
+                    linkedNotice = isEn
+                      ? ` · Auto-added +${delta.toLocaleString('en-US')} steps to "${linkedStepGoal.title}"`
+                      : ` · อัปเดตเข้าเป้าหมาย "${linkedStepGoal.title}" +${delta.toLocaleString('th-TH')} ก้าวแล้ว`;
+                  }
+                  setBedtimeStepsEditing(false);
+                  showSaved(
+                    isEn
+                      ? `Saved ${parsed.toLocaleString('en-US')} steps for today${linkedNotice}`
+                      : `บันทึกก้าวเดินวันนี้ ${parsed.toLocaleString('th-TH')} ก้าวแล้ว${linkedNotice}`
+                  );
+                  onActionToast?.(
+                    isEn ? "Today's steps saved" : 'บันทึกสรุปก้าวเดินวันนี้แล้ว',
+                    isEn
+                      ? `${parsed.toLocaleString('en-US')} steps${linkedNotice}`
+                      : `${parsed.toLocaleString('th-TH')} ก้าว${linkedNotice}`
+                  );
+                };
+
+                return (
+                  <div className="rounded-2xl bg-[#F3FAF5] dark:bg-[#14231B] border border-[#2F6B4F]/22 dark:border-[#7AC49D]/25 p-4 space-y-2.5">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <div className="w-9 h-9 rounded-xl bg-white dark:bg-[#1B2F25] border border-[#2F6B4F]/20 flex items-center justify-center text-[#2F6B4F] dark:text-[#7AC49D] shrink-0">
+                          <Footprints className="w-4 h-4" />
+                        </div>
+                        <div className="min-w-0">
+                          <div className="text-xs font-semibold text-[#1A2620] dark:text-[#EDF2EE]">
+                            {isEn ? "Today's Steps Summary" : 'สรุปก้าวเดินวันนี้'}
+                          </div>
+                          <div className="text-[11px] text-[#5E6B63] dark:text-[#98A69D] truncate">
+                            {linkedStepGoal
+                              ? isEn
+                                ? `Linked: ${linkedStepGoal.title}`
+                                : `เชื่อมเป้าหมาย: ${linkedStepGoal.title}`
+                              : isEn
+                              ? 'Log manually or sync from Google Fit'
+                              : 'กรอกเองหรือซิงค์จาก Google Fit ได้ทันที'}
+                          </div>
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        {onSyncGoogleFitNow && (
+                          <button
+                            type="button"
+                            disabled={googleFitSyncBusy}
+                            onClick={() => onSyncGoogleFitNow(true)}
+                            title={isEn ? 'Sync Google Fit' : 'ซิงค์ก้าวเดินจาก Google Fit'}
+                            className="min-h-[30px] px-2.5 rounded-lg border border-[#2F6B4F]/25 bg-white/80 dark:bg-white/5 text-[11px] font-medium text-[#2F6B4F] dark:text-[#7AC49D] hover:bg-white dark:hover:bg-white/10 inline-flex items-center gap-1 disabled:opacity-50"
+                          >
+                            <RefreshCw className={`w-3 h-3 ${googleFitSyncBusy ? 'animate-spin' : ''}`} />
+                            <span>{googleFitEnabled ? (isEn ? 'Sync' : 'ซิงค์') : 'Fit'}</span>
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setBedtimeStepsDraft(currentSteps > 0 ? String(currentSteps) : '');
+                            setBedtimeStepsEditing((v) => !v);
+                          }}
+                          className="min-h-[30px] px-2.5 rounded-lg bg-[#2F6B4F]/12 hover:bg-[#2F6B4F]/20 text-[11px] font-semibold text-[#2F6B4F] dark:text-[#7AC49D]"
+                        >
+                          {bedtimeStepsEditing
+                            ? isEn
+                              ? 'Cancel'
+                              : 'ยกเลิก'
+                            : currentSteps > 0
+                            ? isEn
+                              ? 'Edit'
+                              : 'แก้ไข'
+                            : isEn
+                            ? '+ Log Steps'
+                            : '+ กรอกก้าวเดิน'}
+                        </button>
+                      </div>
+                    </div>
+
+                    {!bedtimeStepsEditing ? (
+                      <div className="space-y-1.5">
+                        <div className="flex items-baseline justify-between gap-2">
+                          <div className="flex items-baseline gap-1.5">
+                            <span className="text-xl font-bold font-mono-num text-[#1A2620] dark:text-white">
+                              {currentSteps.toLocaleString(isEn ? 'en-US' : 'th-TH')}
+                            </span>
+                            <span className="text-xs text-[#5E6B63] dark:text-[#98A69D]">
+                              {isEn ? 'steps' : 'ก้าว'}
+                            </span>
+                          </div>
+                          <span className="text-[11px] font-mono-num text-[#2F6B4F] dark:text-[#7AC49D] font-medium">
+                            {stepPct}% / {stepGoalTarget.toLocaleString(isEn ? 'en-US' : 'th-TH')}
+                          </span>
+                        </div>
+                        <div className="h-1.5 rounded-full bg-black/8 dark:bg-white/10 overflow-hidden">
+                          <div
+                            className="h-full rounded-full bg-[#2F6B4F] dark:bg-[#7AC49D] transition-all duration-500"
+                            style={{ width: `${stepPct}%` }}
+                          />
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="flex items-center gap-2 pt-0.5">
+                        <input
+                          type="number"
+                          min={0}
+                          max={200000}
+                          inputMode="numeric"
+                          value={bedtimeStepsDraft}
+                          onChange={(e) => setBedtimeStepsDraft(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') {
+                              e.preventDefault();
+                              handleSaveBedtimeSteps();
+                            }
+                          }}
+                          placeholder={isEn ? 'e.g., 6500' : 'เช่น 6500'}
+                          className="flex-1 min-w-0 min-h-[38px] rounded-xl border border-[#2F6B4F]/35 bg-white dark:bg-[#101714] px-3 text-sm font-mono-num"
+                        />
+                        <button
+                          type="button"
+                          onClick={handleSaveBedtimeSteps}
+                          className="min-h-[38px] px-4 rounded-xl bg-[#2F6B4F] hover:bg-[#25573F] text-white text-xs font-semibold shrink-0"
+                        >
+                          {isEn ? 'Save' : 'บันทึก'}
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                );
+              })()}
+
               {hasBedtimeMoodLoggedToday && !editingCompletedBedtimeMood ? (
                 <div className="p-4 rounded-2xl bg-[#2F6B4F]/10 border border-[#2F6B4F]/25 flex items-center justify-between gap-3">
-                  <div className="text-xs text-[#2F6B4F] dark:text-[#7AC49D] font-medium">
-                    {isEn
-                      ? "Today's mood is already logged and cleared for today ✓"
-                      : 'บันทึกอารมณ์วันนี้เรียบร้อยแล้ว พี่สาวเคลียร์ให้แล้วนะ 🌙'}
+                  <div className="text-xs text-[#2F6B4F] dark:text-[#7AC49D] font-medium min-w-0">
+                    <div>
+                      {isEn
+                        ? "Today's mood is already logged and cleared for today ✓"
+                        : 'บันทึกอารมณ์วันนี้เรียบร้อยแล้ว พี่สาวเคลียร์ให้แล้วนะ 🌙'}
+                    </div>
+                    {todayLog.moodScore && (
+                      <div className="text-[11px] opacity-85 mt-0.5 truncate">
+                        {MOOD_META[todayLog.moodScore].emoji}{' '}
+                        {(todayLog.subEmotions || []).length > 0
+                          ? `${
+                              isEn
+                                ? MOOD_META[todayLog.moodScore].shortEn
+                                : MOOD_META[todayLog.moodScore].shortTh
+                            } • ${(todayLog.subEmotions || [])
+                              .map((id) => formatSubEmotionLabel(id, language))
+                              .join(', ')}`
+                          : isEn
+                          ? MOOD_META[todayLog.moodScore].shortEn
+                          : MOOD_META[todayLog.moodScore].shortTh}
+                      </div>
+                    )}
                   </div>
                   <button
                     type="button"
@@ -3460,9 +3805,16 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
                         key={m.score}
                         type="button"
                         onClick={() => {
+                          const validIds = new Set(
+                            SUB_EMOTION_GROUPS[m.score].options.map((o) => o.id)
+                          );
+                          const preserved = (todayLog.subEmotions || []).filter((id) =>
+                            validIds.has(id)
+                          );
                           setEditingCompletedBedtimeMood(true);
                           setBedtimeMoodExpanded(true);
-                          onUpdateDailyLog({ moodScore: m.score });
+                          setBedtimeSubEmotionOpen(true);
+                          onUpdateDailyLog({ moodScore: m.score, subEmotions: preserved });
                         }}
                         title={isEn ? meta.labelEn : meta.labelTh}
                         className={`min-h-[68px] rounded-2xl border-2 p-1.5 flex flex-col items-center justify-center gap-1 transition-all ${
@@ -3496,6 +3848,35 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
                     );
                   })}
                 </div>
+                {todayLog.moodScore && bedtimeSubEmotionOpen && (
+                  <div className="mt-2.5">
+                    <SubEmotionPicker
+                      moodScore={todayLog.moodScore}
+                      selected={todayLog.subEmotions || []}
+                      language={language}
+                      compact
+                      onChange={(next) => onUpdateDailyLog({ subEmotions: next })}
+                      onSkip={() => setBedtimeSubEmotionOpen(false)}
+                      onDone={() => setBedtimeSubEmotionOpen(false)}
+                    />
+                  </div>
+                )}
+                {todayLog.moodScore && !bedtimeSubEmotionOpen && (todayLog.subEmotions || []).length > 0 && (
+                  <div className="mt-2 flex items-center justify-between gap-2 text-[11px] text-[#5E6B63] dark:text-[#98A69D]">
+                    <span className="truncate">
+                      • {(todayLog.subEmotions || [])
+                        .map((id) => formatSubEmotionLabel(id, language))
+                        .join(', ')}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setBedtimeSubEmotionOpen(true)}
+                      className="font-semibold text-[#2F6B4F] dark:text-[#7AC49D] hover:underline shrink-0"
+                    >
+                      {isEn ? 'Edit' : 'แก้ไข'}
+                    </button>
+                  </div>
+                )}
               </div>
 
               {/* Smooth-Expand Mood Details (Hidden initially until user taps an overall mood emoji) */}
@@ -3509,59 +3890,34 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
               >
                 <div className="overflow-hidden space-y-4">
                   <div>
-                    <label className="block text-sm font-medium mb-2">
-                      {isEn ? 'Emotion Tags' : 'คำอธิบายอารมณ์'}
-                    </label>
-                    <div className="flex flex-wrap gap-2">
-                      {EMOTION_TAGS.map((tag) => {
-                        const active = todayLog.moodTags.includes(tag);
-                        return (
-                          <button
-                            key={tag}
-                            type="button"
-                            tabIndex={bedtimeMoodExpanded ? 0 : -1}
-                            onClick={() => {
-                              const next = active
-                                ? todayLog.moodTags.filter((t) => t !== tag)
-                                : [...todayLog.moodTags, tag];
-                              onUpdateDailyLog({ moodTags: next });
-                            }}
-                            className={`min-h-[38px] px-3 rounded-xl text-xs font-medium border ${
-                              active
-                                ? 'bg-[#1A2620] text-white dark:bg-[#EDF2EE] dark:text-[#101714] border-transparent'
-                                : 'border-black/10 dark:border-white/10'
-                            }`}
-                          >
-                            {tag}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-
-                  <div>
                     <label className="block text-sm font-medium mb-1">
                       {isEn ? 'Why do you feel this way?' : 'ทำไมถึงรู้สึกอย่างนี้'}
                     </label>
-                    <div className="flex flex-wrap gap-1.5 mb-2">
-                      {nightMoodGuides.map((chip) => (
-                        <button
-                          key={chip}
-                          type="button"
-                          tabIndex={bedtimeMoodExpanded ? 0 : -1}
-                          onClick={() => setMoodReason(chip)}
-                          className="px-2.5 py-1 rounded-lg bg-[#FAF8F4] dark:bg-white/5 border border-black/10 dark:border-white/10 text-[11px] hover:border-[#2F6B4F]"
-                        >
-                          {chip}
-                        </button>
-                      ))}
-                    </div>
+                    {nightMoodGuides.length > 0 && (
+                      <div className="flex flex-wrap gap-1.5 mb-2">
+                        {nightMoodGuides.map((chip) => (
+                          <button
+                            key={chip}
+                            type="button"
+                            tabIndex={bedtimeMoodExpanded ? 0 : -1}
+                            onClick={() => setMoodReason(chip)}
+                            className="px-2.5 py-1 rounded-lg bg-[#FAF8F4] dark:bg-white/5 border border-black/10 dark:border-white/10 text-[11px] hover:border-[#2F6B4F]"
+                          >
+                            {chip}
+                          </button>
+                        ))}
+                      </div>
+                    )}
                     <input
                       type="text"
                       tabIndex={bedtimeMoodExpanded ? 0 : -1}
                       value={moodReason}
                       onChange={(e) => setMoodReason(e.target.value)}
-                      placeholder="เช่น วันนี้เดินครบเป้าแล้วรู้สึกสดชื่นมาก..."
+                      placeholder={
+                        isEn
+                          ? 'Write a short note about what happened today...'
+                          : 'จดบันทึกสั้นๆ เกี่ยวกับความรู้สึกวันนี้...'
+                      }
                       className="w-full min-h-[44px] rounded-xl border border-black/12 dark:border-white/15 bg-white dark:bg-[#101714] px-3.5 text-sm"
                     />
                   </div>

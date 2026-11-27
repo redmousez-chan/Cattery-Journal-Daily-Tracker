@@ -87,6 +87,19 @@ export function getLogicalTodayKey(
   return formatCalendarDateKey(getLogicalTodayDate(settings, now));
 }
 
+export function getNextDateKey(dateKey: string): string {
+  const [y, m, d] = dateKey.split('-').map(Number);
+  const dt = new Date(y, (m || 1) - 1, (d || 1) + 1);
+  return formatCalendarDateKey(dt);
+}
+
+export function getLogicalTomorrowKey(
+  settings?: Partial<CustomDayStartSettings> | null,
+  now: Date = new Date()
+): string {
+  return getNextDateKey(getLogicalTodayKey(settings, now));
+}
+
 /**
  * True when real local clock is past midnight (00:00+) AND logical date is still yesterday.
  */

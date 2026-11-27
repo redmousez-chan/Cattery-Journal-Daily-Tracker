@@ -1,8 +1,10 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  BedDouble,
   ChevronLeft,
   ChevronRight,
   Home,
+  Lock,
   Move,
   RotateCcw,
   ShoppingBag,
@@ -10,6 +12,7 @@ import {
   Trees,
 } from 'lucide-react';
 import {
+  CAT_BEDROOM_UNLOCK_THRESHOLD,
   CAT_GARDEN_UNLOCK_THRESHOLD,
   getCatCareStatus,
   getCatPlumpness,
@@ -17,20 +20,22 @@ import {
   isCatChubby,
 } from '../data/dimensions';
 import { getLogicalTodayKey } from '../utils/logicalDate';
-import type { AppLanguage, CompanionCat } from '../types/journal';
+import type { AppLanguage, CatSanctuaryScene, CompanionCat } from '../types/journal';
 import { CatSvg, type CatAnimState } from './CatSvg';
 
 interface CatLivingRoomProps {
   cats: CompanionCat[];
+  /** Total unlocked personal cats (used to evaluate tiered Private Cat House scene unlocks: 1–9 / 10–20 / 21+) */
+  unlockedCatCount?: number;
   selectedCatId: string;
   onSelectCat: (catId: string) => void;
   onMoveCatPosition?: (
     catId: string,
-    scene: 'room' | 'garden',
+    scene: CatSanctuaryScene,
     xPercent: number,
     bottomPx: number
   ) => void;
-  onResetCatPositions?: (scene: 'room' | 'garden') => void;
+  onResetCatPositions?: (scene: CatSanctuaryScene) => void;
   pettedCatId?: string | null;
   eatingCatId?: string | null;
   speechBubble?: { catId: string; text: string } | null;
@@ -62,7 +67,7 @@ const LIVING_ROOM_POSES: LivingRoomPose[] = [
   { activity: 'lickingBody', labelTh: 'เลียขนแต่งตัว', labelEn: 'Licking fur', xPercent: 86, bottomPx: 68 },
 ];
 
-// Expanded spacious coordinates for the Botanical Cat Garden (unlocked when cats.length > 10)
+// Expanded spacious coordinates for the Private Cat Garden (unlocked at 10+ personal cats)
 const GARDEN_POSES: LivingRoomPose[] = [
   { activity: 'walking', labelTh: 'เดินเล่นในสวน', labelEn: 'Strolling', xPercent: 14, bottomPx: 36, roam: true },
   { activity: 'sleepingCurled', labelTh: 'นอนขดตัวใต้ต้นไม้', labelEn: 'Curled nap under tree', xPercent: 26, bottomPx: 112 },
@@ -80,6 +85,22 @@ const GARDEN_POSES: LivingRoomPose[] = [
   { activity: 'sleepingBellyUp', labelTh: 'นอนหงายท้องบนเบาะสวน', labelEn: 'Gazebo belly-up nap', xPercent: 79, bottomPx: 16 },
   { activity: 'scratching', labelTh: 'ลับเล็บริมรั้ว', labelEn: 'Claw sharpening', xPercent: 45, bottomPx: 86 },
   { activity: 'walking', labelTh: 'เดินตรวจอาณาเขต', labelEn: 'Patrolling garden', xPercent: 91, bottomPx: 18 },
+];
+
+// Warm relaxing poses for the 3rd Scene: Cozy Bedroom (unlocked at 21+ personal cats)
+const BEDROOM_POSES: LivingRoomPose[] = [
+  { activity: 'sleepingCurled', labelTh: 'นอนขดบนผ้าห่มนุ่ม', labelEn: 'Curled on quilt', xPercent: 44, bottomPx: 98 },
+  { activity: 'sleepingBellyUp', labelTh: 'นอนหงายท้องบนเตียง', labelEn: 'Belly-up on bed', xPercent: 58, bottomPx: 86 },
+  { activity: 'lickingBody', labelTh: 'เลียขนบนพรมกลม', labelEn: 'Grooming on rug', xPercent: 34, bottomPx: 26 },
+  { activity: 'grooming', labelTh: 'นั่งชมวิวริมหน้าต่าง', labelEn: 'Window watching', xPercent: 17, bottomPx: 108 },
+  { activity: 'scratchingEar', labelTh: 'เกาหูข้างโต๊ะหัวเตียง', labelEn: 'Ear scratch by lamp', xPercent: 73, bottomPx: 70 },
+  { activity: 'walking', labelTh: 'เดินย่องเล่นทั่วห้องนอน', labelEn: 'Prowling bedroom', xPercent: 52, bottomPx: 16, roam: true },
+  { activity: 'playing', labelTh: 'เล่นหมอนนุ่มนิ่ม', labelEn: 'Pillow play', xPercent: 84, bottomPx: 28 },
+  { activity: 'jumping', labelTh: 'กระโดดขึ้นเตียง', labelEn: 'Bed hopping', xPercent: 23, bottomPx: 42 },
+  { activity: 'sleepingCurled', labelTh: 'งีบหลับบนเบาะข้างเตียง', labelEn: 'Pouf nap', xPercent: 86, bottomPx: 66 },
+  { activity: 'scratching', labelTh: 'ลับเล็บมุมห้องนอน', labelEn: 'Cozy stretch', xPercent: 12, bottomPx: 22 },
+  { activity: 'sleepingBellyUp', labelTh: 'นอนกลิ้งบนพรมนุ่ม', labelEn: 'Rug belly-up', xPercent: 64, bottomPx: 22 },
+  { activity: 'grooming', labelTh: 'เฝ้าดูดาวนอกหน้าต่าง', labelEn: 'Stargazing', xPercent: 32, bottomPx: 102 },
 ];
 
 // Coordinates in viewBox="0 0 800 320" for Living Room toy "ปิ๊งๆ" sparkle overlay
@@ -106,8 +127,21 @@ const ITEM_SPARKLE_COORDS_GARDEN: Record<string, { x: number; y: number }> = {
   ball_track: { x: 685, y: 295 },
 };
 
+// Coordinates in viewBox="0 0 800 320" for Cozy Bedroom scene sparkle overlay
+const ITEM_SPARKLE_COORDS_BEDROOM: Record<string, { x: number; y: number }> = {
+  warm_lamp: { x: 618, y: 132 },
+  cat_tree: { x: 706, y: 130 },
+  catnip_pot: { x: 144, y: 126 },
+  water_fountain: { x: 222, y: 224 },
+  plush_bed: { x: 374, y: 252 },
+  cat_tunnel: { x: 534, y: 252 },
+  cardboard_fort: { x: 106, y: 232 },
+  ball_track: { x: 672, y: 264 },
+};
+
 export const CatLivingRoom: React.FC<CatLivingRoomProps> = ({
   cats,
+  unlockedCatCount,
   selectedCatId,
   onSelectCat,
   onMoveCatPosition,
@@ -125,13 +159,67 @@ export const CatLivingRoom: React.FC<CatLivingRoomProps> = ({
   const isEn = language === 'en';
   const todayKey = getLogicalTodayKey();
 
-  const gardenSplitActive = cats.length > CAT_GARDEN_UNLOCK_THRESHOLD;
-  const [scene, setScene] = useState<'room' | 'garden'>('room');
+  // Tiered unlock progression based on actual collected (unlocked) personal cats:
+  // 1–9 cats: Living Room only
+  // 10–20 cats: Living Room + Private Garden
+  // 21+ cats (>20): Living Room + Private Garden + Cozy Bedroom
+  const effectiveUnlockedCount = useMemo(
+    () =>
+      typeof unlockedCatCount === 'number'
+        ? unlockedCatCount
+        : cats.filter((c) => c.unlocked).length,
+    [unlockedCatCount, cats]
+  );
 
-  // Random zone assignment when Garden is unlocked (>10 cats): cats roam freely between Living Room and Garden
-  const [catZones, setCatZones] = useState<Record<string, 'room' | 'garden'>>({});
+  const gardenUnlocked = effectiveUnlockedCount >= CAT_GARDEN_UNLOCK_THRESHOLD;
+  const bedroomUnlocked = effectiveUnlockedCount >= CAT_BEDROOM_UNLOCK_THRESHOLD;
+
+  const unlockedScenes = useMemo<CatSanctuaryScene[]>(() => {
+    const list: CatSanctuaryScene[] = ['room'];
+    if (gardenUnlocked) list.push('garden');
+    if (bedroomUnlocked) list.push('bedroom');
+    return list;
+  }, [gardenUnlocked, bedroomUnlocked]);
+
+  const multiRoomActive = unlockedScenes.length > 1;
+  const [scene, setScene] = useState<CatSanctuaryScene>('room');
+  const [lockedNotice, setLockedNotice] = useState<string | null>(null);
+  const lockedNoticeTimerRef = useRef<number | null>(null);
+
+  // Ensure active scene always stays within unlocked scenes
+  useEffect(() => {
+    if (!unlockedScenes.includes(scene)) {
+      setScene('room');
+    }
+  }, [unlockedScenes, scene]);
+
+  useEffect(() => {
+    return () => {
+      if (lockedNoticeTimerRef.current) window.clearTimeout(lockedNoticeTimerRef.current);
+    };
+  }, []);
+
+  const showLockedHint = (target: 'garden' | 'bedroom') => {
+    const msg =
+      target === 'garden'
+        ? isEn
+          ? `🔒 Collect ${CAT_GARDEN_UNLOCK_THRESHOLD} personal cats to unlock Private Cat Garden (${effectiveUnlockedCount}/${CAT_GARDEN_UNLOCK_THRESHOLD})`
+          : `🔒 สะสมน้องแมวส่วนตัวครบ ${CAT_GARDEN_UNLOCK_THRESHOLD} ตัวเพื่อปลดล็อก "สวนแมวส่วนตัว" (ปัจจุบัน ${effectiveUnlockedCount}/${CAT_GARDEN_UNLOCK_THRESHOLD} ตัว)`
+        : isEn
+        ? `🔒 Collect ${CAT_BEDROOM_UNLOCK_THRESHOLD} personal cats to unlock Cozy Bedroom (${effectiveUnlockedCount}/${CAT_BEDROOM_UNLOCK_THRESHOLD})`
+        : `🔒 สะสมน้องแมวส่วนตัวครบ ${CAT_BEDROOM_UNLOCK_THRESHOLD} ตัวเพื่อปลดล็อก "ห้องนอนอบอุ่น" (ปัจจุบัน ${effectiveUnlockedCount}/${CAT_BEDROOM_UNLOCK_THRESHOLD} ตัว)`;
+    setLockedNotice(msg);
+    if (lockedNoticeTimerRef.current) window.clearTimeout(lockedNoticeTimerRef.current);
+    lockedNoticeTimerRef.current = window.setTimeout(() => {
+      setLockedNotice(null);
+      lockedNoticeTimerRef.current = null;
+    }, 4500);
+  };
+
+  // Random zone assignment across all unlocked scenes (Room + Garden at 10–20 cats, Room + Garden + Bedroom at 21+ cats)
+  const [catZones, setCatZones] = useState<Record<string, CatSanctuaryScene>>({});
   const prevSelectedCatIdRef = useRef<string>(selectedCatId);
-  // Spontaneous lively bursts (jump, scratch ear, scratch claws, groom, play) so the room always feels alive
+  // Spontaneous lively bursts (jump, scratch ear, scratch claws, groom, play) so every room feels alive
   const [spontaneousAction, setSpontaneousAction] = useState<{
     catId: string;
     action: CatAnimState;
@@ -166,71 +254,97 @@ export const CatLivingRoom: React.FC<CatLivingRoomProps> = ({
     };
   }, [cats]);
 
-  const randomizeZones = (list: CompanionCat[]): Record<string, 'room' | 'garden'> => {
+  const randomizeZones = (
+    list: CompanionCat[],
+    scenes: CatSanctuaryScene[]
+  ): Record<string, CatSanctuaryScene> => {
     const ids = list.map((c) => c.id);
-    // Fisher-Yates shuffle so both scenes naturally have a lively random mix of cats
+    if (scenes.length <= 1) {
+      const single: Record<string, CatSanctuaryScene> = {};
+      ids.forEach((id) => {
+        single[id] = 'room';
+      });
+      return single;
+    }
+    // Fisher-Yates shuffle so all unlocked rooms get a lively, balanced mix of cats
     for (let i = ids.length - 1; i > 0; i--) {
       const j = Math.floor(Math.random() * (i + 1));
       const tmp = ids[i];
       ids[i] = ids[j];
       ids[j] = tmp;
     }
-    const splitPoint = Math.max(
-      2,
-      Math.min(ids.length - 2, Math.round(ids.length * (0.42 + Math.random() * 0.16)))
-    );
-    const map: Record<string, 'room' | 'garden'> = {};
+    const map: Record<string, CatSanctuaryScene> = {};
     ids.forEach((id, idx) => {
-      map[id] = idx < splitPoint ? 'room' : 'garden';
+      map[id] = scenes[idx % scenes.length];
     });
     return map;
   };
 
   useEffect(() => {
-    if (!gardenSplitActive) {
+    if (!multiRoomActive) {
       return;
     }
     setCatZones((prev) => {
       const currentIds = cats.map((c) => c.id);
-      const hasExisting = currentIds.some((id) => prev[id]);
-      if (!hasExisting) {
-        return randomizeZones(cats);
+      if (currentIds.length === 0) return {};
+      const validSet = new Set(unlockedScenes);
+      const hasAnyExisting = currentIds.some((id) => prev[id] && validSet.has(prev[id]));
+      if (!hasAnyExisting) {
+        return randomizeZones(cats, unlockedScenes);
       }
-      const next: Record<string, 'room' | 'garden'> = {};
-      let roomCount = 0;
-      let gardenCount = 0;
+      const next: Record<string, CatSanctuaryScene> = {};
+      const counts: Record<CatSanctuaryScene, number> = { room: 0, garden: 0, bedroom: 0 };
       for (const id of currentIds) {
-        if (prev[id]) {
-          next[id] = prev[id];
+        const prevZone = prev[id];
+        if (prevZone && validSet.has(prevZone)) {
+          next[id] = prevZone;
         } else {
-          next[id] = Math.random() < 0.5 ? 'room' : 'garden';
+          // Pick least-populated unlocked scene with a tiny touch of randomness
+          const picked = unlockedScenes[Math.floor(Math.random() * unlockedScenes.length)];
+          next[id] = picked;
         }
-        if (next[id] === 'room') roomCount += 1;
-        else gardenCount += 1;
+        counts[next[id]] += 1;
       }
-      // Ensure neither scene ends up empty if user has >10 cats
-      if (roomCount === 0 || gardenCount === 0) {
-        return randomizeZones(cats);
+      // Guarantee every unlocked room has at least 1 cat when user has enough cats
+      const anyEmpty = unlockedScenes.some((s) => counts[s] === 0);
+      if (anyEmpty && currentIds.length >= unlockedScenes.length) {
+        return randomizeZones(cats, unlockedScenes);
       }
       return next;
     });
-  }, [gardenSplitActive, cats]);
+  }, [multiRoomActive, unlockedScenes, cats]);
 
-  // If user switches active cat via the swipeable detail card below while garden split is active,
-  // gently show the scene where that cat is currently hanging out.
+  // If user switches active cat via the detail card or newly unlocked cat focus while multi-room is active,
+  // smoothly jump to the unlocked scene where that cat is currently hanging out.
   useEffect(() => {
     if (prevSelectedCatIdRef.current !== selectedCatId) {
       prevSelectedCatIdRef.current = selectedCatId;
-      if (gardenSplitActive && selectedCatId && catZones[selectedCatId]) {
+      if (
+        multiRoomActive &&
+        selectedCatId &&
+        catZones[selectedCatId] &&
+        unlockedScenes.includes(catZones[selectedCatId])
+      ) {
         setScene(catZones[selectedCatId]);
       }
     }
-  }, [selectedCatId, gardenSplitActive, catZones]);
+  }, [selectedCatId, multiRoomActive, catZones, unlockedScenes]);
 
-  // Horizontal swipe gesture state on the scene canvas (Living Room <-> Garden)
+  const stepUnlockedScene = (delta: -1 | 1) => {
+    if (unlockedScenes.length <= 1) return;
+    setScene((prev) => {
+      const idx = unlockedScenes.indexOf(prev);
+      const safeIdx = idx === -1 ? 0 : idx;
+      const nextIdx = (safeIdx + delta + unlockedScenes.length) % unlockedScenes.length;
+      return unlockedScenes[nextIdx];
+    });
+  };
+
+  // Horizontal swipe gesture state on the scene canvas (cycles unlocked scenes only)
   const swipeStartRef = useRef<{ x: number; y: number; pointerId: number } | null>(null);
 
   const handleSceneSwipeDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!multiRoomActive) return;
     if (e.button !== 0 && e.pointerType === 'mouse') return;
     swipeStartRef.current = { x: e.clientX, y: e.clientY, pointerId: e.pointerId };
   };
@@ -238,15 +352,15 @@ export const CatLivingRoom: React.FC<CatLivingRoomProps> = ({
   const handleSceneSwipeUp = (e: React.PointerEvent<HTMLDivElement>) => {
     const start = swipeStartRef.current;
     swipeStartRef.current = null;
-    if (!start || start.pointerId !== e.pointerId) return;
+    if (!multiRoomActive || !start || start.pointerId !== e.pointerId) return;
     const dx = e.clientX - start.x;
     const dy = e.clientY - start.y;
     if (Math.abs(dx) >= 48 && Math.abs(dx) > Math.abs(dy) * 1.2) {
-      setScene((prev) => (prev === 'room' ? 'garden' : 'room'));
+      stepUnlockedScene(dx < 0 ? 1 : -1);
     }
   };
 
-  // Pointer Drag-to-Move state for repositioning cats freely in the room/garden
+  // Pointer Drag-to-Move state for repositioning cats freely in any unlocked scene
   const sceneCanvasRef = useRef<HTMLDivElement | null>(null);
   const [draggingCat, setDraggingCat] = useState<{
     catId: string;
@@ -264,30 +378,36 @@ export const CatLivingRoom: React.FC<CatLivingRoomProps> = ({
   } | null>(null);
 
   const hasItem = (id: string) => placedItems.includes(id);
-  const isGarden = scene === 'garden';
-  const activeSceneKey: 'room' | 'garden' = isGarden ? 'garden' : 'room';
+  const activeSceneKey: CatSanctuaryScene = unlockedScenes.includes(scene) ? scene : 'room';
+  const isGarden = activeSceneKey === 'garden';
+  const isBedroom = activeSceneKey === 'bedroom';
+
+  const getCustomPos = (cat: CompanionCat, s: CatSanctuaryScene) =>
+    s === 'garden' ? cat.gardenPos : s === 'bedroom' ? cat.bedroomPos : cat.roomPos;
 
   const visibleSceneCats = useMemo(() => {
-    if (!gardenSplitActive) return cats;
+    if (!multiRoomActive) return cats;
     return cats.filter((c) => (catZones[c.id] || 'room') === activeSceneKey);
-  }, [cats, gardenSplitActive, catZones, activeSceneKey]);
+  }, [cats, multiRoomActive, catZones, activeSceneKey]);
 
   const roomCatCount = useMemo(
-    () => (gardenSplitActive ? cats.filter((c) => (catZones[c.id] || 'room') === 'room').length : cats.length),
-    [cats, gardenSplitActive, catZones]
+    () => (multiRoomActive ? cats.filter((c) => (catZones[c.id] || 'room') === 'room').length : cats.length),
+    [cats, multiRoomActive, catZones]
   );
   const gardenCatCount = useMemo(
-    () => (gardenSplitActive ? cats.filter((c) => catZones[c.id] === 'garden').length : cats.length),
-    [cats, gardenSplitActive, catZones]
+    () => (multiRoomActive && gardenUnlocked ? cats.filter((c) => catZones[c.id] === 'garden').length : 0),
+    [cats, multiRoomActive, gardenUnlocked, catZones]
+  );
+  const bedroomCatCount = useMemo(
+    () => (multiRoomActive && bedroomUnlocked ? cats.filter((c) => catZones[c.id] === 'bedroom').length : 0),
+    [cats, multiRoomActive, bedroomUnlocked, catZones]
   );
 
   const unlockedPresentCats = visibleSceneCats.filter((c) => c.unlocked && !c.isRunaway);
   const runawayCats = visibleSceneCats.filter((c) => c.unlocked && c.isRunaway);
   const lockedCats = visibleSceneCats.filter((c) => !c.unlocked);
 
-  const hasCustomPositions = visibleSceneCats.some((c) =>
-    activeSceneKey === 'garden' ? Boolean(c.gardenPos) : Boolean(c.roomPos)
-  );
+  const hasCustomPositions = visibleSceneCats.some((c) => Boolean(getCustomPos(c, activeSceneKey)));
   const catCount = unlockedPresentCats.length + lockedCats.length;
   const spriteSize = embedded
     ? catCount > 7
@@ -310,7 +430,7 @@ export const CatLivingRoom: React.FC<CatLivingRoomProps> = ({
   };
 
   const getPoseForUnlocked = (idx: number): LivingRoomPose => {
-    const pool = isGarden ? GARDEN_POSES : LIVING_ROOM_POSES;
+    const pool = isGarden ? GARDEN_POSES : isBedroom ? BEDROOM_POSES : LIVING_ROOM_POSES;
     if (idx < pool.length) return pool[idx];
     const base = pool[idx % pool.length];
     const offset = ((idx - pool.length) % 4) * 11 - 14;
@@ -389,18 +509,27 @@ export const CatLivingRoom: React.FC<CatLivingRoomProps> = ({
   };
 
   const sparklePos = sparkleItemId
-    ? (isGarden ? ITEM_SPARKLE_COORDS_GARDEN : ITEM_SPARKLE_COORDS_ROOM)[sparkleItemId]
+    ? (isGarden
+        ? ITEM_SPARKLE_COORDS_GARDEN
+        : isBedroom
+        ? ITEM_SPARKLE_COORDS_BEDROOM
+        : ITEM_SPARKLE_COORDS_ROOM)[sparkleItemId]
     : null;
 
   const sceneHeader = !embedded ? (
-    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+    <div className="space-y-2">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
             <h2 className="text-base sm:text-lg font-semibold">
               {isGarden
                 ? isEn
-                  ? `Botanical Cat Garden (${gardenCatCount})`
-                  : `สวนแมวเรือนกระจก (${gardenCatCount} ตัว)`
+                  ? `Private Cat Garden (${gardenCatCount})`
+                  : `สวนแมวส่วนตัว (${gardenCatCount} ตัว)`
+                : isBedroom
+                ? isEn
+                  ? `Cozy Cat Bedroom (${bedroomCatCount})`
+                  : `ห้องนอนอบอุ่น (${bedroomCatCount} ตัว)`
                 : isEn
                 ? `Cozy Cat Living Room (${roomCatCount})`
                 : `ห้องนั่งเล่นแก๊งเหมียว (${roomCatCount} ตัว)`}
@@ -409,51 +538,138 @@ export const CatLivingRoom: React.FC<CatLivingRoomProps> = ({
           <p className="text-xs text-[#5E6B63] dark:text-[#98A69D] flex items-center gap-1.5 flex-wrap mt-0.5">
             <Move className="w-3.5 h-3.5 text-[#2F6B4F] dark:text-[#7AC49D] shrink-0" />
             <span>
-              {isEn
-                ? 'Tap a cat to chat & view care card · Drag to move · Swipe to switch scenes.'
-                : 'แตะน้องแมวเพื่อคุยและเลือกการ์ดด้านล่าง · ลากย้ายตำแหน่งได้ · ปัดเพื่อสลับฉาก'}
+              {multiRoomActive
+                ? isEn
+                  ? 'Tap a cat to view care card · Drag to move · Swipe to switch unlocked rooms.'
+                  : 'แตะน้องแมวเพื่อคุยและดูการ์ด · ลากย้ายตำแหน่งได้ · ปัดเพื่อสลับห้องที่ปลดล็อกแล้ว'
+                : isEn
+                ? 'Tap a cat to chat & view care card · Drag freely to arrange spots.'
+                : 'แตะน้องแมวเพื่อคุยและดูการ์ดด้านล่าง · ลากย้ายตำแหน่งในห้องได้อิสระ'}
             </span>
           </p>
         </div>
 
-        {/* Scene Switcher + Utility Controls */}
+        {/* Tiered 3-Scene Switcher + Utility Controls */}
         <div className="flex flex-wrap items-center gap-1.5 self-start sm:self-auto">
           <div
             role="group"
-            aria-label={isEn ? 'Switch sanctuary scene' : 'สลับฉากบ้านแมว'}
-            className="inline-flex items-center p-0.5 rounded-xl bg-[#FAF8F4] dark:bg-white/5 border border-black/10 dark:border-white/12"
+            aria-label={isEn ? 'Switch private cat house scene' : 'สลับฉากบ้านแมวส่วนตัว'}
+            className="inline-flex flex-wrap items-center p-0.5 rounded-xl bg-[#FAF8F4] dark:bg-white/5 border border-black/10 dark:border-white/12 gap-0.5"
           >
+            {/* Scene 1: Living Room (Always Unlocked) */}
             <button
               type="button"
-              onClick={() => setScene('room')}
+              onClick={() => {
+                setScene('room');
+                setLockedNotice(null);
+              }}
               className={`min-h-[32px] px-2.5 rounded-lg text-[11px] font-medium inline-flex items-center gap-1 transition-colors whitespace-nowrap ${
-                !isGarden
+                activeSceneKey === 'room'
                   ? 'bg-[#2F6B4F] text-white shadow-xs'
                   : 'text-[#5E6B63] dark:text-[#98A69D] hover:text-[#1A2620] dark:hover:text-white'
               }`}
             >
-              <Home className="w-3 h-3" />
-              <span>{isEn ? 'Room' : 'ห้องนั่งเล่น'}</span>
+              <Home className="w-3 h-3 shrink-0" />
+              <span>
+                {isEn ? 'Living Room' : 'ห้องนั่งเล่น'}
+                {multiRoomActive ? ` (${roomCatCount})` : ''}
+              </span>
             </button>
+
+            {/* Scene 2: Private Garden (Unlocks at 10+ personal cats) */}
             <button
               type="button"
-              onClick={() => setScene('garden')}
+              onClick={() => {
+                if (gardenUnlocked) {
+                  setScene('garden');
+                  setLockedNotice(null);
+                } else {
+                  showLockedHint('garden');
+                }
+              }}
+              aria-disabled={!gardenUnlocked}
+              title={
+                gardenUnlocked
+                  ? isEn
+                    ? 'Switch to Private Cat Garden'
+                    : 'เข้าชมสวนแมวส่วนตัว'
+                  : isEn
+                  ? `Unlock at ${CAT_GARDEN_UNLOCK_THRESHOLD} cats (${effectiveUnlockedCount}/${CAT_GARDEN_UNLOCK_THRESHOLD})`
+                  : `ปลดล็อกเมื่อสะสมครบ ${CAT_GARDEN_UNLOCK_THRESHOLD} ตัว (${effectiveUnlockedCount}/${CAT_GARDEN_UNLOCK_THRESHOLD})`
+              }
               className={`min-h-[32px] px-2.5 rounded-lg text-[11px] font-medium inline-flex items-center gap-1 transition-colors whitespace-nowrap ${
-                isGarden
+                activeSceneKey === 'garden'
                   ? 'bg-[#2F6B4F] text-white shadow-xs'
-                  : 'text-[#5E6B63] dark:text-[#98A69D] hover:text-[#1A2620] dark:hover:text-white'
+                  : gardenUnlocked
+                  ? 'text-[#5E6B63] dark:text-[#98A69D] hover:text-[#1A2620] dark:hover:text-white'
+                  : 'text-[#5E6B63]/65 dark:text-[#98A69D]/60 bg-black/[0.03] dark:bg-white/[0.03]'
               }`}
             >
-              <Trees className="w-3 h-3" />
-              <span>{isEn ? 'Garden' : 'สวนแมว'}</span>
+              {gardenUnlocked ? (
+                <Trees className="w-3 h-3 shrink-0" />
+              ) : (
+                <Lock className="w-3 h-3 shrink-0 text-amber-600/80 dark:text-amber-400/80" />
+              )}
+              <span>
+                {isEn ? 'Garden' : 'สวนส่วนตัว'}
+                {gardenUnlocked
+                  ? ` (${gardenCatCount})`
+                  : ` ${effectiveUnlockedCount}/${CAT_GARDEN_UNLOCK_THRESHOLD}`}
+              </span>
+            </button>
+
+            {/* Scene 3: Cozy Bedroom (Unlocks at 21+ personal cats) */}
+            <button
+              type="button"
+              onClick={() => {
+                if (bedroomUnlocked) {
+                  setScene('bedroom');
+                  setLockedNotice(null);
+                } else {
+                  showLockedHint('bedroom');
+                }
+              }}
+              aria-disabled={!bedroomUnlocked}
+              title={
+                bedroomUnlocked
+                  ? isEn
+                    ? 'Switch to Cozy Bedroom'
+                    : 'เข้าชมห้องนอนอบอุ่น'
+                  : isEn
+                  ? `Unlock at ${CAT_BEDROOM_UNLOCK_THRESHOLD} cats (${effectiveUnlockedCount}/${CAT_BEDROOM_UNLOCK_THRESHOLD})`
+                  : `ปลดล็อกเมื่อสะสมครบ ${CAT_BEDROOM_UNLOCK_THRESHOLD} ตัว (${effectiveUnlockedCount}/${CAT_BEDROOM_UNLOCK_THRESHOLD})`
+              }
+              className={`min-h-[32px] px-2.5 rounded-lg text-[11px] font-medium inline-flex items-center gap-1 transition-colors whitespace-nowrap ${
+                activeSceneKey === 'bedroom'
+                  ? 'bg-[#2F6B4F] text-white shadow-xs'
+                  : bedroomUnlocked
+                  ? 'text-[#5E6B63] dark:text-[#98A69D] hover:text-[#1A2620] dark:hover:text-white'
+                  : 'text-[#5E6B63]/65 dark:text-[#98A69D]/60 bg-black/[0.03] dark:bg-white/[0.03]'
+              }`}
+            >
+              {bedroomUnlocked ? (
+                <BedDouble className="w-3 h-3 shrink-0" />
+              ) : (
+                <Lock className="w-3 h-3 shrink-0 text-amber-600/80 dark:text-amber-400/80" />
+              )}
+              <span>
+                {isEn ? 'Bedroom' : 'ห้องนอน'}
+                {bedroomUnlocked
+                  ? ` (${bedroomCatCount})`
+                  : ` ${effectiveUnlockedCount}/${CAT_BEDROOM_UNLOCK_THRESHOLD}`}
+              </span>
             </button>
           </div>
 
-          {gardenSplitActive && (
+          {multiRoomActive && (
             <button
               type="button"
-              onClick={() => setCatZones(randomizeZones(cats))}
-              title={isEn ? 'Let cats roam randomly between room and garden' : 'ให้น้องแมวสุ่มเดินย้ายระหว่างห้องกับสวน'}
+              onClick={() => setCatZones(randomizeZones(cats, unlockedScenes))}
+              title={
+                isEn
+                  ? 'Let cats roam randomly across unlocked rooms'
+                  : 'ให้น้องแมวสุ่มเดินกระจายไปยังห้องที่ปลดล็อกแล้ว'
+              }
               className="min-h-[34px] px-2.5 rounded-xl text-xs font-medium inline-flex items-center gap-1 border border-black/10 dark:border-white/12 bg-[#FAF8F4] dark:bg-white/5 text-[#2F6B4F] dark:text-[#7AC49D] hover:border-[#2F6B4F]"
             >
               <Shuffle className="w-3.5 h-3.5" />
@@ -473,6 +689,24 @@ export const CatLivingRoom: React.FC<CatLivingRoomProps> = ({
           )}
         </div>
       </div>
+
+      {/* Clear Unlock Criterion Feedback Banner when tapping a locked scene */}
+      {lockedNotice && (
+        <div
+          role="status"
+          className="rounded-2xl bg-amber-50/90 dark:bg-amber-950/35 border border-amber-400/40 px-3 py-2 text-xs font-medium text-amber-900 dark:text-amber-200 flex items-center justify-between gap-2"
+        >
+          <span>{lockedNotice}</span>
+          <button
+            type="button"
+            onClick={() => setLockedNotice(null)}
+            className="text-[11px] font-semibold underline shrink-0"
+          >
+            {isEn ? 'OK' : 'รับทราบ'}
+          </button>
+        </div>
+      )}
+    </div>
   ) : null;
 
   const sceneCanvas = (
@@ -494,11 +728,13 @@ export const CatLivingRoom: React.FC<CatLivingRoomProps> = ({
         } ${embedded ? 'rounded-2xl' : 'rounded-3xl'} overflow-hidden border border-black/8 dark:border-white/10 ${
           isGarden
             ? 'bg-[#E9F5E8] dark:bg-[#13211B]'
+            : isBedroom
+            ? 'bg-[#F5ECE6] dark:bg-[#1B1B24]'
             : 'bg-[#FBF4E4] dark:bg-[#18221D]'
         } touch-pan-y`}
       >
         {isGarden ? (
-          /* === GRAND BOTANICAL CAT GARDEN & EXPANDED CONSERVATORY SCENE === */
+          /* === SCENE 2: PRIVATE BOTANICAL CAT GARDEN (UNLOCKED AT 10+ PERSONAL CATS) === */
           <svg
             viewBox="0 0 800 360"
             preserveAspectRatio="xMidYMid slice"
@@ -575,7 +811,6 @@ export const CatLivingRoom: React.FC<CatLivingRoomProps> = ({
               <circle cx="48" cy="68" r="36" fill="#F8C6D0" className="dark:fill-[#6B4450]" />
               <circle cx="82" cy="76" r="32" fill="#F4B2C0" className="dark:fill-[#5E3A46]" />
               <circle cx="62" cy="46" r="28" fill="#FCE0E6" className="dark:fill-[#7A4E5B]" />
-              {/* Falling petals */}
               <circle cx="115" cy="112" r="3" fill="#F8C6D0" />
               <circle cx="132" cy="144" r="2.5" fill="#F4B2C0" />
             </g>
@@ -706,9 +941,403 @@ export const CatLivingRoom: React.FC<CatLivingRoomProps> = ({
                 <circle cx="33" cy="17" r="3.2" fill="#E66983" />
               </g>
             )}
+            {hasItem('donut_bed') && (
+              <g transform="translate(302, 266)">
+                <ellipse cx="28" cy="18" rx="28" ry="12" fill="#F3C5A2" stroke="#A66B44" strokeWidth="1.8" />
+                <ellipse cx="28" cy="16" rx="15" ry="6" fill="#FFF3E6" stroke="#C6895E" strokeWidth="1.4" />
+              </g>
+            )}
+            {hasItem('ceramic_bowl') && (
+              <g transform="translate(466, 282)">
+                <ellipse cx="14" cy="12" rx="12" ry="5" fill="#73A8C8" stroke="#366582" strokeWidth="1.6" />
+                <ellipse cx="14" cy="10" rx="9" ry="3.2" fill="#C97E4B" />
+                <ellipse cx="40" cy="12" rx="12" ry="5" fill="#89C2B3" stroke="#2F6B5D" strokeWidth="1.6" />
+                <ellipse cx="40" cy="10" rx="9" ry="3.2" fill="#BCE3F7" />
+              </g>
+            )}
+            {hasItem('air_plant') && (
+              <g transform="translate(154, 198)">
+                <polygon points="8,36 32,36 28,54 12,54" fill="#EFE4D2" stroke="#8C735B" strokeWidth="1.6" />
+                <path d="M16 36 C10 18 14 8 18 22 C20 6 24 8 23 26 C28 12 33 18 25 36 Z" fill="#4E9465" stroke="#28593B" strokeWidth="1.4" />
+              </g>
+            )}
+            {hasItem('soft_rug') && (
+              <g transform="translate(344, 278)">
+                <rect x="0" y="0" width="96" height="24" rx="12" fill="#F6DFC5" opacity="0.88" stroke="#C5986D" strokeWidth="1.8" strokeDasharray="5 3" />
+              </g>
+            )}
+            {hasItem('photo_frame') && (
+              <g transform="translate(612, 168)">
+                <rect x="0" y="0" width="32" height="26" rx="4" fill="#FFFDF8" stroke="#9C734B" strokeWidth="2" />
+                <circle cx="16" cy="14" r="6" fill="#F2B880" />
+                <line x1="16" y1="26" x2="16" y2="44" stroke="#7D5A3B" strokeWidth="2.5" />
+              </g>
+            )}
+            {hasItem('scratch_post') && (
+              <g transform="translate(556, 212)">
+                <rect x="4" y="48" width="38" height="8" rx="3" fill="#A67C52" stroke="#5E4028" strokeWidth="1.6" />
+                <rect x="18" y="10" width="10" height="40" fill="#DFC394" stroke="#5E4028" strokeWidth="1.6" />
+                <ellipse cx="23" cy="10" rx="12" ry="4" fill="#E9C79B" stroke="#5E4028" strokeWidth="1.6" />
+              </g>
+            )}
+            {hasItem('bookshelf') && (
+              <g transform="translate(34, 152)">
+                <rect x="0" y="0" width="46" height="58" rx="4" fill="#B5835A" stroke="#6E472B" strokeWidth="1.8" />
+                <line x1="2" y1="20" x2="44" y2="20" stroke="#6E472B" strokeWidth="1.8" />
+                <line x1="2" y1="39" x2="44" y2="39" stroke="#6E472B" strokeWidth="1.8" />
+                <rect x="6" y="6" width="8" height="13" fill="#D97757" />
+                <rect x="16" y="8" width="7" height="11" fill="#5D9B7E" />
+                <rect x="26" y="24" width="9" height="14" fill="#E8B95B" />
+              </g>
+            )}
+            {hasItem('window_hammock') && (
+              <g transform="translate(226, 174)">
+                <line x1="6" y1="0" x2="2" y2="26" stroke="#7D5A3B" strokeWidth="1.8" />
+                <line x1="58" y1="0" x2="62" y2="26" stroke="#7D5A3B" strokeWidth="1.8" />
+                <path d="M2 26 Q32 42 62 26 L56 18 Q32 28 8 18 Z" fill="#F2DEC4" stroke="#9B7550" strokeWidth="1.8" />
+              </g>
+            )}
+            {hasItem('teepee_tent') && (
+              <g transform="translate(612, 198)">
+                <polygon points="36,0 4,62 68,62" fill="#F7EBD7" stroke="#A67C52" strokeWidth="2" />
+                <polygon points="36,24 22,62 50,62" fill="#634832" />
+                <line x1="30" y1="-6" x2="42" y2="8" stroke="#8C6239" strokeWidth="2.2" />
+                <line x1="42" y1="-6" x2="30" y2="8" stroke="#8C6239" strokeWidth="2.2" />
+              </g>
+            )}
+            {hasItem('garden_swing') && (
+              <g transform="translate(468, 122)">
+                <line x1="8" y1="0" x2="0" y2="66" stroke="#7A5233" strokeWidth="3" />
+                <line x1="76" y1="0" x2="84" y2="66" stroke="#7A5233" strokeWidth="3" />
+                <line x1="4" y1="2" x2="80" y2="2" stroke="#7A5233" strokeWidth="3.5" />
+                <line x1="22" y1="4" x2="22" y2="44" stroke="#B6936B" strokeWidth="1.8" />
+                <line x1="62" y1="4" x2="62" y2="44" stroke="#B6936B" strokeWidth="1.8" />
+                <rect x="16" y="42" width="52" height="10" rx="4" fill="#D59A66" stroke="#7A4E2A" strokeWidth="1.8" />
+              </g>
+            )}
+          </svg>
+        ) : isBedroom ? (
+          /* === SCENE 3: COZY BEDROOM (UNLOCKED AT 21+ PERSONAL CATS) === */
+          <svg
+            viewBox="0 0 800 320"
+            preserveAspectRatio="xMidYMid slice"
+            className="absolute inset-0 w-full h-full pointer-events-none z-0"
+            aria-hidden="true"
+          >
+            <defs>
+              <linearGradient id="bedroom-wall" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stopColor="#F6ECE4" />
+                <stop offset="100%" stopColor="#EEDFD3" />
+              </linearGradient>
+              <linearGradient id="bedroom-window-sky" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stopColor="#C8D9F2" />
+                <stop offset="65%" stopColor="#EADAF0" />
+                <stop offset="100%" stopColor="#FCE9D4" />
+              </linearGradient>
+              <radialGradient id="bedside-lamp-glow" cx="50%" cy="50%" r="50%">
+                <stop offset="0%" stopColor="#FFE599" stopOpacity="0.62" />
+                <stop offset="60%" stopColor="#FFD37A" stopOpacity="0.22" />
+                <stop offset="100%" stopColor="#FFD37A" stopOpacity="0" />
+              </radialGradient>
+            </defs>
+
+            {/* Warm Pastel Bedroom Wall + Dado Paneling */}
+            <rect x="0" y="0" width="800" height="206" fill="url(#bedroom-wall)" className="dark:fill-[#1D1C26]" />
+            <rect x="0" y="156" width="800" height="50" fill="#E8D7C8" className="dark:fill-[#16161F]" />
+            <line x1="0" y1="156" x2="800" y2="156" stroke="#D8C2AE" className="dark:stroke-[#2A2938]" strokeWidth="2.5" />
+
+            {/* Soft Fairy String Lights Draped Along Ceiling */}
+            <path
+              d="M28 16 Q210 42 400 20 Q590 42 772 16"
+              fill="none"
+              stroke="#BFA792"
+              className="dark:stroke-[#4B465E]"
+              strokeWidth="1.6"
+            />
+            {[
+              [82, 24],
+              [154, 31],
+              [230, 32],
+              [312, 27],
+              [400, 20],
+              [488, 27],
+              [570, 32],
+              [646, 31],
+              [718, 24],
+            ].map(([lx, ly], idx) => (
+              <g key={idx}>
+                <circle cx={lx} cy={ly} r="8" fill="#FFE699" opacity="0.28" className="dark:opacity-35" />
+                <circle cx={lx} cy={ly} r="3" fill="#FFF4C2" stroke="#E0A94B" strokeWidth="0.9" />
+              </g>
+            ))}
+
+            {/* Scenic Bedroom Window with Sheer Curtains (Left) */}
+            <g transform="translate(64, 30)">
+              <rect x="0" y="0" width="136" height="106" rx="8" fill="url(#bedroom-window-sky)" className="dark:fill-[#1B253A]" stroke="#B69374" strokeWidth="4" />
+              {/* Crescent Moon & Stars outside */}
+              <circle cx="96" cy="30" r="11" fill="#FFF7D0" />
+              <circle cx="101" cy="27" r="9.5" fill="#C8D9F2" className="dark:fill-[#1B253A]" />
+              <circle cx="44" cy="24" r="1.8" fill="#FFFDF6" />
+              <circle cx="62" cy="40" r="1.4" fill="#FFFDF6" />
+              {/* Soft outside treetops */}
+              <path d="M2 104 Q32 76 68 92 T134 86 V104 Z" fill="#8BB694" opacity="0.72" className="dark:fill-[#20382C]" />
+              {/* Window Mullions */}
+              <line x1="68" y1="0" x2="68" y2="106" stroke="#B69374" strokeWidth="3" />
+              <line x1="0" y1="54" x2="136" y2="54" stroke="#B69374" strokeWidth="3" />
+              {/* Window Sill */}
+              <rect x="-8" y="104" width="152" height="8" rx="3" fill="#C9A584" stroke="#8C6B4E" strokeWidth="1.5" />
+              {/* Sheer Soft Curtains */}
+              <path d="M-8 -4 H24 Q14 54 22 108 H-8 Z" fill="#FFF7EE" opacity="0.82" className="dark:fill-[#2D2A3A]" />
+              <path d="M144 -4 H112 Q122 54 114 108 H144 Z" fill="#FFF7EE" opacity="0.82" className="dark:fill-[#2D2A3A]" />
+              {/* Curtain Rod */}
+              <line x1="-14" y1="-4" x2="150" y2="-4" stroke="#8C6B4E" strokeWidth="3.5" strokeLinecap="round" />
+            </g>
+
+            {/* Framed Moonlit Cat Art Above Headboard */}
+            <g transform="translate(362, 36)">
+              <rect x="0" y="0" width="76" height="48" rx="6" fill="#FFFDF9" className="dark:fill-[#242330]" stroke="#A88464" strokeWidth="3" />
+              <rect x="6" y="6" width="64" height="36" rx="3" fill="#E8F0F8" className="dark:fill-[#1B2636]" />
+              <circle cx="52" cy="18" r="7" fill="#FBE193" />
+              <path d="M18 42 Q32 24 44 42" fill="#6F8F7D" />
+              <circle cx="28" cy="30" r="5" fill="#6F8F7D" />
+            </g>
+
+            {/* Floating Wooden Wall Shelf with Books & Trailing Plant (Upper Right) */}
+            <g transform="translate(612, 56)">
+              <rect x="0" y="34" width="132" height="9" rx="4" fill="#B98A62" stroke="#755033" strokeWidth="1.8" />
+              {/* Little Books */}
+              <rect x="12" y="10" width="11" height="24" rx="2" fill="#D98B8B" stroke="#7A4545" strokeWidth="1.2" />
+              <rect x="24" y="14" width="10" height="20" rx="2" fill="#6D9D84" stroke="#365A48" strokeWidth="1.2" />
+              <rect x="35" y="12" width="11" height="22" rx="2" fill="#E9BE6B" stroke="#8C6725" strokeWidth="1.2" />
+              {/* Potted Trailing Ivy */}
+              <polygon points="88,18 112,18 108,34 92,34" fill="#D5865E" stroke="#784732" strokeWidth="1.5" />
+              <circle cx="95" cy="14" r="7" fill="#599B72" />
+              <circle cx="105" cy="13" r="7" fill="#3B7A57" />
+              <path d="M110 20 Q124 34 118 54 Q114 66 122 76" fill="none" stroke="#4D8F66" strokeWidth="2.4" strokeLinecap="round" />
+              <circle cx="119" cy="40" r="3.5" fill="#6BB384" />
+              <circle cx="117" cy="56" r="3.5" fill="#4D8F66" />
+              <circle cx="122" cy="70" r="3" fill="#6BB384" />
+            </g>
+
+            {/* Warm Honey Hardwood Bedroom Floor */}
+            <rect x="0" y="206" width="800" height="114" fill="#E3C7A6" className="dark:fill-[#241D18]" />
+            <g stroke="#CFAF8B" className="dark:stroke-[#30261F]" strokeWidth="1.4">
+              <line x1="0" y1="234" x2="800" y2="234" />
+              <line x1="0" y1="264" x2="800" y2="264" />
+              <line x1="0" y1="294" x2="800" y2="294" />
+            </g>
+
+            {/* Plush Round Woven Bedroom Rug */}
+            <ellipse
+              cx="415"
+              cy="272"
+              rx="185"
+              ry="34"
+              fill="#F8EDE4"
+              className="dark:fill-[#2B2736]"
+              stroke="#D2B29C"
+              strokeWidth="3"
+              strokeDasharray="7 4"
+            />
+            <ellipse
+              cx="415"
+              cy="272"
+              rx="145"
+              ry="24"
+              fill="none"
+              stroke="#E2C7B5"
+              className="dark:stroke-[#3A3548]"
+              strokeWidth="1.8"
+            />
+
+            {/* Cozy Wooden-Frame Queen Bed with Fluffy Pillows & Layered Pastel Quilt (Center) */}
+            <g transform="translate(244, 114)">
+              {/* Headboard */}
+              <rect x="16" y="0" width="276" height="62" rx="14" fill="#B5845C" className="dark:fill-[#5E422C]" stroke="#6E4B2E" strokeWidth="2.5" />
+              <rect x="28" y="10" width="252" height="42" rx="9" fill="#C6956C" className="dark:fill-[#6E4F36]" />
+              {/* Fluffy Pillows */}
+              <rect x="34" y="26" width="110" height="36" rx="14" fill="#FFFDF8" className="dark:fill-[#393647]" stroke="#D8C9BC" strokeWidth="2" />
+              <rect x="164" y="26" width="110" height="36" rx="14" fill="#FFFDF8" className="dark:fill-[#393647]" stroke="#D8C9BC" strokeWidth="2" />
+              {/* Small Accent Throw Pillow */}
+              <rect x="128" y="34" width="52" height="28" rx="10" fill="#F2B8B5" className="dark:fill-[#6E414A]" stroke="#C2817D" strokeWidth="1.8" />
+              {/* Mattress & Soft Cream Top Sheet */}
+              <rect x="8" y="54" width="292" height="58" rx="12" fill="#FFF9F0" className="dark:fill-[#2D2B38]" stroke="#C9B7A6" strokeWidth="2" />
+              {/* Cozy Sage-Pastel Layered Quilt */}
+              <path
+                d="M8 70 Q154 62 300 70 V116 Q154 122 8 116 Z"
+                fill="#A8CBB7"
+                className="dark:fill-[#2E4F3E]"
+                stroke="#6E957F"
+                strokeWidth="2.2"
+              />
+              {/* Folded Knit Throw Blanket at Foot of Bed */}
+              <rect x="12" y="96" width="284" height="22" rx="8" fill="#EBBF94" className="dark:fill-[#704E31]" stroke="#B5835A" strokeWidth="1.8" />
+              {/* Wooden Bed Base & Legs */}
+              <rect x="4" y="112" width="300" height="14" rx="5" fill="#A6754E" stroke="#6E4B2E" strokeWidth="2" />
+              <rect x="18" y="126" width="12" height="14" rx="3" fill="#7D5435" />
+              <rect x="278" y="126" width="12" height="14" rx="3" fill="#7D5435" />
+            </g>
+
+            {/* Bedside Wooden Nightstand + Warm Glowing Lamp (Right of Bed) */}
+            <g transform="translate(566, 114)">
+              {/* Warm Ambient Lamp Halo */}
+              <circle cx="34" cy="24" r="54" fill="url(#bedside-lamp-glow)" />
+              {/* Nightstand */}
+              <rect x="6" y="64" width="58" height="62" rx="7" fill="#B98860" className="dark:fill-[#5A3F2B]" stroke="#6E4B2E" strokeWidth="2.2" />
+              <rect x="12" y="72" width="46" height="20" rx="4" fill="#CA9A72" className="dark:fill-[#6B4C35]" stroke="#7D5638" strokeWidth="1.4" />
+              <circle cx="35" cy="82" r="2.8" fill="#FFF4DC" />
+              <rect x="12" y="98" width="46" height="20" rx="4" fill="#CA9A72" className="dark:fill-[#6B4C35]" stroke="#7D5638" strokeWidth="1.4" />
+              <circle cx="35" cy="108" r="2.8" fill="#FFF4DC" />
+              <rect x="12" y="126" width="7" height="10" rx="2" fill="#7D5435" />
+              <rect x="51" y="126" width="7" height="10" rx="2" fill="#7D5435" />
+              {/* Glowing Table Lamp */}
+              <ellipse cx="34" cy="61" rx="11" ry="4" fill="#7D5A3B" />
+              <rect x="31" y="40" width="6" height="21" fill="#8C6643" />
+              <polygon points="18,40 50,40 43,14 25,14" fill="#FCE09B" stroke="#B58344" strokeWidth="2" />
+            </g>
+
+            {/* Cozy Floor Pouf Cushion (Far Right Foreground) */}
+            <g transform="translate(662, 224)">
+              <ellipse cx="42" cy="24" rx="42" ry="18" fill="#E8B9B2" className="dark:fill-[#5E3B42]" stroke="#B57B74" strokeWidth="2" />
+              <ellipse cx="42" cy="20" rx="28" ry="10" fill="#F5D3CE" className="dark:fill-[#734A52]" />
+            </g>
+
+            {/* === UNLOCKABLE MILESTONE SHOP DECOR IN COZY BEDROOM === */}
+            {hasItem('warm_lamp') && (
+              <g transform="translate(182, 84)">
+                <circle cx="20" cy="22" r="42" fill="#FFE08A" opacity="0.28" className="dark:opacity-20" />
+                <line x1="20" y1="34" x2="20" y2="132" stroke="#7D5A3B" strokeWidth="3.5" />
+                <ellipse cx="20" cy="134" rx="16" ry="4.5" fill="#7D5A3B" />
+                <polygon points="5,34 35,34 29,8 11,8" fill="#F7D488" stroke="#8C6239" strokeWidth="1.8" />
+              </g>
+            )}
+            {hasItem('cat_tree') && (
+              <g transform="translate(668, 86)">
+                <rect x="8" y="126" width="76" height="10" rx="4" fill="#A67C52" stroke="#5E4028" strokeWidth="1.8" />
+                <rect x="22" y="78" width="11" height="50" fill="#DFC394" stroke="#5E4028" strokeWidth="1.6" />
+                <rect x="58" y="40" width="11" height="88" fill="#DFC394" stroke="#5E4028" strokeWidth="1.6" />
+                <rect x="12" y="68" width="40" height="30" rx="6" fill="#C99A70" stroke="#5E4028" strokeWidth="1.8" />
+                <circle cx="32" cy="84" r="9" fill="#5E4028" />
+                <rect x="40" y="34" width="48" height="10" rx="5" fill="#E9C79B" stroke="#5E4028" strokeWidth="1.8" />
+              </g>
+            )}
+            {hasItem('catnip_pot') && (
+              <g transform="translate(128, 100)">
+                <path d="M10 26 Q2 10 14 4 Q22 14 16 26" fill="#5FA380" />
+                <path d="M16 26 Q16 6 28 8 Q32 18 22 26" fill="#2F6B4F" />
+                <polygon points="6,26 30,26 26,40 10,40" fill="#D5865E" stroke="#6E4735" strokeWidth="1.8" />
+              </g>
+            )}
+            {hasItem('water_fountain') && (
+              <g transform="translate(198, 210)">
+                <ellipse cx="22" cy="22" rx="22" ry="8" fill="#82BCE0" stroke="#35699E" strokeWidth="1.8" />
+                <rect x="3" y="11" width="38" height="11" rx="5" fill="#EBF6FC" stroke="#35699E" strokeWidth="1.8" />
+                <path d="M22 11 Q22 0 16 4 M22 11 Q22 0 28 4" stroke="#5AA7DA" strokeWidth="2" fill="none" />
+              </g>
+            )}
+            {hasItem('plush_bed') && (
+              <g transform="translate(334, 240)">
+                <ellipse cx="40" cy="22" rx="40" ry="16" fill="#F8E7CE" stroke="#C59D73" strokeWidth="2" />
+                <ellipse cx="40" cy="20" rx="26" ry="10" fill="#FFF7EB" stroke="#DFC09C" strokeWidth="1.5" />
+              </g>
+            )}
+            {hasItem('cat_tunnel') && (
+              <g transform="translate(490, 238)">
+                <rect x="12" y="6" width="76" height="32" rx="16" fill="#E998A9" stroke="#8C4859" strokeWidth="1.8" />
+                <ellipse cx="16" cy="22" rx="10" ry="16" fill="#63323F" stroke="#8C4859" strokeWidth="1.8" />
+                <ellipse cx="84" cy="22" rx="10" ry="16" fill="#F4B6C2" stroke="#8C4859" strokeWidth="1.8" />
+              </g>
+            )}
+            {hasItem('cardboard_fort') && (
+              <g transform="translate(74, 216)">
+                <rect x="0" y="14" width="60" height="38" rx="4" fill="#D4A673" stroke="#7A5632" strokeWidth="1.8" />
+                <polygon points="0,14 12,2 48,2 60,14" fill="#C49460" stroke="#7A5632" strokeWidth="1.8" />
+                <path d="M18 52 V34 Q30 22 42 34 V52 Z" fill="#5A3E24" />
+              </g>
+            )}
+            {hasItem('ball_track') && (
+              <g transform="translate(646, 256)">
+                <ellipse cx="24" cy="26" rx="24" ry="8" fill="#64A586" stroke="#2F6B4F" strokeWidth="1.6" />
+                <ellipse cx="24" cy="18" rx="18" ry="6" fill="#7AC49D" stroke="#2F6B4F" strokeWidth="1.6" />
+                <circle cx="14" cy="25" r="3.5" fill="#F4A656" />
+                <circle cx="33" cy="17" r="3.2" fill="#E66983" />
+              </g>
+            )}
+            {hasItem('donut_bed') && (
+              <g transform="translate(232, 256)">
+                <ellipse cx="28" cy="18" rx="28" ry="12" fill="#F3C5A2" stroke="#A66B44" strokeWidth="1.8" />
+                <ellipse cx="28" cy="16" rx="15" ry="6" fill="#FFF3E6" stroke="#C6895E" strokeWidth="1.4" />
+              </g>
+            )}
+            {hasItem('ceramic_bowl') && (
+              <g transform="translate(148, 266)">
+                <ellipse cx="14" cy="12" rx="12" ry="5" fill="#73A8C8" stroke="#366582" strokeWidth="1.6" />
+                <ellipse cx="14" cy="10" rx="9" ry="3.2" fill="#C97E4B" />
+                <ellipse cx="40" cy="12" rx="12" ry="5" fill="#89C2B3" stroke="#2F6B5D" strokeWidth="1.6" />
+                <ellipse cx="40" cy="10" rx="9" ry="3.2" fill="#BCE3F7" />
+              </g>
+            )}
+            {hasItem('air_plant') && (
+              <g transform="translate(20, 146)">
+                <polygon points="8,36 32,36 28,54 12,54" fill="#EFE4D2" stroke="#8C735B" strokeWidth="1.6" />
+                <path d="M16 36 C10 18 14 8 18 22 C20 6 24 8 23 26 C28 12 33 18 25 36 Z" fill="#4E9465" stroke="#28593B" strokeWidth="1.4" />
+              </g>
+            )}
+            {hasItem('soft_rug') && (
+              <g transform="translate(362, 276)">
+                <rect x="0" y="0" width="106" height="24" rx="12" fill="#F8DFC8" opacity="0.92" stroke="#C7926A" strokeWidth="1.8" strokeDasharray="6 4" />
+              </g>
+            )}
+            {hasItem('photo_frame') && (
+              <g transform="translate(254, 42)">
+                <rect x="0" y="0" width="50" height="38" rx="5" fill="#FFFDF8" className="dark:fill-[#242330]" stroke="#9C734B" strokeWidth="2.8" />
+                <circle cx="19" cy="20" r="6" fill="#E89A9D" opacity="0.7" />
+                <circle cx="31" cy="20" r="6" fill="#F4A656" opacity="0.7" />
+              </g>
+            )}
+            {hasItem('scratch_post') && (
+              <g transform="translate(626, 154)">
+                <rect x="4" y="54" width="38" height="8" rx="3" fill="#A67C52" stroke="#5E4028" strokeWidth="1.6" />
+                <rect x="18" y="12" width="10" height="44" fill="#DFC394" stroke="#5E4028" strokeWidth="1.6" />
+                <ellipse cx="23" cy="12" rx="12" ry="4" fill="#E9C79B" stroke="#5E4028" strokeWidth="1.6" />
+              </g>
+            )}
+            {hasItem('bookshelf') && (
+              <g transform="translate(10, 120)">
+                <rect x="0" y="0" width="44" height="86" rx="5" fill="#B5835A" stroke="#6E472B" strokeWidth="1.8" />
+                <line x1="2" y1="28" x2="42" y2="28" stroke="#6E472B" strokeWidth="1.8" />
+                <line x1="2" y1="56" x2="42" y2="56" stroke="#6E472B" strokeWidth="1.8" />
+                <rect x="6" y="8" width="8" height="19" fill="#D97757" />
+                <rect x="16" y="11" width="7" height="16" fill="#5D9B7E" />
+                <rect x="26" y="7" width="8" height="20" fill="#E8B95B" />
+              </g>
+            )}
+            {hasItem('window_hammock') && (
+              <g transform="translate(92, 102)">
+                <line x1="8" y1="0" x2="4" y2="26" stroke="#8C6239" strokeWidth="1.8" />
+                <line x1="74" y1="0" x2="78" y2="26" stroke="#8C6239" strokeWidth="1.8" />
+                <path d="M4 26 Q41 42 78 26 L71 17 Q41 28 11 17 Z" fill="#F2DEC4" stroke="#9B7550" strokeWidth="1.8" />
+              </g>
+            )}
+            {hasItem('teepee_tent') && (
+              <g transform="translate(566, 206)">
+                <polygon points="38,0 6,66 70,66" fill="#F7EBD7" stroke="#A67C52" strokeWidth="2" />
+                <polygon points="38,26 24,66 52,66" fill="#634832" />
+              </g>
+            )}
+            {hasItem('garden_swing') && (
+              <g transform="translate(492, 128)">
+                <line x1="8" y1="0" x2="0" y2="62" stroke="#7A5233" strokeWidth="2.5" />
+                <line x1="64" y1="0" x2="72" y2="62" stroke="#7A5233" strokeWidth="2.5" />
+                <line x1="4" y1="2" x2="68" y2="2" stroke="#7A5233" strokeWidth="3" />
+                <line x1="18" y1="4" x2="18" y2="40" stroke="#B6936B" strokeWidth="1.5" />
+                <line x1="54" y1="4" x2="54" y2="40" stroke="#B6936B" strokeWidth="1.5" />
+                <rect x="12" y="38" width="48" height="9" rx="4" fill="#D59A66" stroke="#7A4E2A" strokeWidth="1.6" />
+              </g>
+            )}
           </svg>
         ) : (
-          /* === COZY LIVING ROOM SCENE (DEFAULT) === */
+          /* === SCENE 1: COZY LIVING ROOM SCENE (DEFAULT, ALWAYS UNLOCKED) === */
           <svg
             viewBox="0 0 800 320"
             preserveAspectRatio="xMidYMid slice"
@@ -877,13 +1506,90 @@ export const CatLivingRoom: React.FC<CatLivingRoomProps> = ({
                 <circle cx="24" cy="10" r="3.2" fill="#F6D07C" />
               </g>
             )}
+            {hasItem('soft_rug') && (
+              <g transform="translate(290, 266)">
+                <rect x="0" y="0" width="124" height="28" rx="14" fill="#F8DFC8" opacity="0.92" stroke="#C7926A" strokeWidth="2" strokeDasharray="6 4" />
+              </g>
+            )}
+            {hasItem('donut_bed') && (
+              <g transform="translate(422, 250)">
+                <ellipse cx="32" cy="20" rx="32" ry="14" fill="#F3C5A2" stroke="#A66B44" strokeWidth="2" />
+                <ellipse cx="32" cy="18" rx="18" ry="7.5" fill="#FFF3E6" stroke="#C6895E" strokeWidth="1.5" />
+              </g>
+            )}
+            {hasItem('ceramic_bowl') && (
+              <g transform="translate(198, 266)">
+                <ellipse cx="15" cy="13" rx="13" ry="5.5" fill="#73A8C8" stroke="#366582" strokeWidth="1.8" />
+                <ellipse cx="15" cy="11" rx="9.5" ry="3.4" fill="#C97E4B" />
+                <ellipse cx="44" cy="13" rx="13" ry="5.5" fill="#89C2B3" stroke="#2F6B5D" strokeWidth="1.8" />
+                <ellipse cx="44" cy="11" rx="9.5" ry="3.4" fill="#BCE3F7" />
+              </g>
+            )}
+            {hasItem('air_plant') && (
+              <g transform="translate(106, 134)">
+                <polygon points="8,42 36,42 31,64 13,64" fill="#EFE4D2" stroke="#8C735B" strokeWidth="1.8" />
+                <path d="M18 42 C10 20 15 8 20 26 C22 6 27 8 26 28 C32 12 37 20 27 42 Z" fill="#4E9465" stroke="#28593B" strokeWidth="1.5" />
+              </g>
+            )}
+            {hasItem('photo_frame') && (
+              <g transform="translate(186, 36)">
+                <rect x="0" y="0" width="54" height="42" rx="5" fill="#FFFDF8" className="dark:fill-[#223029]" stroke="#9C734B" strokeWidth="3" />
+                <circle cx="20" cy="22" r="7" fill="#E89A9D" opacity="0.7" />
+                <circle cx="34" cy="22" r="7" fill="#F4A656" opacity="0.7" />
+                <path d="M24 30 Q27 33 30 30" stroke="#7A5233" strokeWidth="1.6" fill="none" />
+              </g>
+            )}
+            {hasItem('scratch_post') && (
+              <g transform="translate(498, 134)">
+                <rect x="4" y="64" width="44" height="10" rx="4" fill="#A67C52" stroke="#5E4028" strokeWidth="1.8" />
+                <rect x="20" y="14" width="12" height="52" fill="#DFC394" stroke="#5E4028" strokeWidth="1.8" />
+                <ellipse cx="26" cy="14" rx="14" ry="5" fill="#E9C79B" stroke="#5E4028" strokeWidth="1.8" />
+              </g>
+            )}
+            {hasItem('bookshelf') && (
+              <g transform="translate(12, 82)">
+                <rect x="0" y="0" width="48" height="96" rx="5" fill="#B5835A" stroke="#6E472B" strokeWidth="2" />
+                <line x1="2" y1="30" x2="46" y2="30" stroke="#6E472B" strokeWidth="2" />
+                <line x1="2" y1="62" x2="46" y2="62" stroke="#6E472B" strokeWidth="2" />
+                <rect x="6" y="10" width="9" height="19" fill="#D97757" />
+                <rect x="17" y="13" width="8" height="16" fill="#5D9B7E" />
+                <rect x="28" y="8" width="9" height="21" fill="#E8B95B" />
+                <rect x="8" y="42" width="10" height="19" fill="#6F8F7D" />
+                <rect x="22" y="45" width="9" height="16" fill="#D58FA3" />
+              </g>
+            )}
+            {hasItem('window_hammock') && (
+              <g transform="translate(306, 98)">
+                <line x1="8" y1="0" x2="4" y2="28" stroke="#8C6239" strokeWidth="2" />
+                <line x1="80" y1="0" x2="84" y2="28" stroke="#8C6239" strokeWidth="2" />
+                <path d="M4 28 Q44 46 84 28 L76 18 Q44 30 12 18 Z" fill="#F2DEC4" stroke="#9B7550" strokeWidth="2" />
+              </g>
+            )}
+            {hasItem('teepee_tent') && (
+              <g transform="translate(674, 152)">
+                <polygon points="44,0 6,76 82,76" fill="#F7EBD7" stroke="#A67C52" strokeWidth="2.2" />
+                <polygon points="44,30 28,76 60,76" fill="#634832" />
+                <line x1="36" y1="-8" x2="52" y2="10" stroke="#8C6239" strokeWidth="2.4" />
+                <line x1="52" y1="-8" x2="36" y2="10" stroke="#8C6239" strokeWidth="2.4" />
+              </g>
+            )}
+            {hasItem('garden_swing') && (
+              <g transform="translate(420, 128)">
+                <line x1="8" y1="0" x2="0" y2="66" stroke="#7A5233" strokeWidth="2.8" />
+                <line x1="68" y1="0" x2="76" y2="66" stroke="#7A5233" strokeWidth="2.8" />
+                <line x1="4" y1="2" x2="72" y2="2" stroke="#7A5233" strokeWidth="3.2" />
+                <line x1="20" y1="4" x2="20" y2="42" stroke="#B6936B" strokeWidth="1.6" />
+                <line x1="56" y1="4" x2="56" y2="42" stroke="#B6936B" strokeWidth="1.6" />
+                <rect x="14" y="40" width="48" height="10" rx="4" fill="#D59A66" stroke="#7A4E2A" strokeWidth="1.8" />
+              </g>
+            )}
           </svg>
         )}
 
         {/* Render ALL Present Unlocked Cats (Draggable + Clean Name-Only Tag) */}
         {unlockedPresentCats.map((cat, idx) => {
           const pose = getPoseForUnlocked(idx);
-          const customPos = activeSceneKey === 'garden' ? cat.gardenPos : cat.roomPos;
+          const customPos = getCustomPos(cat, activeSceneKey);
           const isBeingDragged = draggingCat?.catId === cat.id;
           const posX = isBeingDragged
             ? draggingCat.xPercent
@@ -1020,7 +1726,7 @@ export const CatLivingRoom: React.FC<CatLivingRoomProps> = ({
 
         {/* Runaway Cats: Draggable Empty Paw-Print Note Spot inside the Scene (Name Only) */}
         {runawayCats.map((cat, idx) => {
-          const customPos = activeSceneKey === 'garden' ? cat.gardenPos : cat.roomPos;
+          const customPos = getCustomPos(cat, activeSceneKey);
           const isBeingDragged = draggingCat?.catId === cat.id;
           const posX = isBeingDragged
             ? draggingCat.xPercent
@@ -1073,7 +1779,7 @@ export const CatLivingRoom: React.FC<CatLivingRoomProps> = ({
 
         {/* Locked Mystery Cats (Draggable + Clean Name Only) */}
         {lockedCats.map((cat, idx) => {
-          const customPos = activeSceneKey === 'garden' ? cat.gardenPos : cat.roomPos;
+          const customPos = getCustomPos(cat, activeSceneKey);
           const isBeingDragged = draggingCat?.catId === cat.id;
           const posX = isBeingDragged
             ? draggingCat.xPercent
@@ -1110,8 +1816,8 @@ export const CatLivingRoom: React.FC<CatLivingRoomProps> = ({
                     handleCatTap(cat);
                   }
                 }}
-                title={isEn ? 'Mystery Cat — Tap to view linked goal' : 'แมวปริศนา — แตะเพื่อดูเป้าหมาย'}
-                className="relative flex flex-col items-center focus:outline-none opacity-90 hover:opacity-100 transition-transform hover:scale-105"
+                title={isEn ? 'Pending Reveal (?) — Log first goal progress' : 'รอเปิดตัว (?) — บันทึกความคืบหน้าครั้งแรกเพื่อเฉลย'}
+                className="relative flex flex-col items-center focus:outline-none opacity-95 hover:opacity-100 transition-transform hover:scale-105"
               >
                 {speechBubble?.catId === cat.id && (
                   <div
@@ -1122,8 +1828,8 @@ export const CatLivingRoom: React.FC<CatLivingRoomProps> = ({
                   </div>
                 )}
                 <CatSvg coat={cat.coat} stage={1} locked size={Math.max(46, spriteSize - 10)} />
-                <span className="-mt-1 px-2 py-0.5 rounded-lg text-[10px] font-semibold bg-white/90 dark:bg-[#17211C]/90 border border-black/10 dark:border-white/15 whitespace-nowrap">
-                  {isEn ? 'Mystery Cat' : 'แมวปริศนา'}
+                <span className="-mt-1 px-2 py-0.5 rounded-lg text-[10px] font-semibold bg-[#25302B] text-[#F6E6B4] border border-white/15 whitespace-nowrap shadow-xs">
+                  {isEn ? 'Pending (?)' : 'รอเปิดตัว (?)'}
                 </span>
               </div>
             </div>
@@ -1133,7 +1839,7 @@ export const CatLivingRoom: React.FC<CatLivingRoomProps> = ({
         {/* Golden "ปิ๊งๆ" Sparkle Effect Overlay when a new toy is bought/placed */}
         {sparklePos && (
           <svg
-            key={`${sparkleItemId}-${scene}`}
+            key={`${sparkleItemId}-${activeSceneKey}`}
             viewBox={isGarden ? '0 0 800 360' : '0 0 800 320'}
             preserveAspectRatio="xMidYMid slice"
             className="absolute inset-0 w-full h-full pointer-events-none z-20"
@@ -1220,16 +1926,14 @@ export const CatLivingRoom: React.FC<CatLivingRoomProps> = ({
           </button>
         )}
 
-        {/* Quick Scene Switch Chevrons on Scene Canvas */}
-        {!embedded && (
+        {/* Quick Scene Switch Chevrons on Scene Canvas (shown ONLY when 2+ scenes are unlocked) */}
+        {!embedded && multiRoomActive && (
           <>
             <button
               type="button"
               onPointerDown={(e) => e.stopPropagation()}
-              onClick={() => {
-                setScene((prev) => (prev === 'room' ? 'garden' : 'room'));
-              }}
-              aria-label={isGarden ? (isEn ? 'Switch to Living Room' : 'ไปห้องนั่งเล่น') : isEn ? 'Switch to Cat Garden' : 'ไปสวนแมว'}
+              onClick={() => stepUnlockedScene(-1)}
+              aria-label={isEn ? 'Previous unlocked room' : 'ไปห้องก่อนหน้า'}
               className="absolute left-2 top-1/2 -translate-y-1/2 z-20 w-8 h-8 rounded-full bg-white/85 dark:bg-[#17211C]/85 border border-black/10 dark:border-white/15 shadow flex items-center justify-center text-[#1A2620] dark:text-white hover:bg-white"
             >
               <ChevronLeft className="w-4 h-4" />
@@ -1237,10 +1941,8 @@ export const CatLivingRoom: React.FC<CatLivingRoomProps> = ({
             <button
               type="button"
               onPointerDown={(e) => e.stopPropagation()}
-              onClick={() => {
-                setScene((prev) => (prev === 'room' ? 'garden' : 'room'));
-              }}
-              aria-label={isGarden ? (isEn ? 'Switch to Living Room' : 'ไปห้องนั่งเล่น') : isEn ? 'Switch to Cat Garden' : 'ไปสวนแมว'}
+              onClick={() => stepUnlockedScene(1)}
+              aria-label={isEn ? 'Next unlocked room' : 'ไปห้องถัดไป'}
               className="absolute right-2 top-1/2 -translate-y-1/2 z-20 w-8 h-8 rounded-full bg-white/85 dark:bg-[#17211C]/85 border border-black/10 dark:border-white/15 shadow flex items-center justify-center text-[#1A2620] dark:text-white hover:bg-white"
             >
               <ChevronRight className="w-4 h-4" />

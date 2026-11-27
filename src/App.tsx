@@ -82,6 +82,7 @@ import {
 import { PrivacySettingsModal, type SettingsTab } from './components/PrivacySettingsModal';
 import { PinLockScreen } from './components/PinLockScreen';
 import { CatSvg } from './components/CatSvg';
+import { NewCatRevealModal, type NewCatRevealTarget } from './components/NewCatRevealModal';
 import {
   ShareAchievementModal,
   type SharePayload,
@@ -123,6 +124,7 @@ import type {
   FamilyHouseListItem,
   FamilyMemberProfile,
   FamilyRoom,
+  FamilySharedGoal,
   Goal,
   LifeDimension,
   SecretCatId,
@@ -217,6 +219,7 @@ export default function App() {
     deleteCustomActivity,
     buyCatRoomItem,
     togglePlaceCatRoomItem,
+    togglePlaceCatParkItem,
     feedCat,
     petCat,
     awardCatTaskXp,
@@ -352,6 +355,8 @@ export default function App() {
   const [selectedGoalDetailId, setSelectedGoalDetailId] = useState<string | null>(null);
   const [focusedGoalId, setFocusedGoalId] = useState<string | null>(null);
   const [focusedCatId, setFocusedCatId] = useState<string | null>(null);
+  const [recentlyRevealedFamilyGoal, setRecentlyRevealedFamilyGoal] =
+    useState<FamilySharedGoal | null>(null);
   const [completionGoalId, setCompletionGoalId] = useState<string | null>(null);
   const [plannerLaunchTarget, setPlannerLaunchTarget] = useState<PlannerLaunchTarget | null>(null);
   const [onboardingStartStage, setOnboardingStartStage] = useState<OnboardingStartStage>(() => {
@@ -421,6 +426,9 @@ export default function App() {
 
   const handleFocusCat = useCallback((catId: string) => {
     setCustomizeMode(false);
+    setAssistantOpen(false);
+    setMoodModalOpen(false);
+    setOnboardingModalOpen(false);
     setFocusedCatId(catId);
     setActiveTab('garden');
   }, []);
@@ -855,6 +863,9 @@ export default function App() {
       dailyStepHint?: number;
       targetDate: string;
       catCoat: CatCoat;
+      trackingMode?: 'cumulative' | 'periodic';
+      frequency?: 'daily' | 'weekly' | 'monthly';
+      periodTarget?: number;
     }) => {
       if (!activeFamilyRoom) return;
       const creatorName =
@@ -890,6 +901,12 @@ export default function App() {
         state.userName ||
         'สมาชิกบ้าน';
       const linkedCat = state.cats.find((c) => c.goalId === goal.id);
+      const mappedFamilyFreq: 'daily' | 'weekly' | 'monthly' =
+        goal.frequency === 'monthly'
+          ? 'monthly'
+          : goal.frequency === 'weekly_once' || goal.frequency === 'custom_weekly'
+          ? 'weekly'
+          : 'daily';
       const sharedGoal = buildSharedCoopGoal({
         title: goal.title,
         description: goal.vision,
@@ -903,6 +920,15 @@ export default function App() {
           linkedCat && linkedCat.name !== 'น้องแมวปริศนา' ? linkedCat.name : undefined,
         createdByUid: effectiveFamilyUid,
         createdByName: creatorName,
+        trackingMode: goal.trackingMode || 'periodic',
+        frequency: mappedFamilyFreq,
+        periodTarget:
+          goal.periodTarget ??
+          (mappedFamilyFreq === 'monthly'
+            ? goal.monthlyTarget ?? goal.dailyTarget
+            : mappedFamilyFreq === 'weekly'
+            ? goal.weeklyTarget ?? goal.dailyTarget
+            : goal.dailyTarget),
       });
       if (goal.currentProgress > 0) {
         sharedGoal.currentTotal = goal.currentProgress;
@@ -926,7 +952,7 @@ export default function App() {
         goal.title
       );
     },
-    [activeFamilyRoom, cloudFamilyRoom, effectiveFamilyUid, isFamilyCloudMode, linkGoalToFamily, setLocalFamilyRoom, showActionToast, state.language, state.userName]
+    [activeFamilyRoom, cloudFamilyRoom, effectiveFamilyUid, isFamilyCloudMode, linkGoalToFamily, setLocalFamilyRoom, showActionToast, state.cats, state.language, state.userName]
   );
 
   const handleLogFamilyGoalProgress = useCallback(
@@ -937,13 +963,27 @@ export default function App() {
         activeFamilyRoom.members?.[contributorUid]?.displayName ||
         state.userName ||
         'สมาชิกบ้าน';
-      const { nextRoom, justCompletedGoal, newlyUnlockedCats } = applyCoopGoalCheckIn(
-        activeFamilyRoom,
-        goalId,
-        contributorUid,
-        contributorName,
-        delta
-      );
+      const todayKey = getLogicalTodayKey(state.customDayStart);
+      const existingUnlockedCoats: CatCoat[] = [
+        ...state.cats.filter((c) => c.unlocked && !c.isSecret).map((c) => c.coat),
+        ...(activeFamilyRoom.sharedGoals || [])
+          .filter((g) => g.id !== goalId && g.currentTotal > 0 && g.catCoat)
+          .map((g) => g.catCoat),
+      ];
+      const { nextRoom, justCompletedGoal, justCompletedPeriod, justRevealedGoal, newlyUnlockedCats } =
+        applyCoopGoalCheckIn(
+          activeFamilyRoom,
+          goalId,
+          contributorUid,
+          contributorName,
+          delta,
+          existingUnlockedCoats,
+          todayKey
+        );
+
+      if (delta > 0) {
+        restoreGoalReminderToday(`family:${goalId}`, todayKey);
+      }
 
       if (isFamilyCloudMode && cloudFamilyRoom) {
         setCloudFamilyRoom(nextRoom);
@@ -958,15 +998,37 @@ export default function App() {
         setLocalFamilyRoom(nextRoom);
       }
 
+      if (justRevealedGoal) {
+        setRecentlyRevealedFamilyGoal(justRevealedGoal);
+      }
+
       if (newlyUnlockedCats.length > 0) {
         unlockFamilySecretCats(newlyUnlockedCats);
       }
 
-      const treatsEarned = justCompletedGoal ? 30 : 12;
-      awardCoopGoalTreats(treatsEarned);
-      const xpEarned = justCompletedGoal ? 35 : 15;
-      awardCatTaskXp(xpEarned);
       const targetGoal = nextRoom.sharedGoals.find((g) => g.id === goalId);
+      const freqMultiplier =
+        targetGoal?.trackingMode === 'periodic' && targetGoal.frequency === 'monthly'
+          ? 2.2
+          : targetGoal?.trackingMode === 'periodic' && targetGoal.frequency === 'weekly'
+          ? 1.6
+          : targetGoal?.trackingMode === 'cumulative'
+          ? 1.3
+          : 1;
+      const baseTreats = justCompletedGoal
+        ? Math.round(32 * freqMultiplier)
+        : justCompletedPeriod
+        ? Math.round(22 * freqMultiplier)
+        : Math.round(12 * freqMultiplier);
+      const baseXp = justCompletedGoal
+        ? Math.round(38 * freqMultiplier)
+        : justCompletedPeriod
+        ? Math.round(25 * freqMultiplier)
+        : Math.round(15 * freqMultiplier);
+      const treatsEarned = Math.max(12, baseTreats);
+      awardCoopGoalTreats(treatsEarned);
+      const xpEarned = Math.max(15, baseXp);
+      awardCatTaskXp(xpEarned);
       if (targetGoal) {
         setFamilyParkCelebration({
           id: Date.now(),
@@ -1009,8 +1071,11 @@ export default function App() {
       cloudFamilyRoom,
       effectiveFamilyUid,
       isFamilyCloudMode,
+      restoreGoalReminderToday,
       setLocalFamilyRoom,
       showActionToast,
+      state.cats,
+      state.customDayStart,
       state.language,
       state.userName,
       unlockFamilySecretCats,
@@ -1394,10 +1459,10 @@ export default function App() {
   const existingCatCoats = useMemo<CatCoat[]>(() => {
     const coats: CatCoat[] = [];
     state.cats.forEach((c) => {
-      if (c.coat) coats.push(c.coat);
+      if (c.unlocked && !c.isSecret && c.coat) coats.push(c.coat);
     });
     (activeFamilyRoom?.sharedGoals || []).forEach((g) => {
-      if (g.catCoat) coats.push(g.catCoat);
+      if (g.currentTotal > 0 && g.catCoat) coats.push(g.catCoat);
     });
     return coats;
   }, [state.cats, activeFamilyRoom?.sharedGoals]);
@@ -2455,6 +2520,7 @@ export default function App() {
             availableMilestoneCoins={availableMilestoneCoins}
             ownedRoomItems={state.ownedCatRoomItems || []}
             placedRoomItems={state.placedCatRoomItems || []}
+            placedParkItems={state.placedParkItems || []}
             language={state.language}
             catteryConfig={state.catteryConfig}
             customizeMode={customizeMode}
@@ -2469,6 +2535,7 @@ export default function App() {
             onDismissChubbyChallenge={dismissChubbyChallenge}
             onBuyRoomItem={buyCatRoomItem}
             onTogglePlaceRoomItem={togglePlaceCatRoomItem}
+            onTogglePlaceParkItem={togglePlaceCatParkItem}
             onEditGoal={openEditGoal}
             onNavigateGoals={navigateToSpecificGoal}
             onOpenOnboarding={openOnboarding}
@@ -2921,6 +2988,12 @@ export default function App() {
         editingCatName={
           editingGoal ? state.cats.find((c) => c.goalId === editingGoal.id)?.name || '' : ''
         }
+        editingCatUnlocked={
+          editingGoal
+            ? state.cats.find((c) => c.goalId === editingGoal.id)?.unlocked ??
+              editingGoal.currentProgress > 0
+            : false
+        }
         budgetSettings={state.budgetSettings}
         hasFamilyRoom={Boolean(activeFamilyRoom)}
         defaultFamilyShared={onboardingDefaultFamily}
@@ -2938,6 +3011,12 @@ export default function App() {
               state.userName || cloudUser?.displayName || (isEn ? 'Me' : 'ฉัน');
             const resolvedCatName =
               g.catName?.trim() || pickUniqueCatName(existingCatNames, state.language);
+            const resolvedFamilyFreq: 'daily' | 'weekly' | 'monthly' =
+              g.frequency === 'monthly'
+                ? 'monthly'
+                : g.frequency === 'weekly_once' || g.frequency === 'custom_weekly'
+                ? 'weekly'
+                : 'daily';
             const newShared = buildSharedCoopGoal({
               title: g.title,
               description: g.vision,
@@ -2950,6 +3029,9 @@ export default function App() {
               catName: resolvedCatName,
               createdByUid: effectiveFamilyUid,
               createdByName: creatorName,
+              trackingMode: g.trackingMode || 'periodic',
+              frequency: resolvedFamilyFreq,
+              periodTarget: g.periodTarget ?? g.dailyTarget,
             });
             if (activeFamilyRoom) {
               const nextGoals = [newShared, ...(activeFamilyRoom.sharedGoals || [])];
@@ -3171,6 +3253,9 @@ export default function App() {
           dismissPeriodAlertToday();
         }}
         onDismissPeriodAlert={dismissPeriodAlertToday}
+        googleFitEnabled={state.googleFitEnabled}
+        googleFitSyncBusy={googleFitSyncBusy}
+        onSyncGoogleFitNow={(force) => handleSyncGoogleFit(force, false)}
         onSaveTarotDraw={(draw) => saveTarotDraw(todayKey, draw)}
         onToggleRestDay={handleToggleRestDay}
         onJumpToPlanner={() => handleSetActiveTab('planner')}
@@ -3465,73 +3550,63 @@ export default function App() {
         );
       })()}
 
-      {/* New Cat Unlock Celebration Modal */}
-      {recentlyUnlockedCat && !recentlyUnlockedSecretCat && (
-        <div
-          className="fixed inset-0 z-50 bg-black/55 backdrop-blur-sm flex items-center justify-center p-4"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="cat-unlock-title"
-        >
-          <div className="w-full max-w-sm bg-white dark:bg-[#17211C] border border-black/10 dark:border-white/15 rounded-3xl p-6 text-center space-y-4 shadow-2xl">
-            <div className="text-xs font-semibold text-[#2F6B4F] dark:text-[#7AC49D]">
-              {isEn ? 'New Companion Cat Unlocked!' : 'ปลดล็อคน้องแมวตัวใหม่แล้ว!'}
-            </div>
-            <div className="rounded-2xl overflow-hidden bujo-dots bg-[#FAF6EC] dark:bg-[#111A15] py-5 flex items-center justify-center border border-black/6 dark:border-white/8">
-              <CatSvg
-                coat={recentlyUnlockedCat.coat}
-                stage={1}
-                animState="happy"
-                variantSeed={recentlyUnlockedCat.id}
-                size={136}
-              />
-            </div>
-            <div className="space-y-1">
-              <h3 id="cat-unlock-title" className="text-xl font-semibold">
-                {isEn
-                  ? `Welcome ${recentlyUnlockedCat.name}!`
-                  : `ยินดีต้อนรับ ${recentlyUnlockedCat.name}!`}
-              </h3>
-              <p className="text-xs text-[#5E6B63] dark:text-[#98A69D]">
-                {isEn
-                  ? `${getCatCoatMeta(recentlyUnlockedCat.coat).breedEn} · ${DIMENSION_MAP[recentlyUnlockedCat.dimension].labelEn}`
-                  : `${getCatCoatMeta(recentlyUnlockedCat.coat).breedTh} · มิติ${DIMENSION_MAP[recentlyUnlockedCat.dimension].labelTh}`}
-              </p>
-              <p className="text-xs text-[#C26D27] font-medium pt-1">
-                {isEn
-                  ? 'Welcome bonus: +30 food & +35 pts'
-                  : 'รับอาหารต้อนรับ +30 หน่วย และ +35 แต้ม'}
-              </p>
-            </div>
-            <div className="flex items-center gap-2 pt-1">
-              <button
-                type="button"
-                onClick={() => {
-                  const unlocked = recentlyUnlockedCat;
-                  dismissUnlockedCat();
-                  setSharePayload({ mode: 'cat', cat: unlocked });
-                }}
-                aria-label={t.shareCatBtn}
-                title={t.shareCatBtn}
-                className="min-h-[44px] min-w-[44px] rounded-xl border border-black/12 dark:border-white/15 flex items-center justify-center hover:border-[#2F6B4F]"
-              >
-                <Share2 className="w-4 h-4 text-[#2F6B4F] dark:text-[#7AC49D]" />
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  const unlockedId = recentlyUnlockedCat.id;
-                  dismissUnlockedCat();
-                  handleFocusCat(unlockedId);
-                }}
-                className="flex-1 min-h-[44px] rounded-xl bg-[#2F6B4F] text-white text-xs font-medium hover:bg-[#25573F]"
-              >
-                {isEn ? 'Visit & Feed Cat' : 'ไปดูน้อง & ให้ขนมเลย'}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      {/* New Cat Reveal Celebration Modal (Unboxing Mystery Box -> Personal or Family Co-op Cat) */}
+      {(() => {
+        if (recentlyUnlockedSecretCat) return null;
+        if (recentlyUnlockedCat) {
+          const revealTarget: NewCatRevealTarget = {
+            id: recentlyUnlockedCat.id,
+            name: recentlyUnlockedCat.name,
+            coat: recentlyUnlockedCat.coat,
+            dimension: recentlyUnlockedCat.dimension,
+            goalTitle: recentlyUnlockedCat.goalTitle,
+            isFamilyPark: false,
+          };
+          return (
+            <NewCatRevealModal
+              cat={revealTarget}
+              language={state.language}
+              onClose={dismissUnlockedCat}
+              onShare={() => {
+                const unlocked = recentlyUnlockedCat;
+                dismissUnlockedCat();
+                setSharePayload({ mode: 'cat', cat: unlocked });
+              }}
+              onGoFeed={() => {
+                const unlockedId = recentlyUnlockedCat.id;
+                dismissUnlockedCat();
+                handleFocusCat(unlockedId);
+              }}
+            />
+          );
+        }
+        if (recentlyRevealedFamilyGoal) {
+          const coatMeta = getCatCoatMeta(recentlyRevealedFamilyGoal.catCoat);
+          const revealTarget: NewCatRevealTarget = {
+            id: recentlyRevealedFamilyGoal.id,
+            name:
+              recentlyRevealedFamilyGoal.catName?.trim() ||
+              (isEn ? coatMeta.defaultNameEn : coatMeta.defaultNameTh),
+            coat: coatMeta.id,
+            dimension: recentlyRevealedFamilyGoal.dimension,
+            goalTitle: recentlyRevealedFamilyGoal.title,
+            isFamilyPark: true,
+          };
+          return (
+            <NewCatRevealModal
+              cat={revealTarget}
+              language={state.language}
+              onClose={() => setRecentlyRevealedFamilyGoal(null)}
+              onGoFeed={() => {
+                const revealedGoalId = recentlyRevealedFamilyGoal.id;
+                setRecentlyRevealedFamilyGoal(null);
+                handleFocusCat(`family-goal:${revealedGoalId}`);
+              }}
+            />
+          );
+        }
+        return null;
+      })()}
 
       {/* Runaway Cat Returned Home Celebration Modal */}
       {recentlyReturnedCat && !recentlyUnlockedCat && !recentlyUnlockedSecretCat && (

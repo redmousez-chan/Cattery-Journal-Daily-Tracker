@@ -7,8 +7,11 @@ import {
   BarChart3,
   BookOpen,
   Check,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
+  ChevronUp,
+  Clock,
   Coins,
   Cookie,
   Crown,
@@ -85,6 +88,7 @@ import { getLogicalTodayKey } from '../utils/logicalDate';
 import { CatComparisonWorkspace } from './CatComparisonWorkspace';
 import { CatLivingRoom } from './CatLivingRoom';
 import { CatSvg, type CatAnimState } from './CatSvg';
+import { UnifiedSwipeCard } from './UnifiedSwipeCard';
 
 export interface FamilyParkCelebration {
   id: number;
@@ -109,6 +113,7 @@ interface CatSanctuaryViewProps {
   availableMilestoneCoins?: number;
   ownedRoomItems?: string[];
   placedRoomItems?: string[];
+  placedParkItems?: string[];
   language?: AppLanguage;
   catteryConfig?: CatterySectionConfig[];
   customizeMode?: boolean;
@@ -123,6 +128,7 @@ interface CatSanctuaryViewProps {
   onDismissChubbyChallenge: (catId: string) => void;
   onBuyRoomItem?: (itemId: string) => boolean;
   onTogglePlaceRoomItem?: (itemId: string) => void;
+  onTogglePlaceParkItem?: (itemId: string) => void;
   onEditGoal: (goal: Goal) => void;
   onNavigateGoals: (goalId?: string) => void;
   onOpenOnboarding: (dimension?: LifeDimension) => void;
@@ -130,11 +136,11 @@ interface CatSanctuaryViewProps {
   onActionToast?: (title: string, detail?: string) => void;
   onMoveCatPosition?: (
     catId: string,
-    scene: 'room' | 'garden',
+    scene: 'room' | 'garden' | 'bedroom',
     xPercent: number,
     bottomPx: number
   ) => void;
-  onResetCatPositions?: (scene: 'room' | 'garden') => void;
+  onResetCatPositions?: (scene: 'room' | 'garden' | 'bedroom') => void;
   onOpenGoalCompletion?: (goalId: string) => void;
   onDismissRunawayAlert?: (catId: string) => void;
   timePeriodSchedule?: TimePeriodSchedule;
@@ -234,6 +240,105 @@ const ShopItemIllustration: React.FC<{ itemId: string; size?: number }> = ({
           <path d="M22 52H42" stroke="#6E5A49" strokeWidth="3.5" strokeLinecap="round" />
         </svg>
       );
+    case 'donut_bed':
+      return (
+        <svg width={size} height={size} viewBox="0 0 64 64" fill="none" aria-hidden="true">
+          <ellipse cx="32" cy="52" rx="22" ry="4" fill="#00000014" />
+          <ellipse cx="32" cy="39" rx="22" ry="12" fill="#F3C5A2" stroke="#A66B44" strokeWidth="2" />
+          <ellipse cx="32" cy="38" rx="12" ry="6" fill="#FFF3E6" stroke="#C6895E" strokeWidth="1.6" />
+        </svg>
+      );
+    case 'ceramic_bowl':
+      return (
+        <svg width={size} height={size} viewBox="0 0 64 64" fill="none" aria-hidden="true">
+          <ellipse cx="22" cy="48" rx="12" ry="3.5" fill="#00000014" />
+          <ellipse cx="44" cy="48" rx="12" ry="3.5" fill="#00000014" />
+          <rect x="10" y="34" width="22" height="12" rx="6" fill="#73A8C8" stroke="#366582" strokeWidth="2" />
+          <ellipse cx="21" cy="35" rx="9" ry="3" fill="#C97E4B" />
+          <rect x="34" y="34" width="22" height="12" rx="6" fill="#89C2B3" stroke="#2F6B5D" strokeWidth="2" />
+          <ellipse cx="45" cy="35" rx="9" ry="3" fill="#BCE3F7" />
+        </svg>
+      );
+    case 'air_plant':
+      return (
+        <svg width={size} height={size} viewBox="0 0 64 64" fill="none" aria-hidden="true">
+          <ellipse cx="32" cy="54" rx="15" ry="3.5" fill="#00000014" />
+          <polygon points="20,36 44,36 40,52 24,52" fill="#EFE4D2" stroke="#8C735B" strokeWidth="2" />
+          <path d="M26 36 C19 20 23 11 28 24 C30 9 35 10 34 26 C40 13 45 20 36 36 Z" fill="#4E9465" stroke="#28593B" strokeWidth="1.8" />
+        </svg>
+      );
+    case 'soft_rug':
+      return (
+        <svg width={size} height={size} viewBox="0 0 64 64" fill="none" aria-hidden="true">
+          <ellipse cx="32" cy="50" rx="23" ry="4" fill="#00000014" />
+          <rect x="10" y="26" width="44" height="22" rx="11" fill="#F8DFC8" stroke="#C7926A" strokeWidth="2" strokeDasharray="5 3" />
+          <circle cx="24" cy="37" r="3" fill="#E8A988" />
+          <circle cx="32" cy="37" r="3" fill="#E8A988" />
+          <circle cx="40" cy="37" r="3" fill="#E8A988" />
+        </svg>
+      );
+    case 'photo_frame':
+      return (
+        <svg width={size} height={size} viewBox="0 0 64 64" fill="none" aria-hidden="true">
+          <rect x="12" y="16" width="40" height="32" rx="5" fill="#FFFDF8" stroke="#9C734B" strokeWidth="2.6" />
+          <circle cx="26" cy="32" r="6" fill="#E89A9D" />
+          <circle cx="38" cy="32" r="6" fill="#F4A656" />
+          <path d="M28 40 Q32 43 36 40" stroke="#7A5233" strokeWidth="1.8" strokeLinecap="round" />
+        </svg>
+      );
+    case 'scratch_post':
+      return (
+        <svg width={size} height={size} viewBox="0 0 64 64" fill="none" aria-hidden="true">
+          <ellipse cx="32" cy="54" rx="18" ry="3.5" fill="#00000014" />
+          <rect x="16" y="46" width="32" height="7" rx="3" fill="#A67C52" stroke="#5E4028" strokeWidth="2" />
+          <rect x="27" y="18" width="10" height="28" fill="#DFC394" stroke="#5E4028" strokeWidth="2" />
+          <ellipse cx="32" cy="18" rx="13" ry="4.5" fill="#E9C79B" stroke="#5E4028" strokeWidth="2" />
+        </svg>
+      );
+    case 'bookshelf':
+      return (
+        <svg width={size} height={size} viewBox="0 0 64 64" fill="none" aria-hidden="true">
+          <rect x="14" y="12" width="36" height="42" rx="4" fill="#B5835A" stroke="#6E472B" strokeWidth="2" />
+          <line x1="16" y1="26" x2="48" y2="26" stroke="#6E472B" strokeWidth="2" />
+          <line x1="16" y1="40" x2="48" y2="40" stroke="#6E472B" strokeWidth="2" />
+          <rect x="19" y="16" width="6" height="9" fill="#D97757" />
+          <rect x="27" y="17" width="6" height="8" fill="#5D9B7E" />
+          <rect x="35" y="15" width="7" height="10" fill="#E8B95B" />
+          <rect x="21" y="30" width="7" height="9" fill="#6F8F7D" />
+          <rect x="31" y="31" width="7" height="8" fill="#D58FA3" />
+        </svg>
+      );
+    case 'window_hammock':
+      return (
+        <svg width={size} height={size} viewBox="0 0 64 64" fill="none" aria-hidden="true">
+          <line x1="14" y1="16" x2="10" y2="38" stroke="#8C6239" strokeWidth="2" />
+          <line x1="50" y1="16" x2="54" y2="38" stroke="#8C6239" strokeWidth="2" />
+          <circle cx="14" cy="16" r="3" fill="#9FD7EC" stroke="#4D8FA8" strokeWidth="1.5" />
+          <circle cx="50" cy="16" r="3" fill="#9FD7EC" stroke="#4D8FA8" strokeWidth="1.5" />
+          <path d="M10 38 Q32 52 54 38 L48 30 Q32 40 16 30 Z" fill="#F2DEC4" stroke="#9B7550" strokeWidth="2" />
+        </svg>
+      );
+    case 'teepee_tent':
+      return (
+        <svg width={size} height={size} viewBox="0 0 64 64" fill="none" aria-hidden="true">
+          <ellipse cx="32" cy="54" rx="20" ry="3.5" fill="#00000014" />
+          <polygon points="32,12 12,52 52,52" fill="#F7EBD7" stroke="#A67C52" strokeWidth="2" />
+          <polygon points="32,28 22,52 42,52" fill="#634832" />
+          <line x1="27" y1="8" x2="37" y2="16" stroke="#8C6239" strokeWidth="2.2" />
+          <line x1="37" y1="8" x2="27" y2="16" stroke="#8C6239" strokeWidth="2.2" />
+        </svg>
+      );
+    case 'garden_swing':
+      return (
+        <svg width={size} height={size} viewBox="0 0 64 64" fill="none" aria-hidden="true">
+          <line x1="16" y1="14" x2="10" y2="52" stroke="#7A5233" strokeWidth="2.5" />
+          <line x1="48" y1="14" x2="54" y2="52" stroke="#7A5233" strokeWidth="2.5" />
+          <line x1="12" y1="14" x2="52" y2="14" stroke="#7A5233" strokeWidth="3" />
+          <line x1="22" y1="16" x2="22" y2="38" stroke="#B6936B" strokeWidth="1.8" />
+          <line x1="42" y1="16" x2="42" y2="38" stroke="#B6936B" strokeWidth="1.8" />
+          <rect x="18" y="37" width="28" height="8" rx="3" fill="#D59A66" stroke="#7A4E2A" strokeWidth="1.8" />
+        </svg>
+      );
     case 'cat_tree':
     default:
       return (
@@ -260,6 +365,7 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
   availableMilestoneCoins = 0,
   ownedRoomItems = [],
   placedRoomItems = [],
+  placedParkItems = [],
   language = 'th',
   onFeedCat,
   onPetCat,
@@ -268,6 +374,7 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
   onDismissChubbyChallenge,
   onBuyRoomItem,
   onTogglePlaceRoomItem,
+  onTogglePlaceParkItem,
   onEditGoal,
   onNavigateGoals,
   onOpenOnboarding,
@@ -358,28 +465,55 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
   const [catCardMode, setCatCardMode] = useState<'compact' | 'large'>('compact');
   const [editingName, setEditingName] = useState(false);
   const [draftName, setDraftName] = useState('');
+  const [highlightedFeedCatId, setHighlightedFeedCatId] = useState<string | null>(null);
+  const focusScrollTimerRef = useRef<number | null>(null);
+  const focusAnimTimerRef = useRef<number | null>(null);
+  const focusHighlightTimerRef = useRef<number | null>(null);
 
-  // Auto-select & expand details for a newly unlocked or returned cat so user can view & feed snacks immediately
+  useEffect(() => {
+    return () => {
+      if (focusScrollTimerRef.current) window.clearTimeout(focusScrollTimerRef.current);
+      if (focusAnimTimerRef.current) window.clearTimeout(focusAnimTimerRef.current);
+      if (focusHighlightTimerRef.current) window.clearTimeout(focusHighlightTimerRef.current);
+    };
+  }, []);
+
+  // Auto-select, switch to Personal Sanctuary or Family Park, expand details & highlight feed bar for a newly revealed/returned cat
   useEffect(() => {
     if (!focusedCatId) return;
+    if (focusedCatId.startsWith('family-goal:')) {
+      const targetFamilyGoalId = focusedCatId.slice('family-goal:'.length);
+      setSanctuaryScope('family');
+      setSelectedFamilyGoalId(targetFamilyGoalId);
+      onClearFocusedCat?.();
+      return;
+    }
+    setSanctuaryScope('personal');
     setSanctuaryTab('active');
     setStatusFilter('all');
     setSelectedCatId(focusedCatId);
     setCatCardMode('large');
     setAnimAction('happy');
+    setHighlightedFeedCatId(focusedCatId);
 
-    const scrollTimer = window.setTimeout(() => {
+    if (focusScrollTimerRef.current) window.clearTimeout(focusScrollTimerRef.current);
+    if (focusAnimTimerRef.current) window.clearTimeout(focusAnimTimerRef.current);
+    if (focusHighlightTimerRef.current) window.clearTimeout(focusHighlightTimerRef.current);
+
+    focusScrollTimerRef.current = window.setTimeout(() => {
       detailCardRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-    }, 120);
-    const animTimer = window.setTimeout(() => {
+      focusScrollTimerRef.current = null;
+    }, 180);
+    focusAnimTimerRef.current = window.setTimeout(() => {
       setAnimAction('idle');
-    }, 2200);
-    onClearFocusedCat?.();
+      focusAnimTimerRef.current = null;
+    }, 2400);
+    focusHighlightTimerRef.current = window.setTimeout(() => {
+      setHighlightedFeedCatId(null);
+      focusHighlightTimerRef.current = null;
+    }, 6500);
 
-    return () => {
-      window.clearTimeout(scrollTimer);
-      window.clearTimeout(animTimer);
-    };
+    onClearFocusedCat?.();
   }, [focusedCatId, onClearFocusedCat]);
 
   const todayKey = getLogicalTodayKey(customDayStart);
@@ -498,10 +632,72 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
     return getHallOfFameEligibility(activeGoal, activeCat, todayKey);
   }, [activeGoal, activeCat, todayKey]);
 
-  const chubbyCatsNeedingPrompt = useMemo(
-    () => activeCats.filter((c) => isCatChubby(c) && c.challengeDismissedAt !== todayKey),
-    [activeCats, todayKey]
-  );
+  // Track challenge suggestions skipped for the current 7-day round (Swipe Left = ข้ามรอบนี้)
+  const [challengeRoundSkipped, setChallengeRoundSkipped] = useState<Record<string, number>>(() => {
+    try {
+      const raw = localStorage.getItem('cattery_chubby_skipped_round_v1');
+      if (!raw) return {};
+      const parsed = JSON.parse(raw);
+      return parsed && typeof parsed === 'object' ? parsed : {};
+    } catch {
+      return {};
+    }
+  });
+  const [showAllChallengePrompts, setShowAllChallengePrompts] = useState(false);
+
+  const handleSnoozeChallengeCard = (cat: CompanionCat) => {
+    onDismissChubbyChallenge(cat.id);
+    onActionToast?.(
+      isEn ? 'Snoozed until tomorrow' : 'เลื่อนไว้ถามทีหลังแล้ว',
+      cat.name
+    );
+  };
+
+  const handleSkipChallengeRound = (cat: CompanionCat) => {
+    const expiresAt = Date.now() + 7 * 24 * 60 * 60 * 1000;
+    setChallengeRoundSkipped((prev) => {
+      const next: Record<string, number> = {};
+      const now = Date.now();
+      for (const [k, exp] of Object.entries(prev)) {
+        if (typeof exp === 'number' && exp > now) {
+          next[k] = exp;
+        }
+      }
+      next[cat.id] = expiresAt;
+      try {
+        localStorage.setItem('cattery_chubby_skipped_round_v1', JSON.stringify(next));
+      } catch {
+        // ignore storage errors
+      }
+      return next;
+    });
+    onDismissChubbyChallenge(cat.id);
+    onActionToast?.(
+      isEn ? 'Skipped for this round' : 'ข้ามคำแนะนำสำหรับรอบนี้แล้ว',
+      cat.name
+    );
+  };
+
+  const chubbyCatsNeedingPrompt = useMemo(() => {
+    const now = Date.now();
+    return activeCats.filter((c) => {
+      if (!isCatChubby(c)) return false;
+      if (c.challengeDismissedAt === todayKey) return false;
+      const skippedUntil = challengeRoundSkipped[c.id];
+      if (typeof skippedUntil === 'number' && skippedUntil > now) return false;
+      return true;
+    });
+  }, [activeCats, todayKey, challengeRoundSkipped]);
+
+  const handleSnoozeAllChallenges = () => {
+    const count = chubbyCatsNeedingPrompt.length;
+    if (count === 0) return;
+    chubbyCatsNeedingPrompt.forEach((c) => onDismissChubbyChallenge(c.id));
+    setShowAllChallengePrompts(false);
+    onActionToast?.(
+      isEn ? `Snoozed all ${count} suggestions` : `เลื่อนคำแนะนำทั้งหมด ${count} รายการไว้ถามทีหลังแล้ว`
+    );
+  };
 
   const runawayCats = useMemo(
     () =>
@@ -591,6 +787,9 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
 
   const handleFeed = (portion: FeedPortionType) => {
     if (!activeCat) return;
+    if (highlightedFeedCatId === activeCat.id) {
+      setHighlightedFeedCatId(null);
+    }
     const item = FOOD_PORTIONS[portion];
     if (activeCat.isSecret) {
       if (sharedTreats < item.cost) {
@@ -994,6 +1193,7 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
         label: string;
         stats: ReturnType<typeof computeCoopGoalCatStats>;
         stage: 1 | 2 | 3 | 4;
+        isPendingReveal: boolean;
         isHungry: boolean;
         pose: ParkPoseSpot;
       }
@@ -1032,6 +1232,7 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
 
     sharedGoals.slice(0, 8).forEach((goal, idx) => {
       const coatMeta = getCatCoatMeta(goal.catCoat);
+      const isPendingReveal = goal.currentTotal <= 0;
       const catName =
         goal.catName?.trim() || (isEn ? coatMeta.defaultNameEn : coatMeta.defaultNameTh);
       const care = familyCoopStats.sharedCatCare?.[getFamilyGoalCatCareKey(goal.id)];
@@ -1049,8 +1250,9 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
         ? (nowMs - new Date(latestContribIso).getTime()) / (1000 * 60 * 60 * 24)
         : 99;
       const isHungry =
+        !isPendingReveal &&
         !goal.completed &&
-        (goal.currentTotal <= 0 || daysSinceLastContrib >= 2) &&
+        daysSinceLastContrib >= 2 &&
         stats.happiness < 80;
 
       const pose = goalPoses[idx % goalPoses.length];
@@ -1060,9 +1262,12 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
         goal,
         coat: coatMeta.id,
         catName,
-        label: `${catName} • ${goal.title}`,
+        label: isPendingReveal
+          ? `${isEn ? 'Pending (?)' : 'รอเปิดตัว (?)'} • ${goal.title}`
+          : `${catName} • ${goal.title}`,
         stats,
         stage,
+        isPendingReveal,
         isHungry,
         pose,
       });
@@ -1344,9 +1549,144 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                     <circle cx="688" cy="256" r="4" fill="#FFFFFF" />
                     <circle cx="704" cy="264" r="3.5" fill="#FFF2A6" />
                   </g>
+
+                  {/* === USER-PLACED PARK DECOR ITEMS === */}
+                  {placedParkItems.includes('garden_swing') && (
+                    <g transform="translate(132, 134)">
+                      <line x1="8" y1="0" x2="0" y2="68" stroke="#7A5233" strokeWidth="3.2" />
+                      <line x1="76" y1="0" x2="84" y2="68" stroke="#7A5233" strokeWidth="3.2" />
+                      <line x1="4" y1="2" x2="80" y2="2" stroke="#7A5233" strokeWidth="3.6" />
+                      <line x1="22" y1="4" x2="22" y2="44" stroke="#C5A37B" strokeWidth="1.8" />
+                      <line x1="62" y1="4" x2="62" y2="44" stroke="#C5A37B" strokeWidth="1.8" />
+                      <rect x="16" y="42" width="52" height="10" rx="4" fill="#D59A66" stroke="#7A4E2A" strokeWidth="1.8" />
+                    </g>
+                  )}
+                  {placedParkItems.includes('teepee_tent') && (
+                    <g transform="translate(572, 160)">
+                      <polygon points="40,0 4,68 76,68" fill="#F7EBD7" stroke="#A67C52" strokeWidth="2.2" />
+                      <polygon points="40,26 26,68 54,68" fill="#634832" />
+                      <line x1="34" y1="-7" x2="46" y2="8" stroke="#8C6239" strokeWidth="2.2" />
+                      <line x1="46" y1="-7" x2="34" y2="8" stroke="#8C6239" strokeWidth="2.2" />
+                    </g>
+                  )}
+                  {placedParkItems.includes('cat_tree') && (
+                    <g transform="translate(656, 134)">
+                      <rect x="8" y="88" width="60" height="10" rx="4" fill="#A67C52" stroke="#5E4028" strokeWidth="1.8" />
+                      <rect x="30" y="28" width="12" height="60" fill="#DFC394" stroke="#5E4028" strokeWidth="1.8" />
+                      <rect x="16" y="22" width="40" height="10" rx="5" fill="#E9C79B" stroke="#5E4028" strokeWidth="1.8" />
+                      <rect x="38" y="48" width="32" height="22" rx="4" fill="#C99A70" stroke="#5E4028" strokeWidth="1.8" />
+                      <circle cx="54" cy="59" r="6" fill="#5E4028" />
+                    </g>
+                  )}
+                  {placedParkItems.includes('warm_lamp') && (
+                    <g transform="translate(446, 128)">
+                      <circle cx="16" cy="20" r="32" fill="#FFE08A" opacity="0.34" />
+                      <line x1="16" y1="28" x2="16" y2="86" stroke="#5D4029" strokeWidth="3.2" />
+                      <ellipse cx="16" cy="88" rx="12" ry="4" fill="#5D4029" />
+                      <polygon points="4,28 28,28 24,8 8,8" fill="#F7D488" stroke="#8C6239" strokeWidth="1.8" />
+                    </g>
+                  )}
+                  {placedParkItems.includes('water_fountain') && (
+                    <g transform="translate(262, 224)">
+                      <ellipse cx="20" cy="22" rx="20" ry="8" fill="#82BCE0" stroke="#35699E" strokeWidth="1.8" />
+                      <rect x="4" y="10" width="32" height="11" rx="5" fill="#EBF6FC" stroke="#35699E" strokeWidth="1.8" />
+                      <path d="M20 10 Q20 0 14 4 M20 10 Q20 0 26 4" stroke="#5AA7DA" strokeWidth="2" fill="none" strokeLinecap="round" />
+                    </g>
+                  )}
+                  {placedParkItems.includes('catnip_pot') && (
+                    <g transform="translate(226, 198)">
+                      <path d="M10 26 Q2 10 14 4 Q22 14 16 26" fill="#5FA380" />
+                      <path d="M16 26 Q16 6 28 8 Q32 18 22 26" fill="#2F6B4F" />
+                      <polygon points="6,26 30,26 26,40 10,40" fill="#D5865E" stroke="#6E4735" strokeWidth="1.6" />
+                    </g>
+                  )}
+                  {placedParkItems.includes('air_plant') && (
+                    <g transform="translate(492, 186)">
+                      <polygon points="6,28 28,28 24,42 10,42" fill="#EFE4D2" stroke="#8C735B" strokeWidth="1.6" />
+                      <path d="M14 28 C9 12 13 4 17 16 C19 4 23 6 22 20 C27 8 31 14 23 28 Z" fill="#4E9465" stroke="#28593B" strokeWidth="1.4" />
+                    </g>
+                  )}
+                  {placedParkItems.includes('soft_rug') && (
+                    <g transform="translate(154, 276)">
+                      <rect x="0" y="0" width="96" height="24" rx="12" fill="#F8DFC8" opacity="0.92" stroke="#C7926A" strokeWidth="1.8" strokeDasharray="5 3" />
+                    </g>
+                  )}
+                  {placedParkItems.includes('plush_bed') && (
+                    <g transform="translate(174, 250)">
+                      <ellipse cx="30" cy="18" rx="30" ry="13" fill="#F8E7CE" stroke="#C59D73" strokeWidth="2" />
+                      <ellipse cx="30" cy="17" rx="19" ry="8" fill="#FFF7EB" stroke="#DFC09C" strokeWidth="1.4" />
+                    </g>
+                  )}
+                  {placedParkItems.includes('donut_bed') && (
+                    <g transform="translate(502, 272)">
+                      <ellipse cx="28" cy="16" rx="28" ry="12" fill="#F3C5A2" stroke="#A66B44" strokeWidth="1.8" />
+                      <ellipse cx="28" cy="15" rx="15" ry="6" fill="#FFF3E6" stroke="#C6895E" strokeWidth="1.4" />
+                    </g>
+                  )}
+                  {placedParkItems.includes('cat_tunnel') && (
+                    <g transform="translate(598, 252)">
+                      <rect x="10" y="6" width="66" height="30" rx="15" fill="#E998A9" stroke="#8C4859" strokeWidth="1.8" />
+                      <ellipse cx="14" cy="21" rx="9" ry="15" fill="#63323F" stroke="#8C4859" strokeWidth="1.8" />
+                      <ellipse cx="74" cy="21" rx="9" ry="15" fill="#F4B6C2" stroke="#8C4859" strokeWidth="1.8" />
+                    </g>
+                  )}
+                  {placedParkItems.includes('cardboard_fort') && (
+                    <g transform="translate(46, 232)">
+                      <rect x="0" y="14" width="58" height="38" rx="4" fill="#D4A673" stroke="#7A5632" strokeWidth="1.8" />
+                      <polygon points="0,14 12,2 46,2 58,14" fill="#C49460" stroke="#7A5632" strokeWidth="1.8" />
+                      <path d="M18 52 V34 Q29 22 40 34 V52 Z" fill="#5A3E24" />
+                    </g>
+                  )}
+                  {placedParkItems.includes('ball_track') && (
+                    <g transform="translate(436, 294)">
+                      <ellipse cx="24" cy="20" rx="24" ry="8" fill="#64A586" stroke="#2F6B4F" strokeWidth="1.6" />
+                      <ellipse cx="24" cy="13" rx="17" ry="6" fill="#7AC49D" stroke="#2F6B4F" strokeWidth="1.6" />
+                      <circle cx="14" cy="19" r="3.4" fill="#F4A656" />
+                      <circle cx="33" cy="12" r="3" fill="#E66983" />
+                    </g>
+                  )}
+                  {placedParkItems.includes('ceramic_bowl') && (
+                    <g transform="translate(302, 296)">
+                      <ellipse cx="14" cy="10" rx="12" ry="5" fill="#73A8C8" stroke="#366582" strokeWidth="1.6" />
+                      <ellipse cx="14" cy="8" rx="8.5" ry="3" fill="#C97E4B" />
+                      <ellipse cx="40" cy="10" rx="12" ry="5" fill="#89C2B3" stroke="#2F6B5D" strokeWidth="1.6" />
+                      <ellipse cx="40" cy="8" rx="8.5" ry="3" fill="#BCE3F7" />
+                    </g>
+                  )}
+                  {placedParkItems.includes('scratch_post') && (
+                    <g transform="translate(524, 200)">
+                      <rect x="4" y="42" width="34" height="8" rx="3" fill="#A67C52" stroke="#5E4028" strokeWidth="1.6" />
+                      <rect x="16" y="8" width="10" height="36" fill="#DFC394" stroke="#5E4028" strokeWidth="1.6" />
+                      <ellipse cx="21" cy="8" rx="11" ry="4" fill="#E9C79B" stroke="#5E4028" strokeWidth="1.6" />
+                    </g>
+                  )}
+                  {placedParkItems.includes('bookshelf') && (
+                    <g transform="translate(274, 152)">
+                      <rect x="0" y="0" width="40" height="50" rx="4" fill="#B5835A" stroke="#6E472B" strokeWidth="1.8" />
+                      <line x1="2" y1="18" x2="38" y2="18" stroke="#6E472B" strokeWidth="1.6" />
+                      <line x1="2" y1="34" x2="38" y2="34" stroke="#6E472B" strokeWidth="1.6" />
+                      <rect x="6" y="6" width="7" height="11" fill="#D97757" />
+                      <rect x="15" y="7" width="7" height="10" fill="#5D9B7E" />
+                      <rect x="24" y="21" width="8" height="12" fill="#E8B95B" />
+                    </g>
+                  )}
+                  {placedParkItems.includes('photo_frame') && (
+                    <g transform="translate(476, 152)">
+                      <rect x="0" y="0" width="28" height="22" rx="4" fill="#FFFDF8" stroke="#9C734B" strokeWidth="2" />
+                      <circle cx="14" cy="11" r="5" fill="#F2B880" />
+                      <line x1="14" y1="22" x2="14" y2="38" stroke="#7D5A3B" strokeWidth="2.4" />
+                    </g>
+                  )}
+                  {placedParkItems.includes('window_hammock') && (
+                    <g transform="translate(38, 166)">
+                      <line x1="6" y1="0" x2="2" y2="24" stroke="#7D5A3B" strokeWidth="1.8" />
+                      <line x1="56" y1="0" x2="60" y2="24" stroke="#7D5A3B" strokeWidth="1.8" />
+                      <path d="M2 24 Q31 38 60 24 L54 16 Q31 26 8 16 Z" fill="#F2DEC4" stroke="#9B7550" strokeWidth="1.8" />
+                    </g>
+                  )}
                 </svg>
 
-                {/* Top Park Banner Strip (with compact Manage Home button neatly inside top-right) */}
+                {/* Top Park Banner Strip (with compact Decor Shop & Manage Home buttons neatly inside top-right) */}
                 <div className="relative z-10 flex flex-wrap items-center justify-between gap-2 p-3 sm:p-4">
                   <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-2xl bg-white/88 dark:bg-[#121D17]/88 backdrop-blur-sm border border-black/8 dark:border-white/12 shadow-sm max-w-full">
                     <span className="text-sm shrink-0">🏡</span>
@@ -1363,6 +1703,19 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                       <span className="opacity-35">|</span>
                       <span>🐟 {sharedTreats}</span>
                     </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSelectedShopItemId(CAT_ROOM_SHOP_ITEMS[0]?.id || null);
+                        setShowShopModal(true);
+                      }}
+                      title={isEn ? 'Decorate Park & Room' : 'แต่งสวน & ห้องแมว'}
+                      aria-label={isEn ? 'Decorate Park & Room' : 'แต่งสวน & ห้องแมว'}
+                      className="min-h-[30px] px-2.5 py-1 rounded-2xl bg-white/90 dark:bg-[#121D17]/90 hover:bg-white dark:hover:bg-[#17241D] backdrop-blur-sm border border-black/10 dark:border-white/15 hover:border-[#B5721A] text-[11px] font-semibold text-[#1A2620] dark:text-white inline-flex items-center gap-1 shadow-sm whitespace-nowrap shrink-0 transition-colors"
+                    >
+                      <ShoppingBag className="w-3.5 h-3.5 text-[#B5721A] dark:text-[#F0B45A] shrink-0" />
+                      <span className="hidden sm:inline">{isEn ? 'Decor' : 'แต่งสวน'}</span>
+                    </button>
                     {onOpenFamilyManage && (
                       <button
                         type="button"
@@ -1435,22 +1788,24 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                         );
                         const showCelebrationOnCat = isCelebratingTarget && !isReacting;
                         const isSecret = pc.kind === 'secret';
-                        const isHungryGoalCat = pc.kind === 'goal' && pc.isHungry;
+                        const isPendingGoalCat = pc.kind === 'goal' && pc.isPendingReveal;
+                        const isHungryGoalCat = pc.kind === 'goal' && pc.isHungry && !isPendingGoalCat;
                         const isJustFed =
                           pc.kind === 'goal' &&
+                          !isPendingGoalCat &&
                           familyGoalCareFeedback?.goalId === pc.goal.id &&
                           familyGoalCareFeedback.anim === 'eating';
                         const spontaneousMatch =
-                          spontaneousParkAction?.key === pc.key
+                          !isPendingGoalCat && spontaneousParkAction?.key === pc.key
                             ? spontaneousParkAction.anim
                             : null;
 
-                        let parkAnim: CatAnimState = pc.pose.activity;
+                        let parkAnim: CatAnimState = isPendingGoalCat ? 'idle' : pc.pose.activity;
                         if (isJustFed) {
                           parkAnim = 'eating';
-                        } else if (isCelebratingTarget) {
+                        } else if (isCelebratingTarget && !isPendingGoalCat) {
                           parkAnim = 'jumping';
-                        } else if (isReacting || activeParkCelebration) {
+                        } else if ((isReacting || activeParkCelebration) && !isPendingGoalCat) {
                           parkAnim = 'happy';
                         } else if (isHungryGoalCat) {
                           parkAnim = 'hungry';
@@ -1459,6 +1814,7 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                         }
 
                         const shouldRoam =
+                          !isPendingGoalCat &&
                           Boolean(pc.pose.roam) &&
                           parkAnim === 'walking' &&
                           !isReacting &&
@@ -1471,11 +1827,13 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                             type="button"
                             onClick={() => {
                               if (pc.kind === 'goal') {
-                                triggerParkCatReaction(
-                                  pc.key,
-                                  pc.catName,
-                                  buildCoopGoalCatSpeech(pc.catName, pc.goal.title, 'tap')
-                                );
+                                if (!isPendingGoalCat) {
+                                  triggerParkCatReaction(
+                                    pc.key,
+                                    pc.catName,
+                                    buildCoopGoalCatSpeech(pc.catName, pc.goal.title, 'tap')
+                                  );
+                                }
                                 setFamilyGoalCareFeedback(null);
                                 setSelectedFamilyGoalId(pc.goal.id);
                               } else {
@@ -1496,12 +1854,12 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                                 {parkReaction.text}
                               </div>
                             )}
-                            {showCelebrationOnCat && (
+                            {showCelebrationOnCat && !isPendingGoalCat && (
                               <div className="mb-1 px-2.5 py-1 rounded-xl bg-rose-50/95 dark:bg-rose-950/90 border border-rose-300/70 shadow-md text-[10px] sm:text-[11px] font-semibold text-rose-700 dark:text-rose-200 whitespace-nowrap animate-bounce">
                                 {isEn ? '💕 Yay! Treats & XP!' : '💕 เย้! ได้ขนมและ XP แล้ว!'}
                               </div>
                             )}
-                            {activeParkCelebration && (
+                            {activeParkCelebration && !isPendingGoalCat && (
                               <span
                                 aria-hidden="true"
                                 className="pointer-events-none absolute -top-3 right-0 text-sm animate-ping"
@@ -1520,6 +1878,7 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                                 coat={pc.coat}
                                 secretId={pc.kind === 'secret' ? pc.secretId : undefined}
                                 stage={pc.kind === 'goal' ? pc.stage : 3}
+                                locked={isPendingGoalCat}
                                 thin={isHungryGoalCat}
                                 variantSeed={pc.kind === 'goal' ? pc.goal.id : pc.secretId}
                                 size={isSecret ? 70 : 76}
@@ -1528,7 +1887,9 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                             </div>
                             <div
                               className={`-mt-1 px-2.5 py-0.5 rounded-full text-[10px] font-semibold shadow-sm backdrop-blur-sm border flex items-center gap-1 max-w-[175px] sm:max-w-[215px] ${
-                                isSecret
+                                isPendingGoalCat
+                                  ? 'bg-[#25302B]/95 text-[#F6E6B4] border-white/15'
+                                  : isSecret
                                   ? 'bg-amber-100/95 dark:bg-amber-900/90 text-amber-900 dark:text-amber-200 border-amber-400/60'
                                   : isHungryGoalCat
                                   ? 'bg-amber-50/95 dark:bg-[#231B12]/95 text-amber-900 dark:text-amber-200 border-amber-500/50'
@@ -1541,7 +1902,7 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                                   · {isEn ? 'Hungry' : 'อ้อนหิว'}
                                 </span>
                               )}
-                              {pc.kind === 'goal' && (
+                              {pc.kind === 'goal' && !isPendingGoalCat && (
                                 <span className="shrink-0 px-1 py-0.2 rounded-full bg-amber-500/18 text-amber-800 dark:text-amber-200 text-[9px] font-mono-num">
                                   Lv.{pc.stats.level}
                                 </span>
@@ -1733,6 +2094,7 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
               {/* FAMILY CO-OP GOAL CAT CARE & CUSTOMIZE POPUP MODAL */}
               {selectedFamilyGoal && (() => {
                 const goal = selectedFamilyGoal;
+                const isPendingReveal = goal.currentTotal <= 0;
                 const previewCoat = editingFamilyCat ? draftFamilyCatCoat : goal.catCoat;
                 const coatMeta = getCatCoatMeta(previewCoat);
                 const catName =
@@ -1747,6 +2109,69 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                   (isEn
                     ? `Meow~ Let's complete "${goal.title}" together! Tap below to pet, share treats, or customize my look 🐾`
                     : `เมี้ยว~ มาช่วยกันทำเป้าหมาย "${goal.title}" ให้สำเร็จไปด้วยกันนะ ลูบหัว ป้อนขนม หรือเปลี่ยนชื่อและลายให้หนูได้เลย 🐾`);
+
+                if (isPendingReveal) {
+                  const dimMeta = DIMENSION_MAP[goal.dimension];
+                  return (
+                    <div
+                      role="dialog"
+                      aria-modal="true"
+                      onClick={() => setSelectedFamilyGoalId(null)}
+                      className="fixed inset-0 z-50 bg-black/55 backdrop-blur-xs flex items-center justify-center p-4"
+                    >
+                      <div
+                        onClick={(e) => e.stopPropagation()}
+                        className="w-full max-w-sm rounded-3xl bg-white dark:bg-[#17211C] border border-amber-500/30 dark:border-amber-400/25 shadow-2xl p-5 space-y-4 text-center"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-xs font-semibold text-amber-800 dark:text-amber-300">
+                            🏠 {isEn ? 'Family Co-op · Pending Reveal' : 'เป้าหมายร่วมครอบครัว · รอเปิดตัว'}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => setSelectedFamilyGoalId(null)}
+                            aria-label={isEn ? 'Close' : 'ปิด'}
+                            className="p-1.5 rounded-xl hover:bg-black/5 dark:hover:bg-white/10 text-[#5E6B63]"
+                          >
+                            <X className="w-4 h-4" />
+                          </button>
+                        </div>
+
+                        <div className="rounded-2xl bujo-dots bg-[#FAF6EC] dark:bg-[#111915] border border-dashed border-black/15 dark:border-white/15 py-6 flex flex-col items-center justify-center gap-2">
+                          <CatSvg coat={coatMeta.id} locked size={116} />
+                          <div className="text-sm font-bold text-[#1A2620] dark:text-white">
+                            {isEn ? 'Mystery Cat (Pending Reveal)' : 'น้องแมวปริศนา (รอเปิดตัว)'}
+                          </div>
+                          <div className="text-xs text-[#5E6B63] dark:text-[#98A69D]">
+                            {isEn
+                              ? `${dimMeta.labelEn} · Mystery Breed`
+                              : `มิติ${dimMeta.labelTh} · สายพันธุ์ปริศนา`}
+                          </div>
+                        </div>
+
+                        <p className="text-xs text-[#5E6B63] dark:text-[#98A69D] leading-relaxed">
+                          {isEn
+                            ? `Log the first progress on "${goal.title}" to unbox & reveal this family cat!`
+                            : `บันทึกความคืบหน้าของเป้าหมาย "${goal.title}" เป็นครั้งแรก เพื่อเปิดกล่องเปิดตัวน้องแมวกันเถอะ ✨`}
+                        </p>
+
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSelectedFamilyGoalId(null);
+                            onNavigateGoals();
+                          }}
+                          className="w-full min-h-[44px] rounded-2xl bg-[#2F6B4F] hover:bg-[#25573F] text-white text-sm font-semibold transition-colors inline-flex items-center justify-center gap-2"
+                        >
+                          <Target className="w-4 h-4" />
+                          <span>
+                            {isEn ? 'Log First Progress to Reveal' : 'ไปบันทึกครั้งแรกเพื่อเปิดตัวน้องแมว'}
+                          </span>
+                        </button>
+                      </div>
+                    </div>
+                  );
+                }
 
                 return (
                   <div
@@ -2101,7 +2526,9 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
         <section className="space-y-4">
           {(() => {
             const familyCoats = new Set(
-              (familyRoom?.sharedGoals || []).map((g) => g.catCoat)
+              (familyRoom?.sharedGoals || [])
+                .filter((g) => g.currentTotal > 0)
+                .map((g) => g.catCoat)
             );
             const unlockedBreedCount = ALL_CAT_COATS.filter(
               (coatId) =>
@@ -2216,15 +2643,17 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                               }
                               className={`relative aspect-square rounded-2xl p-2 border flex flex-col items-center justify-between text-center transition-all hover:-translate-y-0.5 active:scale-[0.98] ${
                                 isBreedUnlocked
-                                  ? 'bg-white dark:bg-[#17211C] border-black/10 dark:border-white/12 shadow-2xs hover:border-[#2F6B4F]/50'
-                                  : 'bg-[#FAF8F4]/90 dark:bg-[#121A16] border-dashed border-black/12 dark:border-white/12 hover:border-[#2F6B4F]/40'
+                                  ? 'bg-white dark:bg-[#192820] border-[#2F6B4F]/45 ring-1 ring-[#2F6B4F]/15 shadow-sm hover:border-[#2F6B4F]/75'
+                                  : 'bg-[#E5E3DD]/90 dark:bg-[#0D1310] border-stone-400/50 dark:border-stone-700/70 opacity-85 hover:opacity-100 hover:border-stone-500/60'
                               }`}
                             >
                               {/* Top dimension color dot */}
                               <span
                                 aria-hidden="true"
                                 className="absolute top-2 left-2 w-2 h-2 rounded-full"
-                                style={{ backgroundColor: dim.accentHex }}
+                                style={{
+                                  backgroundColor: isBreedUnlocked ? dim.accentHex : '#78716C',
+                                }}
                               />
                               {hasFamily && unlockedPersonal.length === 0 && (
                                 <span className="absolute top-1.5 right-1.5 text-[9px] px-1 py-0.2 rounded-md bg-amber-500/15 text-amber-800 dark:text-amber-300 font-bold">
@@ -2247,10 +2676,22 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                                 )}
                               </div>
 
-                              {/* Short 1-line breed name + tiny bottom indicator */}
+                              {/* Short 1-line breed name (hidden as Mystery Cat until unlocked) */}
                               <div className="w-full space-y-0.5">
-                                <div className="text-[11px] font-semibold truncate text-[#1A2620] dark:text-[#EDF2EE]">
-                                  {isEn ? coatMeta.breedEn : coatMeta.breedTh}
+                                <div
+                                  className={`text-[11px] font-semibold truncate ${
+                                    isBreedUnlocked
+                                      ? 'text-[#1A2620] dark:text-[#EDF2EE]'
+                                      : 'text-stone-600 dark:text-stone-400'
+                                  }`}
+                                >
+                                  {isBreedUnlocked
+                                    ? isEn
+                                      ? coatMeta.breedEn
+                                      : coatMeta.breedTh
+                                    : isEn
+                                    ? 'Mystery Cat'
+                                    : 'แมวปริศนา'}
                                 </div>
                                 <div className="flex items-center justify-center gap-1 text-[9px] font-medium text-[#5E6B63] dark:text-[#98A69D]">
                                   <span
@@ -2322,8 +2763,8 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                             }
                             className={`relative aspect-square rounded-2xl p-2 border flex flex-col items-center justify-between text-center transition-all hover:-translate-y-0.5 active:scale-[0.98] ${
                               isUnlocked
-                                ? 'bg-gradient-to-b from-[#FFFBF0] to-[#F3FAF5] dark:from-[#231D13] dark:to-[#15241C] border-amber-400/55 shadow-2xs'
-                                : 'bg-[#FAF8F4]/90 dark:bg-[#121A16] border-dashed border-black/15 dark:border-white/15 hover:border-amber-400/50'
+                                ? 'bg-gradient-to-b from-[#FFFDF4] to-[#F1FAF4] dark:from-[#262014] dark:to-[#16261E] border-amber-400/80 ring-1 ring-amber-400/25 shadow-sm'
+                                : 'bg-[#E5E3DD]/90 dark:bg-[#0D1310] border-stone-400/50 dark:border-stone-700/70 opacity-85 hover:opacity-100 hover:border-amber-400/50'
                             }`}
                           >
                             {/* Family tag badge for the 3 family co-op secret cats */}
@@ -2356,13 +2797,19 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
 
                             {/* Short 1-line title + tiny progress bar or unlocked level */}
                             <div className="w-full space-y-1">
-                              <div className="text-[11px] font-semibold truncate text-[#1A2620] dark:text-[#EDF2EE]">
+                              <div
+                                className={`text-[11px] font-semibold truncate ${
+                                  isUnlocked
+                                    ? 'text-[#1A2620] dark:text-[#EDF2EE]'
+                                    : 'text-stone-600 dark:text-stone-400'
+                                }`}
+                              >
                                 {isUnlocked
                                   ? isEn
                                     ? meta.nameEn
                                     : meta.nameTh
                                   : isEn
-                                  ? 'Secret Cat'
+                                  ? 'Mystery Cat'
                                   : 'แมวปริศนา'}
                               </div>
                               {isUnlocked ? (
@@ -2405,7 +2852,7 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                     const ownedPersonal = cats.filter((c) => c.coat === coatMeta.id);
                     const unlockedPersonal = ownedPersonal.filter((c) => c.unlocked);
                     const familyMatches = (familyRoom?.sharedGoals || []).filter(
-                      (g) => g.catCoat === coatMeta.id
+                      (g) => g.currentTotal > 0 && g.catCoat === coatMeta.id
                     );
                     const isUnlocked = unlockedPersonal.length > 0 || familyMatches.length > 0;
                     const highestStage = unlockedPersonal.reduce(
@@ -2469,35 +2916,62 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
 
                             <div>
                               <h3 className="text-lg font-bold text-[#1A2620] dark:text-white">
-                                {isEn ? coatMeta.breedEn : coatMeta.breedTh}
+                                {isUnlocked
+                                  ? isEn
+                                    ? coatMeta.breedEn
+                                    : coatMeta.breedTh
+                                  : isEn
+                                  ? 'Mystery Cat'
+                                  : 'แมวปริศนา'}
                               </h3>
                               <p className="text-xs text-[#5E6B63] dark:text-[#98A69D] mt-0.5">
-                                {isEn ? coatMeta.nameEn : coatMeta.nameTh}
+                                {isUnlocked
+                                  ? isEn
+                                    ? coatMeta.nameEn
+                                    : coatMeta.nameTh
+                                  : isEn
+                                  ? `${dim.labelEn} Dimension Companion · Locked`
+                                  : `น้องแมวประจำมิติ${dim.labelTh} · ยังไม่เปิดเผยสายพันธุ์`}
                               </p>
                             </div>
                           </div>
 
-                          {/* Story / Personality */}
-                          <div className="rounded-2xl bg-[#FAF8F4] dark:bg-white/5 border border-black/8 dark:border-white/10 p-3 space-y-1">
-                            <div className="text-[11px] font-bold text-[#5E6B63] dark:text-[#98A69D]">
-                              📖 {isEn ? 'Breed Story & Personality' : 'เรื่องราวและนิสัยของสายพันธุ์'}
-                            </div>
-                            <p className="text-xs text-[#1A2620] dark:text-[#EDF2EE] leading-relaxed">
-                              {isEn ? coatMeta.taglineEn : coatMeta.taglineTh}
-                            </p>
-                          </div>
+                          {isUnlocked ? (
+                            <>
+                              {/* Story / Personality */}
+                              <div className="rounded-2xl bg-[#FAF8F4] dark:bg-white/5 border border-black/8 dark:border-white/10 p-3 space-y-1">
+                                <div className="text-[11px] font-bold text-[#5E6B63] dark:text-[#98A69D]">
+                                  📖 {isEn ? 'Breed Story & Personality' : 'เรื่องราวและนิสัยของสายพันธุ์'}
+                                </div>
+                                <p className="text-xs text-[#1A2620] dark:text-[#EDF2EE] leading-relaxed">
+                                  {isEn ? coatMeta.taglineEn : coatMeta.taglineTh}
+                                </p>
+                              </div>
 
-                          {/* Passive Trait / Dimension Bond */}
-                          <div className="rounded-2xl bg-[#2F6B4F]/8 dark:bg-[#2F6B4F]/15 border border-[#2F6B4F]/25 p-3 space-y-1">
-                            <div className="text-[11px] font-bold text-[#2F6B4F] dark:text-[#7AC49D]">
-                              ✨ {isEn ? 'Companion Specialty' : 'ความสามารถประจำสายพันธุ์'}
+                              {/* Passive Trait / Dimension Bond */}
+                              <div className="rounded-2xl bg-[#2F6B4F]/8 dark:bg-[#2F6B4F]/15 border border-[#2F6B4F]/25 p-3 space-y-1">
+                                <div className="text-[11px] font-bold text-[#2F6B4F] dark:text-[#7AC49D]">
+                                  ✨ {isEn ? 'Companion Specialty' : 'ความสามารถประจำสายพันธุ์'}
+                                </div>
+                                <p className="text-xs text-[#1A2620] dark:text-[#EDF2EE] leading-relaxed">
+                                  {isEn
+                                    ? `Grows stronger from every ${dim.labelEn} goal log and evolves through 4 stages up to Hall of Fame.`
+                                    : `เติบโตและเก็บเลเวลจากทุกความคืบหน้าในมิติ${dim.labelTh} พร้อมพัฒนาครบ 4 ช่วงวัยสู่หอเกียรติยศ`}
+                                </p>
+                              </div>
+                            </>
+                          ) : (
+                            <div className="rounded-2xl bg-stone-100 dark:bg-stone-900/60 border border-stone-300/60 dark:border-stone-700/70 p-3.5 text-center space-y-1">
+                              <div className="text-xs font-semibold text-stone-700 dark:text-stone-300">
+                                🔒 {isEn ? 'Breed Identity Hidden' : 'ยังไม่เปิดเผยสายพันธุ์'}
+                              </div>
+                              <p className="text-[11px] text-stone-600 dark:text-stone-400 leading-relaxed">
+                                {isEn
+                                  ? 'Unlock this companion to reveal its true breed name, personality story, and special traits.'
+                                  : 'ปลดล็อกน้องแมวตัวนี้เพื่อเปิดเผยชื่อสายพันธุ์ ลวดลายที่แท้จริง และเรื่องราวของน้องนะ ✨'}
+                              </p>
                             </div>
-                            <p className="text-xs text-[#1A2620] dark:text-[#EDF2EE] leading-relaxed">
-                              {isEn
-                                ? `Grows stronger from every ${dim.labelEn} goal log and evolves through 4 stages up to Hall of Fame.`
-                                : `เติบโตและเก็บเลเวลจากทุกความคืบหน้าในมิติ${dim.labelTh} พร้อมพัฒนาครบ 4 ช่วงวัยสู่หอเกียรติยศ`}
-                            </p>
-                          </div>
+                          )}
 
                           {/* Unlock Condition & Progress */}
                           <div className="space-y-1.5">
@@ -2695,25 +3169,40 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                           </div>
                         </div>
 
-                        {/* Passive Skill */}
-                        <div className="rounded-2xl bg-amber-500/10 border border-amber-400/35 p-3 space-y-1">
-                          <div className="text-[11px] font-bold text-amber-800 dark:text-amber-300">
-                            ⚡ {isEn ? 'Passive Skill' : 'สกิลติดตัว (Passive Skill)'}
-                          </div>
-                          <p className="text-xs text-[#1A2620] dark:text-[#EDF2EE] leading-relaxed">
-                            {isEn ? meta.buffEn : meta.buffTh}
-                          </p>
-                        </div>
+                        {isUnlocked ? (
+                          <>
+                            {/* Passive Skill */}
+                            <div className="rounded-2xl bg-amber-500/10 border border-amber-400/35 p-3 space-y-1">
+                              <div className="text-[11px] font-bold text-amber-800 dark:text-amber-300">
+                                ⚡ {isEn ? 'Passive Skill' : 'สกิลติดตัว (Passive Skill)'}
+                              </div>
+                              <p className="text-xs text-[#1A2620] dark:text-[#EDF2EE] leading-relaxed">
+                                {isEn ? meta.buffEn : meta.buffTh}
+                              </p>
+                            </div>
 
-                        {/* Breed Story / Personality */}
-                        <div className="rounded-2xl bg-[#FAF8F4] dark:bg-white/5 border border-black/8 dark:border-white/10 p-3 space-y-1">
-                          <div className="text-[11px] font-bold text-[#5E6B63] dark:text-[#98A69D]">
-                            📖 {isEn ? 'Story & Personality' : 'เรื่องราวและนิสัยของสายพันธุ์'}
+                            {/* Breed Story / Personality */}
+                            <div className="rounded-2xl bg-[#FAF8F4] dark:bg-white/5 border border-black/8 dark:border-white/10 p-3 space-y-1">
+                              <div className="text-[11px] font-bold text-[#5E6B63] dark:text-[#98A69D]">
+                                📖 {isEn ? 'Story & Personality' : 'เรื่องราวและนิสัยของสายพันธุ์'}
+                              </div>
+                              <p className="text-xs text-[#1A2620] dark:text-[#EDF2EE] leading-relaxed">
+                                {isEn ? meta.titleEn : meta.titleTh}
+                              </p>
+                            </div>
+                          </>
+                        ) : (
+                          <div className="rounded-2xl bg-stone-100 dark:bg-stone-900/60 border border-stone-300/60 dark:border-stone-700/70 p-3.5 text-center space-y-1">
+                            <div className="text-xs font-semibold text-stone-700 dark:text-stone-300">
+                              🔒 {isEn ? 'Secret Skill & Breed Hidden' : 'ความสามารถและสายพันธุ์ยังเป็นความลับ'}
+                            </div>
+                            <p className="text-[11px] text-stone-600 dark:text-stone-400 leading-relaxed">
+                              {isEn
+                                ? 'Complete the milestone below to welcome this secret cat and reveal its passive skill.'
+                                : 'ทำเงื่อนไขด้านล่างให้สำเร็จเพื่อปลดล็อกน้องแมวปริศนาและเปิดเผยสกิลพิเศษ ✨'}
+                            </p>
                           </div>
-                          <p className="text-xs text-[#1A2620] dark:text-[#EDF2EE] leading-relaxed">
-                            {isEn ? meta.titleEn : meta.titleTh}
-                          </p>
-                        </div>
+                        )}
 
                         {/* Unlock Condition + Live Progress Bar */}
                         <div className="space-y-1.5">
@@ -3177,81 +3666,176 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
         </section>
       )}
 
-      {/* Assistant Challenge Prompt if any cat became chubby/overfed */}
-      {chubbyCatsNeedingPrompt.length > 0 && (
-        <section
-          aria-label={isEn ? 'Goal Upgrade Suggestion' : 'คำแนะนำจากผู้ช่วยเรื่องเป้าหมาย'}
-          className="rounded-3xl bg-[#FFF6E9] dark:bg-[#262015] border border-[#D9822B]/35 p-4 sm:p-5 space-y-3"
-        >
-          {chubbyCatsNeedingPrompt.map((chubbyCat) => {
-            const linkedGoal = goals.find((g) => g.id === chubbyCat.goalId);
-            return (
-              <div key={chubbyCat.id} className="flex flex-col gap-3">
-                <div className="flex items-start gap-3 w-full">
-                  <div className="w-10 h-10 rounded-2xl bg-[#D9822B]/15 text-[#C26D27] flex items-center justify-center shrink-0 mt-0.5">
-                    <TrendingUp className="w-5 h-5" />
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <div className="text-xs font-semibold text-[#C26D27]">
-                      {isEn
-                        ? 'Your cat is getting pleasantly chubby!'
-                        : 'ผู้ช่วยสังเกตว่าน้องเริ่มอ้วนตุ้ยนุ้ยแล้ว!'}
-                    </div>
-                    <p className="text-sm font-medium mt-1 leading-relaxed break-words">
-                      {isEn ? (
-                        <>
-                          {chubbyCat.name} earned so many rewards from{' '}
-                          <strong>&ldquo;{linkedGoal?.title || chubbyCat.goalTitle}&rdquo;</strong>.
-                          Ready to gently level up this goal?
-                        </>
-                      ) : (
-                        <>
-                          {chubbyCat.name} ได้รับรางวัลจากเป้าหมาย{' '}
-                          <strong>&ldquo;{linkedGoal?.title || chubbyCat.goalTitle}&rdquo;</strong>{' '}
-                          เยอะจนอ้วนกลมเลย อยากลองปรับเป้าหมายให้ท้าทายขึ้นไหม?
-                        </>
-                      )}
-                    </p>
-                  </div>
+      {/* Assistant Challenge Prompt if any cat became chubby/overfed (Max 2 visible, Swipe to Snooze/Dismiss, Snooze All) */}
+      {chubbyCatsNeedingPrompt.length > 0 && (() => {
+        const visibleChallenges = showAllChallengePrompts
+          ? chubbyCatsNeedingPrompt
+          : chubbyCatsNeedingPrompt.slice(0, 2);
+
+        return (
+          <section
+            aria-label={
+              isEn ? 'Challenge Level-Up Advisor' : 'ผู้ช่วยแนะนำปรับระดับความท้าทาย'
+            }
+            className="rounded-3xl bg-[#FFF6E9] dark:bg-[#262015] border border-[#D9822B]/35 p-3.5 sm:p-4 space-y-2.5"
+          >
+            {/* Compact Header with Title + "ไว้ถามทีหลังทั้งหมด" button */}
+            <div className="flex flex-wrap items-center justify-between gap-2 px-0.5">
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center gap-1.5 text-xs sm:text-sm font-semibold text-[#A85917] dark:text-[#F4B96A]">
+                  <TrendingUp className="w-4 h-4 shrink-0" />
+                  <span className="truncate">
+                    {isEn
+                      ? `Challenge Level-Up Advisor (${chubbyCatsNeedingPrompt.length})`
+                      : `ผู้ช่วยแนะนำปรับระดับความท้าทาย (${chubbyCatsNeedingPrompt.length})`}
+                  </span>
                 </div>
-                <div className="flex flex-wrap items-center gap-2">
-                  {linkedGoal && (
-                    <>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          onChallengeGoalUpgrade(linkedGoal.id);
-                          onActionToast?.(
-                            isEn ? 'Goal target leveled up +25%' : 'ปรับเป้าหมายท้าทายขึ้น +25% แล้ว',
-                            linkedGoal.title
-                          );
-                        }}
-                        className="min-h-[38px] px-3.5 rounded-xl bg-[#2F6B4F] text-white text-xs font-medium hover:bg-[#25573F]"
-                      >
-                        {isEn ? 'Level Up +25%' : 'เพิ่มความท้าทาย +25%'}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => onEditGoal(linkedGoal)}
-                        className="min-h-[38px] px-3.5 rounded-xl bg-white dark:bg-[#17211C] border border-black/12 dark:border-white/15 text-xs font-medium"
-                      >
-                        {isEn ? 'Edit Target' : 'ปรับเป้าหมายเอง'}
-                      </button>
-                    </>
-                  )}
-                  <button
-                    type="button"
-                    onClick={() => onDismissChubbyChallenge(chubbyCat.id)}
-                    className="min-h-[38px] px-3 rounded-xl text-xs text-[#5E6B63] dark:text-[#98A69D] hover:bg-black/5 dark:hover:bg-white/5"
-                  >
-                    {isEn ? 'Later' : 'ไว้ทีหลัง'}
-                  </button>
-                </div>
+                <p className="text-[11px] text-[#7A6147] dark:text-[#BBA58A] mt-0.5">
+                  {isEn
+                    ? 'Swipe right = Ask later ➡️ · Swipe left = Skip round ⬅️'
+                    : 'ปัดขวา = ไว้ถามทีหลัง ➡️ · ปัดซ้าย = ข้ามรอบนี้ ⬅️'}
+                </p>
               </div>
-            );
-          })}
-        </section>
-      )}
+
+              <button
+                type="button"
+                onClick={handleSnoozeAllChallenges}
+                className="min-h-[32px] px-2.5 rounded-xl bg-white/90 dark:bg-[#17211C]/90 border border-[#D9822B]/35 text-[11px] font-semibold text-[#A85917] dark:text-[#F4B96A] hover:bg-[#D9822B]/12 transition-colors inline-flex items-center gap-1 whitespace-nowrap shrink-0"
+              >
+                <Clock className="w-3.5 h-3.5 shrink-0" />
+                <span>{isEn ? 'Ask all later' : 'ไว้ถามทีหลังทั้งหมด'}</span>
+              </button>
+            </div>
+
+            {/* Max 2 visible cards (expandable) with Swipe Right (Snooze) & Swipe Left (Dismiss Round) */}
+            <div className="space-y-2.5">
+              {visibleChallenges.map((chubbyCat) => {
+                const linkedGoal = goals.find((g) => g.id === chubbyCat.goalId);
+                return (
+                  <UnifiedSwipeCard
+                    key={chubbyCat.id}
+                    language={language}
+                    roundedClass="rounded-2xl"
+                    animateExit
+                    snoozeIcon="clock"
+                    completeVariant="dismiss"
+                    snoozeLabel={isEn ? 'Ask later ➡️' : 'ไว้ถามทีหลัง ➡️'}
+                    completeLabel={isEn ? '⬅️ Skip round' : '⬅️ ข้ามรอบนี้'}
+                    onSnoozeTomorrow={() => handleSnoozeChallengeCard(chubbyCat)}
+                    onComplete={() => handleSkipChallengeRound(chubbyCat)}
+                  >
+                    <div className="relative rounded-2xl bg-white/92 dark:bg-[#1B1914]/95 border border-[#D9822B]/25 p-3.5 space-y-2.5">
+                      {/* Quick Close (✕) Button at Top-Right */}
+                      <button
+                        type="button"
+                        onClick={() => handleSnoozeChallengeCard(chubbyCat)}
+                        aria-label={isEn ? 'Snooze this suggestion' : 'ซ่อนคำแนะนำนี้ไว้ถามทีหลัง'}
+                        title={isEn ? 'Ask later' : 'ไว้ถามทีหลัง'}
+                        className="absolute top-2.5 right-2.5 min-h-[28px] min-w-[28px] rounded-lg flex items-center justify-center text-[#7A6147] dark:text-[#BBA58A] hover:text-[#1A2620] dark:hover:text-white hover:bg-black/6 dark:hover:bg-white/10 transition-colors"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+
+                      <div className="flex items-start gap-2.5 pr-7">
+                        <div className="w-9 h-9 rounded-xl bg-[#D9822B]/15 text-[#C26D27] flex items-center justify-center shrink-0 mt-0.5">
+                          <TrendingUp className="w-4 h-4" />
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <div className="text-[11px] font-semibold text-[#C26D27] dark:text-[#F4B96A]">
+                            {isEn
+                              ? `${chubbyCat.name} is getting pleasantly chubby!`
+                              : `${chubbyCat.name} เริ่มอ้วนตุ้ยนุ้ยแล้ว!`}
+                          </div>
+                          <p className="text-xs sm:text-sm font-medium mt-0.5 leading-relaxed break-words text-[#1A2620] dark:text-[#EDF2EE]">
+                            {isEn ? (
+                              <>
+                                Ready to gently level up{' '}
+                                <strong>
+                                  &ldquo;{linkedGoal?.title || chubbyCat.goalTitle}&rdquo;
+                                </strong>
+                                ?
+                              </>
+                            ) : (
+                              <>
+                                น้องได้รางวัลจาก{' '}
+                                <strong>
+                                  &ldquo;{linkedGoal?.title || chubbyCat.goalTitle}&rdquo;
+                                </strong>{' '}
+                                เยอะเลย อยากปรับเป้าหมายให้ท้าทายขึ้นไหม?
+                              </>
+                            )}
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {linkedGoal && (
+                          <>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                onChallengeGoalUpgrade(linkedGoal.id);
+                                onActionToast?.(
+                                  isEn
+                                    ? 'Goal target leveled up +25%'
+                                    : 'ปรับเป้าหมายท้าทายขึ้น +25% แล้ว',
+                                  linkedGoal.title
+                                );
+                              }}
+                              className="min-h-[34px] px-3 rounded-xl bg-[#2F6B4F] text-white text-xs font-medium hover:bg-[#25573F]"
+                            >
+                              {isEn ? 'Level Up +25%' : 'เพิ่มความท้าทาย +25%'}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => onEditGoal(linkedGoal)}
+                              className="min-h-[34px] px-3 rounded-xl bg-[#FAF8F4] dark:bg-white/5 border border-black/12 dark:border-white/15 text-xs font-medium"
+                            >
+                              {isEn ? 'Edit Target' : 'ปรับเป้าหมายเอง'}
+                            </button>
+                          </>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => handleSnoozeChallengeCard(chubbyCat)}
+                          className="min-h-[34px] px-2.5 rounded-xl text-xs text-[#5E6B63] dark:text-[#98A69D] hover:bg-black/5 dark:hover:bg-white/5 ml-auto"
+                        >
+                          {isEn ? 'Later' : 'ไว้ทีหลัง'}
+                        </button>
+                      </div>
+                    </div>
+                  </UnifiedSwipeCard>
+                );
+              })}
+            </div>
+
+            {/* Show All / Collapse Toggle when > 2 suggestions */}
+            {chubbyCatsNeedingPrompt.length > 2 && (
+              <button
+                type="button"
+                onClick={() => setShowAllChallengePrompts((prev) => !prev)}
+                className="w-full min-h-[34px] rounded-xl bg-white/75 dark:bg-white/[0.06] border border-[#D9822B]/25 text-xs font-semibold text-[#A85917] dark:text-[#F4B96A] hover:bg-white dark:hover:bg-white/10 transition-colors flex items-center justify-center gap-1.5"
+              >
+                {showAllChallengePrompts ? (
+                  <>
+                    <span>{isEn ? 'Collapse suggestions' : 'ย่อคำแนะนำลง'}</span>
+                    <ChevronUp className="w-3.5 h-3.5" />
+                  </>
+                ) : (
+                  <>
+                    <span>
+                      {isEn
+                        ? `View all suggestions (${chubbyCatsNeedingPrompt.length})`
+                        : `ดูคำแนะนำทั้งหมด (${chubbyCatsNeedingPrompt.length})`}
+                    </span>
+                    <ChevronDown className="w-3.5 h-3.5" />
+                  </>
+                )}
+              </button>
+            )}
+          </section>
+        );
+      })()}
 
       {/* Context-Aware Customize Mode Banner for Cat Sanctuary */}
       {customizeMode && (
@@ -3277,6 +3861,7 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                   onClick={() => {
                     onResetCatPositions('room');
                     onResetCatPositions('garden');
+                    onResetCatPositions('bedroom');
                     onActionToast?.(
                       isEn ? 'Reset cat positions' : 'รีเซ็ตตำแหน่งน้องแมวเรียบร้อยแล้ว'
                     );
@@ -3386,6 +3971,7 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
             <div key="roomScene" ref={livingRoomRef} data-tour="cat-living-room" className="scroll-mt-20">
               <CatLivingRoom
                 cats={activeCats}
+                unlockedCatCount={cats.filter((c) => c.unlocked).length}
                 selectedCatId={activeCat?.id || ''}
                 onSelectCat={handleLivingRoomSelect}
                 onMoveCatPosition={onMoveCatPosition}
@@ -3643,8 +4229,8 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                             {activeCat.unlocked
                               ? activeCat.name
                               : isEn
-                              ? 'Mystery Cat (Locked)'
-                              : 'น้องแมวปริศนา'}
+                              ? 'Mystery Cat (Pending Reveal)'
+                              : 'น้องแมวปริศนา (รอเปิดตัว)'}
                           </h2>
                           {activeCat.unlocked && (
                             <span
@@ -3952,14 +4538,14 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                 <div className="text-xs text-[#5E6B63] dark:text-[#98A69D] break-words">
                   {isEn
                     ? `${DIMENSION_MAP[activeCat.dimension].labelEn} · Mystery Breed`
-                    : `${DIMENSION_MAP[activeCat.dimension].labelTh} · สายพันธุ์ปริศนา`}
+                    : `มิติ${DIMENSION_MAP[activeCat.dimension].labelTh} · สายพันธุ์ปริศนา`}
                 </div>
                 <h2 className="text-xl font-semibold mt-0.5 break-words">
-                  {isEn ? 'Mystery Cat (Locked)' : 'น้องแมวปริศนา (รอปลดล็อค)'}
+                  {isEn ? 'Mystery Cat (Pending Reveal)' : 'น้องแมวปริศนา (รอเปิดตัว)'}
                 </h2>
               </div>
               <span className="text-xs font-medium text-[#C26D27] whitespace-nowrap shrink-0">
-                {isEn ? 'Not started yet' : 'ยังไม่เริ่มเป้าหมาย'}
+                {isEn ? 'Pending reveal (?)' : 'รอเปิดตัว (?)'}
               </span>
             </div>
 
@@ -3974,8 +4560,8 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
               <CatSvg coat={activeCat.coat} stage={1} locked size={152} />
               <p className="text-xs text-[#5E6B63] dark:text-[#98A69D] max-w-sm leading-relaxed">
                 {isEn
-                  ? 'Log your first progress on this goal to reveal this mystery cat and receive +30 exclusive cat food!'
-                  : 'ลงมือทำและบันทึกความคืบหน้าครั้งแรกในเป้าหมายนี้ เพื่อเผยโฉมหน้าน้องแมวและรับอาหารเฉพาะตัว +30 หน่วย'}
+                  ? 'Log your first progress on this goal to unbox & reveal this mystery cat and receive +30 exclusive cat food!'
+                  : 'ลงมือทำและบันทึกความคืบหน้าครั้งแรกในเป้าหมายนี้ เพื่อเปิดกล่องเปิดตัวน้องแมวและรับอาหารเฉพาะตัว +30 หน่วย ✨'}
               </p>
             </div>
 
@@ -4001,7 +4587,7 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                 className="w-full min-h-[44px] rounded-2xl bg-[#2F6B4F] text-white text-sm font-medium hover:bg-[#25573F] transition-colors flex items-center justify-center gap-2"
               >
                 <Target className="w-4 h-4" />
-                <span>{isEn ? 'Log Progress to Unlock' : 'ไปบันทึกความคืบหน้าเพื่อปลดล็อค'}</span>
+                <span>{isEn ? 'Log First Progress to Reveal' : 'ไปบันทึกความคืบหน้าเพื่อเปิดตัวน้องแมว'}</span>
               </button>
             </div>
           </section>
@@ -4206,11 +4792,21 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
 
                 {/* Vertical Icon Controls Beside Cat Image: Snacks, Meals & Play */}
                 {!activeCatCare?.isRunaway && (
-                  <div
-                    role="group"
-                    aria-label={isEn ? 'Feed snacks, meals, or play with cat' : 'ปุ่มขนม อาหาร และเล่นกับแมว'}
-                    className="flex flex-col items-center gap-2 shrink-0 relative z-10"
-                  >
+                  <div className="flex flex-col items-end gap-1.5 shrink-0 relative z-10">
+                    {highlightedFeedCatId === activeCat.id && (
+                      <div className="px-2.5 py-1 rounded-xl bg-amber-500 text-white text-[11px] font-semibold shadow-md animate-bounce whitespace-nowrap">
+                        {isEn ? '🎁 Tap to give a welcome treat!' : '🎁 แตะให้ขนมต้อนรับน้องเลย!'}
+                      </div>
+                    )}
+                    <div
+                      role="group"
+                      aria-label={isEn ? 'Feed snacks, meals, or play with cat' : 'ปุ่มขนม อาหาร และเล่นกับแมว'}
+                      className={`flex flex-col items-center gap-2 rounded-2xl transition-all ${
+                        highlightedFeedCatId === activeCat.id
+                          ? 'p-1.5 ring-2 ring-amber-400 bg-amber-50/85 dark:bg-amber-950/35 shadow-md'
+                          : ''
+                      }`}
+                    >
                     {(
                       [
                         {
@@ -4273,6 +4869,7 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                     >
                       <Heart className="w-4 h-4 fill-current" />
                     </button>
+                    </div>
                   </div>
                 )}
               </div>
@@ -4591,11 +5188,13 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
               </div>
             )}
 
-            {/* 8-Item Visual Grid */}
-            <div className="grid grid-cols-4 gap-2 sm:gap-2.5">
+            {/* 18-Item Scrollable Visual Grid */}
+            <div className="grid grid-cols-3 sm:grid-cols-4 gap-2 sm:gap-2.5 max-h-[270px] overflow-y-auto pr-1">
               {CAT_ROOM_SHOP_ITEMS.map((item) => {
                 const isOwned = ownedRoomItems.includes(item.id);
-                const isPlaced = placedRoomItems.includes(item.id);
+                const isPlacedRoom = placedRoomItems.includes(item.id);
+                const isPlacedPark = placedParkItems.includes(item.id);
+                const isPlacedAnywhere = isPlacedRoom || isPlacedPark;
                 const canAfford = availableMilestoneCoins >= item.priceCoins;
                 const isInspected = selectedShopItemId === item.id;
                 const itemName = isEn ? item.nameEn : item.nameTh;
@@ -4608,7 +5207,7 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                     className={`relative rounded-2xl border p-2.5 flex flex-col items-center justify-between gap-1.5 text-center transition-all active:scale-[0.98] min-h-[104px] ${
                       isInspected
                         ? 'ring-2 ring-[#2F6B4F] border-[#2F6B4F] bg-[#2F6B4F]/10'
-                        : isPlaced
+                        : isPlacedAnywhere
                         ? 'bg-[#2F6B4F]/8 border-[#2F6B4F]/40 dark:bg-[#2F6B4F]/18'
                         : isOwned
                         ? 'bg-[#FAF8F4] dark:bg-white/[0.05] border-[#2F6B4F]/25'
@@ -4625,16 +5224,17 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                     {isOwned ? (
                       <span
                         className={`text-[10px] font-semibold leading-none inline-flex items-center gap-0.5 ${
-                          isPlaced
+                          isPlacedAnywhere
                             ? 'text-[#2F6B4F] dark:text-[#7AC49D]'
                             : 'text-[#5E6B63] dark:text-[#98A69D]'
                         }`}
                       >
-                        {isPlaced ? (
-                          <>
-                            <Check className="w-2.5 h-2.5" />
-                            <span>{isEn ? 'Placed' : 'ในห้อง'}</span>
-                          </>
+                        {isPlacedRoom && isPlacedPark ? (
+                          <span>🏠🌳 {isEn ? 'Both' : 'ทั้งคู่'}</span>
+                        ) : isPlacedRoom ? (
+                          <span>🏠 {isEn ? 'Room' : 'ในห้อง'}</span>
+                        ) : isPlacedPark ? (
+                          <span>🌳 {isEn ? 'Park' : 'ในสวน'}</span>
                         ) : (
                           <span>{isEn ? 'Owned' : 'ในคลัง'}</span>
                         )}
@@ -4650,14 +5250,15 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
               })}
             </div>
 
-            {/* Selected Shop Item Inspector & Purchase/Place Action */}
+            {/* Selected Shop Item Inspector & Dual Room/Park Placement Selector */}
             {(() => {
               const activeItem =
                 CAT_ROOM_SHOP_ITEMS.find((i) => i.id === selectedShopItemId) ||
                 CAT_ROOM_SHOP_ITEMS[0];
               if (!activeItem) return null;
               const isOwned = ownedRoomItems.includes(activeItem.id);
-              const isPlaced = placedRoomItems.includes(activeItem.id);
+              const isPlacedRoom = placedRoomItems.includes(activeItem.id);
+              const isPlacedPark = placedParkItems.includes(activeItem.id);
               const canAfford = availableMilestoneCoins >= activeItem.priceCoins;
               const itemName = isEn ? activeItem.nameEn : activeItem.nameTh;
               const itemDesc = isEn ? activeItem.descEn : activeItem.descTh;
@@ -4673,10 +5274,18 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                         <h3 className="text-sm sm:text-base font-semibold truncate">{itemName}</h3>
                         <span className="text-xs font-mono-num font-semibold text-[#9A6012] dark:text-[#F0B45A] shrink-0">
                           {isOwned
-                            ? isPlaced
+                            ? isPlacedRoom && isPlacedPark
+                              ? isEn
+                                ? '✓ Room & Park'
+                                : '✓ ห้อง & สวน'
+                              : isPlacedRoom
                               ? isEn
                                 ? '✓ In Room'
-                                : '✓ วางในห้องแล้ว'
+                                : '✓ วางในห้อง'
+                              : isPlacedPark
+                              ? isEn
+                                ? '✓ In Park'
+                                : '✓ วางในสวน'
                               : isEn
                               ? 'In Inventory'
                               : 'เก็บในคลัง'
@@ -4692,39 +5301,79 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                   </div>
 
                   {isOwned ? (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const willPlace = !isPlaced;
-                        onTogglePlaceRoomItem?.(activeItem.id);
-                        if (willPlace) {
-                          setShowShopModal(false);
-                          setSelectedShopItemId(null);
-                          triggerRoomSparkle(activeItem.id);
-                          onActionToast?.(
-                            isEn ? `Placed ${itemName} in room` : `วาง "${itemName}" ในห้องแมวแล้ว`,
-                            isEn ? 'Check out the living room!' : 'ดูเอฟเฟกต์ปิ๊งๆ ในห้องนั่งเล่นได้เลย'
-                          );
-                        } else {
-                          onActionToast?.(
-                            isEn ? `Stored ${itemName}` : `เก็บ "${itemName}" เข้าคลังแล้ว`
-                          );
-                        }
-                      }}
-                      className={`w-full min-h-[44px] rounded-xl text-sm font-semibold transition-colors ${
-                        isPlaced
-                          ? 'bg-white dark:bg-[#17211C] border border-black/12 dark:border-white/15 hover:border-rose-500/50'
-                          : 'bg-[#2F6B4F] text-white hover:bg-[#25573F]'
-                      }`}
-                    >
-                      {isPlaced
-                        ? isEn
-                          ? 'Store in Inventory'
-                          : 'เก็บเข้าคลังชั่วคราว'
-                        : isEn
-                        ? 'Place in Cat Room'
-                        : 'นำมาวางในห้องแมว'}
-                    </button>
+                    <div className="space-y-2">
+                      <div className="text-[11px] font-semibold text-[#5E6B63] dark:text-[#98A69D]">
+                        {isEn ? 'Choose where to display:' : 'เลือกสถานที่ที่จะวางตกแต่ง:'}
+                      </div>
+                      <div className="grid grid-cols-2 gap-2">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const willPlace = !isPlacedRoom;
+                            onTogglePlaceRoomItem?.(activeItem.id);
+                            if (willPlace) {
+                              triggerRoomSparkle(activeItem.id);
+                              onActionToast?.(
+                                isEn ? `Placed ${itemName} in Private Room` : `วาง "${itemName}" ในห้องนั่งเล่นส่วนตัวแล้ว`
+                              );
+                            } else {
+                              onActionToast?.(
+                                isEn ? `Removed ${itemName} from Private Room` : `เก็บ "${itemName}" ออกจากห้องนั่งเล่นแล้ว`
+                              );
+                            }
+                          }}
+                          className={`min-h-[44px] px-3 rounded-xl text-xs font-semibold border transition-colors flex items-center justify-center gap-1.5 ${
+                            isPlacedRoom
+                              ? 'bg-[#2F6B4F] text-white border-[#2F6B4F]'
+                              : 'bg-white dark:bg-[#17211C] text-[#1A2620] dark:text-[#EDF2EE] border-black/12 dark:border-white/15 hover:border-[#2F6B4F]/60'
+                          }`}
+                        >
+                          <span>🏠</span>
+                          <span className="truncate">
+                            {isPlacedRoom
+                              ? isEn
+                                ? 'Private Room ✓'
+                                : 'ห้องส่วนตัว ✓'
+                              : isEn
+                              ? 'Private Room'
+                              : 'วางห้องส่วนตัว'}
+                          </span>
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const willPlace = !isPlacedPark;
+                            onTogglePlaceParkItem?.(activeItem.id);
+                            if (willPlace) {
+                              onActionToast?.(
+                                isEn ? `Placed ${itemName} in Cat Park` : `วาง "${itemName}" ในสวนแมวส่วนกลางแล้ว 🌳`
+                              );
+                            } else {
+                              onActionToast?.(
+                                isEn ? `Removed ${itemName} from Cat Park` : `เก็บ "${itemName}" ออกจากสวนแมวส่วนกลางแล้ว`
+                              );
+                            }
+                          }}
+                          className={`min-h-[44px] px-3 rounded-xl text-xs font-semibold border transition-colors flex items-center justify-center gap-1.5 ${
+                            isPlacedPark
+                              ? 'bg-[#2F6B4F] text-white border-[#2F6B4F]'
+                              : 'bg-white dark:bg-[#17211C] text-[#1A2620] dark:text-[#EDF2EE] border-black/12 dark:border-white/15 hover:border-[#2F6B4F]/60'
+                          }`}
+                        >
+                          <span>🌳</span>
+                          <span className="truncate">
+                            {isPlacedPark
+                              ? isEn
+                                ? 'Cat Park ✓'
+                                : 'สวนแมวส่วนกลาง ✓'
+                              : isEn
+                              ? 'Cat Park'
+                              : 'วางสวนแมวกลาง'}
+                          </span>
+                        </button>
+                      </div>
+                    </div>
                   ) : (
                     <button
                       type="button"

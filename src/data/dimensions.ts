@@ -578,7 +578,368 @@ export const CAT_ROOM_SHOP_ITEMS: CatRoomShopItem[] = [
     emoji: '🏰',
     category: 'furniture',
   },
+  {
+    id: 'donut_bed',
+    nameTh: 'เบาะนอนโดนัทขนนุ่ม',
+    nameEn: 'Donut Nest Bed',
+    descTh: 'เบาะกลมขอบนูนโอบอุ่น นอนขดตัวฟินทั้งวัน',
+    descEn: 'Plush bolstered donut bed for curled-up naps',
+    priceCoins: 45,
+    emoji: '🍩',
+    category: 'cozy',
+  },
+  {
+    id: 'ceramic_bowl',
+    nameTh: 'ชามอาหารเซรามิกลายแมว',
+    nameEn: 'Ceramic Cat Bowls',
+    descTh: 'ชามคู่น้ำ-อาหารยกสูง ช่วยให้ทานสบายคอ',
+    descEn: 'Elevated ceramic twin bowls for comfy dining',
+    priceCoins: 35,
+    emoji: '🥣',
+    category: 'cozy',
+  },
+  {
+    id: 'air_plant',
+    nameTh: 'ต้นไม้ฟอกอากาศใบสวย',
+    nameEn: 'Air-Purifying Monstera',
+    descTh: 'เติมความสดชื่นสีเขียวให้มุมโปรดของบ้านและสวน',
+    descEn: 'Lush pet-safe leafy plant for fresh green vibes',
+    priceCoins: 50,
+    emoji: '🌿',
+    category: 'cozy',
+  },
+  {
+    id: 'soft_rug',
+    nameTh: 'พรมถักนุ่มลายอุ้งเท้า',
+    nameEn: 'Woven Paw Rug',
+    descTh: 'พรมสีครีมทอมือ นุ่มสบายทุกก้าวที่น้องเดินผ่าน',
+    descEn: 'Soft hand-woven rug for lounging and stretching',
+    priceCoins: 55,
+    emoji: '🧶',
+    category: 'cozy',
+  },
+  {
+    id: 'photo_frame',
+    nameTh: 'กรอบรูปความทรงจำ',
+    nameEn: 'Memory Photo Frame',
+    descTh: 'กรอบไม้เก็บรูปความสำเร็จเล็กๆ ที่น่าภูมิใจ',
+    descEn: 'Warm wooden frame celebrating small milestones',
+    priceCoins: 40,
+    emoji: '🖼️',
+    category: 'cozy',
+  },
+  {
+    id: 'scratch_post',
+    nameTh: 'เสาฝนเล็บเชือกป่านธรรมชาติ',
+    nameEn: 'Natural Sisal Post',
+    descTh: 'เสาฝนเล็บห้อยลูกปอมปอม ถูกใจสายเกาเล็บสุดๆ',
+    descEn: 'Sturdy sisal scratching post with dangling pom-pom',
+    priceCoins: 50,
+    emoji: '🪵',
+    category: 'toy',
+  },
+  {
+    id: 'bookshelf',
+    nameTh: 'ชั้นหนังสือไม้โอ๊ค',
+    nameEn: 'Oak Mini Bookshelf',
+    descTh: 'ชั้นไม้สไตล์ญี่ปุ่น เก็บสมุดบันทึกและเป็นมุมปีนเล่น',
+    descEn: 'Warm oak bookcase that doubles as a cat perch',
+    priceCoins: 75,
+    emoji: '📚',
+    category: 'furniture',
+  },
+  {
+    id: 'window_hammock',
+    nameTh: 'เปลนอนชมวิวรับแดด',
+    nameEn: 'Sunlit Perch Hammock',
+    descTh: 'เปลผ้านุ่มรับลมรับแดดอุ่นๆ ชมนกเพลินตลอดบ่าย',
+    descEn: 'Sunny suspended hammock for bird-watching naps',
+    priceCoins: 85,
+    emoji: '🌤️',
+    category: 'furniture',
+  },
+  {
+    id: 'teepee_tent',
+    nameTh: 'เต็นท์กระโจมแคมป์ปิ้ง',
+    nameEn: 'Cozy Cat Teepee Tent',
+    descTh: 'กระโจมผ้าฝ้ายสไตล์มินิมอล วางในห้องหรือสวนก็น่ารัก',
+    descEn: 'Minimal canvas teepee hideout for indoor or park',
+    priceCoins: 90,
+    emoji: '⛺',
+    category: 'cozy',
+  },
+  {
+    id: 'garden_swing',
+    nameTh: 'ชิงช้าไม้สวนแมว',
+    nameEn: 'Wooden Cat Swing',
+    descTh: 'ชิงช้าไม้ไกวเบาๆ ใต้ร่มไม้ สุดชิคประจำสวนส่วนกลาง',
+    descEn: 'Charming wooden swing seat for breezy afternoons',
+    priceCoins: 95,
+    emoji: '🌳',
+    category: 'furniture',
+  },
 ];
+
+export interface FamilySampleGoalTemplate extends SampleGoalTemplate {
+  titleEn: string;
+  actionPlanTitleEn: string;
+  miniHabitLabelEn: string;
+  unitEn: string;
+  emoji: string;
+}
+
+export const FAMILY_SAMPLE_GOALS: FamilySampleGoalTemplate[] = [
+  {
+    id: 'family-workout-together',
+    emoji: '🏃',
+    dimension: 'physical',
+    title: 'ออกกำลังกายด้วยกัน 30 นาที',
+    titleEn: 'Work out together 30 mins',
+    vision: 'ชวนกันขยับร่างกายให้แข็งแรง สดชื่น และมีเวลาสนุกด้วยกันทุกสัปดาห์',
+    actionPlanTitle: 'ออกกำลังกายหรือเดินเร็วด้วยกันครั้งละ 30 นาที',
+    actionPlanTitleEn: 'Exercise or brisk walk together for 30 mins',
+    miniHabitLabel: 'ยืดเส้นหรือเดินเล่นด้วยกันเบาๆ 10 นาที',
+    miniHabitLabelEn: 'Light 10-min stretch or walk together',
+    miniHabitTarget: 10,
+    dailyTarget: 30,
+    totalTarget: 300,
+    unit: 'นาที',
+    unitEn: 'mins',
+    horizon: 'month',
+    frequency: 'custom_weekly',
+    daysPerWeek: 3,
+    suggestedReminderTime: '18:00',
+  },
+  {
+    id: 'family-travel-fund',
+    emoji: '✈️',
+    dimension: 'finance',
+    title: 'เก็บเงินเที่ยวต่างประเทศ 50,000 บาท',
+    titleEn: 'Save ฿50,000 for Overseas Trip',
+    vision: 'ช่วยกันหยอดกระปุกทีละนิดเพื่อทริปพักผ่อนในฝันของบ้านเรา',
+    actionPlanTitle: 'ช่วยกันออมเงินเข้ากองกลางทริปเที่ยว',
+    actionPlanTitleEn: 'Pool savings together into our trip fund',
+    miniHabitLabel: 'หยอดเงินออมร่วมกันคนละ 200 บาท',
+    miniHabitLabelEn: 'Add ฿200 each to the travel jar',
+    miniHabitTarget: 200,
+    dailyTarget: 1000,
+    totalTarget: 50000,
+    unit: 'บาท',
+    unitEn: 'THB',
+    horizon: 'year',
+    frequency: 'weekly_once',
+    daysPerWeek: 1,
+    suggestedReminderTime: '20:00',
+  },
+  {
+    id: 'family-chores-coop',
+    emoji: '🧹',
+    dimension: 'work',
+    title: 'ช่วยกันทำงานบ้าน 15 นาที',
+    titleEn: 'Tidy up home together 15 mins',
+    vision: 'แบ่งเบาภาระกันคนละไม้คนละมือ ให้บ้านน่าอยู่และมีเวลาพักผ่อนมากขึ้น',
+    actionPlanTitle: 'เก็บกวาด ล้างจาน หรือจัดบ้านด้วยกันวันละ 15 นาที',
+    actionPlanTitleEn: 'Tidy up, do dishes, or organize home for 15 mins',
+    miniHabitLabel: 'ช่วยกันเก็บของให้เข้าที่ 5 นาที',
+    miniHabitLabelEn: 'Quick 5-min tidy-up together',
+    miniHabitTarget: 5,
+    dailyTarget: 15,
+    totalTarget: 300,
+    unit: 'นาที',
+    unitEn: 'mins',
+    horizon: 'month',
+    frequency: 'daily',
+    daysPerWeek: 7,
+    suggestedReminderTime: '19:30',
+  },
+  {
+    id: 'family-home-cooking',
+    emoji: '🍳',
+    dimension: 'relationships',
+    title: 'ทำกับข้าวกินเองที่บ้าน 12 มื้อ',
+    titleEn: 'Cook homemade meals together (12 meals)',
+    vision: 'ได้ใช้เวลาอบอุ่นในครัว ประหยัดค่าใช้จ่าย และดูแลสุขภาพไปพร้อมกัน',
+    actionPlanTitle: 'ช่วยกันทำอาหารกินเองที่บ้านสัปดาห์ละ 3 มื้อ',
+    actionPlanTitleEn: 'Cook & enjoy 3 homemade meals per week',
+    miniHabitLabel: 'ทำเมนูง่ายๆ กินด้วยกัน 1 มื้อ',
+    miniHabitLabelEn: 'Cook 1 simple meal together',
+    miniHabitTarget: 1,
+    dailyTarget: 1,
+    totalTarget: 12,
+    unit: 'มื้อ',
+    unitEn: 'meals',
+    horizon: 'month',
+    frequency: 'custom_weekly',
+    daysPerWeek: 3,
+    suggestedReminderTime: '17:30',
+  },
+  {
+    id: 'family-walk-talk',
+    emoji: '🌿',
+    dimension: 'mental',
+    title: 'เดินเล่นพักสมองคุยกัน 20 นาที',
+    titleEn: 'Evening walk & chat together 20 mins',
+    vision: 'วางหน้าจอลงแล้วรับลมเย็นๆ ฟังเรื่องราวของกันและกันในแต่ละวัน',
+    actionPlanTitle: 'ออกไปเดินเล่นหรือนั่งคุยผ่อนคลายด้วยกัน 20 นาที',
+    actionPlanTitleEn: 'Unplug for a relaxing 20-min walk & chat',
+    miniHabitLabel: 'นั่งคุยถามสารทุกข์สุกดิบ 5 นาที',
+    miniHabitLabelEn: 'Warm 5-min evening check-in chat',
+    miniHabitTarget: 5,
+    dailyTarget: 20,
+    totalTarget: 240,
+    unit: 'นาที',
+    unitEn: 'mins',
+    horizon: 'month',
+    frequency: 'custom_weekly',
+    daysPerWeek: 3,
+    suggestedReminderTime: '20:30',
+  },
+  {
+    id: 'family-reading-club',
+    emoji: '📖',
+    dimension: 'growth',
+    title: 'อ่านหนังสือหรือแชร์ไอเดียด้วยกัน 15 นาที',
+    titleEn: 'Read or share ideas together 15 mins',
+    vision: 'เติมความรู้และแรงบันดาลใจใหม่ๆ ให้เติบโตไปพร้อมกัน',
+    actionPlanTitle: 'อ่านหนังสือแล้วเล่าสิ่งที่น่าสนใจให้กันฟัง 15 นาที',
+    actionPlanTitleEn: 'Read & share one interesting takeaway for 15 mins',
+    miniHabitLabel: 'แชร์เรื่องดีๆ ที่ได้เรียนรู้วันนี้ 5 นาที',
+    miniHabitLabelEn: 'Share one fun thing learned today (5 mins)',
+    miniHabitTarget: 5,
+    dailyTarget: 15,
+    totalTarget: 180,
+    unit: 'นาที',
+    unitEn: 'mins',
+    horizon: 'month',
+    frequency: 'custom_weekly',
+    daysPerWeek: 3,
+    suggestedReminderTime: '21:00',
+  },
+];
+
+export interface SubEmotionOption {
+  id: string;
+  th: string;
+  en: string;
+}
+
+export interface SubEmotionGroup {
+  score: 1 | 2 | 3 | 4 | 5;
+  promptTh: string;
+  promptEn: string;
+  panelBgClass: string;
+  panelBorderClass: string;
+  chipActiveClass: string;
+  chipIdleClass: string;
+  accentTextClass: string;
+  options: SubEmotionOption[];
+}
+
+export const SUB_EMOTION_GROUPS: Record<1 | 2 | 3 | 4 | 5, SubEmotionGroup> = {
+  5: {
+    score: 5,
+    promptTh: 'วันนี้มีเรื่องอะไรที่ทำให้ใจฟูบ้าง? ลองเลือกความรู้สึกที่ใกล้เคียงดูนะ',
+    promptEn: 'What made your heart feel bright today? Pick up to 3 feelings:',
+    panelBgClass: 'bg-[#FFFBF0] dark:bg-[#241E12]',
+    panelBorderClass: 'border-amber-300/60 dark:border-amber-500/35',
+    chipActiveClass: 'bg-amber-500 text-white border-amber-500 shadow-xs',
+    chipIdleClass: 'bg-white/90 dark:bg-white/8 text-amber-950 dark:text-amber-100 border-amber-300/60 dark:border-amber-400/25 hover:border-amber-500',
+    accentTextClass: 'text-amber-800 dark:text-amber-300',
+    options: [
+      { id: 'เบิกบาน', th: 'เบิกบาน', en: 'Joyful' },
+      { id: 'ภูมิใจ', th: 'ภูมิใจ', en: 'Proud' },
+      { id: 'ตื่นเต้น', th: 'ตื่นเต้น', en: 'Excited' },
+      { id: 'สนใจ', th: 'สนใจ', en: 'Curious' },
+      { id: 'มีพลัง', th: 'มีพลัง', en: 'Energized' },
+      { id: 'อบอุ่นใจ', th: 'อบอุ่นใจ', en: 'Heartwarmed' },
+      { id: 'มองในแง่ดี', th: 'มองในแง่ดี', en: 'Optimistic' },
+    ],
+  },
+  4: {
+    score: 4,
+    promptTh: 'ความสงบแบบไหนที่อยู่กับคุณในวันนี้?',
+    promptEn: 'What kind of calm is with you today? Pick up to 3:',
+    panelBgClass: 'bg-[#F2FAF5] dark:bg-[#14231B]',
+    panelBorderClass: 'border-emerald-300/60 dark:border-emerald-500/35',
+    chipActiveClass: 'bg-[#2F6B4F] text-white border-[#2F6B4F] shadow-xs',
+    chipIdleClass: 'bg-white/90 dark:bg-white/8 text-emerald-950 dark:text-emerald-100 border-emerald-300/60 dark:border-emerald-400/25 hover:border-[#2F6B4F]',
+    accentTextClass: 'text-[#2F6B4F] dark:text-[#7AC49D]',
+    options: [
+      { id: 'สันติสุข', th: 'สันติสุข', en: 'Peaceful' },
+      { id: 'ผ่อนคลาย', th: 'ผ่อนคลาย', en: 'Relaxed' },
+      { id: 'โล่งใจ', th: 'โล่งใจ', en: 'Relieved' },
+      { id: 'เชื่อมั่น', th: 'เชื่อมั่น', en: 'Confident' },
+      { id: 'ยอมรับ', th: 'ยอมรับ', en: 'Accepting' },
+      { id: 'พึงพอใจ', th: 'พึงพอใจ', en: 'Content' },
+      { id: 'ปลอดภัย', th: 'ปลอดภัย', en: 'Safe' },
+    ],
+  },
+  3: {
+    score: 3,
+    promptTh: 'ในความเรียบง่ายวันนี้ มีความรู้สึกไหนแอบซ่อนอยู่ไหม?',
+    promptEn: 'Inside today’s quiet pace, any subtle feelings underneath?',
+    panelBgClass: 'bg-[#F3F8FC] dark:bg-[#152028]',
+    panelBorderClass: 'border-sky-300/55 dark:border-sky-500/30',
+    chipActiveClass: 'bg-sky-600 text-white border-sky-600 shadow-xs',
+    chipIdleClass: 'bg-white/90 dark:bg-white/8 text-slate-800 dark:text-sky-100 border-sky-300/55 dark:border-sky-400/25 hover:border-sky-500',
+    accentTextClass: 'text-sky-800 dark:text-sky-300',
+    options: [
+      { id: 'นิ่งสงบ', th: 'นิ่งสงบ', en: 'Still' },
+      { id: 'เบื่อเล็กน้อย', th: 'เบื่อเล็กน้อย', en: 'A bit bored' },
+      { id: 'ครุ่นคิด', th: 'ครุ่นคิด', en: 'Thoughtful' },
+      { id: 'คาดการณ์', th: 'คาดการณ์', en: 'Anticipating' },
+      { id: 'สับสนนิดหน่อย', th: 'สับสนนิดหน่อย', en: 'Slightly unsure' },
+      { id: 'ปล่อยวาง', th: 'ปล่อยวาง', en: 'Letting go' },
+    ],
+  },
+  2: {
+    score: 2,
+    promptTh: 'วันนี้หนักหนาใช่ไหม... รู้สึกอย่างไรบ้างเล่าให้ฟังได้นะ',
+    promptEn: 'Was today a bit heavy? Tell me what feels closest:',
+    panelBgClass: 'bg-[#FAF5FC] dark:bg-[#201926]',
+    panelBorderClass: 'border-purple-300/55 dark:border-purple-400/30',
+    chipActiveClass: 'bg-purple-600 text-white border-purple-600 shadow-xs',
+    chipIdleClass: 'bg-white/90 dark:bg-white/8 text-purple-950 dark:text-purple-100 border-purple-300/55 dark:border-purple-400/25 hover:border-purple-500',
+    accentTextClass: 'text-purple-800 dark:text-purple-300',
+    options: [
+      { id: 'หมดไฟ', th: 'หมดไฟ', en: 'Burned out' },
+      { id: 'กดดัน', th: 'กดดัน', en: 'Pressured' },
+      { id: 'รำคาญ', th: 'รำคาญ', en: 'Irritated' },
+      { id: 'หวั่นใจ', th: 'หวั่นใจ', en: 'Uneasy' },
+      { id: 'ล้าทางใจ', th: 'ล้าทางใจ', en: 'Mentally drained' },
+      { id: 'อ่อนแรง', th: 'อ่อนแรง', en: 'Exhausted' },
+      { id: 'อยากพักเงียบๆ', th: 'อยากพักเงียบๆ', en: 'Need quiet rest' },
+    ],
+  },
+  1: {
+    score: 1,
+    promptTh: 'ไม่เป็นไรเลยนะที่จะรู้สึกแบบนี้ ตอนนี้ใจกำลังรู้สึกแบบไหนอยู่?',
+    promptEn: 'It is completely okay to feel this way. What is your heart carrying right now?',
+    panelBgClass: 'bg-[#FDF4F6] dark:bg-[#24181D]',
+    panelBorderClass: 'border-rose-300/55 dark:border-rose-400/30',
+    chipActiveClass: 'bg-rose-600 text-white border-rose-600 shadow-xs',
+    chipIdleClass: 'bg-white/90 dark:bg-white/8 text-rose-950 dark:text-rose-100 border-rose-300/55 dark:border-rose-400/25 hover:border-rose-500',
+    accentTextClass: 'text-rose-800 dark:text-rose-300',
+    options: [
+      { id: 'หม่นหมอง', th: 'หม่นหมอง', en: 'Gloomy' },
+      { id: 'เสียใจ', th: 'เสียใจ', en: 'Sad' },
+      { id: 'กังวล', th: 'กังวล', en: 'Anxious' },
+      { id: 'โกรธ', th: 'โกรธ', en: 'Angry' },
+      { id: 'อึดอัด', th: 'อึดอัด', en: 'Suffocated' },
+      { id: 'น้อยใจ', th: 'น้อยใจ', en: 'Hurt' },
+      { id: 'โดดเดี่ยว', th: 'โดดเดี่ยว', en: 'Lonely' },
+    ],
+  },
+};
+
+export function formatSubEmotionLabel(id: string, language: AppLanguage): string {
+  if (language !== 'en') return id;
+  for (const group of Object.values(SUB_EMOTION_GROUPS)) {
+    const found = group.options.find((o) => o.id === id || o.th === id);
+    if (found) return found.en;
+  }
+  return id;
+}
 
 export const CAT_ROOM_SHOP_MAP: Record<string, CatRoomShopItem> = CAT_ROOM_SHOP_ITEMS.reduce(
   (acc, item) => {
@@ -2199,8 +2560,10 @@ export function getCatBodyLabel(
   return isEn ? 'Healthy Fit' : 'สมส่วนแข็งแรง';
 }
 
-/** Unlock spacious Botanical Cat Garden / Expanded Conservatory when user has MORE than 10 cats (11+) */
+/** Unlock Private Cat Garden when user has 10 or more unlocked personal cats (10–20 cats = Room + Garden) */
 export const CAT_GARDEN_UNLOCK_THRESHOLD = 10;
+/** Unlock Cozy Bedroom (3rd scene) when user has MORE than 20 unlocked personal cats (21+ cats = Room + Garden + Bedroom) */
+export const CAT_BEDROOM_UNLOCK_THRESHOLD = 21;
 
 export function getDaysBetweenDateKeys(earlierKey: string, laterKey: string): number {
   const a = new Date(`${earlierKey}T00:00:00`).getTime();
@@ -2842,6 +3205,7 @@ export function createEmptyAppState(options?: {
     customActivities: [],
     ownedCatRoomItems: [],
     placedCatRoomItems: [],
+    placedParkItems: [],
     routineReminders: [],
     points: 0,
     sharedTreats: 0,

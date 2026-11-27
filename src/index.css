@@ -169,6 +169,37 @@
     0 1px 2px rgba(0, 0, 0, 0.25);
 }
 
+.scrapbook-grid-card {
+  background-image:
+    linear-gradient(to right, rgba(138, 121, 93, 0.13) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(138, 121, 93, 0.13) 1px, transparent 1px);
+  background-size: 18px 18px;
+}
+
+.dark .scrapbook-grid-card {
+  background-image:
+    linear-gradient(to right, rgba(226, 234, 229, 0.08) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(226, 234, 229, 0.08) 1px, transparent 1px);
+  background-size: 18px 18px;
+}
+
+.scrapbook-polaroid-frame {
+  box-shadow:
+    0 6px 16px -4px rgba(30, 24, 18, 0.14),
+    0 2px 4px rgba(30, 24, 18, 0.08);
+}
+
+.dark .scrapbook-polaroid-frame {
+  box-shadow:
+    0 8px 18px -4px rgba(0, 0, 0, 0.45),
+    0 2px 4px rgba(0, 0, 0, 0.3);
+}
+
+.scrapbook-double-frame {
+  outline: 1px solid currentColor;
+  outline-offset: -6px;
+}
+
 @keyframes scrapbookShuffleSettle {
   0% {
     opacity: 0.65;
@@ -735,6 +766,73 @@
   animation: catLickSparkle 1.35s ease-in-out infinite;
   transform-box: fill-box;
   transform-origin: center;
+}
+
+/* New Cat Reveal Modal unboxing animations (compositor-only) */
+@keyframes mysteryBoxWiggle {
+  0%, 100% {
+    transform: translateY(0px) rotate(0deg) scale(1);
+  }
+  15% {
+    transform: translateY(-3px) rotate(-4deg) scale(1.02);
+  }
+  30% {
+    transform: translateY(0px) rotate(4deg) scale(1.03);
+  }
+  45% {
+    transform: translateY(-5px) rotate(-5deg) scale(1.04);
+  }
+  60% {
+    transform: translateY(0px) rotate(5deg) scale(1.05);
+  }
+  75% {
+    transform: translateY(-7px) rotate(-3deg) scale(1.07);
+  }
+  90% {
+    transform: translateY(2px) rotate(0deg) scale(0.95, 1.06);
+  }
+}
+
+@keyframes catRevealPop {
+  0% {
+    opacity: 0;
+    transform: translateY(22px) scale(0.55);
+  }
+  58% {
+    opacity: 1;
+    transform: translateY(-6px) scale(1.06);
+  }
+  80% {
+    transform: translateY(2px) scale(0.98);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0px) scale(1);
+  }
+}
+
+@keyframes revealRingPulse {
+  0% {
+    opacity: 0.75;
+    transform: scale(0.65);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.45);
+  }
+}
+
+.mystery-box-wiggle {
+  animation: mysteryBoxWiggle 0.82s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+  transform-origin: center bottom;
+}
+
+.cat-reveal-pop {
+  animation: catRevealPop 0.56s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.reveal-ring-pulse {
+  animation: revealRingPulse 0.9s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
 @media (prefers-reduced-motion: reduce) {
