@@ -10,6 +10,7 @@
     --accent-hover: #25573F;
     --accent-dark-text: #7AC49D;
     --accent-soft: rgba(47, 107, 79, 0.12);
+    --accent-border: rgba(47, 107, 79, 0.35);
   }
 
   :root[data-accent="ocean"] {
@@ -17,6 +18,7 @@
     --accent-hover: #1D4E6E;
     --accent-dark-text: #72B9E6;
     --accent-soft: rgba(37, 99, 139, 0.12);
+    --accent-border: rgba(37, 99, 139, 0.35);
   }
 
   :root[data-accent="plum"] {
@@ -24,6 +26,7 @@
     --accent-hover: #573B7B;
     --accent-dark-text: #B695DE;
     --accent-soft: rgba(109, 76, 150, 0.12);
+    --accent-border: rgba(109, 76, 150, 0.35);
   }
 
   :root[data-accent="terracotta"] {
@@ -31,6 +34,7 @@
     --accent-hover: #964920;
     --accent-dark-text: #EC9D72;
     --accent-soft: rgba(184, 93, 43, 0.12);
+    --accent-border: rgba(184, 93, 43, 0.35);
   }
 
   :root[data-accent="rose"] {
@@ -38,6 +42,7 @@
     --accent-hover: #88354F;
     --accent-dark-text: #E68BA6;
     --accent-soft: rgba(168, 70, 100, 0.12);
+    --accent-border: rgba(168, 70, 100, 0.35);
   }
 
   *,
@@ -833,6 +838,62 @@
 
 .reveal-ring-pulse {
   animation: revealRingPulse 0.9s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+/* Home Screen Visual-First animations (compositor-only) */
+@keyframes catMoodIconFloat {
+  0%, 100% {
+    transform: translateY(0px) scale(1);
+  }
+  50% {
+    transform: translateY(-4px) scale(1.06);
+  }
+}
+
+@keyframes habitHeartRise {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, 6px) scale(0.65);
+  }
+  18% {
+    opacity: 1;
+    transform: translate(-50%, -18px) scale(1.22);
+  }
+  70% {
+    opacity: 0.95;
+    transform: translate(-50%, -115px) scale(1.05);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -195px) scale(0.8);
+  }
+}
+
+@keyframes catHeartBurstPop {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, 8px) scale(0.5);
+  }
+  25% {
+    opacity: 1;
+    transform: translate(-50%, -8px) scale(1.25);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -32px) scale(0.95);
+  }
+}
+
+.cat-mood-icon-float {
+  animation: catMoodIconFloat 2.4s ease-in-out infinite;
+}
+
+.habit-heart-rise {
+  animation: habitHeartRise 1.05s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.cat-heart-burst {
+  animation: catHeartBurstPop 1.35s cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 
 @media (prefers-reduced-motion: reduce) {

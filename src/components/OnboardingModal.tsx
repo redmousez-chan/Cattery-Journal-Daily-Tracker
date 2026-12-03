@@ -53,6 +53,7 @@ interface OnboardingModalProps {
   isOpen: boolean;
   language?: AppLanguage;
   initialDimension?: LifeDimension;
+  initialTemplate?: SampleGoalTemplate | null;
   isFirstTime?: boolean;
   editingGoal?: Goal | null;
   editingCatName?: string;
@@ -152,6 +153,16 @@ function inferTemplateTrackingSetup(
       totalTarget: pTarget * 4,
     };
   }
+  // Hydration / water goal always defaults to 8 glasses/day (or template dailyTarget) so users can adjust +/- conveniently
+  if (tpl.id === 'sample-physical-water' || tpl.unit === 'แก้ว' || tpl.unit === 'glasses') {
+    const waterDaily = Math.max(1, tpl.dailyTarget || 8);
+    return {
+      trackingMode: 'periodic',
+      periodicFreq: 'daily',
+      periodTarget: waterDaily,
+      totalTarget: waterDaily * 30,
+    };
+  }
   const dailyVal =
     mode === 'mini'
       ? Math.max(1, tpl.miniHabitTarget)
@@ -168,6 +179,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
   isOpen,
   language = 'th',
   initialDimension,
+  initialTemplate = null,
   isFirstTime = false,
   editingGoal = null,
   editingCatName = '',
@@ -289,15 +301,15 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
       setCatCoat(editingGoal.catCoat);
       setCatName(editingCatName === 'น้องแมวปริศนา' ? '' : editingCatName);
     } else {
-      const dim = initialDimension || 'physical';
-      const firstSample = SAMPLE_GOALS_BY_DIMENSION[dim][0];
-      setStep(1);
+      const dim = initialTemplate?.dimension || initialDimension || 'physical';
+      const firstSample = initialTemplate || SAMPLE_GOALS_BY_DIMENSION[dim][0];
+      setStep(initialTemplate ? 2 : 1);
       setIsFamilyShared(Boolean(defaultFamilyShared));
       setHabitMode('positive');
       setSelectedNegPresetId(NEGATIVE_HABIT_PRESETS[0].id);
       setHabitTrigger('');
       setHabitReplacement('');
-      setStartMode('mini');
+      setStartMode(initialTemplate ? 'full' : 'mini');
       setIsCustomGoal(false);
       setDimension(dim);
       setCatCoat(pickDiverseCatCoat(dim, existingCoatsRef.current));
@@ -305,11 +317,13 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
       setHorizon(firstSample?.horizon || 'month');
       setTitle(firstSample?.title || '');
       setTargetDate(getDefaultTargetDate(30));
-      setActionPlanTitle(firstSample?.miniHabitLabel || '');
+      setActionPlanTitle(
+        initialTemplate ? firstSample?.actionPlanTitle || '' : firstSample?.miniHabitLabel || ''
+      );
       setMiniHabitLabel(firstSample?.miniHabitLabel || '');
       setMiniHabitTarget(firstSample?.miniHabitTarget || 1);
       if (firstSample) {
-        const setup = inferTemplateTrackingSetup(firstSample, 'mini');
+        const setup = inferTemplateTrackingSetup(firstSample, initialTemplate ? 'full' : 'mini');
         setTrackingMode(setup.trackingMode);
         setPeriodicFreq(setup.periodicFreq);
         setPeriodTarget(setup.periodTarget);
@@ -329,7 +343,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
       setReminderTime(suggestedTime);
       setCatName(pickUniqueCatName(existingNamesRef.current, language));
     }
-  }, [isOpen, initialDimension, editingGoal, editingCatName, defaultFamilyShared, language]);
+  }, [isOpen, initialDimension, initialTemplate, editingGoal, editingCatName, defaultFamilyShared, language]);
 
   const samplesForDim = useMemo(() => {
     if (isFamilyShared) {
@@ -531,10 +545,14 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
 
   const handleAdjustTotal = (direction: 'down' | 'up') => {
     if (trackingMode === 'periodic') {
+      const isSingleUnit = unit.trim() === 'แก้ว' || unit.trim().toLowerCase() === 'glasses';
       setPeriodTarget((prev) => {
         const safe = Math.max(1, Number(prev) || 1);
-        if (direction === 'up') return safe < 10 ? safe + 1 : Math.ceil(safe * 1.2);
-        return safe <= 10 ? Math.max(1, safe - 1) : Math.max(1, Math.floor(safe * 0.8));
+        if (isSingleUnit || safe <= 30) {
+          return direction === 'up' ? safe + 1 : Math.max(1, safe - 1);
+        }
+        if (direction === 'up') return Math.ceil(safe * 1.2);
+        return Math.max(1, Math.floor(safe * 0.8));
       });
       return;
     }

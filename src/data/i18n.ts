@@ -153,10 +153,10 @@ export function getT(lang: AppLanguage): Translations {
 
 export const WIDGET_LABELS: Record<DashboardWidgetId, { th: string; en: string; descTh: string; descEn: string }> = {
   heroAssistant: {
-    th: 'พี่สาวประจำวัน',
-    en: 'Daily Sister',
-    descTh: 'คำทักทายอบอุ่นตามช่วงเวลา กล่องข้อความขยายตามขนาดตัวอักษร พร้อมแตะเปิดผู้ช่วย',
-    descEn: 'Warm greeting with auto-scaling text box and 1-tap Daily Assistant launcher',
+    th: 'พี่สาวแวะมาสะกิด (Speech Bubble)',
+    en: 'Daily Sister Speech Bubble',
+    descTh: 'กล่องข้อความกะทัดรัดจากพี่สาว 1-2 บรรทัด พร้อมปุ่มทำเลยและพักก่อน',
+    descEn: 'Compact 1-2 line speech bubble from Daily Sister with quick action buttons',
   },
   todayFocus: {
     th: 'โฟกัส 3 งานสำคัญวันนี้',
@@ -165,10 +165,10 @@ export const WIDGET_LABELS: Record<DashboardWidgetId, { th: string; en: string; 
     descEn: 'Up to 3 priority tasks with +10 XP rewards and easy rescheduling',
   },
   quickHabits: {
-    th: 'เช็กอินกิจวัตร',
-    en: 'Habit Check-in',
-    descTh: 'แตะบวกด่วนหรือพิมพ์ระบุตัวเลขได้ทันที พร้อมข้อความยืนยันและรางวัลอาหารให้น้องแมว',
-    descEn: 'Quick-step or numeric habit check-in with save confirmation and cat food rewards',
+    th: 'กิจวัตรวันนี้ (เช็กอินแตะเดียว)',
+    en: "Today's Habits (1-Tap Checklist)",
+    descTh: 'รายการกิจวัตรแถวเดียวกระชับ แตะวงกลมส่งหัวใจลอยขึ้นบ้านแมว หรือปัดซ้าย-ขวาได้ทันที',
+    descEn: 'Compact 1-tap habit checklist with rising heart animation and swipe gestures',
   },
   quickCheckin: {
     th: 'กล่องบันทึกด่วน 3 วินาที (อารมณ์ & การเงิน)',
@@ -177,9 +177,9 @@ export const WIDGET_LABELS: Record<DashboardWidgetId, { th: string; en: string; 
     descEn: 'Tabbed quick mood + activity logger and smart 1-line expense input',
   },
   catteryMini: {
-    th: 'มุมฮีลใจประจำวัน (น้องแมวปัจจุบัน)',
-    en: 'Daily Cattery Corner',
-    descTh: 'แสดงห้องนั่งเล่นพร้อมน้องแมวที่คุณมีอยู่ปัจจุบัน ปุ่มให้อาหาร/ลูบหัว และทางเข้าบ้านแมว',
-    descEn: 'Live living room showing your current unlocked cats with quick feed/pet and Cat Sanctuary link',
+    th: 'บ้านแมววันนี้ (ส่วนบนสุด)',
+    en: 'Cattery Room Hero',
+    descTh: 'ฉากบ้านแมวสดด้านบนสุด พร้อมไอคอนแสดงอารมณ์น้องแมวและการ์ดต้อนรับรวมใบเดียว',
+    descEn: 'Top Hero Cattery Room scene with visual mood icons and single consolidated welcome card',
   },
 };

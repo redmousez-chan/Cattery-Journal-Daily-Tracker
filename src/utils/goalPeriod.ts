@@ -188,6 +188,55 @@ export function getGoalPeriodStatus(
 }
 
 /**
+ * Smart Step Increment tailored to the goal's unit and target size:
+ * - Discrete count units (แก้ว, ครั้ง, ชิ้น, ข้อ, วัน) OR target <= 10 -> ALWAYS +1
+ * - Minutes (นาที / min) with target 11..60 -> +5 (<= 30) or +10 (31..60); > 60 -> +15
+ * - Steps (ก้าว / step) -> +500 (or +100 when target < 500)
+ * - Currency (บาท / ฿ / thb) -> +50 (target < 500) or +100 (target >= 500)
+ * - Volume (มล. / ml) -> +250 (or +100 when target < 250)
+ */
+const SMART_UNIT_ONE_PATTERN =
+  /^(แก้ว|ครั้ง|ชิ้น|ข้อ|วัน|รอบ|เซต|เล่ม|ตอน|หน้า|glass|glasses|cup|cups|time|times|piece|pieces|item|items|day|days|session|sessions)$/i;
+
+export function getSmartGoalStep(unit: string, target: number): number {
+  const safeTarget = Math.max(1, Number(target) || 1);
+  const u = (unit || '').trim().toLowerCase();
+
+  // Rule 1: Discrete counts or small target (<= 10, e.g. 3 นาที, 6 แก้ว) -> ALWAYS +1
+  if (safeTarget <= 10 || SMART_UNIT_ONE_PATTERN.test(u)) {
+    return 1;
+  }
+
+  // Rule 2: Minutes (15 - 60 นาที -> +5 or +10)
+  if (/นาที|min|minute/.test(u)) {
+    if (safeTarget <= 30) return 5;
+    if (safeTarget <= 60) return 10;
+    return 15;
+  }
+
+  // Rule 3: Steps (ก้าว -> +500)
+  if (/ก้าว|step/.test(u)) {
+    return safeTarget >= 500 ? 500 : 100;
+  }
+
+  // Rule 4: Baht / Money (บาท -> +50 or +100)
+  if (/บาท|thb|฿|baht/.test(u)) {
+    return safeTarget >= 500 ? 100 : 50;
+  }
+
+  // Rule 5: Milliliters (มล. / ml -> +250)
+  if (/ml|มล/.test(u)) {
+    return safeTarget >= 250 ? 250 : 100;
+  }
+
+  // Sensible fallback for other numeric units
+  if (safeTarget <= 20) return 1;
+  if (safeTarget <= 100) return 5;
+  if (safeTarget <= 500) return 50;
+  return 100;
+}
+
+/**
  * Compute the ideal increment when the user Swipes Left ("⬅️ ทำเสร็จแล้ว") on a Personal Goal:
  * - Weekly / Monthly multi-count periodic goals (e.g. 3 ครั้ง ต่อสัปดาห์, 2 เล่ม ต่อเดือน):
  *   increments +1 session per swipe (or single step) so 1/3 -> 2/3 stays active, and 2/3 -> 3/3 moves to Completed!

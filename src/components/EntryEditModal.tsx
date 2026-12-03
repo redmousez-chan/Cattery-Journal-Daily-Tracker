@@ -44,6 +44,7 @@ interface EntryEditModalProps {
         | 'content'
         | 'type'
         | 'date'
+        | 'time'
         | 'topic'
         | 'tags'
         | 'folder'
@@ -90,6 +91,7 @@ export const EntryEditModal: React.FC<EntryEditModalProps> = ({
   const [type, setType] = useState<BuJoEntryType>('note');
   const [folder, setFolder] = useState('หน้าหลัก');
   const [date, setDate] = useState('');
+  const [eventTime, setEventTime] = useState('09:00');
   const [pinned, setPinned] = useState(false);
   const [tags, setTags] = useState<string[]>([]);
   const [newTag, setNewTag] = useState('');
@@ -107,6 +109,7 @@ export const EntryEditModal: React.FC<EntryEditModalProps> = ({
     setType(entry.type);
     setFolder(entry.folder || 'หน้าหลัก');
     setDate(entry.date);
+    setEventTime(entry.time || '09:00');
     setPinned(Boolean(entry.pinned));
     setTags(entry.tags || []);
     setNewTag('');
@@ -177,8 +180,9 @@ export const EntryEditModal: React.FC<EntryEditModalProps> = ({
       content: trimmed || entry.content,
       type,
       date: date || entry.date,
+      time: type === 'event' ? eventTime || undefined : entry.time,
       folder,
-      topic: folder,
+      topic: type === 'event' ? 'นัดหมาย' : folder,
       dimension: inferDimensionFromFolder(folder),
       pinned,
       tags: mergedTags,
@@ -304,8 +308,21 @@ export const EntryEditModal: React.FC<EntryEditModalProps> = ({
             </select>
           </label>
           <label className="space-y-1">
-            <span className="text-[#5E6B63] dark:text-[#98A69D] font-medium block">
-              {isEn ? 'Entry Date' : 'วันที่ของบันทึก'}
+            <span className="text-[#5E6B63] dark:text-[#98A69D] font-medium flex items-center justify-between gap-2">
+              <span>
+                {type === 'event'
+                  ? isEn
+                    ? 'Event Date'
+                    : 'วันที่นัดหมาย'
+                  : isEn
+                  ? 'Entry Date'
+                  : 'วันที่ของบันทึก'}
+              </span>
+              {date && (
+                <span className="font-mono-num text-[#2F6B4F] dark:text-[#7AC49D]">
+                  {date.split('-').reverse().join('/')}
+                </span>
+              )}
             </span>
             <input
               type="date"
@@ -315,6 +332,22 @@ export const EntryEditModal: React.FC<EntryEditModalProps> = ({
             />
           </label>
         </div>
+
+        {/* Dedicated Event Time row when editing an Event (separate from Advance Reminder) */}
+        {type === 'event' && (
+          <div className="rounded-2xl bg-[#F3F8F5] dark:bg-[#14231B] border border-[#2F6B4F]/25 p-3 flex items-center justify-between gap-3 text-xs">
+            <span className="font-semibold text-[#2F6B4F] dark:text-[#7AC49D]">
+              {isEn ? 'Event Time' : 'เวลานัดหมาย'}
+            </span>
+            <input
+              type="time"
+              value={eventTime}
+              onChange={(e) => setEventTime(e.target.value)}
+              aria-label={isEn ? 'Event time' : 'เวลานัดหมาย'}
+              className="w-32 min-h-[36px] rounded-xl border border-[#2F6B4F]/30 bg-white dark:bg-[#101714] px-2.5 font-mono-num text-[#1A2620] dark:text-white"
+            />
+          </div>
+        )}
 
         {/* Optional Expense link */}
         <div className="rounded-2xl bg-[#FAF8F4] dark:bg-white/5 border border-black/8 dark:border-white/10 p-3 space-y-2">

@@ -33,6 +33,7 @@ import {
   EXPENSE_CATEGORIES,
   MEAL_PERIOD_OPTIONS,
   MOOD_META,
+  SAMPLE_GOALS_BY_DIMENSION,
   SISTER_AVATAR_URL,
   SUB_EMOTION_GROUPS,
   formatGoalActionLabel,
@@ -47,6 +48,7 @@ import {
   inferDefaultExpenseCategory,
   normalizeTimePeriodSchedule,
   type MealPeriodId,
+  type SampleGoalTemplate,
 } from '../data/dimensions';
 import {
   getDayStartCutoffLabel,
@@ -328,6 +330,9 @@ interface TimeAssistantModalProps {
   googleFitEnabled?: boolean;
   googleFitSyncBusy?: boolean;
   onSyncGoogleFitNow?: (force?: boolean) => Promise<void> | void;
+  trackSleepEnabled?: boolean;
+  trackStepsEnabled?: boolean;
+  onCreateSuggestedGoal?: (dimension: LifeDimension, template?: SampleGoalTemplate) => void;
   onSaveTarotDraw: (draw: TarotDraw) => void;
   onJumpToPlanner: () => void;
   onNavigateAfterSave?: (dest: AssistantSaveDest) => void;
@@ -376,48 +381,6 @@ const DREAM_TYPE_TAGS: { id: string; labelTh: string; labelEn: string }[] = [
   { id: 'จำไม่ได้', labelTh: 'จำไม่ได้', labelEn: "Can't remember" },
 ];
 
-const FOCUS_DIMENSION_GUIDES: Record<
-  LifeDimension,
-  { labelTh: string; labelEn: string; topic: string; folder: string }[]
-> = {
-  physical: [
-    { labelTh: 'ดื่มน้ำให้ครบเป้าหมายตลอดวัน', labelEn: 'Drink enough water throughout the day', topic: 'สุขภาพ', folder: 'สุขภาพ' },
-    { labelTh: 'ยืดเหยียดหรือเดินขยับร่างกาย 15 นาที', labelEn: 'Stretch or walk for 15 minutes', topic: 'สุขภาพ', folder: 'สุขภาพ' },
-    { labelTh: 'เลือกกินมื้ออาหารที่มีประโยชน์', labelEn: 'Choose nourishing meals today', topic: 'สุขภาพ', folder: 'สุขภาพ' },
-    { labelTh: 'เข้านอนให้ตรงเวลาคืนนี้', labelEn: 'Go to bed on time tonight', topic: 'สุขภาพ', folder: 'สุขภาพ' },
-  ],
-  mental: [
-    { labelTh: 'พักหายใจลึกๆ ช้าๆ 5 นาที', labelEn: 'Take 5 mins for calm deep breathing', topic: 'จิตใจ', folder: 'หน้าหลัก' },
-    { labelTh: 'ลดการไถโซเชียลแล้วอยู่กับตัวเอง', labelEn: 'Take a screen break to recharge', topic: 'จิตใจ', folder: 'หน้าหลัก' },
-    { labelTh: 'จด 3 เรื่องดีๆ ที่รู้สึกขอบคุณวันนี้', labelEn: 'Write 3 things to feel grateful for', topic: 'จิตใจ', folder: 'หน้าหลัก' },
-    { labelTh: 'ใจดีกับตัวเอง ไม่กดดันเกินไป', labelEn: 'Be gentle and kind to yourself today', topic: 'จิตใจ', folder: 'หน้าหลัก' },
-  ],
-  finance: [
-    { labelTh: 'จดรายรับ-รายจ่ายทุกบาทวันนี้', labelEn: 'Log every expense and income today', topic: 'การเงิน', folder: 'การเงิน' },
-    { labelTh: 'เช็กงบประมาณก่อนตัดสินใจซื้อ', labelEn: 'Check budget before spending', topic: 'การเงิน', folder: 'การเงิน' },
-    { labelTh: 'ออมเงินเข้ากระปุกตามเป้าหมาย', labelEn: 'Set aside savings toward my goal', topic: 'การเงิน', folder: 'การเงิน' },
-    { labelTh: 'งดรายจ่ายจุกจิกที่ไม่จำเป็นวันนี้', labelEn: 'Skip unnecessary impulse spending', topic: 'การเงิน', folder: 'การเงิน' },
-  ],
-  work: [
-    { labelTh: 'จัดลำดับ 3 งานสำคัญที่สุดของวันนี้', labelEn: "Prioritize today's top 3 tasks", topic: 'งาน', folder: 'งานและโปรเจกต์' },
-    { labelTh: 'โฟกัสทำงานสำคัญชิ้นแรกให้จบก่อน', labelEn: 'Finish the most important task first', topic: 'งาน', folder: 'งานและโปรเจกต์' },
-    { labelTh: 'อ่านหนังสือหรือเรียนรู้สิ่งใหม่ 20 นาที', labelEn: 'Read or learn something new for 20 mins', topic: 'การเรียนรู้', folder: 'งานและโปรเจกต์' },
-    { labelTh: 'เคลียร์ข้อความและอีเมลค้างให้เรียบร้อย', labelEn: 'Clear pending messages and emails', topic: 'งาน', folder: 'งานและโปรเจกต์' },
-  ],
-  relationships: [
-    { labelTh: 'ทักทายหรือส่งข้อความหาคนที่คิดถึง', labelEn: 'Message someone you care about', topic: 'ความสัมพันธ์', folder: 'หน้าหลัก' },
-    { labelTh: 'ตั้งใจรับฟังคนรอบข้างอย่างเต็มที่', labelEn: 'Listen mindfully to people around you', topic: 'ความสัมพันธ์', folder: 'หน้าหลัก' },
-    { labelTh: 'โทรคุยหรือนัดเจอกับครอบครัว/เพื่อน', labelEn: 'Call or catch up with family or a friend', topic: 'ความสัมพันธ์', folder: 'หน้าหลัก' },
-    { labelTh: 'ขอบคุณหรือชื่นชมใครสักคนวันนี้', labelEn: 'Thank or appreciate someone today', topic: 'ความสัมพันธ์', folder: 'หน้าหลัก' },
-  ],
-  growth: [
-    { labelTh: 'อ่านหนังสือหรือบทความดีๆ 15-20 นาที', labelEn: 'Read a book or article for 15-20 mins', topic: 'การพัฒนาตนเอง', folder: 'หน้าหลัก' },
-    { labelTh: 'ฝึกทักษะใหม่หรือทบทวนสิ่งที่กำลังเรียน', labelEn: 'Practice a skill or review what you are learning', topic: 'การพัฒนาตนเอง', folder: 'หน้าหลัก' },
-    { labelTh: 'จดสรุปไอเดียหรือบทเรียนที่ได้วันนี้', labelEn: 'Jot down one idea or takeaway today', topic: 'การพัฒนาตนเอง', folder: 'คลังไอเดีย' },
-    { labelTh: 'ลองทำสิ่งเล็กๆ ที่ท้าทายตัวเองขึ้นอีกนิด', labelEn: 'Try one small step outside your comfort zone', topic: 'การพัฒนาตนเอง', folder: 'หน้าหลัก' },
-  ],
-};
-
 export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
   isOpen,
   initialPeriod,
@@ -459,6 +422,9 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
   googleFitEnabled,
   googleFitSyncBusy,
   onSyncGoogleFitNow,
+  trackSleepEnabled = true,
+  trackStepsEnabled = true,
+  onCreateSuggestedGoal,
   onSaveTarotDraw,
   onJumpToPlanner,
   onNavigateAfterSave,
@@ -585,8 +551,6 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
   const [healthNoteInput, setHealthNoteInput] = useState('');
   const [sleepEditing, setSleepEditing] = useState(false);
   const [sleepInput, setSleepInput] = useState(String(todayLog.sleepHours ?? 7.2));
-  const [stepsInput, setStepsInput] = useState('');
-  const [selectedFocusGuides, setSelectedFocusGuides] = useState<string[]>([]);
   const [customFocusNote, setCustomFocusNote] = useState('');
   const [focusCardReopened, setFocusCardReopened] = useState(false);
 
@@ -618,6 +582,10 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
   const bedtimeFinanceDismissed = completedCards.includes('bedtime-finance');
   const [bedtimeMoodExpanded, setBedtimeMoodExpanded] = useState(false);
   const [bedtimeSubEmotionOpen, setBedtimeSubEmotionOpen] = useState(false);
+  // Collapsible Quick Action Pill panel per period (keeps modal short & scannable)
+  const [openQuickPanel, setOpenQuickPanel] = useState<string | null>(null);
+  const toggleQuickPanel = (panelId: string) =>
+    setOpenQuickPanel((prev) => (prev === panelId ? null : panelId));
   const [bedtimeStepsEditing, setBedtimeStepsEditing] = useState(false);
   const [bedtimeStepsDraft, setBedtimeStepsDraft] = useState(
     todayLog.googleFitSteps != null ? String(todayLog.googleFitSteps) : ''
@@ -667,11 +635,19 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
       setPeriodAlertDragging(false);
       setPmsSymptoms([]);
       setPmsNote('');
-      setSelectedFocusGuides([]);
       setCustomFocusNote('');
       setFocusCardReopened(false);
-      if (initialMorningTab) {
+      if (initialMorningTab === 'tarot') {
+        setMorningTab('tarot');
+        setOpenQuickPanel('global-tarot');
+      } else if (initialMorningTab === 'colors') {
+        setMorningTab('colors');
+        setOpenQuickPanel('global-colors');
+      } else if (initialMorningTab) {
         setMorningTab(initialMorningTab === 'dream' ? 'focus' : initialMorningTab);
+        setOpenQuickPanel(null);
+      } else {
+        setOpenQuickPanel(null);
       }
     }
     wasOpenRef.current = isOpen;
@@ -981,78 +957,15 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
   const hasBedtimeMoodLoggedToday =
     completedCards.includes('bedtime-mood') || Boolean(todayLog.moodScore);
 
-  // Dynamic focus guides built strictly from currently selected focusDimensions
-  // Split cleanly into (1) user's real active incomplete goals in those dimensions + (2) 2-3 tailored presets
   const hasFocusGuideSavedToday = completedCards.includes('morning-focus-guide');
   const focusSelectedDims = todayLog.focusDimensions || [];
-  const dynamicFocusGoalOptions = (() => {
-    if (focusSelectedDims.length === 0) return [];
-    const items: {
-      goalId: string;
-      label: string;
-      subLabel: string;
-      topic: string;
-      folder: string;
-      dim: LifeDimension;
-    }[] = [];
-    for (const dim of focusSelectedDims) {
-      const dimGoals = unloggedActiveGoals.filter((g) => g.dimension === dim);
-      for (const g of dimGoals) {
-        const ps = getGoalPeriodStatus(g, effectiveDailyLogs, todayKey);
-        const label = formatGoalActionLabel(g, language);
-        if (todayLoggedContents.has(label.trim())) continue;
-        items.push({
-          goalId: g.id,
-          label,
-          subLabel: `${ps.periodLogged}/${ps.periodTarget} ${g.unit}`,
-          topic: g.dimension === 'finance' ? 'การเงิน' : g.dimension === 'work' ? 'งาน' : 'เป้าหมาย',
-          folder:
-            g.dimension === 'finance'
-              ? 'การเงิน'
-              : g.dimension === 'work'
-              ? 'งานและโปรเจกต์'
-              : g.dimension === 'physical'
-              ? 'สุขภาพ'
-              : 'หน้าหลัก',
-          dim,
-        });
-      }
-    }
-    return items.filter((g, idx, arr) => arr.findIndex((x) => x.label === g.label) === idx);
-  })();
-
-  const dynamicFocusGuides = (() => {
-    if (focusSelectedDims.length === 0) return [];
-    const items: { label: string; topic: string; folder: string; dim: LifeDimension }[] = [];
-
-    for (const dim of focusSelectedDims) {
-      if (dim === 'physical' && usesBloodPressure) {
-        items.push({
-          label: isEn
-            ? 'Measure morning blood pressure & log note'
-            : 'วัดความดันเช้านี้แล้ว (จดค่าลงโน้ต)',
-          topic: 'สุขภาพ',
-          folder: 'สุขภาพ',
-          dim: 'physical',
-        });
-      }
-      const presets = (FOCUS_DIMENSION_GUIDES[dim] || []).slice(0, 3);
-      for (const preset of presets) {
-        items.push({
-          label: isEn ? preset.labelEn : preset.labelTh,
-          topic: preset.topic,
-          folder: preset.folder,
-          dim,
-        });
-      }
-    }
-
-    const goalLabels = new Set(dynamicFocusGoalOptions.map((g) => g.label.trim()));
-    return items
-      .filter((g, idx, arr) => arr.findIndex((x) => x.label === g.label) === idx)
-      .filter((g) => !todayLoggedContents.has(g.label.trim()) && !goalLabels.has(g.label.trim()))
-      .slice(0, 6);
-  })();
+  // Dimensions selected for today's focus that have NO active goals yet -> show 2-3 suggested goals to create
+  const emptyFocusDimensions = focusSelectedDims.filter(
+    (dim) => !activeGoals.some((g) => g.dimension === dim)
+  );
+  const filledFocusDimensions = focusSelectedDims.filter((dim) =>
+    activeGoals.some((g) => g.dimension === dim)
+  );
 
   const topGoalAction = unloggedActiveGoals[0]
     ? formatGoalActionLabel(unloggedActiveGoals[0], language)
@@ -1284,9 +1197,9 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
             </div>
           )}
 
-          {/* Interactive Period Tabs (Wraps cleanly at large font sizes with zero clipping) */}
-          <div className="space-y-2">
-            <div className="flex flex-wrap items-center gap-1 p-1 rounded-2xl bg-[#FAF8F4] dark:bg-white/5 max-w-full">
+          {/* Interactive Period Tabs (Warm Cream & Terracotta) */}
+          <div className="space-y-1.5">
+            <div className="flex flex-wrap items-center gap-1 p-1 rounded-2xl bg-[#FAF5EC] dark:bg-white/5 border border-[#E5D4C1]/70 dark:border-white/10 max-w-full">
               {[
                 {
                   id: 'morning',
@@ -1331,13 +1244,14 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
                     onClick={() => {
                       setPeriod(item.id as TimePeriod);
                       setMindfulOffset(0);
+                      setOpenQuickPanel(null);
                     }}
-                    className={`relative min-h-[40px] flex-1 min-w-fit px-3 rounded-xl text-xs font-medium flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap shrink-0 ${
+                    className={`relative min-h-[40px] flex-1 min-w-fit px-3 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap shrink-0 ${
                       active
-                        ? 'bg-[#2F6B4F] text-white shadow-sm'
+                        ? 'bg-[var(--accent)] text-white shadow-xs'
                         : showWeekendTip
-                        ? 'bg-[#2F6B4F]/10 text-[#2F6B4F] dark:text-[#7AC49D] border border-[#2F6B4F]/25'
-                        : 'text-[#5E6B63] dark:text-[#98A69D] hover:text-[#1A2620] dark:hover:text-white'
+                        ? 'bg-[var(--accent-soft)] text-[var(--accent)] dark:text-[var(--accent-dark-text)] border border-[var(--accent-border)]'
+                        : 'text-[#7A5E48] dark:text-[#C8B7A6] hover:text-[#4A3525] dark:hover:text-white'
                     }`}
                   >
                     <Icon className="w-3.5 h-3.5 shrink-0" />
@@ -1346,23 +1260,6 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
                 );
               })}
             </div>
-
-            {(dayOfWeek === 0 || dayOfWeek === 6) && period !== 'weekend' && (
-              <div className="flex items-center justify-between gap-2 px-3 py-1.5 rounded-xl bg-[#2F6B4F]/8 dark:bg-[#2F6B4F]/16 text-xs">
-                <span className="text-[#2F6B4F] dark:text-[#7AC49D] font-medium truncate">
-                  {isEn
-                    ? 'Happy Weekend! Want to plan your weekly reset?'
-                    : 'สุขสันต์วันหยุดสุดสัปดาห์! แวะดูแผนพักผ่อนและงานบ้านไหม?'}
-                </span>
-                <button
-                  type="button"
-                  onClick={() => setPeriod('weekend')}
-                  className="text-xs font-semibold text-[#2F6B4F] dark:text-[#7AC49D] underline whitespace-nowrap shrink-0"
-                >
-                  {isEn ? 'Open Weekend →' : 'เปิดแท็บสุดสัปดาห์ →'}
-                </button>
-              </div>
-            )}
           </div>
         </div>
 
@@ -1374,81 +1271,306 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
             </div>
           )}
 
-          {/* Single Natural Daily Sister Conversation Box (Collapsible so tools move up; 1-tap restore) */}
+          {/* Unified Single Warm Cream Speech Bubble (Max 2 Lines + ONLY 2 Action Buttons) */}
           {(() => {
             const greetingSlotKey = `${todayKey}::${period}`;
             const isGreetingCollapsed = Boolean(collapsedGreetingSlots[greetingSlotKey]);
+            const currentHour = new Date().getHours();
+            const dueGoalNudge = !todayLog.restDay
+              ? goals.find(
+                  (g) =>
+                    !completedCards.includes(`goal-nudge-${g.id}`) &&
+                    shouldRemindGoal({
+                      goal: g,
+                      dailyLogs: effectiveDailyLogs,
+                      todayKey,
+                      activePeriod: period,
+                      currentHour,
+                      schedule: normSchedule,
+                      isWeekend: isWeekendToday,
+                    })
+                )
+              : undefined;
+
+            const miniAmt = dueGoalNudge ? getGoalMiniAmount(dueGoalNudge) : 1;
+            const bubbleLine =
+              dueGoalNudge && mindfulOffset % 2 === 0
+                ? getGentleReminderMessage(
+                    formatGoalActionLabel(dueGoalNudge, language),
+                    currentHour,
+                    language,
+                    adaptiveTone.tone
+                  )
+                : sisterChat.primary;
+
+            const handlePrimaryBubbleAction = () => {
+              if (dueGoalNudge && onLogGoalProgress) {
+                onLogGoalProgress(dueGoalNudge.id, miniAmt);
+                markCardCompleted(`goal-nudge-${dueGoalNudge.id}`);
+                const detail = `+${miniAmt} ${dueGoalNudge.unit} · ${dueGoalNudge.title}`;
+                showSaved(
+                  isEn ? `Logged: ${detail}` : `บันทึกก้าวเล็กๆ แล้ว! (${detail})`
+                );
+                onActionToast?.(
+                  isEn ? 'Nice step!' : 'บันทึกก้าวเล็กๆ สำเร็จแล้ว!',
+                  detail
+                );
+                return;
+              }
+              if (period === 'morning') {
+                setMorningTab('focus');
+                setOpenQuickPanel('morning-focus');
+              } else if (period === 'midday') {
+                setMiddayMode('expense');
+                setOpenQuickPanel('midday-expense');
+              } else if (period === 'evening') {
+                setOpenQuickPanel(unfinishedTasks.length > 0 ? 'evening-tasks' : 'evening-followup');
+              } else if (period === 'night') {
+                setOpenQuickPanel(!hasBedtimeMoodLoggedToday ? 'night-mood' : 'night-story');
+              } else {
+                setOpenQuickPanel('weekend-guides');
+              }
+            };
 
             if (isGreetingCollapsed) {
               return (
                 <button
                   type="button"
                   onClick={() => setGreetingCollapsedForSlot(greetingSlotKey, false)}
-                  className="w-full min-h-[38px] px-3.5 py-2 rounded-2xl bg-[#EAF4EE]/85 dark:bg-[#172920] border border-[#2F6B4F]/25 text-xs font-medium text-[#2F6B4F] dark:text-[#86CEA6] hover:bg-[#EAF4EE] dark:hover:bg-[#1C3327] transition-colors flex items-center justify-between gap-2"
+                  className="w-full min-h-[38px] px-3.5 py-2 rounded-2xl bg-[#FFF9F0] dark:bg-[#231B16] border border-[#E5D4C1] dark:border-[#3A2E26] text-xs font-medium text-[#7A5E48] dark:text-[#D5C3B3] hover:border-[var(--accent)] transition-colors flex items-center justify-between gap-2"
                 >
-                  <span className="inline-flex items-center gap-1.5 truncate">
-                    <span aria-hidden="true">💬</span>
-                    <span className="truncate">
-                      {isEn
-                        ? 'Show greeting from Daily Sister'
-                        : 'เปิดดูข้อความทักทายจากพี่สาว'}
+                  <span className="inline-flex items-center gap-2 min-w-0">
+                    <img
+                      src={SISTER_AVATAR_URL}
+                      alt=""
+                      className="w-5 h-5 rounded-full object-cover shrink-0 border border-[#E5D4C1]"
+                    />
+                    <span className="line-clamp-1">
+                      {isEn ? 'Show Daily Sister bubble' : 'เปิดดูข้อความจากพี่สาว'}
                     </span>
                   </span>
-                  <span className="text-[11px] font-semibold opacity-80 shrink-0">
-                    {isEn ? 'Expand' : 'กางออก'}
+                  <span className="text-[11px] font-semibold text-[var(--accent)] dark:text-[var(--accent-dark-text)] whitespace-nowrap shrink-0">
+                    {isEn ? 'Show' : 'กางออก'}
                   </span>
                 </button>
               );
             }
 
             return (
-              <div
-                className={`relative p-4 pr-11 rounded-2xl border space-y-2.5 ${
-                  lateNightNow && period === 'night'
-                    ? 'bg-indigo-50/80 dark:bg-indigo-950/35 border-indigo-200/80 dark:border-indigo-500/30'
-                    : adaptiveTone.surfaceClass
-                }`}
-              >
+              <div className="relative p-3.5 rounded-2xl bg-[#FFF9F0] dark:bg-[#231B16] border border-[#E5D4C1] dark:border-[#3A2E26] shadow-2xs">
                 <button
                   type="button"
                   onClick={() => setGreetingCollapsedForSlot(greetingSlotKey, true)}
-                  aria-label={isEn ? 'Hide greeting message' : 'ซ่อนกล่องข้อความทักทาย'}
-                  title={isEn ? 'Hide greeting message' : 'พับเก็บกล่องข้อความทักทาย'}
-                  className="absolute top-2.5 right-2.5 min-h-[30px] min-w-[30px] rounded-xl flex items-center justify-center text-[#5E6B63] dark:text-[#98A69D] hover:text-[#1A2620] dark:hover:text-white hover:bg-black/6 dark:hover:bg-white/10 transition-colors"
+                  aria-label={isEn ? 'Collapse speech bubble' : 'พับกล่องข้อความทักทาย'}
+                  className="absolute top-2 right-2 min-h-[28px] min-w-[28px] rounded-lg flex items-center justify-center text-[#8A705B] dark:text-[#B8A594] hover:text-[#4A3525] dark:hover:text-white hover:bg-black/5 dark:hover:bg-white/10 transition-colors"
                 >
-                  <X className="w-4 h-4" />
+                  <X className="w-3.5 h-3.5" />
                 </button>
 
-                {lateNightNow && period === 'night' && (
-                  <div className="inline-flex items-center gap-1.5 text-[11px] font-medium text-indigo-700 dark:text-indigo-300">
-                    <Moon className="w-3.5 h-3.5 shrink-0" />
-                    <span>
-                      {isEn
-                        ? `${String(nowDate.getHours()).padStart(2, '0')}:${String(nowDate.getMinutes()).padStart(2, '0')} · Past midnight`
-                        : `เลยเที่ยงคืนแล้วนะ (${String(nowDate.getHours()).padStart(2, '0')}:${String(nowDate.getMinutes()).padStart(2, '0')} น.)`}
-                    </span>
+                <div className="flex items-start gap-3 pr-6">
+                  <img
+                    src={SISTER_AVATAR_URL}
+                    alt={isEn ? 'Daily Sister' : 'พี่สาวประจำวัน'}
+                    className="w-10 h-10 rounded-full object-cover shrink-0 border-2 border-[#E5D4C1] dark:border-[#4A3B30] shadow-2xs"
+                  />
+                  <div className="min-w-0 flex-1 space-y-2">
+                    <p className="text-xs sm:text-sm font-medium text-[#4A3525] dark:text-[#F4ECE4] leading-snug break-words">
+                      {bubbleLine}
+                    </p>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={handlePrimaryBubbleAction}
+                        className="min-h-[34px] px-3.5 rounded-xl bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white text-xs font-semibold inline-flex items-center gap-1 transition-colors whitespace-nowrap shadow-2xs"
+                      >
+                        <span>
+                          {dueGoalNudge
+                            ? isEn
+                              ? `Do now (+${miniAmt}) ✓`
+                              : `ทำเลย (+${miniAmt}) ✓`
+                            : isEn
+                            ? 'Do now ✓'
+                            : 'ทำเลย ✓'}
+                        </span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setMindfulOffset((prev) => prev + 1)}
+                        className="min-h-[34px] px-3 rounded-xl bg-white/90 dark:bg-white/6 border border-[#E5D4C1] dark:border-[#4A3B30] text-xs font-medium text-[#7A5E48] dark:text-[#D5C3B3] hover:border-[var(--accent)] transition-colors whitespace-nowrap"
+                      >
+                        {isEn ? 'Chat more' : 'คุยต่ออีกนิด'}
+                      </button>
+                    </div>
                   </div>
-                )}
-                <p className="text-sm sm:text-base font-medium text-[#1A2620] dark:text-[#EDF2EE] leading-relaxed break-words">
-                  {sisterChat.primary}
-                </p>
-                {sisterChat.secondary && (
-                  <p className="text-xs sm:text-sm text-[#4A5851] dark:text-[#B5C4BC] leading-relaxed break-words">
-                    {sisterChat.secondary}
-                  </p>
-                )}
-                <div className="flex justify-end pt-0.5 -mr-7">
-                  <button
-                    type="button"
-                    onClick={() => setMindfulOffset((prev) => prev + 1)}
-                    className="min-h-[32px] px-3 rounded-xl bg-white/85 dark:bg-[#101714]/75 border border-black/10 dark:border-white/12 text-xs font-medium text-[#2F6B4F] dark:text-[#86CEA6] hover:border-[#2F6B4F] transition-colors whitespace-nowrap shrink-0"
-                  >
-                    {isEn ? '✨ Chat a bit more' : '✨ คุยต่ออีกนิด'}
-                  </button>
                 </div>
               </div>
             );
           })()}
+
+          {/* Global 1-Tap Utility Chips: Daily Tarot & Lucky Colors (Accessible from ALL time tabs) */}
+          <div className="space-y-3">
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => toggleQuickPanel('global-tarot')}
+                className={`min-h-[38px] px-2.5 rounded-xl border text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap min-w-0 ${
+                  openQuickPanel === 'global-tarot'
+                    ? 'bg-[var(--accent)] text-white border-[var(--accent)] shadow-2xs'
+                    : 'bg-[#FFFDF9] dark:bg-white/5 border-[#E5D4C1] dark:border-white/12 text-[#4A3525] dark:text-[#F4ECE4] hover:border-[var(--accent)]'
+                }`}
+              >
+                <span aria-hidden="true" className="shrink-0">🔮</span>
+                <span className="truncate">
+                  {todayLog.tarotDraw
+                    ? isEn
+                      ? 'Tarot ✓'
+                      : 'ไพ่ทาโรต์ ✓'
+                    : isEn
+                    ? 'Tarot'
+                    : 'ไพ่ทาโรต์'}
+                </span>
+              </button>
+              <button
+                type="button"
+                onClick={() => toggleQuickPanel('global-colors')}
+                className={`min-h-[38px] px-2.5 rounded-xl border text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap min-w-0 ${
+                  openQuickPanel === 'global-colors'
+                    ? 'bg-[var(--accent)] text-white border-[var(--accent)] shadow-2xs'
+                    : 'bg-[#FFFDF9] dark:bg-white/5 border-[#E5D4C1] dark:border-white/12 text-[#4A3525] dark:text-[#F4ECE4] hover:border-[var(--accent)]'
+                }`}
+              >
+                <span aria-hidden="true" className="shrink-0">🎨</span>
+                <span className="truncate">{isEn ? 'Colors' : 'สีมงคล'}</span>
+              </button>
+            </div>
+
+            {openQuickPanel === 'global-tarot' && (
+              <SaturdaySisterTarot
+                tarotDraw={todayLog.tarotDraw}
+                dateKey={todayKey}
+                language={language}
+                onSaveTarotDraw={onSaveTarotDraw}
+                onAddTarotNote={(noteContent, cardName) => {
+                  onAddBuJoEntry({
+                    date: todayKey,
+                    type: 'note',
+                    content: noteContent,
+                    topic: 'ไพ่ทาโรต์',
+                    folder: 'หน้าหลัก',
+                    tags: ['ไพ่ทาโรต์', cardName],
+                    dimension: 'mental',
+                    reminderEnabled: false,
+                  });
+                  showSaved(
+                    isEn
+                      ? `Saved Tarot note for "${cardName}"!`
+                      : `บันทึกโน้ตไพ่ "${cardName}" ลงสมุดบันทึกพร้อมแท็ก #ไพ่ทาโรต์ แล้ว!`
+                  );
+                  onActionToast?.(
+                    isEn ? 'Tarot note saved' : 'บันทึกโน้ตไพ่ทาโรต์เรียบร้อยแล้ว',
+                    noteContent
+                  );
+                }}
+              />
+            )}
+
+            {openQuickPanel === 'global-colors' && (
+              <div className="p-4 rounded-2xl bg-[#FAF8F4] dark:bg-white/5 border border-black/8 dark:border-white/10 space-y-3.5">
+                <div className="flex flex-col sm:flex-row sm:items-baseline justify-between gap-1">
+                  <div className="text-sm font-semibold">
+                    {isEn
+                      ? `Maha Thaksa Lucky Colors · ${auspicious.dayNameEn}`
+                      : `สีเสื้อมงคลประจำ${auspicious.dayNameTh}`}
+                  </div>
+                  <span className="text-[11px] text-[#5E6B63] dark:text-[#98A69D]">
+                    {isEn ? 'Based on Maha Thaksa' : 'ตามหลักมหาทักษา'}
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm">
+                  {(
+                    [
+                      {
+                        key: 'health',
+                        labelTh: 'สุขภาพ',
+                        labelEn: 'Health',
+                        swatches: auspicious.health,
+                        isAvoid: false,
+                      },
+                      {
+                        key: 'authority',
+                        labelTh: 'อำนาจ บารมี',
+                        labelEn: 'Authority & Respect',
+                        swatches: auspicious.authority,
+                        isAvoid: false,
+                      },
+                      {
+                        key: 'fortune',
+                        labelTh: 'โชคลาภ เสน่ห์',
+                        labelEn: 'Fortune & Charm',
+                        swatches: auspicious.fortune,
+                        isAvoid: false,
+                      },
+                      {
+                        key: 'wealth',
+                        labelTh: 'การเงิน',
+                        labelEn: 'Finance & Wealth',
+                        swatches: auspicious.wealth,
+                        isAvoid: false,
+                      },
+                      {
+                        key: 'patron',
+                        labelTh: 'ผู้ใหญ่อุปถัมภ์',
+                        labelEn: 'Patronage & Support',
+                        swatches: auspicious.patron,
+                        isAvoid: false,
+                      },
+                      {
+                        key: 'avoid',
+                        labelTh: 'เลี่ยง (กาลกิณี)',
+                        labelEn: 'Avoid Today',
+                        swatches: auspicious.avoid,
+                        isAvoid: true,
+                      },
+                    ] as const
+                  ).map((row) => (
+                    <div
+                      key={row.key}
+                      className={`rounded-xl p-3 border space-y-2 ${
+                        row.isAvoid
+                          ? 'bg-rose-500/[0.05] dark:bg-rose-500/[0.08] border-rose-500/20'
+                          : 'bg-white/75 dark:bg-[#101714]/60 border-black/6 dark:border-white/8'
+                      }`}
+                    >
+                      <div
+                        className={`text-xs font-semibold ${
+                          row.isAvoid
+                            ? 'text-rose-700 dark:text-rose-300'
+                            : 'text-[#5E6B63] dark:text-[#98A69D]'
+                        }`}
+                      >
+                        {isEn ? row.labelEn : row.labelTh}
+                      </div>
+                      <div className="flex flex-wrap gap-x-3 gap-y-1.5">
+                        {row.swatches.map((c) => (
+                          <div key={c.name} className="flex items-center gap-1.5 text-xs">
+                            <span
+                              className="w-4 h-4 rounded-full border border-black/20 dark:border-white/25 shrink-0 shadow-2xs"
+                              style={{ backgroundColor: c.hex }}
+                              aria-hidden="true"
+                            />
+                            <span className="font-medium text-[#1A2620] dark:text-[#EDF2EE]">
+                              {isEn ? c.nameEn || c.name : c.name}
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
 
           {/* Saturday Sister Period & Ovulation Reminder (Swipe left/right or tap X to dismiss for today) */}
           {periodSettings?.assistantDismissedDate !== todayKey &&
@@ -1770,143 +1892,7 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
               );
             })()}
 
-          {/* Unified Period- & Reminder-Filtered Gentle Goal Nudge */}
-          {!todayLog.restDay && (() => {
-            const currentHour = new Date().getHours();
-            const unloggedGoal = goals.find(
-              (g) =>
-                !completedCards.includes(`goal-nudge-${g.id}`) &&
-                shouldRemindGoal({
-                  goal: g,
-                  dailyLogs: effectiveDailyLogs,
-                  todayKey,
-                  activePeriod: period,
-                  currentHour,
-                  schedule: normSchedule,
-                  isWeekend: isWeekendToday,
-                })
-            );
-            if (!unloggedGoal) return null;
-            const miniAmt = getGoalMiniAmount(unloggedGoal);
-            const nudge = getGentleReminderMessage(
-              formatGoalActionLabel(unloggedGoal, language),
-              currentHour,
-              language,
-              adaptiveTone.tone
-            );
-            const reminderTag = formatGoalReminderSummary(unloggedGoal, isEn);
-            const loggedSoFar = todayLog.goalProgress[unloggedGoal.id] || 0;
-            const remainingAmt = Math.max(1, unloggedGoal.dailyTarget - loggedSoFar);
-            return (
-              <UnifiedSwipeCard
-                language={language}
-                roundedClass="rounded-2xl"
-                animateExit
-                snoozeLabel={isEn ? 'Tomorrow ➡️' : 'เลื่อนไปพรุ่งนี้ ➡️'}
-                completeLabel={isEn ? '⬅️ Done' : '⬅️ ทำเสร็จแล้ว'}
-                onSnoozeTomorrow={() => {
-                  markCardCompleted(`goal-nudge-${unloggedGoal.id}`);
-                  onDismissGoalToday?.(unloggedGoal.id);
-                  onActionToast?.(
-                    isEn ? 'Moved to tomorrow' : 'เลื่อนไปวันพรุ่งนี้แล้ว',
-                    unloggedGoal.title
-                  );
-                }}
-                onComplete={
-                  onLogGoalProgress
-                    ? () => {
-                        onLogGoalProgress(unloggedGoal.id, remainingAmt);
-                        markCardCompleted(`goal-nudge-${unloggedGoal.id}`);
-                        const detail = `+${remainingAmt} ${unloggedGoal.unit} · ${unloggedGoal.title}`;
-                        showSaved(
-                          isEn
-                            ? `Completed for today: ${detail}`
-                            : `ทำเป้าหมายวันนี้ครบแล้ว! (${detail})`
-                        );
-                        onActionToast?.(
-                          isEn ? 'Goal completed today!' : 'บันทึกทำเสร็จแล้ววันนี้!',
-                          detail
-                        );
-                      }
-                    : undefined
-                }
-              >
-                <div className="p-3.5 rounded-2xl bg-[#EEF6F1] dark:bg-[#16271F] border border-[#2F6B4F]/20 text-xs leading-relaxed space-y-2.5">
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="flex-1 min-w-0">
-                      <div className="font-semibold text-[#2F6B4F] dark:text-[#7AC49D] mb-0.5 break-words">
-                        {isEn ? 'Gentle nudge · No pressure' : 'แวะมาสะกิดเบาๆ นะ'}{' '}
-                        <span className="font-normal opacity-80">({reminderTag})</span>
-                      </div>
-                      <p className="text-[#1A2620] dark:text-[#EDF2EE] break-words">{nudge}</p>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        markCardCompleted(`goal-nudge-${unloggedGoal.id}`);
-                        onDismissGoalToday?.(unloggedGoal.id);
-                      }}
-                      aria-label={isEn ? 'Dismiss goal nudge for today' : 'ปิดการเตือนเป้าหมายนี้สำหรับวันนี้'}
-                      className="min-h-[30px] min-w-[30px] -mt-1 -mr-1 rounded-xl flex items-center justify-center text-[#5E6B63] dark:text-[#98A69D] hover:bg-black/8 dark:hover:bg-white/10 shrink-0"
-                    >
-                      <X className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
-                  <div className="flex flex-wrap items-center gap-2">
-                    {onLogGoalProgress && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          onLogGoalProgress(unloggedGoal.id, miniAmt);
-                          markCardCompleted(`goal-nudge-${unloggedGoal.id}`);
-                          const detail = `+${miniAmt} ${unloggedGoal.unit} · ${unloggedGoal.title}`;
-                          showSaved(
-                            isEn
-                              ? `Logged mini step: ${detail}`
-                              : `บันทึกก้าวเล็กๆ สำเร็จแล้ว! (${detail})`
-                          );
-                          onActionToast?.(
-                            isEn ? 'Logged mini step!' : 'บันทึกก้าวเล็กๆ สำเร็จแล้ว!',
-                            detail
-                          );
-                        }}
-                        className="min-h-[36px] px-3 rounded-xl bg-[#2F6B4F] text-white text-xs font-medium hover:bg-[#25573F]"
-                      >
-                        {isEn
-                          ? `Do Mini Step (+${miniAmt} ${unloggedGoal.unit})`
-                          : `ทำก้าวเล็กๆ เลย (+${miniAmt} ${unloggedGoal.unit})`}
-                      </button>
-                    )}
-                    {onQuickNoteForGoal && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          onClose();
-                          onQuickNoteForGoal(unloggedGoal);
-                        }}
-                        className="min-h-[36px] px-3 rounded-xl bg-white dark:bg-[#17211C] border border-[#2F6B4F]/35 text-[#2F6B4F] dark:text-[#7AC49D] text-xs font-medium inline-flex items-center gap-1.5 hover:bg-[#2F6B4F]/8"
-                      >
-                        <PenLine className="w-3.5 h-3.5" />
-                        <span>{isEn ? 'Add Note' : 'จดโน้ต'}</span>
-                      </button>
-                    )}
-                    {onSelectGoalDetail && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          onClose();
-                          onSelectGoalDetail(unloggedGoal.id);
-                        }}
-                        className="min-h-[36px] px-3 rounded-xl bg-white dark:bg-[#17211C] border border-black/12 dark:border-white/15 text-xs font-medium"
-                      >
-                        {isEn ? 'View Goal' : 'ดูเป้าหมาย'}
-                      </button>
-                    )}
-                  </div>
-                </div>
-              </UnifiedSwipeCard>
-            );
-          })()}
+          {/* Duplicate stacked goal nudge box merged into single top Speech Bubble above */}
 
           {/* MORNING (04:00 - 11:59) */}
           {period === 'morning' && (() => {
@@ -1947,22 +1933,8 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
                 wakeFeeling,
               });
 
-              const steps = Number(stepsInput) || 0;
-              if (steps > 0 && onLogGoalProgress) {
-                const stepGoal = goals.find(
-                  (g) =>
-                    g.dimension === 'physical' &&
-                    /ก้าว|step/i.test(`${g.title} ${g.unit}`)
-                );
-                if (stepGoal) onLogGoalProgress(stepGoal.id, steps);
-              }
-
               setSleepEditing(false);
-              setStepsInput('');
-              const detail =
-                steps > 0
-                  ? `${parsedHrs} ${isEn ? 'hrs' : 'ชม.'} · +${steps.toLocaleString()} ${isEn ? 'steps' : 'ก้าว'}`
-                  : `${parsedHrs} ${isEn ? 'hrs' : 'ชม.'} (${nextQuality})`;
+              const detail = `${parsedHrs} ${isEn ? 'hrs' : 'ชม.'} (${nextQuality})`;
               showSaved(
                 isEn
                   ? `Saved sleep duration (${detail})!`
@@ -1989,24 +1961,21 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
                   ? 'ปานกลาง'
                   : 'พักผ่อนน้อย';
 
-              onUpdateDailyLog({
-                sleepHours: finalHrs,
-                sleepQuality: nextQuality,
-                sleepSource: sleepEditing
-                  ? 'บันทึกจากนาฬิกา/กรอกเอง'
-                  : todayLog.sleepSource || 'บันทึกการนอนตอนเช้า',
-                wakeFeeling,
-                dreamTags: selectedDreamTags,
-              });
-
-              const steps = Number(stepsInput) || 0;
-              if (steps > 0 && onLogGoalProgress) {
-                const stepGoal = goals.find(
-                  (g) =>
-                    g.dimension === 'physical' &&
-                    /ก้าว|step/i.test(`${g.title} ${g.unit}`)
-                );
-                if (stepGoal) onLogGoalProgress(stepGoal.id, steps);
+              if (trackSleepEnabled !== false) {
+                onUpdateDailyLog({
+                  sleepHours: finalHrs,
+                  sleepQuality: nextQuality,
+                  sleepSource: sleepEditing
+                    ? 'บันทึกจากนาฬิกา/กรอกเอง'
+                    : todayLog.sleepSource || 'บันทึกการนอนตอนเช้า',
+                  wakeFeeling,
+                  dreamTags: selectedDreamTags,
+                });
+              } else {
+                onUpdateDailyLog({
+                  wakeFeeling,
+                  dreamTags: selectedDreamTags,
+                });
               }
 
               const trimmedDream = dreamText.trim();
@@ -2033,7 +2002,6 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
               }
 
               setSleepEditing(false);
-              setStepsInput('');
 
               const feelingLabel = wakeFeeling
                 ? WAKE_FEELING_OPTIONS.find((o) => o.id === wakeFeeling)
@@ -2094,388 +2062,333 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
                 </div>
               )}
 
-              <div className="p-4 rounded-2xl bg-[#FAF8F4] dark:bg-white/5 border border-black/6 dark:border-white/10 space-y-3">
-
-                {/* Lifestyle-Aware Morning Routine Check-in (hides automatically once saved today or all goals logged!) */}
-                {!hasMorningRoutineLoggedToday &&
-                  (routineReminders.length > 0 || unloggedActiveGoals.length > 0) && (
-                    <div className="p-3.5 rounded-2xl bg-[#2F6B4F]/8 dark:bg-[#2F6B4F]/15 border border-[#2F6B4F]/20 space-y-2.5">
-                      <div className="flex items-start gap-2.5">
-                        <HeartPulse className="w-4 h-4 text-[#2F6B4F] dark:text-[#7AC49D] shrink-0 mt-0.5" />
-                        <div className="min-w-0 flex-1">
-                          <div className="text-xs font-semibold text-[#2F6B4F] dark:text-[#7AC49D]">
-                            {isEn ? 'Morning Routine Check-in' : 'เช็กอินกิจวัตรเช้านี้ตามไลฟ์สไตล์คุณ'}
-                          </div>
-                          <p className="text-xs text-[#1A2620] dark:text-[#EDF2EE] mt-0.5">
-                            {routineReminders[0] ||
-                              (topGoalAction
-                                ? `เช้านี้มาเริ่มเบาๆ กับ "${topGoalAction}" หรือจดความตั้งใจแรกของวันกันไหม?`
-                                : 'เช้านี้มีเรื่องอะไรที่อยากจดเตือนตัวเองก่อนเริ่มวันไหม?')}
-                          </p>
-                        </div>
-                      </div>
-
-                      <div className="flex flex-col sm:flex-row gap-2">
-                        <input
-                          type="text"
-                          value={healthNoteInput}
-                          onChange={(e) => setHealthNoteInput(e.target.value)}
-                          placeholder={
-                            usesBloodPressure
-                              ? 'พิมพ์บันทึกเช้านี้ เช่น ความดัน 118/76 mmHg หรือกิจวัตรที่ทำ...'
-                              : 'พิมพ์บันทึกเช้านี้ เช่น ดื่มน้ำแล้ว, เป้าหมายแรกของวัน...'
-                          }
-                          className="flex-1 min-h-[40px] rounded-xl border border-black/12 dark:border-white/15 bg-white dark:bg-[#101714] px-3 text-xs"
-                        />
-                        <button
-                          type="button"
-                          onClick={() => {
-                            const fallbackLabel =
-                              routineReminders[0] ||
-                              (topGoalAction
-                                ? `เริ่มต้นวันด้วย: ${topGoalAction}`
-                                : 'เช็กอินกิจวัตรเช้าเรียบร้อยแล้ว');
-                            const content = healthNoteInput.trim() || fallbackLabel;
-                            onAddBuJoEntry({
-                              date: todayKey,
-                              type: 'note',
-                              content,
-                              topic: usesBloodPressure ? 'สุขภาพ' : 'กิจวัตรเช้า',
-                              folder: usesBloodPressure ? 'สุขภาพ' : 'หน้าหลัก',
-                              tags: [usesBloodPressure ? 'สุขภาพ' : 'บันทึกประจำวัน'],
-                              dimension: unloggedActiveGoals[0]?.dimension || 'physical',
-                              reminderEnabled: noteReminderOn,
-                              reminderDate: noteReminderOn ? noteReminderDate : undefined,
-                              reminderTime: noteReminderOn ? noteReminderTime : undefined,
-                            });
-                            setHealthNoteInput('');
-                            markCardCompleted('morning-routine');
-                            showSaved(
-                              isEn
-                                ? 'Morning note saved and cleared!'
-                                : 'บันทึกกิจวัตรเช้าเรียบร้อยแล้ว!'
-                            );
-                            onActionToast?.(
-                              isEn ? 'Morning note saved' : 'บันทึกกิจวัตรเช้าเรียบร้อยแล้ว',
-                              content
-                            );
-                          }}
-                          className="min-h-[40px] px-3.5 rounded-xl bg-[#2F6B4F] text-white text-xs font-medium shrink-0"
-                        >
-                          บันทึกลงโน้ต
-                        </button>
-                      </div>
-
-                      {onToggleRoutineReminder && (
-                        <div className="flex flex-wrap gap-1.5 pt-0.5">
-                          {personalRoutinePresets.map((preset) => {
-                            const active = routineReminders.includes(preset);
-                            return (
-                              <button
-                                key={preset}
-                                type="button"
-                                onClick={() => onToggleRoutineReminder(preset)}
-                                className={`px-2.5 py-1 rounded-lg text-[11px] border transition-colors ${
-                                  active
-                                    ? 'bg-[#2F6B4F] text-white border-[#2F6B4F]'
-                                    : 'bg-white/70 dark:bg-white/5 border-black/10 dark:border-white/10 text-[#5E6B63] dark:text-[#98A69D]'
-                                }`}
-                              >
-                                {active ? '✓ ' : '+ '}
-                                {preset}
-                              </button>
-                            );
-                          })}
-                        </div>
-                      )}
-                    </div>
-                  )}
-
-                {/* Compact Live Weather Bar */}
-                <div className="px-3.5 py-2.5 rounded-xl bg-white dark:bg-[#17211C] border border-black/6 dark:border-white/8 flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-2.5 min-w-0">
-                    <CloudSun className="w-4 h-4 text-sky-600 dark:text-sky-300 shrink-0" />
-                    {weather ? (
-                      <div className="min-w-0">
-                        <span className="text-sm font-mono-num font-semibold">
-                          {weather.temperatureC}°C · {weather.conditionTh}
-                        </span>
-                        <span className="text-[11px] text-[#5E6B63] dark:text-[#98A69D] ml-2">
-                          {weather.locationLabel} · ความชื้น {weather.humidityPercent}%
-                        </span>
-                      </div>
-                    ) : weatherError ? (
-                      <div className="text-xs text-rose-600">{weatherError}</div>
-                    ) : (
-                      <div className="text-xs text-[#5E6B63]">กำลังเชื่อมต่อข้อมูลอากาศ...</div>
-                    )}
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => setWeather(null)}
-                    aria-label="รีเฟรชอากาศ"
-                    className="p-1.5 rounded-lg hover:bg-black/5 dark:hover:bg-white/10 text-[#5E6B63] shrink-0"
-                  >
-                    <RefreshCw className={`w-3.5 h-3.5 ${weatherLoading ? 'animate-spin' : ''}`} />
-                  </button>
-                </div>
-
-                {/* Unified Sleep & Dream Card */}
-                <div className="p-3.5 sm:p-4 rounded-2xl bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 space-y-3 shadow-xs">
-                  {/* Top Half: Sleep Info + 3 Wake-up Feeling Buttons */}
-                  <div className="space-y-2.5">
-                    <div className="flex items-center justify-between gap-2">
-                      <div className="flex items-center gap-1.5 text-xs font-semibold text-[#1A2620] dark:text-[#EDF2EE]">
-                        <Moon className="w-3.5 h-3.5 text-[#6A4896] dark:text-[#C8ADF0]" />
-                        <span>{isEn ? "Last Night's Sleep" : 'การนอนหลับเมื่อคืนนี้'}</span>
-                      </div>
+              {/* Compact Morning Glance Strip (Sleep-only when enabled + Weather + 3 Wake-up Feelings) */}
+              <div className="p-3.5 rounded-2xl bg-[#FFFDF9] dark:bg-white/5 border border-[#E5D4C1]/80 dark:border-white/10 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                  {trackSleepEnabled !== false ? (
+                    <div className="flex flex-wrap items-center gap-2 min-w-0">
+                      <Moon className="w-3.5 h-3.5 text-[var(--accent)] shrink-0" />
+                      <span className="font-mono-num font-bold text-[#4A3525] dark:text-[#F4ECE4]">
+                        {sleepHrs} {isEn ? 'hrs' : 'ชม.'}
+                      </span>
+                      <span className={`text-[10px] font-semibold px-2 py-0.5 rounded-full border ${sleepBadgeStyle}`}>
+                        {sleepQualityLabel}
+                      </span>
                       <button
                         type="button"
                         onClick={() => {
-                          if (!sleepEditing) {
-                            setSleepInput(String(todayLog.sleepHours ?? 7.2));
-                          }
+                          if (!sleepEditing) setSleepInput(String(todayLog.sleepHours ?? 7.2));
                           setSleepEditing(!sleepEditing);
                         }}
-                        className="text-xs text-[#2F6B4F] dark:text-[#7AC49D] font-medium hover:underline"
+                        className="text-[11px] font-semibold text-[var(--accent)] dark:text-[var(--accent-dark-text)] hover:underline whitespace-nowrap"
                       >
-                        {sleepEditing
-                          ? isEn
-                            ? 'Close'
-                            : 'ปิด'
-                          : isEn
-                          ? 'Sync / Edit'
-                          : 'ซิงค์ / แก้ไข'}
+                        {sleepEditing ? (isEn ? 'Close' : 'ปิด') : isEn ? 'Edit sleep' : 'บันทึกเวลานอน'}
                       </button>
                     </div>
-
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div className="flex items-baseline gap-2 flex-wrap">
-                        <span className="text-xl font-mono-num font-bold">
-                          {sleepHrs} {isEn ? 'hrs' : 'ชั่วโมง'}
-                        </span>
-                        <span
-                          className={`text-[11px] font-semibold px-2.5 py-0.5 rounded-full border ${sleepBadgeStyle}`}
-                        >
-                          {sleepQualityLabel}
-                        </span>
-                      </div>
-                      <span className="text-[11px] text-[#5E6B63] dark:text-[#98A69D] truncate max-w-full">
-                        {todayLog.sleepSource || 'ข้อมูลสุขภาพที่เชื่อมอุปกรณ์'}
-                      </span>
+                  ) : (
+                    <div className="flex items-center gap-1.5 text-xs font-medium text-[#7A5E48] dark:text-[#C8B7A6]">
+                      <Sun className="w-3.5 h-3.5 text-amber-500 shrink-0" />
+                      <span>{isEn ? 'How do you feel this morning?' : 'ตื่นเช้านี้รู้สึกเป็นยังไงบ้าง?'}</span>
                     </div>
+                  )}
 
-                    {/* Inline Sleep & Steps Editor */}
-                    {sleepEditing && (
-                      <div className="pt-2.5 border-t border-black/6 dark:border-white/8 space-y-2.5">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <label className="flex items-center gap-1.5 text-xs">
-                            <span className="text-[#5E6B63] dark:text-[#98A69D]">
-                              {isEn ? 'Sleep (h):' : 'นอน (ชม.):'}
-                            </span>
-                            <input
-                              type="number"
-                              step="0.25"
-                              min="0.5"
-                              max="24"
-                              value={sleepInput}
-                              onChange={(e) => setSleepInput(e.target.value)}
-                              onKeyDown={(e) => {
-                                if (e.key === 'Enter') {
-                                  e.preventDefault();
-                                  handleSaveSleepOnly();
-                                }
-                              }}
-                              className="w-20 h-9 rounded-lg border border-black/15 dark:border-white/15 px-2 text-xs font-mono-num bg-[#FAF8F4] dark:bg-[#101714]"
-                            />
-                          </label>
-                          <label className="flex items-center gap-1.5 text-xs">
-                            <span className="text-[#5E6B63] dark:text-[#98A69D]">
-                              {isEn ? 'Steps:' : 'ก้าว:'}
-                            </span>
-                            <input
-                              type="number"
-                              min="0"
-                              value={stepsInput}
-                              onChange={(e) => setStepsInput(e.target.value)}
-                              onKeyDown={(e) => {
-                                if (e.key === 'Enter') {
-                                  e.preventDefault();
-                                  handleSaveSleepOnly();
-                                }
-                              }}
-                              placeholder="0"
-                              className="w-20 h-9 rounded-lg border border-black/15 dark:border-white/15 px-2 text-xs font-mono-num bg-[#FAF8F4] dark:bg-[#101714]"
-                            />
-                          </label>
-                          <button
-                            type="button"
-                            onClick={handleSaveSleepOnly}
-                            disabled={
-                              !sleepInput.trim() ||
-                              Number.isNaN(Number(sleepInput)) ||
-                              Number(sleepInput) <= 0 ||
-                              Number(sleepInput) > 24
-                            }
-                            className="min-h-[36px] px-3.5 rounded-xl bg-[#2F6B4F] hover:bg-[#25573F] disabled:opacity-45 text-white text-xs font-semibold shrink-0 transition-colors"
-                          >
-                            {isEn ? 'Save Sleep' : 'บันทึกเวลานอน'}
-                          </button>
-                        </div>
-                        <p className="text-[11px] text-[#5E6B63] dark:text-[#98A69D] leading-relaxed">
-                          {isEn
-                            ? 'Want to import Health Connect / Samsung / Apple Health or connect a Bluetooth watch? Open Settings → External App Sync.'
-                            : 'ต้องการนำเข้าไฟล์สุขภาพ (Health Connect / Samsung / Apple) หรือเชื่อมนาฬิกา Bluetooth? ไปที่เมนูตั้งค่า → เชื่อมต่อแอพภายนอก'}
-                        </p>
-                      </div>
+                  <div className="flex items-center gap-1.5 text-[11px] text-[#7A5E48] dark:text-[#C8B7A6]">
+                    <CloudSun className="w-3.5 h-3.5 text-sky-600 dark:text-sky-300 shrink-0" />
+                    {weather ? (
+                      <span className="font-mono-num font-semibold text-[#4A3525] dark:text-[#F4ECE4]">
+                        {weather.temperatureC}°C · {weather.conditionTh}
+                      </span>
+                    ) : (
+                      <span>{weatherError ? '—' : isEn ? 'Weather...' : 'อากาศ...'}</span>
                     )}
+                    <button
+                      type="button"
+                      onClick={() => setWeather(null)}
+                      aria-label="รีเฟรชอากาศ"
+                      className="p-1 rounded-lg hover:bg-black/5 dark:hover:bg-white/10"
+                    >
+                      <RefreshCw className={`w-3 h-3 ${weatherLoading ? 'animate-spin' : ''}`} />
+                    </button>
+                  </div>
+                </div>
 
-                    {/* 3 Wake-up Feeling Buttons */}
-                    <div className="space-y-1.5">
-                      <div className="text-[11px] font-medium text-[#5E6B63] dark:text-[#98A69D]">
-                        {isEn ? 'How did you feel waking up?' : 'ความรู้สึกตอนตื่นนอน'}
-                      </div>
-                      <div className="grid grid-cols-3 gap-2">
-                        {WAKE_FEELING_OPTIONS.map((opt) => {
-                          const active = wakeFeeling === opt.id;
+                {trackSleepEnabled !== false && sleepEditing && (
+                  <div className="pt-2 border-t border-[#E5D4C1]/60 dark:border-white/10 flex flex-wrap items-center gap-2">
+                    <label className="flex items-center gap-1.5 text-xs">
+                      <span className="text-[#7A5E48] dark:text-[#C8B7A6]">
+                        {isEn ? 'Sleep (hrs):' : 'เวลานอนเมื่อคืน (ชม.):'}
+                      </span>
+                      <input
+                        type="number"
+                        step="0.25"
+                        min="0.5"
+                        max="24"
+                        value={sleepInput}
+                        onChange={(e) => setSleepInput(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') {
+                            e.preventDefault();
+                            handleSaveSleepOnly();
+                          }
+                        }}
+                        className="w-24 h-9 rounded-lg border border-[#E5D4C1] dark:border-white/15 px-2.5 text-xs font-mono-num bg-[#FAF5EC] dark:bg-[#101714]"
+                      />
+                    </label>
+                    <button
+                      type="button"
+                      onClick={handleSaveSleepOnly}
+                      disabled={
+                        !sleepInput.trim() ||
+                        Number.isNaN(Number(sleepInput)) ||
+                        Number(sleepInput) <= 0 ||
+                        Number(sleepInput) > 24
+                      }
+                      className="min-h-[36px] px-4 rounded-xl bg-[var(--accent)] hover:bg-[var(--accent-hover)] disabled:opacity-45 text-white text-xs font-semibold whitespace-nowrap shrink-0 transition-colors"
+                    >
+                      {isEn ? 'Save' : 'บันทึก'}
+                    </button>
+                  </div>
+                )}
+
+                <div className="grid grid-cols-3 gap-1.5">
+                  {WAKE_FEELING_OPTIONS.map((opt) => {
+                    const active = wakeFeeling === opt.id;
+                    return (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => {
+                          setWakeFeeling(opt.id);
+                          onUpdateDailyLog({ wakeFeeling: opt.id });
+                        }}
+                        className={`min-h-[36px] px-2 rounded-xl border text-xs font-medium flex items-center justify-center gap-1 transition-all whitespace-nowrap ${
+                          active
+                            ? 'bg-[var(--accent)] text-white border-[var(--accent)] shadow-2xs'
+                            : 'bg-[#FAF5EC] dark:bg-white/5 border-[#E5D4C1]/80 dark:border-white/12 text-[#4A3525] dark:text-[#F4ECE4] hover:border-[var(--accent)]'
+                        }`}
+                      >
+                        <span aria-hidden="true">{opt.emoji}</span>
+                        <span>{isEn ? opt.labelEn : opt.labelTh}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Morning Quick Action Pills (Tap any pill to expand ONLY that form) */}
+              <div className="flex flex-wrap items-center gap-1.5">
+                {[
+                  {
+                    id: 'morning-dream',
+                    label: hasDreamLoggedToday
+                      ? isEn ? 'Dream Log ✓' : 'ความฝัน ✓'
+                      : isEn ? '+ Dream Log' : '+ บันทึกความฝัน',
+                  },
+                  {
+                    id: 'morning-routine',
+                    label: hasMorningRoutineLoggedToday
+                      ? isEn ? 'Routine ✓' : 'กิจวัตรเช้า ✓'
+                      : isEn ? '+ Morning Routine' : '+ กิจวัตรเช้า',
+                  },
+                  {
+                    id: 'morning-focus',
+                    label: isEn ? '+ Today Focus' : '+ โฟกัสวันนี้',
+                  },
+                  {
+                    id: 'morning-agenda',
+                    label: isEn
+                      ? `Agenda (${todayAgendaItems.length})`
+                      : `นัดหมาย (${todayAgendaItems.length})`,
+                  },
+                ].map((pill) => {
+                  const active = openQuickPanel === pill.id;
+                  return (
+                    <button
+                      key={pill.id}
+                      type="button"
+                      onClick={() => {
+                        if (pill.id === 'morning-focus') setMorningTab('focus');
+                        toggleQuickPanel(pill.id);
+                      }}
+                      className={`min-h-[38px] px-3 rounded-xl border text-xs font-semibold transition-colors whitespace-nowrap ${
+                        active
+                          ? 'bg-[var(--accent)] text-white border-[var(--accent)] shadow-2xs'
+                          : 'bg-[#FFFDF9] dark:bg-white/5 border-[#E5D4C1] dark:border-white/12 text-[#4A3525] dark:text-[#F4ECE4] hover:border-[var(--accent)]'
+                      }`}
+                    >
+                      {pill.label}
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* Expanded Morning Panel: Dream Log */}
+              {openQuickPanel === 'morning-dream' && (
+                <div className="p-3.5 rounded-2xl bg-[#FFFDF9] dark:bg-[#17211C] border border-[#E5D4C1] dark:border-white/10 space-y-2.5">
+                  {hasDreamLoggedToday && !addingAnotherDream ? (
+                    <div className="p-3 rounded-xl bg-[var(--accent-soft)] border border-[var(--accent-border)] text-xs text-[var(--accent)] dark:text-[var(--accent-dark-text)] flex items-center justify-between gap-2">
+                      <span>{isEn ? 'Dream saved to #ความฝัน ✓' : 'บันทึกความฝันลง #ความฝัน แล้ว ✓'}</span>
+                      <button
+                        type="button"
+                        onClick={() => setAddingAnotherDream(true)}
+                        className="underline font-semibold whitespace-nowrap shrink-0"
+                      >
+                        {isEn ? 'Add more' : 'จดเพิ่ม'}
+                      </button>
+                    </div>
+                  ) : (
+                    <>
+                      <textarea
+                        rows={2}
+                        value={dreamText}
+                        onChange={(e) => setDreamText(e.target.value)}
+                        placeholder={
+                          isEn
+                            ? 'Jot down your dream before it fades...'
+                            : 'เมื่อคืนฝันถึงอะไรไหม? พิมพ์จดสั้นๆ ตรงนี้...'
+                        }
+                        className="w-full rounded-xl border border-[#E5D4C1] dark:border-white/15 bg-[#FAF5EC] dark:bg-[#101714] px-3 py-2 text-sm focus:outline-none focus:border-[var(--accent)]"
+                      />
+                      <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+                        {DREAM_TYPE_TAGS.map((tag) => {
+                          const active = selectedDreamTags.includes(tag.id);
                           return (
                             <button
-                              key={opt.id}
+                              key={tag.id}
                               type="button"
-                              onClick={() => {
-                                setWakeFeeling(opt.id);
-                                onUpdateDailyLog({ wakeFeeling: opt.id });
-                              }}
-                              className={`min-h-[38px] px-2.5 rounded-xl border text-xs font-medium flex items-center justify-center gap-1.5 transition-all ${
+                              onClick={() => handleToggleDreamTag(tag.id)}
+                              className={`min-h-[30px] px-2.5 rounded-xl border text-[11px] font-medium whitespace-nowrap shrink-0 transition-colors ${
                                 active
-                                  ? 'bg-[#2F6B4F] text-white border-[#2F6B4F] shadow-xs'
-                                  : 'bg-[#FAF8F4] dark:bg-white/5 border-black/10 dark:border-white/12 text-[#1A2620] dark:text-[#EDF2EE] hover:border-[#2F6B4F]/50'
+                                  ? 'bg-[var(--accent)] text-white border-[var(--accent)]'
+                                  : 'bg-[#FAF5EC] dark:bg-white/5 border-[#E5D4C1] dark:border-white/12 text-[#7A5E48] dark:text-[#C8B7A6]'
                               }`}
                             >
-                              <span aria-hidden="true">{opt.emoji}</span>
-                              <span>{isEn ? opt.labelEn : opt.labelTh}</span>
+                              #{isEn ? tag.labelEn : tag.labelTh}
                             </button>
                           );
                         })}
                       </div>
-                    </div>
-                  </div>
-
-                  {/* Divider & Bottom Half: Dream Log */}
-                  <div className="pt-3 border-t border-black/8 dark:border-white/10 space-y-2.5">
-                    {hasDreamLoggedToday && !addingAnotherDream ? (
-                      <div className="p-3 rounded-xl bg-[#2F6B4F]/10 border border-[#2F6B4F]/25 text-xs text-[#2F6B4F] dark:text-[#7AC49D] flex items-center justify-between gap-2">
-                        <span className="leading-snug">
-                          {isEn
-                            ? 'Sleep & dream saved to #ความฝัน and Daily Diary ✓'
-                            : 'บันทึกการนอนและความฝันลง #ความฝัน และไดอารี่แล้ว ✓'}
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => setAddingAnotherDream(true)}
-                          className="underline font-semibold shrink-0"
-                        >
-                          {isEn ? 'Add more' : 'จดฝันเพิ่ม'}
-                        </button>
-                      </div>
-                    ) : (
-                      <>
-                        <div className="flex items-center justify-between gap-2">
-                          <label className="text-xs font-semibold text-[#5E3682] dark:text-[#DEC2FA] flex items-center gap-1.5">
-                            <Sparkles className="w-3.5 h-3.5 shrink-0" />
-                            <span>{isEn ? 'Dream Log' : 'บันทึกความฝัน'}</span>
-                          </label>
-                          <span className="text-[10px] text-[#5E6B63] dark:text-[#98A69D]">
-                            {isEn ? 'Links to #ความฝัน & Diary' : 'เชื่อม #ความฝัน & ไดอารี่อัตโนมัติ'}
-                          </span>
-                        </div>
-
-                        <textarea
-                          rows={2}
-                          value={dreamText}
-                          onChange={(e) => setDreamText(e.target.value)}
-                          placeholder={
-                            isEn
-                              ? 'Did you dream about anything last night? Jot it down here before it fades...'
-                              : 'เมื่อคืนฝันถึงอะไรไหม? พิมพ์จดกันลืมตรงนี้...'
-                          }
-                          className="w-full rounded-xl border border-black/12 dark:border-white/15 bg-[#FAF8F4] dark:bg-[#101714] px-3 py-2.5 text-sm focus:outline-none focus:border-[#2F6B4F]"
-                        />
-
-                        {/* Horizontal Scrollable Dream Type Tags */}
-                        <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
-                          {DREAM_TYPE_TAGS.map((tag) => {
-                            const active = selectedDreamTags.includes(tag.id);
-                            return (
-                              <button
-                                key={tag.id}
-                                type="button"
-                                onClick={() => handleToggleDreamTag(tag.id)}
-                                className={`min-h-[32px] px-2.5 rounded-xl border text-[11px] font-medium whitespace-nowrap shrink-0 transition-colors ${
-                                  active
-                                    ? 'bg-[#6A4896] text-white border-[#6A4896]'
-                                    : 'bg-[#FAF8F4] dark:bg-white/5 border-black/10 dark:border-white/12 text-[#5E6B63] dark:text-[#C5D1CA] hover:border-[#6A4896]/50'
-                                }`}
-                              >
-                                #{isEn ? tag.labelEn : tag.labelTh}
-                              </button>
-                            );
-                          })}
-                        </div>
-
-                        <button
-                          type="button"
-                          onClick={handleSaveSleepAndDream}
-                          className="w-full min-h-[42px] px-4 rounded-xl bg-[#2F6B4F] hover:bg-[#25573F] text-white text-xs sm:text-sm font-semibold transition-colors"
-                        >
-                          {isEn ? 'Save Sleep & Dream' : 'บันทึกการนอนและความฝัน'}
-                        </button>
-                      </>
-                    )}
-                  </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          handleSaveSleepAndDream();
+                          setOpenQuickPanel(null);
+                        }}
+                        className="w-full min-h-[42px] px-4 rounded-xl bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white text-xs sm:text-sm font-semibold transition-colors"
+                      >
+                        {isEn ? 'Save Dream Log' : 'บันทึกความฝัน'}
+                      </button>
+                    </>
+                  )}
                 </div>
+              )}
 
-                {/* Compact Today's Agenda Strip (Horizontal Scroll Pills directly under Sleep & Dream Card) */}
-                <div className="p-3 rounded-2xl bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 space-y-2">
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="flex-1 min-w-0 text-xs font-semibold text-[#1A2620] dark:text-[#EDF2EE] flex items-center gap-1.5">
-                      <CalendarDays className="w-3.5 h-3.5 text-[#2F6B4F] dark:text-[#7AC49D] shrink-0" />
-                      <span className="truncate">
-                        {isEn
-                          ? `Today's Agenda${todayAgendaItems.length > 0 ? ` (${todayAgendaItems.length})` : ''}`
-                          : `นัดหมายวันนี้${todayAgendaItems.length > 0 ? ` (${todayAgendaItems.length})` : ''}`}
-                      </span>
+              {/* Expanded Morning Panel: Routine Check-in */}
+              {openQuickPanel === 'morning-routine' && (
+                <div className="p-3.5 rounded-2xl bg-[#FFFDF9] dark:bg-[#17211C] border border-[#E5D4C1] dark:border-white/10 space-y-2.5">
+                  <div className="flex flex-col sm:flex-row gap-2">
+                    <input
+                      type="text"
+                      value={healthNoteInput}
+                      onChange={(e) => setHealthNoteInput(e.target.value)}
+                      placeholder={
+                        usesBloodPressure
+                          ? 'เช่น ความดัน 118/76 mmHg หรือกิจวัตรเช้า...'
+                          : 'เช่น ดื่มน้ำแล้ว, เป้าหมายแรกของวัน...'
+                      }
+                      className="flex-1 min-h-[40px] rounded-xl border border-[#E5D4C1] dark:border-white/15 bg-[#FAF5EC] dark:bg-[#101714] px-3 text-xs"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const fallbackLabel =
+                          routineReminders[0] ||
+                          (topGoalAction
+                            ? `เริ่มต้นวันด้วย: ${topGoalAction}`
+                            : 'เช็กอินกิจวัตรเช้าเรียบร้อยแล้ว');
+                        const content = healthNoteInput.trim() || fallbackLabel;
+                        onAddBuJoEntry({
+                          date: todayKey,
+                          type: 'note',
+                          content,
+                          topic: usesBloodPressure ? 'สุขภาพ' : 'กิจวัตรเช้า',
+                          folder: usesBloodPressure ? 'สุขภาพ' : 'หน้าหลัก',
+                          tags: [usesBloodPressure ? 'สุขภาพ' : 'บันทึกประจำวัน'],
+                          dimension: unloggedActiveGoals[0]?.dimension || 'physical',
+                          reminderEnabled: noteReminderOn,
+                          reminderDate: noteReminderOn ? noteReminderDate : undefined,
+                          reminderTime: noteReminderOn ? noteReminderTime : undefined,
+                        });
+                        setHealthNoteInput('');
+                        markCardCompleted('morning-routine');
+                        setOpenQuickPanel(null);
+                        showSaved(isEn ? 'Morning routine saved!' : 'บันทึกกิจวัตรเช้าแล้ว!');
+                      }}
+                      className="min-h-[40px] px-4 rounded-xl bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white text-xs font-semibold whitespace-nowrap shrink-0"
+                    >
+                      {isEn ? 'Save' : 'บันทึก'}
+                    </button>
+                  </div>
+                  {onToggleRoutineReminder && (
+                    <div className="flex flex-wrap gap-1.5">
+                      {personalRoutinePresets.map((preset) => {
+                        const active = routineReminders.includes(preset);
+                        return (
+                          <button
+                            key={preset}
+                            type="button"
+                            onClick={() => onToggleRoutineReminder(preset)}
+                            className={`px-2.5 py-1 rounded-lg text-[11px] border transition-colors ${
+                              active
+                                ? 'bg-[var(--accent)] text-white border-[var(--accent)]'
+                                : 'bg-[#FAF5EC] dark:bg-white/5 border-[#E5D4C1] dark:border-white/10 text-[#7A5E48] dark:text-[#C8B7A6]'
+                            }`}
+                          >
+                            {active ? '✓ ' : '+ '}
+                            {preset}
+                          </button>
+                        );
+                      })}
                     </div>
+                  )}
+                </div>
+              )}
+
+              {/* Expanded Morning Panel: Agenda */}
+              {openQuickPanel === 'morning-agenda' && (
+                <div className="p-3.5 rounded-2xl bg-[#FFFDF9] dark:bg-[#17211C] border border-[#E5D4C1] dark:border-white/10 space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-semibold text-[#4A3525] dark:text-[#F4ECE4] flex items-center gap-1.5">
+                      <CalendarDays className="w-3.5 h-3.5 text-[var(--accent)]" />
+                      {isEn ? "Today's Agenda" : 'นัดหมายวันนี้'}
+                    </span>
                     <button
                       type="button"
                       onClick={() => {
                         onClose();
                         onJumpToPlanner();
                       }}
-                      className="text-[11px] font-medium text-[#2F6B4F] dark:text-[#7AC49D] hover:underline whitespace-nowrap shrink-0"
+                      className="text-[11px] font-semibold text-[var(--accent)] dark:text-[var(--accent-dark-text)] hover:underline whitespace-nowrap"
                     >
-                      {isEn ? 'Open Calendar →' : 'ดูปฏิทิน →'}
+                      {isEn ? 'Calendar →' : 'ดูปฏิทิน →'}
                     </button>
                   </div>
-
                   {todayAgendaItems.length === 0 ? (
-                    <p className="text-xs text-[#5E6B63] dark:text-[#98A69D]">
-                      {isEn
-                        ? 'No appointments today — your schedule is wide open!'
-                        : 'วันนี้ไม่มีนัดหมาย จัดการเวลาได้เต็มที่เลย'}
+                    <p className="text-xs text-[#7A5E48] dark:text-[#C8B7A6]">
+                      {isEn ? 'No appointments today.' : 'วันนี้ไม่มีนัดหมาย จัดการเวลาได้เต็มที่เลย'}
                     </p>
                   ) : (
-                    <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-0.5">
+                    <div className="flex flex-wrap gap-1.5">
                       {todayAgendaItems.map((ev) => (
                         <div
                           key={ev.id}
-                          className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-[#FAF8F4] dark:bg-white/6 border border-black/8 dark:border-white/12 text-xs whitespace-nowrap shrink-0"
+                          className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-[#FAF5EC] dark:bg-white/6 border border-[#E5D4C1]/80 dark:border-white/12 text-xs"
                         >
-                          <Clock className="w-3 h-3 text-[#2F6B4F] dark:text-[#7AC49D] shrink-0" />
-                          <span className="font-mono-num font-semibold text-[#2F6B4F] dark:text-[#7AC49D]">
+                          <Clock className="w-3 h-3 text-[var(--accent)] shrink-0" />
+                          <span className="font-mono-num font-semibold text-[var(--accent)] dark:text-[var(--accent-dark-text)]">
                             {ev.time}
                           </span>
-                          <span className="text-[#1A2620] dark:text-[#EDF2EE] max-w-[180px] truncate">
+                          <span className="text-[#4A3525] dark:text-[#F4ECE4] max-w-[180px] truncate">
                             {ev.title}
                           </span>
                         </div>
@@ -2483,185 +2396,66 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
                     </div>
                   )}
                 </div>
-              </div>
+              )}
 
-              {/* Morning Interactive Sub-tabs (Dream tab merged into Sleep & Dream Card above) */}
-              <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1">
-                {[
-                  { id: 'focus', label: isEn ? "Today's Focus" : 'โฟกัสวันนี้' },
-                  {
-                    id: 'tarot',
-                    label: todayLog.tarotDraw
-                      ? isEn
-                        ? 'Daily Tarot ✓'
-                        : 'ไพ่ทาโรต์ประจำวัน ✓'
-                      : isEn
-                      ? 'Daily Tarot'
-                      : 'ไพ่ทาโรต์ประจำวัน',
-                  },
-                  { id: 'colors', label: isEn ? 'Lucky Colors' : 'สีมงคลประจำวัน' },
-                ].map((t) => (
-                  <button
-                    key={t.id}
-                    type="button"
-                    onClick={() => setMorningTab(t.id as 'focus' | 'tarot' | 'colors')}
-                    className={`min-h-[40px] px-3.5 rounded-xl text-xs font-medium whitespace-nowrap shrink-0 transition-colors ${
-                      morningTab === t.id
-                        ? 'bg-[#1A2620] text-white dark:bg-[#EDF2EE] dark:text-[#101714]'
-                        : 'bg-[#FAF8F4] dark:bg-white/5 border border-black/8 dark:border-white/10'
-                    }`}
-                  >
-                    {t.label}
-                  </button>
-                ))}
-                <button
-                  type="button"
-                  onClick={() => {
-                    onClose();
-                    onJumpToPlanner();
-                  }}
-                  className="min-h-[40px] px-3.5 rounded-xl text-xs font-medium whitespace-nowrap shrink-0 border border-[#2F6B4F]/40 text-[#2F6B4F] dark:text-[#7AC49D] flex items-center gap-1.5"
-                >
-                  <CalendarDays className="w-3.5 h-3.5" />
-                  <span>{isEn ? "Today's Schedule" : 'ดูตารางกิจกรรมวันนี้'}</span>
-                </button>
-              </div>
-
-              {morningTab === 'focus' && (() => {
-                const MAX_DAILY_FOCUS = 3;
-                const selectedDimLabels = DIMENSIONS.filter((d) =>
-                  focusSelectedDims.includes(d.id)
-                ).map((d) => (isEn ? d.labelEn : d.labelTh));
-
-                const allFocusOptions = [
-                  ...dynamicFocusGoalOptions.map((g) => ({
-                    label: g.label,
-                    topic: g.topic,
-                    folder: g.folder,
-                    dim: g.dim,
-                  })),
-                  ...dynamicFocusGuides,
-                ];
-
-                const customCount = customFocusNote.trim() ? 1 : 0;
-                const totalFocusSelected = Math.min(
-                  MAX_DAILY_FOCUS,
-                  selectedFocusGuides.length + customCount
-                );
-                const quotaFull = selectedFocusGuides.length + customCount >= MAX_DAILY_FOCUS;
-
-                const toggleFocusGuideChip = (label: string) => {
-                  setSelectedFocusGuides((prev) => {
-                    if (prev.includes(label)) {
-                      return prev.filter((item) => item !== label);
-                    }
-                    if (prev.length + customCount >= MAX_DAILY_FOCUS) {
-                      showSaved(
-                        isEn
-                          ? 'Maximum 3 daily focus items — uncheck one to swap.'
-                          : 'เลือกโฟกัสได้สูงสุด 3 อย่าง เพื่อให้โฟกัสได้จริงค่ะ แตะยกเลิกอันเดิมก่อนนะ'
-                      );
-                      return prev;
-                    }
-                    return [...prev, label];
-                  });
-                };
-
-                const handleSaveAndCloseFocusCard = () => {
-                  const chosenItems = allFocusOptions.filter((g) =>
-                    selectedFocusGuides.includes(g.label)
-                  );
+              {openQuickPanel === 'morning-focus' && morningTab === 'focus' && (() => {
+                const handleSaveCustomFocusNote = () => {
                   const trimmedCustom = customFocusNote.trim();
-                  if (chosenItems.length === 0 && !trimmedCustom) return;
+                  if (!trimmedCustom) return;
 
-                  for (const g of chosenItems.slice(0, MAX_DAILY_FOCUS)) {
-                    onAddBuJoEntry({
-                      date: todayKey,
-                      type: 'priority',
-                      content: g.label,
-                      topic: g.topic,
-                      folder: g.folder,
-                      dimension: g.dim,
-                      reminderEnabled: noteReminderOn,
-                      reminderDate: noteReminderOn ? noteReminderDate : undefined,
-                      reminderTime: noteReminderOn ? noteReminderTime : undefined,
-                    });
-                  }
+                  const primaryDim = focusSelectedDims[0] || 'growth';
+                  const primaryDimMeta = DIMENSIONS.find((d) => d.id === primaryDim);
+                  onAddBuJoEntry({
+                    date: todayKey,
+                    type: 'priority',
+                    content: trimmedCustom,
+                    topic: primaryDimMeta ? primaryDimMeta.labelTh : 'โฟกัสวันนี้',
+                    folder:
+                      primaryDim === 'finance'
+                        ? 'การเงิน'
+                        : primaryDim === 'work'
+                        ? 'งานและโปรเจกต์'
+                        : primaryDim === 'physical'
+                        ? 'สุขภาพ'
+                        : 'หน้าหลัก',
+                    dimension: primaryDim,
+                    reminderEnabled: noteReminderOn,
+                    reminderDate: noteReminderOn ? noteReminderDate : undefined,
+                    reminderTime: noteReminderOn ? noteReminderTime : undefined,
+                  });
 
-                  if (trimmedCustom && chosenItems.length < MAX_DAILY_FOCUS) {
-                    const primaryDim = focusSelectedDims[0] || 'growth';
-                    const primaryDimMeta = DIMENSIONS.find((d) => d.id === primaryDim);
-                    onAddBuJoEntry({
-                      date: todayKey,
-                      type: 'priority',
-                      content: trimmedCustom,
-                      topic: primaryDimMeta ? primaryDimMeta.labelTh : 'โฟกัสวันนี้',
-                      folder:
-                        primaryDim === 'finance'
-                          ? 'การเงิน'
-                          : primaryDim === 'work'
-                          ? 'งานและโปรเจกต์'
-                          : primaryDim === 'physical'
-                          ? 'สุขภาพ'
-                          : 'หน้าหลัก',
-                      dimension: primaryDim,
-                      reminderEnabled: noteReminderOn,
-                      reminderDate: noteReminderOn ? noteReminderDate : undefined,
-                      reminderTime: noteReminderOn ? noteReminderTime : undefined,
-                    });
-                  }
-
-                  const totalAdded = Math.min(
-                    MAX_DAILY_FOCUS,
-                    chosenItems.length + (trimmedCustom ? 1 : 0)
-                  );
-                  setSelectedFocusGuides([]);
                   setCustomFocusNote('');
                   setFocusCardReopened(false);
                   markCardCompleted('morning-focus-guide');
                   showSaved(
-                    isEn
-                      ? `Saved ${totalAdded} daily focus item(s) to today's plan!`
-                      : `บันทึกแผนโฟกัสประจำวันแล้ว ${totalAdded} รายการ!`
+                    isEn ? 'Saved focus priority to today!' : 'บันทึกโฟกัสเพิ่มเติมลงสมุดวันนี้แล้ว!'
                   );
                   onActionToast?.(
-                    isEn ? "Today's focus plan saved" : 'บันทึกแผนโฟกัสวันนี้เรียบร้อยแล้ว',
-                    trimmedCustom
-                      ? `"${trimmedCustom}"${chosenItems.length > 0 ? ` และอีก ${chosenItems.length} รายการ` : ''}`
-                      : `${totalAdded} ${isEn ? 'items added' : 'รายการลงสมุดวันนี้แล้ว'}`
+                    isEn ? "Today's focus saved" : 'บันทึกโฟกัสวันนี้เรียบร้อยแล้ว',
+                    `"${trimmedCustom}"`
                   );
                 };
 
                 return (
-                  <div className="space-y-4">
+                  <div className="p-3.5 rounded-2xl bg-[#FAF8F4] dark:bg-white/5 border border-black/8 dark:border-white/10 space-y-3.5">
                     <div>
                       <div className="flex items-center justify-between gap-2 mb-2.5">
-                        <p className="text-sm font-semibold">
-                          {isEn
-                            ? `Pick Today's Focus (${totalFocusSelected}/${MAX_DAILY_FOCUS})`
-                            : `เลือกโฟกัสวันนี้ (${totalFocusSelected}/${MAX_DAILY_FOCUS})`}
+                        <p className="text-sm font-semibold text-[#1A2620] dark:text-[#EDF2EE]">
+                          {isEn ? "Pick Today's Focus Category" : 'เลือกหมวดโฟกัสวันนี้'}
                         </p>
-                        <span
-                          className={`text-[11px] font-semibold px-2 py-0.5 rounded-lg ${
-                            quotaFull
-                              ? 'bg-[#2F6B4F] text-white'
-                              : 'bg-[#2F6B4F]/10 text-[#2F6B4F] dark:text-[#7AC49D]'
-                          }`}
-                        >
-                          {quotaFull
-                            ? isEn
-                              ? 'Top 3 Ready ✓'
-                              : 'ครบ 3 โฟกัสแล้ว ✓'
-                            : isEn
-                            ? `Up to ${MAX_DAILY_FOCUS} priorities`
-                            : `เลือกได้ไม่เกิน ${MAX_DAILY_FOCUS} อย่าง`}
-                        </span>
+                        {focusSelectedDims.length > 0 && (
+                          <span className="text-[11px] font-semibold px-2 py-0.5 rounded-lg bg-[#2F6B4F]/12 text-[#2F6B4F] dark:text-[#7AC49D]">
+                            {isEn
+                              ? `${focusSelectedDims.length} selected`
+                              : `เลือกแล้ว ${focusSelectedDims.length} หมวด`}
+                          </span>
+                        )}
                       </div>
 
                       <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
                         {DIMENSIONS.map((d) => {
                           const active = focusSelectedDims.includes(d.id);
-                          const dimGoalCount = unloggedActiveGoals.filter(
+                          const dimGoalCount = activeGoals.filter(
                             (g) => g.dimension === d.id
                           ).length;
                           return (
@@ -2697,350 +2491,152 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
                           );
                         })}
                       </div>
+
                       {focusSelectedDims.length === 0 && (
                         <p className="mt-2.5 text-xs text-[#5E6B63] dark:text-[#98A69D]">
                           {isEn
-                            ? 'Select a category above to pick from your real active goals or tailored daily suggestions.'
-                            : 'แตะเลือกหมวดหมู่ด้านบนเพื่อดึงเป้าหมายจริงของคุณมาเลือกเป็นโฟกัสหลักวันนี้ (สูงสุด 3 อย่าง)'}
+                            ? 'Select focus categories above — matching habits will automatically rise to the top of Today\'s Habits on your Dashboard.'
+                            : 'แตะเลือกหมวดที่อยากโฟกัสวันนี้ ระบบจะนำเป้าหมายในหมวดนี้ขึ้นไปอยู่ด้านบนสุดของ "กิจวัตรวันนี้" ในหน้าหลักให้อัตโนมัติ'}
                         </p>
                       )}
                     </div>
 
-                    {/* Show Focus Selector Card ONLY when at least 1 focus dimension is selected */}
-                    {focusSelectedDims.length > 0 &&
-                      (hasFocusGuideSavedToday && !focusCardReopened ? (
-                        <div className="p-3.5 rounded-2xl bg-[#2F6B4F]/10 border border-[#2F6B4F]/25 text-xs text-[#2F6B4F] dark:text-[#7AC49D] flex items-center justify-between gap-2">
-                          <span className="font-medium leading-snug">
-                            {isEn
-                              ? "Today's focus plan saved ✓"
-                              : 'บันทึกแผนโฟกัสวันนี้เรียบร้อยแล้ว ✓'}
+                    {/* Active confirmation for focused dimensions that already have goals (NO duplicate goal list) */}
+                    {filledFocusDimensions.length > 0 && (
+                      <div className="p-3 rounded-xl bg-[#EEF7F1] dark:bg-[#172A20] border border-[#2F6B4F]/25 text-xs text-[#2F6B4F] dark:text-[#7AC49D] flex items-start gap-2">
+                        <Sparkles className="w-4 h-4 shrink-0 mt-0.5" />
+                        <span className="leading-relaxed">
+                          {isEn
+                            ? 'Your existing goals in the selected category have been pinned to the top of "Today\'s Habits" on your Dashboard.'
+                            : 'นำเป้าหมายในหมวดที่เลือกขึ้นแสดงด้านบนสุดของ "กิจวัตรวันนี้" บนหน้าหลักเรียบร้อยแล้ว ✨'}
+                        </span>
+                      </div>
+                    )}
+
+                    {/* For any focused dimension with ZERO existing goals: show ONLY 2-3 Suggested Goals with direct Create button */}
+                    {emptyFocusDimensions.length > 0 && (
+                      <div className="space-y-2.5">
+                        {emptyFocusDimensions.map((dim) => {
+                          const dimMeta = DIMENSIONS.find((d) => d.id === dim);
+                          const suggestions = (SAMPLE_GOALS_BY_DIMENSION[dim] || []).slice(0, 3);
+                          return (
+                            <div
+                              key={dim}
+                              className="p-3 rounded-xl bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 space-y-2"
+                            >
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="text-xs font-semibold text-[#1A2620] dark:text-[#EDF2EE] flex items-center gap-1.5">
+                                  <Target className="w-3.5 h-3.5 text-[#2F6B4F] dark:text-[#7AC49D] shrink-0" />
+                                  <span>
+                                    {isEn
+                                      ? `Suggested ${dimMeta?.labelEn || dim} Goals`
+                                      : `เป้าหมายแนะนำหมวด${dimMeta?.labelTh || dim} (ยังไม่มีเป้าหมาย)`}
+                                  </span>
+                                </span>
+                              </div>
+                              <div className="space-y-1.5">
+                                {suggestions.map((tpl) => (
+                                  <div
+                                    key={tpl.id}
+                                    className="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-[#FAF8F4] dark:bg-white/5 border border-black/6 dark:border-white/8"
+                                  >
+                                    <div className="min-w-0 flex-1">
+                                      <div className="text-xs font-semibold text-[#1A2620] dark:text-[#EDF2EE] leading-snug">
+                                        {tpl.title}
+                                      </div>
+                                      <div className="text-[11px] text-[#5E6B63] dark:text-[#98A69D] mt-0.5 truncate">
+                                        {tpl.dailyTarget.toLocaleString(isEn ? 'en-US' : 'th-TH')} {tpl.unit} · {tpl.miniHabitLabel}
+                                      </div>
+                                    </div>
+                                    {onCreateSuggestedGoal && (
+                                      <button
+                                        type="button"
+                                        onClick={() => onCreateSuggestedGoal(dim, tpl)}
+                                        className="min-h-[36px] px-3 rounded-xl bg-[#2F6B4F] hover:bg-[#25573F] text-white text-[11px] font-semibold inline-flex items-center gap-1 whitespace-nowrap shrink-0 transition-colors"
+                                      >
+                                        <Plus className="w-3.5 h-3.5" />
+                                        <span>{isEn ? 'Create Goal' : 'สร้างเป้าหมาย'}</span>
+                                      </button>
+                                    )}
+                                  </div>
+                                ))}
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+
+                    {/* Optional Custom Focus Priority Note */}
+                    {focusSelectedDims.length > 0 && (
+                      <div className="pt-1 border-t border-black/6 dark:border-white/8 space-y-2">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-[11px] font-medium text-[#5E6B63] dark:text-[#98A69D]">
+                            {isEn ? 'Add a quick focus note (optional)' : 'จดโน้ตโฟกัสพิเศษวันนี้ (ไม่บังคับ)'}
                           </span>
                           <button
                             type="button"
-                            onClick={() => setFocusCardReopened(true)}
-                            className="underline font-semibold shrink-0"
+                            onClick={() => setNoteReminderOn((v) => !v)}
+                            className={`px-2 py-1 rounded-lg text-[11px] font-medium flex items-center gap-1 border shrink-0 ${
+                              noteReminderOn
+                                ? 'bg-[#2F6B4F]/10 border-[#2F6B4F]/30 text-[#2F6B4F] dark:text-[#7AC49D]'
+                                : 'border-black/10 dark:border-white/10 text-[#5E6B63]'
+                            }`}
                           >
-                            {isEn ? 'Add more' : 'เพิ่ม / แก้ไข'}
+                            {noteReminderOn ? <Bell className="w-3 h-3" /> : <BellOff className="w-3 h-3" />}
+                            <span>{noteReminderOn ? (isEn ? 'Remind On' : 'เตือน') : isEn ? 'No alert' : 'ไม่เตือน'}</span>
                           </button>
                         </div>
-                      ) : (
-                        <div className="p-3.5 rounded-2xl bg-[#FAF8F4] dark:bg-white/5 border border-black/6 dark:border-white/8 space-y-3">
-                          <div className="flex items-start justify-between gap-2">
-                            <div className="min-w-0">
-                              <span className="text-xs font-semibold text-[#1A2620] dark:text-[#EDF2EE] block">
-                                {isEn
-                                  ? `Focus options for: ${selectedDimLabels.join(', ')}`
-                                  : `ตัวเลือกโฟกัสสำหรับ: ${selectedDimLabels.join(', ')}`}
-                              </span>
-                              <span className="text-[11px] text-[#5E6B63] dark:text-[#98A69D]">
-                                {isEn
-                                  ? `Selected ${totalFocusSelected}/${MAX_DAILY_FOCUS} · Pick real goals or suggestions below`
-                                  : `เลือกแล้ว ${totalFocusSelected}/${MAX_DAILY_FOCUS} อย่าง · กดเลือกจากเป้าหมายจริงหรือข้อแนะนำได้เลย`}
-                              </span>
-                            </div>
-                            <button
-                              type="button"
-                              onClick={() => setNoteReminderOn((v) => !v)}
-                              className={`px-2.5 py-1 rounded-lg text-[11px] font-medium flex items-center gap-1 border shrink-0 ${
-                                noteReminderOn
-                                  ? 'bg-[#2F6B4F]/10 border-[#2F6B4F]/30 text-[#2F6B4F] dark:text-[#7AC49D]'
-                                  : 'border-black/10 dark:border-white/10 text-[#5E6B63]'
-                              }`}
-                            >
-                              {noteReminderOn ? (
-                                <Bell className="w-3 h-3" />
-                              ) : (
-                                <BellOff className="w-3 h-3" />
-                              )}
-                              <span>{noteReminderOn ? 'เปิดแจ้งเตือน' : 'ปิดแจ้งเตือน'}</span>
-                            </button>
-                          </div>
-
-                          {/* 1) Real Active Incomplete Goals in Selected Dimension(s) */}
-                          {dynamicFocusGoalOptions.length > 0 && (
-                            <div className="space-y-1.5">
-                              <div className="text-[11px] font-semibold text-[#2F6B4F] dark:text-[#7AC49D] flex items-center gap-1">
-                                <Target className="w-3.5 h-3.5 shrink-0" />
-                                <span>
-                                  {isEn
-                                    ? 'Your Active Goals (Tap to add to Top 3)'
-                                    : 'เป้าหมายจริงของคุณที่ยังไม่ครบเป้า (แตะเพื่อเพิ่ม)'}
-                                </span>
-                              </div>
-                              <div className="flex flex-wrap gap-2">
-                                {dynamicFocusGoalOptions.map((g) => {
-                                  const picked = selectedFocusGuides.includes(g.label);
-                                  const disabled = !picked && quotaFull;
-                                  return (
-                                    <button
-                                      key={g.goalId}
-                                      type="button"
-                                      disabled={disabled}
-                                      onClick={() => toggleFocusGuideChip(g.label)}
-                                      className={`min-h-[38px] px-3 rounded-xl border text-xs transition-colors flex items-center gap-1.5 text-left ${
-                                        picked
-                                          ? 'bg-[#2F6B4F] text-white border-[#2F6B4F] font-semibold shadow-xs'
-                                          : disabled
-                                          ? 'bg-white/50 dark:bg-white/5 border-black/8 dark:border-white/8 opacity-45 cursor-not-allowed'
-                                          : 'bg-[#EEF7F1] dark:bg-[#172A20] border-[#2F6B4F]/35 text-[#1A2620] dark:text-[#EDF2EE] hover:border-[#2F6B4F]'
-                                      }`}
-                                    >
-                                      {picked ? (
-                                        <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
-                                      ) : (
-                                        <Plus className="w-3.5 h-3.5 text-[#2F6B4F] dark:text-[#7AC49D] shrink-0" />
-                                      )}
-                                      <span>{g.label}</span>
-                                      <span
-                                        className={`text-[10px] font-mono-num px-1.5 py-0.5 rounded-md ${
-                                          picked
-                                            ? 'bg-white/20 text-white'
-                                            : 'bg-white/80 dark:bg-black/20 text-[#5E6B63] dark:text-[#98A69D]'
-                                        }`}
-                                      >
-                                        {g.subLabel}
-                                      </span>
-                                    </button>
-                                  );
-                                })}
-                              </div>
-                            </div>
-                          )}
-
-                          {/* 2) 2-3 Category-Specific Suggestions */}
-                          {dynamicFocusGuides.length > 0 && (
-                            <div className="space-y-1.5">
-                              <div className="text-[11px] font-medium text-[#5E6B63] dark:text-[#98A69D]">
-                                {isEn ? 'Suggested ideas' : 'ไอเดียแนะนำเพิ่มเติม'}
-                              </div>
-                              <div className="flex flex-wrap gap-1.5">
-                                {dynamicFocusGuides.map((g) => {
-                                  const picked = selectedFocusGuides.includes(g.label);
-                                  const disabled = !picked && quotaFull;
-                                  return (
-                                    <button
-                                      key={g.label}
-                                      type="button"
-                                      disabled={disabled}
-                                      onClick={() => toggleFocusGuideChip(g.label)}
-                                      className={`min-h-[34px] px-2.5 rounded-xl border text-xs transition-colors flex items-center gap-1.5 text-left ${
-                                        picked
-                                          ? 'bg-[#2F6B4F] text-white border-[#2F6B4F] font-medium'
-                                          : disabled
-                                          ? 'bg-white/40 dark:bg-white/5 border-black/8 dark:border-white/8 opacity-45 cursor-not-allowed'
-                                          : 'bg-white dark:bg-[#17211C] border-black/10 dark:border-white/10 hover:border-[#2F6B4F]'
-                                      }`}
-                                    >
-                                      {picked ? (
-                                        <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
-                                      ) : (
-                                        <Plus className="w-3 h-3 text-[#2F6B4F] shrink-0" />
-                                      )}
-                                      <span>{g.label}</span>
-                                    </button>
-                                  );
-                                })}
-                              </div>
-                            </div>
-                          )}
-
-                          {/* Custom Focus Input */}
-                          <div className="pt-1">
-                            <input
-                              type="text"
-                              value={customFocusNote}
-                              disabled={selectedFocusGuides.length >= MAX_DAILY_FOCUS && !customFocusNote.trim()}
-                              onChange={(e) => setCustomFocusNote(e.target.value)}
-                              onKeyDown={(e) => {
-                                if (e.key === 'Enter' && (selectedFocusGuides.length > 0 || customFocusNote.trim())) {
-                                  e.preventDefault();
-                                  handleSaveAndCloseFocusCard();
-                                }
-                              }}
-                              placeholder={
-                                selectedFocusGuides.length >= MAX_DAILY_FOCUS && !customFocusNote.trim()
-                                  ? isEn
-                                    ? '3/3 selected — uncheck one to type custom focus'
-                                    : 'เลือกครบ 3 อย่างแล้ว — กดยกเลิก 1 ข้อหากต้องการพิมพ์เพิ่มเอง'
-                                  : isEn
-                                  ? 'Or type your own priority for today...'
-                                  : 'หรือพิมพ์สิ่งที่ตั้งใจโฟกัสเพิ่มเติมเองได้...'
+                        <div className="flex items-center gap-2">
+                          <input
+                            type="text"
+                            value={customFocusNote}
+                            onChange={(e) => setCustomFocusNote(e.target.value)}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter' && customFocusNote.trim()) {
+                                e.preventDefault();
+                                handleSaveCustomFocusNote();
                               }
-                              className="w-full min-h-[40px] rounded-xl border border-black/12 dark:border-white/15 bg-white dark:bg-[#101714] px-3 text-xs text-[#1A2620] dark:text-white focus:outline-none focus:border-[#2F6B4F] disabled:opacity-55"
-                            />
-                          </div>
-
-                          {/* Save & Close Actions */}
-                          <div className="flex flex-wrap items-center gap-2 pt-0.5">
-                            <button
-                              type="button"
-                              disabled={selectedFocusGuides.length === 0 && !customFocusNote.trim()}
-                              onClick={handleSaveAndCloseFocusCard}
-                              className="flex-1 min-h-[40px] px-4 rounded-xl bg-[#2F6B4F] hover:bg-[#25573F] disabled:opacity-45 text-white text-xs font-semibold transition-colors"
-                            >
-                              {isEn
-                                ? `Save Focus (${totalFocusSelected}/${MAX_DAILY_FOCUS})`
-                                : `บันทึกโฟกัสวันนี้ (${totalFocusSelected}/${MAX_DAILY_FOCUS})`}
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setFocusCardReopened(false);
-                                markCardCompleted('morning-focus-guide');
-                              }}
-                              className="min-h-[40px] px-3 rounded-xl bg-white dark:bg-[#17211C] border border-black/12 dark:border-white/15 text-xs font-medium text-[#5E6B63] dark:text-[#C5D1CA] hover:border-[#2F6B4F]"
-                            >
-                              {isEn ? 'Close' : 'ปิดการ์ด'}
-                            </button>
-                          </div>
+                            }}
+                            placeholder={
+                              isEn
+                                ? 'Type an extra focus priority for today...'
+                                : 'พิมพ์สิ่งที่ตั้งใจโฟกัสเพิ่มเติมเองได้...'
+                            }
+                            className="flex-1 min-w-0 min-h-[40px] rounded-xl border border-black/12 dark:border-white/15 bg-white dark:bg-[#101714] px-3 text-xs text-[#1A2620] dark:text-white focus:outline-none focus:border-[#2F6B4F]"
+                          />
+                          <button
+                            type="button"
+                            disabled={!customFocusNote.trim()}
+                            onClick={handleSaveCustomFocusNote}
+                            className="min-h-[40px] px-3.5 rounded-xl bg-[#2F6B4F] hover:bg-[#25573F] disabled:opacity-45 text-white text-xs font-semibold whitespace-nowrap shrink-0 transition-colors"
+                          >
+                            {isEn ? 'Save' : 'บันทึก'}
+                          </button>
                         </div>
-                      ))}
+                      </div>
+                    )}
                   </div>
                 );
               })()}
 
-              {morningTab === 'tarot' && (
-                <SaturdaySisterTarot
-                  tarotDraw={todayLog.tarotDraw}
-                  dateKey={todayKey}
-                  language={language}
-                  onSaveTarotDraw={onSaveTarotDraw}
-                  onAddTarotNote={(noteContent, cardName) => {
-                    onAddBuJoEntry({
-                      date: todayKey,
-                      type: 'note',
-                      content: noteContent,
-                      topic: 'ไพ่ทาโรต์',
-                      folder: 'หน้าหลัก',
-                      tags: ['ไพ่ทาโรต์', cardName],
-                      dimension: 'mental',
-                      reminderEnabled: false,
-                    });
-                    showSaved(
-                      isEn
-                        ? `Saved Tarot note for "${cardName}"!`
-                        : `บันทึกโน้ตไพ่ "${cardName}" ลงสมุดบันทึกพร้อมแท็ก #ไพ่ทาโรต์ แล้ว!`
-                    );
-                    onActionToast?.(
-                      isEn ? 'Tarot note saved' : 'บันทึกโน้ตไพ่ทาโรต์เรียบร้อยแล้ว',
-                      noteContent
-                    );
-                  }}
-                />
-              )}
-
-              {morningTab === 'colors' && (
-                <div className="p-4 rounded-2xl bg-[#FAF8F4] dark:bg-white/5 border border-black/8 dark:border-white/10 space-y-3.5">
-                  <div className="flex items-baseline justify-between gap-2 flex-wrap">
-                    <div className="text-sm font-semibold">
-                      {isEn
-                        ? `Maha Thaksa Lucky Colors · ${auspicious.dayNameEn}`
-                        : `สีเสื้อมงคลประจำ${auspicious.dayNameTh}`}
-                    </div>
-                    <span className="text-[11px] text-[#5E6B63] dark:text-[#98A69D]">
-                      {isEn ? 'Based on Maha Thaksa' : 'ตามหลักมหาทักษา'}
-                    </span>
-                  </div>
-
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm">
-                    {(
-                      [
-                        {
-                          key: 'health',
-                          labelTh: 'สุขภาพ',
-                          labelEn: 'Health',
-                          swatches: auspicious.health,
-                          isAvoid: false,
-                        },
-                        {
-                          key: 'authority',
-                          labelTh: 'อำนาจ บารมี',
-                          labelEn: 'Authority & Respect',
-                          swatches: auspicious.authority,
-                          isAvoid: false,
-                        },
-                        {
-                          key: 'fortune',
-                          labelTh: 'โชคลาภ เสน่ห์',
-                          labelEn: 'Fortune & Charm',
-                          swatches: auspicious.fortune,
-                          isAvoid: false,
-                        },
-                        {
-                          key: 'wealth',
-                          labelTh: 'การเงิน',
-                          labelEn: 'Finance & Wealth',
-                          swatches: auspicious.wealth,
-                          isAvoid: false,
-                        },
-                        {
-                          key: 'patron',
-                          labelTh: 'ผู้ใหญ่อุปถัมภ์',
-                          labelEn: 'Patronage & Support',
-                          swatches: auspicious.patron,
-                          isAvoid: false,
-                        },
-                        {
-                          key: 'avoid',
-                          labelTh: 'เลี่ยง (กาลกิณี)',
-                          labelEn: 'Avoid Today',
-                          swatches: auspicious.avoid,
-                          isAvoid: true,
-                        },
-                      ] as const
-                    ).map((row) => (
-                      <div
-                        key={row.key}
-                        className={`rounded-xl p-3 border space-y-2 ${
-                          row.isAvoid
-                            ? 'bg-rose-500/[0.05] dark:bg-rose-500/[0.08] border-rose-500/20'
-                            : 'bg-white/75 dark:bg-[#101714]/60 border-black/6 dark:border-white/8'
-                        }`}
-                      >
-                        <div
-                          className={`text-xs font-semibold ${
-                            row.isAvoid
-                              ? 'text-rose-700 dark:text-rose-300'
-                              : 'text-[#5E6B63] dark:text-[#98A69D]'
-                          }`}
-                        >
-                          {isEn ? row.labelEn : row.labelTh}
-                        </div>
-                        <div className="flex flex-wrap gap-x-3 gap-y-1.5">
-                          {row.swatches.map((c) => (
-                            <div key={c.name} className="flex items-center gap-1.5 text-xs">
-                              <span
-                                className="w-4 h-4 rounded-full border border-black/20 dark:border-white/25 shrink-0 shadow-2xs"
-                                style={{ backgroundColor: c.hex }}
-                                aria-hidden="true"
-                              />
-                              <span className="font-medium text-[#1A2620] dark:text-[#EDF2EE]">
-                                {isEn ? c.nameEn || c.name : c.name}
-                              </span>
-                            </div>
-                          ))}
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              )}
             </div>
             );
           })()}
 
-          {/* MIDDAY (10:00 - 16:59) */}
+          {/* MIDDAY (10:00 - 16:59): Quick Action Pills -> Expand Only Selected Form */}
           {period === 'midday' && (
-            <div className="space-y-4">
-
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+            <div className="space-y-3">
+              <div className="flex flex-wrap items-center gap-2">
                 {[
-                  { id: 'idea', label: 'จดไอเดีย', icon: Lightbulb },
-                  { id: 'expense', label: 'ค่าใช้จ่าย', icon: Wallet },
-                  { id: 'meal', label: 'มื้ออาหาร', icon: Utensils },
-                  { id: 'task', label: 'งานที่ต้องทำ', icon: CheckCircle2 },
+                  { id: 'expense', label: isEn ? '+ Expense' : '+ จดรายจ่าย', icon: Wallet },
+                  { id: 'meal', label: isEn ? '+ Meal' : '+ มื้ออาหาร', icon: Utensils },
+                  { id: 'idea', label: isEn ? '+ Idea' : '+ จดไอเดีย', icon: Lightbulb },
+                  { id: 'task', label: isEn ? '+ Task' : '+ งานใหม่', icon: CheckCircle2 },
                 ].map((m) => {
                   const Icon = m.icon;
+                  const panelId = `midday-${m.id}`;
+                  const active = openQuickPanel === panelId;
                   return (
                     <button
                       key={m.id}
@@ -3049,354 +2645,480 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
                         const next = m.id as 'idea' | 'expense' | 'meal' | 'task';
                         setMiddayMode(next);
                         if (next === 'meal') setExpenseCategory('อาหารและเครื่องดื่ม');
+                        toggleQuickPanel(panelId);
                       }}
-                      className={`min-h-[44px] px-3 rounded-xl text-xs font-medium flex items-center justify-center gap-1.5 border ${
-                        middayMode === m.id
-                          ? 'bg-[#2F6B4F] text-white border-[#2F6B4F]'
-                          : 'bg-white dark:bg-[#101714] border-black/10 dark:border-white/10'
+                      className={`min-h-[40px] px-3.5 rounded-xl text-xs font-semibold flex items-center gap-1.5 border transition-colors whitespace-nowrap ${
+                        active
+                          ? 'bg-[var(--accent)] text-white border-[var(--accent)] shadow-2xs'
+                          : 'bg-[#FFFDF9] dark:bg-white/5 border-[#E5D4C1] dark:border-white/12 text-[#4A3525] dark:text-[#F4ECE4] hover:border-[var(--accent)]'
                       }`}
                     >
-                      <Icon className="w-4 h-4" />
+                      <Icon className="w-3.5 h-3.5 shrink-0" />
                       <span>{m.label}</span>
                     </button>
                   );
                 })}
               </div>
 
-              {/* 1-Tap Meal Period Selector when logging a meal */}
-              {middayMode === 'meal' && (
-                <div className="space-y-1.5">
-                  <div className="text-xs font-medium text-[#9F5114] dark:text-[#F0AF75]">
-                    เลือกมื้ออาหาร (จิ้มได้เลย แล้วพิมพ์เพิ่มแค่ชื่อเมนู)
-                  </div>
-                  <div className="grid grid-cols-4 gap-1.5">
-                    {MEAL_PERIOD_OPTIONS.map((m) => {
-                      const active = middayMealPeriod === m.id;
-                      return (
-                        <button
-                          key={m.id}
-                          type="button"
-                          onClick={() => {
-                            setMiddayMealPeriod(m.id);
-                            setExpenseCategory('อาหารและเครื่องดื่ม');
-                          }}
-                          className={`min-h-[40px] px-2 rounded-xl text-xs font-medium border flex items-center justify-center gap-1 transition-colors ${
-                            active
-                              ? 'bg-[#C26D27] text-white border-[#C26D27]'
-                              : 'bg-[#FFF8F1] dark:bg-white/5 border-[#E6C5A4]/75 dark:border-white/12 text-[#8E4912] dark:text-[#F0AF75]'
-                          }`}
-                        >
-                          <span aria-hidden="true">{m.emoji}</span>
-                          <span className="truncate">{m.labelTh}</span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-              )}
-
-              {/* Expense amount & category (Required in expense mode, optional auto-sync in meal/task/idea) */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                <div>
-                  <label className="block text-xs font-medium mb-1">
-                    {middayMode === 'expense'
-                      ? 'จำนวนเงิน (บาท)'
-                      : 'ค่าใช้จ่าย (บาท · ไม่บังคับ, เข้ารายจ่ายวันนี้อัตโนมัติ)'}
-                  </label>
-                  <input
-                    type="number"
-                    min={0}
-                    step="any"
-                    value={expenseAmount}
-                    onChange={(e) => setExpenseAmount(e.target.value)}
-                    placeholder={middayMode === 'expense' ? 'เช่น 120' : 'ถ้ามีค่าใช้จ่าย เช่น 85'}
-                    className="w-full min-h-[42px] rounded-xl border border-black/12 dark:border-white/15 bg-white dark:bg-[#101714] px-3.5 text-sm font-mono-num"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-medium mb-1">หมวดหมู่ค่าใช้จ่าย</label>
-                  <select
-                    value={expenseCategory}
-                    onChange={(e) => setExpenseCategory(e.target.value)}
-                    className="w-full min-h-[42px] rounded-xl border border-black/12 dark:border-white/15 bg-white dark:bg-[#101714] px-3 text-xs"
-                  >
-                    {EXPENSE_CATEGORIES.map((c) => (
-                      <option key={c.id} value={c.id}>
-                        {c.emoji} {c.labelTh}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              </div>
-
-              <div>
-                <div className="flex items-center justify-between gap-2 mb-1.5">
-                  <label className="block text-xs font-medium">
-                    {middayMode === 'idea'
-                      ? 'ไอเดียที่ผุดขึ้นมา'
-                      : middayMode === 'expense'
-                      ? 'รายละเอียดค่าใช้จ่าย'
-                      : middayMode === 'meal'
-                      ? `ชื่อเมนู (${MEAL_PERIOD_OPTIONS.find((m) => m.id === middayMealPeriod)?.labelTh || 'มื้ออาหาร'})`
-                      : 'งานที่ต้องทำเพิ่มเติม'}
-                  </label>
-                  {middayMode !== 'expense' && (
-                    <button
-                      type="button"
-                      onClick={() => setNoteReminderOn((v) => !v)}
-                      className={`px-2.5 py-1 rounded-lg text-[11px] font-medium flex items-center gap-1 border ${
-                        noteReminderOn
-                          ? 'bg-[#2F6B4F]/10 border-[#2F6B4F]/30 text-[#2F6B4F] dark:text-[#7AC49D]'
-                          : 'border-black/10 dark:border-white/10 text-[#5E6B63]'
-                      }`}
-                    >
-                      {noteReminderOn ? <Bell className="w-3 h-3" /> : <BellOff className="w-3 h-3" />}
-                      <span>{noteReminderOn ? 'เปิดแจ้งเตือน' : 'ปิดแจ้งเตือน'}</span>
-                    </button>
+              {openQuickPanel?.startsWith('midday-') && (
+                <div className="p-3.5 rounded-2xl bg-[#FFFDF9] dark:bg-[#17211C] border border-[#E5D4C1] dark:border-white/12 space-y-3">
+                  {/* 1-Tap Meal Period Selector when logging a meal */}
+                  {middayMode === 'meal' && (
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
+                      {MEAL_PERIOD_OPTIONS.map((m) => {
+                        const active = middayMealPeriod === m.id;
+                        return (
+                          <button
+                            key={m.id}
+                            type="button"
+                            onClick={() => {
+                              setMiddayMealPeriod(m.id);
+                              setExpenseCategory('อาหารและเครื่องดื่ม');
+                            }}
+                            className={`min-h-[38px] px-2 rounded-xl text-xs font-medium border flex items-center justify-center gap-1 transition-colors whitespace-nowrap ${
+                              active
+                                ? 'bg-[var(--accent)] text-white border-[var(--accent)]'
+                                : 'bg-[#FAF5EC] dark:bg-white/5 border-[#E5D4C1] dark:border-white/12 text-[#7A5E48] dark:text-[#D5C3B3]'
+                            }`}
+                          >
+                            <span aria-hidden="true">{m.emoji}</span>
+                            <span className="truncate">{m.labelTh}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
                   )}
-                </div>
 
-                {/* Contextual quick-answer chips for Midday */}
-                <div className="flex flex-wrap gap-1.5 mb-2">
-                  {middayGuides[middayMode].map((chip) => (
-                    <button
-                      key={chip}
-                      type="button"
-                      onClick={() => setMiddayText(chip)}
-                      className="px-2.5 py-1 rounded-lg bg-[#FAF8F4] dark:bg-white/5 border border-black/10 dark:border-white/10 text-[11px] hover:border-[#2F6B4F]"
-                    >
-                      {chip}
-                    </button>
-                  ))}
-                </div>
+                  {/* Expense amount & category (shown for expense or meal) */}
+                  {(middayMode === 'expense' || middayMode === 'meal') && (
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                      <input
+                        type="number"
+                        min={0}
+                        step="any"
+                        value={expenseAmount}
+                        onChange={(e) => setExpenseAmount(e.target.value)}
+                        placeholder={middayMode === 'expense' ? 'จำนวนเงิน (บาท) เช่น 120' : 'ราคา (บาท · ไม่บังคับ)'}
+                        className="w-full min-h-[40px] rounded-xl border border-[#E5D4C1] dark:border-white/15 bg-[#FAF5EC] dark:bg-[#101714] px-3 text-sm font-mono-num"
+                      />
+                      <select
+                        value={expenseCategory}
+                        onChange={(e) => setExpenseCategory(e.target.value)}
+                        className="w-full min-h-[40px] rounded-xl border border-[#E5D4C1] dark:border-white/15 bg-[#FAF5EC] dark:bg-[#101714] px-3 text-xs"
+                      >
+                        {EXPENSE_CATEGORIES.map((c) => (
+                          <option key={c.id} value={c.id}>
+                            {c.emoji} {c.labelTh}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  )}
 
-                <textarea
-                  rows={3}
-                  value={middayText}
-                  onChange={(e) => setMiddayText(e.target.value)}
-                  placeholder={
-                    middayMode === 'meal'
-                      ? 'พิมพ์แค่ชื่อเมนู เช่น ข้าวมันไก่, กาแฟดำ, สลัดอกไก่...'
-                      : 'พิมพ์บันทึกสั้นๆ หรือเลือกจากไกด์ด้านบน (ติดแท็กให้อัตโนมัติ)...'
-                  }
-                  className="w-full rounded-2xl border border-black/12 dark:border-white/15 bg-white dark:bg-[#101714] p-3.5 text-sm"
-                />
-              </div>
-
-              {middayMode !== 'expense' && noteReminderOn && (
-                <div className="flex flex-wrap items-center gap-2 text-xs text-[#5E6B63] dark:text-[#98A69D]">
-                  <span>วันที่แจ้งเตือน:</span>
-                  <input
-                    type="date"
-                    value={noteReminderDate}
-                    onChange={(e) => setNoteReminderDate(e.target.value)}
-                    className="h-9 px-2.5 rounded-xl border border-black/12 dark:border-white/15 bg-transparent font-mono-num text-xs"
-                  />
-                  <span>เวลา:</span>
-                  <input
-                    type="time"
-                    value={noteReminderTime}
-                    onChange={(e) => setNoteReminderTime(e.target.value)}
-                    className="h-9 px-2.5 rounded-xl border border-black/12 dark:border-white/15 bg-transparent font-mono-num text-xs"
-                  />
-                </div>
-              )}
-
-              <button
-                type="button"
-                onClick={handleSaveMidday}
-                className="w-full min-h-[46px] rounded-xl bg-[#2F6B4F] text-white text-sm font-medium hover:bg-[#25573F]"
-              >
-                บันทึกลงสมุดวันนี้
-              </button>
-            </div>
-          )}
-
-          {/* EVENING (17:00 - 20:29): Work-focused Unfinished Task Rescheduler */}
-          {period === 'evening' && (
-            <div className="space-y-4">
-
-              {unfinishedTasks.length === 0 ? (
-                <div className="p-6 text-center rounded-2xl border border-dashed border-black/15 dark:border-white/15">
-                  <CheckCircle2 className="w-8 h-8 text-[#2F6B4F] mx-auto mb-2" />
-                  <p className="text-sm font-medium">
-                    {isEn
-                      ? 'All caught up! No pending tasks left today.'
-                      : 'เก่งมากเลย วันนี้ไม่มีงานค้างเหลือแล้ว พักผ่อนให้เต็มที่นะ'}
-                  </p>
-                </div>
-              ) : (
-                <div className="space-y-3">
-                  <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#5E6B63] dark:text-[#98A69D] px-1">
-                    <span>
-                      {isEn ? 'Swipe right = Tomorrow ➡️' : 'ปัดขวา = เลื่อนไปพรุ่งนี้ ➡️'}
-                    </span>
-                    <span>
-                      {isEn
-                        ? 'Swipe left = Done (+10 Cat XP) ⬅️'
-                        : 'ปัดซ้าย = ทำเสร็จแล้ว (+10 XP แมว) ⬅️'}
-                    </span>
-                  </div>
-                  {[
-                    {
-                      key: 'work',
-                      heading: isEn ? 'Work & Project Tasks' : 'งานที่ยังค้างวันนี้ (หัวข้องาน)',
-                      items: workUnfinishedTasks,
-                    },
-                    {
-                      key: 'other',
-                      heading: isEn ? 'Other Pending Tasks' : 'รายการอื่นๆ ที่ยังค้างวันนี้',
-                      items: otherUnfinishedTasks,
-                    },
-                  ]
-                    .filter((grp) => grp.items.length > 0)
-                    .map((grp) => (
-                      <div key={grp.key} className="space-y-2">
-                        <div className="text-xs font-semibold text-[#5E6B63] dark:text-[#98A69D] px-0.5">
-                          {grp.heading} ({grp.items.length})
-                        </div>
-                        {grp.items.map((task) => {
-                          const isPickingCustom = rescheduleTaskId === task.id;
-                          return (
-                            <SwipeablePendingTaskCard
-                              key={task.id}
-                              task={task}
-                              isEn={isEn}
-                              tomorrowKey={tomorrowKey}
-                              nextMondayKey={nextMondayKey}
-                              isPickingCustom={isPickingCustom}
-                              rescheduleDate={rescheduleDate}
-                              rescheduleTime={rescheduleTime}
-                              onChangeRescheduleDate={setRescheduleDate}
-                              onChangeRescheduleTime={setRescheduleTime}
-                              onTogglePickCustom={() => {
-                                if (isPickingCustom) {
-                                  setRescheduleTaskId(null);
-                                } else {
-                                  setRescheduleTaskId(task.id);
-                                  setRescheduleDate(tomorrowKey);
-                                  setRescheduleTime(task.reminderTime || '09:00');
-                                }
-                              }}
-                              onComplete={() => handleCompletePendingTask(task)}
-                              onSnoozeTomorrow={() =>
-                                handleRescheduleAction(
-                                  task,
-                                  tomorrowKey,
-                                  isEn ? 'Tomorrow' : 'วันพรุ่งนี้'
-                                )
-                              }
-                              onSnoozeMonday={() =>
-                                handleRescheduleAction(
-                                  task,
-                                  nextMondayKey,
-                                  isEn ? `Next Mon (${nextMondayKey})` : `วันจันทร์หน้า (${nextMondayKey})`
-                                )
-                              }
-                              onConfirmCustom={() =>
-                                handleRescheduleAction(
-                                  task,
-                                  rescheduleDate,
-                                  rescheduleDate,
-                                  rescheduleTime
-                                )
-                              }
-                            />
-                          );
-                        })}
-                      </div>
+                  {/* Quick-answer chips */}
+                  <div className="flex flex-wrap gap-1.5">
+                    {middayGuides[middayMode].slice(0, 4).map((chip) => (
+                      <button
+                        key={chip}
+                        type="button"
+                        onClick={() => setMiddayText(chip)}
+                        className="px-2.5 py-1 rounded-lg bg-[#FAF5EC] dark:bg-white/5 border border-[#E5D4C1]/80 dark:border-white/10 text-[11px] text-[#7A5E48] dark:text-[#C8B7A6] hover:border-[var(--accent)]"
+                      >
+                        {chip}
+                      </button>
                     ))}
-                </div>
-              )}
+                  </div>
 
-              <div className="pt-2 space-y-2">
-                <label className="block text-sm font-medium">
-                  เพิ่มโน้ตเป็นลิสต์งานสำหรับติดตามต่อวันถัดไป
-                </label>
-                <div className="flex flex-wrap gap-1.5">
-                  {eveningGuides.map((chip) => (
-                    <button
-                      key={chip}
-                      type="button"
-                      onClick={() => setFollowUpText(chip)}
-                      className="px-2.5 py-1 rounded-lg bg-[#FAF8F4] dark:bg-white/5 border border-black/10 dark:border-white/10 text-[11px] hover:border-[#2F6B4F]"
-                    >
-                      {chip}
-                    </button>
-                  ))}
-                </div>
-                <div className="flex items-center gap-2 min-w-0">
-                  <input
-                    type="text"
-                    value={followUpText}
-                    onChange={(e) => setFollowUpText(e.target.value)}
-                    placeholder="เช่น ติดตามอีเมลลูกค้าพรุ่งนี้เช้า..."
-                    className="flex-1 min-w-0 min-h-[44px] rounded-xl border border-black/12 dark:border-white/15 bg-white dark:bg-[#101714] px-3.5 text-sm"
+                  <textarea
+                    rows={2}
+                    value={middayText}
+                    onChange={(e) => setMiddayText(e.target.value)}
+                    placeholder={
+                      middayMode === 'meal'
+                        ? 'ชื่อเมนู เช่น ข้าวมันไก่, กาแฟดำ...'
+                        : middayMode === 'expense'
+                        ? 'รายละเอียดค่าใช้จ่าย...'
+                        : 'พิมพ์บันทึกสั้นๆ...'
+                    }
+                    className="w-full rounded-xl border border-[#E5D4C1] dark:border-white/15 bg-[#FAF5EC] dark:bg-[#101714] p-3 text-sm"
                   />
+
                   <button
                     type="button"
                     onClick={() => {
-                      if (!followUpText.trim()) return;
-                      const txt = followUpText.trim();
-                      onAddBuJoEntry({
-                        date: tomorrowKey,
-                        type: 'task',
-                        content: txt,
-                        topic: 'ติดตามต่อ',
-                        folder: 'หน้าหลัก',
-                        reminderEnabled: noteReminderOn,
-                        reminderDate: noteReminderOn ? noteReminderDate : undefined,
-                        reminderTime: noteReminderOn ? noteReminderTime : undefined,
-                      });
-                      setFollowUpText('');
-                      markCardCompleted(`evening-guide-${txt}`);
-                      showSaved(
-                        isEn
-                          ? `Added for tomorrow: "${txt}"`
-                          : `เพิ่มงานติดตามพรุ่งนี้แล้ว: "${txt}"`
-                      );
-                      onActionToast?.(
-                        isEn ? 'Follow-up task added' : 'เพิ่มงานติดตามวันพรุ่งนี้แล้ว',
-                        `"${txt}"`
-                      );
+                      handleSaveMidday();
+                      setOpenQuickPanel(null);
                     }}
-                    className="min-h-[44px] px-4 rounded-xl bg-[#1A2620] text-white dark:bg-[#EDF2EE] dark:text-[#101714] text-sm font-medium shrink-0"
+                    className="w-full min-h-[42px] rounded-xl bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white text-sm font-semibold transition-colors"
                   >
-                    เพิ่มงาน
+                    {isEn ? 'Save' : 'บันทึกลงสมุดวันนี้'}
                   </button>
                 </div>
-              </div>
+              )}
             </div>
           )}
 
-          {/* NIGHT / BEDTIME (supports Custom Day Start / Night-Owl Carryover banner) */}
+          {/* EVENING (17:00 - 20:29): Compact Quick Action Pills */}
+          {period === 'evening' && (
+            <div className="space-y-3">
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => toggleQuickPanel('evening-tasks')}
+                  className={`min-h-[40px] px-3.5 rounded-xl text-xs font-semibold flex items-center gap-1.5 border transition-colors whitespace-nowrap ${
+                    openQuickPanel === 'evening-tasks'
+                      ? 'bg-[var(--accent)] text-white border-[var(--accent)] shadow-2xs'
+                      : 'bg-[#FFFDF9] dark:bg-white/5 border-[#E5D4C1] dark:border-white/12 text-[#4A3525] dark:text-[#F4ECE4] hover:border-[var(--accent)]'
+                  }`}
+                >
+                  <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                  <span>
+                    {unfinishedTasks.length === 0
+                      ? isEn ? 'All Tasks Clear ✓' : 'เคลียร์งานครบแล้ว ✓'
+                      : isEn ? `Pending Tasks (${unfinishedTasks.length})` : `งานค้างวันนี้ (${unfinishedTasks.length})`}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => toggleQuickPanel('evening-followup')}
+                  className={`min-h-[40px] px-3.5 rounded-xl text-xs font-semibold flex items-center gap-1.5 border transition-colors whitespace-nowrap ${
+                    openQuickPanel === 'evening-followup'
+                      ? 'bg-[var(--accent)] text-white border-[var(--accent)] shadow-2xs'
+                      : 'bg-[#FFFDF9] dark:bg-white/5 border-[#E5D4C1] dark:border-white/12 text-[#4A3525] dark:text-[#F4ECE4] hover:border-[var(--accent)]'
+                  }`}
+                >
+                  <Plus className="w-3.5 h-3.5 shrink-0" />
+                  <span>{isEn ? 'Tomorrow Follow-up' : 'งานติดตามพรุ่งนี้'}</span>
+                </button>
+              </div>
+
+              {openQuickPanel === 'evening-tasks' && (
+                unfinishedTasks.length === 0 ? (
+                  <div className="p-5 text-center rounded-2xl border border-dashed border-[#E5D4C1] dark:border-white/15 bg-[#FFFDF9] dark:bg-white/5">
+                    <CheckCircle2 className="w-7 h-7 text-[var(--accent)] mx-auto mb-1.5" />
+                    <p className="text-xs font-medium text-[#4A3525] dark:text-[#F4ECE4]">
+                      {isEn
+                        ? 'All caught up! No pending tasks left today.'
+                        : 'วันนี้ไม่มีงานค้างเหลือแล้ว พักผ่อนให้เต็มที่นะ'}
+                    </p>
+                  </div>
+                ) : (
+                  <div className="space-y-2.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#7A5E48] dark:text-[#C8B7A6] px-1">
+                      <span>{isEn ? 'Swipe right = Tomorrow ➡️' : 'ปัดขวา = พรุ่งนี้ ➡️'}</span>
+                      <span>{isEn ? 'Swipe left = Done ⬅️' : 'ปัดซ้าย = เสร็จแล้ว ⬅️'}</span>
+                    </div>
+                    {[
+                      {
+                        key: 'work',
+                        heading: isEn ? 'Work Tasks' : 'งานที่ค้าง',
+                        items: workUnfinishedTasks,
+                      },
+                      {
+                        key: 'other',
+                        heading: isEn ? 'Other Tasks' : 'รายการอื่นๆ',
+                        items: otherUnfinishedTasks,
+                      },
+                    ]
+                      .filter((grp) => grp.items.length > 0)
+                      .map((grp) => (
+                        <div key={grp.key} className="space-y-2">
+                          <div className="text-xs font-semibold text-[#7A5E48] dark:text-[#C8B7A6] px-0.5">
+                            {grp.heading} ({grp.items.length})
+                          </div>
+                          {grp.items.map((task) => {
+                            const isPickingCustom = rescheduleTaskId === task.id;
+                            return (
+                              <SwipeablePendingTaskCard
+                                key={task.id}
+                                task={task}
+                                isEn={isEn}
+                                tomorrowKey={tomorrowKey}
+                                nextMondayKey={nextMondayKey}
+                                isPickingCustom={isPickingCustom}
+                                rescheduleDate={rescheduleDate}
+                                rescheduleTime={rescheduleTime}
+                                onChangeRescheduleDate={setRescheduleDate}
+                                onChangeRescheduleTime={setRescheduleTime}
+                                onTogglePickCustom={() => {
+                                  if (isPickingCustom) {
+                                    setRescheduleTaskId(null);
+                                  } else {
+                                    setRescheduleTaskId(task.id);
+                                    setRescheduleDate(tomorrowKey);
+                                    setRescheduleTime(task.reminderTime || '09:00');
+                                  }
+                                }}
+                                onComplete={() => handleCompletePendingTask(task)}
+                                onSnoozeTomorrow={() =>
+                                  handleRescheduleAction(
+                                    task,
+                                    tomorrowKey,
+                                    isEn ? 'Tomorrow' : 'วันพรุ่งนี้'
+                                  )
+                                }
+                                onSnoozeMonday={() =>
+                                  handleRescheduleAction(
+                                    task,
+                                    nextMondayKey,
+                                    isEn ? `Next Mon (${nextMondayKey})` : `วันจันทร์หน้า (${nextMondayKey})`
+                                  )
+                                }
+                                onConfirmCustom={() =>
+                                  handleRescheduleAction(
+                                    task,
+                                    rescheduleDate,
+                                    rescheduleDate,
+                                    rescheduleTime
+                                  )
+                                }
+                              />
+                            );
+                          })}
+                        </div>
+                      ))}
+                  </div>
+                )
+              )}
+
+              {openQuickPanel === 'evening-followup' && (
+                <div className="p-3.5 rounded-2xl bg-[#FFFDF9] dark:bg-[#17211C] border border-[#E5D4C1] dark:border-white/12 space-y-2.5">
+                  <div className="flex flex-wrap gap-1.5">
+                    {eveningGuides.slice(0, 4).map((chip) => (
+                      <button
+                        key={chip}
+                        type="button"
+                        onClick={() => setFollowUpText(chip)}
+                        className="px-2.5 py-1 rounded-lg bg-[#FAF5EC] dark:bg-white/5 border border-[#E5D4C1]/80 dark:border-white/10 text-[11px] text-[#7A5E48] dark:text-[#C8B7A6] hover:border-[var(--accent)]"
+                      >
+                        {chip}
+                      </button>
+                    ))}
+                  </div>
+                  <div className="flex items-center gap-2 min-w-0">
+                    <input
+                      type="text"
+                      value={followUpText}
+                      onChange={(e) => setFollowUpText(e.target.value)}
+                      placeholder="เช่น ติดตามอีเมลพรุ่งนี้เช้า..."
+                      className="flex-1 min-w-0 min-h-[42px] rounded-xl border border-[#E5D4C1] dark:border-white/15 bg-[#FAF5EC] dark:bg-[#101714] px-3 text-sm"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (!followUpText.trim()) return;
+                        const txt = followUpText.trim();
+                        onAddBuJoEntry({
+                          date: tomorrowKey,
+                          type: 'task',
+                          content: txt,
+                          topic: 'ติดตามต่อ',
+                          folder: 'หน้าหลัก',
+                          reminderEnabled: noteReminderOn,
+                          reminderDate: noteReminderOn ? noteReminderDate : undefined,
+                          reminderTime: noteReminderOn ? noteReminderTime : undefined,
+                        });
+                        setFollowUpText('');
+                        markCardCompleted(`evening-guide-${txt}`);
+                        setOpenQuickPanel(null);
+                        showSaved(
+                          isEn
+                            ? `Added for tomorrow: "${txt}"`
+                            : `เพิ่มงานติดตามพรุ่งนี้แล้ว: "${txt}"`
+                        );
+                        onActionToast?.(
+                          isEn ? 'Follow-up task added' : 'เพิ่มงานติดตามวันพรุ่งนี้แล้ว',
+                          `"${txt}"`
+                        );
+                      }}
+                      className="min-h-[42px] px-4 rounded-xl bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white text-xs font-semibold whitespace-nowrap shrink-0"
+                    >
+                      {isEn ? 'Add' : 'เพิ่มงาน'}
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* NIGHT / BEDTIME: Quick Action Pills -> Expand Only Selected Check-in */}
           {period === 'night' && (
-            <div className="space-y-4">
+            <div className="space-y-3">
               {lateNightNow && (
-                <div className="px-3.5 py-2.5 rounded-2xl bg-indigo-100/85 dark:bg-indigo-950/60 border border-indigo-200 dark:border-indigo-500/40 flex items-center gap-2 text-xs font-semibold text-indigo-900 dark:text-indigo-200">
+                <div className="px-3.5 py-2 rounded-xl bg-indigo-100/80 dark:bg-indigo-950/60 border border-indigo-200 dark:border-indigo-500/40 flex items-center gap-2 text-xs font-semibold text-indigo-900 dark:text-indigo-200">
                   <span aria-hidden="true">🌙</span>
-                  <span className="leading-snug">
+                  <span className="truncate">
                     {isEn
-                      ? `Logging for ${getWeekdayName(todayDate, 'en')} night (new day starts at ${getDayStartCutoffLabel(customDayStart, 'en')})`
-                      : `กำลังบันทึกข้อมูลของคืนวัน${getWeekdayName(todayDate, 'th')} (ตัดรอบวันใหม่เวลา ${getDayStartCutoffLabel(customDayStart, 'th')})`}
+                      ? `${getWeekdayName(todayDate, 'en')} night (resets ${getDayStartCutoffLabel(customDayStart, 'en')})`
+                      : `คืนวัน${getWeekdayName(todayDate, 'th')} (ตัดรอบ ${getDayStartCutoffLabel(customDayStart, 'th')})`}
                   </span>
                 </div>
               )}
 
-              {/* Bedtime Unfinished Tasks Check-in with Swipe-to-Clear / Swipe-to-Snooze */}
-              {unfinishedTasks.length > 0 && (
-                <div className="p-4 rounded-2xl bg-[#F4F8FB] dark:bg-[#141E25] border border-[#C5D9E8]/75 dark:border-[#3A6D92]/35 space-y-3">
-                  <div>
-                    <div className="text-xs font-semibold text-[#1D4461] dark:text-[#8BC0E8]">
-                      {isEn
-                        ? 'Unfinished items before bed — swipe to clear or snooze'
-                        : 'รายการที่ยังค้างก่อนนอน ปัดเพื่อเคลียร์หรือเลื่อนได้เลย'}
+              {/* Regular Daily Bedtime Steps Tracker (Always visible at Bedtime when trackStepsEnabled !== false) */}
+              {trackStepsEnabled !== false && (() => {
+                const currentSteps = todayLog.googleFitSteps ?? 0;
+                const linkedStepGoal = activeGoals.find(
+                  (g) =>
+                    g.dimension === 'physical' &&
+                    /ก้าว|step|เดิน|walk/i.test(`${g.title} ${g.unit} ${g.actionPlanTitle || ''}`)
+                );
+                const stepGoalTarget =
+                  linkedStepGoal && /ก้าว|step/i.test(linkedStepGoal.unit || '')
+                    ? Math.max(1000, linkedStepGoal.dailyTarget)
+                    : 8000;
+                const stepPct = Math.min(100, Math.round((currentSteps / stepGoalTarget) * 100));
+
+                const handleSaveBedtimeSteps = () => {
+                  const parsed = Math.max(0, Math.round(Number(bedtimeStepsDraft.replace(/,/g, '')) || 0));
+                  const prevSynced = Math.max(todayLog.googleFitSyncedSteps ?? 0, todayLog.googleFitSteps ?? 0);
+                  const delta = Math.max(0, parsed - prevSynced);
+                  onUpdateDailyLog({
+                    googleFitSteps: parsed,
+                    googleFitSyncedSteps: Math.max(prevSynced, parsed),
+                  });
+                  if (delta > 0 && linkedStepGoal && onLogGoalProgress && /ก้าว|step/i.test(linkedStepGoal.unit || '')) {
+                    onLogGoalProgress(linkedStepGoal.id, delta);
+                  }
+                  setBedtimeStepsEditing(false);
+                  showSaved(
+                    isEn
+                      ? `Saved ${parsed.toLocaleString('en-US')} steps`
+                      : `บันทึกก้าวเดินวันนี้ ${parsed.toLocaleString('th-TH')} ก้าวแล้ว`
+                  );
+                };
+
+                return (
+                  <div className="rounded-2xl bg-[#FFFDF9] dark:bg-[#17211C] border border-[#E5D4C1] dark:border-white/12 p-3.5 space-y-2.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-center gap-2">
+                        <Footprints className="w-4 h-4 text-[var(--accent)] shrink-0" />
+                        <span className="text-xs font-semibold text-[#4A3525] dark:text-[#F4ECE4]">
+                          {isEn ? "Today's Steps" : 'บันทึกก้าวเดินวันนี้'}
+                        </span>
+                        <span className="text-xs font-mono-num font-bold text-[var(--accent)] dark:text-[var(--accent-dark-text)]">
+                          {currentSteps.toLocaleString(isEn ? 'en-US' : 'th-TH')} {isEn ? 'steps' : 'ก้าว'}
+                        </span>
+                        <span className="text-[11px] font-mono-num text-[#7A5E48] dark:text-[#C8B7A6]">
+                          ({stepPct}%)
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-1.5">
+                        {onSyncGoogleFitNow && (
+                          <button
+                            type="button"
+                            disabled={googleFitSyncBusy}
+                            onClick={() => onSyncGoogleFitNow(true)}
+                            className="min-h-[30px] px-2.5 rounded-lg border border-[#E5D4C1] text-[11px] font-medium text-[#7A5E48] dark:text-[#C8B7A6] inline-flex items-center gap-1 whitespace-nowrap"
+                          >
+                            <RefreshCw className={`w-3 h-3 ${googleFitSyncBusy ? 'animate-spin' : ''}`} />
+                            <span>{googleFitEnabled ? (isEn ? 'Sync' : 'ซิงค์') : 'Fit'}</span>
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setBedtimeStepsDraft(currentSteps > 0 ? String(currentSteps) : '');
+                            setBedtimeStepsEditing((v) => !v);
+                          }}
+                          className="min-h-[30px] px-2.5 rounded-lg bg-[var(--accent-soft)] text-[11px] font-semibold text-[var(--accent)] dark:text-[var(--accent-dark-text)] whitespace-nowrap"
+                        >
+                          {bedtimeStepsEditing ? (isEn ? 'Close' : 'ปิด') : isEn ? 'Log steps' : 'กรอกก้าวเดิน'}
+                        </button>
+                      </div>
                     </div>
-                    <p className="text-[11px] text-[#5E6B63] dark:text-[#98A69D] mt-0.5">
-                      {isEn
-                        ? 'Swipe right = Tomorrow ➡️ · Swipe left = Done (+10 Cat XP) ⬅️'
-                        : 'ปัดขวา = เลื่อนไปพรุ่งนี้ ➡️ · ปัดซ้าย = ทำเสร็จแล้ว (+10 XP แมว) ⬅️'}
-                    </p>
+                    <div className="h-1.5 rounded-full bg-[#E5D4C1]/60 dark:bg-white/10 overflow-hidden">
+                      <div
+                        className="h-full rounded-full bg-[var(--accent)] transition-all"
+                        style={{ width: `${stepPct}%` }}
+                      />
+                    </div>
+                    {(bedtimeStepsEditing || currentSteps === 0) && (
+                      <div className="flex items-center gap-2 pt-0.5">
+                        <input
+                          type="number"
+                          min={0}
+                          max={200000}
+                          inputMode="numeric"
+                          value={bedtimeStepsDraft}
+                          onChange={(e) => setBedtimeStepsDraft(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') {
+                              e.preventDefault();
+                              handleSaveBedtimeSteps();
+                            }
+                          }}
+                          placeholder={isEn ? 'Enter steps today (e.g. 6500)' : 'กรอกจำนวนก้าววันนี้ เช่น 6500'}
+                          className="flex-1 min-w-0 min-h-[38px] rounded-xl border border-[#E5D4C1] dark:border-white/15 bg-[#FAF5EC] dark:bg-[#101714] px-3 text-xs font-mono-num"
+                        />
+                        <button
+                          type="button"
+                          onClick={handleSaveBedtimeSteps}
+                          className="min-h-[38px] px-4 rounded-xl bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white text-xs font-semibold whitespace-nowrap shrink-0"
+                        >
+                          {isEn ? 'Save' : 'บันทึก'}
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                );
+              })()}
+
+              {/* Bedtime Quick Action Pills */}
+              <div className="flex flex-wrap items-center gap-1.5">
+                {[
+                  {
+                    id: 'night-mood',
+                    label: hasBedtimeMoodLoggedToday
+                      ? isEn ? 'Mood Check-in ✓' : 'เช็กอินอารมณ์ ✓'
+                      : isEn ? '+ Mood Check-in' : '+ เช็กอินอารมณ์',
+                  },
+                  {
+                    id: 'night-finance',
+                    label: hasBedtimeFinanceClearedToday
+                      ? isEn ? 'Expense ✓' : 'จดรายจ่าย ✓'
+                      : isEn ? '+ Expense' : '+ จดรายจ่าย',
+                  },
+                  {
+                    id: 'night-story',
+                    label: bedtimeStory.trim()
+                      ? isEn ? 'Bedtime Note ✓' : 'บันทึกก่อนนอน ✓'
+                      : isEn ? '+ Bedtime Note' : '+ บันทึกก่อนนอน',
+                  },
+                  ...(unfinishedTasks.length > 0
+                    ? [
+                        {
+                          id: 'night-tasks',
+                          label: isEn
+                            ? `Pending (${unfinishedTasks.length})`
+                            : `งานค้าง (${unfinishedTasks.length})`,
+                        },
+                      ]
+                    : []),
+                ].map((pill) => {
+                  const active = openQuickPanel === pill.id;
+                  return (
+                    <button
+                      key={pill.id}
+                      type="button"
+                      onClick={() => toggleQuickPanel(pill.id)}
+                      className={`min-h-[38px] px-3 rounded-xl border text-xs font-semibold transition-colors whitespace-nowrap ${
+                        active
+                          ? 'bg-[var(--accent)] text-white border-[var(--accent)] shadow-2xs'
+                          : 'bg-[#FFFDF9] dark:bg-white/5 border-[#E5D4C1] dark:border-white/12 text-[#4A3525] dark:text-[#F4ECE4] hover:border-[var(--accent)]'
+                      }`}
+                    >
+                      {pill.label}
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* Expanded Bedtime Panel: Unfinished Tasks */}
+              {openQuickPanel === 'night-tasks' && unfinishedTasks.length > 0 && (
+                <div className="p-3.5 rounded-2xl bg-[#FFFDF9] dark:bg-[#17211C] border border-[#E5D4C1] dark:border-white/12 space-y-2.5">
+                  <div className="text-[11px] text-[#7A5E48] dark:text-[#C8B7A6]">
+                    {isEn ? 'Swipe right = Tomorrow ➡️ · Swipe left = Done ⬅️' : 'ปัดขวา = พรุ่งนี้ ➡️ · ปัดซ้าย = เสร็จแล้ว ⬅️'}
                   </div>
                   <div className="space-y-2">
                     {[...otherUnfinishedTasks, ...workUnfinishedTasks].map((task) => {
@@ -3425,11 +3147,7 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
                           }}
                           onComplete={() => handleCompletePendingTask(task)}
                           onSnoozeTomorrow={() =>
-                            handleRescheduleAction(
-                              task,
-                              tomorrowKey,
-                              isEn ? 'Tomorrow' : 'วันพรุ่งนี้'
-                            )
+                            handleRescheduleAction(task, tomorrowKey, isEn ? 'Tomorrow' : 'วันพรุ่งนี้')
                           }
                           onSnoozeMonday={() =>
                             handleRescheduleAction(
@@ -3439,12 +3157,7 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
                             )
                           }
                           onConfirmCustom={() =>
-                            handleRescheduleAction(
-                              task,
-                              rescheduleDate,
-                              rescheduleDate,
-                              rescheduleTime
-                            )
+                            handleRescheduleAction(task, rescheduleDate, rescheduleDate, rescheduleTime)
                           }
                         />
                       );
@@ -3453,25 +3166,9 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
                 </div>
               )}
 
-              {/* Gentle Bedtime Income/Expense Check-in when no finance logged today */}
-              {!hasBedtimeFinanceClearedToday && (
-                <div className="p-4 rounded-2xl bg-[#FFF8EC] dark:bg-[#231F16] border border-[#D99B38]/35 space-y-3">
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="flex items-start gap-2.5 flex-1 min-w-0">
-                      <Wallet className="w-4 h-4 text-[#B5721A] dark:text-[#F0B45A] shrink-0 mt-0.5" />
-                      <div className="flex-1 min-w-0">
-                        <div className="text-xs font-semibold text-[#9A6012] dark:text-[#F0B45A] break-words">
-                          {isEn ? 'Gentle Finance Check-in' : 'พี่สาวแวะถามเรื่องรายรับ-รายจ่ายวันนี้'}
-                        </div>
-                        <p className="text-xs text-[#1A2620] dark:text-[#EDF2EE] mt-0.5 leading-relaxed break-words">
-                          {isEn
-                            ? "You haven't logged any income or expenses today yet. Did you spend or save anything before bed?"
-                            : 'วันนี้ยังไม่ได้จดรายรับ-รายจ่ายเลย มีค่าใช้จ่าย รายรับ หรือเงินออมวันนี้ไหม? จดสั้นๆ ตรงนี้ได้เลยนะ'}
-                        </p>
-                      </div>
-                    </div>
-                  </div>
-
+              {/* Expanded Bedtime Panel: Finance */}
+              {openQuickPanel === 'night-finance' && (
+                <div className="p-3.5 rounded-2xl bg-[#FFFDF9] dark:bg-[#231B16] border border-[#E5D4C1] dark:border-[#3A2E26] space-y-2.5">
                   <div className="flex flex-wrap items-center gap-1.5">
                     {(
                       [
@@ -3484,17 +3181,16 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
                         key={opt.id}
                         type="button"
                         onClick={() => setBedtimeTxType(opt.id)}
-                        className={`min-h-[34px] px-3 rounded-xl text-xs font-medium border whitespace-nowrap shrink-0 transition-colors ${
+                        className={`min-h-[34px] px-3 rounded-xl text-xs font-semibold border whitespace-nowrap transition-colors ${
                           bedtimeTxType === opt.id
-                            ? 'bg-[#2F6B4F] text-white border-[#2F6B4F]'
-                            : 'bg-white dark:bg-[#17211C] border-black/10 dark:border-white/15'
+                            ? 'bg-[var(--accent)] text-white border-[var(--accent)]'
+                            : 'bg-[#FAF5EC] dark:bg-white/5 border-[#E5D4C1] dark:border-white/15 text-[#7A5E48] dark:text-[#C8B7A6]'
                         }`}
                       >
                         {isEn ? opt.en : opt.th}
                       </button>
                     ))}
                   </div>
-
                   <div className="grid grid-cols-1 sm:grid-cols-5 gap-2">
                     <input
                       type="number"
@@ -3503,34 +3199,26 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
                       value={bedtimeTxAmount}
                       onChange={(e) => setBedtimeTxAmount(e.target.value)}
                       placeholder={isEn ? 'Amount (฿)' : 'จำนวนเงิน (บาท)'}
-                      className="sm:col-span-2 min-h-[40px] rounded-xl border border-black/12 dark:border-white/15 bg-white dark:bg-[#101714] px-3 text-xs font-mono-num"
+                      className="sm:col-span-2 min-h-[40px] rounded-xl border border-[#E5D4C1] dark:border-white/15 bg-[#FAF5EC] dark:bg-[#101714] px-3 text-xs font-mono-num"
                     />
                     <input
                       type="text"
                       value={bedtimeTxNote}
                       onChange={(e) => setBedtimeTxNote(e.target.value)}
-                      placeholder={
-                        isEn
-                          ? 'Note (e.g. dinner, coffee...)'
-                          : 'รายละเอียด เช่น ข้าวเย็น, กาแฟ...'
-                      }
-                      className="sm:col-span-3 min-h-[40px] rounded-xl border border-black/12 dark:border-white/15 bg-white dark:bg-[#101714] px-3 text-xs"
+                      placeholder={isEn ? 'Note (dinner, coffee...)' : 'รายละเอียด เช่น ข้าวเย็น, กาแฟ...'}
+                      className="sm:col-span-3 min-h-[40px] rounded-xl border border-[#E5D4C1] dark:border-white/15 bg-[#FAF5EC] dark:bg-[#101714] px-3 text-xs"
                     />
                   </div>
-
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <button
                       type="button"
                       onClick={() => {
                         onUpdateDailyLog({ noSpendingDay: true });
                         markCardCompleted('bedtime-finance');
-                        showSaved(
-                          isEn
-                            ? 'No-spend day recorded! Great financial discipline.'
-                            : 'บันทึกวันงดช้อปปิ้ง (No Spending Day) แล้ว! เก่งมากนะ'
-                        );
+                        setOpenQuickPanel(null);
+                        showSaved(isEn ? 'No-spend day recorded!' : 'บันทึกวันงดช้อปปิ้งแล้ว!');
                       }}
-                      className="min-h-[36px] px-3 rounded-xl text-xs text-[#5E6B63] dark:text-[#98A69D] hover:bg-black/5 dark:hover:bg-white/10"
+                      className="min-h-[36px] px-3 rounded-xl text-xs text-[#7A5E48] dark:text-[#C8B7A6] hover:bg-black/5 dark:hover:bg-white/10"
                     >
                       {isEn ? 'No spending today' : 'วันนี้ไม่ได้ใช้จ่าย'}
                     </button>
@@ -3542,16 +3230,10 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
                         const label =
                           bedtimeTxNote.trim() ||
                           (bedtimeTxType === 'income'
-                            ? isEn
-                              ? 'Daily income'
-                              : 'รายรับวันนี้'
+                            ? isEn ? 'Daily income' : 'รายรับวันนี้'
                             : bedtimeTxType === 'saving'
-                            ? isEn
-                              ? 'Daily saving'
-                              : 'ออมเงินวันนี้'
-                            : isEn
-                            ? 'Daily expense'
-                            : 'ค่าใช้จ่ายวันนี้');
+                            ? isEn ? 'Daily saving' : 'ออมเงินวันนี้'
+                            : isEn ? 'Daily expense' : 'ค่าใช้จ่ายวันนี้');
                         if (onAddTransaction) {
                           onAddTransaction({
                             date: todayKey,
@@ -3571,285 +3253,73 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
                         setBedtimeTxAmount('');
                         setBedtimeTxNote('');
                         markCardCompleted('bedtime-finance');
+                        setOpenQuickPanel(null);
                         const msg = isEn
                           ? `Logged ฿${amt.toLocaleString('en-US')} (${label})`
-                          : `บันทึกรายการ ${amt.toLocaleString('th-TH')} บาท (${label}) แล้ว`;
+                          : `บันทึก ${amt.toLocaleString('th-TH')} บาท (${label}) แล้ว`;
                         finishAndNavigate(
                           isEn ? 'Finance entry saved' : 'บันทึกรายรับ-รายจ่ายแล้ว',
                           msg,
                           'dashboard-finance'
                         );
                       }}
-                      className="min-h-[38px] px-4 rounded-xl bg-[#2F6B4F] text-white text-xs font-medium hover:bg-[#25573F]"
+                      className="min-h-[38px] px-4 rounded-xl bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white text-xs font-semibold whitespace-nowrap"
                     >
-                      {isEn ? 'Save Entry' : 'บันทึกรายการ'}
+                      {isEn ? 'Save' : 'บันทึกรายการ'}
                     </button>
                   </div>
                 </div>
               )}
 
-              {/* Bedtime Today's Steps Summary Card (Matches Morning Sleep card feel + manual edit + smart goal auto-link) */}
-              {(() => {
-                const currentSteps = todayLog.googleFitSteps ?? 0;
-                const linkedStepGoal = activeGoals.find(
-                  (g) =>
-                    g.dimension === 'physical' &&
-                    /ก้าว|step|เดิน|walk/i.test(`${g.title} ${g.unit} ${g.actionPlanTitle || ''}`)
-                );
-                const stepGoalTarget =
-                  linkedStepGoal && /ก้าว|step/i.test(linkedStepGoal.unit || '')
-                    ? Math.max(1000, linkedStepGoal.dailyTarget)
-                    : 8000;
-                const stepPct = Math.min(100, Math.round((currentSteps / stepGoalTarget) * 100));
+              {/* Steps tracker is now displayed directly at the top of Bedtime when enabled */}
 
-                const handleSaveBedtimeSteps = () => {
-                  const parsed = Math.max(0, Math.round(Number(bedtimeStepsDraft.replace(/,/g, '')) || 0));
-                  const prevSynced = Math.max(
-                    todayLog.googleFitSyncedSteps ?? 0,
-                    todayLog.googleFitSteps ?? 0
-                  );
-                  const delta = Math.max(0, parsed - prevSynced);
-
-                  onUpdateDailyLog({
-                    googleFitSteps: parsed,
-                    googleFitSyncedSteps: Math.max(prevSynced, parsed),
-                  });
-
-                  let linkedNotice = '';
-                  if (delta > 0 && linkedStepGoal && onLogGoalProgress && /ก้าว|step/i.test(linkedStepGoal.unit || '')) {
-                    onLogGoalProgress(linkedStepGoal.id, delta);
-                    linkedNotice = isEn
-                      ? ` · Auto-added +${delta.toLocaleString('en-US')} steps to "${linkedStepGoal.title}"`
-                      : ` · อัปเดตเข้าเป้าหมาย "${linkedStepGoal.title}" +${delta.toLocaleString('th-TH')} ก้าวแล้ว`;
-                  }
-                  setBedtimeStepsEditing(false);
-                  showSaved(
-                    isEn
-                      ? `Saved ${parsed.toLocaleString('en-US')} steps for today${linkedNotice}`
-                      : `บันทึกก้าวเดินวันนี้ ${parsed.toLocaleString('th-TH')} ก้าวแล้ว${linkedNotice}`
-                  );
-                  onActionToast?.(
-                    isEn ? "Today's steps saved" : 'บันทึกสรุปก้าวเดินวันนี้แล้ว',
-                    isEn
-                      ? `${parsed.toLocaleString('en-US')} steps${linkedNotice}`
-                      : `${parsed.toLocaleString('th-TH')} ก้าว${linkedNotice}`
-                  );
-                };
-
-                return (
-                  <div className="rounded-2xl bg-[#F3FAF5] dark:bg-[#14231B] border border-[#2F6B4F]/22 dark:border-[#7AC49D]/25 p-4 space-y-2.5">
-                    <div className="flex items-start justify-between gap-2">
-                      <div className="flex items-center gap-2.5 min-w-0">
-                        <div className="w-9 h-9 rounded-xl bg-white dark:bg-[#1B2F25] border border-[#2F6B4F]/20 flex items-center justify-center text-[#2F6B4F] dark:text-[#7AC49D] shrink-0">
-                          <Footprints className="w-4 h-4" />
-                        </div>
-                        <div className="min-w-0">
-                          <div className="text-xs font-semibold text-[#1A2620] dark:text-[#EDF2EE]">
-                            {isEn ? "Today's Steps Summary" : 'สรุปก้าวเดินวันนี้'}
-                          </div>
-                          <div className="text-[11px] text-[#5E6B63] dark:text-[#98A69D] truncate">
-                            {linkedStepGoal
-                              ? isEn
-                                ? `Linked: ${linkedStepGoal.title}`
-                                : `เชื่อมเป้าหมาย: ${linkedStepGoal.title}`
-                              : isEn
-                              ? 'Log manually or sync from Google Fit'
-                              : 'กรอกเองหรือซิงค์จาก Google Fit ได้ทันที'}
-                          </div>
-                        </div>
-                      </div>
-                      <div className="flex items-center gap-1.5 shrink-0">
-                        {onSyncGoogleFitNow && (
-                          <button
-                            type="button"
-                            disabled={googleFitSyncBusy}
-                            onClick={() => onSyncGoogleFitNow(true)}
-                            title={isEn ? 'Sync Google Fit' : 'ซิงค์ก้าวเดินจาก Google Fit'}
-                            className="min-h-[30px] px-2.5 rounded-lg border border-[#2F6B4F]/25 bg-white/80 dark:bg-white/5 text-[11px] font-medium text-[#2F6B4F] dark:text-[#7AC49D] hover:bg-white dark:hover:bg-white/10 inline-flex items-center gap-1 disabled:opacity-50"
-                          >
-                            <RefreshCw className={`w-3 h-3 ${googleFitSyncBusy ? 'animate-spin' : ''}`} />
-                            <span>{googleFitEnabled ? (isEn ? 'Sync' : 'ซิงค์') : 'Fit'}</span>
-                          </button>
-                        )}
+              {/* Expanded Bedtime Panel: Mood & Activities */}
+              {openQuickPanel === 'night-mood' && (
+                <div className="p-3.5 rounded-2xl bg-[#FFFDF9] dark:bg-[#17211C] border border-[#E5D4C1] dark:border-white/12 space-y-3">
+                  <div className="grid grid-cols-5 gap-1.5">
+                    {MOOD_OPTIONS.map((m) => {
+                      const meta = MOOD_META[m.score];
+                      const selected = todayLog.moodScore === m.score;
+                      return (
                         <button
+                          key={m.score}
                           type="button"
                           onClick={() => {
-                            setBedtimeStepsDraft(currentSteps > 0 ? String(currentSteps) : '');
-                            setBedtimeStepsEditing((v) => !v);
+                            const validIds = new Set(
+                              SUB_EMOTION_GROUPS[m.score].options.map((o) => o.id)
+                            );
+                            const preserved = (todayLog.subEmotions || []).filter((id) =>
+                              validIds.has(id)
+                            );
+                            setEditingCompletedBedtimeMood(true);
+                            setBedtimeMoodExpanded(true);
+                            setBedtimeSubEmotionOpen(true);
+                            onUpdateDailyLog({ moodScore: m.score, subEmotions: preserved });
                           }}
-                          className="min-h-[30px] px-2.5 rounded-lg bg-[#2F6B4F]/12 hover:bg-[#2F6B4F]/20 text-[11px] font-semibold text-[#2F6B4F] dark:text-[#7AC49D]"
+                          title={isEn ? meta.labelEn : meta.labelTh}
+                          className={`min-h-[62px] rounded-2xl border-2 p-1 flex flex-col items-center justify-center gap-1 transition-all ${
+                            selected
+                              ? 'bg-[#FAF5EC] dark:bg-white/10 shadow-2xs'
+                              : 'bg-white dark:bg-[#101714] border-[#E5D4C1]/80 dark:border-white/10'
+                          }`}
+                          style={
+                            selected
+                              ? { borderColor: meta.colorHex, backgroundColor: `${meta.colorHex}18` }
+                              : undefined
+                          }
                         >
-                          {bedtimeStepsEditing
-                            ? isEn
-                              ? 'Cancel'
-                              : 'ยกเลิก'
-                            : currentSteps > 0
-                            ? isEn
-                              ? 'Edit'
-                              : 'แก้ไข'
-                            : isEn
-                            ? '+ Log Steps'
-                            : '+ กรอกก้าวเดิน'}
-                        </button>
-                      </div>
-                    </div>
-
-                    {!bedtimeStepsEditing ? (
-                      <div className="space-y-1.5">
-                        <div className="flex items-baseline justify-between gap-2">
-                          <div className="flex items-baseline gap-1.5">
-                            <span className="text-xl font-bold font-mono-num text-[#1A2620] dark:text-white">
-                              {currentSteps.toLocaleString(isEn ? 'en-US' : 'th-TH')}
-                            </span>
-                            <span className="text-xs text-[#5E6B63] dark:text-[#98A69D]">
-                              {isEn ? 'steps' : 'ก้าว'}
-                            </span>
-                          </div>
-                          <span className="text-[11px] font-mono-num text-[#2F6B4F] dark:text-[#7AC49D] font-medium">
-                            {stepPct}% / {stepGoalTarget.toLocaleString(isEn ? 'en-US' : 'th-TH')}
+                          <span className="text-lg leading-none" aria-hidden="true">
+                            {meta.emoji}
                           </span>
-                        </div>
-                        <div className="h-1.5 rounded-full bg-black/8 dark:bg-white/10 overflow-hidden">
-                          <div
-                            className="h-full rounded-full bg-[#2F6B4F] dark:bg-[#7AC49D] transition-all duration-500"
-                            style={{ width: `${stepPct}%` }}
-                          />
-                        </div>
-                      </div>
-                    ) : (
-                      <div className="flex items-center gap-2 pt-0.5">
-                        <input
-                          type="number"
-                          min={0}
-                          max={200000}
-                          inputMode="numeric"
-                          value={bedtimeStepsDraft}
-                          onChange={(e) => setBedtimeStepsDraft(e.target.value)}
-                          onKeyDown={(e) => {
-                            if (e.key === 'Enter') {
-                              e.preventDefault();
-                              handleSaveBedtimeSteps();
-                            }
-                          }}
-                          placeholder={isEn ? 'e.g., 6500' : 'เช่น 6500'}
-                          className="flex-1 min-w-0 min-h-[38px] rounded-xl border border-[#2F6B4F]/35 bg-white dark:bg-[#101714] px-3 text-sm font-mono-num"
-                        />
-                        <button
-                          type="button"
-                          onClick={handleSaveBedtimeSteps}
-                          className="min-h-[38px] px-4 rounded-xl bg-[#2F6B4F] hover:bg-[#25573F] text-white text-xs font-semibold shrink-0"
-                        >
-                          {isEn ? 'Save' : 'บันทึก'}
+                          <span className="text-[10px] font-medium leading-tight truncate max-w-full">
+                            {isEn ? meta.shortEn : meta.shortTh}
+                          </span>
                         </button>
-                      </div>
-                    )}
+                      );
+                    })}
                   </div>
-                );
-              })()}
 
-              {hasBedtimeMoodLoggedToday && !editingCompletedBedtimeMood ? (
-                <div className="p-4 rounded-2xl bg-[#2F6B4F]/10 border border-[#2F6B4F]/25 flex items-center justify-between gap-3">
-                  <div className="text-xs text-[#2F6B4F] dark:text-[#7AC49D] font-medium min-w-0">
-                    <div>
-                      {isEn
-                        ? "Today's mood is already logged and cleared for today ✓"
-                        : 'บันทึกอารมณ์วันนี้เรียบร้อยแล้ว พี่สาวเคลียร์ให้แล้วนะ 🌙'}
-                    </div>
-                    {todayLog.moodScore && (
-                      <div className="text-[11px] opacity-85 mt-0.5 truncate">
-                        {MOOD_META[todayLog.moodScore].emoji}{' '}
-                        {(todayLog.subEmotions || []).length > 0
-                          ? `${
-                              isEn
-                                ? MOOD_META[todayLog.moodScore].shortEn
-                                : MOOD_META[todayLog.moodScore].shortTh
-                            } • ${(todayLog.subEmotions || [])
-                              .map((id) => formatSubEmotionLabel(id, language))
-                              .join(', ')}`
-                          : isEn
-                          ? MOOD_META[todayLog.moodScore].shortEn
-                          : MOOD_META[todayLog.moodScore].shortTh}
-                      </div>
-                    )}
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setEditingCompletedBedtimeMood(true);
-                      setBedtimeMoodExpanded(true);
-                    }}
-                    className="text-xs font-semibold text-[#2F6B4F] dark:text-[#7AC49D] underline shrink-0"
-                  >
-                    {isEn ? 'Edit / Add Note' : 'แก้ไข / เล่าเพิ่ม'}
-                  </button>
-                </div>
-              ) : (
-                <>
-              <div>
-                <div className="flex items-center justify-between gap-2 mb-2">
-                  <label className="block text-sm font-medium">
-                    {isEn ? "Today's Overall Mood" : 'ความรู้สึกโดยรวมวันนี้'}
-                  </label>
-                  {!bedtimeMoodExpanded && (
-                    <span className="text-[11px] text-[#5E6B63] dark:text-[#98A69D]">
-                      {isEn ? 'Tap an emoji to add details' : 'แตะเลือกอิโมจิเพื่อขยายรายละเอียด'}
-                    </span>
-                  )}
-                </div>
-                <div className="grid grid-cols-5 gap-1.5">
-                  {MOOD_OPTIONS.map((m) => {
-                    const meta = MOOD_META[m.score];
-                    const selected = todayLog.moodScore === m.score;
-                    return (
-                      <button
-                        key={m.score}
-                        type="button"
-                        onClick={() => {
-                          const validIds = new Set(
-                            SUB_EMOTION_GROUPS[m.score].options.map((o) => o.id)
-                          );
-                          const preserved = (todayLog.subEmotions || []).filter((id) =>
-                            validIds.has(id)
-                          );
-                          setEditingCompletedBedtimeMood(true);
-                          setBedtimeMoodExpanded(true);
-                          setBedtimeSubEmotionOpen(true);
-                          onUpdateDailyLog({ moodScore: m.score, subEmotions: preserved });
-                        }}
-                        title={isEn ? meta.labelEn : meta.labelTh}
-                        className={`min-h-[68px] rounded-2xl border-2 p-1.5 flex flex-col items-center justify-center gap-1 transition-all ${
-                          selected
-                            ? 'bg-[#FAF8F4] dark:bg-white/10 shadow-sm'
-                            : 'bg-white dark:bg-[#101714] border-black/10 dark:border-white/10 hover:border-black/25'
-                        }`}
-                        style={
-                          selected
-                            ? {
-                                borderColor: meta.colorHex,
-                                backgroundColor: `${meta.colorHex}18`,
-                              }
-                            : undefined
-                        }
-                      >
-                        <span
-                          className="w-8 h-8 rounded-full border-2 flex items-center justify-center text-lg leading-none"
-                          style={{
-                            borderColor: meta.colorHex,
-                            backgroundColor: `${meta.colorHex}26`,
-                          }}
-                          aria-hidden="true"
-                        >
-                          {meta.emoji}
-                        </span>
-                        <span className="text-[10px] font-medium leading-tight truncate max-w-full">
-                          {isEn ? meta.shortEn : meta.shortTh}
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
-                {todayLog.moodScore && bedtimeSubEmotionOpen && (
-                  <div className="mt-2.5">
+                  {todayLog.moodScore && bedtimeSubEmotionOpen && (
                     <SubEmotionPicker
                       moodScore={todayLog.moodScore}
                       selected={todayLog.subEmotions || []}
@@ -3859,209 +3329,153 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
                       onSkip={() => setBedtimeSubEmotionOpen(false)}
                       onDone={() => setBedtimeSubEmotionOpen(false)}
                     />
-                  </div>
-                )}
-                {todayLog.moodScore && !bedtimeSubEmotionOpen && (todayLog.subEmotions || []).length > 0 && (
-                  <div className="mt-2 flex items-center justify-between gap-2 text-[11px] text-[#5E6B63] dark:text-[#98A69D]">
-                    <span className="truncate">
-                      • {(todayLog.subEmotions || [])
-                        .map((id) => formatSubEmotionLabel(id, language))
-                        .join(', ')}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => setBedtimeSubEmotionOpen(true)}
-                      className="font-semibold text-[#2F6B4F] dark:text-[#7AC49D] hover:underline shrink-0"
-                    >
-                      {isEn ? 'Edit' : 'แก้ไข'}
-                    </button>
-                  </div>
-                )}
-              </div>
+                  )}
 
-              {/* Smooth-Expand Mood Details (Hidden initially until user taps an overall mood emoji) */}
-              <div
-                aria-hidden={!bedtimeMoodExpanded}
-                className={`grid transition-all duration-300 ease-out ${
-                  bedtimeMoodExpanded
-                    ? 'grid-rows-[1fr] opacity-100'
-                    : 'grid-rows-[0fr] opacity-0 pointer-events-none -my-2'
-                }`}
-              >
-                <div className="overflow-hidden space-y-4">
-                  <div>
-                    <label className="block text-sm font-medium mb-1">
-                      {isEn ? 'Why do you feel this way?' : 'ทำไมถึงรู้สึกอย่างนี้'}
-                    </label>
-                    {nightMoodGuides.length > 0 && (
-                      <div className="flex flex-wrap gap-1.5 mb-2">
-                        {nightMoodGuides.map((chip) => (
-                          <button
-                            key={chip}
-                            type="button"
-                            tabIndex={bedtimeMoodExpanded ? 0 : -1}
-                            onClick={() => setMoodReason(chip)}
-                            className="px-2.5 py-1 rounded-lg bg-[#FAF8F4] dark:bg-white/5 border border-black/10 dark:border-white/10 text-[11px] hover:border-[#2F6B4F]"
-                          >
-                            {chip}
-                          </button>
-                        ))}
-                      </div>
-                    )}
+                  {bedtimeMoodExpanded && (
                     <input
                       type="text"
-                      tabIndex={bedtimeMoodExpanded ? 0 : -1}
                       value={moodReason}
                       onChange={(e) => setMoodReason(e.target.value)}
-                      placeholder={
-                        isEn
-                          ? 'Write a short note about what happened today...'
-                          : 'จดบันทึกสั้นๆ เกี่ยวกับความรู้สึกวันนี้...'
-                      }
-                      className="w-full min-h-[44px] rounded-xl border border-black/12 dark:border-white/15 bg-white dark:bg-[#101714] px-3.5 text-sm"
+                      placeholder={isEn ? 'Short note on why...' : 'บันทึกสั้นๆ ว่าทำไมถึงรู้สึกแบบนี้...'}
+                      className="w-full min-h-[40px] rounded-xl border border-[#E5D4C1] dark:border-white/15 bg-[#FAF5EC] dark:bg-[#101714] px-3 text-xs"
                     />
+                  )}
+
+                  <div className="flex flex-wrap gap-1.5">
+                    {getAllActivityItems(customActivities).map((act) => {
+                      const currentActs = todayLog.activities || [];
+                      const active = currentActs.includes(act.id);
+                      const catMeta = ACTIVITY_CATEGORY_META[act.category];
+                      return (
+                        <button
+                          key={act.id}
+                          type="button"
+                          onClick={() => {
+                            const next = active
+                              ? currentActs.filter((id) => id !== act.id)
+                              : [...currentActs, act.id];
+                            onUpdateDailyLog({ activities: next });
+                          }}
+                          className="min-h-[32px] px-2.5 rounded-xl text-[11px] font-medium border inline-flex items-center gap-1 transition-all"
+                          style={
+                            active
+                              ? {
+                                  backgroundColor: `${catMeta.colorHex}24`,
+                                  borderColor: catMeta.colorHex,
+                                  color: catMeta.colorHex,
+                                }
+                              : {
+                                  backgroundColor: `${catMeta.colorHex}0D`,
+                                  borderColor: `${catMeta.colorHex}35`,
+                                }
+                          }
+                        >
+                          <span aria-hidden="true">{act.emoji}</span>
+                          <span>{act.labelTh}</span>
+                        </button>
+                      );
+                    })}
                   </div>
-                </div>
-              </div>
 
-              <div>
-                <div className="flex items-center justify-between mb-2">
-                  <label className="block text-sm font-medium">กิจกรรมที่ทำวันนี้</label>
-                  <span className="text-xs font-mono-num text-[#5E6B63] dark:text-[#98A69D]">
-                    เลือกแล้ว {(todayLog.activities || []).length}
-                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onUpdateDailyLog({ moodReason: moodReason.trim() });
+                      markCardCompleted('bedtime-mood');
+                      setEditingCompletedBedtimeMood(false);
+                      setOpenQuickPanel(null);
+                      showSaved(isEn ? 'Mood saved!' : 'บันทึกอารมณ์วันนี้แล้ว 🌙');
+                    }}
+                    className="w-full min-h-[42px] rounded-xl bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white text-xs font-semibold"
+                  >
+                    {isEn ? 'Save Mood' : 'บันทึกความรู้สึกวันนี้'}
+                  </button>
                 </div>
-                <div className="flex flex-wrap gap-1.5">
-                  {getAllActivityItems(customActivities).map((act) => {
-                    const currentActs = todayLog.activities || [];
-                    const active = currentActs.includes(act.id);
-                    const catMeta = ACTIVITY_CATEGORY_META[act.category];
-                    return (
-                      <button
-                        key={act.id}
-                        type="button"
-                        onClick={() => {
-                          const next = active
-                            ? currentActs.filter((id) => id !== act.id)
-                            : [...currentActs, act.id];
-                          onUpdateDailyLog({ activities: next });
-                        }}
-                        className="min-h-[36px] px-2.5 rounded-xl text-xs font-medium border inline-flex items-center gap-1.5 transition-all"
-                        style={
-                          active
-                            ? {
-                                backgroundColor: `${catMeta.colorHex}24`,
-                                borderColor: catMeta.colorHex,
-                                color: catMeta.colorHex,
-                              }
-                            : {
-                                backgroundColor: `${catMeta.colorHex}0D`,
-                                borderColor: `${catMeta.colorHex}35`,
-                              }
-                        }
-                      >
-                        <span aria-hidden="true">{act.emoji}</span>
-                        <span>{act.labelTh}</span>
-                      </button>
-                    );
-                  })}
+              )}
+
+              {/* Expanded Bedtime Panel: Bedtime Story */}
+              {openQuickPanel === 'night-story' && (
+                <div className="p-3.5 rounded-2xl bg-[#FFFDF9] dark:bg-[#17211C] border border-[#E5D4C1] dark:border-white/12 space-y-2.5">
+                  <textarea
+                    rows={3}
+                    value={bedtimeStory}
+                    onChange={(e) => setBedtimeStory(e.target.value)}
+                    placeholder={isEn ? 'Write a short bedtime reflection...' : 'เขียนเรื่องที่อยากเล่าก่อนนอน...'}
+                    className="w-full rounded-xl border border-[#E5D4C1] dark:border-white/15 bg-[#FAF5EC] dark:bg-[#101714] p-3 text-sm"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onUpdateDailyLog({ bedtimeStory: bedtimeStory.trim() });
+                      if (bedtimeStory.trim()) {
+                        onAddBuJoEntry({
+                          date: todayKey,
+                          type: 'note',
+                          content: bedtimeStory.trim(),
+                          topic: 'บันทึกก่อนนอน',
+                          folder: 'หน้าหลัก',
+                          tags: ['บันทึกประจำวัน'],
+                          dimension: 'mental',
+                          reminderEnabled: false,
+                        });
+                      }
+                      setOpenQuickPanel(null);
+                      finishAndNavigate(
+                        isEn ? 'Bedtime note saved' : 'บันทึกเรื่องราวก่อนนอนแล้ว',
+                        isEn ? 'Sleep well!' : 'หลับฝันดีนะ 🌙',
+                        'dashboard-mood'
+                      );
+                    }}
+                    className="w-full min-h-[42px] rounded-xl bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white text-xs font-semibold"
+                  >
+                    {isEn ? 'Save Bedtime Note' : 'บันทึกก่อนนอน'}
+                  </button>
                 </div>
-              </div>
-
-              <div>
-                <label className="block text-sm font-medium mb-1 flex items-center gap-1.5">
-                  <BookOpen className="w-4 h-4 text-[#2F6B4F]" />
-                  <span>เรื่องที่อยากเล่าก่อนนอน</span>
-                </label>
-                <textarea
-                  rows={3}
-                  value={bedtimeStory}
-                  onChange={(e) => setBedtimeStory(e.target.value)}
-                  placeholder="เขียนบันทึกส่งท้ายวันอย่างเป็นส่วนตัว..."
-                  className="w-full rounded-2xl border border-black/12 dark:border-white/15 bg-white dark:bg-[#101714] p-3.5 text-sm"
-                />
-              </div>
-
-              <button
-                type="button"
-                onClick={() => {
-                  onUpdateDailyLog({
-                    moodReason: moodReason.trim(),
-                    bedtimeStory: bedtimeStory.trim(),
-                  });
-                  if (bedtimeStory.trim()) {
-                    onAddBuJoEntry({
-                      date: todayKey,
-                      type: 'note',
-                      content: bedtimeStory.trim(),
-                      topic: 'บันทึกก่อนนอน',
-                      folder: 'หน้าหลัก',
-                      tags: ['บันทึกประจำวัน'],
-                      dimension: 'mental',
-                      reminderEnabled: false,
-                    });
-                  }
-                  markCardCompleted('bedtime-mood');
-                  setEditingCompletedBedtimeMood(false);
-                  finishAndNavigate(
-                    isEn ? 'Mood & bedtime reflection saved' : 'บันทึกอารมณ์และเรื่องราวก่อนนอนแล้ว',
-                    isEn
-                      ? 'Showing your Mood & Wellness report — sleep well!'
-                      : 'อัปเดตบนรายงานอารมณ์แล้ว หลับฝันดีนะ',
-                    'dashboard-mood'
-                  );
-                }}
-                className="w-full min-h-[46px] rounded-xl bg-[#2F6B4F] text-white text-sm font-medium hover:bg-[#25573F]"
-              >
-                บันทึกความรู้สึกวันนี้
-              </button>
-                </>
               )}
             </div>
           )}
 
-          {/* WEEKEND WEEKLY ROUTINE (Saturday / Sunday & Weekly Planning) */}
+          {/* WEEKEND WEEKLY ROUTINE: Quick Action Pills */}
           {period === 'weekend' && (
-            <div className="space-y-4">
-
-              {/* Reminder Toggle for Weekend Notes */}
-              <div className="flex flex-wrap items-center justify-between gap-2 p-3 rounded-2xl bg-[#FAF8F4] dark:bg-white/5 border border-black/6 dark:border-white/8">
+            <div className="space-y-3">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => toggleQuickPanel('weekend-guides')}
+                  className={`min-h-[38px] px-3 rounded-xl border text-xs font-semibold transition-colors whitespace-nowrap ${
+                    openQuickPanel === 'weekend-guides'
+                      ? 'bg-[var(--accent)] text-white border-[var(--accent)] shadow-2xs'
+                      : 'bg-[#FFFDF9] dark:bg-white/5 border-[#E5D4C1] dark:border-white/12 text-[#4A3525] dark:text-[#F4ECE4] hover:border-[var(--accent)]'
+                  }`}
+                >
+                  {isEn ? '+ Weekend Routine' : '+ เลือกกิจวัตรวันหยุด'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => toggleQuickPanel('weekend-custom')}
+                  className={`min-h-[38px] px-3 rounded-xl border text-xs font-semibold transition-colors whitespace-nowrap ${
+                    openQuickPanel === 'weekend-custom'
+                      ? 'bg-[var(--accent)] text-white border-[var(--accent)] shadow-2xs'
+                      : 'bg-[#FFFDF9] dark:bg-white/5 border-[#E5D4C1] dark:border-white/12 text-[#4A3525] dark:text-[#F4ECE4] hover:border-[var(--accent)]'
+                  }`}
+                >
+                  {isEn ? '+ Custom Plan' : '+ เพิ่มแผนเอง'}
+                </button>
                 <button
                   type="button"
                   onClick={() => setNoteReminderOn((v) => !v)}
-                  className={`min-h-[38px] px-3 rounded-xl text-xs font-medium flex items-center gap-1.5 border ${
+                  className={`min-h-[38px] px-3 rounded-xl text-xs font-medium flex items-center gap-1.5 border ml-auto whitespace-nowrap ${
                     noteReminderOn
-                      ? 'bg-[#2F6B4F] text-white border-[#2F6B4F]'
-                      : 'bg-white dark:bg-[#17211C] border-black/10 dark:border-white/10 text-[#5E6B63]'
+                      ? 'bg-[var(--accent-soft)] text-[var(--accent)] dark:text-[var(--accent-dark-text)] border-[var(--accent-border)]'
+                      : 'bg-[#FAF5EC] dark:bg-white/5 border-[#E5D4C1] dark:border-white/10 text-[#7A5E48] dark:text-[#C8B7A6]'
                   }`}
                 >
                   {noteReminderOn ? <Bell className="w-3.5 h-3.5" /> : <BellOff className="w-3.5 h-3.5" />}
-                  <span>{noteReminderOn ? 'เปิดการแจ้งเตือนโน้ตที่เพิ่ม' : 'ปิดการแจ้งเตือน'}</span>
+                  <span>{noteReminderOn ? (isEn ? 'Reminder On' : 'แจ้งเตือนเปิด') : isEn ? 'Muted' : 'ปิดเตือน'}</span>
                 </button>
-                {noteReminderOn && (
-                  <div className="flex flex-wrap items-center gap-2 text-xs">
-                    <span className="text-[#5E6B63] dark:text-[#98A69D]">วันที่/เวลา:</span>
-                    <input
-                      type="date"
-                      value={noteReminderDate}
-                      onChange={(e) => setNoteReminderDate(e.target.value)}
-                      className="h-9 px-2 rounded-xl border border-black/12 dark:border-white/15 bg-white dark:bg-[#101714] font-mono-num text-xs"
-                    />
-                    <input
-                      type="time"
-                      value={noteReminderTime}
-                      onChange={(e) => setNoteReminderTime(e.target.value)}
-                      className="h-9 px-2.5 rounded-xl border border-black/12 dark:border-white/15 bg-white dark:bg-[#101714] font-mono-num text-xs"
-                    />
-                  </div>
-                )}
               </div>
 
-              {/* Guided Weekend Routine Chips */}
-              <div className="space-y-2">
-                <div className="text-xs font-medium text-[#5E6B63] dark:text-[#98A69D]">
-                  ไกด์คำตอบ Weekly Routine (แตะเพื่อเพิ่มลงรายการวันนี้)
-                </div>
+              {openQuickPanel === 'weekend-guides' && (
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                   {weekendGuides.map((g) => {
                     const alreadyAdded =
@@ -4084,66 +3498,58 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
                             reminderTime: noteReminderOn ? noteReminderTime : undefined,
                           });
                           markCardCompleted(`weekend-${g.label}`);
-                          showSaved(
-                            isEn ? `Added "${g.label}"` : `เพิ่ม "${g.label}" แล้ว`
-                          );
-                          onActionToast?.(
-                            isEn ? 'Weekend routine added' : 'เพิ่มแผนวันหยุดสุดสัปดาห์แล้ว',
-                            `"${g.label}" (${g.folder})`
-                          );
+                          showSaved(isEn ? `Added "${g.label}"` : `เพิ่ม "${g.label}" แล้ว`);
                         }}
-                        className="min-h-[44px] px-3.5 rounded-xl text-xs font-medium border text-left flex items-center justify-between gap-2 transition-colors bg-white dark:bg-[#101714] border-black/10 dark:border-white/10 hover:border-[#2F6B4F]"
+                        className="min-h-[42px] px-3.5 rounded-xl text-xs font-medium border text-left flex items-center justify-between gap-2 transition-colors bg-[#FFFDF9] dark:bg-[#101714] border-[#E5D4C1] dark:border-white/10 hover:border-[var(--accent)]"
                       >
-                        <span>{g.label}</span>
-                        <span className="text-[11px] shrink-0 text-[#2F6B4F] dark:text-[#7AC49D]">
-                          + เพิ่ม
+                        <span className="text-[#4A3525] dark:text-[#F4ECE4]">{g.label}</span>
+                        <span className="text-[11px] font-semibold whitespace-nowrap shrink-0 text-[var(--accent)] dark:text-[var(--accent-dark-text)]">
+                          + {isEn ? 'Add' : 'เพิ่ม'}
                         </span>
                       </button>
                     );
                   })}
                 </div>
-              </div>
+              )}
 
-              {/* Custom Weekend Activity Input (Flex-safe, never overflows right edge) */}
-              <div className="flex items-center gap-2 pt-1 min-w-0">
-                <input
-                  type="text"
-                  value={weekendCustomText}
-                  onChange={(e) => setWeekendCustomText(e.target.value)}
-                  placeholder={
-                    isEn
-                      ? 'Add your own weekend plan...'
-                      : 'พิมพ์สิ่งที่ตั้งใจทำวันหยุดนี้เพิ่มเติม...'
-                  }
-                  className="flex-1 min-w-0 min-h-[44px] rounded-xl border border-black/12 dark:border-white/15 bg-white dark:bg-[#101714] px-3 text-sm"
-                />
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (!weekendCustomText.trim()) return;
-                    const txt = weekendCustomText.trim();
-                    onAddBuJoEntry({
-                      date: todayKey,
-                      type: 'task',
-                      content: txt,
-                      topic: 'สุดสัปดาห์',
-                      folder: 'บ้านและกิจวัตร',
-                      reminderEnabled: noteReminderOn,
-                      reminderDate: noteReminderOn ? noteReminderDate : undefined,
-                      reminderTime: noteReminderOn ? noteReminderTime : undefined,
-                    });
-                    setWeekendCustomText('');
-                    finishAndNavigate(
-                      isEn ? 'Weekend activity saved' : 'เพิ่มแผนวันหยุดสุดสัปดาห์แล้ว',
-                      `"${txt}"`,
-                      'planner-day'
-                    );
-                  }}
-                  className="min-h-[44px] px-3.5 rounded-xl bg-[#2F6B4F] hover:bg-[#25573F] text-white text-xs sm:text-sm font-semibold whitespace-nowrap shrink-0 transition-colors"
-                >
-                  {isEn ? '+ Add' : '+ เพิ่ม'}
-                </button>
-              </div>
+              {openQuickPanel === 'weekend-custom' && (
+                <div className="flex items-center gap-2 min-w-0">
+                  <input
+                    type="text"
+                    value={weekendCustomText}
+                    onChange={(e) => setWeekendCustomText(e.target.value)}
+                    placeholder={isEn ? 'Add your own weekend plan...' : 'พิมพ์แผนวันหยุดเพิ่มเติม...'}
+                    className="flex-1 min-w-0 min-h-[42px] rounded-xl border border-[#E5D4C1] dark:border-white/15 bg-[#FAF5EC] dark:bg-[#101714] px-3 text-sm"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (!weekendCustomText.trim()) return;
+                      const txt = weekendCustomText.trim();
+                      onAddBuJoEntry({
+                        date: todayKey,
+                        type: 'task',
+                        content: txt,
+                        topic: 'สุดสัปดาห์',
+                        folder: 'บ้านและกิจวัตร',
+                        reminderEnabled: noteReminderOn,
+                        reminderDate: noteReminderOn ? noteReminderDate : undefined,
+                        reminderTime: noteReminderOn ? noteReminderTime : undefined,
+                      });
+                      setWeekendCustomText('');
+                      setOpenQuickPanel(null);
+                      finishAndNavigate(
+                        isEn ? 'Weekend activity saved' : 'เพิ่มแผนวันหยุดแล้ว',
+                        `"${txt}"`,
+                        'planner-day'
+                      );
+                    }}
+                    className="min-h-[42px] px-4 rounded-xl bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white text-xs font-semibold whitespace-nowrap shrink-0"
+                  >
+                    {isEn ? '+ Add' : '+ เพิ่ม'}
+                  </button>
+                </div>
+              )}
             </div>
           )}
         </div>

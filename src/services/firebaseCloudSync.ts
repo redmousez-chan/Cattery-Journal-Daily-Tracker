@@ -13,6 +13,7 @@ import {
   getDoc,
   getDocFromServer,
   getFirestore,
+  initializeFirestore,
   onSnapshot,
   serverTimestamp,
   setDoc,
@@ -31,7 +32,17 @@ try {
   if (firebaseConfig && firebaseConfig.apiKey && firebaseConfig.projectId) {
     appInstance = getApps().length > 0 ? getApp() : initializeApp(firebaseConfig);
     authInstance = getAuth(appInstance);
-    dbInstance = getFirestore(appInstance, firebaseConfig.firestoreDatabaseId);
+    try {
+      dbInstance = initializeFirestore(
+        appInstance,
+        {
+          experimentalAutoDetectLongPolling: true,
+        },
+        firebaseConfig.firestoreDatabaseId
+      );
+    } catch {
+      dbInstance = getFirestore(appInstance, firebaseConfig.firestoreDatabaseId);
+    }
   }
 } catch {
   appInstance = null;
@@ -102,6 +113,7 @@ export function handleFirestoreError(
 // Validate Firestore connectivity once at startup
 async function testConnection() {
   if (!db) return;
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
   try {
     await getDocFromServer(doc(db, 'test', 'connection'));
   } catch (error) {

@@ -607,6 +607,8 @@ export interface AppState {
   autoRolloverDate?: string;
   googleFitEnabled?: boolean;
   lastGoogleFitSyncAt?: string;
+  trackSleepEnabled?: boolean;
+  trackStepsEnabled?: boolean;
   cloudSyncEnabled?: boolean;
   lastCloudSyncAt?: string;
   cloudAccountEmail?: string;

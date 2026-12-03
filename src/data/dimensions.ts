@@ -420,13 +420,13 @@ export const SAMPLE_GOALS_BY_DIMENSION: Record<LifeDimension, SampleGoalTemplate
     {
       id: 'sample-physical-water',
       dimension: 'physical',
-      title: 'ดื่มน้ำให้สดชื่นครบวันละ 6 แก้ว',
+      title: 'ดื่มน้ำให้สดชื่นครบวันละ 8 แก้ว',
       vision: 'ร่างกายสดชื่น ผิวดี ไม่ปวดหัวง่ายระหว่างวัน',
-      actionPlanTitle: 'จิบน้ำสะอาดหลังตื่นนอนและระหว่างทำงาน',
+      actionPlanTitle: 'จิบน้ำสะอาดหลังตื่นนอนและระหว่างทำงานให้ครบ 8 แก้ว',
       miniHabitLabel: 'ดื่มน้ำเปล่าทันทีหลังตื่นนอน 1 แก้ว',
-      miniHabitTarget: 1,
-      dailyTarget: 6,
-      totalTarget: 180,
+      miniHabitTarget: 2,
+      dailyTarget: 8,
+      totalTarget: 240,
       unit: 'แก้ว',
       horizon: 'month',
       frequency: 'daily',
@@ -448,6 +448,22 @@ export const SAMPLE_GOALS_BY_DIMENSION: Record<LifeDimension, SampleGoalTemplate
       frequency: 'daily',
       daysPerWeek: 7,
       suggestedReminderTime: '18:00',
+    },
+    {
+      id: 'sample-physical-steps',
+      dimension: 'physical',
+      title: 'เดินขยับร่างกายวันละ 6,000 ก้าว',
+      vision: 'ร่างกายกระฉับกระเฉง ระบบเผาผลาญดีขึ้นทุกวัน',
+      actionPlanTitle: 'เดินเล่นหลังมื้ออาหารหรือเดินขึ้นบันไดสะสมระหว่างวัน',
+      miniHabitLabel: 'ลุกเดินเบาๆ รอบบ้านหรือที่ทำงาน 500 ก้าว',
+      miniHabitTarget: 500,
+      dailyTarget: 6000,
+      totalTarget: 180000,
+      unit: 'ก้าว',
+      horizon: 'month',
+      frequency: 'daily',
+      daysPerWeek: 7,
+      suggestedReminderTime: '18:30',
     },
   ],
   mental: [
@@ -1628,13 +1644,13 @@ export const ACCENT_THEMES: AccentThemeMeta[] = [
   },
 ];
 
-// Concise Today's Command Center Dashboard Layout (5 customizable cards)
+// Visual-First Home Screen Layout (Cattery Room Hero at top)
 export const DEFAULT_DASHBOARD_WIDGETS: DashboardWidgetConfig[] = [
-  { id: 'heroAssistant', visible: true },
-  { id: 'todayFocus', visible: true },
-  { id: 'quickHabits', visible: true },
-  { id: 'quickCheckin', visible: true },
   { id: 'catteryMini', visible: true },
+  { id: 'heroAssistant', visible: true },
+  { id: 'quickHabits', visible: true },
+  { id: 'todayFocus', visible: true },
+  { id: 'quickCheckin', visible: true },
 ];
 
 export const DEFAULT_GOALS_SECTIONS: GoalsSectionConfig[] = [

@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Bell, BellOff, Check, Folder, Hash, ImagePlus, Plus, Wallet, X } from 'lucide-react';
+import { Bell, BellOff, CalendarDays, Check, Clock, Folder, Hash, ImagePlus, Plus, Wallet, X } from 'lucide-react';
 import {
   DEFAULT_JOURNAL_TAGS,
   EXPENSE_CATEGORIES,
@@ -42,6 +42,32 @@ const NOTE_TYPES: { id: BuJoEntryType; emoji: string; labelTh: string; labelEn: 
   { id: 'event', emoji: '📅', labelTh: 'นัดหมาย', labelEn: 'Event' },
 ];
 
+/** Pure string-based DD/MM/YYYY formatter — avoids any UTC Date timezone shift */
+function formatThaiSlashDate(ymd: string): string {
+  const parts = (ymd || '').split('-');
+  if (parts.length !== 3) return ymd;
+  const [y, m, d] = parts;
+  return `${d.padStart(2, '0')}/${m.padStart(2, '0')}/${y}`;
+}
+
+/** Compute local reminder date & time offset by N minutes before an event (zero UTC shift) */
+function computeOffsetDateTime(
+  ymd: string,
+  hhmm: string,
+  minutesBefore: number
+): { date: string; time: string } {
+  const [y, m, d] = ymd.split('-').map(Number);
+  const [hh, mm] = (hhmm || '09:00').split(':').map(Number);
+  const dt = new Date(y, (m || 1) - 1, d || 1, hh || 0, mm || 0, 0, 0);
+  dt.setMinutes(dt.getMinutes() - minutesBefore);
+  const resY = dt.getFullYear();
+  const resM = String(dt.getMonth() + 1).padStart(2, '0');
+  const resD = String(dt.getDate()).padStart(2, '0');
+  const resH = String(dt.getHours()).padStart(2, '0');
+  const resMin = String(dt.getMinutes()).padStart(2, '0');
+  return { date: `${resY}-${resM}-${resD}`, time: `${resH}:${resMin}` };
+}
+
 export const QuickNoteModal: React.FC<QuickNoteModalProps> = ({
   isOpen,
   initialType = 'note',
@@ -70,16 +96,23 @@ export const QuickNoteModal: React.FC<QuickNoteModalProps> = ({
   const [expenseAmount, setExpenseAmount] = useState('');
   const [expenseCategory, setExpenseCategory] = useState('ค่าใช้จ่ายทั่วไป');
   const [images, setImages] = useState<string[]>([]);
+  const [eventDate, setEventDate] = useState(todayKey);
+  const [eventTime, setEventTime] = useState('09:00');
   const [reminderEnabled, setReminderEnabled] = useState(initialReminderEnabled);
   const [reminderDate, setReminderDate] = useState(todayKey);
   const [reminderTime, setReminderTime] = useState('09:00');
 
   useEffect(() => {
     if (isOpen) {
+      const currentDayKey = getLogicalTodayKey();
       setType(initialType);
       setFolder(initialFolder || folders[0] || 'หน้าหลัก');
       setSelectedTags(initialTag ? [initialTag] : []);
-      setReminderEnabled(initialReminderEnabled || initialType === 'event');
+      setEventDate(currentDayKey);
+      setEventTime('09:00');
+      setReminderEnabled(Boolean(initialReminderEnabled));
+      setReminderDate(currentDayKey);
+      setReminderTime('09:00');
       setContent(initialContent || '');
       setShowExpenseFields(initialType === 'meal');
       setShowNewTagInput(false);
@@ -164,9 +197,11 @@ export const QuickNoteModal: React.FC<QuickNoteModalProps> = ({
 
     const amtNum = Number(expenseAmount);
     const validExpense = !Number.isNaN(amtNum) && amtNum > 0 ? amtNum : undefined;
+    const savedDateKey = type === 'event' ? eventDate || todayKey : todayKey;
 
     onSave({
-      date: todayKey,
+      date: savedDateKey,
+      time: type === 'event' ? eventTime || undefined : undefined,
       type,
       content: finalContent,
       topic:
@@ -176,6 +211,8 @@ export const QuickNoteModal: React.FC<QuickNoteModalProps> = ({
           ? 'ความฝัน'
           : type === 'idea'
           ? 'ไอเดีย'
+          : type === 'event'
+          ? 'นัดหมาย'
           : chosenFolder,
       tags: autoTagsPreview.length > 0 ? autoTagsPreview : undefined,
       folder: chosenFolder,
@@ -185,8 +222,8 @@ export const QuickNoteModal: React.FC<QuickNoteModalProps> = ({
       expenseCategory: validExpense ? expenseCategory : undefined,
       images: images.length > 0 ? images : undefined,
       reminderEnabled,
-      reminderDate: reminderEnabled ? reminderDate || todayKey : undefined,
-      reminderTime: reminderEnabled ? reminderTime || '09:00' : undefined,
+      reminderDate: reminderEnabled ? reminderDate || savedDateKey : undefined,
+      reminderTime: reminderEnabled ? reminderTime || eventTime || '09:00' : undefined,
     });
 
     setContent('');
@@ -196,6 +233,8 @@ export const QuickNoteModal: React.FC<QuickNoteModalProps> = ({
     setExpenseAmount('');
     setShowExpenseFields(false);
     setImages([]);
+    setEventDate(todayKey);
+    setEventTime('09:00');
     setReminderEnabled(false);
     setReminderDate(todayKey);
     setReminderTime('09:00');
@@ -282,6 +321,64 @@ export const QuickNoteModal: React.FC<QuickNoteModalProps> = ({
           </div>
         )}
 
+        {/* Dedicated Event Date (DD/MM/YYYY) & Event Time Section — clearly separated from Reminder */}
+        {type === 'event' && (
+          <div className="rounded-2xl bg-[#F3F8F5] dark:bg-[#14231B] border border-[#2F6B4F]/25 p-3 space-y-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-semibold text-[#2F6B4F] dark:text-[#7AC49D] flex items-center gap-1.5">
+                <CalendarDays className="w-3.5 h-3.5 shrink-0" />
+                <span>{isEn ? 'Event Date & Time' : 'วันและเวลานัดหมาย'}</span>
+              </span>
+              <span className="text-[11px] font-mono-num font-bold px-2 py-0.5 rounded-lg bg-white dark:bg-[#101714] border border-[#2F6B4F]/25 text-[#1A2620] dark:text-[#EDF2EE]">
+                {formatThaiSlashDate(eventDate)} · {eventTime || '09:00'}
+              </span>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+              <label className="space-y-1">
+                <span className="text-[11px] font-medium text-[#5E6B63] dark:text-[#98A69D] flex items-center justify-between">
+                  <span>{isEn ? 'Event Date' : 'วันที่นัดหมาย'}</span>
+                  <span className="font-mono-num text-[#2F6B4F] dark:text-[#7AC49D]">
+                    {formatThaiSlashDate(eventDate)}
+                  </span>
+                </span>
+                <input
+                  type="date"
+                  value={eventDate}
+                  onChange={(e) => {
+                    const nextVal = e.target.value;
+                    if (!nextVal) return;
+                    setEventDate(nextVal);
+                    if (!reminderEnabled) {
+                      setReminderDate(nextVal);
+                    }
+                  }}
+                  aria-label={isEn ? 'Event date' : 'วันที่นัดหมาย'}
+                  className="w-full min-h-[38px] rounded-xl border border-[#2F6B4F]/30 bg-white dark:bg-[#101714] px-2.5 font-mono-num text-[#1A2620] dark:text-white"
+                />
+              </label>
+              <label className="space-y-1">
+                <span className="text-[11px] font-medium text-[#5E6B63] dark:text-[#98A69D] flex items-center gap-1">
+                  <Clock className="w-3 h-3" />
+                  <span>{isEn ? 'Event Time' : 'เวลานัดหมาย'}</span>
+                </span>
+                <input
+                  type="time"
+                  value={eventTime}
+                  onChange={(e) => {
+                    const nextTime = e.target.value;
+                    setEventTime(nextTime);
+                    if (!reminderEnabled && nextTime) {
+                      setReminderTime(nextTime);
+                    }
+                  }}
+                  aria-label={isEn ? 'Event time' : 'เวลานัดหมาย'}
+                  className="w-full min-h-[38px] rounded-xl border border-[#2F6B4F]/30 bg-white dark:bg-[#101714] px-2.5 font-mono-num text-[#1A2620] dark:text-white"
+                />
+              </label>
+            </div>
+          </div>
+        )}
+
         {/* Main Content Textarea */}
         <textarea
           rows={3}
@@ -289,7 +386,11 @@ export const QuickNoteModal: React.FC<QuickNoteModalProps> = ({
           onChange={(e) => setContent(e.target.value)}
           autoFocus
           placeholder={
-            type === 'meal'
+            type === 'event'
+              ? isEn
+                ? 'Appointment title (e.g., Dentist checkup, Team meeting)...'
+                : 'ระบุชื่อนัดหมาย เช่น นัดหมอฟัน, ประชุมทีม, นัดทานข้าว...'
+              : type === 'meal'
               ? isEn
                 ? 'Dish name (e.g., Pad Kra Pao, Iced Latte)...'
                 : 'พิมพ์ชื่อเมนูอาหาร เช่น ข้าวผัดกะเพราไข่ดาว, ลาเต้เย็น...'
@@ -344,7 +445,17 @@ export const QuickNoteModal: React.FC<QuickNoteModalProps> = ({
 
           <button
             type="button"
-            onClick={() => setReminderEnabled((v) => !v)}
+            onClick={() => {
+              setReminderEnabled((prev) => {
+                const next = !prev;
+                if (next && type === 'event') {
+                  const pre = computeOffsetDateTime(eventDate || todayKey, eventTime || '09:00', 30);
+                  setReminderDate(pre.date);
+                  setReminderTime(pre.time);
+                }
+                return next;
+              });
+            }}
             className={`min-h-[34px] px-2.5 rounded-xl border text-xs font-medium whitespace-nowrap shrink-0 flex items-center gap-1 transition-colors ${
               reminderEnabled
                 ? 'bg-[#2F6B4F]/12 border-[#2F6B4F]/40 text-[#2F6B4F] dark:text-[#7AC49D]'
@@ -358,7 +469,11 @@ export const QuickNoteModal: React.FC<QuickNoteModalProps> = ({
             )}
             <span>
               {reminderEnabled
-                ? `${isEn ? 'Remind' : 'เตือน'} ${reminderTime}`
+                ? `${isEn ? 'Alert' : 'แจ้งเตือนล่วงหน้า'} ${reminderTime}`
+                : type === 'event'
+                ? isEn
+                  ? '+ Advance Reminder'
+                  : '+ แจ้งเตือนล่วงหน้า'
                 : isEn
                 ? 'Reminder'
                 : 'แจ้งเตือน'}
@@ -442,23 +557,57 @@ export const QuickNoteModal: React.FC<QuickNoteModalProps> = ({
           </div>
         )}
 
-        {/* Reminder Date/Time Inputs (only shown when enabled) */}
+        {/* Reminder Date/Time Inputs (clearly labeled as Advance Reminder, separate from Event Date/Time) */}
         {reminderEnabled && (
-          <div className="flex items-center gap-2 rounded-2xl bg-[#FAF8F4] dark:bg-white/5 border border-black/8 dark:border-white/10 px-3 py-2 text-xs">
-            <input
-              type="date"
-              value={reminderDate}
-              onChange={(e) => setReminderDate(e.target.value)}
-              aria-label={isEn ? 'Reminder date' : 'วันที่แจ้งเตือน'}
-              className="flex-1 h-8 rounded-lg border border-black/12 dark:border-white/15 bg-white dark:bg-[#101714] px-2 font-mono-num"
-            />
-            <input
-              type="time"
-              value={reminderTime}
-              onChange={(e) => setReminderTime(e.target.value)}
-              aria-label={isEn ? 'Reminder time' : 'เวลาแจ้งเตือน'}
-              className="w-28 h-8 rounded-lg border border-black/12 dark:border-white/15 bg-white dark:bg-[#101714] px-2 font-mono-num"
-            />
+          <div className="rounded-2xl bg-[#FAF8F4] dark:bg-white/5 border border-black/8 dark:border-white/10 p-2.5 space-y-2 text-xs">
+            <div className="flex items-center justify-between gap-2">
+              <span className="font-medium text-[#5E6B63] dark:text-[#98A69D] flex items-center gap-1">
+                <Bell className="w-3.5 h-3.5 text-[#2F6B4F] dark:text-[#7AC49D]" />
+                <span>{isEn ? 'Advance Reminder' : 'ตั้งเวลาแจ้งเตือนล่วงหน้า'}</span>
+              </span>
+              <span className="font-mono-num text-[11px] text-[#2F6B4F] dark:text-[#7AC49D] font-semibold">
+                {formatThaiSlashDate(reminderDate)} · {reminderTime}
+              </span>
+            </div>
+            {type === 'event' && (
+              <div className="flex flex-wrap items-center gap-1.5">
+                {[
+                  { mins: 0, th: 'ตรงเวลานัด', en: 'At event time' },
+                  { mins: 15, th: 'ก่อน 15 นาที', en: '15m before' },
+                  { mins: 30, th: 'ก่อน 30 นาที', en: '30m before' },
+                  { mins: 60, th: 'ก่อน 1 ชม.', en: '1h before' },
+                ].map((opt) => (
+                  <button
+                    key={opt.mins}
+                    type="button"
+                    onClick={() => {
+                      const res = computeOffsetDateTime(eventDate || todayKey, eventTime || '09:00', opt.mins);
+                      setReminderDate(res.date);
+                      setReminderTime(res.time);
+                    }}
+                    className="min-h-[28px] px-2.5 rounded-lg bg-white dark:bg-[#101714] border border-black/10 dark:border-white/12 text-[11px] font-medium hover:border-[#2F6B4F] whitespace-nowrap"
+                  >
+                    {isEn ? opt.en : opt.th}
+                  </button>
+                ))}
+              </div>
+            )}
+            <div className="flex items-center gap-2">
+              <input
+                type="date"
+                value={reminderDate}
+                onChange={(e) => setReminderDate(e.target.value)}
+                aria-label={isEn ? 'Reminder date' : 'วันที่แจ้งเตือน'}
+                className="flex-1 h-8 rounded-lg border border-black/12 dark:border-white/15 bg-white dark:bg-[#101714] px-2 font-mono-num"
+              />
+              <input
+                type="time"
+                value={reminderTime}
+                onChange={(e) => setReminderTime(e.target.value)}
+                aria-label={isEn ? 'Reminder time' : 'เวลาแจ้งเตือน'}
+                className="w-28 h-8 rounded-lg border border-black/12 dark:border-white/15 bg-white dark:bg-[#101714] px-2 font-mono-num"
+              />
+            </div>
           </div>
         )}
 
@@ -567,7 +716,15 @@ export const QuickNoteModal: React.FC<QuickNoteModalProps> = ({
           className="w-full min-h-[44px] rounded-2xl bg-[#2F6B4F] text-white text-sm font-semibold flex items-center justify-center gap-1.5 hover:bg-[#25573F] active:scale-[0.99] disabled:opacity-45 transition-all"
         >
           <Check className="w-4 h-4" />
-          <span>{isEn ? 'Save Note' : 'บันทึกโน้ต'}</span>
+          <span>
+            {type === 'event'
+              ? isEn
+                ? `Save Event (${formatThaiSlashDate(eventDate)})`
+                : `บันทึกนัดหมาย (${formatThaiSlashDate(eventDate)})`
+              : isEn
+              ? 'Save Note'
+              : 'บันทึกโน้ต'}
+          </span>
         </button>
       </form>
     </div>

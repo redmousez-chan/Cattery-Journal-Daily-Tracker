@@ -11,7 +11,9 @@ import {
   Heart,
   Image as ImageIcon,
   LayoutGrid,
+  Minus,
   PenLine,
+  Plus,
   Shuffle,
   Sparkles,
   Sun,
@@ -59,13 +61,13 @@ const STARTER_PRESETS: StarterGoalPreset[] = [
   {
     id: 'water',
     emoji: '💧',
-    titleTh: 'ดื่มน้ำวันละ 6 แก้ว',
-    titleEn: 'Drink 6 glasses of water daily',
+    titleTh: 'ดื่มน้ำวันละ 8 แก้ว',
+    titleEn: 'Drink 8 glasses of water daily',
     actionTh: 'ดื่มน้ำสะอาด',
     actionEn: 'Drink clean water',
     dimension: 'physical',
     catCoat: 'ginger',
-    dailyTarget: 6,
+    dailyTarget: 8,
     unitTh: 'แก้ว',
     unitEn: 'glasses',
     reminderPeriods: ['morning', 'midday'],
@@ -282,6 +284,7 @@ export const FirstTimeOnboardingModal: React.FC<FirstTimeOnboardingModalProps> =
 
   // Stage 2 state
   const [selectedPresetId, setSelectedPresetId] = useState<string>('water');
+  const [presetDailyTarget, setPresetDailyTarget] = useState<number>(8);
   const [customTitle, setCustomTitle] = useState('');
   const [catName, setCatName] = useState(() =>
     language === 'en' ? CAT_COATS.ginger.defaultNameEn : CAT_COATS.ginger.defaultNameTh
@@ -300,6 +303,7 @@ export const FirstTimeOnboardingModal: React.FC<FirstTimeOnboardingModalProps> =
     setGoalSubStep(1);
     setTourIndex(0);
     setSelectedPresetId('water');
+    setPresetDailyTarget(8);
     setCustomTitle('');
     setCatName(
       language === 'en' ? CAT_COATS.ginger.defaultNameEn : CAT_COATS.ginger.defaultNameTh
@@ -326,8 +330,25 @@ export const FirstTimeOnboardingModal: React.FC<FirstTimeOnboardingModalProps> =
   const isCustomMode = customTitle.trim().length > 0;
   const activeCoat: CatCoat = isCustomMode ? 'calico' : selectedPreset.catCoat;
   const activeDimension: LifeDimension = isCustomMode ? 'growth' : selectedPreset.dimension;
+  const activeDailyTarget = isCustomMode ? 1 : Math.max(1, presetDailyTarget);
   const activeGoalTitle = isCustomMode
     ? customTitle.trim()
+    : selectedPreset.id === 'water'
+    ? isEn
+      ? `Drink ${activeDailyTarget} glasses of water daily`
+      : `ดื่มน้ำวันละ ${activeDailyTarget} แก้ว`
+    : selectedPreset.id === 'save'
+    ? isEn
+      ? `Save ${activeDailyTarget} THB gently every day`
+      : `ออมเงินเบาๆ วันละ ${activeDailyTarget.toLocaleString('th-TH')} บาท`
+    : selectedPreset.id === 'read'
+    ? isEn
+      ? `Read at least ${activeDailyTarget} page${activeDailyTarget > 1 ? 's' : ''} daily`
+      : `อ่านหนังสือวันละ ${activeDailyTarget} หน้า`
+    : selectedPreset.id === 'gratitude'
+    ? isEn
+      ? `Write ${activeDailyTarget} good thing${activeDailyTarget > 1 ? 's' : ''} daily`
+      : `บันทึกเรื่องดีๆ วันละ ${activeDailyTarget} ข้อ`
     : isEn
     ? selectedPreset.titleEn
     : selectedPreset.titleTh;
@@ -338,8 +359,8 @@ export const FirstTimeOnboardingModal: React.FC<FirstTimeOnboardingModalProps> =
     : isEn
     ? selectedPreset.unitEn
     : selectedPreset.unitTh;
-  const activeDailyTarget = isCustomMode ? 1 : selectedPreset.dailyTarget;
-  const activeStepAmount = !isCustomMode && selectedPreset.id === 'save' ? 50 : 1;
+  const activeStepAmount = !isCustomMode && selectedPreset.id === 'save' ? Math.min(50, activeDailyTarget) : 1;
+  const presetAdjustStep = selectedPreset.id === 'save' ? 10 : 1;
 
   if (!isOpen) return null;
 
@@ -353,6 +374,7 @@ export const FirstTimeOnboardingModal: React.FC<FirstTimeOnboardingModalProps> =
 
   const handleSelectPreset = (preset: StarterGoalPreset) => {
     setSelectedPresetId(preset.id);
+    setPresetDailyTarget(preset.dailyTarget);
     setCustomTitle('');
     setCatName(
       isEn ? CAT_COATS[preset.catCoat].defaultNameEn : CAT_COATS[preset.catCoat].defaultNameTh
@@ -912,6 +934,58 @@ export const FirstTimeOnboardingModal: React.FC<FirstTimeOnboardingModalProps> =
                   );
                 })}
               </div>
+
+              {/* Convenient - / + stepper & numeric input to adjust daily target */}
+              {!isCustomMode && (
+                <div className="p-3 rounded-2xl bg-white dark:bg-[#17211C] border border-black/10 dark:border-white/12 flex items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <div className="text-xs font-semibold text-[#1A2620] dark:text-white">
+                      {isEn ? 'Daily Target' : 'ปรับเป้าหมายต่อวัน'}
+                    </div>
+                    <div className="text-[11px] text-[#5E6B63] dark:text-[#98A69D] truncate">
+                      {activeGoalTitle}
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setPresetDailyTarget((prev) => Math.max(1, prev - presetAdjustStep))
+                      }
+                      aria-label={isEn ? 'Decrease target' : 'ลดเป้าหมาย'}
+                      className="min-h-[40px] min-w-[40px] rounded-xl border border-black/12 dark:border-white/15 bg-[#FAF8F4] dark:bg-white/5 flex items-center justify-center hover:border-[#2F6B4F] transition-colors"
+                    >
+                      <Minus className="w-4 h-4" />
+                    </button>
+                    <input
+                      type="number"
+                      min={1}
+                      max={10000}
+                      inputMode="numeric"
+                      value={presetDailyTarget}
+                      onChange={(e) => {
+                        const v = Number(e.target.value);
+                        if (!Number.isNaN(v)) setPresetDailyTarget(Math.max(1, Math.round(v)));
+                      }}
+                      aria-label={isEn ? 'Daily target value' : 'จำนวนเป้าหมายต่อวัน'}
+                      className="w-16 min-h-[40px] rounded-xl border border-black/12 dark:border-white/15 bg-[#FAF8F4] dark:bg-[#101714] text-center text-sm font-mono-num font-bold text-[#1A2620] dark:text-white"
+                    />
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setPresetDailyTarget((prev) => Math.min(10000, prev + presetAdjustStep))
+                      }
+                      aria-label={isEn ? 'Increase target' : 'เพิ่มเป้าหมาย'}
+                      className="min-h-[40px] min-w-[40px] rounded-xl border border-black/12 dark:border-white/15 bg-[#FAF8F4] dark:bg-white/5 flex items-center justify-center hover:border-[#2F6B4F] transition-colors"
+                    >
+                      <Plus className="w-4 h-4" />
+                    </button>
+                    <span className="text-xs font-medium text-[#5E6B63] dark:text-[#98A69D] pl-0.5 whitespace-nowrap">
+                      {activeUnit}
+                    </span>
+                  </div>
+                </div>
+              )}
 
               <div className="space-y-1.5">
                 <label className="text-xs font-medium text-[#5E6B63] dark:text-[#98A69D]">

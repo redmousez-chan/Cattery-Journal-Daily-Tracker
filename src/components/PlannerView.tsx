@@ -2270,14 +2270,16 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
             {isSectionVisible('pendingTasks') && (
             <section
               style={{ order: getSectionOrder('pendingTasks') }}
-              className="rounded-3xl bg-[#F4F8FB] dark:bg-[#141E25] border border-[#C5D9E8]/75 dark:border-[#3A6D92]/35 p-4 sm:p-5 space-y-3"
+              className={`rounded-3xl bg-[#F4F8FB] dark:bg-[#141E25] border border-[#C5D9E8]/75 dark:border-[#3A6D92]/35 ${
+                pendingTotalCount === 0 ? 'px-4 sm:px-5 py-3' : 'p-4 sm:p-5 space-y-3'
+              }`}
             >
               <div className="space-y-0.5">
                 <div className="flex items-center justify-between gap-2">
-                  <h2 className="text-base font-semibold text-[#1D4461] dark:text-[#8BC0E8]">
+                  <h2 className="text-sm sm:text-base font-semibold text-[#1D4461] dark:text-[#8BC0E8] break-words">
                     {isEn ? '1. Pending Tasks' : '1. งานที่ค้างวันนี้'}
                   </h2>
-                  <span className="text-xs font-mono-num text-[#4A6B82] dark:text-[#8FB0C9]">
+                  <span className="text-xs font-mono-num text-[#4A6B82] dark:text-[#8FB0C9] whitespace-nowrap shrink-0">
                     {pendingTotalCount} {isEn ? 'open' : 'รายการ'}
                   </span>
                 </div>
@@ -2290,13 +2292,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                 )}
               </div>
 
-              {pendingTotalCount === 0 ? (
-                <p className="text-sm text-[#5E6B63] dark:text-[#98A69D] py-3">
-                  {isEn
-                    ? 'All caught up! No pending tasks right now.'
-                    : 'ยอดเยี่ยมมาก ไม่มีงานค้างในวันนี้แล้ว พักผ่อนให้สบายใจได้เลย'}
-                </p>
-              ) : (
+              {pendingTotalCount > 0 && (
                 <div className="divide-y divide-[#1D4461]/10 dark:divide-white/8">
                   {pendingTaskEntries.map((entry) => {
                     const isPriority = entry.type === 'priority';
@@ -2607,10 +2603,12 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
             {isSectionVisible('remindersEvents') && (
             <section
               style={{ order: getSectionOrder('remindersEvents') }}
-              className="rounded-3xl bg-[#F1FAF9] dark:bg-[#132221] border border-[#B5DDD9]/75 dark:border-[#2C7A75]/35 p-4 sm:p-5 space-y-3"
+              className={`rounded-3xl bg-[#F1FAF9] dark:bg-[#132221] border border-[#B5DDD9]/75 dark:border-[#2C7A75]/35 ${
+                remindersTotalCount === 0 ? 'px-4 sm:px-5 py-3' : 'p-4 sm:p-5 space-y-3'
+              }`}
             >
               <div className="flex items-center justify-between gap-2">
-                <h2 className="flex-1 min-w-0 text-base font-semibold text-[#175B57] dark:text-[#7CD0CE] break-words">
+                <h2 className="flex-1 min-w-0 text-sm sm:text-base font-semibold text-[#175B57] dark:text-[#7CD0CE] break-words">
                   {isEn ? '2. Reminders & Schedule' : '2. โน้ตแจ้งเตือน & นัดหมายวันนี้'}
                 </h2>
                 <span className="text-xs font-mono-num text-[#356D69] dark:text-[#88BEBC] whitespace-nowrap shrink-0">
@@ -2618,13 +2616,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                 </span>
               </div>
 
-              {remindersTotalCount === 0 ? (
-                <p className="text-sm text-[#5E6B63] dark:text-[#98A69D] py-2">
-                  {isEn
-                    ? 'No scheduled alerts or appointments for this day.'
-                    : 'ยังไม่มีนัดหมายหรือโน้ตแจ้งเตือนในวันนี้'}
-                </p>
-              ) : (
+              {remindersTotalCount > 0 && (
                 <div className="divide-y divide-[#175B57]/10 dark:divide-white/8">
                   {dayFamilyEvents.map((fev) => (
                     <div
@@ -2780,29 +2772,31 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
             {/* PRIORITY 3: บันทึกวันนี้ จัดกลุ่มตามหมวดหมู่ (Color-Coded Grouped Journal) */}
             {isSectionVisible('dailyNotes') && (
             <section style={{ order: getSectionOrder('dailyNotes') }} className="space-y-3.5">
-              <div className="flex items-center justify-between gap-2 px-1">
-                <h2 className="text-base font-semibold">
+              <div className="flex flex-wrap items-center justify-between gap-2 px-1">
+                <h2 className="text-sm sm:text-base font-semibold">
                   {isEn ? "3. Today's Journal by Category" : '3. บันทึกวันนี้ (แยกตามหมวดหมู่)'}
                 </h2>
-                <div className="flex items-center gap-2 text-xs">
-                  <button
-                    type="button"
-                    onClick={() => jumpToComposerWithType('meal', 'lunch')}
-                    className="text-[#9F5114] dark:text-[#F0AF75] font-medium hover:underline whitespace-nowrap"
-                  >
-                    + 🍲 {isEn ? 'Meal' : 'มื้ออาหาร'}
-                  </button>
-                  <span className="text-black/20 dark:text-white/20" aria-hidden="true">
-                    ·
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => jumpToComposerWithType('dream')}
-                    className="text-[#5A3A82] dark:text-[#C5A7EA] font-medium hover:underline whitespace-nowrap"
-                  >
-                    + 🌙 {isEn ? 'Dream' : 'ความฝัน'}
-                  </button>
-                </div>
+                {groupedDailyNotes.length > 0 && (
+                  <div className="flex items-center gap-2 text-xs">
+                    <button
+                      type="button"
+                      onClick={() => jumpToComposerWithType('meal', 'lunch')}
+                      className="text-[#9F5114] dark:text-[#F0AF75] font-medium hover:underline whitespace-nowrap"
+                    >
+                      + 🍲 {isEn ? 'Meal' : 'มื้ออาหาร'}
+                    </button>
+                    <span className="text-black/20 dark:text-white/20" aria-hidden="true">
+                      ·
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => jumpToComposerWithType('dream')}
+                      className="text-[#5A3A82] dark:text-[#C5A7EA] font-medium hover:underline whitespace-nowrap"
+                    >
+                      + 🌙 {isEn ? 'Dream' : 'ความฝัน'}
+                    </button>
+                  </div>
+                )}
               </div>
 
               {groupedDailyNotes.length === 0 ? (

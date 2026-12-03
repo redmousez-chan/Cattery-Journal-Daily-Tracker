@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  AlertTriangle,
   BellOff,
   BellRing,
   BookHeart,
@@ -13,7 +12,6 @@ import {
   Heart,
   LayoutGrid,
   Mic,
-  PenLine,
   Plus,
   Search,
   Settings,
@@ -38,6 +36,7 @@ import {
   getGentleReminderMessage,
   getGoalMiniAmount,
   pickUniqueCatName,
+  type SampleGoalTemplate,
 } from './data/dimensions';
 import { getLogicalTodayDate, getLogicalTodayKey } from './utils/logicalDate';
 import { getT } from './data/i18n';
@@ -193,6 +192,7 @@ export default function App() {
     recentlyReturnedCat,
     dismissReturnedCat,
     dismissRunawayAlert,
+    welcomeAllCatsBack,
     toggleTheme,
     setLanguage,
     setFontSize,
@@ -276,6 +276,8 @@ export default function App() {
     deletePeriodCycle,
     dismissPeriodAlertToday,
     setGoogleFitEnabled,
+    setTrackSleepEnabled,
+    setTrackStepsEnabled,
     applyGoogleFitSync,
     dismissGoalReminderToday,
     restoreGoalReminderToday,
@@ -315,6 +317,7 @@ export default function App() {
   );
   const [onboardingOpen, setOnboardingOpen] = useState(false);
   const [onboardingDim, setOnboardingDim] = useState<LifeDimension | undefined>(undefined);
+  const [onboardingTemplate, setOnboardingTemplate] = useState<SampleGoalTemplate | null>(null);
   const [onboardingDefaultFamily, setOnboardingDefaultFamily] = useState(false);
   const [goalsScopeView, setGoalsScopeView] = useState<'personal' | 'family' | 'all'>('personal');
   const [familyParkCelebration, setFamilyParkCelebration] =
@@ -2051,10 +2054,28 @@ export default function App() {
   const warningAlertItems = catCareAlerts.filter(
     (item) => !item.care.isRunaway && item.care.isWarningBeforeRunaway
   );
+  const allAlertedCats = [...runawayAlertItems, ...warningAlertItems];
+  const [heroCelebrateTick, setHeroCelebrateTick] = useState(0);
 
-  const openOnboarding = (dimension?: LifeDimension, forceFamily?: boolean) => {
+  const handleWelcomeAllCatsBack = useCallback(() => {
+    welcomeAllCatsBack();
+    setHeroCelebrateTick((prev) => prev + 1);
+    showActionToast(
+      isEn ? 'All cats welcomed with a big hug 💛' : 'กอดต้อนรับน้องๆ เรียบร้อยแล้ว 💛',
+      isEn
+        ? 'Your cats are jumping happily in the Cattery Room!'
+        : 'น้องแมวทุกตัวดีใจกระโดดโลดเต้นอยู่ในบ้านแมวแล้ว'
+    );
+  }, [welcomeAllCatsBack, showActionToast, isEn]);
+
+  const openOnboarding = (
+    dimension?: LifeDimension,
+    forceFamily?: boolean,
+    template?: SampleGoalTemplate | null
+  ) => {
     setEditingGoal(null);
     setOnboardingDim(dimension);
+    setOnboardingTemplate(template || null);
     setOnboardingDefaultFamily(
       Boolean(forceFamily || (activeTab === 'goals' && goalsScopeView === 'family'))
     );
@@ -2063,6 +2084,7 @@ export default function App() {
 
   const openEditGoal = (goal: Goal) => {
     setEditingGoal(goal);
+    setOnboardingTemplate(null);
     setOnboardingDim(goal.dimension);
     setOnboardingOpen(true);
   };
@@ -2211,127 +2233,40 @@ export default function App() {
 
       {/* Main Content Container */}
       <main className="flex-1 w-full max-w-6xl mx-auto px-3 sm:px-6 pt-4 sm:pt-5 pb-24 md:pb-12 overflow-x-clip">
-        {/* Global Cat Runaway & Pre-Runaway Hungry Warning Alerts (shown outside Cat Sanctuary where full banners already exist) */}
-        {activeTab !== 'garden' &&
-          (runawayAlertItems.length > 0 || warningAlertItems.length > 0) && (
-            <div className="mb-4 space-y-2.5">
-              {runawayAlertItems.map(({ cat, goal }) => (
-                <div
-                  key={`runaway-global-${cat.id}`}
-                  role="alert"
-                  className="rounded-2xl bg-rose-500/10 border border-rose-500/30 p-4 flex flex-col gap-3"
-                >
-                  <div className="flex items-start justify-between gap-2.5 w-full">
-                    <div className="flex items-start gap-2.5 min-w-0 flex-1">
-                      <span className="text-lg shrink-0 mt-0.5" aria-hidden="true">
-                        🐾
-                      </span>
-                      <div className="min-w-0 flex-1">
-                        <div className="text-xs sm:text-sm font-semibold text-rose-700 dark:text-rose-300 leading-snug break-words">
-                          {isEn
-                            ? `${cat.name} went out for a little stroll and misses you`
-                            : `น้อง “${cat.name}” แอบออกไปเดินเล่นข้างนอก รอคุณแวะมาทักทายอยู่นะ`}
-                        </div>
-                        <p className="text-xs text-[#5E6B63] dark:text-[#98A69D] mt-1 leading-relaxed break-words">
-                          {goal
-                            ? isEn
-                              ? `Whenever you are ready, even a tiny 2-minute step on “${goal.title}” will bring ${cat.name} bounding straight home.`
-                              : `เมื่อไหร่ที่สะดวก แค่แวะขยับเป้าหมาย “${goal.title}” เบาๆ สักนิด น้องก็พร้อมวิ่งกลับมากอดทันทีเลย`
-                            : isEn
-                            ? 'Whenever you feel ready, a tiny step on its goal will welcome your cat straight back.'
-                            : 'เมื่อไหร่ที่พร้อม แค่ขยับเป้าหมายที่ผูกไว้เบาๆ น้องจะรีบวิ่งกลับมาหาทันทีเลยนะ'}
-                        </p>
-                      </div>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        dismissRunawayAlert(cat.id);
-                        muteNotificationForToday(`cat_${cat.id}`);
-                      }}
-                      aria-label={isEn ? 'Dismiss alert for today' : 'ซ่อนข้อความนี้สำหรับวันนี้'}
-                      className="min-h-[38px] min-w-[38px] rounded-xl text-[#5E6B63] hover:bg-black/8 dark:hover:bg-white/10 flex items-center justify-center shrink-0 -mt-1 -mr-1 cursor-pointer relative z-10"
-                    >
-                      <X className="w-4 h-4" />
-                    </button>
-                  </div>
-                  {goal && (
-                    <div className="flex flex-wrap items-center gap-2">
-                      <button
-                        type="button"
-                        onClick={() => setSelectedGoalDetailId(goal.id)}
-                        className="min-h-[38px] px-4 rounded-xl bg-rose-600 text-white text-xs font-medium hover:bg-rose-700 transition-colors"
-                      >
-                        {isEn ? 'Take a Tiny Step to Call Home' : 'ขยับก้าวเล็กๆ เรียกน้องกลับบ้าน'}
-                      </button>
-                    </div>
-                  )}
-                </div>
-              ))}
-
-              {warningAlertItems.map(({ cat, goal, care }) => (
-                <div
-                  key={`warn-global-${cat.id}`}
-                  role="status"
-                  className="rounded-2xl bg-amber-500/10 border border-amber-500/30 p-4 flex flex-col gap-3"
-                >
-                  <div className="flex items-start justify-between gap-2.5 w-full">
-                    <div className="flex items-start gap-2.5 min-w-0 flex-1">
-                      <AlertTriangle className="w-4 h-4 text-amber-600 dark:text-amber-300 shrink-0 mt-0.5" />
-                      <div className="min-w-0 flex-1">
-                        <div className="text-xs sm:text-sm font-semibold text-amber-800 dark:text-amber-200 leading-snug break-words">
-                          {isEn
-                            ? `${cat.name} is peeking at the food bowl and missing you (${care.daysUntilRunaway}d gentle heads-up)`
-                            : `น้อง “${cat.name}” เริ่มคิดถึงและแอบมองชามข้าวแล้วนะ (อีก ${care.daysUntilRunaway} วันอาจออกไปเดินเล่น)`}
-                        </div>
-                        <p className="text-xs text-[#5E6B63] dark:text-[#98A69D] mt-1 leading-relaxed break-words">
-                          {goal
-                            ? isEn
-                              ? `If you have a spare moment, a light touch on “${goal.title}” or a snack in the Cat House will make ${cat.name} purr.`
-                              : `ถ้าวันนี้พอมีเวลาสัก 2 นาที แวะขยับเป้าหมาย “${goal.title}” หรือป้อนขนมให้น้องในบ้านแมวได้นะ (หรือเปิดโหมดพักใจได้เสมอ)`
-                            : isEn
-                            ? 'Drop by the Cat House whenever you have a calm moment to feed your cat.'
-                            : 'แวะเข้าไปลูบหัวหรือป้อนขนมให้น้องในบ้านแมวตอนสะดวกได้เลยนะ'}
-                        </p>
-                      </div>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        dismissRunawayAlert(cat.id);
-                        muteNotificationForToday(`cat_${cat.id}`);
-                      }}
-                      aria-label={isEn ? 'Dismiss alert for today' : 'ซ่อนข้อความนี้สำหรับวันนี้'}
-                      className="min-h-[38px] min-w-[38px] rounded-xl text-[#5E6B63] hover:bg-black/8 dark:hover:bg-white/10 flex items-center justify-center shrink-0 -mt-1 -mr-1 cursor-pointer relative z-10"
-                    >
-                      <X className="w-4 h-4" />
-                    </button>
-                  </div>
-                  <div className="flex flex-wrap items-center gap-2">
-                    {goal ? (
-                      <button
-                        type="button"
-                        onClick={() => setSelectedGoalDetailId(goal.id)}
-                        className="min-h-[38px] px-4 rounded-xl bg-amber-600 text-white text-xs font-medium hover:bg-amber-700 transition-colors"
-                      >
-                        {isEn ? 'Check In Gently' : 'แวะขยับเป้าหมายเบาๆ'}
-                      </button>
-                    ) : (
-                      <button
-                        type="button"
-                        onClick={() => setActiveTab('garden')}
-                        className="min-h-[38px] px-4 rounded-xl bg-amber-600 text-white text-xs font-medium hover:bg-amber-700 transition-colors"
-                      >
-                        {isEn ? 'Visit Cat House' : 'ไปทักทายในบ้านแมว'}
-                      </button>
-                    )}
-                  </div>
-                </div>
-              ))}
+        {/* Single Consolidated Welcome Card on secondary tabs (Home, Goals & Cattery stay alert-banner free) */}
+        {activeTab !== 'garden' && activeTab !== 'dashboard' && activeTab !== 'goals' && allAlertedCats.length > 0 && (() => {
+          const leadCat = allAlertedCats[0].cat;
+          const othersCount = allAlertedCats.length - 1;
+          return (
+            <div
+              role="status"
+              className="mb-4 rounded-2xl bg-[#FFFDF9] dark:bg-[#1E1A17] border border-[var(--accent-border)] px-4 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-xs"
+            >
+              <div className="flex items-center gap-3 min-w-0 flex-1">
+                <span className="w-9 h-9 rounded-full bg-[var(--accent-soft)] text-[var(--accent)] dark:text-[var(--accent-dark-text)] flex items-center justify-center shrink-0 text-base" aria-hidden="true">
+                  🐾
+                </span>
+                <p className="text-xs sm:text-sm font-medium text-[#1A2620] dark:text-[#EDF2EE] leading-snug line-clamp-2 break-words">
+                  {isEn
+                    ? othersCount > 0
+                      ? `Welcome back! ${leadCat.name} and ${othersCount} friend${othersCount > 1 ? 's' : ''} missed you so much.`
+                      : `Welcome back! ${leadCat.name} missed you so much. Say a quick hello?`
+                    : othersCount > 0
+                    ? `ยินดีต้อนรับกลับมานะ! น้อง${leadCat.name}และเพื่อนๆ อีก ${othersCount} ตัวคิดถึงคุณจัง แวะทักทายน้องสักนิดไหม?`
+                    : `ยินดีต้อนรับกลับมานะ! น้อง${leadCat.name}คิดถึงคุณจัง แวะทักทายน้องสักนิดไหม?`}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={handleWelcomeAllCatsBack}
+                className="min-h-[40px] px-4 rounded-xl bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white text-xs font-semibold transition-colors whitespace-nowrap shrink-0 inline-flex items-center justify-center gap-1.5"
+              >
+                <Heart className="w-3.5 h-3.5 fill-current shrink-0" />
+                <span>{isEn ? 'Hug & Welcome Cats' : 'กอดต้อนรับน้องๆ'}</span>
+              </button>
             </div>
-          )}
+          );
+        })()}
         {activeTab === 'dashboard' && (
           <ErrorBoundary variant="section" language={state.language} sectionLabel={isEn ? 'Dashboard' : 'หน้าหลัก'}>
           <DashboardView
@@ -2339,6 +2274,9 @@ export default function App() {
             customizeMode={customizeMode}
             onExitCustomizeMode={() => setCustomizeMode(false)}
             availableMilestoneCoins={availableMilestoneCoins}
+            alertedCats={allAlertedCats.map((item) => item.cat)}
+            heroCelebrateTick={heroCelebrateTick}
+            onWelcomeAllCatsBack={handleWelcomeAllCatsBack}
             onOpenTimeAssistant={openTimeAssistant}
             onAddBuJoEntry={addBuJoEntry}
             onCompleteTask={(id) => updateBuJoStatus(id, 'done')}
@@ -2611,110 +2549,62 @@ export default function App() {
         </div>
       )}
 
-      {/* Gentle Older-Sister Daily Goal Reminder Banner */}
+      {/* Compact Older-Sister Speech Bubble Reminder (2 small buttons only) */}
       {activeGoalReminder && !activeNotification && !isRestDayToday && (
         <div
           role="status"
-          className="fixed bottom-36 md:bottom-24 right-4 left-4 sm:left-auto sm:w-96 z-50 bg-white dark:bg-[#17211C] border border-[#2F6B4F]/40 rounded-3xl p-4 shadow-2xl space-y-3"
+          className="fixed bottom-24 md:bottom-8 right-4 left-4 sm:left-auto sm:w-[340px] z-50 flex items-end gap-2.5"
         >
-          <div className="flex items-start justify-between gap-2.5">
-            <div className="flex-1 flex items-start gap-2.5 min-w-0">
-              <img
-                src={SISTER_AVATAR_URL}
-                alt="Saturday Sister"
-                className="w-9 h-9 rounded-2xl object-cover border border-[#2F6B4F]/25 shrink-0"
-              />
-              <div className="flex-1 min-w-0">
-                <div className="text-[11px] font-semibold text-[#2F6B4F] dark:text-[#7AC49D] break-words">
-                  {isEn ? 'Gentle nudge from Daily Sister' : 'พี่สาวแวะมาสะกิดเบาๆ'} ·{' '}
-                  {activeGoalReminder.goal.reminderTime}
-                </div>
-                <p className="text-sm font-medium mt-0.5 leading-snug break-words">
-                  {activeGoalReminder.message}
-                </p>
-              </div>
-            </div>
-            <button
-              type="button"
-              onClick={() => {
-                dismissGoalReminderToday(activeGoalReminder.goal.id, todayKey);
-                muteNotificationForToday(`goal_${activeGoalReminder.goal.id}`);
-                setActiveGoalReminder(null);
-              }}
-              aria-label="ปิดข้อความเตือนวันนี้"
-              className="p-1.5 rounded-lg text-[#5E6B63] hover:bg-black/5 dark:hover:bg-white/10 shrink-0"
+          <div className="relative shrink-0">
+            <img
+              src={SISTER_AVATAR_URL}
+              alt="Daily Sister"
+              className="w-11 h-11 rounded-full object-cover border-2 border-[#FFF9F0] dark:border-[#2A211B] shadow-md"
+            />
+            <span
+              aria-hidden="true"
+              className="absolute -bottom-0.5 -right-0.5 w-4 h-4 rounded-full bg-white dark:bg-[#17211C] border border-[var(--accent-border)] flex items-center justify-center text-[9px]"
             >
-              <X className="w-4 h-4" />
-            </button>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={() => {
-                const targetGoal = activeGoalReminder.goal;
-                const miniAmt = getGoalMiniAmount(targetGoal);
-                logGoalProgress(targetGoal.id, miniAmt);
-                setActiveGoalReminder(null);
-                showActionToast(
-                  isEn
-                    ? `Logged mini step: ${targetGoal.title}`
-                    : `บันทึกก้าวเล็กๆ "${targetGoal.title}" สำเร็จแล้ว!`,
-                  `+${miniAmt} ${targetGoal.unit}`
-                );
-              }}
-              className="flex-1 min-h-[38px] px-3 rounded-xl bg-[#2F6B4F] text-white text-xs font-medium whitespace-nowrap"
-            >
-              {isEn ? 'Do Mini Step' : 'ทำก้าวเล็กๆ วันนี้เลย'}
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                const targetGoal = activeGoalReminder.goal;
-                const dimFolder = DIMENSION_FOLDER_MAP[targetGoal.dimension];
-                const dimMeta = DIMENSION_MAP[targetGoal.dimension];
-                setQuickNoteContext({
-                  type: 'note',
-                  folder: dimFolder,
-                  tag: targetGoal.dimension,
-                  reminderEnabled: false,
-                  contextBadge: `${isEn ? dimMeta.labelEn : dimMeta.labelTh} · ${targetGoal.title}`,
-                });
-                setActiveGoalReminder(null);
-                setQuickNoteOpen(true);
-              }}
-              className="min-h-[38px] px-3 rounded-xl border border-[#2F6B4F]/30 bg-[#2F6B4F]/8 text-[#2F6B4F] dark:text-[#7AC49D] text-xs font-medium inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
-            >
-              <PenLine className="w-3.5 h-3.5 shrink-0" />
-              <span>{isEn ? 'Note' : 'จดโน้ต'}</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setSelectedGoalDetailId(activeGoalReminder.goal.id);
-                setActiveGoalReminder(null);
-              }}
-              className="min-h-[38px] px-3 rounded-xl border border-black/12 dark:border-white/15 text-xs font-medium whitespace-nowrap shrink-0"
-            >
-              {isEn ? 'View Goal' : 'ดูเป้าหมาย'}
-            </button>
-          </div>
-
-          <button
-            type="button"
-            onClick={() =>
-              muteNotificationForToday(
-                MUTE_ALL_TODAY_TOKEN,
-                isEn ? 'Muted alerts for today' : 'ปิดการแจ้งเตือนทั้งหมดสำหรับวันนี้แล้ว'
-              )
-            }
-            className="w-full min-h-[32px] rounded-xl text-[11px] font-medium text-[#5E6B63] dark:text-[#98A69D] hover:bg-black/5 dark:hover:bg-white/5 inline-flex items-center justify-center gap-1.5"
-          >
-            <BellOff className="w-3.5 h-3.5" />
-            <span>
-              {isEn ? 'Mute all alerts for the rest of today' : 'ไม่ต้องแจ้งเตือนอีกสำหรับวันนี้'}
+              💛
             </span>
-          </button>
+          </div>
+          <div className="relative flex-1 min-w-0 rounded-2xl rounded-bl-sm bg-[#FFFDF9] dark:bg-[#1E1A17] border border-black/10 dark:border-white/12 px-3.5 py-3 shadow-xl space-y-2.5">
+            <p className="text-xs sm:text-[13px] font-medium text-[#1A2620] dark:text-[#EDF2EE] leading-snug line-clamp-2 break-words">
+              {activeGoalReminder.message}
+            </p>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  const targetGoal = activeGoalReminder.goal;
+                  const miniAmt = getGoalMiniAmount(targetGoal);
+                  logGoalProgress(targetGoal.id, miniAmt);
+                  setActiveGoalReminder(null);
+                  setHeroCelebrateTick((prev) => prev + 1);
+                  showActionToast(
+                    isEn
+                      ? `Done! ${targetGoal.title}`
+                      : `ทำแล้ว! "${targetGoal.title}"`,
+                    `+${miniAmt} ${targetGoal.unit}`
+                  );
+                }}
+                className="flex-1 min-h-[36px] px-3 rounded-xl bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white text-xs font-semibold whitespace-nowrap transition-colors"
+              >
+                {isEn ? 'Do it ✓' : 'ทำเลย ✓'}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  dismissGoalReminderToday(activeGoalReminder.goal.id, todayKey);
+                  muteNotificationForToday(`goal_${activeGoalReminder.goal.id}`);
+                  setActiveGoalReminder(null);
+                }}
+                className="min-h-[36px] px-3 rounded-xl border border-[#DFCBB8] dark:border-[#4A3B30] text-[#7A5E48] dark:text-[#C8B7A6] hover:bg-[#FAF2E6] dark:hover:bg-white/5 text-xs font-medium whitespace-nowrap transition-colors"
+              >
+                {isEn ? 'Rest first' : 'พักก่อน'}
+              </button>
+            </div>
+          </div>
         </div>
       )}
 
@@ -2983,6 +2873,7 @@ export default function App() {
         isOpen={onboardingOpen}
         language={state.language}
         initialDimension={onboardingDim}
+        initialTemplate={onboardingTemplate}
         isFirstTime={!state.hasCompletedFirstGoal}
         editingGoal={editingGoal}
         editingCatName={
@@ -3002,6 +2893,7 @@ export default function App() {
         onSyncBudgetFromGoal={updateBudgetSettings}
         onClose={() => {
           setOnboardingOpen(false);
+          setOnboardingTemplate(null);
           setOnboardingDefaultFamily(false);
           setEditingGoal(null);
         }}
@@ -3098,17 +2990,26 @@ export default function App() {
         onClose={() => setQuickNoteOpen(false)}
         onSave={(entry) => {
           const saved = addBuJoEntry(entry);
+          const displaySlashDate = entry.date ? entry.date.split('-').reverse().join('/') : entry.date;
           showActionToast(
-            isEn ? 'Quick note saved' : 'บันทึกเรียบร้อยแล้ว',
-            saved.expenseAmount
+            entry.type === 'event'
+              ? isEn
+                ? 'Event saved'
+                : 'บันทึกนัดหมายเรียบร้อยแล้ว'
+              : isEn
+              ? 'Quick note saved'
+              : 'บันทึกเรียบร้อยแล้ว',
+            entry.type === 'event'
+              ? `${displaySlashDate}${entry.time ? ` · ${entry.time}` : ''} — ${entry.content}`
+              : saved.expenseAmount
               ? isEn
                 ? `Auto-logged ฿${saved.expenseAmount.toLocaleString('en-US')} (${saved.expenseCategory})`
                 : `เพิ่มรายจ่ายวันนี้ ฿${saved.expenseAmount.toLocaleString('th-TH')} (${saved.expenseCategory}) + แท็กอัตโนมัติแล้ว`
               : saved.tags && saved.tags.length > 0
               ? saved.tags.map((tg) => `#${tg}`).join(' ')
               : isEn
-              ? `Added to Smart Journal (${entry.date})`
-              : `เพิ่มเข้าไปในสมุดบันทึกวันที่ ${entry.date} แล้ว`
+              ? `Added to Smart Journal (${displaySlashDate})`
+              : `เพิ่มเข้าไปในสมุดบันทึกวันที่ ${displaySlashDate} แล้ว`
           );
         }}
       />
@@ -3256,6 +3157,12 @@ export default function App() {
         googleFitEnabled={state.googleFitEnabled}
         googleFitSyncBusy={googleFitSyncBusy}
         onSyncGoogleFitNow={(force) => handleSyncGoogleFit(force, false)}
+        trackSleepEnabled={state.trackSleepEnabled !== false}
+        trackStepsEnabled={state.trackStepsEnabled !== false}
+        onCreateSuggestedGoal={(dim, tpl) => {
+          setAssistantOpen(false);
+          openOnboarding(dim, false, tpl);
+        }}
         onSaveTarotDraw={(draw) => saveTarotDraw(todayKey, draw)}
         onToggleRestDay={handleToggleRestDay}
         onJumpToPlanner={() => handleSetActiveTab('planner')}
@@ -3302,6 +3209,8 @@ export default function App() {
         onUpdateCustomDayStart={updateCustomDayStart}
         onSetDriveSyncMeta={setDriveSyncMeta}
         onSetGoogleFitEnabled={setGoogleFitEnabled}
+        onSetTrackSleepEnabled={setTrackSleepEnabled}
+        onSetTrackStepsEnabled={setTrackStepsEnabled}
         onSyncGoogleFitNow={(force) => handleSyncGoogleFit(force, false)}
         googleFitSyncBusy={googleFitSyncBusy}
         cloudUser={cloudUser}

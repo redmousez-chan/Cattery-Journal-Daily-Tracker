@@ -4,7 +4,6 @@ import {
   ArrowDown,
   ArrowUp,
   Award,
-  BarChart3,
   BookOpen,
   Check,
   ChevronDown,
@@ -21,7 +20,6 @@ import {
   EyeOff,
   Fish,
   Heart,
-  Home,
   Lock,
   Maximize2,
   Minimize2,
@@ -383,7 +381,7 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
   onMoveCatPosition,
   onResetCatPositions,
   onOpenGoalCompletion,
-  onDismissRunawayAlert,
+  onDismissRunawayAlert: _onDismissRunawayAlert,
   timePeriodSchedule,
   customDayStart,
   focusedCatId,
@@ -462,7 +460,9 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
   const [pettedRoomCatId, setPettedRoomCatId] = useState<string | null>(null);
   const [reactionText, setReactionText] = useState<string>('');
   const [foodDeltaBadge, setFoodDeltaBadge] = useState<{ id: number; amount: number } | null>(null);
-  const [catCardMode, setCatCardMode] = useState<'compact' | 'large'>('compact');
+  const [catCardMode, setCatCardMode] = useState<'compact' | 'large'>('large');
+  const [sanctuaryCelebrateTick, setSanctuaryCelebrateTick] = useState(0);
+  const [catDetailModalOpen, setCatDetailModalOpen] = useState(false);
   const [editingName, setEditingName] = useState(false);
   const [draftName, setDraftName] = useState('');
   const [highlightedFeedCatId, setHighlightedFeedCatId] = useState<string | null>(null);
@@ -478,7 +478,7 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
     };
   }, []);
 
-  // Auto-select, switch to Personal Sanctuary or Family Park, expand details & highlight feed bar for a newly revealed/returned cat
+  // Auto-select, switch to Personal Sanctuary or Family Park, open detail modal & highlight feed bar for a newly revealed/returned cat
   useEffect(() => {
     if (!focusedCatId) return;
     if (focusedCatId.startsWith('family-goal:')) {
@@ -493,6 +493,7 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
     setStatusFilter('all');
     setSelectedCatId(focusedCatId);
     setCatCardMode('large');
+    setCatDetailModalOpen(true);
     setAnimAction('happy');
     setHighlightedFeedCatId(focusedCatId);
 
@@ -520,11 +521,6 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
 
   const activeCats = useMemo(
     () => cats.filter((c) => !c.inHallOfFame && !c.archivedRetired),
-    [cats]
-  );
-
-  const unlockedSecretCats = useMemo(
-    () => cats.filter((c) => c.isSecret && c.unlocked),
     [cats]
   );
 
@@ -699,23 +695,47 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
     );
   };
 
-  const runawayCats = useMemo(
-    () =>
-      activeCats.filter(
-        (c) => c.unlocked && c.isRunaway && c.runawayWarningDismissedAt !== todayKey
-      ),
-    [activeCats, todayKey]
-  );
+  const handleCareAllCats = () => {
+    const presentCats = activeCats.filter((c) => c.unlocked && !c.isRunaway);
+    if (presentCats.length === 0) {
+      onActionToast?.(
+        isEn ? 'No cats ready in the room yet' : 'ยังไม่มีน้องแมวในห้องตอนนี้นะ',
+        isEn ? 'Log a goal step to welcome your first cat!' : 'ลองบันทึกเป้าหมายเพื่อรับน้องแมวเข้าบ้านกัน'
+      );
+      return;
+    }
+    const snackCost = FOOD_PORTIONS.snack.cost;
+    let petCount = 0;
+    let fedCount = 0;
+    let remainingShared = sharedTreats;
 
-  const warningHungryCats = useMemo(
-    () =>
-      activeCats.filter((c) => {
-        if (!c.unlocked || c.isRunaway) return false;
-        if (c.runawayWarningDismissedAt === todayKey) return false;
-        return getCatCareStatus(c, todayKey).isWarningBeforeRunaway;
-      }),
-    [activeCats, todayKey]
-  );
+    presentCats.forEach((cat) => {
+      onPetCat(cat.id);
+      petCount += 1;
+      if (cat.isSecret) {
+        if (remainingShared >= snackCost) {
+          onFeedCat(cat.id, 'snack');
+          remainingShared -= snackCost;
+          fedCount += 1;
+        }
+      } else if ((cat.foodUnits ?? 0) >= snackCost && cat.fullness < 95) {
+        onFeedCat(cat.id, 'snack');
+        fedCount += 1;
+      }
+    });
+
+    setSanctuaryCelebrateTick((n) => n + 1);
+    onActionToast?.(
+      isEn
+        ? fedCount > 0
+          ? `Petted ${petCount} & gave snacks to ${fedCount} cats!`
+          : `Petted all ${petCount} cats!`
+        : fedCount > 0
+        ? `ลูบหัว ${petCount} ตัว และป้อนขนม ${fedCount} ตัวแล้ว 🐾`
+        : `ลูบหัวน้องแมวครบทั้ง ${petCount} ตัวแล้ว 🐾`,
+      isEn ? 'Purr~ Everyone feels loved!' : 'เมี้ยว~ น้องๆ อารมณ์ดีกันถ้วนหน้าเลย'
+    );
+  };
 
   const activeCatCare = activeCat ? getCatCareStatus(activeCat, todayKey) : null;
   const activeCatChubby = activeCat && !activeCat.isSecret ? isCatChubby(activeCat) : false;
@@ -921,9 +941,8 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
     setSelectedCatId(catId);
     setSanctuaryTab('active');
     setEditingName(false);
-    window.setTimeout(() => {
-      detailCardRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-    }, 80);
+    setCatCardMode('large');
+    setCatDetailModalOpen(true);
   };
 
   const handleStartRename = () => {
@@ -1364,61 +1383,37 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
   }, [cats, familyRoom?.sharedGoals]);
 
   return (
-    <div className="space-y-6">
-      {/* Clean Cat Sanctuary Header + Compact Personal / Family Park Switcher */}
-      <div className="space-y-2">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h1 className="text-2xl font-semibold">
-            {sanctuaryScope === 'family'
-              ? isEn
-                ? 'Public Family Cat Park'
-                : 'สวนแมวส่วนกลาง'
-              : isEn
-              ? 'My Cat Sanctuary'
-              : 'บ้านแมวของฉัน'}
-          </h1>
-          <div className="flex flex-wrap items-center gap-2 shrink-0">
-            <div
-              role="group"
-              aria-label={isEn ? 'Personal or Family cat park' : 'สลับบ้านแมวส่วนตัวและสวนแมวส่วนกลาง'}
-              className="inline-flex items-center gap-1 p-1 rounded-xl bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 shrink-0"
-            >
-              <button
-                type="button"
-                onClick={() => setSanctuaryScope('personal')}
-                className={`min-h-[32px] px-2.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1 whitespace-nowrap transition-colors ${
-                  sanctuaryScope === 'personal'
-                    ? 'bg-[#2F6B4F] text-white'
-                    : 'text-[#5E6B63] dark:text-[#98A69D] hover:text-[#1A2620] dark:hover:text-white'
-                }`}
-              >
-                <span>👤</span>
-                <span>{isEn ? 'Personal' : 'บ้านแมวส่วนตัว'}</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setSanctuaryScope('family')}
-                className={`min-h-[32px] px-2.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1 whitespace-nowrap transition-colors ${
-                  sanctuaryScope === 'family'
-                    ? 'bg-[#2F6B4F] text-white'
-                    : 'text-[#5E6B63] dark:text-[#98A69D] hover:text-[#1A2620] dark:hover:text-white'
-                }`}
-              >
-                <span>🌳</span>
-                <span>{isEn ? 'Family Park' : 'สวนแมวส่วนกลาง'}</span>
-              </button>
-            </div>
-          </div>
-        </div>
-        <p className="text-sm text-[#5E6B63] dark:text-[#98A69D]">
-          {sanctuaryScope === 'family'
-            ? isEn
-              ? 'An outdoor green park where your Family Co-op Goal cats and unlocked Family Secret Cats stroll together. Tap any cat to pet or share treats!'
-              : 'สวนสาธารณะกลางแจ้งที่น้องแมวจากเป้าหมายร่วมครอบครัวและแมวซีเคร็ตมาเดินเล่นด้วยกัน แตะตัวน้องแมวเพื่อลูบหัวหรือป้อนขนมส่วนกลางได้เลย'
-            : isEn
-            ? 'Each goal earns food exclusively for its companion cat — tap or swipe below to care for them.'
-            : 'แต้มอาหารจากแต่ละเป้าหมายจะเก็บแยกเฉพาะตัวแมวของเป้าหมายนั้น แตะหรือปัดการ์ดด้านล่างเพื่อดูแลน้องได้เลย'}
-        </p>
+    <div className="space-y-3.5">
+      {/* Topmost 2-Button Mode Switcher (Personal House | Family Park) */}
+      <div
+        role="group"
+        aria-label={isEn ? 'Personal or Family cat park' : 'สลับบ้านส่วนตัวและสวนส่วนกลาง'}
+        className="grid grid-cols-2 gap-1.5 p-1 rounded-2xl bg-[#FFFDF9] dark:bg-[#231B16] border border-[#E5D4C1] dark:border-[#3A2E26] shadow-2xs"
+      >
+        <button
+          type="button"
+          onClick={() => setSanctuaryScope('personal')}
+          className={`min-h-[40px] px-3 rounded-xl text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors cursor-pointer ${
+            sanctuaryScope === 'personal'
+              ? 'bg-[var(--accent)] text-white shadow-xs'
+              : 'text-[#7A5E48] dark:text-[#C8B7A6] hover:text-[#4A3525] dark:hover:text-white'
+          }`}
+        >
+          <span aria-hidden="true">🏠</span>
+          <span>{isEn ? 'Private House' : 'บ้านส่วนตัว'}</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setSanctuaryScope('family')}
+          className={`min-h-[40px] px-3 rounded-xl text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors cursor-pointer ${
+            sanctuaryScope === 'family'
+              ? 'bg-[var(--accent)] text-white shadow-xs'
+              : 'text-[#7A5E48] dark:text-[#C8B7A6] hover:text-[#4A3525] dark:hover:text-white'
+          }`}
+        >
+          <span aria-hidden="true">🌳</span>
+          <span>{isEn ? 'Shared Park' : 'สวนส่วนกลาง'}</span>
+        </button>
       </div>
 
       {sanctuaryScope === 'family' ? (
@@ -2447,71 +2442,63 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
         </section>
       ) : (
         <>
-          {/* Responsive Wrapping 4-Tab Navigation (never clips off-screen on landscape/large font) */}
+          {/* Single-Row 4-Button Icon Navigation Bar */}
           <nav
             aria-label={isEn ? 'Cat Sanctuary Views' : 'เมนูหน้าบ้านแมว'}
-            className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2"
+            className="grid grid-cols-4 gap-1.5"
           >
-        <button
-          type="button"
-          onClick={() => setSanctuaryTab('active')}
-          className={`min-h-[42px] px-3 sm:px-3.5 rounded-2xl text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-1.5 transition-colors min-w-0 max-w-full ${
-            sanctuaryTab === 'active'
-              ? 'bg-[#2F6B4F] text-white shadow-sm'
-              : 'bg-white dark:bg-[#17211C] border border-black/10 dark:border-white/12 text-[#5E6B63] dark:text-[#98A69D] hover:border-[#2F6B4F]'
-          }`}
-        >
-          <Home className="w-4 h-4 shrink-0" />
-          <span className="truncate">
-            {isEn
-              ? `Active Sanctuary (${activeCats.length})`
-              : `บ้านแมวปัจจุบัน (${activeCats.length})`}
-          </span>
-        </button>
+            <button
+              type="button"
+              onClick={() => setSanctuaryTab('active')}
+              className={`min-h-[40px] px-1.5 sm:px-3 rounded-xl text-[11px] sm:text-xs font-semibold inline-flex items-center justify-center gap-1 transition-colors whitespace-nowrap cursor-pointer ${
+                sanctuaryTab === 'active'
+                  ? 'bg-[var(--accent)] text-white shadow-xs'
+                  : 'bg-[#FFFDF9] dark:bg-[#231B16] border border-[#E5D4C1] dark:border-[#3A2E26] text-[#7A5E48] dark:text-[#C8B7A6] hover:border-[var(--accent)]'
+              }`}
+            >
+              <span aria-hidden="true">🐾</span>
+              <span className="truncate">{isEn ? 'House' : 'บ้านแมว'}</span>
+            </button>
 
-        <button
-          type="button"
-          onClick={() => setSanctuaryTab('overview')}
-          className={`min-h-[42px] px-3 sm:px-3.5 rounded-2xl text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-1.5 transition-colors min-w-0 max-w-full ${
-            sanctuaryTab === 'overview'
-              ? 'bg-[#2F6B4F] text-white shadow-sm'
-              : 'bg-white dark:bg-[#17211C] border border-black/10 dark:border-white/12 text-[#5E6B63] dark:text-[#98A69D] hover:border-[#2F6B4F]'
-          }`}
-        >
-          <BarChart3 className="w-4 h-4 shrink-0" />
-          <span className="truncate">{isEn ? '📊 Cat Squad Overview' : '📊 ภาพรวมแก๊งเหมียว'}</span>
-        </button>
+            <button
+              type="button"
+              onClick={() => setSanctuaryTab('overview')}
+              className={`min-h-[40px] px-1.5 sm:px-3 rounded-xl text-[11px] sm:text-xs font-semibold inline-flex items-center justify-center gap-1 transition-colors whitespace-nowrap cursor-pointer ${
+                sanctuaryTab === 'overview'
+                  ? 'bg-[var(--accent)] text-white shadow-xs'
+                  : 'bg-[#FFFDF9] dark:bg-[#231B16] border border-[#E5D4C1] dark:border-[#3A2E26] text-[#7A5E48] dark:text-[#C8B7A6] hover:border-[var(--accent)]'
+              }`}
+            >
+              <span aria-hidden="true">📊</span>
+              <span className="truncate">{isEn ? 'Stats' : 'สถิติ'}</span>
+            </button>
 
-        <button
-          type="button"
-          onClick={() => setSanctuaryTab('hallOfFame')}
-          className={`min-h-[42px] px-3 sm:px-3.5 rounded-2xl text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-1.5 transition-colors min-w-0 max-w-full ${
-            sanctuaryTab === 'hallOfFame'
-              ? 'bg-amber-600 text-white shadow-sm'
-              : 'bg-[#FFF9ED] dark:bg-[#231D12] border border-amber-400/40 text-amber-800 dark:text-amber-300 hover:border-amber-500'
-          }`}
-        >
-          <Trophy className="w-4 h-4 shrink-0" />
-          <span className="truncate">
-            {isEn
-              ? `Hall of Fame (${hallOfFameCats.length})`
-              : `Hall of Fame (${hallOfFameCats.length})`}
-          </span>
-        </button>
+            <button
+              type="button"
+              onClick={() => setSanctuaryTab('hallOfFame')}
+              className={`min-h-[40px] px-1.5 sm:px-3 rounded-xl text-[11px] sm:text-xs font-semibold inline-flex items-center justify-center gap-1 transition-colors whitespace-nowrap cursor-pointer ${
+                sanctuaryTab === 'hallOfFame'
+                  ? 'bg-[var(--accent)] text-white shadow-xs'
+                  : 'bg-[#FFFDF9] dark:bg-[#231B16] border border-[#E5D4C1] dark:border-[#3A2E26] text-[#7A5E48] dark:text-[#C8B7A6] hover:border-[var(--accent)]'
+              }`}
+            >
+              <span aria-hidden="true">🏆</span>
+              <span className="truncate">{isEn ? 'Awards' : 'รางวัล'}</span>
+            </button>
 
-        <button
-          type="button"
-          onClick={() => setSanctuaryTab('catdex')}
-          className={`min-h-[42px] px-3 sm:px-3.5 rounded-2xl text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-1.5 transition-colors min-w-0 max-w-full ${
-            sanctuaryTab === 'catdex'
-              ? 'bg-[#2F6B4F] text-white shadow-sm'
-              : 'bg-white dark:bg-[#17211C] border border-black/10 dark:border-white/12 text-[#5E6B63] dark:text-[#98A69D] hover:border-[#2F6B4F]'
-          }`}
-        >
-          <BookOpen className="w-4 h-4 shrink-0" />
-          <span className="truncate">{isEn ? 'Catdex Breeds' : 'สมุดสายพันธุ์ (Catdex)'}</span>
-        </button>
-      </nav>
+            <button
+              type="button"
+              onClick={() => setSanctuaryTab('catdex')}
+              className={`min-h-[40px] px-1.5 sm:px-3 rounded-xl text-[11px] sm:text-xs font-semibold inline-flex items-center justify-center gap-1 transition-colors whitespace-nowrap cursor-pointer ${
+                sanctuaryTab === 'catdex'
+                  ? 'bg-[var(--accent)] text-white shadow-xs'
+                  : 'bg-[#FFFDF9] dark:bg-[#231B16] border border-[#E5D4C1] dark:border-[#3A2E26] text-[#7A5E48] dark:text-[#C8B7A6] hover:border-[var(--accent)]'
+              }`}
+            >
+              <span aria-hidden="true">📖</span>
+              <span className="truncate">{isEn ? 'Breeds' : 'สมุดพันธุ์'}</span>
+            </button>
+          </nav>
 
       {sanctuaryTab === 'overview' ? (
         <CatComparisonWorkspace
@@ -3520,322 +3507,7 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
         </section>
       ) : (
         <>
-      {/* Runaway Cats Alert Banner (After cat ran away) */}
-      {runawayCats.length > 0 && (
-        <section
-          aria-label={isEn ? 'Runaway Cat Alert' : 'แจ้งเตือนน้องแมวหนีออกจากบ้าน'}
-          className="rounded-3xl bg-rose-50/90 dark:bg-rose-950/35 border border-rose-300/60 dark:border-rose-800/50 p-4 sm:p-5 space-y-3"
-        >
-          {runawayCats.map((cat) => {
-            const linkedGoal = goals.find((g) => g.id === cat.goalId);
-            return (
-              <div key={cat.id} className="flex flex-col gap-3">
-                <div className="flex items-start justify-between gap-2.5 w-full">
-                  <div className="flex items-start gap-3 min-w-0 flex-1">
-                    <div className="w-10 h-10 rounded-2xl bg-rose-500/15 text-rose-700 dark:text-rose-300 flex items-center justify-center shrink-0 text-lg mt-0.5">
-                      🐾
-                    </div>
-                    <div className="min-w-0 flex-1">
-                      <div className="text-xs font-semibold text-rose-700 dark:text-rose-300">
-                        {isEn
-                          ? `${cat.name} went out for a little stroll and is waiting for you`
-                          : `น้อง ${cat.name} แอบออกไปเดินเล่นข้างนอก รอคุณแวะมาทักทายอยู่นะ`}
-                      </div>
-                      <p className="text-sm font-medium mt-1 leading-relaxed break-words">
-                        {isEn ? (
-                          <>
-                            Whenever you feel ready, even a tiny 2-minute step on{' '}
-                            <strong>&ldquo;{linkedGoal?.title || cat.goalTitle}&rdquo;</strong> will
-                            bring {cat.name} happily bounding straight back home.
-                          </>
-                        ) : (
-                          <>
-                            เมื่อไหร่ที่สะดวก แค่แวะขยับเป้าหมาย{' '}
-                            <strong>&ldquo;{linkedGoal?.title || cat.goalTitle}&rdquo;</strong>{' '}
-                            เบาๆ สักนิด น้อง {cat.name} ก็พร้อมวิ่งกลับมากอดด้วยความดีใจทันทีนะ
-                          </>
-                        )}
-                      </p>
-                    </div>
-                  </div>
-                  {onDismissRunawayAlert && (
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        onDismissRunawayAlert(cat.id);
-                      }}
-                      aria-label={isEn ? 'Dismiss alert for today' : 'ปิดข้อความนี้สำหรับวันนี้'}
-                      className="min-h-[38px] min-w-[38px] rounded-xl text-rose-700/75 dark:text-rose-300/80 hover:bg-rose-500/15 flex items-center justify-center shrink-0 -mt-1 -mr-1 cursor-pointer"
-                    >
-                      <X className="w-4 h-4" />
-                    </button>
-                  )}
-                </div>
-                <div className="flex flex-wrap items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => onNavigateGoals(cat.goalId)}
-                    className="min-h-[40px] px-4 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold"
-                  >
-                    {isEn ? 'Take a Tiny Step to Call Home →' : 'ขยับก้าวเล็กๆ เรียกน้องกลับบ้าน →'}
-                  </button>
-                </div>
-              </div>
-            );
-          })}
-        </section>
-      )}
-
-      {/* Pre-Runaway Hungry Warning Banner (Before cat runs away) */}
-      {warningHungryCats.length > 0 && (
-        <section
-          aria-label={isEn ? 'Gentle Cat Care Reminder' : 'น้องแมวแอบคิดถึงคุณ'}
-          className="rounded-3xl bg-amber-50/90 dark:bg-amber-950/35 border border-amber-300/60 dark:border-amber-800/50 p-4 sm:p-5 space-y-3"
-        >
-          {warningHungryCats.map((cat) => {
-            const care = getCatCareStatus(cat, todayKey);
-            const linkedGoal = goals.find((g) => g.id === cat.goalId);
-            return (
-              <div key={cat.id} className="flex flex-col gap-3">
-                <div className="flex items-start justify-between gap-2.5 w-full">
-                  <div className="flex items-start gap-3 min-w-0 flex-1">
-                    <div className="w-10 h-10 rounded-2xl bg-amber-500/15 text-amber-700 dark:text-amber-300 flex items-center justify-center shrink-0 mt-0.5">
-                      <AlertTriangle className="w-5 h-5" />
-                    </div>
-                    <div className="min-w-0 flex-1">
-                      <div className="text-xs font-semibold text-amber-800 dark:text-amber-300">
-                        {isEn
-                          ? `${cat.name} is peeking at the bowl and missing you (${care.daysUntilRunaway}d gentle heads-up)`
-                          : `น้อง ${cat.name} เริ่มคิดถึงและแอบมองชามข้าวแล้วนะ (อีก ${care.daysUntilRunaway} วันอาจออกไปเดินเล่น)`}
-                      </div>
-                      <p className="text-sm font-medium mt-1 leading-relaxed break-words">
-                        {isEn ? (
-                          <>
-                            Whenever you have a calm moment, a light step on{' '}
-                            <strong>&ldquo;{linkedGoal?.title || cat.goalTitle}&rdquo;</strong> or a
-                            little snack will keep {cat.name} cozy and purring at home.
-                          </>
-                        ) : (
-                          <>
-                            ถ้าวันนี้พอมีเวลาสัก 2 นาที แวะขยับเป้าหมาย{' '}
-                            <strong>&ldquo;{linkedGoal?.title || cat.goalTitle}&rdquo;</strong>{' '}
-                            หรือป้อนขนมให้น้อง {cat.name} สักหน่อยนะ (ถ้าวันนี้เหนื่อย เปิดโหมดพักใจได้เสมอเลย)
-                          </>
-                        )}
-                      </p>
-                    </div>
-                  </div>
-                  {onDismissRunawayAlert && (
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        onDismissRunawayAlert(cat.id);
-                      }}
-                      aria-label={isEn ? 'Dismiss alert for today' : 'ปิดการแจ้งเตือนนี้สำหรับวันนี้'}
-                      className="min-h-[38px] min-w-[38px] rounded-xl text-amber-800/75 dark:text-amber-200/80 hover:bg-amber-500/15 flex items-center justify-center shrink-0 -mt-1 -mr-1 cursor-pointer"
-                    >
-                      <X className="w-4 h-4" />
-                    </button>
-                  )}
-                </div>
-                <div className="flex flex-wrap items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setSelectedCatId(cat.id);
-                      setCatCardMode('large');
-                      detailCardRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-                    }}
-                    className="min-h-[38px] px-3.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold"
-                  >
-                    {isEn ? 'Feed Now' : 'ดูและให้อาหาร'}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => onNavigateGoals(cat.goalId)}
-                    className="min-h-[38px] px-3.5 rounded-xl bg-white dark:bg-[#17211C] border border-black/12 dark:border-white/15 text-xs font-medium"
-                  >
-                    {isEn ? 'Go to Goal' : 'ไปทำเป้าหมาย'}
-                  </button>
-                </div>
-              </div>
-            );
-          })}
-        </section>
-      )}
-
-      {/* Assistant Challenge Prompt if any cat became chubby/overfed (Max 2 visible, Swipe to Snooze/Dismiss, Snooze All) */}
-      {chubbyCatsNeedingPrompt.length > 0 && (() => {
-        const visibleChallenges = showAllChallengePrompts
-          ? chubbyCatsNeedingPrompt
-          : chubbyCatsNeedingPrompt.slice(0, 2);
-
-        return (
-          <section
-            aria-label={
-              isEn ? 'Challenge Level-Up Advisor' : 'ผู้ช่วยแนะนำปรับระดับความท้าทาย'
-            }
-            className="rounded-3xl bg-[#FFF6E9] dark:bg-[#262015] border border-[#D9822B]/35 p-3.5 sm:p-4 space-y-2.5"
-          >
-            {/* Compact Header with Title + "ไว้ถามทีหลังทั้งหมด" button */}
-            <div className="flex flex-wrap items-center justify-between gap-2 px-0.5">
-              <div className="min-w-0 flex-1">
-                <div className="flex items-center gap-1.5 text-xs sm:text-sm font-semibold text-[#A85917] dark:text-[#F4B96A]">
-                  <TrendingUp className="w-4 h-4 shrink-0" />
-                  <span className="truncate">
-                    {isEn
-                      ? `Challenge Level-Up Advisor (${chubbyCatsNeedingPrompt.length})`
-                      : `ผู้ช่วยแนะนำปรับระดับความท้าทาย (${chubbyCatsNeedingPrompt.length})`}
-                  </span>
-                </div>
-                <p className="text-[11px] text-[#7A6147] dark:text-[#BBA58A] mt-0.5">
-                  {isEn
-                    ? 'Swipe right = Ask later ➡️ · Swipe left = Skip round ⬅️'
-                    : 'ปัดขวา = ไว้ถามทีหลัง ➡️ · ปัดซ้าย = ข้ามรอบนี้ ⬅️'}
-                </p>
-              </div>
-
-              <button
-                type="button"
-                onClick={handleSnoozeAllChallenges}
-                className="min-h-[32px] px-2.5 rounded-xl bg-white/90 dark:bg-[#17211C]/90 border border-[#D9822B]/35 text-[11px] font-semibold text-[#A85917] dark:text-[#F4B96A] hover:bg-[#D9822B]/12 transition-colors inline-flex items-center gap-1 whitespace-nowrap shrink-0"
-              >
-                <Clock className="w-3.5 h-3.5 shrink-0" />
-                <span>{isEn ? 'Ask all later' : 'ไว้ถามทีหลังทั้งหมด'}</span>
-              </button>
-            </div>
-
-            {/* Max 2 visible cards (expandable) with Swipe Right (Snooze) & Swipe Left (Dismiss Round) */}
-            <div className="space-y-2.5">
-              {visibleChallenges.map((chubbyCat) => {
-                const linkedGoal = goals.find((g) => g.id === chubbyCat.goalId);
-                return (
-                  <UnifiedSwipeCard
-                    key={chubbyCat.id}
-                    language={language}
-                    roundedClass="rounded-2xl"
-                    animateExit
-                    snoozeIcon="clock"
-                    completeVariant="dismiss"
-                    snoozeLabel={isEn ? 'Ask later ➡️' : 'ไว้ถามทีหลัง ➡️'}
-                    completeLabel={isEn ? '⬅️ Skip round' : '⬅️ ข้ามรอบนี้'}
-                    onSnoozeTomorrow={() => handleSnoozeChallengeCard(chubbyCat)}
-                    onComplete={() => handleSkipChallengeRound(chubbyCat)}
-                  >
-                    <div className="relative rounded-2xl bg-white/92 dark:bg-[#1B1914]/95 border border-[#D9822B]/25 p-3.5 space-y-2.5">
-                      {/* Quick Close (✕) Button at Top-Right */}
-                      <button
-                        type="button"
-                        onClick={() => handleSnoozeChallengeCard(chubbyCat)}
-                        aria-label={isEn ? 'Snooze this suggestion' : 'ซ่อนคำแนะนำนี้ไว้ถามทีหลัง'}
-                        title={isEn ? 'Ask later' : 'ไว้ถามทีหลัง'}
-                        className="absolute top-2.5 right-2.5 min-h-[28px] min-w-[28px] rounded-lg flex items-center justify-center text-[#7A6147] dark:text-[#BBA58A] hover:text-[#1A2620] dark:hover:text-white hover:bg-black/6 dark:hover:bg-white/10 transition-colors"
-                      >
-                        <X className="w-3.5 h-3.5" />
-                      </button>
-
-                      <div className="flex items-start gap-2.5 pr-7">
-                        <div className="w-9 h-9 rounded-xl bg-[#D9822B]/15 text-[#C26D27] flex items-center justify-center shrink-0 mt-0.5">
-                          <TrendingUp className="w-4 h-4" />
-                        </div>
-                        <div className="min-w-0 flex-1">
-                          <div className="text-[11px] font-semibold text-[#C26D27] dark:text-[#F4B96A]">
-                            {isEn
-                              ? `${chubbyCat.name} is getting pleasantly chubby!`
-                              : `${chubbyCat.name} เริ่มอ้วนตุ้ยนุ้ยแล้ว!`}
-                          </div>
-                          <p className="text-xs sm:text-sm font-medium mt-0.5 leading-relaxed break-words text-[#1A2620] dark:text-[#EDF2EE]">
-                            {isEn ? (
-                              <>
-                                Ready to gently level up{' '}
-                                <strong>
-                                  &ldquo;{linkedGoal?.title || chubbyCat.goalTitle}&rdquo;
-                                </strong>
-                                ?
-                              </>
-                            ) : (
-                              <>
-                                น้องได้รางวัลจาก{' '}
-                                <strong>
-                                  &ldquo;{linkedGoal?.title || chubbyCat.goalTitle}&rdquo;
-                                </strong>{' '}
-                                เยอะเลย อยากปรับเป้าหมายให้ท้าทายขึ้นไหม?
-                              </>
-                            )}
-                          </p>
-                        </div>
-                      </div>
-
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        {linkedGoal && (
-                          <>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                onChallengeGoalUpgrade(linkedGoal.id);
-                                onActionToast?.(
-                                  isEn
-                                    ? 'Goal target leveled up +25%'
-                                    : 'ปรับเป้าหมายท้าทายขึ้น +25% แล้ว',
-                                  linkedGoal.title
-                                );
-                              }}
-                              className="min-h-[34px] px-3 rounded-xl bg-[#2F6B4F] text-white text-xs font-medium hover:bg-[#25573F]"
-                            >
-                              {isEn ? 'Level Up +25%' : 'เพิ่มความท้าทาย +25%'}
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => onEditGoal(linkedGoal)}
-                              className="min-h-[34px] px-3 rounded-xl bg-[#FAF8F4] dark:bg-white/5 border border-black/12 dark:border-white/15 text-xs font-medium"
-                            >
-                              {isEn ? 'Edit Target' : 'ปรับเป้าหมายเอง'}
-                            </button>
-                          </>
-                        )}
-                        <button
-                          type="button"
-                          onClick={() => handleSnoozeChallengeCard(chubbyCat)}
-                          className="min-h-[34px] px-2.5 rounded-xl text-xs text-[#5E6B63] dark:text-[#98A69D] hover:bg-black/5 dark:hover:bg-white/5 ml-auto"
-                        >
-                          {isEn ? 'Later' : 'ไว้ทีหลัง'}
-                        </button>
-                      </div>
-                    </div>
-                  </UnifiedSwipeCard>
-                );
-              })}
-            </div>
-
-            {/* Show All / Collapse Toggle when > 2 suggestions */}
-            {chubbyCatsNeedingPrompt.length > 2 && (
-              <button
-                type="button"
-                onClick={() => setShowAllChallengePrompts((prev) => !prev)}
-                className="w-full min-h-[34px] rounded-xl bg-white/75 dark:bg-white/[0.06] border border-[#D9822B]/25 text-xs font-semibold text-[#A85917] dark:text-[#F4B96A] hover:bg-white dark:hover:bg-white/10 transition-colors flex items-center justify-center gap-1.5"
-              >
-                {showAllChallengePrompts ? (
-                  <>
-                    <span>{isEn ? 'Collapse suggestions' : 'ย่อคำแนะนำลง'}</span>
-                    <ChevronUp className="w-3.5 h-3.5" />
-                  </>
-                ) : (
-                  <>
-                    <span>
-                      {isEn
-                        ? `View all suggestions (${chubbyCatsNeedingPrompt.length})`
-                        : `ดูคำแนะนำทั้งหมด (${chubbyCatsNeedingPrompt.length})`}
-                    </span>
-                    <ChevronDown className="w-3.5 h-3.5" />
-                  </>
-                )}
-              </button>
-            )}
-          </section>
-        );
-      })()}
+      {/* Visual-First Hero: Stacked pink/orange alert banners removed; Living Room starts immediately at top */}
 
       {/* Context-Aware Customize Mode Banner for Cat Sanctuary */}
       {customizeMode && (
@@ -3894,7 +3566,9 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
           </div>
 
           <div className="space-y-1.5">
-            {catterySections.map((sec, idx) => {
+            {catterySections
+              .filter((sec) => sec.id !== 'secretBuffs')
+              .map((sec, idx, visibleList) => {
               const label = CATTERY_SECTION_LABELS[sec.id];
               return (
                 <div
@@ -3922,7 +3596,7 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                         </button>
                         <button
                           type="button"
-                          disabled={idx === catterySections.length - 1}
+                          disabled={idx === visibleList.length - 1}
                           onClick={() => onMoveSection(sec.id, 'down')}
                           aria-label={isEn ? 'Move down' : 'เลื่อนลง'}
                           className="min-h-[30px] min-w-[30px] rounded-lg border border-black/10 dark:border-white/12 flex items-center justify-center disabled:opacity-30 hover:border-[#2F6B4F]"
@@ -3967,8 +3641,14 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
         if (!sec.visible) return null;
 
         if (sec.id === 'roomScene') {
+          const presentCatsCount = activeCats.filter((c) => c.unlocked && !c.isRunaway).length;
           return (
-            <div key="roomScene" ref={livingRoomRef} data-tour="cat-living-room" className="scroll-mt-20">
+            <div
+              key="roomScene"
+              ref={livingRoomRef}
+              data-tour="cat-living-room"
+              className="scroll-mt-20 space-y-2.5"
+            >
               <CatLivingRoom
                 cats={activeCats}
                 unlockedCatCount={cats.filter((c) => c.unlocked).length}
@@ -3983,201 +3663,352 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                 shopCoins={availableMilestoneCoins}
                 onOpenShop={() => setShowShopModal(true)}
                 language={language}
+                visualMoodIcons
+                celebrateAllTick={sanctuaryCelebrateTick}
               />
+
+              {/* Single Primary Action Row Directly Below Scene (Quota merged into button) */}
+              <button
+                type="button"
+                onClick={handleCareAllCats}
+                disabled={presentCatsCount === 0}
+                className="w-full min-h-[44px] px-4 rounded-2xl bg-[var(--accent)] hover:bg-[var(--accent-hover)] disabled:opacity-45 text-white text-sm font-semibold inline-flex items-center justify-center gap-2 whitespace-nowrap shadow-xs transition-colors cursor-pointer"
+              >
+                <span aria-hidden="true">🤍</span>
+                <span>{isEn ? 'Pet / Feed All Cats' : 'ลูบหัว / ป้อนขนมทั้งหมด'}</span>
+                <span className="px-2 py-0.5 rounded-lg bg-white/20 text-xs font-mono-num font-bold">
+                  {presentCatsCount}/{activeCats.length}
+                </span>
+              </button>
             </div>
           );
         }
 
         if (sec.id === 'secretBuffs') {
-          if (unlockedSecretCats.length === 0) return null;
-          return (
-            <section
-              key="secretBuffs"
-              aria-label={isEn ? 'Secret Cat Buffs & Shared Treats' : 'บัฟพิเศษจากแมวซีเคร็ตและแต้มขนมส่วนกลาง'}
-              className="rounded-2xl bg-gradient-to-r from-[#FFF9ED] via-[#FAF8F4] to-[#F2F8F4] dark:from-[#211E15] dark:via-[#17211C] dark:to-[#131C18] border border-amber-400/35 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2"
-            >
-              <div className="flex flex-wrap items-center gap-2 min-w-0">
-                <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-amber-800 dark:text-amber-300 shrink-0">
-                  <Sparkles className="w-3.5 h-3.5 text-amber-500 shrink-0" />
-                  <span>
-                    {isEn
-                      ? `Active Buffs (${unlockedSecretCats.length})`
-                      : `สกิลแมวซีเคร็ต (${unlockedSecretCats.length})`}
-                  </span>
-                </span>
-
-                <div className="flex flex-wrap items-center gap-1.5">
-                  {unlockedSecretCats.map((sc) => {
-                    const meta = sc.secretId ? SECRET_CAT_MAP[sc.secretId] : null;
-                    if (!meta) return null;
-                    return (
-                      <button
-                        key={sc.id}
-                        type="button"
-                        onClick={() => {
-                          setSelectedCatId(sc.id);
-                          setCatCardMode('large');
-                          detailCardRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-                        }}
-                        className="min-h-[28px] px-2.5 rounded-xl bg-white/90 dark:bg-[#17211C]/90 border border-amber-400/40 text-[11px] font-medium text-[#1A2620] dark:text-[#EDF2EE] hover:border-[#2F6B4F] inline-flex items-center gap-1 transition-colors"
-                      >
-                        <span aria-hidden="true">✨</span>
-                        <span className="font-semibold">{sc.name}:</span>
-                        <span className="text-[#2F6B4F] dark:text-[#7AC49D]">
-                          {isEn ? meta.buffShortEn : meta.buffShortTh}
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
-              <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-white/90 dark:bg-[#17211C]/90 border border-amber-400/35 text-xs font-mono-num font-semibold text-[#C26D27] shrink-0">
-                <Cookie className="w-3.5 h-3.5 shrink-0" />
-                <span>{sharedTreats.toLocaleString(locale)}</span>
-                <span className="text-[10px] font-sans font-normal text-[#5E6B63] dark:text-[#98A69D]">
-                  {isEn ? 'Shared Treats' : 'ขนมส่วนกลาง'}
-                </span>
-              </div>
-            </section>
-          );
+          return null;
         }
 
         if (sec.id !== 'catDetailCard') return null;
 
         return (
           <React.Fragment key="catDetailCard">
-      {/* Single Unified Cat Card: Switch effortlessly between Crisp Compact Card & Large Showcase + Compact Health Bars */}
-      {activeCat && stageInfo ? (
-        <div
-          ref={detailCardRef}
-          onTouchStart={handleDetailSwipeStart}
-          onTouchEnd={handleDetailSwipeEnd}
-          className="space-y-2.5 scroll-mt-20"
-        >
-          {/* Compact Top Toolbar: Status Filter + Cat Stepper + Card Size Toggle */}
-          <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-2xl bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10">
-            <div className="flex items-center gap-2 min-w-0">
-              {displayCats.length > 1 && (
+      {activeCats.length === 0 ? (
+        <div className="bg-[#FFFDF9] dark:bg-[#231B16] border border-dashed border-[#DFCBB8] dark:border-[#3A2E26] rounded-3xl p-10 text-center space-y-3">
+          <Sparkles className="w-8 h-8 text-[var(--accent)] mx-auto" />
+          <h3 className="text-base font-semibold text-[#4A3525] dark:text-[#F4ECE4]">
+            {isEn ? 'No cats in your sanctuary yet' : 'ยังไม่มีน้องแมวในบ้าน'}
+          </h3>
+          <p className="text-sm text-[#7A5E48] dark:text-[#C8B7A6]">
+            {isEn
+              ? 'Create your first goal to adopt a companion kitten.'
+              : 'ตั้งเป้าหมายแรกของคุณเพื่อรับลูกแมวประจำเป้าหมายมาดูแลได้เลย'}
+          </p>
+          <button
+            type="button"
+            onClick={() => onOpenOnboarding()}
+            className="min-h-[44px] px-5 rounded-xl bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white text-sm font-semibold whitespace-nowrap"
+          >
+            {isEn ? 'Set Goal & Adopt a Cat' : 'ตั้งเป้าหมายและรับน้องแมว'}
+          </button>
+        </div>
+      ) : (
+        <div ref={detailCardRef} className="space-y-3 scroll-mt-20">
+          {/* Compact Grid Header + Filter Chips */}
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 px-1">
+            <h2 className="text-sm font-bold text-[#4A3525] dark:text-[#F4ECE4]">
+              {isEn ? `My Cats (${displayCats.length})` : `น้องแมวของฉัน (${displayCats.length})`}
+            </h2>
+            <div
+              role="group"
+              aria-label={isEn ? 'Filter cats by status' : 'กรองสถานะน้องแมว'}
+              className="inline-flex flex-wrap items-center p-0.5 rounded-xl bg-[#FAF5EC] dark:bg-[#2B221C] border border-[#E5D4C1] dark:border-[#3A2E26] self-start sm:self-auto"
+            >
+              <button
+                type="button"
+                onClick={() => setStatusFilter('all')}
+                className={`min-h-[30px] px-2.5 rounded-lg text-[11px] font-semibold whitespace-nowrap transition-colors ${
+                  statusFilter === 'all'
+                    ? 'bg-[var(--accent)] text-white shadow-xs'
+                    : 'text-[#7A5E48] dark:text-[#C8B7A6]'
+                }`}
+              >
+                {isEn ? `All (${activeCats.length})` : `ทั้งหมด (${activeCats.length})`}
+              </button>
+              <button
+                type="button"
+                onClick={() => setStatusFilter('hungry')}
+                disabled={hungryActiveCats.length === 0}
+                className={`min-h-[30px] px-2.5 rounded-lg text-[11px] font-semibold whitespace-nowrap transition-colors ${
+                  statusFilter === 'hungry'
+                    ? 'bg-[var(--accent)] text-white shadow-xs'
+                    : hungryActiveCats.length > 0
+                    ? 'text-[var(--accent)] dark:text-[var(--accent-dark-text)]'
+                    : 'text-[#8A705B]/45 cursor-not-allowed'
+                }`}
+              >
+                {isEn ? `Hungry (${hungryActiveCats.length})` : `หิว (${hungryActiveCats.length})`}
+              </button>
+              {chubbyActiveCats.length > 0 && (
                 <button
                   type="button"
-                  onClick={() => handleStepActiveCat(-1)}
-                  aria-label={isEn ? 'Previous cat' : 'ดูน้องแมวตัวก่อนหน้า'}
-                  className="min-h-[34px] min-w-[34px] rounded-xl bg-[#FAF8F4] dark:bg-white/5 border border-black/8 dark:border-white/10 flex items-center justify-center hover:border-[#2F6B4F] shrink-0"
+                  onClick={() => setStatusFilter('chubby')}
+                  className={`min-h-[30px] px-2.5 rounded-lg text-[11px] font-semibold whitespace-nowrap transition-colors ${
+                    statusFilter === 'chubby'
+                      ? 'bg-[var(--accent)] text-white shadow-xs'
+                      : 'text-[var(--accent)] dark:text-[var(--accent-dark-text)]'
+                  }`}
                 >
-                  <ChevronLeft className="w-4 h-4" />
+                  {isEn ? `Chubby (${chubbyActiveCats.length})` : `อ้วน (${chubbyActiveCats.length})`}
                 </button>
               )}
-              <div className="min-w-0">
-                <div className="text-xs font-semibold truncate">
-                  {activeCat.unlocked
-                    ? activeCat.name
-                    : isEn
-                    ? 'Mystery Cat'
-                    : 'น้องแมวปริศนา'}{' '}
-                  {displayCats.length > 1 && (
-                    <span className="font-mono-num text-[#5E6B63] dark:text-[#98A69D] font-normal">
-                      ({activeCatIndex + 1}/{displayCats.length})
-                    </span>
-                  )}
-                </div>
-              </div>
-              {displayCats.length > 1 && (
-                <button
-                  type="button"
-                  onClick={() => handleStepActiveCat(1)}
-                  aria-label={isEn ? 'Next cat' : 'ดูน้องแมวตัวถัดไป'}
-                  className="min-h-[34px] min-w-[34px] rounded-xl bg-[#FAF8F4] dark:bg-white/5 border border-black/8 dark:border-white/10 flex items-center justify-center hover:border-[#2F6B4F] shrink-0"
-                >
-                  <ChevronRight className="w-4 h-4" />
-                </button>
-              )}
-            </div>
-
-            <div className="flex flex-wrap items-center gap-1.5 ml-auto max-w-full">
-              {/* Short Status Filter Controls */}
-              <div
-                role="group"
-                aria-label={isEn ? 'Filter cats by status' : 'กรองสถานะน้องแมว'}
-                className="inline-flex items-center p-0.5 rounded-xl bg-[#FAF8F4] dark:bg-white/5 border border-black/8 dark:border-white/10 shrink-0"
-              >
-                <button
-                  type="button"
-                  onClick={() => setStatusFilter('all')}
-                  className={`min-h-[30px] px-2 rounded-lg text-[11px] font-medium whitespace-nowrap transition-colors ${
-                    statusFilter === 'all'
-                      ? 'bg-white dark:bg-[#17211C] text-[#1A2620] dark:text-white shadow-xs'
-                      : 'text-[#5E6B63] dark:text-[#98A69D]'
-                  }`}
-                >
-                  {isEn ? `All (${activeCats.length})` : `ทั้งหมด (${activeCats.length})`}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setStatusFilter('hungry')}
-                  disabled={hungryActiveCats.length === 0}
-                  className={`min-h-[30px] px-2 rounded-lg text-[11px] font-medium whitespace-nowrap transition-colors ${
-                    statusFilter === 'hungry'
-                      ? 'bg-rose-600 text-white shadow-xs'
-                      : hungryActiveCats.length > 0
-                      ? 'text-rose-700 dark:text-rose-300'
-                      : 'text-[#5E6B63]/50 dark:text-[#98A69D]/50 cursor-not-allowed'
-                  }`}
-                >
-                  {isEn
-                    ? `Hungry (${hungryActiveCats.length})`
-                    : `หิว (${hungryActiveCats.length})`}
-                </button>
-                {chubbyActiveCats.length > 0 && (
-                  <button
-                    type="button"
-                    onClick={() => setStatusFilter('chubby')}
-                    className={`min-h-[30px] px-2 rounded-lg text-[11px] font-medium whitespace-nowrap transition-colors ${
-                      statusFilter === 'chubby'
-                        ? 'bg-[#C26D27] text-white shadow-xs'
-                        : 'text-[#C26D27] dark:text-[#F0B45A]'
-                    }`}
-                  >
-                    {isEn
-                      ? `Chubby (${chubbyActiveCats.length})`
-                      : `อ้วน (${chubbyActiveCats.length})`}
-                  </button>
-                )}
-              </div>
-
-              {/* Segmented Mode Switch: Compact Card vs Full-Body Card */}
-              <div
-                role="group"
-                aria-label={isEn ? 'Cat card view mode' : 'รูปแบบการ์ดน้องแมว'}
-                className="inline-flex items-center p-0.5 rounded-xl bg-[#FAF8F4] dark:bg-white/5 border border-black/8 dark:border-white/10 shrink-0"
-              >
-                <button
-                  type="button"
-                  onClick={() => setCatCardMode('compact')}
-                  className={`min-h-[30px] px-2 rounded-lg text-[11px] font-medium inline-flex items-center gap-1 transition-colors whitespace-nowrap ${
-                    catCardMode === 'compact'
-                      ? 'bg-white dark:bg-[#17211C] text-[#1A2620] dark:text-white shadow-xs'
-                      : 'text-[#5E6B63] dark:text-[#98A69D] hover:text-[#1A2620] dark:hover:text-white'
-                  }`}
-                >
-                  <Minimize2 className="w-3 h-3 shrink-0" />
-                  <span>{isEn ? 'Compact' : 'การ์ดเล็ก'}</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setCatCardMode('large')}
-                  className={`min-h-[30px] px-2 rounded-lg text-[11px] font-medium inline-flex items-center gap-1 transition-colors whitespace-nowrap ${
-                    catCardMode === 'large'
-                      ? 'bg-[#2F6B4F] text-white shadow-xs'
-                      : 'text-[#5E6B63] dark:text-[#98A69D] hover:text-[#1A2620] dark:hover:text-white'
-                  }`}
-                >
-                  <Maximize2 className="w-3 h-3 shrink-0" />
-                  <span>{isEn ? 'Full Body' : 'การ์ดใหญ่'}</span>
-                </button>
-              </div>
             </div>
           </div>
+
+          {/* Compact 3-Column Cat Grid (Tap any card to open Cat Detail Modal) */}
+          <div className="grid grid-cols-3 gap-2 sm:gap-2.5">
+            {displayCats.map((cat) => {
+              const catCare = getCatCareStatus(cat, todayKey);
+              const catStage = getCatStageInfo(cat.xp);
+              const catBreed = getCatCoatMeta(cat.coat);
+              const catChubby = !cat.isSecret && isCatChubby(cat);
+              const catPlump = !cat.isSecret ? getCatPlumpness(cat, catCare.isThin) : 0;
+              const catBond = cat.isSecret ? getBondingInfo(cat.bondingXp ?? 0) : null;
+              const isSelected = activeCat?.id === cat.id;
+
+              const bar1Pct = cat.isSecret ? Math.min(100, Math.max(10, cat.happiness)) : Math.min(100, Math.max(0, cat.fullness));
+              const stageXpPct = catStage.nextXp
+                ? Math.min(
+                    100,
+                    Math.max(
+                      0,
+                      Math.round(
+                        ((cat.xp - catStage.minXp) / Math.max(1, catStage.nextXp - catStage.minXp)) *
+                          100
+                      )
+                    )
+                  )
+                : 100;
+              const bar2Pct = cat.isSecret ? catBond?.pct ?? 0 : stageXpPct;
+
+              const isGoldenSpecial = Boolean(cat.isSecret || cat.secretId);
+              let statusBadge: { label: string; cls: string } | null = null;
+              if (!cat.unlocked) {
+                statusBadge = {
+                  label: '?',
+                  cls: 'bg-[#FAF5EC] text-[#7A5E48] border-[#E5D4C1] dark:bg-[#2B221C] dark:text-[#C8B7A6] dark:border-[#3A2E26]',
+                };
+              } else if (isGoldenSpecial) {
+                statusBadge = {
+                  label: '👑',
+                  cls: 'bg-[#FFF4CF] text-[#9A6510] border-[#E5B852] dark:bg-[#3A2D14] dark:text-[#F6CB6C] dark:border-[#B68934]',
+                };
+              } else if (catCare.isRunaway) {
+                statusBadge = {
+                  label: '💛',
+                  cls: 'bg-[var(--accent-soft)] text-[var(--accent)] border-[var(--accent-border)] dark:text-[var(--accent-dark-text)]',
+                };
+              } else if (!cat.isSecret && (catCare.isThin || cat.fullness < 50)) {
+                statusBadge = {
+                  label: '🥣',
+                  cls: 'bg-[#FFF3E0] text-[#B86320] border-[#F0CFA8] dark:bg-[#332414] dark:text-[#F4B96A] dark:border-[#5C3D1F]',
+                };
+              } else if (catChubby) {
+                statusBadge = {
+                  label: '✨',
+                  cls: 'bg-[var(--accent-soft)] text-[var(--accent)] border-[var(--accent-border)] dark:text-[var(--accent-dark-text)]',
+                };
+              }
+
+              return (
+                <button
+                  key={cat.id}
+                  type="button"
+                  onClick={() => {
+                    setSelectedCatId(cat.id);
+                    setCatCardMode('large');
+                    setEditingName(false);
+                    setReactionText('');
+                    setCatDetailModalOpen(true);
+                  }}
+                  className={`relative text-left rounded-2xl border p-2 sm:p-2.5 transition-all active:scale-[0.98] cursor-pointer space-y-1.5 min-w-0 ${
+                    isGoldenSpecial && cat.unlocked
+                      ? isSelected
+                        ? 'bg-gradient-to-br from-[#FFF9E6] via-[#FFF2CC] to-[#FCE5A6] dark:from-[#2F2513] dark:via-[#261E10] dark:to-[#1E170C] border-[#C9912A] ring-1 ring-[#D9A441] shadow-xs'
+                        : 'bg-gradient-to-br from-[#FFF9E6] via-[#FFF2CC] to-[#FCE5A6] dark:from-[#2F2513] dark:via-[#261E10] dark:to-[#1E170C] border-[#D9A441] dark:border-[#C7963A]/85 hover:border-[#B87E1A] shadow-2xs'
+                      : isSelected
+                      ? 'bg-[#FFFDF9] dark:bg-[#231B16] border-[var(--accent)] ring-1 ring-[var(--accent)]'
+                      : 'bg-[#FFFDF9] dark:bg-[#231B16] border-[#E5D4C1] dark:border-[#3A2E26] hover:border-[var(--accent)]'
+                  }`}
+                >
+                  {statusBadge && (
+                    <span
+                      className={`absolute top-1.5 right-1.5 px-1.5 py-0.5 rounded-full border text-[9px] font-semibold leading-none whitespace-nowrap ${statusBadge.cls}`}
+                    >
+                      {statusBadge.label}
+                    </span>
+                  )}
+
+                  {/* Compact Cat Avatar */}
+                  <div className="flex items-center justify-center pt-1">
+                    {!cat.unlocked ? (
+                      <div className="w-[46px] h-[46px] rounded-xl bg-[#FAF5EC] dark:bg-[#2B221C] border border-dashed border-[#DFCBB8] dark:border-[#4A3B30] flex items-center justify-center text-lg font-bold text-[var(--accent)] dark:text-[var(--accent-dark-text)]">
+                        ?
+                      </div>
+                    ) : catCare.isRunaway ? (
+                      <div className="w-[46px] h-[46px] rounded-xl bg-[var(--accent-soft)] flex items-center justify-center text-xl">
+                        🐾
+                      </div>
+                    ) : (
+                      <CatSvg
+                        coat={cat.coat}
+                        stage={cat.isSecret ? 4 : catStage.stage}
+                        size={48}
+                        animState="idle"
+                        chubby={catChubby}
+                        plumpness={catPlump}
+                        thin={catCare.isThin}
+                        secretId={cat.secretId}
+                      />
+                    )}
+                  </div>
+
+                  {/* Name + Breed */}
+                  <div className="text-center min-w-0">
+                    <div
+                      className={`text-[11px] sm:text-xs font-bold line-clamp-1 break-words leading-snug ${
+                        isGoldenSpecial && cat.unlocked
+                          ? 'text-[#6A450A] dark:text-[#FCE1A0]'
+                          : 'text-[#4A3525] dark:text-[#F4ECE4]'
+                      }`}
+                    >
+                      {cat.unlocked
+                        ? cat.name
+                        : isEn
+                        ? 'Mystery'
+                        : 'แมวปริศนา'}
+                    </div>
+                    <div
+                      className={`text-[9px] sm:text-[10px] line-clamp-1 ${
+                        isGoldenSpecial && cat.unlocked
+                          ? 'text-[#9A6819] dark:text-[#E2BC6D] font-medium'
+                          : 'text-[#8A705B] dark:text-[#B8A595]'
+                      }`}
+                    >
+                      {!cat.unlocked
+                        ? isEn
+                          ? 'Locked'
+                          : 'รอเปิดตัว'
+                        : cat.isSecret
+                        ? isEn
+                          ? '✨ Special'
+                          : '✨ พิเศษ'
+                        : isEn
+                        ? catBreed.nameEn
+                        : catBreed.nameTh}
+                    </div>
+                  </div>
+
+                  {/* Compact Fullness + Level Bars */}
+                  <div className="space-y-1 pt-0.5">
+                    <div className="flex items-center gap-1">
+                      <span className="text-[8px] sm:text-[9px] text-[#8A705B] dark:text-[#B8A595] shrink-0">
+                        {cat.isSecret ? (isEn ? 'Mood' : 'สุข') : isEn ? 'Full' : 'อิ่ม'}
+                      </span>
+                      <div className="flex-1 h-1.5 rounded-full bg-black/8 dark:bg-white/10 overflow-hidden">
+                        <div
+                          className={`h-full rounded-full transition-all ${
+                            isGoldenSpecial
+                              ? 'bg-[#D4942A]'
+                              : bar1Pct < 45
+                              ? 'bg-amber-500'
+                              : 'bg-[var(--accent)]'
+                          }`}
+                          style={{ width: `${bar1Pct}%` }}
+                        />
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-1">
+                      <span className="text-[8px] sm:text-[9px] text-[#8A705B] dark:text-[#B8A595] shrink-0 font-mono-num">
+                        {cat.isSecret
+                          ? `Lv.${catBond?.level ?? 1}`
+                          : `Lv.${catStage.stage}`}
+                      </span>
+                      <div className="flex-1 h-1.5 rounded-full bg-black/8 dark:bg-white/10 overflow-hidden">
+                        <div
+                          className={`h-full rounded-full transition-all ${
+                            isGoldenSpecial
+                              ? 'bg-[#B37514] dark:bg-[#E7B657]'
+                              : 'bg-[#8D6E63] dark:bg-[#B8927B]'
+                          }`}
+                          style={{ width: `${Math.max(8, bar2Pct)}%` }}
+                        />
+                      </div>
+                    </div>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+
+          {/* Cat Detail Modal / Bottom Sheet (Compact Single-Screen Layout) */}
+          {catDetailModalOpen && activeCat && stageInfo && (
+            <div
+              className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4"
+              onClick={() => setCatDetailModalOpen(false)}
+              role="dialog"
+              aria-modal="true"
+              aria-label={isEn ? 'Cat Care & Details' : 'รายละเอียดและดูแลน้องแมว'}
+            >
+              <div
+                onClick={(e) => e.stopPropagation()}
+                onTouchStart={handleDetailSwipeStart}
+                onTouchEnd={handleDetailSwipeEnd}
+                className="w-full sm:max-w-lg max-h-[92vh] overflow-y-auto bg-[#FAF5EC] dark:bg-[#191512] border border-[#E5D4C1] dark:border-[#3A2E26] rounded-t-3xl sm:rounded-3xl p-3 sm:p-4 shadow-2xl space-y-2.5"
+              >
+                {/* Mobile Drag Handle */}
+                <div className="w-9 h-1 rounded-full bg-[#C8B7A6]/60 mx-auto sm:hidden -mt-0.5" />
+
+                {/* Modal Header: Stepper (< 15/23 >) + Close (✕) ONLY — No duplicate cat name */}
+                <div className="flex items-center justify-between gap-2">
+                  <div className="inline-flex items-center gap-1">
+                    {displayCats.length > 1 ? (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => handleStepActiveCat(-1)}
+                          aria-label={isEn ? 'Previous cat' : 'ดูน้องแมวตัวก่อนหน้า'}
+                          className="min-h-[32px] min-w-[32px] rounded-xl bg-[#FFFDF9] dark:bg-[#231B16] border border-[#E5D4C1] dark:border-[#3A2E26] flex items-center justify-center hover:border-[var(--accent)] cursor-pointer"
+                        >
+                          <ChevronLeft className="w-4 h-4 text-[#4A3525] dark:text-[#F4ECE4]" />
+                        </button>
+                        <span className="px-2 font-mono-num text-xs font-semibold text-[#6A5240] dark:text-[#C8B7A6] whitespace-nowrap">
+                          {activeCatIndex + 1}/{displayCats.length}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => handleStepActiveCat(1)}
+                          aria-label={isEn ? 'Next cat' : 'ดูน้องแมวตัวถัดไป'}
+                          className="min-h-[32px] min-w-[32px] rounded-xl bg-[#FFFDF9] dark:bg-[#231B16] border border-[#E5D4C1] dark:border-[#3A2E26] flex items-center justify-center hover:border-[var(--accent)] cursor-pointer"
+                        >
+                          <ChevronRight className="w-4 h-4 text-[#4A3525] dark:text-[#F4ECE4]" />
+                        </button>
+                      </>
+                    ) : (
+                      <span className="font-mono-num text-xs font-semibold text-[#6A5240] dark:text-[#C8B7A6] px-1">
+                        1/1
+                      </span>
+                    )}
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => setCatDetailModalOpen(false)}
+                    aria-label={isEn ? 'Close cat details' : 'ปิดหน้าต่างน้องแมว'}
+                    className="min-h-[32px] min-w-[32px] rounded-xl bg-[#FFFDF9] dark:bg-[#231B16] border border-[#E5D4C1] dark:border-[#3A2E26] flex items-center justify-center text-[#7A5E48] dark:text-[#C8B7A6] hover:text-[#4A3525] shrink-0 cursor-pointer"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
 
           {catCardMode === 'compact' ? (
             /* === COMPACT QUICK-VIEW CAT CARD (Full-Width Balanced Text, Zero Cramping) === */
@@ -4592,46 +4423,9 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
             </div>
           </section>
         ) : (
-          <section className="bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 rounded-3xl p-4 sm:p-6 space-y-5 overflow-hidden">
-            {/* Top Header: 2 clean horizontal rows (no vertical squeezing, cat visual sits directly underneath) */}
-            <div className="space-y-2">
-              {/* Row 1: Breed / Dimension label + Bonding / Stage status (flex-1 min-w-0) + Share button (shrink-0) */}
-              <div className="flex items-start justify-between gap-2.5">
-                <div className="flex-1 min-w-0 flex flex-wrap items-center gap-x-2 gap-y-1">
-                  <span className="text-xs font-medium text-[#5E6B63] dark:text-[#98A69D] leading-snug">
-                    {activeCat.isSecret && activeSecretMeta
-                      ? isEn
-                        ? `✨ Secret Breed • ${activeSecretMeta.breedEn}`
-                        : `✨ สายพันธุ์พิเศษ • ${activeSecretMeta.breedTh}`
-                      : isEn
-                      ? `${DIMENSION_MAP[activeCat.dimension].labelEn} • ${CAT_COATS[activeCat.coat].breedEn}`
-                      : `${DIMENSION_MAP[activeCat.dimension].labelTh} • ${CAT_COATS[activeCat.coat].breedTh}`}
-                  </span>
-                  <span className="inline-flex items-center px-2 py-0.5 rounded-lg text-[11px] font-semibold whitespace-nowrap bg-[#EBF3EE] dark:bg-[#2F6B4F]/25 text-[#2F6B4F] dark:text-[#7AC49D]">
-                    {activeCat.isSecret && activeBondingInfo
-                      ? isEn
-                        ? `Bonding Lv.${activeBondingInfo.level}${activeBondingInfo.level >= 10 ? ' (MAX)' : ''}`
-                        : `ความสนิท Lv.${activeBondingInfo.level}${activeBondingInfo.level >= 10 ? ' (MAX)' : ''}`
-                      : isEn
-                      ? stageInfo.labelEn
-                      : stageInfo.labelTh}
-                  </span>
-                </div>
-
-                {onShareCat && (
-                  <button
-                    type="button"
-                    onClick={() => onShareCat(activeCat)}
-                    aria-label={t.shareCatBtn}
-                    title={t.shareCatBtn}
-                    className="shrink-0 min-h-[40px] min-w-[40px] rounded-xl bg-[#FAF8F4] dark:bg-white/5 border border-black/10 dark:border-white/12 flex items-center justify-center hover:border-[#2F6B4F] transition-colors"
-                  >
-                    <Share2 className="w-4 h-4 text-[#2F6B4F] dark:text-[#7AC49D]" />
-                  </button>
-                )}
-              </div>
-
-              {/* Row 2: Large single-line cat name + edit icon, with status subtitle underneath */}
+          <section className="bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 rounded-3xl p-3.5 sm:p-4 space-y-3 overflow-hidden">
+            {/* Compact De-duplicated Identity Header: Line 1 = Name + Edit + Share, Line 2 = Concise Single-Row Metadata */}
+            <div className="space-y-1">
               {editingName ? (
                 <form onSubmit={handleSaveRename} className="flex items-center gap-2">
                   <input
@@ -4640,89 +4434,107 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                     onChange={(e) => setDraftName(e.target.value)}
                     maxLength={24}
                     autoFocus
-                    className="flex-1 min-w-0 h-10 px-3 rounded-xl border border-black/15 dark:border-white/20 bg-white dark:bg-[#101714] text-sm font-semibold"
+                    className="flex-1 min-w-0 h-9 px-3 rounded-xl border border-black/15 dark:border-white/20 bg-white dark:bg-[#101714] text-sm font-semibold"
                   />
                   <button
                     type="submit"
                     aria-label={isEn ? 'Save cat name' : 'บันทึกชื่อแมว'}
-                    className="shrink-0 h-10 px-3.5 rounded-xl bg-[#2F6B4F] text-white text-xs font-medium flex items-center gap-1"
+                    className="shrink-0 h-9 px-3 rounded-xl bg-[#2F6B4F] text-white text-xs font-semibold inline-flex items-center gap-1"
                   >
                     <Check className="w-3.5 h-3.5" />
                     <span>{isEn ? 'Save' : 'บันทึก'}</span>
                   </button>
                 </form>
               ) : (
-                <div className="min-w-0 space-y-0.5">
-                  <div className="flex items-center gap-1.5 min-w-0">
-                    <h2 className="text-xl sm:text-2xl font-bold text-[#1E2A22] dark:text-[#EDF2EE] leading-tight truncate">
-                      {activeCat.name}
-                    </h2>
-                    <button
-                      type="button"
-                      onClick={handleStartRename}
-                      aria-label={isEn ? 'Rename cat' : 'เปลี่ยนชื่อแมว'}
-                      className="shrink-0 p-1.5 rounded-lg text-[#5E6B63] dark:text-[#98A69D] hover:bg-black/5 dark:hover:bg-white/10 transition-colors"
-                    >
-                      <Edit3 className="w-3.5 h-3.5" />
-                    </button>
+                <>
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-1 min-w-0">
+                      <h2 className="text-lg sm:text-xl font-bold text-[#1E2A22] dark:text-[#EDF2EE] leading-tight truncate">
+                        {activeCat.name}
+                      </h2>
+                      <button
+                        type="button"
+                        onClick={handleStartRename}
+                        aria-label={isEn ? 'Rename cat' : 'เปลี่ยนชื่อแมว'}
+                        className="shrink-0 p-1.5 rounded-lg text-[#5E6B63] dark:text-[#98A69D] hover:bg-black/5 dark:hover:bg-white/10 transition-colors cursor-pointer"
+                      >
+                        <Edit3 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+
+                    {onShareCat && (
+                      <button
+                        type="button"
+                        onClick={() => onShareCat(activeCat)}
+                        aria-label={t.shareCatBtn}
+                        title={t.shareCatBtn}
+                        className="shrink-0 min-h-[34px] min-w-[34px] rounded-xl bg-[#FAF8F4] dark:bg-white/5 border border-black/10 dark:border-white/12 flex items-center justify-center hover:border-[#2F6B4F] transition-colors cursor-pointer"
+                      >
+                        <Share2 className="w-4 h-4 text-[#2F6B4F] dark:text-[#7AC49D]" />
+                      </button>
+                    )}
                   </div>
-                  <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs">
-                    <span
-                      className={`font-medium ${
-                        activeCat.isSecret
-                          ? 'text-amber-700 dark:text-amber-300'
-                          : activeCatCare?.isThin
-                          ? 'text-rose-600 dark:text-rose-300'
-                          : activeCatPlumpness >= 0.72
-                          ? 'text-[#C26D27]'
-                          : 'text-[#5E6B63] dark:text-[#98A69D]'
-                      }`}
-                    >
-                      • {activeCatBodyLabel}
-                    </span>
-                    <span className="text-[11px] font-mono-num text-[#5E6B63] dark:text-[#98A69D]">
-                      {activeCat.isSecret
-                        ? isEn
-                          ? '· Never hungry · Never runs away'
-                          : '· ไม่หิวโซ · ไม่หนีเที่ยว'
-                        : isEn
-                        ? `· Stage ${stageInfo.stage}/4 · ${activeCat.mealsEaten} meals`
-                        : `· ระยะ ${stageInfo.stage}/4 · ${activeCat.mealsEaten} มื้อ`}
-                    </span>
+
+                  {/* Single-Line Concise Metadata (Breed · Dimension · Body Status) */}
+                  <div className="text-xs text-[#5E6B63] dark:text-[#98A69D] truncate">
+                    {activeCat.isSecret && activeSecretMeta ? (
+                      <>
+                        <span className="text-amber-700 dark:text-amber-300 font-semibold">
+                          ✨ {isEn ? 'Special' : 'สายพันธุ์พิเศษ'}
+                        </span>
+                        {' · '}
+                        <span>{isEn ? activeSecretMeta.breedEn : activeSecretMeta.breedTh}</span>
+                        {' · '}
+                        <span>{isEn ? 'Always cheerful' : 'อารมณ์ดีเสมอ'}</span>
+                      </>
+                    ) : (
+                      <>
+                        <span>
+                          {isEn ? CAT_COATS[activeCat.coat].breedEn : CAT_COATS[activeCat.coat].breedTh}
+                        </span>
+                        {' · '}
+                        <span>
+                          {isEn
+                            ? DIMENSION_MAP[activeCat.dimension].labelEn
+                            : DIMENSION_MAP[activeCat.dimension].labelTh}
+                        </span>
+                        {' · '}
+                        <span
+                          className={`font-medium ${
+                            activeCatCare?.isThin
+                              ? 'text-rose-600 dark:text-rose-300'
+                              : activeCatPlumpness >= 0.72
+                              ? 'text-[#C26D27]'
+                              : 'text-[#1E2A22] dark:text-[#EDF2EE]'
+                          }`}
+                        >
+                          {activeCatBodyLabel}
+                        </span>
+                      </>
+                    )}
                   </div>
-                </div>
+                </>
               )}
             </div>
 
-            {/* Cozy Cat Visual Stage: Remaining Food Counter (top-left) + Cat Image (center) + Food/Snack/Play Icon Controls (right side) */}
-            <div className="rounded-3xl bujo-dots bg-[#FAF6EC] dark:bg-[#111915] border border-black/6 dark:border-white/8 p-3.5 sm:p-5 relative overflow-hidden">
-              {/* Top-left remaining food units counter */}
-              <div className="flex items-center justify-between gap-2 mb-2 relative z-10">
+            {/* Compact Cat Stage (~20% shorter) + Horizontal 1-Row Feed & Pet Controls at Bottom */}
+            <div className="rounded-2xl bujo-dots bg-[#FAF6EC] dark:bg-[#111915] border border-black/6 dark:border-white/8 p-2.5 sm:p-3 relative overflow-hidden space-y-2">
+              {/* Top-left remaining fish/treats badge + Top-right reaction chip */}
+              <div className="flex items-center justify-between gap-2 relative z-10">
                 <div
                   aria-live="polite"
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white/95 dark:bg-[#17211C]/95 border border-[#D9822B]/30 shadow-xs"
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-white/95 dark:bg-[#17211C]/95 border border-[#D9822B]/30 shadow-2xs"
                 >
-                  {activeCat.isSecret ? (
-                    <Cookie className="w-4 h-4 text-[#C26D27] shrink-0" />
-                  ) : (
-                    <Fish className="w-4 h-4 text-[#C26D27] shrink-0" />
-                  )}
-                  <span className="text-sm font-mono-num font-bold text-[#C26D27]">
-                    {effectiveTreatBank.toLocaleString(locale)}
+                  <span aria-hidden="true" className="text-sm leading-none">
+                    {activeCat.isSecret ? '🍪' : '🐟'}
                   </span>
-                  <span className="text-[11px] text-[#5E6B63] dark:text-[#98A69D]">
-                    {activeCat.isSecret
-                      ? isEn
-                        ? 'shared treats'
-                        : 'ขนมส่วนกลาง'
-                      : isEn
-                      ? 'food'
-                      : 'หน่วย'}
+                  <span className="text-xs font-mono-num font-bold text-[#C26D27]">
+                    {effectiveTreatBank.toLocaleString(locale)}
                   </span>
                   {foodDeltaBadge && (
                     <span
                       key={foodDeltaBadge.id}
-                      className="ml-1 text-xs font-mono-num font-bold text-rose-600 dark:text-rose-400 animate-bounce"
+                      className="ml-0.5 text-[11px] font-mono-num font-bold text-rose-600 dark:text-rose-400 animate-bounce"
                     >
                       -{foodDeltaBadge.amount}
                     </span>
@@ -4730,83 +4542,83 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                 </div>
 
                 {reactionText && (
-                  <div className="px-3 py-1 rounded-xl bg-white/95 dark:bg-[#1D2822]/95 border border-black/10 dark:border-white/15 text-[11px] sm:text-xs font-medium shadow-xs text-right max-w-[230px] sm:max-w-xs truncate">
+                  <div className="px-2.5 py-1 rounded-xl bg-white/95 dark:bg-[#1D2822]/95 border border-black/10 dark:border-white/15 text-[11px] font-medium shadow-2xs text-right max-w-[200px] sm:max-w-xs truncate">
                     {reactionText}
                   </div>
                 )}
               </div>
 
-              {/* Cat Illustration + Right-Side Icon Controls (Snacks, Meals, Play) */}
-              <div className="flex items-center justify-between gap-2 sm:gap-4 min-h-[248px]">
-                {/* Cat Center Canvas */}
-                <div className="flex-1 flex flex-col items-center justify-center relative py-2 min-w-0">
-                  <div className="w-40 sm:w-48 h-6 rounded-full bg-[#E8DEC8]/75 dark:bg-white/5 absolute bottom-3" />
+              {/* Tightened Cat Illustration Canvas */}
+              <div className="flex flex-col items-center justify-center relative min-h-[148px]">
+                <div className="w-36 h-5 rounded-full bg-[#E8DEC8]/75 dark:bg-white/5 absolute bottom-1.5" />
 
-                  <button
-                    type="button"
-                    onClick={() =>
-                      activeCatCare?.isRunaway ? onNavigateGoals(activeCat.goalId) : handlePet()
-                    }
-                    title={
-                      activeCatCare?.isRunaway
-                        ? isEn
-                          ? 'Log goal progress to call your cat home'
-                          : 'ไปเพิ่มความคืบหน้าเป้าหมายเพื่อเรียกน้องกลับบ้าน'
-                        : isEn
-                        ? 'Tap to play with your cat'
-                        : 'แตะเพื่อเล่นและลูบหัวน้องแมว'
-                    }
-                    className="cursor-pointer transition-transform active:scale-95 focus:outline-none relative z-10"
-                  >
-                    {activeCatCare?.isRunaway ? (
-                      <div className="flex flex-col items-center gap-2 py-6 px-3 text-center">
-                        <span className="text-5xl" aria-hidden="true">
-                          🐾
-                        </span>
-                        <div className="text-sm font-semibold text-rose-700 dark:text-rose-300">
-                          {isEn
-                            ? `${activeCat.name} wandered off`
-                            : `${activeCat.name} แอบหนีเที่ยว`}
-                        </div>
-                        <p className="text-xs text-[#5E6B63] dark:text-[#98A69D] max-w-[220px]">
-                          {isEn
-                            ? 'Log progress on their goal to call them straight back home!'
-                            : 'เพิ่มความคืบหน้าในเป้าหมายด้านล่างเพื่อเรียกน้องกลับบ้าน'}
-                        </p>
+                <button
+                  type="button"
+                  onClick={() =>
+                    activeCatCare?.isRunaway ? onNavigateGoals(activeCat.goalId) : handlePet()
+                  }
+                  title={
+                    activeCatCare?.isRunaway
+                      ? isEn
+                        ? 'Log goal progress to call your cat home'
+                        : 'ไปเพิ่มความคืบหน้าเป้าหมายเพื่อเรียกน้องกลับบ้าน'
+                      : isEn
+                      ? 'Tap to play with your cat'
+                      : 'แตะเพื่อเล่นและลูบหัวน้องแมว'
+                  }
+                  className="cursor-pointer transition-transform active:scale-95 focus:outline-none relative z-10"
+                >
+                  {activeCatCare?.isRunaway ? (
+                    <div className="flex flex-col items-center gap-1.5 py-4 px-3 text-center">
+                      <span className="text-4xl" aria-hidden="true">
+                        🐾
+                      </span>
+                      <div className="text-xs font-semibold text-rose-700 dark:text-rose-300">
+                        {isEn
+                          ? `${activeCat.name} wandered off`
+                          : `${activeCat.name} แอบหนีเที่ยว`}
                       </div>
-                    ) : (
-                      <CatSvg
-                        coat={activeCat.coat}
-                        stage={stageInfo.stage}
-                        animState={effectiveAnim}
-                        chubby={activeCatChubby}
-                        plumpness={activeCatPlumpness}
-                        thin={Boolean(activeCatCare?.isThin)}
-                        variantSeed={activeCat.id}
-                        secretId={activeCat.secretId}
-                        size={184}
-                      />
-                    )}
-                  </button>
-                </div>
+                      <p className="text-[11px] text-[#5E6B63] dark:text-[#98A69D] max-w-[210px]">
+                        {isEn
+                          ? 'Log progress on their goal to call them home!'
+                          : 'เพิ่มความคืบหน้าในเป้าหมายด้านล่างเพื่อเรียกน้องกลับบ้าน'}
+                      </p>
+                    </div>
+                  ) : (
+                    <CatSvg
+                      coat={activeCat.coat}
+                      stage={stageInfo.stage}
+                      animState={effectiveAnim}
+                      chubby={activeCatChubby}
+                      plumpness={activeCatPlumpness}
+                      thin={Boolean(activeCatCare?.isThin)}
+                      variantSeed={activeCat.id}
+                      secretId={activeCat.secretId}
+                      size={140}
+                    />
+                  )}
+                </button>
+              </div>
 
-                {/* Vertical Icon Controls Beside Cat Image: Snacks, Meals & Play */}
-                {!activeCatCare?.isRunaway && (
-                  <div className="flex flex-col items-end gap-1.5 shrink-0 relative z-10">
-                    {highlightedFeedCatId === activeCat.id && (
-                      <div className="px-2.5 py-1 rounded-xl bg-amber-500 text-white text-[11px] font-semibold shadow-md animate-bounce whitespace-nowrap">
+              {/* Horizontal 1-Row Feeding (+12, +25, +50, +100) & Pet (❤️) Bar at Bottom of Stage */}
+              {!activeCatCare?.isRunaway && (
+                <div className="space-y-1 relative z-10">
+                  {highlightedFeedCatId === activeCat.id && (
+                    <div className="text-center">
+                      <span className="inline-block px-2.5 py-0.5 rounded-xl bg-amber-500 text-white text-[10px] font-semibold shadow-sm animate-bounce whitespace-nowrap">
                         {isEn ? '🎁 Tap to give a welcome treat!' : '🎁 แตะให้ขนมต้อนรับน้องเลย!'}
-                      </div>
-                    )}
-                    <div
-                      role="group"
-                      aria-label={isEn ? 'Feed snacks, meals, or play with cat' : 'ปุ่มขนม อาหาร และเล่นกับแมว'}
-                      className={`flex flex-col items-center gap-2 rounded-2xl transition-all ${
-                        highlightedFeedCatId === activeCat.id
-                          ? 'p-1.5 ring-2 ring-amber-400 bg-amber-50/85 dark:bg-amber-950/35 shadow-md'
-                          : ''
-                      }`}
-                    >
+                      </span>
+                    </div>
+                  )}
+                  <div
+                    role="group"
+                    aria-label={isEn ? 'Feed snacks, meals, or play with cat' : 'ปุ่มให้อาหารและลูบหัวน้องแมว'}
+                    className={`grid grid-cols-5 gap-1.5 rounded-2xl transition-all ${
+                      highlightedFeedCatId === activeCat.id
+                        ? 'p-1 ring-2 ring-amber-400 bg-amber-50/85 dark:bg-amber-950/35'
+                        : ''
+                    }`}
+                  >
                     {(
                       [
                         {
@@ -4839,74 +4651,105 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                           key={key}
                           type="button"
                           onClick={() => handleFeed(key)}
-                          aria-label={`${label} (-${portion.cost})`}
+                          aria-label={`${label} (+${portion.cost})`}
                           title={
                             activeCat.isSecret
                               ? `${label} (-${portion.cost} ${isEn ? 'shared treats' : 'ขนมส่วนกลาง'} · +${portion.xpGain} Bonding XP)`
-                              : `${label} (-${portion.cost} ${isEn ? 'food' : 'หน่วย'} · ${isEn ? 'Fullness' : 'อิ่ม'} +${portion.fullnessGain}%)`
+                              : `${label} (-${portion.cost} ${isEn ? 'food' : 'ปลา'} · ${isEn ? 'Fullness' : 'อิ่ม'} +${portion.fullnessGain}%)`
                           }
-                          className={`min-h-[44px] min-w-[48px] px-2 py-1 rounded-2xl border flex flex-col items-center justify-center gap-0.5 transition-all active:scale-95 ${
+                          className={`min-h-[42px] px-1 py-1 rounded-xl border flex flex-col items-center justify-center gap-0.5 transition-all active:scale-95 cursor-pointer ${
                             affordable
-                              ? 'bg-white/95 dark:bg-[#17211C]/95 border-black/10 dark:border-white/15 hover:border-[#2F6B4F] shadow-xs'
+                              ? 'bg-white/95 dark:bg-[#17211C]/95 border-black/10 dark:border-white/15 hover:border-[#2F6B4F] shadow-2xs'
                               : 'bg-white/50 dark:bg-[#17211C]/40 border-black/8 dark:border-white/8 opacity-45'
                           }`}
                         >
-                          <Icon className={`w-4 h-4 ${tint}`} />
+                          <Icon className={`w-3.5 h-3.5 ${tint}`} />
                           <span className="text-[10px] font-mono-num font-bold leading-none text-[#1A2620] dark:text-[#EDF2EE]">
-                            -{portion.cost}
+                            +{portion.cost}
                           </span>
                         </button>
                       );
                     })}
 
-                    {/* Play / Pet Cat Icon Button */}
+                    {/* Pet Cat Button (❤️) */}
                     <button
                       type="button"
                       onClick={handlePet}
-                      aria-label={isEn ? `Play with ${activeCat.name}` : `เล่นกับ ${activeCat.name}`}
-                      title={isEn ? `Play & Pet ${activeCat.name} (+8 Happiness)` : `เล่นและลูบหัว ${activeCat.name} (+8 ความสุข)`}
-                      className="min-h-[44px] min-w-[48px] px-2 py-1 rounded-2xl bg-[#C44D6D] hover:bg-[#AD3E5C] text-white shadow-xs flex items-center justify-center transition-all active:scale-95"
+                      aria-label={isEn ? `Pet ${activeCat.name}` : `ลูบหัว ${activeCat.name}`}
+                      title={isEn ? `Pet ${activeCat.name} (+8 Happiness)` : `ลูบหัว ${activeCat.name} (+8 ความสุข)`}
+                      className="min-h-[42px] px-1 py-1 rounded-xl bg-[#C44D6D] hover:bg-[#AD3E5C] text-white shadow-2xs flex items-center justify-center transition-all active:scale-95 cursor-pointer"
                     >
                       <Heart className="w-4 h-4 fill-current" />
                     </button>
-                    </div>
                   </div>
-                )}
-              </div>
+                </div>
+              )}
             </div>
 
-            {/* Secret Cat Passive Skill & Bonding Panel OR Normal Health & XP Scales */}
-            {activeCat.isSecret && activeSecretMeta && activeBondingInfo ? (
-              <div className="space-y-3 pt-0.5">
-                <div className="rounded-2xl bg-gradient-to-br from-[#FFF9ED] via-[#FAF6EC] to-[#F2F8F4] dark:from-[#221E14] dark:via-[#17211C] dark:to-[#131C18] border border-amber-400/40 p-4 space-y-2">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="text-xs font-semibold text-amber-800 dark:text-amber-300 inline-flex items-center gap-1.5">
-                      <Sparkles className="w-4 h-4 text-amber-500 shrink-0" />
-                      <span>{isEn ? 'Active Passive Skill' : 'สกิลติดตัว (Passive Skill)'}</span>
+            {/* Compact Status Bars (Fullness + Happiness + Level) & Special Skill Banner for Secret Cats */}
+            <div
+              aria-label={isEn ? 'Cat Health Scales' : 'สเกลแสดงสถานะแมว'}
+              className="space-y-2"
+            >
+              {/* Row 1: Fullness & Happiness Side-by-Side (Clean, No Redundant Sub-captions) */}
+              <div className="grid grid-cols-2 gap-2">
+                <div className="rounded-xl bg-[#FAF8F4] dark:bg-white/[0.04] border border-black/6 dark:border-white/8 px-2.5 py-2 space-y-1.5">
+                  <div className="flex items-center justify-between gap-1 text-xs">
+                    <span className="text-[#5E6B63] dark:text-[#98A69D] font-medium whitespace-nowrap">
+                      {isEn ? 'Fullness' : 'ความอิ่ม'}
                     </span>
-                    <span className="px-2.5 py-0.5 rounded-full bg-[#2F6B4F]/12 text-[#2F6B4F] dark:text-[#7AC49D] text-[11px] font-semibold">
-                      {isEn ? 'Always Cheerful · Never Hungry' : 'อารมณ์ดีเสมอ · ไม่หิวโซ'}
+                    <span
+                      className={`font-mono-num font-bold shrink-0 ${
+                        !activeCat.isSecret && activeCatCare?.isThin
+                          ? 'text-rose-600 dark:text-rose-400'
+                          : 'text-[#C26D27]'
+                      }`}
+                    >
+                      {activeCat.isSecret ? 100 : activeCat.fullness}%
                     </span>
                   </div>
-                  <p className="text-sm font-medium text-[#1A2620] dark:text-[#EDF2EE] leading-relaxed">
-                    {isEn ? activeSecretMeta.buffEn : activeSecretMeta.buffTh}
-                  </p>
-                  <p className="text-[11px] text-[#5E6B63] dark:text-[#98A69D]">
-                    {isEn
-                      ? 'Feed with Shared Treats (earned from journals, moods, tarot & goals) or pet to grow your Bonding Level.'
-                      : 'ใช้แต้มขนมส่วนกลาง (ได้จากการจดบันทึก เช็คอินอารมณ์ เปิดไพ่ และทำเป้าหมาย) หรือลูบหัวน้องเพื่อเพิ่มความสนิทได้เลย'}
-                  </p>
+                  <div className="h-2 rounded-full bg-black/8 dark:bg-white/10 overflow-hidden">
+                    <div
+                      className={`h-full rounded-full transition-all duration-300 ${
+                        !activeCat.isSecret && activeCatCare?.isThin
+                          ? 'bg-rose-500'
+                          : 'bg-[#D9822B]'
+                      }`}
+                      style={{ width: `${activeCat.isSecret ? 100 : activeCat.fullness}%` }}
+                    />
+                  </div>
                 </div>
 
-                <div className="rounded-2xl bg-[#FAF8F4] dark:bg-white/[0.04] border border-black/6 dark:border-white/8 px-3.5 py-3 space-y-1.5">
-                  <div className="flex items-center justify-between gap-2 text-xs">
-                    <span className="text-[#5E6B63] dark:text-[#98A69D] font-medium">
-                      {isEn ? 'Bonding Level' : 'ระดับความสนิท (Bonding)'} ·{' '}
-                      <span className="text-[#1A2620] dark:text-white font-semibold">
-                        Lv.{activeBondingInfo.level} ({isEn ? activeBondingInfo.titleEn : activeBondingInfo.titleTh})
-                      </span>
+                <div className="rounded-xl bg-[#FAF8F4] dark:bg-white/[0.04] border border-black/6 dark:border-white/8 px-2.5 py-2 space-y-1.5">
+                  <div className="flex items-center justify-between gap-1 text-xs">
+                    <span className="text-[#5E6B63] dark:text-[#98A69D] font-medium whitespace-nowrap">
+                      {isEn ? 'Happiness' : 'ความสุข'}
                     </span>
-                    <span className="font-mono-num font-semibold text-amber-700 dark:text-amber-300 shrink-0">
+                    <span className="font-mono-num font-bold text-[#C44D6D] dark:text-[#E5839E] shrink-0">
+                      {activeCat.isSecret ? Math.max(activeCat.happiness, 100) : activeCat.happiness}%
+                    </span>
+                  </div>
+                  <div className="h-2 rounded-full bg-black/8 dark:bg-white/10 overflow-hidden">
+                    <div
+                      className="h-full rounded-full bg-[#C44D6D] transition-all duration-300"
+                      style={{
+                        width: `${activeCat.isSecret ? Math.max(activeCat.happiness, 100) : activeCat.happiness}%`,
+                      }}
+                    />
+                  </div>
+                </div>
+              </div>
+
+              {/* Row 2: Short Non-Truncating Level / Bonding Bar */}
+              {activeCat.isSecret && activeBondingInfo ? (
+                <div className="rounded-xl bg-[#FAF8F4] dark:bg-white/[0.04] border border-black/6 dark:border-white/8 px-3 py-2 space-y-1.5">
+                  <div className="flex items-center justify-between gap-2 text-xs">
+                    <span className="font-semibold text-[#1A2620] dark:text-white whitespace-nowrap">
+                      {isEn
+                        ? `Bonding Lv.${activeBondingInfo.level}`
+                        : `ความสนิท Lv.${activeBondingInfo.level}`}
+                    </span>
+                    <span className="font-mono-num font-semibold text-amber-700 dark:text-amber-300 whitespace-nowrap shrink-0">
                       {activeBondingInfo.level >= 10
                         ? `${activeCat.bondingXp ?? 0} XP (Max)`
                         : `${activeBondingInfo.currentInLevel}/${activeBondingInfo.neededForNext} XP`}
@@ -4919,85 +4762,15 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                     />
                   </div>
                 </div>
-              </div>
-            ) : (
-              <div
-                aria-label={isEn ? 'Cat Health Scales' : 'สเกลแสดงสุขภาพแมว'}
-                className="space-y-2.5 pt-0.5"
-              >
-                {/* Row 1: Fullness (Left) + Happiness (Right) Side-by-Side */}
-                <div className="grid grid-cols-2 gap-2.5">
-                  {/* Fullness */}
-                  <div className="rounded-2xl bg-[#FAF8F4] dark:bg-white/[0.04] border border-black/6 dark:border-white/8 p-2.5 sm:p-3 space-y-1.5">
-                    <div className="flex items-center justify-between gap-1 text-xs">
-                      <span className="text-[#5E6B63] dark:text-[#98A69D] font-medium truncate">
-                        {isEn ? 'Fullness' : 'ความอิ่ม'}
-                      </span>
-                      <span
-                        className={`font-mono-num font-semibold shrink-0 ${
-                          activeCatCare?.isThin
-                            ? 'text-rose-600 dark:text-rose-400'
-                            : 'text-[#C26D27]'
-                        }`}
-                      >
-                        {activeCat.fullness}%
-                      </span>
-                    </div>
-                    <div className="h-2 rounded-full bg-black/8 dark:bg-white/10 overflow-hidden">
-                      <div
-                        className={`h-full rounded-full transition-all duration-300 ${
-                          activeCatCare?.isThin ? 'bg-rose-500' : 'bg-[#D9822B]'
-                        }`}
-                        style={{ width: `${activeCat.fullness}%` }}
-                      />
-                    </div>
-                    <div className="text-[10px] text-[#5E6B63] dark:text-[#98A69D] truncate">
-                      {activeCatBodyLabel}
-                    </div>
-                  </div>
-
-                  {/* Happiness */}
-                  <div className="rounded-2xl bg-[#FAF8F4] dark:bg-white/[0.04] border border-black/6 dark:border-white/8 p-2.5 sm:p-3 space-y-1.5">
-                    <div className="flex items-center justify-between gap-1 text-xs">
-                      <span className="text-[#5E6B63] dark:text-[#98A69D] font-medium truncate">
-                        {isEn ? 'Happiness' : 'ความสุข'}
-                      </span>
-                      <span className="font-mono-num font-semibold text-[#C44D6D] dark:text-[#E5839E] shrink-0">
-                        {activeCat.happiness}%
-                      </span>
-                    </div>
-                    <div className="h-2 rounded-full bg-black/8 dark:bg-white/10 overflow-hidden">
-                      <div
-                        className="h-full rounded-full bg-[#C44D6D] transition-all duration-300"
-                        style={{ width: `${activeCat.happiness}%` }}
-                      />
-                    </div>
-                    <div className="text-[10px] text-[#5E6B63] dark:text-[#98A69D] truncate">
-                      {activeCat.happiness >= 80
-                        ? isEn
-                          ? 'Cheerful'
-                          : 'ร่าเริง แข็งแรง'
-                        : activeCat.happiness >= 50
-                        ? isEn
-                          ? 'Calm & steady'
-                          : 'สบายดี ปกติ'
-                        : isEn
-                        ? 'Needs a pet'
-                        : 'อยากให้เล่นด้วย'}
-                    </div>
-                  </div>
-                </div>
-
-                {/* Row 2: Compact Level (XP) Bar */}
-                <div className="rounded-2xl bg-[#FAF8F4] dark:bg-white/[0.04] border border-black/6 dark:border-white/8 px-3 py-2.5 space-y-1.5">
+              ) : (
+                <div className="rounded-xl bg-[#FAF8F4] dark:bg-white/[0.04] border border-black/6 dark:border-white/8 px-3 py-2 space-y-1.5">
                   <div className="flex items-center justify-between gap-2 text-xs">
-                    <span className="text-[#5E6B63] dark:text-[#98A69D] font-medium truncate">
-                      {isEn ? 'Level (XP)' : 'เลเวล (XP)'} ·{' '}
-                      <span className="text-[#1A2620] dark:text-white font-semibold">
-                        Lv.{stageInfo.stage} {isEn ? stageInfo.labelEn : stageInfo.labelTh}
-                      </span>
+                    <span className="font-semibold text-[#1A2620] dark:text-white whitespace-nowrap">
+                      {isEn
+                        ? `Lv.${stageInfo.stage} (Stage ${stageInfo.stage}/4)`
+                        : `Lv.${stageInfo.stage} (ระยะ ${stageInfo.stage}/4)`}
                     </span>
-                    <span className="font-mono-num font-semibold text-[#2F6B4F] dark:text-[#7AC49D] shrink-0">
+                    <span className="font-mono-num font-semibold text-[#2F6B4F] dark:text-[#7AC49D] whitespace-nowrap shrink-0">
                       {stageInfo.nextXp
                         ? `${activeCat.xp}/${stageInfo.nextXp} XP`
                         : `${activeCat.xp} XP (Max)`}
@@ -5023,23 +4796,36 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                     />
                   </div>
                 </div>
-              </div>
-            )}
+              )}
 
-            {/* Linked Goal Section Directly Below Health Scales */}
+              {/* Special Skill Soft-Gold Box (Shown ONLY for Special / Secret Cats) */}
+              {activeCat.isSecret && activeSecretMeta && (
+                <div className="rounded-2xl bg-gradient-to-r from-[#FFF8E1] via-[#FFF2C6] to-[#FCE8AD] dark:from-[#2D2413] dark:via-[#261E10] dark:to-[#1F180C] border border-[#DFB04C]/70 px-3 py-2.5 space-y-1">
+                  <div className="text-xs font-bold text-[#8A5A0A] dark:text-[#F6CB6C] flex items-center gap-1.5">
+                    <span aria-hidden="true">✨</span>
+                    <span>{isEn ? 'Special Skill' : 'สกิลพิเศษ'}</span>
+                  </div>
+                  <p className="text-xs font-medium text-[#4A3516] dark:text-[#F5E7C4] leading-snug">
+                    {isEn ? activeSecretMeta.buffEn : activeSecretMeta.buffTh}
+                  </p>
+                </div>
+              )}
+            </div>
+
+            {/* Clean Linked Goal Section Directly Below Status Bars */}
             {!activeCat.isSecret && activeGoal && (
-              <div className="rounded-2xl bg-[#FAF8F4] dark:bg-white/[0.04] border border-black/8 dark:border-white/10 p-4 space-y-3">
-                <div className="flex items-start justify-between gap-3">
+              <div className="rounded-2xl bg-[#FAF8F4] dark:bg-white/[0.04] border border-black/8 dark:border-white/10 p-3 space-y-2">
+                <div className="flex items-start justify-between gap-2">
                   <div className="flex-1 min-w-0">
                     <div className="text-[11px] font-medium text-[#5E6B63] dark:text-[#98A69D] flex items-center gap-1">
-                      <Target className="w-3.5 h-3.5 text-[#2F6B4F] dark:text-[#7AC49D] shrink-0" />
+                      <Target className="w-3 h-3 text-[#2F6B4F] dark:text-[#7AC49D] shrink-0" />
                       <span>{isEn ? 'Linked Goal' : 'เป้าหมายที่ดูแลอยู่'}</span>
                     </div>
-                    <div className="text-sm sm:text-base font-semibold leading-snug mt-0.5 break-words">
+                    <div className="text-sm font-semibold leading-snug mt-0.5 truncate">
                       {activeGoal.title}
                     </div>
                   </div>
-                  <span className="text-sm font-mono-num font-bold text-[#2F6B4F] dark:text-[#7AC49D] whitespace-nowrap shrink-0">
+                  <span className="text-xs font-mono-num font-bold text-[#2F6B4F] dark:text-[#7AC49D] whitespace-nowrap shrink-0 mt-0.5">
                     {activeGoalEligibility?.progressPct ?? 0}%
                   </span>
                 </div>
@@ -5051,49 +4837,26 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                   />
                 </div>
 
-                <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
-                  <span className="font-mono-num text-[#5E6B63] dark:text-[#98A69D]">
-                    {isEn ? `Due ${activeGoal.targetDate}` : `ครบกำหนด ${activeGoal.targetDate}`}
-                  </span>
-                  {activeGoalEligibility && (
-                    <span
-                      className={`font-medium ${
-                        activeGoalEligibility.eligible
-                          ? 'text-amber-700 dark:text-amber-300'
-                          : 'text-[#5E6B63] dark:text-[#98A69D]'
-                      }`}
-                    >
-                      {activeGoalEligibility.eligible
-                        ? isEn
-                          ? '🏆 Hall of Fame Ready'
-                          : '🏆 พร้อมเข้า Hall of Fame'
-                        : isEn
-                        ? `Needs ≥${HALL_OF_FAME_MIN_PCT}% & fed`
-                        : `เข้าคลังเมื่อ ≥${HALL_OF_FAME_MIN_PCT}% & อิ่ม`}
-                    </span>
-                  )}
+                <div className="text-[11px] font-mono-num text-[#5E6B63] dark:text-[#98A69D]">
+                  {isEn ? `Due ${activeGoal.targetDate}` : `ครบกำหนด ${activeGoal.targetDate}`}
                 </div>
 
-                <div className="flex flex-wrap items-center gap-2 pt-1">
+                <div className="flex flex-wrap items-center gap-2 pt-0.5">
                   <button
                     type="button"
                     onClick={() => onNavigateGoals(activeCat.goalId)}
-                    className="flex-1 min-w-[150px] min-h-[42px] px-4 rounded-xl bg-[#2F6B4F] hover:bg-[#25573F] text-white text-xs font-semibold transition-colors inline-flex items-center justify-center gap-1.5"
+                    className="flex-1 min-h-[40px] px-4 rounded-xl bg-[#2F6B4F] hover:bg-[#25573F] text-white text-xs font-semibold transition-colors inline-flex items-center justify-center gap-1.5 cursor-pointer"
                   >
-                    <Target className="w-3.5 h-3.5" />
+                    <Target className="w-3.5 h-3.5 shrink-0" />
                     <span>{isEn ? 'Log Goal Progress →' : 'ไปเพิ่มความคืบหน้า →'}</span>
                   </button>
-                  {onOpenGoalCompletion && (
+                  {onOpenGoalCompletion && (activeGoalEligibility?.progressPct ?? 0) >= 100 && (
                     <button
                       type="button"
                       onClick={() => onOpenGoalCompletion(activeGoal.id)}
-                      className={`flex-1 min-w-[180px] min-h-[42px] px-3.5 rounded-xl text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors ${
-                        activeGoalEligibility?.eligible
-                          ? 'bg-amber-600 hover:bg-amber-700 text-white'
-                          : 'bg-white dark:bg-[#17211C] border border-black/12 dark:border-white/15 hover:border-amber-500 text-[#1A2620] dark:text-white'
-                      }`}
+                      className="flex-1 min-h-[40px] px-3.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
                     >
-                      <Trophy className="w-3.5 h-3.5" />
+                      <Trophy className="w-3.5 h-3.5 shrink-0" />
                       <span>
                         {isEn
                           ? 'Renew / Hall of Fame'
@@ -5106,30 +4869,144 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
             )}
           </section>
           )}
-        </div>
-      ) : (
-        <div className="bg-white dark:bg-[#17211C] border border-dashed border-black/15 dark:border-white/15 rounded-3xl p-10 text-center space-y-3">
-          <Sparkles className="w-8 h-8 text-[#2F6B4F] mx-auto" />
-          <h3 className="text-base font-semibold">
-            {isEn ? 'No cats in your sanctuary yet' : 'ยังไม่มีน้องแมวในบ้าน'}
-          </h3>
-          <p className="text-sm text-[#5E6B63] dark:text-[#98A69D]">
-            {isEn
-              ? 'Create your first goal to adopt a companion kitten.'
-              : 'ตั้งเป้าหมายแรกของคุณเพื่อรับลูกแมวประจำเป้าหมายมาดูแลได้เลย'}
-          </p>
-          <button
-            type="button"
-            onClick={() => onOpenOnboarding()}
-            className="min-h-[44px] px-5 rounded-xl bg-[#2F6B4F] text-white text-sm font-medium"
-          >
-            {isEn ? 'Set Goal & Adopt a Cat' : 'ตั้งเป้าหมายและรับน้องแมว'}
-          </button>
+              </div>
+            </div>
+          )}
         </div>
       )}
           </React.Fragment>
         );
       })}
+
+      {/* Moved Challenge Level-Up Advisor BELOW Living Room & Cat Grid so Hero never gets pushed down */}
+      {chubbyCatsNeedingPrompt.length > 0 && (() => {
+        const visibleChallenges = showAllChallengePrompts
+          ? chubbyCatsNeedingPrompt
+          : chubbyCatsNeedingPrompt.slice(0, 2);
+
+        return (
+          <section
+            aria-label={
+              isEn ? 'Challenge Level-Up Advisor' : 'ผู้ช่วยแนะนำปรับระดับความท้าทาย'
+            }
+            className="rounded-3xl bg-[#FFFDF9] dark:bg-[#231B16] border border-[#E5D4C1] dark:border-[#3A2E26] p-3.5 sm:p-4 space-y-2.5"
+          >
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 px-0.5">
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center gap-1.5 text-xs sm:text-sm font-semibold text-[var(--accent)] dark:text-[var(--accent-dark-text)]">
+                  <TrendingUp className="w-4 h-4 shrink-0" />
+                  <span className="break-words">
+                    {isEn
+                      ? `Level-Up Suggestions (${chubbyCatsNeedingPrompt.length})`
+                      : `แนะนำปรับเป้าหมาย (${chubbyCatsNeedingPrompt.length})`}
+                  </span>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={handleSnoozeAllChallenges}
+                className="min-h-[32px] px-2.5 rounded-xl bg-[#FAF5EC] dark:bg-[#2B221C] border border-[#E5D4C1] dark:border-[#3A2E26] text-[11px] font-semibold text-[#7A5E48] dark:text-[#C8B7A6] hover:border-[var(--accent)] transition-colors inline-flex items-center gap-1 whitespace-nowrap self-start sm:self-auto shrink-0"
+              >
+                <Clock className="w-3.5 h-3.5 shrink-0" />
+                <span>{isEn ? 'Ask all later' : 'ไว้ถามทีหลังทั้งหมด'}</span>
+              </button>
+            </div>
+
+            <div className="space-y-2">
+              {visibleChallenges.map((chubbyCat) => {
+                const linkedGoal = goals.find((g) => g.id === chubbyCat.goalId);
+                return (
+                  <UnifiedSwipeCard
+                    key={chubbyCat.id}
+                    language={language}
+                    roundedClass="rounded-2xl"
+                    animateExit
+                    snoozeIcon="clock"
+                    completeVariant="dismiss"
+                    snoozeLabel={isEn ? 'Ask later ➡️' : 'ไว้ถามทีหลัง ➡️'}
+                    completeLabel={isEn ? '⬅️ Skip round' : '⬅️ ข้ามรอบนี้'}
+                    onSnoozeTomorrow={() => handleSnoozeChallengeCard(chubbyCat)}
+                    onComplete={() => handleSkipChallengeRound(chubbyCat)}
+                  >
+                    <div className="relative rounded-2xl bg-[#FAF5EC] dark:bg-[#2B221C] border border-[#E5D4C1] dark:border-[#3A2E26] p-3 space-y-2">
+                      <button
+                        type="button"
+                        onClick={() => handleSnoozeChallengeCard(chubbyCat)}
+                        aria-label={isEn ? 'Snooze this suggestion' : 'ซ่อนคำแนะนำนี้ไว้ถามทีหลัง'}
+                        className="absolute top-2 right-2 min-h-[28px] min-w-[28px] rounded-lg flex items-center justify-center text-[#8A705B] hover:text-[#4A3525] dark:hover:text-white transition-colors"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+
+                      <div className="pr-7">
+                        <div className="text-xs font-semibold text-[#4A3525] dark:text-[#F4ECE4] break-words">
+                          {isEn
+                            ? `${chubbyCat.name} is thriving! Level up "${linkedGoal?.title || chubbyCat.goalTitle}"?`
+                            : `${chubbyCat.name} อ้วนตุ้ยนุ้ยแล้ว! ปรับเป้า "${linkedGoal?.title || chubbyCat.goalTitle}" เพิ่มไหม?`}
+                        </div>
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {linkedGoal && (
+                          <>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                onChallengeGoalUpgrade(linkedGoal.id);
+                                onActionToast?.(
+                                  isEn
+                                    ? 'Goal target leveled up +25%'
+                                    : 'ปรับเป้าหมายท้าทายขึ้น +25% แล้ว',
+                                  linkedGoal.title
+                                );
+                              }}
+                              className="min-h-[34px] px-3 rounded-xl bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white text-xs font-semibold whitespace-nowrap"
+                            >
+                              {isEn ? 'Level Up +25%' : 'เพิ่มเป้า +25%'}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => onEditGoal(linkedGoal)}
+                              className="min-h-[34px] px-3 rounded-xl bg-[#FFFDF9] dark:bg-[#231B16] border border-[#E5D4C1] dark:border-[#3A2E26] text-xs font-medium text-[#4A3525] dark:text-[#F4ECE4] whitespace-nowrap"
+                            >
+                              {isEn ? 'Edit Target' : 'ปรับเอง'}
+                            </button>
+                          </>
+                        )}
+                      </div>
+                    </div>
+                  </UnifiedSwipeCard>
+                );
+              })}
+            </div>
+
+            {chubbyCatsNeedingPrompt.length > 2 && (
+              <button
+                type="button"
+                onClick={() => setShowAllChallengePrompts((prev) => !prev)}
+                className="w-full min-h-[34px] rounded-xl bg-[#FAF5EC] dark:bg-[#2B221C] border border-[#E5D4C1] dark:border-[#3A2E26] text-xs font-semibold text-[var(--accent)] dark:text-[var(--accent-dark-text)] flex items-center justify-center gap-1.5 whitespace-nowrap"
+              >
+                {showAllChallengePrompts ? (
+                  <>
+                    <span>{isEn ? 'Collapse' : 'ย่อลง'}</span>
+                    <ChevronUp className="w-3.5 h-3.5" />
+                  </>
+                ) : (
+                  <>
+                    <span>
+                      {isEn
+                        ? `View all (${chubbyCatsNeedingPrompt.length})`
+                        : `ดูทั้งหมด (${chubbyCatsNeedingPrompt.length})`}
+                    </span>
+                    <ChevronDown className="w-3.5 h-3.5" />
+                  </>
+                )}
+              </button>
+            )}
+          </section>
+        );
+      })()}
 
       {/* Cat Room Shop & Decor Modal (Opened via "Shop & Decor" button on the Scene) */}
       {showShopModal && (

@@ -24,6 +24,7 @@ import {
   FileText,
   Fingerprint,
   FolderPlus,
+  Footprints,
   Globe,
   HardDrive,
   Heart,
@@ -174,6 +175,8 @@ interface PrivacySettingsModalProps {
   onUpdateCustomDayStart?: (patch: Partial<CustomDayStartSettings>) => void;
   onSetDriveSyncMeta?: (meta: { lastDriveSyncAt: string; driveBackupFileId?: string }) => void;
   onSetGoogleFitEnabled?: (enabled: boolean) => void;
+  onSetTrackSleepEnabled?: (enabled: boolean) => void;
+  onSetTrackStepsEnabled?: (enabled: boolean) => void;
   onSyncGoogleFitNow?: (forceConnect?: boolean) => Promise<void>;
   googleFitSyncBusy?: boolean;
   cloudUser?: CloudUserProfile | null;
@@ -256,6 +259,8 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
   onUpdateCustomDayStart,
   onSetDriveSyncMeta,
   onSetGoogleFitEnabled,
+  onSetTrackSleepEnabled,
+  onSetTrackStepsEnabled,
   onSyncGoogleFitNow,
   googleFitSyncBusy = false,
   cloudUser = null,
@@ -2121,6 +2126,137 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                             }`}
                           />
                         </button>
+                      </div>
+                    </>
+                  )}
+
+                  {/* Independent Health Check-in Toggles: Sleep & Steps */}
+                  {(onSetTrackSleepEnabled || onSetTrackStepsEnabled) && (
+                    <>
+                      <hr className="border-black/8 dark:border-white/10" />
+                      <div className="space-y-3">
+                        <div>
+                          <div className="text-sm font-semibold text-[#1A2620] dark:text-[#EDF2EE]">
+                            {isEn
+                              ? 'Daily Sister Health Check-ins'
+                              : 'การบันทึกสุขภาพในหน้าต่างพี่สาว'}
+                          </div>
+                          <div className="text-xs text-[#5E6B63] dark:text-[#98A69D] mt-0.5 leading-relaxed">
+                            {isEn
+                              ? 'Toggle sleep or step logs independently — turn off any metric you do not track.'
+                              : 'เลือกเปิด-ปิดการบันทึกเวลาการนอนและก้าวเดินแยกอิสระ หากไม่มีอุปกรณ์ติดตามสามารถปิดซ่อนได้ทันที'}
+                          </div>
+                        </div>
+
+                        {onSetTrackSleepEnabled && (
+                          <div className="flex items-center justify-between gap-4 rounded-2xl bg-[#FAF8F4] dark:bg-white/5 border border-black/8 dark:border-white/10 px-3.5 py-3">
+                            <div className="min-w-0 flex-1">
+                              <div className="text-sm font-semibold flex items-center gap-1.5 text-[#1A2620] dark:text-[#EDF2EE]">
+                                <Moon className="w-4 h-4 text-[#5A59A8] dark:text-[#A8A7F0] shrink-0" />
+                                <span>{isEn ? 'Sleep Tracking' : 'บันทึกเวลาการนอน'}</span>
+                              </div>
+                              <div className="text-xs text-[#5E6B63] dark:text-[#98A69D] mt-0.5">
+                                {isEn
+                                  ? 'Show sleep hours input on the Morning card.'
+                                  : 'แสดงช่องบันทึกชั่วโมงการนอนในการ์ดช่วงเช้า'}
+                              </div>
+                            </div>
+                            <button
+                              type="button"
+                              role="switch"
+                              aria-checked={state.trackSleepEnabled !== false}
+                              aria-label={isEn ? 'Toggle sleep tracking' : 'เปิดหรือปิดการบันทึกเวลาการนอน'}
+                              onClick={() => {
+                                const next = state.trackSleepEnabled === false;
+                                onSetTrackSleepEnabled(next);
+                                const msg = next
+                                  ? isEn
+                                    ? 'Sleep tracking enabled in Morning card.'
+                                    : 'เปิดแสดงช่องบันทึกเวลาการนอนช่วงเช้าแล้ว'
+                                  : isEn
+                                  ? 'Sleep tracking hidden from Morning card.'
+                                  : 'ซ่อนช่องบันทึกเวลาการนอนจากหน้าต่างพี่สาวแล้ว';
+                                notify(msg);
+                                onActionToast?.(
+                                  next
+                                    ? isEn
+                                      ? 'Sleep Tracking On'
+                                      : 'เปิดบันทึกเวลาการนอนแล้ว'
+                                    : isEn
+                                    ? 'Sleep Tracking Off'
+                                    : 'ปิดบันทึกเวลาการนอนแล้ว',
+                                  msg
+                                );
+                              }}
+                              className={`relative inline-flex h-7 w-12 shrink-0 cursor-pointer items-center rounded-full transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2F6B4F] ${
+                                state.trackSleepEnabled !== false
+                                  ? 'bg-[#2F6B4F]'
+                                  : 'bg-black/15 dark:bg-white/20'
+                              }`}
+                            >
+                              <span
+                                className={`inline-block h-5 w-5 transform rounded-full bg-white shadow-sm transition-transform duration-200 ${
+                                  state.trackSleepEnabled !== false ? 'translate-x-6' : 'translate-x-1'
+                                }`}
+                              />
+                            </button>
+                          </div>
+                        )}
+
+                        {onSetTrackStepsEnabled && (
+                          <div className="flex items-center justify-between gap-4 rounded-2xl bg-[#FAF8F4] dark:bg-white/5 border border-black/8 dark:border-white/10 px-3.5 py-3">
+                            <div className="min-w-0 flex-1">
+                              <div className="text-sm font-semibold flex items-center gap-1.5 text-[#1A2620] dark:text-[#EDF2EE]">
+                                <Footprints className="w-4 h-4 text-[#2F6B4F] dark:text-[#7AC49D] shrink-0" />
+                                <span>{isEn ? 'Steps Tracking' : 'บันทึกก้าวเดิน'}</span>
+                              </div>
+                              <div className="text-xs text-[#5E6B63] dark:text-[#98A69D] mt-0.5">
+                                {isEn
+                                  ? 'Show daily steps log on the Bedtime card.'
+                                  : 'แสดงช่องบันทึกจำนวนก้าวเดินประจำวันในการ์ดช่วงก่อนนอน'}
+                              </div>
+                            </div>
+                            <button
+                              type="button"
+                              role="switch"
+                              aria-checked={state.trackStepsEnabled !== false}
+                              aria-label={isEn ? 'Toggle steps tracking' : 'เปิดหรือปิดการบันทึกก้าวเดิน'}
+                              onClick={() => {
+                                const next = state.trackStepsEnabled === false;
+                                onSetTrackStepsEnabled(next);
+                                const msg = next
+                                  ? isEn
+                                    ? 'Steps tracking enabled in Bedtime card.'
+                                    : 'เปิดแสดงช่องบันทึกก้าวเดินช่วงก่อนนอนแล้ว'
+                                  : isEn
+                                  ? 'Steps tracking hidden from Bedtime card.'
+                                  : 'ซ่อนช่องบันทึกก้าวเดินจากหน้าต่างพี่สาวแล้ว';
+                                notify(msg);
+                                onActionToast?.(
+                                  next
+                                    ? isEn
+                                      ? 'Steps Tracking On'
+                                      : 'เปิดบันทึกก้าวเดินแล้ว'
+                                    : isEn
+                                    ? 'Steps Tracking Off'
+                                    : 'ปิดบันทึกก้าวเดินแล้ว',
+                                  msg
+                                );
+                              }}
+                              className={`relative inline-flex h-7 w-12 shrink-0 cursor-pointer items-center rounded-full transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2F6B4F] ${
+                                state.trackStepsEnabled !== false
+                                  ? 'bg-[#2F6B4F]'
+                                  : 'bg-black/15 dark:bg-white/20'
+                              }`}
+                            >
+                              <span
+                                className={`inline-block h-5 w-5 transform rounded-full bg-white shadow-sm transition-transform duration-200 ${
+                                  state.trackStepsEnabled !== false ? 'translate-x-6' : 'translate-x-1'
+                                }`}
+                              />
+                            </button>
+                          </div>
+                        )}
                       </div>
                     </>
                   )}

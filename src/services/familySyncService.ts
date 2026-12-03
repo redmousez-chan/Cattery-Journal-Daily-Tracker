@@ -447,6 +447,11 @@ export function applyCoopGoalCheckIn(
       };
       reachedPeriodNow = !prevStatus.isComplete && nextPeriodVal >= prevStatus.periodTarget;
     } else {
+      const prevTodayVal = Number(goal.periodLogs?.[todayStr] || 0);
+      nextPeriodLogs = {
+        ...(goal.periodLogs || {}),
+        [todayStr]: Number((prevTodayVal + safeDelta).toFixed(2)),
+      };
       reachedNow = !goal.completed && nextTotal >= goal.targetTotal;
     }
 

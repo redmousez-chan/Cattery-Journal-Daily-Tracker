@@ -1,0 +1,890 @@
+import React, { useMemo, useState } from 'react';
+import {
+  Award,
+  Check,
+  ChevronDown,
+  NotebookPen,
+  Pencil,
+  RotateCcw,
+  Send,
+  Share2,
+  Trash2,
+  Wallet,
+} from 'lucide-react';
+import {
+  DIMENSION_MAP,
+  getCatStageInfo,
+  getGoalMiniAmount,
+} from '../data/dimensions';
+import type {
+  AppLanguage,
+  CatCoat,
+  CatStage,
+  CompanionCat,
+  DailyTrackerLog,
+  FamilyRoom,
+  FamilySharedGoal,
+  Goal,
+  LifeDimension,
+} from '../types/journal';
+import {
+  getFamilyGoalPeriodStatus,
+  getFamilyGoalSwipeIncrement,
+  getGoalPeriodStatus,
+  getGoalSwipeIncrement,
+  getSmartGoalStep,
+} from '../utils/goalPeriod';
+import { CatSvg } from './CatSvg';
+import { UnifiedSwipeCard } from './UnifiedSwipeCard';
+
+const DIMENSION_ACCENT: Record<
+  LifeDimension,
+  { bar: string; border: string; softBg: string; text: string }
+> = {
+  physical: {
+    bar: 'bg-[#2F6B4F] dark:bg-[#7AC49D]',
+    border: 'border-[#2F6B4F]/22 dark:border-[#7AC49D]/22',
+    softBg: 'bg-[#F5FBF7] dark:bg-[#132019]',
+    text: 'text-[#2F6B4F] dark:text-[#7AC49D]',
+  },
+  mental: {
+    bar: 'bg-[#7B61B8] dark:bg-[#B7A3EA]',
+    border: 'border-[#7B61B8]/22 dark:border-[#B7A3EA]/22',
+    softBg: 'bg-[#F8F6FC] dark:bg-[#1A1624]',
+    text: 'text-[#6A4FA8] dark:text-[#C4B3F0]',
+  },
+  work: {
+    bar: 'bg-[#3B6D96] dark:bg-[#84B4DC]',
+    border: 'border-[#3B6D96]/22 dark:border-[#84B4DC]/22',
+    softBg: 'bg-[#F4F8FC] dark:bg-[#131C24]',
+    text: 'text-[#2D5A80] dark:text-[#8EBCE3]',
+  },
+  finance: {
+    bar: 'bg-[#C58A2B] dark:bg-[#E8BC6B]',
+    border: 'border-[#C58A2B]/25 dark:border-[#E8BC6B]/22',
+    softBg: 'bg-[#FCF9F1] dark:bg-[#201A12]',
+    text: 'text-[#9F6A16] dark:text-[#ECC276]',
+  },
+  relationships: {
+    bar: 'bg-[#C45874] dark:bg-[#E998AE]',
+    border: 'border-[#C45874]/22 dark:border-[#E998AE]/22',
+    softBg: 'bg-[#FCF5F7] dark:bg-[#22151A]',
+    text: 'text-[#A83E5B] dark:text-[#F0A4B8]',
+  },
+  growth: {
+    bar: 'bg-[#357C73] dark:bg-[#77C7BC]',
+    border: 'border-[#357C73]/22 dark:border-[#77C7BC]/22',
+    softBg: 'bg-[#F3FAF9] dark:bg-[#12201E]',
+    text: 'text-[#28665E] dark:text-[#82D0C5]',
+  },
+};
+
+export interface UnifiedPersonalGoalCardProps {
+  variant: 'personal';
+  mode: 'dashboard' | 'goals';
+  goal: Goal;
+  cat?: CompanionCat;
+  dailyLogs: Record<string, DailyTrackerLog>;
+  todayKey: string;
+  language: AppLanguage;
+  isFocusedDimension?: boolean;
+  isSnoozed?: boolean;
+  highlighted?: boolean;
+  enableSwipe?: boolean;
+  onLogProgress: (goalId: string, amount: number) => void;
+  onFocusCat?: (catId: string) => void;
+  onSnoozeToday?: (goalId: string) => void;
+  onUnsnoozeToday?: (goalId: string) => void;
+  onEdit?: (goal: Goal) => void;
+  onDelete?: (goalId: string) => void;
+  onQuickNote?: (goal: Goal, mode: 'note' | 'event') => void;
+  onQuickFinance?: (goal: Goal) => void;
+  onScaleTarget?: (goalId: string, mode: 'up' | 'down' | 'mini_today') => void;
+  onOpenCompletion?: (goalId: string) => void;
+  onShareGoal?: (goal: Goal, cat: CompanionCat) => void;
+  onActionToast?: (title: string, detail?: string) => void;
+}
+
+export interface UnifiedFamilyGoalCardProps {
+  variant: 'family';
+  mode: 'dashboard' | 'goals';
+  familyGoal: FamilySharedGoal;
+  familyRoom: FamilyRoom;
+  currentFamilyUid?: string;
+  currentUserName?: string;
+  todayKey: string;
+  language: AppLanguage;
+  isSnoozed?: boolean;
+  enableSwipe?: boolean;
+  onLogFamilyProgress?: (goalId: string, delta: number) => Promise<void>;
+  onSendFamilyCheer?: (input: {
+    emoji: string;
+    message: string;
+    toUid?: string;
+    toName?: string;
+    goalTitle?: string;
+  }) => Promise<void>;
+  onFocusFamilyPark?: () => void;
+  onSnoozeToday?: (familyGoalId: string) => void;
+  onUnsnoozeToday?: (familyGoalId: string) => void;
+  onActionToast?: (title: string, detail?: string) => void;
+}
+
+export type UnifiedGoalCardProps =
+  | UnifiedPersonalGoalCardProps
+  | UnifiedFamilyGoalCardProps;
+
+const FAMILY_CHEER_PRESETS_TH = [
+  { emoji: '🐾', text: 'สู้ๆ นะ เยี่ยมมากเลย!' },
+  { emoji: '💛', text: 'เก่งมาก ทำด้วยกันต่อนะ!' },
+  { emoji: '🎉', text: 'ใกล้ครบเป้าแล้ว ลุย!' },
+];
+const FAMILY_CHEER_PRESETS_EN = [
+  { emoji: '🐾', text: 'Way to go! Keep it up!' },
+  { emoji: '💛', text: 'Awesome teamwork!' },
+  { emoji: '🎉', text: 'Almost there, let us go!' },
+];
+
+export const UnifiedGoalCard: React.FC<UnifiedGoalCardProps> = (props) => {
+  const { mode, language, todayKey, isSnoozed = false, enableSwipe = true } = props;
+  const isEn = language === 'en';
+  const numLocale = isEn ? 'en-US' : 'th-TH';
+
+  const [expanded, setExpanded] = useState(false);
+  const [customAmount, setCustomAmount] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [cheerOpen, setCheerOpen] = useState(false);
+
+  // Derived data for Personal vs Family
+  const derived = useMemo(() => {
+    if (props.variant === 'personal') {
+      const { goal, cat, dailyLogs } = props;
+      const periodStatus = getGoalPeriodStatus(goal, dailyLogs, todayKey);
+      const isCumulative = periodStatus.trackingMode === 'cumulative';
+      const todayLogged = periodStatus.todayLogged;
+      const todayTarget = Math.max(1, periodStatus.todayTarget);
+
+      // Dashboard context: ALWAYS today's / current period progress
+      const dashLogged = isCumulative ? todayLogged : periodStatus.periodLogged;
+      const dashTarget = isCumulative ? todayTarget : periodStatus.periodTarget;
+      const dashPct = Math.min(100, Math.round((dashLogged / Math.max(1, dashTarget)) * 100));
+      const dashDone = isCumulative ? todayLogged >= todayTarget : periodStatus.isComplete;
+
+      // Goals context: ALWAYS overall cumulative total progress
+      const totalLogged = Math.max(0, goal.currentProgress || 0);
+      const totalTarget = Math.max(1, goal.totalTarget || 1);
+      const totalPct = Math.min(100, Math.round((totalLogged / totalTarget) * 100));
+      const isOverall100 = totalPct >= 100;
+
+      const quickStep = getSmartGoalStep(goal.unit, dashTarget);
+      const swipeInfo = getGoalSwipeIncrement(goal, periodStatus, getGoalMiniAmount(goal));
+      const dimMeta = DIMENSION_MAP[goal.dimension];
+      const accent = DIMENSION_ACCENT[goal.dimension] || DIMENSION_ACCENT.physical;
+      const stageInfo = cat ? getCatStageInfo(cat.xp) : null;
+      const catStage: CatStage = stageInfo ? stageInfo.stage : 1;
+      const catCoat: CatCoat = cat?.coat || goal.catCoat || 'calico';
+      const catAnimState = dashDone
+        ? ('happy' as const)
+        : cat && cat.fullness < 35
+        ? ('hungry' as const)
+        : ('idle' as const);
+
+      const periodLabel =
+        isCumulative || periodStatus.periodKind === 'day'
+          ? isEn
+            ? 'Today'
+            : 'วันนี้'
+          : isEn
+          ? periodStatus.periodLabelEn
+          : periodStatus.periodLabelTh;
+
+      return {
+        isFamily: false,
+        id: goal.id,
+        title: goal.title,
+        unit: goal.unit,
+        miniStepText: goal.miniHabitLabel || goal.actionPlanTitle || '',
+        dimensionLabel: isEn ? dimMeta.labelEn : dimMeta.labelTh,
+        accent,
+        dashLogged,
+        dashTarget,
+        dashPct,
+        dashDone,
+        totalLogged,
+        totalTarget,
+        totalPct,
+        isOverall100,
+        quickStep,
+        swipeDelta: swipeInfo.delta,
+        periodLabel,
+        catId: cat?.id,
+        catName: cat?.name || (isEn ? 'Companion Cat' : 'น้องแมวประจำเป้า'),
+        catCoat,
+        catStage,
+        catAnimState,
+        catSeed: cat?.id || goal.id,
+        isPeriodComplete: periodStatus.isComplete,
+      };
+    }
+
+    // Family goal
+    const { familyGoal } = props;
+    const famStatus = getFamilyGoalPeriodStatus(familyGoal, todayKey);
+    const isCumulative = famStatus.trackingMode === 'cumulative';
+    const todayRaw = Number(familyGoal.periodLogs?.[todayKey] || 0);
+    const fallbackDailyTarget = Math.max(
+      1,
+      familyGoal.dailyStepHint && familyGoal.dailyStepHint > 0
+        ? familyGoal.dailyStepHint
+        : Math.round(Math.max(1, familyGoal.targetTotal || 1) / 30)
+    );
+
+    // Dashboard context: today's / current period progress
+    const dashLogged = isCumulative ? todayRaw : famStatus.periodLogged;
+    const dashTarget = isCumulative ? fallbackDailyTarget : famStatus.periodTarget;
+    const dashPct = Math.min(100, Math.round((dashLogged / Math.max(1, dashTarget)) * 100));
+    const dashDone = isCumulative ? dashLogged >= dashTarget || famStatus.isComplete : famStatus.isComplete;
+
+    // Goals context: overall cumulative progress
+    const totalLogged = Math.max(0, familyGoal.currentTotal || 0);
+    const totalTarget = Math.max(1, familyGoal.targetTotal || 1);
+    const totalPct = Math.min(100, Math.round((totalLogged / totalTarget) * 100));
+    const isOverall100 = totalPct >= 100;
+
+    const quickStep = getSmartGoalStep(familyGoal.unit, dashTarget);
+    const swipeInfo = getFamilyGoalSwipeIncrement(familyGoal, famStatus);
+    const catCoat: CatCoat = familyGoal.catCoat || 'ginger';
+    const catStage: CatStage = totalPct >= 80 ? 3 : totalPct >= 35 ? 2 : 1;
+    const catAnimState = dashDone || isOverall100 ? ('happy' as const) : ('idle' as const);
+
+    const periodLabel =
+      isCumulative || famStatus.periodKind === 'day'
+        ? isEn
+          ? 'Today'
+          : 'วันนี้'
+        : isEn
+        ? famStatus.periodLabelEn
+        : famStatus.periodLabelTh;
+
+    return {
+      isFamily: true,
+      id: familyGoal.id,
+      title: familyGoal.title,
+      unit: familyGoal.unit,
+      miniStepText: familyGoal.dailyStepHint
+        ? isEn
+          ? `Suggested step: +${familyGoal.dailyStepHint.toLocaleString(numLocale)} ${familyGoal.unit}`
+          : `ก้าวเล็กๆ วันนี้: +${familyGoal.dailyStepHint.toLocaleString(numLocale)} ${familyGoal.unit}`
+        : isEn
+        ? 'Log progress together with family'
+        : 'ช่วยกันบันทึกความคืบหน้าร่วมกับครอบครัว',
+      dimensionLabel: isEn ? 'Family' : 'ครอบครัว',
+      accent: {
+        bar: 'bg-[#D27D2C] dark:bg-[#F0B46E]',
+        border: 'border-amber-500/30 dark:border-amber-400/25',
+        softBg: 'bg-[#FFFBF4] dark:bg-[#1E1A14]',
+        text: 'text-[#A85A14] dark:text-[#F0B46E]',
+      },
+      dashLogged,
+      dashTarget,
+      dashPct,
+      dashDone,
+      totalLogged,
+      totalTarget,
+      totalPct,
+      isOverall100,
+      quickStep,
+      swipeDelta: swipeInfo.delta,
+      periodLabel,
+      catId: undefined,
+      catName: familyGoal.catName || (isEn ? 'Family Cat' : 'น้องแมวครอบครัว'),
+      catCoat,
+      catStage,
+      catAnimState,
+      catSeed: `family-${familyGoal.id}`,
+      isPeriodComplete: famStatus.isComplete,
+    };
+  }, [props, todayKey, isEn, numLocale]);
+
+  // Member breakdown for family goals
+  const familyContributions = useMemo(() => {
+    if (props.variant !== 'family') return [];
+    const { familyGoal, familyRoom } = props;
+    const entries = Object.entries(familyGoal.contributions || {});
+    const total = Math.max(1, familyGoal.currentTotal || 0);
+    return entries
+      .map(([uid, info]) => {
+        const member = familyRoom.members?.[uid];
+        return {
+          uid,
+          name: info.displayName || member?.displayName || (isEn ? 'Member' : 'สมาชิก'),
+          avatar: member?.avatarEmoji || '🐱',
+          amount: Number(info.amount || 0),
+          sharePct: Math.min(100, Math.round((Number(info.amount || 0) / total) * 100)),
+        };
+      })
+      .sort((a, b) => b.amount - a.amount);
+  }, [props, isEn]);
+
+  const handleLogAmount = async (amount: number) => {
+    const safeVal = Number(amount);
+    if (!Number.isFinite(safeVal) || safeVal <= 0 || busy) return;
+    if (props.variant === 'personal') {
+      props.onLogProgress(props.goal.id, safeVal);
+      props.onActionToast?.(
+        isEn ? 'Progress saved' : 'บันทึกความคืบหน้าแล้ว',
+        `${props.goal.title} (+${safeVal.toLocaleString(numLocale)} ${props.goal.unit})`
+      );
+    } else if (props.onLogFamilyProgress) {
+      setBusy(true);
+      try {
+        await props.onLogFamilyProgress(props.familyGoal.id, safeVal);
+      } finally {
+        setBusy(false);
+      }
+    }
+  };
+
+  const handleCustomSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const parsed = Number(customAmount);
+    if (!Number.isFinite(parsed) || parsed <= 0) return;
+    await handleLogAmount(parsed);
+    setCustomAmount('');
+  };
+
+  const handleCatTap = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    if (props.variant === 'personal') {
+      if (derived.catId && props.onFocusCat) {
+        props.onFocusCat(derived.catId);
+      }
+    } else {
+      props.onFocusFamilyPark?.();
+    }
+  };
+
+  const handleQuickButtonClick = async (e: React.MouseEvent) => {
+    e.stopPropagation();
+    const step =
+      derived.dashDone && derived.quickStep <= 1
+        ? 1
+        : Math.max(1, derived.quickStep);
+    await handleLogAmount(step);
+  };
+
+  const handleSendCheer = async (emoji: string, message: string) => {
+    if (props.variant !== 'family' || !props.onSendFamilyCheer) return;
+    setBusy(true);
+    try {
+      await props.onSendFamilyCheer({
+        emoji,
+        message,
+        goalTitle: props.familyGoal.title,
+      });
+      setCheerOpen(false);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  // Context-aware collapsed readout
+  const collapsedBarPct = mode === 'dashboard' ? derived.dashPct : derived.totalPct;
+  const collapsedDone = mode === 'dashboard' ? derived.dashDone : derived.isOverall100;
+
+  const collapsedProgressLabel =
+    mode === 'dashboard'
+      ? `${derived.dashLogged.toLocaleString(numLocale)}/${derived.dashTarget.toLocaleString(
+          numLocale
+        )} ${derived.unit}`
+      : `${derived.totalLogged.toLocaleString(numLocale)} / ${derived.totalTarget.toLocaleString(
+          numLocale
+        )} ${derived.unit} (${derived.totalPct}%)`;
+
+  const isSimpleSingleCheck = !derived.dashDone && derived.dashTarget <= 1 && derived.quickStep === 1;
+  const quickBtnLabel = `+${derived.quickStep.toLocaleString(numLocale)}`;
+
+  const cardSurfaceClass = isSnoozed
+    ? 'bg-[#F8F6F1] dark:bg-white/[0.03] border border-dashed border-black/15 dark:border-white/15 opacity-85'
+    : collapsedDone
+    ? 'bg-[#EFF8F2] dark:bg-[#13241B] border border-[#2F6B4F]/30 dark:border-[#7AC49D]/30'
+    : `${derived.accent.softBg} border ${derived.accent.border}`;
+
+  const highlightRing =
+    props.variant === 'personal' && props.highlighted
+      ? 'ring-2 ring-[#2F6B4F] dark:ring-[#7AC49D]'
+      : '';
+
+  const cardContent = (
+    <div
+      className={`rounded-2xl transition-all duration-200 ${cardSurfaceClass} ${highlightRing}`}
+    >
+      {/* COLLAPSED HEADER ROW (Standardized everywhere) */}
+      <div
+        role="button"
+        tabIndex={0}
+        aria-expanded={expanded}
+        onClick={() => setExpanded((v) => !v)}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            setExpanded((v) => !v);
+          }
+        }}
+        className="w-full px-3 py-2.5 flex items-center gap-2.5 cursor-pointer select-none text-left"
+      >
+        {/* Left: Circular Check / Quick-Add Button */}
+        <button
+          type="button"
+          disabled={busy}
+          onClick={handleQuickButtonClick}
+          aria-label={
+            derived.dashDone
+              ? isEn
+                ? `Add more to ${derived.title}`
+                : `บันทึกเพิ่มให้ ${derived.title}`
+              : isEn
+              ? `Log ${quickBtnLabel} for ${derived.title}`
+              : `บันทึกด่วน ${quickBtnLabel} สำหรับ ${derived.title}`
+          }
+          className={`w-10 h-10 rounded-full flex items-center justify-center shrink-0 transition-all active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2F6B4F] ${
+            derived.dashDone
+              ? 'bg-[#2F6B4F] text-white shadow-xs'
+              : derived.isFamily
+              ? 'bg-white dark:bg-[#1A241E] border-2 border-[#D27D2C] text-[#A85A14] dark:text-[#F0B46E] hover:bg-[#D27D2C] hover:text-white'
+              : 'bg-white dark:bg-[#1A241E] border-2 border-[#2F6B4F]/65 dark:border-[#7AC49D]/70 text-[#2F6B4F] dark:text-[#7AC49D] hover:bg-[#2F6B4F] hover:text-white'
+          }`}
+        >
+          {derived.dashDone ? (
+            <Check className="w-4 h-4 stroke-[2.5]" />
+          ) : isSimpleSingleCheck ? (
+            <Check className="w-4 h-4 opacity-50" />
+          ) : (
+            <span className="font-mono-num text-[11px] font-bold leading-none px-0.5 truncate max-w-[36px]">
+              {quickBtnLabel}
+            </span>
+          )}
+        </button>
+
+        {/* Middle: Compact Tag + Goal Title + Context Progress & Slim Bar */}
+        <div className="flex-1 min-w-0 space-y-1">
+          <div className="flex items-center gap-1.5 min-w-0 flex-wrap">
+            {derived.isFamily && (
+              <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md text-[10px] font-semibold bg-amber-500/15 text-[#9C5410] dark:text-[#F2C078] shrink-0 whitespace-nowrap">
+                <span>🏠</span>
+                <span>{isEn ? 'Family' : 'ครอบครัว'}</span>
+              </span>
+            )}
+            {mode === 'dashboard' && props.variant === 'personal' && props.isFocusedDimension && !derived.dashDone && !isSnoozed && (
+              <span className="inline-flex items-center px-1.5 py-0.5 rounded-md text-[10px] font-semibold bg-[#2F6B4F]/12 text-[#2F6B4F] dark:text-[#7AC49D] shrink-0 whitespace-nowrap">
+                ★ {isEn ? 'Focus' : 'โฟกัสวันนี้'}
+              </span>
+            )}
+            {isSnoozed && (
+              <span className="inline-flex items-center px-1.5 py-0.5 rounded-md text-[10px] font-medium bg-black/8 dark:bg-white/10 text-[#5E6B63] dark:text-[#98A69D] shrink-0 whitespace-nowrap">
+                {isEn ? 'Tomorrow' : 'เลื่อนไปพรุ่งนี้'}
+              </span>
+            )}
+            <span
+              className={`text-sm font-semibold leading-snug truncate ${
+                derived.dashDone && mode === 'dashboard'
+                  ? 'text-[#1F563C] dark:text-[#9CD9B8]'
+                  : 'text-[#1A2620] dark:text-[#EDF2EE]'
+              }`}
+            >
+              {derived.title}
+            </span>
+          </div>
+
+          {/* Progress Numbers + Slim Bar */}
+          <div className="flex items-center gap-2">
+            <div className="flex-1 h-1.5 rounded-full bg-black/8 dark:bg-white/10 overflow-hidden min-w-[48px]">
+              <div
+                style={{ width: `${collapsedBarPct}%` }}
+                className={`h-full rounded-full transition-all duration-300 ${
+                  collapsedDone ? 'bg-[#2F6B4F] dark:bg-[#7AC49D]' : derived.accent.bar
+                }`}
+              />
+            </div>
+            <span
+              className={`text-[11px] font-mono-num font-semibold whitespace-nowrap shrink-0 ${
+                collapsedDone
+                  ? 'text-[#2F6B4F] dark:text-[#7AC49D]'
+                  : 'text-[#4B5A52] dark:text-[#BAC7BF]'
+              }`}
+            >
+              {collapsedProgressLabel}
+            </span>
+          </div>
+        </div>
+
+        {/* Right: Goal Companion Cat Icon (tap -> view cat) + Chevron */}
+        <div className="flex items-center gap-1 shrink-0">
+          <button
+            type="button"
+            onClick={handleCatTap}
+            title={
+              isEn
+                ? `View ${derived.catName}`
+                : `ดูข้อมูล${derived.catName}`
+            }
+            aria-label={
+              isEn
+                ? `View companion cat ${derived.catName}`
+                : `ดูข้อมูลน้องแมว ${derived.catName}`
+            }
+            className="w-11 h-11 rounded-xl bg-white/80 dark:bg-white/5 border border-black/6 dark:border-white/10 flex items-center justify-center hover:scale-105 active:scale-95 transition-transform focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2F6B4F]"
+          >
+            <CatSvg
+              coat={derived.catCoat}
+              stage={derived.catStage}
+              animState={derived.catAnimState}
+              variantSeed={derived.catSeed}
+              size={38}
+            />
+          </button>
+          <ChevronDown
+            className={`w-4 h-4 text-[#6B7A71] dark:text-[#98A69D] transition-transform duration-200 ${
+              expanded ? 'rotate-180' : ''
+            }`}
+            aria-hidden="true"
+          />
+        </div>
+      </div>
+
+      {/* EXPANDED DETAILS PANEL */}
+      {expanded && (
+        <div
+          onClick={(e) => e.stopPropagation()}
+          className="px-3.5 pb-3.5 pt-2.5 border-t border-black/8 dark:border-white/10 space-y-3"
+        >
+          {/* Context summary row */}
+          {mode === 'dashboard' ? (
+            derived.miniStepText && (
+              <div className="text-xs text-[#46564E] dark:text-[#C5D1CA] leading-relaxed">
+                <span className="font-semibold text-[#1A2620] dark:text-white">
+                  {isEn ? "Today's step:" : 'ก้าวเล็กๆ วันนี้:'}
+                </span>{' '}
+                {derived.miniStepText}
+              </div>
+            )
+          ) : (
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#46564E] dark:text-[#C5D1CA]">
+              <div className="min-w-0">
+                <span className="font-semibold text-[#1A2620] dark:text-white">
+                  {isEn ? `${derived.periodLabel}:` : `รอบ${derived.periodLabel}:`}
+                </span>{' '}
+                <span className="font-mono-num font-semibold text-[#2F6B4F] dark:text-[#7AC49D]">
+                  {derived.dashLogged.toLocaleString(numLocale)}/
+                  {derived.dashTarget.toLocaleString(numLocale)} {derived.unit}
+                </span>
+                {derived.dashDone && (
+                  <span className="ml-1.5 text-[11px] font-semibold text-[#2F6B4F] dark:text-[#7AC49D]">
+                    ✓
+                  </span>
+                )}
+              </div>
+              {derived.miniStepText && (
+                <span className="text-[11px] text-[#5E6B63] dark:text-[#98A69D] truncate max-w-full">
+                  {derived.miniStepText}
+                </span>
+              )}
+            </div>
+          )}
+
+          {/* Family Member Contributions Breakdown */}
+          {derived.isFamily && familyContributions.length > 0 && (
+            <div className="rounded-xl bg-white/80 dark:bg-black/20 border border-black/6 dark:border-white/8 p-2.5 space-y-1.5">
+              <div className="text-[11px] font-semibold text-[#5E6B63] dark:text-[#98A69D]">
+                {isEn ? 'Family Member Contributions' : 'สัดส่วนการทำของสมาชิกในครอบครัว'}
+              </div>
+              <div className="space-y-1.5">
+                {familyContributions.map((m) => (
+                  <div key={m.uid} className="space-y-0.5">
+                    <div className="flex items-center justify-between gap-2 text-xs">
+                      <span className="truncate font-medium text-[#1A2620] dark:text-[#EDF2EE]">
+                        {m.avatar} {m.name}
+                      </span>
+                      <span className="font-mono-num text-[11px] text-[#5E6B63] dark:text-[#98A69D] shrink-0">
+                        {m.amount.toLocaleString(numLocale)} {derived.unit} ({m.sharePct}%)
+                      </span>
+                    </div>
+                    <div className="h-1 rounded-full bg-black/8 dark:bg-white/10 overflow-hidden">
+                      <div
+                        style={{ width: `${m.sharePct}%` }}
+                        className="h-full rounded-full bg-[#D27D2C] dark:bg-[#F0B46E]"
+                      />
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* Custom Numeric Progress Input + Save Button */}
+          <form onSubmit={handleCustomSubmit} className="flex items-center gap-2">
+            <input
+              type="number"
+              min="0.1"
+              step="any"
+              inputMode="decimal"
+              value={customAmount}
+              onChange={(e) => setCustomAmount(e.target.value)}
+              placeholder={
+                isEn
+                  ? `Enter ${derived.unit} (e.g. ${derived.quickStep})`
+                  : `ระบุจำนวน (${derived.unit}) เช่น ${derived.quickStep}`
+              }
+              aria-label={isEn ? 'Custom progress amount' : 'ระบุจำนวนความคืบหน้า'}
+              className="flex-1 min-w-0 min-h-[40px] rounded-xl border border-black/12 dark:border-white/15 bg-white dark:bg-[#101714] px-3 text-xs font-mono-num text-[#1A2620] dark:text-white focus:outline-none focus:border-[#2F6B4F]"
+            />
+            <button
+              type="submit"
+              disabled={busy || !customAmount.trim() || Number(customAmount) <= 0}
+              className="min-h-[40px] px-4 rounded-xl bg-[#2F6B4F] hover:bg-[#25573F] disabled:opacity-45 text-white text-xs font-semibold whitespace-nowrap shrink-0 transition-colors"
+            >
+              {isEn ? 'Save' : 'บันทึก'}
+            </button>
+          </form>
+
+          {/* Family Cheer Quick Bar */}
+          {derived.isFamily && cheerOpen && (
+            <div className="flex flex-wrap gap-1.5 pt-0.5">
+              {(isEn ? FAMILY_CHEER_PRESETS_EN : FAMILY_CHEER_PRESETS_TH).map((c) => (
+                <button
+                  key={c.text}
+                  type="button"
+                  disabled={busy}
+                  onClick={() => handleSendCheer(c.emoji, c.text)}
+                  className="min-h-[34px] px-2.5 rounded-xl bg-amber-500/12 hover:bg-amber-500/20 border border-amber-500/30 text-[#8F4B0C] dark:text-[#F4C47C] text-xs font-medium transition-colors"
+                >
+                  {c.emoji} {c.text}
+                </button>
+              ))}
+            </div>
+          )}
+
+          {/* Action Buttons Strip */}
+          {mode === 'dashboard' ? (
+            <div className="flex flex-wrap items-center gap-2 pt-0.5">
+              {derived.isFamily && props.variant === 'family' && props.onSendFamilyCheer && (
+                <button
+                  type="button"
+                  onClick={() => setCheerOpen((v) => !v)}
+                  className="min-h-[36px] px-3 rounded-xl bg-amber-500/12 border border-amber-500/30 text-[#9C5410] dark:text-[#F2C078] text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap hover:bg-amber-500/20 transition-colors"
+                >
+                  <Send className="w-3.5 h-3.5" />
+                  <span>{isEn ? 'Send Cheer' : 'ส่งกำลังใจ'}</span>
+                </button>
+              )}
+
+              {isSnoozed
+                ? props.onUnsnoozeToday && (
+                    <button
+                      type="button"
+                      onClick={() => props.onUnsnoozeToday?.(derived.id)}
+                      className="min-h-[36px] px-3 rounded-xl bg-white dark:bg-white/5 border border-black/12 dark:border-white/15 text-xs font-medium text-[#2F6B4F] dark:text-[#7AC49D] inline-flex items-center gap-1.5 whitespace-nowrap hover:border-[#2F6B4F] transition-colors"
+                    >
+                      <RotateCcw className="w-3.5 h-3.5" />
+                      <span>{isEn ? 'Bring back today' : 'ดึงกลับมาทำวันนี้'}</span>
+                    </button>
+                  )
+                : props.onSnoozeToday && (
+                    <button
+                      type="button"
+                      onClick={() => props.onSnoozeToday?.(derived.id)}
+                      className="min-h-[36px] px-3 rounded-xl bg-white dark:bg-white/5 border border-black/12 dark:border-white/15 text-xs font-medium text-[#5E6B63] dark:text-[#C5D1CA] inline-flex items-center gap-1.5 whitespace-nowrap hover:border-[#2F6B4F] transition-colors"
+                    >
+                      <span>➡️</span>
+                      <span>{isEn ? 'Move to tomorrow' : 'เลื่อนไปพรุ่งนี้'}</span>
+                    </button>
+                  )}
+            </div>
+          ) : (
+            /* GOALS PAGE MANAGEMENT ACTIONS */
+            <div className="space-y-2 pt-0.5">
+              {/* 100% Completion Exclusive Actions (STRICTLY HIDDEN BELOW 100%) */}
+              {props.variant === 'personal' && derived.isOverall100 && (
+                <div className="flex flex-wrap items-center gap-2">
+                  {props.onOpenCompletion && (
+                    <button
+                      type="button"
+                      onClick={() => props.onOpenCompletion?.(props.goal.id)}
+                      className="min-h-[38px] px-3.5 rounded-xl bg-[#2F6B4F] text-white text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap hover:bg-[#25573F] transition-colors"
+                    >
+                      <Award className="w-3.5 h-3.5" />
+                      <span>{isEn ? 'Renew / Conclude' : 'ต่ออายุ / จบเป้า'}</span>
+                    </button>
+                  )}
+                  {props.onShareGoal && props.cat && (
+                    <button
+                      type="button"
+                      onClick={() => props.onShareGoal?.(props.goal, props.cat!)}
+                      className="min-h-[38px] px-3.5 rounded-xl bg-[#FAF8F4] dark:bg-white/8 border border-[#2F6B4F]/35 text-[#2F6B4F] dark:text-[#7AC49D] text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap hover:bg-[#2F6B4F]/10 transition-colors"
+                    >
+                      <Share2 className="w-3.5 h-3.5" />
+                      <span>{isEn ? 'Share Achievement' : 'แชร์ความสำเร็จ'}</span>
+                    </button>
+                  )}
+                </div>
+              )}
+
+              <div className="flex flex-wrap items-center gap-1.5">
+                {derived.isFamily && props.variant === 'family' && props.onSendFamilyCheer && (
+                  <button
+                    type="button"
+                    onClick={() => setCheerOpen((v) => !v)}
+                    className="min-h-[36px] px-3 rounded-xl bg-amber-500/12 border border-amber-500/30 text-[#9C5410] dark:text-[#F2C078] text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap hover:bg-amber-500/20"
+                  >
+                    <Send className="w-3.5 h-3.5" />
+                    <span>{isEn ? 'Send Cheer' : 'ส่งกำลังใจ'}</span>
+                  </button>
+                )}
+
+                {props.variant === 'personal' && props.onEdit && (
+                  <button
+                    type="button"
+                    onClick={() => props.onEdit?.(props.goal)}
+                    className="min-h-[36px] px-2.5 rounded-xl bg-white dark:bg-white/5 border border-black/10 dark:border-white/12 text-xs font-medium text-[#1A2620] dark:text-[#EDF2EE] inline-flex items-center gap-1 whitespace-nowrap hover:border-[#2F6B4F]"
+                  >
+                    <Pencil className="w-3.5 h-3.5" />
+                    <span>{isEn ? 'Edit' : 'แก้ไข'}</span>
+                  </button>
+                )}
+
+                {isSnoozed
+                  ? props.onUnsnoozeToday && (
+                      <button
+                        type="button"
+                        onClick={() => props.onUnsnoozeToday?.(derived.id)}
+                        className="min-h-[36px] px-2.5 rounded-xl bg-white dark:bg-white/5 border border-black/10 dark:border-white/12 text-xs font-medium text-[#2F6B4F] dark:text-[#7AC49D] inline-flex items-center gap-1 whitespace-nowrap hover:border-[#2F6B4F]"
+                      >
+                        <RotateCcw className="w-3.5 h-3.5" />
+                        <span>{isEn ? 'Restore today' : 'ดึงกลับมาทำวันนี้'}</span>
+                      </button>
+                    )
+                  : props.onSnoozeToday && (
+                      <button
+                        type="button"
+                        onClick={() => props.onSnoozeToday?.(derived.id)}
+                        className="min-h-[36px] px-2.5 rounded-xl bg-white dark:bg-white/5 border border-black/10 dark:border-white/12 text-xs font-medium text-[#5E6B63] dark:text-[#C5D1CA] inline-flex items-center gap-1 whitespace-nowrap hover:border-[#2F6B4F]"
+                      >
+                        <span>➡️</span>
+                        <span>{isEn ? 'Tomorrow' : 'เลื่อนไปพรุ่งนี้'}</span>
+                      </button>
+                    )}
+
+                {props.variant === 'personal' && props.onQuickNote && (
+                  <button
+                    type="button"
+                    onClick={() => props.onQuickNote?.(props.goal, 'note')}
+                    className="min-h-[36px] px-2.5 rounded-xl bg-white dark:bg-white/5 border border-black/10 dark:border-white/12 text-xs font-medium text-[#1A2620] dark:text-[#EDF2EE] inline-flex items-center gap-1 whitespace-nowrap hover:border-[#2F6B4F]"
+                  >
+                    <NotebookPen className="w-3.5 h-3.5" />
+                    <span>{isEn ? 'Note' : 'จดโน้ต'}</span>
+                  </button>
+                )}
+
+                {props.variant === 'personal' &&
+                  props.goal.dimension === 'finance' &&
+                  props.onQuickFinance && (
+                    <button
+                      type="button"
+                      onClick={() => props.onQuickFinance?.(props.goal)}
+                      className="min-h-[36px] px-2.5 rounded-xl bg-white dark:bg-white/5 border border-black/10 dark:border-white/12 text-xs font-medium text-[#9F6A16] dark:text-[#ECC276] inline-flex items-center gap-1 whitespace-nowrap hover:border-[#C58A2B]"
+                    >
+                      <Wallet className="w-3.5 h-3.5" />
+                      <span>{isEn ? 'Log ฿' : 'ลงบัญชี'}</span>
+                    </button>
+                  )}
+
+                {props.variant === 'personal' && props.onScaleTarget && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => props.onScaleTarget?.(props.goal.id, 'down')}
+                      className="min-h-[36px] px-2.5 rounded-xl bg-white dark:bg-white/5 border border-black/10 dark:border-white/12 text-xs font-medium text-[#5E6B63] dark:text-[#C5D1CA] whitespace-nowrap hover:border-[#2F6B4F]"
+                    >
+                      {isEn ? 'Ease (-20%)' : 'เบาลง'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => props.onScaleTarget?.(props.goal.id, 'up')}
+                      className="min-h-[36px] px-2.5 rounded-xl bg-white dark:bg-white/5 border border-black/10 dark:border-white/12 text-xs font-medium text-[#2F6B4F] dark:text-[#7AC49D] whitespace-nowrap hover:border-[#2F6B4F]"
+                    >
+                      {isEn ? 'Boost (+20%)' : 'เพิ่มเป้า'}
+                    </button>
+                  </>
+                )}
+
+                {props.variant === 'personal' && props.onDelete && (
+                  confirmDelete ? (
+                    <div className="inline-flex items-center gap-1">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          props.onDelete?.(props.goal.id);
+                          setConfirmDelete(false);
+                        }}
+                        className="min-h-[36px] px-2.5 rounded-xl bg-rose-600 text-white text-xs font-semibold whitespace-nowrap"
+                      >
+                        {isEn ? 'Confirm Delete' : 'ยืนยันลบ'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setConfirmDelete(false)}
+                        className="min-h-[36px] px-2.5 rounded-xl border border-black/12 dark:border-white/15 text-xs font-medium whitespace-nowrap"
+                      >
+                        {isEn ? 'Cancel' : 'ยกเลิก'}
+                      </button>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => setConfirmDelete(true)}
+                      className="min-h-[36px] px-2.5 rounded-xl bg-white dark:bg-white/5 border border-rose-500/25 text-xs font-medium text-rose-600 dark:text-rose-400 inline-flex items-center gap-1 whitespace-nowrap hover:bg-rose-500/10"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                      <span>{isEn ? 'Delete' : 'ลบ'}</span>
+                    </button>
+                  )
+                )}
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+
+  const canSwipe = enableSwipe && !expanded && !isSnoozed && !derived.dashDone;
+
+  if (!canSwipe) {
+    return cardContent;
+  }
+
+  return (
+    <UnifiedSwipeCard
+      disabled={!canSwipe}
+      roundedClass="rounded-2xl"
+      language={language}
+      completeLabel={
+        isEn
+          ? `⬅️ +${derived.swipeDelta.toLocaleString(numLocale)} ${derived.unit}`
+          : `⬅️ +${derived.swipeDelta.toLocaleString(numLocale)} ${derived.unit}`
+      }
+      snoozeLabel={isEn ? 'Tomorrow ➡️' : 'เลื่อนไปพรุ่งนี้ ➡️'}
+      onComplete={() => {
+        void handleLogAmount(derived.swipeDelta);
+      }}
+      onSnoozeTomorrow={
+        props.onSnoozeToday
+          ? () => props.onSnoozeToday?.(derived.id)
+          : undefined
+      }
+    >
+      {cardContent}
+    </UnifiedSwipeCard>
+  );
+};

@@ -1,15 +1,10 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  BedDouble,
   ChevronLeft,
   ChevronRight,
-  Home,
+  Eye,
+  EyeOff,
   Lock,
-  Move,
-  RotateCcw,
-  ShoppingBag,
-  Shuffle,
-  Trees,
 } from 'lucide-react';
 import {
   CAT_BEDROOM_UNLOCK_THRESHOLD,
@@ -45,6 +40,12 @@ interface CatLivingRoomProps {
   onOpenShop?: () => void;
   language?: AppLanguage;
   embedded?: boolean;
+  /** Visual-first Home Hero mode: show floating mood/hunger icons above cats instead of verbose text */
+  visualMoodIcons?: boolean;
+  /** Incrementing tick to make all cats jump joyfully (e.g. after pressing Welcome Hug CTA) */
+  celebrateAllTick?: number;
+  /** Triggered when a daily habit is checked in: makes linked cat bounce with a floating heart */
+  heartBurst?: { catId: string; tick: number } | null;
 }
 
 type LivingRoomPose = {
@@ -108,11 +109,11 @@ const ITEM_SPARKLE_COORDS_ROOM: Record<string, { x: number; y: number }> = {
   warm_lamp: { x: 175, y: 108 },
   cat_tree: { x: 612, y: 122 },
   catnip_pot: { x: 412, y: 112 },
-  water_fountain: { x: 464, y: 210 },
-  plush_bed: { x: 387, y: 252 },
-  cat_tunnel: { x: 554, y: 244 },
-  cardboard_fort: { x: 161, y: 238 },
-  ball_track: { x: 288, y: 266 },
+  water_fountain: { x: 744, y: 224 },
+  plush_bed: { x: 622, y: 244 },
+  cat_tunnel: { x: 720, y: 274 },
+  cardboard_fort: { x: 58, y: 238 },
+  ball_track: { x: 132, y: 276 },
 };
 
 // Coordinates in viewBox="0 0 800 360" for Garden scene sparkle overlay
@@ -122,7 +123,7 @@ const ITEM_SPARKLE_COORDS_GARDEN: Record<string, { x: number; y: number }> = {
   catnip_pot: { x: 335, y: 195 },
   water_fountain: { x: 560, y: 255 },
   plush_bed: { x: 255, y: 285 },
-  cat_tunnel: { x: 455, y: 278 },
+  cat_tunnel: { x: 716, y: 312 },
   cardboard_fort: { x: 120, y: 265 },
   ball_track: { x: 685, y: 295 },
 };
@@ -134,7 +135,7 @@ const ITEM_SPARKLE_COORDS_BEDROOM: Record<string, { x: number; y: number }> = {
   catnip_pot: { x: 144, y: 126 },
   water_fountain: { x: 222, y: 224 },
   plush_bed: { x: 374, y: 252 },
-  cat_tunnel: { x: 534, y: 252 },
+  cat_tunnel: { x: 720, y: 280 },
   cardboard_fort: { x: 106, y: 232 },
   ball_track: { x: 672, y: 264 },
 };
@@ -155,9 +156,36 @@ export const CatLivingRoom: React.FC<CatLivingRoomProps> = ({
   onOpenShop,
   language = 'th',
   embedded = false,
+  visualMoodIcons = false,
+  celebrateAllTick = 0,
+  heartBurst = null,
 }) => {
   const isEn = language === 'en';
   const todayKey = getLogicalTodayKey();
+  const [isCelebratingAll, setIsCelebratingAll] = useState(false);
+  const [activeHeartCatId, setActiveHeartCatId] = useState<string | null>(null);
+  const [showAllNameTags, setShowAllNameTags] = useState(false);
+  const [tappedCatId, setTappedCatId] = useState<string | null>(null);
+  const prevCelebrateTickRef = useRef<number>(celebrateAllTick);
+  const prevHeartTickRef = useRef<number>(heartBurst?.tick || 0);
+
+  useEffect(() => {
+    if (celebrateAllTick > 0 && celebrateAllTick !== prevCelebrateTickRef.current) {
+      prevCelebrateTickRef.current = celebrateAllTick;
+      setIsCelebratingAll(true);
+      const t = window.setTimeout(() => setIsCelebratingAll(false), 2800);
+      return () => window.clearTimeout(t);
+    }
+  }, [celebrateAllTick]);
+
+  useEffect(() => {
+    if (heartBurst && heartBurst.tick > 0 && heartBurst.tick !== prevHeartTickRef.current) {
+      prevHeartTickRef.current = heartBurst.tick;
+      setActiveHeartCatId(heartBurst.catId);
+      const t = window.setTimeout(() => setActiveHeartCatId(null), 2200);
+      return () => window.clearTimeout(t);
+    }
+  }, [heartBurst]);
 
   // Tiered unlock progression based on actual collected (unlocked) personal cats:
   // 1–9 cats: Living Room only
@@ -183,6 +211,7 @@ export const CatLivingRoom: React.FC<CatLivingRoomProps> = ({
 
   const multiRoomActive = unlockedScenes.length > 1;
   const [scene, setScene] = useState<CatSanctuaryScene>('room');
+  const [poseShuffleOffset, setPoseShuffleOffset] = useState(0);
   const [lockedNotice, setLockedNotice] = useState<string | null>(null);
   const lockedNoticeTimerRef = useRef<number | null>(null);
 
@@ -426,6 +455,7 @@ export const CatLivingRoom: React.FC<CatLivingRoomProps> = ({
     : 76;
 
   const handleCatTap = (cat: CompanionCat) => {
+    setTappedCatId((prev) => (prev === cat.id ? null : cat.id));
     onSelectCat(cat.id);
   };
 
@@ -516,202 +546,37 @@ export const CatLivingRoom: React.FC<CatLivingRoomProps> = ({
         : ITEM_SPARKLE_COORDS_ROOM)[sparkleItemId]
     : null;
 
-  const sceneHeader = !embedded ? (
-    <div className="space-y-2">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-        <div className="min-w-0">
-          <div className="flex flex-wrap items-center gap-2">
-            <h2 className="text-base sm:text-lg font-semibold">
-              {isGarden
-                ? isEn
-                  ? `Private Cat Garden (${gardenCatCount})`
-                  : `สวนแมวส่วนตัว (${gardenCatCount} ตัว)`
-                : isBedroom
-                ? isEn
-                  ? `Cozy Cat Bedroom (${bedroomCatCount})`
-                  : `ห้องนอนอบอุ่น (${bedroomCatCount} ตัว)`
-                : isEn
-                ? `Cozy Cat Living Room (${roomCatCount})`
-                : `ห้องนั่งเล่นแก๊งเหมียว (${roomCatCount} ตัว)`}
-            </h2>
-          </div>
-          <p className="text-xs text-[#5E6B63] dark:text-[#98A69D] flex items-center gap-1.5 flex-wrap mt-0.5">
-            <Move className="w-3.5 h-3.5 text-[#2F6B4F] dark:text-[#7AC49D] shrink-0" />
-            <span>
-              {multiRoomActive
-                ? isEn
-                  ? 'Tap a cat to view care card · Drag to move · Swipe to switch unlocked rooms.'
-                  : 'แตะน้องแมวเพื่อคุยและดูการ์ด · ลากย้ายตำแหน่งได้ · ปัดเพื่อสลับห้องที่ปลดล็อกแล้ว'
-                : isEn
-                ? 'Tap a cat to chat & view care card · Drag freely to arrange spots.'
-                : 'แตะน้องแมวเพื่อคุยและดูการ์ดด้านล่าง · ลากย้ายตำแหน่งในห้องได้อิสระ'}
-            </span>
-          </p>
-        </div>
+  const handleRandomizeLayout = () => {
+    setPoseShuffleOffset((prev) => prev + 1);
+    if (multiRoomActive) {
+      setCatZones(randomizeZones(cats, unlockedScenes));
+    }
+    if (hasCustomPositions && onResetCatPositions) {
+      onResetCatPositions(activeSceneKey);
+    }
+  };
 
-        {/* Tiered 3-Scene Switcher + Utility Controls */}
-        <div className="flex flex-wrap items-center gap-1.5 self-start sm:self-auto">
-          <div
-            role="group"
-            aria-label={isEn ? 'Switch private cat house scene' : 'สลับฉากบ้านแมวส่วนตัว'}
-            className="inline-flex flex-wrap items-center p-0.5 rounded-xl bg-[#FAF8F4] dark:bg-white/5 border border-black/10 dark:border-white/12 gap-0.5"
-          >
-            {/* Scene 1: Living Room (Always Unlocked) */}
-            <button
-              type="button"
-              onClick={() => {
-                setScene('room');
-                setLockedNotice(null);
-              }}
-              className={`min-h-[32px] px-2.5 rounded-lg text-[11px] font-medium inline-flex items-center gap-1 transition-colors whitespace-nowrap ${
-                activeSceneKey === 'room'
-                  ? 'bg-[#2F6B4F] text-white shadow-xs'
-                  : 'text-[#5E6B63] dark:text-[#98A69D] hover:text-[#1A2620] dark:hover:text-white'
-              }`}
-            >
-              <Home className="w-3 h-3 shrink-0" />
-              <span>
-                {isEn ? 'Living Room' : 'ห้องนั่งเล่น'}
-                {multiRoomActive ? ` (${roomCatCount})` : ''}
-              </span>
-            </button>
-
-            {/* Scene 2: Private Garden (Unlocks at 10+ personal cats) */}
-            <button
-              type="button"
-              onClick={() => {
-                if (gardenUnlocked) {
-                  setScene('garden');
-                  setLockedNotice(null);
-                } else {
-                  showLockedHint('garden');
-                }
-              }}
-              aria-disabled={!gardenUnlocked}
-              title={
-                gardenUnlocked
-                  ? isEn
-                    ? 'Switch to Private Cat Garden'
-                    : 'เข้าชมสวนแมวส่วนตัว'
-                  : isEn
-                  ? `Unlock at ${CAT_GARDEN_UNLOCK_THRESHOLD} cats (${effectiveUnlockedCount}/${CAT_GARDEN_UNLOCK_THRESHOLD})`
-                  : `ปลดล็อกเมื่อสะสมครบ ${CAT_GARDEN_UNLOCK_THRESHOLD} ตัว (${effectiveUnlockedCount}/${CAT_GARDEN_UNLOCK_THRESHOLD})`
-              }
-              className={`min-h-[32px] px-2.5 rounded-lg text-[11px] font-medium inline-flex items-center gap-1 transition-colors whitespace-nowrap ${
-                activeSceneKey === 'garden'
-                  ? 'bg-[#2F6B4F] text-white shadow-xs'
-                  : gardenUnlocked
-                  ? 'text-[#5E6B63] dark:text-[#98A69D] hover:text-[#1A2620] dark:hover:text-white'
-                  : 'text-[#5E6B63]/65 dark:text-[#98A69D]/60 bg-black/[0.03] dark:bg-white/[0.03]'
-              }`}
-            >
-              {gardenUnlocked ? (
-                <Trees className="w-3 h-3 shrink-0" />
-              ) : (
-                <Lock className="w-3 h-3 shrink-0 text-amber-600/80 dark:text-amber-400/80" />
-              )}
-              <span>
-                {isEn ? 'Garden' : 'สวนส่วนตัว'}
-                {gardenUnlocked
-                  ? ` (${gardenCatCount})`
-                  : ` ${effectiveUnlockedCount}/${CAT_GARDEN_UNLOCK_THRESHOLD}`}
-              </span>
-            </button>
-
-            {/* Scene 3: Cozy Bedroom (Unlocks at 21+ personal cats) */}
-            <button
-              type="button"
-              onClick={() => {
-                if (bedroomUnlocked) {
-                  setScene('bedroom');
-                  setLockedNotice(null);
-                } else {
-                  showLockedHint('bedroom');
-                }
-              }}
-              aria-disabled={!bedroomUnlocked}
-              title={
-                bedroomUnlocked
-                  ? isEn
-                    ? 'Switch to Cozy Bedroom'
-                    : 'เข้าชมห้องนอนอบอุ่น'
-                  : isEn
-                  ? `Unlock at ${CAT_BEDROOM_UNLOCK_THRESHOLD} cats (${effectiveUnlockedCount}/${CAT_BEDROOM_UNLOCK_THRESHOLD})`
-                  : `ปลดล็อกเมื่อสะสมครบ ${CAT_BEDROOM_UNLOCK_THRESHOLD} ตัว (${effectiveUnlockedCount}/${CAT_BEDROOM_UNLOCK_THRESHOLD})`
-              }
-              className={`min-h-[32px] px-2.5 rounded-lg text-[11px] font-medium inline-flex items-center gap-1 transition-colors whitespace-nowrap ${
-                activeSceneKey === 'bedroom'
-                  ? 'bg-[#2F6B4F] text-white shadow-xs'
-                  : bedroomUnlocked
-                  ? 'text-[#5E6B63] dark:text-[#98A69D] hover:text-[#1A2620] dark:hover:text-white'
-                  : 'text-[#5E6B63]/65 dark:text-[#98A69D]/60 bg-black/[0.03] dark:bg-white/[0.03]'
-              }`}
-            >
-              {bedroomUnlocked ? (
-                <BedDouble className="w-3 h-3 shrink-0" />
-              ) : (
-                <Lock className="w-3 h-3 shrink-0 text-amber-600/80 dark:text-amber-400/80" />
-              )}
-              <span>
-                {isEn ? 'Bedroom' : 'ห้องนอน'}
-                {bedroomUnlocked
-                  ? ` (${bedroomCatCount})`
-                  : ` ${effectiveUnlockedCount}/${CAT_BEDROOM_UNLOCK_THRESHOLD}`}
-              </span>
-            </button>
-          </div>
-
-          {multiRoomActive && (
-            <button
-              type="button"
-              onClick={() => setCatZones(randomizeZones(cats, unlockedScenes))}
-              title={
-                isEn
-                  ? 'Let cats roam randomly across unlocked rooms'
-                  : 'ให้น้องแมวสุ่มเดินกระจายไปยังห้องที่ปลดล็อกแล้ว'
-              }
-              className="min-h-[34px] px-2.5 rounded-xl text-xs font-medium inline-flex items-center gap-1 border border-black/10 dark:border-white/12 bg-[#FAF8F4] dark:bg-white/5 text-[#2F6B4F] dark:text-[#7AC49D] hover:border-[#2F6B4F]"
-            >
-              <Shuffle className="w-3.5 h-3.5" />
-              <span>{isEn ? 'Roam' : 'สุ่มเดินเล่น'}</span>
-            </button>
-          )}
-          {hasCustomPositions && onResetCatPositions && (
-            <button
-              type="button"
-              onClick={() => onResetCatPositions(activeSceneKey)}
-              title={isEn ? 'Reset cat positions' : 'จัดเรียงตำแหน่งน้องแมวอัตโนมัติ'}
-              className="min-h-[34px] px-2.5 rounded-xl text-xs font-medium inline-flex items-center gap-1 border border-black/10 dark:border-white/12 bg-[#FAF8F4] dark:bg-white/5 text-[#5E6B63] dark:text-[#98A69D] hover:border-[#2F6B4F]"
-            >
-              <RotateCcw className="w-3.5 h-3.5" />
-              <span>{isEn ? 'Reset' : 'จัดตำแหน่งใหม่'}</span>
-            </button>
-          )}
-        </div>
-      </div>
-
-      {/* Clear Unlock Criterion Feedback Banner when tapping a locked scene */}
-      {lockedNotice && (
-        <div
-          role="status"
-          className="rounded-2xl bg-amber-50/90 dark:bg-amber-950/35 border border-amber-400/40 px-3 py-2 text-xs font-medium text-amber-900 dark:text-amber-200 flex items-center justify-between gap-2"
+  const lockedNoticeBanner =
+    !embedded && lockedNotice ? (
+      <div
+        role="status"
+        className="rounded-2xl bg-amber-50/95 dark:bg-amber-950/40 border border-amber-400/40 px-3 py-2 text-xs font-medium text-amber-900 dark:text-amber-200 flex items-center justify-between gap-2"
+      >
+        <span>{lockedNotice}</span>
+        <button
+          type="button"
+          onClick={() => setLockedNotice(null)}
+          className="text-[11px] font-semibold underline shrink-0"
         >
-          <span>{lockedNotice}</span>
-          <button
-            type="button"
-            onClick={() => setLockedNotice(null)}
-            className="text-[11px] font-semibold underline shrink-0"
-          >
-            {isEn ? 'OK' : 'รับทราบ'}
-          </button>
-        </div>
-      )}
-    </div>
-  ) : null;
+          {isEn ? 'OK' : 'รับทราบ'}
+        </button>
+      </div>
+    ) : null;
 
   const sceneCanvas = (
       <div
         ref={sceneCanvasRef}
+        onClick={() => setTappedCatId(null)}
         onPointerDown={handleSceneSwipeDown}
         onPointerUp={handleSceneSwipeUp}
         onPointerCancel={() => {
@@ -920,7 +785,7 @@ export const CatLivingRoom: React.FC<CatLivingRoomProps> = ({
               </g>
             )}
             {hasItem('cat_tunnel') && (
-              <g transform="translate(415, 258)">
+              <g transform="translate(670, 294)">
                 <rect x="12" y="6" width="76" height="32" rx="16" fill="#E998A9" stroke="#8C4859" strokeWidth="1.8" />
                 <ellipse cx="16" cy="22" rx="10" ry="16" fill="#63323F" stroke="#8C4859" strokeWidth="1.8" />
                 <ellipse cx="84" cy="22" rx="10" ry="16" fill="#F4B6C2" stroke="#8C4859" strokeWidth="1.8" />
@@ -948,7 +813,7 @@ export const CatLivingRoom: React.FC<CatLivingRoomProps> = ({
               </g>
             )}
             {hasItem('ceramic_bowl') && (
-              <g transform="translate(466, 282)">
+              <g transform="translate(32, 304)">
                 <ellipse cx="14" cy="12" rx="12" ry="5" fill="#73A8C8" stroke="#366582" strokeWidth="1.6" />
                 <ellipse cx="14" cy="10" rx="9" ry="3.2" fill="#C97E4B" />
                 <ellipse cx="40" cy="12" rx="12" ry="5" fill="#89C2B3" stroke="#2F6B5D" strokeWidth="1.6" />
@@ -1242,7 +1107,7 @@ export const CatLivingRoom: React.FC<CatLivingRoomProps> = ({
               </g>
             )}
             {hasItem('cat_tunnel') && (
-              <g transform="translate(490, 238)">
+              <g transform="translate(674, 262)">
                 <rect x="12" y="6" width="76" height="32" rx="16" fill="#E998A9" stroke="#8C4859" strokeWidth="1.8" />
                 <ellipse cx="16" cy="22" rx="10" ry="16" fill="#63323F" stroke="#8C4859" strokeWidth="1.8" />
                 <ellipse cx="84" cy="22" rx="10" ry="16" fill="#F4B6C2" stroke="#8C4859" strokeWidth="1.8" />
@@ -1270,7 +1135,7 @@ export const CatLivingRoom: React.FC<CatLivingRoomProps> = ({
               </g>
             )}
             {hasItem('ceramic_bowl') && (
-              <g transform="translate(148, 266)">
+              <g transform="translate(22, 274)">
                 <ellipse cx="14" cy="12" rx="12" ry="5" fill="#73A8C8" stroke="#366582" strokeWidth="1.6" />
                 <ellipse cx="14" cy="10" rx="9" ry="3.2" fill="#C97E4B" />
                 <ellipse cx="40" cy="12" rx="12" ry="5" fill="#89C2B3" stroke="#2F6B5D" strokeWidth="1.6" />
@@ -1469,20 +1334,20 @@ export const CatLivingRoom: React.FC<CatLivingRoomProps> = ({
               </g>
             )}
             {hasItem('water_fountain') && (
-              <g transform="translate(442, 198)">
+              <g transform="translate(722, 212)">
                 <ellipse cx="22" cy="24" rx="22" ry="9" fill="#82BCE0" stroke="#35699E" strokeWidth="2" />
                 <rect x="2" y="12" width="40" height="12" rx="6" fill="#EBF6FC" stroke="#35699E" strokeWidth="2" />
                 <path d="M22 12 Q22 0 16 4 M22 12 Q22 0 28 4" stroke="#5AA7DA" strokeWidth="2.2" fill="none" strokeLinecap="round" />
               </g>
             )}
             {hasItem('plush_bed') && (
-              <g transform="translate(345, 232)">
+              <g transform="translate(580, 224)">
                 <ellipse cx="42" cy="24" rx="42" ry="18" fill="#F8E7CE" stroke="#C59D73" strokeWidth="2.2" />
                 <ellipse cx="42" cy="22" rx="28" ry="11" fill="#FFF7EB" stroke="#DFC09C" strokeWidth="1.6" />
               </g>
             )}
             {hasItem('cat_tunnel') && (
-              <g transform="translate(500, 224)">
+              <g transform="translate(672, 256)">
                 <rect x="14" y="6" width="84" height="36" rx="18" fill="#E998A9" stroke="#8C4859" strokeWidth="2" />
                 <ellipse cx="18" cy="24" rx="11" ry="18" fill="#63323F" stroke="#8C4859" strokeWidth="2" />
                 <ellipse cx="94" cy="24" rx="11" ry="18" fill="#F4B6C2" stroke="#8C4859" strokeWidth="2" />
@@ -1490,14 +1355,14 @@ export const CatLivingRoom: React.FC<CatLivingRoomProps> = ({
               </g>
             )}
             {hasItem('cardboard_fort') && (
-              <g transform="translate(128, 212)">
+              <g transform="translate(26, 212)">
                 <rect x="0" y="14" width="66" height="42" rx="4" fill="#D4A673" stroke="#7A5632" strokeWidth="2" />
                 <polygon points="0,14 14,2 52,2 66,14" fill="#C49460" stroke="#7A5632" strokeWidth="2" />
                 <path d="M20 56 V36 Q33 24 46 36 V56 Z" fill="#5A3E24" />
               </g>
             )}
             {hasItem('ball_track') && (
-              <g transform="translate(262, 248)">
+              <g transform="translate(106, 260)">
                 <ellipse cx="26" cy="28" rx="26" ry="9" fill="#64A586" stroke="#2F6B4F" strokeWidth="1.8" />
                 <ellipse cx="26" cy="19" rx="20" ry="7" fill="#7AC49D" stroke="#2F6B4F" strokeWidth="1.8" />
                 <ellipse cx="26" cy="11" rx="14" ry="5" fill="#A5DFBE" stroke="#2F6B4F" strokeWidth="1.8" />
@@ -1512,13 +1377,13 @@ export const CatLivingRoom: React.FC<CatLivingRoomProps> = ({
               </g>
             )}
             {hasItem('donut_bed') && (
-              <g transform="translate(422, 250)">
+              <g transform="translate(104, 230)">
                 <ellipse cx="32" cy="20" rx="32" ry="14" fill="#F3C5A2" stroke="#A66B44" strokeWidth="2" />
                 <ellipse cx="32" cy="18" rx="18" ry="7.5" fill="#FFF3E6" stroke="#C6895E" strokeWidth="1.5" />
               </g>
             )}
             {hasItem('ceramic_bowl') && (
-              <g transform="translate(198, 266)">
+              <g transform="translate(22, 272)">
                 <ellipse cx="15" cy="13" rx="13" ry="5.5" fill="#73A8C8" stroke="#366582" strokeWidth="1.8" />
                 <ellipse cx="15" cy="11" rx="9.5" ry="3.4" fill="#C97E4B" />
                 <ellipse cx="44" cy="13" rx="13" ry="5.5" fill="#89C2B3" stroke="#2F6B5D" strokeWidth="1.8" />
@@ -1588,7 +1453,7 @@ export const CatLivingRoom: React.FC<CatLivingRoomProps> = ({
 
         {/* Render ALL Present Unlocked Cats (Draggable + Clean Name-Only Tag) */}
         {unlockedPresentCats.map((cat, idx) => {
-          const pose = getPoseForUnlocked(idx);
+          const pose = getPoseForUnlocked(idx + poseShuffleOffset);
           const customPos = getCustomPos(cat, activeSceneKey);
           const isBeingDragged = draggingCat?.catId === cat.id;
           const posX = isBeingDragged
@@ -1610,18 +1475,36 @@ export const CatLivingRoom: React.FC<CatLivingRoomProps> = ({
           const isSelected = cat.id === selectedCatId;
           const isPetted = pettedCatId === cat.id;
           const isEating = eatingCatId === cat.id;
-          const activePose: CatAnimState = isEating
+          const isHeartBurstCat = activeHeartCatId === cat.id;
+          const isHungryVisual = care.isThin || cat.fullness < 55;
+          const isMissingVisual = care.isWarningBeforeRunaway || cat.happiness < 60;
+          const activePose: CatAnimState = isCelebratingAll || isHeartBurstCat
+            ? 'jumping'
+            : isEating
             ? 'eating'
             : isPetted
             ? 'happy'
-            : care.isThin
+            : isHungryVisual
             ? 'hungry'
             : spontaneousAction?.catId === cat.id
             ? spontaneousAction.action
             : pose.activity;
+
+          const moodVisualBadge = visualMoodIcons
+            ? isCelebratingAll || isHeartBurstCat
+              ? { icon: '❤️', tone: 'bg-white/95 dark:bg-[#231B16] border-[var(--accent-border)]' }
+              : isHungryVisual
+              ? { icon: '🥣', tone: 'bg-[#FFF6E5] dark:bg-[#332414] border-[#D98E38]/45' }
+              : isMissingVisual
+              ? { icon: '💛', tone: 'bg-amber-50 dark:bg-[#2F2117] border-amber-400/50' }
+              : activePose === 'sleepingCurled' || activePose === 'sleepingBellyUp'
+              ? { icon: '💤', tone: 'bg-[#F8F3EA]/95 dark:bg-[#221D19]/95 border-[#A68B72]/35' }
+              : null
+            : null;
+
           const localZ = isBeingDragged
             ? 30
-            : speechBubble?.catId === cat.id
+            : speechBubble?.catId === cat.id || isHeartBurstCat
             ? 28
             : Math.max(1, Math.min(18, Math.round((320 - posBottom) / 16)));
 
@@ -1649,7 +1532,7 @@ export const CatLivingRoom: React.FC<CatLivingRoomProps> = ({
             >
               <div
                 className={
-                  pose.roam && !customPos && !isBeingDragged && !isPetted && !care.isThin
+                  pose.roam && !customPos && !isBeingDragged && !isPetted && !care.isThin && !isCelebratingAll
                     ? 'cat-roam-x'
                     : ''
                 }
@@ -1668,6 +1551,18 @@ export const CatLivingRoom: React.FC<CatLivingRoomProps> = ({
                     isSelected || isBeingDragged ? 'drop-shadow-md' : ''
                   }`}
                 >
+                  {/* Visual-First Mood/Hunger/Joy Floating Icon above cat */}
+                  {!speechBubble && moodVisualBadge && (
+                    <div
+                      aria-hidden="true"
+                      className={`pointer-events-none absolute -top-5 left-1/2 -translate-x-1/2 z-20 w-6 h-6 rounded-full border shadow-xs flex items-center justify-center text-[11px] leading-none ${moodVisualBadge.tone} ${
+                        isCelebratingAll || isHeartBurstCat ? 'cat-heart-burst' : 'cat-mood-icon-float'
+                      }`}
+                    >
+                      {moodVisualBadge.icon}
+                    </div>
+                  )}
+
                   {speechBubble?.catId === cat.id && (
                     <div
                       role="status"
@@ -1691,33 +1586,35 @@ export const CatLivingRoom: React.FC<CatLivingRoomProps> = ({
                     variantSeed={cat.id}
                     size={spriteSize}
                   />
-                  <span
-                    className={`-mt-1 px-2 py-0.5 rounded-lg text-[10px] font-semibold whitespace-nowrap border transition-colors ${
-                      cat.isSecret
-                        ? isSelected
-                          ? 'bg-gradient-to-r from-[#7B4FA3] to-[#C26D27] text-white border-amber-300 shadow-sm'
-                          : 'bg-[#FFF9E8]/95 dark:bg-[#241E2E]/95 text-[#6D4C96] dark:text-[#F4CA64] border-amber-400/60'
+                  {(showAllNameTags || tappedCatId === cat.id) && (
+                    <span
+                      className={`-mt-1 px-2 py-0.5 rounded-lg text-[10px] font-semibold whitespace-nowrap border transition-colors ${
+                        cat.isSecret
+                          ? isSelected
+                            ? 'bg-gradient-to-r from-[#7B4FA3] to-[#C26D27] text-white border-amber-300 shadow-sm'
+                            : 'bg-[#FFF9E8]/95 dark:bg-[#241E2E]/95 text-[#6D4C96] dark:text-[#F4CA64] border-amber-400/60'
+                          : care.isThin && !visualMoodIcons
+                          ? 'bg-rose-50 dark:bg-rose-950/90 text-rose-700 dark:text-rose-200 border-rose-300 dark:border-rose-700'
+                          : isSelected
+                          ? 'bg-[var(--accent)] text-white border-[var(--accent)]'
+                          : 'bg-[#FFFDF9]/95 dark:bg-[#1E1A17]/95 text-[#1A2620] dark:text-[#F3ECE4] border-black/10 dark:border-white/15'
+                      }`}
+                    >
+                      {cat.isSecret ? '✨ ' : ''}
+                      {cat.name}
+                      {visualMoodIcons || cat.isSecret
+                        ? ''
                         : care.isThin
-                        ? 'bg-rose-50 dark:bg-rose-950/90 text-rose-700 dark:text-rose-200 border-rose-300 dark:border-rose-700'
-                        : isSelected
-                        ? 'bg-[#2F6B4F] text-white border-[#2F6B4F]'
-                        : 'bg-white/95 dark:bg-[#17211C]/95 text-[#1A2620] dark:text-white border-black/10 dark:border-white/15'
-                    }`}
-                  >
-                    {cat.isSecret ? '✨ ' : ''}
-                    {cat.name}
-                    {cat.isSecret
-                      ? ''
-                      : care.isThin
-                      ? isEn
-                        ? ' · Hungry!'
-                        : ' · ผอมหิว!'
-                      : chubby
-                      ? isEn
-                        ? ' · Chubby'
-                        : ' · อ้วนตุ้ย'
-                      : ''}
-                  </span>
+                        ? isEn
+                          ? ' · Hungry!'
+                          : ' · ผอมหิว!'
+                        : chubby
+                        ? isEn
+                          ? ' · Chubby'
+                          : ' · อ้วนตุ้ย'
+                        : ''}
+                    </span>
+                  )}
                 </div>
               </div>
             </div>
@@ -1828,9 +1725,11 @@ export const CatLivingRoom: React.FC<CatLivingRoomProps> = ({
                   </div>
                 )}
                 <CatSvg coat={cat.coat} stage={1} locked size={Math.max(46, spriteSize - 10)} />
-                <span className="-mt-1 px-2 py-0.5 rounded-lg text-[10px] font-semibold bg-[#25302B] text-[#F6E6B4] border border-white/15 whitespace-nowrap shadow-xs">
-                  {isEn ? 'Pending (?)' : 'รอเปิดตัว (?)'}
-                </span>
+                {(showAllNameTags || tappedCatId === cat.id) && (
+                  <span className="-mt-1 px-2 py-0.5 rounded-lg text-[10px] font-semibold bg-[#25302B] text-[#F6E6B4] border border-white/15 whitespace-nowrap shadow-xs">
+                    {isEn ? 'Pending (?)' : 'รอเปิดตัว (?)'}
+                  </span>
+                )}
               </div>
             </div>
           );
@@ -1905,24 +1804,200 @@ export const CatLivingRoom: React.FC<CatLivingRoomProps> = ({
           </div>
         )}
 
-        {/* Floating "Shop & Decor" Action Button directly on the Scene */}
-        {!embedded && onOpenShop && (
+        {/* Top-Left In-Scene Floating Room Switcher (🛋️ Living Room, 🌿 Garden, 🛏️ Bedroom) */}
+        {!embedded && (
+          <div
+            role="group"
+            aria-label={isEn ? 'Switch cat house room' : 'สลับห้องบ้านแมว'}
+            onPointerDown={(e) => e.stopPropagation()}
+            className="absolute top-2.5 left-2.5 z-20 inline-flex items-center gap-1 p-1 rounded-2xl bg-white/88 dark:bg-[#17211C]/88 backdrop-blur-md border border-black/10 dark:border-white/15 shadow-sm"
+          >
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                setScene('room');
+                setLockedNotice(null);
+              }}
+              aria-label={isEn ? `Living Room (${roomCatCount})` : `ห้องนั่งเล่น (${roomCatCount} ตัว)`}
+              title={isEn ? `Living Room (${roomCatCount})` : `ห้องนั่งเล่น (${roomCatCount} ตัว)`}
+              className={`relative w-8 h-8 rounded-xl flex items-center justify-center text-sm transition-all cursor-pointer ${
+                activeSceneKey === 'room'
+                  ? 'bg-[var(--accent)] text-white shadow-xs scale-[1.03]'
+                  : 'hover:bg-black/5 dark:hover:bg-white/10'
+              }`}
+            >
+              <span aria-hidden="true">🛋️</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                if (gardenUnlocked) {
+                  setScene('garden');
+                  setLockedNotice(null);
+                } else {
+                  showLockedHint('garden');
+                }
+              }}
+              aria-disabled={!gardenUnlocked}
+              aria-label={
+                gardenUnlocked
+                  ? isEn
+                    ? `Garden (${gardenCatCount})`
+                    : `สวน (${gardenCatCount} ตัว)`
+                  : isEn
+                  ? `Garden locked (${effectiveUnlockedCount}/${CAT_GARDEN_UNLOCK_THRESHOLD})`
+                  : `สวน (ปลดล็อกที่ ${CAT_GARDEN_UNLOCK_THRESHOLD} ตัว)`
+              }
+              title={
+                gardenUnlocked
+                  ? isEn
+                    ? `Garden (${gardenCatCount})`
+                    : `สวน (${gardenCatCount} ตัว)`
+                  : isEn
+                  ? `Unlock Garden at ${CAT_GARDEN_UNLOCK_THRESHOLD} cats (${effectiveUnlockedCount}/${CAT_GARDEN_UNLOCK_THRESHOLD})`
+                  : `ปลดล็อกสวนเมื่อสะสมครบ ${CAT_GARDEN_UNLOCK_THRESHOLD} ตัว (${effectiveUnlockedCount}/${CAT_GARDEN_UNLOCK_THRESHOLD})`
+              }
+              className={`relative w-8 h-8 rounded-xl flex items-center justify-center text-sm transition-all cursor-pointer ${
+                activeSceneKey === 'garden'
+                  ? 'bg-[var(--accent)] text-white shadow-xs scale-[1.03]'
+                  : gardenUnlocked
+                  ? 'hover:bg-black/5 dark:hover:bg-white/10'
+                  : 'opacity-55 hover:opacity-80'
+              }`}
+            >
+              <span aria-hidden="true">🌿</span>
+              {!gardenUnlocked && (
+                <Lock className="w-2.5 h-2.5 text-amber-700 dark:text-amber-300 absolute bottom-0.5 right-0.5" />
+              )}
+            </button>
+
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                if (bedroomUnlocked) {
+                  setScene('bedroom');
+                  setLockedNotice(null);
+                } else {
+                  showLockedHint('bedroom');
+                }
+              }}
+              aria-disabled={!bedroomUnlocked}
+              aria-label={
+                bedroomUnlocked
+                  ? isEn
+                    ? `Bedroom (${bedroomCatCount})`
+                    : `ห้องนอน (${bedroomCatCount} ตัว)`
+                  : isEn
+                  ? `Bedroom locked (${effectiveUnlockedCount}/${CAT_BEDROOM_UNLOCK_THRESHOLD})`
+                  : `ห้องนอน (ปลดล็อกที่ ${CAT_BEDROOM_UNLOCK_THRESHOLD} ตัว)`
+              }
+              title={
+                bedroomUnlocked
+                  ? isEn
+                    ? `Bedroom (${bedroomCatCount})`
+                    : `ห้องนอน (${bedroomCatCount} ตัว)`
+                  : isEn
+                  ? `Unlock Bedroom at ${CAT_BEDROOM_UNLOCK_THRESHOLD} cats (${effectiveUnlockedCount}/${CAT_BEDROOM_UNLOCK_THRESHOLD})`
+                  : `ปลดล็อกห้องนอนเมื่อสะสมครบ ${CAT_BEDROOM_UNLOCK_THRESHOLD} ตัว (${effectiveUnlockedCount}/${CAT_BEDROOM_UNLOCK_THRESHOLD})`
+              }
+              className={`relative w-8 h-8 rounded-xl flex items-center justify-center text-sm transition-all cursor-pointer ${
+                activeSceneKey === 'bedroom'
+                  ? 'bg-[var(--accent)] text-white shadow-xs scale-[1.03]'
+                  : bedroomUnlocked
+                  ? 'hover:bg-black/5 dark:hover:bg-white/10'
+                  : 'opacity-55 hover:opacity-80'
+              }`}
+            >
+              <span aria-hidden="true">🛏️</span>
+              {!bedroomUnlocked && (
+                <Lock className="w-2.5 h-2.5 text-amber-700 dark:text-amber-300 absolute bottom-0.5 right-0.5" />
+              )}
+            </button>
+          </div>
+        )}
+
+        {/* Top-Right In-Scene Floating Controls: 🎲 Shuffle/Randomize + 🛍️ ร้านค้า */}
+        {!embedded && (
+          <div
+            onPointerDown={(e) => e.stopPropagation()}
+            className="absolute top-2.5 right-2.5 z-20 inline-flex items-center gap-1.5"
+          >
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                handleRandomizeLayout();
+              }}
+              aria-label={isEn ? 'Randomize cat positions' : 'สุ่มจัดวางตำแหน่งน้องแมว'}
+              title={isEn ? 'Randomize cat spots' : 'สุ่มจัดวางน้องแมว'}
+              className="w-9 h-9 rounded-2xl bg-white/90 dark:bg-[#17211C]/90 backdrop-blur-md border border-black/10 dark:border-white/15 shadow-sm hover:border-[var(--accent)] active:scale-95 transition-all flex items-center justify-center text-base cursor-pointer"
+            >
+              <span aria-hidden="true">🎲</span>
+            </button>
+
+            {onOpenShop && (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onOpenShop();
+                }}
+                aria-label={isEn ? 'Room Shop' : 'ร้านค้าแต่งห้อง'}
+                className="min-h-[36px] px-2.5 rounded-2xl bg-white/92 dark:bg-[#17211C]/92 backdrop-blur-md border border-[#D99B38]/50 shadow-sm hover:border-[#B5721A] active:scale-[0.98] transition-all inline-flex items-center gap-1 text-xs font-semibold text-[#1A2620] dark:text-white whitespace-nowrap cursor-pointer"
+              >
+                <span aria-hidden="true" className="text-sm leading-none">🛍️</span>
+                <span>{isEn ? 'Shop' : 'ร้านค้า'}</span>
+                {typeof shopCoins === 'number' && (
+                  <span className="px-1.5 py-0.5 rounded-lg bg-[#FFF6E6] dark:bg-[#2B2314] text-[#9A6012] dark:text-[#F0B45A] text-[10px] font-mono-num font-bold">
+                    {shopCoins}
+                  </span>
+                )}
+              </button>
+            )}
+          </div>
+        )}
+
+        {/* Subtle Eye Icon Button to Toggle All Cat Nameplates ON/OFF */}
+        {cats.length > 0 && (
           <button
             type="button"
             onPointerDown={(e) => e.stopPropagation()}
             onClick={(e) => {
               e.stopPropagation();
-              onOpenShop();
+              setShowAllNameTags((v) => !v);
             }}
-            className="absolute top-2.5 right-2.5 z-20 min-h-[38px] px-3 rounded-2xl bg-white/92 dark:bg-[#17211C]/92 backdrop-blur-md border border-[#D99B38]/45 shadow-sm hover:border-[#B5721A] hover:scale-[1.02] active:scale-[0.98] transition-all inline-flex items-center gap-1.5 text-xs font-semibold text-[#1A2620] dark:text-white whitespace-nowrap"
+            aria-pressed={showAllNameTags}
+            aria-label={
+              showAllNameTags
+                ? isEn
+                  ? 'Hide cat name tags'
+                  : 'ซ่อนป้ายชื่อแมวทั้งหมด'
+                : isEn
+                ? 'Show cat name tags'
+                : 'แสดงป้ายชื่อแมวทั้งหมด'
+            }
+            title={
+              showAllNameTags
+                ? isEn
+                  ? 'Hide cat names'
+                  : 'ซ่อนป้ายชื่อแมว'
+                : isEn
+                ? 'Show cat names'
+                : 'แสดงป้ายชื่อแมว'
+            }
+            className={`absolute ${
+              embedded ? 'top-2.5 left-2.5' : 'bottom-2.5 right-2.5'
+            } z-20 w-8 h-8 rounded-xl backdrop-blur-md border shadow-2xs flex items-center justify-center transition-colors cursor-pointer ${
+              showAllNameTags
+                ? 'bg-[var(--accent)] text-white border-[var(--accent)]'
+                : 'bg-white/85 dark:bg-[#17211C]/85 border-black/10 dark:border-white/15 text-[#5E6B63] dark:text-[#C5D1CA] hover:text-[#1A2620] dark:hover:text-white'
+            }`}
           >
-            <ShoppingBag className="w-3.5 h-3.5 text-[#B5721A] dark:text-[#F0B45A] shrink-0" />
-            <span>{isEn ? 'Shop & Decor' : 'ร้านค้า & แต่งห้อง'}</span>
-            {typeof shopCoins === 'number' && (
-              <span className="ml-0.5 px-1.5 py-0.5 rounded-lg bg-[#FFF6E6] dark:bg-[#2B2314] text-[#9A6012] dark:text-[#F0B45A] text-[10px] font-mono-num font-bold">
-                {shopCoins}
-              </span>
-            )}
+            {showAllNameTags ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
           </button>
         )}
 
@@ -1959,9 +2034,9 @@ export const CatLivingRoom: React.FC<CatLivingRoomProps> = ({
   return (
     <section
       aria-label={isEn ? 'Cat Sanctuary Scene' : 'ฉากบ้านน้องแมว'}
-      className="bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 rounded-3xl p-4 sm:p-5 space-y-3"
+      className="space-y-2"
     >
-      {sceneHeader}
+      {lockedNoticeBanner}
       {sceneCanvas}
     </section>
   );

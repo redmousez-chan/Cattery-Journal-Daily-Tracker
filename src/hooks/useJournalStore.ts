@@ -391,6 +391,8 @@ function migrateState(parsed: Partial<AppState>): AppState {
         : migratedGoals.length > 0,
     googleFitEnabled: Boolean(parsed.googleFitEnabled),
     lastGoogleFitSyncAt: parsed.lastGoogleFitSyncAt,
+    trackSleepEnabled: typeof parsed.trackSleepEnabled === 'boolean' ? parsed.trackSleepEnabled : true,
+    trackStepsEnabled: typeof parsed.trackStepsEnabled === 'boolean' ? parsed.trackStepsEnabled : true,
     goals: migratedGoals,
     cats: normalizedCats,
     bujoEntries: normalizedBujoEntries,
@@ -1574,6 +1576,26 @@ export function useJournalStore() {
         cats: prev.cats.map((c) =>
           c.id === catId ? { ...c, runawayWarningDismissedAt: today } : c
         ),
+      };
+    });
+  }, []);
+
+  const welcomeAllCatsBack = useCallback(() => {
+    setState((prev) => {
+      const today = getLogicalTodayKey(prev.customDayStart);
+      return {
+        ...prev,
+        cats: prev.cats.map((c) => {
+          if (!c.unlocked || c.inHallOfFame || c.archivedRetired) return c;
+          return {
+            ...c,
+            isRunaway: false,
+            runawayWarningDismissedAt: today,
+            happiness: Math.min(100, (c.happiness || 60) + 12),
+            fullness: Math.max(c.fullness || 50, 58),
+            lastFedAt: c.isRunaway ? today : c.lastFedAt,
+          };
+        }),
       };
     });
   }, []);
@@ -3202,6 +3224,20 @@ export function useJournalStore() {
     }));
   }, []);
 
+  const setTrackSleepEnabled = useCallback((enabled: boolean) => {
+    setState((prev) => ({
+      ...prev,
+      trackSleepEnabled: enabled,
+    }));
+  }, []);
+
+  const setTrackStepsEnabled = useCallback((enabled: boolean) => {
+    setState((prev) => ({
+      ...prev,
+      trackStepsEnabled: enabled,
+    }));
+  }, []);
+
   const toggleRestDay = useCallback((dateKey?: string, explicitValue?: boolean) => {
     setState((prev) => {
       const targetDate = dateKey || getLogicalTodayKey(prev.customDayStart);
@@ -3839,6 +3875,7 @@ export function useJournalStore() {
     recentlyReturnedCat,
     dismissReturnedCat,
     dismissRunawayAlert,
+    welcomeAllCatsBack,
     toggleTheme,
     setLanguage,
     setFontSize,
@@ -3927,6 +3964,8 @@ export function useJournalStore() {
     deletePeriodCycle,
     dismissPeriodAlertToday,
     setGoogleFitEnabled,
+    setTrackSleepEnabled,
+    setTrackStepsEnabled,
     applyGoogleFitSync,
     dismissGoalReminderToday,
     restoreGoalReminderToday,
