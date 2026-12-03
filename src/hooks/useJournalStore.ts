@@ -3238,6 +3238,13 @@ export function useJournalStore() {
     }));
   }, []);
 
+  const setNotificationsEnabled = useCallback((enabled: boolean) => {
+    setState((prev) => ({
+      ...prev,
+      notificationsEnabled: enabled,
+    }));
+  }, []);
+
   const toggleRestDay = useCallback((dateKey?: string, explicitValue?: boolean) => {
     setState((prev) => {
       const targetDate = dateKey || getLogicalTodayKey(prev.customDayStart);
@@ -3966,6 +3973,7 @@ export function useJournalStore() {
     setGoogleFitEnabled,
     setTrackSleepEnabled,
     setTrackStepsEnabled,
+    setNotificationsEnabled,
     applyGoogleFitSync,
     dismissGoalReminderToday,
     restoreGoalReminderToday,

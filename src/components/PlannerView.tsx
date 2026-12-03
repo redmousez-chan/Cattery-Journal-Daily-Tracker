@@ -2800,35 +2800,28 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
               </div>
 
               {groupedDailyNotes.length === 0 ? (
-                <div className="rounded-3xl bg-white dark:bg-[#17211C] border border-dashed border-black/15 dark:border-white/15 p-6 text-center space-y-3">
-                  <p className="text-sm text-[#5E6B63] dark:text-[#98A69D]">
-                    {isEn
-                      ? 'No grouped journal notes for today yet. Start with a meal, dream, or idea below.'
-                      : 'ยังไม่มีบันทึกเรื่องราววันนี้ เลือกหมวดด้านล่างเพื่อเริ่มจดได้เลย'}
-                  </p>
-                  <div className="flex flex-wrap items-center justify-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() => jumpToComposerWithType('meal', 'breakfast')}
-                      className="min-h-[38px] px-3.5 rounded-xl bg-[#FFF8F1] dark:bg-[#231B15] border border-[#E6C5A4]/80 text-xs font-medium text-[#9F5114] dark:text-[#F0AF75]"
-                    >
-                      🍲 {isEn ? 'Log a Meal' : 'บันทึกมื้ออาหาร'}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => jumpToComposerWithType('dream')}
-                      className="min-h-[38px] px-3.5 rounded-xl bg-[#F7F4FF] dark:bg-[#1B1726] border border-[#D5C6EC]/80 text-xs font-medium text-[#5A3A82] dark:text-[#C5A7EA]"
-                    >
-                      🌙 {isEn ? 'Log a Dream' : 'บันทึกความฝัน'}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => jumpToComposerWithType('idea')}
-                      className="min-h-[38px] px-3.5 rounded-xl bg-[#FFFBF0] dark:bg-[#231E12] border border-[#EAD89D]/80 text-xs font-medium text-[#8C5E0B] dark:text-[#EDCA72]"
-                    >
-                      💡 {isEn ? 'Capture Idea' : 'จดไอเดีย'}
-                    </button>
-                  </div>
+                <div className="grid grid-cols-3 gap-1.5 sm:gap-2">
+                  <button
+                    type="button"
+                    onClick={() => jumpToComposerWithType('meal', 'breakfast')}
+                    className="min-h-[40px] px-2 sm:px-3 rounded-xl bg-[#FFF8F1] dark:bg-[#231B15] border border-[#E6C5A4]/80 hover:border-[#D49B63] text-xs font-semibold text-[#9F5114] dark:text-[#F0AF75] inline-flex items-center justify-center gap-1 whitespace-nowrap transition-colors cursor-pointer"
+                  >
+                    <span>+ {isEn ? 'Meal' : 'มื้ออาหาร'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => jumpToComposerWithType('dream')}
+                    className="min-h-[40px] px-2 sm:px-3 rounded-xl bg-[#F7F4FF] dark:bg-[#1B1726] border border-[#D5C6EC]/80 hover:border-[#A88CD6] text-xs font-semibold text-[#5A3A82] dark:text-[#C5A7EA] inline-flex items-center justify-center gap-1 whitespace-nowrap transition-colors cursor-pointer"
+                  >
+                    <span>+ {isEn ? 'Dream' : 'ความฝัน'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => jumpToComposerWithType('idea')}
+                    className="min-h-[40px] px-2 sm:px-3 rounded-xl bg-[#FFFBF0] dark:bg-[#231E12] border border-[#EAD89D]/80 hover:border-[#D4B65E] text-xs font-semibold text-[#8C5E0B] dark:text-[#EDCA72] inline-flex items-center justify-center gap-1 whitespace-nowrap transition-colors cursor-pointer"
+                  >
+                    <span>+ {isEn ? 'Idea' : 'ไอเดีย'}</span>
+                  </button>
                 </div>
               ) : (
                 <div className="space-y-3.5">

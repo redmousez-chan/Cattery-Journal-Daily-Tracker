@@ -182,9 +182,14 @@ export const UnifiedGoalCard: React.FC<UnifiedGoalCardProps> = (props) => {
       const dimMeta = DIMENSION_MAP[goal.dimension];
       const accent = DIMENSION_ACCENT[goal.dimension] || DIMENSION_ACCENT.physical;
       const stageInfo = cat ? getCatStageInfo(cat.xp) : null;
-      const catStage: CatStage = stageInfo ? stageInfo.stage : 1;
+      const isCatLocked = cat
+        ? !cat.unlocked || (totalLogged <= 0 && dashLogged <= 0)
+        : totalLogged <= 0 && dashLogged <= 0;
+      const catStage: CatStage = isCatLocked ? 1 : stageInfo ? stageInfo.stage : 1;
       const catCoat: CatCoat = cat?.coat || goal.catCoat || 'calico';
-      const catAnimState = dashDone
+      const catAnimState = isCatLocked
+        ? ('idle' as const)
+        : dashDone
         ? ('happy' as const)
         : cat && cat.fullness < 35
         ? ('hungry' as const)
@@ -219,11 +224,16 @@ export const UnifiedGoalCard: React.FC<UnifiedGoalCardProps> = (props) => {
         swipeDelta: swipeInfo.delta,
         periodLabel,
         catId: cat?.id,
-        catName: cat?.name || (isEn ? 'Companion Cat' : 'น้องแมวประจำเป้า'),
+        catName: isCatLocked
+          ? isEn
+            ? 'Mystery Cat (Log progress to reveal)'
+            : 'น้องแมวปริศนา (บันทึกครั้งแรกเพื่อเปิดตัว)'
+          : cat?.name || (isEn ? 'Companion Cat' : 'น้องแมวประจำเป้า'),
         catCoat,
         catStage,
         catAnimState,
         catSeed: cat?.id || goal.id,
+        isCatLocked,
         isPeriodComplete: periodStatus.isComplete,
       };
     }
@@ -254,9 +264,14 @@ export const UnifiedGoalCard: React.FC<UnifiedGoalCardProps> = (props) => {
 
     const quickStep = getSmartGoalStep(familyGoal.unit, dashTarget);
     const swipeInfo = getFamilyGoalSwipeIncrement(familyGoal, famStatus);
+    const isCatLocked = totalLogged <= 0 && dashLogged <= 0;
     const catCoat: CatCoat = familyGoal.catCoat || 'ginger';
-    const catStage: CatStage = totalPct >= 80 ? 3 : totalPct >= 35 ? 2 : 1;
-    const catAnimState = dashDone || isOverall100 ? ('happy' as const) : ('idle' as const);
+    const catStage: CatStage = isCatLocked ? 1 : totalPct >= 80 ? 3 : totalPct >= 35 ? 2 : 1;
+    const catAnimState = isCatLocked
+      ? ('idle' as const)
+      : dashDone || isOverall100
+      ? ('happy' as const)
+      : ('idle' as const);
 
     const periodLabel =
       isCumulative || famStatus.periodKind === 'day'
@@ -298,11 +313,16 @@ export const UnifiedGoalCard: React.FC<UnifiedGoalCardProps> = (props) => {
       swipeDelta: swipeInfo.delta,
       periodLabel,
       catId: undefined,
-      catName: familyGoal.catName || (isEn ? 'Family Cat' : 'น้องแมวครอบครัว'),
+      catName: isCatLocked
+        ? isEn
+          ? 'Mystery Cat (Log progress to reveal)'
+          : 'น้องแมวปริศนา (บันทึกครั้งแรกเพื่อเปิดตัว)'
+        : familyGoal.catName || (isEn ? 'Family Cat' : 'น้องแมวครอบครัว'),
       catCoat,
       catStage,
       catAnimState,
       catSeed: `family-${familyGoal.id}`,
+      isCatLocked,
       isPeriodComplete: famStatus.isComplete,
     };
   }, [props, todayKey, isEn, numLocale]);
@@ -409,7 +429,7 @@ export const UnifiedGoalCard: React.FC<UnifiedGoalCardProps> = (props) => {
     ? 'bg-[#F8F6F1] dark:bg-white/[0.03] border border-dashed border-black/15 dark:border-white/15 opacity-85'
     : collapsedDone
     ? 'bg-[#EFF8F2] dark:bg-[#13241B] border border-[#2F6B4F]/30 dark:border-[#7AC49D]/30'
-    : `${derived.accent.softBg} border ${derived.accent.border}`;
+    : 'bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 shadow-2xs';
 
   const highlightRing =
     props.variant === 'personal' && props.highlighted
@@ -540,6 +560,7 @@ export const UnifiedGoalCard: React.FC<UnifiedGoalCardProps> = (props) => {
               coat={derived.catCoat}
               stage={derived.catStage}
               animState={derived.catAnimState}
+              locked={derived.isCatLocked}
               variantSeed={derived.catSeed}
               size={38}
             />

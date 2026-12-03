@@ -1491,23 +1491,9 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
                   {(
                     [
                       {
-                        key: 'health',
-                        labelTh: 'สุขภาพ',
-                        labelEn: 'Health',
-                        swatches: auspicious.health,
-                        isAvoid: false,
-                      },
-                      {
-                        key: 'authority',
-                        labelTh: 'อำนาจ บารมี',
-                        labelEn: 'Authority & Respect',
-                        swatches: auspicious.authority,
-                        isAvoid: false,
-                      },
-                      {
                         key: 'fortune',
-                        labelTh: 'โชคลาภ เสน่ห์',
-                        labelEn: 'Fortune & Charm',
+                        labelTh: 'เสน่ห์ โชคลาภ',
+                        labelEn: 'Charm & Fortune',
                         swatches: auspicious.fortune,
                         isAvoid: false,
                       },
@@ -1526,8 +1512,22 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
                         isAvoid: false,
                       },
                       {
+                        key: 'authority',
+                        labelTh: 'อำนาจ บารมี',
+                        labelEn: 'Authority & Respect',
+                        swatches: auspicious.authority,
+                        isAvoid: false,
+                      },
+                      {
+                        key: 'health',
+                        labelTh: 'สุขภาพ',
+                        labelEn: 'Health',
+                        swatches: auspicious.health,
+                        isAvoid: false,
+                      },
+                      {
                         key: 'avoid',
-                        labelTh: 'เลี่ยง (กาลกิณี)',
+                        labelTh: 'ควรเลี่ยง (กาลกิณี)',
                         labelEn: 'Avoid Today',
                         swatches: auspicious.avoid,
                         isAvoid: true,

@@ -278,6 +278,7 @@ export default function App() {
     setGoogleFitEnabled,
     setTrackSleepEnabled,
     setTrackStepsEnabled,
+    setNotificationsEnabled,
     applyGoogleFitSync,
     dismissGoalReminderToday,
     restoreGoalReminderToday,
@@ -1850,6 +1851,7 @@ export default function App() {
 
   // Poll every 15s for due note notifications & gentle daily goal reminders
   useEffect(() => {
+    if (state.notificationsEnabled === false) return;
     const checkDueReminders = () => {
       const now = new Date();
       const currentDayKey = getLogicalTodayKey(state.customDayStart, now);
@@ -1980,6 +1982,7 @@ export default function App() {
     state.language,
     state.timePeriodSchedule,
     state.customDayStart,
+    state.notificationsEnabled,
     firedMap,
     mutedTodayIds,
   ]);
@@ -3211,6 +3214,7 @@ export default function App() {
         onSetGoogleFitEnabled={setGoogleFitEnabled}
         onSetTrackSleepEnabled={setTrackSleepEnabled}
         onSetTrackStepsEnabled={setTrackStepsEnabled}
+        onSetNotificationsEnabled={setNotificationsEnabled}
         onSyncGoogleFitNow={(force) => handleSyncGoogleFit(force, false)}
         googleFitSyncBusy={googleFitSyncBusy}
         cloudUser={cloudUser}

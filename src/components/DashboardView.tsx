@@ -991,6 +991,18 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               />
             </div>
 
+            {!focusedMiniCat && (
+              <p className="text-xs text-[#5E6B63] dark:text-[#98A69D] text-center px-1">
+                {activeCats.length > 0
+                  ? isEn
+                    ? 'Log progress on your first goal to unlock your companion cat'
+                    : 'บันทึกเป้าหมายแรกเพื่อปลดล็อกน้องแมวเข้าบ้าน'
+                  : isEn
+                  ? 'Set your first goal to welcome a companion cat'
+                  : 'ตั้งเป้าหมายแรกเพื่อรับน้องแมวเข้าบ้าน'}
+              </p>
+            )}
+
             <button
               type="button"
               onClick={handleMiniCatInteract}
@@ -1260,13 +1272,6 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 </div>
               ) : top3Tasks.length > 0 ? (
                 <div className="space-y-1.5">
-                  <div className="text-[11px] text-[#5E6B63] dark:text-[#98A69D] flex items-center justify-between gap-2">
-                    <span>
-                      {isEn
-                        ? 'Swipe right = Tomorrow ➡️ · Swipe left = Done ⬅️'
-                        : 'ปัดขวา = เลื่อนไปพรุ่งนี้ ➡️ · ปัดซ้าย = ทำเสร็จแล้ว ⬅️'}
-                    </span>
-                  </div>
                   <div className="space-y-1.5">
                     {top3Tasks.map((task) => {
                       const isPriority = task.type === 'priority';
@@ -1492,13 +1497,6 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                           )}
                         </div>
                       </div>
-                      {prioritizedFamilyGoals.length > 0 && (
-                        <p className="text-[10px] text-[#5E6B63] dark:text-[#98A69D]">
-                          {isEn
-                            ? 'Swipe right = Tomorrow ➡️ · Swipe left = Done ⬅️'
-                            : 'ปัดขวา = เลื่อนไปพรุ่งนี้ ➡️ · ปัดซ้าย = ทำเสร็จแล้ว ⬅️'}
-                        </p>
-                      )}
                     </div>
 
                     {prioritizedFamilyGoals.length > 0 ? (
@@ -2273,8 +2271,12 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                       ? isEn
                         ? `Tap ${focusedMiniCat.name} to cuddle`
                         : `น้อง${focusedMiniCat.name}รอให้ลูบหัวอยู่`
+                      : activeCats.length > 0
+                      ? isEn
+                        ? 'Log your first goal progress to unlock your cat'
+                        : 'บันทึกเป้าหมายแรกเพื่อปลดล็อกน้องแมว'
                       : isEn
-                      ? 'Set a goal to welcome your first cat'
+                      ? 'Set your first goal to welcome a companion cat'
                       : 'ตั้งเป้าหมายแรกเพื่อรับน้องแมวเข้าบ้าน'}
                   </span>
                   <button

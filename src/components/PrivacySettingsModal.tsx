@@ -177,6 +177,7 @@ interface PrivacySettingsModalProps {
   onSetGoogleFitEnabled?: (enabled: boolean) => void;
   onSetTrackSleepEnabled?: (enabled: boolean) => void;
   onSetTrackStepsEnabled?: (enabled: boolean) => void;
+  onSetNotificationsEnabled?: (enabled: boolean) => void;
   onSyncGoogleFitNow?: (forceConnect?: boolean) => Promise<void>;
   googleFitSyncBusy?: boolean;
   cloudUser?: CloudUserProfile | null;
@@ -206,7 +207,16 @@ interface PrivacySettingsModalProps {
   onLeaveFamilyRoom?: () => Promise<void>;
 }
 
-export type SettingsTab = 'general' | 'dashboard' | 'goals' | 'planner' | 'family' | 'sync' | 'data' | 'about';
+export type SettingsTab =
+  | 'general'
+  | 'time_tracking'
+  | 'dashboard'
+  | 'goals'
+  | 'planner'
+  | 'family'
+  | 'sync'
+  | 'data'
+  | 'about';
 
 function triggerDownload(blob: Blob, filename: string) {
   const url = URL.createObjectURL(blob);
@@ -261,6 +271,7 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
   onSetGoogleFitEnabled,
   onSetTrackSleepEnabled,
   onSetTrackStepsEnabled,
+  onSetNotificationsEnabled,
   onSyncGoogleFitNow,
   googleFitSyncBusy = false,
   cloudUser = null,
@@ -399,41 +410,49 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
   }[] = [
     {
       id: 'general',
-      label: isEn ? 'Display, Font & Theme' : 'ภาษา ตัวอักษร & ธีมสี',
-      desc: isEn ? 'Language, text size, colors, alerts & cycle' : 'ภาษา ขนาดตัวอักษร โหมดมืด ธีมสี แจ้งเตือน & รอบเดือน',
+      label: isEn ? 'Language, Font & Theme' : 'ภาษา ตัวอักษร & ธีมสี',
+      desc: isEn ? 'Language, text size, dark mode & color theme' : 'ภาษา ขนาดตัวอักษร โหมดมืด และธีมสี',
       icon: Palette,
     },
     {
+      id: 'time_tracking',
+      label: isEn ? 'Time, Alerts & Tracking' : 'เวลา แจ้งเตือน & การติดตาม',
+      desc: isEn
+        ? 'Day start, greeting times, alerts, cycle, sleep & steps'
+        : 'เวลาตัดรอบวัน ทักทายพี่สาว แจ้งเตือน รอบเดือน นอน & ก้าวเดิน',
+      icon: Clock,
+    },
+    {
       id: 'dashboard',
-      label: isEn ? 'Dashboard Layout' : 'จัดการหน้า Dashboard',
+      label: isEn ? 'Manage Dashboard' : 'จัดการหน้า Dashboard',
       desc: isEn ? 'Reorder or hide dashboard cards' : 'จัดลำดับและซ่อน/แสดงรายงานหน้าหลัก',
       icon: LayoutGrid,
     },
     {
       id: 'goals',
-      label: isEn ? 'Goals Page Management' : 'จัดการหน้าเป้าหมาย',
+      label: isEn ? 'Manage Goals' : 'จัดการหน้าเป้าหมาย',
       desc: isEn ? 'Customize goal filters, cards & archive' : 'จัดลำดับและซ่อน/แสดงส่วนต่างๆ ในหน้าเป้าหมาย',
       icon: Target,
     },
     {
       id: 'planner',
-      label: isEn ? 'Journal Page Management' : 'จัดการหน้าสมุดบันทึก',
+      label: isEn ? 'Manage Journal' : 'จัดการหน้าสมุดบันทึก',
       desc: isEn ? 'Default view, daily sections & folders' : 'มุมมองเริ่มต้น จัดลำดับรายงาน และโฟลเดอร์โน้ต',
       icon: BookOpen,
     },
     {
       id: 'family',
       label: isEn ? 'Family Space' : 'พื้นที่ครอบครัว',
-      desc: isEn ? 'Family room, invite code, selective sharing & co-op cats' : 'บ้านครอบครัว รหัสเชิญ เลือกแชร์ข้อมูล และแมวสายพันธุ์ครอบครัว',
+      desc: isEn ? 'Family room, invite code, sharing & co-op cats' : 'บ้านครอบครัว รหัสเชิญ แชร์ข้อมูล และแมวครอบครัว',
       icon: Users,
       badge: familyRoom ? `${Object.keys(familyRoom.members || {}).length} คน` : undefined,
     },
     {
       id: 'sync',
-      label: isEn ? 'Account & External App Sync' : 'ซิงค์ข้อมูลกับแอปภายนอก',
+      label: isEn ? 'Sync & Backup' : 'ซิงค์ & สำรองข้อมูล',
       desc: isEn
-        ? 'Cloud Backup, Google Drive, Calendar, Gmail & Health'
-        : 'บัญชี Cloud Backup, Google Drive, ปฏิทิน, Gmail และสุขภาพ',
+        ? 'Cloud sync, Google Drive, Calendar, Health & local backup'
+        : 'บัญชี Cloud, Google Drive, ปฏิทิน, สุขภาพ & ไฟล์สำรองเครื่อง',
       icon: Link2,
       badge: cloudUser
         ? 'Cloud'
@@ -443,9 +462,9 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
     },
     {
       id: 'data',
-      label: isEn ? 'Export, Backup & Security' : 'ส่งออกข้อมูล & ล็อกแอป',
-      desc: isEn ? 'JSON/CSV/MD export, PIN, biometric & reset' : 'สำรองข้อมูล กู้คืน รหัส PIN สแกนนิ้ว และล้างค่า',
-      icon: Download,
+      label: isEn ? 'Security & Export' : 'ความปลอดภัย & ส่งออกรายงาน',
+      desc: isEn ? 'JSON/CSV/MD export, hide finance, App Lock & reset' : 'ส่งออกรายงาน ซ่อนยอดเงิน ล็อกแอป และล้างข้อมูล',
+      icon: ShieldCheck,
     },
     {
       id: 'about',
@@ -1229,14 +1248,14 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
     index: number;
     total: number;
     title: string;
-    subtitle: string;
+    subtitle?: string;
     visible: boolean;
     onMoveUp: () => void;
     onMoveDown: () => void;
     onToggle: () => void;
   }) => (
     <div
-      className={`p-3 sm:p-3.5 rounded-2xl border flex items-center justify-between gap-2.5 transition-opacity ${
+      className={`p-2.5 sm:p-3 rounded-2xl border flex items-center justify-between gap-2.5 transition-opacity ${
         visible
           ? 'bg-[#FAF8F4] dark:bg-white/5 border-black/10 dark:border-white/12'
           : 'bg-black/[0.02] dark:bg-white/[0.02] border-black/6 dark:border-white/8 opacity-60'
@@ -1249,9 +1268,11 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
           </span>
           {title}
         </div>
-        <div className="text-[11px] text-[#5E6B63] dark:text-[#98A69D] leading-snug mt-0.5 line-clamp-2">
-          {subtitle}
-        </div>
+        {subtitle && (
+          <div className="text-[11px] text-[#5E6B63] dark:text-[#98A69D] leading-snug mt-0.5 line-clamp-2">
+            {subtitle}
+          </div>
+        )}
       </div>
 
       <div className="flex items-center gap-1 shrink-0">
@@ -1643,9 +1664,12 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                       );
                     })()}
                   </div>
+                </div>
+              )}
 
-                  <hr className="border-black/8 dark:border-white/10" />
-
+              {/* SECTION 2: TIME, NOTIFICATIONS & HEALTH TRACKING */}
+              {activeTab === 'time_tracking' && (
+                <div className="space-y-5 bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 rounded-3xl p-4 sm:p-6">
                   {/* Custom Day Start / Logical Date (For Night Owls) */}
                   {onUpdateCustomDayStart && (() => {
                     const dayStart = normalizeCustomDayStart(state.customDayStart);
@@ -1754,11 +1778,11 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                                 </button>
 
                                 {opt.id === 'custom_hour' && selected && (
-                                  <div className="px-3 pb-3 pt-1 pl-10 space-y-2">
+                                  <div className="px-3 pb-3 pt-1 space-y-2">
                                     <div className="text-[11px] font-medium text-[#2F6B4F] dark:text-[#7AC49D]">
                                       {isEn ? 'Choose cutoff hour (new day begins at):' : 'เลือกเวลาตัดรอบขึ้นวันใหม่:'}
                                     </div>
-                                    <div className="grid grid-cols-5 gap-1.5">
+                                    <div className="grid grid-cols-3 sm:grid-cols-5 gap-1.5">
                                       {hourChoices.map((h) => {
                                         const activeHour = dayStart.cutoffHour === h;
                                         return (
@@ -1776,7 +1800,7 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                                                   : `การบันทึกก่อน 0${h}:00 น. จะยังนับเป็นวันเมื่อวาน`
                                               );
                                             }}
-                                            className={`min-h-[38px] rounded-xl text-xs font-mono-num font-semibold border transition-colors ${
+                                            className={`min-h-[38px] px-2.5 rounded-xl text-xs font-mono-num font-semibold border whitespace-nowrap transition-colors ${
                                               activeHour
                                                 ? 'bg-[#2F6B4F] text-white border-[#2F6B4F]'
                                                 : 'bg-white dark:bg-[#101714] text-[#1A2620] dark:text-[#EDF2EE] border-black/12 dark:border-white/15 hover:border-[#2F6B4F]'
@@ -2019,45 +2043,89 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
 
                   <hr className="border-black/8 dark:border-white/10" />
 
-                  {/* Scheduled Notification Permission & In-App Chime / ICS Export */}
-                  <div className="space-y-2.5">
-                    <div>
-                      <div className="text-sm font-medium flex items-center gap-1.5">
-                        <Bell className="w-4 h-4 text-[#2F6B4F] dark:text-[#7AC49D]" />
-                        <span>{isEn ? 'Scheduled Note Notifications' : 'การแจ้งเตือนเมื่อถึงกำหนดบันทึก'}</span>
+                  {/* Scheduled Notification Toggle Switch + Separate Test & ICS Actions */}
+                  <div className="space-y-3">
+                    <div className="flex items-center justify-between gap-4">
+                      <div className="min-w-0 flex-1">
+                        <div className="text-sm font-medium flex items-center gap-1.5">
+                          <Bell className="w-4 h-4 text-[#2F6B4F] dark:text-[#7AC49D] shrink-0" />
+                          <span>{isEn ? 'Scheduled Note Notifications' : 'การแจ้งเตือนเมื่อถึงกำหนดบันทึก'}</span>
+                        </div>
+                        <div className="text-xs text-[#5E6B63] dark:text-[#98A69D] mt-0.5 leading-relaxed">
+                          {state.notificationsEnabled === false
+                            ? isEn
+                              ? 'Reminders and alert chimes are paused.'
+                              : 'ปิดการแจ้งเตือนและเสียงกระดิ่งเตือนชั่วคราว'
+                            : notifPermission === 'granted'
+                            ? isEn
+                              ? 'System + In-App chime & vibration alerts are active.'
+                              : 'เปิดแจ้งเตือนระบบ + เสียงกระดิ่งและสั่นภายในแอปแล้ว'
+                            : isEn
+                            ? 'In-App alerts (banner + chime + vibration) are active. Export .ics for APK background alarms.'
+                            : 'แถบเตือน + เสียง + สั่นในแอปเปิดอยู่ (ใน APK ส่งออก .ics ลงปฏิทินมือถือเพื่อรับเตือนตอนปิดแอปได้)'}
+                        </div>
                       </div>
-                      <div className="text-xs text-[#5E6B63] dark:text-[#98A69D] mt-0.5 leading-relaxed">
-                        {notifPermission === 'granted'
-                          ? isEn
-                            ? 'System + In-App chime & vibration alerts are active.'
-                            : 'เปิดแจ้งเตือนระบบ + เสียงกระดิ่งและสั่นภายในแอปแล้ว'
-                          : isEn
-                          ? 'In-App alerts (banner + chime + vibration) work automatically. Tap Test Alert or export reminders to Phone Calendar (.ics) for APK background alarms.'
-                          : 'แถบเตือน + เสียง + สั่นในแอปทำงานอัตโนมัติ (ใน APK แนะนำกดทดสอบเสียง หรือส่งออก .ics ลงปฏิทินมือถือเพื่อรับเตือนตอนปิดแอป)'}
-                      </div>
+                      <button
+                        type="button"
+                        role="switch"
+                        aria-checked={state.notificationsEnabled !== false}
+                        aria-label={
+                          isEn
+                            ? 'Toggle scheduled notifications'
+                            : 'เปิดหรือปิดการแจ้งเตือนเมื่อถึงกำหนดบันทึก'
+                        }
+                        onClick={() => {
+                          const nextEnabled = state.notificationsEnabled === false;
+                          onSetNotificationsEnabled?.(nextEnabled);
+                          const msg = nextEnabled
+                            ? isEn
+                              ? 'Scheduled notifications turned on.'
+                              : 'เปิดการแจ้งเตือนเมื่อถึงกำหนดบันทึกแล้ว'
+                            : isEn
+                            ? 'Scheduled notifications paused.'
+                            : 'ปิดการแจ้งเตือนเมื่อถึงกำหนดบันทึกแล้ว';
+                          notify(msg);
+                          onActionToast?.(
+                            nextEnabled
+                              ? isEn
+                                ? 'Notifications On'
+                                : 'เปิดแจ้งเตือนแล้ว'
+                              : isEn
+                              ? 'Notifications Off'
+                              : 'ปิดแจ้งเตือนแล้ว',
+                            msg
+                          );
+                        }}
+                        className={`relative inline-flex h-7 w-12 shrink-0 cursor-pointer items-center rounded-full transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2F6B4F] ${
+                          state.notificationsEnabled !== false
+                            ? 'bg-[#2F6B4F]'
+                            : 'bg-black/15 dark:bg-white/20'
+                        }`}
+                      >
+                        <span
+                          className={`inline-block h-5 w-5 transform rounded-full bg-white shadow-sm transition-transform duration-200 ${
+                            state.notificationsEnabled !== false ? 'translate-x-6' : 'translate-x-1'
+                          }`}
+                        />
+                      </button>
                     </div>
                     <div className="flex flex-wrap gap-2">
                       <button
                         type="button"
                         onClick={handleRequestBrowserNotifications}
-                        className="min-h-[40px] px-3.5 rounded-xl bg-[#2F6B4F] text-white text-xs font-medium shrink-0"
+                        className="min-h-[38px] px-3.5 rounded-xl bg-[#2F6B4F] text-white text-xs font-medium shrink-0 inline-flex items-center gap-1.5"
                       >
-                        {notifPermission === 'granted'
-                          ? isEn
-                            ? 'Test Sound & Alert'
-                            : 'ทดสอบเสียงแจ้งเตือน'
-                          : isEn
-                          ? 'Enable / Test Alerts'
-                          : 'เปิด / ทดสอบแจ้งเตือน'}
+                        <Bell className="w-3.5 h-3.5" />
+                        <span>{isEn ? 'Test Alert' : 'ทดสอบแจ้งเตือน'}</span>
                       </button>
                       <button
                         type="button"
                         onClick={handleExportRemindersToIcs}
-                        className="min-h-[40px] px-3.5 rounded-xl border border-black/12 dark:border-white/15 text-xs font-medium hover:border-[#2F6B4F] inline-flex items-center gap-1.5"
+                        className="min-h-[38px] px-3.5 rounded-xl border border-black/12 dark:border-white/15 text-xs font-medium hover:border-[#2F6B4F] inline-flex items-center gap-1.5"
                       >
                         <Download className="w-3.5 h-3.5 text-[#2F6B4F] dark:text-[#7AC49D]" />
                         <span>
-                          {isEn ? 'Export Reminders (.ics)' : 'ส่งออกการเตือนลงปฏิทินมือถือ (.ics)'}
+                          {isEn ? 'Export Reminders (.ics)' : 'ส่งออกลงปฏิทินมือถือ (.ics)'}
                         </span>
                       </button>
                     </div>
@@ -2300,7 +2368,6 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                             index: idx,
                             total: list.length,
                             title: isEn ? meta.en : meta.th,
-                            subtitle: isEn ? meta.descEn : meta.descTh,
                             visible: widget.visible,
                             onMoveUp: () => onMoveDashboardWidget(widget.id, 'up'),
                             onMoveDown: () => onMoveDashboardWidget(widget.id, 'down'),
@@ -2351,7 +2418,6 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                             index: idx,
                             total: goalsSections.length,
                             title: isEn ? meta.en : meta.th,
-                            subtitle: isEn ? meta.descEn : meta.descTh,
                             visible: sec.visible,
                             onMoveUp: () => onMoveGoalsSection?.(sec.id, 'up'),
                             onMoveDown: () => onMoveGoalsSection?.(sec.id, 'down'),
@@ -2431,73 +2497,6 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                       )}
                     </div>
 
-                    {/* Period Tracker ON/OFF Switch (Synced with General Settings) */}
-                    {onUpdatePeriodSettings && (
-                      <>
-                        <div className="rounded-2xl bg-[#FFF6F9] dark:bg-[#23161B] border border-[#E7B6C7]/60 dark:border-[#C4557A]/35 p-3.5 flex items-center justify-between gap-3">
-                          <div className="min-w-0 flex-1 space-y-0.5">
-                            <div className="text-xs sm:text-sm font-semibold flex items-center gap-1.5 text-[#8B2B4B] dark:text-[#F4A0BE]">
-                              <Droplets className="w-4 h-4 shrink-0" />
-                              <span>
-                                {isEn
-                                  ? 'Show Period & Ovulation Tracking'
-                                  : 'แสดงการติดตามรอบเดือนและวันตกไข่'}
-                              </span>
-                            </div>
-                            <p className="text-[11px] text-[#6B4A55] dark:text-[#C5A4B0] leading-relaxed">
-                              {isEn
-                                ? 'Predicts next cycle & ovulation with colored dots on the Mood calendar and gentle reminders. Turn off to hide completely.'
-                                : 'คำนวณรอบเดือนถัดไป วันตกไข่ บันทึกอาการ และแสดงจุดสีบนปฏิทิน Mood (ปิดซ่อนได้ทันทีหากไม่ใช้งาน)'}
-                            </p>
-                          </div>
-                          <button
-                            type="button"
-                            role="switch"
-                            aria-checked={state.periodSettings?.enabled !== false}
-                            aria-label={
-                              isEn
-                                ? 'Toggle period and ovulation tracking'
-                                : 'เปิดหรือปิดการติดตามรอบเดือนและวันตกไข่'
-                            }
-                            onClick={() => {
-                              const nextEnabled = state.periodSettings?.enabled === false;
-                              onUpdatePeriodSettings({ enabled: nextEnabled });
-                              const msg = nextEnabled
-                                ? isEn
-                                  ? 'Period Tracker is now visible inside Mood Tracker.'
-                                  : 'เปิดใช้งานติดตามรอบเดือนในหน้า Mood แล้ว'
-                                : isEn
-                                ? 'Period Tracker hidden from Mood calendar & alerts.'
-                                : 'ปิดและซ่อนฟังก์ชันติดตามรอบเดือนทั้งหมดแล้ว';
-                              notify(msg);
-                              onActionToast?.(
-                                nextEnabled
-                                  ? isEn
-                                    ? 'Period Tracker Enabled'
-                                    : 'เปิดติดตามรอบเดือนแล้ว'
-                                  : isEn
-                                  ? 'Period Tracker Off'
-                                  : 'ปิดติดตามรอบเดือนแล้ว',
-                                msg
-                              );
-                            }}
-                            className={`relative inline-flex h-7 w-12 shrink-0 cursor-pointer items-center rounded-full transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C4557A] ${
-                              state.periodSettings?.enabled !== false
-                                ? 'bg-[#C4557A]'
-                                : 'bg-black/15 dark:bg-white/20'
-                            }`}
-                          >
-                            <span
-                              className={`inline-block h-5 w-5 transform rounded-full bg-white shadow-sm transition-transform duration-200 ${
-                                state.periodSettings?.enabled !== false ? 'translate-x-6' : 'translate-x-1'
-                              }`}
-                            />
-                          </button>
-                        </div>
-                        <hr className="border-black/8 dark:border-white/10" />
-                      </>
-                    )}
-
                     {/* Default Opening Tab */}
                     <div className="space-y-2">
                       <div className="text-xs font-semibold text-[#1A2620] dark:text-[#EDF2EE]">
@@ -2566,7 +2565,6 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                               index: idx,
                               total: plannerSections.length,
                               title: isEn ? meta.en : meta.th,
-                              subtitle: isEn ? meta.descEn : meta.descTh,
                               visible: sec.visible,
                               onMoveUp: () => onMovePlannerSection?.(sec.id, 'up'),
                               onMoveDown: () => onMovePlannerSection?.(sec.id, 'down'),
@@ -3364,6 +3362,60 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                       </button>
                     </div>
                   </div>
+
+                  {/* Local Encrypted File Backup & Restore (Moved into Sync & Backup) */}
+                  <div className="space-y-3 bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 rounded-3xl p-4 sm:p-6">
+                    <div className="flex items-start gap-2.5">
+                      <HardDrive className="w-4 h-4 text-[#2F6B4F] dark:text-[#7AC49D] shrink-0 mt-0.5" />
+                      <div>
+                        <div className="text-sm font-semibold">
+                          {isEn
+                            ? 'Local File Backup & Restore (AES-GCM)'
+                            : 'สำรองและกู้คืนไฟล์ข้อมูลในเครื่อง'}
+                        </div>
+                        <div className="text-xs text-[#5E6B63] dark:text-[#98A69D] mt-0.5 leading-relaxed">
+                          {isEn
+                            ? 'Save an encrypted backup file locally or restore from a previous .json backup.'
+                            : 'ส่งออกไฟล์สำรองข้อมูลแบบเข้ารหัสเก็บไว้ในเครื่อง หรือเลือกไฟล์ .json เพื่อกู้คืนข้อมูล'}
+                        </div>
+                      </div>
+                    </div>
+                    <input
+                      type="password"
+                      value={backupPass}
+                      onChange={(e) => setBackupPass(e.target.value)}
+                      placeholder={
+                        isEn
+                          ? 'Passphrase for encrypted backup/restore (min 4 chars)'
+                          : 'รหัสผ่านสำหรับเข้ารหัส/ถอดรหัสไฟล์สำรอง (ขั้นต่ำ 4 ตัวอักษร)'
+                      }
+                      className="w-full min-h-[44px] rounded-xl border border-black/12 dark:border-white/15 bg-white dark:bg-[#101714] px-3.5 text-sm"
+                    />
+                    <div className="grid grid-cols-2 gap-2">
+                      <button
+                        type="button"
+                        onClick={handleExportEncrypted}
+                        className="min-h-[44px] px-2.5 sm:px-3 rounded-xl border border-black/12 dark:border-white/15 hover:border-[#2F6B4F] text-[11px] sm:text-xs font-medium flex items-center justify-center gap-1.5 whitespace-nowrap min-w-0 transition-colors"
+                      >
+                        <Lock className="w-3.5 h-3.5 shrink-0" />
+                        <span className="truncate whitespace-nowrap">
+                          {isEn ? 'Export Encrypted' : 'สำรอง (เข้ารหัส)'}
+                        </span>
+                      </button>
+                      <label className="min-h-[44px] px-2.5 sm:px-3 rounded-xl border border-black/12 dark:border-white/15 hover:border-[#2F6B4F] text-[11px] sm:text-xs font-medium flex items-center justify-center gap-1.5 whitespace-nowrap min-w-0 cursor-pointer transition-colors">
+                        <Upload className="w-3.5 h-3.5 shrink-0" />
+                        <span className="truncate whitespace-nowrap">
+                          {isEn ? 'Import / Restore' : 'นำเข้า / กู้คืน (.json)'}
+                        </span>
+                        <input
+                          type="file"
+                          accept=".json"
+                          onChange={handleImportBackup}
+                          className="hidden"
+                        />
+                      </label>
+                    </div>
+                  </div>
                 </div>
               )}
 
@@ -3407,57 +3459,6 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                         <FileText className="w-3.5 h-3.5 text-[#2F6B4F]" />
                         <span>Markdown (.md)</span>
                       </button>
-                    </div>
-                  </div>
-
-                  <hr className="border-black/8 dark:border-white/10" />
-
-                  {/* Encrypted Backup & Restore */}
-                  <div className="space-y-2.5">
-                    <div>
-                      <div className="text-sm font-medium">
-                        {isEn ? 'Encrypted Backup & Restore (AES-GCM)' : 'สำรองข้อมูลแบบเข้ารหัส & กู้คืนข้อมูล'}
-                      </div>
-                      <div className="text-xs text-[#5E6B63] dark:text-[#98A69D]">
-                        {isEn
-                          ? 'Your journal data is stored 100% locally on your device.'
-                          : 'ข้อมูลส่วนตัวและความฝันของคุณเก็บอยู่ในเครื่อง 100%'}
-                      </div>
-                    </div>
-                    <input
-                      type="password"
-                      value={backupPass}
-                      onChange={(e) => setBackupPass(e.target.value)}
-                      placeholder={
-                        isEn
-                          ? 'Passphrase for encrypted backup/restore (min 4 chars)'
-                          : 'รหัสผ่านสำหรับเข้ารหัส/ถอดรหัสไฟล์สำรอง (สำหรับไฟล์เข้ารหัส)'
-                      }
-                      className="w-full min-h-[44px] rounded-xl border border-black/12 dark:border-white/15 bg-white dark:bg-[#101714] px-3.5 text-sm"
-                    />
-                    <div className="grid grid-cols-2 gap-2">
-                      <button
-                        type="button"
-                        onClick={handleExportEncrypted}
-                        className="min-h-[44px] px-2.5 sm:px-3 rounded-xl border border-black/12 dark:border-white/15 hover:border-[#2F6B4F] text-[11px] sm:text-xs font-medium flex items-center justify-center gap-1.5 whitespace-nowrap min-w-0 transition-colors"
-                      >
-                        <Lock className="w-3.5 h-3.5 shrink-0" />
-                        <span className="truncate whitespace-nowrap">
-                          {isEn ? 'Export Encrypted' : 'ส่งออก (เข้ารหัส)'}
-                        </span>
-                      </button>
-                      <label className="min-h-[44px] px-2.5 sm:px-3 rounded-xl border border-black/12 dark:border-white/15 hover:border-[#2F6B4F] text-[11px] sm:text-xs font-medium flex items-center justify-center gap-1.5 whitespace-nowrap min-w-0 cursor-pointer transition-colors">
-                        <Upload className="w-3.5 h-3.5 shrink-0" />
-                        <span className="truncate whitespace-nowrap">
-                          {isEn ? 'Import / Restore' : 'นำเข้า / กู้คืน (.json)'}
-                        </span>
-                        <input
-                          type="file"
-                          accept=".json"
-                          onChange={handleImportBackup}
-                          className="hidden"
-                        />
-                      </label>
                     </div>
                   </div>
 

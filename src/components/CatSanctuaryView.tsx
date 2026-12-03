@@ -463,6 +463,8 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
   const [catCardMode, setCatCardMode] = useState<'compact' | 'large'>('large');
   const [sanctuaryCelebrateTick, setSanctuaryCelebrateTick] = useState(0);
   const [catDetailModalOpen, setCatDetailModalOpen] = useState(false);
+  const [showAllCatsInGrid, setShowAllCatsInGrid] = useState(false);
+  const [advisorExpanded, setAdvisorExpanded] = useState(false);
   const [editingName, setEditingName] = useState(false);
   const [draftName, setDraftName] = useState('');
   const [highlightedFeedCatId, setHighlightedFeedCatId] = useState<string | null>(null);
@@ -3764,9 +3766,9 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
             </div>
           </div>
 
-          {/* Compact 3-Column Cat Grid (Tap any card to open Cat Detail Modal) */}
+          {/* Compact 3-Column Cat Grid (Initially shows first 2 rows / 6 cats, expandable) */}
           <div className="grid grid-cols-3 gap-2 sm:gap-2.5">
-            {displayCats.map((cat) => {
+            {(showAllCatsInGrid ? displayCats : displayCats.slice(0, 6)).map((cat) => {
               const catCare = getCatCareStatus(cat, todayKey);
               const catStage = getCatStageInfo(cat.xp);
               const catBreed = getCatCoatMeta(cat.coat);
@@ -3949,6 +3951,30 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
               );
             })}
           </div>
+
+          {displayCats.length > 6 && (
+            <button
+              type="button"
+              onClick={() => setShowAllCatsInGrid((prev) => !prev)}
+              className="w-full min-h-[38px] px-4 rounded-2xl bg-[#FFFDF9] dark:bg-[#231B16] border border-[#E5D4C1] dark:border-[#3A2E26] hover:border-[var(--accent)] text-xs font-semibold text-[#6A5240] dark:text-[#D5C3B3] inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+            >
+              {showAllCatsInGrid ? (
+                <>
+                  <span>{isEn ? 'Show fewer cats' : 'พับเก็บรายการแมว'}</span>
+                  <ChevronUp className="w-3.5 h-3.5 shrink-0" />
+                </>
+              ) : (
+                <>
+                  <span>
+                    {isEn
+                      ? `View all cats (${displayCats.length})`
+                      : `ดูแมวทั้งหมด (${displayCats.length})`}
+                  </span>
+                  <ChevronDown className="w-3.5 h-3.5 shrink-0" />
+                </>
+              )}
+            </button>
+          )}
 
           {/* Cat Detail Modal / Bottom Sheet (Compact Single-Screen Layout) */}
           {catDetailModalOpen && activeCat && stageInfo && (
@@ -4878,7 +4904,7 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
         );
       })}
 
-      {/* Moved Challenge Level-Up Advisor BELOW Living Room & Cat Grid so Hero never gets pushed down */}
+      {/* Compact 1-Line Expandable Level-Up Alert Bar */}
       {chubbyCatsNeedingPrompt.length > 0 && (() => {
         const visibleChallenges = showAllChallengePrompts
           ? chubbyCatsNeedingPrompt
@@ -4889,120 +4915,139 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
             aria-label={
               isEn ? 'Challenge Level-Up Advisor' : 'ผู้ช่วยแนะนำปรับระดับความท้าทาย'
             }
-            className="rounded-3xl bg-[#FFFDF9] dark:bg-[#231B16] border border-[#E5D4C1] dark:border-[#3A2E26] p-3.5 sm:p-4 space-y-2.5"
+            className="rounded-2xl bg-[#FFFDF9] dark:bg-[#231B16] border border-[#E5D4C1] dark:border-[#3A2E26] overflow-hidden"
           >
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 px-0.5">
-              <div className="min-w-0 flex-1">
-                <div className="flex items-center gap-1.5 text-xs sm:text-sm font-semibold text-[var(--accent)] dark:text-[var(--accent-dark-text)]">
-                  <TrendingUp className="w-4 h-4 shrink-0" />
-                  <span className="break-words">
-                    {isEn
-                      ? `Level-Up Suggestions (${chubbyCatsNeedingPrompt.length})`
-                      : `แนะนำปรับเป้าหมาย (${chubbyCatsNeedingPrompt.length})`}
-                  </span>
-                </div>
-              </div>
+            <button
+              type="button"
+              onClick={() => setAdvisorExpanded((prev) => !prev)}
+              aria-expanded={advisorExpanded}
+              className="w-full min-h-[42px] px-3.5 py-2 flex items-center justify-between gap-2 text-left hover:bg-[#FAF5EC]/70 dark:hover:bg-white/[0.03] transition-colors cursor-pointer"
+            >
+              <span className="text-xs font-semibold text-[var(--accent)] dark:text-[var(--accent-dark-text)] truncate">
+                {isEn
+                  ? `✨ ${chubbyCatsNeedingPrompt.length} goal${chubbyCatsNeedingPrompt.length > 1 ? 's' : ''} ready to level up — Tap to view`
+                  : `✨ มีเป้าหมายพร้อมอัปเลเวล (${chubbyCatsNeedingPrompt.length}) — แตะเพื่อดู`}
+              </span>
+              {advisorExpanded ? (
+                <ChevronUp className="w-4 h-4 text-[#8A705B] shrink-0" />
+              ) : (
+                <ChevronDown className="w-4 h-4 text-[#8A705B] shrink-0" />
+              )}
+            </button>
 
-              <button
-                type="button"
-                onClick={handleSnoozeAllChallenges}
-                className="min-h-[32px] px-2.5 rounded-xl bg-[#FAF5EC] dark:bg-[#2B221C] border border-[#E5D4C1] dark:border-[#3A2E26] text-[11px] font-semibold text-[#7A5E48] dark:text-[#C8B7A6] hover:border-[var(--accent)] transition-colors inline-flex items-center gap-1 whitespace-nowrap self-start sm:self-auto shrink-0"
-              >
-                <Clock className="w-3.5 h-3.5 shrink-0" />
-                <span>{isEn ? 'Ask all later' : 'ไว้ถามทีหลังทั้งหมด'}</span>
-              </button>
-            </div>
-
-            <div className="space-y-2">
-              {visibleChallenges.map((chubbyCat) => {
-                const linkedGoal = goals.find((g) => g.id === chubbyCat.goalId);
-                return (
-                  <UnifiedSwipeCard
-                    key={chubbyCat.id}
-                    language={language}
-                    roundedClass="rounded-2xl"
-                    animateExit
-                    snoozeIcon="clock"
-                    completeVariant="dismiss"
-                    snoozeLabel={isEn ? 'Ask later ➡️' : 'ไว้ถามทีหลัง ➡️'}
-                    completeLabel={isEn ? '⬅️ Skip round' : '⬅️ ข้ามรอบนี้'}
-                    onSnoozeTomorrow={() => handleSnoozeChallengeCard(chubbyCat)}
-                    onComplete={() => handleSkipChallengeRound(chubbyCat)}
-                  >
-                    <div className="relative rounded-2xl bg-[#FAF5EC] dark:bg-[#2B221C] border border-[#E5D4C1] dark:border-[#3A2E26] p-3 space-y-2">
-                      <button
-                        type="button"
-                        onClick={() => handleSnoozeChallengeCard(chubbyCat)}
-                        aria-label={isEn ? 'Snooze this suggestion' : 'ซ่อนคำแนะนำนี้ไว้ถามทีหลัง'}
-                        className="absolute top-2 right-2 min-h-[28px] min-w-[28px] rounded-lg flex items-center justify-center text-[#8A705B] hover:text-[#4A3525] dark:hover:text-white transition-colors"
-                      >
-                        <X className="w-3.5 h-3.5" />
-                      </button>
-
-                      <div className="pr-7">
-                        <div className="text-xs font-semibold text-[#4A3525] dark:text-[#F4ECE4] break-words">
-                          {isEn
-                            ? `${chubbyCat.name} is thriving! Level up "${linkedGoal?.title || chubbyCat.goalTitle}"?`
-                            : `${chubbyCat.name} อ้วนตุ้ยนุ้ยแล้ว! ปรับเป้า "${linkedGoal?.title || chubbyCat.goalTitle}" เพิ่มไหม?`}
-                        </div>
-                      </div>
-
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        {linkedGoal && (
-                          <>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                onChallengeGoalUpgrade(linkedGoal.id);
-                                onActionToast?.(
-                                  isEn
-                                    ? 'Goal target leveled up +25%'
-                                    : 'ปรับเป้าหมายท้าทายขึ้น +25% แล้ว',
-                                  linkedGoal.title
-                                );
-                              }}
-                              className="min-h-[34px] px-3 rounded-xl bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white text-xs font-semibold whitespace-nowrap"
-                            >
-                              {isEn ? 'Level Up +25%' : 'เพิ่มเป้า +25%'}
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => onEditGoal(linkedGoal)}
-                              className="min-h-[34px] px-3 rounded-xl bg-[#FFFDF9] dark:bg-[#231B16] border border-[#E5D4C1] dark:border-[#3A2E26] text-xs font-medium text-[#4A3525] dark:text-[#F4ECE4] whitespace-nowrap"
-                            >
-                              {isEn ? 'Edit Target' : 'ปรับเอง'}
-                            </button>
-                          </>
-                        )}
-                      </div>
-                    </div>
-                  </UnifiedSwipeCard>
-                );
-              })}
-            </div>
-
-            {chubbyCatsNeedingPrompt.length > 2 && (
-              <button
-                type="button"
-                onClick={() => setShowAllChallengePrompts((prev) => !prev)}
-                className="w-full min-h-[34px] rounded-xl bg-[#FAF5EC] dark:bg-[#2B221C] border border-[#E5D4C1] dark:border-[#3A2E26] text-xs font-semibold text-[var(--accent)] dark:text-[var(--accent-dark-text)] flex items-center justify-center gap-1.5 whitespace-nowrap"
-              >
-                {showAllChallengePrompts ? (
-                  <>
-                    <span>{isEn ? 'Collapse' : 'ย่อลง'}</span>
-                    <ChevronUp className="w-3.5 h-3.5" />
-                  </>
-                ) : (
-                  <>
+            {advisorExpanded && (
+              <div className="px-3.5 pb-3.5 pt-2 border-t border-[#E5D4C1]/70 dark:border-[#3A2E26] space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-1.5 text-xs font-semibold text-[#6A5240] dark:text-[#C8B7A6]">
+                    <TrendingUp className="w-3.5 h-3.5 text-[var(--accent)] shrink-0" />
                     <span>
                       {isEn
-                        ? `View all (${chubbyCatsNeedingPrompt.length})`
-                        : `ดูทั้งหมด (${chubbyCatsNeedingPrompt.length})`}
+                        ? `Level-Up Suggestions (${chubbyCatsNeedingPrompt.length})`
+                        : `รายการเป้าหมายพร้อมอัปเลเวล (${chubbyCatsNeedingPrompt.length})`}
                     </span>
-                    <ChevronDown className="w-3.5 h-3.5" />
-                  </>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleSnoozeAllChallenges}
+                    className="min-h-[30px] px-2.5 rounded-xl bg-[#FAF5EC] dark:bg-[#2B221C] border border-[#E5D4C1] dark:border-[#3A2E26] text-[11px] font-semibold text-[#7A5E48] dark:text-[#C8B7A6] hover:border-[var(--accent)] transition-colors inline-flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer"
+                  >
+                    <Clock className="w-3 h-3 shrink-0" />
+                    <span>{isEn ? 'Ask all later' : 'ไว้ถามทีหลังทั้งหมด'}</span>
+                  </button>
+                </div>
+
+                <div className="space-y-2">
+                  {visibleChallenges.map((chubbyCat) => {
+                    const linkedGoal = goals.find((g) => g.id === chubbyCat.goalId);
+                    return (
+                      <UnifiedSwipeCard
+                        key={chubbyCat.id}
+                        language={language}
+                        roundedClass="rounded-2xl"
+                        animateExit
+                        snoozeIcon="clock"
+                        completeVariant="dismiss"
+                        snoozeLabel={isEn ? 'Ask later ➡️' : 'ไว้ถามทีหลัง ➡️'}
+                        completeLabel={isEn ? '⬅️ Skip round' : '⬅️ ข้ามรอบนี้'}
+                        onSnoozeTomorrow={() => handleSnoozeChallengeCard(chubbyCat)}
+                        onComplete={() => handleSkipChallengeRound(chubbyCat)}
+                      >
+                        <div className="relative rounded-2xl bg-[#FAF5EC] dark:bg-[#2B221C] border border-[#E5D4C1] dark:border-[#3A2E26] p-3 space-y-2">
+                          <button
+                            type="button"
+                            onClick={() => handleSnoozeChallengeCard(chubbyCat)}
+                            aria-label={isEn ? 'Snooze this suggestion' : 'ซ่อนคำแนะนำนี้ไว้ถามทีหลัง'}
+                            className="absolute top-2 right-2 min-h-[28px] min-w-[28px] rounded-lg flex items-center justify-center text-[#8A705B] hover:text-[#4A3525] dark:hover:text-white transition-colors"
+                          >
+                            <X className="w-3.5 h-3.5" />
+                          </button>
+
+                          <div className="pr-7">
+                            <div className="text-xs font-semibold text-[#4A3525] dark:text-[#F4ECE4] break-words">
+                              {isEn
+                                ? `${chubbyCat.name} is thriving! Level up "${linkedGoal?.title || chubbyCat.goalTitle}"?`
+                                : `${chubbyCat.name} อ้วนตุ้ยนุ้ยแล้ว! ปรับเป้า "${linkedGoal?.title || chubbyCat.goalTitle}" เพิ่มไหม?`}
+                            </div>
+                          </div>
+
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            {linkedGoal && (
+                              <>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    onChallengeGoalUpgrade(linkedGoal.id);
+                                    onActionToast?.(
+                                      isEn
+                                        ? 'Goal target leveled up +25%'
+                                        : 'ปรับเป้าหมายท้าทายขึ้น +25% แล้ว',
+                                      linkedGoal.title
+                                    );
+                                  }}
+                                  className="min-h-[34px] px-3 rounded-xl bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white text-xs font-semibold whitespace-nowrap"
+                                >
+                                  {isEn ? 'Level Up +25%' : 'เพิ่มเป้า +25%'}
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => onEditGoal(linkedGoal)}
+                                  className="min-h-[34px] px-3 rounded-xl bg-[#FFFDF9] dark:bg-[#231B16] border border-[#E5D4C1] dark:border-[#3A2E26] text-xs font-medium text-[#4A3525] dark:text-[#F4ECE4] whitespace-nowrap"
+                                >
+                                  {isEn ? 'Edit Target' : 'ปรับเอง'}
+                                </button>
+                              </>
+                            )}
+                          </div>
+                        </div>
+                      </UnifiedSwipeCard>
+                    );
+                  })}
+                </div>
+
+                {chubbyCatsNeedingPrompt.length > 2 && (
+                  <button
+                    type="button"
+                    onClick={() => setShowAllChallengePrompts((prev) => !prev)}
+                    className="w-full min-h-[34px] rounded-xl bg-[#FAF5EC] dark:bg-[#2B221C] border border-[#E5D4C1] dark:border-[#3A2E26] text-xs font-semibold text-[var(--accent)] dark:text-[var(--accent-dark-text)] flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer"
+                  >
+                    {showAllChallengePrompts ? (
+                      <>
+                        <span>{isEn ? 'Collapse' : 'ย่อลง'}</span>
+                        <ChevronUp className="w-3.5 h-3.5" />
+                      </>
+                    ) : (
+                      <>
+                        <span>
+                          {isEn
+                            ? `View all (${chubbyCatsNeedingPrompt.length})`
+                            : `ดูทั้งหมด (${chubbyCatsNeedingPrompt.length})`}
+                        </span>
+                        <ChevronDown className="w-3.5 h-3.5" />
+                      </>
+                    )}
+                  </button>
                 )}
-              </button>
+              </div>
             )}
           </section>
         );
@@ -5027,13 +5072,17 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
             {/* Drag Handle on Mobile */}
             <div className="w-10 h-1.5 rounded-full bg-black/15 dark:bg-white/20 mx-auto sm:hidden -mt-1" />
 
-            {/* Modal Header (2-Row Mobile-Safe Structure) */}
-            <div className="space-y-1.5">
-              <div className="flex items-center justify-between gap-2.5">
-                <h2 className="flex-1 min-w-0 text-base sm:text-lg font-semibold flex items-center gap-2">
-                  <ShoppingBag className="w-4 h-4 text-[#B5721A] dark:text-[#F0B45A] shrink-0" />
-                  <span className="truncate">{isEn ? 'Cat Room Shop & Decor' : 'ร้านค้า & ของใช้แต่งห้องแมว'}</span>
-                </h2>
+            {/* Compact Modal Header (No 2-line subtitle so item grid gets more room) */}
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="flex-1 min-w-0 text-base sm:text-lg font-semibold flex items-center gap-2">
+                <ShoppingBag className="w-4 h-4 text-[#B5721A] dark:text-[#F0B45A] shrink-0" />
+                <span className="truncate">{isEn ? 'Cat Room Shop & Decor' : 'ร้านค้า & ของใช้แต่งห้องแมว'}</span>
+              </h2>
+              <div className="inline-flex items-center gap-1.5 shrink-0">
+                <div className="inline-flex items-center gap-1 text-xs font-mono-num font-semibold text-[#9A6012] dark:text-[#F0B45A] bg-[#FFF6E6] dark:bg-[#2B2314] border border-[#D99B38]/35 px-2.5 py-1.5 rounded-xl whitespace-nowrap">
+                  <Coins className="w-3.5 h-3.5 shrink-0" />
+                  <span>{availableMilestoneCoins.toLocaleString(locale)}</span>
+                </div>
                 <button
                   type="button"
                   onClick={() => {
@@ -5041,21 +5090,10 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                     setSelectedShopItemId(null);
                   }}
                   aria-label={isEn ? 'Close shop' : 'ปิดร้านค้า'}
-                  className="shrink-0 min-h-[38px] min-w-[38px] rounded-xl flex items-center justify-center hover:bg-black/5 dark:hover:bg-white/10"
+                  className="min-h-[36px] min-w-[36px] rounded-xl flex items-center justify-center hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
                 >
                   <X className="w-4 h-4" />
                 </button>
-              </div>
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <p className="flex-1 min-w-[160px] text-xs text-[#5E6B63] dark:text-[#98A69D] leading-snug break-words">
-                  {isEn
-                    ? 'Tap any item below to inspect, redeem with Milestone coins, or place in your scene.'
-                    : 'แตะสินค้าเพื่อดูรายละเอียด แลกซื้อด้วยเหรียญ Milestone หรือวางแต่งห้องแมวได้เลย'}
-                </p>
-                <div className="inline-flex items-center gap-1 text-xs font-mono-num font-semibold text-[#9A6012] dark:text-[#F0B45A] bg-[#FFF6E6] dark:bg-[#2B2314] border border-[#D99B38]/35 px-2.5 py-1.5 rounded-xl whitespace-nowrap shrink-0">
-                  <Coins className="w-3.5 h-3.5 shrink-0" />
-                  <span>{availableMilestoneCoins.toLocaleString(locale)}</span>
-                </div>
               </div>
             </div>
 
@@ -5206,14 +5244,14 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                           }`}
                         >
                           <span>🏠</span>
-                          <span className="truncate">
+                          <span className="whitespace-nowrap">
                             {isPlacedRoom
                               ? isEn
-                                ? 'Private Room ✓'
-                                : 'ห้องส่วนตัว ✓'
+                                ? 'Private House ✓'
+                                : 'บ้านส่วนตัว ✓'
                               : isEn
-                              ? 'Private Room'
-                              : 'วางห้องส่วนตัว'}
+                              ? 'Private House'
+                              : 'บ้านส่วนตัว'}
                           </span>
                         </button>
 
@@ -5224,11 +5262,11 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                             onTogglePlaceParkItem?.(activeItem.id);
                             if (willPlace) {
                               onActionToast?.(
-                                isEn ? `Placed ${itemName} in Cat Park` : `วาง "${itemName}" ในสวนแมวส่วนกลางแล้ว 🌳`
+                                isEn ? `Placed ${itemName} in Private Garden` : `วาง "${itemName}" ในสวนส่วนตัวแล้ว 🌳`
                               );
                             } else {
                               onActionToast?.(
-                                isEn ? `Removed ${itemName} from Cat Park` : `เก็บ "${itemName}" ออกจากสวนแมวส่วนกลางแล้ว`
+                                isEn ? `Removed ${itemName} from Private Garden` : `เก็บ "${itemName}" ออกจากสวนส่วนตัวแล้ว`
                               );
                             }
                           }}
@@ -5239,14 +5277,14 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                           }`}
                         >
                           <span>🌳</span>
-                          <span className="truncate">
+                          <span className="whitespace-nowrap">
                             {isPlacedPark
                               ? isEn
-                                ? 'Cat Park ✓'
-                                : 'สวนแมวส่วนกลาง ✓'
+                                ? 'Private Garden ✓'
+                                : 'สวนส่วนตัว ✓'
                               : isEn
-                              ? 'Cat Park'
-                              : 'วางสวนแมวกลาง'}
+                              ? 'Private Garden'
+                              : 'สวนส่วนตัว'}
                           </span>
                         </button>
                       </div>

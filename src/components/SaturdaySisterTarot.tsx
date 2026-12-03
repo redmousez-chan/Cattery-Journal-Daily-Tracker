@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Briefcase, Check, Heart, Leaf, PenLine, RotateCcw, Sparkles, Wallet } from 'lucide-react';
+import { Briefcase, Check, Heart, Leaf, PenLine, Sparkles, Wallet } from 'lucide-react';
 import { SISTER_AVATAR_URL } from '../data/dimensions';
 import { SATURDAY_SISTER_CARDS } from '../data/tarotDeckData';
 import {
@@ -23,7 +23,7 @@ export const SaturdaySisterTarot: React.FC<SaturdaySisterTarotProps> = ({
   onSaveTarotDraw,
   onAddTarotNote,
 }) => {
-  const [lang, setLang] = useState<'th' | 'en'>(language);
+  const lang: 'th' | 'en' = language;
   const [isPicking, setIsPicking] = useState<boolean>(() => !tarotDraw);
   const [flipped, setFlipped] = useState<boolean>(() => Boolean(tarotDraw));
   const [pickingCardIdx, setPickingCardIdx] = useState<number | null>(null);
@@ -31,10 +31,6 @@ export const SaturdaySisterTarot: React.FC<SaturdaySisterTarotProps> = ({
   const [noteText, setNoteText] = useState('');
   const [noteSaved, setNoteSaved] = useState(false);
   const noteInputRef = useRef<HTMLTextAreaElement | null>(null);
-
-  useEffect(() => {
-    setLang(language);
-  }, [language]);
 
   const selectedCard = useMemo(() => {
     if (!tarotDraw) return null;
@@ -149,32 +145,6 @@ export const SaturdaySisterTarot: React.FC<SaturdaySisterTarotProps> = ({
             </p>
           </div>
         </div>
-
-        {/* Language Toggle */}
-        <div className="inline-flex p-0.5 rounded-xl bg-white dark:bg-[#101714] border border-black/10 dark:border-white/15 shrink-0">
-          <button
-            type="button"
-            onClick={() => setLang('th')}
-            className={`min-h-[34px] px-2.5 rounded-lg text-xs font-medium whitespace-nowrap ${
-              lang === 'th'
-                ? 'bg-[#2F6B4F] text-white'
-                : 'text-[#5E6B63] dark:text-[#98A69D]'
-            }`}
-          >
-            ไทย
-          </button>
-          <button
-            type="button"
-            onClick={() => setLang('en')}
-            className={`min-h-[34px] px-2.5 rounded-lg text-xs font-medium whitespace-nowrap ${
-              lang === 'en'
-                ? 'bg-[#2F6B4F] text-white'
-                : 'text-[#5E6B63] dark:text-[#98A69D]'
-            }`}
-          >
-            EN
-          </button>
-        </div>
       </div>
 
       {/* 78-Card Fan Picker View */}
@@ -250,16 +220,11 @@ export const SaturdaySisterTarot: React.FC<SaturdaySisterTarotProps> = ({
             <div className="flex-1 min-w-0 space-y-3 text-center sm:text-left">
               <div>
                 <div className="text-xs text-[#5E6B63] dark:text-[#98A69D]">
-                  {lang === 'th' ? 'ไพ่ประจำวันนี้' : 'Card of the Day'} · #{selectedCard.id + 1}/78
+                  {lang === 'th' ? 'ไพ่ประจำวันนี้' : 'Card of the Day'}
                 </div>
                 <h3 className="text-2xl font-display font-semibold mt-0.5">
                   {selectedCard.n}
                 </h3>
-                {lang === 'th' && selectedCard.t && (
-                  <p className="text-xs text-[#2F6B4F] dark:text-[#7AC49D] font-medium mt-0.5">
-                    “{selectedCard.t}”
-                  </p>
-                )}
               </div>
 
               <div className="p-3.5 rounded-2xl bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 text-sm leading-relaxed">
@@ -272,26 +237,28 @@ export const SaturdaySisterTarot: React.FC<SaturdaySisterTarotProps> = ({
                 </p>
               )}
 
-              <div className="pt-1 flex flex-wrap items-center justify-center sm:justify-start gap-2">
+              <div
+                className={`pt-1 w-full ${
+                  onAddTarotNote ? 'grid grid-cols-2 gap-2' : 'flex justify-center sm:justify-start'
+                }`}
+              >
                 {onAddTarotNote && (
                   <button
                     type="button"
                     onClick={handleOpenTarotNote}
-                    className="min-h-[40px] px-3.5 rounded-xl bg-[#2F6B4F] text-white text-xs font-medium inline-flex items-center gap-1.5 hover:bg-[#25573F] transition-colors"
+                    className="min-h-[40px] px-3 rounded-xl bg-[#2F6B4F] text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 hover:bg-[#25573F] transition-colors whitespace-nowrap cursor-pointer"
                   >
-                    <PenLine className="w-3.5 h-3.5" />
-                    <span>
-                      {lang === 'th' ? 'จดโน้ตเกี่ยวกับไพ่ใบนี้' : 'Add note for this card'}
-                    </span>
+                    <span aria-hidden="true">📝</span>
+                    <span>{lang === 'th' ? 'จดโน้ต' : 'Note'}</span>
                   </button>
                 )}
                 <button
                   type="button"
                   onClick={handleDrawAgain}
-                  className="min-h-[40px] px-3.5 rounded-xl border border-black/12 dark:border-white/15 bg-white dark:bg-[#17211C] text-xs font-medium inline-flex items-center gap-1.5 hover:bg-black/5 dark:hover:bg-white/10"
+                  className="min-h-[40px] px-3 rounded-xl border border-black/12 dark:border-white/15 bg-white dark:bg-[#17211C] text-xs font-semibold inline-flex items-center justify-center gap-1.5 hover:bg-black/5 dark:hover:bg-white/10 transition-colors whitespace-nowrap cursor-pointer"
                 >
-                  <RotateCcw className="w-3.5 h-3.5" />
-                  <span>{lang === 'th' ? 'สุ่มไพ่ใหม่อีกครั้ง' : 'Draw another card'}</span>
+                  <span aria-hidden="true">🔄</span>
+                  <span>{lang === 'th' ? 'สุ่มใหม่' : 'Redraw'}</span>
                 </button>
               </div>
             </div>

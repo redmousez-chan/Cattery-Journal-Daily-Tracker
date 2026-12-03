@@ -164,13 +164,11 @@ const TOUR_SLIDES: TourSlideMeta[] = [
   {
     id: 'dashboard',
     tabLabelTh: 'หน้าหลัก',
-    tabLabelEn: 'Dashboard',
-    titleTh: 'หน้าหลัก · ศูนย์บัญชาการประจำวัน & พี่สาว',
-    titleEn: 'Dashboard · Daily Hub & Older Sister',
-    descTh:
-      'เริ่มวันแบบไม่ล้นมือด้วยศูนย์บัญชาการประจำวัน เช็กอินกิจวัตรและอารมณ์ได้ใน 3 วินาที โฟกัส 3 งานสำคัญ และกดคุยกับพี่สาวประจำวันตามช่วงเวลาได้เลย',
-    descEn:
-      'Start each day calmly from your daily command center. Check in your mood and habits in 3 seconds, pick 3 key focus tasks, and chat with Daily Sister across morning, midday, evening, and night.',
+    tabLabelEn: 'Home',
+    titleTh: 'หน้าหลัก',
+    titleEn: 'Home',
+    descTh: '',
+    descEn: '',
     bulletsTh: [
       'เช็กอินอารมณ์และกิจวัตรประจำวันไวภายใน 3 วินาที',
       'ดูโฟกัส 3 งานสำคัญและนัดหมายวันนี้แบบไม่รกตา',
@@ -186,12 +184,10 @@ const TOUR_SLIDES: TourSlideMeta[] = [
     id: 'goals',
     tabLabelTh: 'เป้าหมาย',
     tabLabelEn: 'Goals',
-    titleTh: 'เป้าหมาย · 6 มิติชีวิต & กราฟสมดุล (Radar Chart)',
-    titleEn: 'Goals · 6 Life Dimensions & Radar Insights',
-    descTh:
-      'ตั้งเป้าหมายได้ครบทั้ง 6 มิติชีวิต อัปเดตยอดความคืบหน้าได้ทั้งรายวัน รายสัปดาห์ และรายเดือน พร้อมดูกราฟสมดุลชีวิต (Radar Chart) เพื่อเห็นภาพรวมการเติบโตของคุณ',
-    descEn:
-      'Set meaningful goals across all 6 life dimensions, log daily, weekly, or monthly progress, and track your overall harmony through the live Life Balance Radar Chart.',
+    titleTh: 'หน้าเป้าหมาย',
+    titleEn: 'Goals',
+    descTh: '',
+    descEn: '',
     bulletsTh: [
       'แยกโซนเป้าหมายที่ยังต้องทำกับที่ครบเป้าแล้วในรอบนี้ชัดเจน',
       'ทุกยอดความคืบหน้าจะเปลี่ยนเป็นอาหารให้น้องแมวประจำเป้าหมายนั้น',
@@ -207,12 +203,10 @@ const TOUR_SLIDES: TourSlideMeta[] = [
     id: 'planner',
     tabLabelTh: 'สมุดบันทึก',
     tabLabelEn: 'Journal',
-    titleTh: 'สมุดบันทึก · โน้ต การเงิน อารมณ์ & Scrapbook',
-    titleEn: 'Journal · Notes, Finance, Mood & Scrapbook',
-    descTh:
-      'สมุดบันทึกครบวงจรในหน้าเดียว ทั้งจดโน้ต รายรับ-รายจ่าย บันทึกอารมณ์ ติดตามรอบเดือน และสุ่มจัดหน้าไดอารี่สไตล์ Scrapbook น่ารักๆ เพื่อเซฟเก็บเป็นรูปภาพได้ทันที',
-    descEn:
-      'An all-in-one digital notebook for daily notes, income & expenses, mood logs, cycle tracking, and randomized Scrapbook diary layouts you can export as shareable images.',
+    titleTh: 'สมุดบันทึก',
+    titleEn: 'Journal',
+    descTh: '',
+    descEn: '',
     bulletsTh: [
       'ครบทั้งจดโน้ต #แท็ก รายรับ-รายจ่าย อารมณ์ และรอบเดือน',
       'จดบันทึกแล้วระบบเชื่อมโยงอัปเดตเป้าหมายที่เกี่ยวข้องให้อัตโนมัติ',
@@ -228,12 +222,10 @@ const TOUR_SLIDES: TourSlideMeta[] = [
     id: 'garden',
     tabLabelTh: 'บ้านแมว',
     tabLabelEn: 'Cattery',
-    titleTh: 'บ้านแมว · ห้องนั่งเล่น สวนแมว & แมวซีเคร็ต',
-    titleEn: 'Cattery · Living Room, Garden & Secret Cats',
-    descTh:
-      'แวะมาดูแล ลูบหัว และป้อนอาหารน้องแมวในห้องนั่งเล่นและสวนแมว ใช้กราฟเช็กสุขภาพแก๊งเหมียว และสะสมเงื่อนไขเพื่อตามหาแมวซีเคร็ตที่ซ่อนอยู่ในบ้าน',
-    descEn:
-      'Care for, pet, and feed all your companion cats across the living room and garden, monitor cat wellness charts, and uncover hidden Secret Cats with permanent buffs.',
+    titleTh: 'บ้านแมว',
+    titleEn: 'Cattery',
+    descTh: '',
+    descEn: '',
     bulletsTh: [
       'แต่งห้องนั่งเล่นและสวนแมวด้วยของเล่นจากเหรียญ Milestone',
       'ดูกราฟเช็กความอิ่มและความสุขของน้องแมวทุกตัวได้ในหน้าเดียว',
@@ -595,58 +587,58 @@ export const FirstTimeOnboardingModal: React.FC<FirstTimeOnboardingModalProps> =
       return (
         <div className="rounded-2xl bujo-dots bg-gradient-to-br from-[#FFF9F2] via-[#FFFDF7] to-[#F3F8F5] dark:from-[#211C17] dark:via-[#17201B] dark:to-[#131C18] border border-[#2F6B4F]/20 p-4 sm:p-5 flex flex-col items-center justify-center gap-3 min-h-[188px]">
           <div className="grid grid-cols-2 gap-2.5 w-full max-w-sm">
-            <div className="rounded-xl bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 p-3 flex items-center gap-2.5 text-left">
-              <span className="w-9 h-9 rounded-xl bg-[#2F6B4F]/12 text-[#2F6B4F] dark:text-[#7AC49D] flex items-center justify-center shrink-0">
+            <div className="rounded-xl bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 p-2.5 sm:p-3 flex items-center gap-2 text-left">
+              <span className="w-8 h-8 rounded-xl bg-[#2F6B4F]/12 text-[#2F6B4F] dark:text-[#7AC49D] flex items-center justify-center shrink-0">
                 <PenLine className="w-4 h-4" />
               </span>
               <div className="min-w-0">
-                <div className="text-xs font-semibold text-[#1A2620] dark:text-white truncate">
-                  {isEn ? 'Smart Notes' : 'โน้ต & ไดอารี่'}
+                <div className="text-xs font-semibold text-[#1A2620] dark:text-white whitespace-nowrap">
+                  {isEn ? 'Notes & Tags' : 'โน้ต & แท็ก'}
                 </div>
-                <div className="text-[10px] text-[#5E6B63] dark:text-[#98A69D] truncate">
-                  {isEn ? '#Tags · Search' : '#แท็ก · ค้นหาง่าย'}
+                <div className="text-[10px] text-[#5E6B63] dark:text-[#98A69D] whitespace-nowrap">
+                  {isEn ? 'Quick search' : 'ค้นหาง่าย'}
                 </div>
               </div>
             </div>
 
-            <div className="rounded-xl bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 p-3 flex items-center gap-2.5 text-left">
-              <span className="w-9 h-9 rounded-xl bg-emerald-500/12 text-emerald-700 dark:text-emerald-300 flex items-center justify-center shrink-0">
+            <div className="rounded-xl bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 p-2.5 sm:p-3 flex items-center gap-2 text-left">
+              <span className="w-8 h-8 rounded-xl bg-emerald-500/12 text-emerald-700 dark:text-emerald-300 flex items-center justify-center shrink-0">
                 <Wallet className="w-4 h-4" />
               </span>
               <div className="min-w-0">
-                <div className="text-xs font-semibold text-[#1A2620] dark:text-white truncate">
-                  {isEn ? 'Finance Ledger' : 'รายรับ-รายจ่าย'}
+                <div className="text-xs font-semibold text-[#1A2620] dark:text-white whitespace-nowrap">
+                  {isEn ? 'Finance' : 'รายรับ-จ่าย'}
                 </div>
-                <div className="text-[10px] text-[#5E6B63] dark:text-[#98A69D] truncate">
-                  {isEn ? 'Auto-Link Goals' : 'เชื่อมเป้าหมายอัตโนมัติ'}
+                <div className="text-[10px] text-[#5E6B63] dark:text-[#98A69D] whitespace-nowrap">
+                  {isEn ? 'Auto-link goals' : 'เชื่อมเป้าหมาย'}
                 </div>
               </div>
             </div>
 
-            <div className="rounded-xl bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 p-3 flex items-center gap-2.5 text-left">
-              <span className="w-9 h-9 rounded-xl bg-rose-500/12 text-rose-600 dark:text-rose-300 flex items-center justify-center shrink-0">
+            <div className="rounded-xl bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 p-2.5 sm:p-3 flex items-center gap-2 text-left">
+              <span className="w-8 h-8 rounded-xl bg-rose-500/12 text-rose-600 dark:text-rose-300 flex items-center justify-center shrink-0">
                 <CalendarHeart className="w-4 h-4" />
               </span>
               <div className="min-w-0">
-                <div className="text-xs font-semibold text-[#1A2620] dark:text-white truncate">
-                  {isEn ? 'Mood & Cycle' : 'อารมณ์ & รอบเดือน'}
+                <div className="text-xs font-semibold text-[#1A2620] dark:text-white whitespace-nowrap">
+                  {isEn ? 'Mood' : 'อารมณ์'}
                 </div>
-                <div className="text-[10px] text-[#5E6B63] dark:text-[#98A69D] truncate">
-                  {isEn ? 'Gentle forecasts' : 'ดูแลสุขภาพใจและกาย'}
+                <div className="text-[10px] text-[#5E6B63] dark:text-[#98A69D] whitespace-nowrap">
+                  {isEn ? 'Daily check-in' : 'เช็กใจทุกวัน'}
                 </div>
               </div>
             </div>
 
-            <div className="rounded-xl bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 p-3 flex items-center gap-2.5 text-left">
-              <span className="w-9 h-9 rounded-xl bg-amber-500/15 text-amber-700 dark:text-amber-300 flex items-center justify-center shrink-0">
+            <div className="rounded-xl bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 p-2.5 sm:p-3 flex items-center gap-2 text-left">
+              <span className="w-8 h-8 rounded-xl bg-amber-500/15 text-amber-700 dark:text-amber-300 flex items-center justify-center shrink-0">
                 <ImageIcon className="w-4 h-4" />
               </span>
               <div className="min-w-0">
-                <div className="text-xs font-semibold text-[#1A2620] dark:text-white truncate">
-                  {isEn ? 'Scrapbook Card' : 'สุ่มจัดหน้า Scrapbook'}
+                <div className="text-xs font-semibold text-[#1A2620] dark:text-white whitespace-nowrap">
+                  {isEn ? 'Diary' : 'ไดอารี่'}
                 </div>
-                <div className="text-[10px] text-[#5E6B63] dark:text-[#98A69D] truncate">
-                  {isEn ? 'Save as Image' : 'เซฟเก็บเป็นรูปภาพได้'}
+                <div className="text-[10px] text-[#5E6B63] dark:text-[#98A69D] whitespace-nowrap">
+                  {isEn ? 'Save as image' : 'เซฟเป็นรูปได้'}
                 </div>
               </div>
             </div>
@@ -657,28 +649,29 @@ export const FirstTimeOnboardingModal: React.FC<FirstTimeOnboardingModalProps> =
 
     // Slide 4: Cattery & Secret Cats
     return (
-      <div className="rounded-2xl bujo-dots bg-gradient-to-br from-[#FFFDF5] via-[#F4FAF6] to-[#FFF6E6] dark:from-[#1F241C] dark:via-[#141F19] dark:to-[#1E1C14] border border-[#2F6B4F]/20 p-4 sm:p-5 flex items-center justify-center gap-4 sm:gap-5 min-h-[188px]">
+      <div className="rounded-2xl bujo-dots bg-gradient-to-br from-[#FFFDF5] via-[#F4FAF6] to-[#FFF6E6] dark:from-[#1F241C] dark:via-[#141F19] dark:to-[#1E1C14] border border-[#2F6B4F]/20 p-3.5 sm:p-5 flex items-center justify-center gap-3 sm:gap-5 min-h-[188px]">
         <div className="flex flex-col items-center shrink-0">
           <CatSvg
             coat={activeCoat}
             stage={2}
             animState="happy"
             variantSeed={`tour-${activeCoat}`}
-            size={112}
+            size={98}
           />
           <div className="text-[11px] font-semibold text-[#1A2620] dark:text-white mt-0.5">
             {displayCatName}
           </div>
         </div>
 
-        <div className="flex-1 min-w-0 max-w-[190px] space-y-2.5 text-left">
+        <div className="flex-1 min-w-0 max-w-[215px] space-y-2.5 text-left">
           <div className="rounded-xl bg-white/90 dark:bg-[#17211C] border border-black/8 dark:border-white/10 p-2.5 space-y-1.5">
-            <div className="flex items-center justify-between text-[11px] font-semibold text-[#1A2620] dark:text-white">
-              <span className="flex items-center gap-1">
-                <Heart className="w-3.5 h-3.5 text-rose-500 fill-rose-500" />
-                <span>{isEn ? 'Cat Wellness' : 'สุขภาพแก๊งเหมียว'}</span>
+            <div className="flex items-center justify-between gap-2 text-[11px] font-semibold text-[#1A2620] dark:text-white">
+              <span className="flex items-center gap-1 min-w-0">
+                <Heart className="w-3.5 h-3.5 text-rose-500 fill-rose-500 shrink-0" />
+                <span className="whitespace-nowrap">
+                  {isEn ? 'Cat Wellness 96%' : 'สุขภาพแก๊งเหมียว 96%'}
+                </span>
               </span>
-              <span className="font-mono-num text-[#2F6B4F] dark:text-[#7AC49D]">96%</span>
             </div>
             <div className="h-1.5 rounded-full bg-black/8 dark:bg-white/10 overflow-hidden">
               <div className="h-full w-[96%] rounded-full bg-[#2F6B4F] dark:bg-[#7AC49D]" />
@@ -690,11 +683,11 @@ export const FirstTimeOnboardingModal: React.FC<FirstTimeOnboardingModalProps> =
               ?
             </span>
             <div className="min-w-0">
-              <div className="text-[11px] font-bold text-amber-900 dark:text-amber-200 truncate">
-                {isEn ? 'Hidden Secret Cats' : 'ตามหาแมวซีเคร็ต'}
+              <div className="text-[11px] font-bold text-amber-900 dark:text-amber-200 whitespace-nowrap">
+                {isEn ? 'Secret Cats' : 'ตามหาแมวลับ'}
               </div>
               <div className="text-[10px] text-amber-800/80 dark:text-amber-200/80 leading-snug">
-                {isEn ? 'Unlock rare cats & buffs' : 'ปลดล็อคแมวลับพร้อมสกิลพิเศษ'}
+                {isEn ? 'Unlock rare buffs' : 'ปลดล็อคสกิลพิเศษ'}
               </div>
             </div>
           </div>
@@ -748,24 +741,24 @@ export const FirstTimeOnboardingModal: React.FC<FirstTimeOnboardingModalProps> =
               </div>
               <h2
                 id="welcome-onboarding-title"
-                className="text-sm sm:text-base font-bold text-[#1A2620] dark:text-white truncate"
+                className="text-sm sm:text-base font-bold text-[#1A2620] dark:text-white leading-snug"
               >
                 {stage === 'language'
                   ? isEn
-                    ? 'Choose Your Language'
-                    : 'เลือกภาษาเริ่มต้น · Cattery Journal'
+                    ? 'Choose Language'
+                    : 'เลือกภาษาเริ่มต้น'
                   : stage === 'goal'
                   ? goalSubStep === 1
                     ? isEn
-                      ? 'Pick 1 Easy First Goal'
-                      : 'พี่สาวชวนตั้งเป้าหมายแรกง่ายๆ'
+                      ? 'Set First Goal'
+                      : 'ตั้งเป้าหมายแรก'
                     : goalSubStep === 2
                     ? isEn
-                      ? 'Adopt & Name Your First Cat'
-                      : 'รับเลี้ยงและตั้งชื่อน้องแมวตัวแรก'
+                      ? 'Name Your Cat'
+                      : 'ตั้งชื่อน้องแมว'
                     : isEn
-                    ? 'Try Logging & Feeding Together'
-                    : 'ลองบันทึกเป้าหมายและป้อนอาหารน้อง!'
+                    ? 'Try Caring for Cat'
+                    : 'ทดลองดูแลน้องแมว'
                   : isEn
                   ? activeTourSlide.titleEn
                   : activeTourSlide.titleTh}
@@ -840,13 +833,13 @@ export const FirstTimeOnboardingModal: React.FC<FirstTimeOnboardingModalProps> =
                     id: 'th' as AppLanguage,
                     flag: '🇹🇭',
                     title: 'ภาษาไทย (TH)',
-                    subtitle: 'ใช้งานเมนูภาษาไทยพร้อมคำปลอบใจจากพี่สาว',
+                    subtitle: 'เมนูภาษาไทย พร้อมคำปลอบใจจากพี่สาว',
                   },
                   {
                     id: 'en' as AppLanguage,
                     flag: '🇬🇧',
                     title: 'English (EN)',
-                    subtitle: 'Use English interface & daily companion prompts',
+                    subtitle: 'English interface & daily companion',
                   },
                 ].map((opt) => {
                   const selected = language === opt.id;
@@ -869,7 +862,7 @@ export const FirstTimeOnboardingModal: React.FC<FirstTimeOnboardingModalProps> =
                           <div className="text-sm font-bold text-[#1A2620] dark:text-white">
                             {opt.title}
                           </div>
-                          <div className="text-[11px] text-[#5E6B63] dark:text-[#98A69D] truncate">
+                          <div className="text-[11px] text-[#5E6B63] dark:text-[#98A69D] leading-snug">
                             {opt.subtitle}
                           </div>
                         </div>
@@ -1106,30 +1099,27 @@ export const FirstTimeOnboardingModal: React.FC<FirstTimeOnboardingModalProps> =
                   type="button"
                   disabled={trialLogged}
                   onClick={handleTrialLog}
-                  className={`w-full min-h-[48px] px-4 rounded-2xl text-sm font-semibold flex items-center justify-between gap-2 transition-all ${
+                  className={`w-full min-h-[48px] px-4 rounded-2xl text-sm font-semibold flex items-center justify-center gap-2 transition-all ${
                     trialLogged
                       ? 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border border-emerald-300/60 dark:border-emerald-700/50'
                       : 'bg-[#2F6B4F] hover:bg-[#25573F] text-white shadow-sm'
                   }`}
                 >
-                  <span className="flex items-center gap-2 min-w-0">
-                    {trialLogged ? (
+                  {trialLogged ? (
+                    <span className="flex items-center gap-2 min-w-0">
                       <Check className="w-4 h-4 shrink-0" />
-                    ) : (
-                      <Sparkles className="w-4 h-4 shrink-0" />
-                    )}
-                    <span className="truncate">
-                      {trialLogged
-                        ? isEn
-                          ? `Logged +${activeStepAmount} ${activeUnit}! Earned +55 food`
-                          : `บันทึก +${activeStepAmount} ${activeUnit} แล้ว! รับอาหารแมว +55 หน่วย`
-                        : isEn
-                        ? `Try logging your first goal (+${activeStepAmount})`
-                        : `ทดลองบันทึกเป้าหมายครั้งแรก (+${activeStepAmount})`}
+                      <span className="whitespace-nowrap">
+                        {isEn
+                          ? `Checked in +${activeStepAmount} ${activeUnit} (+55 🐟)`
+                          : `เช็กอิน +${activeStepAmount} ${activeUnit} แล้ว (+55 🐟)`}
+                      </span>
                     </span>
-                  </span>
-                  {!trialLogged && (
-                    <span className="text-xs font-mono-num opacity-90 shrink-0">+55 🐟</span>
+                  ) : (
+                    <span className="whitespace-nowrap">
+                      {isEn
+                        ? '✨ First Check-in (+55 🐟)'
+                        : '✨ ทดลองเช็กอินครั้งแรก (+55 🐟)'}
+                    </span>
                   )}
                 </button>
 
@@ -1223,29 +1213,18 @@ export const FirstTimeOnboardingModal: React.FC<FirstTimeOnboardingModalProps> =
               {/* Large Illustrated Preview Card */}
               {renderTourIllustration(activeTourSlide.id)}
 
-              {/* Clear Title, Short Description & 3 Practical Highlights */}
-              <div className="space-y-2.5 px-0.5">
-                <div className="text-xs font-medium text-[#2F6B4F] dark:text-[#7AC49D]">
-                  {isEn
-                    ? `Screen ${tourIndex + 1} of ${TOUR_SLIDES.length} · ${activeTourSlide.tabLabelEn}`
-                    : `หน้าที่ ${tourIndex + 1} จาก ${TOUR_SLIDES.length} · เมนู${activeTourSlide.tabLabelTh}`}
-                </div>
-                <p className="text-xs sm:text-sm text-[#324039] dark:text-[#D1DDD6] leading-relaxed">
-                  {isEn ? activeTourSlide.descEn : activeTourSlide.descTh}
-                </p>
-
-                <ul className="space-y-1.5 pt-1">
-                  {(isEn ? activeTourSlide.bulletsEn : activeTourSlide.bulletsTh).map((line) => (
-                    <li
-                      key={line}
-                      className="flex items-start gap-2 text-xs text-[#46564E] dark:text-[#B9C8BF] leading-snug"
-                    >
-                      <Check className="w-3.5 h-3.5 text-[#2F6B4F] dark:text-[#7AC49D] shrink-0 mt-0.5" />
-                      <span>{line}</span>
-                    </li>
-                  ))}
-                </ul>
-              </div>
+              {/* 3 Practical Highlights */}
+              <ul className="space-y-2 px-0.5">
+                {(isEn ? activeTourSlide.bulletsEn : activeTourSlide.bulletsTh).map((line) => (
+                  <li
+                    key={line}
+                    className="flex items-start gap-2 text-xs text-[#46564E] dark:text-[#B9C8BF] leading-snug"
+                  >
+                    <Check className="w-3.5 h-3.5 text-[#2F6B4F] dark:text-[#7AC49D] shrink-0 mt-0.5" />
+                    <span>{line}</span>
+                  </li>
+                ))}
+              </ul>
             </div>
           )}
         </div>
@@ -1350,15 +1329,7 @@ export const FirstTimeOnboardingModal: React.FC<FirstTimeOnboardingModalProps> =
                 className="min-h-[44px] px-4 rounded-2xl border border-black/12 dark:border-white/15 text-xs sm:text-sm font-medium inline-flex items-center gap-1.5 hover:bg-black/5 dark:hover:bg-white/5"
               >
                 <ArrowLeft className="w-4 h-4" />
-                <span>
-                  {tourIndex > 0 || initialStage !== 'tour'
-                    ? isEn
-                      ? 'Back'
-                      : 'ย้อนกลับ'
-                    : isEn
-                    ? 'Close'
-                    : 'ปิด'}
-                </span>
+                <span>{isEn ? 'Back' : 'ย้อนกลับ'}</span>
               </button>
 
               {/* Slide Progress Dots */}

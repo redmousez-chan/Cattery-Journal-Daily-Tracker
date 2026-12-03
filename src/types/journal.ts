@@ -609,6 +609,7 @@ export interface AppState {
   lastGoogleFitSyncAt?: string;
   trackSleepEnabled?: boolean;
   trackStepsEnabled?: boolean;
+  notificationsEnabled?: boolean;
   cloudSyncEnabled?: boolean;
   lastCloudSyncAt?: string;
   cloudAccountEmail?: string;

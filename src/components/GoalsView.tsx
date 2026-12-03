@@ -1053,35 +1053,35 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
         <div className="min-w-0 flex-1 space-y-2">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
             <h1 className="text-xl sm:text-2xl font-semibold break-words">{t.goalsPageTitle}</h1>
-            <div className="flex flex-wrap items-center gap-1.5">
+            <div className="w-full sm:w-auto">
               <div
                 role="group"
                 aria-label={isEn ? 'Personal or Family view' : 'สลับมุมมองส่วนตัวและครอบครัว'}
-                className="inline-flex flex-wrap items-center gap-1 p-1 rounded-xl bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10"
+                className="w-full sm:w-auto inline-flex flex-nowrap items-center gap-1 p-1 rounded-xl bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10"
               >
                 <button
                   type="button"
                   onClick={() => changeScopeView('personal')}
-                  className={`min-h-[32px] px-2.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1 whitespace-nowrap transition-colors ${
+                  className={`flex-1 sm:flex-none min-h-[34px] px-2.5 sm:px-3 rounded-lg text-xs font-semibold inline-flex items-center justify-center gap-1 whitespace-nowrap transition-colors cursor-pointer ${
                     scopeView === 'personal'
                       ? 'bg-[var(--accent)] text-white'
                       : 'text-[#5E6B63] dark:text-[#98A69D] hover:text-[#1A2620] dark:hover:text-white'
                   }`}
                 >
-                  <span>👤</span>
-                  <span>{isEn ? 'Personal' : 'เป้าหมายส่วนตัว'}</span>
+                  <span aria-hidden="true">👤</span>
+                  <span>{isEn ? 'Personal' : 'ส่วนตัว'}</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => changeScopeView('family')}
-                  className={`min-h-[32px] px-2.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1 whitespace-nowrap transition-colors ${
+                  className={`flex-1 sm:flex-none min-h-[34px] px-2.5 sm:px-3 rounded-lg text-xs font-semibold inline-flex items-center justify-center gap-1 whitespace-nowrap transition-colors cursor-pointer ${
                     scopeView === 'family'
                       ? 'bg-amber-600 text-white'
                       : 'text-[#5E6B63] dark:text-[#98A69D] hover:text-[#1A2620] dark:hover:text-white'
                   }`}
                 >
-                  <span>🏠</span>
-                  <span>{isEn ? 'Family' : 'เป้าหมายร่วมครอบครัว'}</span>
+                  <span aria-hidden="true">🏠</span>
+                  <span>{isEn ? 'Family' : 'ครอบครัว'}</span>
                   {familyRoom && familyRoom.sharedGoals.length > 0 && (
                     <span className="font-mono-num text-[10px] opacity-90">
                       ({familyRoom.sharedGoals.length})
@@ -1091,7 +1091,7 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
                 <button
                   type="button"
                   onClick={() => changeScopeView('all')}
-                  className={`min-h-[32px] px-2 rounded-lg text-xs font-semibold inline-flex items-center gap-1 whitespace-nowrap transition-colors ${
+                  className={`flex-1 sm:flex-none min-h-[34px] px-2.5 sm:px-3 rounded-lg text-xs font-semibold inline-flex items-center justify-center whitespace-nowrap transition-colors cursor-pointer ${
                     scopeView === 'all'
                       ? 'bg-[var(--accent)] text-white'
                       : 'text-[#5E6B63] dark:text-[#98A69D] hover:text-[#1A2620] dark:hover:text-white'

@@ -1796,14 +1796,6 @@ export const CatLivingRoom: React.FC<CatLivingRoomProps> = ({
           </svg>
         )}
 
-        {cats.length === 0 && (
-          <div className="absolute inset-0 flex items-center justify-center text-xs text-[#5E6B63] dark:text-[#98A69D] z-10 px-4 text-center">
-            {isEn
-              ? 'No cats in the living room yet. Set your first goal to adopt a companion cat!'
-              : 'ยังไม่มีน้องแมวในห้องนั่งเล่น ลองตั้งเป้าหมายแรกเพื่อรับน้องแมวมาอยู่ด้วยกันนะ'}
-          </div>
-        )}
-
         {/* Top-Left In-Scene Floating Room Switcher (🛋️ Living Room, 🌿 Garden, 🛏️ Bedroom) */}
         {!embedded && (
           <div
@@ -2038,6 +2030,13 @@ export const CatLivingRoom: React.FC<CatLivingRoomProps> = ({
     >
       {lockedNoticeBanner}
       {sceneCanvas}
+      {cats.length === 0 && (
+        <p className="text-xs text-[#5E6B63] dark:text-[#98A69D] text-center px-2">
+          {isEn
+            ? 'No cats in the living room yet. Set your first goal to welcome a companion cat!'
+            : 'ยังไม่มีน้องแมวในห้องนั่งเล่น ตั้งเป้าหมายแรกเพื่อรับน้องแมวเข้าบ้านนะ'}
+        </p>
+      )}
     </section>
   );
 };
