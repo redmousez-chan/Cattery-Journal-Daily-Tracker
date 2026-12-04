@@ -53,6 +53,11 @@ export default defineConfig(({mode}) => {
       'NEXT_PUBLIC_FIREBASE_DATABASE_ID',
       'FIREBASE_DATABASE_ID'
     ),
+    googleClientId: pickBuildEnv(
+      'VITE_GOOGLE_CLIENT_ID',
+      'NEXT_PUBLIC_GOOGLE_CLIENT_ID',
+      'GOOGLE_CLIENT_ID'
+    ),
   };
 
   return {

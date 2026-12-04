@@ -14,6 +14,8 @@ import type {
   EmailSnippet,
 } from '../types/journal';
 
+export const GOOGLE_CALENDAR_READONLY_SCOPE = 'https://www.googleapis.com/auth/calendar.readonly';
+
 export const WORKSPACE_SCOPES = [
   'https://www.googleapis.com/auth/calendar.events',
   'https://www.googleapis.com/auth/calendar.calendarlist.readonly',
@@ -27,9 +29,59 @@ export const WORKSPACE_SCOPES = [
 
 export const DRIVE_BACKUP_FILENAME = 'cattery-journal-backup.json';
 
+declare const __VERCEL_FIREBASE_ENV__:
+  | {
+      googleClientId?: string;
+    }
+  | undefined;
+
+interface GisTokenResponse {
+  access_token?: string;
+  expires_in?: number;
+  scope?: string;
+  error?: string;
+  error_description?: string;
+}
+
+interface GisTokenClient {
+  requestAccessToken: (overrideConfig?: { prompt?: string; scope?: string }) => void;
+}
+
+interface GoogleIdentityGlobal {
+  accounts?: {
+    oauth2?: {
+      initTokenClient: (config: {
+        client_id: string;
+        scope: string;
+        callback: (response: GisTokenResponse) => void;
+        error_callback?: (error: { type?: string; message?: string }) => void;
+      }) => GisTokenClient;
+    };
+  };
+}
+
+function cleanClientId(raw: unknown): string {
+  if (typeof raw !== 'string') return '';
+  const trimmed = raw.trim();
+  if (!trimmed || /^MY_[A-Z0-9_]+$/i.test(trimmed)) return '';
+  return trimmed;
+}
+
+export function getGoogleOAuthClientId(): string {
+  const rawMetaEnv = import.meta.env as Record<string, unknown>;
+  return (
+    cleanClientId(import.meta.env.VITE_GOOGLE_CLIENT_ID) ||
+    cleanClientId(rawMetaEnv.NEXT_PUBLIC_GOOGLE_CLIENT_ID) ||
+    cleanClientId(
+      typeof __VERCEL_FIREBASE_ENV__ !== 'undefined'
+        ? __VERCEL_FIREBASE_ENV__?.googleClientId
+        : ''
+    )
+  );
+}
+
 export function isGoogleOAuthClientConfigured(): boolean {
-  const clientId = (import.meta.env.VITE_GOOGLE_CLIENT_ID || '').trim();
-  return Boolean(clientId && !/^MY_[A-Z0-9_]+$/i.test(clientId));
+  return Boolean(getGoogleOAuthClientId());
 }
 
 export function getMissingGoogleClientIdMessage(isEn: boolean): string {
@@ -41,7 +93,143 @@ export function getMissingGoogleClientIdMessage(isEn: boolean): string {
 // In-memory only OAuth token store (never written to localStorage/sessionStorage)
 const tokenCacheByEmail = new Map<string, string>();
 let activeAccessToken: string | null = null;
+let activeCalendarGisToken: string | null = null;
+let activeCalendarGisExpiresAt = 0;
 let isSigningIn = false;
+let gisScriptLoadPromise: Promise<void> | null = null;
+
+function loadGoogleIdentityServicesScript(): Promise<void> {
+  if (typeof window === 'undefined') {
+    return Promise.reject(new Error('Google Identity Services requires a browser environment.'));
+  }
+  const win = window as unknown as { google?: GoogleIdentityGlobal };
+  if (win.google?.accounts?.oauth2?.initTokenClient) {
+    return Promise.resolve();
+  }
+  if (gisScriptLoadPromise) {
+    return gisScriptLoadPromise;
+  }
+
+  gisScriptLoadPromise = new Promise<void>((resolve, reject) => {
+    const existing = document.querySelector<HTMLScriptElement>(
+      'script[src="https://accounts.google.com/gsi/client"]'
+    );
+    const finishCheck = () => {
+      if (win.google?.accounts?.oauth2?.initTokenClient) {
+        resolve();
+      } else {
+        gisScriptLoadPromise = null;
+        reject(new Error('โหลด Google Identity Services (GIS) ไม่สำเร็จ กรุณาลองใหม่อีกครั้ง'));
+      }
+    };
+
+    if (existing) {
+      existing.addEventListener('load', finishCheck, { once: true });
+      existing.addEventListener(
+        'error',
+        () => {
+          gisScriptLoadPromise = null;
+          reject(new Error('ไม่สามารถเชื่อมต่อ Google Identity Services ได้'));
+        },
+        { once: true }
+      );
+      window.setTimeout(finishCheck, 1500);
+      return;
+    }
+
+    const script = document.createElement('script');
+    script.src = 'https://accounts.google.com/gsi/client';
+    script.async = true;
+    script.defer = true;
+    script.onload = finishCheck;
+    script.onerror = () => {
+      gisScriptLoadPromise = null;
+      reject(new Error('ไม่สามารถโหลด Google Identity Services (accounts.google.com/gsi/client) ได้'));
+    };
+    document.head.appendChild(script);
+  });
+
+  return gisScriptLoadPromise;
+}
+
+/**
+ * Request an in-memory Google Calendar read-only OAuth access token via Google Identity Services (GIS)
+ * using VITE_GOOGLE_CLIENT_ID and minimal scope https://www.googleapis.com/auth/calendar.readonly.
+ */
+export async function requestGoogleCalendarTokenGIS(options?: {
+  forcePrompt?: boolean;
+}): Promise<string> {
+  const clientId = getGoogleOAuthClientId();
+  if (!clientId) {
+    throw new Error('ยังไม่ได้ตั้งค่า VITE_GOOGLE_CLIENT_ID สำหรับเชื่อมต่อ Google Calendar');
+  }
+
+  if (
+    !options?.forcePrompt &&
+    activeCalendarGisToken &&
+    Date.now() < activeCalendarGisExpiresAt - 30_000
+  ) {
+    return activeCalendarGisToken;
+  }
+
+  await loadGoogleIdentityServicesScript();
+
+  const win = window as unknown as { google?: GoogleIdentityGlobal };
+  const oauth2 = win.google?.accounts?.oauth2;
+  if (!oauth2?.initTokenClient) {
+    throw new Error('Google Identity Services ยังไม่พร้อมใช้งานในเบราว์เซอร์นี้');
+  }
+
+  return await new Promise<string>((resolve, reject) => {
+    let settled = false;
+    const tokenClient = oauth2.initTokenClient({
+      client_id: clientId,
+      scope: GOOGLE_CALENDAR_READONLY_SCOPE,
+      callback: (response) => {
+        if (settled) return;
+        settled = true;
+        if (response.error || !response.access_token) {
+          const detail = response.error_description || response.error || 'access_denied';
+          reject(
+            new Error(
+              `ไม่สามารถขอสิทธิ์ Google Calendar ได้ (${detail})`
+            )
+          );
+          return;
+        }
+        activeCalendarGisToken = response.access_token;
+        const ttlSeconds = Number(response.expires_in) || 3500;
+        activeCalendarGisExpiresAt = Date.now() + ttlSeconds * 1000;
+        resolve(response.access_token);
+      },
+      error_callback: (err) => {
+        if (settled) return;
+        settled = true;
+        if (err?.type === 'popup_closed') {
+          reject(new Error('ยกเลิกหน้าต่างขอสิทธิ์ Google Calendar'));
+          return;
+        }
+        if (err?.type === 'popup_failed_to_open') {
+          reject(
+            new Error(
+              'เบราว์เซอร์บล็อกหน้าต่างขอสิทธิ์ Google Calendar กรุณาอนุญาตป๊อปอัปแล้วลองใหม่'
+            )
+          );
+          return;
+        }
+        reject(
+          new Error(
+            err?.message || `เกิดข้อผิดพลาดจาก Google Identity Services (${err?.type || 'unknown'})`
+          )
+        );
+      },
+    });
+
+    tokenClient.requestAccessToken({
+      prompt: options?.forcePrompt ? 'consent' : '',
+    });
+  });
+}
 
 export function initGoogleWorkspaceAuth(
   onAuthChange?: (user: User | null, hasToken: boolean) => void
@@ -53,6 +241,8 @@ export function initGoogleWorkspaceAuth(
   return onAuthStateChanged(auth, (user) => {
     if (!user) {
       activeAccessToken = null;
+      activeCalendarGisToken = null;
+      activeCalendarGisExpiresAt = 0;
       tokenCacheByEmail.clear();
       onAuthChange?.(null, false);
     } else if (!isSigningIn) {
@@ -85,6 +275,8 @@ export function getCurrentGoogleUserEmail(): string | null {
 
 export function clearMemoryTokens() {
   activeAccessToken = null;
+  activeCalendarGisToken = null;
+  activeCalendarGisExpiresAt = 0;
   tokenCacheByEmail.clear();
 }
 

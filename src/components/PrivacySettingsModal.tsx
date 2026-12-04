@@ -106,6 +106,7 @@ import {
   getTokenForEmail,
   isGoogleOAuthClientConfigured,
   parseIcsEvents,
+  requestGoogleCalendarTokenGIS,
   uploadBackupToGoogleDrive,
 } from '../services/googleWorkspace';
 import type {
@@ -320,6 +321,8 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
   const [showGreetingSchedule, setShowGreetingSchedule] = useState(false);
 
   const [newPin, setNewPin] = useState('');
+  const [confirmPin, setConfirmPin] = useState('');
+  const [showPinSetup, setShowPinSetup] = useState(false);
   const [backupPass, setBackupPass] = useState('');
   const [statusMsg, setStatusMsg] = useState('');
   const [confirmReset, setConfirmReset] = useState(false);
@@ -605,7 +608,54 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
     }
   };
 
-  // External Sync Handlers (Google Calendar, Gmail, .ics, Health Apps, Bluetooth)
+  // External Sync Handlers (Google Calendar via GIS calendar.readonly, Gmail, .ics, Health Apps, Bluetooth)
+  const handleSyncGoogleCalendarOnly = async () => {
+    if (!googleOAuthReady) {
+      await handleConnectGoogleAccount('personal');
+      return;
+    }
+    setSyncBusy(true);
+    try {
+      const accessToken = await requestGoogleCalendarTokenGIS();
+      const now = new Date();
+      const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0);
+      const timeMin = new Date(startOfToday.getTime() - 24 * 3600 * 1000).toISOString();
+      const timeMax = new Date(startOfToday.getTime() + 35 * 24 * 3600 * 1000).toISOString();
+
+      const gcalEvents = await fetchGoogleCalendarEvents(accessToken, 'personal', timeMin, timeMax);
+      onMergeCalendarEvents?.(gcalEvents, 'google');
+
+      const weekEndDate = new Date(startOfToday.getTime() + 7 * 24 * 3600 * 1000);
+      const weekEndKey = formatLocalDateKey(weekEndDate);
+      const todayCount = gcalEvents.filter((ev) => ev.date === todayKey).length;
+      const weekCount = gcalEvents.filter(
+        (ev) => ev.date >= todayKey && ev.date <= weekEndKey
+      ).length;
+
+      const msg = isEn
+        ? `Synced Google Calendar (today: ${todayCount}, this week: ${weekCount}, total: ${gcalEvents.length} events).`
+        : `ซิงค์ Google Calendar สำเร็จ · วันนี้ ${todayCount} นัด · สัปดาห์นี้ ${weekCount} นัด (รวม ${gcalEvents.length} รายการ)`;
+      notify(msg);
+      onActionToast?.(
+        isEn ? 'Google Calendar Synced' : 'ซิงค์ Google Calendar สำเร็จ',
+        msg
+      );
+    } catch (err: any) {
+      const errMsg =
+        err?.message ||
+        (isEn
+          ? 'Google Calendar sync was cancelled or failed.'
+          : 'การเชื่อมต่อ Google Calendar ถูกยกเลิกหรือมีข้อผิดพลาด');
+      notify(errMsg);
+      onActionToast?.(
+        isEn ? 'Google Calendar Sync' : 'ซิงค์ Google Calendar ไม่สำเร็จ',
+        errMsg
+      );
+    } finally {
+      setSyncBusy(false);
+    }
+  };
+
   const handleConnectGoogleAccount = async (role: EmailAccountRole) => {
     setSyncBusy(true);
     try {
@@ -870,14 +920,37 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
   };
 
   const handleEnablePin = async () => {
-    if (newPin.length < 4 || newPin.length > 6 || !/^\d+$/.test(newPin)) {
-      notify('กรุณาตั้งรหัส PIN เป็นตัวเลข 4-6 หลัก');
+    const cleanPin = newPin.replace(/\D/g, '');
+    const cleanConfirm = confirmPin.replace(/\D/g, '');
+    if (cleanPin.length !== 4) {
+      notify(
+        isEn
+          ? 'Please enter an exact 4-digit numeric PIN.'
+          : 'กรุณาตั้งรหัส PIN เป็นตัวเลข 4 หลักพอดี'
+      );
       return;
     }
-    const pinHash = await hashPin(newPin);
+    if (cleanPin !== cleanConfirm) {
+      notify(
+        isEn
+          ? 'The two PIN entries do not match. Please try again.'
+          : 'รหัส PIN ทั้ง 2 ช่องไม่ตรงกัน กรุณากรอกยืนยันใหม่อีกครั้ง'
+      );
+      return;
+    }
+    const pinHash = await hashPin(cleanPin);
     onUpdatePrivacy({ pinEnabled: true, pinHash });
     setNewPin('');
-    notify('บันทึกรหัส PIN สำรองแล้ว');
+    setConfirmPin('');
+    setShowPinSetup(false);
+    const msg = isEn
+      ? '4-digit App PIN Lock enabled (saved securely as a cryptographic hash).'
+      : 'เปิดใช้งานล็อกแอปด้วยรหัส PIN 4 หลักแล้ว (บันทึกแบบเข้ารหัสอย่างปลอดภัย)';
+    notify(msg);
+    onActionToast?.(
+      isEn ? 'App PIN Lock Enabled' : 'ตั้งรหัส PIN 4 หลักสำเร็จ',
+      msg
+    );
   };
 
   const handleExportPlainJson = () => {
@@ -3225,43 +3298,69 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                   <div className="space-y-4 bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 rounded-3xl p-4 sm:p-6">
                     <div className="flex items-start justify-between gap-3">
                       <div>
-                        <h3 className="text-sm sm:text-base font-semibold flex items-center gap-2">
+                        <h3 className="text-sm sm:text-base font-semibold flex flex-wrap items-center gap-2">
                           <Calendar className="w-4 h-4 text-[#2F6B4F] dark:text-[#7AC49D]" />
                           <span>
                             {isEn ? 'Google Calendar & Gmail Sync' : 'ซิงค์ Google Calendar & อีเมล'}
                           </span>
+                          {googleOAuthReady && (
+                            <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-[#2F6B4F]/12 text-[#2F6B4F] dark:text-[#7AC49D]">
+                              GIS · calendar.readonly
+                            </span>
+                          )}
                         </h3>
                         <p className="text-xs text-[#5E6B63] dark:text-[#98A69D] mt-0.5 leading-relaxed">
-                          {isEn
+                          {googleOAuthReady
+                            ? isEn
+                              ? 'Uses Google Identity Services (calendar.readonly) to pull today’s and this week’s appointments directly into your Calendar and Daily Schedule.'
+                              : 'เชื่อมต่อผ่าน Google Identity Services (สิทธิ์อ่านปฏิทิน calendar.readonly) เพื่อดึงรายการนัดหมายของวันนี้และสัปดาห์นี้มาแสดงในหน้าปฏิทินและตารางประจำวันได้ทันที'
+                            : isEn
                             ? 'Connect work or personal Google accounts to bring calendar events and important emails into your journal.'
                             : 'เชื่อมต่อบัญชี Google (งาน / ส่วนตัว) เพื่อดึงตารางนัดหมายจาก Google Calendar และสรุปอีเมลเข้ามาในสมุดบันทึกอัตโนมัติ'}
                         </p>
                       </div>
                     </div>
 
-                    <div className="rounded-2xl bg-[#FAF8F4] dark:bg-white/5 border border-black/8 dark:border-white/10 px-3.5 py-2.5 text-xs flex flex-wrap items-center justify-between gap-2">
-                      <span className="text-[#5E6B63] dark:text-[#98A69D]">
-                        {isEn ? 'Connected status' : 'สถานะการเชื่อมต่อ'}
-                      </span>
-                      <span className="font-mono-num font-semibold text-[#1A2620] dark:text-white">
-                        {state.calendarEvents.filter((e) => e.source === 'google').length}{' '}
-                        {isEn ? 'Google events' : 'นัดหมาย Google'} · {state.emailAccounts.length}{' '}
-                        {isEn ? 'accounts' : 'บัญชีอีเมล'}
-                      </span>
-                    </div>
+                    {(() => {
+                      const googleEvents = state.calendarEvents.filter((e) => e.source === 'google');
+                      const todayGoogleCount = googleEvents.filter((e) => e.date === todayKey).length;
+                      const weekEndKey = formatLocalDateKey(
+                        new Date(Date.now() + 7 * 24 * 3600 * 1000)
+                      );
+                      const weekGoogleCount = googleEvents.filter(
+                        (e) => e.date >= todayKey && e.date <= weekEndKey
+                      ).length;
+
+                      return (
+                        <div className="rounded-2xl bg-[#FAF8F4] dark:bg-white/5 border border-black/8 dark:border-white/10 px-3.5 py-2.5 text-xs flex flex-wrap items-center justify-between gap-2">
+                          <span className="text-[#5E6B63] dark:text-[#98A69D]">
+                            {isEn ? 'Synced calendar status' : 'สถานะปฏิทินที่ซิงก์แล้ว'}
+                          </span>
+                          <span className="font-mono-num font-semibold text-[#1A2620] dark:text-white">
+                            {isEn
+                              ? `Today: ${todayGoogleCount} · This week: ${weekGoogleCount} (${googleEvents.length} total)`
+                              : `วันนี้ ${todayGoogleCount} นัด · สัปดาห์นี้ ${weekGoogleCount} นัด (รวม ${googleEvents.length})`}
+                          </span>
+                        </div>
+                      );
+                    })()}
 
                     <div className="space-y-2.5">
                       <button
                         type="button"
                         disabled={syncBusy}
-                        onClick={() => handleConnectGoogleAccount('personal')}
+                        onClick={() => void handleSyncGoogleCalendarOnly()}
                         className="w-full min-h-[44px] px-4 rounded-xl bg-[#2F6B4F] text-white text-xs sm:text-sm font-medium hover:bg-[#25573F] flex items-center justify-center gap-2 disabled:opacity-60"
                       >
                         <RefreshCw className={`w-4 h-4 ${syncBusy ? 'animate-spin' : ''}`} />
                         <span>
-                          {isEn
-                            ? 'Sync Google Calendar Now'
-                            : 'ซิงค์ Google Calendar ตอนนี้'}
+                          {syncBusy
+                            ? isEn
+                              ? 'Syncing Google Calendar...'
+                              : 'กำลังดึงนัดหมายจาก Google Calendar...'
+                            : isEn
+                            ? 'Sync Google Calendar Now (Today & This Week)'
+                            : 'ซิงค์ Google Calendar ตอนนี้ (วันนี้ & สัปดาห์นี้)'}
                         </span>
                       </button>
 
@@ -3783,138 +3882,270 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
 
                   <hr className="border-black/8 dark:border-white/10" />
 
-                  {/* Device Biometric / Passcode Lock */}
-                  <div className="space-y-3">
-                    <div className="flex items-start justify-between gap-3">
-                      <div>
-                        <div className="text-sm font-medium flex items-center gap-1.5">
-                          <ScanFace className="w-4 h-4 text-[#2F6B4F] dark:text-[#7AC49D]" />
-                          <span>
+                  {/* PRIMARY: 4-Digit App PIN Lock */}
+                  <div className="space-y-4">
+                    <div className="rounded-2xl bg-[#FAF8F4] dark:bg-white/[0.04] border border-[#2F6B4F]/30 p-4 space-y-3.5">
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="space-y-0.5">
+                          <div className="text-sm font-semibold flex flex-wrap items-center gap-2 text-[#1A2620] dark:text-white">
+                            <KeyRound className="w-4 h-4 text-[#2F6B4F] dark:text-[#7AC49D] shrink-0" />
+                            <span>
+                              {isEn
+                                ? 'App Lock with 4-Digit PIN'
+                                : 'ล็อกแอปด้วยรหัส PIN 4 หลัก'}
+                            </span>
+                            <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-[#2F6B4F]/15 text-[#2F6B4F] dark:text-[#7AC49D]">
+                              {isEn ? 'Primary · Recommended' : 'ระบบหลัก · แนะนำ'}
+                            </span>
+                          </div>
+                          <p className="text-xs text-[#5E6B63] dark:text-[#98A69D] leading-relaxed">
                             {isEn
-                              ? 'Device Lock (Face ID / Fingerprint / Passcode)'
-                              : 'ล็อกแอปด้วยระบบปลดล็อกเครื่อง (Face ID / ลายนิ้วมือ / รหัสเครื่อง)'}
-                          </span>
+                              ? 'Works reliably on all phones, tablets, and PWAs without relying on browser biometrics. Saved as an encrypted SHA-256 hash on your device and cloud account.'
+                              : 'ใช้งานได้จริงทั้งบนมือถือ แท็บเล็ต และ PWA โดยไม่ต้องพึ่งพาระบบสแกนนิ้วของเบราว์เซอร์ (บันทึกรหัสแบบเข้ารหัส Hash ในเครื่องและบัญชีผู้ใช้)'}
+                          </p>
                         </div>
-                        <p className="text-xs text-[#5E6B63] dark:text-[#98A69D] mt-0.5 leading-relaxed">
-                          {isEn
-                            ? 'Uses your device authentication via WebAuthn.'
-                            : 'ใช้วิธีปลดล็อกตามการตั้งค่าของมือถือหรือแท็บเล็ตของคุณผ่านมาตรฐาน WebAuthn'}
-                        </p>
-                      </div>
-                      {state.privacy.biometricEnabled && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            onUpdatePrivacy({
-                              biometricEnabled: false,
-                              biometricCredentialId: undefined,
-                            });
-                            notify(isEn ? 'Device lock disabled.' : 'ปิดการล็อกด้วยระบบเครื่องแล้ว');
-                          }}
-                          className="min-h-[38px] px-3 rounded-xl text-xs text-rose-600 border border-rose-500/30 shrink-0"
-                        >
-                          {isEn ? 'Disable' : 'ปิดใช้งาน'}
-                        </button>
-                      )}
-                    </div>
 
-                    <div className="flex flex-wrap gap-2">
-                      <button
-                        type="button"
-                        disabled={biometricBusy}
-                        onClick={handleEnableDeviceBiometric}
-                        className="min-h-[44px] px-4 rounded-xl bg-[#2F6B4F] text-white text-xs sm:text-sm font-medium flex items-center gap-2 hover:bg-[#25573F] disabled:opacity-60"
-                      >
-                        <Fingerprint className="w-4 h-4" />
-                        <span>
-                          {biometricBusy
-                            ? isEn
-                              ? 'Connecting to device...'
-                              : 'กำลังเชื่อมต่อกับอุปกรณ์...'
-                            : state.privacy.biometricEnabled
-                            ? isEn
-                              ? 'Re-register Face ID / Fingerprint'
-                              : 'ลงทะเบียน Face ID / ลายนิ้วมือใหม่'
-                            : isEn
-                            ? 'Enable Face ID / Fingerprint'
-                            : 'เปิดใช้ปลดล็อกด้วยใบหน้า / ลายนิ้วมือ'}
-                        </span>
-                      </button>
-
-                      {hasAnyLock && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            onClose();
-                            onLockNow();
-                          }}
-                          className="min-h-[44px] px-4 rounded-xl border border-black/12 dark:border-white/15 text-xs sm:text-sm font-medium flex items-center gap-1.5"
-                        >
-                          <Lock className="w-4 h-4" />
-                          <span>{isEn ? 'Lock Now' : 'ล็อกหน้าจอทันที'}</span>
-                        </button>
-                      )}
-                    </div>
-
-                    {biometricSupported === false && (
-                      <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/30 text-xs text-amber-800 dark:text-amber-300 leading-relaxed">
-                        {biometricInWebView
-                          ? isEn
-                            ? 'Android WebView APKs (e.g. freewebtoapk) restrict WebAuthn fingerprint hardware access. Use the 4–6 digit App PIN Lock below (works 100% offline in APK), or install via Chrome (PWA) for native Fingerprint Unlock.'
-                            : 'หมายเหตุ (APK WebView): แอป APK ที่สร้างจาก WebView (เช่น freewebtoapk) ถูกระบบ Android จำกัดสิทธิ์ไม่ให้เรียกเซ็นเซอร์ลายนิ้วมือผ่าน WebAuthn — แนะนำให้ตั้ง "รหัส PIN 4–6 หลัก" ด้านล่าง (ใช้งานได้ 100% ใน APK) หรือติดตั้งแอปผ่าน Chrome (PWA) เพื่อใช้สแกนลายนิ้วมือได้เต็มระบบค่ะ'
-                          : isEn
-                          ? 'Note: Device biometric authentication is not available in this browser. You can set a 4–6 digit App PIN below.'
-                          : 'หมายเหตุ: เบราว์เซอร์นี้ยังไม่เปิดใช้ระบบยืนยันตัวตนของเครื่อง คุณสามารถตั้งรหัส PIN 4–6 หลักด้านล่างได้ทันที'}
-                      </div>
-                    )}
-
-                    {/* App PIN Lock */}
-                    <div className="space-y-2 pt-2">
-                      <div className="flex items-center justify-between">
-                        <div className="text-xs font-semibold text-[#1A2620] dark:text-[#EDF2EE]">
-                          {isEn
-                            ? 'App PIN Lock (4–6 digits · Works in APK)'
-                            : 'รหัส PIN ล็อกแอป (4–6 หลัก · ใช้งานได้ทุกเครื่องรวมถึง APK)'}
-                        </div>
                         {state.privacy.pinEnabled && (
                           <button
                             type="button"
                             onClick={() => {
                               onUpdatePrivacy({ pinEnabled: false, pinHash: undefined });
-                              notify(isEn ? 'Backup PIN disabled.' : 'ปิดรหัส PIN สำรองแล้ว');
+                              setShowPinSetup(false);
+                              setNewPin('');
+                              setConfirmPin('');
+                              notify(
+                                isEn ? '4-digit App PIN Lock disabled.' : 'ปิดการล็อกด้วยรหัส PIN 4 หลักแล้ว'
+                              );
                             }}
-                            className="text-xs text-rose-600 whitespace-nowrap shrink-0"
+                            className="min-h-[36px] px-3 rounded-xl text-xs text-rose-600 border border-rose-500/30 whitespace-nowrap shrink-0"
                           >
                             {isEn ? 'Disable PIN' : 'ปิด PIN'}
                           </button>
                         )}
                       </div>
-                      <div className="flex items-center gap-2 w-full">
-                        <input
-                          type="password"
-                          inputMode="numeric"
-                          maxLength={6}
-                          value={newPin}
-                          onChange={(e) => setNewPin(e.target.value)}
-                          placeholder={
-                            isEn ? 'Enter 4–6 digit backup PIN' : 'ตั้งรหัส PIN สำรอง 4-6 หลัก'
-                          }
-                          className="flex-1 min-w-0 min-h-[42px] rounded-xl border border-black/12 dark:border-white/15 bg-white dark:bg-[#101714] px-3 text-sm font-mono-num"
-                        />
+
+                      {state.privacy.pinEnabled && !showPinSetup ? (
+                        <div className="space-y-2.5">
+                          <div className="rounded-xl bg-[#2F6B4F]/10 border border-[#2F6B4F]/20 px-3 py-2 text-xs font-medium text-[#2F6B4F] dark:text-[#7AC49D] flex items-center gap-2">
+                            <ShieldCheck className="w-4 h-4 shrink-0" />
+                            <span>
+                              {isEn
+                                ? '4-Digit App PIN Lock is active'
+                                : 'เปิดใช้งานล็อกแอปด้วยรหัส PIN 4 หลักอยู่'}
+                            </span>
+                          </div>
+                          <div className="flex flex-wrap gap-2">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                onClose();
+                                onLockNow();
+                              }}
+                              className="min-h-[42px] px-4 rounded-xl bg-[#2F6B4F] hover:bg-[#25573F] text-white text-xs sm:text-sm font-medium flex items-center gap-1.5"
+                            >
+                              <Lock className="w-4 h-4" />
+                              <span>{isEn ? 'Lock Now' : 'ล็อกหน้าจอทันที'}</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setNewPin('');
+                                setConfirmPin('');
+                                setShowPinSetup(true);
+                              }}
+                              className="min-h-[42px] px-4 rounded-xl border border-black/12 dark:border-white/15 bg-white dark:bg-[#17211C] text-xs sm:text-sm font-medium"
+                            >
+                              {isEn ? 'Change 4-Digit PIN' : 'เปลี่ยนรหัส PIN 4 หลัก'}
+                            </button>
+                          </div>
+                        </div>
+                      ) : !showPinSetup ? (
                         <button
                           type="button"
-                          onClick={handleEnablePin}
-                          className="min-h-[42px] px-3.5 sm:px-4 rounded-xl bg-[#1A2620] text-white dark:bg-[#EDF2EE] dark:text-[#101714] text-xs font-medium whitespace-nowrap shrink-0"
+                          onClick={() => {
+                            setNewPin('');
+                            setConfirmPin('');
+                            setShowPinSetup(true);
+                          }}
+                          className="w-full sm:w-auto min-h-[44px] px-4 rounded-xl bg-[#2F6B4F] hover:bg-[#25573F] text-white text-xs sm:text-sm font-semibold flex items-center justify-center gap-2 transition-colors"
                         >
-                          {state.privacy.pinEnabled
-                            ? isEn
-                              ? 'Change PIN'
-                              : 'เปลี่ยน PIN'
-                            : isEn
-                            ? 'Set PIN'
-                            : 'ตั้ง PIN'}
+                          <Lock className="w-4 h-4 shrink-0" />
+                          <span>
+                            {isEn
+                              ? 'Enable 4-Digit App PIN Lock'
+                              : 'เปิดใช้งานล็อกแอปด้วยรหัส PIN 4 หลัก'}
+                          </span>
                         </button>
+                      ) : (
+                        <div className="space-y-3 rounded-2xl bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 p-3.5">
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                            <div className="space-y-1">
+                              <label className="text-[11px] font-semibold text-[#5E6B63] dark:text-[#98A69D]">
+                                {isEn ? '1. Enter 4-digit PIN' : '1. ตั้งรหัส PIN 4 หลัก'}
+                              </label>
+                              <input
+                                type="password"
+                                inputMode="numeric"
+                                pattern="[0-9]*"
+                                maxLength={4}
+                                value={newPin}
+                                onChange={(e) =>
+                                  setNewPin(e.target.value.replace(/\D/g, '').slice(0, 4))
+                                }
+                                placeholder="••••"
+                                className="w-full min-h-[44px] rounded-xl border border-black/15 dark:border-white/20 bg-[#FAF8F4] dark:bg-[#101714] px-3.5 text-center text-lg tracking-[0.45em] font-mono-num"
+                              />
+                            </div>
+                            <div className="space-y-1">
+                              <label className="text-[11px] font-semibold text-[#5E6B63] dark:text-[#98A69D]">
+                                {isEn ? '2. Confirm 4-digit PIN' : '2. ยืนยันรหัส PIN 4 หลักอีกครั้ง'}
+                              </label>
+                              <input
+                                type="password"
+                                inputMode="numeric"
+                                pattern="[0-9]*"
+                                maxLength={4}
+                                value={confirmPin}
+                                onChange={(e) =>
+                                  setConfirmPin(e.target.value.replace(/\D/g, '').slice(0, 4))
+                                }
+                                placeholder="••••"
+                                className="w-full min-h-[44px] rounded-xl border border-black/15 dark:border-white/20 bg-[#FAF8F4] dark:bg-[#101714] px-3.5 text-center text-lg tracking-[0.45em] font-mono-num"
+                              />
+                            </div>
+                          </div>
+
+                          {confirmPin.length === 4 && newPin !== confirmPin && (
+                            <p className="text-[11px] text-rose-600 dark:text-rose-400">
+                              {isEn
+                                ? 'PIN codes do not match yet.'
+                                : 'รหัส PIN ทั้ง 2 ช่องยังไม่ตรงกัน กรุณาตรวจสอบอีกครั้ง'}
+                            </p>
+                          )}
+
+                          <div className="flex flex-wrap gap-2">
+                            <button
+                              type="button"
+                              disabled={newPin.length !== 4 || confirmPin.length !== 4}
+                              onClick={() => void handleEnablePin()}
+                              className="min-h-[42px] px-4 rounded-xl bg-[#2F6B4F] hover:bg-[#25573F] disabled:opacity-50 text-white text-xs sm:text-sm font-semibold flex items-center gap-1.5"
+                            >
+                              <Check className="w-4 h-4" />
+                              <span>
+                                {state.privacy.pinEnabled
+                                  ? isEn
+                                    ? 'Save New 4-Digit PIN'
+                                    : 'บันทึกรหัส PIN ใหม่'
+                                  : isEn
+                                  ? 'Confirm & Enable PIN'
+                                  : 'ยืนยันและเปิดใช้งาน PIN 4 หลัก'}
+                              </span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setShowPinSetup(false);
+                                setNewPin('');
+                                setConfirmPin('');
+                              }}
+                              className="min-h-[42px] px-3.5 rounded-xl border border-black/12 dark:border-white/15 text-xs font-medium"
+                            >
+                              {isEn ? 'Cancel' : 'ยกเลิก'}
+                            </button>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+
+                    {/* OPTIONAL COMPANION: Device Biometric Unlock alongside PIN */}
+                    <div className="rounded-2xl bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 p-4 space-y-3">
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="space-y-0.5">
+                          <div className="text-sm font-medium flex flex-wrap items-center gap-2">
+                            <ScanFace className="w-4 h-4 text-[#2F6B4F] dark:text-[#7AC49D] shrink-0" />
+                            <span>
+                              {isEn
+                                ? 'Fingerprint / Face ID (Companion Option)'
+                                : 'สแกนลายนิ้วมือ / ใบหน้า (ตัวเลือกเสริมคู่กับ PIN)'}
+                            </span>
+                            <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-black/6 dark:bg-white/10 text-[#5E6B63] dark:text-[#98A69D]">
+                              {isEn ? 'Optional' : 'เสริมคู่กับ PIN'}
+                            </span>
+                          </div>
+                          <p className="text-xs text-[#5E6B63] dark:text-[#98A69D] leading-relaxed">
+                            {isEn
+                              ? 'Adds a quick Fingerprint / Face ID button below the PIN numpad on supported devices. You can always type your 4-digit PIN if biometric scan fails.'
+                              : 'เพิ่มปุ่มปลดล็อกด้วยลายนิ้วมือ / ใบหน้า ไว้ด้านล่างแป้นตัวเลข PIN เฉพาะเครื่องที่รองรับ หากสแกนไม่ผ่านยังสามารถพิมพ์รหัส PIN 4 หลักเข้าแอปได้ทันที'}
+                          </p>
+                        </div>
+                        {state.privacy.biometricEnabled && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              onUpdatePrivacy({
+                                biometricEnabled: false,
+                                biometricCredentialId: undefined,
+                              });
+                              notify(
+                                isEn ? 'Biometric unlock disabled.' : 'ปิดตัวเลือกสแกนลายนิ้วมือ / ใบหน้าแล้ว'
+                              );
+                            }}
+                            className="min-h-[36px] px-3 rounded-xl text-xs text-rose-600 border border-rose-500/30 shrink-0"
+                          >
+                            {isEn ? 'Disable' : 'ปิดใช้งาน'}
+                          </button>
+                        )}
                       </div>
+
+                      {biometricSupported === false ? (
+                        <div className="p-3 rounded-xl bg-[#FAF8F4] dark:bg-white/5 border border-black/8 dark:border-white/10 text-xs text-[#5E6B63] dark:text-[#98A69D] leading-relaxed">
+                          {biometricInWebView
+                            ? isEn
+                              ? 'This APK/WebView environment does not expose hardware fingerprint sensors. Your 4-digit App PIN Lock above works 100% reliably here.'
+                              : 'อุปกรณ์หรือโหมด WebView/APK ปัจจุบันไม่รองรับการเรียกเซ็นเซอร์สแกนนิ้วผ่านเบราว์เซอร์ — ใช้รหัส PIN 4 หลักด้านบนได้ครบสมบูรณ์ 100% ค่ะ'
+                            : isEn
+                            ? 'This device or browser does not support WebAuthn platform biometrics. Use the 4-digit App PIN Lock above instead.'
+                            : 'อุปกรณ์หรือเบราว์เซอร์นี้ยังไม่รองรับการสแกนนิ้ว/ใบหน้าผ่าน WebAuthn คุณสามารถใช้รหัส PIN 4 หลักด้านบนได้เลยค่ะ'}
+                        </div>
+                      ) : (
+                        <div className="flex flex-wrap gap-2">
+                          <button
+                            type="button"
+                            disabled={biometricBusy}
+                            onClick={handleEnableDeviceBiometric}
+                            className="min-h-[42px] px-4 rounded-xl border border-[#2F6B4F]/40 bg-[#2F6B4F]/8 hover:bg-[#2F6B4F]/15 text-[#2F6B4F] dark:text-[#7AC49D] text-xs sm:text-sm font-medium flex items-center gap-2 disabled:opacity-60 transition-colors"
+                          >
+                            <Fingerprint className="w-4 h-4" />
+                            <span>
+                              {biometricBusy
+                                ? isEn
+                                  ? 'Connecting to device...'
+                                  : 'กำลังเชื่อมต่อกับอุปกรณ์...'
+                                : state.privacy.biometricEnabled
+                                ? isEn
+                                  ? 'Re-register Fingerprint / Face ID'
+                                  : 'ลงทะเบียนลายนิ้วมือ / ใบหน้าใหม่'
+                                : isEn
+                                ? 'Add Fingerprint / Face ID Option'
+                                : 'เปิดใช้ปุ่มเสริมสแกนลายนิ้วมือ / ใบหน้า'}
+                            </span>
+                          </button>
+
+                          {hasAnyLock && !state.privacy.pinEnabled && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                onClose();
+                                onLockNow();
+                              }}
+                              className="min-h-[42px] px-4 rounded-xl border border-black/12 dark:border-white/15 text-xs sm:text-sm font-medium flex items-center gap-1.5"
+                            >
+                              <Lock className="w-4 h-4" />
+                              <span>{isEn ? 'Lock Now' : 'ล็อกหน้าจอทันที'}</span>
+                            </button>
+                          )}
+                        </div>
+                      )}
                     </div>
                   </div>
 
