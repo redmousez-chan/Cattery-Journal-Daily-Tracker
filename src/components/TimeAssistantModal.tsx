@@ -34,7 +34,6 @@ import {
   MEAL_PERIOD_OPTIONS,
   MOOD_META,
   SAMPLE_GOALS_BY_DIMENSION,
-  SISTER_AVATAR_URL,
   SUB_EMOTION_GROUPS,
   formatGoalActionLabel,
   formatLocalDateKey,
@@ -50,6 +49,7 @@ import {
   type MealPeriodId,
   type SampleGoalTemplate,
 } from '../data/dimensions';
+import { getSisterAvatarUrl } from '../data/githubAssets';
 import {
   getDayStartCutoffLabel,
   getLogicalTodayDate,
@@ -1094,6 +1094,14 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
     return [];
   })();
 
+  const sisterAvatarSrc = getSisterAvatarUrl({
+    isRestDay: Boolean(todayLog.restDay),
+    moodScore: todayLog.moodScore,
+    isCelebrating:
+      adaptiveTone.tone === 'momentum' || Boolean(savedNotice),
+    pose: adaptiveTone.tone === 'compassion' ? 'comfort' : undefined,
+  });
+
   return (
     <div
       className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4"
@@ -1110,7 +1118,7 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
           <div className="flex items-center justify-between gap-2.5">
             <div className="flex items-center gap-2.5 flex-1 min-w-0">
               <img
-                src={SISTER_AVATAR_URL}
+                src={sisterAvatarSrc}
                 alt={isEn ? 'Saturday Sister Assistant' : 'พี่สาวผู้ช่วย Saturday Sister'}
                 className="w-10 h-10 rounded-full object-cover border border-black/10 shrink-0"
               />
@@ -1341,7 +1349,7 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
                 >
                   <span className="inline-flex items-center gap-2 min-w-0">
                     <img
-                      src={SISTER_AVATAR_URL}
+                      src={sisterAvatarSrc}
                       alt=""
                       className="w-5 h-5 rounded-full object-cover shrink-0 border border-[#E5D4C1]"
                     />
@@ -1369,7 +1377,7 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
 
                 <div className="flex items-start gap-3 pr-6">
                   <img
-                    src={SISTER_AVATAR_URL}
+                    src={sisterAvatarSrc}
                     alt={isEn ? 'Daily Sister' : 'พี่สาวประจำวัน'}
                     className="w-10 h-10 rounded-full object-cover shrink-0 border-2 border-[#E5D4C1] dark:border-[#4A3B30] shadow-2xs"
                   />

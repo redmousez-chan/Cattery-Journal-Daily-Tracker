@@ -28,6 +28,7 @@ import {
   SISTER_AVATAR_URL,
   formatLocalDateKey,
 } from '../data/dimensions';
+import { getSisterAvatarUrl } from '../data/githubAssets';
 import { getLogicalTodayDate } from '../utils/logicalDate';
 import { CatSvg } from './CatSvg';
 import type {
@@ -1160,7 +1161,7 @@ export const FirstTimeOnboardingModal: React.FC<FirstTimeOnboardingModalProps> =
               {trialFed && (
                 <div className="p-3.5 rounded-2xl bg-[#2F6B4F]/10 dark:bg-[#2F6B4F]/20 border border-[#2F6B4F]/25 flex items-start gap-2.5 text-xs text-[#1A2620] dark:text-[#EDF2EE] leading-relaxed">
                   <img
-                    src={SISTER_AVATAR_URL}
+                    src={getSisterAvatarUrl({ pose: 'happy' })}
                     alt=""
                     className="w-8 h-8 rounded-full object-cover shrink-0 border border-[#2F6B4F]/25"
                   />

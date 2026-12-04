@@ -232,6 +232,7 @@ export const UnifiedGoalCard: React.FC<UnifiedGoalCardProps> = (props) => {
         catCoat,
         catStage,
         catAnimState,
+        catFullness: cat?.fullness,
         catSeed: cat?.id || goal.id,
         isCatLocked,
         isPeriodComplete: periodStatus.isComplete,
@@ -560,6 +561,7 @@ export const UnifiedGoalCard: React.FC<UnifiedGoalCardProps> = (props) => {
               coat={derived.catCoat}
               stage={derived.catStage}
               animState={derived.catAnimState}
+              fullness={'catFullness' in derived ? derived.catFullness : undefined}
               locked={derived.isCatLocked}
               variantSeed={derived.catSeed}
               size={38}

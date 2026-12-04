@@ -26,7 +26,6 @@ import {
   DEFAULT_DASHBOARD_WIDGETS,
   DIMENSION_MAP,
   MOOD_META,
-  SISTER_AVATAR_URL,
   SUB_EMOTION_GROUPS,
   formatLocalDateKey,
   formatSubEmotionLabel,
@@ -38,6 +37,7 @@ import {
   normalizeTimePeriodSchedule,
   sortGoalsByPriorityAndDimension,
 } from '../data/dimensions';
+import { getSisterAvatarUrl } from '../data/githubAssets';
 import {
   getLogicalTodayDate,
   getLogicalTodayKey,
@@ -767,7 +767,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               <div className="flex items-start gap-3 min-w-0">
                 {!avatarFailed ? (
                   <img
-                    src={SISTER_AVATAR_URL}
+                    src={getSisterAvatarUrl({ pose: 'comfort' })}
                     alt={isEn ? 'Daily Sister' : 'พี่สาวประจำวัน'}
                     referrerPolicy="no-referrer"
                     onError={() => setAvatarFailed(true)}
@@ -1060,7 +1060,14 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 >
                   {!avatarFailed ? (
                     <img
-                      src={SISTER_AVATAR_URL}
+                      src={getSisterAvatarUrl({
+                        isRestDay: isRestDayToday,
+                        moodScore: latestMoodScore,
+                        isCelebrating:
+                          adaptiveTone.tone === 'momentum' ||
+                          (latestMoodScore !== undefined && latestMoodScore >= 4),
+                        pose: isComfortMood ? 'comfort' : undefined,
+                      })}
                       alt={isEn ? 'Daily Sister' : 'พี่สาวประจำวัน'}
                       referrerPolicy="no-referrer"
                       onError={() => setAvatarFailed(true)}
@@ -1113,7 +1120,14 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               >
                 {!avatarFailed ? (
                   <img
-                    src={SISTER_AVATAR_URL}
+                    src={getSisterAvatarUrl({
+                      isRestDay: isRestDayToday,
+                      moodScore: latestMoodScore,
+                      isCelebrating:
+                        adaptiveTone.tone === 'momentum' ||
+                        (latestMoodScore !== undefined && latestMoodScore >= 4),
+                      pose: isComfortMood ? 'comfort' : undefined,
+                    })}
                     alt={isEn ? 'Daily Sister' : 'พี่สาวประจำวัน'}
                     referrerPolicy="no-referrer"
                     onError={() => setAvatarFailed(true)}

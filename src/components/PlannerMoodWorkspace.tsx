@@ -21,13 +21,13 @@ import {
   ACTIVITY_CATEGORY_META,
   ACTIVITY_EMOJI_CHOICES,
   MOOD_META,
-  SISTER_AVATAR_URL,
   SUB_EMOTION_GROUPS,
   formatLocalDateKey,
   formatSubEmotionLabel,
   getAllActivityItems,
   getThaiFullDate,
 } from '../data/dimensions';
+import { getSisterAvatarUrl } from '../data/githubAssets';
 import { SubEmotionPicker } from './SubEmotionPicker';
 import { getLogicalTodayKey } from '../utils/logicalDate';
 import {
@@ -472,7 +472,7 @@ export const PlannerMoodWorkspace: React.FC<PlannerMoodWorkspaceProps> = ({
             }}
           >
             <img
-              src={SISTER_AVATAR_URL}
+              src={getSisterAvatarUrl({ pose: 'comfort' })}
               alt="Saturday Sister"
               className="w-11 h-11 rounded-2xl object-cover border border-black/10 shrink-0"
             />

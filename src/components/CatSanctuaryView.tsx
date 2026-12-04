@@ -58,6 +58,11 @@ import {
   pickUniqueCatName,
   rollRandomCatCoat,
 } from '../data/dimensions';
+import {
+  ROOM_ITEM_PLACEMENTS,
+  SCENE_BACKDROPS,
+  getRoomItemImageUrl,
+} from '../data/githubAssets';
 import { getT } from '../data/i18n';
 import { FOOD_PORTIONS, type FeedPortionType } from '../hooks/useJournalStore';
 import type {
@@ -162,195 +167,22 @@ const ShopItemIllustration: React.FC<{ itemId: string; size?: number }> = ({
   itemId,
   size = 54,
 }) => {
-  switch (itemId) {
-    case 'catnip_pot':
-      return (
-        <svg width={size} height={size} viewBox="0 0 64 64" fill="none" aria-hidden="true">
-          <ellipse cx="32" cy="54" rx="16" ry="4" fill="#00000014" />
-          <path d="M20 34H44L40 52H24L20 34Z" fill="#C97349" stroke="#8C4828" strokeWidth="2" strokeLinejoin="round" />
-          <rect x="18" y="30" width="28" height="6" rx="3" fill="#DE885C" stroke="#8C4828" strokeWidth="2" />
-          <path d="M32 30C32 21 25 14 19 16C18 22 24 28 32 30Z" fill="#4D9C6B" stroke="#286440" strokeWidth="1.8" />
-          <path d="M32 30C32 19 40 12 46 15C47 22 40 28 32 30Z" fill="#63B680" stroke="#286440" strokeWidth="1.8" />
-          <path d="M32 30C29 20 32 10 35 10C38 14 36 23 32 30Z" fill="#77CA92" stroke="#286440" strokeWidth="1.8" />
-        </svg>
-      );
-    case 'cardboard_fort':
-      return (
-        <svg width={size} height={size} viewBox="0 0 64 64" fill="none" aria-hidden="true">
-          <ellipse cx="32" cy="55" rx="22" ry="4" fill="#00000014" />
-          <rect x="12" y="24" width="40" height="29" rx="3" fill="#D4A373" stroke="#8D5F35" strokeWidth="2" />
-          <path d="M12 24L20 14H44L52 24H12Z" fill="#E3B98E" stroke="#8D5F35" strokeWidth="2" strokeLinejoin="round" />
-          <path d="M24 53V39C24 34 40 34 40 39V53H24Z" fill="#5C3D22" />
-          <path d="M21 24L24 19L27 24M37 24L40 19L43 24" stroke="#8D5F35" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
-        </svg>
-      );
-    case 'plush_bed':
-      return (
-        <svg width={size} height={size} viewBox="0 0 64 64" fill="none" aria-hidden="true">
-          <ellipse cx="32" cy="53" rx="23" ry="5" fill="#00000014" />
-          <ellipse cx="32" cy="40" rx="22" ry="13" fill="#E89A9D" stroke="#A85A5E" strokeWidth="2" />
-          <ellipse cx="32" cy="39" rx="14" ry="7.5" fill="#FCE4E6" stroke="#C97E82" strokeWidth="1.6" />
-          <circle cx="17" cy="30" r="4" fill="#E89A9D" stroke="#A85A5E" strokeWidth="1.8" />
-          <circle cx="47" cy="30" r="4" fill="#E89A9D" stroke="#A85A5E" strokeWidth="1.8" />
-        </svg>
-      );
-    case 'ball_track':
-      return (
-        <svg width={size} height={size} viewBox="0 0 64 64" fill="none" aria-hidden="true">
-          <ellipse cx="32" cy="54" rx="21" ry="4" fill="#00000014" />
-          <ellipse cx="32" cy="44" rx="20" ry="7" fill="#5CA4A9" stroke="#2D6A6E" strokeWidth="2" />
-          <ellipse cx="32" cy="34" rx="15" ry="5.5" fill="#77BCC1" stroke="#2D6A6E" strokeWidth="2" />
-          <ellipse cx="32" cy="25" rx="10" ry="4" fill="#9BD3D7" stroke="#2D6A6E" strokeWidth="2" />
-          <circle cx="45" cy="43" r="4" fill="#F4A261" stroke="#A95F22" strokeWidth="1.6" />
-          <circle cx="22" cy="33" r="3.5" fill="#E76F51" stroke="#9B3920" strokeWidth="1.5" />
-          <circle cx="35" cy="24" r="3" fill="#F6D55C" stroke="#A6871A" strokeWidth="1.5" />
-        </svg>
-      );
-    case 'water_fountain':
-      return (
-        <svg width={size} height={size} viewBox="0 0 64 64" fill="none" aria-hidden="true">
-          <ellipse cx="32" cy="54" rx="18" ry="4" fill="#00000014" />
-          <rect x="16" y="34" width="32" height="18" rx="7" fill="#E6F4F9" stroke="#4D8FA8" strokeWidth="2" />
-          <ellipse cx="32" cy="35" rx="14" ry="4.5" fill="#9FD7EC" stroke="#4D8FA8" strokeWidth="1.8" />
-          <path d="M32 34V21" stroke="#4D8FA8" strokeWidth="3.5" strokeLinecap="round" />
-          <path d="M32 19C26 19 23 24 23 30" stroke="#53B6DC" strokeWidth="2.2" strokeLinecap="round" />
-          <path d="M32 19C38 19 41 24 41 30" stroke="#53B6DC" strokeWidth="2.2" strokeLinecap="round" />
-          <circle cx="32" cy="18" r="3" fill="#FCE279" stroke="#B68B1B" strokeWidth="1.4" />
-        </svg>
-      );
-    case 'cat_tunnel':
-      return (
-        <svg width={size} height={size} viewBox="0 0 64 64" fill="none" aria-hidden="true">
-          <ellipse cx="32" cy="52" rx="22" ry="4" fill="#00000014" />
-          <path d="M16 48C14 34 18 22 30 22H44C50 22 54 32 52 48H16Z" fill="#8C9E6E" stroke="#4E5F36" strokeWidth="2" />
-          <ellipse cx="22" cy="36" rx="9" ry="12" fill="#3B4729" stroke="#4E5F36" strokeWidth="2" />
-          <ellipse cx="22" cy="36" rx="5.5" ry="7.5" fill="#232B18" />
-          <circle cx="22" cy="28" r="2.5" fill="#F2B880" />
-        </svg>
-      );
-    case 'warm_lamp':
-      return (
-        <svg width={size} height={size} viewBox="0 0 64 64" fill="none" aria-hidden="true">
-          <ellipse cx="32" cy="55" rx="14" ry="3.5" fill="#00000014" />
-          <circle cx="32" cy="24" r="16" fill="#FDE68A" fillOpacity="0.45" />
-          <path d="M21 29L25 14H39L43 29H21Z" fill="#F6C86E" stroke="#A6711E" strokeWidth="2" strokeLinejoin="round" />
-          <path d="M32 29V50" stroke="#6E5A49" strokeWidth="3" strokeLinecap="round" />
-          <path d="M22 52H42" stroke="#6E5A49" strokeWidth="3.5" strokeLinecap="round" />
-        </svg>
-      );
-    case 'donut_bed':
-      return (
-        <svg width={size} height={size} viewBox="0 0 64 64" fill="none" aria-hidden="true">
-          <ellipse cx="32" cy="52" rx="22" ry="4" fill="#00000014" />
-          <ellipse cx="32" cy="39" rx="22" ry="12" fill="#F3C5A2" stroke="#A66B44" strokeWidth="2" />
-          <ellipse cx="32" cy="38" rx="12" ry="6" fill="#FFF3E6" stroke="#C6895E" strokeWidth="1.6" />
-        </svg>
-      );
-    case 'ceramic_bowl':
-      return (
-        <svg width={size} height={size} viewBox="0 0 64 64" fill="none" aria-hidden="true">
-          <ellipse cx="22" cy="48" rx="12" ry="3.5" fill="#00000014" />
-          <ellipse cx="44" cy="48" rx="12" ry="3.5" fill="#00000014" />
-          <rect x="10" y="34" width="22" height="12" rx="6" fill="#73A8C8" stroke="#366582" strokeWidth="2" />
-          <ellipse cx="21" cy="35" rx="9" ry="3" fill="#C97E4B" />
-          <rect x="34" y="34" width="22" height="12" rx="6" fill="#89C2B3" stroke="#2F6B5D" strokeWidth="2" />
-          <ellipse cx="45" cy="35" rx="9" ry="3" fill="#BCE3F7" />
-        </svg>
-      );
-    case 'air_plant':
-      return (
-        <svg width={size} height={size} viewBox="0 0 64 64" fill="none" aria-hidden="true">
-          <ellipse cx="32" cy="54" rx="15" ry="3.5" fill="#00000014" />
-          <polygon points="20,36 44,36 40,52 24,52" fill="#EFE4D2" stroke="#8C735B" strokeWidth="2" />
-          <path d="M26 36 C19 20 23 11 28 24 C30 9 35 10 34 26 C40 13 45 20 36 36 Z" fill="#4E9465" stroke="#28593B" strokeWidth="1.8" />
-        </svg>
-      );
-    case 'soft_rug':
-      return (
-        <svg width={size} height={size} viewBox="0 0 64 64" fill="none" aria-hidden="true">
-          <ellipse cx="32" cy="50" rx="23" ry="4" fill="#00000014" />
-          <rect x="10" y="26" width="44" height="22" rx="11" fill="#F8DFC8" stroke="#C7926A" strokeWidth="2" strokeDasharray="5 3" />
-          <circle cx="24" cy="37" r="3" fill="#E8A988" />
-          <circle cx="32" cy="37" r="3" fill="#E8A988" />
-          <circle cx="40" cy="37" r="3" fill="#E8A988" />
-        </svg>
-      );
-    case 'photo_frame':
-      return (
-        <svg width={size} height={size} viewBox="0 0 64 64" fill="none" aria-hidden="true">
-          <rect x="12" y="16" width="40" height="32" rx="5" fill="#FFFDF8" stroke="#9C734B" strokeWidth="2.6" />
-          <circle cx="26" cy="32" r="6" fill="#E89A9D" />
-          <circle cx="38" cy="32" r="6" fill="#F4A656" />
-          <path d="M28 40 Q32 43 36 40" stroke="#7A5233" strokeWidth="1.8" strokeLinecap="round" />
-        </svg>
-      );
-    case 'scratch_post':
-      return (
-        <svg width={size} height={size} viewBox="0 0 64 64" fill="none" aria-hidden="true">
-          <ellipse cx="32" cy="54" rx="18" ry="3.5" fill="#00000014" />
-          <rect x="16" y="46" width="32" height="7" rx="3" fill="#A67C52" stroke="#5E4028" strokeWidth="2" />
-          <rect x="27" y="18" width="10" height="28" fill="#DFC394" stroke="#5E4028" strokeWidth="2" />
-          <ellipse cx="32" cy="18" rx="13" ry="4.5" fill="#E9C79B" stroke="#5E4028" strokeWidth="2" />
-        </svg>
-      );
-    case 'bookshelf':
-      return (
-        <svg width={size} height={size} viewBox="0 0 64 64" fill="none" aria-hidden="true">
-          <rect x="14" y="12" width="36" height="42" rx="4" fill="#B5835A" stroke="#6E472B" strokeWidth="2" />
-          <line x1="16" y1="26" x2="48" y2="26" stroke="#6E472B" strokeWidth="2" />
-          <line x1="16" y1="40" x2="48" y2="40" stroke="#6E472B" strokeWidth="2" />
-          <rect x="19" y="16" width="6" height="9" fill="#D97757" />
-          <rect x="27" y="17" width="6" height="8" fill="#5D9B7E" />
-          <rect x="35" y="15" width="7" height="10" fill="#E8B95B" />
-          <rect x="21" y="30" width="7" height="9" fill="#6F8F7D" />
-          <rect x="31" y="31" width="7" height="8" fill="#D58FA3" />
-        </svg>
-      );
-    case 'window_hammock':
-      return (
-        <svg width={size} height={size} viewBox="0 0 64 64" fill="none" aria-hidden="true">
-          <line x1="14" y1="16" x2="10" y2="38" stroke="#8C6239" strokeWidth="2" />
-          <line x1="50" y1="16" x2="54" y2="38" stroke="#8C6239" strokeWidth="2" />
-          <circle cx="14" cy="16" r="3" fill="#9FD7EC" stroke="#4D8FA8" strokeWidth="1.5" />
-          <circle cx="50" cy="16" r="3" fill="#9FD7EC" stroke="#4D8FA8" strokeWidth="1.5" />
-          <path d="M10 38 Q32 52 54 38 L48 30 Q32 40 16 30 Z" fill="#F2DEC4" stroke="#9B7550" strokeWidth="2" />
-        </svg>
-      );
-    case 'teepee_tent':
-      return (
-        <svg width={size} height={size} viewBox="0 0 64 64" fill="none" aria-hidden="true">
-          <ellipse cx="32" cy="54" rx="20" ry="3.5" fill="#00000014" />
-          <polygon points="32,12 12,52 52,52" fill="#F7EBD7" stroke="#A67C52" strokeWidth="2" />
-          <polygon points="32,28 22,52 42,52" fill="#634832" />
-          <line x1="27" y1="8" x2="37" y2="16" stroke="#8C6239" strokeWidth="2.2" />
-          <line x1="37" y1="8" x2="27" y2="16" stroke="#8C6239" strokeWidth="2.2" />
-        </svg>
-      );
-    case 'garden_swing':
-      return (
-        <svg width={size} height={size} viewBox="0 0 64 64" fill="none" aria-hidden="true">
-          <line x1="16" y1="14" x2="10" y2="52" stroke="#7A5233" strokeWidth="2.5" />
-          <line x1="48" y1="14" x2="54" y2="52" stroke="#7A5233" strokeWidth="2.5" />
-          <line x1="12" y1="14" x2="52" y2="14" stroke="#7A5233" strokeWidth="3" />
-          <line x1="22" y1="16" x2="22" y2="38" stroke="#B6936B" strokeWidth="1.8" />
-          <line x1="42" y1="16" x2="42" y2="38" stroke="#B6936B" strokeWidth="1.8" />
-          <rect x="18" y="37" width="28" height="8" rx="3" fill="#D59A66" stroke="#7A4E2A" strokeWidth="1.8" />
-        </svg>
-      );
-    case 'cat_tree':
-    default:
-      return (
-        <svg width={size} height={size} viewBox="0 0 64 64" fill="none" aria-hidden="true">
-          <ellipse cx="32" cy="56" rx="20" ry="3.5" fill="#00000014" />
-          <rect x="14" y="49" width="36" height="6" rx="2.5" fill="#D5B28C" stroke="#8C6742" strokeWidth="1.8" />
-          <rect x="28" y="20" width="8" height="29" fill="#C49A6C" stroke="#8C6742" strokeWidth="1.8" />
-          <rect x="16" y="34" width="18" height="5" rx="2" fill="#E6C9A6" stroke="#8C6742" strokeWidth="1.8" />
-          <rect x="33" y="25" width="17" height="11" rx="3" fill="#B5835A" stroke="#7A5233" strokeWidth="1.8" />
-          <circle cx="41.5" cy="30.5" r="3" fill="#5A3921" />
-          <rect x="20" y="13" width="24" height="7" rx="3" fill="#E6C9A6" stroke="#8C6742" strokeWidth="1.8" />
-        </svg>
-      );
-  }
+  return (
+    <div
+      style={{ width: size, height: size }}
+      className="relative flex items-center justify-center overflow-hidden shrink-0"
+    >
+      <img
+        src={getRoomItemImageUrl(itemId)}
+        alt=""
+        width={size}
+        height={size}
+        draggable={false}
+        referrerPolicy="no-referrer"
+        className="w-full h-full object-contain object-center scale-[1.2] select-none pointer-events-none drop-shadow-[0_2px_3px_rgba(0,0,0,0.14)]"
+      />
+    </div>
+  );
 };
 
 export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
@@ -1230,21 +1062,21 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
 
   const parkCats = useMemo<ParkCatItem[]>(() => {
     if (!familyRoom) return [];
-    // Well-spaced outdoor park poses mirroring CatLivingRoom (stone path stroll, wooden bench nap, sunlit grass belly-up, playing, grooming, ear scratching, jumping)
+    // Floor-aligned outdoor park poses spread widely left-to-right across the lawn
     const goalPoses: ParkPoseSpot[] = [
-      { left: 24, bottom: 26, activity: 'walking', roam: true },
-      { left: 53, bottom: 39, activity: 'sleepingCurled' },
-      { left: 79, bottom: 26, activity: 'playing' },
-      { left: 37, bottom: 11, activity: 'grooming' },
-      { left: 67, bottom: 12, activity: 'scratchingEar' },
-      { left: 17, bottom: 46, activity: 'sleepingBellyUp' },
-      { left: 84, bottom: 45, activity: 'lickingBody' },
-      { left: 50, bottom: 8, activity: 'jumping' },
+      { left: 14, bottom: 14, activity: 'walking', roam: true },
+      { left: 86, bottom: 16, activity: 'playing' },
+      { left: 36, bottom: 24, activity: 'sleepingCurled' },
+      { left: 66, bottom: 23, activity: 'scratchingEar' },
+      { left: 50, bottom: 7, activity: 'jumping' },
+      { left: 24, bottom: 8, activity: 'grooming' },
+      { left: 76, bottom: 8, activity: 'lickingBody' },
+      { left: 10, bottom: 25, activity: 'sleepingBellyUp' },
     ];
     const secretPoses: ParkPoseSpot[] = [
-      { left: 35, bottom: 47, activity: 'playing' },
-      { left: 68, bottom: 47, activity: 'grooming' },
-      { left: 50, bottom: 22, activity: 'walking', roam: true },
+      { left: 26, bottom: 25, activity: 'playing' },
+      { left: 74, bottom: 25, activity: 'grooming' },
+      { left: 50, bottom: 16, activity: 'walking', roam: true },
     ];
 
     const items: ParkCatItem[] = [];
@@ -1450,238 +1282,43 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
             <>
               {/* OUTDOOR PUBLIC CAT PARK SCENE */}
               <div className="relative rounded-3xl overflow-hidden border border-[#72A97B]/45 dark:border-[#396245]/60 shadow-sm min-h-[300px] sm:min-h-[340px] select-none bg-gradient-to-b from-[#BCE4FA] via-[#DFF4EC] to-[#A6DC9B] dark:from-[#122234] dark:via-[#19303A] dark:to-[#1C3828]">
-                {/* Illustrated Park Backdrop SVG (Sky, Sun, Clouds, Trees, Hills, Stone Path, Wooden Bench, Wildflowers) */}
-                <svg
-                  viewBox="0 0 800 340"
-                  preserveAspectRatio="xMidYMid slice"
-                  className="absolute inset-0 w-full h-full pointer-events-none"
-                  aria-hidden="true"
-                >
-                  <defs>
-                    <radialGradient id="parkSunGlow" cx="50%" cy="50%" r="50%">
-                      <stop offset="0%" stopColor="#FFF4B8" stopOpacity="0.95" />
-                      <stop offset="60%" stopColor="#FFE28A" stopOpacity="0.35" />
-                      <stop offset="100%" stopColor="#FFE28A" stopOpacity="0" />
-                    </radialGradient>
-                    <linearGradient id="parkLawnBack" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="0%" stopColor="#8ED08B" />
-                      <stop offset="100%" stopColor="#6BB474" />
-                    </linearGradient>
-                    <linearGradient id="parkLawnFront" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="0%" stopColor="#77C278" />
-                      <stop offset="100%" stopColor="#4F9A5E" />
-                    </linearGradient>
-                  </defs>
+                {/* Real GitHub Illustrated Public Park Backdrop */}
+                <img
+                  src={SCENE_BACKDROPS.park}
+                  alt=""
+                  draggable={false}
+                  referrerPolicy="no-referrer"
+                  className="absolute inset-0 w-full h-full object-cover object-bottom pointer-events-none select-none z-0"
+                />
 
-                  {/* Warm Sun */}
-                  <circle cx="675" cy="64" r="56" fill="url(#parkSunGlow)" />
-                  <circle cx="675" cy="64" r="24" fill="#FFE694" opacity="0.95" />
-
-                  {/* Fluffy Clouds */}
-                  <g fill="#FFFFFF" opacity="0.72">
-                    <ellipse cx="145" cy="58" rx="36" ry="14" />
-                    <ellipse cx="168" cy="50" rx="24" ry="13" />
-                    <ellipse cx="122" cy="56" rx="20" ry="10" />
-                    <ellipse cx="450" cy="46" rx="42" ry="15" />
-                    <ellipse cx="478" cy="39" rx="25" ry="12" />
-                    <ellipse cx="422" cy="48" rx="22" ry="10" />
-                  </g>
-
-                  {/* Distant Rolling Meadow Hills */}
-                  <path
-                    d="M0 185 Q180 132 390 170 T800 160 L800 340 L0 340 Z"
-                    fill="url(#parkLawnBack)"
-                  />
-
-                  {/* Left Shade Tree */}
-                  <g>
-                    <rect x="64" y="128" width="16" height="66" rx="6" fill="#7D5438" />
-                    <circle cx="72" cy="108" r="38" fill="#468D57" />
-                    <circle cx="48" cy="120" r="26" fill="#55A064" />
-                    <circle cx="96" cy="120" r="27" fill="#3C7D4C" />
-                    <circle cx="74" cy="86" r="25" fill="#63B271" />
-                  </g>
-
-                  {/* Right Shade Tree */}
-                  <g>
-                    <rect x="712" y="132" width="15" height="62" rx="6" fill="#7D5438" />
-                    <circle cx="720" cy="112" r="34" fill="#489159" />
-                    <circle cx="696" cy="124" r="24" fill="#5BA86B" />
-                    <circle cx="744" cy="124" r="24" fill="#3B7B4A" />
-                  </g>
-
-                  {/* Foreground Green Grass Lawn */}
-                  <path
-                    d="M0 212 Q240 176 470 202 T800 194 L800 340 L0 340 Z"
-                    fill="url(#parkLawnFront)"
-                  />
-
-                  {/* Curved Warm Stone Park Walkway */}
-                  <path
-                    d="M250 340 Q320 272 412 246 T610 192 L650 198 Q490 254 432 278 T348 340 Z"
-                    fill="#EFE4CE"
-                    opacity="0.88"
-                  />
-                  {/* Stepping Stones Accent */}
-                  <ellipse cx="348" cy="306" rx="18" ry="6" fill="#E2D2B4" opacity="0.85" />
-                  <ellipse cx="404" cy="272" rx="15" ry="5" fill="#E2D2B4" opacity="0.85" />
-                  <ellipse cx="478" cy="240" rx="14" ry="4.5" fill="#E2D2B4" opacity="0.85" />
-
-                  {/* Wooden Park Bench */}
-                  <g transform="translate(335, 166)">
-                    <rect x="0" y="0" width="96" height="9" rx="3" fill="#B87D4B" stroke="#7A4E2A" strokeWidth="1.5" />
-                    <rect x="0" y="12" width="96" height="9" rx="3" fill="#C78A56" stroke="#7A4E2A" strokeWidth="1.5" />
-                    <rect x="-4" y="25" width="104" height="10" rx="3" fill="#D59A66" stroke="#7A4E2A" strokeWidth="1.5" />
-                    <rect x="10" y="35" width="7" height="16" rx="2" fill="#5D3D24" />
-                    <rect x="79" y="35" width="7" height="16" rx="2" fill="#5D3D24" />
-                  </g>
-
-                  {/* Cozy Wildflowers on Grass */}
-                  <g>
-                    <circle cx="122" cy="248" r="4" fill="#FFF2A6" />
-                    <circle cx="136" cy="256" r="3.5" fill="#FFB8C6" />
-                    <circle cx="215" cy="285" r="4" fill="#FFFFFF" />
-                    <circle cx="578" cy="286" r="4" fill="#FFF2A6" />
-                    <circle cx="595" cy="278" r="3.5" fill="#FFB8C6" />
-                    <circle cx="688" cy="256" r="4" fill="#FFFFFF" />
-                    <circle cx="704" cy="264" r="3.5" fill="#FFF2A6" />
-                  </g>
-
-                  {/* === USER-PLACED PARK DECOR ITEMS === */}
-                  {placedParkItems.includes('garden_swing') && (
-                    <g transform="translate(132, 134)">
-                      <line x1="8" y1="0" x2="0" y2="68" stroke="#7A5233" strokeWidth="3.2" />
-                      <line x1="76" y1="0" x2="84" y2="68" stroke="#7A5233" strokeWidth="3.2" />
-                      <line x1="4" y1="2" x2="80" y2="2" stroke="#7A5233" strokeWidth="3.6" />
-                      <line x1="22" y1="4" x2="22" y2="44" stroke="#C5A37B" strokeWidth="1.8" />
-                      <line x1="62" y1="4" x2="62" y2="44" stroke="#C5A37B" strokeWidth="1.8" />
-                      <rect x="16" y="42" width="52" height="10" rx="4" fill="#D59A66" stroke="#7A4E2A" strokeWidth="1.8" />
-                    </g>
-                  )}
-                  {placedParkItems.includes('teepee_tent') && (
-                    <g transform="translate(572, 160)">
-                      <polygon points="40,0 4,68 76,68" fill="#F7EBD7" stroke="#A67C52" strokeWidth="2.2" />
-                      <polygon points="40,26 26,68 54,68" fill="#634832" />
-                      <line x1="34" y1="-7" x2="46" y2="8" stroke="#8C6239" strokeWidth="2.2" />
-                      <line x1="46" y1="-7" x2="34" y2="8" stroke="#8C6239" strokeWidth="2.2" />
-                    </g>
-                  )}
-                  {placedParkItems.includes('cat_tree') && (
-                    <g transform="translate(656, 134)">
-                      <rect x="8" y="88" width="60" height="10" rx="4" fill="#A67C52" stroke="#5E4028" strokeWidth="1.8" />
-                      <rect x="30" y="28" width="12" height="60" fill="#DFC394" stroke="#5E4028" strokeWidth="1.8" />
-                      <rect x="16" y="22" width="40" height="10" rx="5" fill="#E9C79B" stroke="#5E4028" strokeWidth="1.8" />
-                      <rect x="38" y="48" width="32" height="22" rx="4" fill="#C99A70" stroke="#5E4028" strokeWidth="1.8" />
-                      <circle cx="54" cy="59" r="6" fill="#5E4028" />
-                    </g>
-                  )}
-                  {placedParkItems.includes('warm_lamp') && (
-                    <g transform="translate(446, 128)">
-                      <circle cx="16" cy="20" r="32" fill="#FFE08A" opacity="0.34" />
-                      <line x1="16" y1="28" x2="16" y2="86" stroke="#5D4029" strokeWidth="3.2" />
-                      <ellipse cx="16" cy="88" rx="12" ry="4" fill="#5D4029" />
-                      <polygon points="4,28 28,28 24,8 8,8" fill="#F7D488" stroke="#8C6239" strokeWidth="1.8" />
-                    </g>
-                  )}
-                  {placedParkItems.includes('water_fountain') && (
-                    <g transform="translate(262, 224)">
-                      <ellipse cx="20" cy="22" rx="20" ry="8" fill="#82BCE0" stroke="#35699E" strokeWidth="1.8" />
-                      <rect x="4" y="10" width="32" height="11" rx="5" fill="#EBF6FC" stroke="#35699E" strokeWidth="1.8" />
-                      <path d="M20 10 Q20 0 14 4 M20 10 Q20 0 26 4" stroke="#5AA7DA" strokeWidth="2" fill="none" strokeLinecap="round" />
-                    </g>
-                  )}
-                  {placedParkItems.includes('catnip_pot') && (
-                    <g transform="translate(226, 198)">
-                      <path d="M10 26 Q2 10 14 4 Q22 14 16 26" fill="#5FA380" />
-                      <path d="M16 26 Q16 6 28 8 Q32 18 22 26" fill="#2F6B4F" />
-                      <polygon points="6,26 30,26 26,40 10,40" fill="#D5865E" stroke="#6E4735" strokeWidth="1.6" />
-                    </g>
-                  )}
-                  {placedParkItems.includes('air_plant') && (
-                    <g transform="translate(492, 186)">
-                      <polygon points="6,28 28,28 24,42 10,42" fill="#EFE4D2" stroke="#8C735B" strokeWidth="1.6" />
-                      <path d="M14 28 C9 12 13 4 17 16 C19 4 23 6 22 20 C27 8 31 14 23 28 Z" fill="#4E9465" stroke="#28593B" strokeWidth="1.4" />
-                    </g>
-                  )}
-                  {placedParkItems.includes('soft_rug') && (
-                    <g transform="translate(154, 276)">
-                      <rect x="0" y="0" width="96" height="24" rx="12" fill="#F8DFC8" opacity="0.92" stroke="#C7926A" strokeWidth="1.8" strokeDasharray="5 3" />
-                    </g>
-                  )}
-                  {placedParkItems.includes('plush_bed') && (
-                    <g transform="translate(174, 250)">
-                      <ellipse cx="30" cy="18" rx="30" ry="13" fill="#F8E7CE" stroke="#C59D73" strokeWidth="2" />
-                      <ellipse cx="30" cy="17" rx="19" ry="8" fill="#FFF7EB" stroke="#DFC09C" strokeWidth="1.4" />
-                    </g>
-                  )}
-                  {placedParkItems.includes('donut_bed') && (
-                    <g transform="translate(502, 272)">
-                      <ellipse cx="28" cy="16" rx="28" ry="12" fill="#F3C5A2" stroke="#A66B44" strokeWidth="1.8" />
-                      <ellipse cx="28" cy="15" rx="15" ry="6" fill="#FFF3E6" stroke="#C6895E" strokeWidth="1.4" />
-                    </g>
-                  )}
-                  {placedParkItems.includes('cat_tunnel') && (
-                    <g transform="translate(598, 252)">
-                      <rect x="10" y="6" width="66" height="30" rx="15" fill="#E998A9" stroke="#8C4859" strokeWidth="1.8" />
-                      <ellipse cx="14" cy="21" rx="9" ry="15" fill="#63323F" stroke="#8C4859" strokeWidth="1.8" />
-                      <ellipse cx="74" cy="21" rx="9" ry="15" fill="#F4B6C2" stroke="#8C4859" strokeWidth="1.8" />
-                    </g>
-                  )}
-                  {placedParkItems.includes('cardboard_fort') && (
-                    <g transform="translate(46, 232)">
-                      <rect x="0" y="14" width="58" height="38" rx="4" fill="#D4A673" stroke="#7A5632" strokeWidth="1.8" />
-                      <polygon points="0,14 12,2 46,2 58,14" fill="#C49460" stroke="#7A5632" strokeWidth="1.8" />
-                      <path d="M18 52 V34 Q29 22 40 34 V52 Z" fill="#5A3E24" />
-                    </g>
-                  )}
-                  {placedParkItems.includes('ball_track') && (
-                    <g transform="translate(436, 294)">
-                      <ellipse cx="24" cy="20" rx="24" ry="8" fill="#64A586" stroke="#2F6B4F" strokeWidth="1.6" />
-                      <ellipse cx="24" cy="13" rx="17" ry="6" fill="#7AC49D" stroke="#2F6B4F" strokeWidth="1.6" />
-                      <circle cx="14" cy="19" r="3.4" fill="#F4A656" />
-                      <circle cx="33" cy="12" r="3" fill="#E66983" />
-                    </g>
-                  )}
-                  {placedParkItems.includes('ceramic_bowl') && (
-                    <g transform="translate(302, 296)">
-                      <ellipse cx="14" cy="10" rx="12" ry="5" fill="#73A8C8" stroke="#366582" strokeWidth="1.6" />
-                      <ellipse cx="14" cy="8" rx="8.5" ry="3" fill="#C97E4B" />
-                      <ellipse cx="40" cy="10" rx="12" ry="5" fill="#89C2B3" stroke="#2F6B5D" strokeWidth="1.6" />
-                      <ellipse cx="40" cy="8" rx="8.5" ry="3" fill="#BCE3F7" />
-                    </g>
-                  )}
-                  {placedParkItems.includes('scratch_post') && (
-                    <g transform="translate(524, 200)">
-                      <rect x="4" y="42" width="34" height="8" rx="3" fill="#A67C52" stroke="#5E4028" strokeWidth="1.6" />
-                      <rect x="16" y="8" width="10" height="36" fill="#DFC394" stroke="#5E4028" strokeWidth="1.6" />
-                      <ellipse cx="21" cy="8" rx="11" ry="4" fill="#E9C79B" stroke="#5E4028" strokeWidth="1.6" />
-                    </g>
-                  )}
-                  {placedParkItems.includes('bookshelf') && (
-                    <g transform="translate(274, 152)">
-                      <rect x="0" y="0" width="40" height="50" rx="4" fill="#B5835A" stroke="#6E472B" strokeWidth="1.8" />
-                      <line x1="2" y1="18" x2="38" y2="18" stroke="#6E472B" strokeWidth="1.6" />
-                      <line x1="2" y1="34" x2="38" y2="34" stroke="#6E472B" strokeWidth="1.6" />
-                      <rect x="6" y="6" width="7" height="11" fill="#D97757" />
-                      <rect x="15" y="7" width="7" height="10" fill="#5D9B7E" />
-                      <rect x="24" y="21" width="8" height="12" fill="#E8B95B" />
-                    </g>
-                  )}
-                  {placedParkItems.includes('photo_frame') && (
-                    <g transform="translate(476, 152)">
-                      <rect x="0" y="0" width="28" height="22" rx="4" fill="#FFFDF8" stroke="#9C734B" strokeWidth="2" />
-                      <circle cx="14" cy="11" r="5" fill="#F2B880" />
-                      <line x1="14" y1="22" x2="14" y2="38" stroke="#7D5A3B" strokeWidth="2.4" />
-                    </g>
-                  )}
-                  {placedParkItems.includes('window_hammock') && (
-                    <g transform="translate(38, 166)">
-                      <line x1="6" y1="0" x2="2" y2="24" stroke="#7D5A3B" strokeWidth="1.8" />
-                      <line x1="56" y1="0" x2="60" y2="24" stroke="#7D5A3B" strokeWidth="1.8" />
-                      <path d="M2 24 Q31 38 60 24 L54 16 Q31 26 8 16 Z" fill="#F2DEC4" stroke="#9B7550" strokeWidth="1.8" />
-                    </g>
-                  )}
-                </svg>
+                {/* Floor-Aligned Real PNG Park Decor Items from GitHub */}
+                {placedParkItems.map((itemId) => {
+                  const placement = ROOM_ITEM_PLACEMENTS.park[itemId];
+                  if (!placement) return null;
+                  return (
+                    <div
+                      key={itemId}
+                      aria-hidden="true"
+                      style={{
+                        left: `${placement.xPercent}%`,
+                        bottom: `${placement.bottomPx}px`,
+                        height: `${placement.heightPx}px`,
+                        width: `${Math.round(placement.heightPx * 1.18)}px`,
+                        transform: 'translateX(-50%)',
+                        zIndex: placement.zIndex,
+                      }}
+                      className="absolute pointer-events-none select-none flex items-end justify-center"
+                    >
+                      <img
+                        src={getRoomItemImageUrl(itemId)}
+                        alt=""
+                        draggable={false}
+                        referrerPolicy="no-referrer"
+                        className="w-full h-full object-contain object-bottom drop-shadow-[0_2px_4px_rgba(0,0,0,0.2)]"
+                      />
+                    </div>
+                  );
+                })}
 
                 {/* Top Park Banner Strip (with compact Decor Shop & Manage Home buttons neatly inside top-right) */}
                 <div className="relative z-10 flex flex-wrap items-center justify-between gap-2 p-3 sm:p-4">
@@ -3869,6 +3506,7 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                         chubby={catChubby}
                         plumpness={catPlump}
                         thin={catCare.isThin}
+                        fullness={cat.fullness}
                         secretId={cat.secretId}
                       />
                     )}
@@ -4071,6 +3709,7 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                           chubby={activeCatChubby}
                           plumpness={activeCatPlumpness}
                           thin={Boolean(activeCatCare?.isThin)}
+                          fullness={activeCat.fullness}
                           locked={!activeCat.unlocked}
                           variantSeed={activeCat.id}
                           secretId={activeCat.secretId}
@@ -4618,6 +4257,7 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                       chubby={activeCatChubby}
                       plumpness={activeCatPlumpness}
                       thin={Boolean(activeCatCare?.isThin)}
+                      fullness={activeCat.fullness}
                       variantSeed={activeCat.id}
                       secretId={activeCat.secretId}
                       size={140}
@@ -5119,7 +4759,7 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                     key={item.id}
                     type="button"
                     onClick={() => setSelectedShopItemId(item.id)}
-                    className={`relative rounded-2xl border p-2.5 flex flex-col items-center justify-between gap-1.5 text-center transition-all active:scale-[0.98] min-h-[104px] ${
+                    className={`relative rounded-2xl border px-1.5 pt-1.5 pb-2 flex flex-col items-center justify-between gap-1 text-center transition-all active:scale-[0.98] min-h-[112px] ${
                       isInspected
                         ? 'ring-2 ring-[#2F6B4F] border-[#2F6B4F] bg-[#2F6B4F]/10'
                         : isPlacedAnywhere
@@ -5132,7 +4772,7 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                     }`}
                     aria-label={itemName}
                   >
-                    <ShopItemIllustration itemId={item.id} size={46} />
+                    <ShopItemIllustration itemId={item.id} size={66} />
                     <span className="text-[11px] font-semibold leading-tight line-clamp-1 w-full">
                       {itemName}
                     </span>
@@ -5181,8 +4821,8 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
               return (
                 <div className="rounded-2xl bg-[#FAF8F4] dark:bg-white/[0.04] border border-black/8 dark:border-white/10 p-4 space-y-3">
                   <div className="flex items-center gap-3.5">
-                    <div className="w-16 h-16 rounded-2xl bg-white dark:bg-[#17211C] border border-black/6 dark:border-white/10 flex items-center justify-center shrink-0">
-                      <ShopItemIllustration itemId={activeItem.id} size={56} />
+                    <div className="w-20 h-20 p-1 rounded-2xl bg-white dark:bg-[#17211C] border border-black/6 dark:border-white/10 flex items-center justify-center overflow-hidden shrink-0">
+                      <ShopItemIllustration itemId={activeItem.id} size={74} />
                     </div>
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center justify-between gap-2">

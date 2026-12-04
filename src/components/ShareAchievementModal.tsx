@@ -119,22 +119,28 @@ export const ShareAchievementModal: React.FC<ShareAchievementModalProps> = ({
       : `อวดน้องแมวคู่ใจ "${cat.name}" (${coatMeta.nameTh} · ${stageInfo.labelTh}) รางวัลจากเป้าหมายด้าน${dim.labelTh}ใน Cattery Journal!`;
 
   const renderPngBlob = async (): Promise<Blob | null> => {
+    const imgEl = svgContainerRef.current?.querySelector('img');
     const svgEl = svgContainerRef.current?.querySelector('svg');
-    if (!svgEl) return null;
+    if (!imgEl && !svgEl) return null;
 
-    const clonedSvg = svgEl.cloneNode(true) as SVGSVGElement;
-    clonedSvg.setAttribute('width', '340');
-    clonedSvg.setAttribute('height', '340');
-    const svgXml = new XMLSerializer().serializeToString(clonedSvg);
-    const svgBlob = new Blob([svgXml], { type: 'image/svg+xml;charset=utf-8' });
-    const svgUrl = URL.createObjectURL(svgBlob);
-
+    let svgUrl: string | null = null;
     try {
       const img = await new Promise<HTMLImageElement>((resolve, reject) => {
         const el = new Image();
+        el.crossOrigin = 'anonymous';
         el.onload = () => resolve(el);
         el.onerror = reject;
-        el.src = svgUrl;
+        if (imgEl && imgEl.src) {
+          el.src = imgEl.src;
+        } else if (svgEl) {
+          const clonedSvg = svgEl.cloneNode(true) as SVGSVGElement;
+          clonedSvg.setAttribute('width', '340');
+          clonedSvg.setAttribute('height', '340');
+          const svgXml = new XMLSerializer().serializeToString(clonedSvg);
+          const svgBlob = new Blob([svgXml], { type: 'image/svg+xml;charset=utf-8' });
+          svgUrl = URL.createObjectURL(svgBlob);
+          el.src = svgUrl;
+        }
       });
 
       const width = 900;
@@ -263,7 +269,7 @@ export const ShareAchievementModal: React.FC<ShareAchievementModalProps> = ({
         canvas.toBlob((blob) => resolve(blob), 'image/png')
       );
     } finally {
-      URL.revokeObjectURL(svgUrl);
+      if (svgUrl) URL.revokeObjectURL(svgUrl);
     }
   };
 
@@ -396,6 +402,7 @@ export const ShareAchievementModal: React.FC<ShareAchievementModalProps> = ({
                 coat={cat.coat}
                 stage={stageInfo.stage}
                 animState="happy"
+                fullness={cat.fullness}
                 variantSeed={cat.id}
                 secretId={cat.secretId}
                 size={146}

@@ -253,6 +253,7 @@ export const GoalDetailModal: React.FC<GoalDetailModalProps> = ({
                     chubby={chubby}
                     plumpness={cat ? getCatPlumpness(cat, Boolean(care?.isThin)) : 0}
                     thin={care?.isThin}
+                    fullness={cat?.fullness}
                     animState={care?.isThin ? 'hungry' : 'idle'}
                     locked={!isCatUnlocked}
                     variantSeed={cat?.id || goal.id}
