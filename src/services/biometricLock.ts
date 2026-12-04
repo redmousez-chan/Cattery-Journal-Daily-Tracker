@@ -1,14 +1,20 @@
 function toBase64Url(buffer: ArrayBuffer): string {
-  const bytes = new Uint8Array(buffer);
-  let binary = '';
-  for (let i = 0; i < bytes.byteLength; i++) {
-    binary += String.fromCharCode(bytes[i]);
+  try {
+    const bytes = new Uint8Array(buffer);
+    let binary = '';
+    for (let i = 0; i < bytes.byteLength; i++) {
+      binary += String.fromCharCode(bytes[i]);
+    }
+    return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  } catch {
+    return '';
   }
-  return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 }
 
 function fromBase64Url(base64url: string): Uint8Array {
-  const base64 = base64url.replace(/-/g, '+').replace(/_/g, '/');
+  const safeInput = typeof base64url === 'string' ? base64url.trim() : '';
+  if (!safeInput) return new Uint8Array(0);
+  const base64 = safeInput.replace(/-/g, '+').replace(/_/g, '/');
   const pad = base64.length % 4 === 0 ? '' : '='.repeat(4 - (base64.length % 4));
   const binary = atob(base64 + pad);
   const bytes = new Uint8Array(binary.length);
@@ -23,12 +29,16 @@ function fromBase64Url(base64url: string): Uint8Array {
  * where WebAuthn platform authenticators (Fingerprint / Biometric) are blocked by Android OS.
  */
 export function isAndroidWebView(): boolean {
-  if (typeof navigator === 'undefined') return false;
-  const ua = navigator.userAgent || '';
-  return (
-    /; wv\)/i.test(ua) ||
-    (/Android/i.test(ua) && /Version\/\d+\.\d+/i.test(ua) && !/Chrome\/.*Mobile Safari/i.test(ua))
-  );
+  try {
+    if (typeof navigator === 'undefined') return false;
+    const ua = navigator.userAgent || '';
+    return (
+      /; wv\)/i.test(ua) ||
+      (/Android/i.test(ua) && /Version\/\d+\.\d+/i.test(ua) && !/Chrome\/.*Mobile Safari/i.test(ua))
+    );
+  } catch {
+    return false;
+  }
 }
 
 /**
@@ -36,28 +46,36 @@ export function isAndroidWebView(): boolean {
  * where WebAuthn platform prompts frequently fail or loop indefinitely.
  */
 export function isInAppBrowser(): boolean {
-  if (typeof navigator === 'undefined') return false;
-  const ua = navigator.userAgent || '';
-  return /\b(Line|FBAN|FBAV|Instagram|Messenger|BytedanceWebview|Musical_ly|TikTok|MicroMessenger|KAKAOTALK)\b/i.test(
-    ua
-  );
+  try {
+    if (typeof navigator === 'undefined') return false;
+    const ua = navigator.userAgent || '';
+    return /\b(Line|FBAN|FBAV|Instagram|Messenger|BytedanceWebview|Musical_ly|TikTok|MicroMessenger|KAKAOTALK)\b/i.test(
+      ua
+    );
+  } catch {
+    return false;
+  }
 }
 
 /**
  * Detects installed Standalone PWA / Home Screen / TWA / APK wrapper modes.
  */
 export function isStandalonePwa(): boolean {
-  if (typeof window === 'undefined') return false;
   try {
+    if (typeof window === 'undefined') return false;
     const standaloneMedia =
       typeof window.matchMedia === 'function' &&
       (window.matchMedia('(display-mode: standalone)').matches ||
         window.matchMedia('(display-mode: fullscreen)').matches ||
         window.matchMedia('(display-mode: minimal-ui)').matches);
-    const iosStandalone = Boolean((navigator as { standalone?: boolean }).standalone);
+    const iosStandalone =
+      typeof navigator !== 'undefined' &&
+      Boolean((navigator as { standalone?: boolean }).standalone);
     const androidTwa =
-      typeof document !== 'undefined' && document.referrer.startsWith('android-app://');
-    return standaloneMedia || iosStandalone || androidTwa;
+      typeof document !== 'undefined' &&
+      typeof document.referrer === 'string' &&
+      document.referrer.startsWith('android-app://');
+    return Boolean(standaloneMedia || iosStandalone || androidTwa);
   } catch {
     return false;
   }
@@ -75,18 +93,22 @@ export async function getBiometricEnvironmentStatus(): Promise<BiometricEnvironm
   const inAppBrowser = isInAppBrowser();
   const isStandalone = isStandalonePwa();
 
-  if (
-    inWebView ||
-    inAppBrowser ||
-    typeof window === 'undefined' ||
-    typeof window.PublicKeyCredential === 'undefined' ||
-    typeof PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable !== 'function' ||
-    !navigator.credentials
-  ) {
-    return { supported: false, inWebView, inAppBrowser, isStandalone };
-  }
   try {
-    const available = await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable();
+    if (inWebView || inAppBrowser || typeof window === 'undefined' || typeof navigator === 'undefined') {
+      return { supported: false, inWebView, inAppBrowser, isStandalone };
+    }
+    const pkc = window.PublicKeyCredential;
+    const creds = navigator.credentials;
+    if (
+      !pkc ||
+      typeof pkc.isUserVerifyingPlatformAuthenticatorAvailable !== 'function' ||
+      !creds ||
+      typeof creds.create !== 'function' ||
+      typeof creds.get !== 'function'
+    ) {
+      return { supported: false, inWebView, inAppBrowser, isStandalone };
+    }
+    const available = await pkc.isUserVerifyingPlatformAuthenticatorAvailable();
     return {
       supported: Boolean(available),
       inWebView: false,
@@ -99,37 +121,63 @@ export async function getBiometricEnvironmentStatus(): Promise<BiometricEnvironm
 }
 
 export async function checkPlatformBiometricAvailable(): Promise<boolean> {
-  const status = await getBiometricEnvironmentStatus();
-  return status.supported;
+  try {
+    const status = await getBiometricEnvironmentStatus();
+    return Boolean(status.supported);
+  } catch {
+    return false;
+  }
+}
+
+function generateRandomBytes(length: number): Uint8Array {
+  const bytes = new Uint8Array(length);
+  try {
+    if (typeof crypto !== 'undefined' && typeof crypto.getRandomValues === 'function') {
+      crypto.getRandomValues(bytes);
+      return bytes;
+    }
+  } catch {
+    // fallback below
+  }
+  for (let i = 0; i < length; i++) {
+    bytes[i] = Math.floor(Math.random() * 256);
+  }
+  return bytes;
 }
 
 export async function registerDeviceBiometric(displayName: string): Promise<string> {
-  if (isAndroidWebView()) {
-    throw new Error(
-      'แอป APK แบบ WebView ไม่รองรับการเรียกเซ็นเซอร์ลายนิ้วมือผ่าน WebAuthn — กรุณาใช้รหัส PIN 4-6 หลักด้านล่าง (ใช้งานได้ 100% ใน APK) หรือติดตั้งผ่าน Chrome (PWA) เพื่อใช้สแกนลายนิ้วมือ'
-    );
-  }
-
-  if (!window.PublicKeyCredential || !navigator.credentials) {
-    throw new Error(
-      'เบราว์เซอร์นี้ไม่รองรับการสแกนลายนิ้วมือ/ใบหน้า กรุณาตั้งรหัส PIN 4-6 หลักด้านล่างแทน'
-    );
-  }
-
-  const challenge = crypto.getRandomValues(new Uint8Array(32));
-  const userId = crypto.getRandomValues(new Uint8Array(16));
-
   try {
+    if (isAndroidWebView() || isInAppBrowser()) {
+      throw new Error(
+        'เบราว์เซอร์หรือโหมดแอปนี้ไม่รองรับการสแกนลายนิ้วมือ / ใบหน้า กรุณาใช้รหัส PIN 4 หลักแทน'
+      );
+    }
+
+    if (
+      typeof window === 'undefined' ||
+      typeof navigator === 'undefined' ||
+      !window.PublicKeyCredential ||
+      !navigator.credentials ||
+      typeof navigator.credentials.create !== 'function'
+    ) {
+      throw new Error(
+        'อุปกรณ์หรือเบราว์เซอร์นี้ไม่รองรับการสแกนลายนิ้วมือ / ใบหน้า กรุณาใช้รหัส PIN 4 หลักแทน'
+      );
+    }
+
+    const challenge = generateRandomBytes(32);
+    const userId = generateRandomBytes(16);
+
     const credential = (await navigator.credentials.create({
       publicKey: {
-        challenge,
+        challenge: challenge as unknown as BufferSource,
         rp: {
           name: 'Cattery Journal - Daily Trackers',
         },
         user: {
-          id: userId,
+          id: userId as unknown as BufferSource,
           name: 'cattery-journal-owner',
-          displayName: displayName || 'เจ้าของสมุดบันทึก Cattery Journal',
+          displayName: (displayName || '').trim() || 'เจ้าของสมุดบันทึก Cattery Journal',
         },
         pubKeyCredParams: [
           { alg: -7, type: 'public-key' },
@@ -144,38 +192,56 @@ export async function registerDeviceBiometric(displayName: string): Promise<stri
       },
     })) as PublicKeyCredential | null;
 
-    if (!credential) {
-      throw new Error('ไม่สามารถลงทะเบียนระบบล็อกของอุปกรณ์ได้');
+    if (!credential || !credential.rawId) {
+      throw new Error('ไม่สามารถลงทะเบียนลายนิ้วมือ / ใบหน้าบนอุปกรณ์นี้ได้');
     }
 
-    return toBase64Url(credential.rawId);
+    const encodedId = toBase64Url(credential.rawId);
+    if (!encodedId) {
+      throw new Error('ไม่สามารถบันทึกรหัสยืนยันตัวตนของอุปกรณ์นี้ได้');
+    }
+    return encodedId;
   } catch (err: any) {
     if (err?.name === 'NotAllowedError') {
       throw new Error(
-        'ไม่สามารถเรียกลายนิ้วมือได้ (ระบบ Android WebView หรือหน้าต่างพรีวิวไม่อนุญาต WebAuthn) — แนะนำให้ตั้งรหัส PIN ด้านล่าง หรือติดตั้งเป็น PWA ผ่าน Chrome ค่ะ'
+        'ยกเลิกหรืออุปกรณ์ไม่อนุญาตการสแกนลายนิ้วมือ / ใบหน้า — คุณยังสามารถใช้รหัส PIN 4 หลักได้ตามปกติ'
       );
     }
-    if (err?.name === 'SecurityError') {
+    if (err?.name === 'SecurityError' || err?.name === 'NotSupportedError') {
       throw new Error(
-        'ไม่สามารถเรียกใช้ระบบยืนยันตัวตนของเครื่องในโหมดนี้ได้ กรุณาใช้รหัส PIN ด้านล่าง หรือเปิดผ่านเบราว์เซอร์ Chrome โดยตรง'
+        'เบราว์เซอร์นี้ไม่รองรับการสแกนลายนิ้วมือ / ใบหน้า กรุณาใช้รหัส PIN 4 หลักแทน'
       );
     }
-    throw new Error(err?.message || 'ไม่สามารถเชื่อมต่อระบบปลดล็อกของอุปกรณ์ได้ กรุณาใช้รหัส PIN แทน');
+    throw new Error(
+      err?.message ||
+        'อุปกรณ์หรือเบราว์เซอร์นี้ไม่รองรับการสแกนลายนิ้วมือ / ใบหน้า กรุณาใช้รหัส PIN 4 หลักแทน'
+    );
   }
 }
 
 export async function verifyDeviceBiometric(credentialId: string): Promise<boolean> {
-  if (isAndroidWebView() || !window.PublicKeyCredential || !navigator.credentials) {
-    throw new Error('อุปกรณ์หรือแอป WebView นี้ไม่รองรับการสแกนลายนิ้วมือ กรุณาใช้รหัส PIN แทน');
-  }
-
-  const challenge = crypto.getRandomValues(new Uint8Array(32));
-  const rawId = fromBase64Url(credentialId);
-
   try {
+    if (
+      isAndroidWebView() ||
+      isInAppBrowser() ||
+      typeof window === 'undefined' ||
+      typeof navigator === 'undefined' ||
+      !window.PublicKeyCredential ||
+      !navigator.credentials ||
+      typeof navigator.credentials.get !== 'function'
+    ) {
+      throw new Error('อุปกรณ์หรือเบราว์เซอร์นี้ไม่รองรับการสแกนลายนิ้วมือ กรุณาใช้รหัส PIN 4 หลักแทน');
+    }
+
+    const challenge = generateRandomBytes(32);
+    const rawId = fromBase64Url(credentialId);
+    if (rawId.byteLength === 0) {
+      throw new Error('ข้อมูลการสแกนนิ้วของเครื่องนี้ไม่สมบูรณ์ กรุณาใช้รหัส PIN 4 หลักแทน');
+    }
+
     const assertion = await navigator.credentials.get({
       publicKey: {
-        challenge,
+        challenge: challenge as unknown as BufferSource,
         allowCredentials: [
           {
             id: rawId as unknown as BufferSource,
@@ -190,8 +256,8 @@ export async function verifyDeviceBiometric(credentialId: string): Promise<boole
     return Boolean(assertion);
   } catch (err: any) {
     if (err?.name === 'NotAllowedError') {
-      throw new Error('การยืนยันตัวตนถูกยกเลิกหรือไม่สำเร็จ กรุณาลองใหม่หรือใช้รหัส PIN');
+      throw new Error('การยืนยันตัวตนถูกยกเลิกหรือไม่สำเร็จ กรุณาลองใหม่หรือใช้รหัส PIN 4 หลัก');
     }
-    throw new Error(err?.message || 'ไม่สามารถปลดล็อกด้วยระบบของเครื่องได้');
+    throw new Error(err?.message || 'ไม่สามารถปลดล็อกด้วยลายนิ้วมือ / ใบหน้าได้ กรุณาใช้รหัส PIN 4 หลัก');
   }
 }

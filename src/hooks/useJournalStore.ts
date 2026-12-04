@@ -3066,13 +3066,30 @@ export function useJournalStore() {
   }, []);
 
   const updatePrivacy = useCallback((patch: Partial<AppState['privacy']>) => {
-    setState((prev) => ({
-      ...prev,
-      privacy: {
-        ...prev.privacy,
-        ...patch,
-      },
-    }));
+    setState((prev) => {
+      const prevPriv: Partial<AppState['privacy']> = prev?.privacy || {};
+      const safePrevPrivacy: AppState['privacy'] = {
+        pinEnabled: Boolean(prevPriv.pinEnabled),
+        pinHash: prevPriv.pinHash,
+        biometricEnabled: Boolean(prevPriv.biometricEnabled),
+        biometricCredentialId: prevPriv.biometricCredentialId,
+        hideFinancialAmounts: Boolean(prevPriv.hideFinancialAmounts),
+        localOnlyMode: prevPriv.localOnlyMode ?? true,
+      };
+      const nextState: AppState = {
+        ...prev,
+        privacy: {
+          ...safePrevPrivacy,
+          ...patch,
+        },
+      };
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(nextState));
+      } catch {
+        // ignore storage quota errors
+      }
+      return nextState;
+    });
   }, []);
 
   const markFirstGoalDone = useCallback(() => {
@@ -3308,13 +3325,17 @@ export function useJournalStore() {
     try {
       setState((prev) => {
         const migrated = migrateState(nextState);
+        const migratedPriv: Partial<AppState['privacy']> = migrated?.privacy || {};
         // Preserve device-local WebAuthn biometric lock so syncing from another device never causes a biometric lock loop
         return {
           ...migrated,
           privacy: {
-            ...migrated.privacy,
-            biometricEnabled: prev.privacy.biometricEnabled,
-            biometricCredentialId: prev.privacy.biometricCredentialId,
+            pinEnabled: Boolean(migratedPriv.pinEnabled),
+            pinHash: migratedPriv.pinHash,
+            hideFinancialAmounts: Boolean(migratedPriv.hideFinancialAmounts),
+            localOnlyMode: migratedPriv.localOnlyMode ?? true,
+            biometricEnabled: Boolean(prev?.privacy?.biometricEnabled),
+            biometricCredentialId: prev?.privacy?.biometricCredentialId,
           },
         };
       });

@@ -318,9 +318,9 @@ export default function App() {
   const [activeTab, setActiveTab] = useState<MainTab>('dashboard');
   const [customizeMode, setCustomizeMode] = useState(false);
   const hasBiometricLock = Boolean(
-    state.privacy.biometricEnabled && state.privacy.biometricCredentialId
+    state?.privacy?.biometricEnabled && state?.privacy?.biometricCredentialId
   );
-  const hasPinLock = Boolean(state.privacy.pinEnabled && state.privacy.pinHash);
+  const hasPinLock = Boolean(state?.privacy?.pinEnabled && state?.privacy?.pinHash);
 
   const [isUnlocked, setIsUnlocked] = useState<boolean>(
     () => !(hasBiometricLock || hasPinLock)
@@ -2261,10 +2261,10 @@ export default function App() {
   if ((hasBiometricLock || hasPinLock) && !isUnlocked) {
     return (
       <PinLockScreen
-        biometricEnabled={state.privacy.biometricEnabled}
-        biometricCredentialId={state.privacy.biometricCredentialId}
-        pinEnabled={state.privacy.pinEnabled}
-        expectedHash={state.privacy.pinHash}
+        biometricEnabled={Boolean(state?.privacy?.biometricEnabled)}
+        biometricCredentialId={state?.privacy?.biometricCredentialId}
+        pinEnabled={Boolean(state?.privacy?.pinEnabled)}
+        expectedHash={state?.privacy?.pinHash}
         onUnlock={() => setIsUnlocked(true)}
         onBypassBiometric={() => {
           showActionToast(

@@ -50,16 +50,26 @@ export const PinLockScreen: React.FC<PinLockScreenProps> = ({
 
     let cancelled = false;
     const inspectEnvironment = async () => {
-      const status = await getBiometricEnvironmentStatus();
-      if (cancelled) return;
+      try {
+        const status = await getBiometricEnvironmentStatus();
+        if (cancelled) return;
 
-      setBiometricSupported(status.supported);
-      setCheckingEnv(false);
+        setBiometricSupported(Boolean(status?.supported));
+        setCheckingEnv(false);
 
-      // If ONLY biometric is enabled (no PIN) and device/browser doesn't support WebAuthn, never trap user
-      if (!status.supported && !hasPin) {
-        onBypassBiometric?.();
-        onUnlock();
+        // If ONLY biometric is enabled (no PIN) and device/browser doesn't support WebAuthn, never trap user
+        if (!status?.supported && !hasPin) {
+          onBypassBiometric?.();
+          onUnlock();
+        }
+      } catch {
+        if (cancelled) return;
+        setBiometricSupported(false);
+        setCheckingEnv(false);
+        if (!hasPin) {
+          onBypassBiometric?.();
+          onUnlock();
+        }
       }
     };
 
