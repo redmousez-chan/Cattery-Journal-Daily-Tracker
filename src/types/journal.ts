@@ -561,6 +561,15 @@ export interface FamilyRoom {
   updatedAt: string;
 }
 
+export interface PwaReminderSettings {
+  catFeedingEnabled: boolean;
+  catFeedingTime: string; // HH:mm
+  dailyTarotEnabled: boolean;
+  dailyTarotTime: string; // HH:mm
+  eveningSummaryEnabled: boolean;
+  eveningSummaryTime: string; // HH:mm
+}
+
 export interface AppState {
   hasCompletedFirstGoal: boolean;
   hasSeenTutorial: boolean;
@@ -613,6 +622,7 @@ export interface AppState {
   trackSleepEnabled?: boolean;
   trackStepsEnabled?: boolean;
   notificationsEnabled?: boolean;
+  pwaReminderSettings?: PwaReminderSettings;
   cloudSyncEnabled?: boolean;
   lastCloudSyncAt?: string;
   cloudAccountEmail?: string;

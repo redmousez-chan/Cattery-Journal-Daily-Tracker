@@ -81,7 +81,7 @@ service cloud.firestore {
         && data.deviceLabel.size() <= 120
         && isValidSyncStats(data.stats)
         && data.snapshot is map
-        && data.snapshot.size() <= 80
+        && data.snapshot.size() <= 100
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -172,7 +172,41 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
-    // Collection: /userSync/{userId} — Strictly private owner-only cloud backup
+    // Collection: /users/{userId} — Primary strictly private owner-only real-time sync state
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if false;
+
+      allow create: if isVerifiedUser()
+        && isValidId(userId)
+        && isOwner(userId)
+        && isValidUserSyncSnapshot(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedUser()
+        && isValidId(userId)
+        && isOwner(userId)
+        && isValidUserSyncSnapshot(incoming(), userId)
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          // Action: Push Real-Time Cross-Device Sync Snapshot
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'schemaVersion',
+            'userName',
+            'deviceLabel',
+            'stats',
+            'snapshot',
+            'updatedAt'
+          ])
+        );
+
+      allow delete: if isValidId(userId) && isOwner(userId);
+    }
+
+    // Collection: /userSync/{userId} — Legacy strictly private owner-only cloud backup
     match /userSync/{userId} {
       allow get: if isValidId(userId) && isOwner(userId);
       allow list: if false;

@@ -31,6 +31,7 @@ import {
 import { getSisterAvatarUrl } from '../data/githubAssets';
 import { getLogicalTodayDate } from '../utils/logicalDate';
 import { CatSvg } from './CatSvg';
+import type { CloudUserProfile } from '../services/firebaseCloudSync';
 import type {
   AppLanguage,
   CatCoat,
@@ -251,6 +252,9 @@ interface FirstTimeOnboardingModalProps {
   isOpen: boolean;
   language: AppLanguage;
   initialStage?: OnboardingStartStage;
+  cloudUser?: CloudUserProfile | null;
+  cloudSyncBusy?: boolean;
+  onSignInCloud?: () => Promise<void>;
   onSelectLanguage: (lang: AppLanguage) => void;
   onSaveFirstGoal: (payload: FirstGoalOnboardingPayload) => void;
   onFinishAll: () => void;
@@ -262,6 +266,9 @@ export const FirstTimeOnboardingModal: React.FC<FirstTimeOnboardingModalProps> =
   isOpen,
   language,
   initialStage = 'language',
+  cloudUser = null,
+  cloudSyncBusy = false,
+  onSignInCloud,
   onSelectLanguage,
   onSaveFirstGoal,
   onFinishAll,
@@ -881,6 +888,67 @@ export const FirstTimeOnboardingModal: React.FC<FirstTimeOnboardingModalProps> =
                   );
                 })}
               </div>
+
+              {/* Optional Cross-Device Google Sign-In or Guest Mode */}
+              {onSignInCloud && (
+                <div className="pt-2 border-t border-black/8 dark:border-white/10 space-y-2.5 text-left">
+                  {cloudUser ? (
+                    <div className="rounded-2xl bg-emerald-500/10 border border-emerald-500/25 px-3.5 py-2.5 flex items-center gap-2.5">
+                      <Check className="w-4 h-4 text-emerald-700 dark:text-emerald-300 shrink-0" />
+                      <div className="min-w-0 text-xs">
+                        <div className="font-semibold text-emerald-900 dark:text-emerald-200 truncate">
+                          {isEn ? 'Google Cloud Sync connected' : 'เชื่อมต่อบัญชี Google เรียบร้อยแล้ว'}
+                        </div>
+                        <div className="text-[11px] text-emerald-800/80 dark:text-emerald-300/80 truncate">
+                          {cloudUser.email}
+                        </div>
+                      </div>
+                    </div>
+                  ) : (
+                    <>
+                      <button
+                        type="button"
+                        disabled={cloudSyncBusy}
+                        onClick={() => void onSignInCloud()}
+                        className="w-full min-h-[46px] px-4 py-2.5 rounded-2xl bg-white dark:bg-[#17211C] border border-black/14 dark:border-white/18 hover:border-[#2F6B4F] shadow-xs flex items-center justify-center gap-2.5 text-xs sm:text-sm font-semibold text-[#1A2620] dark:text-white transition-all disabled:opacity-60"
+                      >
+                        <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
+                          <path
+                            fill="#4285F4"
+                            d="M23.49 12.27c0-.79-.07-1.54-.19-2.27H12v4.51h6.47c-.29 1.48-1.14 2.73-2.4 3.58v3h3.86c2.26-2.09 3.56-5.17 3.56-8.82z"
+                          />
+                          <path
+                            fill="#34A853"
+                            d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.86-3c-1.08.72-2.45 1.16-4.07 1.16-3.13 0-5.78-2.11-6.73-4.96H1.29v3.09C3.26 21.3 7.31 24 12 24z"
+                          />
+                          <path
+                            fill="#FBBC05"
+                            d="M5.27 14.29c-.25-.72-.38-1.49-.38-2.29s.14-1.57.38-2.29V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.98-3.09z"
+                          />
+                          <path
+                            fill="#EA4335"
+                            d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.98 3.09c.95-2.85 3.6-4.96 6.73-4.96z"
+                          />
+                        </svg>
+                        <span>
+                          {cloudSyncBusy
+                            ? isEn
+                              ? 'Connecting Google...'
+                              : 'กำลังเชื่อมต่อ Google...'
+                            : isEn
+                            ? 'Continue with Google (Sync across devices)'
+                            : 'เข้าสู่ระบบด้วย Google (ซิงก์ข้ามมือถือและแท็บเล็ต)'}
+                        </span>
+                      </button>
+                      <p className="text-[11px] text-center text-[#5E6B63] dark:text-[#98A69D] leading-relaxed">
+                        {isEn
+                          ? 'Or tap Next below to use Guest Mode offline — you can link Google anytime in Settings.'
+                          : 'หรือกดปุ่มด้านล่างเพื่อใช้งานแบบ Guest (ออฟไลน์) แล้วค่อยผูกบัญชี Google ทีหลังในหน้าตั้งค่าได้ค่ะ'}
+                      </p>
+                    </>
+                  )}
+                </div>
+              )}
             </div>
           )}
 

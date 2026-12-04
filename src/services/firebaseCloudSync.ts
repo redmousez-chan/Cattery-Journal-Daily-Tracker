@@ -1,4 +1,4 @@
-import { initializeApp, getApps, getApp, type FirebaseApp } from 'firebase/app';
+import { initializeApp, getApps, type FirebaseApp } from 'firebase/app';
 import {
   getAuth,
   GoogleAuthProvider,
@@ -24,37 +24,95 @@ import {
 import firebaseConfig from '../../firebase-applet-config.json';
 import type { AppState } from '../types/journal';
 
-let appInstance: FirebaseApp | null = null;
-let authInstance: Auth | null = null;
-let dbInstance: Firestore | null = null;
-
-try {
-  if (firebaseConfig && firebaseConfig.apiKey && firebaseConfig.projectId) {
-    appInstance = getApps().length > 0 ? getApp() : initializeApp(firebaseConfig);
-    authInstance = getAuth(appInstance);
-    try {
-      dbInstance = initializeFirestore(
-        appInstance,
-        {
-          experimentalForceLongPolling: true,
-        },
-        firebaseConfig.firestoreDatabaseId
-      );
-    } catch {
-      dbInstance = getFirestore(appInstance, firebaseConfig.firestoreDatabaseId);
-    }
-  }
-} catch {
-  appInstance = null;
-  authInstance = null;
-  dbInstance = null;
+function cleanEnvValue(raw: unknown): string {
+  if (typeof raw !== 'string') return '';
+  const trimmed = raw.trim();
+  if (!trimmed || /^MY_[A-Z0-9_]+$/i.test(trimmed)) return '';
+  return trimmed;
 }
 
-export const isFirebaseCloudConfigured = Boolean(appInstance && authInstance && dbInstance);
-export const auth = authInstance;
-export const db = dbInstance;
+const envApiKey = cleanEnvValue(import.meta.env.VITE_FIREBASE_API_KEY);
+const envAuthDomain = cleanEnvValue(import.meta.env.VITE_FIREBASE_AUTH_DOMAIN);
+const envProjectId = cleanEnvValue(import.meta.env.VITE_FIREBASE_PROJECT_ID);
+const envStorageBucket = cleanEnvValue(import.meta.env.VITE_FIREBASE_STORAGE_BUCKET);
+const envMessagingSenderId = cleanEnvValue(import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID);
+const envAppId = cleanEnvValue(import.meta.env.VITE_FIREBASE_APP_ID);
+const envDatabaseId = cleanEnvValue(import.meta.env.VITE_FIREBASE_DATABASE_ID);
 
-export const CLOUD_SYNC_COLLECTION = 'userSync';
+const hasProvisionedConfig = Boolean(
+  firebaseConfig && firebaseConfig.apiKey && firebaseConfig.projectId
+);
+const hasCustomEnvFirebase = Boolean(envApiKey && envProjectId);
+
+const resolvedFirebaseConfig = hasCustomEnvFirebase
+  ? {
+      apiKey: envApiKey,
+      authDomain: envAuthDomain || `${envProjectId}.firebaseapp.com`,
+      projectId: envProjectId,
+      storageBucket: envStorageBucket || `${envProjectId}.firebasestorage.app`,
+      messagingSenderId: envMessagingSenderId,
+      appId: envAppId,
+    }
+  : firebaseConfig;
+
+// Preserve provisioned firestoreDatabaseId when using the same project or when no custom env is provided
+const resolvedDatabaseId = hasCustomEnvFirebase
+  ? envDatabaseId ||
+    (hasProvisionedConfig && envProjectId === firebaseConfig.projectId
+      ? firebaseConfig.firestoreDatabaseId || undefined
+      : undefined)
+  : firebaseConfig?.firestoreDatabaseId || undefined;
+
+function createFirebaseClients(
+  config: {
+    apiKey: string;
+    authDomain?: string;
+    projectId: string;
+    storageBucket?: string;
+    messagingSenderId?: string;
+    appId?: string;
+  },
+  databaseId?: string,
+  appName?: string
+): { app: FirebaseApp; auth: Auth; db: Firestore } | null {
+  try {
+    const existing = getApps().find((a) => (appName ? a.name === appName : a.name === '[DEFAULT]'));
+    const app = existing || (appName ? initializeApp(config, appName) : initializeApp(config));
+    const authClient = getAuth(app);
+    let dbClient: Firestore;
+    try {
+      dbClient = databaseId
+        ? initializeFirestore(
+            app,
+            {
+              experimentalAutoDetectLongPolling: true,
+            },
+            databaseId
+          )
+        : initializeFirestore(app, {
+            experimentalAutoDetectLongPolling: true,
+          });
+    } catch {
+      dbClient = databaseId ? getFirestore(app, databaseId) : getFirestore(app);
+    }
+    return { app, auth: authClient, db: dbClient };
+  } catch {
+    return null;
+  }
+}
+
+const initialClients =
+  resolvedFirebaseConfig && resolvedFirebaseConfig.apiKey && resolvedFirebaseConfig.projectId
+    ? createFirebaseClients(resolvedFirebaseConfig, resolvedDatabaseId)
+    : null;
+
+export let isFirebaseCloudConfigured = Boolean(initialClients);
+export let isUsingCustomFirebaseEnv = hasCustomEnvFirebase;
+export let auth: Auth | null = initialClients?.auth ?? null;
+export let db: Firestore | null = initialClients?.db ?? null;
+
+export const CLOUD_SYNC_COLLECTION = 'users';
+export const LEGACY_CLOUD_SYNC_COLLECTION = 'userSync';
 const SCHEMA_VERSION = 1;
 
 export enum OperationType {
@@ -110,29 +168,6 @@ export function handleFirestoreError(
   throw new Error(JSON.stringify(errInfo));
 }
 
-// Validate Firestore connectivity once at startup
-async function testConnection() {
-  if (!db) return;
-  if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
-  const probe = () => getDocFromServer(doc(db!, 'test', 'connection'));
-  try {
-    await probe();
-  } catch (error) {
-    if (error instanceof Error && error.message.includes('the client is offline')) {
-      await new Promise((resolve) => setTimeout(resolve, 1500));
-      if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
-      try {
-        await probe();
-      } catch (retryError) {
-        if (retryError instanceof Error && retryError.message.includes('the client is offline')) {
-          console.error('Please check your Firebase configuration.');
-        }
-      }
-    }
-  }
-}
-void testConnection();
-
 export interface CloudUserProfile {
   uid: string;
   email: string;
@@ -169,6 +204,94 @@ function toCloudUserProfile(user: User | null): CloudUserProfile | null {
   };
 }
 
+const activeAuthCallbacks = new Set<(user: CloudUserProfile | null) => void>();
+let activeAuthUnsubscribe: Unsubscribe | null = null;
+
+function bindAuthStateListener() {
+  if (activeAuthUnsubscribe) {
+    activeAuthUnsubscribe();
+    activeAuthUnsubscribe = null;
+  }
+  if (!auth) {
+    activeAuthCallbacks.forEach((cb) => cb(null));
+    return;
+  }
+  activeAuthUnsubscribe = onAuthStateChanged(auth, (user) => {
+    const profile = toCloudUserProfile(user);
+    activeAuthCallbacks.forEach((cb) => cb(profile));
+  });
+}
+
+// Validate Firestore connectivity once at startup (with automatic fallback to provisioned DB if custom env DB is unreachable)
+async function testConnection() {
+  if (!db) return;
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
+
+  // Brief settle so initial static asset preloading does not saturate browser sockets
+  await new Promise((resolve) => setTimeout(resolve, 800));
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
+
+  const isOfflineError = (err: unknown) =>
+    err instanceof Error && err.message.includes('the client is offline');
+
+  const probe = (targetDb: Firestore) => getDocFromServer(doc(targetDb, 'test', 'connection'));
+
+  try {
+    await probe(db);
+    return;
+  } catch (error) {
+    if (!isOfflineError(error)) {
+      // Server responded (e.g. permission-denied), confirming live connectivity
+      return;
+    }
+  }
+
+  // Retry once after backoff
+  await new Promise((resolve) => setTimeout(resolve, 2000));
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
+  try {
+    await probe(db);
+    return;
+  } catch (retryError) {
+    if (!isOfflineError(retryError)) {
+      return;
+    }
+  }
+
+  // If custom VITE_FIREBASE_* env config cannot reach Firestore (e.g., DB not created yet or wrong DB ID),
+  // seamlessly fall back to the provisioned AI Studio Firestore database.
+  if (hasCustomEnvFirebase && hasProvisionedConfig) {
+    const fallbackClients = createFirebaseClients(
+      firebaseConfig,
+      firebaseConfig.firestoreDatabaseId || undefined,
+      'aistudio-provisioned'
+    );
+    if (fallbackClients) {
+      try {
+        await probe(fallbackClients.db);
+        auth = fallbackClients.auth;
+        db = fallbackClients.db;
+        isUsingCustomFirebaseEnv = false;
+        isFirebaseCloudConfigured = true;
+        bindAuthStateListener();
+        return;
+      } catch (fallbackErr) {
+        if (!isOfflineError(fallbackErr)) {
+          auth = fallbackClients.auth;
+          db = fallbackClients.db;
+          isUsingCustomFirebaseEnv = false;
+          isFirebaseCloudConfigured = true;
+          bindAuthStateListener();
+          return;
+        }
+      }
+    }
+  }
+
+  console.error('Please check your Firebase configuration.');
+}
+void testConnection();
+
 export function getCurrentCloudUser(): CloudUserProfile | null {
   return auth ? toCloudUserProfile(auth.currentUser) : null;
 }
@@ -176,13 +299,15 @@ export function getCurrentCloudUser(): CloudUserProfile | null {
 export function subscribeCloudAuth(
   callback: (user: CloudUserProfile | null) => void
 ): Unsubscribe {
-  if (!auth) {
-    callback(null);
-    return () => {};
+  activeAuthCallbacks.add(callback);
+  if (!activeAuthUnsubscribe && auth) {
+    bindAuthStateListener();
+  } else {
+    callback(getCurrentCloudUser());
   }
-  return onAuthStateChanged(auth, (user) => {
-    callback(toCloudUserProfile(user));
-  });
+  return () => {
+    activeAuthCallbacks.delete(callback);
+  };
 }
 
 export async function signInCloudGoogle(): Promise<CloudUserProfile> {
@@ -334,34 +459,55 @@ export async function pushJournalToCloud(
   };
 }
 
+function parseCloudSnapshotDoc(
+  user: CloudUserProfile,
+  data: Record<string, unknown> | undefined
+): CloudSnapshotRecord | null {
+  if (!data?.snapshot || typeof data.snapshot !== 'object') return null;
+  const rawStats = (data.stats || {}) as Record<string, unknown>;
+  return {
+    ownerId: String(data.ownerId || user.uid),
+    schemaVersion: Number(data.schemaVersion || 1),
+    userName: String(data.userName || ''),
+    deviceLabel: String(data.deviceLabel || ''),
+    stats: {
+      goalsCount: Number(rawStats.goalsCount || 0),
+      entriesCount: Number(rawStats.entriesCount || 0),
+      catsCount: Number(rawStats.catsCount || 0),
+      transactionsCount: Number(rawStats.transactionsCount || 0),
+    },
+    snapshot: data.snapshot as AppState,
+    updatedAtIso: extractIsoTimestamp(data.updatedAt),
+  };
+}
+
 export async function pullJournalFromCloud(
   user: CloudUserProfile
 ): Promise<CloudSnapshotRecord | null> {
   if (!db) return null;
-  const path = `${CLOUD_SYNC_COLLECTION}/${user.uid}`;
-  const docRef = doc(db, CLOUD_SYNC_COLLECTION, user.uid);
+  const primaryPath = `${CLOUD_SYNC_COLLECTION}/${user.uid}`;
+  const primaryRef = doc(db, CLOUD_SYNC_COLLECTION, user.uid);
   try {
-    const snap = await getDoc(docRef);
-    if (!snap.exists()) return null;
-    const data = snap.data();
-    if (!data?.snapshot || typeof data.snapshot !== 'object') return null;
-    return {
-      ownerId: String(data.ownerId || user.uid),
-      schemaVersion: Number(data.schemaVersion || 1),
-      userName: String(data.userName || ''),
-      deviceLabel: String(data.deviceLabel || ''),
-      stats: {
-        goalsCount: Number(data.stats?.goalsCount || 0),
-        entriesCount: Number(data.stats?.entriesCount || 0),
-        catsCount: Number(data.stats?.catsCount || 0),
-        transactionsCount: Number(data.stats?.transactionsCount || 0),
-      },
-      snapshot: data.snapshot as AppState,
-      updatedAtIso: extractIsoTimestamp(data.updatedAt),
-    };
+    const snap = await getDoc(primaryRef);
+    if (snap.exists()) {
+      return parseCloudSnapshotDoc(user, snap.data() as Record<string, unknown>);
+    }
   } catch (error) {
-    handleFirestoreError(error, OperationType.GET, path);
+    handleFirestoreError(error, OperationType.GET, primaryPath);
   }
+
+  // Seamless one-time fallback read from legacy userSync/{uid} collection
+  try {
+    const legacyRef = doc(db, LEGACY_CLOUD_SYNC_COLLECTION, user.uid);
+    const legacySnap = await getDoc(legacyRef);
+    if (legacySnap.exists()) {
+      return parseCloudSnapshotDoc(user, legacySnap.data() as Record<string, unknown>);
+    }
+  } catch {
+    // Ignore if legacy collection is not configured on custom user projects
+  }
+
+  return null;
 }
 
 export function subscribeCloudSnapshot(

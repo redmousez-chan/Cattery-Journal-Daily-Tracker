@@ -56,6 +56,7 @@ import {
   signInCloudGoogle,
   signOutCloud,
   subscribeCloudAuth,
+  subscribeCloudSnapshot,
   type CloudUserProfile,
 } from './services/firebaseCloudSync';
 import { useOnlineStatus } from './hooks/usePWAInstall';
@@ -117,6 +118,7 @@ import {
   syncCloudMemberProfile,
 } from './services/familySyncService';
 import type {
+  AppState,
   BuJoEntry,
   BuJoEntryType,
   CatCoat,
@@ -281,6 +283,7 @@ export default function App() {
     setTrackSleepEnabled,
     setTrackStepsEnabled,
     setNotificationsEnabled,
+    updatePwaReminderSettings,
     applyGoogleFitSync,
     dismissGoalReminderToday,
     restoreGoalReminderToday,
@@ -1473,20 +1476,27 @@ export default function App() {
     return coats;
   }, [state.cats, activeFamilyRoom?.sharedGoals]);
 
-  // Loop-safe fingerprint of user data (excludes volatile cloud sync metadata)
-  const syncContentSignature = useMemo(() => {
+  const computeSyncSignature = useCallback((target: AppState): string => {
     const {
       lastCloudSyncAt: _lastCloudSyncAt,
       cloudAccountEmail: _cloudAccountEmail,
       cloudSyncEnabled: _cloudSyncEnabled,
       ...syncableState
-    } = state;
+    } = target;
     try {
       return JSON.stringify(syncableState);
     } catch {
       return String(Date.now());
     }
-  }, [state]);
+  }, []);
+
+  // Loop-safe fingerprint of user data (excludes volatile cloud sync metadata)
+  const syncContentSignature = useMemo(
+    () => computeSyncSignature(state),
+    [computeSyncSignature, state]
+  );
+  const syncContentSignatureRef = useRef(syncContentSignature);
+  syncContentSignatureRef.current = syncContentSignature;
 
   // Subscribe to Firebase Auth state for cross-device Cloud Sync
   useEffect(() => {
@@ -1613,72 +1623,109 @@ export default function App() {
     [cloudUser, restoreState, showActionToast, state.language]
   );
 
-  const handleSignInCloud = useCallback(async () => {
-    if (cloudSyncBusyRef.current) return;
-    cloudSyncBusyRef.current = true;
-    setCloudSyncBusy(true);
-    try {
-      const profile = await signInCloudGoogle();
-      setCloudUser(profile);
-      setCloudSyncMeta({
-        cloudSyncEnabled: true,
-        cloudAccountEmail: profile.email,
-      });
-
-      const existing = await pullJournalFromCloud(profile);
-      const localIsFresh =
-        latestStateRef.current.goals.length === 0 &&
-        latestStateRef.current.bujoEntries.length === 0;
-      const cloudHasData = Boolean(
-        existing && (existing.stats.goalsCount > 0 || existing.stats.entriesCount > 0)
-      );
-
-      if (existing && cloudHasData && localIsFresh) {
-        skipNextAutoPushRef.current = true;
-        restoreState({
-          ...existing.snapshot,
-          cloudSyncEnabled: true,
-          lastCloudSyncAt: existing.updatedAtIso,
-          cloudAccountEmail: profile.email,
-        });
-        setCloudPendingOfflineSync(false);
-        showActionToast(
-          state.language === 'en' ? 'Signed in & restored from Cloud' : 'เข้าสู่ระบบและดึงข้อมูลจาก Cloud แล้ว',
-          profile.email
-        );
-      } else {
-        const res = await pushJournalToCloud(profile, {
-          ...latestStateRef.current,
-          cloudSyncEnabled: true,
-          cloudAccountEmail: profile.email,
-        });
-        lastSyncedSignatureRef.current = syncContentSignature;
+  const handleSignInCloud = useCallback(
+    async (options?: { fromOnboarding?: boolean }) => {
+      if (cloudSyncBusyRef.current) return;
+      cloudSyncBusyRef.current = true;
+      setCloudSyncBusy(true);
+      try {
+        const profile = await signInCloudGoogle();
+        setCloudUser(profile);
         setCloudSyncMeta({
           cloudSyncEnabled: true,
-          lastCloudSyncAt: res.syncedAtIso,
           cloudAccountEmail: profile.email,
         });
-        setCloudPendingOfflineSync(false);
-        showActionToast(
-          state.language === 'en' ? 'Cloud Sync enabled' : 'เชื่อมต่อบัญชีและซิงก์ Cloud สำเร็จแล้ว',
-          profile.email
+
+        const existing = await pullJournalFromCloud(profile);
+        const cur = latestStateRef.current;
+        const localIsFresh =
+          cur.goals.length === 0 &&
+          cur.bujoEntries.length === 0 &&
+          cur.ownedCatRoomItems.length === 0 &&
+          cur.points === 0;
+        const cloudHasData = Boolean(
+          existing &&
+            (existing.stats.goalsCount > 0 ||
+              existing.stats.entriesCount > 0 ||
+              existing.stats.catsCount > 0 ||
+              (existing.snapshot.ownedCatRoomItems?.length || 0) > 0 ||
+              (existing.snapshot.points || 0) > 0)
         );
+
+        if (existing && cloudHasData && (localIsFresh || options?.fromOnboarding)) {
+          const remoteSig = computeSyncSignature(existing.snapshot);
+          skipNextAutoPushRef.current = true;
+          lastSyncedSignatureRef.current = remoteSig;
+          restoreState({
+            ...existing.snapshot,
+            cloudSyncEnabled: true,
+            lastCloudSyncAt: existing.updatedAtIso,
+            cloudAccountEmail: profile.email,
+          });
+          setCloudPendingOfflineSync(false);
+          if (options?.fromOnboarding) {
+            try {
+              localStorage.setItem(LANGUAGE_CHOSEN_KEY, existing.snapshot.language || cur.language);
+            } catch {
+              // ignore storage errors
+            }
+            dismissWelcomeOnboarding();
+            markTutorialSeen();
+            setOnboardingModalOpen(false);
+            setActiveTab('dashboard');
+          }
+          showActionToast(
+            cur.language === 'en'
+              ? 'Signed in & synced from Cloud'
+              : 'เข้าสู่ระบบและซิงก์ข้อมูลจาก Cloud เรียบร้อยแล้ว',
+            profile.email
+          );
+        } else {
+          const mergedState: AppState = {
+            ...cur,
+            cloudSyncEnabled: true,
+            cloudAccountEmail: profile.email,
+          };
+          const res = await pushJournalToCloud(profile, mergedState);
+          lastSyncedSignatureRef.current = computeSyncSignature(mergedState);
+          setCloudSyncMeta({
+            cloudSyncEnabled: true,
+            lastCloudSyncAt: res.syncedAtIso,
+            cloudAccountEmail: profile.email,
+          });
+          setCloudPendingOfflineSync(false);
+          showActionToast(
+            cur.language === 'en'
+              ? 'Signed in & migrated local data to Cloud'
+              : 'เชื่อมต่อ Google และซิงก์ข้อมูลบนเครื่องขึ้น Cloud แล้ว',
+            profile.email
+          );
+        }
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : '';
+        if (!msg.includes('popup-closed-by-user')) {
+          showActionToast(
+            state.language === 'en' ? 'Google Sign-In failed' : 'เข้าสู่ระบบด้วย Google ไม่สำเร็จ',
+            state.language === 'en'
+              ? 'Please allow popups and try again.'
+              : 'กรุณาอนุญาตหน้าต่างป๊อปอัปแล้วลองใหม่อีกครั้ง'
+          );
+        }
+      } finally {
+        cloudSyncBusyRef.current = false;
+        setCloudSyncBusy(false);
       }
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : '';
-      if (!msg.includes('popup-closed-by-user')) {
-        showActionToast(
-          state.language === 'en' ? 'Google Sign-In failed' : 'เข้าสู่ระบบด้วย Google ไม่สำเร็จ',
-          state.language === 'en'
-            ? 'Please allow popups and try again.'
-            : 'กรุณาอนุญาตหน้าต่างป๊อปอัปแล้วลองใหม่อีกครั้ง'
-        );
-      }
-    } finally {
-      cloudSyncBusyRef.current = false;
-      setCloudSyncBusy(false);
-    }
-  }, [restoreState, setCloudSyncMeta, showActionToast, state.language, syncContentSignature]);
+    },
+    [
+      computeSyncSignature,
+      dismissWelcomeOnboarding,
+      markTutorialSeen,
+      restoreState,
+      setCloudSyncMeta,
+      showActionToast,
+      state.language,
+    ]
+  );
 
   const handleSignOutCloud = useCallback(async () => {
     try {
@@ -1699,6 +1746,48 @@ export default function App() {
       );
     }
   }, [setCloudSyncMeta, showActionToast, state.language]);
+
+  // Real-time cross-device listener (Cloud Firestore users/{uid}) for instant phone <-> tablet sync
+  useEffect(() => {
+    if (!cloudUser || !state.cloudSyncEnabled) return;
+
+    const unsub = subscribeCloudSnapshot(
+      cloudUser,
+      (record, hasPendingWrites) => {
+        if (hasPendingWrites || !record || !record.snapshot || cloudSyncBusyRef.current) {
+          return;
+        }
+        const remoteSig = computeSyncSignature(record.snapshot);
+        if (
+          remoteSig === syncContentSignatureRef.current ||
+          remoteSig === lastSyncedSignatureRef.current
+        ) {
+          return;
+        }
+        const localSyncIso = latestStateRef.current.lastCloudSyncAt;
+        const remoteMs = Date.parse(record.updatedAtIso);
+        const localMs = localSyncIso ? Date.parse(localSyncIso) : 0;
+        if (!Number.isNaN(remoteMs) && !Number.isNaN(localMs) && localMs > 0 && remoteMs <= localMs) {
+          return;
+        }
+
+        skipNextAutoPushRef.current = true;
+        lastSyncedSignatureRef.current = remoteSig;
+        restoreState({
+          ...record.snapshot,
+          cloudSyncEnabled: true,
+          lastCloudSyncAt: record.updatedAtIso,
+          cloudAccountEmail: cloudUser.email,
+        });
+        setCloudPendingOfflineSync(false);
+      },
+      () => {
+        // Real-time listener errors are handled gracefully while local storage stays active
+      }
+    );
+
+    return () => unsub();
+  }, [cloudUser, state.cloudSyncEnabled, computeSyncSignature, restoreState]);
 
   // Debounced auto-push to Firestore when signed in & Auto-Sync is enabled
   useEffect(() => {
@@ -1726,7 +1815,7 @@ export default function App() {
 
     const timer = window.setTimeout(() => {
       void handleSyncCloudNow(true);
-    }, 4500);
+    }, 1800);
 
     return () => window.clearTimeout(timer);
   }, [cloudUser, state.cloudSyncEnabled, syncContentSignature, isOnline, handleSyncCloudNow]);
@@ -1966,11 +2055,124 @@ export default function App() {
           try {
             new Notification('Cattery Journal - Daily Trackers', {
               body: msg,
+              icon: '/pwa-192x192.png',
             });
           } catch {
             // ignore notification API errors in sandboxed iframes
           }
         }
+        return;
+      }
+
+      // Scheduled daily PWA reminders (Cat Feeding, Daily Tarot, Evening Goal Summary)
+      const pwaCfg = {
+        catFeedingEnabled: state.pwaReminderSettings?.catFeedingEnabled ?? true,
+        catFeedingTime: state.pwaReminderSettings?.catFeedingTime ?? '12:00',
+        dailyTarotEnabled: state.pwaReminderSettings?.dailyTarotEnabled ?? true,
+        dailyTarotTime: state.pwaReminderSettings?.dailyTarotTime ?? '08:30',
+        eveningSummaryEnabled: state.pwaReminderSettings?.eveningSummaryEnabled ?? true,
+        eveningSummaryTime: state.pwaReminderSettings?.eveningSummaryTime ?? '20:30',
+      };
+
+      const dispatchPwaAlert = (fireKey: string, timeStr: string, title: string, body: string) => {
+        const sig = `${currentDayKey}T${timeStr}`;
+        if (firedMap[fireKey] === sig) return false;
+        const dueMs = new Date(`${currentDayKey}T${timeStr}:00`).getTime();
+        if (Number.isNaN(dueMs)) return false;
+        const diff = now.getTime() - dueMs;
+        if (diff < 0 || diff > 2 * 3600000) return false;
+
+        playGentleAlertChime();
+        showActionToast(title, body);
+        const nextFired = { ...firedMap, [fireKey]: sig };
+        setFiredMap(nextFired);
+        try {
+          localStorage.setItem(NOTIFIED_STORAGE_KEY, JSON.stringify(nextFired));
+        } catch {
+          // ignore quota error
+        }
+
+        if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
+          const notifOpts: NotificationOptions = {
+            body,
+            icon: '/pwa-192x192.png',
+            badge: '/favicon-32x32.png',
+            tag: `${fireKey}-${currentDayKey}`,
+          };
+          if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
+            navigator.serviceWorker.ready
+              .then((reg) => reg.showNotification(title, notifOpts))
+              .catch(() => {
+                try {
+                  new Notification(title, notifOpts);
+                } catch {
+                  // ignore sandboxed notification errors
+                }
+              });
+          } else {
+            try {
+              new Notification(title, notifOpts);
+            } catch {
+              // ignore sandboxed notification errors
+            }
+          }
+        }
+        return true;
+      };
+
+      const isEnNow = state.language === 'en';
+      if (pwaCfg.dailyTarotEnabled && !state.dailyLogs[currentDayKey]?.tarotDraw) {
+        const fired = dispatchPwaAlert(
+          'pwa_daily_tarot',
+          pwaCfg.dailyTarotTime,
+          isEnNow ? '🔮 Daily Tarot Reminder' : '🔮 ถึงเวลาเปิดไพ่ประจำวันแล้ว',
+          isEnNow
+            ? 'Draw your daily tarot card for a gentle note from Daily Sister.'
+            : 'แวะมาเปิดไพ่ประจำวันและรับกำลังใจดีๆ จากพี่สาวประจำวันกันนะคะ'
+        );
+        if (fired) return;
+      }
+
+      if (pwaCfg.catFeedingEnabled) {
+        const activeCats = state.cats.filter(
+          (c) => c.unlocked && !c.inHallOfFame && !c.archivedRetired
+        );
+        const hungryCount = activeCats.filter((c) => (c.fullness ?? 100) < 85).length;
+        if (activeCats.length > 0) {
+          const fired = dispatchPwaAlert(
+            'pwa_cat_feeding',
+            pwaCfg.catFeedingTime,
+            isEnNow ? '🐟 Cat Feeding Reminder' : '🐟 เตือนป้อนอาหารน้องแมว',
+            hungryCount > 0
+              ? isEnNow
+                ? `${hungryCount} companion cat${hungryCount > 1 ? 's are' : ' is'} waiting for snacks in your Cattery!`
+                : `มีน้องแมว ${hungryCount} ตัวกำลังรอขนมและคำชมอยู่ในบ้านแมวนะคะ`
+              : isEnNow
+              ? 'Drop by your Cattery to pat and feed your companion cats!'
+              : 'แวะไปลูบหัวและป้อนขนมให้น้องแมวในบ้านแมวกันเถอะ!'
+          );
+          if (fired) return;
+        }
+      }
+
+      if (pwaCfg.eveningSummaryEnabled) {
+        const activeGoals = state.goals.filter((g) => !g.trackingEnded);
+        const todayProgressMap = state.dailyLogs[currentDayKey]?.goalProgress || {};
+        const doneCount = activeGoals.filter(
+          (g) => (todayProgressMap[g.id] || 0) >= Math.max(1, g.dailyTarget || 1)
+        ).length;
+        dispatchPwaAlert(
+          'pwa_evening_summary',
+          pwaCfg.eveningSummaryTime,
+          isEnNow ? '🌙 Evening Goal Summary' : '🌙 เตือนสรุปเป้าหมายช่วงค่ำ',
+          activeGoals.length > 0
+            ? isEnNow
+              ? `You completed ${doneCount}/${activeGoals.length} goals today. Log your evening check-in before rest!`
+              : `วันนี้คุณทำสำเร็จแล้ว ${doneCount}/${activeGoals.length} เป้าหมาย แวะมาเช็กอินสรุปวันก่อนเข้านอนกันนะคะ`
+            : isEnNow
+            ? 'Take a cozy minute to reflect and jot down your day.'
+            : 'แวะมาจดบันทึกเรื่องราวดีๆ และสรุปวันเบาๆ ก่อนเข้านอนกันนะคะ'
+        );
       }
     };
 
@@ -1980,13 +2182,16 @@ export default function App() {
   }, [
     state.bujoEntries,
     state.goals,
+    state.cats,
     state.dailyLogs,
     state.language,
     state.timePeriodSchedule,
     state.customDayStart,
     state.notificationsEnabled,
+    state.pwaReminderSettings,
     firedMap,
     mutedTodayIds,
+    showActionToast,
   ]);
 
   if ((hasBiometricLock || hasPinLock) && !isUnlocked) {
@@ -2839,6 +3044,9 @@ export default function App() {
         isOpen={onboardingModalOpen}
         language={state.language}
         initialStage={onboardingStartStage}
+        cloudUser={cloudUser}
+        cloudSyncBusy={cloudSyncBusy}
+        onSignInCloud={() => handleSignInCloud({ fromOnboarding: true })}
         onSelectLanguage={handleChooseInitialLanguage}
         onSaveFirstGoal={(payload) => {
           completeFirstTimeOnboarding(payload);
@@ -3219,12 +3427,13 @@ export default function App() {
         onSetTrackSleepEnabled={setTrackSleepEnabled}
         onSetTrackStepsEnabled={setTrackStepsEnabled}
         onSetNotificationsEnabled={setNotificationsEnabled}
+        onUpdatePwaReminderSettings={updatePwaReminderSettings}
         onSyncGoogleFitNow={(force) => handleSyncGoogleFit(force, false)}
         googleFitSyncBusy={googleFitSyncBusy}
         cloudUser={cloudUser}
         cloudSyncBusy={cloudSyncBusy}
         cloudPendingOfflineSync={cloudPendingOfflineSync}
-        onSignInCloud={handleSignInCloud}
+        onSignInCloud={() => handleSignInCloud()}
         onSignOutCloud={handleSignOutCloud}
         onToggleCloudAutoSync={(enabled) => setCloudSyncMeta({ cloudSyncEnabled: enabled })}
         onSyncCloudNow={() => handleSyncCloudNow(false)}

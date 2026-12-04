@@ -208,11 +208,17 @@
     }
   },
   "firestore": {
+    "/users/{userId}": {
+      "schema": {
+        "$ref": "#/entities/UserSyncSnapshot"
+      },
+      "description": "Primary strictly owner-only real-time cloud sync document storing each authenticated user's complete Cattery Journal state across mobile, tablet, and desktop."
+    },
     "/userSync/{userId}": {
       "schema": {
         "$ref": "#/entities/UserSyncSnapshot"
       },
-      "description": "Strictly owner-only private cloud backup document for each authenticated user's Cattery Journal."
+      "description": "Legacy strictly owner-only private cloud backup document retained for seamless migration of prior backups."
     },
     "/familyRooms/{roomId}": {
       "schema": {

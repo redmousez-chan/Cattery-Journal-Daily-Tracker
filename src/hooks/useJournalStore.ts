@@ -3328,6 +3328,24 @@ export function useJournalStore() {
     }));
   }, []);
 
+  const updatePwaReminderSettings = useCallback(
+    (patch: Partial<NonNullable<AppState['pwaReminderSettings']>>) => {
+      setState((prev) => ({
+        ...prev,
+        pwaReminderSettings: {
+          catFeedingEnabled: prev.pwaReminderSettings?.catFeedingEnabled ?? true,
+          catFeedingTime: prev.pwaReminderSettings?.catFeedingTime ?? '12:00',
+          dailyTarotEnabled: prev.pwaReminderSettings?.dailyTarotEnabled ?? true,
+          dailyTarotTime: prev.pwaReminderSettings?.dailyTarotTime ?? '08:30',
+          eveningSummaryEnabled: prev.pwaReminderSettings?.eveningSummaryEnabled ?? true,
+          eveningSummaryTime: prev.pwaReminderSettings?.eveningSummaryTime ?? '20:30',
+          ...patch,
+        },
+      }));
+    },
+    []
+  );
+
   const toggleRestDay = useCallback((dateKey?: string, explicitValue?: boolean) => {
     setState((prev) => {
       const targetDate = dateKey || getLogicalTodayKey(prev.customDayStart);
@@ -4058,6 +4076,7 @@ export function useJournalStore() {
     setTrackSleepEnabled,
     setTrackStepsEnabled,
     setNotificationsEnabled,
+    updatePwaReminderSettings,
     applyGoogleFitSync,
     dismissGoalReminderToday,
     restoreGoalReminderToday,

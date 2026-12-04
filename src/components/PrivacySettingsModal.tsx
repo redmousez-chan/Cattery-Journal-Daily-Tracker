@@ -125,6 +125,7 @@ import type {
   PeriodTrackerSettings,
   PlannerDefaultView,
   PlannerSectionId,
+  PwaReminderSettings,
   TimePeriodSchedule,
 } from '../types/journal';
 import {
@@ -178,6 +179,7 @@ interface PrivacySettingsModalProps {
   onSetTrackSleepEnabled?: (enabled: boolean) => void;
   onSetTrackStepsEnabled?: (enabled: boolean) => void;
   onSetNotificationsEnabled?: (enabled: boolean) => void;
+  onUpdatePwaReminderSettings?: (patch: Partial<PwaReminderSettings>) => void;
   onSyncGoogleFitNow?: (forceConnect?: boolean) => Promise<void>;
   googleFitSyncBusy?: boolean;
   cloudUser?: CloudUserProfile | null;
@@ -272,6 +274,7 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
   onSetTrackSleepEnabled,
   onSetTrackStepsEnabled,
   onSetNotificationsEnabled,
+  onUpdatePwaReminderSettings,
   onSyncGoogleFitNow,
   googleFitSyncBusy = false,
   cloudUser = null,
@@ -498,16 +501,36 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
       const perm = await Notification.requestPermission();
       setNotifPermission(perm);
       if (perm === 'granted') {
-        try {
-          new Notification('Cattery Journal - Daily Trackers', {
-            body: isEn
-              ? 'Notifications enabled! We will alert you when scheduled notes are due.'
-              : 'เปิดการแจ้งเตือนสำเร็จ! ระบบจะแจ้งเตือนเมื่อถึงวันและเวลาของโน้ตคุณ',
-          });
-        } catch {
-          // ignore sandboxed notification errors
+        const title = 'Cattery Journal - Daily Trackers';
+        const notifOpts: NotificationOptions = {
+          body: isEn
+            ? 'Notifications enabled! We will remind you for cat feeding, daily tarot, and evening goal summaries.'
+            : 'เปิดการแจ้งเตือนสำเร็จ! ระบบจะแจ้งเตือนป้อนอาหารแมว เปิดไพ่ประจำวัน และสรุปเป้าหมายช่วงค่ำให้ค่ะ',
+          icon: '/pwa-192x192.png',
+          badge: '/favicon-32x32.png',
+        };
+        if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
+          navigator.serviceWorker.ready
+            .then((reg) => reg.showNotification(title, notifOpts))
+            .catch(() => {
+              try {
+                new Notification(title, notifOpts);
+              } catch {
+                // ignore sandboxed notification errors
+              }
+            });
+        } else {
+          try {
+            new Notification(title, notifOpts);
+          } catch {
+            // ignore sandboxed notification errors
+          }
         }
-        notify(isEn ? 'System + In-App alerts are active!' : 'เปิดการแจ้งเตือนระบบ + เสียงเตือนในแอปเรียบร้อยแล้ว');
+        notify(
+          isEn
+            ? 'PWA System + In-App alerts are active!'
+            : 'อนุญาตแจ้งเตือน PWA และเสียงเตือนในแอปเรียบร้อยแล้ว!'
+        );
       } else {
         notify(
           isEn
@@ -2109,26 +2132,173 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                         />
                       </button>
                     </div>
-                    <div className="flex flex-wrap gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
                       <button
                         type="button"
                         onClick={handleRequestBrowserNotifications}
-                        className="min-h-[38px] px-3.5 rounded-xl bg-[#2F6B4F] text-white text-xs font-medium shrink-0 inline-flex items-center gap-1.5"
+                        className="min-h-[40px] px-3.5 rounded-xl bg-[#2F6B4F] text-white text-xs font-semibold shrink-0 inline-flex items-center gap-1.5 hover:bg-[#25573F] shadow-xs"
                       >
                         <Bell className="w-3.5 h-3.5" />
-                        <span>{isEn ? 'Test Alert' : 'ทดสอบแจ้งเตือน'}</span>
+                        <span>
+                          {notifPermission === 'granted'
+                            ? isEn
+                              ? 'Test PWA Notification'
+                              : 'ทดสอบการแจ้งเตือน PWA'
+                            : isEn
+                            ? 'Enable Notifications'
+                            : 'ขออนุญาตแจ้งเตือน (Enable Notifications)'}
+                        </span>
                       </button>
                       <button
                         type="button"
                         onClick={handleExportRemindersToIcs}
-                        className="min-h-[38px] px-3.5 rounded-xl border border-black/12 dark:border-white/15 text-xs font-medium hover:border-[#2F6B4F] inline-flex items-center gap-1.5"
+                        className="min-h-[40px] px-3.5 rounded-xl border border-black/12 dark:border-white/15 text-xs font-medium hover:border-[#2F6B4F] inline-flex items-center gap-1.5"
                       >
                         <Download className="w-3.5 h-3.5 text-[#2F6B4F] dark:text-[#7AC49D]" />
                         <span>
                           {isEn ? 'Export Reminders (.ics)' : 'ส่งออกลงปฏิทินมือถือ (.ics)'}
                         </span>
                       </button>
+                      <span
+                        className={`text-[11px] font-medium px-2.5 py-1 rounded-full ${
+                          notifPermission === 'granted'
+                            ? 'bg-emerald-500/12 text-emerald-700 dark:text-emerald-300'
+                            : notifPermission === 'denied'
+                            ? 'bg-rose-500/12 text-rose-700 dark:text-rose-300'
+                            : 'bg-black/6 dark:bg-white/10 text-[#5E6B63] dark:text-[#98A69D]'
+                        }`}
+                      >
+                        {notifPermission === 'granted'
+                          ? isEn
+                            ? 'Allowed'
+                            : 'อนุญาตแล้ว'
+                          : notifPermission === 'denied'
+                          ? isEn
+                            ? 'Blocked in Browser'
+                            : 'ถูกบล็อกในเบราว์เซอร์'
+                          : isEn
+                          ? 'Not Enabled Yet'
+                          : 'ยังไม่ได้อนุญาต'}
+                      </span>
                     </div>
+
+                    {/* Daily Scheduled PWA Reminders (Cat Feeding, Daily Tarot, Evening Summary) */}
+                    {onUpdatePwaReminderSettings && state.notificationsEnabled !== false && (() => {
+                      const pwaCfg: PwaReminderSettings = {
+                        catFeedingEnabled: state.pwaReminderSettings?.catFeedingEnabled ?? true,
+                        catFeedingTime: state.pwaReminderSettings?.catFeedingTime ?? '12:00',
+                        dailyTarotEnabled: state.pwaReminderSettings?.dailyTarotEnabled ?? true,
+                        dailyTarotTime: state.pwaReminderSettings?.dailyTarotTime ?? '08:30',
+                        eveningSummaryEnabled: state.pwaReminderSettings?.eveningSummaryEnabled ?? true,
+                        eveningSummaryTime: state.pwaReminderSettings?.eveningSummaryTime ?? '20:30',
+                      };
+                      const reminderRows: Array<{
+                        key: 'catFeeding' | 'dailyTarot' | 'eveningSummary';
+                        emoji: string;
+                        title: string;
+                        desc: string;
+                        enabled: boolean;
+                        time: string;
+                        onToggle: (next: boolean) => void;
+                        onTimeChange: (nextTime: string) => void;
+                      }> = [
+                        {
+                          key: 'dailyTarot',
+                          emoji: '🔮',
+                          title: isEn ? 'Daily Tarot Reminder' : 'เตือนเปิดไพ่ประจำวัน',
+                          desc: isEn
+                            ? 'Remind if today’s tarot card has not been drawn yet'
+                            : 'เตือนเมื่อยังไม่ได้เปิดไพ่ประจำวันของวันนี้',
+                          enabled: pwaCfg.dailyTarotEnabled,
+                          time: pwaCfg.dailyTarotTime,
+                          onToggle: (v) => onUpdatePwaReminderSettings({ dailyTarotEnabled: v }),
+                          onTimeChange: (t) => onUpdatePwaReminderSettings({ dailyTarotTime: t }),
+                        },
+                        {
+                          key: 'catFeeding',
+                          emoji: '🐟',
+                          title: isEn ? 'Cat Feeding Reminder' : 'เตือนป้อนอาหารน้องแมว',
+                          desc: isEn
+                            ? 'Gentle alert to feed and pet your companion cats'
+                            : 'เตือนแวะไปลูบหัวและป้อนขนมให้น้องแมวในบ้านแมว',
+                          enabled: pwaCfg.catFeedingEnabled,
+                          time: pwaCfg.catFeedingTime,
+                          onToggle: (v) => onUpdatePwaReminderSettings({ catFeedingEnabled: v }),
+                          onTimeChange: (t) => onUpdatePwaReminderSettings({ catFeedingTime: t }),
+                        },
+                        {
+                          key: 'eveningSummary',
+                          emoji: '🌙',
+                          title: isEn ? 'Evening Goal Summary' : 'เตือนสรุปเป้าหมายช่วงค่ำ',
+                          desc: isEn
+                            ? 'Daily progress recap before winding down for bed'
+                            : 'แจ้งยอดเป้าหมายที่ทำสำเร็จวันนี้ก่อนเข้านอน',
+                          enabled: pwaCfg.eveningSummaryEnabled,
+                          time: pwaCfg.eveningSummaryTime,
+                          onToggle: (v) => onUpdatePwaReminderSettings({ eveningSummaryEnabled: v }),
+                          onTimeChange: (t) => onUpdatePwaReminderSettings({ eveningSummaryTime: t }),
+                        },
+                      ];
+                      return (
+                        <div className="rounded-2xl bg-[#FAF8F4] dark:bg-[#111915] border border-black/8 dark:border-white/10 p-3.5 space-y-2.5">
+                          <div className="text-xs font-semibold text-[#1A2620] dark:text-[#EDF2EE]">
+                            {isEn
+                              ? 'Daily Scheduled PWA Reminders'
+                              : 'ตั้งเวลาการแจ้งเตือนประจำวัน (PWA Reminders)'}
+                          </div>
+                          <div className="space-y-2">
+                            {reminderRows.map((row) => (
+                              <div
+                                key={row.key}
+                                className="flex flex-wrap items-center justify-between gap-2.5 rounded-xl bg-white dark:bg-[#17211C] border border-black/6 dark:border-white/8 px-3 py-2.5"
+                              >
+                                <div className="flex items-start gap-2 min-w-0 flex-1">
+                                  <span className="text-base leading-none mt-0.5 shrink-0" aria-hidden="true">
+                                    {row.emoji}
+                                  </span>
+                                  <div className="min-w-0">
+                                    <div className="text-xs font-semibold text-[#1A2620] dark:text-white">
+                                      {row.title}
+                                    </div>
+                                    <div className="text-[11px] text-[#5E6B63] dark:text-[#98A69D] leading-snug">
+                                      {row.desc}
+                                    </div>
+                                  </div>
+                                </div>
+                                <div className="flex items-center gap-2 shrink-0">
+                                  <input
+                                    type="time"
+                                    value={row.time}
+                                    disabled={!row.enabled}
+                                    aria-label={row.title}
+                                    onChange={(e) => {
+                                      if (e.target.value) row.onTimeChange(e.target.value);
+                                    }}
+                                    className="h-8 px-2 rounded-lg border border-black/12 dark:border-white/15 bg-[#FAF8F4] dark:bg-[#111915] text-xs font-medium text-[#1A2620] dark:text-white disabled:opacity-40"
+                                  />
+                                  <button
+                                    type="button"
+                                    role="switch"
+                                    aria-checked={row.enabled}
+                                    aria-label={row.title}
+                                    onClick={() => row.onToggle(!row.enabled)}
+                                    className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full transition-colors ${
+                                      row.enabled ? 'bg-[#2F6B4F]' : 'bg-black/15 dark:bg-white/20'
+                                    }`}
+                                  >
+                                    <span
+                                      className={`inline-block h-4 w-4 transform rounded-full bg-white shadow-xs transition-transform ${
+                                        row.enabled ? 'translate-x-6' : 'translate-x-1'
+                                      }`}
+                                    />
+                                  </button>
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      );
+                    })()}
                   </div>
 
                   {/* Period & Ovulation Tracking Master Switch */}
@@ -2685,8 +2855,8 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                                   : 'ออฟไลน์ · บันทึกในเครื่อง'
                                 : cloudUser
                                 ? isEn
-                                  ? 'Cloud Connected'
-                                  : 'เชื่อมต่อ Cloud แล้ว'
+                                  ? 'Real-Time Sync Active'
+                                  : 'ซิงก์เรียลไทม์เปิดอยู่'
                                 : isEn
                                 ? 'Guest · LocalStorage'
                                 : 'โหมด Guest · ในเครื่อง'}
@@ -2699,11 +2869,16 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                                   {cloudUser.displayName}
                                 </span>{' '}
                                 · {cloudUser.email}
+                                <span className="block text-[11px] text-[#2F6B4F] dark:text-[#7AC49D] mt-0.5">
+                                  {isEn
+                                    ? 'Real-time Cloud Firestore sync active across phone & tablet (all 24 cats, decor, goals, BuJo, tarot & coins).'
+                                    : 'ซิงก์ข้อมูลแบบเรียลไทม์ข้ามมือถือและแท็บเล็ตแล้ว (น้องแมวทั้ง 24 ตัว ของแต่งห้อง เป้าหมาย โน้ต ไพ่ และเหรียญ)'}
+                                </span>
                               </>
                             ) : isEn ? (
-                              'Currently using Guest / Offline LocalStorage mode. Connect your Google Account to auto-backup and sync seamlessly across phone, tablet & desktop.'
+                              'Currently using Guest / Offline mode. Sign in with Google to auto-migrate your device data and sync in real time across phone, tablet & shared Family Park.'
                             ) : (
-                              'ใช้งานโหมด Guest (บันทึกในเครื่องอัตโนมัติ) อยู่ — เชื่อมต่อบัญชี Google เพื่อสำรองข้อมูลขึ้น Cloud และซิงค์ข้อมูลระหว่างมือถือกับแท็บเล็ตได้ทันที'
+                              'ใช้งานโหมด Guest (บันทึกในเครื่องอัตโนมัติ) อยู่ — เข้าสู่ระบบด้วย Google เพื่อย้ายข้อมูลขึ้น Cloud และซิงก์แบบเรียลไทม์ข้ามมือถือ แท็บเล็ต และสวนส่วนกลางได้ทันที'
                             )}
                           </p>
                         </div>
@@ -2739,11 +2914,11 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                         >
                           {state.cloudSyncEnabled
                             ? isEn
-                              ? 'Auto-Sync: ON'
-                              : 'ซิงก์อัตโนมัติ: เปิด'
+                              ? 'Real-Time Sync: ON'
+                              : 'ซิงก์เรียลไทม์: เปิด'
                             : isEn
-                            ? 'Auto-Sync: OFF'
-                            : 'ซิงก์อัตโนมัติ: ปิด'}
+                            ? 'Real-Time Sync: OFF'
+                            : 'ซิงก์เรียลไทม์: ปิด'}
                         </button>
                       )}
                     </div>
@@ -2795,15 +2970,34 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                             onClick={() => onSignInCloud?.()}
                             className="min-h-[42px] px-4 rounded-xl bg-[#2F6B4F] text-white text-xs font-semibold hover:bg-[#25573F] disabled:opacity-50 inline-flex items-center gap-2 shadow-xs"
                           >
-                            <CloudUpload className="w-4 h-4 shrink-0" />
+                            <span className="w-4 h-4 rounded-full bg-white flex items-center justify-center shrink-0">
+                              <svg className="w-3 h-3" viewBox="0 0 24 24" aria-hidden="true">
+                                <path
+                                  fill="#4285F4"
+                                  d="M23.49 12.27c0-.79-.07-1.54-.19-2.27H12v4.51h6.47c-.29 1.48-1.14 2.73-2.4 3.58v3h3.86c2.26-2.09 3.56-5.17 3.56-8.82z"
+                                />
+                                <path
+                                  fill="#34A853"
+                                  d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.86-3c-1.08.72-2.45 1.16-4.07 1.16-3.13 0-5.78-2.11-6.73-4.96H1.29v3.09C3.26 21.3 7.31 24 12 24z"
+                                />
+                                <path
+                                  fill="#FBBC05"
+                                  d="M5.27 14.29c-.25-.72-.38-1.49-.38-2.29s.14-1.57.38-2.29V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.98-3.09z"
+                                />
+                                <path
+                                  fill="#EA4335"
+                                  d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.98 3.09c.95-2.85 3.6-4.96 6.73-4.96z"
+                                />
+                              </svg>
+                            </span>
                             <span>
                               {cloudSyncBusy
                                 ? isEn
-                                  ? 'Connecting...'
-                                  : 'กำลังเชื่อมต่อ...'
+                                  ? 'Connecting Google...'
+                                  : 'กำลังเชื่อมต่อ Google...'
                                 : isEn
-                                ? 'Connect Google Account for Cloud Sync'
-                                : 'เชื่อมต่อบัญชี Google (สำรองข้อมูลขึ้น Cloud)'}
+                                ? 'Continue with Google (Cloud Sync)'
+                                : 'เข้าสู่ระบบด้วย Google (Continue with Google)'}
                             </span>
                           </button>
                           <PWAInstallButton language={state.language} alwaysShowGuide />
