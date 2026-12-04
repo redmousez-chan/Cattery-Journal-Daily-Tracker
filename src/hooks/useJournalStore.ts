@@ -132,88 +132,179 @@ export const FOOD_PORTIONS = {
 
 export type FeedPortionType = keyof typeof FOOD_PORTIONS;
 
-function migrateState(parsed: Partial<AppState>): AppState {
+function isPlainObject(val: unknown): val is Record<string, unknown> {
+  return Boolean(val) && typeof val === 'object' && !Array.isArray(val);
+}
+
+function migrateState(rawInput: Partial<AppState> | null | undefined): AppState {
   const initial = createInitialAppState();
-  const migratedGoals: Goal[] = (Array.isArray(parsed.goals) ? parsed.goals : initial.goals).map(
-    (g: any) => {
-      const rawCoat =
-        g.catCoat || DIMENSION_MAP[g.dimension as LifeDimension]?.defaultCatCoat || 'calico';
-      const coat: CatCoat = rawCoat in CAT_COATS ? (rawCoat as CatCoat) : 'calico';
-      return {
-        ...g,
-        catCoat: coat,
-        rewardUnitLabel:
-          g.rewardUnitLabel ||
-          `ทำครบ ${Number(g.dailyTarget || 1).toLocaleString('th-TH')} ${g.unit || 'หน่วย'}/วัน รับอาหารให้${CAT_COATS[coat].nameTh}`,
-      };
-    }
-  );
-
-  let migratedCats: CompanionCat[];
-  if (Array.isArray(parsed.cats) && parsed.cats.length > 0) {
-    const rawCats = parsed.cats.map((c: any) => {
-      const linkedGoal = migratedGoals.find((g) => g.id === c.goalId);
-      const isUnlocked =
-        typeof c.unlocked === 'boolean'
-          ? c.unlocked
-          : linkedGoal
-          ? linkedGoal.currentProgress > 0
-          : true;
-      return {
-        ...c,
-        unlocked: isUnlocked,
-        overfedScore: typeof c.overfedScore === 'number' ? c.overfedScore : 0,
-      };
-    });
-
-    const missingFoodUnits = rawCats.some((c: any) => typeof c.foodUnits !== 'number');
-    if (missingFoodUnits) {
-      const legacyPool = typeof parsed.foodUnits === 'number' ? Math.max(0, parsed.foodUnits) : initial.foodUnits;
-      const unlockedList = rawCats.filter((c: any) => c.unlocked);
-      const targets = unlockedList.length > 0 ? unlockedList : rawCats;
-      const perCat = targets.length > 0 ? Math.floor(legacyPool / targets.length) : 0;
-      let remainder = targets.length > 0 ? legacyPool % targets.length : 0;
-      const targetIds = new Set(targets.map((c: any) => c.id));
-      migratedCats = rawCats.map((c: any) => {
-        if (typeof c.foodUnits === 'number') return c;
-        if (!targetIds.has(c.id)) return { ...c, foodUnits: 0 };
-        const extra = remainder > 0 ? 1 : 0;
-        if (remainder > 0) remainder -= 1;
-        return { ...c, foodUnits: perCat + extra };
-      });
-    } else {
-      migratedCats = rawCats;
-    }
-  } else {
-    const legacyPool = typeof parsed.foodUnits === 'number' ? Math.max(0, parsed.foodUnits) : initial.foodUnits;
-    const unlockedCount = migratedGoals.filter((g) => g.currentProgress > 0).length || migratedGoals.length;
-    const perCat = unlockedCount > 0 ? Math.floor(legacyPool / unlockedCount) : 0;
-    migratedCats = migratedGoals.map((g, idx) => ({
-      id: `cat-${g.id}-${idx}`,
-      name: g.currentProgress > 0 ? CAT_COATS[g.catCoat].defaultNameTh : 'น้องแมวปริศนา',
-      coat: g.catCoat,
-      dimension: g.dimension,
-      goalId: g.id,
-      goalTitle: g.title,
-      unlocked: g.currentProgress > 0,
-      unlockedAt: g.currentProgress > 0 ? g.createdAt : undefined,
-      xp: Math.min(240, Math.round((g.currentProgress / Math.max(1, g.totalTarget)) * 250)),
-      fullness: 65,
-      happiness: 80,
-      mealsEaten: 2,
-      foodUnits: g.currentProgress > 0 ? perCat : 0,
-      overfedScore: 0,
-      createdAt: g.createdAt || getLogicalTodayKey(parsed.customDayStart),
-    }));
+  if (!isPlainObject(rawInput)) {
+    return initial;
   }
 
-  const normalizedCustomDayStart = normalizeCustomDayStart(
-    parsed.customDayStart as Partial<CustomDayStartSettings> | undefined
-  );
-  setActiveLogicalDaySettings(normalizedCustomDayStart);
-  const todayKey = getLogicalTodayKey(normalizedCustomDayStart);
-  const rawDailyLogs = (parsed.dailyLogs || {}) as Record<string, DailyTrackerLog>;
-  const isTodayRestDay = Boolean(rawDailyLogs[todayKey]?.restDay);
+  try {
+    const parsed = rawInput as Partial<AppState>;
+    const rawGoalsList = Array.isArray(parsed.goals) ? parsed.goals : initial.goals;
+    const migratedGoals: Goal[] = rawGoalsList
+      .filter((g: unknown): g is Record<string, any> => isPlainObject(g))
+      .map((g: any, idx: number) => {
+        const dimension: LifeDimension =
+          typeof g.dimension === 'string' && g.dimension in DIMENSION_MAP
+            ? (g.dimension as LifeDimension)
+            : 'physical';
+        const rawCoat =
+          g.catCoat || DIMENSION_MAP[dimension]?.defaultCatCoat || 'calico';
+        const coat: CatCoat =
+          typeof rawCoat === 'string' && rawCoat in CAT_COATS ? (rawCoat as CatCoat) : 'calico';
+        const dailyTarget = Number.isFinite(Number(g.dailyTarget))
+          ? Math.max(1, Number(g.dailyTarget))
+          : 1;
+        const totalTarget = Number.isFinite(Number(g.totalTarget))
+          ? Math.max(1, Number(g.totalTarget))
+          : Math.max(1, dailyTarget * 30);
+        const currentProgress = Number.isFinite(Number(g.currentProgress))
+          ? Math.max(0, Number(g.currentProgress))
+          : 0;
+        const unit = typeof g.unit === 'string' && g.unit.trim() ? g.unit : 'หน่วย';
+        return {
+          ...g,
+          id: typeof g.id === 'string' && g.id ? g.id : `goal-migrated-${idx}`,
+          title: typeof g.title === 'string' && g.title ? g.title : 'เป้าหมายของฉัน',
+          dimension,
+          dailyTarget,
+          totalTarget,
+          currentProgress,
+          unit,
+          catCoat: coat,
+          rewardUnitLabel:
+            typeof g.rewardUnitLabel === 'string' && g.rewardUnitLabel
+              ? g.rewardUnitLabel
+              : `ทำครบ ${dailyTarget.toLocaleString('th-TH')} ${unit}/วัน รับอาหารให้${CAT_COATS[coat].nameTh}`,
+        };
+      });
+
+    let migratedCats: CompanionCat[];
+    const validRawCats = Array.isArray(parsed.cats)
+      ? parsed.cats.filter((c: unknown): c is Record<string, any> => isPlainObject(c))
+      : [];
+    if (validRawCats.length > 0) {
+      const rawCats = validRawCats.map((c: any, idx: number) => {
+        const linkedGoal = migratedGoals.find((g) => g.id === c.goalId);
+        const isUnlocked =
+          typeof c.unlocked === 'boolean'
+            ? c.unlocked
+            : linkedGoal
+            ? linkedGoal.currentProgress > 0
+            : true;
+        const coat: CatCoat =
+          typeof c.coat === 'string' && c.coat in CAT_COATS
+            ? (c.coat as CatCoat)
+            : linkedGoal?.catCoat || 'calico';
+        const dimension: LifeDimension =
+          typeof c.dimension === 'string' && c.dimension in DIMENSION_MAP
+            ? (c.dimension as LifeDimension)
+            : linkedGoal?.dimension || 'physical';
+        return {
+          ...c,
+          id: typeof c.id === 'string' && c.id ? c.id : `cat-migrated-${idx}`,
+          name:
+            typeof c.name === 'string' && c.name.trim()
+              ? c.name
+              : CAT_COATS[coat].defaultNameTh,
+          coat,
+          dimension,
+          xp: Number.isFinite(Number(c.xp)) ? Math.max(0, Number(c.xp)) : 0,
+          fullness: Number.isFinite(Number(c.fullness))
+            ? Math.max(0, Math.min(100, Number(c.fullness)))
+            : 65,
+          happiness: Number.isFinite(Number(c.happiness))
+            ? Math.max(0, Math.min(100, Number(c.happiness)))
+            : 80,
+          mealsEaten: Number.isFinite(Number(c.mealsEaten))
+            ? Math.max(0, Number(c.mealsEaten))
+            : 0,
+          unlocked: isUnlocked,
+          overfedScore: Number.isFinite(Number(c.overfedScore)) ? Number(c.overfedScore) : 0,
+        };
+      });
+
+      const missingFoodUnits = rawCats.some((c: any) => typeof c.foodUnits !== 'number');
+      if (missingFoodUnits) {
+        const legacyPool =
+          typeof parsed.foodUnits === 'number' && Number.isFinite(parsed.foodUnits)
+            ? Math.max(0, parsed.foodUnits)
+            : initial.foodUnits;
+        const unlockedList = rawCats.filter((c: any) => c.unlocked);
+        const targets = unlockedList.length > 0 ? unlockedList : rawCats;
+        const perCat = targets.length > 0 ? Math.floor(legacyPool / targets.length) : 0;
+        let remainder = targets.length > 0 ? legacyPool % targets.length : 0;
+        const targetIds = new Set(targets.map((c: any) => c.id));
+        migratedCats = rawCats.map((c: any) => {
+          if (typeof c.foodUnits === 'number' && Number.isFinite(c.foodUnits)) return c;
+          if (!targetIds.has(c.id)) return { ...c, foodUnits: 0 };
+          const extra = remainder > 0 ? 1 : 0;
+          if (remainder > 0) remainder -= 1;
+          return { ...c, foodUnits: perCat + extra };
+        });
+      } else {
+        migratedCats = rawCats;
+      }
+    } else {
+      const legacyPool =
+        typeof parsed.foodUnits === 'number' && Number.isFinite(parsed.foodUnits)
+          ? Math.max(0, parsed.foodUnits)
+          : initial.foodUnits;
+      const unlockedCount =
+        migratedGoals.filter((g) => g.currentProgress > 0).length || migratedGoals.length;
+      const perCat = unlockedCount > 0 ? Math.floor(legacyPool / unlockedCount) : 0;
+      migratedCats = migratedGoals.map((g, idx) => ({
+        id: `cat-${g.id}-${idx}`,
+        name: g.currentProgress > 0 ? CAT_COATS[g.catCoat].defaultNameTh : 'น้องแมวปริศนา',
+        coat: g.catCoat,
+        dimension: g.dimension,
+        goalId: g.id,
+        goalTitle: g.title,
+        unlocked: g.currentProgress > 0,
+        unlockedAt: g.currentProgress > 0 ? g.createdAt : undefined,
+        xp: Math.min(240, Math.round((g.currentProgress / Math.max(1, g.totalTarget)) * 250)),
+        fullness: 65,
+        happiness: 80,
+        mealsEaten: 2,
+        foodUnits: g.currentProgress > 0 ? perCat : 0,
+        overfedScore: 0,
+        createdAt: g.createdAt || getLogicalTodayKey(parsed.customDayStart),
+      }));
+    }
+
+    const normalizedCustomDayStart = normalizeCustomDayStart(
+      isPlainObject(parsed.customDayStart)
+        ? (parsed.customDayStart as Partial<CustomDayStartSettings>)
+        : undefined
+    );
+    setActiveLogicalDaySettings(normalizedCustomDayStart);
+    const todayKey = getLogicalTodayKey(normalizedCustomDayStart);
+    const rawDailyLogsInput = isPlainObject(parsed.dailyLogs) ? parsed.dailyLogs : {};
+    const rawDailyLogs: Record<string, DailyTrackerLog> = {};
+    for (const [dateKey, rawLog] of Object.entries(rawDailyLogsInput)) {
+      if (!isPlainObject(rawLog)) continue;
+      const log = rawLog as Record<string, any>;
+      rawDailyLogs[dateKey] = {
+        ...log,
+        date: typeof log.date === 'string' && log.date ? log.date : dateKey,
+        goalProgress: isPlainObject(log.goalProgress)
+          ? (log.goalProgress as Record<string, number>)
+          : {},
+        moodTags: Array.isArray(log.moodTags)
+          ? log.moodTags.filter((t: unknown): t is string => typeof t === 'string')
+          : [],
+        focusDimensions: Array.isArray(log.focusDimensions)
+          ? (log.focusDimensions.filter(
+              (d: unknown): d is LifeDimension => typeof d === 'string' && d in DIMENSION_MAP
+            ) as LifeDimension[])
+          : [],
+      };
+    }
+    const isTodayRestDay = Boolean(rawDailyLogs[todayKey]?.restDay);
   const countRestDaysBetween = (startKey: string, endKey: string): number => {
     let count = 0;
     for (const [dKey, log] of Object.entries(rawDailyLogs)) {
@@ -357,11 +448,19 @@ function migrateState(parsed: Partial<AppState>): AppState {
 
   const rawEntries: BuJoEntry[] = (
     Array.isArray(parsed.bujoEntries) ? parsed.bujoEntries : initial.bujoEntries
-  ).map((entry: BuJoEntry) => ({
-    ...entry,
-    folder: entry.folder === 'สุขภาพและความดัน' ? 'สุขภาพ' : entry.folder,
-    topic: entry.topic === 'สุขภาพและความดัน' ? 'สุขภาพ' : entry.topic,
-  }));
+  )
+    .filter((entry: unknown): entry is BuJoEntry => isPlainObject(entry))
+    .map((entry: BuJoEntry, idx: number) => ({
+      ...entry,
+      id: typeof entry.id === 'string' && entry.id ? entry.id : `bujo-migrated-${idx}`,
+      date: typeof entry.date === 'string' && entry.date ? entry.date : todayKey,
+      content: typeof entry.content === 'string' ? entry.content : '',
+      tags: Array.isArray(entry.tags)
+        ? entry.tags.filter((t): t is string => typeof t === 'string')
+        : [],
+      folder: entry.folder === 'สุขภาพและความดัน' ? 'สุขภาพ' : entry.folder,
+      topic: entry.topic === 'สุขภาพและความดัน' ? 'สุขภาพ' : entry.topic,
+    }));
 
   // Automatic rollover: if user took no action on unfinished tasks from past days, carry them over to today automatically
   const shouldAutoRollover = parsed.autoRolloverDate !== todayKey;
@@ -385,44 +484,130 @@ function migrateState(parsed: Partial<AppState>): AppState {
       })
     : rawEntries;
 
+  const rawPrivacy = isPlainObject(parsed.privacy) ? parsed.privacy : {};
+  const rawPwaRem = isPlainObject(parsed.pwaReminderSettings)
+    ? (parsed.pwaReminderSettings as Partial<NonNullable<AppState['pwaReminderSettings']>>)
+    : {};
+
   return {
     ...initial,
     ...parsed,
+    userName:
+      typeof parsed.userName === 'string' && parsed.userName.trim()
+        ? parsed.userName
+        : initial.userName,
+    theme: parsed.theme === 'dark' ? 'dark' : 'light',
+    points:
+      typeof parsed.points === 'number' && Number.isFinite(parsed.points)
+        ? Math.max(0, parsed.points)
+        : initial.points,
+    hasCompletedFirstGoal:
+      typeof parsed.hasCompletedFirstGoal === 'boolean'
+        ? parsed.hasCompletedFirstGoal
+        : migratedGoals.length > 0,
     hasSeenTutorial: typeof parsed.hasSeenTutorial === 'boolean' ? parsed.hasSeenTutorial : false,
     hasCompletedWelcomeOnboarding:
       typeof parsed.hasCompletedWelcomeOnboarding === 'boolean'
         ? parsed.hasCompletedWelcomeOnboarding
         : migratedGoals.length > 0,
     googleFitEnabled: Boolean(parsed.googleFitEnabled),
-    lastGoogleFitSyncAt: parsed.lastGoogleFitSyncAt,
+    lastGoogleFitSyncAt:
+      typeof parsed.lastGoogleFitSyncAt === 'string' ? parsed.lastGoogleFitSyncAt : undefined,
     trackSleepEnabled: typeof parsed.trackSleepEnabled === 'boolean' ? parsed.trackSleepEnabled : true,
     trackStepsEnabled: typeof parsed.trackStepsEnabled === 'boolean' ? parsed.trackStepsEnabled : true,
+    notificationsEnabled:
+      typeof parsed.notificationsEnabled === 'boolean' ? parsed.notificationsEnabled : true,
+    pwaReminderSettings: {
+      catFeedingEnabled:
+        typeof rawPwaRem.catFeedingEnabled === 'boolean' ? rawPwaRem.catFeedingEnabled : true,
+      catFeedingTime:
+        typeof rawPwaRem.catFeedingTime === 'string' && /^\d{2}:\d{2}$/.test(rawPwaRem.catFeedingTime)
+          ? rawPwaRem.catFeedingTime
+          : '12:00',
+      dailyTarotEnabled:
+        typeof rawPwaRem.dailyTarotEnabled === 'boolean' ? rawPwaRem.dailyTarotEnabled : true,
+      dailyTarotTime:
+        typeof rawPwaRem.dailyTarotTime === 'string' && /^\d{2}:\d{2}$/.test(rawPwaRem.dailyTarotTime)
+          ? rawPwaRem.dailyTarotTime
+          : '08:30',
+      eveningSummaryEnabled:
+        typeof rawPwaRem.eveningSummaryEnabled === 'boolean'
+          ? rawPwaRem.eveningSummaryEnabled
+          : true,
+      eveningSummaryTime:
+        typeof rawPwaRem.eveningSummaryTime === 'string' &&
+        /^\d{2}:\d{2}$/.test(rawPwaRem.eveningSummaryTime)
+          ? rawPwaRem.eveningSummaryTime
+          : '20:30',
+    },
     goals: migratedGoals,
     cats: normalizedCats,
+    dailyLogs: rawDailyLogs,
     bujoEntries: normalizedBujoEntries,
+    transactions: Array.isArray(parsed.transactions)
+      ? parsed.transactions.filter((tx: unknown): tx is FinanceTransaction => isPlainObject(tx))
+      : [],
+    emailAccounts: Array.isArray(parsed.emailAccounts)
+      ? parsed.emailAccounts.filter((acc: unknown): acc is ConnectedEmailAccount =>
+          isPlainObject(acc)
+        )
+      : [],
+    calendarEvents: Array.isArray(parsed.calendarEvents)
+      ? parsed.calendarEvents.filter((ev: unknown): ev is CalendarEventItem => isPlainObject(ev))
+      : [],
     foodUnits: totalFoodUnits,
-    weeklyBonusKeys: Array.isArray(parsed.weeklyBonusKeys) ? parsed.weeklyBonusKeys : [],
-    todoList: Array.isArray(parsed.todoList) ? parsed.todoList : initial.todoList,
-    shoppingList: Array.isArray(parsed.shoppingList) ? parsed.shoppingList : initial.shoppingList,
+    weeklyBonusKeys: Array.isArray(parsed.weeklyBonusKeys)
+      ? parsed.weeklyBonusKeys.filter((k: unknown): k is string => typeof k === 'string')
+      : [],
+    todoList: Array.isArray(parsed.todoList)
+      ? parsed.todoList.filter((item: unknown): item is TodoItem => isPlainObject(item))
+      : initial.todoList,
+    shoppingList: Array.isArray(parsed.shoppingList)
+      ? parsed.shoppingList.filter((item: unknown): item is ShoppingItem => isPlainObject(item))
+      : initial.shoppingList,
     privacy: {
       ...initial.privacy,
-      ...(parsed.privacy || {}),
+      ...rawPrivacy,
+      pinEnabled: Boolean((rawPrivacy as any).pinEnabled && (rawPrivacy as any).pinHash),
+      biometricEnabled: Boolean(
+        (rawPrivacy as any).biometricEnabled && (rawPrivacy as any).biometricCredentialId
+      ),
     },
+    customDayStart: normalizedCustomDayStart,
+    timePeriodSchedule: normalizeTimePeriodSchedule(
+      isPlainObject(parsed.timePeriodSchedule)
+        ? (parsed.timePeriodSchedule as Partial<TimePeriodSchedule>)
+        : undefined
+    ),
+    folderDatabases: isPlainObject(parsed.folderDatabases)
+      ? (parsed.folderDatabases as Record<string, FolderDatabaseConfig>)
+      : {},
+    snoozedGoalsUntil: isPlainObject(parsed.snoozedGoalsUntil)
+      ? (parsed.snoozedGoalsUntil as Record<string, string>)
+      : {},
     customTopics:
       Array.isArray(parsed.customTopics) && parsed.customTopics.length > 0
-        ? parsed.customTopics
+        ? parsed.customTopics.filter((t: unknown): t is string => typeof t === 'string')
         : initial.customTopics,
     customFolders: normalizedFolders.length > 0 ? normalizedFolders : DEFAULT_NOTION_FOLDERS,
     customTags:
       Array.isArray(parsed.customTags) && parsed.customTags.length > 0
-        ? parsed.customTags
+        ? parsed.customTags.filter((t: unknown): t is string => typeof t === 'string')
         : DEFAULT_JOURNAL_TAGS,
-    customActivities: Array.isArray(parsed.customActivities) ? parsed.customActivities : [],
-    ownedCatRoomItems: Array.isArray(parsed.ownedCatRoomItems) ? parsed.ownedCatRoomItems : [],
-    placedCatRoomItems: Array.isArray(parsed.placedCatRoomItems) ? parsed.placedCatRoomItems : [],
-    placedParkItems: Array.isArray(parsed.placedParkItems) ? parsed.placedParkItems : [],
+    customActivities: Array.isArray(parsed.customActivities)
+      ? parsed.customActivities.filter((a: unknown): a is CustomActivityItem => isPlainObject(a))
+      : [],
+    ownedCatRoomItems: Array.isArray(parsed.ownedCatRoomItems)
+      ? parsed.ownedCatRoomItems.filter((i: unknown): i is string => typeof i === 'string')
+      : [],
+    placedCatRoomItems: Array.isArray(parsed.placedCatRoomItems)
+      ? parsed.placedCatRoomItems.filter((i: unknown): i is string => typeof i === 'string')
+      : [],
+    placedParkItems: Array.isArray(parsed.placedParkItems)
+      ? parsed.placedParkItems.filter((i: unknown): i is string => typeof i === 'string')
+      : [],
     routineReminders: Array.isArray(parsed.routineReminders)
-      ? parsed.routineReminders
+      ? parsed.routineReminders.filter((r: unknown): r is string => typeof r === 'string')
       : initial.routineReminders,
     language: parsed.language === 'en' ? 'en' : 'th',
     fontSize:
@@ -477,8 +662,14 @@ function migrateState(parsed: Partial<AppState>): AppState {
             ),
           ];
     })() as CatterySectionConfig[],
-    sharedTreats: typeof parsed.sharedTreats === 'number' ? Math.max(0, parsed.sharedTreats) : 30,
-    totalCatPets: typeof parsed.totalCatPets === 'number' ? Math.max(0, parsed.totalCatPets) : 0,
+    sharedTreats:
+      typeof parsed.sharedTreats === 'number' && Number.isFinite(parsed.sharedTreats)
+        ? Math.max(0, parsed.sharedTreats)
+        : 30,
+    totalCatPets:
+      typeof parsed.totalCatPets === 'number' && Number.isFinite(parsed.totalCatPets)
+        ? Math.max(0, parsed.totalCatPets)
+        : 0,
     plannerDefaultView:
       parsed.plannerDefaultView === 'day' ||
       parsed.plannerDefaultView === 'week' ||
@@ -492,18 +683,24 @@ function migrateState(parsed: Partial<AppState>): AppState {
         : 'day',
     periodSettings: {
       ...DEFAULT_PERIOD_SETTINGS,
-      ...(parsed.periodSettings || {}),
+      ...(isPlainObject(parsed.periodSettings) ? parsed.periodSettings : {}),
     },
-    periodLogs: Array.isArray(parsed.periodLogs) ? parsed.periodLogs : [],
+    periodLogs: Array.isArray(parsed.periodLogs)
+      ? parsed.periodLogs.filter((p: unknown): p is PeriodCycleEntry => isPlainObject(p))
+      : [],
     budgetSettings: {
       enabled: false,
-      ...(parsed.budgetSettings || {}),
+      ...(isPlainObject(parsed.budgetSettings) ? parsed.budgetSettings : {}),
     },
     cloudSyncEnabled: Boolean(parsed.cloudSyncEnabled),
-    lastCloudSyncAt: parsed.lastCloudSyncAt,
-    cloudAccountEmail: parsed.cloudAccountEmail,
+    lastCloudSyncAt: typeof parsed.lastCloudSyncAt === 'string' ? parsed.lastCloudSyncAt : undefined,
+    cloudAccountEmail:
+      typeof parsed.cloudAccountEmail === 'string' ? parsed.cloudAccountEmail : undefined,
     autoRolloverDate: todayKey,
   };
+  } catch {
+    return initial;
+  }
 }
 
 function loadState(): AppState {
@@ -3108,7 +3305,22 @@ export function useJournalStore() {
   }, []);
 
   const restoreState = useCallback((nextState: AppState) => {
-    setState(migrateState(nextState));
+    try {
+      setState((prev) => {
+        const migrated = migrateState(nextState);
+        // Preserve device-local WebAuthn biometric lock so syncing from another device never causes a biometric lock loop
+        return {
+          ...migrated,
+          privacy: {
+            ...migrated.privacy,
+            biometricEnabled: prev.privacy.biometricEnabled,
+            biometricCredentialId: prev.privacy.biometricCredentialId,
+          },
+        };
+      });
+    } catch {
+      // Ignore malformed external/cloud snapshot payloads rather than crashing UI
+    }
   }, []);
 
   const resetAllData = useCallback(() => {

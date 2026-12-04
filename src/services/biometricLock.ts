@@ -25,27 +25,76 @@ function fromBase64Url(base64url: string): Uint8Array {
 export function isAndroidWebView(): boolean {
   if (typeof navigator === 'undefined') return false;
   const ua = navigator.userAgent || '';
-  return /; wv\)/i.test(ua) || (/Android/i.test(ua) && /Version\/\d+\.\d+/i.test(ua) && !/Chrome\/.*Mobile Safari/i.test(ua));
+  return (
+    /; wv\)/i.test(ua) ||
+    (/Android/i.test(ua) && /Version\/\d+\.\d+/i.test(ua) && !/Chrome\/.*Mobile Safari/i.test(ua))
+  );
 }
 
-export async function getBiometricEnvironmentStatus(): Promise<{
+/**
+ * Detects embedded In-App Browsers (LINE, Facebook, Instagram, Messenger, TikTok, WeChat, etc.)
+ * where WebAuthn platform prompts frequently fail or loop indefinitely.
+ */
+export function isInAppBrowser(): boolean {
+  if (typeof navigator === 'undefined') return false;
+  const ua = navigator.userAgent || '';
+  return /\b(Line|FBAN|FBAV|Instagram|Messenger|BytedanceWebview|Musical_ly|TikTok|MicroMessenger|KAKAOTALK)\b/i.test(
+    ua
+  );
+}
+
+/**
+ * Detects installed Standalone PWA / Home Screen / TWA / APK wrapper modes.
+ */
+export function isStandalonePwa(): boolean {
+  if (typeof window === 'undefined') return false;
+  try {
+    const standaloneMedia =
+      typeof window.matchMedia === 'function' &&
+      (window.matchMedia('(display-mode: standalone)').matches ||
+        window.matchMedia('(display-mode: fullscreen)').matches ||
+        window.matchMedia('(display-mode: minimal-ui)').matches);
+    const iosStandalone = Boolean((navigator as { standalone?: boolean }).standalone);
+    const androidTwa =
+      typeof document !== 'undefined' && document.referrer.startsWith('android-app://');
+    return standaloneMedia || iosStandalone || androidTwa;
+  } catch {
+    return false;
+  }
+}
+
+export interface BiometricEnvironmentStatus {
   supported: boolean;
   inWebView: boolean;
-}> {
+  inAppBrowser: boolean;
+  isStandalone: boolean;
+}
+
+export async function getBiometricEnvironmentStatus(): Promise<BiometricEnvironmentStatus> {
   const inWebView = isAndroidWebView();
+  const inAppBrowser = isInAppBrowser();
+  const isStandalone = isStandalonePwa();
+
   if (
     inWebView ||
+    inAppBrowser ||
     typeof window === 'undefined' ||
-    !window.PublicKeyCredential ||
+    typeof window.PublicKeyCredential === 'undefined' ||
+    typeof PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable !== 'function' ||
     !navigator.credentials
   ) {
-    return { supported: false, inWebView };
+    return { supported: false, inWebView, inAppBrowser, isStandalone };
   }
   try {
     const available = await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable();
-    return { supported: available, inWebView: false };
+    return {
+      supported: Boolean(available),
+      inWebView: false,
+      inAppBrowser: false,
+      isStandalone,
+    };
   } catch {
-    return { supported: false, inWebView };
+    return { supported: false, inWebView, inAppBrowser, isStandalone };
   }
 }
 

@@ -375,9 +375,14 @@ function stripUndefinedForFirestore(value: unknown, stripLargeImages = false): u
 }
 
 function buildSanitizedSnapshot(appState: AppState): Record<string, unknown> {
-  // Exclude volatile transient metadata from nested snapshot to prevent sync loops
+  // Exclude volatile transient metadata & device-bound WebAuthn biometric credentials from cloud sync
   const cleanState: Partial<AppState> = {
     ...appState,
+    privacy: {
+      ...(appState.privacy || { pinEnabled: false, biometricEnabled: false, autoLockMinutes: 0 }),
+      biometricEnabled: false,
+      biometricCredentialId: undefined,
+    },
     // Keep emailAccounts lightweight (omit message bodies if needed)
     emailAccounts: (appState.emailAccounts || []).map((acc) => ({
       ...acc,
@@ -463,22 +468,33 @@ function parseCloudSnapshotDoc(
   user: CloudUserProfile,
   data: Record<string, unknown> | undefined
 ): CloudSnapshotRecord | null {
-  if (!data?.snapshot || typeof data.snapshot !== 'object') return null;
-  const rawStats = (data.stats || {}) as Record<string, unknown>;
-  return {
-    ownerId: String(data.ownerId || user.uid),
-    schemaVersion: Number(data.schemaVersion || 1),
-    userName: String(data.userName || ''),
-    deviceLabel: String(data.deviceLabel || ''),
-    stats: {
-      goalsCount: Number(rawStats.goalsCount || 0),
-      entriesCount: Number(rawStats.entriesCount || 0),
-      catsCount: Number(rawStats.catsCount || 0),
-      transactionsCount: Number(rawStats.transactionsCount || 0),
-    },
-    snapshot: data.snapshot as AppState,
-    updatedAtIso: extractIsoTimestamp(data.updatedAt),
-  };
+  try {
+    if (!data?.snapshot || typeof data.snapshot !== 'object' || Array.isArray(data.snapshot)) {
+      return null;
+    }
+    const rawStats =
+      data.stats && typeof data.stats === 'object' ? (data.stats as Record<string, unknown>) : {};
+    return {
+      ownerId: String(data.ownerId || user.uid),
+      schemaVersion: Number.isFinite(Number(data.schemaVersion)) ? Number(data.schemaVersion) : 1,
+      userName: String(data.userName || ''),
+      deviceLabel: String(data.deviceLabel || ''),
+      stats: {
+        goalsCount: Number.isFinite(Number(rawStats.goalsCount)) ? Number(rawStats.goalsCount) : 0,
+        entriesCount: Number.isFinite(Number(rawStats.entriesCount))
+          ? Number(rawStats.entriesCount)
+          : 0,
+        catsCount: Number.isFinite(Number(rawStats.catsCount)) ? Number(rawStats.catsCount) : 0,
+        transactionsCount: Number.isFinite(Number(rawStats.transactionsCount))
+          ? Number(rawStats.transactionsCount)
+          : 0,
+      },
+      snapshot: data.snapshot as AppState,
+      updatedAtIso: extractIsoTimestamp(data.updatedAt),
+    };
+  } catch {
+    return null;
+  }
 }
 
 export async function pullJournalFromCloud(

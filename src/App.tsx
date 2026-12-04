@@ -2202,6 +2202,14 @@ export default function App() {
         pinEnabled={state.privacy.pinEnabled}
         expectedHash={state.privacy.pinHash}
         onUnlock={() => setIsUnlocked(true)}
+        onBypassBiometric={() => {
+          showActionToast(
+            isEn ? 'Entered app (Biometric skipped)' : 'เข้าแอปเรียบร้อยแล้ว (ข้ามการสแกนชั่วคราว)',
+            isEn
+              ? 'You can set an in-app PIN anytime in Settings > Security.'
+              : 'สามารถตั้งหรือเปลี่ยนเป็นรหัส PIN ในแอปได้ในหน้าตั้งค่าค่ะ'
+          );
+        }}
       />
     );
   }

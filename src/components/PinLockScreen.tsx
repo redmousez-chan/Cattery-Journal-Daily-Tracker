@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Lock,
   Delete,
@@ -6,9 +6,13 @@ import {
   Fingerprint,
   ScanFace,
   KeyRound,
+  Unlock,
 } from 'lucide-react';
 import { hashPin } from '../services/privacyCrypto';
-import { verifyDeviceBiometric } from '../services/biometricLock';
+import {
+  getBiometricEnvironmentStatus,
+  verifyDeviceBiometric,
+} from '../services/biometricLock';
 
 interface PinLockScreenProps {
   biometricEnabled?: boolean;
@@ -16,6 +20,7 @@ interface PinLockScreenProps {
   pinEnabled?: boolean;
   expectedHash?: string;
   onUnlock: () => void;
+  onBypassBiometric?: () => void;
 }
 
 export const PinLockScreen: React.FC<PinLockScreenProps> = ({
@@ -24,6 +29,7 @@ export const PinLockScreen: React.FC<PinLockScreenProps> = ({
   pinEnabled = false,
   expectedHash,
   onUnlock,
+  onBypassBiometric,
 }) => {
   const hasBiometric = Boolean(biometricEnabled && biometricCredentialId);
   const hasPin = Boolean(pinEnabled && expectedHash);
@@ -34,6 +40,13 @@ export const PinLockScreen: React.FC<PinLockScreenProps> = ({
   const [pin, setPin] = useState('');
   const [error, setError] = useState('');
   const [verifying, setVerifying] = useState(false);
+  const [checkingEnv, setCheckingEnv] = useState(hasBiometric);
+  const [biometricSupported, setBiometricSupported] = useState<boolean>(hasBiometric);
+  const [isRestrictedEnv, setIsRestrictedEnv] = useState(false);
+  const [biometricFailed, setBiometricFailed] = useState(false);
+
+  // Prevent infinite auto-trigger loop on mobile browsers / Standalone PWA / WebView
+  const hasAutoPromptedRef = useRef(false);
 
   const handleBiometricUnlock = useCallback(async () => {
     if (!biometricCredentialId) return;
@@ -43,19 +56,67 @@ export const PinLockScreen: React.FC<PinLockScreenProps> = ({
       const ok = await verifyDeviceBiometric(biometricCredentialId);
       if (ok) {
         onUnlock();
+      } else {
+        setBiometricFailed(true);
+        setError('ไม่สามารถยืนยันตัวตนด้วยอุปกรณ์ได้ กรุณาใช้รหัส PIN หรือข้ามการล็อกชั่วคราว');
       }
-    } catch (err: any) {
-      setError(err?.message || 'ไม่สามารถยืนยันตัวตนด้วยอุปกรณ์ได้');
+    } catch (err: unknown) {
+      setBiometricFailed(true);
+      const message =
+        err instanceof Error && err.message
+          ? err.message
+          : 'ไม่สามารถยืนยันตัวตนด้วยอุปกรณ์ได้ กรุณาใช้รหัส PIN หรือข้ามการล็อกชั่วคราว';
+      setError(message);
     } finally {
       setVerifying(false);
     }
   }, [biometricCredentialId, onUnlock]);
 
+  // Verify WebAuthn platform authenticator support BEFORE prompting to avoid lock loops
   useEffect(() => {
-    if (hasBiometric && mode === 'biometric') {
-      handleBiometricUnlock();
+    if (!hasBiometric) {
+      setCheckingEnv(false);
+      return;
     }
-  }, [hasBiometric, mode, handleBiometricUnlock]);
+
+    let cancelled = false;
+    const inspectEnvironment = async () => {
+      const status = await getBiometricEnvironmentStatus();
+      if (cancelled) return;
+
+      const restricted = status.inWebView || status.inAppBrowser || status.isStandalone;
+      setBiometricSupported(status.supported);
+      setIsRestrictedEnv(restricted);
+      setCheckingEnv(false);
+
+      // Unsupported browser / WebView / In-App Browser -> never trap user in WebAuthn loop
+      if (!status.supported) {
+        if (hasPin) {
+          setMode('pin');
+          setError(
+            'อุปกรณ์หรือโหมดแอปนี้ไม่รองรับการสแกนลายนิ้วมือ/ใบหน้า เปลี่ยนเป็นกรอกรหัส PIN แทนค่ะ'
+          );
+        } else {
+          // No PIN configured and WebAuthn unsupported -> auto-bypass lock safely
+          onBypassBiometric?.();
+          onUnlock();
+        }
+        return;
+      }
+
+      // In Standalone PWA / mobile web, wait for manual button tap instead of auto-looping,
+      // or trigger at most ONCE in normal browser mode.
+      if (!status.isStandalone && !hasAutoPromptedRef.current && mode === 'biometric') {
+        hasAutoPromptedRef.current = true;
+        void handleBiometricUnlock();
+      }
+    };
+
+    void inspectEnvironment();
+    return () => {
+      cancelled = true;
+    };
+  }, [hasBiometric, hasPin, mode, handleBiometricUnlock, onBypassBiometric, onUnlock]);
 
   const handleDigit = async (digit: string) => {
     if (!expectedHash || pin.length >= 6) return;
@@ -64,12 +125,16 @@ export const PinLockScreen: React.FC<PinLockScreenProps> = ({
     setError('');
 
     if (next.length >= 4) {
-      const hashed = await hashPin(next);
-      if (hashed === expectedHash) {
-        onUnlock();
-      } else if (next.length === 6) {
-        setError('รหัส PIN ไม่ถูกต้อง กรุณาลองใหม่');
-        setTimeout(() => setPin(''), 300);
+      try {
+        const hashed = await hashPin(next);
+        if (hashed === expectedHash) {
+          onUnlock();
+        } else if (next.length === 6) {
+          setError('รหัส PIN ไม่ถูกต้อง กรุณาลองใหม่');
+          setTimeout(() => setPin(''), 300);
+        }
+      } catch {
+        setError('เบราว์เซอร์นี้ไม่รองรับการเข้ารหัส PIN กรุณากดข้ามการล็อกชั่วคราว');
       }
     }
   };
@@ -80,18 +145,31 @@ export const PinLockScreen: React.FC<PinLockScreenProps> = ({
       setError('กรุณาใส่รหัสอย่างน้อย 4 หลัก');
       return;
     }
-    const hashed = await hashPin(pin);
-    if (hashed === expectedHash) {
-      onUnlock();
-    } else {
-      setError('รหัส PIN ไม่ถูกต้อง');
-      setPin('');
+    try {
+      const hashed = await hashPin(pin);
+      if (hashed === expectedHash) {
+        onUnlock();
+      } else {
+        setError('รหัส PIN ไม่ถูกต้อง');
+        setPin('');
+      }
+    } catch {
+      setError('เบราว์เซอร์นี้ไม่รองรับการเข้ารหัส PIN กรุณากดข้ามการล็อกชั่วคราว');
     }
   };
 
+  const handleTemporaryBypass = () => {
+    onBypassBiometric?.();
+    onUnlock();
+  };
+
+  const showBypassOption =
+    mode === 'biometric' &&
+    (!biometricSupported || isRestrictedEnv || biometricFailed || !hasPin);
+
   return (
     <div className="min-h-screen bg-[#FAF8F4] dark:bg-[#101714] text-[#1A2620] dark:text-[#EDF2EE] flex flex-col items-center justify-center p-6">
-      <div className="w-full max-w-sm bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 rounded-3xl p-8 text-center shadow-sm">
+      <div className="w-full max-w-sm bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 rounded-3xl p-7 sm:p-8 text-center shadow-sm">
         <div className="w-14 h-14 mx-auto rounded-2xl bg-[#2F6B4F]/10 text-[#2F6B4F] dark:text-[#7AC49D] flex items-center justify-center mb-4">
           {mode === 'biometric' ? (
             <ScanFace className="w-7 h-7" />
@@ -100,33 +178,37 @@ export const PinLockScreen: React.FC<PinLockScreenProps> = ({
           )}
         </div>
         <h1 className="text-xl font-semibold mb-1">สมุดบันทึกส่วนตัวถูกล็อกอยู่</h1>
-        <p className="text-sm text-[#5E6B63] dark:text-[#98A69D] mb-6">
+        <p className="text-sm text-[#5E6B63] dark:text-[#98A69D] mb-5 leading-relaxed">
           {mode === 'biometric'
-            ? 'ปลดล็อกด้วยใบหน้า ลายนิ้วมือ หรือรหัสผ่านเข้าเครื่องของคุณ'
-            : 'กรุณาใส่รหัส PIN สำรองเพื่อเข้าถึงสมุดบันทึก'}
+            ? checkingEnv
+              ? 'กำลังตรวจสอบความพร้อมของระบบยืนยันตัวตนบนอุปกรณ์...'
+              : 'ปลดล็อกด้วยใบหน้า ลายนิ้วมือ หรือเลือกใช้รหัส PIN ในแอป'
+            : 'กรุณาใส่รหัส PIN ในแอปเพื่อเข้าถึงสมุดบันทึก'}
         </p>
 
         {error && (
-          <p className="text-xs text-rose-600 dark:text-rose-400 mb-4 leading-relaxed">
+          <p className="text-xs text-rose-600 dark:text-rose-400 bg-rose-500/8 border border-rose-500/20 rounded-xl px-3 py-2 mb-4 leading-relaxed">
             {error}
           </p>
         )}
 
         {mode === 'biometric' && hasBiometric ? (
-          <div className="space-y-3">
-            <button
-              type="button"
-              disabled={verifying}
-              onClick={handleBiometricUnlock}
-              className="w-full min-h-[52px] px-4 rounded-2xl bg-[#2F6B4F] text-white text-sm font-medium hover:bg-[#25573F] transition-colors flex items-center justify-center gap-2.5 disabled:opacity-60"
-            >
-              <Fingerprint className="w-5 h-5" />
-              <span>
-                {verifying
-                  ? 'กำลังรอการยืนยันจากอุปกรณ์...'
-                  : 'ปลดล็อกด้วยใบหน้า / ลายนิ้วมือ / รหัสเครื่อง'}
-              </span>
-            </button>
+          <div className="space-y-2.5">
+            {biometricSupported && (
+              <button
+                type="button"
+                disabled={verifying || checkingEnv}
+                onClick={() => void handleBiometricUnlock()}
+                className="w-full min-h-[52px] px-4 rounded-2xl bg-[#2F6B4F] text-white text-sm font-medium hover:bg-[#25573F] transition-colors flex items-center justify-center gap-2.5 disabled:opacity-60"
+              >
+                <Fingerprint className="w-5 h-5 shrink-0" />
+                <span>
+                  {verifying
+                    ? 'กำลังรอการยืนยันจากอุปกรณ์...'
+                    : 'ปลดล็อกด้วยใบหน้า / ลายนิ้วมือ'}
+                </span>
+              </button>
+            )}
 
             {hasPin && (
               <button
@@ -135,10 +217,21 @@ export const PinLockScreen: React.FC<PinLockScreenProps> = ({
                   setError('');
                   setMode('pin');
                 }}
-                className="w-full min-h-[44px] rounded-xl border border-black/12 dark:border-white/15 text-xs font-medium flex items-center justify-center gap-1.5"
+                className="w-full min-h-[46px] px-4 rounded-xl border border-[#2F6B4F]/35 bg-[#2F6B4F]/8 text-[#2F6B4F] dark:text-[#7AC49D] text-xs font-semibold flex items-center justify-center gap-1.5 hover:bg-[#2F6B4F]/14 transition-colors"
               >
-                <KeyRound className="w-3.5 h-3.5" />
-                <span>ใช้รหัส PIN สำรองแทน</span>
+                <KeyRound className="w-4 h-4 shrink-0" />
+                <span>ปลดล็อกด้วยรหัส PIN ในแอป</span>
+              </button>
+            )}
+
+            {showBypassOption && (
+              <button
+                type="button"
+                onClick={handleTemporaryBypass}
+                className="w-full min-h-[44px] px-4 rounded-xl border border-black/12 dark:border-white/15 text-[#5E6B63] dark:text-[#98A69D] hover:text-[#1A2620] dark:hover:text-white hover:border-[#2F6B4F]/40 text-xs font-medium flex items-center justify-center gap-1.5 transition-colors"
+              >
+                <Unlock className="w-3.5 h-3.5 shrink-0" />
+                <span>ข้ามการล็อกชั่วคราว (เข้าแอปเลย)</span>
               </button>
             )}
           </div>
@@ -162,7 +255,7 @@ export const PinLockScreen: React.FC<PinLockScreenProps> = ({
                 <button
                   key={d}
                   type="button"
-                  onClick={() => handleDigit(d)}
+                  onClick={() => void handleDigit(d)}
                   className="h-12 min-w-[44px] rounded-2xl bg-[#FAF8F4] dark:bg-white/5 hover:bg-[#2F6B4F]/10 text-lg font-mono-num font-medium transition-colors active:scale-95"
                 >
                   {d}
@@ -177,7 +270,7 @@ export const PinLockScreen: React.FC<PinLockScreenProps> = ({
               </button>
               <button
                 type="button"
-                onClick={() => handleDigit('0')}
+                onClick={() => void handleDigit('0')}
                 className="h-12 rounded-2xl bg-[#FAF8F4] dark:bg-white/5 hover:bg-[#2F6B4F]/10 text-lg font-mono-num font-medium transition-colors active:scale-95"
               >
                 0
@@ -195,13 +288,13 @@ export const PinLockScreen: React.FC<PinLockScreenProps> = ({
             <div className="space-y-2.5">
               <button
                 type="button"
-                onClick={handlePinSubmit}
+                onClick={() => void handlePinSubmit()}
                 className="w-full h-11 rounded-xl bg-[#2F6B4F] text-white text-sm font-medium hover:bg-[#25573F] transition-colors"
               >
                 ปลดล็อกสมุดบันทึก
               </button>
 
-              {hasBiometric && (
+              {hasBiometric && biometricSupported && (
                 <button
                   type="button"
                   onClick={() => {
@@ -212,6 +305,17 @@ export const PinLockScreen: React.FC<PinLockScreenProps> = ({
                 >
                   <Fingerprint className="w-4 h-4" />
                   <span>กลับไปใช้สแกนใบหน้า / ลายนิ้วมือ</span>
+                </button>
+              )}
+
+              {(!hasPin || (typeof crypto === 'undefined' || !crypto.subtle)) && (
+                <button
+                  type="button"
+                  onClick={handleTemporaryBypass}
+                  className="w-full min-h-[42px] rounded-xl border border-black/12 dark:border-white/15 text-xs font-medium text-[#5E6B63] dark:text-[#98A69D] flex items-center justify-center gap-1.5"
+                >
+                  <Unlock className="w-3.5 h-3.5" />
+                  <span>ข้ามการล็อกชั่วคราว</span>
                 </button>
               )}
             </div>

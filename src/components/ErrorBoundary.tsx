@@ -1,6 +1,13 @@
 import React from 'react';
-import { AlertTriangle, RefreshCw } from 'lucide-react';
+import { AlertTriangle, RefreshCw, RotateCcw } from 'lucide-react';
 import type { AppLanguage } from '../types/journal';
+
+const JOURNAL_STORAGE_KEY = 'bloomnote_journal_state_v1';
+const AUX_CACHE_KEYS = [
+  'bloomnote_fired_notifications_v1',
+  'cattery_muted_notifs_v1',
+  'cattery_sister_cleared_v1',
+];
 
 interface ErrorBoundaryProps {
   children: React.ReactNode;
@@ -41,6 +48,65 @@ export class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoun
   private handleReload = () => {
     if (typeof window !== 'undefined') {
       window.location.reload();
+    }
+  };
+
+  /**
+   * Clears only stuck settings, lock state, and UI layout configs in localStorage
+   * while preserving all user goals, cats, diary entries, daily logs, and finances.
+   */
+  private handleResetSettingsCache = () => {
+    try {
+      const raw = localStorage.getItem(JOURNAL_STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw) as Record<string, unknown>;
+        if (parsed && typeof parsed === 'object') {
+          const cleaned: Record<string, unknown> = {
+            ...parsed,
+            privacy: {
+              pinEnabled: false,
+              biometricEnabled: false,
+              autoLockMinutes: 0,
+            },
+            theme: 'light',
+            accentTheme: 'forest',
+            fontSize: 'normal',
+            dashboardConfig: undefined,
+            goalsConfig: undefined,
+            plannerConfig: undefined,
+            catteryConfig: undefined,
+            plannerDefaultView: 'day',
+            customDayStart: undefined,
+            timePeriodSchedule: undefined,
+            pwaReminderSettings: undefined,
+          };
+          localStorage.setItem(JOURNAL_STORAGE_KEY, JSON.stringify(cleaned));
+        }
+      }
+    } catch {
+      // If JSON itself is completely corrupted and unparseable, preserve a backup copy before clearing key
+      try {
+        const corrupted = localStorage.getItem(JOURNAL_STORAGE_KEY);
+        if (corrupted) {
+          localStorage.setItem(`${JOURNAL_STORAGE_KEY}_corrupted_backup`, corrupted);
+        }
+        localStorage.removeItem(JOURNAL_STORAGE_KEY);
+      } catch {
+        // ignore storage quota errors
+      }
+    }
+
+    try {
+      AUX_CACHE_KEYS.forEach((k) => localStorage.removeItem(k));
+      sessionStorage.clear();
+    } catch {
+      // ignore storage errors
+    }
+
+    if (typeof window !== 'undefined') {
+      window.location.reload();
+    } else {
+      this.setState({ hasError: false, errorMessage: '' });
     }
   };
 
@@ -117,6 +183,26 @@ export class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoun
               <RefreshCw className="w-3.5 h-3.5 shrink-0" />
               <span>{isEn ? 'Reload App' : 'รีโหลดแอป'}</span>
             </button>
+          </div>
+
+          <div className="pt-3 border-t border-black/8 dark:border-white/10 space-y-1.5">
+            <button
+              type="button"
+              onClick={this.handleResetSettingsCache}
+              className="w-full min-h-[42px] px-4 rounded-xl border border-amber-500/35 bg-amber-500/8 text-amber-800 dark:text-amber-300 text-xs font-semibold inline-flex items-center justify-center gap-1.5 hover:bg-amber-500/14 transition-colors"
+            >
+              <RotateCcw className="w-3.5 h-3.5 shrink-0" />
+              <span>
+                {isEn
+                  ? 'Clear Settings Cache & Reopen App'
+                  : 'ล้างแคชตั้งค่าและเข้าแอปใหม่'}
+              </span>
+            </button>
+            <p className="text-[11px] text-[#5E6B63] dark:text-[#98A69D] leading-relaxed">
+              {isEn
+                ? 'Clears only stuck layout/lock settings — your journal notes, goals, and cats stay intact.'
+                : 'ล้างเฉพาะค่าตั้งค่า/การล็อกที่ค้างอยู่ โดยไม่ลบข้อมูลบันทึก เป้าหมาย และน้องแมวค่ะ'}
+            </p>
           </div>
         </div>
       </div>
