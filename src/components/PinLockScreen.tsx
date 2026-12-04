@@ -163,9 +163,13 @@ export const PinLockScreen: React.FC<PinLockScreenProps> = ({
     onUnlock();
   };
 
+  const isMobileDevice =
+    typeof navigator !== 'undefined' &&
+    /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || '');
+
   const showBypassOption =
     mode === 'biometric' &&
-    (!biometricSupported || isRestrictedEnv || biometricFailed || !hasPin);
+    (!biometricSupported || isRestrictedEnv || isMobileDevice || biometricFailed || !hasPin);
 
   return (
     <div className="min-h-screen bg-[#FAF8F4] dark:bg-[#101714] text-[#1A2620] dark:text-[#EDF2EE] flex flex-col items-center justify-center p-6">
@@ -231,7 +235,11 @@ export const PinLockScreen: React.FC<PinLockScreenProps> = ({
                 className="w-full min-h-[44px] px-4 rounded-xl border border-black/12 dark:border-white/15 text-[#5E6B63] dark:text-[#98A69D] hover:text-[#1A2620] dark:hover:text-white hover:border-[#2F6B4F]/40 text-xs font-medium flex items-center justify-center gap-1.5 transition-colors"
               >
                 <Unlock className="w-3.5 h-3.5 shrink-0" />
-                <span>ข้ามการล็อกชั่วคราว (เข้าแอปเลย)</span>
+                <span>
+                  {hasPin
+                    ? 'ข้ามการล็อกชั่วคราว (เข้าแอปเลย)'
+                    : 'ข้ามการล็อกชั่วคราว / เข้าแอปโดยไม่สแกน'}
+                </span>
               </button>
             )}
           </div>

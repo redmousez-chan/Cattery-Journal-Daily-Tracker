@@ -102,7 +102,9 @@ import {
   findDriveBackupFile,
   getAnyActiveWorkspaceToken,
   getCurrentGoogleUserEmail,
+  getMissingGoogleClientIdMessage,
   getTokenForEmail,
+  isGoogleOAuthClientConfigured,
   parseIcsEvents,
   uploadBackupToGoogleDrive,
 } from '../services/googleWorkspace';
@@ -1039,7 +1041,18 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
     return connected.accessToken;
   };
 
+  const googleOAuthReady = isGoogleOAuthClientConfigured();
+  const missingGoogleClientMsg = getMissingGoogleClientIdMessage(isEn);
+
   const handleSignInGoogleDrive = async () => {
+    if (!googleOAuthReady) {
+      notify(missingGoogleClientMsg);
+      onActionToast?.(
+        isEn ? 'Google Drive (Optional Add-On)' : 'Google Drive (ฟีเจอร์เสริม)',
+        missingGoogleClientMsg
+      );
+      return;
+    }
     setDriveBusy(true);
     try {
       const connected = await connectGoogleWorkspaceAccount('personal');
@@ -1062,6 +1075,14 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
   };
 
   const handlePrepareDriveUpload = async () => {
+    if (!googleOAuthReady && !getAnyActiveWorkspaceToken()) {
+      notify(missingGoogleClientMsg);
+      onActionToast?.(
+        isEn ? 'Google Drive (Optional Add-On)' : 'Google Drive (ฟีเจอร์เสริม)',
+        missingGoogleClientMsg
+      );
+      return;
+    }
     setDriveBusy(true);
     try {
       const token = await ensureDriveToken();
@@ -1121,6 +1142,14 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
   };
 
   const handlePrepareDriveRestore = async () => {
+    if (!googleOAuthReady && !getAnyActiveWorkspaceToken()) {
+      notify(missingGoogleClientMsg);
+      onActionToast?.(
+        isEn ? 'Google Drive (Optional Add-On)' : 'Google Drive (ฟีเจอร์เสริม)',
+        missingGoogleClientMsg
+      );
+      return;
+    }
     setDriveBusy(true);
     try {
       const token = await ensureDriveToken();
@@ -2817,8 +2846,8 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
               {/* SECTION 5: EXTERNAL APP SYNC (ACCOUNT CLOUD BACKUP, GOOGLE DRIVE, CALENDAR, GMAIL, .ICS & HEALTH) */}
               {activeTab === 'sync' && (
                 <div className="space-y-5">
-                  {/* Account & Cross-Device Cloud Backup (Firebase Firestore) */}
-                  <section className="rounded-3xl bg-gradient-to-br from-[#F3F8F5] via-white to-[#FAF8F4] dark:from-[#16241C] dark:via-[#17211C] dark:to-[#131C18] border border-[#2F6B4F]/25 dark:border-[#7AC49D]/20 p-4 sm:p-5 space-y-4 shadow-xs">
+                  {/* Account & Cross-Device Cloud Backup (Firebase Firestore — Primary) */}
+                  <section className="rounded-3xl bg-gradient-to-br from-[#EDF6F0] via-white to-[#FAF8F4] dark:from-[#16281F] dark:via-[#17211C] dark:to-[#131C18] border-2 border-[#2F6B4F]/40 dark:border-[#7AC49D]/35 p-4 sm:p-5 space-y-4 shadow-sm">
                     <div className="flex flex-wrap items-start justify-between gap-3">
                       <div className="flex items-center gap-3 min-w-0 flex-1">
                         {cloudUser?.photoURL ? (
@@ -2840,6 +2869,9 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                                 ? 'Account & Cloud Backup'
                                 : 'บัญชีผู้ใช้และการซิงค์ข้อมูล (Cloud Backup)'}
                             </h3>
+                            <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#2F6B4F] text-white">
+                              {isEn ? 'Primary Sync' : 'ซิงก์หลัก · แนะนำ'}
+                            </span>
                             <span
                               className={`text-[11px] font-semibold px-2.5 py-0.5 rounded-full ${
                                 !isOnline
@@ -3010,21 +3042,30 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                   <div className="space-y-4 bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 rounded-3xl p-4 sm:p-6">
                     <div className="flex items-start justify-between gap-3">
                       <div>
-                        <h3 className="text-sm sm:text-base font-semibold flex items-center gap-2">
+                        <h3 className="text-sm sm:text-base font-semibold flex flex-wrap items-center gap-2">
                           <Cloud className="w-4 h-4 text-[#2F6B4F] dark:text-[#7AC49D]" />
                           <span>
                             {isEn
-                              ? 'Cloud Sync & Backup (Google Drive / Cloud / Device)'
-                              : 'ซิงค์ & สำรองข้อมูล (Google Drive / คลาวด์อื่น / ในเครื่อง)'}
+                              ? 'Optional File Backup (Google Drive / Other Cloud / Device)'
+                              : 'สำรองไฟล์เพิ่มเติม (Google Drive / คลาวด์อื่น / ในเครื่อง)'}
+                          </span>
+                          <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-black/6 dark:bg-white/10 text-[#5E6B63] dark:text-[#98A69D]">
+                            {isEn ? 'Optional Add-On' : 'ฟีเจอร์เสริม'}
                           </span>
                         </h3>
                         <p className="text-xs text-[#5E6B63] dark:text-[#98A69D] mt-0.5 leading-relaxed">
                           {isEn
                             ? 'Back up and restore your entire journal safely via Google Drive (only accesses this app’s own backup file), or save directly to iCloud, OneDrive, Dropbox, or local storage.'
-                            : 'สำรองและกู้คืนข้อมูลสมุดบันทึก เป้าหมาย และน้องแมวทั้งหมดบน Google Drive (เข้าถึงเฉพาะไฟล์สำรองของแอปนี้เท่านั้น) หรือเลือกเก็บไว้ในคลาวด์อื่น / ในเครื่องได้เลย'}
+                            : 'สำรองและกู้คืนไฟล์ข้อมูลบน Google Drive หรือเลือกเก็บไฟล์สำรองไว้ในคลาวด์อื่น / ในเครื่องได้เลย (แยกอิสระจาก Cloud Backup ด้านบน)'}
                         </p>
                       </div>
                     </div>
+
+                    {!googleOAuthReady && (
+                      <div className="rounded-2xl bg-amber-500/8 border border-amber-500/25 px-3.5 py-2.5 text-xs text-amber-900 dark:text-amber-200 leading-relaxed">
+                        {missingGoogleClientMsg}
+                      </div>
+                    )}
 
                     {/* Sync Status Strip */}
                     <div className="rounded-2xl bg-[#FAF8F4] dark:bg-white/5 border border-black/8 dark:border-white/10 px-3.5 py-2.5 text-xs flex flex-wrap items-center justify-between gap-2">
@@ -3033,6 +3074,10 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                           ? isEn
                             ? `Google Account: ${driveConnectedEmail}`
                             : `บัญชี Google: ${driveConnectedEmail}`
+                          : !googleOAuthReady
+                          ? isEn
+                            ? 'Optional Google OAuth Client ID not configured'
+                            : 'ยังไม่ได้ตั้งค่า Google OAuth Client ID (ฟีเจอร์เสริม)'
                           : isEn
                           ? 'Google Drive not signed in yet'
                           : 'ยังไม่ได้เข้าสู่ระบบ Google Drive'}
@@ -3392,14 +3437,19 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                         <div className="rounded-2xl bg-[#FAF8F4] dark:bg-white/[0.04] border border-[#2F6B4F]/25 p-3.5 sm:p-4 space-y-3">
                           <div className="flex items-start justify-between gap-3">
                             <div className="flex-1 min-w-0 space-y-0.5">
-                              <div className="text-xs sm:text-sm font-semibold text-[#1A2620] dark:text-white flex items-center gap-1.5">
+                              <div className="text-xs sm:text-sm font-semibold text-[#1A2620] dark:text-white flex flex-wrap items-center gap-1.5">
                                 <HeartPulse className="w-4 h-4 text-[#2F6B4F] dark:text-[#7AC49D] shrink-0" />
                                 <span className="break-words">
                                   {isEn ? 'Google Fit Periodic Health Sync' : 'เชื่อมต่อและซิงก์ Google Fit อัตโนมัติ'}
                                 </span>
+                                <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-black/6 dark:bg-white/10 text-[#5E6B63] dark:text-[#98A69D]">
+                                  {isEn ? 'Optional Add-On' : 'ฟีเจอร์เสริม'}
+                                </span>
                               </div>
                               <p className="text-[11px] text-[#5E6B63] dark:text-[#98A69D] leading-relaxed break-words">
-                                {fitEnabled
+                                {!googleOAuthReady
+                                  ? missingGoogleClientMsg
+                                  : fitEnabled
                                   ? isEn
                                     ? 'Enabled — syncs steps, calories & sleep into your health goals every 30 min while signed in.'
                                     : 'เปิดใช้งานอยู่ — ซิงก์ก้าวเดิน แคลอรี และการนอนเข้าเป้าหมายสุขภาพอัตโนมัติทุก 30 นาที'
@@ -3416,6 +3466,14 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                               disabled={googleFitSyncBusy}
                               onClick={async () => {
                                 if (!fitEnabled) {
+                                  if (!googleOAuthReady) {
+                                    notify(missingGoogleClientMsg);
+                                    onActionToast?.(
+                                      isEn ? 'Google Fit (Optional Add-On)' : 'Google Fit (ฟีเจอร์เสริม)',
+                                      missingGoogleClientMsg
+                                    );
+                                    return;
+                                  }
                                   onSetGoogleFitEnabled(true);
                                   await onSyncGoogleFitNow(true);
                                 } else {

@@ -48,9 +48,13 @@ import {
   connectGoogleFitAccount,
   fetchGoogleFitDailySummary,
   getAnyActiveWorkspaceToken,
+  getMissingGoogleClientIdMessage,
   initGoogleWorkspaceAuth,
+  isGoogleOAuthClientConfigured,
 } from './services/googleWorkspace';
 import {
+  consumeCloudRedirectResult,
+  formatFirebaseAuthError,
   pullJournalFromCloud,
   pushJournalToCloud,
   signInCloudGoogle,
@@ -789,6 +793,9 @@ export default function App() {
         let user = cloudUser;
         if (!user) {
           user = await signInCloudGoogle();
+          if (!user) {
+            return;
+          }
           setCloudUser(user);
           setCloudSyncMeta({ cloudSyncEnabled: true, cloudAccountEmail: user.email });
         }
@@ -1623,97 +1630,78 @@ export default function App() {
     [cloudUser, restoreState, showActionToast, state.language]
   );
 
-  const handleSignInCloud = useCallback(
-    async (options?: { fromOnboarding?: boolean }) => {
-      if (cloudSyncBusyRef.current) return;
-      cloudSyncBusyRef.current = true;
-      setCloudSyncBusy(true);
-      try {
-        const profile = await signInCloudGoogle();
-        setCloudUser(profile);
-        setCloudSyncMeta({
+  const finalizeCloudSignIn = useCallback(
+    async (profile: CloudUserProfile, options?: { fromOnboarding?: boolean }) => {
+      setCloudUser(profile);
+      setCloudSyncMeta({
+        cloudSyncEnabled: true,
+        cloudAccountEmail: profile.email,
+      });
+
+      const existing = await pullJournalFromCloud(profile);
+      const cur = latestStateRef.current;
+      const localIsFresh =
+        cur.goals.length === 0 &&
+        cur.bujoEntries.length === 0 &&
+        cur.ownedCatRoomItems.length === 0 &&
+        cur.points === 0;
+      const cloudHasData = Boolean(
+        existing &&
+          (existing.stats.goalsCount > 0 ||
+            existing.stats.entriesCount > 0 ||
+            existing.stats.catsCount > 0 ||
+            (existing.snapshot.ownedCatRoomItems?.length || 0) > 0 ||
+            (existing.snapshot.points || 0) > 0)
+      );
+
+      if (existing && cloudHasData && (localIsFresh || options?.fromOnboarding)) {
+        const remoteSig = computeSyncSignature(existing.snapshot);
+        skipNextAutoPushRef.current = true;
+        lastSyncedSignatureRef.current = remoteSig;
+        restoreState({
+          ...existing.snapshot,
           cloudSyncEnabled: true,
+          lastCloudSyncAt: existing.updatedAtIso,
           cloudAccountEmail: profile.email,
         });
-
-        const existing = await pullJournalFromCloud(profile);
-        const cur = latestStateRef.current;
-        const localIsFresh =
-          cur.goals.length === 0 &&
-          cur.bujoEntries.length === 0 &&
-          cur.ownedCatRoomItems.length === 0 &&
-          cur.points === 0;
-        const cloudHasData = Boolean(
-          existing &&
-            (existing.stats.goalsCount > 0 ||
-              existing.stats.entriesCount > 0 ||
-              existing.stats.catsCount > 0 ||
-              (existing.snapshot.ownedCatRoomItems?.length || 0) > 0 ||
-              (existing.snapshot.points || 0) > 0)
-        );
-
-        if (existing && cloudHasData && (localIsFresh || options?.fromOnboarding)) {
-          const remoteSig = computeSyncSignature(existing.snapshot);
-          skipNextAutoPushRef.current = true;
-          lastSyncedSignatureRef.current = remoteSig;
-          restoreState({
-            ...existing.snapshot,
-            cloudSyncEnabled: true,
-            lastCloudSyncAt: existing.updatedAtIso,
-            cloudAccountEmail: profile.email,
-          });
-          setCloudPendingOfflineSync(false);
-          if (options?.fromOnboarding) {
-            try {
-              localStorage.setItem(LANGUAGE_CHOSEN_KEY, existing.snapshot.language || cur.language);
-            } catch {
-              // ignore storage errors
-            }
-            dismissWelcomeOnboarding();
-            markTutorialSeen();
-            setOnboardingModalOpen(false);
-            setActiveTab('dashboard');
+        setCloudPendingOfflineSync(false);
+        if (options?.fromOnboarding) {
+          try {
+            localStorage.setItem(LANGUAGE_CHOSEN_KEY, existing.snapshot.language || cur.language);
+          } catch {
+            // ignore storage errors
           }
-          showActionToast(
-            cur.language === 'en'
-              ? 'Signed in & synced from Cloud'
-              : 'เข้าสู่ระบบและซิงก์ข้อมูลจาก Cloud เรียบร้อยแล้ว',
-            profile.email
-          );
-        } else {
-          const mergedState: AppState = {
-            ...cur,
-            cloudSyncEnabled: true,
-            cloudAccountEmail: profile.email,
-          };
-          const res = await pushJournalToCloud(profile, mergedState);
-          lastSyncedSignatureRef.current = computeSyncSignature(mergedState);
-          setCloudSyncMeta({
-            cloudSyncEnabled: true,
-            lastCloudSyncAt: res.syncedAtIso,
-            cloudAccountEmail: profile.email,
-          });
-          setCloudPendingOfflineSync(false);
-          showActionToast(
-            cur.language === 'en'
-              ? 'Signed in & migrated local data to Cloud'
-              : 'เชื่อมต่อ Google และซิงก์ข้อมูลบนเครื่องขึ้น Cloud แล้ว',
-            profile.email
-          );
+          dismissWelcomeOnboarding();
+          markTutorialSeen();
+          setOnboardingModalOpen(false);
+          setActiveTab('dashboard');
         }
-      } catch (err) {
-        const msg = err instanceof Error ? err.message : '';
-        if (!msg.includes('popup-closed-by-user')) {
-          showActionToast(
-            state.language === 'en' ? 'Google Sign-In failed' : 'เข้าสู่ระบบด้วย Google ไม่สำเร็จ',
-            state.language === 'en'
-              ? 'Please allow popups and try again.'
-              : 'กรุณาอนุญาตหน้าต่างป๊อปอัปแล้วลองใหม่อีกครั้ง'
-          );
-        }
-      } finally {
-        cloudSyncBusyRef.current = false;
-        setCloudSyncBusy(false);
+        showActionToast(
+          cur.language === 'en'
+            ? 'Signed in & synced from Cloud'
+            : 'เข้าสู่ระบบและซิงก์ข้อมูลจาก Cloud เรียบร้อยแล้ว',
+          profile.email
+        );
+      } else {
+        const mergedState: AppState = {
+          ...cur,
+          cloudSyncEnabled: true,
+          cloudAccountEmail: profile.email,
+        };
+        const res = await pushJournalToCloud(profile, mergedState);
+        lastSyncedSignatureRef.current = computeSyncSignature(mergedState);
+        setCloudSyncMeta({
+          cloudSyncEnabled: true,
+          lastCloudSyncAt: res.syncedAtIso,
+          cloudAccountEmail: profile.email,
+        });
+        setCloudPendingOfflineSync(false);
+        showActionToast(
+          cur.language === 'en'
+            ? 'Signed in & migrated local data to Cloud'
+            : 'เชื่อมต่อ Google และซิงก์ข้อมูลบนเครื่องขึ้น Cloud แล้ว',
+          profile.email
+        );
       }
     },
     [
@@ -1723,8 +1711,65 @@ export default function App() {
       restoreState,
       setCloudSyncMeta,
       showActionToast,
-      state.language,
     ]
+  );
+
+  // Process pending Google Sign-In redirect result on mobile / Standalone PWA launch
+  useEffect(() => {
+    let active = true;
+    const processRedirectLogin = async () => {
+      try {
+        const redirectOutcome = await consumeCloudRedirectResult();
+        if (!active || !redirectOutcome) return;
+        cloudSyncBusyRef.current = true;
+        setCloudSyncBusy(true);
+        try {
+          await finalizeCloudSignIn(redirectOutcome.profile, {
+            fromOnboarding: redirectOutcome.fromOnboarding,
+          });
+        } finally {
+          cloudSyncBusyRef.current = false;
+          setCloudSyncBusy(false);
+        }
+      } catch (err) {
+        if (!active) return;
+        const formatted = formatFirebaseAuthError(err, latestStateRef.current.language === 'en');
+        showActionToast(formatted.title, formatted.detail);
+      }
+    };
+    void processRedirectLogin();
+    return () => {
+      active = false;
+    };
+  }, [finalizeCloudSignIn, showActionToast]);
+
+  const handleSignInCloud = useCallback(
+    async (options?: { fromOnboarding?: boolean }) => {
+      if (cloudSyncBusyRef.current) return;
+      cloudSyncBusyRef.current = true;
+      setCloudSyncBusy(true);
+      try {
+        const profile = await signInCloudGoogle(options);
+        if (!profile) {
+          // Redirect flow initiated on mobile/PWA — page will navigate to Google Sign-In
+          return;
+        }
+        await finalizeCloudSignIn(profile, options);
+      } catch (err) {
+        const code =
+          err && typeof err === 'object' && 'code' in err
+            ? String((err as { code?: unknown }).code)
+            : '';
+        if (code !== 'auth/popup-closed-by-user' && code !== 'auth/cancelled-popup-request') {
+          const formatted = formatFirebaseAuthError(err, state.language === 'en');
+          showActionToast(formatted.title, formatted.detail);
+        }
+      } finally {
+        cloudSyncBusyRef.current = false;
+        setCloudSyncBusy(false);
+      }
+    },
+    [finalizeCloudSignIn, showActionToast, state.language]
   );
 
   const handleSignOutCloud = useCallback(async () => {
@@ -1830,11 +1875,26 @@ export default function App() {
   const handleSyncGoogleFit = useCallback(
     async (forceConnect = false, silent = false) => {
       if (googleFitSyncBusyRef.current) return;
+
+      const existingToken = forceConnect ? null : getAnyActiveWorkspaceToken();
+      if (!existingToken && !isGoogleOAuthClientConfigured()) {
+        if (state.googleFitEnabled) {
+          setGoogleFitEnabled(false);
+        }
+        if (!silent) {
+          showActionToast(
+            state.language === 'en' ? 'Google Fit (Optional Add-On)' : 'Google Fit (ฟีเจอร์เสริม)',
+            getMissingGoogleClientIdMessage(state.language === 'en')
+          );
+        }
+        return;
+      }
+
       googleFitSyncBusyRef.current = true;
       setGoogleFitSyncBusy(true);
 
       try {
-        let token = forceConnect ? null : getAnyActiveWorkspaceToken();
+        let token = existingToken;
         if (!token) {
           if (silent) {
             return;

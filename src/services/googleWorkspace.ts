@@ -30,6 +30,17 @@ export const WORKSPACE_SCOPES = [
 
 export const DRIVE_BACKUP_FILENAME = 'cattery-journal-backup.json';
 
+export function isGoogleOAuthClientConfigured(): boolean {
+  const clientId = (import.meta.env.VITE_GOOGLE_CLIENT_ID || '').trim();
+  return Boolean(clientId && !/^MY_[A-Z0-9_]+$/i.test(clientId));
+}
+
+export function getMissingGoogleClientIdMessage(isEn: boolean): string {
+  return isEn
+    ? 'This optional feature requires a Google OAuth Client ID (VITE_GOOGLE_CLIENT_ID). You can use the Cloud Backup sync above right away.'
+    : 'ฟีเจอร์เสริมนี้ต้องตั้งค่า Google OAuth Client ID เพิ่มเติม (สามารถใช้การซิงก์ผ่าน Cloud Backup ด้านบนแทนได้ทันที)';
+}
+
 let app: FirebaseApp | null = null;
 let auth: Auth | null = null;
 try {

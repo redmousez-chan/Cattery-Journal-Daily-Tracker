@@ -1,9 +1,11 @@
 import { initializeApp, getApps, type FirebaseApp } from 'firebase/app';
 import {
   getAuth,
+  getRedirectResult,
   GoogleAuthProvider,
   onAuthStateChanged,
   signInWithPopup,
+  signInWithRedirect,
   signOut,
   type Auth,
   type User,
@@ -310,20 +312,150 @@ export function subscribeCloudAuth(
   };
 }
 
-export async function signInCloudGoogle(): Promise<CloudUserProfile> {
+const REDIRECT_CONTEXT_STORAGE_KEY = 'cattery_google_redirect_context_v1';
+
+/**
+ * Detects mobile devices or installed Standalone PWA / Home Screen apps
+ * where OAuth popups are commonly blocked by mobile browsers / OS WebViews.
+ */
+export function shouldUseRedirectAuth(): boolean {
+  if (typeof window === 'undefined' || typeof navigator === 'undefined') return false;
+  try {
+    const isStandalone =
+      (typeof window.matchMedia === 'function' &&
+        (window.matchMedia('(display-mode: standalone)').matches ||
+          window.matchMedia('(display-mode: fullscreen)').matches ||
+          window.matchMedia('(display-mode: minimal-ui)').matches)) ||
+      Boolean((navigator as { standalone?: boolean }).standalone) ||
+      (typeof document !== 'undefined' && document.referrer.startsWith('android-app://'));
+    const ua = navigator.userAgent || '';
+    const isMobileUa =
+      /Android|iPhone|iPad|iPod|Mobile|webOS|BlackBerry|IEMobile|Opera Mini/i.test(ua);
+    return isStandalone || isMobileUa;
+  } catch {
+    return false;
+  }
+}
+
+export function formatFirebaseAuthError(
+  err: unknown,
+  isEn: boolean
+): { code: string; title: string; detail: string } {
+  const rawCode =
+    err && typeof err === 'object' && 'code' in err && typeof (err as { code?: unknown }).code === 'string'
+      ? (err as { code: string }).code
+      : '';
+  const rawMsg = err instanceof Error ? err.message : String(err || '');
+  const code = rawCode || 'auth/unknown-error';
+
+  let hintTh = 'กรุณาลองใหม่อีกครั้ง หรือตรวจสอบการเชื่อมต่ออินเทอร์เน็ต';
+  let hintEn = 'Please try again or check your internet connection.';
+
+  if (code === 'auth/unauthorized-domain') {
+    hintTh = 'โดเมนนี้ยังไม่ได้เพิ่มใน Authorized Domains ของ Firebase Authentication';
+    hintEn = 'This domain is not listed in Firebase Authentication Authorized Domains.';
+  } else if (code === 'auth/popup-blocked') {
+    hintTh = 'เบราว์เซอร์บล็อกหน้าต่างป๊อปอัป ระบบกำลังเปลี่ยนไปใช้วิธี Redirect แทน';
+    hintEn = 'Browser blocked the popup. Switching to Redirect sign-in.';
+  } else if (code === 'auth/operation-not-allowed') {
+    hintTh = 'ยังไม่ได้เปิดใช้งาน Google Sign-In ใน Firebase Console';
+    hintEn = 'Google Sign-In provider is not enabled in Firebase Console.';
+  } else if (code === 'auth/network-request-failed') {
+    hintTh = 'การเชื่อมต่อเครือข่ายขัดข้อง กรุณาตรวจสอบอินเทอร์เน็ตแล้วลองใหม่';
+    hintEn = 'Network request failed. Please check your connection and retry.';
+  } else if (code === 'auth/invalid-api-key') {
+    hintTh = 'ค่า Firebase API Key ไม่ถูกต้อง กรุณาตรวจสอบค่าใน Secrets';
+    hintEn = 'Invalid Firebase API Key. Please verify your environment configuration.';
+  } else if (code === 'auth/internal-error') {
+    hintTh = 'เกิดข้อผิดพลาดจากหน้าต่างยืนยันตัวตน (อาจถูกบล็อกคุกกี้หรือป๊อปอัปบนมือถือ)';
+    hintEn = 'Authentication window error (third-party cookies or popup may be blocked).';
+  }
+
+  return {
+    code,
+    title: isEn ? `Google Sign-In Error (${code})` : `เข้าสู่ระบบ Google ไม่สำเร็จ (${code})`,
+    detail: isEn
+      ? `${hintEn}${rawMsg && !rawMsg.includes(code) ? ` · ${rawMsg}` : ''}`
+      : `${hintTh} [${code}]`,
+  };
+}
+
+export async function signInCloudGoogle(options?: {
+  fromOnboarding?: boolean;
+}): Promise<CloudUserProfile | null> {
   if (!auth) {
-    throw new Error('Cloud sync is not configured in this environment. Local device storage remains active.');
+    const err = new Error(
+      'Cloud sync is not configured in this environment. Local device storage remains active.'
+    ) as Error & { code?: string };
+    err.code = 'auth/not-configured';
+    throw err;
   }
   const provider = new GoogleAuthProvider();
   provider.setCustomParameters({
     prompt: 'select_account',
   });
-  const result = await signInWithPopup(auth, provider);
-  const profile = toCloudUserProfile(result.user);
-  if (!profile) {
-    throw new Error('Could not complete Google Sign-In.');
+
+  if (shouldUseRedirectAuth()) {
+    try {
+      sessionStorage.setItem(
+        REDIRECT_CONTEXT_STORAGE_KEY,
+        options?.fromOnboarding ? 'onboarding' : 'settings'
+      );
+    } catch {
+      // ignore storage errors
+    }
+    await signInWithRedirect(auth, provider);
+    return null;
   }
-  return profile;
+
+  try {
+    const result = await signInWithPopup(auth, provider);
+    const profile = toCloudUserProfile(result.user);
+    if (!profile) {
+      throw new Error('Could not complete Google Sign-In.');
+    }
+    return profile;
+  } catch (err: unknown) {
+    const code =
+      err && typeof err === 'object' && 'code' in err ? String((err as { code?: unknown }).code) : '';
+    if (
+      code === 'auth/popup-blocked' ||
+      code === 'auth/operation-not-supported-in-this-environment'
+    ) {
+      try {
+        sessionStorage.setItem(
+          REDIRECT_CONTEXT_STORAGE_KEY,
+          options?.fromOnboarding ? 'onboarding' : 'settings'
+        );
+      } catch {
+        // ignore storage errors
+      }
+      await signInWithRedirect(auth, provider);
+      return null;
+    }
+    throw err;
+  }
+}
+
+export async function consumeCloudRedirectResult(): Promise<{
+  profile: CloudUserProfile;
+  fromOnboarding: boolean;
+} | null> {
+  if (!auth) return null;
+  const result = await getRedirectResult(auth);
+  if (!result || !result.user) return null;
+
+  let fromOnboarding = false;
+  try {
+    fromOnboarding = sessionStorage.getItem(REDIRECT_CONTEXT_STORAGE_KEY) === 'onboarding';
+    sessionStorage.removeItem(REDIRECT_CONTEXT_STORAGE_KEY);
+  } catch {
+    // ignore storage errors
+  }
+
+  const profile = toCloudUserProfile(result.user);
+  if (!profile) return null;
+  return { profile, fromOnboarding };
 }
 
 export async function signOutCloud(): Promise<void> {
