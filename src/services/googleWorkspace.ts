@@ -1,14 +1,11 @@
-import { initializeApp, getApps, getApp, type FirebaseApp } from 'firebase/app';
 import {
-  getAuth,
   GoogleAuthProvider,
   onAuthStateChanged,
   signInWithPopup,
   signOut,
-  type Auth,
   type User,
 } from 'firebase/auth';
-import firebaseConfig from '../../firebase-applet-config.json';
+import { auth } from './firebaseCloudSync';
 import { formatLocalDateKey } from '../data/dimensions';
 import type {
   CalendarEventItem,
@@ -39,18 +36,6 @@ export function getMissingGoogleClientIdMessage(isEn: boolean): string {
   return isEn
     ? 'This optional feature requires a Google OAuth Client ID (VITE_GOOGLE_CLIENT_ID). You can use the Cloud Backup sync above right away.'
     : 'ฟีเจอร์เสริมนี้ต้องตั้งค่า Google OAuth Client ID เพิ่มเติม (สามารถใช้การซิงก์ผ่าน Cloud Backup ด้านบนแทนได้ทันที)';
-}
-
-let app: FirebaseApp | null = null;
-let auth: Auth | null = null;
-try {
-  if (firebaseConfig && firebaseConfig.apiKey && firebaseConfig.projectId) {
-    app = getApps().length > 0 ? getApp() : initializeApp(firebaseConfig);
-    auth = getAuth(app);
-  }
-} catch {
-  app = null;
-  auth = null;
 }
 
 // In-memory only OAuth token store (never written to localStorage/sessionStorage)

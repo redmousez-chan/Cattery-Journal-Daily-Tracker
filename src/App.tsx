@@ -483,13 +483,17 @@ export default function App() {
   useEffect(() => {
     if (!toastMessage) return;
     setToastFading(false);
+    const isDiagnosticToast =
+      /auth\/|Error|ไม่สำเร็จ/i.test(toastMessage.title) ||
+      (toastMessage.detail?.length ?? 0) > 85;
+    const visibleMs = isDiagnosticToast ? 9000 : 2500;
     const fadeTimer = window.setTimeout(() => {
       setToastFading(true);
-    }, 2500);
+    }, visibleMs);
     const clearTimer = window.setTimeout(() => {
       setToastMessage(null);
       setToastFading(false);
-    }, 2850);
+    }, visibleMs + 350);
     return () => {
       window.clearTimeout(fadeTimer);
       window.clearTimeout(clearTimer);

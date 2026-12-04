@@ -26,6 +26,18 @@ import {
 import firebaseConfig from '../../firebase-applet-config.json';
 import type { AppState } from '../types/journal';
 
+declare const __VERCEL_FIREBASE_ENV__:
+  | {
+      apiKey?: string;
+      authDomain?: string;
+      projectId?: string;
+      storageBucket?: string;
+      messagingSenderId?: string;
+      appId?: string;
+      databaseId?: string;
+    }
+  | undefined;
+
 function cleanEnvValue(raw: unknown): string {
   if (typeof raw !== 'string') return '';
   const trimmed = raw.trim();
@@ -33,13 +45,65 @@ function cleanEnvValue(raw: unknown): string {
   return trimmed;
 }
 
-const envApiKey = cleanEnvValue(import.meta.env.VITE_FIREBASE_API_KEY);
-const envAuthDomain = cleanEnvValue(import.meta.env.VITE_FIREBASE_AUTH_DOMAIN);
-const envProjectId = cleanEnvValue(import.meta.env.VITE_FIREBASE_PROJECT_ID);
-const envStorageBucket = cleanEnvValue(import.meta.env.VITE_FIREBASE_STORAGE_BUCKET);
-const envMessagingSenderId = cleanEnvValue(import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID);
-const envAppId = cleanEnvValue(import.meta.env.VITE_FIREBASE_APP_ID);
-const envDatabaseId = cleanEnvValue(import.meta.env.VITE_FIREBASE_DATABASE_ID);
+function resolveEnvField(
+  viteVal: unknown,
+  nextPublicVal: unknown,
+  buildFallbackKey:
+    | 'apiKey'
+    | 'authDomain'
+    | 'projectId'
+    | 'storageBucket'
+    | 'messagingSenderId'
+    | 'appId'
+    | 'databaseId'
+): string {
+  const fromVite = cleanEnvValue(viteVal);
+  if (fromVite) return fromVite;
+  const fromNextPublic = cleanEnvValue(nextPublicVal);
+  if (fromNextPublic) return fromNextPublic;
+  const fromBuildDefine =
+    typeof __VERCEL_FIREBASE_ENV__ !== 'undefined'
+      ? cleanEnvValue(__VERCEL_FIREBASE_ENV__?.[buildFallbackKey])
+      : '';
+  return fromBuildDefine;
+}
+
+const rawMetaEnv = import.meta.env as Record<string, unknown>;
+const envApiKey = resolveEnvField(
+  import.meta.env.VITE_FIREBASE_API_KEY,
+  rawMetaEnv.NEXT_PUBLIC_FIREBASE_API_KEY,
+  'apiKey'
+);
+const envAuthDomain = resolveEnvField(
+  import.meta.env.VITE_FIREBASE_AUTH_DOMAIN,
+  rawMetaEnv.NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN,
+  'authDomain'
+);
+const envProjectId = resolveEnvField(
+  import.meta.env.VITE_FIREBASE_PROJECT_ID,
+  rawMetaEnv.NEXT_PUBLIC_FIREBASE_PROJECT_ID,
+  'projectId'
+);
+const envStorageBucket = resolveEnvField(
+  import.meta.env.VITE_FIREBASE_STORAGE_BUCKET,
+  rawMetaEnv.NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET,
+  'storageBucket'
+);
+const envMessagingSenderId = resolveEnvField(
+  import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID,
+  rawMetaEnv.NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID,
+  'messagingSenderId'
+);
+const envAppId = resolveEnvField(
+  import.meta.env.VITE_FIREBASE_APP_ID,
+  rawMetaEnv.NEXT_PUBLIC_FIREBASE_APP_ID,
+  'appId'
+);
+const envDatabaseId = resolveEnvField(
+  import.meta.env.VITE_FIREBASE_DATABASE_ID,
+  rawMetaEnv.NEXT_PUBLIC_FIREBASE_DATABASE_ID,
+  'databaseId'
+);
 
 const hasProvisionedConfig = Boolean(
   firebaseConfig && firebaseConfig.apiKey && firebaseConfig.projectId
@@ -57,7 +121,7 @@ const resolvedFirebaseConfig = hasCustomEnvFirebase
     }
   : firebaseConfig;
 
-// Preserve provisioned firestoreDatabaseId when using the same project or when no custom env is provided
+// Preserve provisioned firestoreDatabaseId only when using the same project or when no custom env is provided
 const resolvedDatabaseId = hasCustomEnvFirebase
   ? envDatabaseId ||
     (hasProvisionedConfig && envProjectId === firebaseConfig.projectId
@@ -78,8 +142,19 @@ function createFirebaseClients(
   appName?: string
 ): { app: FirebaseApp; auth: Auth; db: Firestore } | null {
   try {
-    const existing = getApps().find((a) => (appName ? a.name === appName : a.name === '[DEFAULT]'));
-    const app = existing || (appName ? initializeApp(config, appName) : initializeApp(config));
+    const targetName = appName || '[DEFAULT]';
+    const existing = getApps().find((a) => a.name === targetName);
+    let app: FirebaseApp;
+    if (existing && existing.options?.projectId === config.projectId) {
+      app = existing;
+    } else if (existing) {
+      // Another app with a different projectId already claimed [DEFAULT]; isolate under a project-specific name
+      const isolatedName = `cattery-${config.projectId}`;
+      const existingIsolated = getApps().find((a) => a.name === isolatedName);
+      app = existingIsolated || initializeApp(config, isolatedName);
+    } else {
+      app = appName ? initializeApp(config, appName) : initializeApp(config);
+    }
     const authClient = getAuth(app);
     let dbClient: Firestore;
     try {
@@ -112,6 +187,29 @@ export let isFirebaseCloudConfigured = Boolean(initialClients);
 export let isUsingCustomFirebaseEnv = hasCustomEnvFirebase;
 export let auth: Auth | null = initialClients?.auth ?? null;
 export let db: Firestore | null = initialClients?.db ?? null;
+
+export function getActiveFirebaseConfig(): {
+  projectId: string;
+  authDomain: string;
+  source: 'env' | 'applet-config' | 'none';
+} {
+  const liveOptions = auth?.app?.options;
+  return {
+    projectId:
+      (typeof liveOptions?.projectId === 'string' && liveOptions.projectId) ||
+      resolvedFirebaseConfig?.projectId ||
+      '',
+    authDomain:
+      (typeof liveOptions?.authDomain === 'string' && liveOptions.authDomain) ||
+      resolvedFirebaseConfig?.authDomain ||
+      '',
+    source: isUsingCustomFirebaseEnv
+      ? 'env'
+      : hasProvisionedConfig
+      ? 'applet-config'
+      : 'none',
+  };
+}
 
 export const CLOUD_SYNC_COLLECTION = 'users';
 export const LEGACY_CLOUD_SYNC_COLLECTION = 'userSync';
@@ -260,37 +358,10 @@ async function testConnection() {
     }
   }
 
-  // If custom VITE_FIREBASE_* env config cannot reach Firestore (e.g., DB not created yet or wrong DB ID),
-  // seamlessly fall back to the provisioned AI Studio Firestore database.
-  if (hasCustomEnvFirebase && hasProvisionedConfig) {
-    const fallbackClients = createFirebaseClients(
-      firebaseConfig,
-      firebaseConfig.firestoreDatabaseId || undefined,
-      'aistudio-provisioned'
-    );
-    if (fallbackClients) {
-      try {
-        await probe(fallbackClients.db);
-        auth = fallbackClients.auth;
-        db = fallbackClients.db;
-        isUsingCustomFirebaseEnv = false;
-        isFirebaseCloudConfigured = true;
-        bindAuthStateListener();
-        return;
-      } catch (fallbackErr) {
-        if (!isOfflineError(fallbackErr)) {
-          auth = fallbackClients.auth;
-          db = fallbackClients.db;
-          isUsingCustomFirebaseEnv = false;
-          isFirebaseCloudConfigured = true;
-          bindAuthStateListener();
-          return;
-        }
-      }
-    }
+  // Never silently override an explicitly configured custom Firebase project (e.g., Vercel env vars for cattery-journal)
+  if (!hasCustomEnvFirebase) {
+    console.error('Please check your Firebase configuration.');
   }
-
-  console.error('Please check your Firebase configuration.');
 }
 void testConnection();
 
@@ -349,17 +420,20 @@ export function formatFirebaseAuthError(
   const code = rawCode || 'auth/unknown-error';
   const currentHostname =
     typeof window !== 'undefined' && window.location?.hostname ? window.location.hostname : '';
+  const activeConfig = getActiveFirebaseConfig();
 
   let hintTh = 'กรุณาลองใหม่อีกครั้ง หรือตรวจสอบการเชื่อมต่ออินเทอร์เน็ต';
   let hintEn = 'Please try again or check your internet connection.';
 
   if (code === 'auth/unauthorized-domain') {
-    hintTh = `โดเมนนี้ยังไม่ได้เพิ่มใน Authorized Domains ของ Firebase Authentication${
-      currentHostname ? ` (โดเมนปัจจุบัน: ${currentHostname})` : ''
-    }`;
-    hintEn = `This domain is not listed in Firebase Authentication Authorized Domains${
-      currentHostname ? ` (current domain: ${currentHostname})` : ''
-    }.`;
+    const diagInfoTh = `โดเมนปัจจุบัน: ${currentHostname || '-'} | projectId: ${
+      activeConfig.projectId || '-'
+    } | authDomain: ${activeConfig.authDomain || '-'}`;
+    const diagInfoEn = `domain: ${currentHostname || '-'} | projectId: ${
+      activeConfig.projectId || '-'
+    } | authDomain: ${activeConfig.authDomain || '-'}`;
+    hintTh = `โดเมนนี้ยังไม่ได้เพิ่มใน Authorized Domains ของ Firebase Authentication (${diagInfoTh})`;
+    hintEn = `This domain is not listed in Firebase Authentication Authorized Domains (${diagInfoEn}).`;
   } else if (code === 'auth/popup-blocked') {
     hintTh = 'เบราว์เซอร์บล็อกหน้าต่างป๊อปอัป ระบบกำลังเปลี่ยนไปใช้วิธี Redirect แทน';
     hintEn = 'Browser blocked the popup. Switching to Redirect sign-in.';
