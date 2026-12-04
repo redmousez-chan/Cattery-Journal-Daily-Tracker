@@ -3437,9 +3437,13 @@ export default function App() {
           dismissPeriodAlertToday();
         }}
         onDismissPeriodAlert={dismissPeriodAlertToday}
-        googleFitEnabled={state.googleFitEnabled}
+        googleFitEnabled={isGoogleOAuthClientConfigured() ? state.googleFitEnabled : false}
         googleFitSyncBusy={googleFitSyncBusy}
-        onSyncGoogleFitNow={(force) => handleSyncGoogleFit(force, false)}
+        onSyncGoogleFitNow={
+          isGoogleOAuthClientConfigured()
+            ? (force) => handleSyncGoogleFit(force, false)
+            : undefined
+        }
         trackSleepEnabled={state.trackSleepEnabled !== false}
         trackStepsEnabled={state.trackStepsEnabled !== false}
         onCreateSuggestedGoal={(dim, tpl) => {

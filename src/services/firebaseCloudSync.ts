@@ -347,13 +347,19 @@ export function formatFirebaseAuthError(
       : '';
   const rawMsg = err instanceof Error ? err.message : String(err || '');
   const code = rawCode || 'auth/unknown-error';
+  const currentHostname =
+    typeof window !== 'undefined' && window.location?.hostname ? window.location.hostname : '';
 
   let hintTh = 'กรุณาลองใหม่อีกครั้ง หรือตรวจสอบการเชื่อมต่ออินเทอร์เน็ต';
   let hintEn = 'Please try again or check your internet connection.';
 
   if (code === 'auth/unauthorized-domain') {
-    hintTh = 'โดเมนนี้ยังไม่ได้เพิ่มใน Authorized Domains ของ Firebase Authentication';
-    hintEn = 'This domain is not listed in Firebase Authentication Authorized Domains.';
+    hintTh = `โดเมนนี้ยังไม่ได้เพิ่มใน Authorized Domains ของ Firebase Authentication${
+      currentHostname ? ` (โดเมนปัจจุบัน: ${currentHostname})` : ''
+    }`;
+    hintEn = `This domain is not listed in Firebase Authentication Authorized Domains${
+      currentHostname ? ` (current domain: ${currentHostname})` : ''
+    }.`;
   } else if (code === 'auth/popup-blocked') {
     hintTh = 'เบราว์เซอร์บล็อกหน้าต่างป๊อปอัป ระบบกำลังเปลี่ยนไปใช้วิธี Redirect แทน';
     hintEn = 'Browser blocked the popup. Switching to Redirect sign-in.';
@@ -395,19 +401,6 @@ export async function signInCloudGoogle(options?: {
     prompt: 'select_account',
   });
 
-  if (shouldUseRedirectAuth()) {
-    try {
-      sessionStorage.setItem(
-        REDIRECT_CONTEXT_STORAGE_KEY,
-        options?.fromOnboarding ? 'onboarding' : 'settings'
-      );
-    } catch {
-      // ignore storage errors
-    }
-    await signInWithRedirect(auth, provider);
-    return null;
-  }
-
   try {
     const result = await signInWithPopup(auth, provider);
     const profile = toCloudUserProfile(result.user);
@@ -418,10 +411,7 @@ export async function signInCloudGoogle(options?: {
   } catch (err: unknown) {
     const code =
       err && typeof err === 'object' && 'code' in err ? String((err as { code?: unknown }).code) : '';
-    if (
-      code === 'auth/popup-blocked' ||
-      code === 'auth/operation-not-supported-in-this-environment'
-    ) {
+    if (code === 'auth/popup-blocked') {
       try {
         sessionStorage.setItem(
           REDIRECT_CONTEXT_STORAGE_KEY,

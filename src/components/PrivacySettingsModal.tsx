@@ -358,6 +358,8 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
   const t = getT(state.language);
   const isEn = state.language === 'en';
   const todayKey = getLogicalTodayKey(state.customDayStart);
+  const googleOAuthReady = isGoogleOAuthClientConfigured();
+  const missingGoogleClientMsg = getMissingGoogleClientIdMessage(isEn);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -455,9 +457,13 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
     {
       id: 'sync',
       label: isEn ? 'Sync & Backup' : 'ซิงค์ & สำรองข้อมูล',
-      desc: isEn
-        ? 'Cloud sync, Google Drive, Calendar, Health & local backup'
-        : 'บัญชี Cloud, Google Drive, ปฏิทิน, สุขภาพ & ไฟล์สำรองเครื่อง',
+      desc: googleOAuthReady
+        ? isEn
+          ? 'Cloud sync, Google Drive, Calendar, Health & local backup'
+          : 'บัญชี Cloud, Google Drive, ปฏิทิน, สุขภาพ & ไฟล์สำรองเครื่อง'
+        : isEn
+        ? 'Cloud sync, Calendar, Health & local .json backup'
+        : 'บัญชี Cloud, ปฏิทิน, สุขภาพ & สำรองไฟล์ .json ลงเครื่อง',
       icon: Link2,
       badge: cloudUser
         ? 'Cloud'
@@ -1040,9 +1046,6 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
     setDriveConnectedEmail(connected.email);
     return connected.accessToken;
   };
-
-  const googleOAuthReady = isGoogleOAuthClientConfigured();
-  const missingGoogleClientMsg = getMissingGoogleClientIdMessage(isEn);
 
   const handleSignInGoogleDrive = async () => {
     if (!googleOAuthReady) {
@@ -3038,145 +3041,157 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                     </div>
                   </section>
 
-                  {/* Google Drive Cloud Sync & Backup + Other Cloud / Local Device */}
+                  {/* Local Device / Other Cloud (.json) + Optional Google Drive Backup */}
                   <div className="space-y-4 bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 rounded-3xl p-4 sm:p-6">
                     <div className="flex items-start justify-between gap-3">
                       <div>
                         <h3 className="text-sm sm:text-base font-semibold flex flex-wrap items-center gap-2">
-                          <Cloud className="w-4 h-4 text-[#2F6B4F] dark:text-[#7AC49D]" />
+                          <HardDrive className="w-4 h-4 text-[#2F6B4F] dark:text-[#7AC49D]" />
                           <span>
-                            {isEn
-                              ? 'Optional File Backup (Google Drive / Other Cloud / Device)'
-                              : 'สำรองไฟล์เพิ่มเติม (Google Drive / คลาวด์อื่น / ในเครื่อง)'}
+                            {googleOAuthReady
+                              ? isEn
+                                ? 'Optional File Backup (Google Drive / Other Cloud / Device)'
+                                : 'สำรองไฟล์เพิ่มเติม (Google Drive / คลาวด์อื่น / ในเครื่อง)'
+                              : isEn
+                              ? 'Local & File Backup (.json)'
+                              : 'สำรองและกู้คืนไฟล์ลงเครื่อง (.json)'}
                           </span>
-                          <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-black/6 dark:bg-white/10 text-[#5E6B63] dark:text-[#98A69D]">
-                            {isEn ? 'Optional Add-On' : 'ฟีเจอร์เสริม'}
-                          </span>
+                          {googleOAuthReady && (
+                            <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-black/6 dark:bg-white/10 text-[#5E6B63] dark:text-[#98A69D]">
+                              {isEn ? 'Optional Add-On' : 'ฟีเจอร์เสริม'}
+                            </span>
+                          )}
                         </h3>
                         <p className="text-xs text-[#5E6B63] dark:text-[#98A69D] mt-0.5 leading-relaxed">
-                          {isEn
-                            ? 'Back up and restore your entire journal safely via Google Drive (only accesses this app’s own backup file), or save directly to iCloud, OneDrive, Dropbox, or local storage.'
-                            : 'สำรองและกู้คืนไฟล์ข้อมูลบน Google Drive หรือเลือกเก็บไฟล์สำรองไว้ในคลาวด์อื่น / ในเครื่องได้เลย (แยกอิสระจาก Cloud Backup ด้านบน)'}
+                          {googleOAuthReady
+                            ? isEn
+                              ? 'Back up and restore your entire journal safely via Google Drive (only accesses this app’s own backup file), or save directly to iCloud, OneDrive, Dropbox, or local storage.'
+                              : 'สำรองและกู้คืนไฟล์ข้อมูลบน Google Drive หรือเลือกเก็บไฟล์สำรองไว้ในคลาวด์อื่น / ในเครื่องได้เลย (แยกอิสระจาก Cloud Backup ด้านบน)'
+                            : isEn
+                            ? 'Save or restore a complete .json backup file directly to your device, iCloud, OneDrive, or Dropbox.'
+                            : 'บันทึกหรือกู้คืนไฟล์สำรองข้อมูล .json ลงในเครื่อง หรือแชร์เก็บไว้ใน iCloud / OneDrive / Dropbox ได้ตลอดเวลา'}
                         </p>
                       </div>
                     </div>
 
-                    {!googleOAuthReady && (
-                      <div className="rounded-2xl bg-amber-500/8 border border-amber-500/25 px-3.5 py-2.5 text-xs text-amber-900 dark:text-amber-200 leading-relaxed">
-                        {missingGoogleClientMsg}
-                      </div>
+                    {googleOAuthReady && (
+                      <>
+                        {/* Sync Status Strip */}
+                        <div className="rounded-2xl bg-[#FAF8F4] dark:bg-white/5 border border-black/8 dark:border-white/10 px-3.5 py-2.5 text-xs flex flex-wrap items-center justify-between gap-2">
+                          <span className="text-[#5E6B63] dark:text-[#98A69D]">
+                            {driveConnectedEmail
+                              ? isEn
+                                ? `Google Account: ${driveConnectedEmail}`
+                                : `บัญชี Google: ${driveConnectedEmail}`
+                              : isEn
+                              ? 'Google Drive not signed in yet'
+                              : 'ยังไม่ได้เข้าสู่ระบบ Google Drive'}
+                          </span>
+                          <span className="font-mono-num font-medium text-[#1A2620] dark:text-white">
+                            {state.lastDriveSyncAt
+                              ? isEn
+                                ? `Last backup: ${state.lastDriveSyncAt}`
+                                : `สำรองล่าสุด: ${state.lastDriveSyncAt}`
+                              : driveRemoteInfo?.modifiedTime
+                              ? isEn
+                                ? 'Cloud backup found'
+                                : 'พบไฟล์สำรองบน Drive'
+                              : isEn
+                              ? 'Not backed up yet'
+                              : 'ยังไม่เคยสำรองขึ้น Drive'}
+                          </span>
+                        </div>
+
+                        {/* Official Google Sign-In Button when not signed in */}
+                        {!driveConnectedEmail && (
+                          <button
+                            type="button"
+                            disabled={driveBusy}
+                            onClick={handleSignInGoogleDrive}
+                            className="w-full min-h-[46px] px-4 rounded-xl bg-white dark:bg-[#101714] border border-black/15 dark:border-white/20 hover:bg-[#FAF8F4] dark:hover:bg-white/5 text-[#1A2620] dark:text-white text-xs sm:text-sm font-medium shadow-xs flex items-center justify-center gap-2.5 disabled:opacity-55 transition-colors"
+                          >
+                            <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
+                              <path
+                                fill="#4285F4"
+                                d="M23.49 12.27c0-.79-.07-1.55-.2-2.27H12v4.3h6.45a5.52 5.52 0 0 1-2.39 3.62v3h3.87c2.26-2.08 3.56-5.15 3.56-8.65z"
+                              />
+                              <path
+                                fill="#34A853"
+                                d="M12 24c3.24 0 5.95-1.07 7.93-2.91l-3.87-3c-1.07.72-2.44 1.15-4.06 1.15-3.12 0-5.77-2.11-6.72-4.95H1.28v3.1A12 12 0 0 0 12 24z"
+                              />
+                              <path
+                                fill="#FBBC05"
+                                d="M5.28 14.29A7.2 7.2 0 0 1 4.9 12c0-.79.14-1.56.38-2.29v-3.1H1.28A12 12 0 0 0 0 12c0 1.94.46 3.77 1.28 5.39l4-3.1z"
+                              />
+                              <path
+                                fill="#EA4335"
+                                d="M12 4.76c1.76 0 3.34.61 4.58 1.8l3.44-3.44C17.95 1.19 15.24 0 12 0A12 12 0 0 0 1.28 6.61l4 3.1C6.23 6.87 8.88 4.76 12 4.76z"
+                              />
+                            </svg>
+                            <span>
+                              {driveBusy
+                                ? isEn
+                                  ? 'Signing in with Google...'
+                                  : 'กำลังเชื่อมต่อ Google...'
+                                : isEn
+                                ? 'Sign in with Google to use Drive Backup'
+                                : 'Sign in with Google (เชื่อมต่อ Google Drive)'}
+                            </span>
+                          </button>
+                        )}
+
+                        {/* Google Drive Upload & Restore Controls */}
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                          <button
+                            type="button"
+                            disabled={driveBusy}
+                            onClick={handlePrepareDriveUpload}
+                            className="min-h-[44px] px-4 rounded-xl bg-[#2F6B4F] hover:bg-[#25573F] text-white text-xs sm:text-sm font-medium flex items-center justify-center gap-2 disabled:opacity-55 transition-colors"
+                          >
+                            <CloudUpload className="w-4 h-4 shrink-0" />
+                            <span>
+                              {driveBusy
+                                ? isEn
+                                  ? 'Working...'
+                                  : 'กำลังดำเนินการ...'
+                                : isEn
+                                ? 'Back Up to Google Drive'
+                                : 'สำรองขึ้น Google Drive'}
+                            </span>
+                          </button>
+                          <button
+                            type="button"
+                            disabled={driveBusy}
+                            onClick={handlePrepareDriveRestore}
+                            className="min-h-[44px] px-4 rounded-xl border border-[#2F6B4F]/40 bg-[#2F6B4F]/8 hover:bg-[#2F6B4F]/15 text-[#2F6B4F] dark:text-[#7AC49D] text-xs sm:text-sm font-medium flex items-center justify-center gap-2 disabled:opacity-55 transition-colors"
+                          >
+                            <CloudDownload className="w-4 h-4 shrink-0" />
+                            <span>
+                              {isEn ? 'Restore from Google Drive' : 'กู้คืนจาก Google Drive'}
+                            </span>
+                          </button>
+                        </div>
+                      </>
                     )}
-
-                    {/* Sync Status Strip */}
-                    <div className="rounded-2xl bg-[#FAF8F4] dark:bg-white/5 border border-black/8 dark:border-white/10 px-3.5 py-2.5 text-xs flex flex-wrap items-center justify-between gap-2">
-                      <span className="text-[#5E6B63] dark:text-[#98A69D]">
-                        {driveConnectedEmail
-                          ? isEn
-                            ? `Google Account: ${driveConnectedEmail}`
-                            : `บัญชี Google: ${driveConnectedEmail}`
-                          : !googleOAuthReady
-                          ? isEn
-                            ? 'Optional Google OAuth Client ID not configured'
-                            : 'ยังไม่ได้ตั้งค่า Google OAuth Client ID (ฟีเจอร์เสริม)'
-                          : isEn
-                          ? 'Google Drive not signed in yet'
-                          : 'ยังไม่ได้เข้าสู่ระบบ Google Drive'}
-                      </span>
-                      <span className="font-mono-num font-medium text-[#1A2620] dark:text-white">
-                        {state.lastDriveSyncAt
-                          ? isEn
-                            ? `Last backup: ${state.lastDriveSyncAt}`
-                            : `สำรองล่าสุด: ${state.lastDriveSyncAt}`
-                          : driveRemoteInfo?.modifiedTime
-                          ? isEn
-                            ? 'Cloud backup found'
-                            : 'พบไฟล์สำรองบน Drive'
-                          : isEn
-                          ? 'Not backed up yet'
-                          : 'ยังไม่เคยสำรองขึ้น Drive'}
-                      </span>
-                    </div>
-
-                    {/* Official Google Sign-In Button when not signed in */}
-                    {!driveConnectedEmail && (
-                      <button
-                        type="button"
-                        disabled={driveBusy}
-                        onClick={handleSignInGoogleDrive}
-                        className="w-full min-h-[46px] px-4 rounded-xl bg-white dark:bg-[#101714] border border-black/15 dark:border-white/20 hover:bg-[#FAF8F4] dark:hover:bg-white/5 text-[#1A2620] dark:text-white text-xs sm:text-sm font-medium shadow-xs flex items-center justify-center gap-2.5 disabled:opacity-55 transition-colors"
-                      >
-                        <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
-                          <path
-                            fill="#4285F4"
-                            d="M23.49 12.27c0-.79-.07-1.55-.2-2.27H12v4.3h6.45a5.52 5.52 0 0 1-2.39 3.62v3h3.87c2.26-2.08 3.56-5.15 3.56-8.65z"
-                          />
-                          <path
-                            fill="#34A853"
-                            d="M12 24c3.24 0 5.95-1.07 7.93-2.91l-3.87-3c-1.07.72-2.44 1.15-4.06 1.15-3.12 0-5.77-2.11-6.72-4.95H1.28v3.1A12 12 0 0 0 12 24z"
-                          />
-                          <path
-                            fill="#FBBC05"
-                            d="M5.28 14.29A7.2 7.2 0 0 1 4.9 12c0-.79.14-1.56.38-2.29v-3.1H1.28A12 12 0 0 0 0 12c0 1.94.46 3.77 1.28 5.39l4-3.1z"
-                          />
-                          <path
-                            fill="#EA4335"
-                            d="M12 4.76c1.76 0 3.34.61 4.58 1.8l3.44-3.44C17.95 1.19 15.24 0 12 0A12 12 0 0 0 1.28 6.61l4 3.1C6.23 6.87 8.88 4.76 12 4.76z"
-                          />
-                        </svg>
-                        <span>
-                          {driveBusy
-                            ? isEn
-                              ? 'Signing in with Google...'
-                              : 'กำลังเชื่อมต่อ Google...'
-                            : isEn
-                            ? 'Sign in with Google to use Drive Backup'
-                            : 'Sign in with Google (เชื่อมต่อ Google Drive)'}
-                        </span>
-                      </button>
-                    )}
-
-                    {/* Google Drive Upload & Restore Controls */}
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                      <button
-                        type="button"
-                        disabled={driveBusy}
-                        onClick={handlePrepareDriveUpload}
-                        className="min-h-[44px] px-4 rounded-xl bg-[#2F6B4F] hover:bg-[#25573F] text-white text-xs sm:text-sm font-medium flex items-center justify-center gap-2 disabled:opacity-55 transition-colors"
-                      >
-                        <CloudUpload className="w-4 h-4 shrink-0" />
-                        <span>
-                          {driveBusy
-                            ? isEn
-                              ? 'Working...'
-                              : 'กำลังดำเนินการ...'
-                            : isEn
-                            ? 'Back Up to Google Drive'
-                            : 'สำรองขึ้น Google Drive'}
-                        </span>
-                      </button>
-                      <button
-                        type="button"
-                        disabled={driveBusy}
-                        onClick={handlePrepareDriveRestore}
-                        className="min-h-[44px] px-4 rounded-xl border border-[#2F6B4F]/40 bg-[#2F6B4F]/8 hover:bg-[#2F6B4F]/15 text-[#2F6B4F] dark:text-[#7AC49D] text-xs sm:text-sm font-medium flex items-center justify-center gap-2 disabled:opacity-55 transition-colors"
-                      >
-                        <CloudDownload className="w-4 h-4 shrink-0" />
-                        <span>
-                          {isEn ? 'Restore from Google Drive' : 'กู้คืนจาก Google Drive'}
-                        </span>
-                      </button>
-                    </div>
 
                     {/* Other Cloud (iCloud / OneDrive / Dropbox) or Local Device Backup */}
-                    <div className="pt-3 border-t border-black/8 dark:border-white/10 space-y-2.5">
-                      <div className="text-xs font-semibold flex items-center gap-1.5 text-[#1A2620] dark:text-[#EDF2EE]">
-                        <HardDrive className="w-3.5 h-3.5 text-[#2F6B4F] dark:text-[#7AC49D]" />
-                        <span>
-                          {isEn
-                            ? 'Other Cloud Services & Local Device Storage'
-                            : 'คลาวด์อื่น (iCloud / OneDrive / Dropbox) หรือเก็บในเครื่อง'}
-                        </span>
-                      </div>
+                    <div
+                      className={
+                        googleOAuthReady
+                          ? 'pt-3 border-t border-black/8 dark:border-white/10 space-y-2.5'
+                          : 'space-y-2.5'
+                      }
+                    >
+                      {googleOAuthReady && (
+                        <div className="text-xs font-semibold flex items-center gap-1.5 text-[#1A2620] dark:text-[#EDF2EE]">
+                          <HardDrive className="w-3.5 h-3.5 text-[#2F6B4F] dark:text-[#7AC49D]" />
+                          <span>
+                            {isEn
+                              ? 'Other Cloud Services & Local Device Storage'
+                              : 'คลาวด์อื่น (iCloud / OneDrive / Dropbox) หรือเก็บในเครื่อง'}
+                          </span>
+                        </div>
+                      )}
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                         <button
                           type="button"
@@ -3410,20 +3425,28 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                       <h3 className="text-sm sm:text-base font-semibold flex items-center gap-2">
                         <Watch className="w-4 h-4 text-[#2F6B4F] dark:text-[#7AC49D]" />
                         <span>
-                          {isEn
-                            ? 'Google Fit, Health Apps & Wearables'
-                            : 'Google Fit, แอปสุขภาพ & นาฬิกาอัจฉริยะ'}
+                          {googleOAuthReady
+                            ? isEn
+                              ? 'Google Fit, Health Apps & Wearables'
+                              : 'Google Fit, แอปสุขภาพ & นาฬิกาอัจฉริยะ'
+                            : isEn
+                            ? 'Health Apps & Wearables'
+                            : 'แอปสุขภาพ & นาฬิกาอัจฉริยะ'}
                         </span>
                       </h3>
                       <p className="text-xs text-[#5E6B63] dark:text-[#98A69D] mt-0.5 leading-relaxed">
-                        {isEn
-                          ? 'Periodically sync steps, calories burned, and sleep directly from Google Fit into your health goals, or import health files.'
-                          : 'เชื่อมต่อ Google Fit เพื่อซิงก์จำนวนก้าว แคลอรี และการนอนเข้าเป้าหมายสุขภาพอัตโนมัติ หรือเลือกนำเข้าไฟล์สุขภาพ'}
+                        {googleOAuthReady
+                          ? isEn
+                            ? 'Periodically sync steps, calories burned, and sleep directly from Google Fit into your health goals, or import health files.'
+                            : 'เชื่อมต่อ Google Fit เพื่อซิงก์จำนวนก้าว แคลอรี และการนอนเข้าเป้าหมายสุขภาพอัตโนมัติ หรือเลือกนำเข้าไฟล์สุขภาพ'
+                          : isEn
+                          ? 'Import health export files (CSV/JSON/XML) or connect a Bluetooth heart-rate wearable.'
+                          : 'นำเข้าไฟล์ข้อมูลสุขภาพ (Health Connect / Samsung / Apple) หรือเชื่อมต่อนาฬิกา Bluetooth วัดชีพจร'}
                       </p>
                     </div>
 
-                    {/* Google Fit Auto-Sync Toggle Card */}
-                    {onSetGoogleFitEnabled && onSyncGoogleFitNow && (() => {
+                    {/* Google Fit Auto-Sync Toggle Card (only shown when VITE_GOOGLE_CLIENT_ID is configured) */}
+                    {googleOAuthReady && onSetGoogleFitEnabled && onSyncGoogleFitNow && (() => {
                       const fitEnabled = Boolean(state.googleFitEnabled);
                       const todayFitLog = state.dailyLogs[getLogicalTodayKey(state.customDayStart)];
                       const lastFitTime = state.lastGoogleFitSyncAt
