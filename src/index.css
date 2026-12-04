@@ -896,6 +896,20 @@
   animation: catHeartBurstPop 1.35s cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 
+@keyframes splashGentleBounce {
+  0%, 100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-7px);
+  }
+}
+
+.splash-gentle-bounce {
+  animation: splashGentleBounce 2s ease-in-out infinite;
+  will-change: transform;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

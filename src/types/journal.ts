@@ -142,9 +142,12 @@ export interface CompanionCat {
   hallOfFameAt?: string; // YYYY-MM-DD graduated into Hall of Fame
   hallOfFameGoalTitle?: string;
   hallOfFameFinalPct?: number;
-  roomPos?: { xPercent: number; bottomPx: number }; // Custom user-dragged position in Living Room
-  gardenPos?: { xPercent: number; bottomPx: number }; // Custom user-dragged position in Garden
-  bedroomPos?: { xPercent: number; bottomPx: number }; // Custom user-dragged position in Cozy Bedroom
+  roomPos?: { xPercent: number; bottomPx: number; bottomPercent?: number }; // Custom user-dragged position in Living Room
+  gardenPos?: { xPercent: number; bottomPx: number; bottomPercent?: number }; // Custom user-dragged position in Garden
+  bedroomPos?: { xPercent: number; bottomPx: number; bottomPercent?: number }; // Custom user-dragged position in Cozy Bedroom
+  studyPos?: { xPercent: number; bottomPx: number; bottomPercent?: number }; // Custom user-dragged position in Study Room
+  preferredScene?: CatSanctuaryScene; // User-chosen home room for this cat
+  preferredSceneUpdatedAt?: number; // Timestamp (ms) when user last assigned this cat's home room
   isSecret?: boolean; // True for special hidden Secret Cats
   secretId?: SecretCatId; // Unique secret cat archetype
   bondingXp?: number; // Bonding XP earned via shared treats & petting (for Secret Cats)
@@ -152,7 +155,7 @@ export interface CompanionCat {
   createdAt: string;
 }
 
-export type CatSanctuaryScene = 'room' | 'garden' | 'bedroom';
+export type CatSanctuaryScene = 'room' | 'bedroom' | 'garden' | 'study';
 
 export type BuJoEntryType = 'task' | 'event' | 'note' | 'idea' | 'dream' | 'meal' | 'priority';
 export type BuJoStatus = 'open' | 'done' | 'migrated' | 'canceled';

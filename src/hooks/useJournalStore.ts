@@ -1,8 +1,11 @@
 import { useCallback, useEffect, useState } from 'react';
 import {
   ACCENT_THEMES,
+  CAT_BEDROOM_UNLOCK_THRESHOLD,
   CAT_COATS,
+  CAT_GARDEN_UNLOCK_THRESHOLD,
   CAT_ROOM_SHOP_MAP,
+  CAT_STUDY_UNLOCK_THRESHOLD,
   DEFAULT_CATTERY_SECTIONS,
   DEFAULT_DASHBOARD_WIDGETS,
   DEFAULT_GOALS_SECTIONS,
@@ -26,6 +29,7 @@ import {
   pickDiverseCatCoat,
   pickUniqueCatName,
 } from '../data/dimensions';
+import { getItemDedicatedScene } from '../data/githubAssets';
 import { clearMemoryTokens, type GoogleFitDailySummary } from '../services/googleWorkspace';
 import { computeMilestones } from '../utils/milestones';
 import { getGoalPeriodStatus } from '../utils/goalPeriod';
@@ -1756,10 +1760,21 @@ export function useJournalStore() {
   const buyCatRoomItem = useCallback((itemId: string): boolean => {
     const shopItem = CAT_ROOM_SHOP_MAP[itemId];
     if (!shopItem) return false;
+    const dedicatedScene = getItemDedicatedScene(itemId);
+    const requiredUnlockedCats =
+      dedicatedScene === 'bedroom'
+        ? CAT_BEDROOM_UNLOCK_THRESHOLD
+        : dedicatedScene === 'garden'
+        ? CAT_GARDEN_UNLOCK_THRESHOLD
+        : dedicatedScene === 'study'
+        ? CAT_STUDY_UNLOCK_THRESHOLD
+        : 0;
     let purchased = false;
     setState((prev) => {
       const owned = prev.ownedCatRoomItems || [];
       if (owned.includes(itemId)) return prev;
+      const unlockedPersonalCount = prev.cats.filter((c) => c.unlocked).length;
+      if (unlockedPersonalCount < requiredUnlockedCats) return prev;
       const earnedCoins = computeMilestones(prev).totalCoinsEarned;
       const spentCoins = owned.reduce((sum, id) => sum + (CAT_ROOM_SHOP_MAP[id]?.priceCoins || 0), 0);
       const availableCoins = Math.max(0, earnedCoins - spentCoins);
@@ -1852,22 +1867,28 @@ export function useJournalStore() {
   const moveCatPosition = useCallback(
     (
       catId: string,
-      scene: 'room' | 'garden' | 'bedroom',
+      scene: 'room' | 'bedroom' | 'garden' | 'study',
       xPercent: number,
-      bottomPx: number
+      bottomPercent: number
     ) => {
       const clampedX = Math.min(92, Math.max(8, Math.round(xPercent * 10) / 10));
-      const maxBottom = scene === 'garden' ? 230 : 180;
-      const clampedBottom = Math.min(maxBottom, Math.max(8, Math.round(bottomPx)));
+      const clampedBottomPct = Math.min(20, Math.max(3, Math.round(bottomPercent * 10) / 10));
+      const posPayload = {
+        xPercent: clampedX,
+        bottomPx: Math.round(clampedBottomPct * 3),
+        bottomPercent: clampedBottomPct,
+      };
       setState((prev) => ({
         ...prev,
         cats: prev.cats.map((c) =>
           c.id === catId
             ? scene === 'garden'
-              ? { ...c, gardenPos: { xPercent: clampedX, bottomPx: clampedBottom } }
+              ? { ...c, gardenPos: posPayload }
               : scene === 'bedroom'
-              ? { ...c, bedroomPos: { xPercent: clampedX, bottomPx: clampedBottom } }
-              : { ...c, roomPos: { xPercent: clampedX, bottomPx: clampedBottom } }
+              ? { ...c, bedroomPos: posPayload }
+              : scene === 'study'
+              ? { ...c, studyPos: posPayload }
+              : { ...c, roomPos: posPayload }
             : c
         ),
       }));
@@ -1875,7 +1896,7 @@ export function useJournalStore() {
     []
   );
 
-  const resetCatPositions = useCallback((scene: 'room' | 'garden' | 'bedroom') => {
+  const resetCatPositions = useCallback((scene: 'room' | 'bedroom' | 'garden' | 'study') => {
     setState((prev) => ({
       ...prev,
       cats: prev.cats.map((c) =>
@@ -1883,10 +1904,72 @@ export function useJournalStore() {
           ? { ...c, gardenPos: undefined }
           : scene === 'bedroom'
           ? { ...c, bedroomPos: undefined }
+          : scene === 'study'
+          ? { ...c, studyPos: undefined }
           : { ...c, roomPos: undefined }
       ),
     }));
   }, []);
+
+  const assignCatScene = useCallback(
+    (catId: string, targetScene: 'room' | 'bedroom' | 'garden' | 'study') => {
+      const MAX_SCENE_CATS = 6;
+      const now = Date.now();
+      setState((prev) => {
+        const hasPosLock = (c: CompanionCat, s: 'room' | 'bedroom' | 'garden' | 'study') =>
+          Boolean(
+            s === 'garden'
+              ? c.gardenPos
+              : s === 'bedroom'
+              ? c.bedroomPos
+              : s === 'study'
+              ? c.studyPos
+              : c.roomPos
+          );
+
+        const activeInTarget = prev.cats.filter(
+          (c) =>
+            c.id !== catId &&
+            !c.inHallOfFame &&
+            !c.archivedRetired &&
+            c.preferredScene === targetScene
+        );
+
+        let bumpedCatId: string | null = null;
+        if (activeInTarget.length >= MAX_SCENE_CATS) {
+          // Prefer bumping a cat that does NOT have a locked custom position in targetScene
+          const unlockedCandidates = activeInTarget
+            .filter((c) => !hasPosLock(c, targetScene))
+            .sort((a, b) => (a.preferredSceneUpdatedAt || 0) - (b.preferredSceneUpdatedAt || 0));
+          const fallbackCandidates = [...activeInTarget].sort(
+            (a, b) => (a.preferredSceneUpdatedAt || 0) - (b.preferredSceneUpdatedAt || 0)
+          );
+          bumpedCatId = (unlockedCandidates[0] || fallbackCandidates[0])?.id || null;
+        }
+
+        return {
+          ...prev,
+          cats: prev.cats.map((c) => {
+            if (c.id === catId) {
+              return {
+                ...c,
+                preferredScene: targetScene,
+                preferredSceneUpdatedAt: now,
+              };
+            }
+            if (bumpedCatId && c.id === bumpedCatId) {
+              return {
+                ...c,
+                preferredScene: undefined,
+              };
+            }
+            return c;
+          }),
+        };
+      });
+    },
+    []
+  );
 
   const dismissGoalCompletionAlert = useCallback((goalId: string, permanent = false) => {
     setState((prev) => {
@@ -3911,6 +3994,7 @@ export function useJournalStore() {
     renameCat,
     moveCatPosition,
     resetCatPositions,
+    assignCatScene,
     renewGoalAndLevelUp,
     concludeGoalAndArchiveCat,
     dismissGoalCompletionAlert,

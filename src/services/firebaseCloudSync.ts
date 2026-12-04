@@ -36,7 +36,7 @@ try {
       dbInstance = initializeFirestore(
         appInstance,
         {
-          experimentalAutoDetectLongPolling: true,
+          experimentalForceLongPolling: true,
         },
         firebaseConfig.firestoreDatabaseId
       );
@@ -114,11 +114,20 @@ export function handleFirestoreError(
 async function testConnection() {
   if (!db) return;
   if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
+  const probe = () => getDocFromServer(doc(db!, 'test', 'connection'));
   try {
-    await getDocFromServer(doc(db, 'test', 'connection'));
+    await probe();
   } catch (error) {
     if (error instanceof Error && error.message.includes('the client is offline')) {
-      console.error('Please check your Firebase configuration.');
+      await new Promise((resolve) => setTimeout(resolve, 1500));
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
+      try {
+        await probe();
+      } catch (retryError) {
+        if (retryError instanceof Error && retryError.message.includes('the client is offline')) {
+          console.error('Please check your Firebase configuration.');
+        }
+      }
     }
   }
 }

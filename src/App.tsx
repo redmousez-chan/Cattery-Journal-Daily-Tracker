@@ -96,6 +96,7 @@ import { MoodCheckinModal } from './components/MoodCheckinModal';
 import { QuickTransactionModal } from './components/QuickTransactionModal';
 import { GlobalSearchModal } from './components/GlobalSearchModal';
 import { OfflineIndicator, PWAInstallButton } from './components/PWAInstallButton';
+import { AppSplashScreen } from './components/AppSplashScreen';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import {
   DEFAULT_FAMILY_PRIVACY,
@@ -226,6 +227,7 @@ export default function App() {
     renameCat,
     moveCatPosition,
     resetCatPositions,
+    assignCatScene,
     challengeGoalUpgrade,
     dismissChubbyChallenge,
     dismissGoalCompletionAlert,
@@ -2138,6 +2140,7 @@ export default function App() {
 
   return (
     <div className="min-h-screen w-full max-w-full overflow-x-clip bg-[#FAF8F4] dark:bg-[#101714] text-[#1A2620] dark:text-[#EDF2EE] flex flex-col">
+      <AppSplashScreen language={state.language} />
       {/* Top Navigation Bar (Today's Command Center contract) */}
       <header className="sticky top-0 z-30 min-h-[56px] md:min-h-[64px] py-1.5 w-full bg-white/92 dark:bg-[#101714]/92 backdrop-blur-md border-b border-black/8 dark:border-white/10">
         <div className="max-w-6xl mx-auto min-h-[44px] md:min-h-[52px] px-3 sm:px-5 lg:px-6 flex items-center justify-between gap-2 md:gap-3 lg:gap-6">
@@ -2483,6 +2486,7 @@ export default function App() {
             onShareCat={(cat) => setSharePayload({ mode: 'cat', cat })}
             onMoveCatPosition={moveCatPosition}
             onResetCatPositions={resetCatPositions}
+            onAssignCatScene={assignCatScene}
             onOpenGoalCompletion={(goalId) => setCompletionGoalId(goalId)}
             onDismissRunawayAlert={(catId) => {
               dismissRunawayAlert(catId);

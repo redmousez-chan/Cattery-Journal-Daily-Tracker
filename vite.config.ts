@@ -14,6 +14,7 @@ export default defineConfig(() => {
         registerType: 'autoUpdate',
         manifestFilename: 'manifest.json',
         includeAssets: [
+          'favicon-32x32.png',
           'apple-touch-icon.png',
           'pwa-192x192.png',
           'pwa-512x512.png',
@@ -30,7 +31,7 @@ export default defineConfig(() => {
           categories: ['lifestyle', 'productivity'],
           prefer_related_applications: false,
           theme_color: '#2F6B4F',
-          background_color: '#FAF8F4',
+          background_color: '#FDFBF7',
           display: 'standalone',
           orientation: 'portrait',
           scope: '/',
@@ -97,6 +98,18 @@ export default defineConfig(() => {
                 expiration: {
                   maxEntries: 60,
                   maxAgeSeconds: 60 * 60 * 24 * 90,
+                },
+                cacheableResponse: {statuses: [0, 200]},
+              },
+            },
+            {
+              urlPattern: /^https:\/\/raw\.githubusercontent\.com\/redmousez-chan\/Cattery-Journal-Daily-Tracker\/.*\.(?:png|jpg|jpeg|webp)$/i,
+              handler: 'CacheFirst',
+              options: {
+                cacheName: 'cattery-github-assets-cache',
+                expiration: {
+                  maxEntries: 240,
+                  maxAgeSeconds: 60 * 60 * 24 * 30,
                 },
                 cacheableResponse: {statuses: [0, 200]},
               },

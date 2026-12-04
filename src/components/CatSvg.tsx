@@ -35,6 +35,8 @@ interface CatSvgProps {
   /** Unique seed (kept for prop compatibility across views) */
   variantSeed?: string;
   size?: number;
+  /** When true, fills parent container's percentage height (h-full aspect-square) instead of fixed px */
+  fillHeight?: boolean;
   className?: string;
 }
 
@@ -82,6 +84,7 @@ export const CatSvg: React.FC<CatSvgProps> = ({
   locked = false,
   secretId,
   size = 120,
+  fillHeight = false,
   className = '',
 }) => {
   const uid = useId().replace(/:/g, '');
@@ -95,11 +98,13 @@ export const CatSvg: React.FC<CatSvgProps> = ({
   if (locked && secretId) {
     return (
       <svg
-        width={size}
-        height={size}
+        width={fillHeight ? undefined : size}
+        height={fillHeight ? undefined : size}
         viewBox="0 0 120 120"
         fill="none"
-        className={`select-none overflow-hidden shrink-0 ${className}`}
+        className={`select-none overflow-hidden shrink-0 ${
+          fillHeight ? 'h-full w-auto aspect-square' : ''
+        } ${className}`}
         aria-label="แมวซีเคร็ตปริศนา (ยังไม่ปลดล็อก)"
       >
         <defs>
@@ -162,11 +167,13 @@ export const CatSvg: React.FC<CatSvgProps> = ({
   if (locked) {
     return (
       <svg
-        width={size}
-        height={size}
+        width={fillHeight ? undefined : size}
+        height={fillHeight ? undefined : size}
         viewBox="0 0 120 120"
         fill="none"
-        className={`select-none overflow-hidden shrink-0 ${className}`}
+        className={`select-none overflow-hidden shrink-0 ${
+          fillHeight ? 'h-full w-auto aspect-square' : ''
+        } ${className}`}
         aria-label="น้องแมวปริศนา (รอเปิดตัว)"
       >
         <ellipse
@@ -266,13 +273,15 @@ export const CatSvg: React.FC<CatSvgProps> = ({
 
   return (
     <div
-      style={{ width: size, height: size }}
-      className={`relative inline-flex items-end justify-center select-none shrink-0 ${motionClass} ${className}`}
+      style={fillHeight ? undefined : { width: size, height: size }}
+      className={`relative inline-flex items-end justify-center select-none shrink-0 ${
+        fillHeight ? 'h-full aspect-square' : ''
+      } ${motionClass} ${className}`}
     >
       <img
         src={spriteUrl}
         alt={altText}
-        loading="lazy"
+        loading={fillHeight ? 'eager' : 'lazy'}
         decoding="async"
         draggable={false}
         referrerPolicy="no-referrer"

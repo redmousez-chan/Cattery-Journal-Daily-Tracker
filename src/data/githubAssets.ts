@@ -30,13 +30,14 @@ export function getSisterAvatarUrl(options?: {
   return SISTER_IMAGES.idle;
 }
 
-// === 2. ROOM & PARK BACKGROUNDS (.jpg) ===
+// === 2. ROOM & PARK BACKGROUNDS (.jpg, 16:9 widescreen) ===
 export type SceneBackdropId = CatSanctuaryScene | 'park';
 
 export const SCENE_BACKDROPS: Record<SceneBackdropId, string> = {
   room: `${GITHUB_ASSET_BASE_URL}/places/bg-livingroom.jpg`,
-  garden: `${GITHUB_ASSET_BASE_URL}/places/bg-garden.jpg`,
   bedroom: `${GITHUB_ASSET_BASE_URL}/places/bg-bedroom.jpg`,
+  garden: `${GITHUB_ASSET_BASE_URL}/places/bg-garden.jpg`,
+  study: `${GITHUB_ASSET_BASE_URL}/places/bg-studyroom.jpg`,
   park: `${GITHUB_ASSET_BASE_URL}/places/bg-park.jpg`,
 };
 
@@ -74,115 +75,135 @@ export function getRoomItemImageUrl(itemId: string): string {
 
 export interface RoomItemPlacement {
   xPercent: number;
-  bottomPx: number;
-  heightPx: number;
+  bottomPercent: number;
+  /** Responsive height as a % of the 16:9 scene container height */
+  heightPercent: number;
   zIndex: number;
 }
 
-// Balanced floor-aligned placements (perimeter & floor-zoned so items look natural and never cover cats)
+/**
+ * Each of the 21 shop items belongs to exactly ONE dedicated private house scene
+ * so items never overlap scene furniture or clutter multiple rooms.
+ */
+export const ITEM_DEDICATED_SCENE: Record<string, CatSanctuaryScene> = {
+  // Scene 1: Living Room (6 items)
+  ceramic_bowl: 'room',
+  soft_rug: 'room',
+  cardboard_scratcher: 'room',
+  ball_track: 'room',
+  cat_tree: 'room',
+  water_fountain: 'room',
+  // Scene 2: Bedroom (5 items)
+  plush_bed: 'bedroom',
+  donut_bed: 'bedroom',
+  toy_basket: 'bedroom',
+  cat_tunnel: 'bedroom',
+  cardboard_fort: 'bedroom',
+  // Scene 3: Private Garden (6 items)
+  air_plant: 'garden',
+  catnip_pot: 'garden',
+  teepee_tent: 'garden',
+  window_hammock: 'garden',
+  garden_swing: 'garden',
+  cat_castle: 'garden',
+  // Scene 4: Study Room (4 items)
+  scratch_post: 'study',
+  small_shelf: 'study',
+  auto_feeder: 'study',
+  bookshelf: 'study',
+  // Legacy IDs
+  warm_lamp: 'study',
+  photo_frame: 'bedroom',
+};
+
+export function getItemDedicatedScene(itemId: string): CatSanctuaryScene {
+  return ITEM_DEDICATED_SCENE[itemId] || 'room';
+}
+
+/**
+ * Unified Y-depth z-index calculator for both decor items and cats:
+ * Lower bottomPercent (closer to front edge) => higher z-index.
+ * Higher bottomPercent (further toward back wall) => lower z-index.
+ * Flat floor rugs stay at z-index 1 so standing objects & cats rest naturally on top.
+ */
+export function getSceneDepthZIndex(
+  bottomPercent: number,
+  options?: { isCat?: boolean; isFlatFloor?: boolean }
+): number {
+  if (options?.isFlatFloor) return 1;
+  const baseDepth = Math.max(2, Math.min(24, Math.round((16 - bottomPercent) * 2)));
+  return options?.isCat ? baseDepth + 1 : baseDepth;
+}
+
+/**
+ * Fixed, floor-aligned slots using % coordinates & % height relative to the 16:9 scene canvas:
+ * - Large furniture (cat_tree, cat_castle, garden_swing, bookshelf): 45% - 48%
+ * - Medium furniture (teepee_tent, scratch_post, small_shelf, window_hammock, auto_feeder): 26% - 35%
+ * - Small decor & toys: 18% - 22%
+ * - zIndex automatically reflects bottomPercent depth (back = lower z, front = higher z)
+ */
 export const ROOM_ITEM_PLACEMENTS: Record<SceneBackdropId, Record<string, RoomItemPlacement>> = {
+  // Scene 1: Living Room (bg-livingroom.jpg — default unlocked)
   room: {
-    // Back floor perimeter — tall & medium furniture (cat_tree scaled down ~15%)
-    bookshelf: { xPercent: 7, bottomPx: 46, heightPx: 122, zIndex: 2 },
-    scratch_post: { xPercent: 15, bottomPx: 42, heightPx: 92, zIndex: 2 },
-    teepee_tent: { xPercent: 24, bottomPx: 46, heightPx: 100, zIndex: 2 },
-    small_shelf: { xPercent: 35, bottomPx: 48, heightPx: 88, zIndex: 2 },
-    window_hammock: { xPercent: 48, bottomPx: 50, heightPx: 78, zIndex: 2 },
-    garden_swing: { xPercent: 61, bottomPx: 48, heightPx: 112, zIndex: 2 },
-    cat_castle: { xPercent: 75, bottomPx: 46, heightPx: 126, zIndex: 2 },
-    cat_tree: { xPercent: 89, bottomPx: 44, heightPx: 120, zIndex: 2 },
-    air_plant: { xPercent: 95, bottomPx: 42, heightPx: 80, zIndex: 2 },
-    // Mid-floor side accents (open center walking lane for cats)
-    soft_rug: { xPercent: 50, bottomPx: 12, heightPx: 72, zIndex: 1 },
-    cardboard_fort: { xPercent: 10, bottomPx: 22, heightPx: 66, zIndex: 3 },
-    catnip_pot: { xPercent: 26, bottomPx: 38, heightPx: 56, zIndex: 3 },
-    plush_bed: { xPercent: 30, bottomPx: 24, heightPx: 62, zIndex: 3 },
-    donut_bed: { xPercent: 71, bottomPx: 25, heightPx: 60, zIndex: 3 },
-    cat_tunnel: { xPercent: 85, bottomPx: 18, heightPx: 66, zIndex: 3 },
-    auto_feeder: { xPercent: 93, bottomPx: 26, heightPx: 68, zIndex: 3 },
-    // Front border small toys & bowls (spaced wide apart along the bottom edge)
-    toy_basket: { xPercent: 7, bottomPx: 8, heightPx: 50, zIndex: 4 },
-    ball_track: { xPercent: 21, bottomPx: 6, heightPx: 48, zIndex: 4 },
-    ceramic_bowl: { xPercent: 38, bottomPx: 6, heightPx: 46, zIndex: 4 },
-    cardboard_scratcher: { xPercent: 62, bottomPx: 6, heightPx: 48, zIndex: 4 },
-    water_fountain: { xPercent: 80, bottomPx: 6, heightPx: 50, zIndex: 4 },
-    warm_lamp: { xPercent: 35, bottomPx: 48, heightPx: 88, zIndex: 2 },
-    photo_frame: { xPercent: 7, bottomPx: 8, heightPx: 50, zIndex: 4 },
+    ceramic_bowl: { xPercent: 10, bottomPercent: 5, heightPercent: 18, zIndex: getSceneDepthZIndex(5) },
+    cardboard_scratcher: { xPercent: 25, bottomPercent: 10, heightPercent: 20, zIndex: getSceneDepthZIndex(10) },
+    soft_rug: { xPercent: 44, bottomPercent: 4, heightPercent: 18, zIndex: getSceneDepthZIndex(4, { isFlatFloor: true }) },
+    ball_track: { xPercent: 60, bottomPercent: 8, heightPercent: 22, zIndex: getSceneDepthZIndex(8) },
+    water_fountain: { xPercent: 72, bottomPercent: 5, heightPercent: 20, zIndex: getSceneDepthZIndex(5) },
+    cat_tree: { xPercent: 84, bottomPercent: 12, heightPercent: 48, zIndex: getSceneDepthZIndex(12) },
   },
-  garden: {
-    bookshelf: { xPercent: 6, bottomPx: 50, heightPx: 118, zIndex: 2 },
-    garden_swing: { xPercent: 17, bottomPx: 52, heightPx: 116, zIndex: 2 },
-    teepee_tent: { xPercent: 31, bottomPx: 48, heightPx: 102, zIndex: 2 },
-    small_shelf: { xPercent: 43, bottomPx: 50, heightPx: 86, zIndex: 2 },
-    window_hammock: { xPercent: 54, bottomPx: 52, heightPx: 80, zIndex: 2 },
-    scratch_post: { xPercent: 64, bottomPx: 46, heightPx: 92, zIndex: 2 },
-    cat_tree: { xPercent: 76, bottomPx: 50, heightPx: 118, zIndex: 2 },
-    cat_castle: { xPercent: 89, bottomPx: 48, heightPx: 126, zIndex: 2 },
-    air_plant: { xPercent: 95, bottomPx: 44, heightPx: 80, zIndex: 2 },
-    soft_rug: { xPercent: 49, bottomPx: 14, heightPx: 72, zIndex: 1 },
-    cardboard_fort: { xPercent: 10, bottomPx: 24, heightPx: 64, zIndex: 3 },
-    plush_bed: { xPercent: 27, bottomPx: 26, heightPx: 62, zIndex: 3 },
-    catnip_pot: { xPercent: 39, bottomPx: 38, heightPx: 58, zIndex: 3 },
-    donut_bed: { xPercent: 70, bottomPx: 26, heightPx: 60, zIndex: 3 },
-    cat_tunnel: { xPercent: 85, bottomPx: 18, heightPx: 66, zIndex: 3 },
-    auto_feeder: { xPercent: 93, bottomPx: 26, heightPx: 68, zIndex: 3 },
-    toy_basket: { xPercent: 7, bottomPx: 8, heightPx: 50, zIndex: 4 },
-    ball_track: { xPercent: 21, bottomPx: 8, heightPx: 48, zIndex: 4 },
-    ceramic_bowl: { xPercent: 39, bottomPx: 6, heightPx: 46, zIndex: 4 },
-    water_fountain: { xPercent: 61, bottomPx: 8, heightPx: 50, zIndex: 4 },
-    cardboard_scratcher: { xPercent: 79, bottomPx: 8, heightPx: 48, zIndex: 4 },
-    warm_lamp: { xPercent: 43, bottomPx: 50, heightPx: 86, zIndex: 2 },
-    photo_frame: { xPercent: 7, bottomPx: 8, heightPx: 50, zIndex: 4 },
-  },
+  // Scene 2: Cozy Bedroom (bg-bedroom.jpg — unlocks at 6 cats)
   bedroom: {
-    bookshelf: { xPercent: 7, bottomPx: 46, heightPx: 120, zIndex: 2 },
-    small_shelf: { xPercent: 19, bottomPx: 46, heightPx: 88, zIndex: 2 },
-    window_hammock: { xPercent: 31, bottomPx: 48, heightPx: 78, zIndex: 2 },
-    garden_swing: { xPercent: 44, bottomPx: 46, heightPx: 110, zIndex: 2 },
-    teepee_tent: { xPercent: 58, bottomPx: 44, heightPx: 98, zIndex: 2 },
-    cat_castle: { xPercent: 73, bottomPx: 46, heightPx: 124, zIndex: 2 },
-    scratch_post: { xPercent: 82, bottomPx: 40, heightPx: 90, zIndex: 2 },
-    cat_tree: { xPercent: 90, bottomPx: 44, heightPx: 118, zIndex: 2 },
-    air_plant: { xPercent: 95, bottomPx: 42, heightPx: 78, zIndex: 2 },
-    soft_rug: { xPercent: 49, bottomPx: 12, heightPx: 72, zIndex: 1 },
-    cardboard_fort: { xPercent: 11, bottomPx: 22, heightPx: 64, zIndex: 3 },
-    catnip_pot: { xPercent: 24, bottomPx: 36, heightPx: 54, zIndex: 3 },
-    plush_bed: { xPercent: 33, bottomPx: 24, heightPx: 62, zIndex: 3 },
-    donut_bed: { xPercent: 68, bottomPx: 24, heightPx: 60, zIndex: 3 },
-    cat_tunnel: { xPercent: 84, bottomPx: 18, heightPx: 66, zIndex: 3 },
-    auto_feeder: { xPercent: 92, bottomPx: 24, heightPx: 66, zIndex: 3 },
-    toy_basket: { xPercent: 8, bottomPx: 8, heightPx: 50, zIndex: 4 },
-    ball_track: { xPercent: 22, bottomPx: 6, heightPx: 48, zIndex: 4 },
-    ceramic_bowl: { xPercent: 42, bottomPx: 6, heightPx: 46, zIndex: 4 },
-    cardboard_scratcher: { xPercent: 60, bottomPx: 6, heightPx: 48, zIndex: 4 },
-    water_fountain: { xPercent: 78, bottomPx: 6, heightPx: 50, zIndex: 4 },
-    warm_lamp: { xPercent: 19, bottomPx: 46, heightPx: 88, zIndex: 2 },
-    photo_frame: { xPercent: 8, bottomPx: 8, heightPx: 50, zIndex: 4 },
+    cardboard_fort: { xPercent: 22, bottomPercent: 4, heightPercent: 22, zIndex: getSceneDepthZIndex(4) },
+    plush_bed: { xPercent: 38, bottomPercent: 6, heightPercent: 18, zIndex: getSceneDepthZIndex(6) },
+    donut_bed: { xPercent: 55, bottomPercent: 5, heightPercent: 20, zIndex: getSceneDepthZIndex(5) },
+    cat_tunnel: { xPercent: 68, bottomPercent: 11, heightPercent: 22, zIndex: getSceneDepthZIndex(11) },
+    toy_basket: { xPercent: 82, bottomPercent: 6, heightPercent: 22, zIndex: getSceneDepthZIndex(6) },
+    photo_frame: { xPercent: 82, bottomPercent: 6, heightPercent: 22, zIndex: getSceneDepthZIndex(6) },
   },
+  // Scene 3: Private Garden (bg-garden.jpg — unlocks at 12 cats)
+  garden: {
+    air_plant: { xPercent: 8, bottomPercent: 6, heightPercent: 22, zIndex: getSceneDepthZIndex(6) },
+    catnip_pot: { xPercent: 24, bottomPercent: 9, heightPercent: 20, zIndex: getSceneDepthZIndex(9) },
+    teepee_tent: { xPercent: 43, bottomPercent: 12, heightPercent: 35, zIndex: getSceneDepthZIndex(12) },
+    window_hammock: { xPercent: 62, bottomPercent: 8, heightPercent: 26, zIndex: getSceneDepthZIndex(8) },
+    garden_swing: { xPercent: 78, bottomPercent: 12, heightPercent: 45, zIndex: getSceneDepthZIndex(12) },
+    cat_castle: { xPercent: 90, bottomPercent: 10, heightPercent: 48, zIndex: getSceneDepthZIndex(10) },
+  },
+  // Scene 4: Study Room (bg-studyroom.jpg — unlocks at 18 cats)
+  study: {
+    scratch_post: { xPercent: 29, bottomPercent: 11, heightPercent: 32, zIndex: getSceneDepthZIndex(11) },
+    small_shelf: { xPercent: 45, bottomPercent: 13, heightPercent: 30, zIndex: getSceneDepthZIndex(13) },
+    auto_feeder: { xPercent: 63, bottomPercent: 10, heightPercent: 26, zIndex: getSceneDepthZIndex(10) },
+    ceramic_bowl: { xPercent: 74, bottomPercent: 5, heightPercent: 18, zIndex: getSceneDepthZIndex(5) },
+    bookshelf: { xPercent: 86, bottomPercent: 12, heightPercent: 48, zIndex: getSceneDepthZIndex(12) },
+    warm_lamp: { xPercent: 45, bottomPercent: 13, heightPercent: 30, zIndex: getSceneDepthZIndex(13) },
+  },
+  // Shared Public Park (bg-park.jpg — allows placing any owned item with unified Y-depth sorting)
   park: {
-    bookshelf: { xPercent: 6, bottomPx: 48, heightPx: 116, zIndex: 2 },
-    garden_swing: { xPercent: 17, bottomPx: 52, heightPx: 116, zIndex: 2 },
-    teepee_tent: { xPercent: 31, bottomPx: 48, heightPx: 100, zIndex: 2 },
-    small_shelf: { xPercent: 42, bottomPx: 48, heightPx: 86, zIndex: 2 },
-    window_hammock: { xPercent: 53, bottomPx: 50, heightPx: 80, zIndex: 2 },
-    scratch_post: { xPercent: 63, bottomPx: 44, heightPx: 92, zIndex: 2 },
-    cat_tree: { xPercent: 76, bottomPx: 50, heightPx: 118, zIndex: 2 },
-    cat_castle: { xPercent: 89, bottomPx: 48, heightPx: 126, zIndex: 2 },
-    air_plant: { xPercent: 94, bottomPx: 44, heightPx: 78, zIndex: 2 },
-    soft_rug: { xPercent: 49, bottomPx: 14, heightPx: 72, zIndex: 1 },
-    cardboard_fort: { xPercent: 10, bottomPx: 24, heightPx: 64, zIndex: 3 },
-    plush_bed: { xPercent: 26, bottomPx: 26, heightPx: 62, zIndex: 3 },
-    catnip_pot: { xPercent: 38, bottomPx: 36, heightPx: 56, zIndex: 3 },
-    donut_bed: { xPercent: 70, bottomPx: 25, heightPx: 60, zIndex: 3 },
-    cat_tunnel: { xPercent: 85, bottomPx: 18, heightPx: 66, zIndex: 3 },
-    auto_feeder: { xPercent: 92, bottomPx: 24, heightPx: 66, zIndex: 3 },
-    toy_basket: { xPercent: 7, bottomPx: 8, heightPx: 50, zIndex: 4 },
-    ball_track: { xPercent: 21, bottomPx: 8, heightPx: 48, zIndex: 4 },
-    ceramic_bowl: { xPercent: 39, bottomPx: 6, heightPx: 46, zIndex: 4 },
-    water_fountain: { xPercent: 61, bottomPx: 8, heightPx: 50, zIndex: 4 },
-    cardboard_scratcher: { xPercent: 79, bottomPx: 8, heightPx: 48, zIndex: 4 },
-    warm_lamp: { xPercent: 42, bottomPx: 48, heightPx: 86, zIndex: 2 },
-    photo_frame: { xPercent: 7, bottomPx: 8, heightPx: 50, zIndex: 4 },
+    air_plant: { xPercent: 8, bottomPercent: 6, heightPercent: 22, zIndex: getSceneDepthZIndex(6) },
+    scratch_post: { xPercent: 14, bottomPercent: 11, heightPercent: 32, zIndex: getSceneDepthZIndex(11) },
+    catnip_pot: { xPercent: 20, bottomPercent: 9, heightPercent: 20, zIndex: getSceneDepthZIndex(9) },
+    cardboard_fort: { xPercent: 24, bottomPercent: 4, heightPercent: 22, zIndex: getSceneDepthZIndex(4) },
+    ceramic_bowl: { xPercent: 28, bottomPercent: 5, heightPercent: 18, zIndex: getSceneDepthZIndex(5) },
+    small_shelf: { xPercent: 32, bottomPercent: 13, heightPercent: 30, zIndex: getSceneDepthZIndex(13) },
+    cardboard_scratcher: { xPercent: 34, bottomPercent: 9, heightPercent: 20, zIndex: getSceneDepthZIndex(9) },
+    plush_bed: { xPercent: 38, bottomPercent: 6, heightPercent: 18, zIndex: getSceneDepthZIndex(6) },
+    teepee_tent: { xPercent: 43, bottomPercent: 12, heightPercent: 35, zIndex: getSceneDepthZIndex(12) },
+    soft_rug: { xPercent: 48, bottomPercent: 4, heightPercent: 18, zIndex: getSceneDepthZIndex(4, { isFlatFloor: true }) },
+    donut_bed: { xPercent: 55, bottomPercent: 5, heightPercent: 20, zIndex: getSceneDepthZIndex(5) },
+    ball_track: { xPercent: 60, bottomPercent: 8, heightPercent: 22, zIndex: getSceneDepthZIndex(8) },
+    window_hammock: { xPercent: 62, bottomPercent: 10, heightPercent: 26, zIndex: getSceneDepthZIndex(10) },
+    auto_feeder: { xPercent: 66, bottomPercent: 11, heightPercent: 26, zIndex: getSceneDepthZIndex(11) },
+    cat_tunnel: { xPercent: 68, bottomPercent: 12, heightPercent: 22, zIndex: getSceneDepthZIndex(12) },
+    water_fountain: { xPercent: 72, bottomPercent: 5, heightPercent: 20, zIndex: getSceneDepthZIndex(5) },
+    garden_swing: { xPercent: 78, bottomPercent: 12, heightPercent: 45, zIndex: getSceneDepthZIndex(12) },
+    toy_basket: { xPercent: 82, bottomPercent: 6, heightPercent: 22, zIndex: getSceneDepthZIndex(6) },
+    cat_tree: { xPercent: 85, bottomPercent: 12, heightPercent: 48, zIndex: getSceneDepthZIndex(12) },
+    cat_castle: { xPercent: 90, bottomPercent: 10, heightPercent: 48, zIndex: getSceneDepthZIndex(10) },
+    bookshelf: { xPercent: 93, bottomPercent: 12, heightPercent: 48, zIndex: getSceneDepthZIndex(12) },
+    warm_lamp: { xPercent: 32, bottomPercent: 13, heightPercent: 30, zIndex: getSceneDepthZIndex(13) },
+    photo_frame: { xPercent: 82, bottomPercent: 6, heightPercent: 22, zIndex: getSceneDepthZIndex(6) },
   },
 };
 
@@ -200,10 +221,10 @@ export const CAT_COAT_SPRITE_MAP: Record<CatCoat, CatSpriteSpec> = {
   ginger: { folder: 'finance-cats', fileId: 'ginger' },
   white_cream: { folder: 'finance-cats', fileId: 'khaomanee' },
 
-  // 2. Relationships (/ralaitonships-cats/ — exact folder spelling in repo)
-  calico: { folder: 'ralaitonships-cats', fileId: 'calico' },
-  ragdoll: { folder: 'ralaitonships-cats', fileId: 'ragdoll' },
-  birman: { folder: 'ralaitonships-cats', fileId: 'birman' },
+  // 2. Relationships (/relationships-cats/)
+  calico: { folder: 'relationships-cats', fileId: 'calico' },
+  ragdoll: { folder: 'relationships-cats', fileId: 'ragdoll' },
+  birman: { folder: 'relationships-cats', fileId: 'birman' },
 
   // 3. Career / Work (/career-cats/)
   tuxedo: { folder: 'career-cats', fileId: 'tuxedo' },
@@ -249,4 +270,175 @@ export function getCatSpriteUrl(options: {
     CAT_COAT_SPRITE_MAP[options.coat] ||
     CAT_COAT_SPRITE_MAP.calico;
   return `${GITHUB_ASSET_BASE_URL}/${spec.folder}/${spec.fileId}-${pose}.png`;
+}
+
+// === 5. IMAGE PRELOAD & BROWSER CACHE WARMING WITH PROGRESS ===
+export interface AssetPreloadProgress {
+  loaded: number;
+  total: number;
+  scenesLoaded: number;
+  scenesTotal: number;
+  done: boolean;
+}
+
+const preloadedImageCache: HTMLImageElement[] = [];
+const preloadedUrlSet = new Set<string>();
+const progressListeners = new Set<(p: AssetPreloadProgress) => void>();
+
+let currentPreloadProgress: AssetPreloadProgress = {
+  loaded: 0,
+  total: 0,
+  scenesLoaded: 0,
+  scenesTotal: 0,
+  done: false,
+};
+
+let corePreloadPromise: Promise<void> | null = null;
+
+function notifyPreloadListeners() {
+  const snapshot = { ...currentPreloadProgress };
+  progressListeners.forEach((listener) => {
+    try {
+      listener(snapshot);
+    } catch {
+      // ignore listener errors
+    }
+  });
+}
+
+function loadTrackedImage(url: string, onSettled: () => void) {
+  if (typeof window === 'undefined' || !url) {
+    onSettled();
+    return;
+  }
+  const img = new Image();
+  img.referrerPolicy = 'no-referrer';
+  img.decoding = 'async';
+  let settled = false;
+  const finish = () => {
+    if (settled) return;
+    settled = true;
+    onSettled();
+  };
+  img.onload = finish;
+  img.onerror = finish;
+  img.src = url;
+  if (img.complete) {
+    finish();
+  }
+  preloadedImageCache.push(img);
+}
+
+/**
+ * Starts preloading all 5 scene backgrounds (bg-*.jpg), Sister poses, splash cat,
+ * and all 21 item PNGs on app startup. Resolves as soon as all 5 scene backgrounds
+ * (and core assets) are ready, or after a graceful fail-safe timeout on slow/offline links.
+ */
+export function preloadCatteryAssets(
+  onProgress?: (progress: AssetPreloadProgress) => void
+): Promise<void> {
+  if (onProgress) {
+    progressListeners.add(onProgress);
+    onProgress({ ...currentPreloadProgress });
+  }
+
+  if (typeof window === 'undefined') {
+    return Promise.resolve();
+  }
+
+  if (corePreloadPromise) {
+    return corePreloadPromise;
+  }
+
+  const sceneUrls = Array.from(new Set(Object.values(SCENE_BACKDROPS)));
+  const splashCatUrl = getCatSpriteUrl({ coat: 'ginger', pose: 'happy' });
+  const extraUrls = Array.from(
+    new Set([
+      ...Object.values(SISTER_IMAGES),
+      splashCatUrl,
+      ...Object.values(ROOM_ITEM_IMAGES),
+    ])
+  ).filter((u) => !sceneUrls.includes(u));
+
+  const allUrls = [...sceneUrls, ...extraUrls];
+  currentPreloadProgress = {
+    loaded: 0,
+    total: allUrls.length,
+    scenesLoaded: 0,
+    scenesTotal: sceneUrls.length,
+    done: false,
+  };
+  notifyPreloadListeners();
+
+  corePreloadPromise = new Promise<void>((resolve) => {
+    let resolved = false;
+    const completeAll = () => {
+      if (resolved) return;
+      resolved = true;
+      currentPreloadProgress = {
+        ...currentPreloadProgress,
+        scenesLoaded: sceneUrls.length,
+        done: true,
+      };
+      notifyPreloadListeners();
+      resolve();
+    };
+
+    // Fail-safe ceiling so slow or offline connections never block app entry
+    const safetyTimer = window.setTimeout(completeAll, 3600);
+
+    const checkReady = () => {
+      if (
+        currentPreloadProgress.scenesLoaded >= sceneUrls.length &&
+        currentPreloadProgress.loaded >= Math.min(allUrls.length, sceneUrls.length + 8)
+      ) {
+        window.clearTimeout(safetyTimer);
+        completeAll();
+      }
+    };
+
+    sceneUrls.forEach((url) => {
+      if (preloadedUrlSet.has(url)) {
+        currentPreloadProgress.loaded += 1;
+        currentPreloadProgress.scenesLoaded += 1;
+        notifyPreloadListeners();
+        checkReady();
+        return;
+      }
+      preloadedUrlSet.add(url);
+      loadTrackedImage(url, () => {
+        currentPreloadProgress.loaded += 1;
+        currentPreloadProgress.scenesLoaded += 1;
+        notifyPreloadListeners();
+        checkReady();
+      });
+    });
+
+    extraUrls.forEach((url) => {
+      if (preloadedUrlSet.has(url)) {
+        currentPreloadProgress.loaded += 1;
+        notifyPreloadListeners();
+        checkReady();
+        return;
+      }
+      preloadedUrlSet.add(url);
+      loadTrackedImage(url, () => {
+        currentPreloadProgress.loaded += 1;
+        notifyPreloadListeners();
+        checkReady();
+      });
+    });
+  });
+
+  return corePreloadPromise;
+}
+
+export function subscribeAssetPreloadProgress(
+  listener: (progress: AssetPreloadProgress) => void
+): () => void {
+  progressListeners.add(listener);
+  listener({ ...currentPreloadProgress });
+  return () => {
+    progressListeners.delete(listener);
+  };
 }

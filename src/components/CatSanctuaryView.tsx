@@ -36,8 +36,11 @@ import {
 } from 'lucide-react';
 import {
   ALL_CAT_COATS,
+  CAT_BEDROOM_UNLOCK_THRESHOLD,
   CAT_COATS,
+  CAT_GARDEN_UNLOCK_THRESHOLD,
   CAT_ROOM_SHOP_ITEMS,
+  CAT_STUDY_UNLOCK_THRESHOLD,
   CATTERY_SECTION_LABELS,
   DEFAULT_CATTERY_SECTIONS,
   DIMENSIONS,
@@ -61,13 +64,16 @@ import {
 import {
   ROOM_ITEM_PLACEMENTS,
   SCENE_BACKDROPS,
+  getItemDedicatedScene,
   getRoomItemImageUrl,
+  getSceneDepthZIndex,
 } from '../data/githubAssets';
 import { getT } from '../data/i18n';
 import { FOOD_PORTIONS, type FeedPortionType } from '../hooks/useJournalStore';
 import type {
   AppLanguage,
   CatCoat,
+  CatSanctuaryScene,
   CatterySectionConfig,
   CatterySectionId,
   CompanionCat,
@@ -89,7 +95,11 @@ import {
 } from '../services/familySyncService';
 import { getLogicalTodayKey } from '../utils/logicalDate';
 import { CatComparisonWorkspace } from './CatComparisonWorkspace';
-import { CatLivingRoom } from './CatLivingRoom';
+import {
+  CatLivingRoom,
+  MAX_CATS_PER_SCENE,
+  type CatZoneAssignment,
+} from './CatLivingRoom';
 import { CatSvg, type CatAnimState } from './CatSvg';
 import { UnifiedSwipeCard } from './UnifiedSwipeCard';
 
@@ -139,11 +149,12 @@ interface CatSanctuaryViewProps {
   onActionToast?: (title: string, detail?: string) => void;
   onMoveCatPosition?: (
     catId: string,
-    scene: 'room' | 'garden' | 'bedroom',
+    scene: CatSanctuaryScene,
     xPercent: number,
-    bottomPx: number
+    bottomPercent: number
   ) => void;
-  onResetCatPositions?: (scene: 'room' | 'garden' | 'bedroom') => void;
+  onResetCatPositions?: (scene: CatSanctuaryScene) => void;
+  onAssignCatScene?: (catId: string, scene: CatSanctuaryScene) => void;
   onOpenGoalCompletion?: (goalId: string) => void;
   onDismissRunawayAlert?: (catId: string) => void;
   timePeriodSchedule?: TimePeriodSchedule;
@@ -212,6 +223,7 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
   onActionToast,
   onMoveCatPosition,
   onResetCatPositions,
+  onAssignCatScene,
   onOpenGoalCompletion,
   onDismissRunawayAlert: _onDismissRunawayAlert,
   timePeriodSchedule,
@@ -264,6 +276,13 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
     anim: CatAnimState;
   } | null>(null);
   const [dismissedCelebrationId, setDismissedCelebrationId] = useState<number | null>(null);
+  const [catZoneMap, setCatZoneMap] = useState<Record<string, CatZoneAssignment>>({});
+  const [focusSceneRequest, setFocusSceneRequest] = useState<{
+    scene: CatSanctuaryScene;
+    tick: number;
+  } | null>(null);
+  const [parkActiveKeys, setParkActiveKeys] = useState<string[]>([]);
+  const [parkPoseOffset, setParkPoseOffset] = useState(0);
 
   const activeParkCelebration =
     familyParkCelebration &&
@@ -1060,30 +1079,25 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
         pose: ParkPoseSpot;
       };
 
-  const parkCats = useMemo<ParkCatItem[]>(() => {
-    if (!familyRoom) return [];
-    // Floor-aligned outdoor park poses spread widely left-to-right across the lawn
-    const goalPoses: ParkPoseSpot[] = [
-      { left: 14, bottom: 14, activity: 'walking', roam: true },
-      { left: 86, bottom: 16, activity: 'playing' },
-      { left: 36, bottom: 24, activity: 'sleepingCurled' },
-      { left: 66, bottom: 23, activity: 'scratchingEar' },
-      { left: 50, bottom: 7, activity: 'jumping' },
-      { left: 24, bottom: 8, activity: 'grooming' },
-      { left: 76, bottom: 8, activity: 'lickingBody' },
-      { left: 10, bottom: 25, activity: 'sleepingBellyUp' },
-    ];
-    const secretPoses: ParkPoseSpot[] = [
-      { left: 26, bottom: 25, activity: 'playing' },
-      { left: 74, bottom: 25, activity: 'grooming' },
-      { left: 50, bottom: 16, activity: 'walking', roam: true },
-    ];
+  const parkBasePoses = useMemo<ParkPoseSpot[]>(
+    () => [
+      { left: 11, bottom: 7, activity: 'walking', roam: true },
+      { left: 89, bottom: 8, activity: 'playing' },
+      { left: 26, bottom: 13, activity: 'sleepingCurled' },
+      { left: 74, bottom: 13, activity: 'scratchingEar' },
+      { left: 43, bottom: 5, activity: 'jumping' },
+      { left: 59, bottom: 11, activity: 'grooming' },
+    ],
+    []
+  );
 
+  const allParkCats = useMemo<ParkCatItem[]>(() => {
+    if (!familyRoom) return [];
     const items: ParkCatItem[] = [];
     const sharedGoals = familyRoom.sharedGoals || [];
     const nowMs = Date.now();
 
-    sharedGoals.slice(0, 8).forEach((goal, idx) => {
+    sharedGoals.forEach((goal, idx) => {
       const coatMeta = getCatCoatMeta(goal.catCoat);
       const isPendingReveal = goal.currentTotal <= 0;
       const catName =
@@ -1108,7 +1122,7 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
         daysSinceLastContrib >= 2 &&
         stats.happiness < 80;
 
-      const pose = goalPoses[idx % goalPoses.length];
+      const pose = parkBasePoses[idx % parkBasePoses.length];
       items.push({
         kind: 'goal',
         key: `goal-${goal.id}`,
@@ -1130,7 +1144,7 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
     FAMILY_SECRET_CAT_IDS.forEach((sid, idx) => {
       if (!unlockedFamilySecretSet.has(sid)) return;
       const meta = SECRET_CAT_MAP[sid];
-      const pose = secretPoses[idx % secretPoses.length];
+      const pose = parkBasePoses[(sharedGoals.length + idx) % parkBasePoses.length];
       const name = isEn ? meta.nameEn : meta.nameTh;
       items.push({
         kind: 'secret',
@@ -1144,7 +1158,309 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
     });
 
     return items;
-  }, [familyRoom, familyCoopStats.sharedCatCare, unlockedFamilySecretSet, isEn]);
+  }, [familyRoom, familyCoopStats.sharedCatCare, unlockedFamilySecretSet, isEn, parkBasePoses]);
+
+  const allParkCatKeysSig = useMemo(
+    () => allParkCats.map((item) => item.key).join('|'),
+    [allParkCats]
+  );
+
+  // Maintain up to MAX_CATS_PER_SCENE (6) active park cats with fresh random selection on session start
+  useEffect(() => {
+    const keys = allParkCats.map((item) => item.key);
+    if (keys.length === 0) {
+      setParkActiveKeys([]);
+      return;
+    }
+    setParkActiveKeys((prev) => {
+      const keySet = new Set(keys);
+      const kept = prev.filter((k) => keySet.has(k)).slice(0, MAX_CATS_PER_SCENE);
+      if (kept.length >= Math.min(MAX_CATS_PER_SCENE, keys.length)) {
+        return kept;
+      }
+      const keptSet = new Set(kept);
+      const candidates = keys.filter((k) => !keptSet.has(k));
+      for (let i = candidates.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        const tmp = candidates[i];
+        candidates[i] = candidates[j];
+        candidates[j] = tmp;
+      }
+      return [...kept, ...candidates].slice(0, MAX_CATS_PER_SCENE);
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [allParkCatKeysSig]);
+
+  const handleShuffleParkCats = () => {
+    setParkPoseOffset((prev) => prev + 1);
+    const keys = allParkCats.map((item) => item.key);
+    if (keys.length <= MAX_CATS_PER_SCENE) {
+      const copy = [...keys];
+      for (let i = copy.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        const tmp = copy[i];
+        copy[i] = copy[j];
+        copy[j] = tmp;
+      }
+      setParkActiveKeys(copy);
+      return;
+    }
+    setParkActiveKeys((prev) => {
+      const prevSet = new Set(prev);
+      const resting = keys.filter((k) => !prevSet.has(k));
+      const active = keys.filter((k) => prevSet.has(k));
+      const shuffle = (arr: string[]) => {
+        const c = [...arr];
+        for (let i = c.length - 1; i > 0; i--) {
+          const j = Math.floor(Math.random() * (i + 1));
+          const tmp = c[i];
+          c[i] = c[j];
+          c[j] = tmp;
+        }
+        return c;
+      };
+      // Prioritize resting cats so Dice shuffle immediately brings resting cats out into the park
+      return [...shuffle(resting), ...shuffle(active)].slice(0, MAX_CATS_PER_SCENE);
+    });
+  };
+
+  const parkCats = useMemo<ParkCatItem[]>(() => {
+    if (allParkCats.length === 0) return [];
+    const byKey = new Map(allParkCats.map((item) => [item.key, item]));
+    const selected: ParkCatItem[] = [];
+    const usedKeys = new Set<string>();
+
+    // Ensure any currently celebrating goal cat is visible in the park
+    if (activeParkCelebration) {
+      const celebrated = allParkCats.find(
+        (pc) => pc.kind === 'goal' && pc.goal.title === activeParkCelebration.goalTitle
+      );
+      if (celebrated) {
+        selected.push(celebrated);
+        usedKeys.add(celebrated.key);
+      }
+    }
+
+    for (const k of parkActiveKeys) {
+      if (selected.length >= MAX_CATS_PER_SCENE) break;
+      if (usedKeys.has(k)) continue;
+      const found = byKey.get(k);
+      if (found) {
+        selected.push(found);
+        usedKeys.add(k);
+      }
+    }
+    for (const item of allParkCats) {
+      if (selected.length >= MAX_CATS_PER_SCENE) break;
+      if (usedKeys.has(item.key)) continue;
+      selected.push(item);
+      usedKeys.add(item.key);
+    }
+
+    return selected.map((item, idx) => ({
+      ...item,
+      pose: parkBasePoses[(idx + parkPoseOffset) % parkBasePoses.length],
+    }));
+  }, [allParkCats, parkActiveKeys, parkPoseOffset, parkBasePoses, activeParkCelebration]);
+
+  const restingParkCatCount = Math.max(0, allParkCats.length - parkCats.length);
+
+  const unlockedPersonalCount = useMemo(
+    () => cats.filter((c) => c.unlocked).length,
+    [cats]
+  );
+  const bedroomRoomUnlocked = unlockedPersonalCount >= CAT_BEDROOM_UNLOCK_THRESHOLD;
+  const gardenRoomUnlocked = unlockedPersonalCount >= CAT_GARDEN_UNLOCK_THRESHOLD;
+  const studyRoomUnlocked = unlockedPersonalCount >= CAT_STUDY_UNLOCK_THRESHOLD;
+
+  const isDedicatedSceneUnlocked = (s: CatSanctuaryScene): boolean => {
+    if (s === 'bedroom') return bedroomRoomUnlocked;
+    if (s === 'garden') return gardenRoomUnlocked;
+    if (s === 'study') return studyRoomUnlocked;
+    return true;
+  };
+
+  const getDedicatedSceneUnlockThreshold = (s: CatSanctuaryScene): number => {
+    if (s === 'bedroom') return CAT_BEDROOM_UNLOCK_THRESHOLD;
+    if (s === 'garden') return CAT_GARDEN_UNLOCK_THRESHOLD;
+    if (s === 'study') return CAT_STUDY_UNLOCK_THRESHOLD;
+    return 1;
+  };
+
+  const getSceneEmoji = (s: CatSanctuaryScene): string =>
+    s === 'bedroom' ? '🛏️' : s === 'garden' ? '🌿' : s === 'study' ? '💻' : '🛋️';
+
+  const getSceneLabel = (s: CatSanctuaryScene) =>
+    s === 'garden'
+      ? isEn
+        ? 'Garden'
+        : 'สวนส่วนตัว'
+      : s === 'bedroom'
+      ? isEn
+        ? 'Bedroom'
+        : 'ห้องนอน'
+      : s === 'study'
+      ? isEn
+        ? 'Study Room'
+        : 'ห้องทำงาน'
+      : isEn
+      ? 'Living Room'
+      : 'ห้องนั่งเล่น';
+
+  const handleAssignCatToRoom = (cat: CompanionCat, targetScene: CatSanctuaryScene) => {
+    if (targetScene === 'bedroom' && !bedroomRoomUnlocked) {
+      onActionToast?.(
+        isEn
+          ? `Collect ${CAT_BEDROOM_UNLOCK_THRESHOLD} cats to unlock Bedroom`
+          : `สะสมครบ ${CAT_BEDROOM_UNLOCK_THRESHOLD} ตัวเพื่อปลดล็อกห้องนอน`,
+        `${unlockedPersonalCount}/${CAT_BEDROOM_UNLOCK_THRESHOLD}`
+      );
+      return;
+    }
+    if (targetScene === 'garden' && !gardenRoomUnlocked) {
+      onActionToast?.(
+        isEn
+          ? `Collect ${CAT_GARDEN_UNLOCK_THRESHOLD} cats to unlock Garden`
+          : `สะสมครบ ${CAT_GARDEN_UNLOCK_THRESHOLD} ตัวเพื่อปลดล็อกสวนส่วนตัว`,
+        `${unlockedPersonalCount}/${CAT_GARDEN_UNLOCK_THRESHOLD}`
+      );
+      return;
+    }
+    if (targetScene === 'study' && !studyRoomUnlocked) {
+      onActionToast?.(
+        isEn
+          ? `Collect ${CAT_STUDY_UNLOCK_THRESHOLD} cats to unlock Study Room`
+          : `สะสมครบ ${CAT_STUDY_UNLOCK_THRESHOLD} ตัวเพื่อปลดล็อกห้องทำงาน`,
+        `${unlockedPersonalCount}/${CAT_STUDY_UNLOCK_THRESHOLD}`
+      );
+      return;
+    }
+
+    const currentInTarget = activeCats.filter(
+      (c) => c.id !== cat.id && catZoneMap[c.id] === targetScene
+    ).length;
+    onAssignCatScene?.(cat.id, targetScene);
+    setFocusSceneRequest({ scene: targetScene, tick: Date.now() });
+    const sceneName = getSceneLabel(targetScene);
+    onActionToast?.(
+      isEn ? `Moved ${cat.name} to ${sceneName}` : `ย้าย ${cat.name} ไปที่${sceneName}แล้ว`,
+      currentInTarget >= MAX_CATS_PER_SCENE
+        ? isEn
+          ? 'Swapped an unlocked cat out to rest temporarily (max 6 per room)'
+          : 'สลับน้องแมวที่ไม่ได้ล็อกตำแหน่งออกไปพักชั่วคราว (ห้องละสูงสุด 6 ตัว)'
+        : undefined
+    );
+  };
+
+  const renderCatHomeRoomSelector = (cat: CompanionCat) => {
+    if (!onAssignCatScene || cat.inHallOfFame || cat.archivedRetired) return null;
+    const currentZone = catZoneMap[cat.id];
+    const isRestingNow = currentZone === 'resting';
+    const assignedRoom: CatSanctuaryScene | undefined =
+      cat.preferredScene || (currentZone && currentZone !== 'resting' ? currentZone : undefined);
+
+    const roomOptions: {
+      id: CatSanctuaryScene;
+      emoji: string;
+      label: string;
+      unlocked: boolean;
+      unlockAt: number;
+    }[] = [
+      {
+        id: 'room',
+        emoji: '🛋️',
+        label: isEn ? 'Living' : 'ห้องนั่งเล่น',
+        unlocked: true,
+        unlockAt: 1,
+      },
+      {
+        id: 'bedroom',
+        emoji: '🛏️',
+        label: isEn ? 'Bedroom' : 'ห้องนอน',
+        unlocked: bedroomRoomUnlocked,
+        unlockAt: CAT_BEDROOM_UNLOCK_THRESHOLD,
+      },
+      {
+        id: 'garden',
+        emoji: '🌿',
+        label: isEn ? 'Garden' : 'สวนส่วนตัว',
+        unlocked: gardenRoomUnlocked,
+        unlockAt: CAT_GARDEN_UNLOCK_THRESHOLD,
+      },
+      {
+        id: 'study',
+        emoji: '💻',
+        label: isEn ? 'Study' : 'ห้องทำงาน',
+        unlocked: studyRoomUnlocked,
+        unlockAt: CAT_STUDY_UNLOCK_THRESHOLD,
+      },
+    ];
+
+    return (
+      <div className="rounded-2xl bg-[#FAF8F4] dark:bg-white/[0.04] border border-black/8 dark:border-white/10 p-2.5 space-y-1.5">
+        <div className="flex items-center justify-between gap-2 text-[11px]">
+          <span className="font-semibold text-[#1A2620] dark:text-[#EDF2EE] inline-flex items-center gap-1">
+            <span aria-hidden="true">🏠</span>
+            <span>{isEn ? 'Home Room' : 'ห้องประจำของน้อง'}</span>
+          </span>
+          <span
+            className={`text-[10px] font-medium px-2 py-0.5 rounded-lg ${
+              isRestingNow
+                ? 'bg-amber-100/80 dark:bg-amber-950/50 text-amber-800 dark:text-amber-200'
+                : 'bg-[#2F6B4F]/10 text-[#2F6B4F] dark:text-[#7AC49D]'
+            }`}
+          >
+            {isRestingNow
+              ? isEn
+                ? '💤 Resting · Tap a room to call out'
+                : '💤 พักชั่วคราว · เลือกห้องเพื่อเรียกออก'
+              : currentZone
+              ? isEn
+                ? `In ${getSceneLabel(currentZone)}`
+                : `เดินเล่นใน${getSceneLabel(currentZone)}`
+              : isEn
+              ? 'Auto-rotated'
+              : 'หมุนเวียนอัตโนมัติ'}
+          </span>
+        </div>
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
+          {roomOptions.map((opt) => {
+            const isSelectedRoom = assignedRoom === opt.id && !isRestingNow;
+            const isPinnedHome = cat.preferredScene === opt.id;
+            return (
+              <button
+                key={opt.id}
+                type="button"
+                onClick={() => handleAssignCatToRoom(cat, opt.id)}
+                title={
+                  opt.unlocked
+                    ? isEn
+                      ? `Move ${cat.name} to ${opt.label}`
+                      : `ย้าย ${cat.name} ไปที่${opt.label}`
+                    : isEn
+                    ? `Unlock at ${opt.unlockAt} cats`
+                    : `ปลดล็อกที่ ${opt.unlockAt} ตัว`
+                }
+                className={`min-h-[34px] px-2 py-1 rounded-xl border text-[11px] font-semibold inline-flex items-center justify-center gap-1 transition-all cursor-pointer ${
+                  isSelectedRoom || isPinnedHome
+                    ? 'bg-[var(--accent)] text-white border-[var(--accent)] shadow-2xs'
+                    : opt.unlocked
+                    ? 'bg-white dark:bg-[#17211C] border-black/10 dark:border-white/15 text-[#1A2620] dark:text-[#EDF2EE] hover:border-[var(--accent)]'
+                    : 'bg-black/[0.03] dark:bg-white/[0.02] border-dashed border-black/10 dark:border-white/10 text-[#7A8780] opacity-65'
+                }`}
+              >
+                <span aria-hidden="true" className="text-xs leading-none">
+                  {opt.emoji}
+                </span>
+                <span className="truncate">{opt.label}</span>
+                {!opt.unlocked && <Lock className="w-2.5 h-2.5 shrink-0" />}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+    );
+  };
 
   // Spontaneous lively outdoor park animation loop (identical rhythm to CatLivingRoom)
   useEffect(() => {
@@ -1280,18 +1596,90 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
             </div>
           ) : (
             <>
-              {/* OUTDOOR PUBLIC CAT PARK SCENE */}
-              <div className="relative rounded-3xl overflow-hidden border border-[#72A97B]/45 dark:border-[#396245]/60 shadow-sm min-h-[300px] sm:min-h-[340px] select-none bg-gradient-to-b from-[#BCE4FA] via-[#DFF4EC] to-[#A6DC9B] dark:from-[#122234] dark:via-[#19303A] dark:to-[#1C3828]">
+              {/* External Top Park Control Bar (positioned outside above the 16:9 park canvas) */}
+              <div className="flex flex-wrap items-center justify-between gap-2 px-0.5 mb-2">
+                <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-2xl bg-white/95 dark:bg-[#17211C]/95 border border-black/8 dark:border-white/12 shadow-2xs max-w-[65%] sm:max-w-full">
+                  <span className="text-xs sm:text-sm shrink-0">🏡</span>
+                  <span className="text-xs sm:text-sm font-bold text-[#1A2620] dark:text-white truncate">
+                    {familyRoom.roomName}
+                  </span>
+                  <span className="text-[10px] sm:text-[11px] font-mono-num text-[#2F6B4F] dark:text-[#7AC49D] whitespace-nowrap shrink-0">
+                    · {Object.keys(familyRoom.members || {}).length} {isEn ? 'members' : 'คน'}
+                  </span>
+                </div>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <div className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-2xl bg-white/95 dark:bg-[#17211C]/95 border border-black/8 dark:border-white/12 text-[11px] font-semibold text-[#1A2620] dark:text-white shadow-2xs whitespace-nowrap">
+                    <span>🔥 {familyCoopStats.streakDays} {isEn ? 'd' : 'วัน'}</span>
+                    <span className="opacity-35">|</span>
+                    <span>🐟 {sharedTreats}</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleShuffleParkCats}
+                    title={
+                      restingParkCatCount > 0
+                        ? isEn
+                          ? `Rotate park cats (${restingParkCatCount} resting)`
+                          : `สุ่มสลับชุดน้องแมวในสวน (พักอยู่ ${restingParkCatCount} ตัว)`
+                        : isEn
+                        ? 'Shuffle park cat spots'
+                        : 'สุ่มจัดวางน้องแมวในสวน'
+                    }
+                    aria-label={
+                      restingParkCatCount > 0
+                        ? isEn
+                          ? `Rotate park cats (${restingParkCatCount} resting)`
+                          : `สุ่มสลับชุดน้องแมวในสวน (พักอยู่ ${restingParkCatCount} ตัว)`
+                        : isEn
+                        ? 'Shuffle park cat spots'
+                        : 'สุ่มจัดวางน้องแมวในสวน'
+                    }
+                    className="h-9 w-9 rounded-2xl bg-white/95 dark:bg-[#17211C]/95 hover:bg-white dark:hover:bg-[#1E2B24] border border-black/10 dark:border-white/15 hover:border-[#2F6B4F] text-base inline-flex items-center justify-center shadow-2xs shrink-0 active:scale-95 transition-all cursor-pointer"
+                  >
+                    <span aria-hidden="true">🎲</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSelectedShopItemId(CAT_ROOM_SHOP_ITEMS[0]?.id || null);
+                      setShowShopModal(true);
+                    }}
+                    title={isEn ? 'Decorate Park & Room' : 'แต่งสวน & ห้องแมว'}
+                    aria-label={isEn ? 'Decorate Park & Room' : 'แต่งสวน & ห้องแมว'}
+                    className="h-9 px-2.5 rounded-2xl bg-white/95 dark:bg-[#17211C]/95 hover:bg-white dark:hover:bg-[#1E2B24] border border-[#D99B38]/50 hover:border-[#B5721A] text-xs font-semibold text-[#1A2620] dark:text-white inline-flex items-center gap-1 shadow-2xs whitespace-nowrap shrink-0 transition-colors cursor-pointer"
+                  >
+                    <ShoppingBag className="w-3.5 h-3.5 text-[#B5721A] dark:text-[#F0B45A] shrink-0" />
+                    <span className="hidden sm:inline">{isEn ? 'Decor' : 'แต่งสวน'}</span>
+                  </button>
+                  {onOpenFamilyManage && (
+                    <button
+                      type="button"
+                      onClick={onOpenFamilyManage}
+                      title={isEn ? 'Manage Family Home' : 'จัดการบ้านครอบครัว'}
+                      aria-label={isEn ? 'Manage Family Home' : 'จัดการบ้านครอบครัว'}
+                      className="h-9 px-2.5 rounded-2xl bg-white/95 dark:bg-[#17211C]/95 hover:bg-white dark:hover:bg-[#1E2B24] border border-black/10 dark:border-white/15 hover:border-[#2F6B4F] text-xs font-semibold text-[#1A2620] dark:text-white inline-flex items-center gap-1 shadow-2xs whitespace-nowrap shrink-0 transition-colors cursor-pointer"
+                    >
+                      <Settings className="w-3.5 h-3.5 text-[#2F6B4F] dark:text-[#7AC49D] shrink-0" />
+                      <span className="hidden sm:inline">{isEn ? 'Manage' : 'จัดการบ้าน'}</span>
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              {/* OUTDOOR PUBLIC CAT PARK SCENE (Full 16:9 widescreen canvas with responsive % scaling) */}
+              <div className="relative w-full aspect-video rounded-3xl overflow-hidden border border-[#72A97B]/45 dark:border-[#396245]/60 shadow-sm select-none bg-[#BCE4FA] dark:bg-[#122234]">
                 {/* Real GitHub Illustrated Public Park Backdrop */}
                 <img
                   src={SCENE_BACKDROPS.park}
                   alt=""
                   draggable={false}
+                  loading="eager"
+                  decoding="async"
                   referrerPolicy="no-referrer"
-                  className="absolute inset-0 w-full h-full object-cover object-bottom pointer-events-none select-none z-0"
+                  className="absolute inset-0 w-full h-full object-cover object-center pointer-events-none select-none z-0"
                 />
 
-                {/* Floor-Aligned Real PNG Park Decor Items from GitHub */}
+                {/* Floor-Aligned Real PNG Park Decor Items from GitHub (% responsive scaling) */}
                 {placedParkItems.map((itemId) => {
                   const placement = ROOM_ITEM_PLACEMENTS.park[itemId];
                   if (!placement) return null;
@@ -1301,9 +1689,8 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                       aria-hidden="true"
                       style={{
                         left: `${placement.xPercent}%`,
-                        bottom: `${placement.bottomPx}px`,
-                        height: `${placement.heightPx}px`,
-                        width: `${Math.round(placement.heightPx * 1.18)}px`,
+                        bottom: `${placement.bottomPercent}%`,
+                        height: `${placement.heightPercent}%`,
                         transform: 'translateX(-50%)',
                         zIndex: placement.zIndex,
                       }}
@@ -1313,63 +1700,20 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                         src={getRoomItemImageUrl(itemId)}
                         alt=""
                         draggable={false}
+                        loading="eager"
+                        decoding="async"
                         referrerPolicy="no-referrer"
-                        className="w-full h-full object-contain object-bottom drop-shadow-[0_2px_4px_rgba(0,0,0,0.2)]"
+                        className="h-full w-auto max-w-none object-contain object-bottom drop-shadow-[0_2px_4px_rgba(0,0,0,0.2)]"
                       />
                     </div>
                   );
                 })}
 
-                {/* Top Park Banner Strip (with compact Decor Shop & Manage Home buttons neatly inside top-right) */}
-                <div className="relative z-10 flex flex-wrap items-center justify-between gap-2 p-3 sm:p-4">
-                  <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-2xl bg-white/88 dark:bg-[#121D17]/88 backdrop-blur-sm border border-black/8 dark:border-white/12 shadow-sm max-w-full">
-                    <span className="text-sm shrink-0">🏡</span>
-                    <span className="text-xs sm:text-sm font-bold text-[#1A2620] dark:text-white truncate">
-                      {familyRoom.roomName}
-                    </span>
-                    <span className="text-[11px] font-mono-num text-[#2F6B4F] dark:text-[#7AC49D] whitespace-nowrap shrink-0">
-                      · {Object.keys(familyRoom.members || {}).length} {isEn ? 'members' : 'คน'}
-                    </span>
-                  </div>
-                  <div className="flex items-center gap-1.5 shrink-0">
-                    <div className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-2xl bg-white/88 dark:bg-[#121D17]/88 backdrop-blur-sm border border-black/8 dark:border-white/12 text-[11px] font-semibold text-[#1A2620] dark:text-white shadow-sm whitespace-nowrap">
-                      <span>🔥 {familyCoopStats.streakDays} {isEn ? 'd' : 'วัน'}</span>
-                      <span className="opacity-35">|</span>
-                      <span>🐟 {sharedTreats}</span>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setSelectedShopItemId(CAT_ROOM_SHOP_ITEMS[0]?.id || null);
-                        setShowShopModal(true);
-                      }}
-                      title={isEn ? 'Decorate Park & Room' : 'แต่งสวน & ห้องแมว'}
-                      aria-label={isEn ? 'Decorate Park & Room' : 'แต่งสวน & ห้องแมว'}
-                      className="min-h-[30px] px-2.5 py-1 rounded-2xl bg-white/90 dark:bg-[#121D17]/90 hover:bg-white dark:hover:bg-[#17241D] backdrop-blur-sm border border-black/10 dark:border-white/15 hover:border-[#B5721A] text-[11px] font-semibold text-[#1A2620] dark:text-white inline-flex items-center gap-1 shadow-sm whitespace-nowrap shrink-0 transition-colors"
-                    >
-                      <ShoppingBag className="w-3.5 h-3.5 text-[#B5721A] dark:text-[#F0B45A] shrink-0" />
-                      <span className="hidden sm:inline">{isEn ? 'Decor' : 'แต่งสวน'}</span>
-                    </button>
-                    {onOpenFamilyManage && (
-                      <button
-                        type="button"
-                        onClick={onOpenFamilyManage}
-                        title={isEn ? 'Manage Family Home' : 'จัดการบ้านครอบครัว'}
-                        aria-label={isEn ? 'Manage Family Home' : 'จัดการบ้านครอบครัว'}
-                        className="min-h-[30px] px-2.5 py-1 rounded-2xl bg-white/90 dark:bg-[#121D17]/90 hover:bg-white dark:hover:bg-[#17241D] backdrop-blur-sm border border-black/10 dark:border-white/15 hover:border-[#2F6B4F] text-[11px] font-semibold text-[#1A2620] dark:text-white inline-flex items-center gap-1 shadow-sm whitespace-nowrap shrink-0 transition-colors"
-                      >
-                        <Settings className="w-3.5 h-3.5 text-[#2F6B4F] dark:text-[#7AC49D] shrink-0" />
-                        <span className="hidden sm:inline">{isEn ? 'Manage' : 'จัดการบ้าน'}</span>
-                      </button>
-                    )}
-                  </div>
-                </div>
-
                 {/* Live Celebration Banner + Floating Hearts when a Family Co-op Goal was recently updated */}
                 {activeParkCelebration && (
                   <div
                     onClick={() => setDismissedCelebrationId(activeParkCelebration.id)}
-                    className="relative z-20 mx-3 sm:mx-4 mb-1 px-3 py-2 rounded-2xl bg-white/92 dark:bg-[#15241C]/92 backdrop-blur-sm border border-rose-300/60 dark:border-rose-400/35 shadow-md flex items-center justify-between gap-2 cursor-pointer"
+                    className="absolute top-2.5 inset-x-3 sm:inset-x-4 z-48 px-3 py-2 rounded-2xl bg-white/92 dark:bg-[#15241C]/92 backdrop-blur-sm border border-rose-300/60 dark:border-rose-400/35 shadow-md flex items-center justify-between gap-2 cursor-pointer"
                   >
                     <div className="min-w-0 flex items-center gap-2 text-xs">
                       <span className="text-base animate-bounce shrink-0">💕</span>
@@ -1383,10 +1727,10 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                   </div>
                 )}
 
-                {/* Strolling Co-op Goal Cats & Unlocked Family Secret Cats in the Park */}
-                <div className="relative z-10 h-[240px] sm:h-[270px] w-full">
+                {/* Strolling Co-op Goal Cats & Unlocked Family Secret Cats in the 16:9 Park (shares depth stacking context with decor) */}
+                <div className="absolute inset-0 pointer-events-none">
                   {parkCats.length === 0 ? (
-                    <div className="absolute inset-0 flex items-center justify-center p-4">
+                    <div className="pointer-events-auto absolute inset-0 flex items-center justify-center p-4">
                       <div className="max-w-sm rounded-2xl bg-white/90 dark:bg-[#14221B]/92 backdrop-blur-sm border border-[#2F6B4F]/25 shadow-md px-5 py-4 text-center space-y-3">
                         <div className="text-2xl">🌱🐾</div>
                         <p className="text-xs sm:text-sm font-medium text-[#1A2620] dark:text-[#EDF2EE] leading-relaxed">
@@ -1455,6 +1799,16 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                           !activeParkCelebration &&
                           !isHungryGoalCat;
 
+                        const isSleepPose =
+                          parkAnim === 'sleeping' || parkAnim === 'sleepingCurled';
+                        const catHeightPercent = isPendingGoalCat
+                          ? 23
+                          : isSleepPose
+                          ? 22
+                          : isSecret
+                          ? 25
+                          : 26;
+
                         return (
                           <button
                             key={pc.key}
@@ -1478,18 +1832,22 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                             style={{
                               left: `${pc.pose.left}%`,
                               bottom: `${pc.pose.bottom}%`,
+                              height: `${catHeightPercent}%`,
+                              zIndex: isReacting
+                                ? 40
+                                : getSceneDepthZIndex(pc.pose.bottom, { isCat: true }),
                             }}
-                            className={`absolute -translate-x-1/2 flex flex-col items-center group focus:outline-none transition-transform hover:scale-105 active:scale-95 ${
+                            className={`pointer-events-auto absolute -translate-x-1/2 flex flex-col items-center justify-end group focus:outline-none transition-transform hover:scale-105 active:scale-95 ${
                               shouldRoam ? 'cat-roam-x' : ''
                             }`}
                           >
                             {isReacting && parkReaction && (
-                              <div className="mb-1 px-2.5 py-1 rounded-xl bg-white/95 dark:bg-[#16211B]/95 border border-[#2F6B4F]/30 shadow-md text-[10px] sm:text-[11px] font-medium text-[#1A2620] dark:text-white whitespace-nowrap max-w-[210px] truncate animate-bounce">
+                              <div className="absolute bottom-full mb-1 px-2.5 py-1 rounded-xl bg-white/95 dark:bg-[#16211B]/95 border border-[#2F6B4F]/30 shadow-md text-[10px] sm:text-[11px] font-medium text-[#1A2620] dark:text-white whitespace-nowrap max-w-[210px] truncate animate-bounce z-30">
                                 {parkReaction.text}
                               </div>
                             )}
                             {showCelebrationOnCat && !isPendingGoalCat && (
-                              <div className="mb-1 px-2.5 py-1 rounded-xl bg-rose-50/95 dark:bg-rose-950/90 border border-rose-300/70 shadow-md text-[10px] sm:text-[11px] font-semibold text-rose-700 dark:text-rose-200 whitespace-nowrap animate-bounce">
+                              <div className="absolute bottom-full mb-1 px-2.5 py-1 rounded-xl bg-rose-50/95 dark:bg-rose-950/90 border border-rose-300/70 shadow-md text-[10px] sm:text-[11px] font-semibold text-rose-700 dark:text-rose-200 whitespace-nowrap animate-bounce z-30">
                                 {isEn ? '💕 Yay! Treats & XP!' : '💕 เย้! ได้ขนมและ XP แล้ว!'}
                               </div>
                             )}
@@ -1502,11 +1860,11 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                               </span>
                             )}
                             <div
-                              className={
+                              className={`h-full aspect-square flex items-end justify-center ${
                                 isReacting || activeParkCelebration
                                   ? 'scale-105 transition-transform'
                                   : ''
-                              }
+                              }`}
                             >
                               <CatSvg
                                 coat={pc.coat}
@@ -1515,12 +1873,12 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                                 locked={isPendingGoalCat}
                                 thin={isHungryGoalCat}
                                 variantSeed={pc.kind === 'goal' ? pc.goal.id : pc.secretId}
-                                size={isSecret ? 70 : 76}
+                                fillHeight
                                 animState={parkAnim}
                               />
                             </div>
                             <div
-                              className={`-mt-1 px-2.5 py-0.5 rounded-full text-[10px] font-semibold shadow-sm backdrop-blur-sm border flex items-center gap-1 max-w-[175px] sm:max-w-[215px] ${
+                              className={`absolute top-[92%] px-2 py-0.5 rounded-full text-[9px] sm:text-[10px] font-semibold shadow-sm backdrop-blur-sm border flex items-center gap-1 max-w-[140px] sm:max-w-[190px] whitespace-nowrap ${
                                 isPendingGoalCat
                                   ? 'bg-[#25302B]/95 text-[#F6E6B4] border-white/15'
                                   : isSecret
@@ -1545,9 +1903,28 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                           </button>
                         );
                       })}
+                      {restingParkCatCount > 0 && (
+                        <button
+                          type="button"
+                          onClick={handleShuffleParkCats}
+                          title={
+                            isEn
+                              ? 'Tap to rotate resting park cats out to play'
+                              : 'แตะเพื่อสลับน้องแมวในสวนที่กำลังพักออกมาเดินเล่น'
+                          }
+                          className="pointer-events-auto absolute bottom-2 left-2 z-20 px-2.5 py-1 rounded-xl bg-white/85 dark:bg-[#121D17]/85 backdrop-blur-md border border-black/10 dark:border-white/15 shadow-2xs text-[10px] font-semibold text-[#1A2620] dark:text-[#E5ECE8] hover:border-[#2F6B4F] inline-flex items-center gap-1 transition-colors cursor-pointer"
+                        >
+                          <span aria-hidden="true">💤</span>
+                          <span>
+                            {isEn
+                              ? `${restingParkCatCount} resting · Swap`
+                              : `พักอยู่ ${restingParkCatCount} ตัว · สลับ`}
+                          </span>
+                        </button>
+                      )}
 
                       {(familyRoom.sharedGoals || []).length === 0 && (
-                        <div className="absolute bottom-2.5 inset-x-3 flex justify-center">
+                        <div className="pointer-events-auto absolute bottom-2.5 inset-x-3 flex justify-center">
                           <div className="inline-flex flex-wrap items-center justify-center gap-2 px-3 py-1.5 rounded-2xl bg-white/90 dark:bg-[#14221B]/90 backdrop-blur-sm border border-[#2F6B4F]/25 shadow-sm text-[11px] text-[#1A2620] dark:text-[#EDF2EE]">
                             <span>
                               {isEn
@@ -3171,8 +3548,9 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                   type="button"
                   onClick={() => {
                     onResetCatPositions('room');
-                    onResetCatPositions('garden');
                     onResetCatPositions('bedroom');
+                    onResetCatPositions('garden');
+                    onResetCatPositions('study');
                     onActionToast?.(
                       isEn ? 'Reset cat positions' : 'รีเซ็ตตำแหน่งน้องแมวเรียบร้อยแล้ว'
                     );
@@ -3295,6 +3673,8 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                 onSelectCat={handleLivingRoomSelect}
                 onMoveCatPosition={onMoveCatPosition}
                 onResetCatPositions={onResetCatPositions}
+                onZonesChange={setCatZoneMap}
+                focusSceneRequest={focusSceneRequest}
                 pettedCatId={pettedRoomCatId}
                 speechBubble={speechBubble}
                 placedItems={placedRoomItems}
@@ -4024,6 +4404,8 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                       </button>
                     </div>
                   )}
+
+                  {renderCatHomeRoomSelector(activeCat)}
                 </section>
               );
             })()
@@ -4351,6 +4733,8 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                 </div>
               )}
             </div>
+
+            {renderCatHomeRoomSelector(activeCat)}
 
             {/* Compact Status Bars (Fullness + Happiness + Level) & Special Skill Banner for Secret Cats */}
             <div
@@ -4743,8 +5127,8 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
               </div>
             )}
 
-            {/* 18-Item Scrollable Visual Grid */}
-            <div className="grid grid-cols-3 sm:grid-cols-4 gap-2 sm:gap-2.5 max-h-[270px] overflow-y-auto pr-1">
+            {/* 21-Item Scrollable Visual Grid with Dedicated Room Badges & Scene Lock State */}
+            <div className="grid grid-cols-3 sm:grid-cols-4 gap-2 sm:gap-2.5 max-h-[285px] overflow-y-auto pr-1">
               {CAT_ROOM_SHOP_ITEMS.map((item) => {
                 const isOwned = ownedRoomItems.includes(item.id);
                 const isPlacedRoom = placedRoomItems.includes(item.id);
@@ -4753,15 +5137,22 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                 const canAfford = availableMilestoneCoins >= item.priceCoins;
                 const isInspected = selectedShopItemId === item.id;
                 const itemName = isEn ? item.nameEn : item.nameTh;
+                const dedicatedScene = getItemDedicatedScene(item.id);
+                const sceneUnlocked = isDedicatedSceneUnlocked(dedicatedScene);
+                const sceneEmoji = getSceneEmoji(dedicatedScene);
+                const sceneLabel = getSceneLabel(dedicatedScene);
+                const isLockedForPurchase = !isOwned && !sceneUnlocked;
 
                 return (
                   <button
                     key={item.id}
                     type="button"
                     onClick={() => setSelectedShopItemId(item.id)}
-                    className={`relative rounded-2xl border px-1.5 pt-1.5 pb-2 flex flex-col items-center justify-between gap-1 text-center transition-all active:scale-[0.98] min-h-[112px] ${
+                    className={`relative rounded-2xl border px-1.5 pt-1.5 pb-2 flex flex-col items-center justify-between gap-0.5 text-center transition-all active:scale-[0.98] min-h-[124px] ${
                       isInspected
                         ? 'ring-2 ring-[#2F6B4F] border-[#2F6B4F] bg-[#2F6B4F]/10'
+                        : isLockedForPurchase
+                        ? 'bg-black/[0.025] dark:bg-white/[0.02] border-dashed border-black/12 dark:border-white/12 opacity-75 hover:opacity-100'
                         : isPlacedAnywhere
                         ? 'bg-[#2F6B4F]/8 border-[#2F6B4F]/40 dark:bg-[#2F6B4F]/18'
                         : isOwned
@@ -4770,32 +5161,54 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                         ? 'bg-[#FAF8F4]/70 dark:bg-white/[0.02] border-black/8 dark:border-white/10 hover:border-[#B5721A]/50'
                         : 'bg-transparent border-black/8 dark:border-white/10 opacity-75 hover:opacity-100'
                     }`}
-                    aria-label={itemName}
+                    aria-label={`${itemName} (${sceneLabel})`}
                   >
-                    <ShopItemIllustration itemId={item.id} size={66} />
+                    {isLockedForPurchase && (
+                      <span
+                        aria-hidden="true"
+                        className="absolute top-1.5 right-1.5 inline-flex items-center justify-center w-4 h-4 rounded-full bg-black/10 dark:bg-white/12 text-[#5E6B63] dark:text-[#C4D0C8]"
+                      >
+                        <Lock className="w-2.5 h-2.5" />
+                      </span>
+                    )}
+                    <ShopItemIllustration itemId={item.id} size={64} />
                     <span className="text-[11px] font-semibold leading-tight line-clamp-1 w-full">
                       {itemName}
                     </span>
+                    <span
+                      className={`text-[9px] font-medium leading-tight inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md max-w-full truncate ${
+                        sceneUnlocked
+                          ? 'bg-black/[0.04] dark:bg-white/[0.06] text-[#5E6B63] dark:text-[#A9B7AE]'
+                          : 'bg-amber-500/12 text-amber-800 dark:text-amber-200'
+                      }`}
+                    >
+                      <span aria-hidden="true">{sceneUnlocked ? sceneEmoji : '🔒'}</span>
+                      <span className="truncate">{sceneLabel}</span>
+                    </span>
                     {isOwned ? (
                       <span
-                        className={`text-[10px] font-semibold leading-none inline-flex items-center gap-0.5 ${
+                        className={`text-[10px] font-semibold leading-none inline-flex items-center gap-0.5 pt-0.5 ${
                           isPlacedAnywhere
                             ? 'text-[#2F6B4F] dark:text-[#7AC49D]'
                             : 'text-[#5E6B63] dark:text-[#98A69D]'
                         }`}
                       >
                         {isPlacedRoom && isPlacedPark ? (
-                          <span>🏠🌳 {isEn ? 'Both' : 'ทั้งคู่'}</span>
+                          <span>
+                            {sceneEmoji}🌳 {isEn ? 'Both' : 'ทั้งคู่'}
+                          </span>
                         ) : isPlacedRoom ? (
-                          <span>🏠 {isEn ? 'Room' : 'ในห้อง'}</span>
+                          <span>
+                            {sceneEmoji} {isEn ? 'Placed' : 'วางอยู่'}
+                          </span>
                         ) : isPlacedPark ? (
-                          <span>🌳 {isEn ? 'Park' : 'ในสวน'}</span>
+                          <span>🌳 {isEn ? 'Park' : 'สวนกลาง'}</span>
                         ) : (
                           <span>{isEn ? 'Owned' : 'ในคลัง'}</span>
                         )}
                       </span>
                     ) : (
-                      <span className="text-[10px] font-mono-num font-semibold text-[#9A6012] dark:text-[#F0B45A] inline-flex items-center gap-0.5 leading-none">
+                      <span className="text-[10px] font-mono-num font-semibold text-[#9A6012] dark:text-[#F0B45A] inline-flex items-center gap-0.5 leading-none pt-0.5">
                         <Coins className="w-2.5 h-2.5" />
                         <span>{item.priceCoins}</span>
                       </span>
@@ -4805,7 +5218,7 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
               })}
             </div>
 
-            {/* Selected Shop Item Inspector & Dual Room/Park Placement Selector */}
+            {/* Selected Shop Item Inspector & Dedicated Room / Shared Park Placement Selector */}
             {(() => {
               const activeItem =
                 CAT_ROOM_SHOP_ITEMS.find((i) => i.id === selectedShopItemId) ||
@@ -4817,6 +5230,11 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
               const canAfford = availableMilestoneCoins >= activeItem.priceCoins;
               const itemName = isEn ? activeItem.nameEn : activeItem.nameTh;
               const itemDesc = isEn ? activeItem.descEn : activeItem.descTh;
+              const dedicatedScene = getItemDedicatedScene(activeItem.id);
+              const sceneUnlocked = isDedicatedSceneUnlocked(dedicatedScene);
+              const sceneUnlockAt = getDedicatedSceneUnlockThreshold(dedicatedScene);
+              const sceneEmoji = getSceneEmoji(dedicatedScene);
+              const sceneLabel = getSceneLabel(dedicatedScene);
 
               return (
                 <div className="rounded-2xl bg-[#FAF8F4] dark:bg-white/[0.04] border border-black/8 dark:border-white/10 p-4 space-y-3">
@@ -4832,21 +5250,40 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                             ? isPlacedRoom && isPlacedPark
                               ? isEn
                                 ? '✓ Room & Park'
-                                : '✓ ห้อง & สวน'
+                                : '✓ ห้อง & สวนกลาง'
                               : isPlacedRoom
                               ? isEn
-                                ? '✓ In Room'
-                                : '✓ วางในห้อง'
+                                ? `✓ In ${sceneLabel}`
+                                : `✓ วางใน${sceneLabel}`
                               : isPlacedPark
                               ? isEn
                                 ? '✓ In Park'
-                                : '✓ วางในสวน'
+                                : '✓ วางในสวนกลาง'
                               : isEn
                               ? 'In Inventory'
                               : 'เก็บในคลัง'
                             : isEn
                             ? `${activeItem.priceCoins} coins`
                             : `${activeItem.priceCoins} เหรียญ`}
+                        </span>
+                      </div>
+                      <div className="mt-1 flex flex-wrap items-center gap-1.5">
+                        <span
+                          className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[10px] font-semibold ${
+                            sceneUnlocked
+                              ? 'bg-[#2F6B4F]/10 text-[#2F6B4F] dark:text-[#7AC49D]'
+                              : 'bg-amber-500/15 text-amber-800 dark:text-amber-200'
+                          }`}
+                        >
+                          <span aria-hidden="true">{sceneUnlocked ? sceneEmoji : '🔒'}</span>
+                          <span>
+                            {isEn ? `Room: ${sceneLabel}` : `ฉากประจำ: ${sceneLabel}`}
+                          </span>
+                          {!sceneUnlocked && (
+                            <span className="font-mono-num opacity-80">
+                              ({unlockedPersonalCount}/{sceneUnlockAt})
+                            </span>
+                          )}
                         </span>
                       </div>
                       <p className="text-xs text-[#5E6B63] dark:text-[#98A69D] mt-1 leading-relaxed">
@@ -4863,35 +5300,38 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                       <div className="grid grid-cols-2 gap-2">
                         <button
                           type="button"
+                          disabled={!sceneUnlocked && !isPlacedRoom}
                           onClick={() => {
+                            if (!sceneUnlocked && !isPlacedRoom) return;
                             const willPlace = !isPlacedRoom;
                             onTogglePlaceRoomItem?.(activeItem.id);
                             if (willPlace) {
+                              setFocusSceneRequest({ scene: dedicatedScene, tick: Date.now() });
                               triggerRoomSparkle(activeItem.id);
                               onActionToast?.(
-                                isEn ? `Placed ${itemName} in Private Room` : `วาง "${itemName}" ในห้องนั่งเล่นส่วนตัวแล้ว`
+                                isEn
+                                  ? `Placed ${itemName} in ${sceneLabel}`
+                                  : `วาง "${itemName}" ใน${sceneLabel}แล้ว`
                               );
                             } else {
                               onActionToast?.(
-                                isEn ? `Removed ${itemName} from Private Room` : `เก็บ "${itemName}" ออกจากห้องนั่งเล่นแล้ว`
+                                isEn
+                                  ? `Removed ${itemName} from ${sceneLabel}`
+                                  : `เก็บ "${itemName}" ออกจาก${sceneLabel}แล้ว`
                               );
                             }
                           }}
                           className={`min-h-[44px] px-3 rounded-xl text-xs font-semibold border transition-colors flex items-center justify-center gap-1.5 ${
-                            isPlacedRoom
+                            !sceneUnlocked && !isPlacedRoom
+                              ? 'bg-black/5 dark:bg-white/5 text-[#5E6B63] dark:text-[#98A69D] border-black/10 dark:border-white/10 opacity-70 cursor-not-allowed'
+                              : isPlacedRoom
                               ? 'bg-[#2F6B4F] text-white border-[#2F6B4F]'
                               : 'bg-white dark:bg-[#17211C] text-[#1A2620] dark:text-[#EDF2EE] border-black/12 dark:border-white/15 hover:border-[#2F6B4F]/60'
                           }`}
                         >
-                          <span>🏠</span>
-                          <span className="whitespace-nowrap">
-                            {isPlacedRoom
-                              ? isEn
-                                ? 'Private House ✓'
-                                : 'บ้านส่วนตัว ✓'
-                              : isEn
-                              ? 'Private House'
-                              : 'บ้านส่วนตัว'}
+                          <span>{sceneUnlocked ? sceneEmoji : '🔒'}</span>
+                          <span className="truncate">
+                            {isPlacedRoom ? `${sceneLabel} ✓` : sceneLabel}
                           </span>
                         </button>
 
@@ -4902,11 +5342,15 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                             onTogglePlaceParkItem?.(activeItem.id);
                             if (willPlace) {
                               onActionToast?.(
-                                isEn ? `Placed ${itemName} in Private Garden` : `วาง "${itemName}" ในสวนส่วนตัวแล้ว 🌳`
+                                isEn
+                                  ? `Placed ${itemName} in Shared Park`
+                                  : `วาง "${itemName}" ในสวนส่วนกลางแล้ว 🌳`
                               );
                             } else {
                               onActionToast?.(
-                                isEn ? `Removed ${itemName} from Private Garden` : `เก็บ "${itemName}" ออกจากสวนส่วนตัวแล้ว`
+                                isEn
+                                  ? `Removed ${itemName} from Shared Park`
+                                  : `เก็บ "${itemName}" ออกจากสวนส่วนกลางแล้ว`
                               );
                             }
                           }}
@@ -4920,15 +5364,28 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                           <span className="whitespace-nowrap">
                             {isPlacedPark
                               ? isEn
-                                ? 'Private Garden ✓'
-                                : 'สวนส่วนตัว ✓'
+                                ? 'Shared Park ✓'
+                                : 'สวนส่วนกลาง ✓'
                               : isEn
-                              ? 'Private Garden'
-                              : 'สวนส่วนตัว'}
+                              ? 'Shared Park'
+                              : 'สวนส่วนกลาง'}
                           </span>
                         </button>
                       </div>
                     </div>
+                  ) : !sceneUnlocked ? (
+                    <button
+                      type="button"
+                      disabled
+                      className="w-full min-h-[44px] px-3 rounded-xl text-xs sm:text-sm font-semibold bg-black/6 dark:bg-white/6 text-[#5E6B63] dark:text-[#98A69D] border border-dashed border-black/12 dark:border-white/12 opacity-85 cursor-not-allowed inline-flex items-center justify-center gap-1.5"
+                    >
+                      <span>🔒</span>
+                      <span>
+                        {isEn
+                          ? `Unlock ${sceneLabel} first (${unlockedPersonalCount}/${sceneUnlockAt})`
+                          : `ปลดล็อกฉาก${sceneLabel}ก่อน (${unlockedPersonalCount}/${sceneUnlockAt})`}
+                      </span>
+                    </button>
                   ) : (
                     <button
                       type="button"
@@ -4938,16 +5395,19 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                         const ok = onBuyRoomItem(activeItem.id);
                         if (ok) {
                           const feedbackMsg = isEn
-                            ? `Bought "${itemName}"! Placed in your cat living room.`
-                            : `ซื้อ "${itemName}" เรียบร้อยแล้ว! วางในห้องนั่งเล่นให้น้องแมวแล้วนะ`;
+                            ? `Bought "${itemName}"! Placed in ${sceneLabel}.`
+                            : `ซื้อ "${itemName}" เรียบร้อยแล้ว! วางใน${sceneLabel}ให้น้องแมวแล้วนะ`;
                           setShopFeedback(feedbackMsg);
                           setTimeout(() => setShopFeedback(''), 4200);
                           setShowShopModal(false);
                           setSelectedShopItemId(null);
+                          setFocusSceneRequest({ scene: dedicatedScene, tick: Date.now() });
                           triggerRoomSparkle(activeItem.id);
                           onActionToast?.(
                             isEn ? `Purchased ${itemName}! ✨` : `ซื้อ "${itemName}" สำเร็จ! ✨`,
-                            isEn ? 'Placed in the Cat Living Room' : 'เด้งไปวางในห้องแมวพร้อมประกายปิ๊งๆ แล้ว'
+                            isEn
+                              ? `Placed in ${sceneLabel}`
+                              : `เด้งไปวางใน${sceneLabel}พร้อมประกายปิ๊งๆ แล้ว`
                           );
                         }
                       }}

@@ -2602,10 +2602,12 @@ export function getCatBodyLabel(
   return isEn ? 'Healthy Fit' : 'สมส่วนแข็งแรง';
 }
 
-/** Unlock Private Cat Garden when user has 10 or more unlocked personal cats (10–20 cats = Room + Garden) */
-export const CAT_GARDEN_UNLOCK_THRESHOLD = 10;
-/** Unlock Cozy Bedroom (3rd scene) when user has MORE than 20 unlocked personal cats (21+ cats = Room + Garden + Bedroom) */
-export const CAT_BEDROOM_UNLOCK_THRESHOLD = 21;
+/** Unlock Cozy Bedroom (2nd scene) when user has 6 or more unlocked personal cats */
+export const CAT_BEDROOM_UNLOCK_THRESHOLD = 6;
+/** Unlock Private Cat Garden (3rd scene) when user has 12 or more unlocked personal cats */
+export const CAT_GARDEN_UNLOCK_THRESHOLD = 12;
+/** Unlock Study Room (4th scene) when user has 18 or more unlocked personal cats */
+export const CAT_STUDY_UNLOCK_THRESHOLD = 18;
 
 export function getDaysBetweenDateKeys(earlierKey: string, laterKey: string): number {
   const a = new Date(`${earlierKey}T00:00:00`).getTime();
