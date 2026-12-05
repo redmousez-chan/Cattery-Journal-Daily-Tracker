@@ -3,12 +3,10 @@ import { SocialLogin } from '@capgo/capacitor-social-login';
 import { initializeApp, getApps, type FirebaseApp } from 'firebase/app';
 import {
   getAuth,
-  getRedirectResult,
   GoogleAuthProvider,
   onAuthStateChanged,
   signInWithCredential,
   signInWithPopup,
-  signInWithRedirect,
   signOut,
   type Auth,
   type User,
@@ -488,33 +486,6 @@ export function subscribeCloudAuth(
   };
 }
 
-const REDIRECT_CONTEXT_STORAGE_KEY = 'cattery_google_redirect_context_v1';
-
-/**
- * Detects mobile devices or installed Standalone PWA / Home Screen apps
- * where OAuth popups are commonly blocked by mobile browsers / OS WebViews.
- */
-export function shouldUseRedirectAuth(): boolean {
-  // Native Capacitor apps use @capgo/capacitor-social-login directly, never web signInWithRedirect
-  if (isCapacitorNativePlatform()) return false;
-  if (typeof window === 'undefined' || typeof navigator === 'undefined') return false;
-  try {
-    const isStandalone =
-      (typeof window.matchMedia === 'function' &&
-        (window.matchMedia('(display-mode: standalone)').matches ||
-          window.matchMedia('(display-mode: fullscreen)').matches ||
-          window.matchMedia('(display-mode: minimal-ui)').matches)) ||
-      Boolean((navigator as { standalone?: boolean }).standalone) ||
-      (typeof document !== 'undefined' && document.referrer.startsWith('android-app://'));
-    const ua = navigator.userAgent || '';
-    const isMobileUa =
-      /Android|iPhone|iPad|iPod|Mobile|webOS|BlackBerry|IEMobile|Opera Mini/i.test(ua);
-    return isStandalone || isMobileUa;
-  } catch {
-    return false;
-  }
-}
-
 export function formatFirebaseAuthError(
   err: unknown,
   isEn: boolean
@@ -556,8 +527,8 @@ export function formatFirebaseAuthError(
     hintTh = `โดเมนนี้ยังไม่ได้เพิ่มใน Authorized Domains ของ Firebase Authentication (${diagInfoTh})`;
     hintEn = `This domain is not listed in Firebase Authentication Authorized Domains (${diagInfoEn}).`;
   } else if (code === 'auth/popup-blocked') {
-    hintTh = 'เบราว์เซอร์บล็อกหน้าต่างป๊อปอัป ระบบกำลังเปลี่ยนไปใช้วิธี Redirect แทน';
-    hintEn = 'Browser blocked the popup. Switching to Redirect sign-in.';
+    hintTh = 'เบราว์เซอร์บล็อกหน้าต่างป๊อปอัป กรุณาอนุญาตป๊อปอัปสำหรับเว็บไซต์นี้แล้วลองใหม่อีกครั้ง';
+    hintEn = 'Browser blocked the popup window. Please allow popups for this site and try again.';
   } else if (
     code === 'auth/operation-not-supported-in-this-environment' ||
     code === 'auth/web-storage-unsupported'
@@ -587,46 +558,13 @@ export function formatFirebaseAuthError(
     title: isEn ? `Google Sign-In Error (${code})` : `เข้าสู่ระบบ Google ไม่สำเร็จ (${code})`,
     detail: isEn
       ? `${hintEn}${rawMsg && !rawMsg.includes(code) ? ` · ${rawMsg}` : ''}`
-      : `${hintTh} [${code}]`,
+      : `${hintTh}${rawMsg ? ` (${rawMsg})` : ''}`,
   };
 }
 
-function persistRedirectContext(fromOnboarding: boolean) {
-  const value = fromOnboarding ? 'onboarding' : 'settings';
-  try {
-    sessionStorage.setItem(REDIRECT_CONTEXT_STORAGE_KEY, value);
-  } catch {
-    // ignore storage errors
-  }
-  try {
-    localStorage.setItem(REDIRECT_CONTEXT_STORAGE_KEY, value);
-  } catch {
-    // ignore storage errors
-  }
-}
-
-function readAndClearRedirectContext(): boolean {
-  let ctx = '';
-  try {
-    ctx = sessionStorage.getItem(REDIRECT_CONTEXT_STORAGE_KEY) || '';
-    sessionStorage.removeItem(REDIRECT_CONTEXT_STORAGE_KEY);
-  } catch {
-    // ignore storage errors
-  }
-  try {
-    if (!ctx) {
-      ctx = localStorage.getItem(REDIRECT_CONTEXT_STORAGE_KEY) || '';
-    }
-    localStorage.removeItem(REDIRECT_CONTEXT_STORAGE_KEY);
-  } catch {
-    // ignore storage errors
-  }
-  return ctx === 'onboarding';
-}
-
-export async function signInCloudGoogle(options?: {
+export async function signInCloudGoogle(_options?: {
   fromOnboarding?: boolean;
-}): Promise<CloudUserProfile | null> {
+}): Promise<CloudUserProfile> {
   if (!auth) {
     const err = new Error(
       'Cloud sync is not configured in this environment. Local device storage remains active.'
@@ -635,16 +573,15 @@ export async function signInCloudGoogle(options?: {
     throw err;
   }
 
-  // 1. Native Android / iOS (Capacitor): use @capgo/capacitor-social-login + Firebase signInWithCredential
-  // Never call signInWithRedirect on Android native because Android browsers/WebView fail with Invalid action.
+  // 1. Native Android / iOS (Capacitor): strictly use @capgo/capacitor-social-login + signInWithCredential
   if (isCapacitorNativePlatform()) {
     try {
       await ensureNativeSocialLoginInitialized();
-      const loginRes = await SocialLogin.login({
+      const res = await SocialLogin.login({
         provider: 'google',
         options: {},
       });
-      const googleResult = loginRes?.result;
+      const googleResult = res?.result;
       const idToken =
         googleResult && 'idToken' in googleResult && typeof googleResult.idToken === 'string'
           ? googleResult.idToken
@@ -671,7 +608,7 @@ export async function signInCloudGoogle(options?: {
       if (
         rawCode === 'USER_CANCELLED' ||
         rawCode === 'auth/popup-closed-by-user' ||
-        /cancel|dismiss/i.test(rawMsg)
+        /user_cancelled|cancelled by user/i.test(rawMsg)
       ) {
         const cancelErr = new Error('Google Sign-In cancelled by user.') as Error & { code?: string };
         cancelErr.code = 'auth/popup-closed-by-user';
@@ -681,62 +618,18 @@ export async function signInCloudGoogle(options?: {
     }
   }
 
-  // 2. Web & iPad browsers: keep standard Firebase signInWithPopup flow
+  // 2. Web & iPad browsers: use Firebase signInWithPopup directly (no redirect fallback)
   const provider = new GoogleAuthProvider();
   provider.setCustomParameters({
     prompt: 'select_account',
   });
 
-  try {
-    const result = await signInWithPopup(auth, provider);
-    const profile = toCloudUserProfile(result.user);
-    if (!profile) {
-      throw new Error('Could not complete Google Sign-In.');
-    }
-    return profile;
-  } catch (err: unknown) {
-    const code =
-      err && typeof err === 'object' && 'code' in err ? String((err as { code?: unknown }).code) : '';
-    if (code === 'auth/popup-blocked') {
-      persistRedirectContext(Boolean(options?.fromOnboarding));
-      await signInWithRedirect(auth, provider);
-      return null;
-    }
-    throw err;
+  const result = await signInWithPopup(auth, provider);
+  const profile = toCloudUserProfile(result.user);
+  if (!profile) {
+    throw new Error('Could not complete Google Sign-In.');
   }
-}
-
-export async function consumeCloudRedirectResult(): Promise<{
-  profile: CloudUserProfile;
-  fromOnboarding: boolean;
-} | null> {
-  // Native Capacitor uses SocialLogin + signInWithCredential, never web redirects
-  if (!auth || isCapacitorNativePlatform()) return null;
-  try {
-    const result = await getRedirectResult(auth);
-    if (!result || !result.user) return null;
-
-    const fromOnboarding = readAndClearRedirectContext();
-    const profile = toCloudUserProfile(result.user);
-    if (!profile) return null;
-    return { profile, fromOnboarding };
-  } catch (err: unknown) {
-    const hadPendingRedirect = (() => {
-      try {
-        return Boolean(
-          sessionStorage.getItem(REDIRECT_CONTEXT_STORAGE_KEY) ||
-            localStorage.getItem(REDIRECT_CONTEXT_STORAGE_KEY)
-        );
-      } catch {
-        return false;
-      }
-    })();
-    if (hadPendingRedirect) {
-      readAndClearRedirectContext();
-      throw err;
-    }
-    return null;
-  }
+  return profile;
 }
 
 export async function signOutCloud(): Promise<void> {

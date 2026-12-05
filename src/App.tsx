@@ -54,7 +54,6 @@ import {
   isGoogleOAuthClientConfigured,
 } from './services/googleWorkspace';
 import {
-  consumeCloudRedirectResult,
   formatFirebaseAuthError,
   isCapacitorNativePlatform,
   pullJournalFromCloud,
@@ -413,6 +412,10 @@ export default function App() {
   const [cloudUser, setCloudUser] = useState<CloudUserProfile | null>(null);
   const [cloudAuthReady, setCloudAuthReady] = useState(false);
   const [cloudSyncBusy, setCloudSyncBusy] = useState(false);
+  const [authErrorDialog, setAuthErrorDialog] = useState<{
+    title: string;
+    message: string;
+  } | null>(null);
   const [cloudPendingOfflineSync, setCloudPendingOfflineSync] = useState(false);
   const cloudSyncBusyRef = useRef(false);
   const skipNextAutoPushRef = useRef(false);
@@ -816,8 +819,25 @@ export default function App() {
       try {
         let user = cloudUser;
         if (!user) {
-          user = await signInCloudGoogle();
-          if (!user) {
+          try {
+            user = await signInCloudGoogle();
+          } catch (signInErr) {
+            const rawCode =
+              signInErr && typeof signInErr === 'object' && 'code' in signInErr
+                ? String((signInErr as { code?: unknown }).code)
+                : '';
+            if (rawCode !== 'auth/popup-closed-by-user' && rawCode !== 'auth/cancelled-popup-request') {
+              const rawMsg =
+                signInErr instanceof Error
+                  ? signInErr.message
+                  : String(signInErr || 'Google Sign-In failed');
+              const formatted = formatFirebaseAuthError(signInErr, state.language === 'en');
+              setAuthErrorDialog({
+                title: formatted.title,
+                message: rawMsg || formatted.detail,
+              });
+              showActionToast(formatted.title, formatted.detail);
+            }
             return;
           }
           setCloudUser(user);
@@ -1761,35 +1781,6 @@ export default function App() {
     ]
   );
 
-  // Process pending Google Sign-In redirect result on mobile / Standalone PWA launch
-  useEffect(() => {
-    let active = true;
-    const processRedirectLogin = async () => {
-      try {
-        const redirectOutcome = await consumeCloudRedirectResult();
-        if (!active || !redirectOutcome) return;
-        cloudSyncBusyRef.current = true;
-        setCloudSyncBusy(true);
-        try {
-          await finalizeCloudSignIn(redirectOutcome.profile, {
-            fromOnboarding: redirectOutcome.fromOnboarding,
-          });
-        } finally {
-          cloudSyncBusyRef.current = false;
-          setCloudSyncBusy(false);
-        }
-      } catch (err) {
-        if (!active) return;
-        const formatted = formatFirebaseAuthError(err, latestStateRef.current.language === 'en');
-        showActionToast(formatted.title, formatted.detail);
-      }
-    };
-    void processRedirectLogin();
-    return () => {
-      active = false;
-    };
-  }, [finalizeCloudSignIn, showActionToast]);
-
   const handleSignInCloud = useCallback(
     async (options?: { fromOnboarding?: boolean }) => {
       if (cloudSyncBusyRef.current) return;
@@ -1797,10 +1788,6 @@ export default function App() {
       setCloudSyncBusy(true);
       try {
         const profile = await signInCloudGoogle(options);
-        if (!profile) {
-          // Redirect flow initiated on mobile/PWA — page will navigate to Google Sign-In
-          return;
-        }
         await finalizeCloudSignIn(profile, options);
       } catch (err) {
         const code =
@@ -1808,7 +1795,13 @@ export default function App() {
             ? String((err as { code?: unknown }).code)
             : '';
         if (code !== 'auth/popup-closed-by-user' && code !== 'auth/cancelled-popup-request') {
+          const rawMsg =
+            err instanceof Error ? err.message : String(err || 'Google Sign-In failed');
           const formatted = formatFirebaseAuthError(err, state.language === 'en');
+          setAuthErrorDialog({
+            title: formatted.title,
+            message: rawMsg || formatted.detail,
+          });
           showActionToast(formatted.title, formatted.detail);
         }
       } finally {
@@ -4192,6 +4185,37 @@ export default function App() {
                 {isEn ? 'Greet & Feed Cat' : 'ไปลูบหัว & ให้ขนมเลย'}
               </button>
             </div>
+          </div>
+        </div>
+      )}
+      {authErrorDialog && (
+        <div
+          className="fixed inset-0 z-[150] bg-black/60 backdrop-blur-xs flex items-center justify-center p-4"
+          role="alertdialog"
+          aria-modal="true"
+          aria-labelledby="auth-error-dialog-title"
+          aria-describedby="auth-error-dialog-msg"
+        >
+          <div className="w-full max-w-sm bg-white dark:bg-[#17211C] border border-rose-500/30 rounded-3xl p-5 space-y-3.5 shadow-2xl">
+            <h3
+              id="auth-error-dialog-title"
+              className="text-base font-semibold text-rose-700 dark:text-rose-300"
+            >
+              {authErrorDialog.title}
+            </h3>
+            <p
+              id="auth-error-dialog-msg"
+              className="text-xs leading-relaxed text-[#2C3A32] dark:text-[#D9E3DD] break-words bg-rose-500/5 border border-rose-500/15 rounded-xl p-3 font-mono"
+            >
+              {authErrorDialog.message}
+            </p>
+            <button
+              type="button"
+              onClick={() => setAuthErrorDialog(null)}
+              className="w-full min-h-[44px] rounded-xl bg-[#2F6B4F] text-white text-sm font-medium hover:bg-[#25573F] transition-colors"
+            >
+              {isEn ? 'OK' : 'ตกลง'}
+            </button>
           </div>
         </div>
       )}
