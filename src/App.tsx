@@ -56,6 +56,7 @@ import {
 import {
   consumeCloudRedirectResult,
   formatFirebaseAuthError,
+  isCapacitorNativePlatform,
   pullJournalFromCloud,
   pushJournalToCloud,
   signInCloudGoogle,
@@ -410,6 +411,7 @@ export default function App() {
   const isAndroidNativeHealthConnect = useMemo(() => isAndroidNativeHealthConnectPlatform(), []);
   const isOnline = useOnlineStatus();
   const [cloudUser, setCloudUser] = useState<CloudUserProfile | null>(null);
+  const [cloudAuthReady, setCloudAuthReady] = useState(false);
   const [cloudSyncBusy, setCloudSyncBusy] = useState(false);
   const [cloudPendingOfflineSync, setCloudPendingOfflineSync] = useState(false);
   const cloudSyncBusyRef = useRef(false);
@@ -1527,15 +1529,38 @@ export default function App() {
   const syncContentSignatureRef = useRef(syncContentSignature);
   syncContentSignatureRef.current = syncContentSignature;
 
-  // Subscribe to Firebase Auth state for cross-device Cloud Sync
+  // Subscribe to Firebase Auth state for cross-device Cloud Sync (with strict 3-second failsafe for Capacitor WebView)
   useEffect(() => {
-    const unsub = subscribeCloudAuth((user) => {
-      setCloudUser(user);
-      if (user && user.email && latestStateRef.current.cloudAccountEmail !== user.email) {
-        setCloudSyncMeta({ cloudAccountEmail: user.email });
+    let active = true;
+    const authFailsafeTimer = window.setTimeout(() => {
+      if (active) setCloudAuthReady(true);
+    }, 3000);
+
+    let unsub: (() => void) | null = null;
+    try {
+      unsub = subscribeCloudAuth((user) => {
+        if (!active) return;
+        window.clearTimeout(authFailsafeTimer);
+        setCloudAuthReady(true);
+        setCloudUser(user);
+        if (user && user.email && latestStateRef.current.cloudAccountEmail !== user.email) {
+          setCloudSyncMeta({ cloudAccountEmail: user.email });
+        }
+      });
+    } catch {
+      window.clearTimeout(authFailsafeTimer);
+      setCloudAuthReady(true);
+    }
+
+    return () => {
+      active = false;
+      window.clearTimeout(authFailsafeTimer);
+      try {
+        unsub?.();
+      } catch {
+        // ignore unsubscribe error
       }
-    });
-    return () => unsub();
+    };
   }, [setCloudSyncMeta]);
 
   const handleSyncCloudNow = useCallback(
@@ -1818,7 +1843,9 @@ export default function App() {
   useEffect(() => {
     if (!cloudUser || !state.cloudSyncEnabled) return;
 
-    const unsub = subscribeCloudSnapshot(
+    let unsub: (() => void) | null = null;
+    try {
+      unsub = subscribeCloudSnapshot(
       cloudUser,
       (record, hasPendingWrites) => {
         if (hasPendingWrites || !record || !record.snapshot || cloudSyncBusyRef.current) {
@@ -1852,8 +1879,17 @@ export default function App() {
         // Real-time listener errors are handled gracefully while local storage stays active
       }
     );
+    } catch {
+      // Ignore native WebView Firestore listener initialization failures
+    }
 
-    return () => unsub();
+    return () => {
+      try {
+        unsub?.();
+      } catch {
+        // ignore cleanup error
+      }
+    };
   }, [cloudUser, state.cloudSyncEnabled, computeSyncSignature, restoreState]);
 
   // Debounced auto-push to Firestore when signed in & Auto-Sync is enabled
@@ -2153,6 +2189,9 @@ export default function App() {
         }
 
         return result;
+      } catch {
+        // Never allow native Health Connect plugin failures to freeze or crash the app
+        return null;
       } finally {
         nativeHealthSyncBusyRef.current = false;
         setNativeHealthSyncBusy(false);
@@ -2395,7 +2434,11 @@ export default function App() {
             badge: '/favicon-32x32.png',
             tag: `${fireKey}-${currentDayKey}`,
           };
-          if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
+          if (
+            !isCapacitorNativePlatform() &&
+            typeof navigator !== 'undefined' &&
+            'serviceWorker' in navigator
+          ) {
             navigator.serviceWorker.ready
               .then((reg) => reg.showNotification(title, notifOpts))
               .catch(() => {
@@ -2652,7 +2695,7 @@ export default function App() {
 
   return (
     <div className="min-h-screen w-full max-w-full overflow-x-clip bg-[#FAF8F4] dark:bg-[#101714] text-[#1A2620] dark:text-[#EDF2EE] flex flex-col">
-      <AppSplashScreen language={state.language} />
+      <AppSplashScreen language={state.language} ready={cloudAuthReady} />
       {/* Top Navigation Bar (Today's Command Center contract) */}
       <header className="sticky top-0 z-30 min-h-[56px] md:min-h-[64px] py-1.5 w-full bg-white/92 dark:bg-[#101714]/92 backdrop-blur-md border-b border-black/8 dark:border-white/10">
         <div className="max-w-6xl mx-auto min-h-[44px] md:min-h-[52px] px-3 sm:px-5 lg:px-6 flex items-center justify-between gap-2 md:gap-3 lg:gap-6">

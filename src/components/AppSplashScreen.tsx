@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   SISTER_IMAGES,
   getCatSpriteUrl,
@@ -10,11 +10,18 @@ import type { AppLanguage } from '../types/journal';
 
 interface AppSplashScreenProps {
   language?: AppLanguage;
+  /** Signals Firebase Auth / app boot readiness; guarded by a strict 3-second hard failsafe */
+  ready?: boolean;
 }
 
 const GINGER_HAPPY_URL = getCatSpriteUrl({ coat: 'ginger', pose: 'happy' });
+const HARD_FAILSAFE_MS = 3000;
+const FADE_DURATION_MS = 320;
 
-export const AppSplashScreen: React.FC<AppSplashScreenProps> = ({ language = 'th' }) => {
+export const AppSplashScreen: React.FC<AppSplashScreenProps> = ({
+  language = 'th',
+  ready = true,
+}) => {
   const isEn = language === 'en';
   const [progress, setProgress] = useState<AssetPreloadProgress>({
     loaded: 0,
@@ -23,41 +30,94 @@ export const AppSplashScreen: React.FC<AppSplashScreenProps> = ({ language = 'th
     scenesTotal: 5,
     done: false,
   });
+  const [assetsDone, setAssetsDone] = useState(false);
   const [fadingOut, setFadingOut] = useState(false);
   const [dismissed, setDismissed] = useState(false);
+  const mountedAtRef = useRef<number>(Date.now());
+  const startedFadeRef = useRef<boolean>(false);
 
+  // 1. Track asset preloading safely + enforce a hard 3-second maximum ceiling on Splash Screen
   useEffect(() => {
     let active = true;
-    const mountedAt = Date.now();
-    const minDisplayMs = 550;
+    let unsubscribe: (() => void) | null = null;
+    let hardFadeTimer: number | null = null;
+    let hardDismissTimer: number | null = null;
 
-    const unsubscribe = subscribeAssetPreloadProgress((next) => {
-      if (active) setProgress(next);
-    });
-
-    let fadeTimer: number | null = null;
-    let hideTimer: number | null = null;
-
-    preloadCatteryAssets().then(() => {
+    const forceUnlockNow = () => {
       if (!active) return;
-      const elapsed = Date.now() - mountedAt;
-      const waitMs = Math.max(0, minDisplayMs - elapsed);
-      fadeTimer = window.setTimeout(() => {
-        if (!active) return;
+      setAssetsDone(true);
+      if (!startedFadeRef.current) {
+        startedFadeRef.current = true;
         setFadingOut(true);
-        hideTimer = window.setTimeout(() => {
-          if (active) setDismissed(true);
-        }, 380);
-      }, waitMs);
-    });
+      }
+      hardDismissTimer = window.setTimeout(() => {
+        if (active) setDismissed(true);
+      }, FADE_DURATION_MS);
+    };
+
+    // Absolute 3-second failsafe: never let Capacitor WebView / Firebase / network keep splash open > 3s
+    hardFadeTimer = window.setTimeout(
+      forceUnlockNow,
+      Math.max(400, HARD_FAILSAFE_MS - FADE_DURATION_MS)
+    );
+
+    try {
+      unsubscribe = subscribeAssetPreloadProgress((next) => {
+        if (active) setProgress(next);
+      });
+    } catch {
+      // ignore subscription error
+    }
+
+    try {
+      void preloadCatteryAssets()
+        .catch(() => {
+          // ignore asset preload failure
+        })
+        .finally(() => {
+          if (active) setAssetsDone(true);
+        });
+    } catch {
+      setAssetsDone(true);
+    }
 
     return () => {
       active = false;
-      unsubscribe();
-      if (fadeTimer) window.clearTimeout(fadeTimer);
-      if (hideTimer) window.clearTimeout(hideTimer);
+      try {
+        unsubscribe?.();
+      } catch {
+        // ignore cleanup error
+      }
+      if (hardFadeTimer) window.clearTimeout(hardFadeTimer);
+      if (hardDismissTimer) window.clearTimeout(hardDismissTimer);
     };
   }, []);
+
+  // 2. Dismiss smoothly as soon as both core assets and Firebase Auth check are ready
+  useEffect(() => {
+    if (dismissed || !assetsDone || !ready || startedFadeRef.current) return;
+
+    let active = true;
+    const minDisplayMs = 450;
+    const elapsed = Date.now() - mountedAtRef.current;
+    const waitMs = Math.max(0, minDisplayMs - elapsed);
+    let hideTimer: number | null = null;
+
+    const fadeTimer = window.setTimeout(() => {
+      if (!active || startedFadeRef.current) return;
+      startedFadeRef.current = true;
+      setFadingOut(true);
+      hideTimer = window.setTimeout(() => {
+        if (active) setDismissed(true);
+      }, FADE_DURATION_MS);
+    }, waitMs);
+
+    return () => {
+      active = false;
+      window.clearTimeout(fadeTimer);
+      if (hideTimer) window.clearTimeout(hideTimer);
+    };
+  }, [assetsDone, ready, dismissed]);
 
   if (dismissed) return null;
 

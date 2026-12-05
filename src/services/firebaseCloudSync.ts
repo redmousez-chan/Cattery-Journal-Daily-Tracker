@@ -1,3 +1,4 @@
+import { Capacitor } from '@capacitor/core';
 import { initializeApp, getApps, type FirebaseApp } from 'firebase/app';
 import {
   getAuth,
@@ -20,6 +21,7 @@ import {
   serverTimestamp,
   setDoc,
   type Firestore,
+  type FirestoreSettings,
   type Timestamp,
   type Unsubscribe,
 } from 'firebase/firestore';
@@ -30,6 +32,14 @@ import {
   readStoredAppPin,
   writeStoredAppPin,
 } from './appPinStorage';
+
+export function isCapacitorNativePlatform(): boolean {
+  try {
+    return Boolean(Capacitor.isNativePlatform());
+  } catch {
+    return false;
+  }
+}
 
 declare const __VERCEL_FIREBASE_ENV__:
   | {
@@ -162,18 +172,18 @@ function createFirebaseClients(
     }
     const authClient = getAuth(app);
     let dbClient: Firestore;
+    // Force classic XHR long-polling (disable Fetch ReadableStream) to avoid 10s WebChannel stalls
+    // in proxied iframes, mobile WebViews, Safari/iPadOS, and restrictive networks.
+    const firestoreSettings: FirestoreSettings & { useFetchStreams?: boolean } = {
+      experimentalForceLongPolling: true,
+      experimentalLongPollingOptions: { timeoutSeconds: 25 },
+      useFetchStreams: false,
+      ignoreUndefinedProperties: true,
+    };
     try {
       dbClient = databaseId
-        ? initializeFirestore(
-            app,
-            {
-              experimentalAutoDetectLongPolling: true,
-            },
-            databaseId
-          )
-        : initializeFirestore(app, {
-            experimentalAutoDetectLongPolling: true,
-          });
+        ? initializeFirestore(app, firestoreSettings, databaseId)
+        : initializeFirestore(app, firestoreSettings);
     } catch {
       dbClient = databaseId ? getFirestore(app, databaseId) : getFirestore(app);
     }
@@ -312,77 +322,129 @@ function toCloudUserProfile(user: User | null): CloudUserProfile | null {
 
 const activeAuthCallbacks = new Set<(user: CloudUserProfile | null) => void>();
 let activeAuthUnsubscribe: Unsubscribe | null = null;
+let hasReceivedInitialAuthState = false;
 
-function bindAuthStateListener() {
-  if (activeAuthUnsubscribe) {
-    activeAuthUnsubscribe();
-    activeAuthUnsubscribe = null;
-  }
-  if (!auth) {
-    activeAuthCallbacks.forEach((cb) => cb(null));
-    return;
-  }
-  activeAuthUnsubscribe = onAuthStateChanged(auth, (user) => {
-    const profile = toCloudUserProfile(user);
-    activeAuthCallbacks.forEach((cb) => cb(profile));
+function notifyAuthCallbacks(profile: CloudUserProfile | null) {
+  hasReceivedInitialAuthState = true;
+  activeAuthCallbacks.forEach((cb) => {
+    try {
+      cb(profile);
+    } catch {
+      // ignore subscriber errors
+    }
   });
 }
 
-// Validate Firestore connectivity once at startup (with automatic fallback to provisioned DB if custom env DB is unreachable)
+function bindAuthStateListener() {
+  if (activeAuthUnsubscribe) {
+    try {
+      activeAuthUnsubscribe();
+    } catch {
+      // ignore unsubscribe error
+    }
+    activeAuthUnsubscribe = null;
+  }
+  if (!auth) {
+    notifyAuthCallbacks(null);
+    return;
+  }
+
+  let settled = false;
+  const failsafeTimer =
+    typeof window !== 'undefined'
+      ? window.setTimeout(() => {
+          if (!settled) {
+            settled = true;
+            notifyAuthCallbacks(getCurrentCloudUser());
+          }
+        }, 3000)
+      : null;
+
+  try {
+    activeAuthUnsubscribe = onAuthStateChanged(
+      auth,
+      (user) => {
+        settled = true;
+        if (failsafeTimer !== null && typeof window !== 'undefined') {
+          window.clearTimeout(failsafeTimer);
+        }
+        notifyAuthCallbacks(toCloudUserProfile(user));
+      },
+      () => {
+        settled = true;
+        if (failsafeTimer !== null && typeof window !== 'undefined') {
+          window.clearTimeout(failsafeTimer);
+        }
+        notifyAuthCallbacks(getCurrentCloudUser());
+      }
+    );
+  } catch {
+    settled = true;
+    if (failsafeTimer !== null && typeof window !== 'undefined') {
+      window.clearTimeout(failsafeTimer);
+    }
+    notifyAuthCallbacks(null);
+  }
+}
+
+// Validate Firestore connectivity once at startup after initial page resources settle
 async function testConnection() {
-  if (!db) return;
-  if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
-
-  // Brief settle so initial static asset preloading does not saturate browser sockets
-  await new Promise((resolve) => setTimeout(resolve, 800));
-  if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
-
-  const isOfflineError = (err: unknown) =>
-    err instanceof Error && err.message.includes('the client is offline');
-
-  const probe = (targetDb: Firestore) => getDocFromServer(doc(targetDb, 'test', 'connection'));
-
   try {
-    await probe(db);
-    return;
-  } catch (error) {
-    if (!isOfflineError(error)) {
-      // Server responded (e.g. permission-denied), confirming live connectivity
-      return;
-    }
-  }
+    if (!db) return;
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
 
-  // Retry once after backoff
-  await new Promise((resolve) => setTimeout(resolve, 2000));
-  if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
-  try {
-    await probe(db);
-    return;
-  } catch (retryError) {
-    if (!isOfflineError(retryError)) {
-      return;
+    if (typeof window !== 'undefined' && document.readyState !== 'complete') {
+      await new Promise<void>((resolve) => {
+        const done = () => {
+          window.clearTimeout(timer);
+          resolve();
+        };
+        const timer = window.setTimeout(done, 2000);
+        window.addEventListener('load', done, { once: true });
+      });
     }
-  }
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
 
-  // Never silently override an explicitly configured custom Firebase project (e.g., Vercel env vars for cattery-journal)
-  if (!hasCustomEnvFirebase) {
-    console.error('Please check your Firebase configuration.');
+    try {
+      await getDocFromServer(doc(db, 'test', 'connection'));
+    } catch (error) {
+      if (error instanceof Error && error.message.includes('the client is offline')) {
+        if (!hasCustomEnvFirebase) {
+          console.error('Please check your Firebase configuration.');
+        }
+      }
+      // Other errors (such as permission-denied) confirm the Firestore backend responded.
+    }
+  } catch {
+    // Never let startup connectivity check block or crash WebView
   }
 }
 void testConnection();
 
 export function getCurrentCloudUser(): CloudUserProfile | null {
-  return auth ? toCloudUserProfile(auth.currentUser) : null;
+  try {
+    return auth ? toCloudUserProfile(auth.currentUser) : null;
+  } catch {
+    return null;
+  }
 }
 
 export function subscribeCloudAuth(
   callback: (user: CloudUserProfile | null) => void
 ): Unsubscribe {
   activeAuthCallbacks.add(callback);
-  if (!activeAuthUnsubscribe && auth) {
-    bindAuthStateListener();
-  } else {
-    callback(getCurrentCloudUser());
+  try {
+    if (!activeAuthUnsubscribe && auth) {
+      bindAuthStateListener();
+    } else if (!auth || hasReceivedInitialAuthState) {
+      callback(getCurrentCloudUser());
+    }
+  } catch {
+    try {
+      callback(null);
+    } catch {
+      // ignore callback error
+    }
   }
   return () => {
     activeAuthCallbacks.delete(callback);
@@ -396,6 +458,7 @@ const REDIRECT_CONTEXT_STORAGE_KEY = 'cattery_google_redirect_context_v1';
  * where OAuth popups are commonly blocked by mobile browsers / OS WebViews.
  */
 export function shouldUseRedirectAuth(): boolean {
+  if (isCapacitorNativePlatform()) return true;
   if (typeof window === 'undefined' || typeof navigator === 'undefined') return false;
   try {
     const isStandalone =
@@ -427,22 +490,49 @@ export function formatFirebaseAuthError(
   const currentHostname =
     typeof window !== 'undefined' && window.location?.hostname ? window.location.hostname : '';
   const activeConfig = getActiveFirebaseConfig();
+  const isNative = isCapacitorNativePlatform();
 
   let hintTh = 'กรุณาลองใหม่อีกครั้ง หรือตรวจสอบการเชื่อมต่ออินเทอร์เน็ต';
   let hintEn = 'Please try again or check your internet connection.';
 
-  if (code === 'auth/unauthorized-domain') {
+  if (
+    code === 'auth/native-webview-blocked' ||
+    rawMsg.toLowerCase().includes('disallowed_useragent')
+  ) {
+    hintTh =
+      'Android WebView บล็อกหน้าต่างล็อกอิน Google บนแอป (.apk) คุณสามารถใช้งานแบบออฟไลน์ในแอปนี้ได้ทันที หรือเข้าสู่ระบบผ่านเบราว์เซอร์ Chrome/PWA เพื่อซิงก์คลาวด์ค่ะ';
+    hintEn =
+      'Android WebView restricts Google OAuth inside the .apk shell. You can continue offline in the app, or sign in via Chrome/PWA for Cloud Sync.';
+  } else if (code === 'auth/unauthorized-domain') {
     const diagInfoTh = `โดเมนปัจจุบัน: ${currentHostname || '-'} | projectId: ${
       activeConfig.projectId || '-'
     } | authDomain: ${activeConfig.authDomain || '-'}`;
     const diagInfoEn = `domain: ${currentHostname || '-'} | projectId: ${
       activeConfig.projectId || '-'
     } | authDomain: ${activeConfig.authDomain || '-'}`;
-    hintTh = `โดเมนนี้ยังไม่ได้เพิ่มใน Authorized Domains ของ Firebase Authentication (${diagInfoTh})`;
-    hintEn = `This domain is not listed in Firebase Authentication Authorized Domains (${diagInfoEn}).`;
+    hintTh = isNative
+      ? `โดเมน "${currentHostname || 'localhost'}" ในแอป Android ยังไม่ได้เพิ่มใน Authorized Domains ของ Firebase Authentication (${diagInfoTh})`
+      : `โดเมนนี้ยังไม่ได้เพิ่มใน Authorized Domains ของ Firebase Authentication (${diagInfoTh})`;
+    hintEn = isNative
+      ? `The Android app host "${currentHostname || 'localhost'}" is not in Firebase Authorized Domains (${diagInfoEn}).`
+      : `This domain is not listed in Firebase Authentication Authorized Domains (${diagInfoEn}).`;
   } else if (code === 'auth/popup-blocked') {
-    hintTh = 'เบราว์เซอร์บล็อกหน้าต่างป๊อปอัป ระบบกำลังเปลี่ยนไปใช้วิธี Redirect แทน';
-    hintEn = 'Browser blocked the popup. Switching to Redirect sign-in.';
+    hintTh = isNative
+      ? 'WebView ของ Android บล็อกป๊อปอัป ระบบกำลังเปลี่ยนไปใช้วิธี Redirect แทน หากยังไม่สำเร็จแนะนำเข้าใช้งานแบบออฟไลน์หรือล็อกอินผ่าน Chrome ค่ะ'
+      : 'เบราว์เซอร์บล็อกหน้าต่างป๊อปอัป ระบบกำลังเปลี่ยนไปใช้วิธี Redirect แทน';
+    hintEn = isNative
+      ? 'Android WebView blocked the popup. Switching to Redirect sign-in; if blocked, use offline mode or Chrome.'
+      : 'Browser blocked the popup. Switching to Redirect sign-in.';
+  } else if (
+    code === 'auth/operation-not-supported-in-this-environment' ||
+    code === 'auth/web-storage-unsupported'
+  ) {
+    hintTh = isNative
+      ? 'สภาพแวดล้อม WebView ของ Android (.apk) ไม่รองรับการเปิดป๊อปอัปล็อกอิน Google แนะนำใช้งานโหมดออฟไลน์ในแอป หรือเข้าสู่ระบบผ่าน Chrome/PWA ค่ะ'
+      : 'สภาพแวดล้อมนี้ไม่รองรับหน้าต่างล็อกอิน Google กรุณาเปิดผ่านเบราว์เซอร์ปกติ (Chrome/Safari)';
+    hintEn = isNative
+      ? 'This Android WebView environment does not support web Google sign-in popups. Use offline mode in the app or sign in via Chrome/PWA.'
+      : 'This environment does not support Google Sign-In popups. Please open in Chrome or Safari.';
   } else if (code === 'auth/operation-not-allowed') {
     hintTh = 'ยังไม่ได้เปิดใช้งาน Google Sign-In ใน Firebase Console';
     hintEn = 'Google Sign-In provider is not enabled in Firebase Console.';
@@ -453,8 +543,12 @@ export function formatFirebaseAuthError(
     hintTh = 'ค่า Firebase API Key ไม่ถูกต้อง กรุณาตรวจสอบค่าใน Secrets';
     hintEn = 'Invalid Firebase API Key. Please verify your environment configuration.';
   } else if (code === 'auth/internal-error') {
-    hintTh = 'เกิดข้อผิดพลาดจากหน้าต่างยืนยันตัวตน (อาจถูกบล็อกคุกกี้หรือป๊อปอัปบนมือถือ)';
-    hintEn = 'Authentication window error (third-party cookies or popup may be blocked).';
+    hintTh = isNative
+      ? 'Android WebView บล็อกคุกกี้หรือหน้าต่างยืนยันตัวตนของ Google แนะนำลองใหม่ด้วยวิธี Redirect หรือล็อกอินผ่าน Chrome/PWA ค่ะ'
+      : 'เกิดข้อผิดพลาดจากหน้าต่างยืนยันตัวตน (อาจถูกบล็อกคุกกี้หรือป๊อปอัปบนมือถือ)';
+    hintEn = isNative
+      ? 'Android WebView blocked Google authentication cookies/window. Please retry via Redirect or sign in via Chrome/PWA.'
+      : 'Authentication window error (third-party cookies or popup may be blocked).';
   }
 
   return {
@@ -464,6 +558,39 @@ export function formatFirebaseAuthError(
       ? `${hintEn}${rawMsg && !rawMsg.includes(code) ? ` · ${rawMsg}` : ''}`
       : `${hintTh} [${code}]`,
   };
+}
+
+function persistRedirectContext(fromOnboarding: boolean) {
+  const value = fromOnboarding ? 'onboarding' : 'settings';
+  try {
+    sessionStorage.setItem(REDIRECT_CONTEXT_STORAGE_KEY, value);
+  } catch {
+    // ignore storage errors
+  }
+  try {
+    localStorage.setItem(REDIRECT_CONTEXT_STORAGE_KEY, value);
+  } catch {
+    // ignore storage errors
+  }
+}
+
+function readAndClearRedirectContext(): boolean {
+  let ctx = '';
+  try {
+    ctx = sessionStorage.getItem(REDIRECT_CONTEXT_STORAGE_KEY) || '';
+    sessionStorage.removeItem(REDIRECT_CONTEXT_STORAGE_KEY);
+  } catch {
+    // ignore storage errors
+  }
+  try {
+    if (!ctx) {
+      ctx = localStorage.getItem(REDIRECT_CONTEXT_STORAGE_KEY) || '';
+    }
+    localStorage.removeItem(REDIRECT_CONTEXT_STORAGE_KEY);
+  } catch {
+    // ignore storage errors
+  }
+  return ctx === 'onboarding';
 }
 
 export async function signInCloudGoogle(options?: {
@@ -481,6 +608,8 @@ export async function signInCloudGoogle(options?: {
     prompt: 'select_account',
   });
 
+  const isNative = isCapacitorNativePlatform();
+
   try {
     const result = await signInWithPopup(auth, provider);
     const profile = toCloudUserProfile(result.user);
@@ -491,17 +620,34 @@ export async function signInCloudGoogle(options?: {
   } catch (err: unknown) {
     const code =
       err && typeof err === 'object' && 'code' in err ? String((err as { code?: unknown }).code) : '';
-    if (code === 'auth/popup-blocked') {
+    const shouldFallbackToRedirect =
+      code === 'auth/popup-blocked' ||
+      (isNative &&
+        (code === 'auth/operation-not-supported-in-this-environment' ||
+          code === 'auth/internal-error' ||
+          code === 'auth/web-storage-unsupported'));
+
+    if (shouldFallbackToRedirect) {
+      persistRedirectContext(Boolean(options?.fromOnboarding));
       try {
-        sessionStorage.setItem(
-          REDIRECT_CONTEXT_STORAGE_KEY,
-          options?.fromOnboarding ? 'onboarding' : 'settings'
-        );
-      } catch {
-        // ignore storage errors
+        await signInWithRedirect(auth, provider);
+        return null;
+      } catch (redirectErr: unknown) {
+        if (isNative) {
+          const nativeErr = new Error(
+            redirectErr instanceof Error ? redirectErr.message : 'Android WebView blocked redirect sign-in'
+          ) as Error & { code?: string };
+          nativeErr.code =
+            redirectErr &&
+            typeof redirectErr === 'object' &&
+            'code' in redirectErr &&
+            typeof (redirectErr as { code?: unknown }).code === 'string'
+              ? (redirectErr as { code: string }).code
+              : 'auth/native-webview-blocked';
+          throw nativeErr;
+        }
+        throw redirectErr;
       }
-      await signInWithRedirect(auth, provider);
-      return null;
     }
     throw err;
   }
@@ -512,25 +658,42 @@ export async function consumeCloudRedirectResult(): Promise<{
   fromOnboarding: boolean;
 } | null> {
   if (!auth) return null;
-  const result = await getRedirectResult(auth);
-  if (!result || !result.user) return null;
-
-  let fromOnboarding = false;
   try {
-    fromOnboarding = sessionStorage.getItem(REDIRECT_CONTEXT_STORAGE_KEY) === 'onboarding';
-    sessionStorage.removeItem(REDIRECT_CONTEXT_STORAGE_KEY);
-  } catch {
-    // ignore storage errors
-  }
+    const result = await getRedirectResult(auth);
+    if (!result || !result.user) return null;
 
-  const profile = toCloudUserProfile(result.user);
-  if (!profile) return null;
-  return { profile, fromOnboarding };
+    const fromOnboarding = readAndClearRedirectContext();
+    const profile = toCloudUserProfile(result.user);
+    if (!profile) return null;
+    return { profile, fromOnboarding };
+  } catch (err: unknown) {
+    // On Capacitor Android localhost WebView, getRedirectResult can throw when no redirect occurred.
+    // Only surface genuine errors if a redirect login was actually initiated.
+    const hadPendingRedirect = (() => {
+      try {
+        return Boolean(
+          sessionStorage.getItem(REDIRECT_CONTEXT_STORAGE_KEY) ||
+            localStorage.getItem(REDIRECT_CONTEXT_STORAGE_KEY)
+        );
+      } catch {
+        return false;
+      }
+    })();
+    if (hadPendingRedirect) {
+      readAndClearRedirectContext();
+      throw err;
+    }
+    return null;
+  }
 }
 
 export async function signOutCloud(): Promise<void> {
   if (!auth) return;
-  await signOut(auth);
+  try {
+    await signOut(auth);
+  } catch {
+    // ignore native sign-out error
+  }
 }
 
 function getDeviceLabel(): string {

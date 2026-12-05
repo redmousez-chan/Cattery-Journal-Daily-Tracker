@@ -76,6 +76,7 @@ import { PWAInstallButton } from './PWAInstallButton';
 import { useOnlineStatus } from '../hooks/usePWAInstall';
 import { formatRelativeSyncTime } from '../utils/smartAutoLink';
 import {
+  isCapacitorNativePlatform,
   saveAppPinToFirestore,
   type CloudUserProfile,
 } from '../services/firebaseCloudSync';
@@ -618,7 +619,11 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
           icon: '/pwa-192x192.png',
           badge: '/favicon-32x32.png',
         };
-        if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
+        if (
+          !isCapacitorNativePlatform() &&
+          typeof navigator !== 'undefined' &&
+          'serviceWorker' in navigator
+        ) {
           navigator.serviceWorker.ready
             .then((reg) => reg.showNotification(title, notifOpts))
             .catch(() => {

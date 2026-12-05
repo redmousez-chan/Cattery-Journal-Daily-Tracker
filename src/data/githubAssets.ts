@@ -352,15 +352,14 @@ export function preloadCatteryAssets(
 
   const sceneUrls = Array.from(new Set(Object.values(SCENE_BACKDROPS)));
   const splashCatUrl = getCatSpriteUrl({ coat: 'ginger', pose: 'happy' });
-  const extraUrls = Array.from(
-    new Set([
-      ...Object.values(SISTER_IMAGES),
-      splashCatUrl,
-      ...Object.values(ROOM_ITEM_IMAGES),
-    ])
+  const priorityExtraUrls = Array.from(
+    new Set([...Object.values(SISTER_IMAGES), splashCatUrl])
   ).filter((u) => !sceneUrls.includes(u));
+  const deferredItemUrls = Array.from(new Set(Object.values(ROOM_ITEM_IMAGES))).filter(
+    (u) => !sceneUrls.includes(u) && !priorityExtraUrls.includes(u)
+  );
 
-  const allUrls = [...sceneUrls, ...extraUrls];
+  const allUrls = [...sceneUrls, ...priorityExtraUrls, ...deferredItemUrls];
   currentPreloadProgress = {
     loaded: 0,
     total: allUrls.length,
@@ -372,6 +371,34 @@ export function preloadCatteryAssets(
 
   corePreloadPromise = new Promise<void>((resolve) => {
     let resolved = false;
+    let deferredStarted = false;
+
+    const startDeferredItems = () => {
+      if (deferredStarted) return;
+      deferredStarted = true;
+      const queue = [...deferredItemUrls];
+      const concurrency = 4;
+      const runNext = () => {
+        const nextUrl = queue.shift();
+        if (!nextUrl) return;
+        if (preloadedUrlSet.has(nextUrl)) {
+          currentPreloadProgress.loaded += 1;
+          notifyPreloadListeners();
+          runNext();
+          return;
+        }
+        preloadedUrlSet.add(nextUrl);
+        loadTrackedImage(nextUrl, () => {
+          currentPreloadProgress.loaded += 1;
+          notifyPreloadListeners();
+          runNext();
+        });
+      };
+      for (let i = 0; i < Math.min(concurrency, queue.length); i += 1) {
+        runNext();
+      }
+    };
+
     const completeAll = () => {
       if (resolved) return;
       resolved = true;
@@ -382,15 +409,17 @@ export function preloadCatteryAssets(
       };
       notifyPreloadListeners();
       resolve();
+      // Gently warm shop item images in small batches after initial load settles
+      window.setTimeout(startDeferredItems, 1200);
     };
 
-    // Fail-safe ceiling so slow or offline connections never block app entry
-    const safetyTimer = window.setTimeout(completeAll, 3600);
+    // Fail-safe ceiling so slow, offline, or native WebView connections never block app entry
+    const safetyTimer = window.setTimeout(completeAll, 2200);
 
     const checkReady = () => {
       if (
         currentPreloadProgress.scenesLoaded >= sceneUrls.length &&
-        currentPreloadProgress.loaded >= Math.min(allUrls.length, sceneUrls.length + 8)
+        currentPreloadProgress.loaded >= sceneUrls.length + priorityExtraUrls.length
       ) {
         window.clearTimeout(safetyTimer);
         completeAll();
@@ -414,7 +443,7 @@ export function preloadCatteryAssets(
       });
     });
 
-    extraUrls.forEach((url) => {
+    priorityExtraUrls.forEach((url) => {
       if (preloadedUrlSet.has(url)) {
         currentPreloadProgress.loaded += 1;
         notifyPreloadListeners();
