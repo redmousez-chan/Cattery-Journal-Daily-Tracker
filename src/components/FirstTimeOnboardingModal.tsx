@@ -328,7 +328,7 @@ export const FirstTimeOnboardingModal: React.FC<FirstTimeOnboardingModalProps> =
   );
 
   const isCustomMode = customTitle.trim().length > 0;
-  const activeCoat: CatCoat = isCustomMode ? 'calico' : selectedPreset.catCoat;
+  const activeCoat: CatCoat = isCustomMode ? 'ginger' : selectedPreset.catCoat;
   const activeDimension: LifeDimension = isCustomMode ? 'growth' : selectedPreset.dimension;
   const activeDailyTarget = isCustomMode ? 1 : Math.max(1, presetDailyTarget);
   const activeGoalTitle = isCustomMode
@@ -1303,7 +1303,7 @@ export const FirstTimeOnboardingModal: React.FC<FirstTimeOnboardingModalProps> =
           {/* STAGE 1 FOOTER */}
           {stage === 'language' && (
             <>
-              <div className="text-xs text-[#5E6B63] dark:text-[#98A69D]">
+              <div className="text-xs text-[#5E6B63] dark:text-[#98A69D] min-w-0 shrink-0">
                 {isEn ? 'Step 1 of 3' : 'ลำดับที่ 1 / 3'}
               </div>
               <button
@@ -1313,10 +1313,10 @@ export const FirstTimeOnboardingModal: React.FC<FirstTimeOnboardingModalProps> =
                   setGoalSubStep(1);
                   setStage('goal');
                 }}
-                className="min-h-[44px] px-5 rounded-2xl bg-[#2F6B4F] hover:bg-[#25573F] text-white text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 shadow-sm transition-colors"
+                className="min-h-[44px] px-4 sm:px-5 rounded-2xl bg-[#2F6B4F] hover:bg-[#25573F] text-white text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 shadow-sm transition-colors shrink-0"
               >
-                <span>{isEn ? 'Confirm & Continue' : 'ยืนยันภาษา · ไปต่อ'}</span>
-                <ArrowRight className="w-4 h-4" />
+                <span className="whitespace-nowrap">{isEn ? 'Confirm & Continue' : 'ยืนยันภาษา · ไปต่อ'}</span>
+                <ArrowRight className="w-4 h-4 shrink-0" />
               </button>
             </>
           )}

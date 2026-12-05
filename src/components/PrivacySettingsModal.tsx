@@ -97,6 +97,8 @@ import {
 } from '../services/biometricLock';
 import {
   connectBluetoothHeartRate,
+  formatHealthSyncTimestamp,
+  getLatestHealthRecordForDate,
   isWebBluetoothSupported,
   parseHealthExportFile,
   playGentleAlertChime,
@@ -134,6 +136,8 @@ import type {
   FamilyPrivacySettings,
   FamilyRoom,
   GoalsSectionId,
+  HealthConnectData,
+  HealthDailyRecord,
   PeriodTrackerSettings,
   PlannerDefaultView,
   PlannerSectionId,
@@ -188,6 +192,26 @@ interface PrivacySettingsModalProps {
   onUpdateCustomDayStart?: (patch: Partial<CustomDayStartSettings>) => void;
   onSetDriveSyncMeta?: (meta: { lastDriveSyncAt: string; driveBackupFileId?: string }) => void;
   onSetGoogleFitEnabled?: (enabled: boolean) => void;
+  onImportHealthConnect?: (
+    records: HealthDailyRecord[],
+    meta: { source: string; fileName?: string; targetDateKey?: string }
+  ) => {
+    daysImported: number;
+    updatedGoalTitles: string[];
+    completedGoalTitles: string[];
+    coinsEarned: number;
+    latestRecord: HealthDailyRecord | null;
+  };
+  onSetHealthConnectSettings?: (
+    patch: Partial<Pick<HealthConnectData, 'enabled' | 'autoSyncGoals' | 'primarySource'>>
+  ) => void;
+  onSyncHealthConnectGoalsNow?: (dateKey?: string) => {
+    hasData: boolean;
+    updatedGoalTitles: string[];
+    completedGoalTitles: string[];
+    coinsEarned: number;
+    recordDate?: string;
+  };
   onSetTrackSleepEnabled?: (enabled: boolean) => void;
   onSetTrackStepsEnabled?: (enabled: boolean) => void;
   onSetNotificationsEnabled?: (enabled: boolean) => void;
@@ -283,6 +307,9 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
   onUpdateCustomDayStart,
   onSetDriveSyncMeta,
   onSetGoogleFitEnabled,
+  onImportHealthConnect,
+  onSetHealthConnectSettings,
+  onSyncHealthConnectGoalsNow,
   onSetTrackSleepEnabled,
   onSetTrackStepsEnabled,
   onSetNotificationsEnabled,
@@ -857,31 +884,89 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
     const file = e.target.files?.[0];
     if (!file) return;
     try {
-      const parsed = await parseHealthExportFile(file);
+      const parsed = await parseHealthExportFile(file, todayKey);
       const summaryParts: string[] = [];
-      if (parsed.sleepHours !== undefined) {
-        onUpdateDailyLog?.(todayKey, {
-          sleepHours: parsed.sleepHours,
-          sleepQuality: parsed.sleepQuality,
-          sleepSource: parsed.sourceLabel,
+
+      if (parsed.records.length > 0 && onImportHealthConnect) {
+        const res = onImportHealthConnect(parsed.records, {
+          source: parsed.detectedPlatform || 'Health Connect',
+          fileName: file.name,
+          targetDateKey: todayKey,
         });
-        summaryParts.push(
-          isEn ? `Sleep ${parsed.sleepHours}h` : `นอน ${parsed.sleepHours} ชม.`
-        );
-      }
-      if (parsed.steps && parsed.steps > 0) {
-        const stepGoal = state.goals.find(
-          (g) => g.dimension === 'physical' && /ก้าว|step/i.test(`${g.title} ${g.unit}`)
-        );
-        if (stepGoal && onLogGoalProgress) {
-          onLogGoalProgress(stepGoal.id, parsed.steps);
+        const latest = res.latestRecord || parsed.records[0];
+        if (latest?.steps) {
+          summaryParts.push(
+            isEn
+              ? `${latest.steps.toLocaleString('en-US')} steps`
+              : `${latest.steps.toLocaleString('th-TH')} ก้าว`
+          );
         }
-        summaryParts.push(
-          isEn
-            ? `${parsed.steps.toLocaleString('en-US')} steps`
-            : `${parsed.steps.toLocaleString('th-TH')} ก้าว`
-        );
+        if (latest?.sleepHours) {
+          summaryParts.push(
+            isEn ? `Sleep ${latest.sleepHours}h` : `นอน ${latest.sleepHours} ชม.`
+          );
+        }
+        if (latest?.workoutMinutes) {
+          summaryParts.push(
+            isEn
+              ? `Workout ${latest.workoutMinutes}m`
+              : `ออกกำลังกาย ${latest.workoutMinutes} นาที`
+          );
+        }
+        if (res.daysImported > 1) {
+          summaryParts.push(
+            isEn ? `${res.daysImported} days imported` : `นำเข้าย้อนหลัง ${res.daysImported} วัน`
+          );
+        }
+        if (res.updatedGoalTitles.length > 0) {
+          summaryParts.push(
+            isEn
+              ? `Auto-updated: ${res.updatedGoalTitles.join(', ')}`
+              : `อัปเดตเป้า: ${res.updatedGoalTitles.join(', ')}`
+          );
+        }
+        if (res.coinsEarned > 0) {
+          summaryParts.push(isEn ? `+${res.coinsEarned} coins` : `+${res.coinsEarned} เหรียญ`);
+        }
+
+        if (cloudUser && onSyncCloudNow) {
+          window.setTimeout(() => {
+            void Promise.resolve(onSyncCloudNow()).catch(() => {});
+          }, 300);
+        }
+      } else {
+        if (parsed.sleepHours !== undefined) {
+          onUpdateDailyLog?.(todayKey, {
+            sleepHours: parsed.sleepHours,
+            sleepQuality: parsed.sleepQuality,
+            sleepSource: parsed.sourceLabel,
+          });
+          summaryParts.push(
+            isEn ? `Sleep ${parsed.sleepHours}h` : `นอน ${parsed.sleepHours} ชม.`
+          );
+        }
+        if (parsed.steps && parsed.steps > 0) {
+          const stepGoal = state.goals.find(
+            (g) => g.dimension === 'physical' && /ก้าว|step/i.test(`${g.title} ${g.unit}`)
+          );
+          if (stepGoal && onLogGoalProgress) {
+            onLogGoalProgress(stepGoal.id, parsed.steps);
+          }
+          summaryParts.push(
+            isEn
+              ? `${parsed.steps.toLocaleString('en-US')} steps`
+              : `${parsed.steps.toLocaleString('th-TH')} ก้าว`
+          );
+        }
+        if (parsed.workoutMinutes && parsed.workoutMinutes > 0) {
+          summaryParts.push(
+            isEn
+              ? `Workout ${parsed.workoutMinutes}m`
+              : `ออกกำลังกาย ${parsed.workoutMinutes} นาที`
+          );
+        }
       }
+
       if (parsed.heartRateBpm || parsed.bloodPressure) {
         const vitals = [
           parsed.heartRateBpm ? `ชีพจร ${parsed.heartRateBpm} bpm` : '',
@@ -892,7 +977,7 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
         onAddBuJoEntry?.({
           date: todayKey,
           type: 'note',
-          content: `ซิงค์สุขภาพ (${parsed.sourceLabel}): ${vitals}`,
+          content: `ซิงก์สุขภาพ (${parsed.sourceLabel}): ${vitals}`,
           topic: 'สุขภาพ',
           folder: 'สุขภาพ',
           tags: ['สุขภาพ'],
@@ -901,24 +986,30 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
         });
         summaryParts.push(vitals);
       }
+
       if (summaryParts.length > 0) {
         const detail = summaryParts.join(' · ');
         notify(
-          isEn ? `Health data synced: ${detail}` : `ซิงค์ข้อมูลสุขภาพสำเร็จ: ${detail}`
+          isEn
+            ? `${parsed.detectedPlatform} synced: ${detail}`
+            : `ซิงก์จาก ${parsed.detectedPlatform} สำเร็จ: ${detail}`
         );
-        onActionToast?.(isEn ? 'Health data synced!' : 'ซิงค์ข้อมูลสุขภาพสำเร็จ!', detail);
+        onActionToast?.(
+          isEn ? `Synced from ${parsed.detectedPlatform}!` : `ซิงก์จาก ${parsed.detectedPlatform} สำเร็จ!`,
+          detail
+        );
       } else {
         notify(
           isEn
-            ? 'File imported, but no sleep/steps/heart-rate fields were detected.'
-            : 'อ่านไฟล์แล้ว แต่ไม่พบค่านอน/จำนวนก้าว/ชีพจรในไฟล์นี้ค่ะ'
+            ? 'File read, but no steps, sleep, or workout records were detected.'
+            : 'อ่านไฟล์แล้ว แต่ไม่พบข้อมูลก้าวเดิน การนอน หรือการออกกำลังกายในไฟล์นี้ค่ะ'
         );
       }
     } catch {
       notify(
         isEn
-          ? 'Could not parse this health file. Try CSV, JSON, or XML.'
-          : 'ไม่สามารถอ่านไฟล์สุขภาพนี้ได้ กรุณาลองไฟล์ .csv / .json / .xml ค่ะ'
+          ? 'Could not parse this health file. Try .zip, .json, .csv, or .xml from Health Connect.'
+          : 'ไม่สามารถอ่านไฟล์สุขภาพนี้ได้ กรุณาลองไฟล์ .zip / .json / .csv / .xml จาก Health Connect ค่ะ'
       );
     } finally {
       e.target.value = '';
@@ -1748,19 +1839,19 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                             key={opt.id}
                             type="button"
                             onClick={() => onSetLanguage(opt.id)}
-                            className={`min-h-[48px] px-4 rounded-2xl border text-left flex items-center justify-between transition-colors ${
+                            className={`min-h-[48px] px-3.5 sm:px-4 py-2 rounded-2xl border text-left flex items-center justify-between gap-2 transition-colors ${
                               active
                                 ? 'border-[#2F6B4F] bg-[#2F6B4F]/10'
                                 : 'border-black/10 dark:border-white/15 bg-[#FAF8F4] dark:bg-white/5'
                             }`}
                           >
-                            <div>
-                              <div className="text-sm font-semibold">{opt.label}</div>
-                              <div className="text-[11px] text-[#5E6B63] dark:text-[#98A69D]">
+                            <div className="min-w-0 flex-1">
+                              <div className="text-sm font-semibold break-words leading-snug">{opt.label}</div>
+                              <div className="text-[11px] text-[#5E6B63] dark:text-[#98A69D] break-words">
                                 {opt.sub}
                               </div>
                             </div>
-                            {active && <Check className="w-4 h-4 text-[#2F6B4F] dark:text-[#7AC49D]" />}
+                            {active && <Check className="w-4 h-4 text-[#2F6B4F] dark:text-[#7AC49D] shrink-0" />}
                           </button>
                         );
                       })}
@@ -1772,11 +1863,11 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                   {/* Font Size Setting */}
                   <div className="space-y-2.5">
                     <div className="flex items-center justify-between gap-2">
-                      <div className="flex items-center gap-2 text-sm font-medium">
-                        <Type className="w-4 h-4 text-[#2F6B4F] dark:text-[#7AC49D]" />
-                        <span>{isEn ? 'Text Size' : 'ขนาดตัวอักษร'}</span>
+                      <div className="flex items-center gap-2 text-sm font-medium flex-1 min-w-0">
+                        <Type className="w-4 h-4 text-[#2F6B4F] dark:text-[#7AC49D] shrink-0" />
+                        <span className="break-words">{isEn ? 'Text Size' : 'ขนาดตัวอักษร'}</span>
                       </div>
-                      <span className="text-xs font-mono-num text-[#5E6B63] dark:text-[#98A69D]">
+                      <span className="text-xs font-mono-num text-[#5E6B63] dark:text-[#98A69D] shrink-0">
                         {currentFontSize === 'small'
                           ? '87.5%'
                           : currentFontSize === 'normal'
@@ -1870,11 +1961,11 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                       return (
                         <>
                           <div className="flex items-center justify-between gap-2">
-                            <div>
-                              <div className="text-sm font-medium">
+                            <div className="flex-1 min-w-0">
+                              <div className="text-sm font-medium break-words">
                                 {isEn ? 'App Accent Color Theme' : 'เลือกธีมสีสำหรับแอป'}
                               </div>
-                              <div className="text-xs text-[#5E6B63] dark:text-[#98A69D] mt-0.5">
+                              <div className="text-xs text-[#5E6B63] dark:text-[#98A69D] mt-0.5 break-words">
                                 {isEn ? 'Selected: ' : 'กำลังเลือก: '}
                                 <span
                                   className="font-semibold text-[#1A2620] dark:text-white"
@@ -2227,10 +2318,10 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                                   className="rounded-2xl bg-[#FAF8F4] dark:bg-white/[0.04] border border-black/8 dark:border-white/10 p-3 space-y-2"
                                 >
                                   <div className="flex items-center justify-between gap-2">
-                                    <span className="text-xs font-semibold text-[#1A2620] dark:text-[#EDF2EE]">
+                                    <span className="text-xs font-semibold text-[#1A2620] dark:text-[#EDF2EE] flex-1 min-w-0 break-words">
                                       {isEn ? row.labelEn : row.labelTh}
                                     </span>
-                                    <span className="text-[11px] font-mono-num text-[#2F6B4F] dark:text-[#7AC49D] font-medium">
+                                    <span className="text-[11px] font-mono-num text-[#2F6B4F] dark:text-[#7AC49D] font-medium shrink-0">
                                       {formatPeriodRangeLabel(
                                         row.startVal,
                                         row.id === 'night'
@@ -2302,9 +2393,9 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                       <div className="min-w-0 flex-1">
                         <div className="text-sm font-medium flex items-center gap-1.5">
                           <Bell className="w-4 h-4 text-[#2F6B4F] dark:text-[#7AC49D] shrink-0" />
-                          <span>{isEn ? 'Scheduled Note Notifications' : 'การแจ้งเตือนเมื่อถึงกำหนดบันทึก'}</span>
+                          <span className="break-words">{isEn ? 'Scheduled Note Notifications' : 'การแจ้งเตือนเมื่อถึงกำหนดบันทึก'}</span>
                         </div>
-                        <div className="text-xs text-[#5E6B63] dark:text-[#98A69D] mt-0.5 leading-relaxed">
+                        <div className="text-xs text-[#5E6B63] dark:text-[#98A69D] mt-0.5 leading-relaxed break-words">
                           {state.notificationsEnabled === false
                             ? isEn
                               ? 'Reminders and alert chimes are paused.'
@@ -2476,43 +2567,37 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                               ? 'Daily Scheduled PWA Reminders'
                               : 'ตั้งเวลาการแจ้งเตือนประจำวัน (PWA Reminders)'}
                           </div>
-                          <div className="space-y-2">
+                          <div className="space-y-2.5">
                             {reminderRows.map((row) => (
                               <div
                                 key={row.key}
-                                className="flex flex-wrap items-center justify-between gap-2.5 rounded-xl bg-white dark:bg-[#17211C] border border-black/6 dark:border-white/8 px-3 py-2.5"
+                                className="rounded-xl bg-white dark:bg-[#17211C] border border-black/6 dark:border-white/8 p-3 space-y-2.5"
                               >
-                                <div className="flex items-start gap-2 min-w-0 flex-1">
-                                  <span className="text-base leading-none mt-0.5 shrink-0" aria-hidden="true">
-                                    {row.emoji}
-                                  </span>
-                                  <div className="min-w-0">
-                                    <div className="text-xs font-semibold text-[#1A2620] dark:text-white">
-                                      {row.title}
-                                    </div>
-                                    <div className="text-[11px] text-[#5E6B63] dark:text-[#98A69D] leading-snug">
-                                      {row.desc}
+                                {/* Top Row: Icon + Full-Width Title & Description + Toggle Switch */}
+                                <div className="flex items-start justify-between gap-3 w-full">
+                                  <div className="flex items-start gap-2.5 flex-1 min-w-0">
+                                    <span
+                                      className="text-base leading-none mt-0.5 shrink-0"
+                                      aria-hidden="true"
+                                    >
+                                      {row.emoji}
+                                    </span>
+                                    <div className="flex-1 min-w-0 w-full space-y-0.5">
+                                      <div className="text-xs font-semibold text-[#1A2620] dark:text-white w-full break-words leading-snug">
+                                        {row.title}
+                                      </div>
+                                      <div className="text-[11px] text-[#5E6B63] dark:text-[#98A69D] w-full break-words leading-relaxed">
+                                        {row.desc}
+                                      </div>
                                     </div>
                                   </div>
-                                </div>
-                                <div className="flex items-center gap-2 shrink-0">
-                                  <input
-                                    type="time"
-                                    value={row.time}
-                                    disabled={!row.enabled}
-                                    aria-label={row.title}
-                                    onChange={(e) => {
-                                      if (e.target.value) row.onTimeChange(e.target.value);
-                                    }}
-                                    className="h-8 px-2 rounded-lg border border-black/12 dark:border-white/15 bg-[#FAF8F4] dark:bg-[#111915] text-xs font-medium text-[#1A2620] dark:text-white disabled:opacity-40"
-                                  />
                                   <button
                                     type="button"
                                     role="switch"
                                     aria-checked={row.enabled}
                                     aria-label={row.title}
                                     onClick={() => row.onToggle(!row.enabled)}
-                                    className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full transition-colors ${
+                                    className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full transition-colors mt-0.5 ${
                                       row.enabled ? 'bg-[#2F6B4F]' : 'bg-black/15 dark:bg-white/20'
                                     }`}
                                   >
@@ -2522,6 +2607,23 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                                       }`}
                                     />
                                   </button>
+                                </div>
+
+                                {/* Bottom Row: Dedicated Time Picker Bar */}
+                                <div className="flex items-center justify-between gap-2 pt-2 border-t border-black/6 dark:border-white/8">
+                                  <span className="text-[11px] font-medium text-[#5E6B63] dark:text-[#98A69D] flex-1 min-w-0 break-words">
+                                    {isEn ? 'Reminder time' : 'เวลาแจ้งเตือน'}
+                                  </span>
+                                  <input
+                                    type="time"
+                                    value={row.time}
+                                    disabled={!row.enabled}
+                                    aria-label={row.title}
+                                    onChange={(e) => {
+                                      if (e.target.value) row.onTimeChange(e.target.value);
+                                    }}
+                                    className="h-9 px-2.5 rounded-xl border border-black/12 dark:border-white/15 bg-[#FAF8F4] dark:bg-[#111915] text-xs font-mono-num font-medium text-[#1A2620] dark:text-white disabled:opacity-40 shrink-0"
+                                  />
                                 </div>
                               </div>
                             ))}
@@ -2539,13 +2641,13 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                         <div className="min-w-0 flex-1">
                           <div className="text-sm font-medium flex items-center gap-1.5">
                             <Droplets className="w-4 h-4 text-[#C4557A] dark:text-[#F08CAE] shrink-0" />
-                            <span>
+                            <span className="break-words">
                               {isEn
                                 ? 'Show Period & Ovulation Tracking'
                                 : 'แสดงการติดตามรอบเดือนและวันตกไข่'}
                             </span>
                           </div>
-                          <div className="text-xs text-[#5E6B63] dark:text-[#98A69D] mt-0.5 leading-relaxed">
+                          <div className="text-xs text-[#5E6B63] dark:text-[#98A69D] mt-0.5 leading-relaxed break-words">
                             {isEn
                               ? 'Display cycle predictions, colored dots on the Mood calendar, and assistant alerts. Turn off to hide permanently.'
                               : 'แสดงการพยากรณ์รอบเดือน จุดสีบนปฏิทินอารมณ์ และการแจ้งเตือนจากพี่สาว (ปิดถาวรได้หากไม่ใช้งาน)'}
@@ -2621,9 +2723,9 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                             <div className="min-w-0 flex-1">
                               <div className="text-sm font-semibold flex items-center gap-1.5 text-[#1A2620] dark:text-[#EDF2EE]">
                                 <Moon className="w-4 h-4 text-[#5A59A8] dark:text-[#A8A7F0] shrink-0" />
-                                <span>{isEn ? 'Sleep Tracking' : 'บันทึกเวลาการนอน'}</span>
+                                <span className="break-words">{isEn ? 'Sleep Tracking' : 'บันทึกเวลาการนอน'}</span>
                               </div>
-                              <div className="text-xs text-[#5E6B63] dark:text-[#98A69D] mt-0.5">
+                              <div className="text-xs text-[#5E6B63] dark:text-[#98A69D] mt-0.5 break-words">
                                 {isEn
                                   ? 'Show sleep hours input on the Morning card.'
                                   : 'แสดงช่องบันทึกชั่วโมงการนอนในการ์ดช่วงเช้า'}
@@ -2676,9 +2778,9 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                             <div className="min-w-0 flex-1">
                               <div className="text-sm font-semibold flex items-center gap-1.5 text-[#1A2620] dark:text-[#EDF2EE]">
                                 <Footprints className="w-4 h-4 text-[#2F6B4F] dark:text-[#7AC49D] shrink-0" />
-                                <span>{isEn ? 'Steps Tracking' : 'บันทึกก้าวเดิน'}</span>
+                                <span className="break-words">{isEn ? 'Steps Tracking' : 'บันทึกก้าวเดิน'}</span>
                               </div>
-                              <div className="text-xs text-[#5E6B63] dark:text-[#98A69D] mt-0.5">
+                              <div className="text-xs text-[#5E6B63] dark:text-[#98A69D] mt-0.5 break-words">
                                 {isEn
                                   ? 'Show daily steps log on the Bedtime card.'
                                   : 'แสดงช่องบันทึกจำนวนก้าวเดินประจำวันในการ์ดช่วงก่อนนอน'}
@@ -3242,8 +3344,8 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                   {/* Local Device / Other Cloud (.json) + Optional Google Drive Backup */}
                   <div className="space-y-4 bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 rounded-3xl p-4 sm:p-6">
                     <div className="flex items-start justify-between gap-3">
-                      <div>
-                        <h3 className="text-sm sm:text-base font-semibold flex flex-wrap items-center gap-2">
+                      <div className="flex-1 min-w-0">
+                        <h3 className="text-sm sm:text-base font-semibold flex flex-wrap items-center gap-2 break-words">
                           <HardDrive className="w-4 h-4 text-[#2F6B4F] dark:text-[#7AC49D]" />
                           <span>
                             {googleOAuthReady
@@ -3422,8 +3524,8 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                   {/* Google Calendar & Multi-Account Gmail */}
                   <div className="space-y-4 bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 rounded-3xl p-4 sm:p-6">
                     <div className="flex items-start justify-between gap-3">
-                      <div>
-                        <h3 className="text-sm sm:text-base font-semibold flex flex-wrap items-center gap-2">
+                      <div className="flex-1 min-w-0">
+                        <h3 className="text-sm sm:text-base font-semibold flex flex-wrap items-center gap-2 break-words">
                           <Calendar className="w-4 h-4 text-[#2F6B4F] dark:text-[#7AC49D]" />
                           <span>
                             {isEn ? 'Google Calendar & Gmail Sync' : 'ซิงค์ Google Calendar & อีเมล'}
@@ -3535,12 +3637,12 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                     {/* Connected Gmail Accounts List */}
                     {state.emailAccounts.length > 0 && (
                       <div className="pt-3 border-t border-black/8 dark:border-white/10 space-y-3">
-                        <div className="flex items-center justify-between gap-2">
-                          <div className="flex items-center gap-1.5 text-xs font-semibold">
-                            <Mail className="w-3.5 h-3.5 text-[#2F6B4F] dark:text-[#7AC49D]" />
-                            <span>{isEn ? 'Connected Accounts' : 'บัญชีอีเมลที่เชื่อมต่ออยู่'}</span>
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="flex items-center gap-1.5 text-xs font-semibold min-w-0 flex-1">
+                            <Mail className="w-3.5 h-3.5 text-[#2F6B4F] dark:text-[#7AC49D] shrink-0" />
+                            <span className="break-words">{isEn ? 'Connected Accounts' : 'บัญชีอีเมลที่เชื่อมต่ออยู่'}</span>
                           </div>
-                          <div className="flex gap-1 p-0.5 rounded-lg bg-[#FAF8F4] dark:bg-white/5 text-[11px]">
+                          <div className="flex gap-1 p-0.5 rounded-lg bg-[#FAF8F4] dark:bg-white/5 text-[11px] shrink-0">
                             {(
                               [
                                 { id: 'all', label: isEn ? 'All' : 'ทั้งหมด' },
@@ -3552,7 +3654,7 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                                 key={tabOpt.id}
                                 type="button"
                                 onClick={() => setActiveEmailTab(tabOpt.id)}
-                                className={`px-2.5 py-1 rounded-md font-medium ${
+                                className={`px-2.5 py-1 rounded-md font-medium whitespace-nowrap ${
                                   activeEmailTab === tabOpt.id
                                     ? 'bg-white dark:bg-[#17211C] shadow-sm'
                                     : 'text-[#5E6B63]'
@@ -3643,236 +3745,356 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                     )}
                   </div>
 
-                  {/* Health Apps, Google Fit & Wearable Devices Sync */}
-                  <div className="space-y-4 bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 rounded-3xl p-4 sm:p-6">
-                    <div>
-                      <h3 className="text-sm sm:text-base font-semibold flex items-center gap-2">
-                        <Watch className="w-4 h-4 text-[#2F6B4F] dark:text-[#7AC49D]" />
-                        <span>
-                          {googleOAuthReady
-                            ? isEn
-                              ? 'Google Fit, Health Apps & Wearables'
-                              : 'Google Fit, แอปสุขภาพ & นาฬิกาอัจฉริยะ'
-                            : isEn
-                            ? 'Health Apps & Wearables'
-                            : 'แอปสุขภาพ & นาฬิกาอัจฉริยะ'}
-                        </span>
-                      </h3>
-                      <p className="text-xs text-[#5E6B63] dark:text-[#98A69D] mt-0.5 leading-relaxed">
-                        {googleOAuthReady
-                          ? isEn
-                            ? 'Periodically sync steps, calories burned, and sleep directly from Google Fit into your health goals, or import health files.'
-                            : 'เชื่อมต่อ Google Fit เพื่อซิงก์จำนวนก้าว แคลอรี และการนอนเข้าเป้าหมายสุขภาพอัตโนมัติ หรือเลือกนำเข้าไฟล์สุขภาพ'
-                          : isEn
-                          ? 'Import health export files (CSV/JSON/XML) or connect a Bluetooth heart-rate wearable.'
-                          : 'นำเข้าไฟล์ข้อมูลสุขภาพ (Health Connect / Samsung / Apple) หรือเชื่อมต่อนาฬิกา Bluetooth วัดชีพจร'}
-                      </p>
-                    </div>
+                  {/* Health Connect (Primary), Health Apps & Wearables Sync */}
+                  {(() => {
+                    const hd = state.healthData;
+                    const totalDaysStored = Object.keys(hd?.recordsByDate || {}).length;
+                    const { record: latestHealthRec, isToday: isHealthToday } =
+                      getLatestHealthRecordForDate(hd, todayKey);
+                    const lastHcSyncFormatted = formatHealthSyncTimestamp(hd?.lastSyncedAt, isEn);
+                    const hcAutoSyncGoals = hd?.autoSyncGoals !== false;
+                    const fitEnabled = Boolean(state.googleFitEnabled);
+                    const lastFitTime = state.lastGoogleFitSyncAt
+                      ? formatHealthSyncTimestamp(state.lastGoogleFitSyncAt, isEn)
+                      : null;
 
-                    {/* Google Fit Auto-Sync Toggle Card (only shown when VITE_GOOGLE_CLIENT_ID is configured) */}
-                    {googleOAuthReady && onSetGoogleFitEnabled && onSyncGoogleFitNow && (() => {
-                      const fitEnabled = Boolean(state.googleFitEnabled);
-                      const todayFitLog = state.dailyLogs[getLogicalTodayKey(state.customDayStart)];
-                      const lastFitTime = state.lastGoogleFitSyncAt
-                        ? new Date(state.lastGoogleFitSyncAt).toLocaleString(
-                            isEn ? 'en-US' : 'th-TH',
-                            { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }
-                          )
-                        : null;
+                    return (
+                      <div className="space-y-4 bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 rounded-3xl p-4 sm:p-6">
+                        <div className="flex items-start justify-between gap-3">
+                          <div className="flex-1 min-w-0">
+                            <h3 className="text-sm sm:text-base font-semibold flex flex-wrap items-center gap-2">
+                              <HeartPulse className="w-4 h-4 text-[#2F6B4F] dark:text-[#7AC49D] shrink-0" />
+                              <span className="break-words">
+                                {isEn
+                                  ? 'Health Connect, Health Apps & Wearables'
+                                  : 'Health Connect, แอปสุขภาพ & นาฬิกาอัจฉริยะ'}
+                              </span>
+                            </h3>
+                            <p className="text-xs text-[#5E6B63] dark:text-[#98A69D] mt-0.5 leading-relaxed break-words">
+                              {isEn
+                                ? 'Central Android & smartwatch hub — import Steps, Sleep & Workouts from Health Connect, Huawei Health, Samsung Health, or Apple Health and sync across devices via Cloud Firestore.'
+                                : 'ศูนย์กลางข้อมูลสุขภาพ Android และนาฬิกาอัจฉริยะ — นำเข้าก้าวเดิน การนอน และการออกกำลังกายจาก Health Connect / Huawei / Samsung / Apple Health พร้อมซิงก์ขึ้นคลาวด์ข้ามเครื่อง'}
+                            </p>
+                          </div>
+                        </div>
 
-                      return (
-                        <div className="rounded-2xl bg-[#FAF8F4] dark:bg-white/[0.04] border border-[#2F6B4F]/25 p-3.5 sm:p-4 space-y-3">
-                          <div className="flex items-start justify-between gap-3">
+                        {/* PRIMARY CARD: Health Connect */}
+                        <div className="rounded-2xl bg-[#F3F9F5] dark:bg-[#122019] border border-[#2F6B4F]/35 p-3.5 sm:p-4 space-y-3.5">
+                          <div className="flex items-start justify-between gap-2.5">
                             <div className="flex-1 min-w-0 space-y-0.5">
-                              <div className="text-xs sm:text-sm font-semibold text-[#1A2620] dark:text-white flex flex-wrap items-center gap-1.5">
-                                <HeartPulse className="w-4 h-4 text-[#2F6B4F] dark:text-[#7AC49D] shrink-0" />
+                              <div className="text-xs sm:text-sm font-bold text-[#1A2620] dark:text-white flex flex-wrap items-center gap-1.5">
+                                <Watch className="w-4 h-4 text-[#2F6B4F] dark:text-[#7AC49D] shrink-0" />
                                 <span className="break-words">
-                                  {isEn ? 'Google Fit Periodic Health Sync' : 'เชื่อมต่อและซิงก์ Google Fit อัตโนมัติ'}
+                                  {isEn
+                                    ? 'Health Connect (Primary Hub)'
+                                    : 'Health Connect (ศูนย์กลางข้อมูลสุขภาพหลัก)'}
                                 </span>
-                                <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-black/6 dark:bg-white/10 text-[#5E6B63] dark:text-[#98A69D]">
-                                  {isEn ? 'Optional Add-On' : 'ฟีเจอร์เสริม'}
+                                <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-[#2F6B4F] text-white shrink-0">
+                                  {isEn ? 'Primary' : 'ระบบหลัก'}
                                 </span>
                               </div>
-                              <p className="text-[11px] text-[#5E6B63] dark:text-[#98A69D] leading-relaxed break-words">
-                                {!googleOAuthReady
-                                  ? missingGoogleClientMsg
-                                  : fitEnabled
-                                  ? isEn
-                                    ? 'Enabled — syncs steps, calories & sleep into your health goals every 30 min while signed in.'
-                                    : 'เปิดใช้งานอยู่ — ซิงก์ก้าวเดิน แคลอรี และการนอนเข้าเป้าหมายสุขภาพอัตโนมัติทุก 30 นาที'
-                                  : isEn
-                                  ? 'Turn on to authorize Google Fit (read-only) and sync daily steps & calories.'
-                                  : 'เปิดสวิตช์เพื่อเชื่อมบัญชี Google Fit และดึงก้าวเดิน แคลอรี การนอนแบบอัตโนมัติ'}
+                              <p className="text-[11px] text-[#4E6157] dark:text-[#A5B8AD] leading-relaxed break-words">
+                                {isEn
+                                  ? 'Reads 3 core metrics automatically: 1) Daily Steps  2) Sleep Duration  3) Exercise / Workout Sessions & Minutes.'
+                                  : 'รองรับการอ่านข้อมูล 3 หมวดหลักอัตโนมัติ: 1) ก้าวเดินรายวัน  2) ชั่วโมงการนอนหลับ  3) บันทึกการออกกำลังกาย (นาที/ครั้ง)'}
                               </p>
                             </div>
-                            <button
-                              type="button"
-                              role="switch"
-                              aria-checked={fitEnabled}
-                              aria-label={isEn ? 'Toggle Google Fit sync' : 'เปิด/ปิดการเชื่อมต่อ Google Fit'}
-                              disabled={googleFitSyncBusy}
-                              onClick={async () => {
-                                if (!fitEnabled) {
-                                  if (!googleOAuthReady) {
-                                    notify(missingGoogleClientMsg);
-                                    onActionToast?.(
-                                      isEn ? 'Google Fit (Optional Add-On)' : 'Google Fit (ฟีเจอร์เสริม)',
-                                      missingGoogleClientMsg
-                                    );
-                                    return;
-                                  }
-                                  onSetGoogleFitEnabled(true);
-                                  await onSyncGoogleFitNow(true);
-                                } else {
-                                  onSetGoogleFitEnabled(false);
-                                  onActionToast?.(
-                                    isEn ? 'Google Fit sync paused' : 'ปิดการเชื่อมต่อ Google Fit แล้ว',
-                                    isEn
-                                      ? 'You can re-enable anytime in Settings.'
-                                      : 'เปิดใช้งานใหม่ได้ตลอดในหน้าตั้งค่า'
-                                  );
-                                }
-                              }}
-                              className={`relative inline-flex h-7 w-12 shrink-0 cursor-pointer items-center rounded-full transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2F6B4F] ${
-                                fitEnabled ? 'bg-[#2F6B4F]' : 'bg-black/20 dark:bg-white/20'
-                              }`}
-                            >
-                              <span
-                                className={`inline-block h-5 w-5 transform rounded-full bg-white shadow-sm transition-transform duration-200 ${
-                                  fitEnabled ? 'translate-x-6' : 'translate-x-1'
-                                }`}
-                              />
-                            </button>
                           </div>
 
-                          {fitEnabled && (
-                            <div className="space-y-2.5 pt-1 border-t border-black/6 dark:border-white/8">
-                              {(todayFitLog?.googleFitSteps !== undefined ||
-                                todayFitLog?.googleFitCalories !== undefined ||
-                                todayFitLog?.sleepHours !== undefined ||
-                                todayFitLog?.googleFitHeartRateBpm !== undefined) && (
-                                <div className="flex flex-wrap gap-2 text-[11px]">
-                                  {todayFitLog?.googleFitSteps !== undefined && (
-                                    <span className="px-2.5 py-1 rounded-xl bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 font-mono-num font-medium">
-                                      👟 {todayFitLog.googleFitSteps.toLocaleString(isEn ? 'en-US' : 'th-TH')}{' '}
-                                      {isEn ? 'steps' : 'ก้าว'}
-                                    </span>
-                                  )}
-                                  {todayFitLog?.googleFitCalories !== undefined && (
-                                    <span className="px-2.5 py-1 rounded-xl bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 font-mono-num font-medium">
-                                      🔥 {todayFitLog.googleFitCalories.toLocaleString(isEn ? 'en-US' : 'th-TH')} kcal
-                                    </span>
-                                  )}
-                                  {todayFitLog?.sleepHours !== undefined && (
-                                    <span className="px-2.5 py-1 rounded-xl bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 font-mono-num font-medium">
-                                      😴 {todayFitLog.sleepHours} {isEn ? 'hrs' : 'ชม.'}
-                                    </span>
-                                  )}
-                                  {todayFitLog?.googleFitHeartRateBpm !== undefined && (
-                                    <span className="px-2.5 py-1 rounded-xl bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 font-mono-num font-medium">
-                                      ❤️ {todayFitLog.googleFitHeartRateBpm} bpm
-                                    </span>
-                                  )}
+                          {/* Primary Upload Button (.zip, .json, .csv, .xml) */}
+                          <label className="w-full min-h-[48px] px-4 py-2.5 rounded-2xl bg-[#2F6B4F] hover:bg-[#25573F] text-white text-xs sm:text-sm font-semibold flex items-center justify-center gap-2 cursor-pointer shadow-xs transition-colors text-center">
+                            <Upload className="w-4 h-4 shrink-0" />
+                            <span className="break-words">
+                              {isEn
+                                ? 'Import Health Connect File (.zip / .json / .csv / .xml)'
+                                : 'นำเข้าไฟล์ Health Connect (.zip / .json / .csv)'}
+                            </span>
+                            <input
+                              type="file"
+                              accept=".zip,.json,.csv,.xml,.txt,*/*"
+                              onChange={handleHealthFileSync}
+                              className="hidden"
+                            />
+                          </label>
+
+                          <div className="text-[11px] text-[#5E6B63] dark:text-[#98A69D] leading-relaxed">
+                            {isEn
+                              ? 'Compatible exports: Android Health Connect (.zip/.json/.csv), Huawei Health, Samsung Health (.zip/.csv), and Apple Health (export.zip / export.xml).'
+                              : 'รองรับไฟล์ส่งออกจาก Android Health Connect (.zip/.json/.csv), Huawei Health, Samsung Health และ Apple Health'}
+                          </div>
+
+                          {/* Synced Health Summary Snapshot (Steps, Sleep, Workouts) */}
+                          {latestHealthRec && (
+                            <div className="rounded-2xl bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 p-3 space-y-2.5">
+                              <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                                <span className="inline-flex items-center gap-1.5 font-semibold text-[#2F6B4F] dark:text-[#7AC49D]">
+                                  <Check className="w-3.5 h-3.5 shrink-0" />
+                                  <span>
+                                    {isEn
+                                      ? `Synced from ${latestHealthRec.source || 'Health Connect'}`
+                                      : `ซิงก์จาก ${latestHealthRec.source || 'Health Connect'}`}
+                                    {lastHcSyncFormatted ? ` · ${lastHcSyncFormatted}` : ''}
+                                  </span>
+                                </span>
+                                <span className="text-[10px] font-mono-num text-[#5E6B63] dark:text-[#98A69D]">
+                                  {isHealthToday
+                                    ? isEn
+                                      ? 'Today'
+                                      : 'ข้อมูลวันนี้'
+                                    : latestHealthRec.date}
+                                  {totalDaysStored > 1
+                                    ? isEn
+                                      ? ` · ${totalDaysStored}d history`
+                                      : ` · เก็บย้อนหลัง ${totalDaysStored} วัน`
+                                    : ''}
+                                </span>
+                              </div>
+
+                              <div className="grid grid-cols-3 gap-2">
+                                <div className="rounded-xl bg-[#FAF8F4] dark:bg-white/5 border border-black/6 dark:border-white/8 p-2 text-center">
+                                  <div className="text-[10px] text-[#5E6B63] dark:text-[#98A69D]">
+                                    👟 {isEn ? 'Steps' : 'ก้าวเดิน'}
+                                  </div>
+                                  <div className="text-xs sm:text-sm font-bold font-mono-num text-[#1A2620] dark:text-white mt-0.5">
+                                    {latestHealthRec.steps !== undefined
+                                      ? latestHealthRec.steps.toLocaleString(isEn ? 'en-US' : 'th-TH')
+                                      : '—'}
+                                  </div>
+                                </div>
+                                <div className="rounded-xl bg-[#FAF8F4] dark:bg-white/5 border border-black/6 dark:border-white/8 p-2 text-center">
+                                  <div className="text-[10px] text-[#5E6B63] dark:text-[#98A69D]">
+                                    😴 {isEn ? 'Sleep' : 'การนอน'}
+                                  </div>
+                                  <div className="text-xs sm:text-sm font-bold font-mono-num text-[#1A2620] dark:text-white mt-0.5">
+                                    {latestHealthRec.sleepHours !== undefined
+                                      ? `${latestHealthRec.sleepHours} ${isEn ? 'h' : 'ชม.'}`
+                                      : '—'}
+                                  </div>
+                                </div>
+                                <div className="rounded-xl bg-[#FAF8F4] dark:bg-white/5 border border-black/6 dark:border-white/8 p-2 text-center">
+                                  <div className="text-[10px] text-[#5E6B63] dark:text-[#98A69D]">
+                                    🏃 {isEn ? 'Workout' : 'ออกกำลังกาย'}
+                                  </div>
+                                  <div className="text-xs sm:text-sm font-bold font-mono-num text-[#1A2620] dark:text-white mt-0.5">
+                                    {latestHealthRec.workoutMinutes !== undefined
+                                      ? `${latestHealthRec.workoutMinutes} ${isEn ? 'm' : 'น.'}`
+                                      : '—'}
+                                  </div>
+                                </div>
+                              </div>
+
+                              {cloudUser && (
+                                <div className="text-[10px] text-[#5E6B63] dark:text-[#98A69D] flex items-center gap-1">
+                                  <Cloud className="w-3 h-3 text-[#2F6B4F] dark:text-[#7AC49D] shrink-0" />
+                                  <span>
+                                    {isEn
+                                      ? 'Saved to Cloud Firestore for cross-device history'
+                                      : 'บันทึกและซิงก์ข้อมูลสุขภาพขึ้น Cloud Firestore เพื่อดูย้อนหลังข้ามเครื่องแล้ว'}
+                                  </span>
                                 </div>
                               )}
+                            </div>
+                          )}
 
-                              <div className="flex flex-wrap items-center justify-between gap-2">
-                                <span className="text-[11px] text-[#5E6B63] dark:text-[#98A69D]">
-                                  {lastFitTime
-                                    ? isEn
-                                      ? `Last synced: ${lastFitTime}`
-                                      : `ซิงก์ล่าสุด: ${lastFitTime}`
-                                    : isEn
-                                    ? 'Ready to sync with Google Fit'
-                                    : 'พร้อมซิงก์ข้อมูลจาก Google Fit'}
+                          {/* Auto-pull into Health Goals toggle + Sync Now */}
+                          <div className="pt-2 border-t border-[#2F6B4F]/15 space-y-2.5">
+                            <div className="flex items-start justify-between gap-3">
+                              <div className="flex-1 min-w-0">
+                                <div className="text-xs font-semibold text-[#1A2620] dark:text-white break-words">
+                                  {isEn
+                                    ? 'Auto-sync into Health Goals & earn coins'
+                                    : 'ดึงข้อมูลอัตโนมัติเข้าเป้าหมายสุขภาพและรับเหรียญ'}
+                                </div>
+                                <p className="text-[11px] text-[#5E6B63] dark:text-[#98A69D] leading-snug break-words">
+                                  {isEn
+                                    ? 'Updates Steps, Sleep & Workout goal progress bars and checks off completed targets.'
+                                    : 'อัปเดตหลอดความคืบหน้าเป้านอน ก้าวเดิน และออกกำลังกาย พร้อมติ๊กสำเร็จและรับเหรียญรางวัลอัตโนมัติ'}
+                                </p>
+                              </div>
+                              <button
+                                type="button"
+                                role="switch"
+                                aria-checked={hcAutoSyncGoals}
+                                aria-label={
+                                  isEn
+                                    ? 'Toggle Health Connect auto goal sync'
+                                    : 'เปิด/ปิดการซิงก์ Health Connect เข้าเป้าหมายอัตโนมัติ'
+                                }
+                                onClick={() => {
+                                  const next = !hcAutoSyncGoals;
+                                  onSetHealthConnectSettings?.({ autoSyncGoals: next });
+                                  if (next && latestHealthRec) {
+                                    onSyncHealthConnectGoalsNow?.(todayKey);
+                                  }
+                                }}
+                                className={`relative inline-flex h-7 w-12 shrink-0 cursor-pointer items-center rounded-full transition-colors duration-200 ${
+                                  hcAutoSyncGoals ? 'bg-[#2F6B4F]' : 'bg-black/20 dark:bg-white/20'
+                                }`}
+                              >
+                                <span
+                                  className={`inline-block h-5 w-5 transform rounded-full bg-white shadow-sm transition-transform duration-200 ${
+                                    hcAutoSyncGoals ? 'translate-x-6' : 'translate-x-1'
+                                  }`}
+                                />
+                              </button>
+                            </div>
+
+                            {latestHealthRec && onSyncHealthConnectGoalsNow && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  const res = onSyncHealthConnectGoalsNow(todayKey);
+                                  const msg =
+                                    res.updatedGoalTitles.length > 0
+                                      ? isEn
+                                        ? `Updated: ${res.updatedGoalTitles.join(', ')}${res.coinsEarned ? ` (+${res.coinsEarned} coins)` : ''}`
+                                        : `อัปเดตเป้า: ${res.updatedGoalTitles.join(', ')}${res.coinsEarned ? ` (+${res.coinsEarned} เหรียญ)` : ''}`
+                                      : isEn
+                                      ? 'All matching health goals are already up to date with Health Connect.'
+                                      : 'เป้าหมายสุขภาพทั้งหมดอัปเดตตรงกับข้อมูล Health Connect ล่าสุดแล้วค่ะ';
+                                  notify(msg);
+                                  onActionToast?.(
+                                    isEn ? 'Health Connect Synced' : 'ซิงก์จาก Health Connect แล้ว',
+                                    msg
+                                  );
+                                }}
+                                className="min-h-[38px] px-3.5 rounded-xl bg-white dark:bg-[#17211C] border border-[#2F6B4F]/35 text-[#2F6B4F] dark:text-[#7AC49D] text-xs font-semibold inline-flex items-center gap-1.5 hover:bg-[#2F6B4F]/10 transition-colors"
+                              >
+                                <RefreshCw className="w-3.5 h-3.5 shrink-0" />
+                                <span>
+                                  {isEn
+                                    ? 'Apply Health Connect Data to Goals Now'
+                                    : 'ดึงข้อมูล Health Connect อัปเดตเป้าหมายตอนนี้'}
                                 </span>
-                                <div className="flex items-center gap-2">
+                              </button>
+                            )}
+                          </div>
+                        </div>
+
+                        {/* SECONDARY / FALLBACK OPTIONS: Google Fit (compact) & Bluetooth Watch */}
+                        <div className="space-y-2.5 pt-1">
+                          <div className="text-[11px] font-semibold text-[#5E6B63] dark:text-[#98A69D]">
+                            {isEn ? 'Secondary / Fallback Options' : 'ตัวเลือกสำรองเพิ่มเติม'}
+                          </div>
+
+                          {googleOAuthReady && onSetGoogleFitEnabled && onSyncGoogleFitNow && (
+                            <div className="rounded-2xl bg-[#FAF8F4] dark:bg-white/[0.03] border border-black/8 dark:border-white/10 p-3 space-y-2.5">
+                              <div className="flex items-start justify-between gap-3">
+                                <div className="flex-1 min-w-0 space-y-0.5">
+                                  <div className="text-xs font-semibold text-[#1A2620] dark:text-white flex flex-wrap items-center gap-1.5">
+                                    <span className="break-words">
+                                      {isEn ? 'Google Fit (Legacy Fallback)' : 'Google Fit (ตัวเลือกสำรอง)'}
+                                    </span>
+                                    <span className="text-[10px] font-medium px-1.5 py-0.5 rounded-full bg-black/6 dark:bg-white/10 text-[#5E6B63] dark:text-[#98A69D] shrink-0">
+                                      {isEn ? 'Optional' : 'สำรอง'}
+                                    </span>
+                                  </div>
+                                  <p className="text-[11px] text-[#5E6B63] dark:text-[#98A69D] leading-snug break-words">
+                                    {fitEnabled
+                                      ? isEn
+                                        ? `Active · Syncs every 30 min${lastFitTime ? ` · Last: ${lastFitTime}` : ''}`
+                                        : `เปิดใช้อยู่ · ซิงก์ทุก 30 นาที${lastFitTime ? ` · ล่าสุด ${lastFitTime}` : ''}`
+                                      : isEn
+                                      ? 'Optional fallback if you still sync via Google Fit API.'
+                                      : 'ทางเลือกสำรองหากยังใช้งานบัญชี Google Fit เดิมอยู่'}
+                                  </p>
+                                </div>
+                                <button
+                                  type="button"
+                                  role="switch"
+                                  aria-checked={fitEnabled}
+                                  aria-label={
+                                    isEn
+                                      ? 'Toggle Google Fit fallback sync'
+                                      : 'เปิด/ปิดตัวเลือกสำรอง Google Fit'
+                                  }
+                                  disabled={googleFitSyncBusy}
+                                  onClick={async () => {
+                                    if (!fitEnabled) {
+                                      onSetGoogleFitEnabled(true);
+                                      await onSyncGoogleFitNow(true);
+                                    } else {
+                                      onSetGoogleFitEnabled(false);
+                                      onActionToast?.(
+                                        isEn ? 'Google Fit paused' : 'ปิดตัวเลือกสำรอง Google Fit แล้ว'
+                                      );
+                                    }
+                                  }}
+                                  className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full transition-colors duration-200 ${
+                                    fitEnabled ? 'bg-[#2F6B4F]' : 'bg-black/20 dark:bg-white/20'
+                                  }`}
+                                >
+                                  <span
+                                    className={`inline-block h-4 w-4 transform rounded-full bg-white shadow-sm transition-transform duration-200 ${
+                                      fitEnabled ? 'translate-x-6' : 'translate-x-1'
+                                    }`}
+                                  />
+                                </button>
+                              </div>
+
+                              {fitEnabled && (
+                                <div className="flex flex-wrap items-center gap-2 pt-1 border-t border-black/6 dark:border-white/8">
                                   <button
                                     type="button"
                                     disabled={googleFitSyncBusy}
                                     onClick={() => onSyncGoogleFitNow(false)}
-                                    className="min-h-[36px] px-3 rounded-xl bg-[#2F6B4F] hover:bg-[#25573F] disabled:opacity-50 text-white text-xs font-semibold inline-flex items-center gap-1.5"
+                                    className="min-h-[32px] px-2.5 rounded-lg bg-[#2F6B4F] hover:bg-[#25573F] disabled:opacity-50 text-white text-[11px] font-semibold inline-flex items-center gap-1"
                                   >
                                     <RefreshCw
-                                      className={`w-3.5 h-3.5 ${googleFitSyncBusy ? 'animate-spin' : ''}`}
+                                      className={`w-3 h-3 ${googleFitSyncBusy ? 'animate-spin' : ''}`}
                                     />
-                                    <span>
-                                      {googleFitSyncBusy
-                                        ? isEn
-                                          ? 'Syncing...'
-                                          : 'กำลังซิงก์...'
-                                        : isEn
-                                        ? 'Sync Now'
-                                        : 'ซิงก์ทันที'}
-                                    </span>
+                                    <span>{isEn ? 'Sync Fit' : 'ซิงก์ Fit'}</span>
                                   </button>
                                   <button
                                     type="button"
                                     disabled={googleFitSyncBusy}
                                     onClick={() => onSyncGoogleFitNow(true)}
-                                    className="min-h-[36px] px-3 rounded-xl border border-black/12 dark:border-white/15 bg-white dark:bg-[#17211C] text-xs font-medium hover:border-[#2F6B4F] disabled:opacity-50"
+                                    className="min-h-[32px] px-2.5 rounded-lg border border-black/12 dark:border-white/15 bg-white dark:bg-[#17211C] text-[11px] font-medium hover:border-[#2F6B4F] disabled:opacity-50"
                                   >
-                                    {isEn ? 'Reconnect' : 'เชื่อมบัญชีใหม่'}
+                                    {isEn ? 'Reconnect' : 'เชื่อมใหม่'}
                                   </button>
                                 </div>
-                              </div>
+                              )}
                             </div>
                           )}
+
+                          <button
+                            type="button"
+                            disabled={bleBusy}
+                            onClick={handleBluetoothHealthSync}
+                            className="w-full min-h-[42px] px-3.5 rounded-xl border border-black/12 dark:border-white/15 text-xs font-medium flex items-center justify-center gap-2 hover:border-[#2F6B4F] disabled:opacity-50"
+                          >
+                            <HeartPulse className="w-3.5 h-3.5 text-[#2F6B4F] dark:text-[#7AC49D] shrink-0" />
+                            <span className="truncate">
+                              {bleBusy
+                                ? isEn
+                                  ? 'Scanning Bluetooth...'
+                                  : 'กำลังค้นหานาฬิกา...'
+                                : isWebBluetoothSupported()
+                                ? isEn
+                                  ? 'Connect Bluetooth Watch (Heart Rate)'
+                                  : 'เชื่อมต่อนาฬิกา Bluetooth (วัดชีพจร)'
+                                : isEn
+                                ? 'Bluetooth Watch Info (Chrome only)'
+                                : 'เชื่อมต่อนาฬิกา Bluetooth (รองรับบน Chrome)'}
+                            </span>
+                          </button>
                         </div>
-                      );
-                    })()}
-
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                      <label className="min-h-[46px] px-4 rounded-xl border border-[#2F6B4F]/40 bg-[#2F6B4F]/8 text-[#2F6B4F] dark:text-[#7AC49D] text-xs font-semibold flex items-center justify-center gap-2 cursor-pointer hover:bg-[#2F6B4F]/15">
-                        <Upload className="w-4 h-4 shrink-0" />
-                        <span>
-                          {isEn
-                            ? 'Import Health File (CSV/JSON/XML)'
-                            : 'นำเข้าไฟล์สุขภาพ (Health Connect / Samsung / Apple)'}
-                        </span>
-                        <input
-                          type="file"
-                          accept=".json,.csv,.xml,.txt,*/*"
-                          onChange={handleHealthFileSync}
-                          className="hidden"
-                        />
-                      </label>
-
-                      <button
-                        type="button"
-                        disabled={bleBusy}
-                        onClick={handleBluetoothHealthSync}
-                        className="min-h-[46px] px-4 rounded-xl border border-black/12 dark:border-white/15 text-xs font-medium flex items-center justify-center gap-2 hover:border-[#2F6B4F] disabled:opacity-50"
-                      >
-                        <HeartPulse className="w-4 h-4 text-[#2F6B4F] dark:text-[#7AC49D] shrink-0" />
-                        <span>
-                          {bleBusy
-                            ? isEn
-                              ? 'Scanning Bluetooth...'
-                              : 'กำลังค้นหานาฬิกา...'
-                            : isWebBluetoothSupported()
-                            ? isEn
-                              ? 'Connect Bluetooth Watch / HR'
-                              : 'เชื่อมต่อนาฬิกา Bluetooth (ชีพจร)'
-                            : isEn
-                            ? 'Bluetooth Info (Chrome only)'
-                            : 'ข้อมูลเชื่อมนาฬิกา (รองรับบน Chrome)'}
-                        </span>
-                      </button>
-                    </div>
-                  </div>
+                      </div>
+                    );
+                  })()}
 
                   {/* Local Encrypted File Backup & Restore (Moved into Sync & Backup) */}
                   <div className="space-y-3 bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 rounded-3xl p-4 sm:p-6">
                     <div className="flex items-start gap-2.5">
                       <HardDrive className="w-4 h-4 text-[#2F6B4F] dark:text-[#7AC49D] shrink-0 mt-0.5" />
-                      <div>
-                        <div className="text-sm font-semibold">
+                      <div className="min-w-0 flex-1">
+                        <div className="text-sm font-semibold break-words">
                           {isEn
                             ? 'Local File Backup & Restore (AES-GCM)'
                             : 'สำรองและกู้คืนไฟล์ข้อมูลในเครื่อง'}
                         </div>
-                        <div className="text-xs text-[#5E6B63] dark:text-[#98A69D] mt-0.5 leading-relaxed">
+                        <div className="text-xs text-[#5E6B63] dark:text-[#98A69D] mt-0.5 leading-relaxed break-words">
                           {isEn
                             ? 'Save an encrypted backup file locally or restore from a previous .json backup.'
                             : 'ส่งออกไฟล์สำรองข้อมูลแบบเข้ารหัสเก็บไว้ในเครื่อง หรือเลือกไฟล์ .json เพื่อกู้คืนข้อมูล'}
@@ -3965,11 +4187,11 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
 
                   {/* Hide Financial Amounts */}
                   <div className="flex items-center justify-between gap-4">
-                    <div>
-                      <div className="text-sm font-medium">
+                    <div className="flex-1 min-w-0">
+                      <div className="text-sm font-medium break-words">
                         {isEn ? 'Auto-Hide Financial Amounts' : 'ซ่อนตัวเลขทางการเงินอัตโนมัติ'}
                       </div>
-                      <div className="text-xs text-[#5E6B63] dark:text-[#98A69D]">
+                      <div className="text-xs text-[#5E6B63] dark:text-[#98A69D] break-words">
                         {isEn
                           ? 'Mask savings, income, and expense amounts on screen.'
                           : 'ป้องกันคนรอบข้างมองเห็นยอดเงินออมและรายรับ-รายจ่าย'}
@@ -4011,19 +4233,19 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                   <div className="space-y-4">
                     <div className="rounded-2xl bg-[#FAF8F4] dark:bg-white/[0.04] border border-[#2F6B4F]/30 p-4 space-y-3.5">
                       <div className="flex items-start justify-between gap-3">
-                        <div className="space-y-0.5 min-w-0">
+                        <div className="flex-1 min-w-0 space-y-0.5">
                           <div className="text-sm font-semibold flex flex-wrap items-center gap-2 text-[#1A2620] dark:text-white">
                             <KeyRound className="w-4 h-4 text-[#2F6B4F] dark:text-[#7AC49D] shrink-0" />
-                            <span>
+                            <span className="break-words">
                               {isEn
                                 ? 'App Lock with 4-Digit PIN'
                                 : 'ล็อกแอปด้วยรหัส PIN 4 หลัก'}
                             </span>
-                            <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-[#2F6B4F]/15 text-[#2F6B4F] dark:text-[#7AC49D]">
+                            <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-[#2F6B4F]/15 text-[#2F6B4F] dark:text-[#7AC49D] shrink-0">
                               {isEn ? 'Primary · Recommended' : 'ระบบหลัก · แนะนำ'}
                             </span>
                           </div>
-                          <p className="text-xs text-[#5E6B63] dark:text-[#98A69D] leading-relaxed">
+                          <p className="text-xs text-[#5E6B63] dark:text-[#98A69D] leading-relaxed break-words">
                             {isEn
                               ? 'Simple and reliable on all phones, tablets, and PWAs. Stored locally and synced directly to your cloud account.'
                               : 'ใช้งานได้จริงทั้งบนมือถือ แท็บเล็ต และ PWA โดยไม่พึ่งพาระบบสแกนนิ้วของเบราว์เซอร์ บันทึกในเครื่องและซิงก์บัญชีคลาวด์ทันที'}
@@ -4165,19 +4387,19 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                     {/* OPTIONAL COMPANION: Device Biometric Unlock alongside PIN */}
                     <div className="rounded-2xl bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 p-4 space-y-3">
                       <div className="flex items-start justify-between gap-3">
-                        <div className="space-y-0.5">
+                        <div className="flex-1 min-w-0 space-y-0.5">
                           <div className="text-sm font-medium flex flex-wrap items-center gap-2">
                             <ScanFace className="w-4 h-4 text-[#2F6B4F] dark:text-[#7AC49D] shrink-0" />
-                            <span>
+                            <span className="break-words">
                               {isEn
                                 ? 'Fingerprint / Face ID (Companion Option)'
                                 : 'สแกนลายนิ้วมือ / ใบหน้า (ตัวเลือกเสริมคู่กับ PIN)'}
                             </span>
-                            <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-black/6 dark:bg-white/10 text-[#5E6B63] dark:text-[#98A69D]">
+                            <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-black/6 dark:bg-white/10 text-[#5E6B63] dark:text-[#98A69D] shrink-0">
                               {isEn ? 'Optional' : 'เสริมคู่กับ PIN'}
                             </span>
                           </div>
-                          <p className="text-xs text-[#5E6B63] dark:text-[#98A69D] leading-relaxed">
+                          <p className="text-xs text-[#5E6B63] dark:text-[#98A69D] leading-relaxed break-words">
                             {isEn
                               ? 'Adds a quick Fingerprint / Face ID button below the PIN numpad on supported devices. You can always type your 4-digit PIN if biometric scan fails.'
                               : 'เพิ่มปุ่มปลดล็อกด้วยลายนิ้วมือ / ใบหน้า ไว้ด้านล่างแป้นตัวเลข PIN เฉพาะเครื่องที่รองรับ หากสแกนไม่ผ่านยังสามารถพิมพ์รหัส PIN 4 หลักเข้าแอปได้ทันที'}
@@ -4494,15 +4716,15 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
               {activeTab === 'family' && (
                 <div className="space-y-4 bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 rounded-3xl p-4 sm:p-6">
                   <div className="flex items-start justify-between gap-3">
-                    <div className="flex items-start gap-3">
+                    <div className="flex items-start gap-3 flex-1 min-w-0">
                       <div className="w-10 h-10 rounded-2xl bg-[#2F6B4F]/12 text-[#2F6B4F] dark:text-[#7AC49D] flex items-center justify-center shrink-0">
                         <Users className="w-5 h-5" />
                       </div>
-                      <div>
-                        <h3 className="text-base font-semibold">
+                      <div className="flex-1 min-w-0">
+                        <h3 className="text-base font-semibold break-words">
                           {isEn ? 'Family & Couple Co-op Space' : 'พื้นที่ครอบครัวและเป้าหมายร่วมกัน'}
                         </h3>
-                        <p className="text-xs text-[#5E6B63] dark:text-[#98A69D] mt-0.5 leading-relaxed">
+                        <p className="text-xs text-[#5E6B63] dark:text-[#98A69D] mt-0.5 leading-relaxed break-words">
                           {isEn
                             ? 'Create or join a cozy home to track shared goals, exchange daily warmth, and unlock 3 Family Secret Cats—while personal diaries & finances remain strictly private.'
                             : 'สร้างหรือเข้าร่วมบ้านครอบครัวด้วยรหัส 6 หลัก เพื่อทำเป้าหมายร่วมกัน ส่งกอดให้กัน และปลดล็อกแมวซีเคร็ตสายพันธุ์ครอบครัว โดยไดอารี่และรายรับรายจ่ายส่วนตัวไม่ถูกแชร์ออกไป'}

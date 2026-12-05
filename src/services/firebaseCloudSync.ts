@@ -624,10 +624,13 @@ export async function pushJournalToCloud(
   const docRef = doc(db, CLOUD_SYNC_COLLECTION, user.uid);
 
   const stats: CloudSyncStats = {
-    goalsCount: Math.min(10000, Math.max(0, Math.floor(appState.goals.length))),
-    entriesCount: Math.min(100000, Math.max(0, Math.floor(appState.bujoEntries.length))),
-    catsCount: Math.min(1000, Math.max(0, Math.floor(appState.cats.length))),
-    transactionsCount: Math.min(100000, Math.max(0, Math.floor(appState.transactions.length))),
+    goalsCount: Math.min(10000, Math.max(0, Math.floor((appState.goals || []).length))),
+    entriesCount: Math.min(100000, Math.max(0, Math.floor((appState.bujoEntries || []).length))),
+    catsCount: Math.min(1000, Math.max(0, Math.floor((appState.cats || []).length))),
+    transactionsCount: Math.min(
+      100000,
+      Math.max(0, Math.floor((appState.transactions || []).length))
+    ),
   };
 
   const userName = (appState.userName || user.displayName || 'Cattery User').slice(0, 100);
@@ -805,17 +808,21 @@ export function subscribeCloudSnapshot(
   return onSnapshot(
     docRef,
     (snap) => {
-      if (!snap.exists()) {
-        onRemoteRecord(null, snap.metadata.hasPendingWrites);
-        return;
+      try {
+        if (!snap.exists()) {
+          onRemoteRecord(null, snap.metadata.hasPendingWrites);
+          return;
+        }
+        const data = snap.data() as Record<string, unknown>;
+        const parsedRecord = parseCloudSnapshotDoc(user, data);
+        if (!parsedRecord) {
+          onRemoteRecord(null, snap.metadata.hasPendingWrites);
+          return;
+        }
+        onRemoteRecord(parsedRecord, snap.metadata.hasPendingWrites);
+      } catch (err) {
+        onError?.(err instanceof Error ? err : new Error(String(err)));
       }
-      const data = snap.data() as Record<string, unknown>;
-      const parsedRecord = parseCloudSnapshotDoc(user, data);
-      if (!parsedRecord) {
-        onRemoteRecord(null, snap.metadata.hasPendingWrites);
-        return;
-      }
-      onRemoteRecord(parsedRecord, snap.metadata.hasPendingWrites);
     },
     (error) => {
       try {

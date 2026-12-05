@@ -1,4 +1,10 @@
-import type { WeatherSnapshot } from '../types/journal';
+import { unzipSync, strFromU8 } from 'fflate';
+import type {
+  Goal,
+  HealthConnectData,
+  HealthDailyRecord,
+  WeatherSnapshot,
+} from '../types/journal';
 
 function mapWmoCodeToThai(code: number): string {
   if (code === 0) return 'ท้องฟ้าแจ่มใส';
@@ -103,103 +109,916 @@ export function playGentleAlertChime(): void {
   }
 }
 
+export type HealthGoalMetric = 'steps' | 'sleep' | 'workout';
+
 export interface ParsedHealthSync {
   sleepHours?: number;
   sleepQuality?: 'ดีมาก' | 'ดี' | 'ปานกลาง' | 'พักผ่อนน้อย';
   steps?: number;
+  workoutMinutes?: number;
+  workoutSessions?: number;
+  workoutTypes?: string[];
+  calories?: number;
   heartRateBpm?: number;
   bloodPressure?: string;
   sourceLabel: string;
+  detectedPlatform: string;
+  records: HealthDailyRecord[];
+  latestDate?: string;
 }
 
-function deriveSleepQuality(
+export function deriveSleepQuality(
   sleepHours?: number
 ): ParsedHealthSync['sleepQuality'] | undefined {
-  if (sleepHours === undefined) return undefined;
+  if (sleepHours === undefined || !Number.isFinite(sleepHours)) return undefined;
   if (sleepHours >= 7.5) return 'ดีมาก';
   if (sleepHours >= 6.5) return 'ดี';
   if (sleepHours >= 5.5) return 'ปานกลาง';
   return 'พักผ่อนน้อย';
 }
 
-export async function parseHealthExportFile(file: File): Promise<ParsedHealthSync> {
-  const text = await file.text();
-  const lowerName = file.name.toLowerCase();
+export function inferHealthConnectMetricForGoal(
+  goal: Pick<Goal, 'title' | 'actionPlanTitle' | 'unit' | 'dimension' | 'healthConnectMetric'>
+): HealthGoalMetric | null {
+  if (goal.healthConnectMetric) return goal.healthConnectMetric;
+  const hay = `${goal.title || ''} ${goal.actionPlanTitle || ''} ${goal.unit || ''}`.toLowerCase();
+  if (/ก้าว|เดิน|step|walk/i.test(hay)) return 'steps';
+  if (/นอน|หลับ|sleep|พักผ่อน|ชั่วโมงนอน/i.test(hay)) return 'sleep';
+  if (
+    /ออกกำลัง|วิ่ง|โยคะ|เวท|ฟิตเนส|ว่ายน้ำ|ปั่นจักรยาน|คาร์ดิโอ|workout|exercise|run|jog|gym|cardio|yoga|fitness|pilates|active\s*min/i.test(
+      hay
+    )
+  ) {
+    return 'workout';
+  }
+  return null;
+}
 
-  if (lowerName.endsWith('.json')) {
-    const json = JSON.parse(text);
-    const sleepHours =
-      typeof json.sleepHours === 'number'
-        ? Number(json.sleepHours.toFixed(1))
-        : typeof json.sleep_hours === 'number'
-        ? Number(json.sleep_hours.toFixed(1))
-        : typeof json.sleepMinutes === 'number'
-        ? Number((json.sleepMinutes / 60).toFixed(1))
-        : typeof json.sleep_duration_min === 'number'
-        ? Number((json.sleep_duration_min / 60).toFixed(1))
-        : undefined;
-    const steps =
-      typeof json.steps === 'number'
-        ? Math.round(json.steps)
-        : typeof json.stepCount === 'number'
-        ? Math.round(json.stepCount)
-        : undefined;
-    const heartRateBpm =
-      typeof json.heartRate === 'number'
-        ? Math.round(json.heartRate)
-        : typeof json.heartRateBpm === 'number'
-        ? Math.round(json.heartRateBpm)
-        : undefined;
-    const bloodPressure =
-      typeof json.bloodPressure === 'string'
-        ? json.bloodPressure
-        : typeof json.systolic === 'number' && typeof json.diastolic === 'number'
-        ? `${json.systolic}/${json.diastolic} mmHg`
-        : undefined;
+export function formatHealthSyncTimestamp(iso?: string, isEn = false): string {
+  if (!iso) return '';
+  try {
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return '';
+    return d.toLocaleString(isEn ? 'en-US' : 'th-TH', {
+      day: 'numeric',
+      month: 'short',
+      hour: '2-digit',
+      minute: '2-digit',
+    });
+  } catch {
+    return '';
+  }
+}
 
-    return {
-      sleepHours,
-      sleepQuality: deriveSleepQuality(sleepHours),
-      steps,
-      heartRateBpm,
-      bloodPressure,
-      sourceLabel: `ไฟล์สุขภาพ (${file.name})`,
-    };
+export function getLatestHealthRecordForDate(
+  healthData: HealthConnectData | undefined,
+  todayKey: string
+): { record: HealthDailyRecord | null; isToday: boolean } {
+  const map = healthData?.recordsByDate;
+  if (!map || typeof map !== 'object') return { record: null, isToday: false };
+  if (map[todayKey]) return { record: map[todayKey], isToday: true };
+  const sortedDates = Object.keys(map).sort((a, b) => (a < b ? 1 : -1));
+  if (sortedDates.length === 0) return { record: null, isToday: false };
+  return { record: map[sortedDates[0]] || null, isToday: sortedDates[0] === todayKey };
+}
+
+// --- Internal Multi-Platform Health Connect Parser Helpers ---
+
+interface MutableDailyBucket {
+  date: string;
+  stepsMax: number;
+  stepsSum: number;
+  stepsCount: number;
+  sleepMinutesSum: number;
+  sleepHoursDirect?: number;
+  workoutMinutesSum: number;
+  workoutSessions: number;
+  workoutTypes: Set<string>;
+  caloriesSum: number;
+  heartRateValues: number[];
+  bloodPressure?: string;
+}
+
+function getLocalTodayIso(): string {
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, '0');
+  const d = String(now.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+function normalizeDateKey(raw: unknown, fallbackDate: string): string {
+  if (typeof raw === 'number' && Number.isFinite(raw)) {
+    // Handle unix epoch ms or seconds
+    const ms = raw > 1e11 ? raw : raw > 1e9 ? raw * 1000 : NaN;
+    if (Number.isFinite(ms)) {
+      const dt = new Date(ms);
+      if (!Number.isNaN(dt.getTime())) {
+        const y = dt.getFullYear();
+        const m = String(dt.getMonth() + 1).padStart(2, '0');
+        const d = String(dt.getDate()).padStart(2, '0');
+        return `${y}-${m}-${d}`;
+      }
+    }
+    return fallbackDate;
+  }
+  if (typeof raw !== 'string') return fallbackDate;
+  const trimmed = raw.trim();
+  if (!trimmed) return fallbackDate;
+
+  // YYYY-MM-DD or YYYY/MM/DD prefix
+  const isoMatch = trimmed.match(/(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})/);
+  if (isoMatch) {
+    const y = Number(isoMatch[1]);
+    const m = Number(isoMatch[2]);
+    const d = Number(isoMatch[3]);
+    if (y >= 2000 && y <= 2100 && m >= 1 && m <= 12 && d >= 1 && d <= 31) {
+      return `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+    }
   }
 
-  // Parse CSV, Apple Health XML, Samsung Health CSV, Google Fit / Health Connect CSV or TXT
+  // Compact YYYYMMDD
+  const compact = trimmed.match(/^(\d{4})(\d{2})(\d{2})$/);
+  if (compact) {
+    return `${compact[1]}-${compact[2]}-${compact[3]}`;
+  }
+
+  // Numeric string timestamp
+  if (/^\d{10,13}$/.test(trimmed)) {
+    return normalizeDateKey(Number(trimmed), fallbackDate);
+  }
+
+  const parsed = Date.parse(trimmed);
+  if (!Number.isNaN(parsed)) {
+    const dt = new Date(parsed);
+    const y = dt.getFullYear();
+    const m = String(dt.getMonth() + 1).padStart(2, '0');
+    const d = String(dt.getDate()).padStart(2, '0');
+    return `${y}-${m}-${d}`;
+  }
+  return fallbackDate;
+}
+
+function parseTimestampMs(raw: unknown): number | null {
+  if (typeof raw === 'number' && Number.isFinite(raw)) {
+    if (raw > 1e11) return raw;
+    if (raw > 1e9) return raw * 1000;
+    return null;
+  }
+  if (typeof raw !== 'string' || !raw.trim()) return null;
+  const s = raw.trim();
+  if (/^\d{10,13}$/.test(s)) return parseTimestampMs(Number(s));
+  // Apple Health format: "2026-05-01 07:30:00 +0700"
+  const normalized = s.replace(/^(\d{4}-\d{2}-\d{2})\s+(\d{2}:\d{2}:\d{2})\s+([+-]\d{2})(\d{2})$/, '$1T$2$3:$4');
+  const ms = Date.parse(normalized);
+  return Number.isNaN(ms) ? null : ms;
+}
+
+function ensureBucket(map: Map<string, MutableDailyBucket>, date: string): MutableDailyBucket {
+  let b = map.get(date);
+  if (!b) {
+    b = {
+      date,
+      stepsMax: 0,
+      stepsSum: 0,
+      stepsCount: 0,
+      sleepMinutesSum: 0,
+      workoutMinutesSum: 0,
+      workoutSessions: 0,
+      workoutTypes: new Set<string>(),
+      caloriesSum: 0,
+      heartRateValues: [],
+    };
+    map.set(date, b);
+  }
+  return b;
+}
+
+function cleanWorkoutTypeName(raw: unknown): string {
+  if (typeof raw !== 'string' || !raw.trim()) return 'ออกกำลังกาย';
+  const cleaned = raw
+    .replace(/^HKWorkoutActivityType/i, '')
+    .replace(/^EXERCISE_TYPE_/i, '')
+    .replace(/[_-]+/g, ' ')
+    .trim();
+  const lower = cleaned.toLowerCase();
+  if (/running|run|jog/i.test(lower)) return 'วิ่ง';
+  if (/walking|walk|hiking|hike/i.test(lower)) return 'เดินออกกำลังกาย';
+  if (/cycling|bike|biking/i.test(lower)) return 'ปั่นจักรยาน';
+  if (/swimming|swim/i.test(lower)) return 'ว่ายน้ำ';
+  if (/yoga|pilates|stretch/i.test(lower)) return 'โยคะ / ยืดเหยียด';
+  if (/strength|weight|training|hiit|crossfit|gym/i.test(lower)) return 'เวทเทรนนิ่ง';
+  if (/badminton|tennis|basketball|football|soccer|sport/i.test(lower)) return 'กีฬา';
+  return cleaned.slice(0, 28);
+}
+
+function detectPlatformFromNameAndText(fileName: string, sampleText: string): string {
+  const hay = `${fileName} ${sampleText.slice(0, 1500)}`.toLowerCase();
+  if (/health[_\s-]?connect|androidx\.health|stepsrecord|sleepsessionrecord|exercisesessionrecord/i.test(hay)) {
+    return 'Health Connect';
+  }
+  if (/samsung|shealth|com\.samsung\.health|com\.samsung\.shealth/i.test(hay)) {
+    return 'Samsung Health';
+  }
+  if (/huawei|hihealth|motion_data|sport_health/i.test(hay)) {
+    return 'Huawei Health';
+  }
+  if (/hkquantitytype|hkcategorytype|apple\s*health|healthdata/i.test(hay)) {
+    return 'Apple Health';
+  }
+  if (/google\s*fit|takeout/i.test(hay)) {
+    return 'Google Fit';
+  }
+  return 'Health Connect';
+}
+
+function addStepsRecord(
+  buckets: Map<string, MutableDailyBucket>,
+  date: string,
+  val: number,
+  isDailySummary: boolean
+) {
+  if (!Number.isFinite(val) || val <= 0 || val > 250000) return;
+  const b = ensureBucket(buckets, date);
+  if (isDailySummary) {
+    b.stepsMax = Math.max(b.stepsMax, Math.round(val));
+  } else {
+    b.stepsSum += Math.round(val);
+    b.stepsCount += 1;
+  }
+}
+
+function addSleepMinutes(
+  buckets: Map<string, MutableDailyBucket>,
+  date: string,
+  minutes: number,
+  isDailySummary: boolean
+) {
+  if (!Number.isFinite(minutes) || minutes <= 0 || minutes > 1440) return;
+  const b = ensureBucket(buckets, date);
+  if (isDailySummary) {
+    b.sleepHoursDirect = Math.max(b.sleepHoursDirect || 0, Number((minutes / 60).toFixed(1)));
+  } else {
+    b.sleepMinutesSum += minutes;
+  }
+}
+
+function addWorkoutRecord(
+  buckets: Map<string, MutableDailyBucket>,
+  date: string,
+  minutes: number,
+  workoutType?: unknown,
+  calories?: number
+) {
+  if (!Number.isFinite(minutes) || minutes <= 0 || minutes > 1440) return;
+  const b = ensureBucket(buckets, date);
+  b.workoutMinutesSum += Math.round(minutes);
+  b.workoutSessions += 1;
+  if (workoutType) {
+    b.workoutTypes.add(cleanWorkoutTypeName(workoutType));
+  }
+  if (typeof calories === 'number' && Number.isFinite(calories) && calories > 0 && calories < 15000) {
+    b.caloriesSum += Math.round(calories);
+  }
+}
+
+function parseJsonObjectNode(
+  node: unknown,
+  buckets: Map<string, MutableDailyBucket>,
+  fallbackDate: string,
+  hintCategory?: 'steps' | 'sleep' | 'workout',
+  depth = 0
+): void {
+  if (depth > 8 || node == null) return;
+
+  if (Array.isArray(node)) {
+    for (let i = 0; i < node.length; i++) {
+      parseJsonObjectNode(node[i], buckets, fallbackDate, hintCategory, depth + 1);
+    }
+    return;
+  }
+
+  if (typeof node !== 'object') return;
+  const obj = node as Record<string, unknown>;
+
+  const recordTypeRaw = String(
+    obj.recordType || obj.type || obj.dataType || obj.category || obj.metric || ''
+  ).toLowerCase();
+
+  // Check common container arrays (Health Connect exports, Huawei Health exports, custom bundles)
+  const arrayKeys: Array<{ key: string; hint?: 'steps' | 'sleep' | 'workout' }> = [
+    { key: 'records' },
+    { key: 'data' },
+    { key: 'entries' },
+    { key: 'days' },
+    { key: 'dailySummaries' },
+    { key: 'stepsRecords', hint: 'steps' },
+    { key: 'StepsRecord', hint: 'steps' },
+    { key: 'steps', hint: 'steps' },
+    { key: 'stepData', hint: 'steps' },
+    { key: 'motion_data', hint: 'steps' },
+    { key: 'sleepRecords', hint: 'sleep' },
+    { key: 'SleepSessionRecord', hint: 'sleep' },
+    { key: 'sleepSessions', hint: 'sleep' },
+    { key: 'sleep', hint: 'sleep' },
+    { key: 'sleepData', hint: 'sleep' },
+    { key: 'exerciseRecords', hint: 'workout' },
+    { key: 'ExerciseSessionRecord', hint: 'workout' },
+    { key: 'exerciseSessions', hint: 'workout' },
+    { key: 'workouts', hint: 'workout' },
+    { key: 'exercises', hint: 'workout' },
+    { key: 'sport_data', hint: 'workout' },
+    { key: 'sportData', hint: 'workout' },
+  ];
+
+  let traversedContainer = false;
+  for (const { key, hint } of arrayKeys) {
+    if (Array.isArray(obj[key])) {
+      parseJsonObjectNode(obj[key], buckets, fallbackDate, hint || hintCategory, depth + 1);
+      traversedContainer = true;
+    }
+  }
+
+  // Handle keyed-by-date maps like { "2026-05-01": { steps: 8000, sleepHours: 7.5 } }
+  const keys = Object.keys(obj);
+  if (!traversedContainer && keys.length > 0 && keys.every((k) => /^\d{4}-\d{2}-\d{2}$/.test(k))) {
+    for (const dateKey of keys) {
+      parseJsonObjectNode(obj[dateKey], buckets, dateKey, hintCategory, depth + 1);
+    }
+    return;
+  }
+
+  const rawDate =
+    obj.date ??
+    obj.day ??
+    obj.endTime ??
+    obj.startTime ??
+    obj.end_time ??
+    obj.start_time ??
+    obj.timestamp ??
+    obj.startDate ??
+    obj.create_time ??
+    obj.day_time;
+  const dateKey = normalizeDateKey(rawDate, fallbackDate);
+
+  const startMs = parseTimestampMs(obj.startTime ?? obj.start_time ?? obj.startDate);
+  const endMs = parseTimestampMs(obj.endTime ?? obj.end_time ?? obj.endDate);
+  const spanMinutes =
+    startMs !== null && endMs !== null && endMs > startMs
+      ? (endMs - startMs) / 60000
+      : null;
+
+  const isStepsRecord =
+    hintCategory === 'steps' ||
+    /step|pedometer/i.test(recordTypeRaw);
+  const isSleepRecord =
+    hintCategory === 'sleep' ||
+    /sleep/i.test(recordTypeRaw);
+  const isWorkoutRecord =
+    hintCategory === 'workout' ||
+    /exercise|workout|sport|training|activity_session/i.test(recordTypeRaw);
+
+  // 1) Steps extraction
+  const directSteps =
+    typeof obj.steps === 'number'
+      ? obj.steps
+      : typeof obj.stepCount === 'number'
+      ? obj.stepCount
+      : typeof obj.step_count === 'number'
+      ? obj.step_count
+      : typeof obj.dailySteps === 'number'
+      ? obj.dailySteps
+      : isStepsRecord && typeof obj.count === 'number'
+      ? obj.count
+      : isStepsRecord && typeof obj.value === 'number'
+      ? obj.value
+      : undefined;
+
+  if (directSteps !== undefined) {
+    const isSummary =
+      Boolean(obj.date || obj.day || obj.dailySteps || obj.step_count) && !obj.startTime;
+    addStepsRecord(buckets, dateKey, directSteps, isSummary);
+  }
+
+  // 2) Sleep extraction
+  const directSleepHours =
+    typeof obj.sleepHours === 'number'
+      ? obj.sleepHours
+      : typeof obj.sleep_hours === 'number'
+      ? obj.sleep_hours
+      : undefined;
+  const directSleepMinutes =
+    typeof obj.sleepMinutes === 'number'
+      ? obj.sleepMinutes
+      : typeof obj.sleep_duration_min === 'number'
+      ? obj.sleep_duration_min
+      : typeof obj.totalSleepTime === 'number'
+      ? obj.totalSleepTime > 24
+        ? obj.totalSleepTime
+        : obj.totalSleepTime * 60
+      : typeof obj.sleepDuration === 'number'
+      ? obj.sleepDuration > 86400
+        ? obj.sleepDuration / 60000
+        : obj.sleepDuration > 24
+        ? obj.sleepDuration
+        : obj.sleepDuration * 60
+      : undefined;
+
+  if (directSleepHours !== undefined && directSleepHours > 0) {
+    addSleepMinutes(buckets, dateKey, directSleepHours * 60, true);
+  } else if (directSleepMinutes !== undefined && directSleepMinutes > 0) {
+    addSleepMinutes(buckets, dateKey, directSleepMinutes, true);
+  } else if (isSleepRecord && spanMinutes !== null && spanMinutes >= 10 && spanMinutes <= 1200) {
+    addSleepMinutes(buckets, dateKey, spanMinutes, false);
+  }
+
+  // 3) Workout / Exercise extraction
+  const directWorkoutMin =
+    typeof obj.workoutMinutes === 'number'
+      ? obj.workoutMinutes
+      : typeof obj.workout_minutes === 'number'
+      ? obj.workout_minutes
+      : typeof obj.exerciseMinutes === 'number'
+      ? obj.exerciseMinutes
+      : typeof obj.exercise_minutes === 'number'
+      ? obj.exercise_minutes
+      : typeof obj.activeMinutes === 'number'
+      ? obj.activeMinutes
+      : typeof obj.active_minutes === 'number'
+      ? obj.active_minutes
+      : isWorkoutRecord && typeof obj.durationMinutes === 'number'
+      ? obj.durationMinutes
+      : isWorkoutRecord && typeof obj.duration === 'number'
+      ? obj.duration > 3600
+        ? obj.duration / 60000
+        : obj.duration > 300
+        ? obj.duration / 60
+        : obj.duration
+      : undefined;
+
+  const workoutCal =
+    typeof obj.calories === 'number'
+      ? obj.calories
+      : typeof obj.totalEnergyBurned === 'number'
+      ? obj.totalEnergyBurned
+      : typeof obj.calorie === 'number'
+      ? obj.calorie
+      : undefined;
+
+  const workoutTypeLabel =
+    obj.exerciseType ?? obj.workoutType ?? obj.activityType ?? obj.title ?? obj.sportType;
+
+  if (directWorkoutMin !== undefined && directWorkoutMin > 0) {
+    const sessions =
+      typeof obj.workoutSessions === 'number' && obj.workoutSessions > 0
+        ? Math.round(obj.workoutSessions)
+        : 1;
+    const b = ensureBucket(buckets, dateKey);
+    b.workoutMinutesSum += Math.round(directWorkoutMin);
+    b.workoutSessions += sessions;
+    if (workoutTypeLabel) b.workoutTypes.add(cleanWorkoutTypeName(workoutTypeLabel));
+    if (workoutCal && workoutCal > 0) b.caloriesSum += Math.round(workoutCal);
+  } else if (isWorkoutRecord && spanMinutes !== null && spanMinutes >= 3 && spanMinutes <= 720) {
+    addWorkoutRecord(buckets, dateKey, spanMinutes, workoutTypeLabel, workoutCal);
+  } else if (workoutCal && workoutCal > 0 && !isWorkoutRecord) {
+    const b = ensureBucket(buckets, dateKey);
+    b.caloriesSum += Math.round(workoutCal);
+  }
+
+  // 4) Optional Vitals
+  const hr =
+    typeof obj.heartRate === 'number'
+      ? obj.heartRate
+      : typeof obj.heartRateBpm === 'number'
+      ? obj.heartRateBpm
+      : typeof obj.bpm === 'number'
+      ? obj.bpm
+      : undefined;
+  if (hr && hr >= 30 && hr <= 240) {
+    ensureBucket(buckets, dateKey).heartRateValues.push(Math.round(hr));
+  }
+
+  const bp =
+    typeof obj.bloodPressure === 'string'
+      ? obj.bloodPressure
+      : typeof obj.systolic === 'number' && typeof obj.diastolic === 'number'
+      ? `${obj.systolic}/${obj.diastolic} mmHg`
+      : undefined;
+  if (bp) {
+    ensureBucket(buckets, dateKey).bloodPressure = bp;
+  }
+}
+
+function splitCsvLine(line: string): string[] {
+  const result: string[] = [];
+  let cur = '';
+  let inQuotes = false;
+  for (let i = 0; i < line.length; i++) {
+    const ch = line[i];
+    if (ch === '"') {
+      if (inQuotes && line[i + 1] === '"') {
+        cur += '"';
+        i++;
+      } else {
+        inQuotes = !inQuotes;
+      }
+    } else if (ch === ',' && !inQuotes) {
+      result.push(cur.trim());
+      cur = '';
+    } else {
+      cur += ch;
+    }
+  }
+  result.push(cur.trim());
+  return result;
+}
+
+function parseCsvText(
+  text: string,
+  fileName: string,
+  buckets: Map<string, MutableDailyBucket>,
+  fallbackDate: string
+): void {
+  const rawLines = text
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter((l) => l.length > 0);
+  if (rawLines.length < 2) return;
+
+  // Samsung Health CSVs often have a 1st metadata line before the real header line
+  let headerIdx = 0;
+  for (let i = 0; i < Math.min(5, rawLines.length - 1); i++) {
+    const lower = rawLines[i].toLowerCase();
+    if (
+      /step|sleep|exercise|workout|duration|date|day_time|start_time|create_time|calorie|heart|ก้าว|นอน|ออกกำลัง/i.test(
+        lower
+      ) &&
+      lower.includes(',')
+    ) {
+      headerIdx = i;
+      break;
+    }
+  }
+
+  const headers = splitCsvLine(rawLines[headerIdx]).map((h) => h.toLowerCase().replace(/^"|"$/g, ''));
+  const fileLower = fileName.toLowerCase();
+  const isSleepFile = /sleep/i.test(fileLower);
+  const isExerciseFile = /exercise|workout|sport|activity/i.test(fileLower);
+
+  const findCol = (re: RegExp) => headers.findIndex((h) => re.test(h));
+
+  const dateCol = findCol(/^(date|day|day_time|start_time|end_time|create_time|timestamp|วันที่)$|date|day_time|start_time/i);
+  const endDateCol = findCol(/end_time|end_date|endtime/i);
+  const stepsCol = findCol(/step_count|steps|daily_steps|step|ก้าว/i);
+  const sleepHrCol = findCol(/sleep_hours|sleephours|sleep_hr|ชั่วโมงนอน/i);
+  const sleepMinCol = findCol(/sleep_duration|sleep_minutes|asleep|total_sleep/i);
+  const workoutMinCol = findCol(/workout_minutes|exercise_minutes|active_minutes|workout_min|exercise_min|ออกกำลัง/i);
+  const genericDurationCol = findCol(/^duration$|total_duration|duration_ms/i);
+  const workoutTypeCol = findCol(/exercise_type|workout_type|activity_type|sport_type|workout_name/i);
+  const calCol = findCol(/calorie|kcal|energy/i);
+  const hrCol = findCol(/heart_rate|heartrate|bpm|ชีพจร/i);
+
+  const maxRows = Math.min(rawLines.length, headerIdx + 4000);
+  for (let r = headerIdx + 1; r < maxRows; r++) {
+    const cols = splitCsvLine(rawLines[r]);
+    if (cols.length < 2) continue;
+
+    const rawDateVal = dateCol >= 0 ? cols[dateCol] : '';
+    const dateKey = normalizeDateKey(rawDateVal, fallbackDate);
+
+    if (stepsCol >= 0 && cols[stepsCol]) {
+      const val = Number(cols[stepsCol].replace(/,/g, ''));
+      if (Number.isFinite(val) && val > 0) {
+        addStepsRecord(buckets, dateKey, val, true);
+      }
+    }
+
+    if (sleepHrCol >= 0 && cols[sleepHrCol]) {
+      const val = Number(cols[sleepHrCol]);
+      if (Number.isFinite(val) && val > 0) {
+        addSleepMinutes(buckets, dateKey, val > 24 ? val : val * 60, true);
+      }
+    } else if (sleepMinCol >= 0 && cols[sleepMinCol]) {
+      const val = Number(cols[sleepMinCol]);
+      if (Number.isFinite(val) && val > 0) {
+        const mins = val > 86400 ? val / 60000 : val <= 24 ? val * 60 : val;
+        addSleepMinutes(buckets, dateKey, mins, true);
+      }
+    } else if (isSleepFile && dateCol >= 0 && endDateCol >= 0) {
+      const sMs = parseTimestampMs(cols[dateCol]);
+      const eMs = parseTimestampMs(cols[endDateCol]);
+      if (sMs !== null && eMs !== null && eMs > sMs) {
+        addSleepMinutes(buckets, dateKey, (eMs - sMs) / 60000, false);
+      }
+    }
+
+    const calVal = calCol >= 0 && cols[calCol] ? Number(cols[calCol]) : undefined;
+    const typeVal = workoutTypeCol >= 0 ? cols[workoutTypeCol] : undefined;
+
+    if (workoutMinCol >= 0 && cols[workoutMinCol]) {
+      const val = Number(cols[workoutMinCol]);
+      if (Number.isFinite(val) && val > 0) {
+        addWorkoutRecord(buckets, dateKey, val, typeVal, calVal);
+      }
+    } else if (isExerciseFile && genericDurationCol >= 0 && cols[genericDurationCol]) {
+      const val = Number(cols[genericDurationCol]);
+      if (Number.isFinite(val) && val > 0) {
+        const mins = val > 3600 ? val / 60000 : val > 300 ? val / 60 : val;
+        addWorkoutRecord(buckets, dateKey, mins, typeVal, calVal);
+      }
+    } else if (isExerciseFile && dateCol >= 0 && endDateCol >= 0) {
+      const sMs = parseTimestampMs(cols[dateCol]);
+      const eMs = parseTimestampMs(cols[endDateCol]);
+      if (sMs !== null && eMs !== null && eMs > sMs) {
+        addWorkoutRecord(buckets, dateKey, (eMs - sMs) / 60000, typeVal, calVal);
+      }
+    }
+
+    if (hrCol >= 0 && cols[hrCol]) {
+      const hr = Number(cols[hrCol]);
+      if (Number.isFinite(hr) && hr >= 30 && hr <= 240) {
+        ensureBucket(buckets, dateKey).heartRateValues.push(Math.round(hr));
+      }
+    }
+  }
+}
+
+function parseAppleHealthXml(
+  text: string,
+  buckets: Map<string, MutableDailyBucket>,
+  fallbackDate: string
+): void {
+  // 1) StepCount records
+  const stepRegex =
+    /<Record[^>]*type="HKQuantityTypeIdentifierStepCount"[^>]*>/gi;
+  let m: RegExpExecArray | null;
+  let stepGuard = 0;
+  while ((m = stepRegex.exec(text)) !== null && stepGuard < 25000) {
+    stepGuard++;
+    const tag = m[0];
+    const startMatch = tag.match(/startDate="([^"]+)"/i);
+    const valMatch = tag.match(/value="(\d+(?:\.\d+)?)"/i);
+    if (valMatch) {
+      const dateKey = normalizeDateKey(startMatch?.[1], fallbackDate);
+      addStepsRecord(buckets, dateKey, Number(valMatch[1]), false);
+    }
+  }
+
+  // 2) SleepAnalysis records (Asleep states)
+  const sleepRegex =
+    /<Record[^>]*type="HKCategoryTypeIdentifierSleepAnalysis"[^>]*>/gi;
+  let sleepGuard = 0;
+  while ((m = sleepRegex.exec(text)) !== null && sleepGuard < 10000) {
+    sleepGuard++;
+    const tag = m[0];
+    const valMatch = tag.match(/value="([^"]+)"/i);
+    if (valMatch && /InBed|Awake/i.test(valMatch[1])) continue;
+    const startMatch = tag.match(/startDate="([^"]+)"/i);
+    const endMatch = tag.match(/endDate="([^"]+)"/i);
+    const sMs = parseTimestampMs(startMatch?.[1]);
+    const eMs = parseTimestampMs(endMatch?.[1]);
+    if (sMs !== null && eMs !== null && eMs > sMs) {
+      const dateKey = normalizeDateKey(endMatch?.[1] || startMatch?.[1], fallbackDate);
+      addSleepMinutes(buckets, dateKey, (eMs - sMs) / 60000, false);
+    }
+  }
+
+  // 3) Workout records
+  const workoutRegex = /<Workout\b[^>]*>/gi;
+  let workoutGuard = 0;
+  while ((m = workoutRegex.exec(text)) !== null && workoutGuard < 5000) {
+    workoutGuard++;
+    const tag = m[0];
+    const typeMatch = tag.match(/workoutActivityType="([^"]+)"/i);
+    const durMatch = tag.match(/duration="(\d+(?:\.\d+)?)"/i);
+    const unitMatch = tag.match(/durationUnit="([^"]+)"/i);
+    const startMatch = tag.match(/startDate="([^"]+)"/i);
+    const calMatch = tag.match(/totalEnergyBurned="(\d+(?:\.\d+)?)"/i);
+    if (durMatch) {
+      const rawDur = Number(durMatch[1]);
+      const mins = unitMatch && /^s/i.test(unitMatch[1]) ? rawDur / 60 : rawDur;
+      const dateKey = normalizeDateKey(startMatch?.[1], fallbackDate);
+      addWorkoutRecord(
+        buckets,
+        dateKey,
+        mins,
+        typeMatch?.[1],
+        calMatch ? Number(calMatch[1]) : undefined
+      );
+    }
+  }
+
+  // 4) Heart rate
+  const hrMatch = text.match(
+    /<Record[^>]*type="HKQuantityTypeIdentifierHeartRate"[^>]*value="(\d+(?:\.\d+)?)"/i
+  );
+  if (hrMatch) {
+    const hr = Math.round(Number(hrMatch[1]));
+    if (hr >= 30 && hr <= 240) {
+      ensureBucket(buckets, fallbackDate).heartRateValues.push(hr);
+    }
+  }
+}
+
+function parseGenericFallbackText(
+  text: string,
+  buckets: Map<string, MutableDailyBucket>,
+  fallbackDate: string
+): void {
   const stepMatch =
     text.match(/StepCount[^>]*value="(\d+(?:\.\d+)?)"/i) ||
     text.match(/(?:steps?|step_count|ก้าว)\s*[,;:\t=]\s*(\d+(?:\.\d+)?)/i);
-  const sleepHourMatch =
-    text.match(/(?:sleep(?:Hours|Duration|_hours)?|การนอน)\s*[,;:\t=]\s*(\d+(?:\.\d+)?)/i);
-  const sleepMinMatch =
-    text.match(/(?:sleepMinutes|sleep_duration_min|asleep_min)\s*[,;:\t=]\s*(\d+(?:\.\d+)?)/i);
+  const sleepHourMatch = text.match(
+    /(?:sleep(?:Hours|Duration|_hours)?|การนอน)\s*[,;:\t=]\s*(\d+(?:\.\d+)?)/i
+  );
+  const sleepMinMatch = text.match(
+    /(?:sleepMinutes|sleep_duration_min|asleep_min)\s*[,;:\t=]\s*(\d+(?:\.\d+)?)/i
+  );
+  const workoutMatch = text.match(
+    /(?:workout(?:Minutes|_min)?|exercise(?:Minutes|_min)?|active_?minutes|ออกกำลังกาย)\s*[,;:\t=]\s*(\d+(?:\.\d+)?)/i
+  );
   const hrMatch =
     text.match(/HeartRate[^>]*value="(\d+(?:\.\d+)?)"/i) ||
     text.match(/(?:heart_?rate|bpm|ชีพจร)\s*[,;:\t=]\s*(\d+(?:\.\d+)?)/i);
   const bpMatch = text.match(/(\d{2,3})\s*\/\s*(\d{2,3})\s*(?:mmhg)?/i);
 
-  const steps = stepMatch ? Math.round(Number(stepMatch[1])) : undefined;
-  const rawSleep = sleepHourMatch
-    ? Number(sleepHourMatch[1])
-    : sleepMinMatch
-    ? Number(sleepMinMatch[1]) / 60
-    : undefined;
-  const sleepHours =
-    rawSleep !== undefined && Number.isFinite(rawSleep)
-      ? Number((rawSleep > 24 ? rawSleep / 60 : rawSleep).toFixed(1))
-      : undefined;
-  const heartRateBpm = hrMatch ? Math.round(Number(hrMatch[1])) : undefined;
-  const bloodPressure = bpMatch ? `${bpMatch[1]}/${bpMatch[2]} mmHg` : undefined;
+  if (stepMatch) addStepsRecord(buckets, fallbackDate, Number(stepMatch[1]), true);
+  if (sleepHourMatch) {
+    const raw = Number(sleepHourMatch[1]);
+    addSleepMinutes(buckets, fallbackDate, raw > 24 ? raw : raw * 60, true);
+  } else if (sleepMinMatch) {
+    addSleepMinutes(buckets, fallbackDate, Number(sleepMinMatch[1]), true);
+  }
+  if (workoutMatch) {
+    addWorkoutRecord(buckets, fallbackDate, Number(workoutMatch[1]), 'ออกกำลังกาย');
+  }
+  if (hrMatch) {
+    const hr = Math.round(Number(hrMatch[1]));
+    if (hr >= 30 && hr <= 240) ensureBucket(buckets, fallbackDate).heartRateValues.push(hr);
+  }
+  if (bpMatch) {
+    ensureBucket(buckets, fallbackDate).bloodPressure = `${bpMatch[1]}/${bpMatch[2]} mmHg`;
+  }
+}
+
+function parseSingleTextPayload(
+  text: string,
+  fileName: string,
+  buckets: Map<string, MutableDailyBucket>,
+  fallbackDate: string
+): void {
+  const lowerName = fileName.toLowerCase();
+  const trimmed = text.trim();
+  if (!trimmed) return;
+
+  if (lowerName.endsWith('.json') || trimmed.startsWith('{') || trimmed.startsWith('[')) {
+    try {
+      const json = JSON.parse(trimmed);
+      parseJsonObjectNode(json, buckets, fallbackDate);
+      return;
+    } catch {
+      // fall through to text/csv parsers
+    }
+  }
+
+  if (lowerName.endsWith('.xml') || trimmed.includes('<HealthData') || trimmed.includes('HKQuantityTypeIdentifier')) {
+    parseAppleHealthXml(trimmed, buckets, fallbackDate);
+    return;
+  }
+
+  if (lowerName.endsWith('.csv') || (trimmed.includes(',') && trimmed.includes('\n'))) {
+    parseCsvText(trimmed, fileName, buckets, fallbackDate);
+  }
+
+  if (buckets.size === 0) {
+    parseGenericFallbackText(trimmed, buckets, fallbackDate);
+  }
+}
+
+export async function parseHealthExportFile(
+  file: File,
+  preferredTodayKey?: string
+): Promise<ParsedHealthSync> {
+  const fallbackDate = preferredTodayKey || getLocalTodayIso();
+  const lowerName = file.name.toLowerCase();
+  const buckets = new Map<string, MutableDailyBucket>();
+  let sampleForPlatform = '';
+
+  if (lowerName.endsWith('.zip')) {
+    const buffer = await file.arrayBuffer();
+    const entries = unzipSync(new Uint8Array(buffer));
+    const entryNames = Object.keys(entries);
+    for (const entryName of entryNames) {
+      const lowerEntry = entryName.toLowerCase();
+      if (
+        lowerEntry.startsWith('__macosx/') ||
+        lowerEntry.endsWith('/') ||
+        !/\.(json|csv|xml|txt)$/i.test(lowerEntry)
+      ) {
+        continue;
+      }
+      const bytes = entries[entryName];
+      // Skip oversized unrelated blobs > 35MB in browser memory
+      if (!bytes || bytes.byteLength === 0 || bytes.byteLength > 35 * 1024 * 1024) {
+        continue;
+      }
+      try {
+        const decoded = strFromU8(bytes);
+        if (!sampleForPlatform) sampleForPlatform = `${entryName} ${decoded.slice(0, 600)}`;
+        parseSingleTextPayload(decoded, entryName, buckets, fallbackDate);
+      } catch {
+        // skip corrupted or binary inner entries
+      }
+    }
+  } else {
+    const text = await file.text();
+    sampleForPlatform = text.slice(0, 1200);
+    parseSingleTextPayload(text, file.name, buckets, fallbackDate);
+  }
+
+  const detectedPlatform = detectPlatformFromNameAndText(file.name, sampleForPlatform);
+  const nowIso = new Date().toISOString();
+
+  // Convert buckets to sorted HealthDailyRecord[] (newest first, capped at 180 days)
+  const records: HealthDailyRecord[] = Array.from(buckets.values())
+    .map((b): HealthDailyRecord | null => {
+      const steps =
+        b.stepsMax > 0
+          ? b.stepsMax
+          : b.stepsSum > 0
+          ? Math.min(250000, b.stepsSum)
+          : undefined;
+      const sleepHoursRaw =
+        b.sleepHoursDirect !== undefined
+          ? b.sleepHoursDirect
+          : b.sleepMinutesSum > 0
+          ? Number((b.sleepMinutesSum / 60).toFixed(1))
+          : undefined;
+      const sleepHours =
+        sleepHoursRaw !== undefined && sleepHoursRaw > 0 && sleepHoursRaw <= 24
+          ? sleepHoursRaw
+          : undefined;
+      const workoutMinutes =
+        b.workoutMinutesSum > 0 ? Math.min(1440, Math.round(b.workoutMinutesSum)) : undefined;
+      const workoutSessions = b.workoutSessions > 0 ? b.workoutSessions : undefined;
+      const workoutTypes =
+        b.workoutTypes.size > 0 ? Array.from(b.workoutTypes).slice(0, 5) : undefined;
+      const calories = b.caloriesSum > 0 ? Math.round(b.caloriesSum) : undefined;
+      const heartRateBpm =
+        b.heartRateValues.length > 0
+          ? Math.round(
+              b.heartRateValues.reduce((s, v) => s + v, 0) / b.heartRateValues.length
+            )
+          : undefined;
+
+      if (
+        steps === undefined &&
+        sleepHours === undefined &&
+        workoutMinutes === undefined &&
+        calories === undefined &&
+        heartRateBpm === undefined &&
+        !b.bloodPressure
+      ) {
+        return null;
+      }
+
+      return {
+        date: b.date,
+        ...(steps !== undefined ? { steps } : {}),
+        ...(sleepHours !== undefined
+          ? { sleepHours, sleepQuality: deriveSleepQuality(sleepHours) }
+          : {}),
+        ...(workoutMinutes !== undefined ? { workoutMinutes } : {}),
+        ...(workoutSessions !== undefined ? { workoutSessions } : {}),
+        ...(workoutTypes ? { workoutTypes } : {}),
+        ...(calories !== undefined ? { calories } : {}),
+        ...(heartRateBpm !== undefined ? { heartRateBpm } : {}),
+        ...(b.bloodPressure ? { bloodPressure: b.bloodPressure } : {}),
+        source: detectedPlatform,
+        updatedAt: nowIso,
+      };
+    })
+    .filter((r): r is HealthDailyRecord => r !== null)
+    .sort((a, b) => (a.date < b.date ? 1 : -1))
+    .slice(0, 180);
+
+  const primaryRecord =
+    records.find((r) => r.date === fallbackDate) || records[0] || null;
 
   return {
-    sleepHours,
-    sleepQuality: deriveSleepQuality(sleepHours),
-    steps,
-    heartRateBpm,
-    bloodPressure,
-    sourceLabel: `อุปกรณ์สุขภาพ (${file.name})`,
+    sleepHours: primaryRecord?.sleepHours,
+    sleepQuality: primaryRecord?.sleepQuality,
+    steps: primaryRecord?.steps,
+    workoutMinutes: primaryRecord?.workoutMinutes,
+    workoutSessions: primaryRecord?.workoutSessions,
+    workoutTypes: primaryRecord?.workoutTypes,
+    calories: primaryRecord?.calories,
+    heartRateBpm: primaryRecord?.heartRateBpm,
+    bloodPressure: primaryRecord?.bloodPressure,
+    sourceLabel: detectedPlatform,
+    detectedPlatform,
+    records,
+    latestDate: primaryRecord?.date,
   };
 }
 
@@ -222,7 +1041,7 @@ export async function connectBluetoothHeartRate(): Promise<{
   };
   if (!nav.bluetooth) {
     throw new Error(
-      'แอป APK แบบ WebView หรือเบราว์เซอร์นี้ไม่รองรับการเชื่อมต่อ Bluetooth โดยตรง — กรุณากรอกค่าการนอน/จำนวนก้าว/ความดันด้านล่าง หรือนำเข้าไฟล์จาก Health Connect / Samsung Health / Apple Health ค่ะ'
+      'แอป APK แบบ WebView หรือเบราว์เซอร์นี้ไม่รองรับการเชื่อมต่อ Bluetooth โดยตรง — แนะนำนำเข้าไฟล์จาก Health Connect / Samsung Health / Huawei Health / Apple Health แทนค่ะ'
     );
   }
 

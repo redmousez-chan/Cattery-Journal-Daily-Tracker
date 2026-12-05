@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Activity,
   ArrowLeft,
   ArrowRight,
   Bell,
@@ -47,6 +48,10 @@ import {
   inferReminderPeriodFromTime,
 } from '../utils/goalPeriod';
 import { getLogicalTodayDate } from '../utils/logicalDate';
+import {
+  inferHealthConnectMetricForGoal,
+  type HealthGoalMetric,
+} from '../services/weatherAndHealth';
 import { CatSvg } from './CatSvg';
 
 interface OnboardingModalProps {
@@ -235,6 +240,8 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
     DIMENSION_MAP[initialDimension || 'physical'].defaultCatCoat
   );
   const [catName, setCatName] = useState('');
+  const [healthConnectAutoSync, setHealthConnectAutoSync] = useState<boolean>(false);
+  const [healthConnectMetric, setHealthConnectMetric] = useState<HealthGoalMetric>('steps');
   const hasSubmittedRef = useRef(false);
   const existingNamesRef = useRef(existingCatNames);
   const existingCoatsRef = useRef(existingCatCoats);
@@ -300,7 +307,12 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
       }
       setCatCoat(editingGoal.catCoat);
       setCatName(editingCatName === 'น้องแมวปริศนา' ? '' : editingCatName);
+      const inferredEditMetric =
+        editingGoal.healthConnectMetric || inferHealthConnectMetricForGoal(editingGoal);
+      setHealthConnectAutoSync(Boolean(editingGoal.healthConnectAutoSync));
+      setHealthConnectMetric(inferredEditMetric || 'steps');
     } else {
+      const isFirstEver = isFirstTime || existingCoatsRef.current.length === 0;
       const dim = initialTemplate?.dimension || initialDimension || 'physical';
       const firstSample = initialTemplate || SAMPLE_GOALS_BY_DIMENSION[dim][0];
       setStep(initialTemplate ? 2 : 1);
@@ -312,7 +324,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
       setStartMode(initialTemplate ? 'full' : 'mini');
       setIsCustomGoal(false);
       setDimension(dim);
-      setCatCoat(pickDiverseCatCoat(dim, existingCoatsRef.current));
+      setCatCoat(isFirstEver ? 'ginger' : pickDiverseCatCoat(dim, existingCoatsRef.current));
       setVision(firstSample?.vision || '');
       setHorizon(firstSample?.horizon || 'month');
       setTitle(firstSample?.title || '');
@@ -341,9 +353,25 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
       setReminderPeriods([inferredPeriod]);
       setUseExactReminderTime(false);
       setReminderTime(suggestedTime);
-      setCatName(pickUniqueCatName(existingNamesRef.current, language));
+      setCatName(
+        isFirstEver
+          ? isEn
+            ? 'Kaitun'
+            : 'ไข่ตุ๋น'
+          : pickUniqueCatName(existingNamesRef.current, language)
+      );
+      const inferredSampleMetric = firstSample
+        ? inferHealthConnectMetricForGoal({
+            dimension: firstSample.dimension,
+            title: firstSample.title,
+            unit: firstSample.unit,
+            actionPlanTitle: firstSample.actionPlanTitle,
+          })
+        : null;
+      setHealthConnectAutoSync(Boolean(inferredSampleMetric));
+      setHealthConnectMetric(inferredSampleMetric || 'steps');
     }
-  }, [isOpen, initialDimension, initialTemplate, editingGoal, editingCatName, defaultFamilyShared, language]);
+  }, [isOpen, initialDimension, initialTemplate, editingGoal, editingCatName, defaultFamilyShared, language, isFirstTime, isEn]);
 
   const samplesForDim = useMemo(() => {
     if (isFamilyShared) {
@@ -423,7 +451,8 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
     setIsCustomGoal(false);
     setDimension(tpl.dimension);
     if (!isEditing) {
-      setCatCoat(pickDiverseCatCoat(tpl.dimension, existingCoatsRef.current));
+      const isFirstEver = isFirstTime || existingCoatsRef.current.length === 0;
+      setCatCoat(isFirstEver ? 'ginger' : pickDiverseCatCoat(tpl.dimension, existingCoatsRef.current));
     }
     setTitle(tpl.title);
     setVision(tpl.vision);
@@ -439,6 +468,15 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
     setPeriodicFreq(setup.periodicFreq);
     setPeriodTarget(setup.periodTarget);
     setTotalTarget(setup.totalTarget);
+
+    const inferredMetric = inferHealthConnectMetricForGoal({
+      dimension: tpl.dimension,
+      title: tpl.title,
+      unit: tpl.unit,
+      actionPlanTitle: tpl.actionPlanTitle,
+    });
+    setHealthConnectAutoSync(Boolean(inferredMetric));
+    if (inferredMetric) setHealthConnectMetric(inferredMetric);
 
     if (mode === 'mini') {
       setActionPlanTitle(tpl.miniHabitLabel);
@@ -667,9 +705,12 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
       habitTrigger: habitMode === 'negative' ? habitTrigger.trim() || undefined : undefined,
       habitReplacement: habitMode === 'negative' ? habitReplacement.trim() || undefined : undefined,
       isFamilyShared: isFamilyShared ? true : undefined,
+      healthConnectAutoSync: dimension === 'physical' ? healthConnectAutoSync : false,
+      healthConnectMetric:
+        dimension === 'physical' && healthConnectAutoSync ? healthConnectMetric : undefined,
       rewardUnitLabel: isEn
-        ? 'Log your first step to unlock your companion cat and earn matching cat treats.'
-        : 'เริ่มบันทึกความคืบหน้าครั้งแรกเพื่อปลดล็อคน้องแมว และรับอาหารตามสัดส่วนเป้า',
+        ? 'Reach 100% completion to unlock a new companion cat and earn matching cat treats.'
+        : 'สำเร็จ 100% รับแมวตัวใหม่ และรับอาหารตามสัดส่วนเป้า',
     };
 
     if (dimension === 'finance' && enableBudgetWithGoal && onSyncBudgetFromGoal) {
@@ -1767,124 +1808,188 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                 </div>
               )}
 
-              {/* Companion Cat Card: Mystery Box for New / Unrevealed Goals (No Breed Spoiler!) */}
-              {isEditing && editingCatUnlocked ? (
-                <div className="rounded-3xl bujo-dots bg-[#FAF6EC] dark:bg-[#111A15] border border-black/8 dark:border-white/10 p-4 space-y-3 overflow-hidden">
-                  <div className="flex items-start gap-3.5">
-                    <div className="flex flex-col items-center gap-1 shrink-0">
-                      <CatSvg
-                        coat={catCoat}
-                        animState="idle"
-                        variantSeed={editingGoal?.id || catCoat}
-                        size={82}
-                      />
-                    </div>
-                    <div className="space-y-2 min-w-0 flex-1">
-                      <div>
-                        <h3 className="text-sm font-semibold text-[#1A2620] dark:text-white">
-                          {isEn ? 'Companion Cat for This Goal' : 'น้องแมวคู่ใจประจำเป้าหมายนี้'}
-                        </h3>
-                        <p className="text-[11px] text-[#5E6B63] dark:text-[#98A69D] mt-0.5">
+              {/* Optional Health Connect Auto-Sync for Physical / Health Goals */}
+              {dimension === 'physical' && (
+                <div className="rounded-2xl border border-[#2F6B4F]/30 bg-[#F3FAF6] dark:bg-[#13221A] p-3.5 space-y-2.5">
+                  <label className="flex items-start gap-2.5 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={healthConnectAutoSync}
+                      onChange={(e) => setHealthConnectAutoSync(e.target.checked)}
+                      className="mt-0.5 w-4 h-4 accent-[#2F6B4F] shrink-0"
+                    />
+                    <div className="min-w-0 flex-1">
+                      <div className="text-xs font-semibold text-[#1A2620] dark:text-[#EDF2EE] flex items-center gap-1.5">
+                        <Activity className="w-3.5 h-3.5 text-[#2F6B4F] dark:text-[#7AC49D] shrink-0" />
+                        <span>
                           {isEn
-                            ? `${getCatCoatMeta(catCoat).breedEn} · ${DIMENSION_MAP[dimension].labelEn}`
-                            : `${getCatCoatMeta(catCoat).breedTh} · มิติ${DIMENSION_MAP[dimension].labelTh}`}
-                        </p>
+                            ? 'Auto-sync from Health Connect'
+                            : 'ดึงข้อมูลอัตโนมัติจาก Health Connect'}
+                        </span>
                       </div>
-                      <div className="flex items-center gap-1.5">
-                        <input
-                          type="text"
-                          value={catName}
-                          onChange={(e) => setCatName(e.target.value)}
-                          maxLength={24}
-                          placeholder={
-                            isEn ? 'Cat nickname (e.g. Mochi)' : 'ชื่อเล่นน้องแมว (เช่น ถุงทอง, กะทิ, โมจิ)'
-                          }
-                          className="flex-1 min-w-0 min-h-[38px] rounded-xl border border-black/12 dark:border-white/15 bg-white dark:bg-[#101714] px-3 text-xs"
-                        />
-                        <button
-                          type="button"
-                          onClick={handleRollNewCatName}
-                          title={isEn ? 'Roll cute nickname' : 'สุ่มชื่อเล่นใหม่'}
-                          aria-label={isEn ? 'Roll cute nickname' : 'สุ่มชื่อเล่นใหม่'}
-                          className="min-h-[38px] px-2.5 rounded-xl border border-black/12 dark:border-white/15 bg-white dark:bg-[#101714] hover:border-[#2F6B4F] text-xs font-medium shrink-0"
-                        >
-                          🎲
-                        </button>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              ) : (
-                <div className="rounded-3xl bujo-dots bg-[#FAF6EC] dark:bg-[#111A15] border border-dashed border-[#2F6B4F]/35 dark:border-white/15 p-4 space-y-3 overflow-hidden">
-                  <div className="flex items-start gap-3.5">
-                    <div className="w-[86px] h-[86px] rounded-2xl bg-[#1F2A25]/8 dark:bg-black/35 border border-black/10 dark:border-white/10 flex flex-col items-center justify-center shrink-0">
-                      <CatSvg
-                        coat={catCoat}
-                        locked
-                        size={76}
-                      />
-                    </div>
-                    <div className="space-y-2 min-w-0 flex-1">
-                      <div>
-                        <div className="text-[11px] font-medium text-[#2F6B4F] dark:text-[#7AC49D]">
-                          {isFamilyShared
-                            ? isEn
-                              ? `Family Co-op · ${DIMENSION_MAP[dimension].labelEn}`
-                              : `เป้าหมายร่วมครอบครัว · มิติ${DIMENSION_MAP[dimension].labelTh}`
-                            : isEn
-                            ? `${DIMENSION_MAP[dimension].labelEn} · Mystery Breed`
-                            : `มิติ${DIMENSION_MAP[dimension].labelTh} · ลุ้นสายพันธุ์พิเศษ`}
-                        </div>
-                        <h3 className="text-sm font-semibold text-[#1A2620] dark:text-white mt-0.5">
-                          {isEn ? 'Mystery Cat Waiting to Debut' : 'น้องแมวปริศนารอเปิดตัว'}
-                        </h3>
-                      </div>
-                      <p className="text-xs text-[#5E6B63] dark:text-[#98A69D] leading-relaxed">
-                        {(() => {
-                          const dimLabelTh = DIMENSION_MAP[dimension].labelTh;
-                          const dimLabelEn = DIMENSION_MAP[dimension].labelEn;
-                          if (isFamilyShared) {
-                            return isEn
-                              ? `A mystery ${dimLabelEn} cat is waiting to greet your family... Log the first progress on this shared goal to reveal who it is ✨`
-                              : `น้องแมวปริศนาสายมิติ${dimLabelTh}กำลังรอทักทายครอบครัวคุณอยู่... บันทึกความคืบหน้าของเป้าหมายนี้ครั้งแรกเพื่อเปิดตัวน้องแมวกันเถอะ ✨`;
-                          }
-                          return isEn
-                            ? `A mystery ${dimLabelEn} cat is waiting to say hello... Log your first progress on this goal to reveal their breed and welcome them home ✨`
-                            : `น้องแมวปริศนาสายมิติ${dimLabelTh}กำลังรอทักทายคุณอยู่... บันทึกความคืบหน้าของเป้าหมายนี้ครั้งแรกเพื่อเปิดตัวน้องแมวกันเถอะ ✨`;
-                        })()}
+                      <p className="text-[11px] text-[#5E6B63] dark:text-[#98A69D] mt-0.5 leading-relaxed">
+                        {isEn
+                          ? 'Automatically update this goal bar from synced Health Connect steps, sleep, or workout minutes.'
+                          : 'อัปเดตหลอดความคืบหน้าและให้รางวัลอัตโนมัติจากข้อมูล Health Connect (ก้าวเดิน, การนอน, ออกกำลังกาย)'}
                       </p>
-                      <div className="space-y-1 pt-0.5">
-                        <label className="block text-[11px] font-medium text-[#5E6B63] dark:text-[#98A69D]">
-                          {isEn
-                            ? 'Pre-name your mystery cat (optional)'
-                            : 'ตั้งชื่อเล่นให้น้องแมวรอล่วงหน้าได้นะ'}
-                        </label>
-                        <div className="flex items-center gap-1.5">
-                          <input
-                            type="text"
-                            value={catName}
-                            onChange={(e) => setCatName(e.target.value)}
-                            maxLength={24}
-                            placeholder={
-                              isEn ? 'Cat nickname (e.g. Mochi)' : 'ชื่อเล่นน้องแมว (เช่น ถุงทอง, กะทิ, โมจิ)'
-                            }
-                            className="flex-1 min-w-0 min-h-[40px] rounded-xl border border-black/12 dark:border-white/15 bg-white dark:bg-[#101714] px-3 text-xs"
-                          />
-                          <button
-                            type="button"
-                            onClick={handleRollNewCatName}
-                            title={isEn ? 'Roll cute nickname' : 'สุ่มชื่อเล่นใหม่'}
-                            aria-label={isEn ? 'Roll cute nickname' : 'สุ่มชื่อเล่นใหม่'}
-                            className="min-h-[40px] min-w-[40px] px-2.5 rounded-xl border border-black/12 dark:border-white/15 bg-white dark:bg-[#101714] hover:border-[#2F6B4F] text-sm font-medium shrink-0 flex items-center justify-center"
-                          >
-                            🎲
-                          </button>
-                        </div>
-                      </div>
                     </div>
-                  </div>
+                  </label>
+
+                  {healthConnectAutoSync && (
+                    <div className="flex flex-wrap gap-1.5 pt-0.5">
+                      {(
+                        [
+                          { id: 'steps' as const, emoji: '👟', labelTh: 'ก้าวเดิน', labelEn: 'Steps' },
+                          { id: 'sleep' as const, emoji: '😴', labelTh: 'การนอน (ชม.)', labelEn: 'Sleep (hrs)' },
+                          { id: 'workout' as const, emoji: '🏃', labelTh: 'ออกกำลังกาย (นาที)', labelEn: 'Workouts (min)' },
+                        ] as const
+                      ).map((opt) => (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() => setHealthConnectMetric(opt.id)}
+                          className={`min-h-[34px] px-2.5 rounded-xl text-[11px] font-semibold border transition-colors ${
+                            healthConnectMetric === opt.id
+                              ? 'bg-[#2F6B4F] text-white border-[#2F6B4F]'
+                              : 'bg-white dark:bg-[#101714] border-black/10 dark:border-white/12 text-[#1A2620] dark:text-[#EDF2EE]'
+                          }`}
+                        >
+                          {opt.emoji} {isEn ? opt.labelEn : opt.labelTh}
+                        </button>
+                      ))}
+                    </div>
+                  )}
                 </div>
               )}
+
+              {/* Companion Cat Card: Unlocked Starter Cat for 1st Goal; Mystery Completion Reward for 2nd+ Goals */}
+              {(() => {
+                const isStarterFirstGoal =
+                  !isEditing && (isFirstTime || existingCatCoats.length === 0);
+                const previewCoat: CatCoat = isStarterFirstGoal ? 'ginger' : catCoat;
+                if ((isEditing && editingCatUnlocked) || isStarterFirstGoal) {
+                  return (
+                    <div className="rounded-3xl bujo-dots bg-[#FAF6EC] dark:bg-[#111A15] border border-[#2F6B4F]/30 dark:border-[#7AC49D]/25 p-4 space-y-3 overflow-hidden">
+                      <div className="flex items-start gap-3.5">
+                        <div className="flex flex-col items-center gap-1 shrink-0">
+                          <CatSvg
+                            coat={previewCoat}
+                            animState="happy"
+                            variantSeed={editingGoal?.id || previewCoat}
+                            size={82}
+                          />
+                        </div>
+                        <div className="space-y-2 min-w-0 flex-1">
+                          <div>
+                            {isStarterFirstGoal && (
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-500/15 text-[#2F6B4F] dark:text-[#7AC49D] text-[10px] font-bold mb-1">
+                                🐾 {isEn ? 'Unlocks Immediately in Living Room' : 'ปลดล็อกเข้าบ้านทันทีที่สร้างเป้าแรก'}
+                              </span>
+                            )}
+                            <h3 className="text-sm font-semibold text-[#1A2620] dark:text-white">
+                              {isStarterFirstGoal
+                                ? isEn
+                                  ? 'Your Starter Companion: Kaitun'
+                                  : 'น้องแมวคู่ใจตัวแรก: น้องไข่ตุ๋น (ส้มอ้วนนำโชค)'
+                                : isEn
+                                ? 'Companion Cat for This Goal'
+                                : 'น้องแมวคู่ใจประจำเป้าหมายนี้'}
+                            </h3>
+                            <p className="text-[11px] text-[#5E6B63] dark:text-[#98A69D] mt-0.5">
+                              {isEn
+                                ? `${getCatCoatMeta(previewCoat).breedEn} · ${DIMENSION_MAP[dimension].labelEn}`
+                                : `${getCatCoatMeta(previewCoat).breedTh} · มิติ${DIMENSION_MAP[dimension].labelTh}`}
+                            </p>
+                          </div>
+                          <div className="flex items-center gap-1.5">
+                            <input
+                              type="text"
+                              value={catName}
+                              onChange={(e) => setCatName(e.target.value)}
+                              maxLength={24}
+                              placeholder={
+                                isEn ? 'Cat nickname (e.g. Kaitun)' : 'ชื่อเล่นน้องแมว (เช่น ไข่ตุ๋น, ถุงทอง, โมจิ)'
+                              }
+                              className="flex-1 min-w-0 min-h-[38px] rounded-xl border border-black/12 dark:border-white/15 bg-white dark:bg-[#101714] px-3 text-xs"
+                            />
+                            <button
+                              type="button"
+                              onClick={handleRollNewCatName}
+                              title={isEn ? 'Roll cute nickname' : 'สุ่มชื่อเล่นใหม่'}
+                              aria-label={isEn ? 'Roll cute nickname' : 'สุ่มชื่อเล่นใหม่'}
+                              className="min-h-[38px] px-2.5 rounded-xl border border-black/12 dark:border-white/15 bg-white dark:bg-[#101714] hover:border-[#2F6B4F] text-xs font-medium shrink-0"
+                            >
+                              🎲
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                }
+
+                return (
+                  <div className="rounded-3xl bujo-dots bg-[#FAF6EC] dark:bg-[#111A15] border border-dashed border-amber-500/45 dark:border-amber-400/30 p-4 space-y-3 overflow-hidden">
+                    <div className="flex items-start gap-3.5">
+                      <div className="w-[86px] h-[86px] rounded-2xl bg-[#1F2A25]/8 dark:bg-black/35 border border-black/10 dark:border-white/10 flex flex-col items-center justify-center shrink-0">
+                        <CatSvg coat={catCoat} locked size={76} />
+                      </div>
+                      <div className="space-y-2 min-w-0 flex-1">
+                        <div>
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-500/15 text-[#8A4D0F] dark:text-[#F4CA86] text-[10px] font-bold mb-1">
+                            🎁 {isEn ? 'Reach 100% to Unlock a New Cat' : 'สำเร็จ 100% รับแมวตัวใหม่'}
+                          </span>
+                          <h3 className="text-sm font-semibold text-[#1A2620] dark:text-white">
+                            {isEn ? 'Goal Completion Reward' : 'รางวัลเมื่อทำเป้าหมายครบกำหนด'}
+                          </h3>
+                          <div className="text-[11px] font-medium text-[#2F6B4F] dark:text-[#7AC49D] mt-0.5">
+                            {isFamilyShared
+                              ? isEn
+                                ? `Family Co-op · ${DIMENSION_MAP[dimension].labelEn}`
+                                : `เป้าหมายร่วมครอบครัว · มิติ${DIMENSION_MAP[dimension].labelTh}`
+                              : isEn
+                              ? `${DIMENSION_MAP[dimension].labelEn} · Mystery Cat Breed`
+                              : `มิติ${DIMENSION_MAP[dimension].labelTh} · ลุ้นรับแมวตัวใหม่`}
+                          </div>
+                        </div>
+                        <p className="text-xs text-[#5E6B63] dark:text-[#98A69D] leading-relaxed">
+                          {isEn
+                            ? 'Complete this goal to reveal and welcome a new mystery cat into your Cattery home ✨'
+                            : 'ทำเป้าหมายนี้ให้สำเร็จครบกำหนดเพื่อเปิดตัวและรับน้องแมวตัวใหม่เข้าบ้านแมวของคุณ ✨'}
+                        </p>
+                        <div className="space-y-1 pt-0.5">
+                          <label className="block text-[11px] font-medium text-[#5E6B63] dark:text-[#98A69D]">
+                            {isEn
+                              ? 'Pre-name your reward cat (optional)'
+                              : 'ตั้งชื่อเล่นให้น้องแมวรอล่วงหน้าได้นะ'}
+                          </label>
+                          <div className="flex items-center gap-1.5">
+                            <input
+                              type="text"
+                              value={catName}
+                              onChange={(e) => setCatName(e.target.value)}
+                              maxLength={24}
+                              placeholder={
+                                isEn ? 'Cat nickname (e.g. Mochi)' : 'ชื่อเล่นน้องแมว (เช่น ถุงทอง, กะทิ, โมจิ)'
+                              }
+                              className="flex-1 min-w-0 min-h-[40px] rounded-xl border border-black/12 dark:border-white/15 bg-white dark:bg-[#101714] px-3 text-xs"
+                            />
+                            <button
+                              type="button"
+                              onClick={handleRollNewCatName}
+                              title={isEn ? 'Roll cute nickname' : 'สุ่มชื่อเล่นใหม่'}
+                              aria-label={isEn ? 'Roll cute nickname' : 'สุ่มชื่อเล่นใหม่'}
+                              className="min-h-[40px] min-w-[40px] px-2.5 rounded-xl border border-black/12 dark:border-white/15 bg-white dark:bg-[#101714] hover:border-[#2F6B4F] text-sm font-medium shrink-0 flex items-center justify-center"
+                            >
+                              🎲
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })()}
 
               <div
                 className={`p-3.5 rounded-2xl border text-sm space-y-1.5 ${

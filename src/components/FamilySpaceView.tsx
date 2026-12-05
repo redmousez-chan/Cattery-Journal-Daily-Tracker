@@ -822,16 +822,16 @@ export const FamilySpaceView: React.FC<FamilySpaceViewProps> = ({
         {privacyOpen && (
           <div className="mt-4 pt-4 border-t border-black/8 dark:border-white/10 space-y-3">
             <div className="flex items-center justify-between gap-2">
-              <div className="text-xs font-semibold flex items-center gap-1.5">
-                <ShieldCheck className="w-4 h-4 text-[#2F6B4F] dark:text-[#7AC49D]" />
-                <span>
+              <div className="text-xs font-semibold flex items-center gap-1.5 min-w-0 flex-1">
+                <ShieldCheck className="w-4 h-4 text-[#2F6B4F] dark:text-[#7AC49D] shrink-0" />
+                <span className="break-words">
                   {isEn ? 'What I share with this home' : 'ข้อมูลของฉันที่เลือกแชร์ในบ้านนี้'}
                 </span>
               </div>
               <button
                 type="button"
                 onClick={() => setPrivacyOpen(false)}
-                className="text-xs text-[#5E6B63] hover:text-[#2F6B4F]"
+                className="text-xs text-[#5E6B63] hover:text-[#2F6B4F] whitespace-nowrap shrink-0"
               >
                 {isEn ? 'Done' : 'เสร็จสิ้น'}
               </button>
@@ -1194,14 +1194,15 @@ export const FamilySpaceView: React.FC<FamilySpaceViewProps> = ({
             onSubmit={handleCreateGoalSubmit}
             className="rounded-2xl bg-[#FAF8F4] dark:bg-white/[0.04] border border-[#2F6B4F]/25 p-4 space-y-3.5"
           >
-            <div className="flex items-center justify-between">
-              <div className="text-xs font-semibold text-[#2F6B4F] dark:text-[#7AC49D]">
+            <div className="flex items-center justify-between gap-2">
+              <div className="text-xs font-semibold text-[#2F6B4F] dark:text-[#7AC49D] min-w-0 flex-1 break-words">
                 {isEn ? 'Create a Co-op Goal Together' : 'ตั้งเป้าหมายใหม่ที่ทำร่วมกันทั้งบ้าน'}
               </div>
               <button
                 type="button"
                 onClick={() => setShowCreateGoal(false)}
-                className="p-1 rounded-lg hover:bg-black/5 dark:hover:bg-white/10"
+                aria-label={isEn ? 'Close' : 'ปิด'}
+                className="p-1 rounded-lg hover:bg-black/5 dark:hover:bg-white/10 shrink-0"
               >
                 <X className="w-4 h-4" />
               </button>

@@ -12,6 +12,7 @@ import {
   Heart,
   LayoutGrid,
   Mic,
+  NotebookPen,
   Plus,
   Search,
   Settings,
@@ -290,6 +291,9 @@ export default function App() {
     setNotificationsEnabled,
     updatePwaReminderSettings,
     applyGoogleFitSync,
+    setHealthConnectSettings,
+    applyHealthConnectImport,
+    syncHealthConnectGoalsNow,
     dismissGoalReminderToday,
     restoreGoalReminderToday,
     dismissWelcomeOnboarding,
@@ -2605,6 +2609,13 @@ export default function App() {
             onLogFamilyGoalProgress={handleLogFamilyGoalProgress}
             onSendFamilyCheer={handleSendFamilyCheer}
             onOpenFamilyManage={openFamilyManagement}
+            onToggleGoalHealthConnect={(goalId, enabled) => {
+              updateGoal(goalId, { healthConnectAutoSync: enabled });
+              if (enabled) {
+                window.setTimeout(() => syncHealthConnectGoalsNow(todayKey, goalId), 40);
+              }
+            }}
+            onSyncHealthConnectGoalsNow={syncHealthConnectGoalsNow}
           />
           </ErrorBoundary>
         )}
@@ -2673,6 +2684,15 @@ export default function App() {
             }}
             onLogFamilyGoalProgress={(goalId, delta) => handleLogFamilyGoalProgress(goalId, delta)}
             onSendFamilyCheer={handleSendFamilyCheer}
+            onImportHealthConnect={applyHealthConnectImport}
+            onSetHealthConnectSettings={setHealthConnectSettings}
+            onSyncHealthConnectGoalsNow={syncHealthConnectGoalsNow}
+            onToggleGoalHealthConnect={(goalId, enabled) => {
+              updateGoal(goalId, { healthConnectAutoSync: enabled });
+              if (enabled) {
+                window.setTimeout(() => syncHealthConnectGoalsNow(todayKey, goalId), 40);
+              }
+            }}
           />
           </ErrorBoundary>
         )}
@@ -3019,20 +3039,38 @@ export default function App() {
       {/* Global Floating + Speed-Dial Button (Bottom-Right) */}
       <div className="fixed bottom-20 right-4 md:bottom-6 md:right-6 z-[45] flex flex-col items-end gap-2.5">
         {fabOpen && (
-          <div className="w-[216px] sm:w-[228px] flex flex-col items-stretch gap-2 mb-1">
+          <div className="w-auto min-w-[208px] max-w-[calc(100vw-2rem)] sm:min-w-[228px] flex flex-col items-stretch gap-2 mb-1">
+            {/* 1. จดบันทึก */}
             <button
               type="button"
               onClick={() => {
                 setFabOpen(false);
-                openOnboarding();
+                setQuickNoteContext({ type: 'note' });
+                setQuickNoteOpen(true);
               }}
               className="w-full min-h-[46px] px-3.5 rounded-2xl bg-white dark:bg-[#17211C] border border-black/10 dark:border-white/15 shadow-xl text-xs sm:text-sm font-medium text-[#1A2620] dark:text-[#E8ECE9] flex items-center gap-3 hover:border-[#2F6B4F] active:scale-[0.98] transition-all whitespace-nowrap"
             >
-              <span className="w-7 h-7 rounded-xl bg-[#2E8279]/14 text-[#2E8279] dark:text-[#75C7BE] flex items-center justify-center shrink-0">
-                <Target className="w-4 h-4" />
+              <span className="w-7 h-7 rounded-xl bg-rose-500/12 text-[#C4557A] dark:text-[#F08CAE] flex items-center justify-center shrink-0">
+                <NotebookPen className="w-4 h-4" />
               </span>
-              <span className="truncate">{isEn ? 'Create New Goal' : 'สร้างเป้าหมายใหม่'}</span>
+              <span className="truncate">{isEn ? 'Write Note' : 'จดบันทึก'}</span>
             </button>
+            {/* 2. รายรับรายจ่าย */}
+            <button
+              type="button"
+              onClick={() => {
+                setFabOpen(false);
+                setQuickTxContext({});
+                setQuickTxOpen(true);
+              }}
+              className="w-full min-h-[46px] px-3.5 rounded-2xl bg-white dark:bg-[#17211C] border border-black/10 dark:border-white/15 shadow-xl text-xs sm:text-sm font-medium text-[#1A2620] dark:text-[#E8ECE9] flex items-center gap-3 hover:border-[#2F6B4F] active:scale-[0.98] transition-all whitespace-nowrap"
+            >
+              <span className="w-7 h-7 rounded-xl bg-emerald-500/12 text-emerald-600 dark:text-emerald-300 flex items-center justify-center shrink-0">
+                <Wallet className="w-4 h-4" />
+              </span>
+              <span className="truncate">{isEn ? 'Income / Expense' : 'รายรับรายจ่าย'}</span>
+            </button>
+            {/* 3. เพิ่มงานใหม่ */}
             <button
               type="button"
               onClick={() => {
@@ -3047,34 +3085,21 @@ export default function App() {
               </span>
               <span className="truncate">{isEn ? 'Add New Task' : 'เพิ่มงานใหม่'}</span>
             </button>
+            {/* 4. เพิ่มเป้าหมายใหม่ */}
             <button
               type="button"
               onClick={() => {
                 setFabOpen(false);
-                setQuickTxContext({});
-                setQuickTxOpen(true);
+                openOnboarding();
               }}
               className="w-full min-h-[46px] px-3.5 rounded-2xl bg-white dark:bg-[#17211C] border border-black/10 dark:border-white/15 shadow-xl text-xs sm:text-sm font-medium text-[#1A2620] dark:text-[#E8ECE9] flex items-center gap-3 hover:border-[#2F6B4F] active:scale-[0.98] transition-all whitespace-nowrap"
             >
-              <span className="w-7 h-7 rounded-xl bg-emerald-500/12 text-emerald-600 dark:text-emerald-300 flex items-center justify-center shrink-0">
-                <Wallet className="w-4 h-4" />
+              <span className="w-7 h-7 rounded-xl bg-[#2E8279]/14 text-[#2E8279] dark:text-[#75C7BE] flex items-center justify-center shrink-0">
+                <Target className="w-4 h-4" />
               </span>
-              <span className="truncate">{isEn ? 'Log Income / Expense' : 'จดรายรับ-รายจ่าย'}</span>
+              <span className="truncate">{isEn ? 'Add New Goal' : 'เพิ่มเป้าหมายใหม่'}</span>
             </button>
-            <button
-              type="button"
-              onClick={() => {
-                setFabOpen(false);
-                setQuickNoteContext({ type: 'note' });
-                setQuickNoteOpen(true);
-              }}
-              className="w-full min-h-[46px] px-3.5 rounded-2xl bg-white dark:bg-[#17211C] border border-black/10 dark:border-white/15 shadow-xl text-xs sm:text-sm font-medium text-[#1A2620] dark:text-[#E8ECE9] flex items-center gap-3 hover:border-[#2F6B4F] active:scale-[0.98] transition-all whitespace-nowrap"
-            >
-              <span className="w-7 h-7 rounded-xl bg-rose-500/12 text-[#C4557A] dark:text-[#F08CAE] flex items-center justify-center shrink-0">
-                <BookHeart className="w-4 h-4" />
-              </span>
-              <span className="truncate">{isEn ? 'Write Diary' : 'เขียนไดอารี่'}</span>
-            </button>
+            {/* 5. บันทึกด้วยเสียง */}
             <button
               type="button"
               onClick={() => {
@@ -3255,6 +3280,9 @@ export default function App() {
             );
           } else {
             addGoal(g);
+            if (g.healthConnectAutoSync) {
+              window.setTimeout(() => syncHealthConnectGoalsNow(todayKey), 60);
+            }
             showActionToast(
               isEn ? `Created goal "${g.title}"` : `สร้างเป้าหมาย "${g.title}" แล้ว`,
               isEn ? 'Added to your Dashboard & Goals' : 'เพิ่มลงในหน้าหลักและหน้าเป้าหมายแล้ว'
@@ -3263,6 +3291,9 @@ export default function App() {
         }}
         onUpdateGoal={(id, patch) => {
           updateGoal(id, patch);
+          if (patch.healthConnectAutoSync) {
+            window.setTimeout(() => syncHealthConnectGoalsNow(todayKey, id), 60);
+          }
           showActionToast(
             isEn ? 'Goal updated' : 'อัปเดตเป้าหมายเรียบร้อยแล้ว'
           );
@@ -3455,6 +3486,9 @@ export default function App() {
             ? (force) => handleSyncGoogleFit(force, false)
             : undefined
         }
+        healthData={state.healthData}
+        onImportHealthConnect={applyHealthConnectImport}
+        onSyncHealthConnectGoalsNow={syncHealthConnectGoalsNow}
         trackSleepEnabled={state.trackSleepEnabled !== false}
         trackStepsEnabled={state.trackStepsEnabled !== false}
         onCreateSuggestedGoal={(dim, tpl) => {
@@ -3513,6 +3547,9 @@ export default function App() {
         onUpdatePwaReminderSettings={updatePwaReminderSettings}
         onSyncGoogleFitNow={(force) => handleSyncGoogleFit(force, false)}
         googleFitSyncBusy={googleFitSyncBusy}
+        onImportHealthConnect={applyHealthConnectImport}
+        onSetHealthConnectSettings={setHealthConnectSettings}
+        onSyncHealthConnectGoalsNow={syncHealthConnectGoalsNow}
         cloudUser={cloudUser}
         cloudSyncBusy={cloudSyncBusy}
         cloudPendingOfflineSync={cloudPendingOfflineSync}

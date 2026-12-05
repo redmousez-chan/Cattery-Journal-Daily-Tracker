@@ -38,7 +38,7 @@
         },
         "snapshot": {
           "type": "object",
-          "description": "Structured native Firestore map representing the user's Cattery Journal AppState."
+          "description": "Structured native Firestore map representing the user's Cattery Journal AppState, including goals, cats, daily logs, notes, finances, and Health Connect healthData (steps, sleep, workouts)."
         },
         "createdAt": {
           "type": "string",

@@ -2708,12 +2708,12 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                                   <span className="truncate">
                                     {unlockedPersonal.length > 0
                                       ? isEn
-                                        ? `${unlockedPersonal.length} owned`
-                                        : `เลี้ยง ${unlockedPersonal.length}`
+                                        ? `Unlocked · ${unlockedPersonal.length}`
+                                        : `ปลดล็อกแล้ว · ${unlockedPersonal.length}`
                                       : hasFamily
                                       ? isEn
-                                        ? 'In Park'
-                                        : 'ในสวน'
+                                        ? 'Unlocked · Park'
+                                        : 'ปลดล็อกแล้ว · สวน'
                                       : isEn
                                       ? dim.labelEn
                                       : dim.labelTh}
@@ -2930,8 +2930,8 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                               <p className="text-xs text-[#5E6B63] dark:text-[#98A69D] mt-0.5">
                                 {isUnlocked
                                   ? isEn
-                                    ? coatMeta.nameEn
-                                    : coatMeta.nameTh
+                                    ? `${coatMeta.nameEn} · Unlocked`
+                                    : `${coatMeta.nameTh} · ปลดล็อกแล้ว`
                                   : isEn
                                   ? `${dim.labelEn} Dimension Companion · Locked`
                                   : `น้องแมวประจำมิติ${dim.labelTh} · ยังไม่เปิดเผยสายพันธุ์`}
@@ -4191,25 +4191,25 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                   {/* Clean Full-Width Passive Skill (Secret Cat) OR Linked Goal Box */}
                   {activeCat.isSecret && activeSecretMeta && activeBondingInfo ? (
                     <div className="rounded-2xl bg-gradient-to-br from-[#FFF9ED] to-[#F3F8F5] dark:from-[#221E14] dark:to-[#131C18] border border-amber-400/35 p-3 space-y-2">
-                      <div className="flex items-center justify-between gap-2 text-xs">
-                        <span className="font-semibold text-amber-800 dark:text-amber-300 inline-flex items-center gap-1.5">
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                        <span className="font-semibold text-amber-800 dark:text-amber-300 inline-flex items-center gap-1.5 min-w-0">
                           <Sparkles className="w-3.5 h-3.5 text-amber-500 shrink-0" />
-                          <span>{isEn ? 'Passive Skill' : 'สกิลติดตัว'}</span>
+                          <span className="break-words">{isEn ? 'Passive Skill' : 'สกิลติดตัว'}</span>
                         </span>
-                        <span className="text-[11px] font-medium text-[#2F6B4F] dark:text-[#7AC49D]">
+                        <span className="text-[11px] font-medium text-[#2F6B4F] dark:text-[#7AC49D] shrink-0">
                           {isEn ? 'Never gets hungry' : 'อารมณ์ดีเสมอ · ไม่หิวโซ'}
                         </span>
                       </div>
-                      <p className="text-xs font-medium text-[#1A2620] dark:text-[#EDF2EE] leading-relaxed">
+                      <p className="text-xs font-medium text-[#1A2620] dark:text-[#EDF2EE] leading-relaxed break-words">
                         {isEn ? activeSecretMeta.buffEn : activeSecretMeta.buffTh}
                       </p>
                       <div className="space-y-1 pt-0.5">
-                        <div className="flex items-center justify-between text-[11px] text-[#5E6B63] dark:text-[#98A69D]">
-                          <span>
+                        <div className="flex items-center justify-between gap-2 text-[11px] text-[#5E6B63] dark:text-[#98A69D]">
+                          <span className="min-w-0 flex-1 break-words">
                             {isEn ? 'Bonding' : 'ความสนิท'} Lv.{activeBondingInfo.level} ·{' '}
                             {isEn ? activeBondingInfo.titleEn : activeBondingInfo.titleTh}
                           </span>
-                          <span className="font-mono-num font-semibold text-[#2F6B4F] dark:text-[#7AC49D]">
+                          <span className="font-mono-num font-semibold text-[#2F6B4F] dark:text-[#7AC49D] whitespace-nowrap shrink-0">
                             {activeBondingInfo.pct}%
                           </span>
                         </div>
@@ -4961,10 +4961,10 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
 
             {advisorExpanded && (
               <div className="px-3.5 pb-3.5 pt-2 border-t border-[#E5D4C1]/70 dark:border-[#3A2E26] space-y-2.5">
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-1.5 text-xs font-semibold text-[#6A5240] dark:text-[#C8B7A6]">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-1.5 text-xs font-semibold text-[#6A5240] dark:text-[#C8B7A6] min-w-0 flex-1">
                     <TrendingUp className="w-3.5 h-3.5 text-[var(--accent)] shrink-0" />
-                    <span>
+                    <span className="break-words">
                       {isEn
                         ? `Level-Up Suggestions (${chubbyCatsNeedingPrompt.length})`
                         : `รายการเป้าหมายพร้อมอัปเลเวล (${chubbyCatsNeedingPrompt.length})`}

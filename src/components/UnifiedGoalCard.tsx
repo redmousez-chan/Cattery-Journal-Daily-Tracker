@@ -1,10 +1,12 @@
 import React, { useMemo, useState } from 'react';
 import {
+  Activity,
   Award,
   Check,
   ChevronDown,
   NotebookPen,
   Pencil,
+  RefreshCw,
   RotateCcw,
   Send,
   Share2,
@@ -25,8 +27,14 @@ import type {
   FamilyRoom,
   FamilySharedGoal,
   Goal,
+  HealthConnectData,
   LifeDimension,
 } from '../types/journal';
+import {
+  formatHealthSyncTimestamp,
+  getLatestHealthRecordForDate,
+  inferHealthConnectMetricForGoal,
+} from '../services/weatherAndHealth';
 import {
   getFamilyGoalPeriodStatus,
   getFamilyGoalSwipeIncrement,
@@ -103,6 +111,9 @@ export interface UnifiedPersonalGoalCardProps {
   onOpenCompletion?: (goalId: string) => void;
   onShareGoal?: (goal: Goal, cat: CompanionCat) => void;
   onActionToast?: (title: string, detail?: string) => void;
+  healthData?: HealthConnectData;
+  onToggleHealthConnectAutoSync?: (goalId: string, enabled: boolean) => void;
+  onSyncHealthConnectGoal?: (goalId: string) => void;
 }
 
 export interface UnifiedFamilyGoalCardProps {
@@ -183,7 +194,7 @@ export const UnifiedGoalCard: React.FC<UnifiedGoalCardProps> = (props) => {
       const accent = DIMENSION_ACCENT[goal.dimension] || DIMENSION_ACCENT.physical;
       const stageInfo = cat ? getCatStageInfo(cat.xp) : null;
       const isCatLocked = cat
-        ? !cat.unlocked || (totalLogged <= 0 && dashLogged <= 0)
+        ? !cat.unlocked
         : totalLogged <= 0 && dashLogged <= 0;
       const catStage: CatStage = isCatLocked ? 1 : stageInfo ? stageInfo.stage : 1;
       const catCoat: CatCoat = cat?.coat || goal.catCoat || 'calico';
@@ -203,6 +214,27 @@ export const UnifiedGoalCard: React.FC<UnifiedGoalCardProps> = (props) => {
           : isEn
           ? periodStatus.periodLabelEn
           : periodStatus.periodLabelTh;
+
+      const healthMetric = inferHealthConnectMetricForGoal(goal);
+      const todayLog = dailyLogs[todayKey];
+      const latestHealthRec = getLatestHealthRecordForDate(props.healthData, todayKey).record;
+      const healthMetricValue =
+        healthMetric === 'steps'
+          ? latestHealthRec?.steps ?? todayLog?.googleFitSteps
+          : healthMetric === 'sleep'
+          ? latestHealthRec?.sleepHours ?? todayLog?.sleepHours
+          : healthMetric === 'workout'
+          ? latestHealthRec?.workoutMinutes ?? todayLog?.workoutMinutes
+          : undefined;
+      const healthUpdatedAt =
+        todayLog?.healthConnectUpdatedAt ||
+        latestHealthRec?.updatedAt ||
+        props.healthData?.lastSyncedAt;
+      const isHealthSynced = Boolean(
+        healthMetric &&
+          (goal.healthConnectAutoSync || todayLog?.healthConnectSource) &&
+          healthUpdatedAt
+      );
 
       return {
         isFamily: false,
@@ -226,8 +258,8 @@ export const UnifiedGoalCard: React.FC<UnifiedGoalCardProps> = (props) => {
         catId: cat?.id,
         catName: isCatLocked
           ? isEn
-            ? 'Mystery Cat (Log progress to reveal)'
-            : 'น้องแมวปริศนา (บันทึกครั้งแรกเพื่อเปิดตัว)'
+            ? 'Reward Cat (Reach 100% to unlock)'
+            : 'รางวัลเมื่อทำเป้าหมายครบกำหนด (สำเร็จ 100% รับแมวตัวใหม่)'
           : cat?.name || (isEn ? 'Companion Cat' : 'น้องแมวประจำเป้า'),
         catCoat,
         catStage,
@@ -236,6 +268,11 @@ export const UnifiedGoalCard: React.FC<UnifiedGoalCardProps> = (props) => {
         catSeed: cat?.id || goal.id,
         isCatLocked,
         isPeriodComplete: periodStatus.isComplete,
+        healthMetric,
+        healthAutoSync: Boolean(goal.healthConnectAutoSync),
+        healthMetricValue,
+        healthUpdatedAt,
+        isHealthSynced,
       };
     }
 
@@ -325,6 +362,11 @@ export const UnifiedGoalCard: React.FC<UnifiedGoalCardProps> = (props) => {
       catSeed: `family-${familyGoal.id}`,
       isCatLocked,
       isPeriodComplete: famStatus.isComplete,
+      healthMetric: null as null,
+      healthAutoSync: false,
+      healthMetricValue: undefined as number | undefined,
+      healthUpdatedAt: undefined as string | undefined,
+      isHealthSynced: false,
     };
   }, [props, todayKey, isEn, numLocale]);
 
@@ -538,6 +580,20 @@ export const UnifiedGoalCard: React.FC<UnifiedGoalCardProps> = (props) => {
               {collapsedProgressLabel}
             </span>
           </div>
+
+          {derived.isHealthSynced && (
+            <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+              <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-emerald-500/12 text-[#2F6B4F] dark:text-[#7AC49D] text-[10px] font-semibold">
+                <Activity className="w-2.5 h-2.5 shrink-0" />
+                <span>{isEn ? 'Synced from Health Connect' : 'ซิงก์จาก Health Connect'}</span>
+              </span>
+              {derived.healthUpdatedAt && (
+                <span className="text-[10px] text-[#5E6B63] dark:text-[#98A69D]">
+                  {formatHealthSyncTimestamp(derived.healthUpdatedAt, isEn)}
+                </span>
+              )}
+            </div>
+          )}
         </div>
 
         {/* Right: Goal Companion Cat Icon (tap -> view cat) + Chevron */}
@@ -613,6 +669,83 @@ export const UnifiedGoalCard: React.FC<UnifiedGoalCardProps> = (props) => {
                   {derived.miniStepText}
                 </span>
               )}
+            </div>
+          )}
+
+          {/* Companion / Completion Reward Status Banner */}
+          {!derived.isFamily && (
+            derived.isCatLocked ? (
+              <div className="rounded-xl bg-amber-500/8 dark:bg-amber-500/12 border border-dashed border-amber-500/35 px-3 py-2 flex items-center gap-2 text-[11px] text-[#7A4B14] dark:text-[#F4CA86]">
+                <span className="shrink-0">🎁</span>
+                <div className="min-w-0">
+                  <span className="font-semibold">
+                    {isEn ? 'Goal Completion Reward:' : 'รางวัลเมื่อทำเป้าหมายครบกำหนด:'}
+                  </span>{' '}
+                  <span>
+                    {isEn
+                      ? 'Reach 100% to unlock a new cat'
+                      : 'สำเร็จ 100% รับแมวตัวใหม่'}
+                  </span>
+                </div>
+              </div>
+            ) : (
+              <div className="rounded-xl bg-[#2F6B4F]/6 dark:bg-[#2F6B4F]/12 border border-[#2F6B4F]/18 px-3 py-1.5 flex items-center justify-between gap-2 text-[11px] text-[#2F6B4F] dark:text-[#8CD2AE]">
+                <span className="truncate font-medium">
+                  🐾{' '}
+                  {isEn
+                    ? `${derived.catName} is cheering on this goal`
+                    : `น้อง${derived.catName} กำลังดูแลเป้าหมายนี้อยู่`}
+                </span>
+              </div>
+            )
+          )}
+
+          {/* Health Connect Auto-Sync Control for Health Goals */}
+          {props.variant === 'personal' && derived.healthMetric && (
+            <div className="rounded-xl bg-[#F3FAF6] dark:bg-[#13221A] border border-[#2F6B4F]/22 px-3 py-2.5 space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <label className="flex items-center gap-2 text-[11px] font-semibold text-[#1A2620] dark:text-[#EDF2EE] cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={derived.healthAutoSync}
+                    onChange={(e) =>
+                      props.onToggleHealthConnectAutoSync?.(props.goal.id, e.target.checked)
+                    }
+                    className="w-4 h-4 accent-[#2F6B4F] shrink-0"
+                  />
+                  <span>
+                    {isEn
+                      ? 'Auto-sync from Health Connect'
+                      : 'ดึงข้อมูลอัตโนมัติจาก Health Connect'}
+                  </span>
+                </label>
+                {props.onSyncHealthConnectGoal && (
+                  <button
+                    type="button"
+                    onClick={() => props.onSyncHealthConnectGoal?.(props.goal.id)}
+                    className="min-h-[28px] px-2.5 rounded-lg bg-[#2F6B4F] hover:bg-[#25573F] text-white text-[11px] font-semibold inline-flex items-center gap-1 whitespace-nowrap"
+                  >
+                    <RefreshCw className="w-3 h-3" />
+                    <span>{isEn ? 'Pull Now' : 'ดึงข้อมูล'}</span>
+                  </button>
+                )}
+              </div>
+              <div className="flex flex-wrap items-center justify-between gap-1 text-[10px] text-[#5E6B63] dark:text-[#98A69D]">
+                <span>
+                  {derived.healthMetricValue !== undefined
+                    ? isEn
+                      ? `Latest Health Connect value: ${derived.healthMetricValue.toLocaleString(numLocale)}`
+                      : `ค่าล่าสุดจาก Health Connect: ${derived.healthMetricValue.toLocaleString(numLocale)}`
+                    : isEn
+                    ? 'Import Health Connect data in Sync & Backup to auto-fill progress.'
+                    : 'นำเข้าข้อมูล Health Connect ในหน้าซิงก์ เพื่ออัปเดตหลอดความคืบหน้าอัตโนมัติ'}
+                </span>
+                {derived.healthUpdatedAt && (
+                  <span className="font-mono-num">
+                    {formatHealthSyncTimestamp(derived.healthUpdatedAt, isEn)}
+                  </span>
+                )}
+              </div>
             </div>
           )}
 

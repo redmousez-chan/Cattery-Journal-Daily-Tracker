@@ -3,6 +3,7 @@ import {
   Eye,
   EyeOff,
   Lock,
+  ShoppingBag,
 } from 'lucide-react';
 import {
   CAT_BEDROOM_UNLOCK_THRESHOLD,
@@ -1378,18 +1379,11 @@ export const CatLivingRoom: React.FC<CatLivingRoomProps> = ({
           <button
             type="button"
             onClick={onOpenShop}
-            aria-label={isEn ? 'Room Shop' : 'ร้านค้าแต่งห้อง'}
-            className="h-9 px-2.5 sm:px-3 rounded-2xl bg-white/95 dark:bg-[#17211C]/95 border border-[#D99B38]/50 shadow-2xs hover:border-[#B5721A] active:scale-[0.98] transition-all inline-flex items-center gap-1 text-xs font-semibold text-[#1A2620] dark:text-white whitespace-nowrap cursor-pointer shrink-0"
+            aria-label={isEn ? 'Shop' : 'ร้านค้า'}
+            title={isEn ? 'Shop' : 'ร้านค้า'}
+            className="w-9 h-9 rounded-2xl bg-white/95 dark:bg-[#17211C]/95 border border-[#D99B38]/50 shadow-2xs hover:border-[#B5721A] active:scale-95 transition-all flex items-center justify-center text-[#B5721A] dark:text-[#F0B45A] cursor-pointer shrink-0"
           >
-            <span aria-hidden="true" className="text-sm leading-none">
-              🛍️
-            </span>
-            <span>{isEn ? 'Shop' : 'ร้านค้า'}</span>
-            {typeof shopCoins === 'number' && (
-              <span className="px-1.5 py-0.5 rounded-lg bg-[#FFF6E6] dark:bg-[#2B2314] text-[#9A6012] dark:text-[#F0B45A] text-[10px] font-mono-num font-bold">
-                {shopCoins}
-              </span>
-            )}
+            <ShoppingBag className="w-4 h-4 shrink-0" aria-hidden="true" />
           </button>
         )}
       </div>

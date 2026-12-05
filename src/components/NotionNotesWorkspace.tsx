@@ -1415,7 +1415,7 @@ export const NotionNotesWorkspace: React.FC<NotionNotesWorkspaceProps> = ({
                     />
                   )}
                   <div className="flex items-start justify-between gap-2">
-                    <p className={`text-sm font-medium leading-snug ${isDone ? 'line-through' : ''}`}>
+                    <p className={`text-sm font-medium leading-snug min-w-0 flex-1 break-words ${isDone ? 'line-through' : ''}`}>
                       {entry.content}
                     </p>
                     <button
@@ -2020,17 +2020,17 @@ export const NotionNotesWorkspace: React.FC<NotionNotesWorkspaceProps> = ({
           >
             <div className="w-10 h-1 rounded-full bg-black/15 dark:bg-white/20 mx-auto sm:hidden" />
             <div className="flex items-center justify-between gap-2">
-              <div>
-                <h3 className="text-base font-semibold">
+              <div className="min-w-0 flex-1">
+                <h3 className="text-base font-semibold break-words">
                   {isEn ? 'Custom Properties' : 'ปรับแต่งคุณสมบัติ (Fields)'}
                 </h3>
-                <p className="text-xs text-[#5E6B63] dark:text-[#98A69D]">{activeDbTitle}</p>
+                <p className="text-xs text-[#5E6B63] dark:text-[#98A69D] break-words">{activeDbTitle}</p>
               </div>
               <button
                 type="button"
                 onClick={() => setShowPropsSheet(false)}
                 aria-label={isEn ? 'Close' : 'ปิด'}
-                className="w-9 h-9 rounded-xl flex items-center justify-center hover:bg-black/5 dark:hover:bg-white/10"
+                className="w-9 h-9 rounded-xl flex items-center justify-center hover:bg-black/5 dark:hover:bg-white/10 shrink-0"
               >
                 <X className="w-4 h-4" />
               </button>

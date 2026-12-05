@@ -138,6 +138,17 @@ interface DashboardViewProps {
     goalTitle?: string;
   }) => Promise<void>;
   onOpenFamilyManage?: () => void;
+  onToggleGoalHealthConnect?: (goalId: string, enabled: boolean) => void;
+  onSyncHealthConnectGoalsNow?: (
+    dateKey?: string,
+    forceGoalId?: string
+  ) => {
+    hasData: boolean;
+    updatedGoalTitles: string[];
+    completedGoalTitles: string[];
+    coinsEarned: number;
+    recordDate?: string;
+  } | void;
 }
 
 function getNextMondayKey(base: Date): string {
@@ -221,6 +232,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   onLogFamilyGoalProgress,
   onSendFamilyCheer,
   onOpenFamilyManage,
+  onToggleGoalHealthConnect,
+  onSyncHealthConnectGoalsNow,
 }) => {
   const isEn = state.language === 'en';
   const locale = isEn ? 'en-US' : 'th-TH';
@@ -695,7 +708,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 disabled={index === 0}
                 onClick={() => onMoveWidget(id, 'up')}
                 aria-label={isEn ? 'Move card up' : 'เลื่อนขึ้น'}
-                className="w-8 h-8 rounded-lg border border-black/10 dark:border-white/15 bg-white dark:bg-[#17211C] flex items-center justify-center disabled:opacity-30"
+                className="w-8 h-8 rounded-lg border border-black/10 dark:border-white/15 bg-white dark:bg-[#17211C] flex items-center justify-center disabled:opacity-30 shrink-0"
               >
                 <ArrowUp className="w-3.5 h-3.5" />
               </button>
@@ -704,7 +717,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 disabled={index === orderedWidgets.length - 1}
                 onClick={() => onMoveWidget(id, 'down')}
                 aria-label={isEn ? 'Move card down' : 'เลื่อนลง'}
-                className="w-8 h-8 rounded-lg border border-black/10 dark:border-white/15 bg-white dark:bg-[#17211C] flex items-center justify-center disabled:opacity-30"
+                className="w-8 h-8 rounded-lg border border-black/10 dark:border-white/15 bg-white dark:bg-[#17211C] flex items-center justify-center disabled:opacity-30 shrink-0"
               >
                 <ArrowDown className="w-3.5 h-3.5" />
               </button>
@@ -714,13 +727,13 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 aria-checked={visible}
                 onClick={() => onToggleWidget(id)}
                 aria-label={visible ? (isEn ? 'Hide card' : 'ซ่อนการ์ด') : isEn ? 'Show card' : 'แสดงการ์ด'}
-                className={`h-8 px-2.5 rounded-lg text-xs font-medium inline-flex items-center gap-1 transition-colors ${
+                className={`h-8 px-2.5 rounded-lg text-xs font-medium inline-flex items-center gap-1 whitespace-nowrap shrink-0 transition-colors ${
                   visible
                     ? 'bg-[#2F6B4F] text-white'
                     : 'bg-white dark:bg-[#17211C] border border-black/15 dark:border-white/15 text-[#5E6B63]'
                 }`}
               >
-                {visible ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
+                {visible ? <Eye className="w-3.5 h-3.5 shrink-0" /> : <EyeOff className="w-3.5 h-3.5 shrink-0" />}
                 <span>{visible ? (isEn ? 'Shown' : 'แสดง') : isEn ? 'Hidden' : 'ซ่อน'}</span>
               </button>
             </div>
@@ -1482,10 +1495,10 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 return (
                   <div className="pt-2.5 mt-1 border-t border-amber-400/25 space-y-2">
                     <div className="space-y-0.5">
-                      <div className="flex items-center justify-between gap-2">
-                        <div className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-amber-800 dark:text-amber-300">
-                          <span>🏠</span>
-                          <span>
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-amber-800 dark:text-amber-300 min-w-0 flex-1">
+                          <span className="shrink-0">🏠</span>
+                          <span className="break-words">
                             {isEn
                               ? `Family Co-op (${familyRoom.roomName})`
                               : `เป้าหมายร่วมครอบครัว · ${familyRoom.roomName}`}
@@ -1795,6 +1808,27 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                               : undefined
                           }
                           onActionToast={onActionToast}
+                          healthData={state.healthData}
+                          onToggleHealthConnectAutoSync={onToggleGoalHealthConnect}
+                          onSyncHealthConnectGoal={
+                            onSyncHealthConnectGoalsNow
+                              ? (goalId) => {
+                                  const res = onSyncHealthConnectGoalsNow(todayKey, goalId);
+                                  const updatedCount =
+                                    res && typeof res === 'object'
+                                      ? res.updatedGoalTitles.length
+                                      : 0;
+                                  onActionToast?.(
+                                    isEn ? 'Synced from Health Connect' : 'ซิงก์จาก Health Connect แล้ว',
+                                    updatedCount > 0
+                                      ? goal.title
+                                      : isEn
+                                      ? 'Already up to date'
+                                      : 'ยอดตรงกับ Health Connect ล่าสุดแล้ว'
+                                  );
+                                }
+                              : undefined
+                          }
                         />
                       </div>
                     );
@@ -1867,6 +1901,19 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                               }
                             }}
                             onActionToast={onActionToast}
+                            healthData={state.healthData}
+                            onToggleHealthConnectAutoSync={onToggleGoalHealthConnect}
+                            onSyncHealthConnectGoal={
+                              onSyncHealthConnectGoalsNow
+                                ? (goalId) => {
+                                    onSyncHealthConnectGoalsNow(todayKey, goalId);
+                                    onActionToast?.(
+                                      isEn ? 'Synced from Health Connect' : 'ซิงก์จาก Health Connect แล้ว',
+                                      g.title
+                                    );
+                                  }
+                                : undefined
+                            }
                           />
                         );
                       })}
@@ -1906,6 +1953,19 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                                 : undefined
                             }
                             onActionToast={onActionToast}
+                            healthData={state.healthData}
+                            onToggleHealthConnectAutoSync={onToggleGoalHealthConnect}
+                            onSyncHealthConnectGoal={
+                              onSyncHealthConnectGoalsNow
+                                ? (goalId) => {
+                                    onSyncHealthConnectGoalsNow(todayKey, goalId);
+                                    onActionToast?.(
+                                      isEn ? 'Synced from Health Connect' : 'ซิงก์จาก Health Connect แล้ว',
+                                      g.title
+                                    );
+                                  }
+                                : undefined
+                            }
                           />
                         );
                       })}

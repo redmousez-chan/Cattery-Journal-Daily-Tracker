@@ -94,6 +94,8 @@ export interface Goal {
   habitReplacement?: string; // Chosen replacement habit
   isFamilyShared?: boolean; // True when shared/synced with Family Co-op Space
   linkedFamilyGoalId?: string; // Linked FamilySharedGoal ID
+  healthConnectAutoSync?: boolean; // Auto-pull today's metric from Health Connect
+  healthConnectMetric?: 'steps' | 'sleep' | 'workout'; // Which Health Connect metric updates this goal
   createdAt: string;
 }
 
@@ -241,6 +243,38 @@ export interface DailyTrackerLog {
   googleFitBloodPressure?: string;
   googleFitSyncedSteps?: number; // Tracks steps already credited to health goals to prevent double-counting
   googleFitSyncedCalories?: number; // Tracks calories already credited to health goals
+  workoutMinutes?: number; // Daily workout/exercise duration in minutes (Health Connect / manual)
+  workoutSessions?: number; // Daily workout session count
+  workoutTypes?: string[]; // Workout types e.g. Running, Walking, Yoga
+  healthConnectSource?: string; // e.g. 'Health Connect', 'Samsung Health', 'Apple Health', 'Huawei Health'
+  healthConnectUpdatedAt?: string; // ISO timestamp of latest Health Connect sync for this day
+  healthConnectSyncedSteps?: number; // Steps already credited to Health Connect auto-sync goals
+  healthConnectSyncedSleepHours?: number; // Sleep hours already credited to Health Connect auto-sync goals
+  healthConnectSyncedWorkoutMinutes?: number; // Workout minutes already credited to Health Connect auto-sync goals
+}
+
+export interface HealthDailyRecord {
+  date: string; // YYYY-MM-DD
+  steps?: number;
+  sleepHours?: number;
+  sleepQuality?: 'ดีมาก' | 'ดี' | 'ปานกลาง' | 'พักผ่อนน้อย';
+  workoutMinutes?: number;
+  workoutSessions?: number;
+  workoutTypes?: string[];
+  calories?: number;
+  heartRateBpm?: number;
+  bloodPressure?: string;
+  source: string;
+  updatedAt: string; // ISO timestamp
+}
+
+export interface HealthConnectData {
+  enabled: boolean;
+  autoSyncGoals: boolean;
+  primarySource: string; // e.g. 'Health Connect', 'Samsung Health', 'Apple Health', 'Huawei Health'
+  lastSyncedAt?: string; // ISO timestamp
+  lastImportedFileName?: string;
+  recordsByDate: Record<string, HealthDailyRecord>;
 }
 
 export interface FinanceTransaction {
@@ -620,6 +654,7 @@ export interface AppState {
   autoRolloverDate?: string;
   googleFitEnabled?: boolean;
   lastGoogleFitSyncAt?: string;
+  healthData?: HealthConnectData;
   trackSleepEnabled?: boolean;
   trackStepsEnabled?: boolean;
   notificationsEnabled?: boolean;

@@ -77,16 +77,28 @@ export async function hashPin(pin: string): Promise<string> {
   return sha256FallbackHex(payload);
 }
 
+function assertSubtleCrypto(): SubtleCrypto {
+  if (
+    typeof crypto === 'undefined' ||
+    !crypto.subtle ||
+    typeof crypto.getRandomValues !== 'function'
+  ) {
+    throw new Error('เบราว์เซอร์หรือโหมดการเชื่อมต่อนี้ไม่รองรับการเข้ารหัสไฟล์ (ต้องใช้งานผ่าน HTTPS)');
+  }
+  return crypto.subtle;
+}
+
 async function deriveAesKey(passphrase: string, salt: Uint8Array): Promise<CryptoKey> {
+  const subtle = assertSubtleCrypto();
   const enc = new TextEncoder();
-  const keyMaterial = await crypto.subtle.importKey(
+  const keyMaterial = await subtle.importKey(
     'raw',
     enc.encode(passphrase),
     { name: 'PBKDF2' },
     false,
     ['deriveKey']
   );
-  return crypto.subtle.deriveKey(
+  return subtle.deriveKey(
     {
       name: 'PBKDF2',
       salt: salt as unknown as BufferSource,
@@ -101,41 +113,74 @@ async function deriveAesKey(passphrase: string, salt: Uint8Array): Promise<Crypt
 }
 
 export async function encryptBackupPayload(jsonString: string, passphrase: string): Promise<string> {
+  const subtle = assertSubtleCrypto();
   const enc = new TextEncoder();
   const salt = crypto.getRandomValues(new Uint8Array(16));
   const iv = crypto.getRandomValues(new Uint8Array(12));
   const key = await deriveAesKey(passphrase, salt);
-  const cipherBuffer = await crypto.subtle.encrypt(
+  const cipherBuffer = await subtle.encrypt(
     { name: 'AES-GCM', iv },
     key,
     enc.encode(jsonString)
   );
+  const bytesToBase64 = (bytes: Uint8Array): string => {
+    let binary = '';
+    const chunkSize = 0x8000;
+    for (let i = 0; i < bytes.length; i += chunkSize) {
+      binary += String.fromCharCode(...bytes.subarray(i, i + chunkSize));
+    }
+    return btoa(binary);
+  };
   const payload = {
     v: 1,
     alg: 'AES-GCM',
-    salt: btoa(String.fromCharCode(...salt)),
-    iv: btoa(String.fromCharCode(...iv)),
-    data: btoa(String.fromCharCode(...new Uint8Array(cipherBuffer))),
+    salt: bytesToBase64(salt),
+    iv: bytesToBase64(iv),
+    data: bytesToBase64(new Uint8Array(cipherBuffer)),
   };
   return JSON.stringify(payload, null, 2);
 }
 
 export async function decryptBackupPayload(encryptedJson: string, passphrase: string): Promise<string> {
-  const parsed = JSON.parse(encryptedJson);
-  if (!parsed || parsed.v !== 1 || !parsed.salt || !parsed.iv || !parsed.data) {
+  const subtle = assertSubtleCrypto();
+  let parsed: Record<string, unknown> | null = null;
+  try {
+    const raw = JSON.parse(encryptedJson);
+    if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
+      parsed = raw as Record<string, unknown>;
+    }
+  } catch {
+    throw new Error('ไฟล์สำรองข้อมูลเสียหายหรือไม่ใช่รูปแบบ JSON ที่ถูกต้อง');
+  }
+  if (
+    !parsed ||
+    parsed.v !== 1 ||
+    typeof parsed.salt !== 'string' ||
+    typeof parsed.iv !== 'string' ||
+    typeof parsed.data !== 'string'
+  ) {
     throw new Error('รูปแบบไฟล์สำรองข้อมูลไม่ถูกต้อง');
   }
-  const fromBase64 = (b64: string) =>
-    Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+  const fromBase64 = (b64: string) => {
+    try {
+      return Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+    } catch {
+      throw new Error('ข้อมูลเข้ารหัสในไฟล์สำรองไม่สมบูรณ์');
+    }
+  };
 
   const salt = fromBase64(parsed.salt);
   const iv = fromBase64(parsed.iv);
   const cipherBytes = fromBase64(parsed.data);
   const key = await deriveAesKey(passphrase, salt);
-  const plainBuffer = await crypto.subtle.decrypt(
-    { name: 'AES-GCM', iv },
-    key,
-    cipherBytes
-  );
-  return new TextDecoder().decode(plainBuffer);
+  try {
+    const plainBuffer = await subtle.decrypt(
+      { name: 'AES-GCM', iv },
+      key,
+      cipherBytes
+    );
+    return new TextDecoder().decode(plainBuffer);
+  } catch {
+    throw new Error('รหัสผ่านถอดรหัสไม่ถูกต้อง หรือไฟล์สำรองได้รับความเสียหาย');
+  }
 }

@@ -384,9 +384,9 @@ export const PlannerLedgerWorkspace: React.FC<PlannerLedgerWorkspaceProps> = ({
         {/* 3 Clean Summary Cards */}
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
           <div className="rounded-2xl bg-[#F2FAF6] dark:bg-[#13211B] border border-[#B9DEC9]/75 dark:border-[#2F6B4F]/35 p-4 space-y-1">
-            <div className="flex items-center justify-between text-xs text-[#23563E] dark:text-[#7AC49D]">
-              <span>{isEn ? 'Income' : 'รายรับ'}</span>
-              <ArrowDownLeft className="w-4 h-4" />
+            <div className="flex items-center justify-between gap-2 text-xs text-[#23563E] dark:text-[#7AC49D]">
+              <span className="min-w-0 break-words">{isEn ? 'Income' : 'รายรับ'}</span>
+              <ArrowDownLeft className="w-4 h-4 shrink-0" />
             </div>
             <div className="text-xl font-semibold font-mono-num text-[#1A4330] dark:text-[#9CE0BC]">
               +฿{formatMoney(totals.income)}
@@ -394,9 +394,9 @@ export const PlannerLedgerWorkspace: React.FC<PlannerLedgerWorkspaceProps> = ({
           </div>
 
           <div className="rounded-2xl bg-[#FCF5FA] dark:bg-[#221720] border border-[#E4C2DA]/75 dark:border-[#A86296]/30 p-4 space-y-1">
-            <div className="flex items-center justify-between text-xs text-[#753464] dark:text-[#DFA0CE]">
-              <span>{isEn ? 'Expenses' : 'รายจ่าย'}</span>
-              <ArrowUpRight className="w-4 h-4" />
+            <div className="flex items-center justify-between gap-2 text-xs text-[#753464] dark:text-[#DFA0CE]">
+              <span className="min-w-0 break-words">{isEn ? 'Expenses' : 'รายจ่าย'}</span>
+              <ArrowUpRight className="w-4 h-4 shrink-0" />
             </div>
             <div className="text-xl font-semibold font-mono-num text-[#612752] dark:text-[#F0B8E1]">
               -฿{formatMoney(totals.expense)}
@@ -404,9 +404,9 @@ export const PlannerLedgerWorkspace: React.FC<PlannerLedgerWorkspaceProps> = ({
           </div>
 
           <div className="rounded-2xl bg-[#FFFBF0] dark:bg-[#231E12] border border-[#EAD89D]/75 dark:border-[#C79B32]/30 p-4 space-y-1">
-            <div className="flex items-center justify-between text-xs text-[#8C5E0B] dark:text-[#EDCA72]">
-              <span>{isEn ? 'Savings & Net' : 'ออมเงิน · คงเหลือสุทธิ'}</span>
-              <PiggyBank className="w-4 h-4" />
+            <div className="flex items-center justify-between gap-2 text-xs text-[#8C5E0B] dark:text-[#EDCA72]">
+              <span className="min-w-0 break-words">{isEn ? 'Savings & Net' : 'ออมเงิน · คงเหลือสุทธิ'}</span>
+              <PiggyBank className="w-4 h-4 shrink-0" />
             </div>
             <div className="text-xl font-semibold font-mono-num text-[#6B4605] dark:text-[#F5DC93]">
               ฿{formatMoney(totals.saving)}
@@ -422,13 +422,13 @@ export const PlannerLedgerWorkspace: React.FC<PlannerLedgerWorkspaceProps> = ({
         {onUpdateBudgetSettings && (
           <div className="rounded-2xl border border-[#7B4FA3]/25 bg-[#FBF8FE] dark:bg-[#1B1622] p-4 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2 min-w-0">
-                <SlidersHorizontal className="w-4 h-4 text-[#7B4FA3] dark:text-[#C59EF0] shrink-0" />
-                <div className="min-w-0">
-                  <div className="text-sm font-semibold">
+              <div className="flex items-start gap-2 flex-1 min-w-0">
+                <SlidersHorizontal className="w-4 h-4 text-[#7B4FA3] dark:text-[#C59EF0] shrink-0 mt-0.5" />
+                <div className="min-w-0 flex-1">
+                  <div className="text-sm font-semibold break-words">
                     {isEn ? 'Spending Budget Control (Optional)' : 'งบประมาณควบคุมค่าใช้จ่าย (Budgeting)'}
                   </div>
-                  <p className="text-[11px] text-[#5E6B63] dark:text-[#98A69D]">
+                  <p className="text-[11px] text-[#5E6B63] dark:text-[#98A69D] break-words">
                     {budgetEnabled
                       ? isEn
                         ? 'Live tracking against your monthly, weekly, and daily budgets'
@@ -456,7 +456,7 @@ export const PlannerLedgerWorkspace: React.FC<PlannerLedgerWorkspaceProps> = ({
                       );
                       setEditingBudget((v) => !v);
                     }}
-                    className="min-h-[34px] px-3 rounded-xl border border-black/10 dark:border-white/15 bg-white dark:bg-[#17211C] text-xs font-medium hover:border-[#7B4FA3]"
+                    className="min-h-[34px] px-3 rounded-xl border border-black/10 dark:border-white/15 bg-white dark:bg-[#17211C] text-xs font-medium hover:border-[#7B4FA3] whitespace-nowrap shrink-0"
                   >
                     {editingBudget
                       ? isEn
@@ -484,7 +484,7 @@ export const PlannerLedgerWorkspace: React.FC<PlannerLedgerWorkspaceProps> = ({
                     });
                     if (next) setEditingBudget(true);
                   }}
-                  className={`min-h-[34px] px-3 rounded-xl text-xs font-semibold transition-colors ${
+                  className={`min-h-[34px] px-3 rounded-xl text-xs font-semibold whitespace-nowrap shrink-0 transition-colors ${
                     budgetEnabled
                       ? 'bg-[#7B4FA3] text-white hover:bg-[#673F8C]'
                       : 'border border-[#7B4FA3]/40 text-[#7B4FA3] dark:text-[#C59EF0] bg-white dark:bg-[#17211C]'
@@ -694,10 +694,10 @@ export const PlannerLedgerWorkspace: React.FC<PlannerLedgerWorkspaceProps> = ({
           {/* Category Breakdown */}
           <div className="bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 rounded-3xl p-4 sm:p-5 space-y-3">
             <div className="flex items-center justify-between gap-2">
-              <h3 className="text-sm font-semibold">
+              <h3 className="text-sm font-semibold min-w-0 flex-1 break-words">
                 {isEn ? 'Spending by Category' : 'สัดส่วนรายจ่ายตามหมวด'}
               </h3>
-              <span className="text-xs font-mono-num text-[#5E6B63] dark:text-[#98A69D]">
+              <span className="text-xs font-mono-num text-[#5E6B63] dark:text-[#98A69D] whitespace-nowrap shrink-0">
                 ฿{formatMoney(totals.expense)}
               </span>
             </div>

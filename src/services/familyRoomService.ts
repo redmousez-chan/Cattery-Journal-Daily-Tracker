@@ -171,42 +171,61 @@ function stripUndefinedDeep<T>(value: T): T {
 }
 
 function hydrateRoomDoc(data: Record<string, unknown>): FamilyRoom {
-  const rawGoals = Array.isArray(data.sharedGoals) ? (data.sharedGoals as FamilySharedGoal[]) : [];
-  const rawCheers = Array.isArray(data.cheers) ? (data.cheers as FamilyCheerMessage[]) : [];
+  const safeData = data && typeof data === 'object' && !Array.isArray(data) ? data : {};
+  const rawGoals = Array.isArray(safeData.sharedGoals)
+    ? (safeData.sharedGoals.filter(
+        (item): item is FamilySharedGoal => Boolean(item && typeof item === 'object')
+      ) as FamilySharedGoal[])
+    : [];
+  const rawCheers = Array.isArray(safeData.cheers)
+    ? (safeData.cheers.filter(
+        (item): item is FamilyCheerMessage => Boolean(item && typeof item === 'object')
+      ) as FamilyCheerMessage[])
+    : [];
   const rawMembers =
-    data.members && typeof data.members === 'object'
-      ? (data.members as Record<string, FamilyMemberProfile>)
+    safeData.members && typeof safeData.members === 'object' && !Array.isArray(safeData.members)
+      ? (safeData.members as Record<string, FamilyMemberProfile>)
       : {};
-  const rawMemberIds = Array.isArray(data.memberIds) ? (data.memberIds as string[]) : Object.keys(rawMembers);
-  const rawUnlocked = Array.isArray(data.unlockedFamilySecretCats)
-    ? (data.unlockedFamilySecretCats as SecretCatId[])
+  const rawMemberIds = Array.isArray(safeData.memberIds)
+    ? safeData.memberIds.filter((id): id is string => typeof id === 'string' && id.length > 0)
+    : Object.keys(rawMembers);
+  const rawUnlocked = Array.isArray(safeData.unlockedFamilySecretCats)
+    ? (safeData.unlockedFamilySecretCats.filter(
+        (id): id is SecretCatId => typeof id === 'string' && id.length > 0
+      ) as SecretCatId[])
     : [];
 
   return {
-    roomId: String(data.roomId || ''),
-    inviteCode: String(data.inviteCode || ''),
-    roomName: String(data.roomName || 'บ้านครอบครัวของเรา'),
-    ownerId: String(data.ownerId || ''),
+    roomId: String(safeData.roomId || ''),
+    inviteCode: String(safeData.inviteCode || ''),
+    roomName: String(safeData.roomName || 'บ้านครอบครัวของเรา'),
+    ownerId: String(safeData.ownerId || ''),
     memberIds: rawMemberIds,
     members: rawMembers,
     sharedGoals: rawGoals,
     cheers: rawCheers,
     unlockedFamilySecretCats: rawUnlocked,
-    totalCoopCheckIns: Math.max(0, Number(data.totalCoopCheckIns || 0)),
-    totalCheersSent: Math.max(0, Number(data.totalCheersSent || 0)),
-    completedGoalsCount: Math.max(0, Number(data.completedGoalsCount || 0)),
-    sharedCalendarItems: Array.isArray(data.sharedCalendarItems)
-      ? (data.sharedCalendarItems as FamilyRoom['sharedCalendarItems'])
+    totalCoopCheckIns: Math.max(0, Number(safeData.totalCoopCheckIns || 0) || 0),
+    totalCheersSent: Math.max(0, Number(safeData.totalCheersSent || 0) || 0),
+    completedGoalsCount: Math.max(0, Number(safeData.completedGoalsCount || 0) || 0),
+    sharedCalendarItems: Array.isArray(safeData.sharedCalendarItems)
+      ? (safeData.sharedCalendarItems.filter(
+          (item) => Boolean(item && typeof item === 'object')
+        ) as FamilyRoom['sharedCalendarItems'])
       : [],
-    sharedHouseList: Array.isArray(data.sharedHouseList)
-      ? (data.sharedHouseList as FamilyRoom['sharedHouseList'])
+    sharedHouseList: Array.isArray(safeData.sharedHouseList)
+      ? (safeData.sharedHouseList.filter(
+          (item) => Boolean(item && typeof item === 'object')
+        ) as FamilyRoom['sharedHouseList'])
       : [],
     coopStats:
-      data.coopStats && typeof data.coopStats === 'object'
-        ? (data.coopStats as FamilyRoom['coopStats'])
+      safeData.coopStats &&
+      typeof safeData.coopStats === 'object' &&
+      !Array.isArray(safeData.coopStats)
+        ? (safeData.coopStats as FamilyRoom['coopStats'])
         : undefined,
-    createdAt: extractIsoTimestamp(data.createdAt),
-    updatedAt: extractIsoTimestamp(data.updatedAt),
+    createdAt: extractIsoTimestamp(safeData.createdAt),
+    updatedAt: extractIsoTimestamp(safeData.updatedAt),
   };
 }
 
@@ -403,11 +422,15 @@ export function subscribeCloudFamilyRoom(
   return onSnapshot(
     roomRef,
     (snap) => {
-      if (!snap.exists()) {
-        onUpdate(null);
-        return;
+      try {
+        if (!snap.exists()) {
+          onUpdate(null);
+          return;
+        }
+        onUpdate(hydrateRoomDoc(snap.data() as Record<string, unknown>));
+      } catch (err) {
+        onError?.(err instanceof Error ? err : new Error(String(err)));
       }
-      onUpdate(hydrateRoomDoc(snap.data() as Record<string, unknown>));
     },
     (error) => {
       try {

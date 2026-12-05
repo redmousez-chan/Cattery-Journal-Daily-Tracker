@@ -1691,11 +1691,11 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
               });
               return (
                 <div className="mt-4 pt-3 border-t border-black/6 dark:border-white/8 space-y-2">
-                  <div className="flex items-center justify-between text-xs">
-                    <span className="font-medium">
+                  <div className="flex items-center justify-between gap-2 text-xs">
+                    <span className="font-medium min-w-0 flex-1 break-words">
                       {isEn ? 'Monthly Mood Overview' : 'ปฏิทินสีอารมณ์ประจำเดือน'}
                     </span>
-                    <span className="font-mono-num text-[11px] text-[#5E6B63] dark:text-[#98A69D]">
+                    <span className="font-mono-num text-[11px] text-[#5E6B63] dark:text-[#98A69D] whitespace-nowrap shrink-0">
                       {isEn ? `${total} days logged` : `บันทึกแล้ว ${total} วัน`}
                     </span>
                   </div>
@@ -1870,10 +1870,10 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                   className="bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 rounded-2xl p-4 text-left space-y-2 hover:border-[#2F6B4F] transition-colors"
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-sm font-semibold">
+                    <span className="text-sm font-semibold min-w-0 flex-1 break-words">
                       {isEn ? `Week ${w.weekNum}` : `สัปดาห์ที่ ${w.weekNum}`}
                     </span>
-                    <span className="text-xs font-mono-num text-[#5E6B63] dark:text-[#98A69D]">
+                    <span className="text-xs font-mono-num text-[#5E6B63] dark:text-[#98A69D] whitespace-nowrap shrink-0">
                       {w.rangeLabel}
                     </span>
                   </div>
@@ -3756,11 +3756,11 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
             className="w-full max-w-md bg-white dark:bg-[#17211C] rounded-t-3xl sm:rounded-3xl p-5 sm:p-6 border border-black/10 dark:border-white/10 space-y-4"
           >
             <div className="flex items-center justify-between gap-2">
-              <div>
-                <h3 className="text-base font-semibold">
+              <div className="min-w-0 flex-1">
+                <h3 className="text-base font-semibold break-words">
                   {isEn ? 'Quick Add for Date' : 'เพิ่มรายการในวันที่เลือก'}
                 </h3>
-                <p className="text-xs text-[#2F6B4F] dark:text-[#7AC49D] font-medium mt-0.5">
+                <p className="text-xs text-[#2F6B4F] dark:text-[#7AC49D] font-medium mt-0.5 break-words">
                   {getThaiFullDate(new Date(`${quickAddDateTarget}T00:00:00`), state.language)}
                 </p>
               </div>
@@ -3768,7 +3768,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                 type="button"
                 onClick={() => setQuickAddDateTarget(null)}
                 aria-label={isEn ? 'Close' : 'ปิด'}
-                className="w-9 h-9 rounded-xl flex items-center justify-center hover:bg-black/5 dark:hover:bg-white/10"
+                className="w-9 h-9 rounded-xl flex items-center justify-center hover:bg-black/5 dark:hover:bg-white/10 shrink-0"
               >
                 <X className="w-4 h-4" />
               </button>

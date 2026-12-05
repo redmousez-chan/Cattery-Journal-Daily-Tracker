@@ -1,5 +1,6 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Activity,
   ArrowDown,
   ArrowUp,
   Award,
@@ -16,12 +17,14 @@ import {
   NotebookPen,
   Pencil,
   Plus,
+  RefreshCw,
   RotateCcw,
   Share2,
   Sparkles,
   Target,
   Trash2,
   Trophy,
+  Upload,
   Wallet,
   X,
 } from 'lucide-react';
@@ -53,6 +56,7 @@ import type {
   GoalHorizon,
   GoalsSectionConfig,
   GoalsSectionId,
+  HealthDailyRecord,
   LifeDimension,
 } from '../types/journal';
 import { CatSvg } from './CatSvg';
@@ -71,6 +75,11 @@ import {
 } from '../utils/goalPeriod';
 import { UnifiedSwipeCard } from './UnifiedSwipeCard';
 import { UnifiedGoalCard } from './UnifiedGoalCard';
+import {
+  formatHealthSyncTimestamp,
+  getLatestHealthRecordForDate,
+  parseHealthExportFile,
+} from '../services/weatherAndHealth';
 
 interface GoalsViewProps {
   state?: AppState;
@@ -116,6 +125,28 @@ interface GoalsViewProps {
     toName?: string;
     goalTitle?: string;
   }) => Promise<void>;
+  onImportHealthConnect?: (
+    records: HealthDailyRecord[],
+    meta: { source: string; fileName?: string; targetDateKey?: string }
+  ) => {
+    daysImported: number;
+    updatedGoalTitles: string[];
+    completedGoalTitles: string[];
+    coinsEarned: number;
+    latestRecord: HealthDailyRecord | null;
+  } | void;
+  onSetHealthConnectSettings?: (patch: { enabled?: boolean; autoSyncGoals?: boolean }) => void;
+  onSyncHealthConnectGoalsNow?: (
+    dateKey?: string,
+    forceGoalId?: string
+  ) => {
+    hasData: boolean;
+    updatedGoalTitles: string[];
+    completedGoalTitles: string[];
+    coinsEarned: number;
+    recordDate?: string;
+  } | void;
+  onToggleGoalHealthConnect?: (goalId: string, enabled: boolean) => void;
 }
 
 const DIMENSION_CARD_TONE: Record<LifeDimension, string> = {
@@ -207,10 +238,16 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
   onCreateFamilyGoal,
   onLogFamilyGoalProgress,
   onSendFamilyCheer,
+  onImportHealthConnect,
+  onSetHealthConnectSettings,
+  onSyncHealthConnectGoalsNow,
+  onToggleGoalHealthConnect,
 }) => {
   const isEn = language === 'en';
   const locale = isEn ? 'en-US' : 'th-TH';
   const t = getT(language);
+  const healthFileInputRef = useRef<HTMLInputElement | null>(null);
+  const [healthImportBusy, setHealthImportBusy] = useState(false);
   const [scopeView, setScopeView] = useState<'personal' | 'family' | 'all'>(
     initialScope || 'personal'
   );
@@ -705,6 +742,183 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
               );
             })()}
 
+            {/* Health Connect Auto-Sync Tracker Card (Steps, Sleep, Workouts) */}
+            {(dimensionFilter === 'all' || dimensionFilter === 'physical') &&
+              (onImportHealthConnect || onSyncHealthConnectGoalsNow) && (() => {
+                const hd = state?.healthData;
+                const todayRec = getLatestHealthRecordForDate(hd, todayKey).record;
+                const todayLog = dailyLogs[todayKey];
+                const stepsVal = todayRec?.steps ?? todayLog?.googleFitSteps ?? 0;
+                const sleepVal = todayRec?.sleepHours ?? todayLog?.sleepHours ?? 0;
+                const workoutVal = todayRec?.workoutMinutes ?? todayLog?.workoutMinutes ?? 0;
+                const lastUpdated =
+                  todayLog?.healthConnectUpdatedAt || todayRec?.updatedAt || hd?.lastSyncedAt;
+                const autoSyncOn = hd?.autoSyncGoals ?? true;
+
+                const handleHealthFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+                  const file = e.target.files?.[0];
+                  e.target.value = '';
+                  if (!file || !onImportHealthConnect) return;
+                  setHealthImportBusy(true);
+                  try {
+                    const parsed = await parseHealthExportFile(file, todayKey);
+                    const res = onImportHealthConnect(parsed.records, {
+                      source: parsed.sourceLabel,
+                      fileName: file.name,
+                      targetDateKey: todayKey,
+                    });
+                    const updatedCount =
+                      res && typeof res === 'object' ? res.updatedGoalTitles.length : 0;
+                    onActionToast?.(
+                      isEn ? 'Synced from Health Connect' : 'ซิงก์ข้อมูลจาก Health Connect แล้ว',
+                      updatedCount > 0
+                        ? isEn
+                          ? `Updated ${updatedCount} health goal(s)`
+                          : `อัปเดตเป้าหมายสุขภาพอัตโนมัติ ${updatedCount} รายการ`
+                        : parsed.sourceLabel
+                    );
+                  } catch (err) {
+                    const msg =
+                      err instanceof Error
+                        ? err.message
+                        : isEn
+                        ? 'Unable to parse health export file'
+                        : 'ไม่สามารถอ่านไฟล์สุขภาพได้';
+                    onActionToast?.(isEn ? 'Health import failed' : 'นำเข้าไฟล์สุขภาพไม่สำเร็จ', msg);
+                  } finally {
+                    setHealthImportBusy(false);
+                  }
+                };
+
+                return (
+                  <div className="rounded-2xl bg-[#F4FAF6] dark:bg-[#13221A] border border-[#2F6B4F]/25 px-3.5 py-3 space-y-2.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex flex-wrap items-center gap-1.5 min-w-0">
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-[#2F6B4F]/12 text-[#2F6B4F] dark:text-[#7AC49D] text-[11px] font-bold">
+                          <Activity className="w-3.5 h-3.5 shrink-0" />
+                          <span>
+                            {lastUpdated
+                              ? isEn
+                                ? 'Synced from Health Connect'
+                                : 'ซิงก์จาก Health Connect'
+                              : 'Health Connect'}
+                          </span>
+                        </span>
+                        {lastUpdated && (
+                          <span className="text-[10px] text-[#5E6B63] dark:text-[#98A69D] font-mono-num">
+                            {isEn ? 'Updated' : 'อัปเดตล่าสุด'}{' '}
+                            {formatHealthSyncTimestamp(lastUpdated, isEn)}
+                          </span>
+                        )}
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {onSyncHealthConnectGoalsNow && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const res = onSyncHealthConnectGoalsNow(todayKey);
+                              const updatedCount =
+                                res && typeof res === 'object' ? res.updatedGoalTitles.length : 0;
+                              onActionToast?.(
+                                isEn ? 'Health Connect synced' : 'ดึงข้อมูลจาก Health Connect แล้ว',
+                                updatedCount > 0
+                                  ? isEn
+                                    ? `Updated ${updatedCount} goal(s)`
+                                    : `อัปเดตความคืบหน้าเป้าหมาย ${updatedCount} รายการ`
+                                  : isEn
+                                  ? 'All health goals are up to date'
+                                  : 'เป้าหมายสุขภาพทั้งหมดเป็นข้อมูลล่าสุดแล้ว'
+                              );
+                            }}
+                            className="min-h-[30px] px-2.5 rounded-xl bg-[#2F6B4F] hover:bg-[#25573F] text-white text-[11px] font-semibold inline-flex items-center gap-1 whitespace-nowrap"
+                          >
+                            <RefreshCw className="w-3 h-3" />
+                            <span>{isEn ? 'Auto-Pull' : 'ดึงข้อมูลอัตโนมัติ'}</span>
+                          </button>
+                        )}
+                        {onImportHealthConnect && (
+                          <>
+                            <input
+                              ref={healthFileInputRef}
+                              type="file"
+                              accept=".zip,.json,.csv,.xml,.txt"
+                              onChange={handleHealthFileChange}
+                              className="hidden"
+                            />
+                            <button
+                              type="button"
+                              disabled={healthImportBusy}
+                              onClick={() => healthFileInputRef.current?.click()}
+                              className="min-h-[30px] px-2.5 rounded-xl border border-[#2F6B4F]/35 bg-white dark:bg-[#101714] text-[#2F6B4F] dark:text-[#7AC49D] text-[11px] font-semibold inline-flex items-center gap-1 whitespace-nowrap"
+                            >
+                              <Upload className="w-3 h-3" />
+                              <span>
+                                {healthImportBusy
+                                  ? isEn
+                                    ? 'Reading...'
+                                    : 'กำลังอ่าน...'
+                                  : isEn
+                                  ? 'Import File'
+                                  : 'นำเข้าไฟล์'}
+                              </span>
+                            </button>
+                          </>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-3 gap-2 text-center">
+                      <div className="rounded-xl bg-white/85 dark:bg-[#101714]/80 border border-black/6 dark:border-white/8 px-2 py-1.5">
+                        <div className="text-[10px] text-[#5E6B63] dark:text-[#98A69D]">
+                          👟 {isEn ? 'Steps' : 'ก้าวเดิน'}
+                        </div>
+                        <div className="text-xs font-mono-num font-bold text-[#1A2620] dark:text-white mt-0.5">
+                          {stepsVal > 0 ? stepsVal.toLocaleString(locale) : '—'}
+                        </div>
+                      </div>
+                      <div className="rounded-xl bg-white/85 dark:bg-[#101714]/80 border border-black/6 dark:border-white/8 px-2 py-1.5">
+                        <div className="text-[10px] text-[#5E6B63] dark:text-[#98A69D]">
+                          😴 {isEn ? 'Sleep' : 'การนอน'}
+                        </div>
+                        <div className="text-xs font-mono-num font-bold text-[#1A2620] dark:text-white mt-0.5">
+                          {sleepVal > 0 ? `${sleepVal} ${isEn ? 'h' : 'ชม.'}` : '—'}
+                        </div>
+                      </div>
+                      <div className="rounded-xl bg-white/85 dark:bg-[#101714]/80 border border-black/6 dark:border-white/8 px-2 py-1.5">
+                        <div className="text-[10px] text-[#5E6B63] dark:text-[#98A69D]">
+                          🏃 {isEn ? 'Workout' : 'ออกกำลังกาย'}
+                        </div>
+                        <div className="text-xs font-mono-num font-bold text-[#1A2620] dark:text-white mt-0.5">
+                          {workoutVal > 0 ? `${workoutVal} ${isEn ? 'm' : 'นาที'}` : '—'}
+                        </div>
+                      </div>
+                    </div>
+
+                    {onSetHealthConnectSettings && (
+                      <label className="flex items-center justify-between gap-2 text-[11px] text-[#46564E] dark:text-[#C5D1CA] cursor-pointer pt-0.5">
+                        <span>
+                          {isEn
+                            ? 'Auto-fill health goals from Health Connect'
+                            : 'ดึงข้อมูลอัตโนมัติจาก Health Connect เข้าสู่เป้าหมายสุขภาพ'}
+                        </span>
+                        <input
+                          type="checkbox"
+                          checked={autoSyncOn}
+                          onChange={(e) =>
+                            onSetHealthConnectSettings({
+                              enabled: true,
+                              autoSyncGoals: e.target.checked,
+                            })
+                          }
+                          className="w-4 h-4 accent-[#2F6B4F] shrink-0"
+                        />
+                      </label>
+                    )}
+                  </div>
+                );
+              })()}
+
             {filteredGoals.length === 0 ? (
               <div className="bg-[#FFFDF9] dark:bg-[#1E1A17] border border-dashed border-[#DFCBB8] dark:border-white/15 rounded-3xl p-8 text-center space-y-3">
                 <Target className="w-8 h-8 text-[var(--accent)] mx-auto" />
@@ -801,6 +1015,25 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
                       onOpenCompletion={onOpenGoalCompletion}
                       onShareGoal={onShareGoal}
                       onActionToast={onActionToast}
+                      healthData={state?.healthData}
+                      onToggleHealthConnectAutoSync={onToggleGoalHealthConnect}
+                      onSyncHealthConnectGoal={
+                        onSyncHealthConnectGoalsNow
+                          ? (goalId) => {
+                              const res = onSyncHealthConnectGoalsNow(todayKey, goalId);
+                              const updatedCount =
+                                res && typeof res === 'object' ? res.updatedGoalTitles.length : 0;
+                              onActionToast?.(
+                                isEn ? 'Synced from Health Connect' : 'ซิงก์จาก Health Connect แล้ว',
+                                updatedCount > 0
+                                  ? goal.title
+                                  : isEn
+                                  ? 'Already up to date with Health Connect'
+                                  : 'ยอดเป้าหมายตรงกับข้อมูลล่าสุดใน Health Connect แล้ว'
+                              );
+                            }
+                          : undefined
+                      }
                     />
                   </div>
                 );
@@ -928,16 +1161,16 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
             className="bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 rounded-3xl p-4 sm:p-5 space-y-3"
           >
           <div className="flex items-center justify-between gap-2">
-            <div>
+            <div className="min-w-0 flex-1">
               <h2 className="text-sm sm:text-base font-semibold flex items-center gap-2">
-                <Trophy className="w-4 h-4 text-amber-600 dark:text-amber-400" />
-                <span>
+                <Trophy className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
+                <span className="break-words">
                   {isEn
                     ? `Ended Goals Archive (${filteredEndedGoals.length})`
                     : `คลังเป้าหมายที่สิ้นสุดการติดตาม (${filteredEndedGoals.length})`}
                 </span>
               </h2>
-              <p className="text-xs text-[#5E6B63] dark:text-[#98A69D]">
+              <p className="text-xs text-[#5E6B63] dark:text-[#98A69D] break-words">
                 {isEn
                   ? 'Goals that finished tracking in this category. Renew anytime or dismiss permanently.'
                   : 'เป้าหมายที่จบการติดตามแล้วในหมวดนี้ สามารถกดต่ออายุเพื่อกลับมาทำต่อ หรือปิดทิ้งไม่ให้แสดงอีกได้'}

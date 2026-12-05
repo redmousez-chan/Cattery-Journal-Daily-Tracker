@@ -25,6 +25,8 @@ import {
   Sparkles,
   Target,
   Footprints,
+  Activity,
+  Upload,
 } from 'lucide-react';
 import {
   ACTIVITY_CATEGORY_META,
@@ -61,7 +63,12 @@ import {
   detectAdaptiveEmotionalTone,
   getSisterConversation,
 } from '../utils/sisterPsychology';
-import { fetchLiveWeather } from '../services/weatherAndHealth';
+import {
+  fetchLiveWeather,
+  formatHealthSyncTimestamp,
+  getLatestHealthRecordForDate,
+  parseHealthExportFile,
+} from '../services/weatherAndHealth';
 import { SaturdaySisterTarot } from './SaturdaySisterTarot';
 import { SubEmotionPicker } from './SubEmotionPicker';
 import { UnifiedSwipeCard } from './UnifiedSwipeCard';
@@ -81,6 +88,8 @@ import type {
   DailyTrackerLog,
   FinanceTransaction,
   Goal,
+  HealthConnectData,
+  HealthDailyRecord,
   LifeDimension,
   PeriodCycleEntry,
   PeriodTrackerSettings,
@@ -330,6 +339,27 @@ interface TimeAssistantModalProps {
   googleFitEnabled?: boolean;
   googleFitSyncBusy?: boolean;
   onSyncGoogleFitNow?: (force?: boolean) => Promise<void> | void;
+  healthData?: HealthConnectData;
+  onImportHealthConnect?: (
+    records: HealthDailyRecord[],
+    meta: { source: string; fileName?: string; targetDateKey?: string }
+  ) => {
+    daysImported: number;
+    updatedGoalTitles: string[];
+    completedGoalTitles: string[];
+    coinsEarned: number;
+    latestRecord: HealthDailyRecord | null;
+  } | void;
+  onSyncHealthConnectGoalsNow?: (
+    dateKey?: string,
+    forceGoalId?: string
+  ) => {
+    hasData: boolean;
+    updatedGoalTitles: string[];
+    completedGoalTitles: string[];
+    coinsEarned: number;
+    recordDate?: string;
+  } | void;
   trackSleepEnabled?: boolean;
   trackStepsEnabled?: boolean;
   onCreateSuggestedGoal?: (dimension: LifeDimension, template?: SampleGoalTemplate) => void;
@@ -422,6 +452,9 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
   googleFitEnabled,
   googleFitSyncBusy,
   onSyncGoogleFitNow,
+  healthData,
+  onImportHealthConnect,
+  onSyncHealthConnectGoalsNow,
   trackSleepEnabled = true,
   trackStepsEnabled = true,
   onCreateSuggestedGoal,
@@ -431,6 +464,8 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
   onActionToast,
 }) => {
   const isEn = language === 'en';
+  const healthConnectFileRef = useRef<HTMLInputElement | null>(null);
+  const [healthConnectBusy, setHealthConnectBusy] = useState(false);
   const normSchedule = normalizeTimePeriodSchedule(timePeriodSchedule);
   const [period, setPeriod] = useState<TimePeriod>(
     initialPeriod || detectCurrentTimePeriod(new Date(), normSchedule, customDayStart)
@@ -1185,6 +1220,44 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
               </button>
             )}
           </div>
+
+          {onImportHealthConnect && (
+            <input
+              ref={healthConnectFileRef}
+              type="file"
+              accept=".zip,.json,.csv,.xml,.txt"
+              className="hidden"
+              onChange={async (e) => {
+                const file = e.target.files?.[0];
+                e.target.value = '';
+                if (!file) return;
+                setHealthConnectBusy(true);
+                try {
+                  const parsed = await parseHealthExportFile(file, todayKey);
+                  onImportHealthConnect(parsed.records, {
+                    source: parsed.sourceLabel,
+                    fileName: file.name,
+                    targetDateKey: todayKey,
+                  });
+                  showSaved(
+                    isEn
+                      ? `Synced from Health Connect (${parsed.sourceLabel})`
+                      : `ซิงก์ข้อมูลจาก Health Connect เรียบร้อยแล้ว (${parsed.sourceLabel})`
+                  );
+                } catch (err) {
+                  const msg =
+                    err instanceof Error
+                      ? err.message
+                      : isEn
+                      ? 'Could not read health export file'
+                      : 'ไม่สามารถอ่านไฟล์ข้อมูลสุขภาพได้';
+                  showSaved(msg);
+                } finally {
+                  setHealthConnectBusy(false);
+                }
+              }}
+            />
+          )}
 
           {todayLog.restDay && (
             <div className="px-3.5 py-2.5 rounded-2xl bg-[#EAF4EE] dark:bg-[#172B21] border border-[#2F6B4F]/25 flex flex-wrap items-center justify-between gap-2 text-xs">
@@ -2120,6 +2193,64 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
                   </div>
                 </div>
 
+                {/* Health Connect Sleep Sync Badge & Quick Pull */}
+                {trackSleepEnabled !== false && (healthData?.lastSyncedAt || onImportHealthConnect) && (() => {
+                  const latestRec = getLatestHealthRecordForDate(healthData, todayKey).record;
+                  const syncedAt =
+                    todayLog.healthConnectUpdatedAt || latestRec?.updatedAt || healthData?.lastSyncedAt;
+                  return (
+                    <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-[#E5D4C1]/50 dark:border-white/8 text-[11px]">
+                      <div className="flex flex-wrap items-center gap-1.5 min-w-0">
+                        <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-emerald-500/12 text-[#2F6B4F] dark:text-[#7AC49D] text-[10px] font-semibold">
+                          <Activity className="w-3 h-3 shrink-0" />
+                          <span>
+                            {syncedAt
+                              ? isEn
+                                ? 'Synced from Health Connect'
+                                : 'ซิงก์จาก Health Connect'
+                              : 'Health Connect'}
+                          </span>
+                        </span>
+                        {syncedAt && (
+                          <span className="text-[10px] text-[#7A5E48] dark:text-[#C8B7A6] font-mono-num">
+                            {formatHealthSyncTimestamp(syncedAt, isEn)}
+                          </span>
+                        )}
+                      </div>
+                      <div className="flex items-center gap-1.5">
+                        {onSyncHealthConnectGoalsNow && latestRec && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              onSyncHealthConnectGoalsNow(todayKey);
+                              showSaved(
+                                isEn
+                                  ? 'Pulled latest Health Connect data'
+                                  : 'ดึงข้อมูลล่าสุดจาก Health Connect แล้ว'
+                              );
+                            }}
+                            className="min-h-[26px] px-2 rounded-lg bg-[#2F6B4F]/12 text-[#2F6B4F] dark:text-[#7AC49D] text-[10px] font-semibold inline-flex items-center gap-1 whitespace-nowrap"
+                          >
+                            <RefreshCw className="w-2.5 h-2.5" />
+                            <span>{isEn ? 'Auto-Pull' : 'ดึงข้อมูล'}</span>
+                          </button>
+                        )}
+                        {onImportHealthConnect && (
+                          <button
+                            type="button"
+                            disabled={healthConnectBusy}
+                            onClick={() => healthConnectFileRef.current?.click()}
+                            className="min-h-[26px] px-2 rounded-lg border border-[#E5D4C1] dark:border-white/15 text-[10px] font-semibold text-[#5E6B63] dark:text-[#C5D1CA] inline-flex items-center gap-1 whitespace-nowrap"
+                          >
+                            <Upload className="w-2.5 h-2.5" />
+                            <span>{isEn ? 'Import' : 'นำเข้าไฟล์'}</span>
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })()}
+
                 {trackSleepEnabled !== false && sleepEditing && (
                   <div className="pt-2 border-t border-[#E5D4C1]/60 dark:border-white/10 flex flex-wrap items-center gap-2">
                     <label className="flex items-center gap-1.5 text-xs">
@@ -2996,10 +3127,15 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
                   );
                 };
 
+                const latestHcRec = getLatestHealthRecordForDate(healthData, todayKey).record;
+                const hcUpdatedAt =
+                  todayLog.healthConnectUpdatedAt || latestHcRec?.updatedAt || healthData?.lastSyncedAt;
+                const workoutMinsToday = todayLog.workoutMinutes ?? latestHcRec?.workoutMinutes ?? 0;
+
                 return (
                   <div className="rounded-2xl bg-[#FFFDF9] dark:bg-[#17211C] border border-[#E5D4C1] dark:border-white/12 p-3.5 space-y-2.5">
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div className="flex items-center gap-2">
+                      <div className="flex flex-wrap items-center gap-2">
                         <Footprints className="w-4 h-4 text-[var(--accent)] shrink-0" />
                         <span className="text-xs font-semibold text-[#4A3525] dark:text-[#F4ECE4]">
                           {isEn ? "Today's Steps" : 'บันทึกก้าวเดินวันนี้'}
@@ -3011,7 +3147,35 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
                           ({stepPct}%)
                         </span>
                       </div>
-                      <div className="flex items-center gap-1.5">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {onSyncHealthConnectGoalsNow && latestHcRec && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              onSyncHealthConnectGoalsNow(todayKey);
+                              showSaved(
+                                isEn
+                                  ? 'Pulled steps & workouts from Health Connect'
+                                  : 'ดึงข้อมูลก้าวเดินและการออกกำลังกายจาก Health Connect แล้ว'
+                              );
+                            }}
+                            className="min-h-[30px] px-2.5 rounded-lg bg-[#2F6B4F]/12 text-[11px] font-semibold text-[#2F6B4F] dark:text-[#7AC49D] inline-flex items-center gap-1 whitespace-nowrap"
+                          >
+                            <Activity className="w-3 h-3" />
+                            <span>{isEn ? 'Health Connect' : 'ดึงจาก Health Connect'}</span>
+                          </button>
+                        )}
+                        {onImportHealthConnect && (
+                          <button
+                            type="button"
+                            disabled={healthConnectBusy}
+                            onClick={() => healthConnectFileRef.current?.click()}
+                            className="min-h-[30px] px-2.5 rounded-lg border border-[#E5D4C1] dark:border-white/15 text-[11px] font-medium text-[#5E6B63] dark:text-[#C5D1CA] inline-flex items-center gap-1 whitespace-nowrap"
+                          >
+                            <Upload className="w-3 h-3" />
+                            <span>{isEn ? 'Import' : 'นำเข้า'}</span>
+                          </button>
+                        )}
                         {onSyncGoogleFitNow && (
                           <button
                             type="button"
@@ -3020,7 +3184,7 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
                             className="min-h-[30px] px-2.5 rounded-lg border border-[#E5D4C1] text-[11px] font-medium text-[#7A5E48] dark:text-[#C8B7A6] inline-flex items-center gap-1 whitespace-nowrap"
                           >
                             <RefreshCw className={`w-3 h-3 ${googleFitSyncBusy ? 'animate-spin' : ''}`} />
-                            <span>{googleFitEnabled ? (isEn ? 'Sync' : 'ซิงค์') : 'Fit'}</span>
+                            <span>{googleFitEnabled ? (isEn ? 'Fit' : 'Fit') : 'Fit'}</span>
                           </button>
                         )}
                         <button
@@ -3035,6 +3199,25 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
                         </button>
                       </div>
                     </div>
+                    {(hcUpdatedAt || workoutMinsToday > 0) && (
+                      <div className="flex flex-wrap items-center gap-2 text-[10px]">
+                        {hcUpdatedAt && (
+                          <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-emerald-500/12 text-[#2F6B4F] dark:text-[#7AC49D] font-semibold">
+                            <Activity className="w-2.5 h-2.5 shrink-0" />
+                            <span>
+                              {isEn ? 'Synced from Health Connect' : 'ซิงก์จาก Health Connect'} ·{' '}
+                              {formatHealthSyncTimestamp(hcUpdatedAt, isEn)}
+                            </span>
+                          </span>
+                        )}
+                        {workoutMinsToday > 0 && (
+                          <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-amber-500/12 text-amber-800 dark:text-amber-300 font-semibold font-mono-num">
+                            🏃 {isEn ? 'Workouts:' : 'ออกกำลังกาย:'} {workoutMinsToday}{' '}
+                            {isEn ? 'min' : 'นาที'}
+                          </span>
+                        )}
+                      </div>
+                    )}
                     <div className="h-1.5 rounded-full bg-[#E5D4C1]/60 dark:bg-white/10 overflow-hidden">
                       <div
                         className="h-full rounded-full bg-[var(--accent)] transition-all"

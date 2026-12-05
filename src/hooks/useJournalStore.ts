@@ -37,6 +37,11 @@ import {
 } from '../data/dimensions';
 import { getItemDedicatedScene } from '../data/githubAssets';
 import { clearMemoryTokens, type GoogleFitDailySummary } from '../services/googleWorkspace';
+import {
+  deriveSleepQuality,
+  getLatestHealthRecordForDate,
+  inferHealthConnectMetricForGoal,
+} from '../services/weatherAndHealth';
 import { computeMilestones } from '../utils/milestones';
 import { getGoalPeriodStatus } from '../utils/goalPeriod';
 import { DEFAULT_PERIOD_SETTINGS } from '../utils/periodTracker';
@@ -80,6 +85,8 @@ import type {
   Goal,
   GoalsSectionConfig,
   GoalsSectionId,
+  HealthConnectData,
+  HealthDailyRecord,
   LifeDimension,
   PeriodCycleEntry,
   PeriodTrackerSettings,
@@ -263,23 +270,53 @@ function migrateState(rawInput: Partial<AppState> | null | undefined): AppState 
       const unlockedCount =
         migratedGoals.filter((g) => g.currentProgress > 0).length || migratedGoals.length;
       const perCat = unlockedCount > 0 ? Math.floor(legacyPool / unlockedCount) : 0;
-      migratedCats = migratedGoals.map((g, idx) => ({
-        id: `cat-${g.id}-${idx}`,
-        name: g.currentProgress > 0 ? CAT_COATS[g.catCoat].defaultNameTh : 'น้องแมวปริศนา',
-        coat: g.catCoat,
-        dimension: g.dimension,
-        goalId: g.id,
-        goalTitle: g.title,
-        unlocked: g.currentProgress > 0,
-        unlockedAt: g.currentProgress > 0 ? g.createdAt : undefined,
-        xp: Math.min(240, Math.round((g.currentProgress / Math.max(1, g.totalTarget)) * 250)),
-        fullness: 65,
-        happiness: 80,
-        mealsEaten: 2,
-        foodUnits: g.currentProgress > 0 ? perCat : 0,
-        overfedScore: 0,
-        createdAt: g.createdAt || getLogicalTodayKey(parsed.customDayStart),
-      }));
+      migratedCats = migratedGoals.map((g, idx) => {
+        const shouldUnlock = idx === 0 || g.currentProgress > 0;
+        const resolvedCoat: CatCoat = idx === 0 ? g.catCoat || 'ginger' : g.catCoat;
+        return {
+          id: `cat-${g.id}-${idx}`,
+          name: shouldUnlock ? CAT_COATS[resolvedCoat].defaultNameTh : 'น้องแมวปริศนา',
+          coat: resolvedCoat,
+          dimension: g.dimension,
+          goalId: g.id,
+          goalTitle: g.title,
+          unlocked: shouldUnlock,
+          unlockedAt: shouldUnlock ? g.createdAt || getLogicalTodayKey(parsed.customDayStart) : undefined,
+          preferredScene: idx === 0 ? 'room' : undefined,
+          xp: Math.min(240, Math.round((g.currentProgress / Math.max(1, g.totalTarget)) * 250)),
+          fullness: 65,
+          happiness: 80,
+          mealsEaten: idx === 0 ? 0 : 2,
+          foodUnits: shouldUnlock ? Math.max(25, perCat) : 0,
+          overfedScore: 0,
+          createdAt: g.createdAt || getLogicalTodayKey(parsed.customDayStart),
+        };
+      });
+    }
+
+    // Ensure the very first starter cat is ALWAYS unlocked in Living Room & Catdex even at 0% progress
+    const hasAnyUnlockedRegularCat = migratedCats.some((c) => !c.isSecret && c.unlocked);
+    if (!hasAnyUnlockedRegularCat && migratedGoals.length > 0 && migratedCats.length > 0) {
+      const firstRegularIdx = migratedCats.findIndex((c) => !c.isSecret);
+      if (firstRegularIdx >= 0) {
+        const firstCat = migratedCats[firstRegularIdx];
+        const fallbackToday = getLogicalTodayKey(parsed.customDayStart);
+        migratedCats = migratedCats.map((c, i) =>
+          i === firstRegularIdx
+            ? {
+                ...c,
+                unlocked: true,
+                unlockedAt: c.unlockedAt || c.createdAt || fallbackToday,
+                preferredScene: c.preferredScene || 'room',
+                name:
+                  !c.name || c.name === 'น้องแมวปริศนา'
+                    ? CAT_COATS[firstCat.coat || 'ginger'].defaultNameTh
+                    : c.name,
+                foodUnits: Math.max(25, c.foodUnits || 0),
+              }
+            : c
+        );
+      }
     }
 
     const normalizedCustomDayStart = normalizeCustomDayStart(
@@ -519,6 +556,37 @@ function migrateState(rawInput: Partial<AppState> | null | undefined): AppState 
     googleFitEnabled: Boolean(parsed.googleFitEnabled),
     lastGoogleFitSyncAt:
       typeof parsed.lastGoogleFitSyncAt === 'string' ? parsed.lastGoogleFitSyncAt : undefined,
+    healthData: (() => {
+      const rawHd = isPlainObject(parsed.healthData)
+        ? (parsed.healthData as Partial<HealthConnectData>)
+        : null;
+      const rawRecords =
+        rawHd && isPlainObject(rawHd.recordsByDate)
+          ? (rawHd.recordsByDate as Record<string, HealthDailyRecord>)
+          : {};
+      const sortedKeys = Object.keys(rawRecords)
+        .filter((k) => /^\d{4}-\d{2}-\d{2}$/.test(k) && isPlainObject(rawRecords[k]))
+        .sort((a, b) => (a < b ? 1 : -1))
+        .slice(0, 180);
+      const boundedRecords: Record<string, HealthDailyRecord> = {};
+      sortedKeys.forEach((k) => {
+        boundedRecords[k] = rawRecords[k];
+      });
+      return {
+        enabled: typeof rawHd?.enabled === 'boolean' ? rawHd.enabled : sortedKeys.length > 0,
+        autoSyncGoals: typeof rawHd?.autoSyncGoals === 'boolean' ? rawHd.autoSyncGoals : true,
+        primarySource:
+          typeof rawHd?.primarySource === 'string' && rawHd.primarySource.trim()
+            ? rawHd.primarySource
+            : 'Health Connect',
+        lastSyncedAt: typeof rawHd?.lastSyncedAt === 'string' ? rawHd.lastSyncedAt : undefined,
+        lastImportedFileName:
+          typeof rawHd?.lastImportedFileName === 'string'
+            ? rawHd.lastImportedFileName
+            : undefined,
+        recordsByDate: boundedRecords,
+      };
+    })(),
     trackSleepEnabled: typeof parsed.trackSleepEnabled === 'boolean' ? parsed.trackSleepEnabled : true,
     trackStepsEnabled: typeof parsed.trackStepsEnabled === 'boolean' ? parsed.trackStepsEnabled : true,
     notificationsEnabled:
@@ -1419,35 +1487,51 @@ export function useJournalStore() {
         createdAt: today,
       };
       setState((prev) => {
+        const isVeryFirstGoal =
+          prev.goals.length === 0 && prev.cats.filter((c) => !c.isSecret).length === 0;
         const existingNames = [
           ...prev.cats.map((c) => c.name),
           ...((prev.localFamilyRoom?.sharedGoals || []).map((g) => g.catName || '')),
         ];
+        const starterCoat: CatCoat = isVeryFirstGoal ? 'ginger' : goalFields.catCoat;
         const resolvedName =
-          catName?.trim() || pickUniqueCatName(existingNames, prev.language);
+          catName?.trim() ||
+          (isVeryFirstGoal
+            ? prev.language === 'en'
+              ? CAT_COATS.ginger.defaultNameEn
+              : CAT_COATS.ginger.defaultNameTh
+            : pickUniqueCatName(existingNames, prev.language));
+        const finalGoal: Goal = isVeryFirstGoal
+          ? { ...newGoal, catCoat: starterCoat }
+          : newGoal;
         const newCat: CompanionCat = {
           id: `cat-${Date.now()}`,
           name: resolvedName,
-          coat: goalFields.catCoat,
+          coat: starterCoat,
           dimension: goalFields.dimension,
           goalId,
           goalTitle: goalFields.title,
-          unlocked: false,
-          xp: 0,
-          fullness: 55,
-          happiness: 78,
+          unlocked: isVeryFirstGoal,
+          unlockedAt: isVeryFirstGoal ? today : undefined,
+          preferredScene: isVeryFirstGoal ? 'room' : undefined,
+          lastFullnessDecayDate: isVeryFirstGoal ? today : undefined,
+          xp: isVeryFirstGoal ? 25 : 0,
+          fullness: isVeryFirstGoal ? 75 : 55,
+          happiness: isVeryFirstGoal ? 88 : 78,
           mealsEaten: 0,
-          foodUnits: 0,
+          foodUnits: isVeryFirstGoal ? 25 : 0,
           overfedScore: 0,
           createdAt: today,
         };
+        const nextCats = [...prev.cats, newCat];
         return {
           ...prev,
           hasCompletedFirstGoal: true,
           // Append new goals so the first-created goal keeps top priority by default
-          goals: [...prev.goals, newGoal],
-          cats: [...prev.cats, newCat],
-          points: prev.points + 15,
+          goals: [...prev.goals, finalGoal],
+          cats: nextCats,
+          foodUnits: nextCats.reduce((sum, c) => sum + (c.foodUnits || 0), 0),
+          points: prev.points + (isVeryFirstGoal ? 30 : 15),
         };
       });
       return newGoal;
@@ -3859,6 +3943,31 @@ export function useJournalStore() {
           calorieGoals.forEach((g) => applyDeltaToGoal(g, caloriesDelta));
         }
 
+        const prevHealth = prev.healthData || {
+          enabled: true,
+          autoSyncGoals: true,
+          primarySource: 'Health Connect',
+          recordsByDate: {},
+        };
+        const prevDateHealth = prevHealth.recordsByDate[dateKey];
+        const mergedFitHealthRecord: HealthDailyRecord = {
+          date: dateKey,
+          steps: nextSteps ?? prevDateHealth?.steps,
+          sleepHours: summary.sleepHours ?? prevDateHealth?.sleepHours,
+          sleepQuality:
+            summary.sleepQuality ||
+            deriveSleepQuality(summary.sleepHours) ||
+            prevDateHealth?.sleepQuality,
+          workoutMinutes: prevDateHealth?.workoutMinutes,
+          workoutSessions: prevDateHealth?.workoutSessions,
+          workoutTypes: prevDateHealth?.workoutTypes,
+          calories: nextCalories ?? prevDateHealth?.calories,
+          heartRateBpm: summary.heartRateBpm ?? prevDateHealth?.heartRateBpm,
+          bloodPressure: summary.bloodPressure ?? prevDateHealth?.bloodPressure,
+          source: prevDateHealth?.source || 'Google Fit',
+          updatedAt: summary.syncedAt,
+        };
+
         let workingFitState: AppState = {
           ...prev,
           goals: nextGoals,
@@ -3869,6 +3978,14 @@ export function useJournalStore() {
           dailyLogs: nextDailyLogs,
           snoozedGoalsUntil: nextSnoozedGoalsUntil,
           lastGoogleFitSyncAt: summary.syncedAt,
+          healthData: {
+            ...prevHealth,
+            lastSyncedAt: summary.syncedAt,
+            recordsByDate: {
+              ...prevHealth.recordsByDate,
+              [dateKey]: mergedFitHealthRecord,
+            },
+          },
         };
 
         if (typeof summary.sleepHours === 'number' && summary.sleepHours > 0) {
@@ -3883,6 +4000,445 @@ export function useJournalStore() {
       });
 
       return result;
+    },
+    []
+  );
+
+  const setHealthConnectSettings = useCallback(
+    (patch: Partial<Pick<HealthConnectData, 'enabled' | 'autoSyncGoals' | 'primarySource'>>) => {
+      setState((prev) => {
+        const current: HealthConnectData = prev.healthData || {
+          enabled: false,
+          autoSyncGoals: true,
+          primarySource: 'Health Connect',
+          recordsByDate: {},
+        };
+        return {
+          ...prev,
+          healthData: {
+            ...current,
+            ...patch,
+          },
+        };
+      });
+    },
+    []
+  );
+
+  const applyHealthConnectToGoalsState = (
+    prev: AppState,
+    dateKey: string,
+    record: HealthDailyRecord,
+    opts?: { forceGoalId?: string; onlyEnabledGoals?: boolean }
+  ): {
+    nextState: AppState;
+    updatedGoalTitles: string[];
+    completedGoalTitles: string[];
+    coinsEarned: number;
+  } => {
+    const existingLog: DailyTrackerLog = prev.dailyLogs[dateKey] || {
+      date: dateKey,
+      goalProgress: {},
+      goalFoodAwarded: {},
+      moodTags: [],
+      focusDimensions: [],
+    };
+
+    let nextDailyLogs: Record<string, DailyTrackerLog> = {
+      ...prev.dailyLogs,
+      [dateKey]: { ...existingLog },
+    };
+    let nextGoals = prev.goals;
+    let nextCats = prev.cats;
+    let nextWeeklyBonusKeys = prev.weeklyBonusKeys;
+    let nextPoints = prev.points;
+    let coinsEarned = 0;
+    const nextSnoozedGoalsUntil = { ...(prev.snoozedGoalsUntil || {}) };
+    const updatedGoalTitles: string[] = [];
+    const completedGoalTitles: string[] = [];
+
+    const creditGoalToTargetValue = (goal: Goal, metricValue: number) => {
+      if (!Number.isFinite(metricValue) || metricValue <= 0) return;
+      const dayLog = nextDailyLogs[dateKey];
+      const prevLogged = dayLog.goalProgress[goal.id] || 0;
+      const desiredValue = Number(metricValue.toFixed(1));
+      const delta = Number((desiredValue - prevLogged).toFixed(1));
+      if (delta <= 0) return;
+
+      delete nextSnoozedGoalsUntil[goal.id];
+      const nextVal = Number((prevLogged + delta).toFixed(1));
+
+      nextDailyLogs = {
+        ...nextDailyLogs,
+        [dateKey]: {
+          ...dayLog,
+          ...(Array.isArray(dayLog.dismissedGoalIds)
+            ? {
+                dismissedGoalIds: dayLog.dismissedGoalIds.filter((id) => id !== goal.id),
+              }
+            : {}),
+          goalProgress: {
+            ...dayLog.goalProgress,
+            [goal.id]: nextVal,
+          },
+        },
+      };
+
+      const { foodDelta, newAwardedToday, nextWeeklyBonusKeys: wbKeys } = computeFoodAward(
+        { ...prev, weeklyBonusKeys: nextWeeklyBonusKeys },
+        goal,
+        dateKey,
+        prevLogged,
+        nextVal,
+        nextDailyLogs
+      );
+      nextWeeklyBonusKeys = wbKeys;
+      nextDailyLogs[dateKey].goalFoodAwarded = {
+        ...(nextDailyLogs[dateKey].goalFoodAwarded || {}),
+        [goal.id]: newAwardedToday,
+      };
+
+      let hcRolledCoat: CatCoat | null = null;
+      let hcRevealedCat: CompanionCat | null = null;
+      nextCats = nextCats.map((c) => {
+        if (c.goalId !== goal.id) return c;
+        if (!c.unlocked) {
+          const unlockedPool: CatCoat[] = [
+            ...nextCats.filter((x) => x.unlocked && !x.isSecret).map((x) => x.coat),
+            ...((prev.localFamilyRoom?.sharedGoals || [])
+              .filter((fg) => fg.currentTotal > 0 && fg.catCoat)
+              .map((fg) => fg.catCoat)),
+          ];
+          const freshCoat = pickDiverseCatCoat(c.dimension, unlockedPool);
+          hcRolledCoat = freshCoat;
+          const revealed: CompanionCat = {
+            ...c,
+            coat: freshCoat,
+            unlocked: true,
+            unlockedAt: dateKey,
+            lastProgressAt: dateKey,
+            lastFullnessDecayDate: dateKey,
+            happiness: Math.min(100, c.happiness + 15),
+            xp: c.xp + 25,
+            foodUnits: (c.foodUnits || 0) + foodDelta + 30,
+          };
+          hcRevealedCat = revealed;
+          return revealed;
+        }
+        return {
+          ...c,
+          unlocked: true,
+          unlockedAt: c.unlockedAt || dateKey,
+          lastProgressAt: dateKey,
+          foodUnits: (c.foodUnits || 0) + foodDelta,
+        };
+      });
+
+      nextGoals = nextGoals.map((g) =>
+        g.id === goal.id
+          ? {
+              ...g,
+              currentProgress: Number(Math.max(0, g.currentProgress + delta).toFixed(1)),
+              snoozedUntil: undefined,
+              ...(hcRolledCoat ? { catCoat: hcRolledCoat } : {}),
+            }
+          : g
+      );
+
+      if (hcRevealedCat) {
+        const toShow = hcRevealedCat;
+        setTimeout(() => setRecentlyUnlockedCat(toShow), 0);
+      }
+
+      const targetPerDay = Math.max(1, goal.dailyTarget || goal.periodTarget || 1);
+      const justCompletedToday = prevLogged < targetPerDay && nextVal >= targetPerDay;
+      const earnedNow = justCompletedToday ? 35 : 15;
+      nextPoints += earnedNow;
+      coinsEarned += earnedNow;
+      updatedGoalTitles.push(goal.title);
+      if (justCompletedToday) {
+        completedGoalTitles.push(goal.title);
+      }
+    };
+
+    const candidateGoals = prev.goals.filter((g) => {
+      if (g.trackingEnded) return false;
+      if (opts?.forceGoalId) return g.id === opts.forceGoalId;
+      if (g.healthConnectAutoSync === false) return false;
+      if (opts?.onlyEnabledGoals && !g.healthConnectAutoSync && !prev.healthData?.autoSyncGoals) {
+        return false;
+      }
+      return g.healthConnectAutoSync === true || g.dimension === 'physical';
+    });
+
+    candidateGoals.forEach((goal) => {
+      const metric = inferHealthConnectMetricForGoal(goal);
+      if (metric === 'steps' && typeof record.steps === 'number' && record.steps > 0) {
+        creditGoalToTargetValue(goal, record.steps);
+      } else if (metric === 'sleep' && typeof record.sleepHours === 'number' && record.sleepHours > 0) {
+        const wantsHours = !/ครั้ง|วัน|night|day|time/i.test(goal.unit || '');
+        creditGoalToTargetValue(goal, wantsHours ? record.sleepHours : 1);
+      } else if (
+        metric === 'workout' &&
+        typeof record.workoutMinutes === 'number' &&
+        record.workoutMinutes > 0
+      ) {
+        const wantsSessions = /ครั้ง|รอบ|session|time/i.test(goal.unit || '');
+        creditGoalToTargetValue(
+          goal,
+          wantsSessions ? Math.max(1, record.workoutSessions || 1) : record.workoutMinutes
+        );
+      }
+    });
+
+    // Record synced baselines on the day log
+    nextDailyLogs[dateKey] = {
+      ...nextDailyLogs[dateKey],
+      ...(typeof record.steps === 'number'
+        ? {
+            googleFitSteps: Math.max(nextDailyLogs[dateKey].googleFitSteps || 0, record.steps),
+            healthConnectSyncedSteps: Math.max(
+              nextDailyLogs[dateKey].healthConnectSyncedSteps || 0,
+              record.steps
+            ),
+          }
+        : {}),
+      ...(typeof record.sleepHours === 'number'
+        ? {
+            sleepHours: record.sleepHours,
+            sleepQuality: record.sleepQuality || deriveSleepQuality(record.sleepHours),
+            sleepSource: record.source || 'Health Connect',
+            healthConnectSyncedSleepHours: record.sleepHours,
+          }
+        : {}),
+      ...(typeof record.workoutMinutes === 'number'
+        ? {
+            workoutMinutes: record.workoutMinutes,
+            workoutSessions: record.workoutSessions || 1,
+            workoutTypes: record.workoutTypes,
+            healthConnectSyncedWorkoutMinutes: record.workoutMinutes,
+          }
+        : {}),
+      ...(typeof record.calories === 'number' ? { googleFitCalories: record.calories } : {}),
+      ...(typeof record.heartRateBpm === 'number'
+        ? { googleFitHeartRateBpm: record.heartRateBpm }
+        : {}),
+      ...(record.bloodPressure ? { googleFitBloodPressure: record.bloodPressure } : {}),
+      healthConnectSource: record.source || 'Health Connect',
+      healthConnectUpdatedAt: record.updatedAt,
+    };
+
+    const nextState: AppState = {
+      ...prev,
+      goals: nextGoals,
+      cats: nextCats,
+      foodUnits: nextCats.reduce((sum, c) => sum + (c.foodUnits || 0), 0),
+      weeklyBonusKeys: nextWeeklyBonusKeys,
+      points: nextPoints,
+      dailyLogs: nextDailyLogs,
+      snoozedGoalsUntil: nextSnoozedGoalsUntil,
+    };
+
+    return { nextState, updatedGoalTitles, completedGoalTitles, coinsEarned };
+  };
+
+  const applyHealthConnectImport = useCallback(
+    (
+      records: HealthDailyRecord[],
+      meta: { source: string; fileName?: string; targetDateKey?: string }
+    ): {
+      daysImported: number;
+      updatedGoalTitles: string[];
+      completedGoalTitles: string[];
+      coinsEarned: number;
+      latestRecord: HealthDailyRecord | null;
+    } => {
+      let outcome = {
+        daysImported: 0,
+        updatedGoalTitles: [] as string[],
+        completedGoalTitles: [] as string[],
+        coinsEarned: 0,
+        latestRecord: null as HealthDailyRecord | null,
+      };
+
+      if (!Array.isArray(records) || records.length === 0) return outcome;
+
+      setState((prev) => {
+        const nowIso = new Date().toISOString();
+        const todayKey = meta.targetDateKey || getLogicalTodayKey(prev.customDayStart);
+        const prevHealth: HealthConnectData = prev.healthData || {
+          enabled: true,
+          autoSyncGoals: true,
+          primarySource: meta.source || 'Health Connect',
+          recordsByDate: {},
+        };
+
+        const mergedByDate: Record<string, HealthDailyRecord> = {
+          ...prevHealth.recordsByDate,
+        };
+        const nextDailyLogs: Record<string, DailyTrackerLog> = { ...prev.dailyLogs };
+
+        records.forEach((rec) => {
+          const existingRec = mergedByDate[rec.date];
+          const mergedRec: HealthDailyRecord = {
+            date: rec.date,
+            steps: rec.steps ?? existingRec?.steps,
+            sleepHours: rec.sleepHours ?? existingRec?.sleepHours,
+            sleepQuality:
+              rec.sleepQuality ||
+              deriveSleepQuality(rec.sleepHours) ||
+              existingRec?.sleepQuality,
+            workoutMinutes: rec.workoutMinutes ?? existingRec?.workoutMinutes,
+            workoutSessions: rec.workoutSessions ?? existingRec?.workoutSessions,
+            workoutTypes:
+              rec.workoutTypes && rec.workoutTypes.length > 0
+                ? rec.workoutTypes
+                : existingRec?.workoutTypes,
+            calories: rec.calories ?? existingRec?.calories,
+            heartRateBpm: rec.heartRateBpm ?? existingRec?.heartRateBpm,
+            bloodPressure: rec.bloodPressure ?? existingRec?.bloodPressure,
+            source: rec.source || meta.source || 'Health Connect',
+            updatedAt: nowIso,
+          };
+          mergedByDate[rec.date] = mergedRec;
+
+          const dayLog: DailyTrackerLog = nextDailyLogs[rec.date] || {
+            date: rec.date,
+            goalProgress: {},
+            goalFoodAwarded: {},
+            moodTags: [],
+            focusDimensions: [],
+          };
+          nextDailyLogs[rec.date] = {
+            ...dayLog,
+            ...(mergedRec.steps !== undefined ? { googleFitSteps: mergedRec.steps } : {}),
+            ...(mergedRec.sleepHours !== undefined
+              ? {
+                  sleepHours: mergedRec.sleepHours,
+                  sleepQuality: mergedRec.sleepQuality || dayLog.sleepQuality,
+                  sleepSource: mergedRec.source,
+                }
+              : {}),
+            ...(mergedRec.workoutMinutes !== undefined
+              ? {
+                  workoutMinutes: mergedRec.workoutMinutes,
+                  workoutSessions: mergedRec.workoutSessions || 1,
+                  workoutTypes: mergedRec.workoutTypes,
+                }
+              : {}),
+            ...(mergedRec.calories !== undefined ? { googleFitCalories: mergedRec.calories } : {}),
+            ...(mergedRec.heartRateBpm !== undefined
+              ? { googleFitHeartRateBpm: mergedRec.heartRateBpm }
+              : {}),
+            ...(mergedRec.bloodPressure ? { googleFitBloodPressure: mergedRec.bloodPressure } : {}),
+            healthConnectSource: mergedRec.source,
+            healthConnectUpdatedAt: nowIso,
+          };
+        });
+
+        // Keep the latest 180 dates bounded for Firestore efficiency
+        const boundedDates = Object.keys(mergedByDate)
+          .sort((a, b) => (a < b ? 1 : -1))
+          .slice(0, 180);
+        const boundedRecords: Record<string, HealthDailyRecord> = {};
+        boundedDates.forEach((d) => {
+          boundedRecords[d] = mergedByDate[d];
+        });
+
+        const nextHealthData: HealthConnectData = {
+          enabled: true,
+          autoSyncGoals: prevHealth.autoSyncGoals !== false,
+          primarySource: meta.source || prevHealth.primarySource || 'Health Connect',
+          lastSyncedAt: nowIso,
+          lastImportedFileName: meta.fileName || prevHealth.lastImportedFileName,
+          recordsByDate: boundedRecords,
+        };
+
+        let workingState: AppState = {
+          ...prev,
+          dailyLogs: nextDailyLogs,
+          healthData: nextHealthData,
+        };
+
+        const targetRec = boundedRecords[todayKey] || boundedRecords[boundedDates[0]] || null;
+        let updatedGoalTitles: string[] = [];
+        let completedGoalTitles: string[] = [];
+        let coinsEarned = 0;
+
+        if (targetRec && nextHealthData.autoSyncGoals) {
+          const applied = applyHealthConnectToGoalsState(workingState, todayKey, targetRec, {
+            onlyEnabledGoals: false,
+          });
+          workingState = applied.nextState;
+          updatedGoalTitles = applied.updatedGoalTitles;
+          completedGoalTitles = applied.completedGoalTitles;
+          coinsEarned = applied.coinsEarned;
+        }
+
+        outcome = {
+          daysImported: records.length,
+          updatedGoalTitles,
+          completedGoalTitles,
+          coinsEarned,
+          latestRecord: targetRec,
+        };
+
+        return workingState;
+      });
+
+      return outcome;
+    },
+    []
+  );
+
+  const syncHealthConnectGoalsNow = useCallback(
+    (
+      dateKey?: string,
+      forceGoalId?: string
+    ): {
+      hasData: boolean;
+      updatedGoalTitles: string[];
+      completedGoalTitles: string[];
+      coinsEarned: number;
+      recordDate?: string;
+    } => {
+      let outcome = {
+        hasData: false,
+        updatedGoalTitles: [] as string[],
+        completedGoalTitles: [] as string[],
+        coinsEarned: 0,
+        recordDate: undefined as string | undefined,
+      };
+
+      setState((prev) => {
+        const targetDate = dateKey || getLogicalTodayKey(prev.customDayStart);
+        const { record } = getLatestHealthRecordForDate(prev.healthData, targetDate);
+        if (!record) return prev;
+
+        const applied = applyHealthConnectToGoalsState(prev, targetDate, record, {
+          forceGoalId,
+          onlyEnabledGoals: !forceGoalId,
+        });
+        outcome = {
+          hasData: true,
+          updatedGoalTitles: applied.updatedGoalTitles,
+          completedGoalTitles: applied.completedGoalTitles,
+          coinsEarned: applied.coinsEarned,
+          recordDate: record.date,
+        };
+        return {
+          ...applied.nextState,
+          healthData: prev.healthData
+            ? {
+                ...prev.healthData,
+                enabled: true,
+                lastSyncedAt: prev.healthData.lastSyncedAt || new Date().toISOString(),
+              }
+            : undefined,
+        };
+      });
+
+      return outcome;
     },
     []
   );
@@ -4027,21 +4583,23 @@ export function useJournalStore() {
         const mealCost = payload.fedFirstMeal ? 25 : 0;
         const remainingFood = Math.max(0, earnedFood - mealCost);
 
+        const resolvedStarterCoat: CatCoat = payload.goal.catCoat || 'ginger';
         const newCat: CompanionCat = {
           id: `cat-${Date.now()}`,
-          name: payload.catName.trim() || CAT_COATS[payload.goal.catCoat].defaultNameTh,
-          coat: payload.goal.catCoat,
+          name: payload.catName.trim() || CAT_COATS[resolvedStarterCoat].defaultNameTh,
+          coat: resolvedStarterCoat,
           dimension: payload.goal.dimension,
           goalId,
           goalTitle: payload.goal.title,
           unlocked: true,
           unlockedAt: targetDate,
+          preferredScene: 'room',
           lastProgressAt: initialAmt > 0 ? targetDate : undefined,
           lastFedAt: payload.fedFirstMeal ? targetDate : undefined,
           lastFullnessDecayDate: targetDate,
           xp: payload.fedFirstMeal ? 50 : 25,
-          fullness: payload.fedFirstMeal ? 88 : 65,
-          happiness: payload.fedFirstMeal ? 96 : 84,
+          fullness: payload.fedFirstMeal ? 88 : 72,
+          happiness: payload.fedFirstMeal ? 96 : 86,
           mealsEaten: payload.fedFirstMeal ? 1 : 0,
           foodUnits: remainingFood,
           overfedScore: 0,
@@ -4342,6 +4900,9 @@ export function useJournalStore() {
     deletePeriodCycle,
     dismissPeriodAlertToday,
     setGoogleFitEnabled,
+    setHealthConnectSettings,
+    applyHealthConnectImport,
+    syncHealthConnectGoalsNow,
     setTrackSleepEnabled,
     setTrackStepsEnabled,
     setNotificationsEnabled,
