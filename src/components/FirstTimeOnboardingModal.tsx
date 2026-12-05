@@ -946,8 +946,8 @@ export const FirstTimeOnboardingModal: React.FC<FirstTimeOnboardingModalProps> =
                       <p className="text-[11px] text-center text-[#5E6B63] dark:text-[#98A69D] leading-relaxed">
                         {isCapacitorNativePlatform()
                           ? isEn
-                            ? 'On Android (.apk), Google Sign-In uses Redirect if popups are blocked. You can also tap Next to use Offline Mode right away.'
-                            : 'บนแอป Android (.apk) หากป๊อปอัปถูกบล็อก ระบบจะสลับไปใช้ Redirect ให้อัตโนมัติ หรือกดปุ่มด้านล่างเพื่อใช้งานแบบออฟไลน์ได้ทันทีค่ะ'
+                            ? 'Tap above to pick your Google account directly on this device, or tap Next to use Offline Mode right away.'
+                            : 'แตะด้านบนเพื่อเลือกบัญชี Google บนเครื่องได้โดยตรง หรือกดปุ่มด้านล่างเพื่อใช้งานแบบออฟไลน์ได้ทันทีค่ะ'
                           : isEn
                           ? 'Or tap Next below to use Guest Mode offline — you can link Google anytime in Settings.'
                           : 'หรือกดปุ่มด้านล่างเพื่อใช้งานแบบ Guest (ออฟไลน์) แล้วค่อยผูกบัญชี Google ทีหลังในหน้าตั้งค่าได้ค่ะ'}

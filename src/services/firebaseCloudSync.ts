@@ -1,10 +1,12 @@
 import { Capacitor } from '@capacitor/core';
+import { SocialLogin } from '@capgo/capacitor-social-login';
 import { initializeApp, getApps, type FirebaseApp } from 'firebase/app';
 import {
   getAuth,
   getRedirectResult,
   GoogleAuthProvider,
   onAuthStateChanged,
+  signInWithCredential,
   signInWithPopup,
   signInWithRedirect,
   signOut,
@@ -50,6 +52,7 @@ declare const __VERCEL_FIREBASE_ENV__:
       messagingSenderId?: string;
       appId?: string;
       databaseId?: string;
+      googleClientId?: string;
     }
   | undefined;
 
@@ -119,6 +122,40 @@ const envDatabaseId = resolveEnvField(
   rawMetaEnv.NEXT_PUBLIC_FIREBASE_DATABASE_ID,
   'databaseId'
 );
+
+const DEFAULT_NATIVE_GOOGLE_WEB_CLIENT_ID =
+  '724429145507-sh1r8n39i282g6huc6egro56bntuls76.apps.googleusercontent.com';
+
+const nativeGoogleWebClientId =
+  cleanEnvValue(import.meta.env.VITE_GOOGLE_CLIENT_ID) ||
+  cleanEnvValue(rawMetaEnv.NEXT_PUBLIC_GOOGLE_CLIENT_ID) ||
+  (typeof __VERCEL_FIREBASE_ENV__ !== 'undefined'
+    ? cleanEnvValue(__VERCEL_FIREBASE_ENV__?.googleClientId)
+    : '') ||
+  DEFAULT_NATIVE_GOOGLE_WEB_CLIENT_ID;
+
+let nativeSocialLoginInitPromise: Promise<void> | null = null;
+
+export async function ensureNativeSocialLoginInitialized(): Promise<void> {
+  if (!isCapacitorNativePlatform()) return;
+  if (!nativeSocialLoginInitPromise) {
+    nativeSocialLoginInitPromise = SocialLogin.initialize({
+      google: {
+        webClientId: nativeGoogleWebClientId,
+      },
+    }).catch((err) => {
+      nativeSocialLoginInitPromise = null;
+      throw err;
+    });
+  }
+  return nativeSocialLoginInitPromise;
+}
+
+if (isCapacitorNativePlatform()) {
+  void ensureNativeSocialLoginInitialized().catch(() => {
+    // Retry lazily when the user taps "Continue with Google"
+  });
+}
 
 const hasProvisionedConfig = Boolean(
   firebaseConfig && firebaseConfig.apiKey && firebaseConfig.projectId
@@ -458,7 +495,8 @@ const REDIRECT_CONTEXT_STORAGE_KEY = 'cattery_google_redirect_context_v1';
  * where OAuth popups are commonly blocked by mobile browsers / OS WebViews.
  */
 export function shouldUseRedirectAuth(): boolean {
-  if (isCapacitorNativePlatform()) return true;
+  // Native Capacitor apps use @capgo/capacitor-social-login directly, never web signInWithRedirect
+  if (isCapacitorNativePlatform()) return false;
   if (typeof window === 'undefined' || typeof navigator === 'undefined') return false;
   try {
     const isStandalone =
@@ -495,14 +533,19 @@ export function formatFirebaseAuthError(
   let hintTh = 'กรุณาลองใหม่อีกครั้ง หรือตรวจสอบการเชื่อมต่ออินเทอร์เน็ต';
   let hintEn = 'Please try again or check your internet connection.';
 
-  if (
+  if (code === 'auth/missing-id-token') {
+    hintTh =
+      'ไม่ได้รับ Google ID Token จากบัญชีบนเครื่อง กรุณาตรวจสอบ SHA-1 / Web Client ID ใน Firebase Console แล้วลองใหม่อีกครั้งค่ะ';
+    hintEn =
+      'Google Sign-In did not return an ID token. Please verify your Android SHA-1 and Web Client ID in Firebase Console and try again.';
+  } else if (
     code === 'auth/native-webview-blocked' ||
     rawMsg.toLowerCase().includes('disallowed_useragent')
   ) {
     hintTh =
-      'Android WebView บล็อกหน้าต่างล็อกอิน Google บนแอป (.apk) คุณสามารถใช้งานแบบออฟไลน์ในแอปนี้ได้ทันที หรือเข้าสู่ระบบผ่านเบราว์เซอร์ Chrome/PWA เพื่อซิงก์คลาวด์ค่ะ';
+      'ไม่สามารถเปิดหน้าต่างเลือกบัญชี Google บนเครื่องได้ กรุณาตรวจสอบว่าอุปกรณ์มีบัญชี Google และอัปเดต Google Play Services แล้วค่ะ';
     hintEn =
-      'Android WebView restricts Google OAuth inside the .apk shell. You can continue offline in the app, or sign in via Chrome/PWA for Cloud Sync.';
+      'Could not open the native Google account picker. Please ensure a Google account and Google Play Services are available on this device.';
   } else if (code === 'auth/unauthorized-domain') {
     const diagInfoTh = `โดเมนปัจจุบัน: ${currentHostname || '-'} | projectId: ${
       activeConfig.projectId || '-'
@@ -510,29 +553,17 @@ export function formatFirebaseAuthError(
     const diagInfoEn = `domain: ${currentHostname || '-'} | projectId: ${
       activeConfig.projectId || '-'
     } | authDomain: ${activeConfig.authDomain || '-'}`;
-    hintTh = isNative
-      ? `โดเมน "${currentHostname || 'localhost'}" ในแอป Android ยังไม่ได้เพิ่มใน Authorized Domains ของ Firebase Authentication (${diagInfoTh})`
-      : `โดเมนนี้ยังไม่ได้เพิ่มใน Authorized Domains ของ Firebase Authentication (${diagInfoTh})`;
-    hintEn = isNative
-      ? `The Android app host "${currentHostname || 'localhost'}" is not in Firebase Authorized Domains (${diagInfoEn}).`
-      : `This domain is not listed in Firebase Authentication Authorized Domains (${diagInfoEn}).`;
+    hintTh = `โดเมนนี้ยังไม่ได้เพิ่มใน Authorized Domains ของ Firebase Authentication (${diagInfoTh})`;
+    hintEn = `This domain is not listed in Firebase Authentication Authorized Domains (${diagInfoEn}).`;
   } else if (code === 'auth/popup-blocked') {
-    hintTh = isNative
-      ? 'WebView ของ Android บล็อกป๊อปอัป ระบบกำลังเปลี่ยนไปใช้วิธี Redirect แทน หากยังไม่สำเร็จแนะนำเข้าใช้งานแบบออฟไลน์หรือล็อกอินผ่าน Chrome ค่ะ'
-      : 'เบราว์เซอร์บล็อกหน้าต่างป๊อปอัป ระบบกำลังเปลี่ยนไปใช้วิธี Redirect แทน';
-    hintEn = isNative
-      ? 'Android WebView blocked the popup. Switching to Redirect sign-in; if blocked, use offline mode or Chrome.'
-      : 'Browser blocked the popup. Switching to Redirect sign-in.';
+    hintTh = 'เบราว์เซอร์บล็อกหน้าต่างป๊อปอัป ระบบกำลังเปลี่ยนไปใช้วิธี Redirect แทน';
+    hintEn = 'Browser blocked the popup. Switching to Redirect sign-in.';
   } else if (
     code === 'auth/operation-not-supported-in-this-environment' ||
     code === 'auth/web-storage-unsupported'
   ) {
-    hintTh = isNative
-      ? 'สภาพแวดล้อม WebView ของ Android (.apk) ไม่รองรับการเปิดป๊อปอัปล็อกอิน Google แนะนำใช้งานโหมดออฟไลน์ในแอป หรือเข้าสู่ระบบผ่าน Chrome/PWA ค่ะ'
-      : 'สภาพแวดล้อมนี้ไม่รองรับหน้าต่างล็อกอิน Google กรุณาเปิดผ่านเบราว์เซอร์ปกติ (Chrome/Safari)';
-    hintEn = isNative
-      ? 'This Android WebView environment does not support web Google sign-in popups. Use offline mode in the app or sign in via Chrome/PWA.'
-      : 'This environment does not support Google Sign-In popups. Please open in Chrome or Safari.';
+    hintTh = 'สภาพแวดล้อมนี้ไม่รองรับหน้าต่างล็อกอิน Google กรุณาเปิดผ่านเบราว์เซอร์ปกติ (Chrome/Safari)';
+    hintEn = 'This environment does not support Google Sign-In popups. Please open in Chrome or Safari.';
   } else if (code === 'auth/operation-not-allowed') {
     hintTh = 'ยังไม่ได้เปิดใช้งาน Google Sign-In ใน Firebase Console';
     hintEn = 'Google Sign-In provider is not enabled in Firebase Console.';
@@ -544,10 +575,10 @@ export function formatFirebaseAuthError(
     hintEn = 'Invalid Firebase API Key. Please verify your environment configuration.';
   } else if (code === 'auth/internal-error') {
     hintTh = isNative
-      ? 'Android WebView บล็อกคุกกี้หรือหน้าต่างยืนยันตัวตนของ Google แนะนำลองใหม่ด้วยวิธี Redirect หรือล็อกอินผ่าน Chrome/PWA ค่ะ'
+      ? 'เกิดข้อผิดพลาดจากระบบเลือกบัญชี Google บนเครื่อง กรุณาลองใหม่อีกครั้ง หรือตรวจสอบการตั้งค่า Google Play Services ค่ะ'
       : 'เกิดข้อผิดพลาดจากหน้าต่างยืนยันตัวตน (อาจถูกบล็อกคุกกี้หรือป๊อปอัปบนมือถือ)';
     hintEn = isNative
-      ? 'Android WebView blocked Google authentication cookies/window. Please retry via Redirect or sign in via Chrome/PWA.'
+      ? 'Native Google Sign-In encountered an error. Please retry or check Google Play Services on this device.'
       : 'Authentication window error (third-party cookies or popup may be blocked).';
   }
 
@@ -603,12 +634,58 @@ export async function signInCloudGoogle(options?: {
     err.code = 'auth/not-configured';
     throw err;
   }
+
+  // 1. Native Android / iOS (Capacitor): use @capgo/capacitor-social-login + Firebase signInWithCredential
+  // Never call signInWithRedirect on Android native because Android browsers/WebView fail with Invalid action.
+  if (isCapacitorNativePlatform()) {
+    try {
+      await ensureNativeSocialLoginInitialized();
+      const loginRes = await SocialLogin.login({
+        provider: 'google',
+        options: {},
+      });
+      const googleResult = loginRes?.result;
+      const idToken =
+        googleResult && 'idToken' in googleResult && typeof googleResult.idToken === 'string'
+          ? googleResult.idToken
+          : '';
+      if (!idToken) {
+        const tokenErr = new Error('Google Sign-In did not return an ID token.') as Error & {
+          code?: string;
+        };
+        tokenErr.code = 'auth/missing-id-token';
+        throw tokenErr;
+      }
+
+      const credential = GoogleAuthProvider.credential(idToken);
+      const firebaseResult = await signInWithCredential(auth, credential);
+      const profile = toCloudUserProfile(firebaseResult.user);
+      if (!profile) {
+        throw new Error('Could not complete Google Sign-In.');
+      }
+      return profile;
+    } catch (err: unknown) {
+      const rawCode =
+        err && typeof err === 'object' && 'code' in err ? String((err as { code?: unknown }).code) : '';
+      const rawMsg = err instanceof Error ? err.message : String(err || '');
+      if (
+        rawCode === 'USER_CANCELLED' ||
+        rawCode === 'auth/popup-closed-by-user' ||
+        /cancel|dismiss/i.test(rawMsg)
+      ) {
+        const cancelErr = new Error('Google Sign-In cancelled by user.') as Error & { code?: string };
+        cancelErr.code = 'auth/popup-closed-by-user';
+        throw cancelErr;
+      }
+      throw err;
+    }
+  }
+
+  // 2. Web & iPad browsers: keep standard Firebase signInWithPopup flow
   const provider = new GoogleAuthProvider();
   provider.setCustomParameters({
     prompt: 'select_account',
   });
-
-  const isNative = isCapacitorNativePlatform();
 
   try {
     const result = await signInWithPopup(auth, provider);
@@ -620,34 +697,10 @@ export async function signInCloudGoogle(options?: {
   } catch (err: unknown) {
     const code =
       err && typeof err === 'object' && 'code' in err ? String((err as { code?: unknown }).code) : '';
-    const shouldFallbackToRedirect =
-      code === 'auth/popup-blocked' ||
-      (isNative &&
-        (code === 'auth/operation-not-supported-in-this-environment' ||
-          code === 'auth/internal-error' ||
-          code === 'auth/web-storage-unsupported'));
-
-    if (shouldFallbackToRedirect) {
+    if (code === 'auth/popup-blocked') {
       persistRedirectContext(Boolean(options?.fromOnboarding));
-      try {
-        await signInWithRedirect(auth, provider);
-        return null;
-      } catch (redirectErr: unknown) {
-        if (isNative) {
-          const nativeErr = new Error(
-            redirectErr instanceof Error ? redirectErr.message : 'Android WebView blocked redirect sign-in'
-          ) as Error & { code?: string };
-          nativeErr.code =
-            redirectErr &&
-            typeof redirectErr === 'object' &&
-            'code' in redirectErr &&
-            typeof (redirectErr as { code?: unknown }).code === 'string'
-              ? (redirectErr as { code: string }).code
-              : 'auth/native-webview-blocked';
-          throw nativeErr;
-        }
-        throw redirectErr;
-      }
+      await signInWithRedirect(auth, provider);
+      return null;
     }
     throw err;
   }
@@ -657,7 +710,8 @@ export async function consumeCloudRedirectResult(): Promise<{
   profile: CloudUserProfile;
   fromOnboarding: boolean;
 } | null> {
-  if (!auth) return null;
+  // Native Capacitor uses SocialLogin + signInWithCredential, never web redirects
+  if (!auth || isCapacitorNativePlatform()) return null;
   try {
     const result = await getRedirectResult(auth);
     if (!result || !result.user) return null;
@@ -667,8 +721,6 @@ export async function consumeCloudRedirectResult(): Promise<{
     if (!profile) return null;
     return { profile, fromOnboarding };
   } catch (err: unknown) {
-    // On Capacitor Android localhost WebView, getRedirectResult can throw when no redirect occurred.
-    // Only surface genuine errors if a redirect login was actually initiated.
     const hadPendingRedirect = (() => {
       try {
         return Boolean(
@@ -688,6 +740,14 @@ export async function consumeCloudRedirectResult(): Promise<{
 }
 
 export async function signOutCloud(): Promise<void> {
+  if (isCapacitorNativePlatform()) {
+    try {
+      await ensureNativeSocialLoginInitialized();
+      await SocialLogin.logout({ provider: 'google' });
+    } catch {
+      // ignore native social logout errors
+    }
+  }
   if (!auth) return;
   try {
     await signOut(auth);
