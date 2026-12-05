@@ -121,16 +121,8 @@ const envDatabaseId = resolveEnvField(
   'databaseId'
 );
 
-const DEFAULT_NATIVE_GOOGLE_WEB_CLIENT_ID =
-  '724429145507-sh1r8n39i282g6huc6egro56bntuls76.apps.googleusercontent.com';
-
-const nativeGoogleWebClientId =
-  cleanEnvValue(import.meta.env.VITE_GOOGLE_CLIENT_ID) ||
-  cleanEnvValue(rawMetaEnv.NEXT_PUBLIC_GOOGLE_CLIENT_ID) ||
-  (typeof __VERCEL_FIREBASE_ENV__ !== 'undefined'
-    ? cleanEnvValue(__VERCEL_FIREBASE_ENV__?.googleClientId)
-    : '') ||
-  DEFAULT_NATIVE_GOOGLE_WEB_CLIENT_ID;
+const NATIVE_GOOGLE_WEB_CLIENT_ID =
+  '488481223423-fapuk0no96b9q39selpkm22vhj5v26p7.apps.googleusercontent.com';
 
 let nativeSocialLoginInitPromise: Promise<void> | null = null;
 
@@ -139,7 +131,7 @@ export async function ensureNativeSocialLoginInitialized(): Promise<void> {
   if (!nativeSocialLoginInitPromise) {
     nativeSocialLoginInitPromise = SocialLogin.initialize({
       google: {
-        webClientId: nativeGoogleWebClientId,
+        webClientId: NATIVE_GOOGLE_WEB_CLIENT_ID,
       },
     }).catch((err) => {
       nativeSocialLoginInitPromise = null;
