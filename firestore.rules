@@ -63,6 +63,7 @@ service cloud.firestore {
           'schemaVersion',
           'userName',
           'deviceLabel',
+          'appPin',
           'stats',
           'snapshot',
           'createdAt',
@@ -79,6 +80,7 @@ service cloud.firestore {
         && data.userName.size() <= 100
         && data.deviceLabel is string
         && data.deviceLabel.size() <= 120
+        && (!('appPin' in data) || (data.appPin is string && data.appPin.size() <= 4 && data.appPin.matches('^(|[0-9]{4})$')))
         && isValidSyncStats(data.stats)
         && data.snapshot is map
         && data.snapshot.size() <= 100
@@ -192,11 +194,12 @@ service cloud.firestore {
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
         && (
-          // Action: Push Real-Time Cross-Device Sync Snapshot
+          // Action: Push Real-Time Cross-Device Sync Snapshot or Update App PIN
           incoming().diff(existing()).affectedKeys().hasOnly([
             'schemaVersion',
             'userName',
             'deviceLabel',
+            'appPin',
             'stats',
             'snapshot',
             'updatedAt'
@@ -226,11 +229,12 @@ service cloud.firestore {
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
         && (
-          // Action: Push Cloud Sync Snapshot
+          // Action: Push Cloud Sync Snapshot or Update App PIN
           incoming().diff(existing()).affectedKeys().hasOnly([
             'schemaVersion',
             'userName',
             'deviceLabel',
+            'appPin',
             'stats',
             'snapshot',
             'updatedAt'

@@ -1,5 +1,11 @@
 import { useCallback, useEffect, useState } from 'react';
 import {
+  clearStoredAppPin,
+  isValidFourDigitPin,
+  readStoredAppPin,
+  writeStoredAppPin,
+} from '../services/appPinStorage';
+import {
   ACCENT_THEMES,
   CAT_BEDROOM_UNLOCK_THRESHOLD,
   CAT_COATS,
@@ -565,14 +571,24 @@ function migrateState(rawInput: Partial<AppState> | null | undefined): AppState 
     shoppingList: Array.isArray(parsed.shoppingList)
       ? parsed.shoppingList.filter((item: unknown): item is ShoppingItem => isPlainObject(item))
       : initial.shoppingList,
-    privacy: {
-      ...initial.privacy,
-      ...rawPrivacy,
-      pinEnabled: Boolean((rawPrivacy as any).pinEnabled && (rawPrivacy as any).pinHash),
-      biometricEnabled: Boolean(
-        (rawPrivacy as any).biometricEnabled && (rawPrivacy as any).biometricCredentialId
-      ),
-    },
+    privacy: (() => {
+      const localPin = readStoredAppPin();
+      const rawPin = isValidFourDigitPin((rawPrivacy as any).appPin)
+        ? String((rawPrivacy as any).appPin)
+        : localPin;
+      const pinEnabled = Boolean(
+        ((rawPrivacy as any).pinEnabled ?? Boolean(rawPin)) && rawPin
+      );
+      return {
+        ...initial.privacy,
+        ...rawPrivacy,
+        appPin: pinEnabled ? rawPin : undefined,
+        pinEnabled,
+        biometricEnabled: Boolean(
+          (rawPrivacy as any).biometricEnabled && (rawPrivacy as any).biometricCredentialId
+        ),
+      };
+    })(),
     customDayStart: normalizedCustomDayStart,
     timePeriodSchedule: normalizeTimePeriodSchedule(
       isPlainObject(parsed.timePeriodSchedule)
@@ -3070,18 +3086,29 @@ export function useJournalStore() {
       const prevPriv: Partial<AppState['privacy']> = prev?.privacy || {};
       const safePrevPrivacy: AppState['privacy'] = {
         pinEnabled: Boolean(prevPriv.pinEnabled),
+        appPin: prevPriv.appPin,
         pinHash: prevPriv.pinHash,
         biometricEnabled: Boolean(prevPriv.biometricEnabled),
         biometricCredentialId: prevPriv.biometricCredentialId,
         hideFinancialAmounts: Boolean(prevPriv.hideFinancialAmounts),
         localOnlyMode: prevPriv.localOnlyMode ?? true,
       };
+      const mergedPrivacy: AppState['privacy'] = {
+        ...safePrevPrivacy,
+        ...patch,
+      };
+      if ('pinEnabled' in patch || 'appPin' in patch) {
+        if (mergedPrivacy.pinEnabled && isValidFourDigitPin(mergedPrivacy.appPin)) {
+          writeStoredAppPin(mergedPrivacy.appPin);
+        } else {
+          mergedPrivacy.pinEnabled = false;
+          mergedPrivacy.appPin = undefined;
+          clearStoredAppPin();
+        }
+      }
       const nextState: AppState = {
         ...prev,
-        privacy: {
-          ...safePrevPrivacy,
-          ...patch,
-        },
+        privacy: mergedPrivacy,
       };
       try {
         localStorage.setItem(STORAGE_KEY, JSON.stringify(nextState));
@@ -3326,11 +3353,19 @@ export function useJournalStore() {
       setState((prev) => {
         const migrated = migrateState(nextState);
         const migratedPriv: Partial<AppState['privacy']> = migrated?.privacy || {};
+        const resolvedPin = isValidFourDigitPin(migratedPriv.appPin) ? migratedPriv.appPin : '';
+        const pinEnabled = Boolean(migratedPriv.pinEnabled && resolvedPin);
+        if (pinEnabled) {
+          writeStoredAppPin(resolvedPin);
+        } else {
+          clearStoredAppPin();
+        }
         // Preserve device-local WebAuthn biometric lock so syncing from another device never causes a biometric lock loop
         return {
           ...migrated,
           privacy: {
-            pinEnabled: Boolean(migratedPriv.pinEnabled),
+            pinEnabled,
+            appPin: pinEnabled ? resolvedPin : undefined,
             pinHash: migratedPriv.pinHash,
             hideFinancialAmounts: Boolean(migratedPriv.hideFinancialAmounts),
             localOnlyMode: migratedPriv.localOnlyMode ?? true,
@@ -3346,6 +3381,7 @@ export function useJournalStore() {
 
   const resetAllData = useCallback(() => {
     clearMemoryTokens();
+    clearStoredAppPin();
     try {
       localStorage.removeItem(STORAGE_KEY);
       localStorage.removeItem('bloomnote_fired_notifications_v1');

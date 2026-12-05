@@ -305,6 +305,7 @@ export interface WeatherSnapshot {
 
 export interface PrivacySettings {
   pinEnabled: boolean;
+  appPin?: string;
   pinHash?: string;
   biometricEnabled: boolean;
   biometricCredentialId?: string;

@@ -7,7 +7,7 @@ import {
   ScanFace,
   Unlock,
 } from 'lucide-react';
-import { hashPin } from '../services/privacyCrypto';
+import { isValidFourDigitPin, readStoredAppPin } from '../services/appPinStorage';
 import {
   getBiometricEnvironmentStatus,
   verifyDeviceBiometric,
@@ -17,7 +17,7 @@ interface PinLockScreenProps {
   biometricEnabled?: boolean;
   biometricCredentialId?: string;
   pinEnabled?: boolean;
-  expectedHash?: string;
+  expectedPin?: string;
   onUnlock: () => void;
   onBypassBiometric?: () => void;
 }
@@ -26,12 +26,15 @@ export const PinLockScreen: React.FC<PinLockScreenProps> = ({
   biometricEnabled = false,
   biometricCredentialId,
   pinEnabled = false,
-  expectedHash,
+  expectedPin,
   onUnlock,
   onBypassBiometric,
 }) => {
+  const resolvedExpectedPin = isValidFourDigitPin(expectedPin)
+    ? expectedPin
+    : readStoredAppPin();
   const hasBiometric = Boolean(biometricEnabled && biometricCredentialId);
-  const hasPin = Boolean(pinEnabled && expectedHash);
+  const hasPin = Boolean(pinEnabled && resolvedExpectedPin.length === 4);
 
   const [pin, setPin] = useState('');
   const [error, setError] = useState('');
@@ -107,33 +110,21 @@ export const PinLockScreen: React.FC<PinLockScreenProps> = ({
     }
   }, [biometricCredentialId, verifyingBiometric, hasPin, onUnlock]);
 
-  const handleDigit = async (digit: string) => {
-    if (!expectedHash || pin.length >= 6) return;
+  const handleDigit = (digit: string) => {
+    if (!resolvedExpectedPin || pin.length >= 4) return;
     const next = pin + digit;
     setPin(next);
     setError('');
 
-    if (next.length >= 4) {
-      try {
-        const hashed = await hashPin(next);
-        if (hashed === expectedHash) {
-          onUnlock();
-          return;
-        }
-        // Auto-feedback for primary 4-digit PIN (also allows legacy 6-digit PIN if user keeps typing)
-        if (next.length === 4) {
-          setError('รหัส PIN 4 หลักไม่ถูกต้อง กรุณาลองใหม่');
-          window.setTimeout(() => {
-            setPin((curr) => (curr.length === 4 ? '' : curr));
-          }, 420);
-        } else if (next.length === 6) {
-          setError('รหัส PIN ไม่ถูกต้อง กรุณาลองใหม่');
-          window.setTimeout(() => setPin(''), 380);
-        }
-      } catch {
-        setError('ไม่สามารถตรวจสอบรหัส PIN ได้ กรุณาลองใหม่อีกครั้ง');
-        setPin('');
+    if (next.length === 4) {
+      if (next === resolvedExpectedPin) {
+        onUnlock();
+        return;
       }
+      setError('รหัส PIN 4 หลักไม่ถูกต้อง กรุณาลองใหม่');
+      window.setTimeout(() => {
+        setPin('');
+      }, 360);
     }
   };
 
@@ -141,8 +132,6 @@ export const PinLockScreen: React.FC<PinLockScreenProps> = ({
     onBypassBiometric?.();
     onUnlock();
   };
-
-  const dotIndices = pin.length > 4 ? [0, 1, 2, 3, 4, 5] : [0, 1, 2, 3];
 
   return (
     <div className="min-h-screen bg-[#FAF8F4] dark:bg-[#101714] text-[#1A2620] dark:text-[#EDF2EE] flex flex-col items-center justify-center p-5 sm:p-6">
@@ -170,7 +159,7 @@ export const PinLockScreen: React.FC<PinLockScreenProps> = ({
           <>
             {/* 4-Digit PIN Indicator Dots */}
             <div className="flex items-center justify-center gap-4 mb-6 h-8" aria-label="PIN input status">
-              {dotIndices.map((idx) => (
+              {[0, 1, 2, 3].map((idx) => (
                 <div
                   key={idx}
                   className={`w-4 h-4 rounded-full transition-all duration-150 ${
@@ -188,7 +177,7 @@ export const PinLockScreen: React.FC<PinLockScreenProps> = ({
                 <button
                   key={d}
                   type="button"
-                  onClick={() => void handleDigit(d)}
+                  onClick={() => handleDigit(d)}
                   className="h-15 sm:h-16 min-w-[64px] rounded-2xl bg-[#FAF8F4] dark:bg-white/[0.06] border border-black/6 dark:border-white/8 hover:bg-[#2F6B4F]/10 active:bg-[#2F6B4F]/20 text-2xl font-mono-num font-semibold transition-all active:scale-95 select-none"
                 >
                   {d}
@@ -206,7 +195,7 @@ export const PinLockScreen: React.FC<PinLockScreenProps> = ({
               </button>
               <button
                 type="button"
-                onClick={() => void handleDigit('0')}
+                onClick={() => handleDigit('0')}
                 className="h-15 sm:h-16 rounded-2xl bg-[#FAF8F4] dark:bg-white/[0.06] border border-black/6 dark:border-white/8 hover:bg-[#2F6B4F]/10 active:bg-[#2F6B4F]/20 text-2xl font-mono-num font-semibold transition-all active:scale-95 select-none"
               >
                 0
@@ -277,7 +266,7 @@ export const PinLockScreen: React.FC<PinLockScreenProps> = ({
 
         <div className="mt-5 flex items-center justify-center gap-1.5 text-xs text-[#5E6B63] dark:text-[#98A69D]">
           <ShieldCheck className="w-3.5 h-3.5 text-[#2F6B4F] dark:text-[#7AC49D]" />
-          <span>ข้อมูลรหัสผ่านถูกเข้ารหัสอย่างปลอดภัย</span>
+          <span>ล็อกสมุดบันทึกส่วนตัวด้วยรหัส PIN 4 หลัก</span>
         </div>
       </div>
     </div>

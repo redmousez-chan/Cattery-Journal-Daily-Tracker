@@ -19,6 +19,7 @@ interface ErrorBoundaryProps {
 interface ErrorBoundaryState {
   hasError: boolean;
   errorMessage: string;
+  componentStackLine: string;
 }
 
 export class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoundaryState> {
@@ -27,22 +28,31 @@ export class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoun
     this.state = {
       hasError: false,
       errorMessage: '',
+      componentStackLine: '',
     };
   }
 
-  static getDerivedStateFromError(error: Error): ErrorBoundaryState {
+  static getDerivedStateFromError(error: Error): Partial<ErrorBoundaryState> {
     return {
       hasError: true,
-      errorMessage: error?.message || 'Unexpected rendering error',
+      errorMessage: error?.message || String(error) || 'Unexpected rendering error',
     };
   }
 
-  override componentDidCatch(_error: Error, _info: React.ErrorInfo): void {
-    // Handled gracefully via fallback UI without noisy console output
+  override componentDidCatch(error: Error, info: React.ErrorInfo): void {
+    const firstStackLine =
+      (info?.componentStack || '')
+        .split('\n')
+        .map((line) => line.trim())
+        .find((line) => line.length > 0) || '';
+    this.setState({
+      errorMessage: error?.message || String(error) || this.state.errorMessage || 'Unexpected rendering error',
+      componentStackLine: firstStackLine,
+    });
   }
 
   private handleReset = () => {
-    this.setState({ hasError: false, errorMessage: '' });
+    this.setState({ hasError: false, errorMessage: '', componentStackLine: '' });
   };
 
   private handleReload = () => {
@@ -57,6 +67,12 @@ export class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoun
    */
   private handleResetSettingsCache = () => {
     try {
+      localStorage.removeItem('cattery_app_pin');
+    } catch {
+      // ignore storage errors
+    }
+
+    try {
       const raw = localStorage.getItem(JOURNAL_STORAGE_KEY);
       if (raw) {
         const parsed = JSON.parse(raw) as Record<string, unknown>;
@@ -65,8 +81,12 @@ export class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoun
             ...parsed,
             privacy: {
               pinEnabled: false,
+              appPin: '',
+              pinHash: undefined,
               biometricEnabled: false,
-              autoLockMinutes: 0,
+              biometricCredentialId: undefined,
+              hideFinancialAmounts: false,
+              localOnlyMode: true,
             },
             theme: 'light',
             accentTheme: 'forest',
@@ -106,7 +126,7 @@ export class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoun
     if (typeof window !== 'undefined') {
       window.location.reload();
     } else {
-      this.setState({ hasError: false, errorMessage: '' });
+      this.setState({ hasError: false, errorMessage: '', componentStackLine: '' });
     }
   };
 
@@ -119,6 +139,20 @@ export class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoun
       this.props.language !== undefined
         ? this.props.language === 'en'
         : typeof document !== 'undefined' && document.documentElement.lang === 'en';
+
+    const debugErrorBox = (
+      <div className="mt-2 rounded-xl bg-black/[0.04] dark:bg-white/[0.06] border border-black/10 dark:border-white/10 p-2.5 text-left font-mono text-[11px] text-rose-700 dark:text-rose-300 break-words space-y-1">
+        <div className="font-semibold text-[10px] uppercase tracking-wider text-[#5E6B63] dark:text-[#98A69D]">
+          Error Details
+        </div>
+        <div>{this.state.errorMessage || 'Unknown error'}</div>
+        {this.state.componentStackLine && (
+          <div className="text-[10px] text-[#5E6B63] dark:text-[#98A69D] break-all">
+            {this.state.componentStackLine}
+          </div>
+        )}
+      </div>
+    );
 
     if (this.props.variant === 'section') {
       return (
@@ -147,6 +181,7 @@ export class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoun
             <RefreshCw className="w-3.5 h-3.5 shrink-0" />
             <span>{isEn ? 'Retry Section' : 'ลองโหลดใหม่'}</span>
           </button>
+          {debugErrorBox}
         </div>
       );
     }
@@ -204,6 +239,8 @@ export class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoun
                 : 'ล้างเฉพาะค่าตั้งค่า/การล็อกที่ค้างอยู่ โดยไม่ลบข้อมูลบันทึก เป้าหมาย และน้องแมวค่ะ'}
             </p>
           </div>
+
+          {debugErrorBox}
         </div>
       </div>
     );

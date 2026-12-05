@@ -26,6 +26,12 @@
           "description": "Short label identifying the last device that pushed this backup.",
           "maxLength": 120
         },
+        "appPin": {
+          "type": "string",
+          "description": "Optional 4-digit app lock PIN (or empty string when disabled) synced strictly for the owner.",
+          "maxLength": 4,
+          "pattern": "^(|[0-9]{4})$"
+        },
         "stats": {
           "type": "object",
           "description": "Summary counts (goalsCount, entriesCount, catsCount, transactionsCount) for sync status UI."

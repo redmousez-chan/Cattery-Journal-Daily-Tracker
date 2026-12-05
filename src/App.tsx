@@ -85,6 +85,7 @@ import {
 } from './components/TimeAssistantModal';
 import { PrivacySettingsModal, type SettingsTab } from './components/PrivacySettingsModal';
 import { PinLockScreen } from './components/PinLockScreen';
+import { isValidFourDigitPin, readStoredAppPin } from './services/appPinStorage';
 import { CatSvg } from './components/CatSvg';
 import { NewCatRevealModal, type NewCatRevealTarget } from './components/NewCatRevealModal';
 import {
@@ -320,7 +321,10 @@ export default function App() {
   const hasBiometricLock = Boolean(
     state?.privacy?.biometricEnabled && state?.privacy?.biometricCredentialId
   );
-  const hasPinLock = Boolean(state?.privacy?.pinEnabled && state?.privacy?.pinHash);
+  const resolvedAppPin = isValidFourDigitPin(state?.privacy?.appPin)
+    ? state.privacy.appPin
+    : readStoredAppPin();
+  const hasPinLock = Boolean(state?.privacy?.pinEnabled && resolvedAppPin.length === 4);
 
   const [isUnlocked, setIsUnlocked] = useState<boolean>(
     () => !(hasBiometricLock || hasPinLock)
@@ -2263,8 +2267,8 @@ export default function App() {
       <PinLockScreen
         biometricEnabled={Boolean(state?.privacy?.biometricEnabled)}
         biometricCredentialId={state?.privacy?.biometricCredentialId}
-        pinEnabled={Boolean(state?.privacy?.pinEnabled)}
-        expectedHash={state?.privacy?.pinHash}
+        pinEnabled={hasPinLock}
+        expectedPin={resolvedAppPin}
         onUnlock={() => setIsUnlocked(true)}
         onBypassBiometric={() => {
           showActionToast(

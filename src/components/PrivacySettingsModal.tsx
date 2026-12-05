@@ -73,10 +73,19 @@ import {
   normalizeTimePeriodSchedule,
 } from '../data/dimensions';
 import { PWAInstallButton } from './PWAInstallButton';
-import { PinSetupModal } from './PinSetupModal';
 import { useOnlineStatus } from '../hooks/usePWAInstall';
 import { formatRelativeSyncTime } from '../utils/smartAutoLink';
-import type { CloudUserProfile } from '../services/firebaseCloudSync';
+import {
+  saveAppPinToFirestore,
+  type CloudUserProfile,
+} from '../services/firebaseCloudSync';
+import {
+  clearStoredAppPin,
+  isValidFourDigitPin,
+  readStoredAppPin,
+  sanitizeFourDigitPin,
+  writeStoredAppPin,
+} from '../services/appPinStorage';
 import { getT, WIDGET_LABELS } from '../data/i18n';
 import {
   decryptBackupPayload,
@@ -320,13 +329,16 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
   const [mobileSectionOpen, setMobileSectionOpen] = useState(Boolean(initialTab));
   const [showGreetingSchedule, setShowGreetingSchedule] = useState(false);
 
-  const [pinSetupModalOpen, setPinSetupModalOpen] = useState(false);
+  const [showInlinePinEditor, setShowInlinePinEditor] = useState(false);
+  const [pinInput, setPinInput] = useState('');
+  const [pinError, setPinError] = useState('');
   const [backupPass, setBackupPass] = useState('');
   const [statusMsg, setStatusMsg] = useState('');
   const [confirmReset, setConfirmReset] = useState(false);
   const [biometricSupported, setBiometricSupported] = useState<boolean | null>(null);
   const [biometricInWebView, setBiometricInWebView] = useState(false);
   const [biometricBusy, setBiometricBusy] = useState(false);
+  const [biometricErrorMsg, setBiometricErrorMsg] = useState('');
   const [updatingApp, setUpdatingApp] = useState(false);
   const [notifPermission, setNotifPermission] = useState<NotificationPermission | 'unsupported'>(() => {
     try {
@@ -365,9 +377,12 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
   const todayKey = getLogicalTodayKey(state?.customDayStart);
   const googleOAuthReady = isGoogleOAuthClientConfigured();
   const missingGoogleClientMsg = getMissingGoogleClientIdMessage(isEn);
+  const resolvedAppPin = isValidFourDigitPin(state?.privacy?.appPin)
+    ? state.privacy.appPin
+    : readStoredAppPin();
   const safePrivacy = {
-    pinEnabled: Boolean(state?.privacy?.pinEnabled),
-    pinHash: typeof state?.privacy?.pinHash === 'string' ? state.privacy.pinHash : undefined,
+    pinEnabled: Boolean(state?.privacy?.pinEnabled && resolvedAppPin.length === 4),
+    appPin: resolvedAppPin || undefined,
     biometricEnabled: Boolean(state?.privacy?.biometricEnabled),
     biometricCredentialId:
       typeof state?.privacy?.biometricCredentialId === 'string'
@@ -937,6 +952,7 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
   };
 
   const handleEnableDeviceBiometric = async () => {
+    setBiometricErrorMsg('');
     setBiometricBusy(true);
     try {
       const hasWebAuthn =
@@ -951,6 +967,7 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
         const unsupportedMsg = isEn
           ? 'This browser or device does not support fingerprint / Face ID unlock. Please use the 4-digit App PIN above instead.'
           : 'อุปกรณ์หรือเบราว์เซอร์นี้ไม่รองรับการสแกนลายนิ้วมือ / ใบหน้า แนะนำใช้รหัส PIN 4 หลักด้านบนแทนค่ะ';
+        setBiometricErrorMsg(unsupportedMsg);
         notify(unsupportedMsg);
         onActionToast?.(
           isEn ? 'Biometrics Not Supported' : 'อุปกรณ์นี้ไม่รองรับสแกนนิ้ว/ใบหน้า',
@@ -976,7 +993,11 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
       const fallbackMsg = isEn
         ? 'Could not enable fingerprint / Face ID on this browser. You can use the 4-digit App PIN instead.'
         : 'ไม่สามารถเปิดใช้ระบบสแกนลายนิ้วมือ / ใบหน้าบนเบราว์เซอร์นี้ได้ ใช้รหัส PIN 4 หลักแทนได้ทันทีค่ะ';
-      const errMsg = typeof err?.message === 'string' && err.message.trim() ? err.message : fallbackMsg;
+      const errMsg =
+        typeof err?.message === 'string' && err.message.trim()
+          ? err.message.trim()
+          : fallbackMsg;
+      setBiometricErrorMsg(errMsg);
       notify(errMsg);
       onActionToast?.(
         isEn ? 'Biometric Setup Notice' : 'แจ้งเตือนการตั้งค่าสแกนนิ้ว',
@@ -987,38 +1008,64 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
     }
   };
 
-  const handleConfirmPinHash = (pinHash: string) => {
+  const handleSaveInlinePin = () => {
     try {
-      onUpdatePrivacy({ pinEnabled: true, pinHash });
-      if (cloudUser && onSyncCloudNow) {
-        window.setTimeout(() => {
-          void Promise.resolve(onSyncCloudNow()).catch(() => {});
-        }, 200);
+      const cleanPin = sanitizeFourDigitPin(pinInput);
+      if (cleanPin.length !== 4) {
+        setPinError(
+          isEn
+            ? 'Please enter exactly 4 digits (0-9).'
+            : 'กรุณากรอกรหัส PIN เป็นตัวเลข 4 หลักพอดีค่ะ'
+        );
+        return;
+      }
+      setPinError('');
+      writeStoredAppPin(cleanPin);
+      onUpdatePrivacy({ pinEnabled: true, appPin: cleanPin, pinHash: undefined });
+      setShowInlinePinEditor(false);
+      setPinInput('');
+      if (cloudUser) {
+        void saveAppPinToFirestore(cloudUser, cleanPin).catch(() => {});
+        if (onSyncCloudNow) {
+          window.setTimeout(() => {
+            void Promise.resolve(onSyncCloudNow()).catch(() => {});
+          }, 200);
+        }
       }
       const msg = isEn
-        ? '4-digit App PIN Lock enabled and saved securely.'
-        : 'บันทึกและเปิดใช้งานล็อกแอปด้วยรหัส PIN 4 หลักเรียบร้อยแล้ว';
+        ? '4-digit App PIN saved and enabled.'
+        : 'บันทึกรหัส PIN 4 หลักและเปิดใช้งานล็อกแอปเรียบร้อยแล้ว';
       notify(msg);
       onActionToast?.(
         isEn ? 'App PIN Lock Enabled' : 'ตั้งรหัส PIN 4 หลักสำเร็จ',
         msg
       );
-    } catch {
-      notify(
-        isEn
+    } catch (err: any) {
+      const errMsg =
+        typeof err?.message === 'string' && err.message.trim()
+          ? err.message
+          : isEn
           ? 'Could not save PIN right now. Please try again.'
-          : 'ไม่สามารถบันทึกรหัส PIN ได้ชั่วคราว กรุณาลองใหม่อีกครั้ง'
-      );
+          : 'ไม่สามารถบันทึกรหัส PIN ได้ชั่วคราว กรุณาลองใหม่อีกครั้ง';
+      setPinError(errMsg);
+      notify(errMsg);
     }
   };
 
   const handleDisablePin = () => {
     try {
-      onUpdatePrivacy({ pinEnabled: false, pinHash: undefined });
-      if (cloudUser && onSyncCloudNow) {
-        window.setTimeout(() => {
-          void Promise.resolve(onSyncCloudNow()).catch(() => {});
-        }, 200);
+      clearStoredAppPin();
+      onUpdatePrivacy({ pinEnabled: false, appPin: undefined, pinHash: undefined });
+      setShowInlinePinEditor(false);
+      setPinInput('');
+      setPinError('');
+      if (cloudUser) {
+        void saveAppPinToFirestore(cloudUser, '').catch(() => {});
+        if (onSyncCloudNow) {
+          window.setTimeout(() => {
+            void Promise.resolve(onSyncCloudNow()).catch(() => {});
+          }, 200);
+        }
       }
       notify(
         isEn ? '4-digit App PIN Lock disabled.' : 'ปิดการล็อกด้วยรหัส PIN 4 หลักแล้ว'
@@ -1434,7 +1481,7 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
 
   const hasAnyLock = Boolean(
     (safePrivacy.biometricEnabled && safePrivacy.biometricCredentialId) ||
-      (safePrivacy.pinEnabled && safePrivacy.pinHash)
+      (safePrivacy.pinEnabled && safePrivacy.appPin)
   );
 
   const currentFontSize: AppFontSize = state.fontSize || 'normal';
@@ -3960,7 +4007,7 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
 
                   <hr className="border-black/8 dark:border-white/10" />
 
-                  {/* PRIMARY: 4-Digit App PIN Lock (100% independent of Biometric/WebAuthn APIs) */}
+                  {/* PRIMARY: 4-Digit App PIN Lock (Pure React State + localStorage cattery_app_pin + Firestore appPin) */}
                   <div className="space-y-4">
                     <div className="rounded-2xl bg-[#FAF8F4] dark:bg-white/[0.04] border border-[#2F6B4F]/30 p-4 space-y-3.5">
                       <div className="flex items-start justify-between gap-3">
@@ -3978,16 +4025,16 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                           </div>
                           <p className="text-xs text-[#5E6B63] dark:text-[#98A69D] leading-relaxed">
                             {isEn
-                              ? 'Works reliably on all phones, tablets, and PWAs with zero dependency on browser biometrics. Saved securely to your device and cloud account.'
-                              : 'ใช้งานได้จริงทั้งบนมือถือ แท็บเล็ต และ PWA โดยไม่พึ่งพาระบบสแกนนิ้วของเบราว์เซอร์ บันทึกแบบเข้ารหัสทั้งในเครื่องและบัญชีคลาวด์ทันที'}
+                              ? 'Simple and reliable on all phones, tablets, and PWAs. Stored locally and synced directly to your cloud account.'
+                              : 'ใช้งานได้จริงทั้งบนมือถือ แท็บเล็ต และ PWA โดยไม่พึ่งพาระบบสแกนนิ้วของเบราว์เซอร์ บันทึกในเครื่องและซิงก์บัญชีคลาวด์ทันที'}
                           </p>
                         </div>
 
-                        {/* Standalone Toggle Switch: ON opens Numpad modal directly, OFF disables PIN */}
+                        {/* Pure React Toggle Switch: ON shows inline 4-digit input right here (no nested modal), OFF disables PIN */}
                         <button
                           type="button"
                           role="switch"
-                          aria-checked={safePrivacy.pinEnabled}
+                          aria-checked={safePrivacy.pinEnabled || showInlinePinEditor}
                           aria-label={
                             safePrivacy.pinEnabled
                               ? isEn
@@ -4000,25 +4047,84 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                           onClick={() => {
                             if (safePrivacy.pinEnabled) {
                               handleDisablePin();
+                            } else if (showInlinePinEditor) {
+                              setShowInlinePinEditor(false);
+                              setPinInput('');
+                              setPinError('');
                             } else {
-                              setPinSetupModalOpen(true);
+                              setPinInput('');
+                              setPinError('');
+                              setShowInlinePinEditor(true);
                             }
                           }}
                           className={`relative inline-flex h-7 w-12 shrink-0 items-center rounded-full transition-colors focus:outline-none focus:ring-2 focus:ring-[#2F6B4F]/40 ${
-                            safePrivacy.pinEnabled
+                            safePrivacy.pinEnabled || showInlinePinEditor
                               ? 'bg-[#2F6B4F]'
                               : 'bg-black/20 dark:bg-white/20'
                           }`}
                         >
                           <span
                             className={`inline-block h-5 w-5 transform rounded-full bg-white shadow-sm transition-transform ${
-                              safePrivacy.pinEnabled ? 'translate-x-6' : 'translate-x-1'
+                              safePrivacy.pinEnabled || showInlinePinEditor
+                                ? 'translate-x-6'
+                                : 'translate-x-1'
                             }`}
                           />
                         </button>
                       </div>
 
-                      {safePrivacy.pinEnabled ? (
+                      {showInlinePinEditor ? (
+                        <div className="rounded-2xl bg-white dark:bg-[#17211C] border border-black/10 dark:border-white/15 p-3.5 space-y-3">
+                          <label className="block text-xs font-medium text-[#1A2620] dark:text-[#EDF2EE]">
+                            {safePrivacy.pinEnabled
+                              ? isEn
+                                ? 'Enter new 4-digit PIN'
+                                : 'กรอกรหัส PIN 4 หลักใหม่'
+                              : isEn
+                              ? 'Enter 4-digit PIN to enable lock'
+                              : 'กรอกตัวเลขรหัส PIN 4 หลักที่ต้องการตั้ง'}
+                          </label>
+                          <div className="flex flex-wrap items-center gap-2">
+                            <input
+                              type="tel"
+                              inputMode="numeric"
+                              pattern="[0-9]*"
+                              maxLength={4}
+                              autoComplete="off"
+                              value={pinInput}
+                              onChange={(e) => {
+                                setPinError('');
+                                setPinInput(sanitizeFourDigitPin(e.target.value));
+                              }}
+                              placeholder="0000"
+                              className="w-36 min-h-[44px] rounded-xl border border-black/15 dark:border-white/20 bg-[#FAF8F4] dark:bg-[#101714] px-3.5 text-center text-lg tracking-[0.4em] font-mono-num focus:outline-none focus:ring-2 focus:ring-[#2F6B4F]/40"
+                            />
+                            <button
+                              type="button"
+                              disabled={pinInput.length !== 4}
+                              onClick={handleSaveInlinePin}
+                              className="min-h-[44px] px-5 rounded-xl bg-[#2F6B4F] hover:bg-[#25573F] disabled:opacity-50 text-white text-xs sm:text-sm font-semibold flex items-center gap-1.5 transition-colors"
+                            >
+                              <Check className="w-4 h-4 shrink-0" />
+                              <span>{isEn ? 'Save' : 'บันทึก'}</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setShowInlinePinEditor(false);
+                                setPinInput('');
+                                setPinError('');
+                              }}
+                              className="min-h-[44px] px-3.5 rounded-xl border border-black/12 dark:border-white/15 text-xs font-medium"
+                            >
+                              {isEn ? 'Cancel' : 'ยกเลิก'}
+                            </button>
+                          </div>
+                          {pinError && (
+                            <p className="text-xs text-rose-600 dark:text-rose-400">{pinError}</p>
+                          )}
+                        </div>
+                      ) : safePrivacy.pinEnabled ? (
                         <div className="space-y-2.5">
                           <div className="rounded-xl bg-[#2F6B4F]/10 border border-[#2F6B4F]/20 px-3 py-2 text-xs font-medium text-[#2F6B4F] dark:text-[#7AC49D] flex items-center gap-2">
                             <ShieldCheck className="w-4 h-4 shrink-0" />
@@ -4042,27 +4148,18 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                             </button>
                             <button
                               type="button"
-                              onClick={() => setPinSetupModalOpen(true)}
+                              onClick={() => {
+                                setPinInput('');
+                                setPinError('');
+                                setShowInlinePinEditor(true);
+                              }}
                               className="min-h-[42px] px-4 rounded-xl border border-black/12 dark:border-white/15 bg-white dark:bg-[#17211C] text-xs sm:text-sm font-medium"
                             >
                               {isEn ? 'Change 4-Digit PIN' : 'เปลี่ยนรหัส PIN 4 หลัก'}
                             </button>
                           </div>
                         </div>
-                      ) : (
-                        <button
-                          type="button"
-                          onClick={() => setPinSetupModalOpen(true)}
-                          className="w-full sm:w-auto min-h-[44px] px-4 rounded-xl bg-[#2F6B4F] hover:bg-[#25573F] text-white text-xs sm:text-sm font-semibold flex items-center justify-center gap-2 transition-colors"
-                        >
-                          <KeyRound className="w-4 h-4 shrink-0" />
-                          <span>
-                            {isEn
-                              ? 'Set 4-Digit PIN (Open Numpad)'
-                              : 'ตั้งรหัส PIN 4 หลัก (เปิดแป้นตัวเลข)'}
-                          </span>
-                        </button>
-                      )}
+                      ) : null}
                     </div>
 
                     {/* OPTIONAL COMPANION: Device Biometric Unlock alongside PIN */}
@@ -4090,6 +4187,7 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                           <button
                             type="button"
                             onClick={() => {
+                              setBiometricErrorMsg('');
                               onUpdatePrivacy({
                                 biometricEnabled: false,
                                 biometricCredentialId: undefined,
@@ -4104,6 +4202,15 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                           </button>
                         )}
                       </div>
+
+                      {biometricErrorMsg && (
+                        <div
+                          role="alert"
+                          className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/30 text-xs text-amber-800 dark:text-amber-200 leading-relaxed break-words"
+                        >
+                          {biometricErrorMsg}
+                        </div>
+                      )}
 
                       {biometricSupported === false ? (
                         <div className="p-3 rounded-xl bg-[#FAF8F4] dark:bg-white/5 border border-black/8 dark:border-white/10 text-xs text-[#5E6B63] dark:text-[#98A69D] leading-relaxed">
@@ -4138,8 +4245,8 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                                   ? 'Re-register Fingerprint / Face ID'
                                   : 'ลงทะเบียนลายนิ้วมือ / ใบหน้าใหม่'
                                 : isEn
-                                ? 'Add Fingerprint / Face ID Option'
-                                : 'เปิดใช้ปุ่มเสริมสแกนลายนิ้วมือ / ใบหน้า'}
+                                ? 'Enable Fingerprint / Face ID'
+                                : 'เปิดใช้งานสแกนลายนิ้วมือ / ใบหน้า'}
                             </span>
                           </button>
 
@@ -4857,14 +4964,6 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
           </div>
         </div>
       )}
-
-      <PinSetupModal
-        isOpen={pinSetupModalOpen}
-        isChanging={safePrivacy.pinEnabled}
-        isEn={isEn}
-        onClose={() => setPinSetupModalOpen(false)}
-        onConfirmHash={handleConfirmPinHash}
-      />
     </div>
   );
 };

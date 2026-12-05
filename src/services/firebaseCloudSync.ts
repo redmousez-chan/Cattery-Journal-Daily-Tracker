@@ -25,6 +25,11 @@ import {
 } from 'firebase/firestore';
 import firebaseConfig from '../../firebase-applet-config.json';
 import type { AppState } from '../types/journal';
+import {
+  isValidFourDigitPin,
+  readStoredAppPin,
+  writeStoredAppPin,
+} from './appPinStorage';
 
 declare const __VERCEL_FIREBASE_ENV__:
   | {
@@ -288,6 +293,7 @@ export interface CloudSnapshotRecord {
   schemaVersion: number;
   userName: string;
   deviceLabel: string;
+  appPin?: string;
   stats: CloudSyncStats;
   snapshot: AppState;
   updatedAtIso: string;
@@ -627,6 +633,11 @@ export async function pushJournalToCloud(
   const userName = (appState.userName || user.displayName || 'Cattery User').slice(0, 100);
   const deviceLabel = getDeviceLabel().slice(0, 120);
   const snapshot = buildSanitizedSnapshot(appState);
+  const resolvedAppPin = appState?.privacy?.pinEnabled
+    ? isValidFourDigitPin(appState?.privacy?.appPin)
+      ? appState.privacy.appPin
+      : readStoredAppPin()
+    : '';
 
   let existingCreatedAt: unknown = null;
   try {
@@ -645,6 +656,7 @@ export async function pushJournalToCloud(
       schemaVersion: SCHEMA_VERSION,
       userName,
       deviceLabel,
+      appPin: resolvedAppPin,
       stats,
       snapshot,
       createdAt: isUpdate ? existingCreatedAt : serverTimestamp(),
@@ -660,6 +672,36 @@ export async function pushJournalToCloud(
   };
 }
 
+/**
+ * Lightweight direct sync of the user's 4-digit `appPin` field to `users/{uid}` in Firestore.
+ * Safe no-op if offline or if the user document has not been initialized yet (full sync will create it).
+ */
+export async function saveAppPinToFirestore(
+  user: CloudUserProfile,
+  appPin: string
+): Promise<boolean> {
+  if (!db || !user?.uid) return false;
+  const cleanPin = isValidFourDigitPin(appPin) ? appPin : '';
+  const docRef = doc(db, CLOUD_SYNC_COLLECTION, user.uid);
+  try {
+    const existingSnap = await getDoc(docRef);
+    if (!existingSnap.exists()) {
+      return false;
+    }
+    await setDoc(
+      docRef,
+      {
+        appPin: cleanPin,
+        updatedAt: serverTimestamp(),
+      },
+      { merge: true }
+    );
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 function parseCloudSnapshotDoc(
   user: CloudUserProfile,
   data: Record<string, unknown> | undefined
@@ -670,11 +712,39 @@ function parseCloudSnapshotDoc(
     }
     const rawStats =
       data.stats && typeof data.stats === 'object' ? (data.stats as Record<string, unknown>) : {};
+    const snapshotObj = data.snapshot as AppState;
+    const hasTopLevelPin = typeof data.appPin === 'string';
+    const remoteAppPin = isValidFourDigitPin(data.appPin)
+      ? data.appPin
+      : isValidFourDigitPin(snapshotObj?.privacy?.appPin)
+      ? snapshotObj.privacy.appPin
+      : '';
+
+    if (hasTopLevelPin) {
+      writeStoredAppPin(remoteAppPin);
+    }
+
+    const basePriv: Partial<AppState['privacy']> = snapshotObj?.privacy || {};
+    const mergedSnapshot: AppState = hasTopLevelPin
+      ? {
+          ...snapshotObj,
+          privacy: {
+            ...basePriv,
+            appPin: remoteAppPin || undefined,
+            pinEnabled: Boolean(remoteAppPin),
+            biometricEnabled: Boolean(basePriv.biometricEnabled),
+            hideFinancialAmounts: Boolean(basePriv.hideFinancialAmounts),
+            localOnlyMode: basePriv.localOnlyMode ?? true,
+          },
+        }
+      : snapshotObj;
+
     return {
       ownerId: String(data.ownerId || user.uid),
       schemaVersion: Number.isFinite(Number(data.schemaVersion)) ? Number(data.schemaVersion) : 1,
       userName: String(data.userName || ''),
       deviceLabel: String(data.deviceLabel || ''),
+      appPin: remoteAppPin || undefined,
       stats: {
         goalsCount: Number.isFinite(Number(rawStats.goalsCount)) ? Number(rawStats.goalsCount) : 0,
         entriesCount: Number.isFinite(Number(rawStats.entriesCount))
@@ -685,7 +755,7 @@ function parseCloudSnapshotDoc(
           ? Number(rawStats.transactionsCount)
           : 0,
       },
-      snapshot: data.snapshot as AppState,
+      snapshot: mergedSnapshot,
       updatedAtIso: extractIsoTimestamp(data.updatedAt),
     };
   } catch {
@@ -739,28 +809,13 @@ export function subscribeCloudSnapshot(
         onRemoteRecord(null, snap.metadata.hasPendingWrites);
         return;
       }
-      const data = snap.data();
-      if (!data?.snapshot || typeof data.snapshot !== 'object') {
+      const data = snap.data() as Record<string, unknown>;
+      const parsedRecord = parseCloudSnapshotDoc(user, data);
+      if (!parsedRecord) {
         onRemoteRecord(null, snap.metadata.hasPendingWrites);
         return;
       }
-      onRemoteRecord(
-        {
-          ownerId: String(data.ownerId || user.uid),
-          schemaVersion: Number(data.schemaVersion || 1),
-          userName: String(data.userName || ''),
-          deviceLabel: String(data.deviceLabel || ''),
-          stats: {
-            goalsCount: Number(data.stats?.goalsCount || 0),
-            entriesCount: Number(data.stats?.entriesCount || 0),
-            catsCount: Number(data.stats?.catsCount || 0),
-            transactionsCount: Number(data.stats?.transactionsCount || 0),
-          },
-          snapshot: data.snapshot as AppState,
-          updatedAtIso: extractIsoTimestamp(data.updatedAt),
-        },
-        snap.metadata.hasPendingWrites
-      );
+      onRemoteRecord(parsedRecord, snap.metadata.hasPendingWrites);
     },
     (error) => {
       try {
