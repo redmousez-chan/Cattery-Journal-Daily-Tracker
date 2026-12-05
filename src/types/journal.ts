@@ -271,9 +271,12 @@ export interface HealthDailyRecord {
 export interface HealthConnectData {
   enabled: boolean;
   autoSyncGoals: boolean;
-  primarySource: string; // e.g. 'Health Connect', 'Samsung Health', 'Apple Health', 'Huawei Health'
+  primarySource: string; // e.g. 'Health Connect', 'Health Connect (Android)', 'Samsung Health', 'Apple Health', 'Huawei Health'
   lastSyncedAt?: string; // ISO timestamp
   lastImportedFileName?: string;
+  nativeAutoSyncEnabled?: boolean; // Background auto-sync on Android Capacitor launch & resume
+  nativeConnectedAt?: string; // ISO timestamp when Android Health Connect permissions were granted
+  lastSyncMode?: 'native_android' | 'file_import' | 'google_fit';
   recordsByDate: Record<string, HealthDailyRecord>;
 }
 

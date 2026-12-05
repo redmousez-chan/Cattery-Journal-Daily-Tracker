@@ -104,6 +104,10 @@ import {
   playGentleAlertChime,
 } from '../services/weatherAndHealth';
 import {
+  openNativeHealthConnectSettings,
+  type NativeHealthConnectSyncResult,
+} from '../services/healthConnectService';
+import {
   DRIVE_BACKUP_FILENAME,
   connectGoogleWorkspaceAccount,
   downloadBackupFromGoogleDrive,
@@ -203,7 +207,18 @@ interface PrivacySettingsModalProps {
     latestRecord: HealthDailyRecord | null;
   };
   onSetHealthConnectSettings?: (
-    patch: Partial<Pick<HealthConnectData, 'enabled' | 'autoSyncGoals' | 'primarySource'>>
+    patch: Partial<
+      Pick<
+        HealthConnectData,
+        | 'enabled'
+        | 'autoSyncGoals'
+        | 'primarySource'
+        | 'nativeAutoSyncEnabled'
+        | 'nativeConnectedAt'
+        | 'lastSyncMode'
+        | 'lastSyncedAt'
+      >
+    >
   ) => void;
   onSyncHealthConnectGoalsNow?: (dateKey?: string) => {
     hasData: boolean;
@@ -212,6 +227,11 @@ interface PrivacySettingsModalProps {
     coinsEarned: number;
     recordDate?: string;
   };
+  onSyncNativeHealthConnect?: (
+    requestPermissions?: boolean
+  ) => Promise<NativeHealthConnectSyncResult | null>;
+  nativeHealthSyncBusy?: boolean;
+  isAndroidNativeHealthConnect?: boolean;
   onSetTrackSleepEnabled?: (enabled: boolean) => void;
   onSetTrackStepsEnabled?: (enabled: boolean) => void;
   onSetNotificationsEnabled?: (enabled: boolean) => void;
@@ -310,6 +330,9 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
   onImportHealthConnect,
   onSetHealthConnectSettings,
   onSyncHealthConnectGoalsNow,
+  onSyncNativeHealthConnect,
+  nativeHealthSyncBusy = false,
+  isAndroidNativeHealthConnect = false,
   onSetTrackSleepEnabled,
   onSetTrackStepsEnabled,
   onSetNotificationsEnabled,
@@ -3792,6 +3815,13 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                                 <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-[#2F6B4F] text-white shrink-0">
                                   {isEn ? 'Primary' : 'ระบบหลัก'}
                                 </span>
+                                {(hd?.nativeAutoSyncEnabled || hd?.lastSyncMode === 'native_android') && (
+                                  <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-emerald-600/15 text-emerald-800 dark:text-emerald-300 border border-emerald-600/25 shrink-0">
+                                    {isEn
+                                      ? 'Auto-Synced via Health Connect'
+                                      : 'ซิงก์อัตโนมัติจาก Health Connect'}
+                                  </span>
+                                )}
                               </div>
                               <p className="text-[11px] text-[#4E6157] dark:text-[#A5B8AD] leading-relaxed break-words">
                                 {isEn
@@ -3801,13 +3831,151 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                             </div>
                           </div>
 
-                          {/* Primary Upload Button (.zip, .json, .csv, .xml) */}
-                          <label className="w-full min-h-[48px] px-4 py-2.5 rounded-2xl bg-[#2F6B4F] hover:bg-[#25573F] text-white text-xs sm:text-sm font-semibold flex items-center justify-center gap-2 cursor-pointer shadow-xs transition-colors text-center">
+                          {/* Native Android Capacitor Auto-Sync Section */}
+                          {onSyncNativeHealthConnect && (
+                            <div className="rounded-2xl bg-white dark:bg-[#17211C] border border-[#2F6B4F]/25 p-3 space-y-2.5">
+                              <div className="flex items-start justify-between gap-2.5">
+                                <div className="flex-1 min-w-0 space-y-0.5">
+                                  <div className="text-xs font-bold text-[#1A2620] dark:text-white flex flex-wrap items-center gap-1.5">
+                                    <Smartphone className="w-3.5 h-3.5 text-[#2F6B4F] dark:text-[#7AC49D] shrink-0" />
+                                    <span className="break-words">
+                                      {isEn
+                                        ? 'Automatic Sync (Android App · Capacitor)'
+                                        : 'เชื่อมต่ออัตโนมัติบนแอป Android (ไม่ต้องอัปโหลดไฟล์)'}
+                                    </span>
+                                  </div>
+                                  <p className="text-[11px] text-[#5E6B63] dark:text-[#98A69D] leading-relaxed break-words">
+                                    {isAndroidNativeHealthConnect
+                                      ? hd?.nativeAutoSyncEnabled
+                                        ? isEn
+                                          ? 'Connected — auto-syncs today & past 7 days on app launch/resume and uploads to Cloud Firestore for iPad.'
+                                          : 'ซิงก์อัตโนมัติจาก Health Connect เปิดอยู่ — ดึงข้อมูลวันนี้และย้อนหลัง 7 วันอัตโนมัติทุกครั้งที่เปิดหรือกลับเข้าแอป พร้อมซิงก์ขึ้น Cloud ให้ iPad ทันที'
+                                        : isEn
+                                        ? 'Tap below to grant Health Connect permission once for automatic background sync.'
+                                        : 'กดปุ่มด้านล่างเพื่อขอสิทธิ์ Health Connect ครั้งแรก จากนั้นแอปจะซิงก์ก้าวเดิน การนอน และการออกกำลังกายให้อัตโนมัติ'
+                                      : isEn
+                                      ? 'Works natively when installed as an Android App (.apk). On Web / iPad, data synced from your Android app updates automatically via Cloud Firestore.'
+                                      : 'ทำงานอัตโนมัติเมื่อเปิดในแอป Android (.apk) — บนเว็บและ iPad จะได้รับข้อมูลสุขภาพที่ซิงก์มาจากมือถือ Android ผ่าน Cloud Firestore อัตโนมัติ'}
+                                  </p>
+                                </div>
+                              </div>
+
+                              <div className="flex flex-wrap items-center gap-2">
+                                <button
+                                  type="button"
+                                  disabled={nativeHealthSyncBusy}
+                                  onClick={async () => {
+                                    const res = await onSyncNativeHealthConnect(true);
+                                    if (res) {
+                                      notify(isEn ? res.messageEn : res.messageTh);
+                                    }
+                                  }}
+                                  className="flex-1 min-w-[200px] min-h-[44px] px-3.5 py-2 rounded-xl bg-[#2F6B4F] hover:bg-[#25573F] disabled:opacity-60 text-white text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-2 shadow-xs transition-colors"
+                                >
+                                  <RefreshCw
+                                    className={`w-4 h-4 shrink-0 ${
+                                      nativeHealthSyncBusy ? 'animate-spin' : ''
+                                    }`}
+                                  />
+                                  <span className="break-words text-left sm:text-center">
+                                    {nativeHealthSyncBusy
+                                      ? isEn
+                                        ? 'Syncing Health Connect...'
+                                        : 'กำลังซิงก์จาก Health Connect...'
+                                      : isAndroidNativeHealthConnect && hd?.nativeAutoSyncEnabled
+                                      ? isEn
+                                        ? 'Sync Health Connect Now (7 Days)'
+                                        : 'ซิงก์ Health Connect ตอนนี้ (ย้อนหลัง 7 วัน)'
+                                      : isEn
+                                      ? 'Connect Health Connect Auto-Sync (Android App)'
+                                      : 'เชื่อมต่อ Health Connect อัตโนมัติ (Android App)'}
+                                  </span>
+                                </button>
+
+                                {isAndroidNativeHealthConnect && (
+                                  <button
+                                    type="button"
+                                    onClick={() => void openNativeHealthConnectSettings()}
+                                    className="min-h-[44px] px-3 rounded-xl border border-black/12 dark:border-white/15 bg-[#FAF8F4] dark:bg-white/5 text-xs font-medium text-[#1A2620] dark:text-[#EDF2EE] hover:border-[#2F6B4F] shrink-0 whitespace-nowrap"
+                                  >
+                                    {isEn ? 'Permissions' : 'ตั้งค่าสิทธิ์'}
+                                  </button>
+                                )}
+                              </div>
+
+                              {/* Auto-Sync on App Launch / Resume Toggle */}
+                              <div className="flex items-center justify-between gap-3 pt-2 border-t border-black/6 dark:border-white/8">
+                                <div className="flex-1 min-w-0">
+                                  <div className="text-[11px] font-semibold text-[#1A2620] dark:text-white break-words">
+                                    {isEn
+                                      ? 'Auto-Sync on App Launch & Resume'
+                                      : 'ซิงก์อัตโนมัติเมื่อเปิดหรือกลับเข้าแอป'}
+                                  </div>
+                                  <div className="text-[10px] text-[#5E6B63] dark:text-[#98A69D] break-words">
+                                    {hd?.nativeAutoSyncEnabled
+                                      ? isEn
+                                        ? 'Status: Auto-Synced from Health Connect'
+                                        : 'สถานะ: ซิงก์อัตโนมัติจาก Health Connect'
+                                      : isEn
+                                      ? 'Turn on to keep Android & iPad health stats synced automatically'
+                                      : 'เปิดไว้เพื่อให้แอปดึงข้อมูลเบื้องหลังและซิงก์ขึ้นคลาวด์อัตโนมัติ'}
+                                  </div>
+                                </div>
+                                <button
+                                  type="button"
+                                  role="switch"
+                                  aria-checked={Boolean(hd?.nativeAutoSyncEnabled)}
+                                  aria-label={
+                                    isEn
+                                      ? 'Toggle automatic Health Connect sync on app launch and resume'
+                                      : 'เปิดหรือปิดการซิงก์ Health Connect อัตโนมัติเมื่อเปิดแอป'
+                                  }
+                                  onClick={async () => {
+                                    const next = !hd?.nativeAutoSyncEnabled;
+                                    onSetHealthConnectSettings?.({
+                                      nativeAutoSyncEnabled: next,
+                                      enabled: next ? true : hd?.enabled,
+                                    });
+                                    if (next && isAndroidNativeHealthConnect) {
+                                      const res = await onSyncNativeHealthConnect(true);
+                                      if (res) {
+                                        notify(isEn ? res.messageEn : res.messageTh);
+                                      }
+                                    } else {
+                                      notify(
+                                        next
+                                          ? isEn
+                                            ? 'Auto-sync enabled for Android Health Connect.'
+                                            : 'เปิดซิงก์อัตโนมัติจาก Health Connect แล้ว'
+                                          : isEn
+                                          ? 'Background auto-sync paused.'
+                                          : 'ปิดการซิงก์อัตโนมัติชั่วคราวแล้ว'
+                                      );
+                                    }
+                                  }}
+                                  className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full transition-colors duration-200 ${
+                                    hd?.nativeAutoSyncEnabled
+                                      ? 'bg-[#2F6B4F]'
+                                      : 'bg-black/20 dark:bg-white/20'
+                                  }`}
+                                >
+                                  <span
+                                    className={`inline-block h-4 w-4 transform rounded-full bg-white shadow-sm transition-transform duration-200 ${
+                                      hd?.nativeAutoSyncEnabled ? 'translate-x-6' : 'translate-x-1'
+                                    }`}
+                                  />
+                                </button>
+                              </div>
+                            </div>
+                          )}
+
+                          {/* Web / iPad / Manual File Upload Button (.zip, .json, .csv, .xml) */}
+                          <label className="w-full min-h-[44px] px-4 py-2 rounded-2xl border border-[#2F6B4F]/40 bg-white dark:bg-[#17211C] hover:bg-[#2F6B4F]/8 text-[#2F6B4F] dark:text-[#7AC49D] text-xs sm:text-sm font-semibold flex items-center justify-center gap-2 cursor-pointer transition-colors text-center">
                             <Upload className="w-4 h-4 shrink-0" />
                             <span className="break-words">
                               {isEn
-                                ? 'Import Health Connect File (.zip / .json / .csv / .xml)'
-                                : 'นำเข้าไฟล์ Health Connect (.zip / .json / .csv)'}
+                                ? 'Import Health Export File (.zip / .json / .csv / .xml)'
+                                : 'นำเข้าไฟล์ Health Connect / นาฬิกา (.zip / .json / .csv)'}
                             </span>
                             <input
                               type="file"
@@ -3817,20 +3985,24 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                             />
                           </label>
 
-                          <div className="text-[11px] text-[#5E6B63] dark:text-[#98A69D] leading-relaxed">
+                          <div className="text-[11px] text-[#5E6B63] dark:text-[#98A69D] leading-relaxed break-words">
                             {isEn
-                              ? 'Compatible exports: Android Health Connect (.zip/.json/.csv), Huawei Health, Samsung Health (.zip/.csv), and Apple Health (export.zip / export.xml).'
-                              : 'รองรับไฟล์ส่งออกจาก Android Health Connect (.zip/.json/.csv), Huawei Health, Samsung Health และ Apple Health'}
+                              ? 'Compatible exports for Web/iPad: Android Health Connect (.zip/.json/.csv), Huawei Health, Samsung Health (.zip/.csv), and Apple Health (export.zip / export.xml).'
+                              : 'สำหรับใช้งานบนเว็บ/iPad รองรับไฟล์ส่งออกจาก Android Health Connect, Huawei Health, Samsung Health และ Apple Health'}
                           </div>
 
                           {/* Synced Health Summary Snapshot (Steps, Sleep, Workouts) */}
                           {latestHealthRec && (
                             <div className="rounded-2xl bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 p-3 space-y-2.5">
                               <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
-                                <span className="inline-flex items-center gap-1.5 font-semibold text-[#2F6B4F] dark:text-[#7AC49D]">
+                                <span className="inline-flex items-center gap-1.5 font-semibold text-[#2F6B4F] dark:text-[#7AC49D] min-w-0">
                                   <Check className="w-3.5 h-3.5 shrink-0" />
-                                  <span>
-                                    {isEn
+                                  <span className="break-words">
+                                    {hd?.lastSyncMode === 'native_android'
+                                      ? isEn
+                                        ? 'Auto-synced from Health Connect'
+                                        : 'ซิงก์อัตโนมัติจาก Health Connect'
+                                      : isEn
                                       ? `Synced from ${latestHealthRec.source || 'Health Connect'}`
                                       : `ซิงก์จาก ${latestHealthRec.source || 'Health Connect'}`}
                                     {lastHcSyncFormatted ? ` · ${lastHcSyncFormatted}` : ''}

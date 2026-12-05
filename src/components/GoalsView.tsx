@@ -20,6 +20,7 @@ import {
   RefreshCw,
   RotateCcw,
   Share2,
+  Smartphone,
   Sparkles,
   Target,
   Trash2,
@@ -80,6 +81,7 @@ import {
   getLatestHealthRecordForDate,
   parseHealthExportFile,
 } from '../services/weatherAndHealth';
+import type { NativeHealthConnectSyncResult } from '../services/healthConnectService';
 
 interface GoalsViewProps {
   state?: AppState;
@@ -135,7 +137,11 @@ interface GoalsViewProps {
     coinsEarned: number;
     latestRecord: HealthDailyRecord | null;
   } | void;
-  onSetHealthConnectSettings?: (patch: { enabled?: boolean; autoSyncGoals?: boolean }) => void;
+  onSetHealthConnectSettings?: (patch: {
+    enabled?: boolean;
+    autoSyncGoals?: boolean;
+    nativeAutoSyncEnabled?: boolean;
+  }) => void;
   onSyncHealthConnectGoalsNow?: (
     dateKey?: string,
     forceGoalId?: string
@@ -146,6 +152,11 @@ interface GoalsViewProps {
     coinsEarned: number;
     recordDate?: string;
   } | void;
+  onSyncNativeHealthConnect?: (
+    requestPermissions?: boolean
+  ) => Promise<NativeHealthConnectSyncResult | null>;
+  nativeHealthSyncBusy?: boolean;
+  isAndroidNativeHealthConnect?: boolean;
   onToggleGoalHealthConnect?: (goalId: string, enabled: boolean) => void;
 }
 
@@ -241,6 +252,9 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
   onImportHealthConnect,
   onSetHealthConnectSettings,
   onSyncHealthConnectGoalsNow,
+  onSyncNativeHealthConnect,
+  nativeHealthSyncBusy = false,
+  isAndroidNativeHealthConnect = false,
   onToggleGoalHealthConnect,
 }) => {
   const isEn = language === 'en';
@@ -790,14 +804,22 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
                   }
                 };
 
+                const isNativeAutoSynced = Boolean(
+                  hd?.nativeAutoSyncEnabled || hd?.lastSyncMode === 'native_android'
+                );
+
                 return (
                   <div className="rounded-2xl bg-[#F4FAF6] dark:bg-[#13221A] border border-[#2F6B4F]/25 px-3.5 py-3 space-y-2.5">
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div className="flex flex-wrap items-center gap-1.5 min-w-0">
+                      <div className="flex flex-wrap items-center gap-1.5 min-w-0 flex-1">
                         <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-[#2F6B4F]/12 text-[#2F6B4F] dark:text-[#7AC49D] text-[11px] font-bold">
                           <Activity className="w-3.5 h-3.5 shrink-0" />
-                          <span>
-                            {lastUpdated
+                          <span className="break-words">
+                            {isNativeAutoSynced
+                              ? isEn
+                                ? 'Auto-Synced from Health Connect'
+                                : 'ซิงก์อัตโนมัติจาก Health Connect'
+                              : lastUpdated
                               ? isEn
                                 ? 'Synced from Health Connect'
                                 : 'ซิงก์จาก Health Connect'
@@ -805,15 +827,42 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
                           </span>
                         </span>
                         {lastUpdated && (
-                          <span className="text-[10px] text-[#5E6B63] dark:text-[#98A69D] font-mono-num">
+                          <span className="text-[10px] text-[#5E6B63] dark:text-[#98A69D] font-mono-num shrink-0">
                             {isEn ? 'Updated' : 'อัปเดตล่าสุด'}{' '}
                             {formatHealthSyncTimestamp(lastUpdated, isEn)}
                           </span>
                         )}
                       </div>
 
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        {onSyncHealthConnectGoalsNow && (
+                      <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                        {onSyncNativeHealthConnect && (
+                          <button
+                            type="button"
+                            disabled={nativeHealthSyncBusy}
+                            onClick={() => void onSyncNativeHealthConnect(true)}
+                            className="min-h-[30px] px-2.5 rounded-xl bg-[#2F6B4F] hover:bg-[#25573F] disabled:opacity-60 text-white text-[11px] font-semibold inline-flex items-center gap-1.5 whitespace-nowrap"
+                          >
+                            {nativeHealthSyncBusy ? (
+                              <RefreshCw className="w-3 h-3 animate-spin shrink-0" />
+                            ) : (
+                              <Smartphone className="w-3 h-3 shrink-0" />
+                            )}
+                            <span>
+                              {nativeHealthSyncBusy
+                                ? isEn
+                                  ? 'Syncing...'
+                                  : 'กำลังซิงก์...'
+                                : isAndroidNativeHealthConnect && isNativeAutoSynced
+                                ? isEn
+                                  ? 'Sync Health Connect'
+                                  : 'ซิงก์อัตโนมัติตอนนี้'
+                                : isEn
+                                ? 'Connect Health Connect (Android App)'
+                                : 'เชื่อมต่อ Health Connect อัตโนมัติ (Android App)'}
+                            </span>
+                          </button>
+                        )}
+                        {onSyncHealthConnectGoalsNow && lastUpdated && (
                           <button
                             type="button"
                             onClick={() => {
@@ -831,10 +880,10 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
                                   : 'เป้าหมายสุขภาพทั้งหมดเป็นข้อมูลล่าสุดแล้ว'
                               );
                             }}
-                            className="min-h-[30px] px-2.5 rounded-xl bg-[#2F6B4F] hover:bg-[#25573F] text-white text-[11px] font-semibold inline-flex items-center gap-1 whitespace-nowrap"
+                            className="min-h-[30px] px-2.5 rounded-xl border border-[#2F6B4F]/35 bg-white dark:bg-[#101714] text-[#2F6B4F] dark:text-[#7AC49D] text-[11px] font-semibold inline-flex items-center gap-1 whitespace-nowrap"
                           >
-                            <RefreshCw className="w-3 h-3" />
-                            <span>{isEn ? 'Auto-Pull' : 'ดึงข้อมูลอัตโนมัติ'}</span>
+                            <RefreshCw className="w-3 h-3 shrink-0" />
+                            <span>{isEn ? 'Update Goals' : 'อัปเดตเป้าหมาย'}</span>
                           </button>
                         )}
                         {onImportHealthConnect && (
@@ -852,7 +901,7 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
                               onClick={() => healthFileInputRef.current?.click()}
                               className="min-h-[30px] px-2.5 rounded-xl border border-[#2F6B4F]/35 bg-white dark:bg-[#101714] text-[#2F6B4F] dark:text-[#7AC49D] text-[11px] font-semibold inline-flex items-center gap-1 whitespace-nowrap"
                             >
-                              <Upload className="w-3 h-3" />
+                              <Upload className="w-3 h-3 shrink-0" />
                               <span>
                                 {healthImportBusy
                                   ? isEn

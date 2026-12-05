@@ -64,8 +64,14 @@ import {
   subscribeCloudSnapshot,
   type CloudUserProfile,
 } from './services/firebaseCloudSync';
+import { App as CapacitorApp } from '@capacitor/app';
 import { useOnlineStatus } from './hooks/usePWAInstall';
 import { playGentleAlertChime } from './services/weatherAndHealth';
+import {
+  isAndroidNativeHealthConnectPlatform,
+  syncHealthConnectData,
+  type NativeHealthConnectSyncResult,
+} from './services/healthConnectService';
 import { DashboardView, type PlannerLaunchTarget } from './components/DashboardView';
 import { GoalsView } from './components/GoalsView';
 import { PlannerView } from './components/PlannerView';
@@ -398,6 +404,10 @@ export default function App() {
   });
   const [googleFitSyncBusy, setGoogleFitSyncBusy] = useState(false);
   const googleFitSyncBusyRef = useRef(false);
+  const [nativeHealthSyncBusy, setNativeHealthSyncBusy] = useState(false);
+  const nativeHealthSyncBusyRef = useRef(false);
+  const lastNativeHealthAutoSyncMsRef = useRef(0);
+  const isAndroidNativeHealthConnect = useMemo(() => isAndroidNativeHealthConnectPlatform(), []);
   const isOnline = useOnlineStatus();
   const [cloudUser, setCloudUser] = useState<CloudUserProfile | null>(null);
   const [cloudSyncBusy, setCloudSyncBusy] = useState(false);
@@ -2012,6 +2022,220 @@ export default function App() {
     return () => window.clearInterval(interval);
   }, [state.googleFitEnabled, handleSyncGoogleFit]);
 
+  // Native Android Health Connect Sync (Capacitor @capgo/capacitor-health) + Immediate Cloud Firestore Push
+  const handleSyncNativeHealthConnect = useCallback(
+    async (options?: {
+      requestPermissions?: boolean;
+      silent?: boolean;
+    }): Promise<NativeHealthConnectSyncResult | null> => {
+      const requestPermissions = Boolean(options?.requestPermissions);
+      const silent = Boolean(options?.silent);
+      if (nativeHealthSyncBusyRef.current) return null;
+
+      // Throttle silent background resume syncs to avoid duplicate queries within 45 seconds
+      const nowMs = Date.now();
+      if (silent && nowMs - lastNativeHealthAutoSyncMsRef.current < 45_000) {
+        return null;
+      }
+
+      nativeHealthSyncBusyRef.current = true;
+      setNativeHealthSyncBusy(true);
+      try {
+        const curState = latestStateRef.current;
+        const currentTodayKey = getLogicalTodayKey(curState.customDayStart);
+        const result = await syncHealthConnectData({
+          requestPermissionsIfNeeded: requestPermissions,
+          daysBack: 7,
+          targetDateKey: currentTodayKey,
+        });
+
+        if (!result.isNativeAndroid) {
+          if (!silent) {
+            showActionToast(
+              curState.language === 'en'
+                ? 'Android App Auto-Sync Feature'
+                : 'ระบบซิงก์อัตโนมัติสำหรับแอป Android',
+              curState.language === 'en' ? result.messageEn : result.messageTh
+            );
+          }
+          return result;
+        }
+
+        if (!result.ok || !result.permissionGranted) {
+          if (!silent) {
+            showActionToast(
+              curState.language === 'en'
+                ? 'Health Connect Connection'
+                : 'เชื่อมต่อ Health Connect ไม่สำเร็จ',
+              curState.language === 'en' ? result.messageEn : result.messageTh
+            );
+          }
+          return result;
+        }
+
+        lastNativeHealthAutoSyncMsRef.current = Date.now();
+
+        let updatedGoalCount = 0;
+        let coinsEarned = 0;
+        if (result.records.length > 0) {
+          const importOutcome = applyHealthConnectImport(result.records, {
+            source: result.sourceLabel,
+            targetDateKey: currentTodayKey,
+            syncMode: 'native_android',
+            nativeAutoSyncEnabled: true,
+          });
+          updatedGoalCount = importOutcome.updatedGoalTitles.length;
+          coinsEarned = importOutcome.coinsEarned;
+        } else {
+          setHealthConnectSettings({
+            enabled: true,
+            nativeAutoSyncEnabled: true,
+            nativeConnectedAt: curState.healthData?.nativeConnectedAt || result.syncedAtIso,
+            primarySource: result.sourceLabel,
+            lastSyncMode: 'native_android',
+            lastSyncedAt: result.syncedAtIso,
+          });
+        }
+
+        // Push updated healthData to Cloud Firestore immediately so iPad & web stay in sync
+        if (cloudUser && (typeof navigator === 'undefined' || navigator.onLine)) {
+          window.setTimeout(() => {
+            void handleSyncCloudNow(true, cloudUser);
+          }, 180);
+        }
+
+        if (!silent) {
+          const detailParts: string[] = [];
+          if (result.todayRecord?.steps !== undefined) {
+            detailParts.push(
+              curState.language === 'en'
+                ? `${result.todayRecord.steps.toLocaleString('en-US')} steps`
+                : `เดิน ${result.todayRecord.steps.toLocaleString('th-TH')} ก้าว`
+            );
+          }
+          if (result.todayRecord?.sleepHours !== undefined) {
+            detailParts.push(
+              curState.language === 'en'
+                ? `Sleep ${result.todayRecord.sleepHours}h`
+                : `นอน ${result.todayRecord.sleepHours} ชม.`
+            );
+          }
+          if (result.todayRecord?.workoutMinutes !== undefined) {
+            detailParts.push(
+              curState.language === 'en'
+                ? `Workout ${result.todayRecord.workoutMinutes}m`
+                : `ออกกำลังกาย ${result.todayRecord.workoutMinutes} นาที`
+            );
+          }
+          if (updatedGoalCount > 0) {
+            detailParts.push(
+              curState.language === 'en'
+                ? `Updated ${updatedGoalCount} goal(s)${coinsEarned ? ` (+${coinsEarned} coins)` : ''}`
+                : `อัปเดต ${updatedGoalCount} เป้าหมาย${coinsEarned ? ` (+${coinsEarned} เหรียญ)` : ''}`
+            );
+          }
+          if (cloudUser) {
+            detailParts.push(
+              curState.language === 'en' ? 'Synced to Cloud' : 'ซิงก์ขึ้นคลาวด์แล้ว'
+            );
+          }
+
+          showActionToast(
+            curState.language === 'en'
+              ? 'Auto-Synced from Health Connect'
+              : 'ซิงก์อัตโนมัติจาก Health Connect แล้ว',
+            detailParts.length > 0
+              ? detailParts.join(' · ')
+              : curState.language === 'en'
+              ? result.messageEn
+              : result.messageTh
+          );
+        }
+
+        return result;
+      } finally {
+        nativeHealthSyncBusyRef.current = false;
+        setNativeHealthSyncBusy(false);
+      }
+    },
+    [
+      applyHealthConnectImport,
+      cloudUser,
+      handleSyncCloudNow,
+      setHealthConnectSettings,
+      showActionToast,
+    ]
+  );
+
+  // Auto-sync Health Connect on Android APK launch & app resume when user enabled native connection
+  useEffect(() => {
+    if (!isAndroidNativeHealthConnect) return;
+    if (!state.healthData?.nativeAutoSyncEnabled) return;
+
+    void handleSyncNativeHealthConnect({ requestPermissions: false, silent: true });
+
+    let cancelled = false;
+    const removeFns: Array<() => void> = [];
+
+    try {
+      void CapacitorApp.addListener('appStateChange', ({ isActive }) => {
+        if (cancelled || !isActive) return;
+        if (latestStateRef.current.healthData?.nativeAutoSyncEnabled) {
+          void handleSyncNativeHealthConnect({ requestPermissions: false, silent: true });
+        }
+      })
+        .then((handle) => {
+          if (cancelled) {
+            void handle.remove();
+          } else {
+            removeFns.push(() => {
+              void handle.remove();
+            });
+          }
+        })
+        .catch(() => {});
+
+      void CapacitorApp.addListener('resume', () => {
+        if (cancelled) return;
+        if (latestStateRef.current.healthData?.nativeAutoSyncEnabled) {
+          void handleSyncNativeHealthConnect({ requestPermissions: false, silent: true });
+        }
+      })
+        .then((handle) => {
+          if (cancelled) {
+            void handle.remove();
+          } else {
+            removeFns.push(() => {
+              void handle.remove();
+            });
+          }
+        })
+        .catch(() => {});
+    } catch {
+      // Safe fallback when Capacitor App plugin is absent
+    }
+
+    const onVisibilityChange = () => {
+      if (
+        document.visibilityState === 'visible' &&
+        latestStateRef.current.healthData?.nativeAutoSyncEnabled
+      ) {
+        void handleSyncNativeHealthConnect({ requestPermissions: false, silent: true });
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibilityChange);
+
+    return () => {
+      cancelled = true;
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+      removeFns.forEach((fn) => fn());
+    };
+  }, [
+    isAndroidNativeHealthConnect,
+    state.healthData?.nativeAutoSyncEnabled,
+    handleSyncNativeHealthConnect,
+  ]);
+
   // Poll every 15s for due note notifications & gentle daily goal reminders
   useEffect(() => {
     if (state.notificationsEnabled === false) return;
@@ -2687,6 +2911,11 @@ export default function App() {
             onImportHealthConnect={applyHealthConnectImport}
             onSetHealthConnectSettings={setHealthConnectSettings}
             onSyncHealthConnectGoalsNow={syncHealthConnectGoalsNow}
+            onSyncNativeHealthConnect={(requestPermissions) =>
+              handleSyncNativeHealthConnect({ requestPermissions, silent: false })
+            }
+            nativeHealthSyncBusy={nativeHealthSyncBusy}
+            isAndroidNativeHealthConnect={isAndroidNativeHealthConnect}
             onToggleGoalHealthConnect={(goalId, enabled) => {
               updateGoal(goalId, { healthConnectAutoSync: enabled });
               if (enabled) {
@@ -3550,6 +3779,11 @@ export default function App() {
         onImportHealthConnect={applyHealthConnectImport}
         onSetHealthConnectSettings={setHealthConnectSettings}
         onSyncHealthConnectGoalsNow={syncHealthConnectGoalsNow}
+        onSyncNativeHealthConnect={(requestPermissions) =>
+          handleSyncNativeHealthConnect({ requestPermissions, silent: false })
+        }
+        nativeHealthSyncBusy={nativeHealthSyncBusy}
+        isAndroidNativeHealthConnect={isAndroidNativeHealthConnect}
         cloudUser={cloudUser}
         cloudSyncBusy={cloudSyncBusy}
         cloudPendingOfflineSync={cloudPendingOfflineSync}

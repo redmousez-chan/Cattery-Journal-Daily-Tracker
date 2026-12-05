@@ -584,6 +584,18 @@ function migrateState(rawInput: Partial<AppState> | null | undefined): AppState 
           typeof rawHd?.lastImportedFileName === 'string'
             ? rawHd.lastImportedFileName
             : undefined,
+        nativeAutoSyncEnabled:
+          typeof rawHd?.nativeAutoSyncEnabled === 'boolean'
+            ? rawHd.nativeAutoSyncEnabled
+            : undefined,
+        nativeConnectedAt:
+          typeof rawHd?.nativeConnectedAt === 'string' ? rawHd.nativeConnectedAt : undefined,
+        lastSyncMode:
+          rawHd?.lastSyncMode === 'native_android' ||
+          rawHd?.lastSyncMode === 'file_import' ||
+          rawHd?.lastSyncMode === 'google_fit'
+            ? rawHd.lastSyncMode
+            : undefined,
         recordsByDate: boundedRecords,
       };
     })(),
@@ -4005,7 +4017,20 @@ export function useJournalStore() {
   );
 
   const setHealthConnectSettings = useCallback(
-    (patch: Partial<Pick<HealthConnectData, 'enabled' | 'autoSyncGoals' | 'primarySource'>>) => {
+    (
+      patch: Partial<
+        Pick<
+          HealthConnectData,
+          | 'enabled'
+          | 'autoSyncGoals'
+          | 'primarySource'
+          | 'nativeAutoSyncEnabled'
+          | 'nativeConnectedAt'
+          | 'lastSyncMode'
+          | 'lastSyncedAt'
+        >
+      >
+    ) => {
       setState((prev) => {
         const current: HealthConnectData = prev.healthData || {
           enabled: false,
@@ -4245,7 +4270,13 @@ export function useJournalStore() {
   const applyHealthConnectImport = useCallback(
     (
       records: HealthDailyRecord[],
-      meta: { source: string; fileName?: string; targetDateKey?: string }
+      meta: {
+        source: string;
+        fileName?: string;
+        targetDateKey?: string;
+        syncMode?: 'native_android' | 'file_import' | 'google_fit';
+        nativeAutoSyncEnabled?: boolean;
+      }
     ): {
       daysImported: number;
       updatedGoalTitles: string[];
@@ -4345,12 +4376,22 @@ export function useJournalStore() {
           boundedRecords[d] = mergedByDate[d];
         });
 
+        const resolvedSyncMode = meta.syncMode || (meta.fileName ? 'file_import' : prevHealth.lastSyncMode);
         const nextHealthData: HealthConnectData = {
           enabled: true,
           autoSyncGoals: prevHealth.autoSyncGoals !== false,
           primarySource: meta.source || prevHealth.primarySource || 'Health Connect',
           lastSyncedAt: nowIso,
           lastImportedFileName: meta.fileName || prevHealth.lastImportedFileName,
+          nativeAutoSyncEnabled:
+            meta.nativeAutoSyncEnabled !== undefined
+              ? meta.nativeAutoSyncEnabled
+              : prevHealth.nativeAutoSyncEnabled,
+          nativeConnectedAt:
+            resolvedSyncMode === 'native_android'
+              ? prevHealth.nativeConnectedAt || nowIso
+              : prevHealth.nativeConnectedAt,
+          lastSyncMode: resolvedSyncMode,
           recordsByDate: boundedRecords,
         };
 
