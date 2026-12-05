@@ -1098,14 +1098,14 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
             <button
               type="button"
               onClick={() => setHorizon(lastTimelineHorizon)}
-              className={`min-h-[40px] px-2.5 sm:px-3 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap sm:flex-1 lg:flex-none ${
+              className={`min-h-[38px] px-2 sm:px-3 rounded-xl text-[11px] sm:text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap sm:flex-1 lg:flex-none ${
                 isTimelineTab
                   ? 'bg-[#2F6B4F] text-white shadow-xs'
                   : 'text-[#4B5851] dark:text-[#B9C5BE] hover:text-[#1A2620] dark:hover:text-white'
               }`}
             >
               <CalendarDays className="w-3.5 h-3.5 shrink-0" />
-              <span>{isEn ? 'Timeline' : 'ไทม์ไลน์'}</span>
+              <span className="truncate">{isEn ? 'Timeline' : 'ไทม์ไลน์'}</span>
             </button>
 
             <button
@@ -1114,40 +1114,40 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                 setNotesInitialFolder(undefined);
                 setHorizon('notes');
               }}
-              className={`min-h-[40px] px-2.5 sm:px-3 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap sm:flex-1 lg:flex-none ${
+              className={`min-h-[38px] px-2 sm:px-3 rounded-xl text-[11px] sm:text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap sm:flex-1 lg:flex-none ${
                 horizon === 'notes'
                   ? 'bg-[#2F6B4F] text-white shadow-xs'
                   : 'text-[#4B5851] dark:text-[#B9C5BE] hover:text-[#1A2620] dark:hover:text-white'
               }`}
             >
               <Database className="w-3.5 h-3.5 shrink-0" />
-              <span>{isEn ? 'Database' : 'คลังข้อมูล'}</span>
+              <span className="truncate">{isEn ? 'Database' : 'คลังข้อมูล'}</span>
             </button>
 
             <button
               type="button"
               onClick={() => setHorizon('finance')}
-              className={`min-h-[40px] px-2.5 sm:px-3 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap sm:flex-1 lg:flex-none ${
+              className={`min-h-[38px] px-2 sm:px-3 rounded-xl text-[11px] sm:text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap sm:flex-1 lg:flex-none ${
                 horizon === 'finance'
                   ? 'bg-[#8E4A7D] text-white shadow-xs'
                   : 'text-[#4B5851] dark:text-[#B9C5BE] hover:text-[#1A2620] dark:hover:text-white'
               }`}
             >
               <Wallet className="w-3.5 h-3.5 shrink-0" />
-              <span>{isEn ? 'Finance' : 'การเงิน'}</span>
+              <span className="truncate">{isEn ? 'Finance' : 'การเงิน'}</span>
             </button>
 
             <button
               type="button"
               onClick={() => setHorizon('mood')}
-              className={`min-h-[40px] px-2.5 sm:px-3 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap sm:flex-1 lg:flex-none ${
+              className={`min-h-[38px] px-2 sm:px-3 rounded-xl text-[11px] sm:text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap sm:flex-1 lg:flex-none ${
                 horizon === 'mood'
                   ? 'bg-[#C26D27] text-white shadow-xs'
                   : 'text-[#4B5851] dark:text-[#B9C5BE] hover:text-[#1A2620] dark:hover:text-white'
               }`}
             >
               <Smile className="w-3.5 h-3.5 shrink-0" />
-              <span>
+              <span className="truncate">
                 {periodEnabled
                   ? isEn
                     ? 'Mood & Cycle'

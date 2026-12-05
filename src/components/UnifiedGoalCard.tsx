@@ -230,8 +230,12 @@ export const UnifiedGoalCard: React.FC<UnifiedGoalCardProps> = (props) => {
         todayLog?.healthConnectUpdatedAt ||
         latestHealthRec?.updatedAt ||
         props.healthData?.lastSyncedAt;
+      const isHealthConnectEnabled = Boolean(
+        props.healthData?.enabled || props.healthData?.nativeAutoSyncEnabled
+      );
       const isHealthSynced = Boolean(
-        healthMetric &&
+        isHealthConnectEnabled &&
+          healthMetric &&
           (goal.healthConnectAutoSync || todayLog?.healthConnectSource) &&
           healthUpdatedAt
       );
@@ -269,6 +273,7 @@ export const UnifiedGoalCard: React.FC<UnifiedGoalCardProps> = (props) => {
         isCatLocked,
         isPeriodComplete: periodStatus.isComplete,
         healthMetric,
+        isHealthConnectEnabled,
         healthAutoSync: Boolean(goal.healthConnectAutoSync),
         healthMetricValue,
         healthUpdatedAt,
@@ -700,8 +705,10 @@ export const UnifiedGoalCard: React.FC<UnifiedGoalCardProps> = (props) => {
             )
           )}
 
-          {/* Health Connect Auto-Sync Control for Health Goals */}
-          {props.variant === 'personal' && derived.healthMetric && (
+          {/* Health Connect Auto-Sync Control for Health Goals (hidden when Health Connect is disabled) */}
+          {props.variant === 'personal' &&
+            derived.isHealthConnectEnabled &&
+            derived.healthMetric && (
             <div className="rounded-xl bg-[#F3FAF6] dark:bg-[#13221A] border border-[#2F6B4F]/22 px-3 py-2.5 space-y-2">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <label className="flex items-center gap-2 text-[11px] font-semibold text-[#1A2620] dark:text-[#EDF2EE] cursor-pointer">

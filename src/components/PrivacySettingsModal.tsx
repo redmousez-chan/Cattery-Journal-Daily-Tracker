@@ -3808,7 +3808,7 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
 
                         {/* PRIMARY CARD: Health Connect */}
                         <div className="rounded-2xl bg-[#F3F9F5] dark:bg-[#122019] border border-[#2F6B4F]/35 p-3.5 sm:p-4 space-y-3.5">
-                          <div className="flex items-start justify-between gap-2.5">
+                          <div className="flex items-start justify-between gap-3">
                             <div className="flex-1 min-w-0 space-y-0.5">
                               <div className="text-xs sm:text-sm font-bold text-[#1A2620] dark:text-white flex flex-wrap items-center gap-1.5">
                                 <Watch className="w-4 h-4 text-[#2F6B4F] dark:text-[#7AC49D] shrink-0" />
@@ -3820,20 +3820,65 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                                 <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-[#2F6B4F] text-white shrink-0">
                                   {isEn ? 'Primary' : 'ระบบหลัก'}
                                 </span>
-                                {(hd?.nativeAutoSyncEnabled || hd?.lastSyncMode === 'native_android') && (
+                                {Boolean(hd?.enabled || hd?.nativeAutoSyncEnabled) && (
                                   <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-emerald-600/15 text-emerald-800 dark:text-emerald-300 border border-emerald-600/25 shrink-0">
-                                    {isEn
-                                      ? 'Auto-Synced via Health Connect'
-                                      : 'ซิงก์อัตโนมัติจาก Health Connect'}
+                                    {isEn ? 'Enabled' : 'เปิดใช้งานอยู่'}
                                   </span>
                                 )}
                               </div>
                               <p className="text-[11px] text-[#4E6157] dark:text-[#A5B8AD] leading-relaxed break-words">
                                 {isEn
-                                  ? 'Reads 3 core metrics automatically: 1) Daily Steps  2) Sleep Duration  3) Exercise / Workout Sessions & Minutes.'
-                                  : 'รองรับการอ่านข้อมูล 3 หมวดหลักอัตโนมัติ: 1) ก้าวเดินรายวัน  2) ชั่วโมงการนอนหลับ  3) บันทึกการออกกำลังกาย (นาที/ครั้ง)'}
+                                  ? 'Turn on to show Health Connect cards and sync Steps, Sleep & Workouts. Turn off to hide all Health Connect cards from Home & Goals.'
+                                  : 'เปิดเพื่อแสดงการ์ดและซิงก์ก้าวเดิน การนอน และการออกกำลังกาย (หากปิดไว้ ระบบจะซ่อนการ์ด Health Connect ออกจากหน้าเป้าหมายและหน้าหลักอัตโนมัติ)'}
                               </p>
                             </div>
+
+                            {onSetHealthConnectSettings && (
+                              <button
+                                type="button"
+                                role="switch"
+                                aria-checked={Boolean(hd?.enabled || hd?.nativeAutoSyncEnabled)}
+                                aria-label={
+                                  isEn
+                                    ? 'Enable or disable Health Connect'
+                                    : 'เปิดหรือปิดการเชื่อมต่อ Health Connect'
+                                }
+                                onClick={() => {
+                                  const nextEnabled = !Boolean(
+                                    hd?.enabled || hd?.nativeAutoSyncEnabled
+                                  );
+                                  onSetHealthConnectSettings({
+                                    enabled: nextEnabled,
+                                    autoSyncGoals: nextEnabled ? hd?.autoSyncGoals ?? true : false,
+                                    nativeAutoSyncEnabled: nextEnabled
+                                      ? hd?.nativeAutoSyncEnabled ?? false
+                                      : false,
+                                  });
+                                  notify(
+                                    nextEnabled
+                                      ? isEn
+                                        ? 'Health Connect enabled.'
+                                        : 'เปิดใช้งาน Health Connect แล้ว'
+                                      : isEn
+                                      ? 'Health Connect disabled — cards hidden from Goals & Home.'
+                                      : 'ปิดการซิงก์ Health Connect และซ่อนการ์ดออกจากหน้าเป้าหมายแล้ว'
+                                  );
+                                }}
+                                className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full transition-colors duration-200 mt-0.5 ${
+                                  hd?.enabled || hd?.nativeAutoSyncEnabled
+                                    ? 'bg-[#2F6B4F]'
+                                    : 'bg-black/20 dark:bg-white/20'
+                                }`}
+                              >
+                                <span
+                                  className={`inline-block h-4 w-4 transform rounded-full bg-white shadow-sm transition-transform duration-200 ${
+                                    hd?.enabled || hd?.nativeAutoSyncEnabled
+                                      ? 'translate-x-6'
+                                      : 'translate-x-1'
+                                  }`}
+                                />
+                              </button>
+                            )}
                           </div>
 
                           {/* Native Android Capacitor Auto-Sync Section */}

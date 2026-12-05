@@ -2640,7 +2640,7 @@ export function useJournalStore() {
             }
           : null;
 
-        return {
+        const nextState: AppState = {
           ...prev,
           bujoEntries: prev.bujoEntries.map((e) => (e.id === id ? { ...e, ...nextPatch } : e)),
           transactions: autoTx ? [autoTx, ...prev.transactions] : prev.transactions,
@@ -2653,6 +2653,14 @@ export function useJournalStore() {
               ? Array.from(new Set([...(prev.customTags || DEFAULT_JOURNAL_TAGS), ...cleanedTags]))
               : prev.customTags,
         };
+
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(nextState));
+        } catch {
+          // ignore quota errors
+        }
+
+        return nextState;
       });
     },
     []

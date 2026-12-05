@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Activity,
   ArrowDown,
   ArrowUp,
   CalendarDays,
@@ -15,6 +16,7 @@ import {
   Heart,
   Leaf,
   Plus,
+  RefreshCw,
   RotateCcw,
   Send,
   ShieldCheck,
@@ -76,6 +78,9 @@ import {
 } from '../utils/sisterPsychology';
 import { UnifiedSwipeCard } from './UnifiedSwipeCard';
 import { UnifiedGoalCard } from './UnifiedGoalCard';
+import { getLatestHealthRecordForDate } from '../services/weatherAndHealth';
+import type { NativeHealthConnectSyncResult } from '../services/healthConnectService';
+import type { InsightsTopicId } from './HistoryInsightsModal';
 
 export type DashboardPeriod = 'day' | 'week' | 'month' | 'year';
 
@@ -149,6 +154,11 @@ interface DashboardViewProps {
     coinsEarned: number;
     recordDate?: string;
   } | void;
+  onOpenHistoryInsights?: (topic?: InsightsTopicId) => void;
+  onSyncNativeHealthConnect?: (
+    requestPermissions?: boolean
+  ) => Promise<NativeHealthConnectSyncResult | null>;
+  nativeHealthSyncBusy?: boolean;
 }
 
 function getNextMondayKey(base: Date): string {
@@ -234,6 +244,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   onOpenFamilyManage,
   onToggleGoalHealthConnect,
   onSyncHealthConnectGoalsNow,
+  onOpenHistoryInsights,
+  onSyncNativeHealthConnect,
+  nativeHealthSyncBusy = false,
 }) => {
   const isEn = state.language === 'en';
   const locale = isEn ? 'en-US' : 'th-TH';
@@ -770,6 +783,66 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           </button>
         </div>
       )}
+
+      {/* Compact 1-line Health Connect Summary Bar (auto-hidden when Health Connect is disabled) */}
+      {!customizeMode &&
+        Boolean(state.healthData?.enabled || state.healthData?.nativeAutoSyncEnabled) &&
+        (() => {
+        const todayRec = getLatestHealthRecordForDate(state.healthData, todayKey).record;
+        const stepsVal = todayRec?.steps ?? todayLog?.googleFitSteps ?? 0;
+        const sleepVal = todayRec?.sleepHours ?? todayLog?.sleepHours ?? 0;
+        const workoutVal = todayRec?.workoutMinutes ?? todayLog?.workoutMinutes ?? 0;
+        return (
+          <div className="rounded-2xl bg-white/90 dark:bg-[#17211C]/90 border border-black/8 dark:border-white/10 px-3 py-2 flex items-center justify-between gap-2 shadow-2xs">
+            <button
+              type="button"
+              onClick={() => onOpenHistoryInsights?.('activity')}
+              className="flex-1 min-w-0 flex items-center gap-2 text-left text-[11px] sm:text-xs text-[#324039] dark:text-[#D1DDD6] hover:text-[#2F6B4F] dark:hover:text-[#7AC49D] transition-colors"
+            >
+              <Activity className="w-3.5 h-3.5 text-[#2F6B4F] dark:text-[#7AC49D] shrink-0" />
+              <div className="min-w-0 flex items-center gap-1.5 sm:gap-2.5 truncate font-mono-num tabular-nums">
+                <span className="truncate">
+                  👟{' '}
+                  <strong className="text-[#1A2620] dark:text-white">
+                    {stepsVal > 0 ? stepsVal.toLocaleString(locale) : '—'}
+                  </strong>
+                  {stepsVal > 0 ? (isEn ? '' : ' ก้าว') : ''}
+                </span>
+                <span className="text-black/25 dark:text-white/25" aria-hidden="true">·</span>
+                <span className="shrink-0">
+                  😴{' '}
+                  <strong className="text-[#1A2620] dark:text-white">
+                    {sleepVal > 0 ? `${sleepVal}${isEn ? 'h' : 'ชม.'}` : '—'}
+                  </strong>
+                </span>
+                <span className="text-black/25 dark:text-white/25" aria-hidden="true">·</span>
+                <span className="shrink-0">
+                  🏃{' '}
+                  <strong className="text-[#1A2620] dark:text-white">
+                    {workoutVal > 0 ? `${workoutVal}${isEn ? 'm' : 'น.'}` : '—'}
+                  </strong>
+                </span>
+              </div>
+              <ChevronRight className="w-3.5 h-3.5 text-[#5E6B63] dark:text-[#98A69D] shrink-0 ml-auto" />
+            </button>
+
+            {onSyncNativeHealthConnect && (
+              <button
+                type="button"
+                disabled={nativeHealthSyncBusy}
+                onClick={() => void onSyncNativeHealthConnect(true)}
+                aria-label={isEn ? 'Sync Health Connect' : 'ซิงก์ Health Connect'}
+                title={isEn ? 'Sync Health Connect' : 'ซิงก์ Health Connect'}
+                className="min-h-[30px] min-w-[30px] rounded-xl border border-black/8 dark:border-white/12 bg-[#FAF8F4] dark:bg-white/5 text-[#2F6B4F] dark:text-[#7AC49D] hover:border-[#2F6B4F] flex items-center justify-center shrink-0 disabled:opacity-50 transition-colors"
+              >
+                <RefreshCw
+                  className={`w-3.5 h-3.5 ${nativeHealthSyncBusy ? 'animate-spin' : ''}`}
+                />
+              </button>
+            )}
+          </div>
+        );
+      })()}
 
       {/* Minimalist Rest Day / Low-Energy Mode Dashboard */}
       {isRestDayToday && !customizeMode && (

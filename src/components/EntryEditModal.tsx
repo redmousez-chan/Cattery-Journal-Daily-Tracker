@@ -20,7 +20,6 @@ import {
   detectMealPeriod,
   getFolderLabel,
   getTagLabel,
-  inferAutoTags,
   inferDefaultExpenseCategory,
   inferDimensionFromFolder,
   type MealPeriodId,
@@ -151,11 +150,17 @@ export const EntryEditModal: React.FC<EntryEditModalProps> = ({
     setExpenseCategory('อาหารและเครื่องดื่ม');
   };
 
+  const parsePendingTagTokens = (raw: string): string[] =>
+    raw
+      .split(/[,，\s]+/)
+      .map((t) => t.trim().replace(/^#+/, ''))
+      .filter(Boolean);
+
   const handleAddNewTag = () => {
-    const clean = newTag.trim().replace(/^#/, '');
-    if (!clean) return;
-    onAddTag?.(clean);
-    setTags((prev) => (prev.includes(clean) ? prev : [...prev, clean]));
+    const tokens = parsePendingTagTokens(newTag);
+    if (tokens.length === 0) return;
+    tokens.forEach((clean) => onAddTag?.(clean));
+    setTags((prev) => Array.from(new Set([...prev, ...tokens])));
     setNewTag('');
   };
 
@@ -166,15 +171,19 @@ export const EntryEditModal: React.FC<EntryEditModalProps> = ({
 
     const amtNum = Number(expenseAmount);
     const validExpense = !Number.isNaN(amtNum) && amtNum > 0 ? amtNum : undefined;
-    const mergedTags = inferAutoTags({
-      type,
-      topic: folder,
-      folder,
-      content: trimmed,
-      mealPeriod: type === 'meal' ? mealPeriod : undefined,
-      existingTags: tags,
-      expenseAmount: validExpense,
-    });
+
+    // Respect the user's exact edited tag list (never re-inject deleted auto-tags!)
+    // Also include any unsubmitted tags still sitting in the "newTag" input box.
+    const pendingNewTags = parsePendingTagTokens(newTag);
+    pendingNewTags.forEach((clean) => onAddTag?.(clean));
+
+    const finalTags = Array.from(
+      new Set(
+        [...tags, ...pendingNewTags]
+          .map((t) => t.trim().replace(/^#+/, ''))
+          .filter(Boolean)
+      )
+    );
 
     onSave(entry.id, {
       content: trimmed || entry.content,
@@ -185,7 +194,7 @@ export const EntryEditModal: React.FC<EntryEditModalProps> = ({
       topic: type === 'event' ? 'นัดหมาย' : folder,
       dimension: inferDimensionFromFolder(folder),
       pinned,
-      tags: mergedTags,
+      tags: finalTags,
       images,
       mealPeriod: type === 'meal' ? detectMealPeriod(trimmed, mealPeriod) : undefined,
       expenseAmount: validExpense,
@@ -400,13 +409,14 @@ export const EntryEditModal: React.FC<EntryEditModalProps> = ({
                       prev.includes(tg) ? prev.filter((x) => x !== tg) : [...prev, tg]
                     )
                   }
-                  className={`min-h-[30px] px-2.5 rounded-xl text-[11px] font-medium border transition-colors ${
+                  className={`min-h-[32px] px-2.5 rounded-xl text-[11px] font-medium border inline-flex items-center gap-1 transition-colors ${
                     active
                       ? 'bg-[#2F6B4F] text-white border-[#2F6B4F]'
                       : 'bg-[#FAF8F4] dark:bg-white/5 border-black/10 dark:border-white/12 text-[#324039] dark:text-[#C5D1CA]'
                   }`}
                 >
-                  #{getTagLabel(tg, language)}
+                  <span>#{getTagLabel(tg, language)}</span>
+                  {active && <X className="w-3 h-3 opacity-85" />}
                 </button>
               );
             })}

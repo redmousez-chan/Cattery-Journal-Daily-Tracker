@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  BarChart3,
   BellOff,
   BellRing,
   BookHeart,
@@ -73,6 +74,10 @@ import {
   type NativeHealthConnectSyncResult,
 } from './services/healthConnectService';
 import { DashboardView, type PlannerLaunchTarget } from './components/DashboardView';
+import {
+  HistoryInsightsModal,
+  type InsightsTopicId,
+} from './components/HistoryInsightsModal';
 import { GoalsView } from './components/GoalsView';
 import { PlannerView } from './components/PlannerView';
 import {
@@ -423,6 +428,23 @@ export default function App() {
   const latestStateRef = useRef(state);
   latestStateRef.current = state;
   const [globalSearchOpen, setGlobalSearchOpen] = useState(false);
+  const [historyInsightsOpen, setHistoryInsightsOpen] = useState(false);
+  const [historyInsightsTopic, setHistoryInsightsTopic] = useState<InsightsTopicId | undefined>(
+    undefined
+  );
+
+  useEffect(() => {
+    if (isAndroidNativeHealthConnect) {
+      document.documentElement.classList.add('native-android');
+      return () => document.documentElement.classList.remove('native-android');
+    }
+    return undefined;
+  }, [isAndroidNativeHealthConnect]);
+
+  const openHistoryInsights = useCallback((topic?: InsightsTopicId) => {
+    setHistoryInsightsTopic(topic);
+    setHistoryInsightsOpen(true);
+  }, []);
 
   const handleChooseInitialLanguage = useCallback(
     (lang: 'th' | 'en') => {
@@ -2690,7 +2712,7 @@ export default function App() {
     <div className="min-h-screen w-full max-w-full overflow-x-clip bg-[#FAF8F4] dark:bg-[#101714] text-[#1A2620] dark:text-[#EDF2EE] flex flex-col">
       <AppSplashScreen language={state.language} ready={cloudAuthReady} />
       {/* Top Navigation Bar (Today's Command Center contract) */}
-      <header className="sticky top-0 z-30 min-h-[56px] md:min-h-[64px] py-1.5 w-full bg-white/92 dark:bg-[#101714]/92 backdrop-blur-md border-b border-black/8 dark:border-white/10">
+      <header className="sticky top-0 z-30 min-h-[56px] md:min-h-[64px] pb-1.5 pt-safe-header w-full bg-white/92 dark:bg-[#101714]/92 backdrop-blur-md border-b border-black/8 dark:border-white/10">
         <div className="max-w-6xl mx-auto min-h-[44px] md:min-h-[52px] px-3 sm:px-5 lg:px-6 flex items-center justify-between gap-2 md:gap-3 lg:gap-6">
           {/* Left: App Brand Name + Short Current Date (e.g. ส. 21 พ.ย.) */}
           <button
@@ -2735,9 +2757,19 @@ export default function App() {
             })}
           </nav>
 
-          {/* Right: Quick Search + Customize + Settings */}
-          <div className="shrink-0 flex items-center gap-1.5 sm:gap-2">
+          {/* Right: History & Insights + Quick Search + Customize + Settings */}
+          <div className="shrink-0 flex items-center gap-1 sm:gap-2">
             <PWAInstallButton compact language={state.language} />
+            <button
+              type="button"
+              onClick={() => openHistoryInsights(undefined)}
+              aria-label={isEn ? 'History & Insights' : 'สถิติและข้อมูลย้อนหลัง'}
+              title={isEn ? 'History & Insights' : 'สถิติ'}
+              className="min-h-[38px] px-2 sm:px-2.5 lg:px-3 lg:min-h-[42px] rounded-xl border border-[#2F6B4F]/25 bg-[#F2FAF5] dark:bg-[#14241C] text-[#2F6B4F] dark:text-[#7AC49D] hover:border-[#2F6B4F] text-[11px] sm:text-xs font-semibold transition-colors flex items-center justify-center gap-1 shrink-0 whitespace-nowrap"
+            >
+              <BarChart3 className="w-4 h-4 shrink-0" />
+              <span>{isEn ? 'Stats' : 'สถิติ'}</span>
+            </button>
             <button
               type="button"
               onClick={() => setGlobalSearchOpen(true)}
@@ -2876,6 +2908,11 @@ export default function App() {
               }
             }}
             onSyncHealthConnectGoalsNow={syncHealthConnectGoalsNow}
+            onOpenHistoryInsights={openHistoryInsights}
+            onSyncNativeHealthConnect={(requestPermissions) =>
+              handleSyncNativeHealthConnect({ requestPermissions, silent: false })
+            }
+            nativeHealthSyncBusy={nativeHealthSyncBusy}
           />
           </ErrorBoundary>
         )}
@@ -3850,6 +3887,18 @@ export default function App() {
         language={state.language}
         accentTheme={state.accentTheme}
         onClose={() => setSharePayload(null)}
+      />
+
+      <HistoryInsightsModal
+        isOpen={historyInsightsOpen}
+        onClose={() => setHistoryInsightsOpen(false)}
+        state={state}
+        initialTopic={historyInsightsTopic}
+        onSyncNativeHealthConnect={(requestPermissions) =>
+          handleSyncNativeHealthConnect({ requestPermissions, silent: false })
+        }
+        nativeHealthSyncBusy={nativeHealthSyncBusy}
+        isAndroidNativeHealthConnect={isAndroidNativeHealthConnect}
       />
 
       <TarotModal

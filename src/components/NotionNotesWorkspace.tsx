@@ -27,6 +27,7 @@ import {
   TODO_PRIORITY_META,
   formatLocalDateKey,
   getFolderLabel,
+  getTagLabel,
   inferAutoTags,
   inferDefaultExpenseCategory,
   inferDimensionFromFolder,
@@ -314,6 +315,7 @@ export const NotionNotesWorkspace: React.FC<NotionNotesWorkspaceProps> = ({
   });
 
   const [searchQuery, setSearchQuery] = useState(initialQuery || '');
+  const [selectedTag, setSelectedTag] = useState<string | null>(null);
   const [currentPage, setCurrentPage] = useState(1);
   const [localViewModes, setLocalViewModes] = useState<Record<string, DatabaseViewMode>>({
     [VIRTUAL_ALL]: 'list',
@@ -401,17 +403,44 @@ export const NotionNotesWorkspace: React.FC<NotionNotesWorkspaceProps> = ({
     }
   };
 
-  // Reset pagination whenever database or search changes
+  // Reset pagination whenever database, tag, or search changes
   useEffect(() => {
     setCurrentPage(1);
-  }, [activeDb, searchQuery]);
+  }, [activeDb, selectedTag, searchQuery]);
 
-  // Filtered items per database
+  // Live tag counts derived directly from current entries (updates immediately after any tag edit)
+  const liveTagList = useMemo(() => {
+    const counts = new Map<string, number>();
+    entries.forEach((e) => {
+      if (!isVirtualAll && (e.folder || 'หน้าหลัก') !== activeDb) return;
+      (e.tags || []).forEach((raw) => {
+        const clean = raw.trim().replace(/^#+/, '');
+        if (!clean) return;
+        counts.set(clean, (counts.get(clean) || 0) + 1);
+      });
+    });
+    return Array.from(counts.entries())
+      .map(([tag, count]) => ({ tag, count }))
+      .sort((a, b) => b.count - a.count || a.tag.localeCompare(b.tag));
+  }, [entries, activeDb, isVirtualAll]);
+
+  // Clear selectedTag automatically if it no longer exists after editing/removing tags
+  useEffect(() => {
+    if (selectedTag && !liveTagList.some((item) => item.tag === selectedTag)) {
+      setSelectedTag(null);
+    }
+  }, [selectedTag, liveTagList]);
+
+  // Filtered items per database + tag
   const filteredEntries = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return entries
       .filter((e) => {
         if (!isVirtualAll && (e.folder || 'หน้าหลัก') !== activeDb) return false;
+        if (selectedTag) {
+          const normalizedEntryTags = (e.tags || []).map((t) => t.trim().replace(/^#+/, ''));
+          if (!normalizedEntryTags.includes(selectedTag)) return false;
+        }
         if (!q) return true;
         const propValues = Object.values(e.customProps || {})
           .map((v) => String(v))
@@ -423,7 +452,7 @@ export const NotionNotesWorkspace: React.FC<NotionNotesWorkspaceProps> = ({
         if (Boolean(a.pinned) !== Boolean(b.pinned)) return a.pinned ? -1 : 1;
         return b.date.localeCompare(a.date);
       });
-  }, [entries, activeDb, isVirtualAll, searchQuery]);
+  }, [entries, activeDb, isVirtualAll, selectedTag, searchQuery]);
 
   const filteredTodos = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -1056,6 +1085,45 @@ export const NotionNotesWorkspace: React.FC<NotionNotesWorkspaceProps> = ({
           })}
         </div>
 
+        {/* Live Tag Filter Bar (derived immediately from current entries) */}
+        {!isVirtualTodo && !isVirtualShopping && liveTagList.length > 0 && (
+          <div
+            role="group"
+            aria-label={isEn ? 'Filter by tag' : 'กรองตามแท็ก'}
+            className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5 max-w-full"
+          >
+            <button
+              type="button"
+              onClick={() => setSelectedTag(null)}
+              className={`min-h-[28px] px-2.5 rounded-lg text-[11px] font-medium whitespace-nowrap shrink-0 border transition-colors ${
+                selectedTag === null
+                  ? 'bg-[#2F6B4F]/12 text-[#2F6B4F] dark:text-[#7AC49D] border-[#2F6B4F]/35 font-semibold'
+                  : 'bg-transparent border-black/8 dark:border-white/10 text-[#5E6B63] dark:text-[#98A69D] hover:border-[#2F6B4F]/40'
+              }`}
+            >
+              {isEn ? 'All Tags' : '#ทุกแท็ก'}
+            </button>
+            {liveTagList.map(({ tag, count }) => {
+              const active = selectedTag === tag;
+              return (
+                <button
+                  key={`tag-filter-${tag}`}
+                  type="button"
+                  onClick={() => setSelectedTag((prev) => (prev === tag ? null : tag))}
+                  className={`min-h-[28px] px-2.5 rounded-lg text-[11px] font-medium whitespace-nowrap shrink-0 border transition-colors ${
+                    active
+                      ? 'bg-[#2F6B4F] text-white border-[#2F6B4F]'
+                      : 'bg-[#FAF8F4] dark:bg-white/5 border-black/8 dark:border-white/10 text-[#324039] dark:text-[#C5D1CA] hover:border-[#2F6B4F]/40'
+                  }`}
+                >
+                  #{getTagLabel(tag, language)}{' '}
+                  <span className="font-mono-num opacity-75">({count})</span>
+                </button>
+              );
+            })}
+          </div>
+        )}
+
         {/* Active Database Schema Hint Strip (for Folder Databases with Custom Properties) */}
         {isFolderDb && activeFields.length > 0 && (
           <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-[#5E6B63] dark:text-[#98A69D]">
@@ -1442,6 +1510,21 @@ export const NotionNotesWorkspace: React.FC<NotionNotesWorkspaceProps> = ({
                       💸 ฿{entry.expenseAmount.toLocaleString(isEn ? 'en-US' : 'th-TH')}
                     </div>
                   )}
+
+                  {entry.tags && entry.tags.length > 0 && (
+                    <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-[#2F6B4F] dark:text-[#7AC49D]">
+                      {entry.tags.map((tg) => (
+                        <button
+                          key={tg}
+                          type="button"
+                          onClick={() => setSelectedTag((prev) => (prev === tg ? null : tg))}
+                          className="hover:underline font-medium"
+                        >
+                          #{getTagLabel(tg, language)}
+                        </button>
+                      ))}
+                    </div>
+                  )}
                 </div>
 
                 <div className="flex items-center justify-between gap-2 pt-2 border-t border-black/6 dark:border-white/8 text-[11px] text-[#5E6B63] dark:text-[#98A69D]">
@@ -1543,6 +1626,20 @@ export const NotionNotesWorkspace: React.FC<NotionNotesWorkspaceProps> = ({
                           ? ` · ${getFolderLabel(entry.folder, language)}`
                           : ''}
                       </button>
+                      {entry.tags && entry.tags.length > 0 && (
+                        <span className="inline-flex flex-wrap items-center gap-x-1.5 text-[11px] text-[#2F6B4F] dark:text-[#7AC49D]">
+                          {entry.tags.map((tg) => (
+                            <button
+                              key={tg}
+                              type="button"
+                              onClick={() => setSelectedTag((prev) => (prev === tg ? null : tg))}
+                              className="hover:underline font-medium"
+                            >
+                              #{getTagLabel(tg, language)}
+                            </button>
+                          ))}
+                        </span>
+                      )}
                     </div>
                   </div>
                 </div>

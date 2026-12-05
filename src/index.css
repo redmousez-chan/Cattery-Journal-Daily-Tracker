@@ -910,6 +910,23 @@
   will-change: transform;
 }
 
+/* Top header safe-area clearance for Android/iOS notched & edge-to-edge WebViews */
+.pt-safe-header {
+  padding-top: max(env(safe-area-inset-top, 36px), 6px);
+}
+
+.native-android .pt-safe-header {
+  padding-top: max(env(safe-area-inset-top, 36px), 36px);
+}
+
+.pt-safe-modal {
+  padding-top: env(safe-area-inset-top, 0px);
+}
+
+.native-android .pt-safe-modal {
+  padding-top: max(env(safe-area-inset-top, 12px), 12px);
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
