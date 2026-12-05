@@ -84,7 +84,7 @@ import {
   type TimePeriod,
 } from './components/TimeAssistantModal';
 import { PrivacySettingsModal, type SettingsTab } from './components/PrivacySettingsModal';
-import { PinLockScreen } from './components/PinLockScreen';
+import { AppLockScreen } from './components/AppLockScreen';
 import { isValidFourDigitPin, readStoredAppPin } from './services/appPinStorage';
 import { CatSvg } from './components/CatSvg';
 import { NewCatRevealModal, type NewCatRevealTarget } from './components/NewCatRevealModal';
@@ -2262,25 +2262,20 @@ export default function App() {
     showActionToast,
   ]);
 
-  if ((hasBiometricLock || hasPinLock) && !isUnlocked) {
-    return (
-      <PinLockScreen
-        biometricEnabled={Boolean(state?.privacy?.biometricEnabled)}
-        biometricCredentialId={state?.privacy?.biometricCredentialId}
-        pinEnabled={hasPinLock}
-        expectedPin={resolvedAppPin}
-        onUnlock={() => setIsUnlocked(true)}
-        onBypassBiometric={() => {
-          showActionToast(
-            isEn ? 'Entered app (Biometric skipped)' : 'เข้าแอปเรียบร้อยแล้ว (ข้ามการสแกนชั่วคราว)',
-            isEn
-              ? 'You can set an in-app PIN anytime in Settings > Security.'
-              : 'สามารถตั้งหรือเปลี่ยนเป็นรหัส PIN ในแอปได้ในหน้าตั้งค่าค่ะ'
-          );
-        }}
-      />
+  const [heroCelebrateTick, setHeroCelebrateTick] = useState(0);
+
+  const handleWelcomeAllCatsBack = useCallback(() => {
+    welcomeAllCatsBack();
+    setHeroCelebrateTick((prev) => prev + 1);
+    showActionToast(
+      isEn ? 'All cats welcomed with a big hug 💛' : 'กอดต้อนรับน้องๆ เรียบร้อยแล้ว 💛',
+      isEn
+        ? 'Your cats are jumping happily in the Cattery Room!'
+        : 'น้องแมวทุกตัวดีใจกระโดดโลดเต้นอยู่ในบ้านแมวแล้ว'
     );
-  }
+  }, [welcomeAllCatsBack, showActionToast, isEn]);
+
+  const isAppLocked = Boolean((hasBiometricLock || hasPinLock) && !isUnlocked);
 
   const todayKey = getLogicalTodayKey(state.customDayStart);
   const shortHeaderDate = formatShortHeaderDate(
@@ -2341,18 +2336,6 @@ export default function App() {
     (item) => !item.care.isRunaway && item.care.isWarningBeforeRunaway
   );
   const allAlertedCats = [...runawayAlertItems, ...warningAlertItems];
-  const [heroCelebrateTick, setHeroCelebrateTick] = useState(0);
-
-  const handleWelcomeAllCatsBack = useCallback(() => {
-    welcomeAllCatsBack();
-    setHeroCelebrateTick((prev) => prev + 1);
-    showActionToast(
-      isEn ? 'All cats welcomed with a big hug 💛' : 'กอดต้อนรับน้องๆ เรียบร้อยแล้ว 💛',
-      isEn
-        ? 'Your cats are jumping happily in the Cattery Room!'
-        : 'น้องแมวทุกตัวดีใจกระโดดโลดเต้นอยู่ในบ้านแมวแล้ว'
-    );
-  }, [welcomeAllCatsBack, showActionToast, isEn]);
 
   const openOnboarding = (
     dimension?: LifeDimension,
@@ -2418,6 +2401,26 @@ export default function App() {
       setActiveTab('planner');
     }
   };
+
+  if (isAppLocked) {
+    return (
+      <AppLockScreen
+        biometricEnabled={Boolean(state?.privacy?.biometricEnabled)}
+        biometricCredentialId={state?.privacy?.biometricCredentialId}
+        pinEnabled={hasPinLock}
+        expectedPin={resolvedAppPin}
+        onUnlock={() => setIsUnlocked(true)}
+        onBypassBiometric={() => {
+          showActionToast(
+            isEn ? 'Entered app (Biometric skipped)' : 'เข้าแอปเรียบร้อยแล้ว (ข้ามการสแกนชั่วคราว)',
+            isEn
+              ? 'You can set an in-app PIN anytime in Settings > Security.'
+              : 'สามารถตั้งหรือเปลี่ยนเป็นรหัส PIN ในแอปได้ในหน้าตั้งค่าค่ะ'
+          );
+        }}
+      />
+    );
+  }
 
   return (
     <div className="min-h-screen w-full max-w-full overflow-x-clip bg-[#FAF8F4] dark:bg-[#101714] text-[#1A2620] dark:text-[#EDF2EE] flex flex-col">
