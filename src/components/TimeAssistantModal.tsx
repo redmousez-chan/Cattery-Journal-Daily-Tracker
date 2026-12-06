@@ -43,7 +43,6 @@ import {
   formatSubEmotionLabel,
   getAllActivityItems,
   getGentleReminderMessage,
-  getGoalMiniAmount,
   getThaiFullDate,
   inferAutoTags,
   inferDefaultExpenseCategory,
@@ -100,6 +99,7 @@ import type {
 import {
   formatGoalReminderSummary,
   getGoalPeriodStatus,
+  getSmartGoalStep,
   shouldRemindGoal,
 } from '../utils/goalPeriod';
 
@@ -1373,11 +1373,37 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
                 )
               : undefined;
 
-            const miniAmt = dueGoalNudge ? getGoalMiniAmount(dueGoalNudge) : 1;
+            const dueGoalPeriodStatus = dueGoalNudge
+              ? getGoalPeriodStatus(dueGoalNudge, effectiveDailyLogs, todayKey)
+              : null;
+            const dueGoalTarget = dueGoalPeriodStatus
+              ? dueGoalPeriodStatus.trackingMode === 'cumulative'
+                ? Math.max(1, dueGoalPeriodStatus.todayTarget)
+                : Math.max(1, dueGoalPeriodStatus.periodTarget)
+              : 1;
+            const isWaterGoalNudge = Boolean(
+              dueGoalNudge &&
+                /ดื่มน้ำ|กินน้ำ|น้ำเปล่า|น้ำสะอาด|drink\s*water|hydrat/i.test(
+                  `${dueGoalNudge.title} ${dueGoalNudge.actionPlanTitle || ''} ${dueGoalNudge.miniHabitLabel || ''} ${dueGoalNudge.unit || ''}`
+                )
+            );
+            // Match the exact step increment used by the main Goals page (+X button) — never random
+            const stepIncrement = dueGoalNudge
+              ? isWaterGoalNudge && !/ml|มล/i.test(dueGoalNudge.unit || '')
+                ? 1
+                : getSmartGoalStep(dueGoalNudge.unit, dueGoalTarget)
+              : 1;
+            const nudgeActionLabel = dueGoalNudge
+              ? isWaterGoalNudge && !/ml|มล/i.test(dueGoalNudge.unit || '')
+                ? isEn
+                  ? 'Drink 1 glass of clean water'
+                  : 'ดื่มน้ำสะอาด 1 แก้ว'
+                : formatGoalActionLabel(dueGoalNudge, language)
+              : '';
             const bubbleLine =
               dueGoalNudge && mindfulOffset % 2 === 0
                 ? getGentleReminderMessage(
-                    formatGoalActionLabel(dueGoalNudge, language),
+                    nudgeActionLabel,
                     currentHour,
                     language,
                     adaptiveTone.tone
@@ -1386,14 +1412,14 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
 
             const handlePrimaryBubbleAction = () => {
               if (dueGoalNudge && onLogGoalProgress) {
-                onLogGoalProgress(dueGoalNudge.id, miniAmt);
+                onLogGoalProgress(dueGoalNudge.id, stepIncrement);
                 markCardCompleted(`goal-nudge-${dueGoalNudge.id}`);
-                const detail = `+${miniAmt} ${dueGoalNudge.unit} · ${dueGoalNudge.title}`;
+                const detail = `+${stepIncrement} ${dueGoalNudge.unit} · ${dueGoalNudge.title}`;
                 showSaved(
-                  isEn ? `Logged: ${detail}` : `บันทึกก้าวเล็กๆ แล้ว! (${detail})`
+                  isEn ? `Logged: ${detail}` : `บันทึกความคืบหน้าแล้ว! (${detail})`
                 );
                 onActionToast?.(
-                  isEn ? 'Nice step!' : 'บันทึกก้าวเล็กๆ สำเร็จแล้ว!',
+                  isEn ? 'Done!' : 'บันทึกสำเร็จแล้ว!',
                   detail
                 );
                 return;
@@ -1467,11 +1493,11 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
                         <span>
                           {dueGoalNudge
                             ? isEn
-                              ? `Do now (+${miniAmt}) ✓`
-                              : `ทำเลย (+${miniAmt}) ✓`
+                              ? `Done (+${stepIncrement}) ✓`
+                              : `ทำแล้ว (+${stepIncrement}) ✓`
                             : isEn
-                            ? 'Do now ✓'
-                            : 'ทำเลย ✓'}
+                            ? 'Done ✓'
+                            : 'ทำแล้ว ✓'}
                         </span>
                       </button>
                       <button

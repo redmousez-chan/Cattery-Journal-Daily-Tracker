@@ -36,7 +36,6 @@ import {
   getCatCareStatus,
   getCatCoatMeta,
   getGentleReminderMessage,
-  getGoalMiniAmount,
   pickUniqueCatName,
   type SampleGoalTemplate,
 } from './data/dimensions';
@@ -44,7 +43,11 @@ import { getLogicalTodayDate, getLogicalTodayKey } from './utils/logicalDate';
 import { getT } from './data/i18n';
 import { useJournalStore } from './hooks/useJournalStore';
 import { computeMilestones } from './utils/milestones';
-import { shouldRemindGoal } from './utils/goalPeriod';
+import {
+  getGoalPeriodStatus,
+  getSmartGoalStep,
+  shouldRemindGoal,
+} from './utils/goalPeriod';
 import { detectAdaptiveEmotionalTone } from './utils/sisterPsychology';
 import {
   connectGoogleFitAccount,
@@ -3186,25 +3189,40 @@ export default function App() {
               {activeGoalReminder.message}
             </p>
             <div className="flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                onClick={() => {
-                  const targetGoal = activeGoalReminder.goal;
-                  const miniAmt = getGoalMiniAmount(targetGoal);
-                  logGoalProgress(targetGoal.id, miniAmt);
-                  setActiveGoalReminder(null);
-                  setHeroCelebrateTick((prev) => prev + 1);
-                  showActionToast(
-                    isEn
-                      ? `Done! ${targetGoal.title}`
-                      : `ทำแล้ว! "${targetGoal.title}"`,
-                    `+${miniAmt} ${targetGoal.unit}`
-                  );
-                }}
-                className="flex-1 min-h-[36px] px-3 rounded-xl bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white text-xs font-semibold whitespace-nowrap transition-colors"
-              >
-                {isEn ? 'Do it ✓' : 'ทำเลย ✓'}
-              </button>
+              {(() => {
+                const targetGoal = activeGoalReminder.goal;
+                const pStatus = getGoalPeriodStatus(targetGoal, state.dailyLogs, todayKey);
+                const gTarget =
+                  pStatus.trackingMode === 'cumulative'
+                    ? Math.max(1, pStatus.todayTarget)
+                    : Math.max(1, pStatus.periodTarget);
+                const isWaterGoal = /ดื่มน้ำ|กินน้ำ|น้ำเปล่า|น้ำสะอาด|drink\s*water|hydrat/i.test(
+                  `${targetGoal.title} ${targetGoal.actionPlanTitle || ''} ${targetGoal.miniHabitLabel || ''} ${targetGoal.unit || ''}`
+                );
+                const stepAmt =
+                  isWaterGoal && !/ml|มล/i.test(targetGoal.unit || '')
+                    ? 1
+                    : getSmartGoalStep(targetGoal.unit, gTarget);
+                return (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      logGoalProgress(targetGoal.id, stepAmt);
+                      setActiveGoalReminder(null);
+                      setHeroCelebrateTick((prev) => prev + 1);
+                      showActionToast(
+                        isEn
+                          ? `Done! ${targetGoal.title}`
+                          : `ทำแล้ว! "${targetGoal.title}"`,
+                        `+${stepAmt} ${targetGoal.unit}`
+                      );
+                    }}
+                    className="flex-1 min-h-[36px] px-3 rounded-xl bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white text-xs font-semibold whitespace-nowrap transition-colors"
+                  >
+                    {isEn ? `Done (+${stepAmt}) ✓` : `ทำแล้ว (+${stepAmt}) ✓`}
+                  </button>
+                );
+              })()}
               <button
                 type="button"
                 onClick={() => {
