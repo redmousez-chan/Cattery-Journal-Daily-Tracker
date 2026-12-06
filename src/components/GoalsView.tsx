@@ -1039,7 +1039,9 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
                           : 'จบเป้า (ไม่เข้าเกณฑ์คลัง)'}
                       </span>
                     </div>
-                    <div className="text-sm font-semibold truncate mt-0.5">{goal.title}</div>
+                    <div className="text-sm font-semibold line-clamp-2 break-words leading-snug mt-0.5">
+                      {goal.title}
+                    </div>
                     <div className="text-[11px] font-mono-num text-[#5E6B63] dark:text-[#98A69D]">
                       {pct}% · {goal.completedAt || goal.targetDate}
                     </div>

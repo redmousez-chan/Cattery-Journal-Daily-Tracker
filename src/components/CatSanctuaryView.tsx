@@ -1878,38 +1878,6 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                                 animState={parkAnim}
                               />
                             </div>
-                            <div
-                              data-senior-park-badge="true"
-                              data-senior-keep-size="true"
-                              data-no-elderly-wrap="true"
-                              className={`absolute top-[92%] px-2 py-0.5 rounded-full text-[9px] sm:text-[10px] font-semibold shadow-sm backdrop-blur-sm border flex items-center gap-1 max-w-[140px] sm:max-w-[190px] whitespace-nowrap ${
-                                isPendingGoalCat
-                                  ? 'bg-[#25302B]/95 text-[#F6E6B4] border-white/15'
-                                  : isSecret
-                                  ? 'bg-amber-100/95 dark:bg-amber-900/90 text-amber-900 dark:text-amber-200 border-amber-400/60'
-                                  : isHungryGoalCat
-                                  ? 'bg-amber-50/95 dark:bg-[#231B12]/95 text-amber-900 dark:text-amber-200 border-amber-500/50'
-                                  : 'bg-white/92 dark:bg-[#141F19]/92 text-[#1A2620] dark:text-[#EDF2EE] border-amber-500/35 dark:border-amber-400/30'
-                              }`}
-                            >
-                              <span className="truncate">{pc.label}</span>
-                              {pc.kind === 'goal' && isHungryGoalCat && (
-                                <span
-                                  data-senior-keep-size="true"
-                                  className="shrink-0 text-[9px] text-amber-700 dark:text-amber-300 font-semibold"
-                                >
-                                  · {isEn ? 'Hungry' : 'อ้อนหิว'}
-                                </span>
-                              )}
-                              {pc.kind === 'goal' && !isPendingGoalCat && (
-                                <span
-                                  data-senior-keep-size="true"
-                                  className="shrink-0 px-1 py-0.2 rounded-full bg-amber-500/18 text-amber-800 dark:text-amber-200 text-[9px] font-mono-num"
-                                >
-                                  Lv.{pc.stats.level}
-                                </span>
-                              )}
-                            </div>
                           </button>
                         );
                       })}
@@ -1959,6 +1927,113 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                   )}
                 </div>
               </div>
+
+              {/* Shared Park Cats Card List (cleanly displays names, owners & levels below the park scene) */}
+              {allParkCats.length > 0 && (
+                <div className="rounded-3xl bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 p-3.5 sm:p-4 space-y-2.5 shadow-2xs">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h3 className="text-xs sm:text-sm font-bold text-[#1A2620] dark:text-[#EDF2EE]">
+                      🐾{' '}
+                      {isEn
+                        ? `Shared Park Cats (${allParkCats.length})`
+                        : `น้องแมวในสวนส่วนกลาง (${allParkCats.length})`}
+                    </h3>
+                    <span className="text-[11px] text-[#5E6B63] dark:text-[#98A69D]">
+                      {isEn ? 'Tap a cat to care & view details' : 'แตะที่การ์ดเพื่อดูรายละเอียดและดูแลน้อง'}
+                    </span>
+                  </div>
+                  <div
+                    data-senior-grid-2="true"
+                    className="grid grid-cols-3 gap-2 sm:gap-2.5"
+                  >
+                    {allParkCats.map((pc) => {
+                      const isPending = pc.kind === 'goal' && pc.isPendingReveal;
+                      const isHungry = pc.kind === 'goal' && pc.isHungry;
+                      const isSecret = pc.kind === 'secret';
+                      const ownerLabel =
+                        pc.kind === 'goal'
+                          ? isEn
+                            ? `By ${pc.goal.createdByName}`
+                            : `บ้าน ${pc.goal.createdByName}`
+                          : isEn
+                          ? 'Family Secret'
+                          : 'แมวลับครอบครัว';
+
+                      return (
+                        <button
+                          key={`park-card-${pc.key}`}
+                          type="button"
+                          data-senior-mycat-card="true"
+                          onClick={() => {
+                            if (pc.kind === 'secret') {
+                              setSelectedFamilySecretId(pc.secretId);
+                            } else {
+                              setSelectedFamilyGoalId(pc.goal.id);
+                            }
+                          }}
+                          className={`rounded-2xl p-2.5 border text-left transition-all flex flex-col items-center text-center gap-1.5 min-w-0 hover:shadow-xs active:scale-[0.98] ${
+                            isSecret
+                              ? 'bg-amber-50/75 dark:bg-amber-950/25 border-amber-400/45 hover:border-amber-500'
+                              : isPending
+                              ? 'bg-[#FAF8F4] dark:bg-white/4 border-dashed border-black/15 dark:border-white/15 hover:border-amber-500/60'
+                              : isHungry
+                              ? 'bg-amber-50/55 dark:bg-[#231B12]/70 border-amber-500/40 hover:border-amber-500'
+                              : 'bg-[#FAF8F4] dark:bg-[#121C17] border-black/8 dark:border-white/10 hover:border-[#2F6B4F]/60'
+                          }`}
+                        >
+                          <div className="w-12 h-12 sm:w-14 sm:h-14 flex items-end justify-center shrink-0">
+                            <CatSvg
+                              coat={pc.coat}
+                              secretId={pc.kind === 'secret' ? pc.secretId : undefined}
+                              stage={pc.kind === 'goal' ? pc.stage : 3}
+                              locked={isPending}
+                              thin={isHungry}
+                              variantSeed={pc.kind === 'goal' ? pc.goal.id : pc.secretId}
+                              fillHeight
+                            />
+                          </div>
+                          <div className="w-full min-w-0 space-y-0.5">
+                            <div className="text-[11px] font-bold text-[#1A2620] dark:text-[#EDF2EE] line-clamp-2 break-words leading-snug">
+                              {isPending
+                                ? isEn
+                                  ? 'Pending (?)'
+                                  : 'รอเปิดตัว (?)'
+                                : pc.catName}
+                            </div>
+                            <div className="text-[10px] text-[#5E6B63] dark:text-[#98A69D] line-clamp-1 break-words">
+                              {ownerLabel}
+                            </div>
+                          </div>
+                          <div className="flex flex-wrap items-center justify-center gap-1 pt-0.5">
+                            {pc.kind === 'goal' ? (
+                              isPending ? (
+                                <span className="px-1.5 py-0.5 rounded-full bg-black/8 dark:bg-white/10 text-[9px] font-semibold text-[#5E6B63] dark:text-[#B4C0B9]">
+                                  {isEn ? '0% Start' : 'รอก้าวแรก'}
+                                </span>
+                              ) : (
+                                <>
+                                  <span className="px-1.5 py-0.5 rounded-full bg-amber-500/15 text-amber-800 dark:text-amber-300 text-[9px] font-mono-num font-bold">
+                                    Lv.{pc.stats.level}
+                                  </span>
+                                  {isHungry && (
+                                    <span className="px-1.5 py-0.5 rounded-full bg-rose-500/15 text-rose-700 dark:text-rose-300 text-[9px] font-semibold">
+                                      {isEn ? 'Hungry' : 'อ้อนหิว'}
+                                    </span>
+                                  )}
+                                </>
+                              )
+                            ) : (
+                              <span className="px-1.5 py-0.5 rounded-full bg-amber-500/20 text-amber-800 dark:text-amber-200 text-[9px] font-bold">
+                                ✨ {isEn ? 'Secret' : 'แมวลับ'}
+                              </span>
+                            )}
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
 
               {/* Compact Catdex Link beneath the Public Cat Park (keeps the park clean & uncluttered) */}
               <button

@@ -360,6 +360,8 @@ interface TimeAssistantModalProps {
     coinsEarned: number;
     recordDate?: string;
   } | void;
+  nativeHealthSyncBusy?: boolean;
+  onSyncNativeHealthConnect?: (requestPermissions?: boolean) => Promise<unknown> | void;
   trackSleepEnabled?: boolean;
   trackStepsEnabled?: boolean;
   onCreateSuggestedGoal?: (dimension: LifeDimension, template?: SampleGoalTemplate) => void;
@@ -455,6 +457,8 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
   healthData,
   onImportHealthConnect,
   onSyncHealthConnectGoalsNow,
+  nativeHealthSyncBusy = false,
+  onSyncNativeHealthConnect,
   trackSleepEnabled = true,
   trackStepsEnabled = true,
   onCreateSuggestedGoal,
@@ -2233,11 +2237,17 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
                   )}
                 </div>
 
-                {/* Health Connect Sleep Sync Badge & Quick Pull (Directly adjacent to Sleep Summary) */}
-                {trackSleepEnabled !== false && (healthData?.lastSyncedAt || onImportHealthConnect) && (() => {
+                {/* Health Connect Sleep Sync Badge & Unified Sync Action */}
+                {trackSleepEnabled !== false &&
+                  (healthData?.lastSyncedAt ||
+                    onImportHealthConnect ||
+                    onSyncNativeHealthConnect) && (() => {
                   const latestRec = getLatestHealthRecordForDate(healthData, todayKey).record;
                   const syncedAt =
                     todayLog.healthConnectUpdatedAt || latestRec?.updatedAt || healthData?.lastSyncedAt;
+                  const canUnifiedSync = Boolean(
+                    onSyncNativeHealthConnect || (onSyncHealthConnectGoalsNow && latestRec)
+                  );
                   return (
                     <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-[#E5D4C1]/50 dark:border-white/8 text-[11px]">
                       <div className="flex flex-wrap items-center gap-1.5 min-w-0">
@@ -2258,21 +2268,29 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
                         )}
                       </div>
                       <div className="flex items-center gap-1.5">
-                        {onSyncHealthConnectGoalsNow && latestRec && (
+                        {canUnifiedSync && (
                           <button
                             type="button"
-                            onClick={() => {
-                              onSyncHealthConnectGoalsNow(todayKey);
+                            disabled={nativeHealthSyncBusy}
+                            onClick={async () => {
+                              if (onSyncNativeHealthConnect) {
+                                await onSyncNativeHealthConnect(true);
+                              }
+                              onSyncHealthConnectGoalsNow?.(todayKey);
                               showSaved(
                                 isEn
-                                  ? 'Pulled latest Health Connect data'
-                                  : 'ดึงข้อมูลล่าสุดจาก Health Connect แล้ว'
+                                  ? 'Synced from Health Connect'
+                                  : 'ซิงก์ข้อมูลจาก Health Connect แล้ว'
                               );
                             }}
-                            className="min-h-[26px] px-2 rounded-lg bg-[#2F6B4F]/12 text-[#2F6B4F] dark:text-[#7AC49D] text-[10px] font-semibold inline-flex items-center gap-1 whitespace-nowrap"
+                            className="min-h-[28px] px-2.5 rounded-lg bg-[#2F6B4F] hover:bg-[#25573F] text-white text-[10px] font-semibold inline-flex items-center gap-1 whitespace-nowrap disabled:opacity-60 transition-colors"
                           >
-                            <RefreshCw className="w-2.5 h-2.5" />
-                            <span>{isEn ? 'Auto-Pull' : 'ดึงข้อมูล'}</span>
+                            <RefreshCw
+                              className={`w-2.5 h-2.5 shrink-0 ${
+                                nativeHealthSyncBusy ? 'animate-spin' : ''
+                              }`}
+                            />
+                            <span>{isEn ? 'Sync Health Connect' : 'ซิงก์ Health Connect'}</span>
                           </button>
                         )}
                         {onImportHealthConnect && (
@@ -2280,7 +2298,7 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
                             type="button"
                             disabled={healthConnectBusy}
                             onClick={() => healthConnectFileRef.current?.click()}
-                            className="min-h-[26px] px-2 rounded-lg border border-[#E5D4C1] dark:border-white/15 text-[10px] font-semibold text-[#5E6B63] dark:text-[#C5D1CA] inline-flex items-center gap-1 whitespace-nowrap"
+                            className="min-h-[28px] px-2 rounded-lg border border-[#E5D4C1] dark:border-white/15 text-[10px] font-semibold text-[#5E6B63] dark:text-[#C5D1CA] inline-flex items-center gap-1 whitespace-nowrap"
                           >
                             <Upload className="w-2.5 h-2.5" />
                             <span>{isEn ? 'Import' : 'นำเข้าไฟล์'}</span>
@@ -3239,23 +3257,31 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
                       </div>
                     </div>
 
-                    {/* Unified Health Connect, Import/Fit, and Manual Steps Actions */}
+                    {/* Unified Health Connect Sync, Import, and Manual Steps Actions */}
                     <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
-                      {onSyncHealthConnectGoalsNow && latestHcRec && (
+                      {(onSyncNativeHealthConnect || (onSyncHealthConnectGoalsNow && latestHcRec)) && (
                         <button
                           type="button"
-                          onClick={() => {
-                            onSyncHealthConnectGoalsNow(todayKey);
+                          disabled={nativeHealthSyncBusy}
+                          onClick={async () => {
+                            if (onSyncNativeHealthConnect) {
+                              await onSyncNativeHealthConnect(true);
+                            }
+                            onSyncHealthConnectGoalsNow?.(todayKey);
                             showSaved(
                               isEn
-                                ? 'Pulled steps & workouts from Health Connect'
-                                : 'ดึงข้อมูลก้าวเดินและการออกกำลังกายจาก Health Connect แล้ว'
+                                ? 'Synced steps & workouts from Health Connect'
+                                : 'ซิงก์ข้อมูลก้าวเดินและการออกกำลังกายจาก Health Connect แล้ว'
                             );
                           }}
-                          className="min-h-[34px] px-3 rounded-xl bg-[#2F6B4F] hover:bg-[#25573F] text-white text-[11px] font-semibold inline-flex items-center gap-1.5 whitespace-nowrap transition-colors"
+                          className="min-h-[34px] px-3 rounded-xl bg-[#2F6B4F] hover:bg-[#25573F] text-white text-[11px] font-semibold inline-flex items-center gap-1.5 whitespace-nowrap disabled:opacity-60 transition-colors"
                         >
-                          <Activity className="w-3.5 h-3.5 shrink-0" />
-                          <span>{isEn ? 'Pull Health Connect' : 'ดึงจาก Health Connect'}</span>
+                          <RefreshCw
+                            className={`w-3.5 h-3.5 shrink-0 ${
+                              nativeHealthSyncBusy ? 'animate-spin' : ''
+                            }`}
+                          />
+                          <span>{isEn ? 'Sync Health Connect' : 'ซิงก์ Health Connect'}</span>
                         </button>
                       )}
                       {onImportHealthConnect && (
@@ -3267,17 +3293,6 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
                         >
                           <Upload className="w-3 h-3 shrink-0" />
                           <span>{isEn ? 'Import' : 'นำเข้า'}</span>
-                        </button>
-                      )}
-                      {onSyncGoogleFitNow && (
-                        <button
-                          type="button"
-                          disabled={googleFitSyncBusy}
-                          onClick={() => onSyncGoogleFitNow(true)}
-                          className="min-h-[34px] px-2.5 rounded-xl border border-[#E5D4C1] dark:border-white/15 bg-white dark:bg-white/5 text-[11px] font-medium text-[#7A5E48] dark:text-[#C8B7A6] inline-flex items-center gap-1 whitespace-nowrap"
-                        >
-                          <RefreshCw className={`w-3 h-3 shrink-0 ${googleFitSyncBusy ? 'animate-spin' : ''}`} />
-                          <span>{googleFitEnabled ? 'Fit' : 'Fit'}</span>
                         </button>
                       )}
                       <button

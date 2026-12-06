@@ -575,7 +575,7 @@ export const UnifiedGoalCard: React.FC<UnifiedGoalCardProps> = (props) => {
             )}
             <span
               data-elderly-title="true"
-              className={`text-sm font-semibold leading-snug truncate ${
+              className={`text-sm font-semibold leading-snug line-clamp-2 break-words min-w-0 ${
                 derived.dashDone && mode === 'dashboard'
                   ? 'text-[#1F563C] dark:text-[#9CD9B8]'
                   : 'text-[#1A2620] dark:text-[#EDF2EE]'
@@ -684,45 +684,34 @@ export const UnifiedGoalCard: React.FC<UnifiedGoalCardProps> = (props) => {
                   {derived.dashTarget.toLocaleString(numLocale)} {derived.unit}
                 </span>
                 {derived.dashDone && (
-                  <span className="ml-1.5 text-[11px] font-semibold text-[#2F6B4F] dark:text-[#7AC49D]">
+                  <span className="ml-1.5 text-xs font-semibold text-[#2F6B4F] dark:text-[#7AC49D]">
                     ✓
                   </span>
                 )}
               </div>
               {derived.miniStepText && (
-                <span className="text-[11px] text-[#5E6B63] dark:text-[#98A69D] truncate max-w-full">
+                <span className="text-xs text-[#5E6B63] dark:text-[#98A69D] leading-snug break-words max-w-full">
                   {derived.miniStepText}
                 </span>
               )}
             </div>
           )}
 
-          {/* Companion / Completion Reward Status Banner */}
-          {!derived.isFamily && (
-            derived.isCatLocked ? (
-              <div className="rounded-xl bg-amber-500/8 dark:bg-amber-500/12 border border-dashed border-amber-500/35 px-3 py-2 flex items-center gap-2 text-[11px] text-[#7A4B14] dark:text-[#F4CA86]">
-                <span className="shrink-0">🎁</span>
-                <div className="min-w-0">
-                  <span className="font-semibold">
-                    {isEn ? 'Goal Completion Reward:' : 'รางวัลเมื่อทำเป้าหมายครบกำหนด:'}
-                  </span>{' '}
-                  <span>
-                    {isEn
-                      ? 'Reach 100% to unlock a new cat'
-                      : 'สำเร็จ 100% รับแมวตัวใหม่'}
-                  </span>
-                </div>
-              </div>
-            ) : (
-              <div className="rounded-xl bg-[#2F6B4F]/6 dark:bg-[#2F6B4F]/12 border border-[#2F6B4F]/18 px-3 py-1.5 flex items-center justify-between gap-2 text-[11px] text-[#2F6B4F] dark:text-[#8CD2AE]">
-                <span className="truncate font-medium">
-                  🐾{' '}
+          {/* Completion Reward Banner (only shown while companion cat is still locked) */}
+          {!derived.isFamily && derived.isCatLocked && (
+            <div className="rounded-xl bg-amber-500/8 dark:bg-amber-500/12 border border-dashed border-amber-500/35 px-3 py-2 flex items-center gap-2 text-xs text-[#7A4B14] dark:text-[#F4CA86] leading-relaxed">
+              <span className="shrink-0">🎁</span>
+              <div className="min-w-0">
+                <span className="font-semibold">
+                  {isEn ? 'Goal Completion Reward:' : 'รางวัลเมื่อทำเป้าหมายครบกำหนด:'}
+                </span>{' '}
+                <span>
                   {isEn
-                    ? `${derived.catName} is cheering on this goal`
-                    : `น้อง${derived.catName} กำลังดูแลเป้าหมายนี้อยู่`}
+                    ? 'Reach 100% to unlock a new cat'
+                    : 'สำเร็จ 100% รับแมวตัวใหม่'}
                 </span>
               </div>
-            )
+            </div>
           )}
 
           {/* Health Connect Auto-Sync Control for Health Goals (hidden when Health Connect is disabled) */}
@@ -731,7 +720,7 @@ export const UnifiedGoalCard: React.FC<UnifiedGoalCardProps> = (props) => {
             derived.healthMetric && (
             <div className="rounded-xl bg-[#F3FAF6] dark:bg-[#13221A] border border-[#2F6B4F]/22 px-3 py-2.5 space-y-2">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <label className="flex items-center gap-2 text-[11px] font-semibold text-[#1A2620] dark:text-[#EDF2EE] cursor-pointer">
+                <label className="flex items-center gap-2 text-xs font-semibold text-[#1A2620] dark:text-[#EDF2EE] cursor-pointer">
                   <input
                     type="checkbox"
                     checked={derived.healthAutoSync}
@@ -743,21 +732,21 @@ export const UnifiedGoalCard: React.FC<UnifiedGoalCardProps> = (props) => {
                   <span>
                     {isEn
                       ? 'Auto-sync from Health Connect'
-                      : 'ดึงข้อมูลอัตโนมัติจาก Health Connect'}
+                      : 'ซิงก์ข้อมูลอัตโนมัติจาก Health Connect'}
                   </span>
                 </label>
                 {props.onSyncHealthConnectGoal && (
                   <button
                     type="button"
                     onClick={() => props.onSyncHealthConnectGoal?.(props.goal.id)}
-                    className="min-h-[28px] px-2.5 rounded-lg bg-[#2F6B4F] hover:bg-[#25573F] text-white text-[11px] font-semibold inline-flex items-center gap-1 whitespace-nowrap"
+                    className="min-h-[32px] px-3 rounded-lg bg-[#2F6B4F] hover:bg-[#25573F] text-white text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap"
                   >
-                    <RefreshCw className="w-3 h-3" />
-                    <span>{isEn ? 'Pull Now' : 'ดึงข้อมูล'}</span>
+                    <RefreshCw className="w-3.5 h-3.5 shrink-0" />
+                    <span>{isEn ? 'Sync Health Connect' : 'ซิงก์ Health Connect'}</span>
                   </button>
                 )}
               </div>
-              <div className="flex flex-wrap items-center justify-between gap-1 text-[10px] text-[#5E6B63] dark:text-[#98A69D]">
+              <div className="flex flex-wrap items-center justify-between gap-1 text-xs text-[#5E6B63] dark:text-[#98A69D]">
                 <span>
                   {derived.healthMetricValue !== undefined
                     ? isEn
@@ -778,22 +767,22 @@ export const UnifiedGoalCard: React.FC<UnifiedGoalCardProps> = (props) => {
 
           {/* Family Member Contributions Breakdown */}
           {derived.isFamily && familyContributions.length > 0 && (
-            <div className="rounded-xl bg-white/80 dark:bg-black/20 border border-black/6 dark:border-white/8 p-2.5 space-y-1.5">
-              <div className="text-[11px] font-semibold text-[#5E6B63] dark:text-[#98A69D]">
+            <div className="rounded-xl bg-white/80 dark:bg-black/20 border border-black/6 dark:border-white/8 p-2.5 space-y-2">
+              <div className="text-xs font-semibold text-[#5E6B63] dark:text-[#98A69D]">
                 {isEn ? 'Family Member Contributions' : 'สัดส่วนการทำของสมาชิกในครอบครัว'}
               </div>
               <div className="space-y-1.5">
                 {familyContributions.map((m) => (
-                  <div key={m.uid} className="space-y-0.5">
+                  <div key={m.uid} className="space-y-1">
                     <div className="flex items-center justify-between gap-2 text-xs">
                       <span className="truncate font-medium text-[#1A2620] dark:text-[#EDF2EE]">
                         {m.avatar} {m.name}
                       </span>
-                      <span className="font-mono-num text-[11px] text-[#5E6B63] dark:text-[#98A69D] shrink-0">
+                      <span className="font-mono-num text-xs text-[#5E6B63] dark:text-[#98A69D] shrink-0">
                         {m.amount.toLocaleString(numLocale)} {derived.unit} ({m.sharePct}%)
                       </span>
                     </div>
-                    <div className="h-1 rounded-full bg-black/8 dark:bg-white/10 overflow-hidden">
+                    <div className="h-1.5 rounded-full bg-black/8 dark:bg-white/10 overflow-hidden">
                       <div
                         style={{ width: `${m.sharePct}%` }}
                         className="h-full rounded-full bg-[#D27D2C] dark:bg-[#F0B46E]"

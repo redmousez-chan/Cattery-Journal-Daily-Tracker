@@ -3998,6 +3998,10 @@ export default function App() {
         healthData={state.healthData}
         onImportHealthConnect={applyHealthConnectImport}
         onSyncHealthConnectGoalsNow={syncHealthConnectGoalsNow}
+        nativeHealthSyncBusy={nativeHealthSyncBusy}
+        onSyncNativeHealthConnect={(requestPermissions) =>
+          handleSyncNativeHealthConnect({ requestPermissions, silent: false })
+        }
         trackSleepEnabled={state.trackSleepEnabled !== false}
         trackStepsEnabled={state.trackStepsEnabled !== false}
         onCreateSuggestedGoal={(dim, tpl) => {
