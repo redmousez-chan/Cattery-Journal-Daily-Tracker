@@ -22,6 +22,7 @@ import type {
   CustomActivityItem,
   DailyTrackerLog,
   DashboardWidgetConfig,
+  DashboardWidgetId,
   Goal,
   GoalFrequency,
   GoalHorizon,
@@ -1680,8 +1681,42 @@ export const DEFAULT_DASHBOARD_WIDGETS: DashboardWidgetConfig[] = [
   { id: 'heroAssistant', visible: true },
   { id: 'quickHabits', visible: true },
   { id: 'todayFocus', visible: true },
+  { id: 'healthConnect', visible: true },
   { id: 'quickCheckin', visible: true },
 ];
+
+export function normalizeDashboardWidgets(
+  raw?: DashboardWidgetConfig[] | null
+): DashboardWidgetConfig[] {
+  const validIds = new Set(DEFAULT_DASHBOARD_WIDGETS.map((w) => w.id));
+  const seen = new Set<DashboardWidgetId>();
+  const existing: DashboardWidgetConfig[] = [];
+  if (Array.isArray(raw)) {
+    for (const item of raw) {
+      if (item && validIds.has(item.id) && !seen.has(item.id)) {
+        seen.add(item.id);
+        existing.push({ id: item.id, visible: Boolean(item.visible) });
+      }
+    }
+  }
+  if (existing.length === 0) {
+    return DEFAULT_DASHBOARD_WIDGETS.map((w) => ({ ...w }));
+  }
+  const result = [...existing];
+  for (const def of DEFAULT_DASHBOARD_WIDGETS) {
+    if (!seen.has(def.id)) {
+      if (def.id === 'healthConnect') {
+        const focusIdx = result.findIndex((w) => w.id === 'todayFocus');
+        if (focusIdx >= 0) {
+          result.splice(focusIdx + 1, 0, { ...def });
+          continue;
+        }
+      }
+      result.push({ ...def });
+    }
+  }
+  return result;
+}
 
 export const DEFAULT_GOALS_SECTIONS: GoalsSectionConfig[] = [
   { id: 'horizonFilter', visible: true },

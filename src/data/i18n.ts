@@ -164,6 +164,12 @@ export const WIDGET_LABELS: Record<DashboardWidgetId, { th: string; en: string; 
     descTh: 'รายการงานด่วนสูงสุด 3 ข้อ ติ๊กเสร็จรับ +10 XP ให้น้องแมว หรือเลื่อนไปวันหลังได้',
     descEn: 'Up to 3 priority tasks with +10 XP rewards and easy rescheduling',
   },
+  healthConnect: {
+    th: 'สรุปสุขภาพ Health Connect',
+    en: 'Health Connect Summary',
+    descTh: 'แถบสรุปก้าวเดิน การนอน และการออกกำลังกายวันนี้ พร้อมปุ่มซิงก์จาก Health Connect',
+    descEn: 'Daily steps, sleep, and workout summary with quick Health Connect sync',
+  },
   quickHabits: {
     th: 'กิจวัตรวันนี้ (เช็กอินแตะเดียว)',
     en: "Today's Habits (1-Tap Checklist)",

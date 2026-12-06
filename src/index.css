@@ -1673,6 +1673,121 @@
   padding: 0.5rem 0.85rem !important;
 }
 
+/* --- Senior Mode Cat Sanctuary: Shared Park cat name badges stay compact inside frame --- */
+:root[data-ui-mode="senior"] [data-senior-park-badge="true"] {
+  top: auto !important;
+  bottom: -2px !important;
+  font-size: 13px !important;
+  line-height: 1.15 !important;
+  padding: 2px 8px !important;
+  max-width: 96px !important;
+  flex-wrap: nowrap !important;
+  white-space: nowrap !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+}
+
+:root[data-ui-mode="senior"] [data-senior-park-badge="true"] > span:first-child {
+  min-width: 0 !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+  white-space: nowrap !important;
+}
+
+:root[data-ui-mode="senior"] [data-senior-park-badge="true"] > span:not(:first-child) {
+  font-size: 11px !important;
+  line-height: 1.1 !important;
+  white-space: nowrap !important;
+  flex-shrink: 0 !important;
+}
+
+/* --- Senior Mode Cat Sanctuary: 4-Quadrant Chart height, padding & readable labels --- */
+:root[data-ui-mode="senior"] [data-senior-quadrant-wrap="true"] {
+  gap: 0.5rem !important;
+}
+
+:root[data-ui-mode="senior"] [data-senior-quadrant-yaxis="true"] {
+  width: 2.75rem !important;
+  font-size: 13px !important;
+  line-height: 1.2 !important;
+}
+
+:root[data-ui-mode="senior"] [data-senior-quadrant-yaxis="true"] > span {
+  font-size: 13px !important;
+  line-height: 1.2 !important;
+}
+
+:root[data-ui-mode="senior"] [data-senior-quadrant-field="true"] {
+  min-height: 310px !important;
+  height: 310px !important;
+}
+
+:root[data-ui-mode="senior"] [data-senior-quadrant-cell="true"] {
+  padding: 12px 12px !important;
+}
+
+:root[data-ui-mode="senior"] [data-senior-quadrant-label="true"] {
+  font-size: 13.5px !important;
+  line-height: 1.25 !important;
+  white-space: normal !important;
+  max-width: 100%;
+}
+
+:root[data-ui-mode="senior"] [data-senior-quadrant-catname="true"] {
+  font-size: 12.5px !important;
+  line-height: 1.15 !important;
+  padding: 2px 6px !important;
+  max-width: 86px !important;
+  white-space: nowrap !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+}
+
+:root[data-ui-mode="senior"] [data-senior-quadrant-xaxis="true"] {
+  flex-wrap: nowrap !important;
+  gap: 0.35rem !important;
+  font-size: 13px !important;
+  line-height: 1.25 !important;
+}
+
+:root[data-ui-mode="senior"] [data-senior-quadrant-xaxis="true"] > span {
+  font-size: 13px !important;
+  line-height: 1.25 !important;
+}
+
+/* --- Senior Mode Cat Sanctuary: Shop & Room Decor detail card full-width layout --- */
+:root[data-ui-mode="senior"] [data-senior-shop-detail="true"] {
+  flex-direction: column !important;
+  align-items: stretch !important;
+  gap: 0.75rem !important;
+  width: 100% !important;
+}
+
+:root[data-ui-mode="senior"] [data-senior-shop-detail="true"] > div:first-child {
+  align-self: center !important;
+}
+
+:root[data-ui-mode="senior"] [data-senior-shop-info="true"] {
+  width: 100% !important;
+  min-width: 0 !important;
+}
+
+:root[data-ui-mode="senior"] [data-senior-shop-room-badge="true"] {
+  width: 100% !important;
+  justify-content: flex-start !important;
+  padding: 6px 10px !important;
+  font-size: 15px !important;
+  line-height: 1.35 !important;
+  white-space: normal !important;
+}
+
+:root[data-ui-mode="senior"] [data-senior-shop-desc="true"] {
+  width: 100% !important;
+  font-size: 16px !important;
+  line-height: 1.5 !important;
+  margin-top: 0.5rem !important;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

@@ -18,6 +18,7 @@ import {
   Sparkles,
   Sun,
   Target,
+  Type,
   Utensils,
   Wallet,
   X,
@@ -35,7 +36,12 @@ import {
   isCapacitorNativePlatform,
   type CloudUserProfile,
 } from '../services/firebaseCloudSync';
+import {
+  FONT_CHOICE_OPTIONS,
+  getPreviewPxForFontSize,
+} from './FirstTimeFontSizeModal';
 import type {
+  AppFontSize,
   AppLanguage,
   CatCoat,
   Goal,
@@ -43,7 +49,7 @@ import type {
   LifeDimension,
 } from '../types/journal';
 
-export type OnboardingStartStage = 'language' | 'goal' | 'tour';
+export type OnboardingStartStage = 'language' | 'font' | 'goal' | 'tour';
 export type OnboardingPreviewTab = 'dashboard' | 'goals' | 'planner' | 'garden';
 
 interface StarterGoalPreset {
@@ -254,11 +260,14 @@ export interface FirstGoalOnboardingPayload {
 interface FirstTimeOnboardingModalProps {
   isOpen: boolean;
   language: AppLanguage;
+  fontSize?: AppFontSize;
   initialStage?: OnboardingStartStage;
   cloudUser?: CloudUserProfile | null;
   cloudSyncBusy?: boolean;
   onSignInCloud?: () => Promise<void>;
   onSelectLanguage: (lang: AppLanguage) => void;
+  onSelectFontSize?: (size: AppFontSize) => void;
+  onConfirmFontSize?: (size: AppFontSize) => void;
   onSaveFirstGoal: (payload: FirstGoalOnboardingPayload) => void;
   onFinishAll: () => void;
   onSkip: () => void;
@@ -268,11 +277,14 @@ interface FirstTimeOnboardingModalProps {
 export const FirstTimeOnboardingModal: React.FC<FirstTimeOnboardingModalProps> = ({
   isOpen,
   language,
+  fontSize = 'normal',
   initialStage = 'language',
   cloudUser = null,
   cloudSyncBusy = false,
   onSignInCloud,
   onSelectLanguage,
+  onSelectFontSize,
+  onConfirmFontSize,
   onSaveFirstGoal,
   onFinishAll,
   onSkip,
@@ -280,12 +292,13 @@ export const FirstTimeOnboardingModal: React.FC<FirstTimeOnboardingModalProps> =
 }) => {
   const isEn = language === 'en';
 
-  // Master 3-stage flow: 'language' -> 'goal' (steps 1..3) -> 'tour' (slides 0..3)
+  // Master 3-stage flow: 'language' -> 'font' -> 'tour' (plus standalone 'goal' setup from Settings)
   const [stage, setStage] = useState<OnboardingStartStage>(initialStage);
+  const [selectedFontSize, setSelectedFontSize] = useState<AppFontSize>(fontSize);
   const [goalSubStep, setGoalSubStep] = useState<1 | 2 | 3>(1);
   const [tourIndex, setTourIndex] = useState<number>(0);
 
-  // Stage 2 state
+  // Stage 2 (goal) state
   const [selectedPresetId, setSelectedPresetId] = useState<string>('water');
   const [presetDailyTarget, setPresetDailyTarget] = useState<number>(8);
   const [customTitle, setCustomTitle] = useState('');
@@ -303,6 +316,7 @@ export const FirstTimeOnboardingModal: React.FC<FirstTimeOnboardingModalProps> =
   useEffect(() => {
     if (!isOpen) return;
     setStage(initialStage);
+    setSelectedFontSize(fontSize || 'normal');
     setGoalSubStep(1);
     setTourIndex(0);
     setSelectedPresetId('water');
@@ -314,7 +328,7 @@ export const FirstTimeOnboardingModal: React.FC<FirstTimeOnboardingModalProps> =
     setTrialLogged(false);
     setTrialFed(false);
     savedGoalInSessionRef.current = false;
-  }, [isOpen, initialStage]); // intentionally exclude language so choosing language in Stage 1 doesn't reset the wizard
+  }, [isOpen, initialStage]); // intentionally exclude language/fontSize so live previews in Stage 1 & 2 don't reset the wizard
 
   // Sync background app tab while stepping through Stage 3 tour slides
   useEffect(() => {
@@ -459,7 +473,7 @@ export const FirstTimeOnboardingModal: React.FC<FirstTimeOnboardingModalProps> =
     catName.trim() ||
     (isEn ? CAT_COATS[activeCoat].defaultNameEn : CAT_COATS[activeCoat].defaultNameTh);
 
-  const stageNumber = stage === 'language' ? 1 : stage === 'goal' ? 2 : 3;
+  const stageNumber = stage === 'language' ? 1 : stage === 'font' || stage === 'goal' ? 2 : 3;
   const activeTourSlide = TOUR_SLIDES[tourIndex] || TOUR_SLIDES[0];
 
   // Visual showcase for each of the 4 screens in Stage 3
@@ -722,6 +736,10 @@ export const FirstTimeOnboardingModal: React.FC<FirstTimeOnboardingModalProps> =
               <div className="w-10 h-10 rounded-2xl bg-[#2F6B4F]/12 text-[#2F6B4F] dark:text-[#7AC49D] flex items-center justify-center shrink-0">
                 <Globe className="w-5 h-5" />
               </div>
+            ) : stage === 'font' ? (
+              <div className="w-10 h-10 rounded-2xl bg-[#2F6B4F]/12 text-[#2F6B4F] dark:text-[#7AC49D] flex items-center justify-center shrink-0">
+                <Type className="w-5 h-5" />
+              </div>
             ) : (
               <img
                 src={SISTER_AVATAR_URL}
@@ -733,7 +751,7 @@ export const FirstTimeOnboardingModal: React.FC<FirstTimeOnboardingModalProps> =
             <div className="min-w-0">
               <div className="text-[11px] font-medium text-[#5E6B63] dark:text-[#98A69D] flex items-center gap-1.5 truncate">
                 <span className="font-semibold text-[#2F6B4F] dark:text-[#7AC49D]">
-                  {isEn ? `Phase ${stageNumber} of 3` : `ช่วงที่ ${stageNumber} จาก 3`}
+                  {isEn ? `Step ${stageNumber} of 3` : `ขั้นตอนที่ ${stageNumber} จาก 3`}
                 </span>
                 <span aria-hidden="true">·</span>
                 <span className="truncate">
@@ -741,13 +759,17 @@ export const FirstTimeOnboardingModal: React.FC<FirstTimeOnboardingModalProps> =
                     ? isEn
                       ? 'Language'
                       : 'เลือกภาษา'
+                    : stage === 'font'
+                    ? isEn
+                      ? 'Text Size'
+                      : 'เลือกขนาดตัวอักษร'
                     : stage === 'goal'
                     ? isEn
                       ? `First Goal (${goalSubStep}/3)`
                       : `เป้าหมายแรก (${goalSubStep}/3)`
                     : isEn
                     ? `App Tour (${tourIndex + 1}/4)`
-                    : `ทัวร์หน้าจอ (${tourIndex + 1}/4)`}
+                    : `คู่มือ & ทัวร์หน้าจอ (${tourIndex + 1}/4)`}
                 </span>
               </div>
               <h2
@@ -757,7 +779,11 @@ export const FirstTimeOnboardingModal: React.FC<FirstTimeOnboardingModalProps> =
                 {stage === 'language'
                   ? isEn
                     ? 'Choose Language'
-                    : 'เลือกภาษาเริ่มต้น'
+                    : 'เลือกภาษาของแอป'
+                  : stage === 'font'
+                  ? isEn
+                    ? 'Choose Comfortable Text Size'
+                    : 'เลือกขนาดตัวอักษรที่อ่านสบายตา'
                   : stage === 'goal'
                   ? goalSubStep === 1
                     ? isEn
@@ -794,7 +820,7 @@ export const FirstTimeOnboardingModal: React.FC<FirstTimeOnboardingModalProps> =
             const isCompleted = p < stageNumber;
             const isCurrent = p === stageNumber;
             const subRatio =
-              p === 2 && isCurrent
+              p === 2 && isCurrent && stage === 'goal'
                 ? `${Math.round((goalSubStep / 3) * 100)}%`
                 : p === 3 && isCurrent
                 ? `${Math.round(((tourIndex + 1) / TOUR_SLIDES.length) * 100)}%`
@@ -833,8 +859,8 @@ export const FirstTimeOnboardingModal: React.FC<FirstTimeOnboardingModalProps> =
                 </h3>
                 <p className="text-xs text-[#5E6B63] dark:text-[#98A69D] leading-relaxed">
                   {isEn
-                    ? 'Select your preferred display language. You can change it anytime in Settings.'
-                    : 'เลือกภาษาที่ต้องการใช้งานก่อนเริ่มตั้งเป้าหมายแรกกับพี่สาว (เปลี่ยนทีหลังได้ในหน้าตั้งค่า)'}
+                    ? 'Select your preferred display language before choosing text size and viewing the app guide.'
+                    : 'เลือกภาษาที่ต้องการใช้งานก่อนตั้งค่าขนาดตัวอักษรและดูคู่มือแอป (เปลี่ยนทีหลังได้ในหน้าตั้งค่า)'}
                 </p>
               </div>
 
@@ -958,6 +984,164 @@ export const FirstTimeOnboardingModal: React.FC<FirstTimeOnboardingModalProps> =
               )}
             </div>
           )}
+
+          {/* STAGE 2: FONT SIZE & DISPLAY MODE SELECTION (ALL 6 OPTIONS + LIVE PREVIEW) */}
+          {stage === 'font' && (() => {
+            const previewPx = getPreviewPxForFontSize(selectedFontSize);
+            const isSeniorChoice = selectedFontSize === 'elderly';
+            const isElderlyChoice = selectedFontSize === 'xxlarge' || selectedFontSize === 'elderly';
+            return (
+              <div className="space-y-4">
+                {/* Live Preview Box */}
+                <div className="rounded-2xl bg-[#F4F9F5] dark:bg-[#192820] border border-[#2F6B4F]/25 dark:border-[#7AC49D]/25 p-4 space-y-2.5 transition-all">
+                  <div className="flex items-center justify-between gap-2">
+                    <span
+                      className="inline-flex items-center gap-1.5 font-semibold text-[#2F6B4F] dark:text-[#7AC49D]"
+                      data-senior-keep-size="true"
+                      style={{ fontSize: '13px' }}
+                    >
+                      <Sparkles className="w-3.5 h-3.5 shrink-0" />
+                      <span>{isEn ? 'Live Preview' : 'ตัวอย่างข้อความจริง'}</span>
+                    </span>
+                    <span
+                      className="font-mono-num font-semibold text-[#5E6B63] dark:text-[#98A69D]"
+                      data-senior-keep-size="true"
+                      style={{ fontSize: '13px' }}
+                    >
+                      {isSeniorChoice ? 'Senior · 21px+' : `${previewPx}px`}
+                    </span>
+                  </div>
+
+                  <div
+                    className="font-semibold text-[#1A2620] dark:text-white transition-all duration-150"
+                    style={{ fontSize: `${previewPx}px`, lineHeight: 1.4 }}
+                  >
+                    {isEn ? 'Drink 1 glass of clean water' : 'ดื่มน้ำสะอาด 1 แก้วแล้วหรือยังคะ?'}
+                  </div>
+
+                  <p
+                    className="text-[#46564E] dark:text-[#C5D1CA] transition-all duration-150"
+                    style={{
+                      fontSize: `${isSeniorChoice ? 18 : Math.round(previewPx * 0.875)}px`,
+                      lineHeight: 1.55,
+                    }}
+                  >
+                    {isEn
+                      ? 'Gentle daily steps help both you and your companion cats stay healthy and happy.'
+                      : 'ค่อยๆ ดูแลสุขภาพทีละก้าวเล็กๆ ในทุกวัน เพื่อตัวคุณและน้องแมวที่น่ารักในบ้านแมวค่ะ'}
+                  </p>
+
+                  <div className={`pt-1 flex flex-wrap items-center gap-2 ${isSeniorChoice ? 'flex-col items-stretch' : ''}`}>
+                    <span
+                      className={`inline-flex items-center justify-center rounded-xl bg-[#2F6B4F] text-white font-semibold transition-all duration-150 ${
+                        isSeniorChoice ? 'w-full' : ''
+                      }`}
+                      style={{
+                        fontSize: `${isSeniorChoice ? 18 : Math.round(previewPx * 0.82)}px`,
+                        minHeight: isSeniorChoice ? '50px' : isElderlyChoice ? '44px' : '36px',
+                        padding: isSeniorChoice ? '8px 16px' : isElderlyChoice ? '8px 16px' : '6px 14px',
+                      }}
+                    >
+                      {isEn ? 'Done (+1) ✓' : 'ทำแล้ว (+1) ✓'}
+                    </span>
+                    <span
+                      className="text-[#5E6B63] dark:text-[#98A69D]"
+                      data-senior-keep-size="true"
+                      style={{ fontSize: `${isSeniorChoice ? 14.5 : Math.max(12, Math.round(previewPx * 0.72))}px` }}
+                    >
+                      {isSeniorChoice
+                        ? isEn
+                          ? 'Easy Mode: Full-width buttons, no clipped menus & voice button on Home'
+                          : 'โหมดผู้สูงอายุ: ไม่ตัดคำ (…) ปุ่มเต็มความกว้าง + ปุ่มบันทึกเสียงหน้าหลัก'
+                        : isElderlyChoice
+                        ? isEn
+                          ? 'Larger text & easier touch targets'
+                          : 'ตัวอักษรใหญ่ชัด แตะง่ายสบายตา'
+                        : isEn
+                        ? 'Standard layout spacing'
+                        : 'จัดวางหน้าจอแบบมาตรฐาน'}
+                    </span>
+                  </div>
+                </div>
+
+                {/* All 6 Font Size Options */}
+                <div className="grid grid-cols-1 gap-2">
+                  {FONT_CHOICE_OPTIONS.map((opt) => {
+                    const active = selectedFontSize === opt.id;
+                    return (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        data-elderly-compact="true"
+                        onClick={() => {
+                          setSelectedFontSize(opt.id);
+                          onSelectFontSize?.(opt.id);
+                        }}
+                        aria-pressed={active}
+                        className={`w-full rounded-2xl border-2 px-3.5 py-2.5 text-left transition-all flex items-center gap-3 ${
+                          active
+                            ? 'border-[#2F6B4F] bg-[#2F6B4F]/10 dark:bg-[#2F6B4F]/20 shadow-xs'
+                            : 'border-black/10 dark:border-white/12 bg-white dark:bg-[#1A241E] hover:border-[#2F6B4F]/50'
+                        }`}
+                        style={{ minHeight: '58px' }}
+                      >
+                        <div
+                          className={`w-11 h-11 rounded-xl flex items-center justify-center font-bold shrink-0 ${
+                            active
+                              ? 'bg-[#2F6B4F] text-white'
+                              : 'bg-[#F4F2EC] dark:bg-white/8 text-[#2F6B4F] dark:text-[#7AC49D]'
+                          }`}
+                          style={{ fontSize: `${Math.min(22, opt.previewRootPx)}px` }}
+                        >
+                          กA
+                        </div>
+
+                        <div className="min-w-0 flex-1">
+                          <div className="flex flex-wrap items-center justify-between gap-1.5">
+                            <span
+                              className="font-bold text-[#1A2620] dark:text-white leading-snug"
+                              data-senior-keep-size="true"
+                              style={{ fontSize: '15.5px' }}
+                            >
+                              {isEn ? opt.labelEn : opt.labelTh}
+                            </span>
+                            <span
+                              data-senior-keep-size="true"
+                              className={`font-mono-num font-semibold px-2 py-0.5 rounded-lg ${
+                                opt.isElderly
+                                  ? 'bg-amber-500/15 text-[#9C5410] dark:text-[#F2C078]'
+                                  : 'bg-black/6 dark:bg-white/10 text-[#5E6B63] dark:text-[#98A69D]'
+                              }`}
+                              style={{ fontSize: '11px' }}
+                            >
+                              {isEn ? opt.badgeEn : opt.badgeTh}
+                            </span>
+                          </div>
+                          <div
+                            data-senior-keep-size="true"
+                            className="text-[#5E6B63] dark:text-[#98A69D] mt-0.5 leading-snug"
+                            style={{ fontSize: '12.5px' }}
+                          >
+                            {isEn ? opt.subEn : opt.subTh}
+                          </div>
+                        </div>
+
+                        <div
+                          className={`w-5 h-5 rounded-full border-2 flex items-center justify-center shrink-0 ${
+                            active
+                              ? 'border-[#2F6B4F] bg-[#2F6B4F] text-white'
+                              : 'border-black/20 dark:border-white/25'
+                          }`}
+                        >
+                          {active && <Check className="w-3 h-3 stroke-[3]" />}
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            );
+          })()}
 
           {/* STAGE 2, SUB-STEP 1: PICK 1 EASY GOAL */}
           {stage === 'goal' && goalSubStep === 1 && (
@@ -1317,12 +1501,45 @@ export const FirstTimeOnboardingModal: React.FC<FirstTimeOnboardingModalProps> =
                 type="button"
                 onClick={() => {
                   onSelectLanguage(language);
-                  setGoalSubStep(1);
-                  setStage('goal');
+                  setStage('font');
                 }}
                 className="min-h-[44px] px-4 sm:px-5 rounded-2xl bg-[#2F6B4F] hover:bg-[#25573F] text-white text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 shadow-sm transition-colors shrink-0"
               >
                 <span className="whitespace-nowrap">{isEn ? 'Confirm & Continue' : 'ยืนยันภาษา · ไปต่อ'}</span>
+                <ArrowRight className="w-4 h-4 shrink-0" />
+              </button>
+            </>
+          )}
+
+          {/* STAGE 2 (FONT SIZE) FOOTER */}
+          {stage === 'font' && (
+            <>
+              <button
+                type="button"
+                onClick={() => {
+                  if (initialStage === 'language') {
+                    setStage('language');
+                  } else {
+                    onSkip();
+                  }
+                }}
+                className="min-h-[44px] px-4 rounded-2xl border border-black/12 dark:border-white/15 text-xs sm:text-sm font-medium inline-flex items-center gap-1.5 hover:bg-black/5 dark:hover:bg-white/5 shrink-0"
+              >
+                <ArrowLeft className="w-4 h-4" />
+                <span>{initialStage === 'language' ? (isEn ? 'Back' : 'ย้อนกลับ') : isEn ? 'Close' : 'ปิด'}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  onConfirmFontSize?.(selectedFontSize);
+                  setTourIndex(0);
+                  setStage('tour');
+                }}
+                className="min-h-[44px] px-4 sm:px-5 rounded-2xl bg-[#2F6B4F] hover:bg-[#25573F] text-white text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 shadow-sm transition-colors shrink-0"
+              >
+                <span className="whitespace-nowrap">
+                  {isEn ? 'Confirm · View App Guide' : 'ยืนยันขนาดตัวอักษร · ไปต่อ'}
+                </span>
                 <ArrowRight className="w-4 h-4 shrink-0" />
               </button>
             </>
@@ -1395,7 +1612,9 @@ export const FirstTimeOnboardingModal: React.FC<FirstTimeOnboardingModalProps> =
                 onClick={() => {
                   if (tourIndex > 0) {
                     setTourIndex((i) => i - 1);
-                  } else if (initialStage !== 'tour') {
+                  } else if (initialStage === 'language' || initialStage === 'font') {
+                    setStage('font');
+                  } else if (initialStage === 'goal') {
                     setGoalSubStep(3);
                     setStage('goal');
                   } else {

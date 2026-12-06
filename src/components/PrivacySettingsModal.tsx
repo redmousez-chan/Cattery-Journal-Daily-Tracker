@@ -70,6 +70,7 @@ import {
   formatLocalDateKey,
   formatPeriodRangeLabel,
   getFolderLabel,
+  normalizeDashboardWidgets,
   normalizeTimePeriodSchedule,
 } from '../data/dimensions';
 import { PWAInstallButton } from './PWAInstallButton';
@@ -3043,7 +3044,7 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                   </div>
 
                   <div className="space-y-2">
-                    {state.dashboardConfig.map((widget, idx, list) => {
+                    {normalizeDashboardWidgets(state.dashboardConfig).map((widget, idx, list) => {
                       const meta = WIDGET_LABELS[widget.id];
                       if (!meta) return null;
                       return (

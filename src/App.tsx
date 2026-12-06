@@ -407,14 +407,7 @@ export default function App() {
     try {
       return !localStorage.getItem(LANGUAGE_CHOSEN_KEY) ? 'language' : 'goal';
     } catch {
-      return 'goal';
-    }
-  });
-  const [initialFontModalOpen, setInitialFontModalOpen] = useState<boolean>(() => {
-    try {
-      return !localStorage.getItem(HAS_SELECTED_INITIAL_FONT_KEY);
-    } catch {
-      return false;
+      return 'language';
     }
   });
   const [onboardingModalOpen, setOnboardingModalOpen] = useState<boolean>(() => {
@@ -425,6 +418,16 @@ export default function App() {
       // ignore storage errors
     }
     return !state.hasCompletedWelcomeOnboarding && state.goals.length === 0;
+  });
+  const [initialFontModalOpen, setInitialFontModalOpen] = useState<boolean>(() => {
+    try {
+      // On brand-new launch (no language chosen yet), FirstTimeOnboardingModal handles Step 1 Language -> Step 2 Font Size -> Step 3 Tour in order.
+      const langChosen = Boolean(localStorage.getItem(LANGUAGE_CHOSEN_KEY));
+      if (!langChosen) return false;
+      return !localStorage.getItem(HAS_SELECTED_INITIAL_FONT_KEY);
+    } catch {
+      return false;
+    }
   });
   const [googleFitSyncBusy, setGoogleFitSyncBusy] = useState(false);
   const googleFitSyncBusyRef = useRef(false);
@@ -481,6 +484,7 @@ export default function App() {
   );
 
   const openOnboardingGuide = useCallback((stage: OnboardingStartStage) => {
+    setInitialFontModalOpen(false);
     setOnboardingStartStage(stage);
     setOnboardingModalOpen(true);
   }, []);
@@ -499,7 +503,7 @@ export default function App() {
     setPrivacyOpen(false);
     setCustomizeMode(false);
     setActiveTab('dashboard');
-    setInitialFontModalOpen(true);
+    setInitialFontModalOpen(false);
     setOnboardingStartStage('language');
     setOnboardingModalOpen(true);
   }, [resetAllData]);
@@ -3631,15 +3635,28 @@ export default function App() {
         }}
       />
 
-      {/* Unified 3-Stage Onboarding & 4-Screen Interactive App Tour */}
+      {/* Unified 3-Stage Onboarding (Language -> Font Size -> 4-Screen Interactive App Tour) */}
       <FirstTimeOnboardingModal
         isOpen={onboardingModalOpen && !initialFontModalOpen}
         language={state.language}
+        fontSize={state.fontSize || 'normal'}
         initialStage={onboardingStartStage}
         cloudUser={cloudUser}
         cloudSyncBusy={cloudSyncBusy}
         onSignInCloud={() => handleSignInCloud({ fromOnboarding: true })}
         onSelectLanguage={handleChooseInitialLanguage}
+        onSelectFontSize={(size) => {
+          setFontSize(size);
+        }}
+        onConfirmFontSize={(size) => {
+          setFontSize(size);
+          try {
+            localStorage.setItem(HAS_SELECTED_INITIAL_FONT_KEY, 'true');
+          } catch {
+            // ignore storage errors
+          }
+          setInitialFontModalOpen(false);
+        }}
         onSaveFirstGoal={(payload) => {
           completeFirstTimeOnboarding(payload);
         }}
@@ -3649,11 +3666,13 @@ export default function App() {
         onFinishAll={() => {
           try {
             localStorage.setItem(LANGUAGE_CHOSEN_KEY, state.language);
+            localStorage.setItem(HAS_SELECTED_INITIAL_FONT_KEY, 'true');
           } catch {
             // ignore storage errors
           }
           dismissWelcomeOnboarding();
           markTutorialSeen();
+          setInitialFontModalOpen(false);
           setOnboardingModalOpen(false);
           setActiveTab('dashboard');
           showActionToast(
@@ -3666,11 +3685,13 @@ export default function App() {
         onSkip={() => {
           try {
             localStorage.setItem(LANGUAGE_CHOSEN_KEY, state.language);
+            localStorage.setItem(HAS_SELECTED_INITIAL_FONT_KEY, 'true');
           } catch {
             // ignore storage errors
           }
           dismissWelcomeOnboarding();
           markTutorialSeen();
+          setInitialFontModalOpen(false);
           setOnboardingModalOpen(false);
           setActiveTab('dashboard');
         }}

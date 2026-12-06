@@ -10,7 +10,7 @@ interface FirstTimeFontSizeModalProps {
   onConfirm: (size: AppFontSize) => void;
 }
 
-interface FontChoiceOption {
+export interface FontChoiceOption {
   id: AppFontSize;
   labelTh: string;
   labelEn: string;
@@ -22,10 +22,20 @@ interface FontChoiceOption {
   isElderly?: boolean;
 }
 
-const FONT_CHOICE_OPTIONS: FontChoiceOption[] = [
+export const FONT_CHOICE_OPTIONS: FontChoiceOption[] = [
+  {
+    id: 'small',
+    labelTh: 'เล็ก',
+    labelEn: 'Small',
+    subTh: 'กะทัดรัด เห็นข้อมูลต่อหน้าได้มากขึ้น',
+    subEn: 'Compact size to view more content per screen',
+    previewRootPx: 14,
+    badgeTh: '88% · 14px',
+    badgeEn: '88% · 14px',
+  },
   {
     id: 'normal',
-    labelTh: 'ขนาดปกติ',
+    labelTh: 'ปกติ',
     labelEn: 'Normal',
     subTh: 'มาตรฐานสมดุล อ่านง่ายพอดีตา',
     subEn: 'Balanced everyday reading size',
@@ -35,20 +45,30 @@ const FONT_CHOICE_OPTIONS: FontChoiceOption[] = [
   },
   {
     id: 'large',
-    labelTh: 'ขนาดใหญ่',
+    labelTh: 'ใหญ่',
     labelEn: 'Large',
-    subTh: 'ขยายตัวหนังสือใหญ่ขึ้นเล็กน้อย',
-    subEn: 'Slightly larger, comfortable reading',
+    subTh: 'ขยายตัวหนังสือใหญ่ขึ้น อ่านสบายตา',
+    subEn: 'Larger, comfortable everyday reading',
     previewRootPx: 18,
     badgeTh: '112% · 18px',
     badgeEn: '112% · 18px',
+  },
+  {
+    id: 'xlarge',
+    labelTh: 'ใหญ่มาก',
+    labelEn: 'Very Large',
+    subTh: 'ตัวอักษรคมชัดพิเศษ คงหน้าจอแบบปกติ',
+    subEn: 'Extra-clear text while keeping standard layout',
+    previewRootPx: 19,
+    badgeTh: '120% · 19px',
+    badgeEn: '120% · 19px',
   },
   {
     id: 'xxlarge',
     labelTh: 'ใหญ่พิเศษ (XL)',
     labelEn: 'Extra Large (XL)',
     subTh: 'ตัวอักษรใหญ่ชัด + ปุ่มกดใหญ่ขึ้น',
-    subEn: 'Extra-clear text + larger tap targets',
+    subEn: 'Extra-large text + larger tap targets',
     previewRootPx: 20,
     badgeTh: '125% · 20px',
     badgeEn: '125% · 20px',
@@ -67,11 +87,12 @@ const FONT_CHOICE_OPTIONS: FontChoiceOption[] = [
   },
 ];
 
-function getPreviewPxForFontSize(size: AppFontSize): number {
+export function getPreviewPxForFontSize(size: AppFontSize): number {
   if (size === 'small') return 14;
   if (size === 'normal') return 16;
   if (size === 'large') return 18;
-  if (size === 'xlarge' || size === 'xxlarge') return 20;
+  if (size === 'xlarge') return 19;
+  if (size === 'xxlarge') return 20;
   return 21;
 }
 

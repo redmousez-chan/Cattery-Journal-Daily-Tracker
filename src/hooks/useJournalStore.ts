@@ -31,6 +31,7 @@ import {
   getIsoWeekKey,
   inferAutoTags,
   inferDefaultExpenseCategory,
+  normalizeDashboardWidgets,
   normalizeTimePeriodSchedule,
   pickDiverseCatCoat,
   pickUniqueCatName,
@@ -481,27 +482,9 @@ function migrateState(rawInput: Partial<AppState> | null | undefined): AppState 
     ? (parsed.accentTheme as AccentTheme)
     : 'forest';
 
-  const existingWidgets = Array.isArray(parsed.dashboardConfig)
-    ? parsed.dashboardConfig.filter((w: any) =>
-        DEFAULT_DASHBOARD_WIDGETS.some((dw) => dw.id === w?.id)
-      )
-    : [];
-  const hasWeatherOrColor = existingWidgets.some(
-    (ew: any) => ew.id === 'weather' || ew.id === 'auspiciousColors'
+  const mergedWidgets: DashboardWidgetConfig[] = normalizeDashboardWidgets(
+    Array.isArray(parsed.dashboardConfig) ? parsed.dashboardConfig : undefined
   );
-  // If user is migrating from older config without Present->Future weather/color cards, place new cards cleanly in Present->Future order
-  const mergedWidgets: DashboardWidgetConfig[] =
-    existingWidgets.length === 0 || !hasWeatherOrColor
-      ? DEFAULT_DASHBOARD_WIDGETS.map((dw) => {
-          const prev = existingWidgets.find((ew: any) => ew.id === dw.id);
-          return prev ? { id: dw.id, visible: Boolean(prev.visible) } : dw;
-        })
-      : [
-          ...existingWidgets,
-          ...DEFAULT_DASHBOARD_WIDGETS.filter(
-            (dw) => !existingWidgets.some((ew: any) => ew.id === dw.id)
-          ),
-        ];
 
   const rawFolders =
     Array.isArray(parsed.customFolders) && parsed.customFolders.length > 0
@@ -1379,7 +1362,7 @@ export function useJournalStore() {
   const toggleDashboardWidget = useCallback((widgetId: DashboardWidgetId) => {
     setState((prev) => ({
       ...prev,
-      dashboardConfig: prev.dashboardConfig.map((w) =>
+      dashboardConfig: normalizeDashboardWidgets(prev.dashboardConfig).map((w) =>
         w.id === widgetId ? { ...w, visible: !w.visible } : w
       ),
     }));
@@ -1388,7 +1371,7 @@ export function useJournalStore() {
   const moveDashboardWidget = useCallback(
     (widgetId: DashboardWidgetId, direction: 'up' | 'down') => {
       setState((prev) => {
-        const list = [...prev.dashboardConfig];
+        const list = normalizeDashboardWidgets(prev.dashboardConfig);
         const idx = list.findIndex((w) => w.id === widgetId);
         if (idx === -1) return prev;
         const swapIdx = direction === 'up' ? idx - 1 : idx + 1;
@@ -1406,7 +1389,7 @@ export function useJournalStore() {
     (fromId: DashboardWidgetId, toId: DashboardWidgetId) => {
       if (fromId === toId) return;
       setState((prev) => {
-        const list = [...prev.dashboardConfig];
+        const list = normalizeDashboardWidgets(prev.dashboardConfig);
         const fromIdx = list.findIndex((w) => w.id === fromId);
         const toIdx = list.findIndex((w) => w.id === toId);
         if (fromIdx === -1 || toIdx === -1) return prev;
@@ -1419,7 +1402,10 @@ export function useJournalStore() {
   );
 
   const resetDashboardConfig = useCallback(() => {
-    setState((prev) => ({ ...prev, dashboardConfig: DEFAULT_DASHBOARD_WIDGETS }));
+    setState((prev) => ({
+      ...prev,
+      dashboardConfig: DEFAULT_DASHBOARD_WIDGETS.map((w) => ({ ...w })),
+    }));
   }, []);
 
   const toggleGoalsSection = useCallback((sectionId: GoalsSectionId) => {

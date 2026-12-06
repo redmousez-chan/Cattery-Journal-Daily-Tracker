@@ -257,48 +257,84 @@ export const CatComparisonWorkspace: React.FC<CatComparisonWorkspaceProps> = ({
         </div>
 
         {/* 2D Quadrant Coordinate Canvas */}
-        <div className="flex items-stretch gap-2 sm:gap-3">
+        <div data-senior-quadrant-wrap="true" className="flex items-stretch gap-2 sm:gap-3">
           {/* Y-Axis Label & Ticks */}
-          <div className="flex flex-col justify-between items-end py-2 text-[10px] font-mono-num text-[#5E6B63] dark:text-[#98A69D] shrink-0 w-9 sm:w-11 select-none">
-            <span>100%</span>
-            <span className="[writing-mode:vertical-rl] rotate-180 text-[10px] font-sans font-medium text-[#5E6B63] dark:text-[#98A69D] tracking-tight text-center leading-tight">
+          <div
+            data-senior-quadrant-yaxis="true"
+            data-senior-keep-size="true"
+            className="flex flex-col justify-between items-end py-2 text-[10px] font-mono-num text-[#5E6B63] dark:text-[#98A69D] shrink-0 w-9 sm:w-11 select-none"
+          >
+            <span data-senior-keep-size="true">100%</span>
+            <span
+              data-senior-keep-size="true"
+              className="[writing-mode:vertical-rl] rotate-180 text-[10px] font-sans font-medium text-[#5E6B63] dark:text-[#98A69D] tracking-tight text-center leading-tight"
+            >
               {isEn ? 'Cat Health' : 'สุขภาพน้องแมว'}
             </span>
-            <span>0%</span>
+            <span data-senior-keep-size="true">0%</span>
           </div>
 
           {/* Main Quadrant Field */}
           <div className="flex-1 min-w-0 space-y-1.5">
             <div
+              data-senior-quadrant-field="true"
               className="relative w-full h-[290px] sm:h-[340px] rounded-2xl border border-black/10 dark:border-white/12 overflow-hidden select-none"
               onClick={() => setSelectedPlotCatId(null)}
             >
               {/* 4 Soft Pastel Quadrant Backgrounds */}
               <div className="absolute inset-0 grid grid-cols-2 grid-rows-2 pointer-events-none">
                 {/* Top-Left: Building Up (X < 50, Y >= 50) */}
-                <div className="bg-[#FAF7E8] dark:bg-[#232216] border-r border-b border-dashed border-black/12 dark:border-white/12 p-2.5 sm:p-3 flex items-start justify-start">
-                  <span className="text-[11px] sm:text-xs font-semibold text-[#8C7022] dark:text-[#E5C973]">
+                <div
+                  data-senior-quadrant-cell="true"
+                  className="bg-[#FAF7E8] dark:bg-[#232216] border-r border-b border-dashed border-black/12 dark:border-white/12 p-2.5 sm:p-3 flex items-start justify-start"
+                >
+                  <span
+                    data-senior-quadrant-label="true"
+                    data-senior-keep-size="true"
+                    className="text-[11px] sm:text-xs font-semibold text-[#8C7022] dark:text-[#E5C973]"
+                  >
                     {isEn ? 'Building Up' : 'กำลังปั้น'}
                   </span>
                 </div>
 
                 {/* Top-Right: Champion Zone (X >= 50, Y >= 50) */}
-                <div className="bg-[#EAF5EE] dark:bg-[#162920] border-b border-dashed border-black/12 dark:border-white/12 p-2.5 sm:p-3 flex items-start justify-end text-right">
-                  <span className="text-[11px] sm:text-xs font-semibold text-[#2F6B4F] dark:text-[#7AC49D]">
+                <div
+                  data-senior-quadrant-cell="true"
+                  className="bg-[#EAF5EE] dark:bg-[#162920] border-b border-dashed border-black/12 dark:border-white/12 p-2.5 sm:p-3 flex items-start justify-end text-right"
+                >
+                  <span
+                    data-senior-quadrant-label="true"
+                    data-senior-keep-size="true"
+                    className="text-[11px] sm:text-xs font-semibold text-[#2F6B4F] dark:text-[#7AC49D]"
+                  >
                     {isEn ? 'Champion Zone' : 'โซนแชมป์'}
                   </span>
                 </div>
 
                 {/* Bottom-Left: Needs Care (X < 50, Y < 50) */}
-                <div className="bg-[#FDEFF2] dark:bg-[#2A191E] border-r border-dashed border-black/12 dark:border-white/12 p-2.5 sm:p-3 flex items-end justify-start">
-                  <span className="text-[11px] sm:text-xs font-semibold text-[#B8445E] dark:text-[#EE8FA5]">
+                <div
+                  data-senior-quadrant-cell="true"
+                  className="bg-[#FDEFF2] dark:bg-[#2A191E] border-r border-dashed border-black/12 dark:border-white/12 p-2.5 sm:p-3 flex items-end justify-start"
+                >
+                  <span
+                    data-senior-quadrant-label="true"
+                    data-senior-keep-size="true"
+                    className="text-[11px] sm:text-xs font-semibold text-[#B8445E] dark:text-[#EE8FA5]"
+                  >
                     {isEn ? 'Needs Care' : 'ต้องการคนดูแล'}
                   </span>
                 </div>
 
                 {/* Bottom-Right: Don't Forget to Feed (X >= 50, Y < 50) */}
-                <div className="bg-[#FEF2E7] dark:bg-[#2A1F16] p-2.5 sm:p-3 flex items-end justify-end text-right">
-                  <span className="text-[11px] sm:text-xs font-semibold text-[#B85E24] dark:text-[#F0A96E]">
+                <div
+                  data-senior-quadrant-cell="true"
+                  className="bg-[#FEF2E7] dark:bg-[#2A1F16] p-2.5 sm:p-3 flex items-end justify-end text-right"
+                >
+                  <span
+                    data-senior-quadrant-label="true"
+                    data-senior-keep-size="true"
+                    className="text-[11px] sm:text-xs font-semibold text-[#B85E24] dark:text-[#F0A96E]"
+                  >
                     {isEn ? "Don't Forget to Feed" : 'อย่าลืมป้อนข้าว'}
                   </span>
                 </div>
@@ -321,6 +357,7 @@ export const CatComparisonWorkspace: React.FC<CatComparisonWorkspaceProps> = ({
                     <button
                       key={row.cat.id}
                       type="button"
+                      data-elderly-compact="true"
                       onClick={(e) => {
                         e.stopPropagation();
                         setSelectedPlotCatId((prev) =>
@@ -372,6 +409,8 @@ export const CatComparisonWorkspace: React.FC<CatComparisonWorkspaceProps> = ({
                         )}
                       </span>
                       <span
+                        data-senior-quadrant-catname="true"
+                        data-senior-keep-size="true"
                         className={`mt-0.5 px-1.5 py-0.5 rounded-md text-[10px] font-semibold leading-none whitespace-nowrap shadow-xs max-w-[82px] truncate ${
                           isPicked
                             ? 'bg-[#2F6B4F] text-white'
@@ -391,12 +430,20 @@ export const CatComparisonWorkspace: React.FC<CatComparisonWorkspaceProps> = ({
             </div>
 
             {/* X-Axis Ticks & Label */}
-            <div className="flex items-center justify-between text-[10px] font-mono-num text-[#5E6B63] dark:text-[#98A69D] px-1">
-              <span>0%</span>
-              <span className="font-sans font-medium text-[11px]">
+            <div
+              data-senior-quadrant-xaxis="true"
+              data-no-elderly-wrap="true"
+              data-senior-keep-size="true"
+              className="flex items-center justify-between text-[10px] font-mono-num text-[#5E6B63] dark:text-[#98A69D] px-1"
+            >
+              <span data-senior-keep-size="true">0%</span>
+              <span
+                data-senior-keep-size="true"
+                className="font-sans font-medium text-[11px] text-center"
+              >
                 {isEn ? 'Goal Progress (0% – 100%)' : 'ความคืบหน้าของเป้าหมาย (0% – 100%)'}
               </span>
-              <span>100%</span>
+              <span data-senior-keep-size="true">100%</span>
             </div>
           </div>
         </div>

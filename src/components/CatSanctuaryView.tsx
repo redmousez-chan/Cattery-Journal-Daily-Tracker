@@ -1813,6 +1813,7 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                           <button
                             key={pc.key}
                             type="button"
+                            data-elderly-compact="true"
                             onClick={() => {
                               if (pc.kind === 'goal') {
                                 if (!isPendingGoalCat) {
@@ -1878,6 +1879,9 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                               />
                             </div>
                             <div
+                              data-senior-park-badge="true"
+                              data-senior-keep-size="true"
+                              data-no-elderly-wrap="true"
                               className={`absolute top-[92%] px-2 py-0.5 rounded-full text-[9px] sm:text-[10px] font-semibold shadow-sm backdrop-blur-sm border flex items-center gap-1 max-w-[140px] sm:max-w-[190px] whitespace-nowrap ${
                                 isPendingGoalCat
                                   ? 'bg-[#25302B]/95 text-[#F6E6B4] border-white/15'
@@ -1890,12 +1894,18 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                             >
                               <span className="truncate">{pc.label}</span>
                               {pc.kind === 'goal' && isHungryGoalCat && (
-                                <span className="shrink-0 text-[9px] text-amber-700 dark:text-amber-300 font-semibold">
+                                <span
+                                  data-senior-keep-size="true"
+                                  className="shrink-0 text-[9px] text-amber-700 dark:text-amber-300 font-semibold"
+                                >
                                   · {isEn ? 'Hungry' : 'อ้อนหิว'}
                                 </span>
                               )}
                               {pc.kind === 'goal' && !isPendingGoalCat && (
-                                <span className="shrink-0 px-1 py-0.2 rounded-full bg-amber-500/18 text-amber-800 dark:text-amber-200 text-[9px] font-mono-num">
+                                <span
+                                  data-senior-keep-size="true"
+                                  className="shrink-0 px-1 py-0.2 rounded-full bg-amber-500/18 text-amber-800 dark:text-amber-200 text-[9px] font-mono-num"
+                                >
                                   Lv.{pc.stats.level}
                                 </span>
                               )}
@@ -5267,11 +5277,11 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
 
               return (
                 <div className="rounded-2xl bg-[#FAF8F4] dark:bg-white/[0.04] border border-black/8 dark:border-white/10 p-4 space-y-3">
-                  <div className="flex items-center gap-3.5">
+                  <div data-senior-shop-detail="true" className="flex items-center gap-3.5">
                     <div className="w-20 h-20 p-1 rounded-2xl bg-white dark:bg-[#17211C] border border-black/6 dark:border-white/10 flex items-center justify-center overflow-hidden shrink-0">
                       <ShopItemIllustration itemId={activeItem.id} size={74} />
                     </div>
-                    <div className="min-w-0 flex-1">
+                    <div data-senior-shop-info="true" className="min-w-0 flex-1">
                       <div className="flex items-center justify-between gap-2">
                         <h3 className="text-sm sm:text-base font-semibold truncate">{itemName}</h3>
                         <span className="text-xs font-mono-num font-semibold text-[#9A6012] dark:text-[#F0B45A] shrink-0">
@@ -5296,8 +5306,10 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                             : `${activeItem.priceCoins} เหรียญ`}
                         </span>
                       </div>
-                      <div className="mt-1 flex flex-wrap items-center gap-1.5">
+                      <div className="mt-1 flex flex-wrap items-center gap-1.5 w-full">
                         <span
+                          data-senior-shop-room-badge="true"
+                          data-senior-keep-size="true"
                           className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[10px] font-semibold ${
                             sceneUnlocked
                               ? 'bg-[#2F6B4F]/10 text-[#2F6B4F] dark:text-[#7AC49D]'
@@ -5315,7 +5327,10 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                           )}
                         </span>
                       </div>
-                      <p className="text-xs text-[#5E6B63] dark:text-[#98A69D] mt-1 leading-relaxed">
+                      <p
+                        data-senior-shop-desc="true"
+                        className="text-xs text-[#5E6B63] dark:text-[#98A69D] mt-1 leading-relaxed"
+                      >
                         {itemDesc}
                       </p>
                     </div>
