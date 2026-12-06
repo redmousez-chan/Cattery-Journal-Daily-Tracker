@@ -1011,13 +1011,13 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
                 <div
                   key={goal.id}
                   data-senior-stack="true"
-                  className={`rounded-2xl border p-3.5 flex items-center justify-between gap-3 ${
+                  className={`rounded-2xl border p-3.5 flex flex-col gap-2.5 ${
                     isHof
                       ? 'bg-[#FFFDF5] dark:bg-[#231D12] border-amber-400/45'
                       : 'bg-[#FAF8F4] dark:bg-white/[0.04] border-black/8 dark:border-white/10'
                   }`}
                 >
-                  <div className="min-w-0 flex-1">
+                  <div className="w-full min-w-0 space-y-1">
                     <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
                       <span className="font-medium" style={{ color: dim.accentHex }}>
                         {isEn ? dim.labelEn : dim.labelTh}
@@ -1039,44 +1039,46 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
                           : 'จบเป้า (ไม่เข้าเกณฑ์คลัง)'}
                       </span>
                     </div>
-                    <div className="text-sm font-semibold line-clamp-2 break-words leading-snug mt-0.5">
+                    <div className="text-sm font-semibold whitespace-normal break-words leading-snug">
                       {goal.title}
                     </div>
+                  </div>
+                  <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-black/6 dark:border-white/8">
                     <div className="text-[11px] font-mono-num text-[#5E6B63] dark:text-[#98A69D]">
                       {pct}% · {goal.completedAt || goal.targetDate}
                     </div>
-                  </div>
-                  <div
-                    data-senior-ended-actions="true"
-                    className="flex items-center gap-1.5 shrink-0"
-                  >
-                    {onOpenGoalCompletion && (
-                      <button
-                        type="button"
-                        onClick={() => onOpenGoalCompletion(goal.id)}
-                        className="min-h-[36px] px-3 rounded-xl bg-white dark:bg-[#17211C] border border-black/12 dark:border-white/15 hover:border-[#2F6B4F] text-xs font-medium inline-flex items-center gap-1.5 shrink-0"
-                      >
-                        <RotateCcw className="w-3.5 h-3.5" />
-                        <span>{isEn ? 'Renew' : 'ต่ออายุ'}</span>
-                      </button>
-                    )}
-                    {onDismissGoalCompletionAlert && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          onDismissGoalCompletionAlert(goal.id, true);
-                          onActionToast?.(
-                            isEn ? 'Ended goal card dismissed' : 'ปิดการ์ดเป้าหมายที่สิ้นสุดแล้ว',
-                            goal.title
-                          );
-                        }}
-                        aria-label={isEn ? 'Hide permanently' : 'ปิดทิ้ง ไม่ต้องแสดงอีก'}
-                        title={isEn ? 'Hide permanently' : 'ปิดทิ้ง ไม่ต้องแสดงอีก'}
-                        className="min-h-[36px] min-w-[36px] rounded-xl bg-white dark:bg-[#17211C] border border-black/10 dark:border-white/15 text-[#5E6B63] hover:text-rose-600 hover:border-rose-400/50 flex items-center justify-center shrink-0 transition-colors"
-                      >
-                        <X className="w-3.5 h-3.5" />
-                      </button>
-                    )}
+                    <div
+                      data-senior-ended-actions="true"
+                      className="flex items-center gap-1.5 shrink-0"
+                    >
+                      {onOpenGoalCompletion && (
+                        <button
+                          type="button"
+                          onClick={() => onOpenGoalCompletion(goal.id)}
+                          className="min-h-[36px] px-3 rounded-xl bg-white dark:bg-[#17211C] border border-black/12 dark:border-white/15 hover:border-[#2F6B4F] text-xs font-medium inline-flex items-center gap-1.5 shrink-0"
+                        >
+                          <RotateCcw className="w-3.5 h-3.5" />
+                          <span>{isEn ? 'Renew' : 'ต่ออายุ'}</span>
+                        </button>
+                      )}
+                      {onDismissGoalCompletionAlert && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            onDismissGoalCompletionAlert(goal.id, true);
+                            onActionToast?.(
+                              isEn ? 'Ended goal card dismissed' : 'ปิดการ์ดเป้าหมายที่สิ้นสุดแล้ว',
+                              goal.title
+                            );
+                          }}
+                          aria-label={isEn ? 'Hide permanently' : 'ปิดทิ้ง ไม่ต้องแสดงอีก'}
+                          title={isEn ? 'Hide permanently' : 'ปิดทิ้ง ไม่ต้องแสดงอีก'}
+                          className="min-h-[36px] min-w-[36px] rounded-xl bg-white dark:bg-[#17211C] border border-black/10 dark:border-white/15 text-[#5E6B63] hover:text-rose-600 hover:border-rose-400/50 flex items-center justify-center shrink-0 transition-colors"
+                        >
+                          <X className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                    </div>
                   </div>
                 </div>
               );

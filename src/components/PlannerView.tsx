@@ -18,7 +18,9 @@ import {
   Hash,
   ImagePlus,
   List,
+  Pencil,
   Plus,
+  RefreshCw,
   RotateCcw,
   Settings,
   Smile,
@@ -66,7 +68,9 @@ import {
 } from '../data/dimensions';
 import {
   createGoogleCalendarEvent,
+  ensureGoogleCalendarWriteToken,
   getTokenForEmail,
+  updateGoogleCalendarEvent,
 } from '../services/googleWorkspace';
 import { DONE_WATERMARK_URL, getGoalPeriodStatus } from '../utils/goalPeriod';
 import { getLogicalTodayKey } from '../utils/logicalDate';
@@ -527,6 +531,19 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
     startTime: string;
   } | null>(null);
 
+  // Edit Calendar Event modal (supports Google Calendar PATCH sync back + local edits)
+  const [editingCalendarEvent, setEditingCalendarEvent] = useState<CalendarEventItem | null>(null);
+  const [editCalTitle, setEditCalTitle] = useState('');
+  const [editCalDate, setEditCalDate] = useState('');
+  const [editCalAllDay, setEditCalAllDay] = useState(false);
+  const [editCalStart, setEditCalStart] = useState('09:00');
+  const [editCalEnd, setEditCalEnd] = useState('10:00');
+  const [editCalDesc, setEditCalDesc] = useState('');
+  const [editCalConfirmOpen, setEditCalConfirmOpen] = useState(false);
+  const [editCalSaving, setEditCalSaving] = useState(false);
+  const [editCalError, setEditCalError] = useState('');
+  const [recentlySyncedEventId, setRecentlySyncedEventId] = useState<string | null>(null);
+
   const selectedDateObj = useMemo(() => new Date(`${selectedDate}T00:00:00`), [selectedDate]);
   const todayKey = getLogicalTodayKey(state.customDayStart);
   useEffect(() => {
@@ -920,6 +937,106 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
       showNotice(err?.message || 'ไม่สามารถบันทึกกิจกรรมลง Google Calendar ได้');
     } finally {
       setPendingGoogleEvent(null);
+    }
+  };
+
+  const openEditCalendarEvent = (ev: CalendarEventItem) => {
+    const isAllDay = ev.startTime === 'ทั้งวัน' || !/^\d{2}:\d{2}$/.test(ev.startTime);
+    const normStart = isAllDay ? '09:00' : ev.startTime.slice(0, 5);
+    let normEnd = ev.endTime && /^\d{2}:\d{2}$/.test(ev.endTime) ? ev.endTime.slice(0, 5) : '';
+    if (!normEnd) {
+      const [h, m] = normStart.split(':').map(Number);
+      const endHour = Math.min(23, (h || 9) + 1);
+      normEnd = `${String(endHour).padStart(2, '0')}:${String(m || 0).padStart(2, '0')}`;
+    }
+    setEditingCalendarEvent(ev);
+    setEditCalTitle(ev.title || '');
+    setEditCalDate(ev.date || selectedDate);
+    setEditCalAllDay(isAllDay);
+    setEditCalStart(normStart);
+    setEditCalEnd(normEnd);
+    setEditCalDesc(ev.description || '');
+    setEditCalConfirmOpen(false);
+    setEditCalError('');
+  };
+
+  const executeSaveCalendarEvent = async () => {
+    if (!editingCalendarEvent) return;
+    const cleanTitle = editCalTitle.trim();
+    if (!cleanTitle) {
+      setEditCalError(isEn ? 'Please enter an event title.' : 'กรุณากรอกชื่อนัดหมาย');
+      return;
+    }
+
+    setEditCalSaving(true);
+    setEditCalError('');
+    try {
+      if (editingCalendarEvent.source === 'google') {
+        const updates = {
+          title: cleanTitle,
+          date: editCalDate || editingCalendarEvent.date,
+          isAllDay: editCalAllDay,
+          startTime: editCalAllDay ? undefined : editCalStart,
+          endTime: editCalAllDay ? undefined : editCalEnd,
+          description: editCalDesc,
+        };
+
+        let token = await ensureGoogleCalendarWriteToken();
+        let updated: CalendarEventItem;
+        try {
+          updated = await updateGoogleCalendarEvent(token, editingCalendarEvent, updates);
+        } catch (err: any) {
+          if (err?.name === 'INSUFFICIENT_CALENDAR_SCOPE') {
+            // Upgrade from calendar.readonly -> calendar.events and retry PATCH once
+            token = await ensureGoogleCalendarWriteToken({ forceUpgrade: true });
+            updated = await updateGoogleCalendarEvent(token, editingCalendarEvent, updates);
+          } else {
+            throw err;
+          }
+        }
+
+        onMergeCalendarEvents([updated]);
+        setRecentlySyncedEventId(updated.id);
+        window.setTimeout(() => {
+          setRecentlySyncedEventId((prev) => (prev === updated.id ? null : prev));
+        }, 6000);
+        const msg = isEn
+          ? `Updated "${updated.title}" and synced back to Google Calendar ✓`
+          : `แก้ไข "${updated.title}" และซิงก์กลับเข้า Google Calendar เรียบร้อยแล้ว ✓`;
+        showNotice(msg);
+        onActionToast?.(
+          isEn ? 'Synced to Google Calendar ✓' : 'ซิงก์กลับ Google Calendar แล้ว ✓',
+          updated.title
+        );
+      } else {
+        const updatedLocal: CalendarEventItem = {
+          ...editingCalendarEvent,
+          title: cleanTitle,
+          date: editCalDate || editingCalendarEvent.date,
+          startTime: editCalAllDay ? 'ทั้งวัน' : editCalStart,
+          endTime: editCalAllDay ? undefined : editCalEnd,
+          description: editCalDesc.trim() || undefined,
+        };
+        onMergeCalendarEvents([updatedLocal]);
+        const msg = isEn
+          ? `Updated "${updatedLocal.title}"`
+          : `บันทึกการแก้ไขนัดหมาย "${updatedLocal.title}" แล้ว`;
+        showNotice(msg);
+        onActionToast?.(isEn ? 'Event updated' : 'แก้ไขนัดหมายแล้ว', updatedLocal.title);
+      }
+
+      setEditingCalendarEvent(null);
+      setEditCalConfirmOpen(false);
+    } catch (err: any) {
+      setEditCalConfirmOpen(false);
+      setEditCalError(
+        err?.message ||
+          (isEn
+            ? 'Failed to update event on Google Calendar. Please grant calendar edit permission and try again.'
+            : 'ไม่สามารถอัปเดตนัดหมายบน Google Calendar ได้ กรุณาอนุญาตสิทธิ์แก้ไขปฏิทิน (calendar.events) แล้วลองอีกครั้ง')
+      );
+    } finally {
+      setEditCalSaving(false);
     }
   };
 
@@ -2672,14 +2789,37 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                   {dayEvents.map((ev) => (
                     <div
                       key={ev.id}
-                      className="py-2.5 first:pt-0.5 last:pb-0.5 flex items-center justify-between gap-3"
+                      className="py-2.5 first:pt-0.5 last:pb-0.5 flex items-center justify-between gap-2.5"
                     >
-                      <div className="flex-1 flex items-start gap-3 min-w-0">
+                      <button
+                        type="button"
+                        onClick={() => openEditCalendarEvent(ev)}
+                        className="flex-1 flex items-start gap-3 min-w-0 text-left rounded-xl hover:bg-[#175B57]/6 dark:hover:bg-white/5 px-1.5 py-1 -mx-1.5 transition-colors cursor-pointer"
+                        title={
+                          ev.source === 'google'
+                            ? isEn
+                              ? 'Tap to edit & sync back to Google Calendar'
+                              : 'แตะเพื่อแก้ไขและซิงก์กลับเข้า Google Calendar'
+                            : isEn
+                            ? 'Tap to edit event'
+                            : 'แตะเพื่อแก้ไขนัดหมาย'
+                        }
+                      >
                         <span className="min-w-[54px] pt-0.5 text-xs font-mono-num font-semibold text-[#175B57] dark:text-[#7CD0CE] shrink-0 whitespace-nowrap">
                           {ev.startTime}
                         </span>
                         <div className="flex-1 min-w-0">
-                          <div className="text-sm font-medium leading-snug break-words">{ev.title}</div>
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="text-sm font-medium leading-snug break-words">
+                              {ev.title}
+                            </span>
+                            {recentlySyncedEventId === ev.id && (
+                              <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 text-[10px] font-semibold whitespace-nowrap">
+                                <CheckCircle2 className="w-3 h-3 shrink-0" />
+                                <span>{isEn ? 'Synced' : 'ซิงก์กลับแล้ว'}</span>
+                              </span>
+                            )}
+                          </div>
                           <div className="text-xs text-[#5E6B63] dark:text-[#98A69D] mt-0.5 break-words">
                             {ev.source === 'google'
                               ? `Google Calendar (${ev.accountLabel === 'work' ? 'งาน' : 'ส่วนตัว'})`
@@ -2692,23 +2832,47 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                               : 'นัดหมายส่วนตัว'}
                             {ev.endTime ? ` · ${ev.startTime}–${ev.endTime}` : ''}
                           </div>
+                          {ev.description && (
+                            <div className="text-[11px] text-[#5E6B63] dark:text-[#98A69D] mt-0.5 line-clamp-2 break-words">
+                              {ev.description}
+                            </div>
+                          )}
                         </div>
-                      </div>
-                      {ev.source === 'local' && (
+                      </button>
+                      <div className="flex items-center gap-1.5 shrink-0">
                         <button
                           type="button"
-                          onClick={() =>
-                            setPendingGoogleEvent({
-                              title: ev.title,
-                              date: ev.date,
-                              startTime: ev.startTime === 'ทั้งวัน' ? '09:00' : ev.startTime,
-                            })
+                          onClick={() => openEditCalendarEvent(ev)}
+                          aria-label={isEn ? 'Edit event' : 'แก้ไขนัดหมาย'}
+                          title={
+                            ev.source === 'google'
+                              ? isEn
+                                ? 'Edit & sync to Google Calendar'
+                                : 'แก้ไขและซิงก์กลับ Google Calendar'
+                              : isEn
+                              ? 'Edit event'
+                              : 'แก้ไขนัดหมาย'
                           }
-                          className="min-h-[34px] px-2.5 rounded-xl border border-[#175B57]/25 text-[11px] font-medium text-[#175B57] dark:text-[#7CD0CE] whitespace-nowrap shrink-0"
+                          className="min-h-[34px] min-w-[34px] rounded-xl border border-[#175B57]/20 text-[#175B57] dark:text-[#7CD0CE] hover:bg-[#175B57]/10 flex items-center justify-center shrink-0 transition-colors"
                         >
-                          Google Cal
+                          <Pencil className="w-3.5 h-3.5" />
                         </button>
-                      )}
+                        {ev.source === 'local' && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setPendingGoogleEvent({
+                                title: ev.title,
+                                date: ev.date,
+                                startTime: ev.startTime === 'ทั้งวัน' ? '09:00' : ev.startTime,
+                              })
+                            }
+                            className="min-h-[34px] px-2.5 rounded-xl border border-[#175B57]/25 text-[11px] font-medium text-[#175B57] dark:text-[#7CD0CE] whitespace-nowrap shrink-0"
+                          >
+                            Google Cal
+                          </button>
+                        )}
+                      </div>
                     </div>
                   ))}
 
@@ -4025,6 +4189,234 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                 <span>ยืนยันส่งกิจกรรม</span>
               </button>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* Edit Calendar Event Modal (with Google Calendar PATCH Sync Back & Explicit Confirmation) */}
+      {editingCalendarEvent && (
+        <div
+          className="fixed inset-0 z-50 bg-black/55 backdrop-blur-sm flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-label={isEn ? 'Edit schedule event' : 'แก้ไขรายการนัดหมาย'}
+          onClick={() => {
+            if (!editCalSaving) {
+              setEditingCalendarEvent(null);
+              setEditCalConfirmOpen(false);
+            }
+          }}
+        >
+          <div
+            className="w-full max-w-md max-h-[90vh] overflow-y-auto bg-white dark:bg-[#17211C] rounded-3xl p-5 sm:p-6 border border-black/10 dark:border-white/15 shadow-2xl space-y-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0 flex-1">
+                <h3 className="text-base font-bold text-[#1A2620] dark:text-[#EDF2EE] break-words">
+                  {editingCalendarEvent.source === 'google'
+                    ? isEn
+                      ? 'Edit Google Calendar Event'
+                      : 'แก้ไขนัดหมาย Google Calendar'
+                    : isEn
+                    ? 'Edit Schedule Event'
+                    : 'แก้ไขรายการนัดหมาย'}
+                </h3>
+                <p className="text-xs text-[#5E6B63] dark:text-[#98A69D] mt-0.5 break-words">
+                  {editingCalendarEvent.source === 'google'
+                    ? isEn
+                      ? 'Changes will sync back directly to your Google Calendar.'
+                      : 'เมื่อบันทึก ระบบจะอัปเดตและซิงก์กลับเข้า Google Calendar ของคุณทันที'
+                    : isEn
+                    ? 'Update the title, date, time, or details for this schedule item.'
+                    : 'ปรับแก้ชื่อนัดหมาย วันที่ เวลา หรือรายละเอียดได้เลย'}
+                </p>
+              </div>
+              <button
+                type="button"
+                disabled={editCalSaving}
+                onClick={() => {
+                  setEditingCalendarEvent(null);
+                  setEditCalConfirmOpen(false);
+                }}
+                aria-label={isEn ? 'Close' : 'ปิด'}
+                className="w-9 h-9 rounded-xl bg-[#F3F0E9] dark:bg-white/10 text-[#1A2620] dark:text-[#EDF2EE] flex items-center justify-center shrink-0"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {editCalError && (
+              <div className="rounded-xl bg-rose-500/10 border border-rose-500/25 px-3 py-2 text-xs text-rose-700 dark:text-rose-300 break-words">
+                {editCalError}
+              </div>
+            )}
+
+            <div className="space-y-3">
+              <div className="space-y-1">
+                <label className="text-xs font-semibold text-[#1A2620] dark:text-[#EDF2EE]">
+                  {isEn ? 'Event Title' : 'ชื่อนัดหมาย'}
+                </label>
+                <input
+                  type="text"
+                  value={editCalTitle}
+                  disabled={editCalSaving}
+                  onChange={(e) => setEditCalTitle(e.target.value)}
+                  placeholder={isEn ? 'Meeting, doctor appointment...' : 'เช่น ประชุมทีม, นัดหมอ...'}
+                  className="w-full h-11 px-3.5 rounded-xl border border-black/12 dark:border-white/15 bg-[#FAF8F4] dark:bg-[#101814] text-sm"
+                />
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="space-y-1">
+                  <label className="text-xs font-semibold text-[#1A2620] dark:text-[#EDF2EE]">
+                    {isEn ? 'Date' : 'วันที่'}
+                  </label>
+                  <input
+                    type="date"
+                    value={editCalDate}
+                    disabled={editCalSaving}
+                    onChange={(e) => setEditCalDate(e.target.value)}
+                    className="w-full h-11 px-3 rounded-xl border border-black/12 dark:border-white/15 bg-[#FAF8F4] dark:bg-[#101814] text-sm font-mono-num"
+                  />
+                </div>
+                <div className="flex items-end pb-1">
+                  <label className="inline-flex items-center gap-2 text-xs font-semibold text-[#1A2620] dark:text-[#EDF2EE] cursor-pointer select-none min-h-[40px]">
+                    <input
+                      type="checkbox"
+                      checked={editCalAllDay}
+                      disabled={editCalSaving}
+                      onChange={(e) => setEditCalAllDay(e.target.checked)}
+                      className="w-4 h-4 rounded accent-[#2F6B4F]"
+                    />
+                    <span>{isEn ? 'All-day event' : 'นัดหมายทั้งวัน'}</span>
+                  </label>
+                </div>
+              </div>
+
+              {!editCalAllDay && (
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="space-y-1">
+                    <label className="text-xs font-semibold text-[#1A2620] dark:text-[#EDF2EE]">
+                      {isEn ? 'Start Time' : 'เวลาเริ่มต้น'}
+                    </label>
+                    <input
+                      type="time"
+                      value={editCalStart}
+                      disabled={editCalSaving}
+                      onChange={(e) => setEditCalStart(e.target.value)}
+                      className="w-full h-11 px-3 rounded-xl border border-black/12 dark:border-white/15 bg-[#FAF8F4] dark:bg-[#101814] text-sm font-mono-num"
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <label className="text-xs font-semibold text-[#1A2620] dark:text-[#EDF2EE]">
+                      {isEn ? 'End Time' : 'เวลาสิ้นสุด'}
+                    </label>
+                    <input
+                      type="time"
+                      value={editCalEnd}
+                      disabled={editCalSaving}
+                      onChange={(e) => setEditCalEnd(e.target.value)}
+                      className="w-full h-11 px-3 rounded-xl border border-black/12 dark:border-white/15 bg-[#FAF8F4] dark:bg-[#101814] text-sm font-mono-num"
+                    />
+                  </div>
+                </div>
+              )}
+
+              <div className="space-y-1">
+                <label className="text-xs font-semibold text-[#1A2620] dark:text-[#EDF2EE]">
+                  {isEn ? 'Description / Notes' : 'รายละเอียดเพิ่มเติม'}
+                </label>
+                <textarea
+                  rows={3}
+                  value={editCalDesc}
+                  disabled={editCalSaving}
+                  onChange={(e) => setEditCalDesc(e.target.value)}
+                  placeholder={isEn ? 'Optional notes or meeting link...' : 'รายละเอียด สถานที่ หรือโน้ตเพิ่มเติม...'}
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-black/12 dark:border-white/15 bg-[#FAF8F4] dark:bg-[#101814] text-sm resize-none"
+                />
+              </div>
+            </div>
+
+            {editCalConfirmOpen && editingCalendarEvent.source === 'google' ? (
+              <div className="rounded-2xl bg-[#EDF7F0] dark:bg-[#12261C] border border-[#2F6B4F]/30 p-3.5 space-y-3">
+                <div className="text-xs font-semibold text-[#1A2620] dark:text-[#EDF2EE] break-words">
+                  {isEn
+                    ? `Confirm updating "${editCalTitle.trim()}" on Google Calendar (${editCalDate}${
+                        editCalAllDay ? ' · All day' : ` · ${editCalStart}–${editCalEnd}`
+                      })?`
+                    : `ยืนยันการอัปเดต "${editCalTitle.trim()}" (${editCalDate}${
+                        editCalAllDay ? ' · ทั้งวัน' : ` · ${editCalStart}–${editCalEnd}`
+                      }) กลับเข้า Google Calendar ของคุณใช่หรือไม่?`}
+                </div>
+                <div className="flex flex-wrap justify-end gap-2">
+                  <button
+                    type="button"
+                    disabled={editCalSaving}
+                    onClick={() => setEditCalConfirmOpen(false)}
+                    className="min-h-[40px] px-3.5 rounded-xl border border-black/12 dark:border-white/15 bg-white dark:bg-[#17211C] text-xs font-medium"
+                  >
+                    {isEn ? 'Back' : 'ย้อนกลับ'}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={editCalSaving}
+                    onClick={() => void executeSaveCalendarEvent()}
+                    className="min-h-[40px] px-4 rounded-xl bg-[#2F6B4F] hover:bg-[#25573F] text-white text-xs font-semibold inline-flex items-center gap-1.5 disabled:opacity-60"
+                  >
+                    <RefreshCw className={`w-3.5 h-3.5 shrink-0 ${editCalSaving ? 'animate-spin' : ''}`} />
+                    <span>
+                      {editCalSaving
+                        ? isEn
+                          ? 'Syncing...'
+                          : 'กำลังซิงก์กลับ...'
+                        : isEn
+                        ? 'Confirm & Sync Now'
+                        : 'ยืนยัน & ซิงก์กลับ Google Calendar'}
+                    </span>
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <div className="flex flex-wrap justify-end gap-2 pt-1">
+                <button
+                  type="button"
+                  disabled={editCalSaving}
+                  onClick={() => setEditingCalendarEvent(null)}
+                  className="min-h-[42px] px-4 rounded-xl border border-black/12 dark:border-white/15 text-xs font-medium"
+                >
+                  {isEn ? 'Cancel' : 'ยกเลิก'}
+                </button>
+                <button
+                  type="button"
+                  disabled={editCalSaving}
+                  onClick={() => {
+                    if (!editCalTitle.trim()) {
+                      setEditCalError(isEn ? 'Please enter an event title.' : 'กรุณากรอกชื่อนัดหมาย');
+                      return;
+                    }
+                    setEditCalError('');
+                    if (editingCalendarEvent.source === 'google') {
+                      setEditCalConfirmOpen(true);
+                    } else {
+                      void executeSaveCalendarEvent();
+                    }
+                  }}
+                  className="min-h-[42px] px-4 rounded-xl bg-[#2F6B4F] hover:bg-[#25573F] text-white text-xs font-semibold inline-flex items-center gap-1.5"
+                >
+                  <Check className="w-4 h-4 shrink-0" />
+                  <span>
+                    {editingCalendarEvent.source === 'google'
+                      ? isEn
+                        ? 'Save & Sync to Google Calendar'
+                        : 'บันทึก & ซิงก์กลับ Google Calendar'
+                      : isEn
+                      ? 'Save Changes'
+                      : 'บันทึกการแก้ไข'}
+                  </span>
+                </button>
+              </div>
+            )}
           </div>
         </div>
       )}

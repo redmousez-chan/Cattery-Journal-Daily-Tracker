@@ -98,6 +98,15 @@ import {
   registerDeviceBiometric,
 } from '../services/biometricLock';
 import {
+  cancelAllScheduledPhoneNotifications,
+  checkPhoneNotificationPermission,
+  isNativePhoneNotificationsSupported,
+  requestPhoneNotificationPermission,
+  sendTestPhoneNotification,
+  syncScheduledPhoneNotifications,
+  type PhoneNotificationPermission,
+} from '../services/nativeNotifications';
+import {
   connectBluetoothHeartRate,
   formatHealthSyncTimestamp,
   getLatestHealthRecordForDate,
@@ -398,13 +407,17 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
   const [biometricBusy, setBiometricBusy] = useState(false);
   const [biometricErrorMsg, setBiometricErrorMsg] = useState('');
   const [updatingApp, setUpdatingApp] = useState(false);
-  const [notifPermission, setNotifPermission] = useState<NotificationPermission | 'unsupported'>(() => {
+  const [notifPermission, setNotifPermission] = useState<PhoneNotificationPermission>(() => {
     try {
-      return typeof Notification !== 'undefined' ? Notification.permission : 'unsupported';
+      if (isNativePhoneNotificationsSupported()) return 'prompt';
+      if (typeof Notification === 'undefined') return 'unsupported';
+      return Notification.permission === 'default' ? 'prompt' : Notification.permission;
     } catch {
       return 'unsupported';
     }
   });
+  const [notifBusy, setNotifBusy] = useState(false);
+  const [scheduledNotifCount, setScheduledNotifCount] = useState<number | null>(null);
 
   // Journal folder quick add
   const [newFolderName, setNewFolderName] = useState('');
@@ -477,13 +490,13 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
       setBiometricSupported(false);
       setBiometricInWebView(false);
     }
-    try {
-      if (typeof Notification !== 'undefined') {
-        setNotifPermission(Notification.permission);
-      }
-    } catch {
-      setNotifPermission('unsupported');
-    }
+    void checkPhoneNotificationPermission()
+      .then((perm) => {
+        if (active) setNotifPermission(perm);
+      })
+      .catch(() => {
+        if (active) setNotifPermission('unsupported');
+      });
     return () => {
       active = false;
     };
@@ -603,60 +616,92 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
     setMobileSectionOpen(true);
   };
 
-  const handleRequestBrowserNotifications = async () => {
-    playGentleAlertChime();
-
-    if (typeof Notification === 'undefined') {
-      notify(
-        isEn
-          ? 'In-App Smart Alerts (chime + vibration + banner) are active! Note: WebView APKs block OS push notifications, so you can also export reminders to Phone Calendar (.ics).'
-          : 'เปิดการแจ้งเตือนในแอป (เสียงกระดิ่ง + สั่น + แถบเตือน) แล้ว! (ใน APK WebView สามารถกดส่งออก .ics ลงปฏิทินมือถือเพื่อรับเสียงเตือนขณะปิดแอปได้ค่ะ)'
-      );
-      return;
-    }
+  const handleToggleMasterPhoneNotifications = async (nextEnabled: boolean) => {
+    setNotifBusy(true);
     try {
-      const perm = await Notification.requestPermission();
+      if (nextEnabled) {
+        playGentleAlertChime();
+        const perm = await requestPhoneNotificationPermission();
+        setNotifPermission(perm);
+        onSetNotificationsEnabled?.(true);
+
+        if (perm === 'granted') {
+          const syncRes = await syncScheduledPhoneNotifications({
+            enabled: true,
+            pwaReminderSettings: state.pwaReminderSettings,
+            goals: state.goals,
+            bujoEntries: state.bujoEntries,
+            calendarEvents: state.calendarEvents,
+            language: state.language,
+          });
+          setScheduledNotifCount(syncRes.scheduledCount);
+          const msg = isNativePhoneNotificationsSupported()
+            ? isEn
+              ? `Phone notifications enabled! Scheduled ${syncRes.scheduledCount} Android local alerts automatically.`
+              : `เปิดการแจ้งเตือนบนโทรศัพท์แล้ว! ตั้งเวลาแจ้งเตือนบนระบบ Android อัตโนมัติ ${syncRes.scheduledCount} รายการ`
+            : isEn
+            ? 'Push / Local notifications enabled! Daily routines, cat feeding, and reminders are active.'
+            : 'เปิดการแจ้งเตือนบนโทรศัพท์และเบราว์เซอร์เรียบร้อยแล้ว!';
+          notify(msg);
+          onActionToast?.(isEn ? 'Notifications On' : 'เปิดแจ้งเตือนแล้ว', msg);
+        } else {
+          const msg = isEn
+            ? 'In-App alerts are on. Please allow system notifications in phone settings so alerts appear when screen is off.'
+            : 'เปิดแจ้งเตือนในแอปแล้ว (หากต้องการให้เด้งตอนปิดหน้าจอ กรุณาอนุญาตสิทธิ์แจ้งเตือนในการตั้งค่าโทรศัพท์)';
+          notify(msg);
+          onActionToast?.(isEn ? 'Permission Needed' : 'ต้องอนุญาตสิทธิ์แจ้งเตือน', msg);
+        }
+      } else {
+        onSetNotificationsEnabled?.(false);
+        await cancelAllScheduledPhoneNotifications();
+        setScheduledNotifCount(0);
+        const msg = isEn
+          ? 'Phone notifications paused and all scheduled alerts cancelled.'
+          : 'ปิดการแจ้งเตือนบนโทรศัพท์และยกเลิกคิวแจ้งเตือนทั้งหมดแล้ว';
+        notify(msg);
+        onActionToast?.(isEn ? 'Notifications Off' : 'ปิดแจ้งเตือนแล้ว', msg);
+      }
+    } finally {
+      setNotifBusy(false);
+    }
+  };
+
+  const handleRequestBrowserNotifications = async () => {
+    setNotifBusy(true);
+    playGentleAlertChime();
+    try {
+      const perm = await requestPhoneNotificationPermission();
       setNotifPermission(perm);
       if (perm === 'granted') {
-        const title = 'Cattery Journal - Daily Trackers';
-        const notifOpts: NotificationOptions = {
-          body: isEn
-            ? 'Notifications enabled! We will remind you for cat feeding, daily tarot, and evening goal summaries.'
-            : 'เปิดการแจ้งเตือนสำเร็จ! ระบบจะแจ้งเตือนป้อนอาหารแมว เปิดไพ่ประจำวัน และสรุปเป้าหมายช่วงค่ำให้ค่ะ',
-          icon: '/pwa-192x192.png',
-          badge: '/favicon-32x32.png',
-        };
-        if (
-          !isCapacitorNativePlatform() &&
-          typeof navigator !== 'undefined' &&
-          'serviceWorker' in navigator
-        ) {
-          navigator.serviceWorker.ready
-            .then((reg) => reg.showNotification(title, notifOpts))
-            .catch(() => {
-              try {
-                new Notification(title, notifOpts);
-              } catch {
-                // ignore sandboxed notification errors
-              }
-            });
-        } else {
-          try {
-            new Notification(title, notifOpts);
-          } catch {
-            // ignore sandboxed notification errors
-          }
-        }
+        onSetNotificationsEnabled?.(true);
+        const sent = await sendTestPhoneNotification(state.language);
+        const syncRes = await syncScheduledPhoneNotifications({
+          enabled: true,
+          pwaReminderSettings: state.pwaReminderSettings,
+          goals: state.goals,
+          bujoEntries: state.bujoEntries,
+          calendarEvents: state.calendarEvents,
+          language: state.language,
+        });
+        setScheduledNotifCount(syncRes.scheduledCount);
         notify(
-          isEn
-            ? 'PWA System + In-App alerts are active!'
-            : 'อนุญาตแจ้งเตือน PWA และเสียงเตือนในแอปเรียบร้อยแล้ว!'
+          sent
+            ? isNativePhoneNotificationsSupported()
+              ? isEn
+                ? `Test Android notification sent! (${syncRes.scheduledCount} daily alerts scheduled)`
+                : `ส่งการแจ้งเตือนทดสอบไปยังแถบแจ้งเตือนมือถือแล้ว! (ตั้งคิวอัตโนมัติ ${syncRes.scheduledCount} รายการ)`
+              : isEn
+              ? 'Test notification sent! System + In-App alerts are active.'
+              : 'ส่งการแจ้งเตือนทดสอบแล้ว! ระบบแจ้งเตือนพร้อมใช้งานค่ะ'
+            : isEn
+            ? 'In-App alerts (chime + vibration + banner) are active!'
+            : 'เปิดการแจ้งเตือนในแอป (เสียงกระดิ่ง + สั่น + แถบเตือน) แล้วค่ะ'
         );
       } else {
         notify(
           isEn
-            ? 'In-App alerts (banner + chime + vibration) are active! You can also export reminders to Calendar (.ics).'
-            : 'เปิดการแจ้งเตือนภายในแอป (แถบเตือน + เสียง + สั่น) แล้ว! หรือส่งออก .ics ลงปฏิทินมือถือเพื่อรับเตือนตอนปิดแอปได้ค่ะ'
+            ? 'Notification permission was not granted. Please allow notifications in your device or browser settings.'
+            : 'ยังไม่ได้รับสิทธิ์แจ้งเตือนจากระบบ กรุณาอนุญาตการแจ้งเตือนในการตั้งค่าโทรศัพท์หรือเบราว์เซอร์'
         );
       }
     } catch {
@@ -665,6 +710,8 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
           ? 'In-App alerts (banner + chime + vibration) are active!'
           : 'ระบบแจ้งเตือนภายในแอป (แถบเตือน + เสียง + สั่น) พร้อมใช้งานแล้วค่ะ'
       );
+    } finally {
+      setNotifBusy(false);
     }
   };
 
@@ -2546,60 +2593,63 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
 
                   <hr className="border-black/8 dark:border-white/10" />
 
-                  {/* Scheduled Notification Toggle Switch + Separate Test & ICS Actions */}
+                  {/* Master Phone Notification Toggle Switch (Android Local Notifications + Web Notification API) */}
                   <div className="space-y-3">
                     <div className="flex items-center justify-between gap-4">
                       <div className="min-w-0 flex-1">
                         <div className="text-sm font-medium flex items-center gap-1.5">
                           <Bell className="w-4 h-4 text-[#2F6B4F] dark:text-[#7AC49D] shrink-0" />
-                          <span className="break-words">{isEn ? 'Scheduled Note Notifications' : 'การแจ้งเตือนเมื่อถึงกำหนดบันทึก'}</span>
+                          <span className="break-words">
+                            {isEn
+                              ? 'Phone Notifications (Push / Local Notifications)'
+                              : 'เปิด-ปิดการแจ้งเตือนบนโทรศัพท์ (Push / Local Notifications)'}
+                          </span>
                         </div>
                         <div className="text-xs text-[#5E6B63] dark:text-[#98A69D] mt-0.5 leading-relaxed break-words">
                           {state.notificationsEnabled === false
                             ? isEn
-                              ? 'Reminders and alert chimes are paused.'
-                              : 'ปิดการแจ้งเตือนและเสียงกระดิ่งเตือนชั่วคราว'
+                              ? 'All phone and scheduled notifications are off (pending queue cleared).'
+                              : 'ปิดการแจ้งเตือนและยกเลิกคิวตั้งเวลาทั้งหมดแล้ว'
+                            : isNativePhoneNotificationsSupported()
+                            ? notifPermission === 'granted'
+                              ? isEn
+                                ? `Android Local Notifications active (alerts even when screen is off)${
+                                    scheduledNotifCount !== null
+                                      ? ` · ${scheduledNotifCount} scheduled`
+                                      : ''
+                                  }.`
+                                : `เชื่อมต่อแจ้งเตือนบน Android แล้ว (เด้งเตือนได้แม้ปิดหน้าจอ)${
+                                    scheduledNotifCount !== null
+                                      ? ` · ตั้งคิวแล้ว ${scheduledNotifCount} รายการ`
+                                      : ''
+                                  }`
+                              : isEn
+                              ? 'Tap the switch or button below to allow Android system notifications.'
+                              : 'แตะเปิดสวิตช์หรือปุ่มด้านล่างเพื่อขอสิทธิ์แจ้งเตือนจากระบบ Android'
                             : notifPermission === 'granted'
                             ? isEn
-                              ? 'System + In-App chime & vibration alerts are active.'
-                              : 'เปิดแจ้งเตือนระบบ + เสียงกระดิ่งและสั่นภายในแอปแล้ว'
+                              ? 'Web Notification API + In-App chime & vibration alerts are active.'
+                              : 'เปิดแจ้งเตือนผ่านเบราว์เซอร์ (Web Notification) และเสียงกระดิ่งในแอปแล้ว'
                             : isEn
-                            ? 'In-App alerts (banner + chime + vibration) are active. Export .ics for APK background alarms.'
-                            : 'แถบเตือน + เสียง + สั่นในแอปเปิดอยู่ (ใน APK ส่งออก .ics ลงปฏิทินมือถือเพื่อรับเตือนตอนปิดแอปได้)'}
+                            ? 'In-App alerts active. Allow notification permission for system banner alerts.'
+                            : 'แจ้งเตือนในแอปเปิดอยู่ กดอนุญาตสิทธิ์เพื่อให้เด้งบนแถบแจ้งเตือนระบบ'}
                         </div>
                       </div>
                       <button
                         type="button"
                         role="switch"
+                        disabled={notifBusy}
                         aria-checked={state.notificationsEnabled !== false}
                         aria-label={
                           isEn
-                            ? 'Toggle scheduled notifications'
-                            : 'เปิดหรือปิดการแจ้งเตือนเมื่อถึงกำหนดบันทึก'
+                            ? 'Toggle phone push and local notifications'
+                            : 'เปิด-ปิดการแจ้งเตือนบนโทรศัพท์'
                         }
                         onClick={() => {
                           const nextEnabled = state.notificationsEnabled === false;
-                          onSetNotificationsEnabled?.(nextEnabled);
-                          const msg = nextEnabled
-                            ? isEn
-                              ? 'Scheduled notifications turned on.'
-                              : 'เปิดการแจ้งเตือนเมื่อถึงกำหนดบันทึกแล้ว'
-                            : isEn
-                            ? 'Scheduled notifications paused.'
-                            : 'ปิดการแจ้งเตือนเมื่อถึงกำหนดบันทึกแล้ว';
-                          notify(msg);
-                          onActionToast?.(
-                            nextEnabled
-                              ? isEn
-                                ? 'Notifications On'
-                                : 'เปิดแจ้งเตือนแล้ว'
-                              : isEn
-                              ? 'Notifications Off'
-                              : 'ปิดแจ้งเตือนแล้ว',
-                            msg
-                          );
+                          void handleToggleMasterPhoneNotifications(nextEnabled);
                         }}
-                        className={`relative inline-flex h-7 w-12 shrink-0 cursor-pointer items-center rounded-full transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2F6B4F] ${
+                        className={`relative inline-flex h-7 w-12 shrink-0 cursor-pointer items-center rounded-full transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2F6B4F] disabled:opacity-60 ${
                           state.notificationsEnabled !== false
                             ? 'bg-[#2F6B4F]'
                             : 'bg-black/15 dark:bg-white/20'
@@ -2615,19 +2665,20 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                     <div className="flex flex-wrap items-center gap-2">
                       <button
                         type="button"
+                        disabled={notifBusy}
                         data-senior-wrap-btn="true"
-                        onClick={handleRequestBrowserNotifications}
-                        className="min-h-[40px] px-3.5 rounded-xl bg-[#2F6B4F] text-white text-xs font-semibold shrink-0 inline-flex items-center gap-1.5 hover:bg-[#25573F] shadow-xs"
+                        onClick={() => void handleRequestBrowserNotifications()}
+                        className="min-h-[40px] px-3.5 rounded-xl bg-[#2F6B4F] text-white text-xs font-semibold shrink-0 inline-flex items-center gap-1.5 hover:bg-[#25573F] shadow-xs disabled:opacity-60"
                       >
                         <Bell className="w-3.5 h-3.5 shrink-0" />
                         <span>
                           {notifPermission === 'granted'
                             ? isEn
-                              ? 'Test PWA Notification'
-                              : 'ทดสอบการแจ้งเตือน PWA'
+                              ? 'Send Test Notification'
+                              : 'ทดสอบส่งการแจ้งเตือน'
                             : isEn
-                            ? 'Enable Notifications'
-                            : 'ขออนุญาตแจ้งเตือน (Enable Notifications)'}
+                            ? 'Allow Phone Notifications'
+                            : 'ขอสิทธิ์แจ้งเตือนบนโทรศัพท์'}
                         </span>
                       </button>
                       <button
@@ -2651,13 +2702,17 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                         }`}
                       >
                         {notifPermission === 'granted'
-                          ? isEn
+                          ? isNativePhoneNotificationsSupported()
+                            ? isEn
+                              ? 'Android Allowed'
+                              : 'Android อนุญาตแล้ว'
+                            : isEn
                             ? 'Allowed'
                             : 'อนุญาตแล้ว'
                           : notifPermission === 'denied'
                           ? isEn
-                            ? 'Blocked in Browser'
-                            : 'ถูกบล็อกในเบราว์เซอร์'
+                            ? 'Blocked in Settings'
+                            : 'ถูกปิดกั้นในระบบ'
                           : isEn
                           ? 'Not Enabled Yet'
                           : 'ยังไม่ได้อนุญาต'}

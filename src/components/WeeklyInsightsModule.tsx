@@ -21,7 +21,6 @@ import {
   BarChart3,
   Minus,
   Sparkles,
-  TrendingUp,
 } from 'lucide-react';
 import { DIMENSIONS, MOOD_META, formatLocalDateKey } from '../data/dimensions';
 import { getLogicalTodayDate } from '../utils/logicalDate';
@@ -430,26 +429,23 @@ export const WeeklyInsightsModule: React.FC<WeeklyInsightsModuleProps> = ({
 
       {/* Charts Grid: Daily Habit/Goal vs Mood Trend + 6 Dimensions Radar */}
       <ErrorBoundary variant="section" language={state.language} sectionLabel={isEn ? 'Weekly Insights Charts' : 'กราฟวิเคราะห์ประจำสัปดาห์'}>
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
+      <div className="grid grid-cols-1 gap-5 items-stretch">
         {/* Chart 1: 7-Day Goal Completion % & Mood Score */}
-        <div className="lg:col-span-7 rounded-2xl bg-[#FAF8F4] dark:bg-[#111A15] border border-black/6 dark:border-white/8 p-4 flex flex-col justify-between min-w-0">
-          <div className="flex items-center justify-between gap-2 mb-3">
-            <div className="flex-1 min-w-0">
-              <h3 className="text-sm font-semibold break-words">
-                {isEn ? 'Daily Goal Progress vs. Mood' : 'ความสำเร็จเป้ารายวันเทียบกับอารมณ์'}
-              </h3>
-              <p className="text-[11px] text-[#5E6B63] dark:text-[#98A69D] break-words">
-                {isEn
-                  ? 'Green bars = Goal % · Amber line = Mood score (1–5)'
-                  : 'แท่งสีเขียว = % เป้าที่ทำได้ · เส้นสีส้ม = คะแนนอารมณ์ (1-5)'}
-              </p>
-            </div>
-            <TrendingUp className="w-4 h-4 text-[#2F6B4F] dark:text-[#7AC49D] shrink-0" />
+        <div className="w-full rounded-2xl bg-[#FAF8F4] dark:bg-[#111A15] border border-black/6 dark:border-white/8 p-4 flex flex-col justify-between min-w-0">
+          <div className="mb-3 w-full min-w-0">
+            <h3 className="text-sm font-semibold break-words">
+              {isEn ? 'Daily Goal Progress vs. Mood' : 'ความสำเร็จเป้ารายวันเทียบกับอารมณ์'}
+            </h3>
+            <p className="text-[11px] text-[#5E6B63] dark:text-[#98A69D] break-words">
+              {isEn
+                ? 'Green bars = Goal % · Amber line = Mood score (1–5)'
+                : 'แท่งสีเขียว = % เป้าที่ทำได้ · เส้นสีส้ม = คะแนนอารมณ์ (1-5)'}
+            </p>
           </div>
 
           <div className="w-full h-[240px] min-w-0">
             <ResponsiveContainer width="100%" height="100%">
-              <ComposedChart data={dailySeries} margin={{ top: 8, right: 4, left: -18, bottom: 0 }}>
+              <ComposedChart data={dailySeries} margin={{ top: 8, right: 0, left: 0, bottom: 0 }}>
                 <CartesianGrid strokeDasharray="3 3" stroke="rgba(128,128,128,0.16)" vertical={false} />
                 <XAxis
                   dataKey="dayLabel"
@@ -459,6 +455,7 @@ export const WeeklyInsightsModule: React.FC<WeeklyInsightsModuleProps> = ({
                 />
                 <YAxis
                   yAxisId="left"
+                  width={34}
                   domain={[0, 100]}
                   tick={{ fontSize: 10, fill: '#6B7871' }}
                   axisLine={false}
@@ -468,6 +465,7 @@ export const WeeklyInsightsModule: React.FC<WeeklyInsightsModuleProps> = ({
                 <YAxis
                   yAxisId="right"
                   orientation="right"
+                  width={22}
                   domain={[0, 5]}
                   ticks={[1, 2, 3, 4, 5]}
                   tick={{ fontSize: 10, fill: '#C26D27' }}
@@ -522,7 +520,7 @@ export const WeeklyInsightsModule: React.FC<WeeklyInsightsModuleProps> = ({
         </div>
 
         {/* Chart 2: 6 Life Dimensions Balance Radar */}
-        <div className="lg:col-span-5 rounded-2xl bg-[#FAF8F4] dark:bg-[#111A15] border border-black/6 dark:border-white/8 p-4 flex flex-col justify-between min-w-0">
+        <div className="w-full rounded-2xl bg-[#FAF8F4] dark:bg-[#111A15] border border-black/6 dark:border-white/8 p-4 flex flex-col justify-between min-w-0">
           <div className="mb-1">
             <h3 className="text-sm font-semibold">
               {isEn

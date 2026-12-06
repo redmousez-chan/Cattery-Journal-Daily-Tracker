@@ -329,6 +329,8 @@ export interface CalendarEventItem {
   accountLabel?: EmailAccountRole;
   location?: string;
   description?: string;
+  googleEventId?: string;
+  googleCalendarId?: string;
 }
 
 export interface WeatherSnapshot {

@@ -5242,7 +5242,10 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
             )}
 
             {/* 21-Item Scrollable Visual Grid with Dedicated Room Badges & Scene Lock State */}
-            <div className="grid grid-cols-3 sm:grid-cols-4 gap-2 sm:gap-2.5 max-h-[285px] overflow-y-auto pr-1">
+            <div
+              data-senior-shop-grid="true"
+              className="grid grid-cols-3 sm:grid-cols-4 gap-2 sm:gap-2.5 max-h-[285px] overflow-y-auto pr-1"
+            >
               {CAT_ROOM_SHOP_ITEMS.map((item) => {
                 const isOwned = ownedRoomItems.includes(item.id);
                 const isPlacedRoom = placedRoomItems.includes(item.id);
@@ -5261,6 +5264,7 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                   <button
                     key={item.id}
                     type="button"
+                    data-senior-shop-item="true"
                     onClick={() => setSelectedShopItemId(item.id)}
                     className={`relative rounded-2xl border px-1.5 pt-1.5 pb-2 flex flex-col items-center justify-between gap-0.5 text-center transition-all active:scale-[0.98] min-h-[124px] ${
                       isInspected
@@ -5280,6 +5284,7 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                     {isLockedForPurchase && (
                       <span
                         aria-hidden="true"
+                        data-senior-shop-item-extra="true"
                         className="absolute top-1.5 right-1.5 inline-flex items-center justify-center w-4 h-4 rounded-full bg-black/10 dark:bg-white/12 text-[#5E6B63] dark:text-[#C4D0C8]"
                       >
                         <Lock className="w-2.5 h-2.5" />
@@ -5290,6 +5295,7 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                       {itemName}
                     </span>
                     <span
+                      data-senior-shop-item-extra="true"
                       className={`text-[9px] font-medium leading-tight inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md max-w-full truncate ${
                         sceneUnlocked
                           ? 'bg-black/[0.04] dark:bg-white/[0.06] text-[#5E6B63] dark:text-[#A9B7AE]'
@@ -5301,6 +5307,7 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                     </span>
                     {isOwned ? (
                       <span
+                        data-senior-shop-item-extra="true"
                         className={`text-[10px] font-semibold leading-none inline-flex items-center gap-0.5 pt-0.5 ${
                           isPlacedAnywhere
                             ? 'text-[#2F6B4F] dark:text-[#7AC49D]'
@@ -5322,7 +5329,10 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                         )}
                       </span>
                     ) : (
-                      <span className="text-[10px] font-mono-num font-semibold text-[#9A6012] dark:text-[#F0B45A] inline-flex items-center gap-0.5 leading-none pt-0.5">
+                      <span
+                        data-senior-shop-item-extra="true"
+                        className="text-[10px] font-mono-num font-semibold text-[#9A6012] dark:text-[#F0B45A] inline-flex items-center gap-0.5 leading-none pt-0.5"
+                      >
                         <Coins className="w-2.5 h-2.5" />
                         <span>{item.priceCoins}</span>
                       </span>
@@ -5356,32 +5366,32 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                     <div className="w-20 h-20 p-1 rounded-2xl bg-white dark:bg-[#17211C] border border-black/6 dark:border-white/10 flex items-center justify-center overflow-hidden shrink-0">
                       <ShopItemIllustration itemId={activeItem.id} size={74} />
                     </div>
-                    <div data-senior-shop-info="true" className="min-w-0 flex-1">
-                      <div className="flex items-center justify-between gap-2">
-                        <h3 className="text-sm sm:text-base font-semibold truncate">{itemName}</h3>
-                        <span className="text-xs font-mono-num font-semibold text-[#9A6012] dark:text-[#F0B45A] shrink-0">
+                    <div data-senior-shop-info="true" className="min-w-0 flex-1 space-y-1.5">
+                      <div className="flex flex-wrap items-center justify-between gap-1.5">
+                        <h3 className="text-sm sm:text-base font-semibold break-words">{itemName}</h3>
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-amber-500/12 text-xs font-mono-num font-semibold text-[#9A6012] dark:text-[#F0B45A] shrink-0">
                           {isOwned
                             ? isPlacedRoom && isPlacedPark
                               ? isEn
-                                ? '✓ Room & Park'
-                                : '✓ ห้อง & สวนกลาง'
+                                ? `✓ ${sceneLabel} & Shared Park`
+                                : `✓ วางใน${sceneLabel} / สวนส่วนกลาง`
                               : isPlacedRoom
                               ? isEn
-                                ? `✓ In ${sceneLabel}`
+                                ? `✓ Placed in ${sceneLabel}`
                                 : `✓ วางใน${sceneLabel}`
                               : isPlacedPark
                               ? isEn
-                                ? '✓ In Park'
-                                : '✓ วางในสวนกลาง'
+                                ? '✓ Placed in Shared Park'
+                                : '✓ วางในสวนส่วนกลาง'
                               : isEn
                               ? 'In Inventory'
-                              : 'เก็บในคลัง'
+                              : 'เก็บอยู่ในคลัง'
                             : isEn
                             ? `${activeItem.priceCoins} coins`
                             : `${activeItem.priceCoins} เหรียญ`}
                         </span>
                       </div>
-                      <div className="mt-1 flex flex-wrap items-center gap-1.5 w-full">
+                      <div className="flex flex-wrap items-center gap-1.5 w-full">
                         <span
                           data-senior-shop-room-badge="true"
                           data-senior-keep-size="true"
@@ -5393,7 +5403,7 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                         >
                           <span aria-hidden="true">{sceneUnlocked ? sceneEmoji : '🔒'}</span>
                           <span>
-                            {isEn ? `Room: ${sceneLabel}` : `ฉากประจำ: ${sceneLabel}`}
+                            {isEn ? `Dedicated Scene: ${sceneLabel}` : `ฉากประจำ: ${sceneLabel}`}
                           </span>
                           {!sceneUnlocked && (
                             <span className="font-mono-num opacity-80">
@@ -5404,7 +5414,7 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                       </div>
                       <p
                         data-senior-shop-desc="true"
-                        className="text-xs text-[#5E6B63] dark:text-[#98A69D] mt-1 leading-relaxed"
+                        className="text-xs text-[#5E6B63] dark:text-[#98A69D] leading-relaxed break-words"
                       >
                         {itemDesc}
                       </p>

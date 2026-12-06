@@ -1732,7 +1732,33 @@
   line-height: 1.25 !important;
 }
 
-/* --- Cat Sanctuary: Shop & Room Decor detail card full-width layout --- */
+/* --- Cat Sanctuary: Shop & Room Decor compact 2-col grid + full-width detail inspector --- */
+:root:is([data-ui-mode="senior"], [data-font-size="xxlarge"]) [data-senior-shop-grid="true"] {
+  display: grid !important;
+  grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  gap: 0.6rem !important;
+  max-height: 260px !important;
+}
+
+:root:is([data-ui-mode="senior"], [data-font-size="xxlarge"]) [data-senior-shop-item="true"] {
+  min-height: 112px !important;
+  padding: 0.65rem 0.5rem !important;
+  gap: 0.35rem !important;
+  justify-content: center !important;
+  overflow: hidden !important;
+}
+
+:root:is([data-ui-mode="senior"], [data-font-size="xxlarge"]) [data-senior-shop-item="true"] > span:not([data-senior-shop-item-extra]) {
+  font-size: 15px !important;
+  line-height: 1.3 !important;
+  word-break: break-word !important;
+  display: block !important;
+}
+
+:root:is([data-ui-mode="senior"], [data-font-size="xxlarge"]) [data-senior-shop-item-extra="true"] {
+  display: none !important;
+}
+
 :root:is([data-ui-mode="senior"], [data-font-size="xxlarge"]) [data-senior-shop-detail="true"] {
   flex-direction: column !important;
   align-items: stretch !important;

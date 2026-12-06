@@ -84,6 +84,7 @@ import {
   syncHealthConnectData,
   type NativeHealthConnectSyncResult,
 } from './services/healthConnectService';
+import { syncScheduledPhoneNotifications } from './services/nativeNotifications';
 import { DashboardView, type PlannerLaunchTarget } from './components/DashboardView';
 import {
   HistoryInsightsModal,
@@ -2417,6 +2418,28 @@ export default function App() {
     isAndroidNativeHealthConnect,
     state.healthData?.nativeAutoSyncEnabled,
     handleSyncNativeHealthConnect,
+  ]);
+
+  // Synchronize Android/iOS Capacitor Local Notifications queue whenever reminders or settings change
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      void syncScheduledPhoneNotifications({
+        enabled: state.notificationsEnabled !== false,
+        pwaReminderSettings: state.pwaReminderSettings,
+        goals: state.goals,
+        bujoEntries: state.bujoEntries,
+        calendarEvents: state.calendarEvents,
+        language: state.language,
+      });
+    }, 350);
+    return () => window.clearTimeout(timer);
+  }, [
+    state.notificationsEnabled,
+    state.pwaReminderSettings,
+    state.goals,
+    state.bujoEntries,
+    state.calendarEvents,
+    state.language,
   ]);
 
   // Poll every 15s for due note notifications & gentle daily goal reminders

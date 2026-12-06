@@ -15,6 +15,7 @@ import type {
 } from '../types/journal';
 
 export const GOOGLE_CALENDAR_READONLY_SCOPE = 'https://www.googleapis.com/auth/calendar.readonly';
+export const GOOGLE_CALENDAR_EVENTS_SCOPE = 'https://www.googleapis.com/auth/calendar.events';
 
 export const WORKSPACE_SCOPES = [
   'https://www.googleapis.com/auth/calendar.events',
@@ -95,6 +96,7 @@ const tokenCacheByEmail = new Map<string, string>();
 let activeAccessToken: string | null = null;
 let activeCalendarGisToken: string | null = null;
 let activeCalendarGisExpiresAt = 0;
+let activeCalendarGisHasWriteScope = false;
 let isSigningIn = false;
 let gisScriptLoadPromise: Promise<void> | null = null;
 
@@ -153,21 +155,25 @@ function loadGoogleIdentityServicesScript(): Promise<void> {
 }
 
 /**
- * Request an in-memory Google Calendar read-only OAuth access token via Google Identity Services (GIS)
- * using VITE_GOOGLE_CLIENT_ID and minimal scope https://www.googleapis.com/auth/calendar.readonly.
+ * Request an in-memory Google Calendar OAuth access token via Google Identity Services (GIS).
+ * Supports minimal read-only scope by default, or calendar.events write scope when writeAccess is true.
  */
 export async function requestGoogleCalendarTokenGIS(options?: {
   forcePrompt?: boolean;
+  writeAccess?: boolean;
 }): Promise<string> {
   const clientId = getGoogleOAuthClientId();
   if (!clientId) {
     throw new Error('ยังไม่ได้ตั้งค่า VITE_GOOGLE_CLIENT_ID สำหรับเชื่อมต่อ Google Calendar');
   }
 
+  const needsWrite = Boolean(options?.writeAccess);
+
   if (
     !options?.forcePrompt &&
     activeCalendarGisToken &&
-    Date.now() < activeCalendarGisExpiresAt - 30_000
+    Date.now() < activeCalendarGisExpiresAt - 30_000 &&
+    (!needsWrite || activeCalendarGisHasWriteScope)
   ) {
     return activeCalendarGisToken;
   }
@@ -180,11 +186,15 @@ export async function requestGoogleCalendarTokenGIS(options?: {
     throw new Error('Google Identity Services ยังไม่พร้อมใช้งานในเบราว์เซอร์นี้');
   }
 
+  const targetScope = needsWrite
+    ? `${GOOGLE_CALENDAR_EVENTS_SCOPE} ${GOOGLE_CALENDAR_READONLY_SCOPE}`
+    : GOOGLE_CALENDAR_READONLY_SCOPE;
+
   return await new Promise<string>((resolve, reject) => {
     let settled = false;
     const tokenClient = oauth2.initTokenClient({
       client_id: clientId,
-      scope: GOOGLE_CALENDAR_READONLY_SCOPE,
+      scope: targetScope,
       callback: (response) => {
         if (settled) return;
         settled = true;
@@ -200,6 +210,11 @@ export async function requestGoogleCalendarTokenGIS(options?: {
         activeCalendarGisToken = response.access_token;
         const ttlSeconds = Number(response.expires_in) || 3500;
         activeCalendarGisExpiresAt = Date.now() + ttlSeconds * 1000;
+        const grantedScopeStr = String(response.scope || targetScope);
+        activeCalendarGisHasWriteScope =
+          grantedScopeStr.includes(GOOGLE_CALENDAR_EVENTS_SCOPE) ||
+          grantedScopeStr.includes('https://www.googleapis.com/auth/calendar ') ||
+          grantedScopeStr.endsWith('https://www.googleapis.com/auth/calendar');
         resolve(response.access_token);
       },
       error_callback: (err) => {
@@ -226,7 +241,7 @@ export async function requestGoogleCalendarTokenGIS(options?: {
     });
 
     tokenClient.requestAccessToken({
-      prompt: options?.forcePrompt ? 'consent' : '',
+      prompt: options?.forcePrompt || needsWrite ? 'consent' : '',
     });
   });
 }
@@ -243,6 +258,7 @@ export function initGoogleWorkspaceAuth(
       activeAccessToken = null;
       activeCalendarGisToken = null;
       activeCalendarGisExpiresAt = 0;
+      activeCalendarGisHasWriteScope = false;
       tokenCacheByEmail.clear();
       onAuthChange?.(null, false);
     } else if (!isSigningIn) {
@@ -277,6 +293,7 @@ export function clearMemoryTokens() {
   activeAccessToken = null;
   activeCalendarGisToken = null;
   activeCalendarGisExpiresAt = 0;
+  activeCalendarGisHasWriteScope = false;
   tokenCacheByEmail.clear();
 }
 
@@ -427,6 +444,8 @@ export async function fetchGoogleCalendarEvents(
         accountLabel,
         location: ev.location,
         description: ev.description,
+        googleEventId: String(ev.id || ''),
+        googleCalendarId: calId,
       });
     }
   }
@@ -485,6 +504,170 @@ export async function createGoogleCalendarEvent(
     endTime: endDate.toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit', hour12: false }),
     source: 'google',
     description: payload.description,
+    googleEventId: String(ev.id || ''),
+    googleCalendarId: 'primary',
+  };
+}
+
+/**
+ * Ensure we have an in-memory Google OAuth token with calendar.events write permission.
+ * Automatically upgrades from read-only GIS token or prompts Firebase Google Auth when needed.
+ */
+export async function ensureGoogleCalendarWriteToken(options?: {
+  forceUpgrade?: boolean;
+}): Promise<string> {
+  const forceUpgrade = Boolean(options?.forceUpgrade);
+
+  if (!forceUpgrade) {
+    if (
+      activeCalendarGisToken &&
+      activeCalendarGisHasWriteScope &&
+      Date.now() < activeCalendarGisExpiresAt - 30_000
+    ) {
+      return activeCalendarGisToken;
+    }
+    const workspaceToken = getAnyActiveWorkspaceToken();
+    if (workspaceToken) {
+      return workspaceToken;
+    }
+  }
+
+  if (isGoogleOAuthClientConfigured()) {
+    return await requestGoogleCalendarTokenGIS({
+      writeAccess: true,
+      forcePrompt: true,
+    });
+  }
+
+  const connected = await connectGoogleWorkspaceAccount('personal');
+  return connected.accessToken;
+}
+
+function getNextIsoDateKey(dateKey: string): string {
+  const d = new Date(`${dateKey}T12:00:00`);
+  d.setDate(d.getDate() + 1);
+  return formatLocalDateKey(d);
+}
+
+/**
+ * Update an existing Google Calendar event via PATCH /calendar/v3/calendars/{calendarId}/events/{eventId}
+ */
+export async function updateGoogleCalendarEvent(
+  accessToken: string,
+  event: CalendarEventItem,
+  updates: {
+    title: string;
+    date: string; // YYYY-MM-DD
+    isAllDay?: boolean;
+    startTime?: string; // HH:mm
+    endTime?: string; // HH:mm
+    description?: string;
+    location?: string;
+  }
+): Promise<CalendarEventItem> {
+  const calendarId = event.googleCalendarId || 'primary';
+  let rawEventId = event.googleEventId?.trim() || '';
+  if (!rawEventId) {
+    if (event.id.startsWith('gcal-')) {
+      rawEventId = event.id.slice('gcal-'.length);
+    } else {
+      rawEventId = event.id;
+    }
+  }
+  if (!rawEventId) {
+    throw new Error('ไม่พบรหัสกิจกรรมต้นทางของ Google Calendar กรุณารีเฟรชปฏิทินแล้วลองใหม่');
+  }
+
+  const isAllDay = Boolean(updates.isAllDay);
+  let startObj: { date?: string; dateTime?: string };
+  let endObj: { date?: string; dateTime?: string };
+  let formattedStartTime = 'ทั้งวัน';
+  let formattedEndTime: string | undefined = undefined;
+
+  if (isAllDay) {
+    startObj = { date: updates.date };
+    endObj = { date: getNextIsoDateKey(updates.date) };
+  } else {
+    const startStr = /^\d{2}:\d{2}$/.test(updates.startTime || '')
+      ? (updates.startTime as string)
+      : '09:00';
+    const [sh, sm] = startStr.split(':').map(Number);
+    const startDate = new Date(
+      `${updates.date}T${String(sh || 0).padStart(2, '0')}:${String(sm || 0).padStart(2, '0')}:00`
+    );
+
+    let endDate: Date;
+    if (updates.endTime && /^\d{2}:\d{2}$/.test(updates.endTime)) {
+      const [eh, em] = updates.endTime.split(':').map(Number);
+      endDate = new Date(
+        `${updates.date}T${String(eh || 0).padStart(2, '0')}:${String(em || 0).padStart(2, '0')}:00`
+      );
+      if (endDate.getTime() <= startDate.getTime()) {
+        endDate = new Date(startDate.getTime() + 60 * 60 * 1000);
+      }
+    } else {
+      endDate = new Date(startDate.getTime() + 60 * 60 * 1000);
+    }
+
+    startObj = { dateTime: startDate.toISOString() };
+    endObj = { dateTime: endDate.toISOString() };
+    formattedStartTime = startStr;
+    formattedEndTime = endDate.toLocaleTimeString('th-TH', {
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: false,
+    });
+  }
+
+  const body: Record<string, unknown> = {
+    summary: updates.title.trim(),
+    description: updates.description ?? '',
+    start: startObj,
+    end: endObj,
+  };
+  if (updates.location !== undefined) {
+    body.location = updates.location;
+  }
+
+  const endpoint = `https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(
+    calendarId
+  )}/events/${encodeURIComponent(rawEventId)}`;
+
+  const res = await fetch(endpoint, {
+    method: 'PATCH',
+    headers: {
+      Authorization: `Bearer ${accessToken}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify(body),
+  });
+
+  if (res.status === 401 || res.status === 403) {
+    const scopeErr = new Error('INSUFFICIENT_CALENDAR_SCOPE');
+    scopeErr.name = 'INSUFFICIENT_CALENDAR_SCOPE';
+    throw scopeErr;
+  }
+
+  if (!res.ok) {
+    const errText = await res.text().catch(() => '');
+    throw new Error(
+      `ไม่สามารถอัปเดตกิจกรรมบน Google Calendar ได้ (HTTP ${res.status})${
+        errText ? '' : ''
+      }`
+    );
+  }
+
+  const ev = await res.json();
+  return {
+    ...event,
+    title: ev.summary || updates.title.trim(),
+    date: updates.date,
+    startTime: formattedStartTime,
+    endTime: formattedEndTime,
+    description: ev.description ?? updates.description,
+    location: ev.location ?? updates.location,
+    googleEventId: String(ev.id || rawEventId),
+    googleCalendarId: calendarId,
   };
 }
 
