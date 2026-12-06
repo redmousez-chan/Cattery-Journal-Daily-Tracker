@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { TimePickerInput } from './TimePickerInput';
 import {
   Calendar,
   Check,
@@ -1714,10 +1715,11 @@ export const FamilySpaceView: React.FC<FamilySpaceViewProps> = ({
                     onChange={(e) => setCalDate(e.target.value)}
                     className="min-h-[36px] px-2 rounded-xl bg-white dark:bg-[#101714] border border-black/10 dark:border-white/15 text-xs"
                   />
-                  <input
-                    type="time"
+                  <TimePickerInput
                     value={calTime}
-                    onChange={(e) => setCalTime(e.target.value)}
+                    language={language}
+                    onChange={(val) => setCalTime(val)}
+                    ariaLabel={isEn ? 'Event time' : 'เวลานัดหมาย'}
                     className="min-h-[36px] px-2 rounded-xl bg-white dark:bg-[#101714] border border-black/10 dark:border-white/15 text-xs"
                   />
                   <button

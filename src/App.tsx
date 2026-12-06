@@ -284,6 +284,7 @@ export default function App() {
     removeEmailAccount,
     mergeCalendarEvents,
     addLocalCalendarEvent,
+    deleteCalendarEvent,
     setDriveSyncMeta,
     updatePrivacy,
     restoreState,
@@ -3114,6 +3115,15 @@ export default function App() {
             onClearFocusedGoal={() => setFocusedGoalId(null)}
             onNavigateTab={handleSetActiveTab}
             onFocusCat={handleFocusCat}
+            onPetCat={petCat}
+            onFeedCatQuick={(catId) => {
+              const targetCat = state.cats.find((c) => c.id === catId);
+              if (targetCat && targetCat.foodUnits >= 20 && targetCat.fullness < 95) {
+                feedCat(catId, 'snack');
+                return true;
+              }
+              return false;
+            }}
             onOpenOnboarding={openOnboarding}
             onEditGoal={openEditGoal}
             onDeleteGoal={deleteGoal}
@@ -3206,6 +3216,7 @@ export default function App() {
             onCreateBudgetGoal={() => openOnboarding('finance')}
             onMergeCalendarEvents={mergeCalendarEvents}
             onAddLocalCalendarEvent={addLocalCalendarEvent}
+            onDeleteCalendarEvent={deleteCalendarEvent}
             onAddCustomActivity={addCustomActivity}
             onDeleteCustomActivity={deleteCustomActivity}
             onAddShoppingItem={addShoppingItem}
@@ -3843,6 +3854,7 @@ export default function App() {
         folders={state.customFolders}
         topics={state.customTopics}
         availableTags={state.customTags || []}
+        bujoEntries={state.bujoEntries}
         onAddTag={addCustomTag}
         onClose={() => setQuickNoteOpen(false)}
         onSave={(entry) => {

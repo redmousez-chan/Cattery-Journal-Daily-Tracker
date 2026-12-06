@@ -12,6 +12,8 @@ import {
   ChevronDown,
   Eye,
   EyeOff,
+  Fish,
+  Heart,
   MoreVertical,
   NotebookPen,
   Pencil,
@@ -34,6 +36,7 @@ import {
   HORIZON_META,
   formatLocalDateKey,
   getCatCareStatus,
+  getCatCoatMeta,
   getCatPlumpness,
   getCatStageInfo,
   getGentleSisterCheckinFeedback,
@@ -90,6 +93,8 @@ interface GoalsViewProps {
   language?: AppLanguage;
   onNavigateTab?: (tab: 'dashboard' | 'goals' | 'planner' | 'garden') => void;
   onFocusCat?: (catId: string) => void;
+  onPetCat?: (catId: string) => void;
+  onFeedCatQuick?: (catId: string) => boolean;
   onQuickNoteForGoal?: (goal: Goal, mode: 'note' | 'event') => void;
   onQuickFinanceForGoal?: (goal: Goal) => void;
   onOpenOnboarding: (dimension?: LifeDimension) => void;
@@ -218,6 +223,8 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
   language = 'th',
   onNavigateTab,
   onFocusCat,
+  onPetCat,
+  onFeedCatQuick,
   onQuickNoteForGoal,
   onQuickFinanceForGoal,
   onOpenOnboarding,
@@ -255,6 +262,9 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
   const [showCompletedFamilyGoals, setShowCompletedFamilyGoals] = useState(false);
   const [showSnoozedFamilyGoals, setShowSnoozedFamilyGoals] = useState(false);
   const [locallyDoneFamilyGoalIds, setLocallyDoneFamilyGoalIds] = useState<string[]>([]);
+  const [goalCatModal, setGoalCatModal] = useState<
+    { kind: 'personal'; catId: string } | { kind: 'family'; goalId: string } | null
+  >(null);
 
   const changeScopeView = (next: 'personal' | 'family' | 'all') => {
     setScopeView(next);
@@ -795,11 +805,7 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
                       enableSwipe={!customizeMode}
                       onLogProgress={(_goalId, amount) => handleLogWithFeedback(goal, amount)}
                       onFocusCat={(catId) => {
-                        if (linkedCat?.unlocked && onFocusCat) {
-                          onFocusCat(catId);
-                        } else {
-                          onNavigateTab?.('garden');
-                        }
+                        setGoalCatModal({ kind: 'personal', catId });
                       }}
                       onSnoozeToday={
                         onSnoozeGoalToday
@@ -1479,7 +1485,7 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
                           : undefined
                       }
                       onSendFamilyCheer={onSendFamilyCheer}
-                      onFocusFamilyPark={() => onNavigateTab?.('garden')}
+                      onFocusFamilyPark={() => setGoalCatModal({ kind: 'family', goalId: fg.id })}
                       onSnoozeToday={
                         onSnoozeGoalToday
                           ? () => {
@@ -1665,6 +1671,323 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
           )}
         </>
       )}
+
+      {/* In-place Cat Detail Modal Overlay (keeps user on Goals page & exact scroll position on close) */}
+      {goalCatModal && (() => {
+        if (goalCatModal.kind === 'personal') {
+          const cat = cats.find((c) => c.id === goalCatModal.catId);
+          if (!cat) return null;
+          const linkedGoal = goals.find((g) => g.id === cat.goalId);
+          const coatMeta = getCatCoatMeta(cat.coat);
+          const stageInfo = getCatStageInfo(cat.xp);
+          const dimMeta = DIMENSION_MAP[cat.dimension];
+          const periodStatus = linkedGoal
+            ? getGoalPeriodStatus(linkedGoal, dailyLogs, todayKey)
+            : null;
+          const goalPct =
+            linkedGoal && linkedGoal.totalTarget > 0
+              ? Math.min(100, Math.round((linkedGoal.currentProgress / linkedGoal.totalTarget) * 100))
+              : 0;
+
+          return (
+            <div
+              role="dialog"
+              aria-modal="true"
+              aria-label={cat.unlocked ? cat.name : isEn ? 'Companion Cat' : 'น้องแมวคู่ใจ'}
+              className="fixed inset-0 z-50 bg-black/55 backdrop-blur-xs flex items-center justify-center p-4"
+              onClick={() => setGoalCatModal(null)}
+            >
+              <div
+                className="w-full max-w-md max-h-[88vh] overflow-y-auto rounded-3xl bg-white dark:bg-[#17211C] border border-black/10 dark:border-white/15 shadow-2xl p-5 space-y-4"
+                onClick={(e) => e.stopPropagation()}
+              >
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <h3 className="text-base font-bold text-[#1A2620] dark:text-[#EDF2EE] break-words">
+                        {cat.unlocked
+                          ? cat.name
+                          : isEn
+                          ? 'Mystery Companion Cat'
+                          : 'น้องแมวปริศนา (รอเปิดตัว)'}
+                      </h3>
+                      {cat.unlocked && (
+                        <span className="px-2 py-0.5 rounded-full bg-[var(--accent-soft)] text-[var(--accent)] dark:text-[var(--accent-dark-text)] text-xs font-semibold font-mono-num">
+                          Lv.{stageInfo.stage} · {cat.xp} XP
+                        </span>
+                      )}
+                    </div>
+                    <p className="text-xs text-[#5E6B63] dark:text-[#98A69D] mt-0.5 break-words">
+                      {cat.unlocked
+                        ? `${isEn ? coatMeta.nameEn : coatMeta.nameTh} · ${
+                            isEn ? dimMeta.labelEn : dimMeta.labelTh
+                          }`
+                        : isEn
+                        ? 'Log progress once on this goal to welcome your cat home.'
+                        : 'บันทึกความคืบหน้าเป้าหมายนี้ครั้งแรก เพื่อพาน้องกลับบ้านแมว'}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setGoalCatModal(null)}
+                    aria-label={isEn ? 'Close' : 'ปิด'}
+                    className="w-9 h-9 rounded-xl bg-[#F3F0E9] dark:bg-white/10 text-[#1A2620] dark:text-[#EDF2EE] flex items-center justify-center shrink-0 hover:bg-black/10 dark:hover:bg-white/20 transition-colors"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+
+                <div className="rounded-2xl bg-[#FAF8F4] dark:bg-[#101814] border border-black/6 dark:border-white/8 p-4 flex flex-col items-center justify-center gap-2">
+                  <div className="w-28 h-28 flex items-center justify-center">
+                    <CatSvg
+                      coat={cat.coat}
+                      stage={stageInfo.stage}
+                      locked={!cat.unlocked}
+                      thin={cat.fullness < 35}
+                      variantSeed={cat.id}
+                      fillHeight
+                    />
+                  </div>
+                  {cat.unlocked && (
+                    <div className="text-xs font-medium text-[#5E6B63] dark:text-[#98A69D]">
+                      {isEn ? stageInfo.labelEn : stageInfo.labelTh}
+                    </div>
+                  )}
+                </div>
+
+                {cat.unlocked && (
+                  <div className="grid grid-cols-2 gap-2.5">
+                    <div className="rounded-xl bg-[#FAF8F4] dark:bg-white/5 border border-black/6 dark:border-white/10 p-2.5 space-y-1">
+                      <div className="flex items-center justify-between text-xs">
+                        <span className="text-[#5E6B63] dark:text-[#98A69D]">
+                          {isEn ? 'Fullness' : 'ความอิ่ม'}
+                        </span>
+                        <span className="font-mono-num font-semibold text-[#1A2620] dark:text-[#EDF2EE]">
+                          {Math.round(cat.fullness)}%
+                        </span>
+                      </div>
+                      <div className="h-2 rounded-full bg-black/8 dark:bg-white/10 overflow-hidden">
+                        <div
+                          className="h-full rounded-full bg-amber-500 transition-all"
+                          style={{ width: `${Math.min(100, Math.max(0, cat.fullness))}%` }}
+                        />
+                      </div>
+                    </div>
+                    <div className="rounded-xl bg-[#FAF8F4] dark:bg-white/5 border border-black/6 dark:border-white/10 p-2.5 space-y-1">
+                      <div className="flex items-center justify-between text-xs">
+                        <span className="text-[#5E6B63] dark:text-[#98A69D]">
+                          {isEn ? 'Happiness' : 'ความสุข'}
+                        </span>
+                        <span className="font-mono-num font-semibold text-[#1A2620] dark:text-[#EDF2EE]">
+                          {Math.round(cat.happiness)}%
+                        </span>
+                      </div>
+                      <div className="h-2 rounded-full bg-black/8 dark:bg-white/10 overflow-hidden">
+                        <div
+                          className="h-full rounded-full bg-[#2F6B4F] transition-all"
+                          style={{ width: `${Math.min(100, Math.max(0, cat.happiness))}%` }}
+                        />
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                {linkedGoal && (
+                  <div className="rounded-2xl bg-[#F5F8F6] dark:bg-[#122019] border border-[#2F6B4F]/15 p-3 space-y-1.5">
+                    <div className="text-xs font-semibold text-[#1A2620] dark:text-[#EDF2EE] break-words">
+                      🎯 {linkedGoal.title}
+                    </div>
+                    <div className="flex items-center justify-between gap-2 text-xs text-[#5E6B63] dark:text-[#98A69D]">
+                      <span>
+                        {periodStatus
+                          ? isEn
+                            ? `This period: ${periodStatus.periodLogged.toLocaleString()}/${periodStatus.periodTarget.toLocaleString()} ${linkedGoal.unit}`
+                            : `รอบนี้: ${periodStatus.periodLogged.toLocaleString()}/${periodStatus.periodTarget.toLocaleString()} ${linkedGoal.unit}`
+                          : ''}
+                      </span>
+                      <span className="font-mono-num font-semibold text-[#2F6B4F] dark:text-[#7AC49D]">
+                        {goalPct}%
+                      </span>
+                    </div>
+                    <div className="h-1.5 rounded-full bg-black/8 dark:bg-white/10 overflow-hidden">
+                      <div
+                        className="h-full rounded-full bg-[#2F6B4F] transition-all"
+                        style={{ width: `${goalPct}%` }}
+                      />
+                    </div>
+                  </div>
+                )}
+
+                {cat.unlocked ? (
+                  <div className="flex flex-wrap items-center gap-2 pt-1">
+                    {onPetCat && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onPetCat(cat.id);
+                          onActionToast?.(
+                            isEn ? `Petted ${cat.name} 💛` : `ลูบหัวน้อง${cat.name}แล้ว 💛`,
+                            isEn ? 'Purr~ Feeling happy!' : 'เมี๊ยว~ อารมณ์ดีขึ้นเลย'
+                          );
+                        }}
+                        className="flex-1 min-h-[42px] px-3.5 py-2 rounded-xl bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors"
+                      >
+                        <Heart className="w-3.5 h-3.5 fill-current shrink-0" />
+                        <span>{isEn ? 'Pet Cat' : 'ลูบหัว'}</span>
+                      </button>
+                    )}
+                    {onFeedCatQuick && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const ok = onFeedCatQuick(cat.id);
+                          onActionToast?.(
+                            ok
+                              ? isEn
+                                ? `Fed ${cat.name} 🐟`
+                                : `ป้อนอาหารน้อง${cat.name}แล้ว 🐟`
+                              : isEn
+                              ? 'Not enough cat food'
+                              : 'อาหารแมวไม่พอ',
+                            ok
+                              ? isEn
+                                ? 'Yum! Fullness restored'
+                                : 'อร่อยจัง! น้องอิ่มขึ้นแล้ว'
+                              : isEn
+                              ? 'Log goals to earn more food'
+                              : 'บันทึกเป้าหมายเพื่อรับอาหารแมวเพิ่มนะ'
+                          );
+                        }}
+                        className="flex-1 min-h-[42px] px-3.5 py-2 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 text-amber-800 dark:text-amber-300 border border-amber-500/30 text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors"
+                      >
+                        <Fish className="w-3.5 h-3.5 shrink-0" />
+                        <span>
+                          {isEn ? `Feed (${cat.foodUnits})` : `ป้อนอาหาร (${cat.foodUnits})`}
+                        </span>
+                      </button>
+                    )}
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setGoalCatModal(null)}
+                    className="w-full min-h-[42px] px-4 py-2 rounded-xl bg-[#F3F0E9] dark:bg-white/10 text-xs font-semibold text-[#1A2620] dark:text-[#EDF2EE]"
+                  >
+                    {isEn ? 'Got it' : 'เข้าใจแล้ว'}
+                  </button>
+                )}
+              </div>
+            </div>
+          );
+        }
+
+        // Family Goal Cat Modal
+        const fg = (familyRoom?.sharedGoals || []).find((g) => g.id === goalCatModal.goalId);
+        if (!fg) return null;
+        const coatMeta = getCatCoatMeta(fg.catCoat);
+        const isPending = fg.currentTotal <= 0;
+        const catDisplayName =
+          fg.catName?.trim() || (isEn ? coatMeta.defaultNameEn : coatMeta.defaultNameTh);
+        const totalPct =
+          fg.targetTotal > 0 ? Math.min(100, Math.round((fg.currentTotal / fg.targetTotal) * 100)) : 0;
+        const level = Math.max(1, Math.min(8, Math.floor(totalPct / 15) + 1));
+        const stage = Math.min(4, Math.max(1, Math.ceil(level / 2))) as 1 | 2 | 3 | 4;
+
+        return (
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label={isPending ? (isEn ? 'Family Goal Cat' : 'น้องแมวครอบครัว') : catDisplayName}
+            className="fixed inset-0 z-50 bg-black/55 backdrop-blur-xs flex items-center justify-center p-4"
+            onClick={() => setGoalCatModal(null)}
+          >
+            <div
+              className="w-full max-w-md max-h-[88vh] overflow-y-auto rounded-3xl bg-white dark:bg-[#17211C] border border-amber-500/30 shadow-2xl p-5 space-y-4"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="flex items-start justify-between gap-3">
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <h3 className="text-base font-bold text-[#1A2620] dark:text-[#EDF2EE] break-words">
+                      {isPending
+                        ? isEn
+                          ? 'Pending Family Cat (?)'
+                          : 'รอเปิดตัวน้องแมวครอบครัว (?)'
+                        : catDisplayName}
+                    </h3>
+                    {!isPending && (
+                      <span className="px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-800 dark:text-amber-300 text-xs font-semibold font-mono-num">
+                        Lv.{level}
+                      </span>
+                    )}
+                  </div>
+                  <p className="text-xs text-[#5E6B63] dark:text-[#98A69D] mt-0.5 break-words">
+                    🏠 {isEn ? 'Family Co-op Goal' : 'เป้าหมายร่วมครอบครัว'} ·{' '}
+                    {isEn ? `By ${fg.createdByName}` : `สร้างโดย ${fg.createdByName}`}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setGoalCatModal(null)}
+                  aria-label={isEn ? 'Close' : 'ปิด'}
+                  className="w-9 h-9 rounded-xl bg-[#F3F0E9] dark:bg-white/10 text-[#1A2620] dark:text-[#EDF2EE] flex items-center justify-center shrink-0 hover:bg-black/10 dark:hover:bg-white/20 transition-colors"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              <div className="rounded-2xl bg-[#FDF9F0] dark:bg-[#1F1A12] border border-amber-500/20 p-4 flex flex-col items-center justify-center gap-2">
+                <div className="w-28 h-28 flex items-center justify-center">
+                  <CatSvg
+                    coat={coatMeta.id}
+                    stage={stage}
+                    locked={isPending}
+                    variantSeed={fg.id}
+                    fillHeight
+                  />
+                </div>
+                <div className="text-xs font-medium text-[#7A5E48] dark:text-[#C8B7A6]">
+                  {isPending
+                    ? isEn
+                      ? 'Log the first family step to reveal this cat!'
+                      : 'ช่วยกันบันทึกก้าวแรกของบ้านเพื่อเปิดตัวน้อง!'
+                    : isEn
+                    ? coatMeta.nameEn
+                    : coatMeta.nameTh}
+                </div>
+              </div>
+
+              <div className="rounded-2xl bg-[#FAF8F4] dark:bg-white/5 border border-black/8 dark:border-white/10 p-3 space-y-1.5">
+                <div className="text-xs font-semibold text-[#1A2620] dark:text-[#EDF2EE] break-words">
+                  🎯 {fg.title}
+                </div>
+                <div className="flex items-center justify-between gap-2 text-xs text-[#5E6B63] dark:text-[#98A69D]">
+                  <span className="font-mono-num">
+                    {fg.currentTotal.toLocaleString()}/{fg.targetTotal.toLocaleString()} {fg.unit}
+                  </span>
+                  <span className="font-mono-num font-semibold text-amber-700 dark:text-amber-300">
+                    {totalPct}%
+                  </span>
+                </div>
+                <div className="h-1.5 rounded-full bg-black/8 dark:bg-white/10 overflow-hidden">
+                  <div
+                    className="h-full rounded-full bg-amber-500 transition-all"
+                    style={{ width: `${totalPct}%` }}
+                  />
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setGoalCatModal(null)}
+                className="w-full min-h-[42px] px-4 py-2 rounded-xl bg-[#F3F0E9] dark:bg-white/10 text-xs font-semibold text-[#1A2620] dark:text-[#EDF2EE]"
+              >
+                {isEn ? 'Close' : 'ปิดหน้าต่าง'}
+              </button>
+            </div>
+          </div>
+        );
+      })()}
     </div>
   );
 };

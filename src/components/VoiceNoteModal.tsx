@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Check, Mic, MicOff, RotateCcw, Sparkles, X } from 'lucide-react';
+import { Check, Hash, Mic, MicOff, Plus, RotateCcw, Sparkles, X } from 'lucide-react';
 import {
+  getTagLabel,
   inferAutoTags,
   inferDefaultExpenseCategory,
   inferDimensionFromFolder,
@@ -111,8 +112,13 @@ export const VoiceNoteModal: React.FC<VoiceNoteModalProps> = ({
   const [errorMsg, setErrorMsg] = useState('');
   const [categoryOverrides, setCategoryOverrides] = useState<Record<string, SmartVoiceCategory>>({});
   const [removedIds, setRemovedIds] = useState<string[]>([]);
+  const [tagOverrides, setTagOverrides] = useState<Record<string, string[]>>({});
+  const [addingTagItemId, setAddingTagItemId] = useState<string | null>(null);
+  const [newTagDraft, setNewTagDraft] = useState('');
+  const [manualTagOverrides, setManualTagOverrides] = useState<string[] | null>(null);
   const recognitionRef = useRef<SpeechRecognitionLike | null>(null);
   const isStartingRef = useRef(false);
+  const sessionBaseTranscriptRef = useRef('');
 
   const isSecureEnv = typeof window === 'undefined' ? true : window.isSecureContext !== false;
   const speechSupported = Boolean(getSpeechRecognitionCtor()) && isSecureEnv;
@@ -122,6 +128,10 @@ export const VoiceNoteModal: React.FC<VoiceNoteModalProps> = ({
       setVoiceMode('auto');
       setCategoryOverrides({});
       setRemovedIds([]);
+      setTagOverrides({});
+      setAddingTagItemId(null);
+      setNewTagDraft('');
+      setManualTagOverrides(null);
     } else {
       isStartingRef.current = false;
       try {
@@ -148,7 +158,19 @@ export const VoiceNoteModal: React.FC<VoiceNoteModalProps> = ({
     };
   }, []);
 
-  const combinedText = [transcript.trim(), interimText.trim()].filter(Boolean).join(' ');
+  const combinedText = useMemo(() => {
+    const base = transcript.trim();
+    const interim = interimText.trim();
+    if (!interim) return base;
+    if (!base) return interim;
+    // Prevent duplicating interim text if Android Chrome already folded it into transcript
+    const normBase = base.replace(/\s+/g, '').toLowerCase();
+    const normInterim = interim.replace(/\s+/g, '').toLowerCase();
+    if (normBase.endsWith(normInterim) || normBase === normInterim) {
+      return base;
+    }
+    return `${base} ${interim}`;
+  }, [transcript, interimText]);
 
   const autoParsedItems = useMemo<ParsedVoiceItem[]>(() => {
     if (voiceMode !== 'auto' || !combinedText.trim()) return [];
@@ -160,6 +182,79 @@ export const VoiceNoteModal: React.FC<VoiceNoteModalProps> = ({
         return override ? { ...item, category: override } : item;
       });
   }, [voiceMode, combinedText, language, removedIds, categoryOverrides]);
+
+  const computeAutoTagsForItem = (item: ParsedVoiceItem): string[] => {
+    const meta = mapSmartCategoryToBuJoMeta(item.category);
+    const validAmount = item.amount && item.amount > 0 ? item.amount : undefined;
+    const inferred = inferAutoTags({
+      type: meta.type,
+      topic: meta.topic,
+      folder: meta.folder,
+      content: item.content,
+      expenseAmount: validAmount,
+    });
+    const topicTags = inferred.filter((t) => t !== 'บันทึกเสียง');
+    return topicTags.length > 0 ? topicTags : ['บันทึกเสียง'];
+  };
+
+  const getEffectiveTagsForItem = (item: ParsedVoiceItem): string[] => {
+    if (tagOverrides[item.id] !== undefined) {
+      return tagOverrides[item.id];
+    }
+    return computeAutoTagsForItem(item);
+  };
+
+  const handleRemoveItemTag = (item: ParsedVoiceItem, tagToRemove: string) => {
+    const current = getEffectiveTagsForItem(item);
+    setTagOverrides((prev) => ({
+      ...prev,
+      [item.id]: current.filter((t) => t !== tagToRemove),
+    }));
+  };
+
+  const handleAddItemTag = (item: ParsedVoiceItem) => {
+    const clean = newTagDraft.trim().replace(/^#/, '');
+    if (!clean) return;
+    const current = getEffectiveTagsForItem(item);
+    if (!current.includes(clean)) {
+      setTagOverrides((prev) => ({
+        ...prev,
+        [item.id]: [...current, clean],
+      }));
+    }
+    setNewTagDraft('');
+    setAddingTagItemId(null);
+  };
+
+  const computeManualAutoTags = (): string[] => {
+    if (voiceMode === 'auto' || !combinedText.trim()) return [];
+    const entryType: BuJoEntryType = voiceMode;
+    const folder =
+      entryType === 'task'
+        ? 'งาน'
+        : entryType === 'idea'
+        ? 'คลังไอเดีย'
+        : 'หน้าหลัก';
+    const topic =
+      entryType === 'idea'
+        ? 'ไอเดีย'
+        : entryType === 'dream'
+        ? 'ความฝัน'
+        : entryType === 'task'
+        ? 'งาน'
+        : 'บันทึกเสียง';
+    const inferred = inferAutoTags({
+      type: entryType,
+      topic,
+      folder,
+      content: combinedText.trim(),
+    });
+    const topicTags = inferred.filter((t) => t !== 'บันทึกเสียง');
+    return topicTags.length > 0 ? topicTags : ['บันทึกเสียง'];
+  };
+
+  const effectiveManualTags =
+    manualTagOverrides !== null ? manualTagOverrides : computeManualAutoTags();
 
   if (!isOpen) return null;
 
@@ -209,6 +304,7 @@ export const VoiceNoteModal: React.FC<VoiceNoteModalProps> = ({
         recognitionRef.current = null;
       }
 
+      sessionBaseTranscriptRef.current = transcript.trim();
       const rec = new Ctor();
       rec.lang = isEn ? 'en-US' : 'th-TH';
       rec.continuous = true;
@@ -220,21 +316,47 @@ export const VoiceNoteModal: React.FC<VoiceNoteModalProps> = ({
       };
 
       rec.onresult = (event) => {
-        let finalChunk = '';
+        // Rebuild full session transcript from index 0 with deduplication so Android Chrome
+        // cumulative isFinal emissions never duplicate the same sentence twice.
+        const normKey = (s: string) => s.replace(/\s+/g, '').toLowerCase();
+        const finalSegments: string[] = [];
         let interimChunk = '';
-        for (let i = event.resultIndex; i < event.results.length; i++) {
+
+        for (let i = 0; i < event.results.length; i++) {
           const result = event.results[i];
-          const text = result?.[0]?.transcript || '';
+          const text = (result?.[0]?.transcript || '').trim();
+          if (!text) continue;
           if (result?.isFinal) {
-            finalChunk += text;
+            const curNorm = normKey(text);
+            if (finalSegments.length > 0) {
+              const prevNorm = normKey(finalSegments[finalSegments.length - 1]);
+              if (curNorm === prevNorm || prevNorm.endsWith(curNorm)) {
+                continue;
+              }
+              if (curNorm.startsWith(prevNorm)) {
+                finalSegments[finalSegments.length - 1] = text;
+                continue;
+              }
+            }
+            finalSegments.push(text);
           } else {
-            interimChunk += text;
+            interimChunk = interimChunk ? `${interimChunk} ${text}` : text;
           }
         }
-        if (finalChunk.trim()) {
-          setTranscript((prev) => (prev ? `${prev} ${finalChunk.trim()}` : finalChunk.trim()));
+
+        const basePrefix = sessionBaseTranscriptRef.current;
+        const nextFull = [basePrefix, ...finalSegments].filter(Boolean).join(' ').trim();
+        if (nextFull) {
+          setTranscript(nextFull);
         }
-        setInterimText(interimChunk);
+
+        const normFull = normKey(nextFull);
+        const normInterim = normKey(interimChunk);
+        if (normInterim && (normFull.endsWith(normInterim) || normFull === normInterim)) {
+          setInterimText('');
+        } else {
+          setInterimText(interimChunk);
+        }
       };
 
       rec.onerror = (ev) => {
@@ -329,14 +451,10 @@ export const VoiceNoteModal: React.FC<VoiceNoteModalProps> = ({
             })
           : undefined;
 
-        const tags = inferAutoTags({
-          type: meta.type,
-          topic: meta.topic,
-          folder: meta.folder,
-          content: item.content,
-          existingTags: ['บันทึกเสียง'],
-          expenseAmount: validAmount,
-        });
+        const effectiveTags = getEffectiveTagsForItem(item);
+        const tags = Array.from(
+          new Set(effectiveTags.length > 0 ? effectiveTags : ['บันทึกเสียง'])
+        );
 
         entries.push({
           date: item.reminderDate || todayKey,
@@ -375,13 +493,9 @@ export const VoiceNoteModal: React.FC<VoiceNoteModalProps> = ({
           : entryType === 'task'
           ? 'งาน'
           : 'บันทึกเสียง';
-      const tags = inferAutoTags({
-        type: entryType,
-        topic,
-        folder,
-        content: clean,
-        existingTags: ['บันทึกเสียง'],
-      });
+      const tags = Array.from(
+        new Set(effectiveManualTags.length > 0 ? effectiveManualTags : ['บันทึกเสียง'])
+      );
       onSave({
         date: todayKey,
         type: entryType,
@@ -397,6 +511,10 @@ export const VoiceNoteModal: React.FC<VoiceNoteModalProps> = ({
     setInterimText('');
     setCategoryOverrides({});
     setRemovedIds([]);
+    setTagOverrides({});
+    setAddingTagItemId(null);
+    setNewTagDraft('');
+    setManualTagOverrides(null);
     onClose();
   };
 
@@ -586,70 +704,217 @@ export const VoiceNoteModal: React.FC<VoiceNoteModalProps> = ({
               </span>
             </div>
 
-            <div className="space-y-1.5 max-h-40 overflow-y-auto pr-0.5">
+            <div className="space-y-2 max-h-52 overflow-y-auto pr-0.5">
               {autoParsedItems.map((item) => {
                 const meta = SMART_VOICE_CATEGORY_META[item.category];
+                const itemTags = getEffectiveTagsForItem(item);
+                const isAddingTag = addingTagItemId === item.id;
+
                 return (
                   <div
                     key={item.id}
-                    className="flex items-center gap-2 rounded-xl bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 px-2.5 py-1.5 text-xs"
+                    className="rounded-xl bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 px-2.5 py-2 text-xs space-y-1.5"
                   >
-                    <select
-                      value={item.category}
-                      onChange={(e) =>
-                        setCategoryOverrides((prev) => ({
-                          ...prev,
-                          [item.id]: e.target.value as SmartVoiceCategory,
-                        }))
-                      }
-                      aria-label={isEn ? 'Change item category' : 'เปลี่ยนหมวดรายการ'}
-                      className={`h-7 px-1.5 rounded-lg border text-[11px] font-medium shrink-0 cursor-pointer ${meta.badgeClass}`}
-                    >
-                      {OVERRIDE_CATEGORIES.map((cat) => {
-                        const cm = SMART_VOICE_CATEGORY_META[cat];
-                        return (
-                          <option key={cat} value={cat}>
-                            {cm.emoji} {isEn ? cm.labelEn : cm.labelTh}
-                          </option>
-                        );
-                      })}
-                    </select>
+                    <div className="flex items-start gap-2">
+                      <select
+                        value={item.category}
+                        onChange={(e) =>
+                          setCategoryOverrides((prev) => ({
+                            ...prev,
+                            [item.id]: e.target.value as SmartVoiceCategory,
+                          }))
+                        }
+                        aria-label={isEn ? 'Change item category' : 'เปลี่ยนหมวดรายการ'}
+                        className={`h-7 px-1.5 rounded-lg border text-[11px] font-medium shrink-0 cursor-pointer ${meta.badgeClass}`}
+                      >
+                        {OVERRIDE_CATEGORIES.map((cat) => {
+                          const cm = SMART_VOICE_CATEGORY_META[cat];
+                          return (
+                            <option key={cat} value={cat}>
+                              {cm.emoji} {isEn ? cm.labelEn : cm.labelTh}
+                            </option>
+                          );
+                        })}
+                      </select>
 
-                    <div className="flex-1 min-w-0">
-                      <p className="text-[#1A2620] dark:text-[#E8ECE9] truncate">
-                        {item.content}
-                      </p>
-                      {(item.amount || item.reminderTime || item.reminderDate) && (
-                        <div className="flex items-center gap-2 text-[10px] text-[#5E6B63] dark:text-[#98A69D] mt-0.5">
-                          {item.amount && (
-                            <span className="font-mono-num font-semibold text-[#2F6B4F] dark:text-[#7AC49D]">
-                              {item.category === 'income' ? '+' : ''}฿
-                              {item.amount.toLocaleString(isEn ? 'en-US' : 'th-TH')}
-                            </span>
-                          )}
-                          {item.reminderDate && (
-                            <span>{isEn ? 'Tomorrow' : 'พรุ่งนี้'}</span>
-                          )}
-                          {item.reminderTime && (
-                            <span className="font-mono-num">⏰ {item.reminderTime}</span>
-                          )}
-                        </div>
+                      <div className="flex-1 min-w-0">
+                        <p className="text-[#1A2620] dark:text-[#E8ECE9] break-words leading-snug">
+                          {item.content}
+                        </p>
+                        {(item.amount || item.reminderTime || item.reminderDate) && (
+                          <div className="flex flex-wrap items-center gap-2 text-[10px] text-[#5E6B63] dark:text-[#98A69D] mt-0.5">
+                            {item.amount && (
+                              <span className="font-mono-num font-semibold text-[#2F6B4F] dark:text-[#7AC49D]">
+                                {item.category === 'income' ? '+' : ''}฿
+                                {item.amount.toLocaleString(isEn ? 'en-US' : 'th-TH')}
+                              </span>
+                            )}
+                            {item.reminderDate && (
+                              <span>{isEn ? 'Tomorrow' : 'พรุ่งนี้'}</span>
+                            )}
+                            {item.reminderTime && (
+                              <span className="font-mono-num">⏰ {item.reminderTime}</span>
+                            )}
+                          </div>
+                        )}
+                      </div>
+
+                      {autoParsedItems.length > 1 && (
+                        <button
+                          type="button"
+                          onClick={() => setRemovedIds((prev) => [...prev, item.id])}
+                          aria-label={isEn ? 'Remove item' : 'ลบรายการนี้'}
+                          className="w-6 h-6 rounded-lg flex items-center justify-center text-[#5E6B63] hover:text-rose-600 hover:bg-black/5 dark:hover:bg-white/10 shrink-0"
+                        >
+                          <X className="w-3 h-3" />
+                        </button>
                       )}
                     </div>
 
-                    {autoParsedItems.length > 1 && (
-                      <button
-                        type="button"
-                        onClick={() => setRemovedIds((prev) => [...prev, item.id])}
-                        aria-label={isEn ? 'Remove item' : 'ลบรายการนี้'}
-                        className="w-6 h-6 rounded-lg flex items-center justify-center text-[#5E6B63] hover:text-rose-600 hover:bg-black/5 dark:hover:bg-white/10 shrink-0"
-                      >
-                        <X className="w-3 h-3" />
-                      </button>
+                    {/* Auto-Inferred Editable #Tags Row */}
+                    {item.category !== 'income' && (
+                      <div className="flex flex-wrap items-center gap-1 pt-0.5 border-t border-black/5 dark:border-white/8">
+                        <Hash className="w-3 h-3 text-[#2F6B4F] dark:text-[#7AC49D] shrink-0" />
+                        {itemTags.map((tg) => (
+                          <span
+                            key={tg}
+                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-[#2F6B4F]/10 text-[#2F6B4F] dark:text-[#7AC49D] border border-[#2F6B4F]/20 text-[10px] font-semibold"
+                          >
+                            <span>#{getTagLabel(tg, language)}</span>
+                            <button
+                              type="button"
+                              onClick={() => handleRemoveItemTag(item, tg)}
+                              aria-label={isEn ? `Remove tag ${tg}` : `ลบแท็ก ${tg}`}
+                              className="hover:text-rose-600 transition-colors"
+                            >
+                              <X className="w-2.5 h-2.5" />
+                            </button>
+                          </span>
+                        ))}
+
+                        {isAddingTag ? (
+                          <div className="inline-flex items-center gap-1">
+                            <input
+                              type="text"
+                              value={newTagDraft}
+                              onChange={(e) => setNewTagDraft(e.target.value)}
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter') {
+                                  e.preventDefault();
+                                  handleAddItemTag(item);
+                                } else if (e.key === 'Escape') {
+                                  setAddingTagItemId(null);
+                                  setNewTagDraft('');
+                                }
+                              }}
+                              autoFocus
+                              placeholder={isEn ? 'Tag...' : 'แท็ก...'}
+                              className="w-24 h-6 px-2 rounded-lg border border-[#2F6B4F]/40 bg-[#FAF8F4] dark:bg-[#101714] text-[10px] outline-none"
+                            />
+                            <button
+                              type="button"
+                              onClick={() => handleAddItemTag(item)}
+                              className="h-6 px-2 rounded-lg bg-[#2F6B4F] text-white text-[10px] font-semibold"
+                            >
+                              {isEn ? 'Add' : 'เพิ่ม'}
+                            </button>
+                          </div>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setAddingTagItemId(item.id);
+                              setNewTagDraft('');
+                            }}
+                            className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-lg border border-dashed border-black/20 dark:border-white/20 text-[10px] font-medium text-[#5E6B63] dark:text-[#98A69D] hover:border-[#2F6B4F] hover:text-[#2F6B4F]"
+                          >
+                            <Plus className="w-2.5 h-2.5" />
+                            <span>{isEn ? 'Tag' : 'แท็ก'}</span>
+                          </button>
+                        )}
+                      </div>
                     )}
                   </div>
                 );
               })}
+            </div>
+          </div>
+        )}
+
+        {voiceMode !== 'auto' && combinedText.trim() && (
+          <div className="rounded-2xl bg-[#FAF8F4] dark:bg-white/5 border border-black/8 dark:border-white/10 p-2.5 space-y-1.5">
+            <div className="flex items-center gap-1 text-[11px] font-medium text-[#5E6B63] dark:text-[#98A69D]">
+              <Hash className="w-3 h-3 text-[#2F6B4F] dark:text-[#7AC49D]" />
+              <span>{isEn ? 'Auto-tags (editable)' : 'แท็กอัตโนมัติ (ปรับแก้ได้)'}</span>
+            </div>
+            <div className="flex flex-wrap items-center gap-1.5">
+              {effectiveManualTags.map((tg) => (
+                <span
+                  key={tg}
+                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-[#2F6B4F]/10 text-[#2F6B4F] dark:text-[#7AC49D] border border-[#2F6B4F]/20 text-[11px] font-semibold"
+                >
+                  <span>#{getTagLabel(tg, language)}</span>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setManualTagOverrides(effectiveManualTags.filter((t) => t !== tg))
+                    }
+                    aria-label={isEn ? `Remove tag ${tg}` : `ลบแท็ก ${tg}`}
+                    className="hover:text-rose-600"
+                  >
+                    <X className="w-2.5 h-2.5" />
+                  </button>
+                </span>
+              ))}
+              {addingTagItemId === '__manual__' ? (
+                <div className="inline-flex items-center gap-1">
+                  <input
+                    type="text"
+                    value={newTagDraft}
+                    onChange={(e) => setNewTagDraft(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault();
+                        const clean = newTagDraft.trim().replace(/^#/, '');
+                        if (clean && !effectiveManualTags.includes(clean)) {
+                          setManualTagOverrides([...effectiveManualTags, clean]);
+                        }
+                        setNewTagDraft('');
+                        setAddingTagItemId(null);
+                      }
+                    }}
+                    autoFocus
+                    placeholder={isEn ? 'New tag...' : 'แท็กใหม่...'}
+                    className="w-24 h-6 px-2 rounded-lg border border-[#2F6B4F]/40 bg-white dark:bg-[#101714] text-[11px] outline-none"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const clean = newTagDraft.trim().replace(/^#/, '');
+                      if (clean && !effectiveManualTags.includes(clean)) {
+                        setManualTagOverrides([...effectiveManualTags, clean]);
+                      }
+                      setNewTagDraft('');
+                      setAddingTagItemId(null);
+                    }}
+                    className="h-6 px-2 rounded-lg bg-[#2F6B4F] text-white text-[10px] font-semibold"
+                  >
+                    {isEn ? 'Add' : 'เพิ่ม'}
+                  </button>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAddingTagItemId('__manual__');
+                    setNewTagDraft('');
+                  }}
+                  className="inline-flex items-center gap-0.5 px-2 py-0.5 rounded-lg border border-dashed border-black/20 dark:border-white/20 text-[11px] font-medium text-[#5E6B63] dark:text-[#98A69D] hover:border-[#2F6B4F] hover:text-[#2F6B4F]"
+                >
+                  <Plus className="w-3 h-3" />
+                  <span>{isEn ? 'Add tag' : 'เพิ่มแท็ก'}</span>
+                </button>
+              )}
             </div>
           </div>
         )}

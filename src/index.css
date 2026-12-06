@@ -1671,11 +1671,17 @@
   padding-top: 0.7rem !important;
 }
 
-:root:is([data-ui-mode="senior"], [data-font-size="xxlarge"]) [data-senior-reminder-time="true"] input[type="time"] {
+:root:is([data-ui-mode="senior"], [data-font-size="xxlarge"]) [data-senior-reminder-time="true"] :is(input[type="time"], button) {
   width: 100% !important;
   min-height: 48px !important;
   font-size: 18px !important;
   padding: 0.5rem 0.85rem !important;
+}
+
+/* Protect custom TimePickerModal footer buttons from clipping on narrow mobile screens at XXL/Senior font sizes */
+:root:is([data-ui-mode="senior"], [data-font-size="xxlarge"]) [data-time-picker-footer="true"] button {
+  font-size: 14px !important;
+  min-height: 40px !important;
 }
 
 /* --- Cat Sanctuary: 4-Quadrant Chart height, padding & readable labels --- */

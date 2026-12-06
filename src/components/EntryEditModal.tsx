@@ -25,6 +25,7 @@ import {
   type MealPeriodId,
 } from '../data/dimensions';
 import { compressImageFiles } from '../utils/imageAttachment';
+import { TimePickerInput } from './TimePickerInput';
 import type { AppLanguage, BuJoEntry, BuJoEntryType } from '../types/journal';
 
 interface EntryEditModalProps {
@@ -348,11 +349,11 @@ export const EntryEditModal: React.FC<EntryEditModalProps> = ({
             <span className="font-semibold text-[#2F6B4F] dark:text-[#7AC49D]">
               {isEn ? 'Event Time' : 'เวลานัดหมาย'}
             </span>
-            <input
-              type="time"
+            <TimePickerInput
               value={eventTime}
-              onChange={(e) => setEventTime(e.target.value)}
-              aria-label={isEn ? 'Event time' : 'เวลานัดหมาย'}
+              language={language}
+              onChange={(val) => setEventTime(val)}
+              ariaLabel={isEn ? 'Event time' : 'เวลานัดหมาย'}
               className="w-32 min-h-[36px] rounded-xl border border-[#2F6B4F]/30 bg-white dark:bg-[#101714] px-2.5 font-mono-num text-[#1A2620] dark:text-white"
             />
           </div>
@@ -503,11 +504,11 @@ export const EntryEditModal: React.FC<EntryEditModalProps> = ({
                 aria-label={isEn ? 'Reminder date' : 'วันที่แจ้งเตือน'}
                 className="flex-1 h-9 rounded-xl border border-[#2F6B4F]/35 bg-white dark:bg-[#101714] px-2.5 font-mono-num"
               />
-              <input
-                type="time"
+              <TimePickerInput
                 value={reminderTime}
-                onChange={(e) => setReminderTime(e.target.value)}
-                aria-label={isEn ? 'Reminder time' : 'เวลาแจ้งเตือน'}
+                language={language}
+                onChange={(val) => setReminderTime(val)}
+                ariaLabel={isEn ? 'Reminder time' : 'เวลาแจ้งเตือน'}
                 className="w-28 h-9 rounded-xl border border-[#2F6B4F]/35 bg-white dark:bg-[#101714] px-2.5 font-mono-num"
               />
             </div>

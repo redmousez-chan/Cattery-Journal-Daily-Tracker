@@ -261,7 +261,38 @@ function splitIntoClauses(rawText: string): string[] {
     .map(cleanClause)
     .filter((s) => s.length >= 2);
 
-  return roughParts.length > 0 ? roughParts : [normalized];
+  // Deduplicate exact duplicates and Android Web Speech cumulative echo artifacts
+  const normalizeForCompare = (s: string) =>
+    s
+      .toLowerCase()
+      .replace(/[\s,.;:!?'"()\-–—]+/g, '')
+      .trim();
+
+  const deduped: string[] = [];
+  for (const part of roughParts) {
+    const norm = normalizeForCompare(part);
+    if (!norm) continue;
+
+    // Check if already seen identically
+    const exactIdx = deduped.findIndex((existing) => normalizeForCompare(existing) === norm);
+    if (exactIdx !== -1) continue;
+
+    // Check if the previous clause is a strict prefix of this clause (cumulative speech echo)
+    if (deduped.length > 0) {
+      const prevNorm = normalizeForCompare(deduped[deduped.length - 1]);
+      if (norm.startsWith(prevNorm) && norm.length > prevNorm.length) {
+        deduped[deduped.length - 1] = part;
+        continue;
+      }
+      if (prevNorm.startsWith(norm)) {
+        continue;
+      }
+    }
+
+    deduped.push(part);
+  }
+
+  return deduped.length > 0 ? deduped : [normalized];
 }
 
 function classifyClause(clause: string): Omit<ParsedVoiceItem, 'id'> {

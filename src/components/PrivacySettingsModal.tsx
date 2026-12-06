@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { TimePickerInput } from './TimePickerInput';
 import {
   ArrowDown,
   ArrowLeft,
@@ -2852,13 +2853,13 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                                   <span className="text-[11px] font-medium text-[#5E6B63] dark:text-[#98A69D] flex-1 min-w-0 break-words">
                                     {isEn ? 'Reminder time' : 'เวลาแจ้งเตือน'}
                                   </span>
-                                  <input
-                                    type="time"
+                                  <TimePickerInput
                                     value={row.time}
                                     disabled={!row.enabled}
-                                    aria-label={row.title}
-                                    onChange={(e) => {
-                                      if (e.target.value) row.onTimeChange(e.target.value);
+                                    language={isEn ? 'en' : 'th'}
+                                    ariaLabel={row.title}
+                                    onChange={(val) => {
+                                      if (val) row.onTimeChange(val);
                                     }}
                                     className="h-9 px-2.5 rounded-xl border border-black/12 dark:border-white/15 bg-[#FAF8F4] dark:bg-[#111915] text-xs font-mono-num font-medium text-[#1A2620] dark:text-white disabled:opacity-40 shrink-0"
                                   />

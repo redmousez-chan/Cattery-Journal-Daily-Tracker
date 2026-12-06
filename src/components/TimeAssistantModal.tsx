@@ -629,6 +629,10 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
   const [bedtimeStepsDraft, setBedtimeStepsDraft] = useState(
     todayLog.googleFitSteps != null ? String(todayLog.googleFitSteps) : ''
   );
+  const [bedtimeWorkoutEditing, setBedtimeWorkoutEditing] = useState(false);
+  const [bedtimeWorkoutDraft, setBedtimeWorkoutDraft] = useState(
+    todayLog.workoutMinutes != null ? String(todayLog.workoutMinutes) : ''
+  );
   const [editingCompletedBedtimeMood, setEditingCompletedBedtimeMood] = useState(false);
   const [addingAnotherDream, setAddingAnotherDream] = useState(false);
   const [mindfulOffset, setMindfulOffset] = useState(0);
@@ -670,6 +674,8 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
       setBedtimeMoodExpanded(false);
       setEditingCompletedBedtimeMood(false);
       setAddingAnotherDream(false);
+      setBedtimeStepsEditing(false);
+      setBedtimeWorkoutEditing(false);
       setPeriodAlertDragX(0);
       setPeriodAlertDragging(false);
       setPmsSymptoms([]);
@@ -3190,6 +3196,36 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
                   todayLog.healthConnectUpdatedAt || latestHcRec?.updatedAt || healthData?.lastSyncedAt;
                 const workoutMinsToday = todayLog.workoutMinutes ?? latestHcRec?.workoutMinutes ?? 0;
 
+                const linkedWorkoutGoal = activeGoals.find(
+                  (g) =>
+                    g.dimension === 'physical' &&
+                    /ออกกำลัง|workout|exercise|วิ่ง|โยคะ|ยืด|คาร์ดิโอ|เวท|เดินเล่น/i.test(
+                      `${g.title} ${g.actionPlanTitle || ''}`
+                    ) &&
+                    /นาที|min/i.test(g.unit || '')
+                );
+
+                const handleSaveBedtimeWorkout = () => {
+                  const parsed = Math.max(
+                    0,
+                    Math.min(1440, Math.round(Number(bedtimeWorkoutDraft.replace(/,/g, '')) || 0))
+                  );
+                  const prevWorkout = workoutMinsToday;
+                  const delta = Math.max(0, parsed - prevWorkout);
+                  onUpdateDailyLog({
+                    workoutMinutes: parsed,
+                  });
+                  if (delta > 0 && linkedWorkoutGoal && onLogGoalProgress) {
+                    onLogGoalProgress(linkedWorkoutGoal.id, delta);
+                  }
+                  setBedtimeWorkoutEditing(false);
+                  showSaved(
+                    isEn
+                      ? `Saved ${parsed.toLocaleString('en-US')} workout mins`
+                      : `บันทึกเวลาออกกำลังกายวันนี้ ${parsed.toLocaleString('th-TH')} นาทีแล้ว`
+                  );
+                };
+
                 return (
                   <div className="rounded-2xl bg-[#FFFDF9] dark:bg-[#17211C] border border-[#E5D4C1] dark:border-white/12 p-3.5 space-y-3">
                     {/* Single Consolidated Bedtime Health Summary Header */}
@@ -3299,15 +3335,33 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
                         type="button"
                         onClick={() => {
                           setBedtimeStepsDraft(currentSteps > 0 ? String(currentSteps) : '');
+                          setBedtimeWorkoutEditing(false);
                           setBedtimeStepsEditing((v) => !v);
                         }}
                         className="min-h-[34px] px-3 rounded-xl bg-[var(--accent-soft)] text-[11px] font-semibold text-[var(--accent)] dark:text-[var(--accent-dark-text)] whitespace-nowrap"
                       >
                         {bedtimeStepsEditing ? (isEn ? 'Close' : 'ปิด') : isEn ? 'Log steps' : 'กรอกก้าวเดิน'}
                       </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setBedtimeWorkoutDraft(workoutMinsToday > 0 ? String(workoutMinsToday) : '');
+                          setBedtimeStepsEditing(false);
+                          setBedtimeWorkoutEditing((v) => !v);
+                        }}
+                        className="min-h-[34px] px-3 rounded-xl bg-amber-500/12 text-[11px] font-semibold text-amber-800 dark:text-amber-300 border border-amber-500/25 whitespace-nowrap"
+                      >
+                        {bedtimeWorkoutEditing
+                          ? isEn
+                            ? 'Close'
+                            : 'ปิด'
+                          : isEn
+                          ? 'Log workout'
+                          : 'กรอกออกกำลังกาย'}
+                      </button>
                     </div>
 
-                    {(bedtimeStepsEditing || currentSteps === 0) && (
+                    {(bedtimeStepsEditing || (!bedtimeWorkoutEditing && currentSteps === 0)) && (
                       <div className="flex items-center gap-2 pt-1 border-t border-[#E5D4C1]/60 dark:border-white/10">
                         <input
                           type="number"
@@ -3329,6 +3383,38 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
                           type="button"
                           onClick={handleSaveBedtimeSteps}
                           className="min-h-[38px] px-4 rounded-xl bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white text-xs font-semibold whitespace-nowrap shrink-0"
+                        >
+                          {isEn ? 'Save' : 'บันทึก'}
+                        </button>
+                      </div>
+                    )}
+
+                    {bedtimeWorkoutEditing && (
+                      <div className="flex items-center gap-2 pt-1 border-t border-[#E5D4C1]/60 dark:border-white/10">
+                        <input
+                          type="number"
+                          min={0}
+                          max={1440}
+                          inputMode="numeric"
+                          value={bedtimeWorkoutDraft}
+                          onChange={(e) => setBedtimeWorkoutDraft(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') {
+                              e.preventDefault();
+                              handleSaveBedtimeWorkout();
+                            }
+                          }}
+                          placeholder={
+                            isEn
+                              ? 'Workout minutes today (e.g. 30)'
+                              : 'กรอกเวลาออกกำลังกาย (นาที) เช่น 30'
+                          }
+                          className="flex-1 min-w-0 min-h-[38px] rounded-xl border border-[#E5D4C1] dark:border-white/15 bg-[#FAF5EC] dark:bg-[#101714] px-3 text-xs font-mono-num"
+                        />
+                        <button
+                          type="button"
+                          onClick={handleSaveBedtimeWorkout}
+                          className="min-h-[38px] px-4 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold whitespace-nowrap shrink-0"
                         >
                           {isEn ? 'Save' : 'บันทึก'}
                         </button>

@@ -2151,6 +2151,9 @@ export function useJournalStore() {
       if (!owned.includes(itemId)) return prev;
       const placed = prev.placedParkItems || [];
       const isPlaced = placed.includes(itemId);
+      if (!isPlaced && placed.length >= 5) {
+        return prev;
+      }
       return {
         ...prev,
         placedParkItems: isPlaced
@@ -3214,6 +3217,13 @@ export function useJournalStore() {
       calendarEvents: [...prev.calendarEvents, newEv],
     }));
     return newEv;
+  }, []);
+
+  const deleteCalendarEvent = useCallback((eventId: string) => {
+    setState((prev) => ({
+      ...prev,
+      calendarEvents: prev.calendarEvents.filter((e) => e.id !== eventId),
+    }));
   }, []);
 
   const updatePrivacy = useCallback((patch: Partial<AppState['privacy']>) => {
@@ -4953,6 +4963,7 @@ export function useJournalStore() {
     removeEmailAccount,
     mergeCalendarEvents,
     addLocalCalendarEvent,
+    deleteCalendarEvent,
     updatePrivacy,
     markFirstGoalDone,
     markTutorialSeen,

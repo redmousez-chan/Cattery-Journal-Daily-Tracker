@@ -13,6 +13,7 @@ import {
 } from '../data/dimensions';
 import { getLogicalTodayKey } from '../utils/logicalDate';
 import { compressImageFiles } from '../utils/imageAttachment';
+import { TimePickerInput } from './TimePickerInput';
 import type { AppLanguage, BuJoEntry, BuJoEntryType } from '../types/journal';
 
 interface QuickNoteModalProps {
@@ -25,6 +26,7 @@ interface QuickNoteModalProps {
   contextBadge?: string;
   folders: string[];
   availableTags?: string[];
+  bujoEntries?: BuJoEntry[];
   topics?: string[];
   language?: AppLanguage;
   onClose: () => void;
@@ -78,6 +80,7 @@ export const QuickNoteModal: React.FC<QuickNoteModalProps> = ({
   contextBadge,
   folders,
   availableTags = DEFAULT_JOURNAL_TAGS,
+  bujoEntries = [],
   language = 'th',
   onClose,
   onAddTag,
@@ -135,10 +138,40 @@ export const QuickNoteModal: React.FC<QuickNoteModalProps> = ({
     });
   }, [type, folder, content, mealPeriod, selectedTags, expenseAmount]);
 
-  const tagOptions = useMemo(
-    () => Array.from(new Set([...availableTags, ...selectedTags, ...autoTagsPreview])),
-    [availableTags, selectedTags, autoTagsPreview]
-  );
+  const tagOptions = useMemo(() => {
+    // Count tag usage frequencies across past journal entries to surface Top 5 most-used tags
+    const freqMap = new Map<string, number>();
+    for (const entry of bujoEntries) {
+      if (!Array.isArray(entry.tags)) continue;
+      for (const rawTag of entry.tags) {
+        const clean = (rawTag || '').trim().replace(/^#/, '');
+        if (!clean || clean === 'บันทึกเสียง') continue;
+        freqMap.set(clean, (freqMap.get(clean) || 0) + 1);
+      }
+    }
+
+    const basePool = Array.from(
+      new Set([
+        ...Array.from(freqMap.keys()),
+        ...availableTags,
+        ...DEFAULT_JOURNAL_TAGS,
+      ])
+    ).filter(Boolean);
+
+    const orderIndex = new Map<string, number>();
+    basePool.forEach((t, idx) => orderIndex.set(t, idx));
+
+    const rankedTop5 = [...basePool]
+      .sort((a, b) => {
+        const diff = (freqMap.get(b) || 0) - (freqMap.get(a) || 0);
+        if (diff !== 0) return diff;
+        return (orderIndex.get(a) ?? 999) - (orderIndex.get(b) ?? 999);
+      })
+      .slice(0, 5);
+
+    // Keep any explicitly selected tags (e.g. newly added custom tag) visible so user can toggle them
+    return Array.from(new Set([...rankedTop5, ...selectedTags]));
+  }, [bujoEntries, availableTags, selectedTags]);
 
   if (!isOpen) return null;
 
@@ -361,17 +394,16 @@ export const QuickNoteModal: React.FC<QuickNoteModalProps> = ({
                   <Clock className="w-3 h-3" />
                   <span>{isEn ? 'Event Time' : 'เวลานัดหมาย'}</span>
                 </span>
-                <input
-                  type="time"
+                <TimePickerInput
                   value={eventTime}
-                  onChange={(e) => {
-                    const nextTime = e.target.value;
+                  language={language}
+                  onChange={(nextTime) => {
                     setEventTime(nextTime);
                     if (!reminderEnabled && nextTime) {
                       setReminderTime(nextTime);
                     }
                   }}
-                  aria-label={isEn ? 'Event time' : 'เวลานัดหมาย'}
+                  ariaLabel={isEn ? 'Event time' : 'เวลานัดหมาย'}
                   className="w-full min-h-[38px] rounded-xl border border-[#2F6B4F]/30 bg-white dark:bg-[#101714] px-2.5 font-mono-num text-[#1A2620] dark:text-white"
                 />
               </label>
@@ -600,11 +632,11 @@ export const QuickNoteModal: React.FC<QuickNoteModalProps> = ({
                 aria-label={isEn ? 'Reminder date' : 'วันที่แจ้งเตือน'}
                 className="flex-1 h-8 rounded-lg border border-black/12 dark:border-white/15 bg-white dark:bg-[#101714] px-2 font-mono-num"
               />
-              <input
-                type="time"
+              <TimePickerInput
                 value={reminderTime}
-                onChange={(e) => setReminderTime(e.target.value)}
-                aria-label={isEn ? 'Reminder time' : 'เวลาแจ้งเตือน'}
+                language={language}
+                onChange={(nextTime) => setReminderTime(nextTime)}
+                ariaLabel={isEn ? 'Reminder time' : 'เวลาแจ้งเตือน'}
                 className="w-28 h-8 rounded-lg border border-black/12 dark:border-white/15 bg-white dark:bg-[#101714] px-2 font-mono-num"
               />
             </div>
@@ -640,12 +672,12 @@ export const QuickNoteModal: React.FC<QuickNoteModalProps> = ({
           </select>
         </div>
 
-        {/* Single-Row Horizontal Scrollable Tags Strip */}
+        {/* Top 5 Most Frequently Used Tags (Flex-Wrap, no horizontal scrolling) */}
         <div className="space-y-1.5">
           <div className="flex items-center justify-between text-[11px] font-medium text-[#5E6B63] dark:text-[#98A69D]">
             <span className="flex items-center gap-1">
               <Hash className="w-3 h-3" />
-              <span>{isEn ? 'Tags' : 'แท็ก'}</span>
+              <span>{isEn ? 'Top Tags' : 'แท็กที่ใช้บ่อย'}</span>
             </span>
             {autoTagsPreview.length > 0 && (
               <span className="text-[#2F6B4F] dark:text-[#7AC49D] font-mono-num">
@@ -653,7 +685,7 @@ export const QuickNoteModal: React.FC<QuickNoteModalProps> = ({
               </span>
             )}
           </div>
-          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5">
+          <div className="flex flex-wrap items-center gap-1.5 py-0.5">
             {tagOptions.map((tag) => {
               const active = autoTagsPreview.includes(tag);
               return (
@@ -661,7 +693,7 @@ export const QuickNoteModal: React.FC<QuickNoteModalProps> = ({
                   key={tag}
                   type="button"
                   onClick={() => toggleTag(tag)}
-                  className={`min-h-[30px] px-2.5 rounded-xl text-[11px] font-medium border whitespace-nowrap shrink-0 transition-colors ${
+                  className={`min-h-[30px] px-2.5 rounded-xl text-[11px] font-medium border whitespace-nowrap transition-colors ${
                     active
                       ? 'bg-[#2F6B4F] text-white border-[#2F6B4F]'
                       : 'bg-[#FAF8F4] dark:bg-white/5 border-black/10 dark:border-white/12 text-[#324039] dark:text-[#C5D1CA] hover:border-[#2F6B4F]'
@@ -674,7 +706,7 @@ export const QuickNoteModal: React.FC<QuickNoteModalProps> = ({
             <button
               type="button"
               onClick={() => setShowNewTagInput((v) => !v)}
-              className="min-h-[30px] px-2.5 rounded-xl text-[11px] font-medium border border-dashed border-black/20 dark:border-white/20 text-[#5E6B63] dark:text-[#98A69D] whitespace-nowrap shrink-0 flex items-center gap-1 hover:border-[#2F6B4F] hover:text-[#2F6B4F] transition-colors"
+              className="min-h-[30px] px-2.5 rounded-xl text-[11px] font-medium border border-dashed border-black/20 dark:border-white/20 text-[#5E6B63] dark:text-[#98A69D] whitespace-nowrap flex items-center gap-1 hover:border-[#2F6B4F] hover:text-[#2F6B4F] transition-colors"
             >
               <Plus className="w-3 h-3" />
               <span>{isEn ? 'New tag' : 'แท็กใหม่'}</span>

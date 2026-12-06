@@ -671,6 +671,51 @@ export async function updateGoogleCalendarEvent(
   };
 }
 
+/**
+ * Delete an existing Google Calendar event via DELETE /calendar/v3/calendars/{calendarId}/events/{eventId}
+ */
+export async function deleteGoogleCalendarEvent(
+  accessToken: string,
+  event: CalendarEventItem
+): Promise<void> {
+  const calendarId = event.googleCalendarId || 'primary';
+  let rawEventId = event.googleEventId?.trim() || '';
+  if (!rawEventId) {
+    if (event.id.startsWith('gcal-')) {
+      rawEventId = event.id.slice('gcal-'.length);
+    } else {
+      rawEventId = event.id;
+    }
+  }
+  if (!rawEventId) {
+    throw new Error('ไม่พบรหัสกิจกรรมต้นทางของ Google Calendar กรุณารีเฟรชปฏิทินแล้วลองใหม่');
+  }
+
+  const endpoint = `https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(
+    calendarId
+  )}/events/${encodeURIComponent(rawEventId)}`;
+
+  const res = await fetch(endpoint, {
+    method: 'DELETE',
+    headers: {
+      Authorization: `Bearer ${accessToken}`,
+    },
+  });
+
+  if (res.status === 401 || res.status === 403) {
+    const scopeErr = new Error('INSUFFICIENT_CALENDAR_SCOPE');
+    scopeErr.name = 'INSUFFICIENT_CALENDAR_SCOPE';
+    throw scopeErr;
+  }
+
+  // Google Calendar returns 204 No Content on success; 410 Gone means already deleted
+  if (!res.ok && res.status !== 410) {
+    throw new Error(
+      `ไม่สามารถลบนัดหมายบน Google Calendar ได้ (HTTP ${res.status})`
+    );
+  }
+}
+
 export async function fetchGmailSummary(
   accessToken: string,
   email: string,

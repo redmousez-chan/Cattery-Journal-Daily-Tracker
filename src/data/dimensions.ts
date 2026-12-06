@@ -1244,6 +1244,7 @@ export const DEFAULT_JOURNAL_TAGS = [
   'สุขภาพ',
   'การเงิน',
   'มื้ออาหาร',
+  'สัตว์เลี้ยง',
   'ไอเดีย',
   'ความฝัน',
   'นัดหมาย',
@@ -1260,6 +1261,7 @@ export const TAG_EN_LABELS: Record<string, string> = {
   'สุขภาพ': 'Health',
   'การเงิน': 'Finance',
   'มื้ออาหาร': 'Meal',
+  'สัตว์เลี้ยง': 'Pets',
   'ไอเดีย': 'Idea',
   'ความฝัน': 'Dream',
   'นัดหมาย': 'Event',
@@ -1433,8 +1435,28 @@ export function inferAutoTags(input: {
       if (clean && clean.length <= 20) tags.add(clean);
     });
   }
-  if (/ความดัน|ออกกำลัง|วิตามิน|เดิน|หาหมอ/.test(content)) tags.add('สุขภาพ');
-  if (/แมว|ทรายแมว|อาหารเม็ด/.test(content)) tags.add('แมว');
+  if (
+    /ความดัน|ออกกำลัง|วิตามิน|เดิน|วิ่ง|โยคะ|หาหมอ|โรงพยาบาล|ยา|ป่วย|นอน|น้ำหนัก|สุขภาพ|ก้าว|health|doctor|workout|blood pressure/i.test(
+      content
+    )
+  ) {
+    tags.add('สุขภาพ');
+  }
+  if (/แมว|หมา|สุนัข|สัตว์เลี้ยง|ทรายแมว|อาหารเม็ด|อาบน้ำแมว|น้องเหมียว|กระต่าย|pet|cat|dog/i.test(content)) {
+    tags.add('สัตว์เลี้ยง');
+  }
+  if (/ซื้อ|จ่าย|บาท|ราคา|โอน|ค่าไฟ|ค่าน้ำ|ค่าเน็ต|เงิน|ออม|บิล|รายรับ|รายจ่าย|baht|paid|spent|cost/i.test(content)) {
+    tags.add('การเงิน');
+  }
+  if (/ประชุม|ส่งงาน|รายงาน|โปรเจกต์|ลูกค้า|ออฟฟิศ|work|meeting|project/i.test(content)) {
+    tags.add('งาน');
+  }
+  if (/ครอบครัว|คุณแม่|คุณพ่อ|แม่|พ่อ|ลูก|แฟน|family/i.test(content)) {
+    tags.add('ครอบครัว');
+  }
+  if (/ซักผ้า|ล้างจาน|ทำความสะอาด|กวาดบ้าน|ถูบ้าน|จัดบ้าน|งานบ้าน|chores/i.test(content)) {
+    tags.add('บ้าน');
+  }
 
   return Array.from(tags);
 }

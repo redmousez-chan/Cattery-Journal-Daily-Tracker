@@ -1679,16 +1679,18 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                   className="absolute inset-0 w-full h-full object-cover object-center pointer-events-none select-none z-0"
                 />
 
-                {/* Floor-Aligned Real PNG Park Decor Items from GitHub (% responsive scaling) */}
-                {placedParkItems.map((itemId) => {
+                {/* Floor-Aligned Real PNG Park Decor Items from GitHub (max 5 clean non-overlapping slots) */}
+                {placedParkItems.slice(0, 5).map((itemId, slotIdx) => {
                   const placement = ROOM_ITEM_PLACEMENTS.park[itemId];
                   if (!placement) return null;
+                  const nonOverlappingXSlots = [13, 31, 50, 69, 87];
+                  const slotX = nonOverlappingXSlots[slotIdx] ?? placement.xPercent;
                   return (
                     <div
                       key={itemId}
                       aria-hidden="true"
                       style={{
-                        left: `${placement.xPercent}%`,
+                        left: `${slotX}%`,
                         bottom: `${placement.bottomPercent}%`,
                         height: `${placement.heightPercent}%`,
                         transform: 'translateX(-50%)',
@@ -3009,21 +3011,23 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                           {/* Large Cat Portrait */}
                           <div className="flex flex-col items-center text-center gap-2">
                             <div
-                              className={`relative w-32 h-32 rounded-full flex items-center justify-center border-2 ${
+                              className={`relative w-36 h-36 rounded-full flex items-center justify-center overflow-hidden border-2 ${
                                 isUnlocked
                                   ? 'bg-gradient-to-br from-[#FFFBF0] to-[#ECF7F1] dark:from-[#231D14] dark:to-[#15251D] border-[#2F6B4F]/45 shadow-inner'
                                   : 'bg-[#222B26] dark:bg-[#0D1310] border-black/15 dark:border-white/15'
                               }`}
                             >
-                              <CatSvg
-                                coat={coatMeta.id}
-                                stage={(highestStage || 1) as 1 | 2 | 3 | 4}
-                                locked={!isUnlocked}
-                                animState={isUnlocked ? 'happy' : 'idle'}
-                                size={102}
-                              />
+                              <div className="scale-110 flex items-center justify-center">
+                                <CatSvg
+                                  coat={coatMeta.id}
+                                  stage={(highestStage || 1) as 1 | 2 | 3 | 4}
+                                  locked={!isUnlocked}
+                                  animState={isUnlocked ? 'happy' : 'idle'}
+                                  size={136}
+                                />
+                              </div>
                               {!isUnlocked && (
-                                <span className="absolute bottom-1 right-1 w-7 h-7 rounded-full bg-[#1A2620] text-amber-300 border border-white/25 text-sm font-extrabold flex items-center justify-center shadow">
+                                <span className="absolute bottom-1.5 right-1.5 w-7 h-7 rounded-full bg-[#1A2620] text-amber-300 border border-white/25 text-sm font-extrabold flex items-center justify-center shadow">
                                   ?
                                 </span>
                               )}
@@ -3233,26 +3237,28 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                         {/* Large Secret Cat Portrait */}
                         <div className="flex flex-col items-center text-center gap-2">
                           <div
-                            className={`relative w-32 h-32 rounded-full flex items-center justify-center border-2 ${
+                            className={`relative w-36 h-36 rounded-full flex items-center justify-center overflow-hidden border-2 ${
                               isUnlocked
                                 ? 'bg-gradient-to-br from-[#FFF9E8] to-[#ECF7F1] dark:from-[#262013] dark:to-[#16251D] border-amber-400/80 shadow-inner'
                                 : 'bg-[#222B26] dark:bg-[#0D1310] border-black/15 dark:border-white/15'
                             }`}
                           >
-                            <CatSvg
-                              coat={meta.baseCoat}
-                              secretId={meta.id}
-                              stage={4}
-                              locked={!isUnlocked}
-                              animState={isUnlocked ? 'happy' : 'idle'}
-                              size={104}
-                            />
+                            <div className="scale-110 flex items-center justify-center">
+                              <CatSvg
+                                coat={meta.baseCoat}
+                                secretId={meta.id}
+                                stage={4}
+                                locked={!isUnlocked}
+                                animState={isUnlocked ? 'happy' : 'idle'}
+                                size={136}
+                              />
+                            </div>
                             {!isUnlocked ? (
-                              <span className="absolute bottom-1 right-1 w-7 h-7 rounded-full bg-[#1A2620] text-amber-300 border border-white/25 text-sm font-extrabold flex items-center justify-center shadow">
+                              <span className="absolute bottom-1.5 right-1.5 w-7 h-7 rounded-full bg-[#1A2620] text-amber-300 border border-white/25 text-sm font-extrabold flex items-center justify-center shadow">
                                 ?
                               </span>
                             ) : (
-                              <span className="absolute bottom-1 right-1 w-7 h-7 rounded-full bg-amber-400 text-[#1A2620] text-xs font-bold flex items-center justify-center shadow">
+                              <span className="absolute bottom-1.5 right-1.5 w-7 h-7 rounded-full bg-amber-400 text-[#1A2620] text-xs font-bold flex items-center justify-center shadow">
                                 ✨
                               </span>
                             )}
@@ -5214,7 +5220,7 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
             <div className="flex items-center justify-between gap-2">
               <h2 className="flex-1 min-w-0 text-base sm:text-lg font-semibold flex items-center gap-2">
                 <ShoppingBag className="w-4 h-4 text-[#B5721A] dark:text-[#F0B45A] shrink-0" />
-                <span className="truncate">{isEn ? 'Cat Room Shop & Decor' : 'ร้านค้า & ของใช้แต่งห้องแมว'}</span>
+                <span className="whitespace-nowrap">{isEn ? 'Shop & Home Decor' : 'ร้านค้า & ของแต่งบ้าน'}</span>
               </h2>
               <div className="inline-flex items-center gap-1.5 shrink-0">
                 <div className="inline-flex items-center gap-1 text-xs font-mono-num font-semibold text-[#9A6012] dark:text-[#F0B45A] bg-[#FFF6E6] dark:bg-[#2B2314] border border-[#D99B38]/35 px-2.5 py-1.5 rounded-xl whitespace-nowrap">
@@ -5266,7 +5272,7 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                     type="button"
                     data-senior-shop-item="true"
                     onClick={() => setSelectedShopItemId(item.id)}
-                    className={`relative rounded-2xl border px-1.5 pt-1.5 pb-2 flex flex-col items-center justify-between gap-0.5 text-center transition-all active:scale-[0.98] min-h-[124px] ${
+                    className={`relative rounded-2xl border px-1.5 py-2 flex flex-col items-center justify-center gap-1.5 text-center transition-all active:scale-[0.98] min-h-[98px] ${
                       isInspected
                         ? 'ring-2 ring-[#2F6B4F] border-[#2F6B4F] bg-[#2F6B4F]/10'
                         : isLockedForPurchase
@@ -5281,62 +5287,10 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                     }`}
                     aria-label={`${itemName} (${sceneLabel})`}
                   >
-                    {isLockedForPurchase && (
-                      <span
-                        aria-hidden="true"
-                        data-senior-shop-item-extra="true"
-                        className="absolute top-1.5 right-1.5 inline-flex items-center justify-center w-4 h-4 rounded-full bg-black/10 dark:bg-white/12 text-[#5E6B63] dark:text-[#C4D0C8]"
-                      >
-                        <Lock className="w-2.5 h-2.5" />
-                      </span>
-                    )}
-                    <ShopItemIllustration itemId={item.id} size={64} />
-                    <span className="text-[11px] font-semibold leading-tight line-clamp-1 w-full">
+                    <ShopItemIllustration itemId={item.id} size={62} />
+                    <span className="text-[11px] font-semibold leading-tight line-clamp-2 w-full">
                       {itemName}
                     </span>
-                    <span
-                      data-senior-shop-item-extra="true"
-                      className={`text-[9px] font-medium leading-tight inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md max-w-full truncate ${
-                        sceneUnlocked
-                          ? 'bg-black/[0.04] dark:bg-white/[0.06] text-[#5E6B63] dark:text-[#A9B7AE]'
-                          : 'bg-amber-500/12 text-amber-800 dark:text-amber-200'
-                      }`}
-                    >
-                      <span aria-hidden="true">{sceneUnlocked ? sceneEmoji : '🔒'}</span>
-                      <span className="truncate">{sceneLabel}</span>
-                    </span>
-                    {isOwned ? (
-                      <span
-                        data-senior-shop-item-extra="true"
-                        className={`text-[10px] font-semibold leading-none inline-flex items-center gap-0.5 pt-0.5 ${
-                          isPlacedAnywhere
-                            ? 'text-[#2F6B4F] dark:text-[#7AC49D]'
-                            : 'text-[#5E6B63] dark:text-[#98A69D]'
-                        }`}
-                      >
-                        {isPlacedRoom && isPlacedPark ? (
-                          <span>
-                            {sceneEmoji}🌳 {isEn ? 'Both' : 'ทั้งคู่'}
-                          </span>
-                        ) : isPlacedRoom ? (
-                          <span>
-                            {sceneEmoji} {isEn ? 'Placed' : 'วางอยู่'}
-                          </span>
-                        ) : isPlacedPark ? (
-                          <span>🌳 {isEn ? 'Park' : 'สวนกลาง'}</span>
-                        ) : (
-                          <span>{isEn ? 'Owned' : 'ในคลัง'}</span>
-                        )}
-                      </span>
-                    ) : (
-                      <span
-                        data-senior-shop-item-extra="true"
-                        className="text-[10px] font-mono-num font-semibold text-[#9A6012] dark:text-[#F0B45A] inline-flex items-center gap-0.5 leading-none pt-0.5"
-                      >
-                        <Coins className="w-2.5 h-2.5" />
-                        <span>{item.priceCoins}</span>
-                      </span>
-                    )}
                   </button>
                 );
               })}
@@ -5369,27 +5323,16 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                     <div data-senior-shop-info="true" className="min-w-0 flex-1 space-y-1.5">
                       <div className="flex flex-wrap items-center justify-between gap-1.5">
                         <h3 className="text-sm sm:text-base font-semibold break-words">{itemName}</h3>
-                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-amber-500/12 text-xs font-mono-num font-semibold text-[#9A6012] dark:text-[#F0B45A] shrink-0">
-                          {isOwned
-                            ? isPlacedRoom && isPlacedPark
-                              ? isEn
-                                ? `✓ ${sceneLabel} & Shared Park`
-                                : `✓ วางใน${sceneLabel} / สวนส่วนกลาง`
-                              : isPlacedRoom
-                              ? isEn
-                                ? `✓ Placed in ${sceneLabel}`
-                                : `✓ วางใน${sceneLabel}`
-                              : isPlacedPark
-                              ? isEn
-                                ? '✓ Placed in Shared Park'
-                                : '✓ วางในสวนส่วนกลาง'
-                              : isEn
-                              ? 'In Inventory'
-                              : 'เก็บอยู่ในคลัง'
-                            : isEn
-                            ? `${activeItem.priceCoins} coins`
-                            : `${activeItem.priceCoins} เหรียญ`}
-                        </span>
+                        {!isOwned && (
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-amber-500/12 text-xs font-mono-num font-semibold text-[#9A6012] dark:text-[#F0B45A] shrink-0">
+                            <Coins className="w-3 h-3 shrink-0" />
+                            <span>
+                              {isEn
+                                ? `${activeItem.priceCoins} coins`
+                                : `${activeItem.priceCoins} เหรียญ`}
+                            </span>
+                          </span>
+                        )}
                       </div>
                       <div className="flex flex-wrap items-center gap-1.5 w-full">
                         <span
@@ -5467,13 +5410,26 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                         <button
                           type="button"
                           onClick={() => {
+                            const MAX_SHARED_PARK_ITEMS = 5;
                             const willPlace = !isPlacedPark;
+                            if (willPlace && placedParkItems.length >= MAX_SHARED_PARK_ITEMS) {
+                              const limitMsg = isEn
+                                ? `Shared Park can hold up to ${MAX_SHARED_PARK_ITEMS} items. Please remove an existing item first.`
+                                : `วางของตกแต่งในสวนส่วนกลางได้สูงสุด ${MAX_SHARED_PARK_ITEMS} ชิ้น กรุณาถอดชิ้นเดิมออกก่อนวางชิ้นใหม่นะ 🌳`;
+                              setShopFeedback(limitMsg);
+                              setTimeout(() => setShopFeedback(''), 4200);
+                              onActionToast?.(
+                                isEn ? 'Shared Park is full (5/5)' : 'สวนส่วนกลางวางครบ 5 ชิ้นแล้ว',
+                                isEn ? 'Remove an existing item first' : 'กรุณาถอดชิ้นเดิมออกก่อนวางชิ้นใหม่'
+                              );
+                              return;
+                            }
                             onTogglePlaceParkItem?.(activeItem.id);
                             if (willPlace) {
                               onActionToast?.(
                                 isEn
-                                  ? `Placed ${itemName} in Shared Park`
-                                  : `วาง "${itemName}" ในสวนส่วนกลางแล้ว 🌳`
+                                  ? `Placed ${itemName} in Shared Park (${placedParkItems.length + 1}/${MAX_SHARED_PARK_ITEMS})`
+                                  : `วาง "${itemName}" ในสวนส่วนกลางแล้ว (${placedParkItems.length + 1}/${MAX_SHARED_PARK_ITEMS}) 🌳`
                               );
                             } else {
                               onActionToast?.(
@@ -5486,6 +5442,8 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                           className={`min-h-[44px] px-3 rounded-xl text-xs font-semibold border transition-colors flex items-center justify-center gap-1.5 ${
                             isPlacedPark
                               ? 'bg-[#2F6B4F] text-white border-[#2F6B4F]'
+                              : placedParkItems.length >= 5
+                              ? 'bg-black/[0.03] dark:bg-white/[0.04] text-[#5E6B63] dark:text-[#98A69D] border-black/10 dark:border-white/12 hover:border-amber-500/50'
                               : 'bg-white dark:bg-[#17211C] text-[#1A2620] dark:text-[#EDF2EE] border-black/12 dark:border-white/15 hover:border-[#2F6B4F]/60'
                           }`}
                         >
@@ -5493,11 +5451,11 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                           <span className="whitespace-nowrap">
                             {isPlacedPark
                               ? isEn
-                                ? 'Shared Park ✓'
-                                : 'สวนส่วนกลาง ✓'
+                                ? `Shared Park ✓ (${placedParkItems.length}/5)`
+                                : `สวนส่วนกลาง ✓ (${placedParkItems.length}/5)`
                               : isEn
-                              ? 'Shared Park'
-                              : 'สวนส่วนกลาง'}
+                              ? `Shared Park (${placedParkItems.length}/5)`
+                              : `สวนส่วนกลาง (${placedParkItems.length}/5)`}
                           </span>
                         </button>
                       </div>
