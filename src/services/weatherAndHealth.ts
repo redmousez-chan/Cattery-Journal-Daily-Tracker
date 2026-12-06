@@ -137,15 +137,37 @@ export function deriveSleepQuality(
   return 'พักผ่อนน้อย';
 }
 
+const NON_HEALTH_CONNECT_GOAL_RE =
+  /อ่าน|หนังสือ|read|book|ดื่มน้ำ|กินน้ำ|น้ำเปล่า|น้ำสะอาด|drink\s*water|water|hydrat|ออมเงิน|เก็บเงิน|ออม|รายจ่าย|งบประมาณ|save|saving|budget|งดของหวาน|ของหวาน|ชานม|น้ำตาล|sugar|sweet|dessert|โฟกัสงาน|ทำงาน|deep\s*work|งานสำคัญ|สมาธิ|สวดมนต์|meditat|journal|บันทึก|เขียน/i;
+
 export function inferHealthConnectMetricForGoal(
   goal: Pick<Goal, 'title' | 'actionPlanTitle' | 'unit' | 'dimension' | 'healthConnectMetric'>
 ): HealthGoalMetric | null {
+  const titleLower = (goal.title || '').toLowerCase();
+  const unitLower = (goal.unit || '').toLowerCase();
+
+  // Explicitly exclude unrelated non-Health-Connect goals (reading, water, savings, diet/sugar-free, work, meditation)
+  if (NON_HEALTH_CONNECT_GOAL_RE.test(titleLower)) {
+    return null;
+  }
+
   if (goal.healthConnectMetric) return goal.healthConnectMetric;
-  const hay = `${goal.title || ''} ${goal.actionPlanTitle || ''} ${goal.unit || ''}`.toLowerCase();
-  if (/ก้าว|เดิน|step|walk/i.test(hay)) return 'steps';
-  if (/นอน|หลับ|sleep|พักผ่อน|ชั่วโมงนอน/i.test(hay)) return 'sleep';
+
+  // Strip phrases like "ก่อนนอน" / "ก่อนเข้านอน" / "before bed" so e.g. reading/stretching before bed never mis-triggers sleep
+  const strippedAction = (goal.actionPlanTitle || '').replace(
+    /ก่อนเข้านอน|ก่อนนอน|before\s*bed|bedtime/gi,
+    ''
+  );
+  const hay = `${titleLower} ${strippedAction.toLowerCase()} ${unitLower}`;
+
+  if (/ก้าว|เดินเร็ว|เดินออกกำลัง|เดินวันละ|เดินเล่น|เดินเบา|steps?|walk/i.test(hay)) {
+    return 'steps';
+  }
+  if (/นอนหลับ|การนอน|ชั่วโมงนอน|นอนให้ครบ|นอนวันละ|เข้านอน|sleep/i.test(hay)) {
+    return 'sleep';
+  }
   if (
-    /ออกกำลัง|วิ่ง|โยคะ|เวท|ฟิตเนส|ว่ายน้ำ|ปั่นจักรยาน|คาร์ดิโอ|workout|exercise|run|jog|gym|cardio|yoga|fitness|pilates|active\s*min/i.test(
+    /ออกกำลัง|วิ่ง|โยคะ|เวท|ฟิตเนส|ว่ายน้ำ|ปั่นจักรยาน|คาร์ดิโอ|แอโรบิก|พิลาทิส|ยืดเหยียด|เผาผลาญ|แคลอรี|แคลอรี่|ชีพจร|อัตราการเต้นหัวใจ|workout|exercise|running|jogging|\brun\b|\bjog\b|gym|cardio|yoga|fitness|pilates|cycling|swim|active\s*min|kcal|calor|heart\s*rate|bpm/i.test(
       hay
     )
   ) {

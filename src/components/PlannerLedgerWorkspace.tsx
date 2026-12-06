@@ -421,7 +421,10 @@ export const PlannerLedgerWorkspace: React.FC<PlannerLedgerWorkspaceProps> = ({
         {/* Optional Spending Budget Tracker (Monthly / Weekly / Daily) */}
         {onUpdateBudgetSettings && (
           <div className="rounded-2xl border border-[#7B4FA3]/25 bg-[#FBF8FE] dark:bg-[#1B1622] p-4 space-y-3">
-            <div className="flex flex-wrap items-center justify-between gap-2">
+            <div
+              data-senior-stack="true"
+              className="flex flex-wrap items-center justify-between gap-2"
+            >
               <div className="flex items-start gap-2 flex-1 min-w-0">
                 <SlidersHorizontal className="w-4 h-4 text-[#7B4FA3] dark:text-[#C59EF0] shrink-0 mt-0.5" />
                 <div className="min-w-0 flex-1">
@@ -660,8 +663,11 @@ export const PlannerLedgerWorkspace: React.FC<PlannerLedgerWorkspaceProps> = ({
                 </div>
 
                 {onCreateBudgetGoal && (
-                  <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-black/6 dark:border-white/8">
-                    <span className="text-[11px] text-[#5E6B63] dark:text-[#98A69D]">
+                  <div
+                    data-senior-stack="true"
+                    className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-black/6 dark:border-white/8"
+                  >
+                    <span className="text-[11px] text-[#5E6B63] dark:text-[#98A69D] w-full sm:w-auto sm:flex-1">
                       {hasBudgetGoal
                         ? isEn
                           ? 'Budgeting goal is active in your Finance Goals.'
@@ -672,10 +678,11 @@ export const PlannerLedgerWorkspace: React.FC<PlannerLedgerWorkspaceProps> = ({
                     </span>
                     <button
                       type="button"
+                      data-senior-full-btn="true"
                       onClick={onCreateBudgetGoal}
                       className="min-h-[34px] px-3 rounded-xl bg-[#2F6B4F] text-white text-xs font-medium hover:bg-[#25573F] inline-flex items-center gap-1.5"
                     >
-                      <Target className="w-3.5 h-3.5" />
+                      <Target className="w-3.5 h-3.5 shrink-0" />
                       <span>
                         {isEn ? 'Add as Finance Goal' : 'ตั้งเป็นเป้าหมายการเงิน'}
                       </span>
@@ -881,11 +888,17 @@ export const PlannerLedgerWorkspace: React.FC<PlannerLedgerWorkspaceProps> = ({
                         return (
                           <div
                             key={tx.id}
+                            data-senior-tx-card="true"
                             className="px-3.5 py-3 flex items-center justify-between gap-3 hover:bg-black/[0.015] dark:hover:bg-white/[0.02]"
                           >
-                            <div className="min-w-0 flex-1">
-                              <div className="text-sm font-medium truncate">{tx.note}</div>
-                              <div className="text-[11px] text-[#5E6B63] dark:text-[#98A69D]">
+                            <div data-senior-tx-info="true" className="min-w-0 flex-1">
+                              <div data-senior-tx-title="true" className="text-sm font-medium truncate">
+                                {tx.note}
+                              </div>
+                              <div
+                                data-senior-tx-meta="true"
+                                className="text-[11px] text-[#5E6B63] dark:text-[#98A69D]"
+                              >
                                 {catMeta?.emoji || (isSaving ? '🐷' : isExpense ? '💳' : '💚')}{' '}
                                 {isEn ? catMeta?.labelEn || tx.category : tx.category}
                                 {' · '}
@@ -903,9 +916,10 @@ export const PlannerLedgerWorkspace: React.FC<PlannerLedgerWorkspaceProps> = ({
                               </div>
                             </div>
 
-                            <div className="flex items-center gap-2 shrink-0">
+                            <div data-senior-tx-right="true" className="flex items-center gap-2 shrink-0">
                               <span
-                                className={`text-sm font-mono-num font-semibold ${
+                                data-senior-tx-amount="true"
+                                className={`text-sm font-mono-num font-semibold whitespace-nowrap ${
                                   isExpense
                                     ? 'text-[#8E4A7D] dark:text-[#DFA0CE]'
                                     : isSaving
@@ -915,31 +929,35 @@ export const PlannerLedgerWorkspace: React.FC<PlannerLedgerWorkspaceProps> = ({
                               >
                                 {isExpense ? '-' : '+'}฿{formatMoney(tx.amount)}
                               </span>
-                              {onUpdateTransaction && (
-                                <button
-                                  type="button"
-                                  onClick={() => startEdit(tx)}
-                                  aria-label={isEn ? 'Edit transaction' : 'แก้ไขรายการ'}
-                                  className="min-h-[34px] min-w-[34px] rounded-xl flex items-center justify-center text-[#5E6B63] hover:bg-black/5 dark:hover:bg-white/10"
-                                >
-                                  <Edit3 className="w-3.5 h-3.5" />
-                                </button>
-                              )}
-                              {onDeleteTransaction && (
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    onDeleteTransaction(tx.id);
-                                    onActionToast?.(
-                                      isEn ? 'Transaction deleted' : 'ลบรายการการเงินแล้ว'
-                                    );
-                                  }}
-                                  aria-label={isEn ? 'Delete transaction' : 'ลบรายการ'}
-                                  className="min-h-[34px] min-w-[34px] rounded-xl flex items-center justify-center text-[#5E6B63] hover:bg-rose-500/10 hover:text-rose-600"
-                                >
-                                  <Trash2 className="w-3.5 h-3.5" />
-                                </button>
-                              )}
+                              <div data-senior-tx-actions="true" className="inline-flex items-center gap-1">
+                                {onUpdateTransaction && (
+                                  <button
+                                    type="button"
+                                    data-elderly-compact="true"
+                                    onClick={() => startEdit(tx)}
+                                    aria-label={isEn ? 'Edit transaction' : 'แก้ไขรายการ'}
+                                    className="min-h-[34px] min-w-[34px] rounded-xl flex items-center justify-center text-[#5E6B63] hover:bg-black/5 dark:hover:bg-white/10"
+                                  >
+                                    <Edit3 className="w-3.5 h-3.5" />
+                                  </button>
+                                )}
+                                {onDeleteTransaction && (
+                                  <button
+                                    type="button"
+                                    data-elderly-compact="true"
+                                    onClick={() => {
+                                      onDeleteTransaction(tx.id);
+                                      onActionToast?.(
+                                        isEn ? 'Transaction deleted' : 'ลบรายการการเงินแล้ว'
+                                      );
+                                    }}
+                                    aria-label={isEn ? 'Delete transaction' : 'ลบรายการ'}
+                                    className="min-h-[34px] min-w-[34px] rounded-xl flex items-center justify-center text-[#5E6B63] hover:bg-rose-500/10 hover:text-rose-600"
+                                  >
+                                    <Trash2 className="w-3.5 h-3.5" />
+                                  </button>
+                                )}
+                              </div>
                             </div>
                           </div>
                         );

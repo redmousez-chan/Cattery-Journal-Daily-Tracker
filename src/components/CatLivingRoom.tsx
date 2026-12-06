@@ -721,6 +721,7 @@ export const CatLivingRoom: React.FC<CatLivingRoomProps> = ({
       onPointerCancel={() => {
         swipeStartRef.current = null;
       }}
+      data-senior-cat-room="true"
       className={`relative isolate z-0 w-full aspect-video select-none ${
         embedded ? 'rounded-2xl' : 'rounded-3xl'
       } overflow-hidden border border-black/8 dark:border-white/10 ${

@@ -959,9 +959,18 @@ export const NotionNotesWorkspace: React.FC<NotionNotesWorkspaceProps> = ({
         </div>
 
         {/* Database Control Bar: Search + 3-Way View Switcher + Properties + Add CTA */}
-        <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-black/6 dark:border-white/8 min-w-0">
-          <div className="flex items-center gap-2 flex-1 min-w-[200px]">
-            <div className="relative flex-1 min-w-0 max-w-sm">
+        <div
+          data-senior-search-bar="true"
+          className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-black/6 dark:border-white/8 min-w-0"
+        >
+          <div
+            data-senior-search-group="true"
+            className="flex items-center gap-2 flex-1 min-w-[200px]"
+          >
+            <div
+              data-senior-search-input-wrap="true"
+              className="relative flex-1 min-w-0 max-w-sm"
+            >
               <Search className="w-3.5 h-3.5 text-[#5E6B63] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
                 type="text"
@@ -987,7 +996,10 @@ export const NotionNotesWorkspace: React.FC<NotionNotesWorkspaceProps> = ({
             </div>
 
             {/* 3-Way View Switcher: List / Gallery / Checklist */}
-            <div className="inline-flex p-0.5 rounded-xl bg-[#FAF8F4] dark:bg-white/5 border border-black/8 dark:border-white/10 shrink-0">
+            <div
+              data-senior-view-switcher="true"
+              className="inline-flex p-0.5 rounded-xl bg-[#FAF8F4] dark:bg-white/5 border border-black/8 dark:border-white/10 shrink-0"
+            >
               {(
                 [
                   { id: 'list', icon: List, labelTh: 'รายการ', labelEn: 'List' },
@@ -1003,7 +1015,7 @@ export const NotionNotesWorkspace: React.FC<NotionNotesWorkspaceProps> = ({
                     type="button"
                     onClick={() => handleSetViewMode(v.id)}
                     title={isEn ? v.labelEn : v.labelTh}
-                    className={`min-h-[34px] px-2 sm:px-2.5 rounded-lg text-xs font-medium inline-flex items-center gap-1 transition-colors whitespace-nowrap ${
+                    className={`min-h-[34px] px-2 sm:px-2.5 rounded-lg text-xs font-medium inline-flex items-center justify-center gap-1 transition-colors whitespace-nowrap ${
                       active
                         ? 'bg-white dark:bg-[#17211C] text-[#2F6B4F] dark:text-[#7AC49D] shadow-xs'
                         : 'text-[#5E6B63] dark:text-[#98A69D]'

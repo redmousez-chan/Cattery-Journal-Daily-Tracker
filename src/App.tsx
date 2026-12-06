@@ -41,7 +41,15 @@ import {
 } from './data/dimensions';
 import { getLogicalTodayDate, getLogicalTodayKey } from './utils/logicalDate';
 import { getT } from './data/i18n';
-import { useJournalStore } from './hooks/useJournalStore';
+import {
+  buildDemoAppState,
+  clearDemoModeBackup,
+  isDemoModeStored,
+  readRealBackupSnapshot,
+  saveRealBackupSnapshot,
+  setDemoModeStored,
+} from './data/demoSeedData';
+import { HAS_SELECTED_INITIAL_FONT_KEY, useJournalStore } from './hooks/useJournalStore';
 import { computeMilestones } from './utils/milestones';
 import {
   getGoalPeriodStatus,
@@ -88,6 +96,7 @@ import {
   type FamilyParkCelebration,
 } from './components/CatSanctuaryView';
 import { OnboardingModal } from './components/OnboardingModal';
+import { FirstTimeFontSizeModal } from './components/FirstTimeFontSizeModal';
 import {
   FirstTimeOnboardingModal,
   type OnboardingStartStage,
@@ -401,6 +410,13 @@ export default function App() {
       return 'goal';
     }
   });
+  const [initialFontModalOpen, setInitialFontModalOpen] = useState<boolean>(() => {
+    try {
+      return !localStorage.getItem(HAS_SELECTED_INITIAL_FONT_KEY);
+    } catch {
+      return false;
+    }
+  });
   const [onboardingModalOpen, setOnboardingModalOpen] = useState<boolean>(() => {
     try {
       const langChosen = Boolean(localStorage.getItem(LANGUAGE_CHOSEN_KEY));
@@ -425,6 +441,9 @@ export default function App() {
     message: string;
   } | null>(null);
   const [cloudPendingOfflineSync, setCloudPendingOfflineSync] = useState(false);
+  const [isDemoMode, setIsDemoMode] = useState<boolean>(() => isDemoModeStored());
+  const isDemoModeRef = useRef<boolean>(isDemoMode);
+  isDemoModeRef.current = isDemoMode;
   const cloudSyncBusyRef = useRef(false);
   const skipNextAutoPushRef = useRef(false);
   const lastSyncedSignatureRef = useRef<string | null>(null);
@@ -467,15 +486,20 @@ export default function App() {
   }, []);
 
   const handleResetAllData = useCallback(() => {
+    clearDemoModeBackup();
+    isDemoModeRef.current = false;
+    setIsDemoMode(false);
     resetAllData();
     try {
       localStorage.removeItem(LANGUAGE_CHOSEN_KEY);
+      localStorage.removeItem(HAS_SELECTED_INITIAL_FONT_KEY);
     } catch {
       // ignore storage errors
     }
     setPrivacyOpen(false);
     setCustomizeMode(false);
     setActiveTab('dashboard');
+    setInitialFontModalOpen(true);
     setOnboardingStartStage('language');
     setOnboardingModalOpen(true);
   }, [resetAllData]);
@@ -526,6 +550,69 @@ export default function App() {
     setToastFading(false);
     setToastMessage(null);
   }, []);
+
+  const handleEnterDemoMode = useCallback(() => {
+    const cur = latestStateRef.current;
+    if (!isDemoModeRef.current) {
+      saveRealBackupSnapshot(cur);
+    }
+    isDemoModeRef.current = true;
+    setIsDemoMode(true);
+    setDemoModeStored(true);
+    skipNextAutoPushRef.current = true;
+    setCloudPendingOfflineSync(false);
+    const demoState = buildDemoAppState(cur, cur.language);
+    restoreState(demoState);
+    showActionToast(
+      cur.language === 'en'
+        ? 'Full Demo Mode Active (30 Days)'
+        : 'เปิดโหมดจำลองข้อมูลเต็มรูปแบบแล้ว (30 วัน)',
+      cur.language === 'en'
+        ? 'All cats, decor, badges & 30-day history loaded. Cloud Sync is safely paused.'
+        : 'ปลดล็อกน้องแมว ของแต่ง เหรียญ และประวัติ 30 วันครบแล้ว (ระงับซิงก์ Cloud ชั่วคราว)'
+    );
+  }, [restoreState, showActionToast]);
+
+  const handleExitDemoMode = useCallback(() => {
+    const cur = latestStateRef.current;
+    const backup = readRealBackupSnapshot();
+    clearDemoModeBackup();
+    isDemoModeRef.current = false;
+    setIsDemoMode(false);
+    skipNextAutoPushRef.current = true;
+    if (backup) {
+      restoreState({
+        ...backup,
+        language: cur.language,
+        fontSize: cur.fontSize,
+        theme: cur.theme,
+        accentTheme: cur.accentTheme,
+      });
+    } else {
+      resetAllData();
+    }
+    showActionToast(
+      cur.language === 'en'
+        ? 'Exited Demo Mode — Real Data Restored'
+        : 'ปิดโหมดจำลองและกลับสู่ข้อมูลจริงแล้ว',
+      cur.language === 'en'
+        ? 'Your original journal and Cloud Sync are back to normal.'
+        : 'กู้คืนข้อมูลจริงของคุณกลับมาเรียบร้อยแล้ว และระบบซิงก์กลับมาทำงานตามปกติ'
+    );
+  }, [resetAllData, restoreState, showActionToast]);
+
+  const handleSetLanguage = useCallback(
+    (lang: 'th' | 'en') => {
+      if (isDemoModeRef.current) {
+        skipNextAutoPushRef.current = true;
+        const rebuiltDemo = buildDemoAppState(latestStateRef.current, lang);
+        restoreState(rebuiltDemo);
+        return;
+      }
+      setLanguage(lang);
+    },
+    [restoreState, setLanguage]
+  );
 
   // Dedicated auto-dismiss timer tied directly to toastMessage so updates in other components never cancel it prematurely
   useEffect(() => {
@@ -1610,6 +1697,17 @@ export default function App() {
 
   const handleSyncCloudNow = useCallback(
     async (silent = false, explicitUser?: CloudUserProfile) => {
+      if (isDemoModeRef.current) {
+        if (!silent) {
+          showActionToast(
+            state.language === 'en' ? 'Cloud Sync Paused (Demo Mode)' : 'ระงับการซิงก์ Cloud ชั่วคราว (โหมดจำลอง)',
+            state.language === 'en'
+              ? 'Demo data will never overwrite your real Cloud Firestore account.'
+              : 'ระบบป้องกันไม่ให้ข้อมูลจำลองเขียนทับบัญชี Cloud จริงของคุณ'
+          );
+        }
+        return;
+      }
       const targetUser = explicitUser || cloudUser;
       if (!targetUser || cloudSyncBusyRef.current) return;
 
@@ -1671,6 +1769,17 @@ export default function App() {
 
   const handlePullCloudNow = useCallback(
     async (explicitUser?: CloudUserProfile, silent = false) => {
+      if (isDemoModeRef.current) {
+        if (!silent) {
+          showActionToast(
+            state.language === 'en' ? 'Cloud Sync Paused (Demo Mode)' : 'ระงับการซิงก์ Cloud ชั่วคราว (โหมดจำลอง)',
+            state.language === 'en'
+              ? 'Exit Demo Mode first to sync with your real Cloud backup.'
+              : 'กรุณาปิดโหมดจำลองก่อนดึงข้อมูลจาก Cloud จริงของคุณ'
+          );
+        }
+        return;
+      }
       const targetUser = explicitUser || cloudUser;
       if (!targetUser || cloudSyncBusyRef.current) return;
 
@@ -1725,6 +1834,17 @@ export default function App() {
   const finalizeCloudSignIn = useCallback(
     async (profile: CloudUserProfile, options?: { fromOnboarding?: boolean }) => {
       setCloudUser(profile);
+      if (isDemoModeRef.current) {
+        showActionToast(
+          state.language === 'en'
+            ? 'Signed in (Cloud Sync Paused in Demo Mode)'
+            : 'เข้าสู่ระบบแล้ว (ระงับซิงก์ชั่วคราวในโหมดจำลอง)',
+          state.language === 'en'
+            ? 'Exit Demo Mode whenever you are ready to sync your real account.'
+            : 'ปิดโหมดจำลองเมื่อพร้อมกลับไปซิงก์ข้อมูลจริงของคุณ'
+        );
+        return;
+      }
       setCloudSyncMeta({
         cloudSyncEnabled: true,
         cloudAccountEmail: profile.email,
@@ -1859,14 +1979,14 @@ export default function App() {
 
   // Real-time cross-device listener (Cloud Firestore users/{uid}) for instant phone <-> tablet sync
   useEffect(() => {
-    if (!cloudUser || !state.cloudSyncEnabled) return;
+    if (!cloudUser || !state.cloudSyncEnabled || isDemoMode) return;
 
     let unsub: (() => void) | null = null;
     try {
       unsub = subscribeCloudSnapshot(
       cloudUser,
       (record, hasPendingWrites) => {
-        if (hasPendingWrites || !record || !record.snapshot || cloudSyncBusyRef.current) {
+        if (hasPendingWrites || !record || !record.snapshot || cloudSyncBusyRef.current || isDemoModeRef.current) {
           return;
         }
         const remoteSig = computeSyncSignature(record.snapshot);
@@ -1908,11 +2028,11 @@ export default function App() {
         // ignore cleanup error
       }
     };
-  }, [cloudUser, state.cloudSyncEnabled, computeSyncSignature, restoreState]);
+  }, [cloudUser, state.cloudSyncEnabled, isDemoMode, computeSyncSignature, restoreState]);
 
   // Debounced auto-push to Firestore when signed in & Auto-Sync is enabled
   useEffect(() => {
-    if (!cloudUser || !state.cloudSyncEnabled) return;
+    if (!cloudUser || !state.cloudSyncEnabled || isDemoMode) return;
 
     if (skipNextAutoPushRef.current) {
       lastSyncedSignatureRef.current = syncContentSignature;
@@ -1935,18 +2055,20 @@ export default function App() {
     }
 
     const timer = window.setTimeout(() => {
-      void handleSyncCloudNow(true);
+      if (!isDemoModeRef.current) {
+        void handleSyncCloudNow(true);
+      }
     }, 1800);
 
     return () => window.clearTimeout(timer);
-  }, [cloudUser, state.cloudSyncEnabled, syncContentSignature, isOnline, handleSyncCloudNow]);
+  }, [cloudUser, state.cloudSyncEnabled, isDemoMode, syncContentSignature, isOnline, handleSyncCloudNow]);
 
   // Automatically sync pending offline edits as soon as connection returns
   useEffect(() => {
-    if (isOnline && cloudUser && state.cloudSyncEnabled && cloudPendingOfflineSync) {
+    if (isOnline && cloudUser && state.cloudSyncEnabled && cloudPendingOfflineSync && !isDemoMode) {
       void handleSyncCloudNow(true);
     }
-  }, [isOnline, cloudUser, state.cloudSyncEnabled, cloudPendingOfflineSync, handleSyncCloudNow]);
+  }, [isOnline, cloudUser, state.cloudSyncEnabled, cloudPendingOfflineSync, isDemoMode, handleSyncCloudNow]);
 
   const handleSyncGoogleFit = useCallback(
     async (forceConnect = false, silent = false) => {
@@ -2820,6 +2942,32 @@ export default function App() {
         </div>
       </header>
 
+      {/* Subtle Demo Preview Mode Banner (only shown while Demo Data Mode is active) */}
+      {isDemoMode && (
+        <div
+          role="status"
+          className="w-full bg-amber-50 dark:bg-[#241E12] border-b border-amber-400/40 dark:border-amber-500/30"
+        >
+          <div className="max-w-6xl mx-auto px-3 sm:px-5 lg:px-6 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+            <div className="flex items-center gap-2 min-w-0 text-amber-900 dark:text-amber-200 font-medium">
+              <span aria-hidden="true">🧪</span>
+              <span className="leading-snug">
+                {isEn
+                  ? 'Demo Preview Mode (30 Days · All Unlocked) — Cloud Sync paused to protect your real data'
+                  : 'กำลังอยู่ในโหมดจำลองข้อมูลเต็มรูปแบบ (30 วัน) — ระงับการซิงก์ Cloud ชั่วคราวเพื่อปกป้องข้อมูลจริง'}
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={handleExitDemoMode}
+              className="min-h-[32px] px-3 py-1 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold whitespace-nowrap shrink-0 transition-colors cursor-pointer"
+            >
+              {isEn ? 'Exit Demo Mode (Restore Real Data)' : 'ปิดโหมดจำลอง (กลับสู่ข้อมูลจริง)'}
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* Main Content Container */}
       <main className="flex-1 w-full max-w-6xl mx-auto px-3 sm:px-6 pt-4 sm:pt-5 pb-24 md:pb-12 overflow-x-clip">
         {/* Single Consolidated Welcome Card on secondary tabs (Home, Goals & Cattery stay alert-banner free) */}
@@ -2896,6 +3044,7 @@ export default function App() {
               setPlannerLaunchTarget(target);
               handleSetActiveTab('planner');
             }}
+            onOpenVoiceNote={() => setVoiceNoteOpen(true)}
             onToggleRestDay={handleToggleRestDay}
             onActionToast={showActionToast}
             familyRoom={activeFamilyRoom}
@@ -3463,9 +3612,28 @@ export default function App() {
         hasPendingCloudSync={cloudPendingOfflineSync && Boolean(cloudUser)}
       />
 
+      {/* First-time Comfortable Font Size Setup Modal */}
+      <FirstTimeFontSizeModal
+        isOpen={initialFontModalOpen}
+        language={state.language}
+        currentFontSize={state.fontSize || 'normal'}
+        onSelectPreview={(size) => {
+          setFontSize(size);
+        }}
+        onConfirm={(size) => {
+          setFontSize(size);
+          try {
+            localStorage.setItem(HAS_SELECTED_INITIAL_FONT_KEY, 'true');
+          } catch {
+            // ignore storage errors
+          }
+          setInitialFontModalOpen(false);
+        }}
+      />
+
       {/* Unified 3-Stage Onboarding & 4-Screen Interactive App Tour */}
       <FirstTimeOnboardingModal
-        isOpen={onboardingModalOpen}
+        isOpen={onboardingModalOpen && !initialFontModalOpen}
         language={state.language}
         initialStage={onboardingStartStage}
         cloudUser={cloudUser}
@@ -3831,7 +3999,7 @@ export default function App() {
           setPrivacyInitialTab(undefined);
         }}
         onToggleTheme={toggleTheme}
-        onSetLanguage={setLanguage}
+        onSetLanguage={handleSetLanguage}
         onSetFontSize={setFontSize}
         onSetAccentTheme={setAccentTheme}
         onToggleDashboardWidget={toggleDashboardWidget}
@@ -3883,6 +4051,9 @@ export default function App() {
         onToggleCloudAutoSync={(enabled) => setCloudSyncMeta({ cloudSyncEnabled: enabled })}
         onSyncCloudNow={() => handleSyncCloudNow(false)}
         onPullCloudNow={() => handlePullCloudNow()}
+        isDemoMode={isDemoMode}
+        onEnterDemoMode={handleEnterDemoMode}
+        onExitDemoMode={handleExitDemoMode}
         onRestoreState={restoreState}
         onResetAll={handleResetAllData}
         onLockNow={() => setIsUnlocked(false)}

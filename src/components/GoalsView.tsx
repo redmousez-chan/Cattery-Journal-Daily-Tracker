@@ -1010,6 +1010,7 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
               return (
                 <div
                   key={goal.id}
+                  data-senior-stack="true"
                   className={`rounded-2xl border p-3.5 flex items-center justify-between gap-3 ${
                     isHof
                       ? 'bg-[#FFFDF5] dark:bg-[#231D12] border-amber-400/45'
@@ -1043,7 +1044,10 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
                       {pct}% · {goal.completedAt || goal.targetDate}
                     </div>
                   </div>
-                  <div className="flex items-center gap-1.5 shrink-0">
+                  <div
+                    data-senior-ended-actions="true"
+                    className="flex items-center gap-1.5 shrink-0"
+                  >
                     {onOpenGoalCompletion && (
                       <button
                         type="button"

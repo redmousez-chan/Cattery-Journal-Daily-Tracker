@@ -15,6 +15,7 @@ import {
   Flame,
   Heart,
   Leaf,
+  Mic,
   Plus,
   RefreshCw,
   RotateCcw,
@@ -155,6 +156,7 @@ interface DashboardViewProps {
     recordDate?: string;
   } | void;
   onOpenHistoryInsights?: (topic?: InsightsTopicId) => void;
+  onOpenVoiceNote?: () => void;
   onSyncNativeHealthConnect?: (
     requestPermissions?: boolean
   ) => Promise<NativeHealthConnectSyncResult | null>;
@@ -245,10 +247,12 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   onToggleGoalHealthConnect,
   onSyncHealthConnectGoalsNow,
   onOpenHistoryInsights,
+  onOpenVoiceNote,
   onSyncNativeHealthConnect,
   nativeHealthSyncBusy = false,
 }) => {
   const isEn = state.language === 'en';
+  const isSeniorMode = state.fontSize === 'elderly';
   const locale = isEn ? 'en-US' : 'th-TH';
   const [avatarFailed, setAvatarFailed] = useState(false);
   const [mindfulOffset, setMindfulOffset] = useState(0);
@@ -1091,6 +1095,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
 
             <button
               type="button"
+              data-senior-full-btn="true"
               onClick={handleMiniCatInteract}
               className="w-full min-h-[44px] px-4 rounded-2xl bg-[#2F6B4F] text-white text-sm font-semibold hover:bg-[#25573F] transition-colors inline-flex items-center justify-center gap-2 whitespace-nowrap"
             >
@@ -2412,7 +2417,10 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 </div>
 
                 {/* Large-Font Safe quick interact bar */}
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-0.5">
+                <div
+                  data-senior-action-stack="true"
+                  className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-0.5"
+                >
                   <span className="text-xs text-[#5E6B63] dark:text-[#98A69D] line-clamp-2 break-words px-1">
                     {focusedMiniCat
                       ? isEn
@@ -2428,6 +2436,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                   </span>
                   <button
                     type="button"
+                    data-senior-full-btn="true"
                     onClick={handleMiniCatInteract}
                     className="min-h-[42px] px-4 rounded-xl bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white text-xs font-semibold transition-colors inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 active:scale-[0.98]"
                   >
@@ -2443,6 +2452,19 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                     </span>
                   </button>
                 </div>
+
+                {/* Simplified Senior-Mode-only 1-Tap Full-Width Voice Note Button */}
+                {isSeniorMode && onOpenVoiceNote && (
+                  <button
+                    type="button"
+                    data-senior-full-btn="true"
+                    onClick={onOpenVoiceNote}
+                    className="w-full min-h-[54px] px-5 py-3 rounded-2xl bg-[#FFF6E8] dark:bg-[#292116] border-2 border-[#D48A3B]/45 text-[#9A5312] dark:text-[#F4C27D] font-bold inline-flex items-center justify-center gap-2.5 shadow-xs active:scale-[0.99] transition-all"
+                  >
+                    <Mic className="w-5 h-5 shrink-0" />
+                    <span>{isEn ? 'Record by Voice' : 'บันทึกด้วยเสียง (พูดได้เลย)'}</span>
+                  </button>
+                )}
               </section>
 
               {/* SINGLE Consolidated Welcome Card (strictly 1 card max when any cats missed user) */}

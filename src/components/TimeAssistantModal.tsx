@@ -1144,10 +1144,10 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
       aria-modal="true"
       aria-label="ผู้ช่วยประจำวันตามช่วงเวลา"
     >
-      <div className="w-full max-w-2xl bg-white dark:bg-[#17211C] rounded-t-3xl sm:rounded-3xl border border-black/8 dark:border-white/10 max-h-[92vh] flex flex-col overflow-hidden">
+      <div className="w-full max-w-2xl bg-white dark:bg-[#17211C] rounded-t-3xl sm:rounded-3xl border border-black/8 dark:border-white/10 max-h-[92vh] overflow-y-auto overscroll-contain">
         <div className="sm:hidden w-10 h-1.5 bg-black/15 dark:bg-white/20 rounded-full mx-auto mt-3" />
 
-        {/* Header + Period Selector (2-Row Mobile-Safe Structure: zero vertical squeezing) */}
+        {/* Header + Period Selector (Scrolls naturally with content so full viewport opens up below) */}
         <div className="px-4 sm:px-5 pt-4 pb-3 border-b border-black/8 dark:border-white/10 space-y-2.5">
           {/* Row 1: Sister Avatar + Title (flex-1 min-w-0) + Close button (shrink-0) */}
           <div className="flex items-center justify-between gap-2.5">
@@ -1345,7 +1345,7 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
         </div>
 
         {/* Content Body */}
-        <div className="p-5 overflow-y-auto space-y-5 flex-1">
+        <div className="p-4 sm:p-5 space-y-4 sm:space-y-5">
           {savedNotice && (
             <div className="p-3 rounded-2xl bg-[#2F6B4F]/10 text-[#2F6B4F] dark:text-[#7AC49D] text-sm font-medium">
               {savedNotice}
@@ -1398,8 +1398,10 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
                 ? isEn
                   ? 'Drink 1 glass of clean water'
                   : 'ดื่มน้ำสะอาด 1 แก้ว'
-                : formatGoalActionLabel(dueGoalNudge, language)
+                : dueGoalNudge.title
               : '';
+            const stepIncrementFormatted = stepIncrement.toLocaleString(isEn ? 'en-US' : 'th-TH');
+            const nudgeUnitSuffix = dueGoalNudge?.unit ? ` ${dueGoalNudge.unit}` : '';
             const bubbleLine =
               dueGoalNudge && mindfulOffset % 2 === 0
                 ? getGentleReminderMessage(
@@ -1493,8 +1495,8 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
                         <span>
                           {dueGoalNudge
                             ? isEn
-                              ? `Done (+${stepIncrement}) ✓`
-                              : `ทำแล้ว (+${stepIncrement}) ✓`
+                              ? `Done (+${stepIncrementFormatted}${nudgeUnitSuffix}) ✓`
+                              : `ทำแล้ว (+${stepIncrementFormatted}${nudgeUnitSuffix}) ✓`
                             : isEn
                             ? 'Done ✓'
                             : 'ทำแล้ว ✓'}
@@ -1582,19 +1584,22 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
             )}
 
             {openQuickPanel === 'global-colors' && (
-              <div className="p-4 rounded-2xl bg-[#FAF8F4] dark:bg-white/5 border border-black/8 dark:border-white/10 space-y-3.5">
-                <div className="flex flex-col sm:flex-row sm:items-baseline justify-between gap-1">
+              <div className="p-3.5 rounded-2xl bg-[#FAF8F4] dark:bg-white/5 border border-black/8 dark:border-white/10 space-y-2.5">
+                <div className="flex flex-wrap items-baseline justify-between gap-1">
                   <div className="text-sm font-semibold">
                     {isEn
-                      ? `Maha Thaksa Lucky Colors · ${auspicious.dayNameEn}`
+                      ? `Lucky Colors · ${auspicious.dayNameEn}`
                       : `สีเสื้อมงคลประจำ${auspicious.dayNameTh}`}
                   </div>
                   <span className="text-[11px] text-[#5E6B63] dark:text-[#98A69D]">
-                    {isEn ? 'Based on Maha Thaksa' : 'ตามหลักมหาทักษา'}
+                    {isEn ? 'Maha Thaksa' : 'ตามหลักมหาทักษา'}
                   </span>
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm">
+                <div
+                  data-senior-grid-2="true"
+                  className="grid grid-cols-2 gap-2 text-xs"
+                >
                   {(
                     [
                       {
@@ -1614,14 +1619,14 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
                       {
                         key: 'patron',
                         labelTh: 'ผู้ใหญ่อุปถัมภ์',
-                        labelEn: 'Patronage & Support',
+                        labelEn: 'Patronage',
                         swatches: auspicious.patron,
                         isAvoid: false,
                       },
                       {
                         key: 'authority',
                         labelTh: 'อำนาจ บารมี',
-                        labelEn: 'Authority & Respect',
+                        labelEn: 'Authority',
                         swatches: auspicious.authority,
                         isAvoid: false,
                       },
@@ -1643,14 +1648,14 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
                   ).map((row) => (
                     <div
                       key={row.key}
-                      className={`rounded-xl p-3 border space-y-2 ${
+                      className={`rounded-xl p-2.5 border space-y-1.5 min-w-0 ${
                         row.isAvoid
                           ? 'bg-rose-500/[0.05] dark:bg-rose-500/[0.08] border-rose-500/20'
-                          : 'bg-white/75 dark:bg-[#101714]/60 border-black/6 dark:border-white/8'
+                          : 'bg-white/80 dark:bg-[#101714]/65 border-black/6 dark:border-white/8'
                       }`}
                     >
                       <div
-                        className={`text-xs font-semibold ${
+                        className={`text-[11px] font-semibold leading-tight ${
                           row.isAvoid
                             ? 'text-rose-700 dark:text-rose-300'
                             : 'text-[#5E6B63] dark:text-[#98A69D]'
@@ -1658,11 +1663,11 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
                       >
                         {isEn ? row.labelEn : row.labelTh}
                       </div>
-                      <div className="flex flex-wrap gap-x-3 gap-y-1.5">
+                      <div className="flex flex-wrap gap-x-2 gap-y-1">
                         {row.swatches.map((c) => (
-                          <div key={c.name} className="flex items-center gap-1.5 text-xs">
+                          <div key={c.name} className="inline-flex items-center gap-1 text-[11px] leading-tight">
                             <span
-                              className="w-4 h-4 rounded-full border border-black/20 dark:border-white/25 shrink-0 shadow-2xs"
+                              className="w-3.5 h-3.5 rounded-full border border-black/20 dark:border-white/25 shrink-0 shadow-2xs"
                               style={{ backgroundColor: c.hex }}
                               aria-hidden="true"
                             />
@@ -2169,28 +2174,43 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
                 </div>
               )}
 
-              {/* Compact Morning Glance Strip (Sleep-only when enabled + Weather + 3 Wake-up Feelings) */}
+              {/* Top Morning Weather Strip (Positioned cleanly above Sleep & Health Connect) */}
+              <div className="px-3.5 py-2 rounded-2xl bg-sky-50/75 dark:bg-sky-950/25 border border-sky-200/70 dark:border-sky-500/20 flex items-center justify-between gap-2 text-xs">
+                <div className="flex items-center gap-2 min-w-0">
+                  <CloudSun className="w-4 h-4 text-sky-600 dark:text-sky-300 shrink-0" />
+                  {weather ? (
+                    <span className="font-mono-num font-semibold text-[#1A2620] dark:text-[#EDF2EE]">
+                      {weather.temperatureC}°C • {weather.conditionTh}
+                    </span>
+                  ) : (
+                    <span className="text-[#5E6B63] dark:text-[#98A69D]">
+                      {weatherError ? '—' : isEn ? 'Loading weather...' : 'กำลังดูสภาพอากาศ...'}
+                    </span>
+                  )}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setWeather(null)}
+                  aria-label="รีเฟรชอากาศ"
+                  data-elderly-compact="true"
+                  className="p-1.5 rounded-lg hover:bg-black/5 dark:hover:bg-white/10 text-sky-700 dark:text-sky-300 shrink-0"
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 ${weatherLoading ? 'animate-spin' : ''}`} />
+                </button>
+              </div>
+
+              {/* Sleep Summary Card directly paired with Health Connect + 3 Wake-up Feelings */}
               <div className="p-3.5 rounded-2xl bg-[#FFFDF9] dark:bg-white/5 border border-[#E5D4C1]/80 dark:border-white/10 space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                   {trackSleepEnabled !== false ? (
                     <div className="flex flex-wrap items-center gap-2 min-w-0">
-                      <Moon className="w-3.5 h-3.5 text-[var(--accent)] shrink-0" />
+                      <Moon className="w-4 h-4 text-[var(--accent)] shrink-0" />
                       <span className="font-mono-num font-bold text-[#4A3525] dark:text-[#F4ECE4]">
                         {sleepHrs} {isEn ? 'hrs' : 'ชม.'}
                       </span>
                       <span className={`text-[10px] font-semibold px-2 py-0.5 rounded-full border ${sleepBadgeStyle}`}>
                         {sleepQualityLabel}
                       </span>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          if (!sleepEditing) setSleepInput(String(todayLog.sleepHours ?? 7.2));
-                          setSleepEditing(!sleepEditing);
-                        }}
-                        className="text-[11px] font-semibold text-[var(--accent)] dark:text-[var(--accent-dark-text)] hover:underline whitespace-nowrap"
-                      >
-                        {sleepEditing ? (isEn ? 'Close' : 'ปิด') : isEn ? 'Edit sleep' : 'บันทึกเวลานอน'}
-                      </button>
                     </div>
                   ) : (
                     <div className="flex items-center gap-1.5 text-xs font-medium text-[#7A5E48] dark:text-[#C8B7A6]">
@@ -2199,27 +2219,21 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
                     </div>
                   )}
 
-                  <div className="flex items-center gap-1.5 text-[11px] text-[#7A5E48] dark:text-[#C8B7A6]">
-                    <CloudSun className="w-3.5 h-3.5 text-sky-600 dark:text-sky-300 shrink-0" />
-                    {weather ? (
-                      <span className="font-mono-num font-semibold text-[#4A3525] dark:text-[#F4ECE4]">
-                        {weather.temperatureC}°C · {weather.conditionTh}
-                      </span>
-                    ) : (
-                      <span>{weatherError ? '—' : isEn ? 'Weather...' : 'อากาศ...'}</span>
-                    )}
+                  {trackSleepEnabled !== false && (
                     <button
                       type="button"
-                      onClick={() => setWeather(null)}
-                      aria-label="รีเฟรชอากาศ"
-                      className="p-1 rounded-lg hover:bg-black/5 dark:hover:bg-white/10"
+                      onClick={() => {
+                        if (!sleepEditing) setSleepInput(String(todayLog.sleepHours ?? 7.2));
+                        setSleepEditing(!sleepEditing);
+                      }}
+                      className="text-[11px] font-semibold text-[var(--accent)] dark:text-[var(--accent-dark-text)] hover:underline whitespace-nowrap shrink-0"
                     >
-                      <RefreshCw className={`w-3 h-3 ${weatherLoading ? 'animate-spin' : ''}`} />
+                      {sleepEditing ? (isEn ? 'Close' : 'ปิด') : isEn ? 'Edit sleep' : 'บันทึกเวลานอน'}
                     </button>
-                  </div>
+                  )}
                 </div>
 
-                {/* Health Connect Sleep Sync Badge & Quick Pull */}
+                {/* Health Connect Sleep Sync Badge & Quick Pull (Directly adjacent to Sleep Summary) */}
                 {trackSleepEnabled !== false && (healthData?.lastSyncedAt || onImportHealthConnect) && (() => {
                   const latestRec = getLatestHealthRecordForDate(healthData, todayKey).record;
                   const syncedAt =
@@ -3159,99 +3173,127 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
                 const workoutMinsToday = todayLog.workoutMinutes ?? latestHcRec?.workoutMinutes ?? 0;
 
                 return (
-                  <div className="rounded-2xl bg-[#FFFDF9] dark:bg-[#17211C] border border-[#E5D4C1] dark:border-white/12 p-3.5 space-y-2.5">
+                  <div className="rounded-2xl bg-[#FFFDF9] dark:bg-[#17211C] border border-[#E5D4C1] dark:border-white/12 p-3.5 space-y-3">
+                    {/* Single Consolidated Bedtime Health Summary Header */}
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <Footprints className="w-4 h-4 text-[var(--accent)] shrink-0" />
+                      <div className="flex items-center gap-2 min-w-0">
+                        <Activity className="w-4 h-4 text-[#2F6B4F] dark:text-[#7AC49D] shrink-0" />
                         <span className="text-xs font-semibold text-[#4A3525] dark:text-[#F4ECE4]">
-                          {isEn ? "Today's Steps" : 'บันทึกก้าวเดินวันนี้'}
-                        </span>
-                        <span className="text-xs font-mono-num font-bold text-[var(--accent)] dark:text-[var(--accent-dark-text)]">
-                          {currentSteps.toLocaleString(isEn ? 'en-US' : 'th-TH')} {isEn ? 'steps' : 'ก้าว'}
-                        </span>
-                        <span className="text-[11px] font-mono-num text-[#7A5E48] dark:text-[#C8B7A6]">
-                          ({stepPct}%)
+                          {isEn ? "Today's Health Summary" : 'สรุปสุขภาพวันนี้ (Health Connect)'}
                         </span>
                       </div>
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        {onSyncHealthConnectGoalsNow && latestHcRec && (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              onSyncHealthConnectGoalsNow(todayKey);
-                              showSaved(
-                                isEn
-                                  ? 'Pulled steps & workouts from Health Connect'
-                                  : 'ดึงข้อมูลก้าวเดินและการออกกำลังกายจาก Health Connect แล้ว'
-                              );
-                            }}
-                            className="min-h-[30px] px-2.5 rounded-lg bg-[#2F6B4F]/12 text-[11px] font-semibold text-[#2F6B4F] dark:text-[#7AC49D] inline-flex items-center gap-1 whitespace-nowrap"
-                          >
-                            <Activity className="w-3 h-3" />
-                            <span>{isEn ? 'Health Connect' : 'ดึงจาก Health Connect'}</span>
-                          </button>
-                        )}
-                        {onImportHealthConnect && (
-                          <button
-                            type="button"
-                            disabled={healthConnectBusy}
-                            onClick={() => healthConnectFileRef.current?.click()}
-                            className="min-h-[30px] px-2.5 rounded-lg border border-[#E5D4C1] dark:border-white/15 text-[11px] font-medium text-[#5E6B63] dark:text-[#C5D1CA] inline-flex items-center gap-1 whitespace-nowrap"
-                          >
-                            <Upload className="w-3 h-3" />
-                            <span>{isEn ? 'Import' : 'นำเข้า'}</span>
-                          </button>
-                        )}
-                        {onSyncGoogleFitNow && (
-                          <button
-                            type="button"
-                            disabled={googleFitSyncBusy}
-                            onClick={() => onSyncGoogleFitNow(true)}
-                            className="min-h-[30px] px-2.5 rounded-lg border border-[#E5D4C1] text-[11px] font-medium text-[#7A5E48] dark:text-[#C8B7A6] inline-flex items-center gap-1 whitespace-nowrap"
-                          >
-                            <RefreshCw className={`w-3 h-3 ${googleFitSyncBusy ? 'animate-spin' : ''}`} />
-                            <span>{googleFitEnabled ? (isEn ? 'Fit' : 'Fit') : 'Fit'}</span>
-                          </button>
-                        )}
+                      {hcUpdatedAt && (
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-500/12 text-[#2F6B4F] dark:text-[#7AC49D] text-[10px] font-semibold font-mono-num">
+                          <span>
+                            {isEn ? 'Synced' : 'ซิงก์แล้ว'} · {formatHealthSyncTimestamp(hcUpdatedAt, isEn)}
+                          </span>
+                        </span>
+                      )}
+                    </div>
+
+                    {/* Consolidated Metrics: Today's Steps + Workout Minutes */}
+                    <div className="grid grid-cols-2 gap-2" data-senior-grid-2="true">
+                      <div className="rounded-xl bg-[#FAF5EC] dark:bg-white/5 border border-[#E5D4C1]/70 dark:border-white/10 p-2.5 space-y-1">
+                        <div className="flex items-center gap-1.5 text-[11px] text-[#7A5E48] dark:text-[#C8B7A6]">
+                          <Footprints className="w-3.5 h-3.5 text-[var(--accent)] shrink-0" />
+                          <span>{isEn ? 'Steps' : 'ก้าวเดินวันนี้'}</span>
+                        </div>
+                        <div className="flex items-baseline gap-1.5 flex-wrap">
+                          <span className="text-sm font-mono-num font-bold text-[#4A3525] dark:text-[#F4ECE4]">
+                            {currentSteps.toLocaleString(isEn ? 'en-US' : 'th-TH')}
+                          </span>
+                          <span className="text-[11px] text-[#7A5E48] dark:text-[#C8B7A6]">
+                            {isEn ? 'steps' : 'ก้าว'} ({stepPct}%)
+                          </span>
+                        </div>
+                        <div className="h-1.5 rounded-full bg-[#E5D4C1]/70 dark:bg-white/10 overflow-hidden">
+                          <div
+                            className="h-full rounded-full bg-[var(--accent)] transition-all"
+                            style={{ width: `${stepPct}%` }}
+                          />
+                        </div>
+                      </div>
+
+                      <div className="rounded-xl bg-[#FAF5EC] dark:bg-white/5 border border-[#E5D4C1]/70 dark:border-white/10 p-2.5 space-y-1">
+                        <div className="flex items-center gap-1.5 text-[11px] text-[#7A5E48] dark:text-[#C8B7A6]">
+                          <span aria-hidden="true">🏃</span>
+                          <span>{isEn ? 'Workouts' : 'ออกกำลังกาย'}</span>
+                        </div>
+                        <div className="flex items-baseline gap-1 flex-wrap">
+                          <span className="text-sm font-mono-num font-bold text-[#4A3525] dark:text-[#F4ECE4]">
+                            {workoutMinsToday > 0 ? workoutMinsToday : '—'}
+                          </span>
+                          <span className="text-[11px] text-[#7A5E48] dark:text-[#C8B7A6]">
+                            {isEn ? 'min' : 'นาที'}
+                          </span>
+                        </div>
+                        <div className="text-[10px] text-[#7A5E48] dark:text-[#C8B7A6]">
+                          {workoutMinsToday > 0
+                            ? isEn
+                              ? 'Active today ✓'
+                              : 'ขยับร่างกายแล้ว ✓'
+                            : isEn
+                            ? 'No workout synced yet'
+                            : 'ยังไม่พบเวลาออกกำลังกาย'}
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Unified Health Connect, Import/Fit, and Manual Steps Actions */}
+                    <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                      {onSyncHealthConnectGoalsNow && latestHcRec && (
                         <button
                           type="button"
                           onClick={() => {
-                            setBedtimeStepsDraft(currentSteps > 0 ? String(currentSteps) : '');
-                            setBedtimeStepsEditing((v) => !v);
+                            onSyncHealthConnectGoalsNow(todayKey);
+                            showSaved(
+                              isEn
+                                ? 'Pulled steps & workouts from Health Connect'
+                                : 'ดึงข้อมูลก้าวเดินและการออกกำลังกายจาก Health Connect แล้ว'
+                            );
                           }}
-                          className="min-h-[30px] px-2.5 rounded-lg bg-[var(--accent-soft)] text-[11px] font-semibold text-[var(--accent)] dark:text-[var(--accent-dark-text)] whitespace-nowrap"
+                          className="min-h-[34px] px-3 rounded-xl bg-[#2F6B4F] hover:bg-[#25573F] text-white text-[11px] font-semibold inline-flex items-center gap-1.5 whitespace-nowrap transition-colors"
                         >
-                          {bedtimeStepsEditing ? (isEn ? 'Close' : 'ปิด') : isEn ? 'Log steps' : 'กรอกก้าวเดิน'}
+                          <Activity className="w-3.5 h-3.5 shrink-0" />
+                          <span>{isEn ? 'Pull Health Connect' : 'ดึงจาก Health Connect'}</span>
                         </button>
-                      </div>
+                      )}
+                      {onImportHealthConnect && (
+                        <button
+                          type="button"
+                          disabled={healthConnectBusy}
+                          onClick={() => healthConnectFileRef.current?.click()}
+                          className="min-h-[34px] px-2.5 rounded-xl border border-[#E5D4C1] dark:border-white/15 bg-white dark:bg-white/5 text-[11px] font-medium text-[#5E6B63] dark:text-[#C5D1CA] inline-flex items-center gap-1 whitespace-nowrap"
+                        >
+                          <Upload className="w-3 h-3 shrink-0" />
+                          <span>{isEn ? 'Import' : 'นำเข้า'}</span>
+                        </button>
+                      )}
+                      {onSyncGoogleFitNow && (
+                        <button
+                          type="button"
+                          disabled={googleFitSyncBusy}
+                          onClick={() => onSyncGoogleFitNow(true)}
+                          className="min-h-[34px] px-2.5 rounded-xl border border-[#E5D4C1] dark:border-white/15 bg-white dark:bg-white/5 text-[11px] font-medium text-[#7A5E48] dark:text-[#C8B7A6] inline-flex items-center gap-1 whitespace-nowrap"
+                        >
+                          <RefreshCw className={`w-3 h-3 shrink-0 ${googleFitSyncBusy ? 'animate-spin' : ''}`} />
+                          <span>{googleFitEnabled ? 'Fit' : 'Fit'}</span>
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setBedtimeStepsDraft(currentSteps > 0 ? String(currentSteps) : '');
+                          setBedtimeStepsEditing((v) => !v);
+                        }}
+                        className="min-h-[34px] px-3 rounded-xl bg-[var(--accent-soft)] text-[11px] font-semibold text-[var(--accent)] dark:text-[var(--accent-dark-text)] whitespace-nowrap"
+                      >
+                        {bedtimeStepsEditing ? (isEn ? 'Close' : 'ปิด') : isEn ? 'Log steps' : 'กรอกก้าวเดิน'}
+                      </button>
                     </div>
-                    {(hcUpdatedAt || workoutMinsToday > 0) && (
-                      <div className="flex flex-wrap items-center gap-2 text-[10px]">
-                        {hcUpdatedAt && (
-                          <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-emerald-500/12 text-[#2F6B4F] dark:text-[#7AC49D] font-semibold">
-                            <Activity className="w-2.5 h-2.5 shrink-0" />
-                            <span>
-                              {isEn ? 'Synced from Health Connect' : 'ซิงก์จาก Health Connect'} ·{' '}
-                              {formatHealthSyncTimestamp(hcUpdatedAt, isEn)}
-                            </span>
-                          </span>
-                        )}
-                        {workoutMinsToday > 0 && (
-                          <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-amber-500/12 text-amber-800 dark:text-amber-300 font-semibold font-mono-num">
-                            🏃 {isEn ? 'Workouts:' : 'ออกกำลังกาย:'} {workoutMinsToday}{' '}
-                            {isEn ? 'min' : 'นาที'}
-                          </span>
-                        )}
-                      </div>
-                    )}
-                    <div className="h-1.5 rounded-full bg-[#E5D4C1]/60 dark:bg-white/10 overflow-hidden">
-                      <div
-                        className="h-full rounded-full bg-[var(--accent)] transition-all"
-                        style={{ width: `${stepPct}%` }}
-                      />
-                    </div>
+
                     {(bedtimeStepsEditing || currentSteps === 0) && (
-                      <div className="flex items-center gap-2 pt-0.5">
+                      <div className="flex items-center gap-2 pt-1 border-t border-[#E5D4C1]/60 dark:border-white/10">
                         <input
                           type="number"
                           min={0}

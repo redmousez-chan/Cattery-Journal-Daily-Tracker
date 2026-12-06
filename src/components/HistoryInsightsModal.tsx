@@ -1121,9 +1121,15 @@ export const HistoryInsightsModal: React.FC<HistoryInsightsModalProps> = ({
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="w-full sm:max-w-4xl h-[94dvh] sm:h-[90dvh] max-h-[880px] rounded-t-3xl sm:rounded-3xl bg-[#FAF8F4] dark:bg-[#101714] text-[#1A2620] dark:text-[#EDF2EE] border border-black/10 dark:border-white/12 shadow-2xl flex flex-col overflow-hidden">
-        {/* Sticky Top Header & Filter Controls */}
-        <div className="pt-safe-modal shrink-0 bg-white/95 dark:bg-[#151F1A]/95 backdrop-blur-md border-b border-black/8 dark:border-white/10">
+      <div
+        data-senior-scroll-modal="true"
+        className="w-full sm:max-w-4xl h-[94dvh] sm:h-[90dvh] max-h-[880px] rounded-t-3xl sm:rounded-3xl bg-[#FAF8F4] dark:bg-[#101714] text-[#1A2620] dark:text-[#EDF2EE] border border-black/10 dark:border-white/12 shadow-2xl flex flex-col overflow-hidden"
+      >
+        {/* Sticky Top Header & Filter Controls (Unstuck in Senior Mode so full chart space opens up) */}
+        <div
+          data-senior-unsticky="true"
+          className="pt-safe-modal shrink-0 bg-white/95 dark:bg-[#151F1A]/95 backdrop-blur-md border-b border-black/8 dark:border-white/10"
+        >
           {/* Title Row */}
           <div className="px-4 sm:px-6 pt-3.5 pb-2.5 flex items-center justify-between gap-3">
             <div className="flex items-center gap-2.5 min-w-0">
@@ -1193,7 +1199,10 @@ export const HistoryInsightsModal: React.FC<HistoryInsightsModalProps> = ({
 
           {/* Row 1: Source Group Switcher (Tags / Goals / Health & Finance Presets) */}
           <div className="px-4 sm:px-6 pb-2 flex flex-wrap items-center justify-between gap-2">
-            <div className="grid grid-cols-3 sm:inline-flex items-center gap-1 p-1 rounded-xl bg-[#F2EFE8] dark:bg-white/6 w-full sm:w-auto">
+            <div
+              data-senior-hscroll="true"
+              className="grid grid-cols-3 sm:inline-flex items-center gap-1 p-1 rounded-xl bg-[#F2EFE8] dark:bg-white/6 w-full sm:w-auto"
+            >
               {(
                 [
                   {
@@ -1265,7 +1274,10 @@ export const HistoryInsightsModal: React.FC<HistoryInsightsModalProps> = ({
 
           {/* Row 2: Horizontally Scrollable Dynamic Topic Picker */}
           <div className="px-4 sm:px-6 pb-2">
-            <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+            <div
+              data-senior-hscroll="true"
+              className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5"
+            >
               {sourceGroup === 'tags' &&
                 (filteredTagList.length === 0 ? (
                   <span className="text-xs text-[#5E6B63] dark:text-[#98A69D] py-1">
@@ -1359,6 +1371,7 @@ export const HistoryInsightsModal: React.FC<HistoryInsightsModalProps> = ({
             {(sourceGroup === 'tags' || sourceGroup === 'goals') && (
               <div
                 role="tablist"
+                data-senior-hscroll="true"
                 aria-label={isEn ? 'Display format' : 'เลือกรูปแบบการแสดงผล'}
                 className="grid grid-cols-3 sm:inline-flex items-center gap-1 p-1 rounded-xl bg-[#EEF5F0] dark:bg-[#14231B] border border-[#2F6B4F]/20 w-full sm:w-auto"
               >
@@ -1393,7 +1406,10 @@ export const HistoryInsightsModal: React.FC<HistoryInsightsModalProps> = ({
             )}
 
             {/* Time Range Picker */}
-            <div className="grid grid-cols-5 sm:inline-flex items-center gap-1 p-1 rounded-xl bg-[#F2EFE8] dark:bg-white/6 w-full sm:w-auto">
+            <div
+              data-senior-hscroll="true"
+              className="grid grid-cols-5 sm:inline-flex items-center gap-1 p-1 rounded-xl bg-[#F2EFE8] dark:bg-white/6 w-full sm:w-auto"
+            >
               {ranges.map((r) => {
                 const active = rangeId === r.id;
                 return (
@@ -1437,7 +1453,10 @@ export const HistoryInsightsModal: React.FC<HistoryInsightsModalProps> = ({
         </div>
 
         {/* Scrollable Content Area */}
-        <div className="flex-1 overflow-y-auto px-4 sm:px-6 py-4 space-y-4">
+        <div
+          data-senior-scroll-body="true"
+          className="flex-1 overflow-y-auto px-4 sm:px-6 py-4 space-y-4"
+        >
           {/* ================================================================
               A. DYNAMIC TAG INSIGHTS (3 Switchable Display Modes)
           ================================================================ */}
@@ -1457,7 +1476,10 @@ export const HistoryInsightsModal: React.FC<HistoryInsightsModalProps> = ({
             ) : (
               <div className="space-y-4">
                 {/* Summary KPI Strip (Shared across modes) */}
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                <div
+                  data-senior-kpi-list="true"
+                  className="grid grid-cols-2 sm:grid-cols-4 gap-2.5"
+                >
                   <div className="rounded-2xl bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 p-3.5">
                     <div className="text-[11px] text-[#5E6B63] dark:text-[#98A69D]">
                       {isEn ? 'Records in Range' : 'จำนวนบันทึกในช่วงนี้'}
@@ -1860,7 +1882,10 @@ export const HistoryInsightsModal: React.FC<HistoryInsightsModalProps> = ({
             ) : (
               <div className="space-y-4">
                 {/* Summary KPI Strip */}
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                <div
+                  data-senior-kpi-list="true"
+                  className="grid grid-cols-2 sm:grid-cols-4 gap-2.5"
+                >
                   <div className="rounded-2xl bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 p-3.5">
                     <div className="text-[11px] text-[#5E6B63] dark:text-[#98A69D]">
                       {isEn ? 'Days Completed' : 'วันที่ทำครบเป้า'}
@@ -2200,7 +2225,10 @@ export const HistoryInsightsModal: React.FC<HistoryInsightsModalProps> = ({
               ) : (
                 <>
                   {bpStats && (
-                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                    <div
+                      data-senior-kpi-list="true"
+                      className="grid grid-cols-2 sm:grid-cols-4 gap-2.5"
+                    >
                       <div className="rounded-2xl bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 p-3.5">
                         <div className="text-[11px] text-[#5E6B63] dark:text-[#98A69D]">
                           {isEn ? 'Average BP' : 'ความดันเฉลี่ย'}
@@ -2313,7 +2341,10 @@ export const HistoryInsightsModal: React.FC<HistoryInsightsModalProps> = ({
 
           {sourceGroup === 'presets' && activePreset === 'diet' && (
             <div className="space-y-4">
-              <div className="grid grid-cols-3 gap-2.5">
+              <div
+                data-senior-kpi-list="true"
+                className="grid grid-cols-3 gap-2.5"
+              >
                 <div className="rounded-2xl bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 p-3.5">
                   <div className="text-[11px] text-[#5E6B63] dark:text-[#98A69D]">
                     {isEn ? 'Consistent Days' : 'วันที่บันทึกต่อเนื่อง'}
@@ -2458,7 +2489,10 @@ export const HistoryInsightsModal: React.FC<HistoryInsightsModalProps> = ({
                 )}
               </div>
 
-              <div className="grid grid-cols-3 gap-2.5">
+              <div
+                data-senior-kpi-list="true"
+                className="grid grid-cols-3 gap-2.5"
+              >
                 <div className="rounded-2xl bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 p-3.5">
                   <div className="text-[11px] text-[#5E6B63] dark:text-[#98A69D]">
                     {isEn ? 'Daily Avg' : 'เฉลี่ยต่อวัน'}
@@ -2550,7 +2584,10 @@ export const HistoryInsightsModal: React.FC<HistoryInsightsModalProps> = ({
 
           {sourceGroup === 'presets' && activePreset === 'sleep' && (
             <div className="space-y-4">
-              <div className="grid grid-cols-3 gap-2.5">
+              <div
+                data-senior-kpi-list="true"
+                className="grid grid-cols-3 gap-2.5"
+              >
                 <div className="rounded-2xl bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 p-3.5">
                   <div className="text-[11px] text-[#5E6B63] dark:text-[#98A69D]">
                     {isEn ? 'Avg Sleep' : 'นอนเฉลี่ย'}
@@ -2609,7 +2646,10 @@ export const HistoryInsightsModal: React.FC<HistoryInsightsModalProps> = ({
 
           {sourceGroup === 'presets' && activePreset === 'finance' && (
             <div className="space-y-4">
-              <div className="grid grid-cols-3 gap-2.5">
+              <div
+                data-senior-kpi-list="true"
+                className="grid grid-cols-3 gap-2.5"
+              >
                 <div className="rounded-2xl bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 p-3.5">
                   <div className="text-[11px] text-[#5E6B63] dark:text-[#98A69D]">
                     {isEn ? 'Expense' : 'รายจ่ายรวม'}
@@ -2703,7 +2743,10 @@ export const HistoryInsightsModal: React.FC<HistoryInsightsModalProps> = ({
                     className="w-full min-h-[40px] pl-9 pr-3 rounded-xl border border-black/10 dark:border-white/15 bg-white dark:bg-[#17211C] text-xs sm:text-sm"
                   />
                 </div>
-                <div className="flex items-center gap-1 overflow-x-auto no-scrollbar">
+                <div
+                  data-senior-hscroll="true"
+                  className="flex items-center gap-1 overflow-x-auto no-scrollbar"
+                >
                   {(
                     [
                       { id: 'all', th: 'ทั้งหมด', en: 'All' },

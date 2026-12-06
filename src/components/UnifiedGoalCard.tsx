@@ -236,7 +236,9 @@ export const UnifiedGoalCard: React.FC<UnifiedGoalCardProps> = (props) => {
       const isHealthSynced = Boolean(
         isHealthConnectEnabled &&
           healthMetric &&
-          (goal.healthConnectAutoSync || todayLog?.healthConnectSource) &&
+          goal.healthConnectAutoSync !== false &&
+          (goal.healthConnectAutoSync ||
+            (todayLog?.healthConnectSource && healthMetricValue !== undefined)) &&
           healthUpdatedAt
       );
 
@@ -500,11 +502,13 @@ export const UnifiedGoalCard: React.FC<UnifiedGoalCardProps> = (props) => {
             setExpanded((v) => !v);
           }
         }}
+        data-elderly-goal-row="true"
         className="w-full px-3 py-2.5 flex items-center gap-2.5 cursor-pointer select-none text-left"
       >
         {/* Left: Circular Check / Quick-Add Button */}
         <button
           type="button"
+          data-elderly-goal-plus="true"
           disabled={busy}
           onClick={handleQuickButtonClick}
           aria-label={
@@ -525,18 +529,33 @@ export const UnifiedGoalCard: React.FC<UnifiedGoalCardProps> = (props) => {
           }`}
         >
           {derived.dashDone ? (
-            <Check className="w-4 h-4 stroke-[2.5]" />
+            <>
+              <Check className="w-4 h-4 stroke-[2.5] shrink-0" />
+              <span className="senior-only-inline font-semibold">
+                {isEn ? 'Done today ✓ (Tap to add more)' : 'ทำครบวันนี้แล้ว ✓ (แตะเพิ่มได้)'}
+              </span>
+            </>
           ) : isSimpleSingleCheck ? (
-            <Check className="w-4 h-4 opacity-50" />
+            <>
+              <Check className="w-4 h-4 opacity-50 shrink-0" />
+              <span className="senior-only-inline font-semibold">
+                {isEn ? 'Mark Done (+1)' : 'ทำแล้ว (+1)'}
+              </span>
+            </>
           ) : (
-            <span className="font-mono-num text-[11px] font-bold leading-none px-0.5 truncate max-w-[36px]">
-              {quickBtnLabel}
-            </span>
+            <>
+              <span className="senior-only-inline font-semibold">
+                {isEn ? 'Log' : 'ทำแล้ว'}
+              </span>
+              <span className="font-mono-num text-[11px] font-bold leading-none px-0.5 truncate max-w-[36px]">
+                {quickBtnLabel}
+              </span>
+            </>
           )}
         </button>
 
         {/* Middle: Compact Tag + Goal Title + Context Progress & Slim Bar */}
-        <div className="flex-1 min-w-0 space-y-1">
+        <div data-elderly-goal-body="true" className="flex-1 min-w-0 space-y-1">
           <div className="flex items-center gap-1.5 min-w-0 flex-wrap">
             {derived.isFamily && (
               <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md text-[10px] font-semibold bg-amber-500/15 text-[#9C5410] dark:text-[#F2C078] shrink-0 whitespace-nowrap">
@@ -555,6 +574,7 @@ export const UnifiedGoalCard: React.FC<UnifiedGoalCardProps> = (props) => {
               </span>
             )}
             <span
+              data-elderly-title="true"
               className={`text-sm font-semibold leading-snug truncate ${
                 derived.dashDone && mode === 'dashboard'
                   ? 'text-[#1F563C] dark:text-[#9CD9B8]'

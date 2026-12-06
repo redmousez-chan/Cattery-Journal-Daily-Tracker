@@ -1093,6 +1093,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
 
           <div
             data-tour="planner-tabs"
+            data-senior-tab-grid="2"
             className="grid grid-cols-2 sm:flex sm:flex-wrap lg:flex-nowrap items-center gap-1 p-1 rounded-2xl bg-[#FAF8F4] dark:bg-white/5 border border-black/8 dark:border-white/10 w-full lg:w-auto max-w-full shrink-0"
           >
             <button
@@ -1286,16 +1287,24 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
 
       {/* Horizontal 7-Day Date Strip (Day View) */}
       {horizon === 'day' && (
-        <div className="flex items-center gap-1 sm:gap-2 min-w-0">
+        <div
+          data-senior-week-strip="true"
+          data-no-elderly-wrap="true"
+          className="flex items-center gap-1 sm:gap-2 min-w-0"
+        >
           <button
             type="button"
+            data-elderly-compact="true"
             onClick={() => shiftDate(-1)}
             aria-label={isEn ? 'Previous day' : 'วันก่อนหน้า'}
             className="min-h-[44px] w-9 sm:w-11 rounded-xl bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 flex items-center justify-center shrink-0"
           >
             <ChevronLeft className="w-4 h-4" />
           </button>
-          <div className="grid grid-cols-7 gap-1 sm:gap-1.5 flex-1 min-w-0">
+          <div
+            data-senior-week-grid="true"
+            className="grid grid-cols-7 gap-1 sm:gap-1.5 flex-1 min-w-0"
+          >
             {weekDates.map((wd) => {
               const active = wd.key === selectedDate;
               const isToday = wd.key === todayKey;
@@ -1303,6 +1312,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                 <button
                   key={wd.key}
                   type="button"
+                  data-elderly-compact="true"
                   onClick={() => setSelectedDate(wd.key)}
                   className={`min-h-[52px] min-w-0 rounded-xl sm:rounded-2xl flex flex-col items-center justify-center text-xs transition-colors ${
                     active
@@ -1312,8 +1322,13 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                       : 'bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10'
                   }`}
                 >
-                  <span className="text-[10px] opacity-75">{wd.dayShort}</span>
-                  <span className="text-xs sm:text-sm font-mono-num font-semibold mt-0.5">
+                  <span data-senior-keep-size="true" className="text-[10px] opacity-75">
+                    {wd.dayShort}
+                  </span>
+                  <span
+                    data-senior-keep-size="true"
+                    className="text-xs sm:text-sm font-mono-num font-semibold mt-0.5"
+                  >
                     {wd.dayNum}
                   </span>
                 </button>
@@ -1322,6 +1337,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
           </div>
           <button
             type="button"
+            data-elderly-compact="true"
             onClick={() => shiftDate(1)}
             aria-label={isEn ? 'Next day' : 'วันถัดไป'}
             className="min-h-[44px] w-9 sm:w-11 rounded-xl bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 flex items-center justify-center shrink-0"

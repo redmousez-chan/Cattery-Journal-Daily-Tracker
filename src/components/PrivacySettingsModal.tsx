@@ -247,6 +247,9 @@ interface PrivacySettingsModalProps {
   onToggleCloudAutoSync?: (enabled: boolean) => void;
   onSyncCloudNow?: () => Promise<void>;
   onPullCloudNow?: () => Promise<void>;
+  isDemoMode?: boolean;
+  onEnterDemoMode?: () => void;
+  onExitDemoMode?: () => void;
   onRestoreState: (next: AppState) => void;
   onResetAll: () => void;
   onLockNow: () => void;
@@ -348,6 +351,9 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
   onToggleCloudAutoSync,
   onSyncCloudNow,
   onPullCloudNow,
+  isDemoMode = false,
+  onEnterDemoMode,
+  onExitDemoMode,
   onRestoreState,
   onResetAll,
   onLockNow,
@@ -1902,10 +1908,16 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                           ? '100%'
                           : currentFontSize === 'large'
                           ? '112.5%'
-                          : '125%'}
+                          : currentFontSize === 'xlarge'
+                          ? '125%'
+                          : currentFontSize === 'xxlarge'
+                          ? '125% · XL (20px)'
+                          : isEn
+                          ? 'Senior Mode · 21px+'
+                          : 'โหมดผู้สูงอายุ · 21px+'}
                       </span>
                     </div>
-                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                    <div data-senior-tab-grid="2" className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                       {(
                         [
                           { id: 'small' as AppFontSize, labelTh: 'เล็ก', labelEn: 'Small', samplePx: 12 },
@@ -1919,7 +1931,14 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                           <button
                             key={opt.id}
                             type="button"
-                            onClick={() => onSetFontSize?.(opt.id)}
+                            onClick={() => {
+                              try {
+                                localStorage.setItem('hasSelectedInitialFontSize', 'true');
+                              } catch {
+                                // ignore storage errors
+                              }
+                              onSetFontSize?.(opt.id);
+                            }}
                             className={`min-h-[52px] px-3 py-2 rounded-2xl border flex flex-col items-center justify-center gap-0.5 transition-colors ${
                               active
                                 ? 'border-[#2F6B4F] bg-[#2F6B4F]/12 text-[#2F6B4F] dark:text-[#7AC49D]'
@@ -1939,6 +1958,117 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                         );
                       })}
                     </div>
+
+                    {/* Extra Large (XL) & Dedicated Senior / Easy Mode (Isolated data-ui-mode="senior") */}
+                    <div className="pt-1.5 space-y-2.5">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          try {
+                            localStorage.setItem('hasSelectedInitialFontSize', 'true');
+                          } catch {
+                            // ignore storage errors
+                          }
+                          onSetFontSize?.('xxlarge');
+                        }}
+                        className={`w-full min-h-[58px] px-3.5 py-2.5 rounded-2xl border flex items-center gap-3 text-left transition-colors ${
+                          currentFontSize === 'xxlarge'
+                            ? 'border-[#2F6B4F] bg-[#2F6B4F]/12 text-[#1F563C] dark:text-[#9CD9B8] ring-1 ring-[#2F6B4F]/30'
+                            : 'border-black/10 dark:border-white/15 bg-[#FAF8F4] dark:bg-white/5 hover:border-[#2F6B4F]/50'
+                        }`}
+                      >
+                        <span
+                          className="font-bold leading-none shrink-0 text-[#2F6B4F] dark:text-[#7AC49D]"
+                          style={{ fontSize: '20px' }}
+                        >
+                          กA
+                        </span>
+                        <span className="min-w-0 flex-1 flex flex-col gap-0.5">
+                          <span className="text-xs font-semibold leading-snug">
+                            {isEn ? 'Extra Large (XL · 20px)' : 'ใหญ่พิเศษ (XL · 20px)'}
+                          </span>
+                          <span className="text-[11px] text-[#5E6B63] dark:text-[#98A69D] leading-snug">
+                            {isEn
+                              ? '20px (125%) · Clearer text & larger tap buttons'
+                              : 'ขยาย 125% · ตัวอักษรใหญ่ขึ้นและปุ่มกดใหญ่ขึ้น'}
+                          </span>
+                        </span>
+                      </button>
+
+                      {/* Dedicated Senior / Easy Mode Card */}
+                      <div
+                        className={`rounded-2xl border-2 p-3.5 sm:p-4 transition-colors space-y-2.5 ${
+                          currentFontSize === 'elderly'
+                            ? 'border-[#2F6B4F] bg-[#2F6B4F]/10 dark:bg-[#16281F]'
+                            : 'border-amber-500/35 bg-[#FFFBF2] dark:bg-[#221D15]'
+                        }`}
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-2.5">
+                          <div className="min-w-0 flex-1 space-y-0.5">
+                            <div className="text-sm font-bold text-[#1A2620] dark:text-white leading-snug">
+                              {isEn
+                                ? 'Senior / Easy Mode (Large Text + Simple Screen)'
+                                : 'โหมดผู้สูงอายุ (ตัวหนังสือใหญ่ + หน้าจอดูง่าย)'}
+                            </div>
+                            <p className="text-xs text-[#46564E] dark:text-[#C5D1CA] leading-relaxed">
+                              {isEn
+                                ? '21px base text (min 16–18px everywhere), zero text clipping (…), 2-column big tab buttons, prominent Cat Room, and full-width tap & voice buttons.'
+                                : 'ฟอนต์ใหญ่สม่ำเสมอ (ฐาน 21px ขั้นต่ำ 16–18px) ไม่ตัดคำ (…) ปุ่มเมนูจัดเรียง 2 คอลัมน์กดง่าย ภาพบ้านแมวเด่นชัด และปุ่มใหญ่เต็มหน้าจอ'}
+                            </p>
+                          </div>
+                          <button
+                            type="button"
+                            role="switch"
+                            aria-checked={currentFontSize === 'elderly'}
+                            onClick={() => {
+                              try {
+                                localStorage.setItem('hasSelectedInitialFontSize', 'true');
+                              } catch {
+                                // ignore storage errors
+                              }
+                              onSetFontSize?.(currentFontSize === 'elderly' ? 'normal' : 'elderly');
+                            }}
+                            className={`relative inline-flex h-8 w-14 shrink-0 items-center rounded-full transition-colors cursor-pointer ${
+                              currentFontSize === 'elderly'
+                                ? 'bg-[#2F6B4F]'
+                                : 'bg-black/20 dark:bg-white/25'
+                            }`}
+                          >
+                            <span
+                              className={`inline-block h-6 w-6 transform rounded-full bg-white shadow transition-transform ${
+                                currentFontSize === 'elderly' ? 'translate-x-7' : 'translate-x-1'
+                              }`}
+                            />
+                          </button>
+                        </div>
+
+                        <button
+                          type="button"
+                          onClick={() => {
+                            try {
+                              localStorage.setItem('hasSelectedInitialFontSize', 'true');
+                            } catch {
+                              // ignore storage errors
+                            }
+                            onSetFontSize?.(currentFontSize === 'elderly' ? 'normal' : 'elderly');
+                          }}
+                          className={`w-full min-h-[48px] px-4 py-2.5 rounded-xl font-semibold text-xs sm:text-sm transition-colors ${
+                            currentFontSize === 'elderly'
+                              ? 'bg-[#2F6B4F] text-white'
+                              : 'bg-white dark:bg-[#17211C] border border-[#2F6B4F]/40 text-[#2F6B4F] dark:text-[#7AC49D] hover:bg-[#2F6B4F]/10'
+                          }`}
+                        >
+                          {currentFontSize === 'elderly'
+                            ? isEn
+                              ? '✓ Senior Mode Active (Tap to return to Normal)'
+                              : '✓ กำลังเปิดใช้โหมดผู้สูงอายุอยู่ (แตะเพื่อกลับโหมดปกติ)'
+                            : isEn
+                            ? 'Enable Senior / Easy Mode'
+                            : 'เปิดใช้งานโหมดผู้สูงอายุ'}
+                        </button>
+                      </div>
+                    </div>
+
                     <div className="rounded-2xl bg-[#FAF8F4] dark:bg-white/[0.04] border border-black/6 dark:border-white/8 px-3.5 py-2.5 text-sm leading-relaxed text-[#5E6B63] dark:text-[#98A69D]">
                       {isEn
                         ? 'Preview: Gentle daily steps help both you and your cats grow happily.'
@@ -2484,10 +2614,11 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                     <div className="flex flex-wrap items-center gap-2">
                       <button
                         type="button"
+                        data-senior-wrap-btn="true"
                         onClick={handleRequestBrowserNotifications}
                         className="min-h-[40px] px-3.5 rounded-xl bg-[#2F6B4F] text-white text-xs font-semibold shrink-0 inline-flex items-center gap-1.5 hover:bg-[#25573F] shadow-xs"
                       >
-                        <Bell className="w-3.5 h-3.5" />
+                        <Bell className="w-3.5 h-3.5 shrink-0" />
                         <span>
                           {notifPermission === 'granted'
                             ? isEn
@@ -2500,10 +2631,11 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                       </button>
                       <button
                         type="button"
+                        data-senior-wrap-btn="true"
                         onClick={handleExportRemindersToIcs}
                         className="min-h-[40px] px-3.5 rounded-xl border border-black/12 dark:border-white/15 text-xs font-medium hover:border-[#2F6B4F] inline-flex items-center gap-1.5"
                       >
-                        <Download className="w-3.5 h-3.5 text-[#2F6B4F] dark:text-[#7AC49D]" />
+                        <Download className="w-3.5 h-3.5 text-[#2F6B4F] dark:text-[#7AC49D] shrink-0" />
                         <span>
                           {isEn ? 'Export Reminders (.ics)' : 'ส่งออกลงปฏิทินมือถือ (.ics)'}
                         </span>
@@ -2599,22 +2731,40 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                             {reminderRows.map((row) => (
                               <div
                                 key={row.key}
+                                data-senior-reminder-card="true"
                                 className="rounded-xl bg-white dark:bg-[#17211C] border border-black/6 dark:border-white/8 p-3 space-y-2.5"
                               >
                                 {/* Top Row: Icon + Full-Width Title & Description + Toggle Switch */}
-                                <div className="flex items-start justify-between gap-3 w-full">
-                                  <div className="flex items-start gap-2.5 flex-1 min-w-0">
+                                <div
+                                  data-senior-reminder-top="true"
+                                  data-no-elderly-wrap="true"
+                                  className="flex items-start justify-between gap-3 w-full"
+                                >
+                                  <div
+                                    data-senior-reminder-left="true"
+                                    className="flex items-start gap-2.5 flex-1 min-w-0"
+                                  >
                                     <span
+                                      data-senior-reminder-emoji="true"
                                       className="text-base leading-none mt-0.5 shrink-0"
                                       aria-hidden="true"
                                     >
                                       {row.emoji}
                                     </span>
-                                    <div className="flex-1 min-w-0 w-full space-y-0.5">
-                                      <div className="text-xs font-semibold text-[#1A2620] dark:text-white w-full break-words leading-snug">
+                                    <div
+                                      data-senior-reminder-text="true"
+                                      className="flex-1 min-w-0 w-full space-y-0.5"
+                                    >
+                                      <div
+                                        data-senior-reminder-title="true"
+                                        className="text-xs font-semibold text-[#1A2620] dark:text-white w-full break-words leading-snug"
+                                      >
                                         {row.title}
                                       </div>
-                                      <div className="text-[11px] text-[#5E6B63] dark:text-[#98A69D] w-full break-words leading-relaxed">
+                                      <div
+                                        data-senior-reminder-desc="true"
+                                        className="text-[11px] text-[#5E6B63] dark:text-[#98A69D] w-full break-words leading-relaxed"
+                                      >
                                         {row.desc}
                                       </div>
                                     </div>
@@ -2624,6 +2774,7 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                                     role="switch"
                                     aria-checked={row.enabled}
                                     aria-label={row.title}
+                                    data-senior-reminder-switch="true"
                                     onClick={() => row.onToggle(!row.enabled)}
                                     className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full transition-colors mt-0.5 ${
                                       row.enabled ? 'bg-[#2F6B4F]' : 'bg-black/15 dark:bg-white/20'
@@ -2638,7 +2789,10 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                                 </div>
 
                                 {/* Bottom Row: Dedicated Time Picker Bar */}
-                                <div className="flex items-center justify-between gap-2 pt-2 border-t border-black/6 dark:border-white/8">
+                                <div
+                                  data-senior-reminder-time="true"
+                                  className="flex items-center justify-between gap-2 pt-2 border-t border-black/6 dark:border-white/8"
+                                >
                                   <span className="text-[11px] font-medium text-[#5E6B63] dark:text-[#98A69D] flex-1 min-w-0 break-words">
                                     {isEn ? 'Reminder time' : 'เวลาแจ้งเตือน'}
                                   </span>
@@ -3177,6 +3331,76 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
               {/* SECTION 5: EXTERNAL APP SYNC (ACCOUNT CLOUD BACKUP, GOOGLE DRIVE, CALENDAR, GMAIL, .ICS & HEALTH) */}
               {activeTab === 'sync' && (
                 <div className="space-y-5">
+                  {/* Demo / Preview Data Mode Card (Safe Sandbox — Cloud Sync Suspended) */}
+                  {(onEnterDemoMode || onExitDemoMode) && (
+                    <section
+                      className={`rounded-3xl border-2 p-4 sm:p-5 space-y-3.5 shadow-xs ${
+                        isDemoMode
+                          ? 'border-amber-500/55 bg-amber-50/85 dark:bg-[#241E12]'
+                          : 'border-black/10 dark:border-white/12 bg-white dark:bg-[#17211C]'
+                      }`}
+                    >
+                      <div className="flex flex-wrap items-start justify-between gap-2.5">
+                        <div className="min-w-0 flex-1 space-y-1">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span aria-hidden="true" className="text-base">🧪</span>
+                            <h3 className="text-sm sm:text-base font-bold text-[#1A2620] dark:text-white leading-snug">
+                              {isEn
+                                ? 'Demo / Preview Data Mode'
+                                : 'โหมดจำลองข้อมูลเต็มรูปแบบ (Demo Data)'}
+                            </h3>
+                            {isDemoMode && (
+                              <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-amber-600 text-white">
+                                {isEn ? 'Demo Active · Cloud Paused' : 'กำลังทดสอบ · ระงับซิงก์ Cloud'}
+                              </span>
+                            )}
+                          </div>
+                          <p className="text-xs text-[#5E6B63] dark:text-[#98A69D] leading-relaxed">
+                            {isEn
+                              ? 'Preview the entire app with 30 days of realistic notes, blood pressure, expenses, sleep/steps, all cat breeds, decorations & badges. Cloud Firestore sync is automatically paused so your real account is never overwritten.'
+                              : 'ทดลองดูภาพรวมแอปตอนมีข้อมูลครบ 30 วัน (ความดัน รายจ่าย ก้าวเดิน การนอน อารมณ์ น้องแมวครบทุกสายพันธุ์ ของตกแต่ง และเหรียญรางวัลทั้งหมด) โดยระงับการซิงก์ขึ้น Cloud อัตโนมัติเพื่อไม่ให้ทับข้อมูลจริง'}
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="flex flex-col sm:flex-row flex-wrap gap-2.5">
+                        {onEnterDemoMode && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              onEnterDemoMode();
+                              onClose();
+                            }}
+                            className="flex-1 min-h-[46px] px-4 py-2.5 rounded-xl bg-[#2F6B4F] hover:bg-[#25573F] text-white text-xs sm:text-sm font-semibold transition-colors cursor-pointer"
+                          >
+                            {isEn
+                              ? 'Load Full Demo Data (30 Days + All Unlocked)'
+                              : 'จำลองข้อมูลเต็มรูปแบบ (30 วัน + ปลดล็อกทั้งหมด)'}
+                          </button>
+                        )}
+                        {onExitDemoMode && (
+                          <button
+                            type="button"
+                            disabled={!isDemoMode}
+                            onClick={() => {
+                              onExitDemoMode();
+                              onClose();
+                            }}
+                            className={`flex-1 min-h-[46px] px-4 py-2.5 rounded-xl border text-xs sm:text-sm font-semibold transition-colors ${
+                              isDemoMode
+                                ? 'border-amber-600 bg-amber-600 hover:bg-amber-700 text-white cursor-pointer'
+                                : 'border-black/12 dark:border-white/15 bg-[#FAF8F4] dark:bg-white/5 text-[#5E6B63]/60 dark:text-[#98A69D]/60 cursor-not-allowed'
+                            }`}
+                          >
+                            {isEn
+                              ? 'Exit Demo Mode (Restore Real Data)'
+                              : 'ปิดโหมดจำลอง (กลับสู่ข้อมูลจริง)'}
+                          </button>
+                        )}
+                      </div>
+                    </section>
+                  )}
+
                   {/* Account & Cross-Device Cloud Backup (Firebase Firestore — Primary) */}
                   <section className="rounded-3xl bg-gradient-to-br from-[#EDF6F0] via-white to-[#FAF8F4] dark:from-[#16281F] dark:via-[#17211C] dark:to-[#131C18] border-2 border-[#2F6B4F]/40 dark:border-[#7AC49D]/35 p-4 sm:p-5 space-y-4 shadow-sm">
                     <div className="flex flex-wrap items-start justify-between gap-3">
@@ -3205,14 +3429,20 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                             </span>
                             <span
                               className={`text-[11px] font-semibold px-2.5 py-0.5 rounded-full ${
-                                !isOnline
+                                isDemoMode
+                                  ? 'bg-amber-500/20 text-amber-800 dark:text-amber-300'
+                                  : !isOnline
                                   ? 'bg-amber-500/15 text-amber-800 dark:text-amber-300'
                                   : cloudUser
                                   ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
                                   : 'bg-black/6 dark:bg-white/10 text-[#5E6B63] dark:text-[#98A69D]'
                               }`}
                             >
-                              {!isOnline
+                              {isDemoMode
+                                ? isEn
+                                  ? 'Demo Mode · Cloud Sync Paused'
+                                  : 'โหมดจำลอง · ระงับซิงก์ Cloud ชั่วคราว'
+                                : !isOnline
                                 ? isEn
                                   ? 'Offline Mode'
                                   : 'ออฟไลน์ · บันทึกในเครื่อง'
@@ -4817,6 +5047,76 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                       </span>
                     </button>
                   </div>
+
+                  {/* Demo / Preview Data Mode Quick Controls in About & Guide Tab */}
+                  {(onEnterDemoMode || onExitDemoMode) && (
+                    <>
+                      <hr className="border-black/8 dark:border-white/10" />
+                      <div
+                        className={`p-4 rounded-2xl border space-y-3 ${
+                          isDemoMode
+                            ? 'border-amber-500/55 bg-amber-50/85 dark:bg-[#241E12]'
+                            : 'border-black/10 dark:border-white/12 bg-[#FAF8F4] dark:bg-white/5'
+                        }`}
+                      >
+                        <div className="space-y-1">
+                          <div className="flex flex-wrap items-center gap-2 text-sm font-bold text-[#1A2620] dark:text-white">
+                            <span aria-hidden="true">🧪</span>
+                            <span>
+                              {isEn
+                                ? 'Demo / Preview Data Mode (30 Days)'
+                                : 'โหมดจำลองข้อมูลเต็มรูปแบบ (Demo Data)'}
+                            </span>
+                            {isDemoMode && (
+                              <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-amber-600 text-white">
+                                {isEn ? 'Active · Cloud Paused' : 'กำลังทดสอบ · ระงับซิงก์ Cloud'}
+                              </span>
+                            )}
+                          </div>
+                          <p className="text-xs text-[#5E6B63] dark:text-[#98A69D] leading-relaxed">
+                            {isEn
+                              ? 'Load 30 days of bilingual demo data with all cats, furniture & achievements unlocked. Cloud Sync stays paused until you exit Demo Mode.'
+                              : 'โหลดข้อมูลตัวอย่างครบ 30 วันพร้อมปลดล็อกน้องแมว ของแต่ง และเหรียญรางวัลทั้งหมด โดยไม่เขียนทับบัญชี Cloud จริง (สลับภาษาไทย/อังกฤษได้ทันที)'}
+                          </p>
+                        </div>
+                        <div className="flex flex-col sm:flex-row flex-wrap gap-2">
+                          {onEnterDemoMode && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                onEnterDemoMode();
+                                onClose();
+                              }}
+                              className="flex-1 min-h-[44px] px-4 py-2 rounded-xl bg-[#2F6B4F] hover:bg-[#25573F] text-white text-xs sm:text-sm font-semibold transition-colors cursor-pointer"
+                            >
+                              {isEn
+                                ? 'Load Full Demo Data (30 Days + All Unlocked)'
+                                : 'จำลองข้อมูลเต็มรูปแบบ (30 วัน + ปลดล็อกทั้งหมด)'}
+                            </button>
+                          )}
+                          {onExitDemoMode && (
+                            <button
+                              type="button"
+                              disabled={!isDemoMode}
+                              onClick={() => {
+                                onExitDemoMode();
+                                onClose();
+                              }}
+                              className={`flex-1 min-h-[44px] px-4 py-2 rounded-xl border text-xs sm:text-sm font-semibold transition-colors ${
+                                isDemoMode
+                                  ? 'border-amber-600 bg-amber-600 hover:bg-amber-700 text-white cursor-pointer'
+                                  : 'border-black/12 dark:border-white/15 bg-white dark:bg-white/5 text-[#5E6B63]/60 dark:text-[#98A69D]/60 cursor-not-allowed'
+                              }`}
+                            >
+                              {isEn
+                                ? 'Exit Demo Mode (Restore Real Data)'
+                                : 'ปิดโหมดจำลอง (กลับสู่ข้อมูลจริง)'}
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    </>
+                  )}
 
                   {/* App Guide & First-Time Onboarding */}
                   {(onOpenFirstTimeOnboarding || onOpenTutorial) && (

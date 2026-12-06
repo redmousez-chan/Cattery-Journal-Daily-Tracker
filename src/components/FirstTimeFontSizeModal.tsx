@@ -1,0 +1,314 @@
+import React, { useEffect, useState } from 'react';
+import { Check, Sparkles, Type } from 'lucide-react';
+import type { AppFontSize, AppLanguage } from '../types/journal';
+
+interface FirstTimeFontSizeModalProps {
+  isOpen: boolean;
+  language: AppLanguage;
+  currentFontSize: AppFontSize;
+  onSelectPreview: (size: AppFontSize) => void;
+  onConfirm: (size: AppFontSize) => void;
+}
+
+interface FontChoiceOption {
+  id: AppFontSize;
+  labelTh: string;
+  labelEn: string;
+  subTh: string;
+  subEn: string;
+  previewRootPx: number;
+  badgeTh: string;
+  badgeEn: string;
+  isElderly?: boolean;
+}
+
+const FONT_CHOICE_OPTIONS: FontChoiceOption[] = [
+  {
+    id: 'normal',
+    labelTh: 'ขนาดปกติ',
+    labelEn: 'Normal',
+    subTh: 'มาตรฐานสมดุล อ่านง่ายพอดีตา',
+    subEn: 'Balanced everyday reading size',
+    previewRootPx: 16,
+    badgeTh: '100% · 16px',
+    badgeEn: '100% · 16px',
+  },
+  {
+    id: 'large',
+    labelTh: 'ขนาดใหญ่',
+    labelEn: 'Large',
+    subTh: 'ขยายตัวหนังสือใหญ่ขึ้นเล็กน้อย',
+    subEn: 'Slightly larger, comfortable reading',
+    previewRootPx: 18,
+    badgeTh: '112% · 18px',
+    badgeEn: '112% · 18px',
+  },
+  {
+    id: 'xxlarge',
+    labelTh: 'ใหญ่พิเศษ (XL)',
+    labelEn: 'Extra Large (XL)',
+    subTh: 'ตัวอักษรใหญ่ชัด + ปุ่มกดใหญ่ขึ้น',
+    subEn: 'Extra-clear text + larger tap targets',
+    previewRootPx: 20,
+    badgeTh: '125% · 20px',
+    badgeEn: '125% · 20px',
+    isElderly: true,
+  },
+  {
+    id: 'elderly',
+    labelTh: 'โหมดผู้สูงอายุ (ตัวหนังสือใหญ่ + หน้าจอดูง่าย)',
+    labelEn: 'Senior / Easy Mode (Large Text + Simple Screen)',
+    subTh: 'ฟอนต์ใหญ่สม่ำเสมอ ไม่ตัดคำ (…) ปุ่มเมนู 2 คอลัมน์ ปุ่มใหญ่เต็มหน้าจอ',
+    subEn: 'Uniform 21px+ text, zero truncation, 2-col tabs & full-width buttons',
+    previewRootPx: 21,
+    badgeTh: 'Senior Mode · 21px+',
+    badgeEn: 'Senior Mode · 21px+',
+    isElderly: true,
+  },
+];
+
+function getPreviewPxForFontSize(size: AppFontSize): number {
+  if (size === 'small') return 14;
+  if (size === 'normal') return 16;
+  if (size === 'large') return 18;
+  if (size === 'xlarge' || size === 'xxlarge') return 20;
+  return 21;
+}
+
+export const FirstTimeFontSizeModal: React.FC<FirstTimeFontSizeModalProps> = ({
+  isOpen,
+  language,
+  currentFontSize,
+  onSelectPreview,
+  onConfirm,
+}) => {
+  const isEn = language === 'en';
+  const [selected, setSelected] = useState<AppFontSize>(() =>
+    FONT_CHOICE_OPTIONS.some((o) => o.id === currentFontSize) ? currentFontSize : 'normal'
+  );
+
+  useEffect(() => {
+    if (isOpen) {
+      setSelected(
+        FONT_CHOICE_OPTIONS.some((o) => o.id === currentFontSize) ? currentFontSize : 'normal'
+      );
+    }
+  }, [isOpen, currentFontSize]);
+
+  if (!isOpen) return null;
+
+  const previewPx = getPreviewPxForFontSize(selected);
+  const isSeniorChoice = selected === 'elderly';
+  const isElderlyChoice = selected === 'xxlarge' || selected === 'elderly';
+
+  const handleChoose = (size: AppFontSize) => {
+    setSelected(size);
+    onSelectPreview(size);
+  };
+
+  return (
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="first-time-font-modal-title"
+      className="fixed inset-0 z-[70] bg-black/55 backdrop-blur-sm flex items-center justify-center p-3 sm:p-5 pt-safe-modal"
+    >
+      <div className="w-full max-w-lg max-h-[90dvh] rounded-3xl bg-[#FFFDF9] dark:bg-[#141D18] border border-black/10 dark:border-white/15 shadow-2xl flex flex-col overflow-hidden">
+        {/* Header */}
+        <div className="px-5 pt-5 pb-3 border-b border-black/8 dark:border-white/10 shrink-0">
+          <div className="flex items-start gap-3">
+            <div className="w-11 h-11 rounded-2xl bg-[#2F6B4F]/12 text-[#2F6B4F] dark:text-[#7AC49D] flex items-center justify-center shrink-0">
+              <Type className="w-6 h-6" />
+            </div>
+            <div className="min-w-0 flex-1">
+              <h2
+                id="first-time-font-modal-title"
+                className="font-display font-bold text-[#1A2620] dark:text-white leading-snug"
+                style={{ fontSize: '20px' }}
+              >
+                {isEn
+                  ? 'Choose a comfortable text size for you'
+                  : 'เลือกขนาดตัวอักษรที่อ่านสบายตาสำหรับคุณ'}
+              </h2>
+              <p
+                className="mt-1 text-[#5E6B63] dark:text-[#98A69D] leading-snug"
+                style={{ fontSize: '13px' }}
+              >
+                {isEn
+                  ? 'Tap an option below to preview it live. You can change this anytime in Settings.'
+                  : 'แตะเลือกเพื่อดูตัวอย่างข้อความจริงได้ทันที และเปลี่ยนใหม่ภายหลังได้ในหน้าตั้งค่า'}
+              </p>
+            </div>
+          </div>
+        </div>
+
+        {/* Scrollable Content: Live Preview + 4 Options */}
+        <div className="flex-1 overflow-y-auto px-5 py-4 space-y-4">
+          {/* Live Preview Box */}
+          <div className="rounded-2xl bg-[#F4F9F5] dark:bg-[#192820] border border-[#2F6B4F]/25 dark:border-[#7AC49D]/25 p-4 space-y-2.5 transition-all">
+            <div className="flex items-center justify-between gap-2">
+              <span
+                className="inline-flex items-center gap-1.5 font-semibold text-[#2F6B4F] dark:text-[#7AC49D]"
+                data-senior-keep-size="true"
+                style={{ fontSize: '13px' }}
+              >
+                <Sparkles className="w-3.5 h-3.5 shrink-0" />
+                <span>{isEn ? 'Live Preview' : 'ตัวอย่างการแสดงผลจริง'}</span>
+              </span>
+              <span
+                className="font-mono-num font-semibold text-[#5E6B63] dark:text-[#98A69D]"
+                data-senior-keep-size="true"
+                style={{ fontSize: '13px' }}
+              >
+                {isSeniorChoice ? 'Senior · 21px+' : `${previewPx}px`}
+              </span>
+            </div>
+
+            <div
+              className="font-semibold text-[#1A2620] dark:text-white transition-all duration-150"
+              style={{ fontSize: `${previewPx}px`, lineHeight: 1.4 }}
+            >
+              {isEn ? 'Drink 1 glass of clean water' : 'ดื่มน้ำสะอาด 1 แก้วแล้วหรือยังคะ?'}
+            </div>
+
+            <p
+              className="text-[#46564E] dark:text-[#C5D1CA] transition-all duration-150"
+              style={{
+                fontSize: `${isSeniorChoice ? 18 : Math.round(previewPx * 0.875)}px`,
+                lineHeight: 1.55,
+              }}
+            >
+              {isEn
+                ? 'Gentle daily steps help both you and your companion cats stay healthy and happy.'
+                : 'ค่อยๆ ดูแลสุขภาพทีละก้าวเล็กๆ ในทุกวัน เพื่อตัวคุณและน้องแมวที่น่ารักในบ้านแมวค่ะ'}
+            </p>
+
+            <div className={`pt-1 flex flex-wrap items-center gap-2 ${isSeniorChoice ? 'flex-col items-stretch' : ''}`}>
+              <span
+                className={`inline-flex items-center justify-center rounded-xl bg-[#2F6B4F] text-white font-semibold transition-all duration-150 ${
+                  isSeniorChoice ? 'w-full' : ''
+                }`}
+                style={{
+                  fontSize: `${isSeniorChoice ? 18 : Math.round(previewPx * 0.82)}px`,
+                  minHeight: isSeniorChoice ? '52px' : isElderlyChoice ? '48px' : '38px',
+                  padding: isSeniorChoice ? '10px 18px' : isElderlyChoice ? '8px 18px' : '6px 14px',
+                }}
+              >
+                {isEn ? 'Done (+1) ✓' : 'ทำแล้ว (+1) ✓'}
+              </span>
+              <span
+                className="text-[#5E6B63] dark:text-[#98A69D]"
+                data-senior-keep-size="true"
+                style={{ fontSize: `${isSeniorChoice ? 15 : Math.max(12, Math.round(previewPx * 0.72))}px` }}
+              >
+                {isSeniorChoice
+                  ? isEn
+                    ? 'Easy Mode: Full-width buttons, no clipped menus & voice button on Home'
+                    : 'โหมดผู้สูงอายุ: ไม่ตัดคำ (…) ปุ่มเต็มความกว้าง + ปุ่มบันทึกเสียงหน้าหลัก'
+                  : isElderlyChoice
+                  ? isEn
+                    ? 'Larger button for easy tapping'
+                    : 'ปุ่มกดใหญ่ขึ้น แตะง่ายไม่พลาด'
+                  : isEn
+                  ? 'Standard button spacing'
+                  : 'ขนาดปุ่มกดมาตรฐาน'}
+              </span>
+            </div>
+          </div>
+
+          {/* 4 Font Size Choices */}
+          <div className="grid grid-cols-1 gap-2.5">
+            {FONT_CHOICE_OPTIONS.map((opt) => {
+              const active = selected === opt.id;
+              return (
+                <button
+                  key={opt.id}
+                  type="button"
+                  data-elderly-compact="true"
+                  onClick={() => handleChoose(opt.id)}
+                  aria-pressed={active}
+                  className={`w-full rounded-2xl border-2 px-4 py-3 text-left transition-all flex items-center gap-3.5 ${
+                    active
+                      ? 'border-[#2F6B4F] bg-[#2F6B4F]/10 dark:bg-[#2F6B4F]/20 shadow-xs'
+                      : 'border-black/10 dark:border-white/12 bg-white dark:bg-[#1A241E] hover:border-[#2F6B4F]/50'
+                  }`}
+                  style={{ minHeight: '64px' }}
+                >
+                  <div
+                    className={`w-12 h-12 rounded-xl flex items-center justify-center font-bold shrink-0 ${
+                      active
+                        ? 'bg-[#2F6B4F] text-white'
+                        : 'bg-[#F4F2EC] dark:bg-white/8 text-[#2F6B4F] dark:text-[#7AC49D]'
+                    }`}
+                    style={{ fontSize: `${Math.min(23, opt.previewRootPx)}px` }}
+                  >
+                    กA
+                  </div>
+
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center justify-between gap-1.5">
+                      <span
+                        className="font-bold text-[#1A2620] dark:text-white leading-snug"
+                        style={{ fontSize: '16px' }}
+                      >
+                        {isEn ? opt.labelEn : opt.labelTh}
+                      </span>
+                      <span
+                        className={`font-mono-num font-semibold px-2 py-0.5 rounded-lg ${
+                          opt.isElderly
+                            ? 'bg-amber-500/15 text-[#9C5410] dark:text-[#F2C078]'
+                            : 'bg-black/6 dark:bg-white/10 text-[#5E6B63] dark:text-[#98A69D]'
+                        }`}
+                        style={{ fontSize: '11px' }}
+                      >
+                        {isEn ? opt.badgeEn : opt.badgeTh}
+                      </span>
+                    </div>
+                    <div
+                      className="text-[#5E6B63] dark:text-[#98A69D] mt-0.5 leading-snug"
+                      style={{ fontSize: '13px' }}
+                    >
+                      {isEn ? opt.subEn : opt.subTh}
+                    </div>
+                  </div>
+
+                  <div
+                    className={`w-6 h-6 rounded-full border-2 flex items-center justify-center shrink-0 ${
+                      active
+                        ? 'border-[#2F6B4F] bg-[#2F6B4F] text-white'
+                        : 'border-black/20 dark:border-white/25'
+                    }`}
+                  >
+                    {active && <Check className="w-3.5 h-3.5 stroke-[3]" />}
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Sticky Footer CTA */}
+        <div className="px-5 py-4 border-t border-black/8 dark:border-white/10 bg-[#FAF8F4] dark:bg-[#111915] shrink-0 space-y-2">
+          <button
+            type="button"
+            data-elderly-compact="true"
+            onClick={() => onConfirm(selected)}
+            className="w-full rounded-2xl bg-[#2F6B4F] hover:bg-[#25573F] active:scale-[0.99] text-white font-bold shadow-md transition-all flex items-center justify-center gap-2"
+            style={{ minHeight: '54px', fontSize: '17px', padding: '12px 16px' }}
+          >
+            <Check className="w-5 h-5 stroke-[2.5] shrink-0" />
+            <span>{isEn ? 'Confirm & Get Started' : 'ยืนยันและเริ่มใช้งาน'}</span>
+          </button>
+          <p
+            className="text-center text-[#5E6B63] dark:text-[#98A69D]"
+            style={{ fontSize: '12px' }}
+          >
+            {isEn
+              ? 'You can always adjust text size later in Settings.'
+              : 'สามารถเปลี่ยนขนาดตัวอักษรใหม่ได้ตลอดเวลาที่เมนู ตั้งค่า (Settings)'}
+          </p>
+        </div>
+      </div>
+    </div>
+  );
+};

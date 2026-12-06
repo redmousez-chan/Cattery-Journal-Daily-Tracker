@@ -2461,6 +2461,7 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
           {/* Single-Row 4-Button Icon Navigation Bar */}
           <nav
             aria-label={isEn ? 'Cat Sanctuary Views' : 'เมนูหน้าบ้านแมว'}
+            data-senior-tab-grid="2"
             className="grid grid-cols-4 gap-1.5"
           >
             <button
@@ -2624,7 +2625,7 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                       </div>
                     )}
 
-                    <div className="grid grid-cols-3 gap-2.5">
+                    <div data-senior-grid-2="true" className="grid grid-cols-3 gap-2.5">
                       {DIMENSIONS.flatMap((dim) =>
                         dim.catCoats.map((coatId) => {
                           const coatMeta = getCatCoatMeta(coatId);
@@ -2641,6 +2642,7 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                             <button
                               key={coatId}
                               type="button"
+                              data-senior-catdex-card="true"
                               onClick={() =>
                                 setSelectedCatalogItem({ kind: 'coat', coatId })
                               }
@@ -2659,7 +2661,11 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                                 }}
                               />
                               {hasFamily && unlockedPersonal.length === 0 && (
-                                <span className="absolute top-1.5 right-1.5 text-[9px] px-1 py-0.2 rounded-md bg-amber-500/15 text-amber-800 dark:text-amber-300 font-bold">
+                                <span
+                                  data-senior-catdex-badge="true"
+                                  data-senior-keep-size="true"
+                                  className="absolute top-1.5 right-1.5 text-[9px] px-1 py-0.2 rounded-md bg-amber-500/15 text-amber-800 dark:text-amber-300 font-bold"
+                                >
                                   🏠
                                 </span>
                               )}
@@ -2696,6 +2702,14 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                                     ? 'Mystery Cat'
                                     : 'แมวปริศนา'}
                                 </div>
+                                {isBreedUnlocked && (
+                                  <div
+                                    data-senior-keep-size="true"
+                                    className="senior-only-block text-[13px] font-medium text-[#5E6B63] dark:text-[#98A69D] leading-snug break-words"
+                                  >
+                                    {isEn ? coatMeta.breedTh : coatMeta.breedEn}
+                                  </div>
+                                )}
                                 <div className="flex items-center justify-center gap-1 text-[9px] font-medium text-[#5E6B63] dark:text-[#98A69D]">
                                   <span
                                     className="w-1.5 h-1.5 rounded-full shrink-0"
@@ -2742,7 +2756,7 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                       </h3>
                     </div>
 
-                    <div className="grid grid-cols-3 gap-2.5">
+                    <div data-senior-grid-2="true" className="grid grid-cols-3 gap-2.5">
                       {SECRET_CATS.map((meta) => {
                         const ownedPersonalSecret = cats.find(
                           (c) => c.secretId === meta.id && c.unlocked
@@ -2761,6 +2775,7 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                           <button
                             key={meta.id}
                             type="button"
+                            data-senior-catdex-card="true"
                             onClick={() =>
                               setSelectedCatalogItem({ kind: 'secret', secretId: meta.id })
                             }
@@ -2772,7 +2787,11 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                           >
                             {/* Family tag badge for the 3 family co-op secret cats */}
                             {isFamilySecret && (
-                              <span className="absolute top-1.5 left-1.5 px-1.5 py-0.5 rounded-md bg-rose-500/15 text-rose-700 dark:text-rose-300 text-[9px] font-bold leading-none">
+                              <span
+                                data-senior-catdex-badge="true"
+                                data-senior-keep-size="true"
+                                className="absolute top-1.5 left-1.5 px-1.5 py-0.5 rounded-md bg-rose-500/15 text-rose-700 dark:text-rose-300 text-[9px] font-bold leading-none"
+                              >
                                 🏠 {isEn ? 'Family' : 'ครอบครัว'}
                               </span>
                             )}
@@ -2815,6 +2834,14 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                                   ? 'Mystery Cat'
                                   : 'แมวปริศนา'}
                               </div>
+                              {isUnlocked && (
+                                <div
+                                  data-senior-keep-size="true"
+                                  className="senior-only-block text-[13px] font-medium text-[#5E6B63] dark:text-[#98A69D] leading-snug break-words"
+                                >
+                                  {isEn ? meta.nameTh : meta.nameEn}
+                                </div>
+                              )}
                               {isUnlocked ? (
                                 <div className="text-[9px] font-semibold text-[#2F6B4F] dark:text-[#7AC49D] font-mono-num">
                                   {bonding
@@ -3689,6 +3716,7 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
               {/* Single Primary Action Row Directly Below Scene (Quota merged into button) */}
               <button
                 type="button"
+                data-senior-full-btn="true"
                 onClick={handleCareAllCats}
                 disabled={presentCatsCount === 0}
                 className="w-full min-h-[44px] px-4 rounded-2xl bg-[var(--accent)] hover:bg-[var(--accent-hover)] disabled:opacity-45 text-white text-sm font-semibold inline-flex items-center justify-center gap-2 whitespace-nowrap shadow-xs transition-colors cursor-pointer"
@@ -3784,7 +3812,7 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
           </div>
 
           {/* Compact 3-Column Cat Grid (Initially shows first 2 rows / 6 cats, expandable) */}
-          <div className="grid grid-cols-3 gap-2 sm:gap-2.5">
+          <div data-senior-grid-2="true" className="grid grid-cols-3 gap-2 sm:gap-2.5">
             {(showAllCatsInGrid ? displayCats : displayCats.slice(0, 6)).map((cat) => {
               const catCare = getCatCareStatus(cat, todayKey);
               const catStage = getCatStageInfo(cat.xp);
@@ -3842,6 +3870,7 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                 <button
                   key={cat.id}
                   type="button"
+                  data-senior-mycat-card="true"
                   onClick={() => {
                     setSelectedCatId(cat.id);
                     setCatCardMode('large');

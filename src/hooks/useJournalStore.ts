@@ -103,6 +103,28 @@ import type {
 } from '../types/journal';
 
 const STORAGE_KEY = 'bloomnote_journal_state_v1';
+export const FONT_SIZE_STORAGE_KEY = 'cattery_font_size_v1';
+export const HAS_SELECTED_INITIAL_FONT_KEY = 'hasSelectedInitialFontSize';
+
+function isValidAppFontSize(value: unknown): value is AppFontSize {
+  return (
+    value === 'small' ||
+    value === 'normal' ||
+    value === 'large' ||
+    value === 'xlarge' ||
+    value === 'xxlarge' ||
+    value === 'elderly'
+  );
+}
+
+function readStoredFontSize(): AppFontSize | null {
+  try {
+    const raw = localStorage.getItem(FONT_SIZE_STORAGE_KEY);
+    return isValidAppFontSize(raw) ? raw : null;
+  } catch {
+    return null;
+  }
+}
 
 export const FOOD_PORTIONS = {
   snack: {
@@ -706,13 +728,9 @@ function migrateState(rawInput: Partial<AppState> | null | undefined): AppState 
       ? parsed.routineReminders.filter((r: unknown): r is string => typeof r === 'string')
       : initial.routineReminders,
     language: parsed.language === 'en' ? 'en' : 'th',
-    fontSize:
-      parsed.fontSize === 'small' ||
-      parsed.fontSize === 'normal' ||
-      parsed.fontSize === 'large' ||
-      parsed.fontSize === 'xlarge'
-        ? parsed.fontSize
-        : 'normal',
+    fontSize: isValidAppFontSize(parsed.fontSize)
+      ? parsed.fontSize
+      : readStoredFontSize() || 'normal',
     accentTheme: validAccent,
     dashboardConfig: mergedWidgets,
     goalsConfig: (() => {
@@ -802,7 +820,11 @@ function migrateState(rawInput: Partial<AppState> | null | undefined): AppState 
 function loadState(): AppState {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return createInitialAppState();
+    if (!raw) {
+      const initial = createInitialAppState();
+      const storedFont = readStoredFontSize();
+      return storedFont ? { ...initial, fontSize: storedFont } : initial;
+    }
     const parsed = JSON.parse(raw) as Partial<AppState>;
     return migrateState(parsed);
   } catch {
@@ -1307,9 +1329,27 @@ export function useJournalStore() {
       root.classList.remove('dark');
     }
     root.dataset.accent = state.accentTheme || 'forest';
-    root.dataset.fontSize = state.fontSize || 'normal';
+    const resolvedFontSize: AppFontSize = isValidAppFontSize(state.fontSize)
+      ? state.fontSize
+      : 'normal';
+    root.dataset.fontSize = resolvedFontSize;
+    if (resolvedFontSize === 'elderly') {
+      root.dataset.uiMode = 'senior';
+      root.dataset.fontScale = 'elderly';
+    } else if (resolvedFontSize === 'xxlarge') {
+      delete root.dataset.uiMode;
+      root.dataset.fontScale = 'elderly';
+    } else {
+      delete root.dataset.uiMode;
+      delete root.dataset.fontScale;
+    }
     root.lang = state.language || 'th';
     root.style.fontSize = '';
+    try {
+      localStorage.setItem(FONT_SIZE_STORAGE_KEY, resolvedFontSize);
+    } catch {
+      // Ignore storage errors
+    }
   }, [state.theme, state.accentTheme, state.language, state.fontSize]);
 
   const toggleTheme = useCallback(() => {
@@ -1324,6 +1364,11 @@ export function useJournalStore() {
   }, []);
 
   const setFontSize = useCallback((fontSize: AppFontSize) => {
+    try {
+      localStorage.setItem(FONT_SIZE_STORAGE_KEY, fontSize);
+    } catch {
+      // Ignore storage errors
+    }
     setState((prev) => ({ ...prev, fontSize }));
   }, []);
 

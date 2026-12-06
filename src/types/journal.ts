@@ -352,7 +352,7 @@ export interface PrivacySettings {
 
 export type AppLanguage = 'th' | 'en';
 
-export type AppFontSize = 'small' | 'normal' | 'large' | 'xlarge';
+export type AppFontSize = 'small' | 'normal' | 'large' | 'xlarge' | 'xxlarge' | 'elderly';
 
 export type AccentTheme = 'forest' | 'ocean' | 'plum' | 'terracotta' | 'rose';
 
