@@ -1597,7 +1597,7 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
           ) : (
             <>
               {/* External Top Park Control Bar (positioned outside above the 16:9 park canvas) */}
-              <div className="flex flex-wrap items-center justify-between gap-2 px-0.5 mb-2">
+              <div className="relative z-20 flex flex-wrap items-center justify-between gap-2 px-0.5 mb-2">
                 <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-2xl bg-white/95 dark:bg-[#17211C]/95 border border-black/8 dark:border-white/12 shadow-2xs max-w-[65%] sm:max-w-full">
                   <span className="text-xs sm:text-sm shrink-0">🏡</span>
                   <span className="text-xs sm:text-sm font-bold text-[#1A2620] dark:text-white truncate">
@@ -1607,7 +1607,7 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                     · {Object.keys(familyRoom.members || {}).length} {isEn ? 'members' : 'คน'}
                   </span>
                 </div>
-                <div className="flex items-center gap-1.5 shrink-0">
+                <div className="relative z-20 flex items-center gap-1.5 shrink-0">
                   <div className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-2xl bg-white/95 dark:bg-[#17211C]/95 border border-black/8 dark:border-white/12 text-[11px] font-semibold text-[#1A2620] dark:text-white shadow-2xs whitespace-nowrap">
                     <span>🔥 {familyCoopStats.streakDays} {isEn ? 'd' : 'วัน'}</span>
                     <span className="opacity-35">|</span>
@@ -1634,21 +1634,21 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                         ? 'Shuffle park cat spots'
                         : 'สุ่มจัดวางน้องแมวในสวน'
                     }
-                    className="h-9 w-9 rounded-2xl bg-white/95 dark:bg-[#17211C]/95 hover:bg-white dark:hover:bg-[#1E2B24] border border-black/10 dark:border-white/15 hover:border-[#2F6B4F] text-base inline-flex items-center justify-center shadow-2xs shrink-0 active:scale-95 transition-all cursor-pointer"
+                    className="relative z-20 min-w-[44px] min-h-[44px] rounded-2xl bg-white/95 dark:bg-[#17211C]/95 hover:bg-white dark:hover:bg-[#1E2B24] border border-black/10 dark:border-white/15 hover:border-[#2F6B4F] text-base inline-flex items-center justify-center shadow-2xs shrink-0 active:scale-95 transition-all cursor-pointer"
                   >
                     <span aria-hidden="true">🎲</span>
                   </button>
                   <button
                     type="button"
                     onClick={() => {
-                      setSelectedShopItemId(CAT_ROOM_SHOP_ITEMS[0]?.id || null);
                       setShowShopModal(true);
+                      setSelectedShopItemId((prev) => prev || CAT_ROOM_SHOP_ITEMS[0]?.id || null);
                     }}
-                    title={isEn ? 'Decorate Park & Room' : 'แต่งสวน & ห้องแมว'}
-                    aria-label={isEn ? 'Decorate Park & Room' : 'แต่งสวน & ห้องแมว'}
-                    className="h-9 px-2.5 rounded-2xl bg-white/95 dark:bg-[#17211C]/95 hover:bg-white dark:hover:bg-[#1E2B24] border border-[#D99B38]/50 hover:border-[#B5721A] text-xs font-semibold text-[#1A2620] dark:text-white inline-flex items-center gap-1 shadow-2xs whitespace-nowrap shrink-0 transition-colors cursor-pointer"
+                    title={isEn ? 'Shop & Home Decor' : 'ร้านค้า & ของแต่งบ้าน'}
+                    aria-label={isEn ? 'Shop & Home Decor' : 'ร้านค้า & ของแต่งบ้าน'}
+                    className="relative z-20 min-w-[44px] min-h-[44px] px-3 rounded-2xl bg-white/95 dark:bg-[#17211C]/95 hover:bg-white dark:hover:bg-[#1E2B24] border border-[#D99B38]/50 hover:border-[#B5721A] text-xs font-semibold text-[#1A2620] dark:text-white inline-flex items-center justify-center gap-1.5 shadow-2xs whitespace-nowrap shrink-0 active:scale-95 transition-all cursor-pointer"
                   >
-                    <ShoppingBag className="w-3.5 h-3.5 text-[#B5721A] dark:text-[#F0B45A] shrink-0" />
+                    <ShoppingBag className="w-4 h-4 text-[#B5721A] dark:text-[#F0B45A] shrink-0" />
                     <span className="hidden sm:inline">{isEn ? 'Decor' : 'แต่งสวน'}</span>
                   </button>
                   {onOpenFamilyManage && (
@@ -1657,9 +1657,9 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                       onClick={onOpenFamilyManage}
                       title={isEn ? 'Manage Family Home' : 'จัดการบ้านครอบครัว'}
                       aria-label={isEn ? 'Manage Family Home' : 'จัดการบ้านครอบครัว'}
-                      className="h-9 px-2.5 rounded-2xl bg-white/95 dark:bg-[#17211C]/95 hover:bg-white dark:hover:bg-[#1E2B24] border border-black/10 dark:border-white/15 hover:border-[#2F6B4F] text-xs font-semibold text-[#1A2620] dark:text-white inline-flex items-center gap-1 shadow-2xs whitespace-nowrap shrink-0 transition-colors cursor-pointer"
+                      className="relative z-20 min-w-[44px] min-h-[44px] px-3 rounded-2xl bg-white/95 dark:bg-[#17211C]/95 hover:bg-white dark:hover:bg-[#1E2B24] border border-black/10 dark:border-white/15 hover:border-[#2F6B4F] text-xs font-semibold text-[#1A2620] dark:text-white inline-flex items-center justify-center gap-1.5 shadow-2xs whitespace-nowrap shrink-0 active:scale-95 transition-all cursor-pointer"
                     >
-                      <Settings className="w-3.5 h-3.5 text-[#2F6B4F] dark:text-[#7AC49D] shrink-0" />
+                      <Settings className="w-4 h-4 text-[#2F6B4F] dark:text-[#7AC49D] shrink-0" />
                       <span className="hidden sm:inline">{isEn ? 'Manage' : 'จัดการบ้าน'}</span>
                     </button>
                   )}
@@ -5196,8 +5196,12 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
           </section>
         );
       })()}
+        </>
+      )}
+        </>
+      )}
 
-      {/* Cat Room Shop & Decor Modal (Opened via "Shop & Decor" button on the Scene) */}
+      {/* Shared Cat Room & Park Shop Modal (Single shared modal for both Private House & Shared Park) */}
       {showShopModal && (
         <div
           className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4"
@@ -5518,10 +5522,6 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
             })()}
           </div>
         </div>
-      )}
-        </>
-      )}
-        </>
       )}
     </div>
   );
