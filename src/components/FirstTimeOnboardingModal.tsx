@@ -737,92 +737,121 @@ export const FirstTimeOnboardingModal: React.FC<FirstTimeOnboardingModalProps> =
     >
       <div className="w-full max-w-lg bg-[#FAF8F4] dark:bg-[#141D18] border border-black/10 dark:border-white/15 rounded-t-3xl sm:rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-full sm:max-h-[92dvh]">
         {/* Top Progress Header */}
-        <div className="px-5 pt-4 pb-3 bg-white dark:bg-[#17211C] border-b border-black/6 dark:border-white/10 flex items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5 min-w-0">
-            {stage === 'language' ? (
-              <div className="w-10 h-10 rounded-2xl bg-[#2F6B4F]/12 text-[#2F6B4F] dark:text-[#7AC49D] flex items-center justify-center shrink-0">
-                <Globe className="w-5 h-5" />
-              </div>
-            ) : stage === 'font' ? (
-              <div className="w-10 h-10 rounded-2xl bg-[#2F6B4F]/12 text-[#2F6B4F] dark:text-[#7AC49D] flex items-center justify-center shrink-0">
-                <Type className="w-5 h-5" />
-              </div>
-            ) : (
-              <img
-                src={SISTER_AVATAR_URL}
-                alt={isEn ? 'Daily Sister' : 'พี่สาวประจำวัน'}
-                className="w-10 h-10 rounded-2xl object-cover border border-[#2F6B4F]/25 shrink-0"
-              />
-            )}
-
-            <div className="min-w-0">
-              <div className="text-[11px] font-medium text-[#5E6B63] dark:text-[#98A69D] flex items-center gap-1.5 truncate">
-                <span className="font-semibold text-[#2F6B4F] dark:text-[#7AC49D]">
-                  {isEn ? `Step ${stageNumber} of 3` : `ขั้นตอนที่ ${stageNumber} จาก 3`}
-                </span>
-                <span aria-hidden="true">·</span>
-                <span className="truncate">
-                  {stage === 'language'
-                    ? isEn
-                      ? 'Language'
-                      : 'เลือกภาษา'
-                    : stage === 'font'
-                    ? isEn
-                      ? 'Text Size'
-                      : 'เลือกขนาดตัวอักษร'
-                    : stage === 'goal'
-                    ? isEn
-                      ? `First Goal (${goalSubStep}/3)`
-                      : `เป้าหมายแรก (${goalSubStep}/3)`
-                    : isEn
-                    ? `App Tour (${tourIndex + 1}/4)`
-                    : `คู่มือ & ทัวร์หน้าจอ (${tourIndex + 1}/4)`}
-                </span>
+        <div
+          data-no-elderly-wrap="true"
+          className={
+            stage === 'font'
+              ? 'px-[14px] py-[10px] bg-white dark:bg-[#17211C] border-b border-black/6 dark:border-white/10 flex items-center justify-between gap-[8px] shrink-0'
+              : 'px-5 pt-4 pb-3 bg-white dark:bg-[#17211C] border-b border-black/6 dark:border-white/10 flex items-center justify-between gap-3 shrink-0'
+          }
+        >
+          {stage === 'font' ? (
+            <div data-no-elderly-wrap="true" className="flex items-center gap-[8px] min-w-0 flex-1">
+              <div className="w-[30px] h-[30px] rounded-[9px] bg-[#2F6B4F]/12 text-[#2F6B4F] dark:text-[#7AC49D] flex items-center justify-center shrink-0">
+                <Type className="w-[16px] h-[16px]" />
               </div>
               <h2
                 id="welcome-onboarding-title"
-                className="text-sm sm:text-base font-bold text-[#1A2620] dark:text-white leading-snug"
+                data-senior-keep-size="true"
+                data-senior-allow-truncate="true"
+                className="min-w-0 flex-1 truncate text-[13.5px] sm:text-[15px] font-bold text-[#1A2620] dark:text-white leading-tight"
               >
-                {stage === 'language'
-                  ? isEn
-                    ? 'Choose Language'
-                    : 'เลือกภาษาของแอป'
-                  : stage === 'font'
-                  ? isEn
-                    ? 'Choose Comfortable Text Size'
-                    : 'เลือกขนาดตัวอักษรที่อ่านสบายตา'
-                  : stage === 'goal'
-                  ? goalSubStep === 1
-                    ? isEn
-                      ? 'Set First Goal'
-                      : 'ตั้งเป้าหมายแรก'
-                    : goalSubStep === 2
-                    ? isEn
-                      ? 'Name Your Cat'
-                      : 'ตั้งชื่อน้องแมว'
-                    : isEn
-                    ? 'Try Caring for Cat'
-                    : 'ทดลองดูแลน้องแมว'
-                  : isEn
-                  ? activeTourSlide.titleEn
-                  : activeTourSlide.titleTh}
+                <span className="text-[#2F6B4F] dark:text-[#7AC49D]">
+                  {isEn ? 'Step 2/3' : 'ขั้นตอนที่ 2 จาก 3'}
+                </span>
+                <span aria-hidden="true" className="mx-[4px] text-[#5E6B63] dark:text-[#98A69D]">
+                  •
+                </span>
+                <span>
+                  {isEn ? 'Choose Text Size' : 'เลือกขนาดตัวอักษรที่อ่านสบายตา'}
+                </span>
               </h2>
             </div>
-          </div>
+          ) : (
+            <div data-no-elderly-wrap="true" className="flex items-center gap-2.5 min-w-0">
+              {stage === 'language' ? (
+                <div className="w-10 h-10 rounded-2xl bg-[#2F6B4F]/12 text-[#2F6B4F] dark:text-[#7AC49D] flex items-center justify-center shrink-0">
+                  <Globe className="w-5 h-5" />
+                </div>
+              ) : (
+                <img
+                  src={SISTER_AVATAR_URL}
+                  alt={isEn ? 'Daily Sister' : 'พี่สาวประจำวัน'}
+                  className="w-10 h-10 rounded-2xl object-cover border border-[#2F6B4F]/25 shrink-0"
+                />
+              )}
+
+              <div className="min-w-0">
+                <div className="text-[11px] font-medium text-[#5E6B63] dark:text-[#98A69D] flex items-center gap-1.5 truncate">
+                  <span className="font-semibold text-[#2F6B4F] dark:text-[#7AC49D]">
+                    {isEn ? `Step ${stageNumber} of 3` : `ขั้นตอนที่ ${stageNumber} จาก 3`}
+                  </span>
+                  <span aria-hidden="true">·</span>
+                  <span className="truncate">
+                    {stage === 'language'
+                      ? isEn
+                        ? 'Language'
+                        : 'เลือกภาษา'
+                      : stage === 'goal'
+                      ? isEn
+                        ? `First Goal (${goalSubStep}/3)`
+                        : `เป้าหมายแรก (${goalSubStep}/3)`
+                      : isEn
+                      ? `App Tour (${tourIndex + 1}/4)`
+                      : `คู่มือ & ทัวร์หน้าจอ (${tourIndex + 1}/4)`}
+                  </span>
+                </div>
+                <h2
+                  id="welcome-onboarding-title"
+                  className="text-sm sm:text-base font-bold text-[#1A2620] dark:text-white leading-snug"
+                >
+                  {stage === 'language'
+                    ? isEn
+                      ? 'Choose Language'
+                      : 'เลือกภาษาของแอป'
+                    : stage === 'goal'
+                    ? goalSubStep === 1
+                      ? isEn
+                        ? 'Set First Goal'
+                        : 'ตั้งเป้าหมายแรก'
+                      : goalSubStep === 2
+                      ? isEn
+                        ? 'Name Your Cat'
+                        : 'ตั้งชื่อน้องแมว'
+                      : isEn
+                      ? 'Try Caring for Cat'
+                      : 'ทดลองดูแลน้องแมว'
+                    : isEn
+                    ? activeTourSlide.titleEn
+                    : activeTourSlide.titleTh}
+                </h2>
+              </div>
+            </div>
+          )}
 
           <button
             type="button"
+            data-elderly-compact="true"
+            data-senior-keep-size="true"
+            data-no-elderly-wrap="true"
             onClick={onSkip}
             aria-label={isEn ? 'Skip guide' : 'ข้ามคู่มือ'}
-            className="min-h-[40px] px-2.5 rounded-xl text-xs font-medium text-[#5E6B63] dark:text-[#98A69D] hover:bg-black/5 dark:hover:bg-white/10 flex items-center gap-1 shrink-0"
+            className="min-h-[34px] px-[9px] py-[5px] rounded-[10px] text-[12px] font-medium text-[#5E6B63] dark:text-[#98A69D] hover:bg-black/5 dark:hover:bg-white/10 inline-flex items-center gap-[4px] whitespace-nowrap shrink-0"
           >
             <span>{isEn ? 'Skip' : 'ข้าม'}</span>
-            <X className="w-3.5 h-3.5" />
+            <X className="w-[14px] h-[14px] shrink-0" />
           </button>
         </div>
 
         {/* Unified 3-Phase Progress Rail */}
-        <div className="px-5 pt-3 flex items-center gap-2">
+        <div
+          data-no-elderly-wrap="true"
+          className={
+            stage === 'font'
+              ? 'px-[14px] pt-[8px] pb-[2px] flex items-center gap-[6px] shrink-0'
+              : 'px-5 pt-3 flex items-center gap-2 shrink-0'
+          }
+        >
           {[1, 2, 3].map((p) => {
             const isCompleted = p < stageNumber;
             const isCurrent = p === stageNumber;
@@ -837,7 +866,7 @@ export const FirstTimeOnboardingModal: React.FC<FirstTimeOnboardingModalProps> =
             return (
               <div
                 key={p}
-                className="h-1.5 flex-1 rounded-full bg-black/10 dark:bg-white/10 overflow-hidden"
+                className="h-[5px] flex-1 rounded-full bg-black/10 dark:bg-white/10 overflow-hidden"
               >
                 <div
                   style={{ width: subRatio }}
@@ -849,7 +878,13 @@ export const FirstTimeOnboardingModal: React.FC<FirstTimeOnboardingModalProps> =
         </div>
 
         {/* Scrollable Content Body */}
-        <div className="p-5 overflow-y-auto space-y-4 flex-1">
+        <div
+          className={
+            stage === 'font'
+              ? 'px-[14px] py-[10px] overflow-y-auto space-y-[10px] flex-1 min-h-0'
+              : 'p-5 overflow-y-auto space-y-4 flex-1 min-h-0'
+          }
+        >
           {/* STAGE 1: LANGUAGE SELECTION */}
           {stage === 'language' && (
             <div className="space-y-5 text-center py-1">
@@ -998,22 +1033,20 @@ export const FirstTimeOnboardingModal: React.FC<FirstTimeOnboardingModalProps> =
             const isSeniorChoice = selectedFontSize === 'elderly';
             const isElderlyChoice = selectedFontSize === 'xxlarge' || selectedFontSize === 'elderly';
             return (
-              <div className="space-y-4">
-                {/* Live Preview Box (100% real app rem-based card typography) */}
-                <div className="rounded-2xl bg-[#F4F9F5] dark:bg-[#192820] border border-[#2F6B4F]/25 dark:border-[#7AC49D]/25 p-4 space-y-2.5 transition-all">
-                  <div className="flex items-center justify-between gap-2">
+              <div className="space-y-[10px]">
+                {/* Live Preview Box (Pure single-layer rem typography matching real app cards 100%) */}
+                <div className="rounded-[16px] bg-[#F4F9F5] dark:bg-[#192820] border border-[#2F6B4F]/25 dark:border-[#7AC49D]/25 p-[14px] space-y-[8px] transition-all">
+                  <div data-no-elderly-wrap="true" className="flex items-center justify-between gap-[8px]">
                     <span
-                      className="inline-flex items-center gap-1.5 font-semibold text-[#2F6B4F] dark:text-[#7AC49D]"
                       data-senior-keep-size="true"
-                      style={{ fontSize: '13px' }}
+                      className="inline-flex items-center gap-[5px] text-[12px] font-semibold text-[#2F6B4F] dark:text-[#7AC49D]"
                     >
-                      <Sparkles className="w-3.5 h-3.5 shrink-0" />
+                      <Sparkles className="w-[13px] h-[13px] shrink-0" />
                       <span>{isEn ? 'Live Preview' : 'ตัวอย่างข้อความจริง'}</span>
                     </span>
                     <span
-                      className="font-mono-num font-semibold text-[#5E6B63] dark:text-[#98A69D]"
                       data-senior-keep-size="true"
-                      style={{ fontSize: '13px' }}
+                      className="font-mono-num text-[12px] font-semibold text-[#5E6B63] dark:text-[#98A69D] shrink-0"
                     >
                       {isSeniorChoice ? `Senior · ${previewPx}px` : `${previewPx}px`}
                     </span>
@@ -1029,14 +1062,19 @@ export const FirstTimeOnboardingModal: React.FC<FirstTimeOnboardingModalProps> =
                       : 'ค่อยๆ ดูแลสุขภาพทีละก้าวเล็กๆ ในทุกวัน เพื่อตัวคุณและน้องแมวที่น่ารักในบ้านแมวค่ะ'}
                   </p>
 
-                  <div className={`pt-1 flex flex-wrap items-center gap-2 ${isSeniorChoice ? 'flex-col items-stretch' : ''}`}>
+                  <div
+                    data-no-elderly-wrap={isSeniorChoice ? undefined : 'true'}
+                    className={`pt-[4px] flex flex-wrap items-center gap-[8px] ${
+                      isSeniorChoice ? 'flex-col items-stretch' : ''
+                    }`}
+                  >
                     <span
-                      className={`inline-flex items-center justify-center rounded-xl bg-[#2F6B4F] text-white text-[0.875rem] font-semibold transition-all duration-150 ${
+                      className={`inline-flex items-center justify-center rounded-[12px] bg-[#2F6B4F] text-white text-[0.875rem] font-semibold transition-all duration-150 ${
                         isSeniorChoice
-                          ? 'w-full min-h-[50px] px-4 py-2.5'
+                          ? 'w-full min-h-[46px] px-[14px] py-[8px]'
                           : isElderlyChoice
-                          ? 'min-h-[44px] px-4 py-2'
-                          : 'min-h-[38px] px-3.5 py-1.5'
+                          ? 'min-h-[40px] px-[14px] py-[6px]'
+                          : 'min-h-[36px] px-[12px] py-[6px]'
                       }`}
                     >
                       {isEn ? 'Done (+1) ✓' : 'ทำแล้ว (+1) ✓'}
@@ -1057,8 +1095,8 @@ export const FirstTimeOnboardingModal: React.FC<FirstTimeOnboardingModalProps> =
                   </div>
                 </div>
 
-                {/* All 6 Font Size Options */}
-                <div className="grid grid-cols-1 gap-2">
+                {/* All 6 Font Size Options (Locked to fixed px sizing so cards never expand during preview) */}
+                <div className="grid grid-cols-1 gap-[7px]">
                   {FONT_CHOICE_OPTIONS.map((opt) => {
                     const active = selectedFontSize === opt.id;
                     return (
@@ -1066,68 +1104,68 @@ export const FirstTimeOnboardingModal: React.FC<FirstTimeOnboardingModalProps> =
                         key={opt.id}
                         type="button"
                         data-elderly-compact="true"
+                        data-no-elderly-wrap="true"
                         onClick={() => {
                           applyRootFontSizeToDocument(opt.id);
                           setSelectedFontSize(opt.id);
                           onSelectFontSize?.(opt.id);
                         }}
                         aria-pressed={active}
-                        className={`w-full rounded-2xl border-2 px-3.5 py-2.5 text-left transition-all flex items-center gap-3 ${
+                        className={`w-full rounded-[14px] border-2 px-[12px] py-[9px] min-h-[54px] text-left transition-all flex items-center gap-[10px] ${
                           active
                             ? 'border-[#2F6B4F] bg-[#2F6B4F]/10 dark:bg-[#2F6B4F]/20 shadow-xs'
                             : 'border-black/10 dark:border-white/12 bg-white dark:bg-[#1A241E] hover:border-[#2F6B4F]/50'
                         }`}
-                        style={{ minHeight: '58px' }}
                       >
                         <div
-                          className={`w-11 h-11 rounded-xl flex items-center justify-center font-bold shrink-0 ${
+                          className={`w-[40px] h-[40px] rounded-[10px] flex items-center justify-center font-bold shrink-0 ${
                             active
                               ? 'bg-[#2F6B4F] text-white'
                               : 'bg-[#F4F2EC] dark:bg-white/8 text-[#2F6B4F] dark:text-[#7AC49D]'
                           }`}
-                          style={{ fontSize: `${Math.min(22, opt.previewRootPx)}px` }}
+                          style={{ fontSize: `${Math.min(20, opt.previewRootPx)}px` }}
                         >
                           กA
                         </div>
 
                         <div className="min-w-0 flex-1">
-                          <div className="flex flex-wrap items-center justify-between gap-1.5">
+                          <div
+                            data-no-elderly-wrap="true"
+                            className="flex items-center justify-between gap-[6px]"
+                          >
                             <span
-                              className="font-bold text-[#1A2620] dark:text-white leading-snug"
                               data-senior-keep-size="true"
-                              style={{ fontSize: '15.5px' }}
+                              className="text-[15px] font-bold text-[#1A2620] dark:text-white leading-snug"
                             >
                               {isEn ? opt.labelEn : opt.labelTh}
                             </span>
                             <span
                               data-senior-keep-size="true"
-                              className={`font-mono-num font-semibold px-2 py-0.5 rounded-lg ${
+                              className={`text-[11px] font-mono-num font-semibold px-[7px] py-[2px] rounded-[7px] whitespace-nowrap shrink-0 ${
                                 opt.isElderly
                                   ? 'bg-amber-500/15 text-[#9C5410] dark:text-[#F2C078]'
                                   : 'bg-black/6 dark:bg-white/10 text-[#5E6B63] dark:text-[#98A69D]'
                               }`}
-                              style={{ fontSize: '11px' }}
                             >
                               {isEn ? opt.badgeEn : opt.badgeTh}
                             </span>
                           </div>
                           <div
                             data-senior-keep-size="true"
-                            className="text-[#5E6B63] dark:text-[#98A69D] mt-0.5 leading-snug"
-                            style={{ fontSize: '12.5px' }}
+                            className="text-[12px] text-[#5E6B63] dark:text-[#98A69D] mt-[2px] leading-snug"
                           >
                             {isEn ? opt.subEn : opt.subTh}
                           </div>
                         </div>
 
                         <div
-                          className={`w-5 h-5 rounded-full border-2 flex items-center justify-center shrink-0 ${
+                          className={`w-[20px] h-[20px] rounded-full border-2 flex items-center justify-center shrink-0 ${
                             active
                               ? 'border-[#2F6B4F] bg-[#2F6B4F] text-white'
                               : 'border-black/20 dark:border-white/25'
                           }`}
                         >
-                          {active && <Check className="w-3 h-3 stroke-[3]" />}
+                          {active && <Check className="w-[12px] h-[12px] stroke-[3]" />}
                         </div>
                       </button>
                     );
@@ -1484,7 +1522,14 @@ export const FirstTimeOnboardingModal: React.FC<FirstTimeOnboardingModalProps> =
         </div>
 
         {/* Footer Navigation Controls */}
-        <div className="px-4 sm:px-5 py-3.5 bg-white dark:bg-[#17211C] border-t border-black/6 dark:border-white/10 flex items-center justify-between gap-2">
+        <div
+          data-no-elderly-wrap="true"
+          className={
+            stage === 'font'
+              ? 'px-[14px] py-[10px] bg-white dark:bg-[#17211C] border-t border-black/6 dark:border-white/10 flex items-center justify-between gap-[8px] shrink-0'
+              : 'px-4 sm:px-5 py-3.5 bg-white dark:bg-[#17211C] border-t border-black/6 dark:border-white/10 flex items-center justify-between gap-2 shrink-0'
+          }
+        >
           {/* STAGE 1 FOOTER */}
           {stage === 'language' && (
             <>
@@ -1511,6 +1556,8 @@ export const FirstTimeOnboardingModal: React.FC<FirstTimeOnboardingModalProps> =
               <button
                 type="button"
                 data-elderly-compact="true"
+                data-senior-keep-size="true"
+                data-no-elderly-wrap="true"
                 onClick={() => {
                   if (initialStage === 'language') {
                     setStage('language');
@@ -1518,26 +1565,28 @@ export const FirstTimeOnboardingModal: React.FC<FirstTimeOnboardingModalProps> =
                     onSkip();
                   }
                 }}
-                className="min-h-[44px] px-3 sm:px-4 rounded-2xl border border-black/12 dark:border-white/15 text-sm font-medium inline-flex items-center justify-center gap-1.5 hover:bg-black/5 dark:hover:bg-white/5 shrink-0"
+                className="min-h-[42px] px-[12px] py-[8px] rounded-[14px] border border-black/12 dark:border-white/15 text-[14px] font-medium inline-flex items-center justify-center gap-[5px] hover:bg-black/5 dark:hover:bg-white/5 shrink-0"
               >
-                <ArrowLeft className="w-4 h-4 shrink-0" />
+                <ArrowLeft className="w-[15px] h-[15px] shrink-0" />
                 <span>{initialStage === 'language' ? (isEn ? 'Back' : 'ย้อนกลับ') : isEn ? 'Close' : 'ปิด'}</span>
               </button>
               <button
                 type="button"
                 data-elderly-compact="true"
+                data-senior-keep-size="true"
+                data-no-elderly-wrap="true"
                 onClick={() => {
                   applyRootFontSizeToDocument(selectedFontSize);
                   onConfirmFontSize?.(selectedFontSize);
                   setTourIndex(0);
                   setStage('tour');
                 }}
-                className="min-h-[44px] min-w-0 px-3 sm:px-4 rounded-2xl bg-[#2F6B4F] hover:bg-[#25573F] text-white text-sm font-semibold inline-flex items-center justify-center gap-1.5 shadow-sm transition-colors text-center leading-tight"
+                className="min-h-[42px] min-w-0 px-[14px] py-[8px] rounded-[14px] bg-[#2F6B4F] hover:bg-[#25573F] text-white text-[14px] font-semibold inline-flex items-center justify-center gap-[6px] shadow-sm transition-colors text-center leading-tight"
               >
                 <span>
                   {isEn ? 'Confirm · Next' : 'ยืนยันขนาดนี้ · ไปต่อ'}
                 </span>
-                <ArrowRight className="w-4 h-4 shrink-0" />
+                <ArrowRight className="w-[15px] h-[15px] shrink-0" />
               </button>
             </>
           )}

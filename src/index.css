@@ -1196,8 +1196,8 @@
    ============================================================================ */
 
 /* Remove ellipsis truncation on tabs, settings rows, category chips, and cards */
-:root:is([data-ui-mode="senior"], [data-font-size="xxlarge"]) main .truncate,
-:root:is([data-ui-mode="senior"], [data-font-size="xxlarge"]) [role="dialog"] .truncate {
+:root:is([data-ui-mode="senior"], [data-font-size="xxlarge"]) main .truncate:not([data-senior-allow-truncate]),
+:root:is([data-ui-mode="senior"], [data-font-size="xxlarge"]) [role="dialog"] .truncate:not([data-senior-allow-truncate]) {
   overflow: visible !important;
   text-overflow: clip !important;
   white-space: normal !important;

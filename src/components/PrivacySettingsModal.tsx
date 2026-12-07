@@ -1971,7 +1971,7 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                           : 'โหมดผู้สูงอายุ · 22px'}
                       </span>
                     </div>
-                    <div data-senior-tab-grid="2" className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                    <div data-senior-tab-grid="2" className="grid grid-cols-2 sm:grid-cols-4 gap-[8px]">
                       {(
                         [
                           { id: 'small' as AppFontSize, labelTh: 'เล็ก', labelEn: 'Small', samplePx: 14 },
@@ -1985,6 +1985,8 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                           <button
                             key={opt.id}
                             type="button"
+                            data-elderly-compact="true"
+                            data-no-elderly-wrap="true"
                             onClick={() => {
                               applyRootFontSizeToDocument(opt.id);
                               try {
@@ -1994,7 +1996,7 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                               }
                               onSetFontSize?.(opt.id);
                             }}
-                            className={`min-h-[52px] px-3 py-2 rounded-2xl border flex flex-col items-center justify-center gap-0.5 transition-colors ${
+                            className={`min-h-[52px] px-[10px] py-[8px] rounded-[14px] border flex flex-col items-center justify-center gap-[3px] transition-colors ${
                               active
                                 ? 'border-[#2F6B4F] bg-[#2F6B4F]/12 text-[#2F6B4F] dark:text-[#7AC49D]'
                                 : 'border-black/10 dark:border-white/15 bg-[#FAF8F4] dark:bg-white/5 hover:border-[#2F6B4F]/50'
@@ -2006,7 +2008,10 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                             >
                               กA
                             </span>
-                            <span className="text-[11px] font-medium">
+                            <span
+                              data-senior-keep-size="true"
+                              className="text-[12px] font-medium leading-tight"
+                            >
                               {isEn ? opt.labelEn : opt.labelTh}
                             </span>
                           </button>
@@ -2015,9 +2020,11 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                     </div>
 
                     {/* Extra Large (XL) & Dedicated Senior / Easy Mode (Isolated data-ui-mode="senior") */}
-                    <div className="pt-1.5 space-y-2.5">
+                    <div className="pt-[6px] space-y-[10px]">
                       <button
                         type="button"
+                        data-elderly-compact="true"
+                        data-no-elderly-wrap="true"
                         onClick={() => {
                           applyRootFontSizeToDocument('xxlarge');
                           try {
@@ -2027,7 +2034,7 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                           }
                           onSetFontSize?.('xxlarge');
                         }}
-                        className={`w-full min-h-[58px] px-3.5 py-2.5 rounded-2xl border flex items-center gap-3 text-left transition-colors ${
+                        className={`w-full min-h-[56px] px-[14px] py-[10px] rounded-[14px] border flex items-center gap-[12px] text-left transition-colors ${
                           currentFontSize === 'xxlarge'
                             ? 'border-[#2F6B4F] bg-[#2F6B4F]/12 text-[#1F563C] dark:text-[#9CD9B8] ring-1 ring-[#2F6B4F]/30'
                             : 'border-black/10 dark:border-white/15 bg-[#FAF8F4] dark:bg-white/5 hover:border-[#2F6B4F]/50'
@@ -2035,15 +2042,21 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                       >
                         <span
                           className="font-bold leading-none shrink-0 text-[#2F6B4F] dark:text-[#7AC49D]"
-                          style={{ fontSize: '21px' }}
+                          style={{ fontSize: '20px' }}
                         >
                           กA
                         </span>
-                        <span className="min-w-0 flex-1 flex flex-col gap-0.5">
-                          <span className="text-xs font-semibold leading-snug">
+                        <span className="min-w-0 flex-1 flex flex-col gap-[2px]">
+                          <span
+                            data-senior-keep-size="true"
+                            className="text-[15px] font-semibold leading-snug"
+                          >
                             {isEn ? 'Extra Large (XL · 21px)' : 'ใหญ่พิเศษ (XL · 21px)'}
                           </span>
-                          <span className="text-[11px] text-[#5E6B63] dark:text-[#98A69D] leading-snug">
+                          <span
+                            data-senior-keep-size="true"
+                            className="text-[12px] text-[#5E6B63] dark:text-[#98A69D] leading-snug"
+                          >
                             {isEn
                               ? '21px (131%) · Clearer text & larger tap buttons'
                               : 'ขยาย 131% · ตัวอักษรใหญ่ขึ้นและปุ่มกดใหญ่ขึ้น'}
@@ -2053,20 +2066,29 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
 
                       {/* Dedicated Senior / Easy Mode Card */}
                       <div
-                        className={`rounded-2xl border-2 p-3.5 sm:p-4 transition-colors space-y-2.5 ${
+                        className={`rounded-[16px] border-2 p-[14px] transition-colors space-y-[10px] ${
                           currentFontSize === 'elderly'
                             ? 'border-[#2F6B4F] bg-[#2F6B4F]/10 dark:bg-[#16281F]'
                             : 'border-amber-500/35 bg-[#FFFBF2] dark:bg-[#221D15]'
                         }`}
                       >
-                        <div className="flex flex-wrap items-center justify-between gap-2.5">
-                          <div className="min-w-0 flex-1 space-y-0.5">
-                            <div className="text-sm font-bold text-[#1A2620] dark:text-white leading-snug">
+                        <div
+                          data-no-elderly-wrap="true"
+                          className="flex items-center justify-between gap-[10px]"
+                        >
+                          <div className="min-w-0 flex-1 space-y-[2px]">
+                            <div
+                              data-senior-keep-size="true"
+                              className="text-[15px] font-bold text-[#1A2620] dark:text-white leading-snug"
+                            >
                               {isEn
                                 ? 'Senior / Easy Mode (Large Text + Simple Screen)'
                                 : 'โหมดผู้สูงอายุ (ตัวหนังสือใหญ่ + หน้าจอดูง่าย)'}
                             </div>
-                            <p className="text-xs text-[#46564E] dark:text-[#C5D1CA] leading-relaxed">
+                            <p
+                              data-senior-keep-size="true"
+                              className="text-[12px] text-[#46564E] dark:text-[#C5D1CA] leading-relaxed"
+                            >
                               {isEn
                                 ? '22px base text (min 16–18px everywhere), zero text clipping (…), 2-column big tab buttons, prominent Cat Room, and full-width tap & voice buttons.'
                                 : 'ฟอนต์ใหญ่สม่ำเสมอ (ฐาน 22px ขั้นต่ำ 16–18px) ไม่ตัดคำ (…) ปุ่มเมนูจัดเรียง 2 คอลัมน์กดง่าย ภาพบ้านแมวเด่นชัด และปุ่มใหญ่เต็มหน้าจอ'}
@@ -2087,15 +2109,15 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                               }
                               onSetFontSize?.(nextSize);
                             }}
-                            className={`relative inline-flex h-8 w-14 shrink-0 items-center rounded-full transition-colors cursor-pointer ${
+                            className={`relative inline-flex h-[30px] w-[52px] shrink-0 items-center rounded-full transition-colors cursor-pointer ${
                               currentFontSize === 'elderly'
                                 ? 'bg-[#2F6B4F]'
                                 : 'bg-black/20 dark:bg-white/25'
                             }`}
                           >
                             <span
-                              className={`inline-block h-6 w-6 transform rounded-full bg-white shadow transition-transform ${
-                                currentFontSize === 'elderly' ? 'translate-x-7' : 'translate-x-1'
+                              className={`inline-block h-[22px] w-[22px] transform rounded-full bg-white shadow transition-transform ${
+                                currentFontSize === 'elderly' ? 'translate-x-[26px]' : 'translate-x-[4px]'
                               }`}
                             />
                           </button>
@@ -2103,6 +2125,8 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
 
                         <button
                           type="button"
+                          data-elderly-compact="true"
+                          data-senior-keep-size="true"
                           onClick={() => {
                             const nextSize: AppFontSize =
                               currentFontSize === 'elderly' ? 'normal' : 'elderly';
@@ -2114,7 +2138,7 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                             }
                             onSetFontSize?.(nextSize);
                           }}
-                          className={`w-full min-h-[48px] px-4 py-2.5 rounded-xl font-semibold text-xs sm:text-sm transition-colors ${
+                          className={`w-full min-h-[44px] px-[14px] py-[9px] rounded-[12px] font-semibold text-[13.5px] transition-colors ${
                             currentFontSize === 'elderly'
                               ? 'bg-[#2F6B4F] text-white'
                               : 'bg-white dark:bg-[#17211C] border border-[#2F6B4F]/40 text-[#2F6B4F] dark:text-[#7AC49D] hover:bg-[#2F6B4F]/10'
@@ -2131,20 +2155,21 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                       </div>
                     </div>
 
-                    {/* Real-App Rem-Based Live Preview Card */}
-                    <div className="rounded-2xl bg-[#F4F9F5] dark:bg-[#192820] border border-[#2F6B4F]/25 dark:border-[#7AC49D]/25 px-4 py-3 space-y-1.5">
-                      <div className="flex items-center justify-between gap-2">
+                    {/* Real-App Single-Layer Rem Live Preview Card */}
+                    <div className="rounded-[16px] bg-[#F4F9F5] dark:bg-[#192820] border border-[#2F6B4F]/25 dark:border-[#7AC49D]/25 px-[14px] py-[12px] space-y-[6px]">
+                      <div
+                        data-no-elderly-wrap="true"
+                        className="flex items-center justify-between gap-[8px]"
+                      >
                         <span
-                          className="font-semibold text-[#2F6B4F] dark:text-[#7AC49D]"
                           data-senior-keep-size="true"
-                          style={{ fontSize: '12.5px' }}
+                          className="text-[12px] font-semibold text-[#2F6B4F] dark:text-[#7AC49D]"
                         >
                           {isEn ? 'Live Preview' : 'ตัวอย่างข้อความจริง'}
                         </span>
                         <span
-                          className="font-mono-num font-semibold text-[#5E6B63] dark:text-[#98A69D]"
                           data-senior-keep-size="true"
-                          style={{ fontSize: '12.5px' }}
+                          className="text-[12px] font-mono-num font-semibold text-[#5E6B63] dark:text-[#98A69D] shrink-0"
                         >
                           {currentFontSize === 'elderly'
                             ? `Senior · ${getPreviewPxForFontSize(currentFontSize)}px`
