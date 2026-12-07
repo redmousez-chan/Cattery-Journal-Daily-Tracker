@@ -10,10 +10,12 @@ import {
   Check,
   CheckCircle2,
   ChevronDown,
+  Crown,
   Eye,
   EyeOff,
   Fish,
   Heart,
+  Lock,
   MoreVertical,
   NotebookPen,
   Pencil,
@@ -27,6 +29,7 @@ import {
   Wallet,
   X,
 } from 'lucide-react';
+import { FREE_MAX_GOALS, type ProPaywallReason } from '../services/proEntitlement';
 import {
   CAT_COATS,
   DEFAULT_GOALS_SECTIONS,
@@ -154,6 +157,8 @@ interface GoalsViewProps {
   nativeHealthSyncBusy?: boolean;
   isAndroidNativeHealthConnect?: boolean;
   onToggleGoalHealthConnect?: (goalId: string, enabled: boolean) => void;
+  isPro?: boolean;
+  onRequestPro?: (reason: ProPaywallReason) => void;
 }
 
 const DIMENSION_CARD_TONE: Record<LifeDimension, string> = {
@@ -249,6 +254,8 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
   onSendFamilyCheer,
   onSyncHealthConnectGoalsNow,
   onToggleGoalHealthConnect,
+  isPro = false,
+  onRequestPro,
 }) => {
   const isEn = language === 'en';
   const locale = isEn ? 'en-US' : 'th-TH';
@@ -736,8 +743,18 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
                       onClick={() => onOpenOnboarding(dimensionFilter !== 'all' ? dimensionFilter : undefined)}
                       className="min-h-[34px] px-3 rounded-xl bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white text-xs font-semibold inline-flex items-center justify-center gap-1 whitespace-nowrap self-start sm:self-auto shrink-0 transition-colors"
                     >
-                      <Plus className="w-3.5 h-3.5 shrink-0" />
-                      <span>{isEn ? 'New Goal' : 'เพิ่มเป้า'}</span>
+                      {!isPro &&
+                      goals.filter((g) => !g.completedAt && !g.completionOutcome).length >= FREE_MAX_GOALS ? (
+                        <Lock className="w-3.5 h-3.5 shrink-0" />
+                      ) : (
+                        <Plus className="w-3.5 h-3.5 shrink-0" />
+                      )}
+                      <span>
+                        {isEn ? 'New Goal' : 'เพิ่มเป้า'}
+                        {!isPro
+                          ? ` (${goals.filter((g) => !g.completedAt && !g.completionOutcome).length}/${FREE_MAX_GOALS})`
+                          : ''}
+                      </span>
                     </button>
                   </div>
                   <div className="h-2 rounded-full bg-[#EFE5D8] dark:bg-white/10 overflow-hidden">
@@ -1656,11 +1673,46 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
           })()}
 
           {subTab === 'insights' && state && (
-            <WeeklyInsightsModule
-              state={state}
-              onNavigateTab={(tab) => onNavigateTab?.(tab)}
-              onOpenOnboarding={onOpenOnboarding}
-            />
+            <div className="relative">
+              {!isPro && (
+                <div className="mb-4 rounded-3xl bg-[#FAF8F4] dark:bg-[#16201B] border border-[#C98827]/45 shadow-md p-5 text-center space-y-3">
+                  <div className="w-11 h-11 rounded-2xl bg-[#B87318]/15 text-[#9A5E0F] dark:text-[#F2C078] flex items-center justify-center mx-auto">
+                    <Crown className="w-6 h-6" />
+                  </div>
+                  <div className="space-y-1 max-w-md mx-auto">
+                    <h3 className="text-base font-bold text-[#1A2620] dark:text-[#EDF2EE]">
+                      {isEn
+                        ? 'Unlock 6-Dimension Life Balance & Deep Analytics'
+                        : 'ปลดล็อกกราฟสมดุลชีวิต 6 ด้าน และรายงานเชิงลึก'}
+                    </h3>
+                    <p className="text-xs sm:text-sm text-[#54635B] dark:text-[#A3B2A9] leading-relaxed">
+                      {isEn
+                        ? 'See your complete 6-dimension radar, long-term goal momentum, and export PDF / CSV reports with Cattery Pro.'
+                        : 'ดูกราฟสมดุลชีวิตครบทั้ง 6 ด้าน แนวโน้มความสม่ำเสมอระยะยาว และส่งออกรายงาน PDF / CSV ได้ถาวรด้วย Cattery Pro'}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => onRequestPro?.('insights')}
+                    className="min-h-[44px] px-5 py-2.5 rounded-xl bg-[#2F6B4F] hover:bg-[#24543D] text-white text-sm font-bold inline-flex items-center justify-center gap-1.5 transition-colors"
+                  >
+                    <Sparkles className="w-4 h-4 shrink-0" />
+                    <span>{isEn ? 'Unlock Cattery Pro' : 'ปลดล็อก Cattery Pro ถาวร'}</span>
+                  </button>
+                </div>
+              )}
+              <div
+                className={
+                  !isPro ? 'blur-[5px] pointer-events-none select-none opacity-75' : undefined
+                }
+              >
+                <WeeklyInsightsModule
+                  state={state}
+                  onNavigateTab={(tab) => onNavigateTab?.(tab)}
+                  onOpenOnboarding={onOpenOnboarding}
+                />
+              </div>
+            </div>
           )}
 
           {subTab === 'milestones' && state && (

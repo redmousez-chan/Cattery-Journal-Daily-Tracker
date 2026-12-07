@@ -22,6 +22,7 @@ import {
 } from '../data/githubAssets';
 import { getLogicalTodayKey } from '../utils/logicalDate';
 import type { AppLanguage, CatSanctuaryScene, CompanionCat } from '../types/journal';
+import type { ProPaywallReason } from '../services/proEntitlement';
 import { CatSvg, type CatAnimState } from './CatSvg';
 
 export const MAX_CATS_PER_SCENE = 6;
@@ -59,6 +60,8 @@ interface CatLivingRoomProps {
   celebrateAllTick?: number;
   /** Triggered when a daily habit is checked in: makes linked cat bounce with a floating heart */
   heartBurst?: { catId: string; tick: number } | null;
+  isPro?: boolean;
+  onRequestPro?: (reason: ProPaywallReason) => void;
 }
 
 type LivingRoomPose = {
@@ -295,6 +298,8 @@ export const CatLivingRoom: React.FC<CatLivingRoomProps> = ({
   visualMoodIcons = false,
   celebrateAllTick = 0,
   heartBurst = null,
+  isPro = false,
+  onRequestPro,
 }) => {
   const isEn = language === 'en';
   const todayKey = getLogicalTodayKey();
@@ -336,9 +341,9 @@ export const CatLivingRoom: React.FC<CatLivingRoomProps> = ({
     [unlockedCatCount, cats]
   );
 
-  const bedroomUnlocked = effectiveUnlockedCount >= CAT_BEDROOM_UNLOCK_THRESHOLD;
-  const gardenUnlocked = effectiveUnlockedCount >= CAT_GARDEN_UNLOCK_THRESHOLD;
-  const studyUnlocked = effectiveUnlockedCount >= CAT_STUDY_UNLOCK_THRESHOLD;
+  const bedroomUnlocked = isPro;
+  const gardenUnlocked = isPro;
+  const studyUnlocked = isPro;
 
   const unlockedScenes = useMemo<CatSanctuaryScene[]>(() => {
     const list: CatSanctuaryScene[] = ['room'];
@@ -367,18 +372,22 @@ export const CatLivingRoom: React.FC<CatLivingRoomProps> = ({
   }, []);
 
   const showLockedHint = (target: 'bedroom' | 'garden' | 'study') => {
+    if (!isPro && onRequestPro) {
+      onRequestPro('rooms');
+      return;
+    }
     const msg =
       target === 'bedroom'
         ? isEn
-          ? `🔒 Collect ${CAT_BEDROOM_UNLOCK_THRESHOLD} personal cats to unlock Cozy Bedroom (${effectiveUnlockedCount}/${CAT_BEDROOM_UNLOCK_THRESHOLD})`
-          : `🔒 สะสมน้องแมวส่วนตัวครบ ${CAT_BEDROOM_UNLOCK_THRESHOLD} ตัวเพื่อปลดล็อก "ห้องนอน" (ปัจจุบัน ${effectiveUnlockedCount}/${CAT_BEDROOM_UNLOCK_THRESHOLD} ตัว)`
+          ? '🔒 Unlock Cozy Bedroom with Cattery Pro'
+          : '🔒 อัปเกรด Cattery Pro เพื่อปลดล็อก "ห้องนอน"'
         : target === 'garden'
         ? isEn
-          ? `🔒 Collect ${CAT_GARDEN_UNLOCK_THRESHOLD} personal cats to unlock Private Garden (${effectiveUnlockedCount}/${CAT_GARDEN_UNLOCK_THRESHOLD})`
-          : `🔒 สะสมน้องแมวส่วนตัวครบ ${CAT_GARDEN_UNLOCK_THRESHOLD} ตัวเพื่อปลดล็อก "สวนส่วนตัว" (ปัจจุบัน ${effectiveUnlockedCount}/${CAT_GARDEN_UNLOCK_THRESHOLD} ตัว)`
+          ? '🔒 Unlock Private Garden with Cattery Pro'
+          : '🔒 อัปเกรด Cattery Pro เพื่อปลดล็อก "สวนส่วนตัว"'
         : isEn
-        ? `🔒 Collect ${CAT_STUDY_UNLOCK_THRESHOLD} personal cats to unlock Study Room (${effectiveUnlockedCount}/${CAT_STUDY_UNLOCK_THRESHOLD})`
-        : `🔒 สะสมน้องแมวส่วนตัวครบ ${CAT_STUDY_UNLOCK_THRESHOLD} ตัวเพื่อปลดล็อก "ห้องทำงาน" (ปัจจุบัน ${effectiveUnlockedCount}/${CAT_STUDY_UNLOCK_THRESHOLD} ตัว)`;
+        ? '🔒 Unlock Study Room with Cattery Pro'
+        : '🔒 อัปเกรด Cattery Pro เพื่อปลดล็อก "ห้องทำงาน"';
     setLockedNotice(msg);
     if (lockedNoticeTimerRef.current) window.clearTimeout(lockedNoticeTimerRef.current);
     lockedNoticeTimerRef.current = window.setTimeout(() => {

@@ -102,6 +102,17 @@ import {
 } from './components/CatSanctuaryView';
 import { OnboardingModal } from './components/OnboardingModal';
 import { FirstTimeFontSizeModal } from './components/FirstTimeFontSizeModal';
+import { CatteryProModal } from './components/CatteryProModal';
+import {
+  FREE_MAX_GOALS,
+  purchaseCatteryPro,
+  readDevModeStored,
+  readIsProStored,
+  restoreCatteryProPurchase,
+  writeDevModeStored,
+  writeIsProStored,
+  type ProPaywallReason,
+} from './services/proEntitlement';
 import {
   FirstTimeOnboardingModal,
   type OnboardingStartStage,
@@ -130,7 +141,7 @@ import { GoalCompletionModal } from './components/GoalCompletionModal';
 import { MoodCheckinModal } from './components/MoodCheckinModal';
 import { QuickTransactionModal } from './components/QuickTransactionModal';
 import { GlobalSearchModal } from './components/GlobalSearchModal';
-import { OfflineIndicator, PWAInstallButton } from './components/PWAInstallButton';
+import { OfflineIndicator } from './components/PWAInstallButton';
 import { AppSplashScreen } from './components/AppSplashScreen';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import {
@@ -453,6 +464,9 @@ export default function App() {
   const [isDemoMode, setIsDemoMode] = useState<boolean>(() => isDemoModeStored());
   const isDemoModeRef = useRef<boolean>(isDemoMode);
   isDemoModeRef.current = isDemoMode;
+  const [isPro, setIsPro] = useState<boolean>(() => readIsProStored());
+  const [devModeUnlocked, setDevModeUnlocked] = useState<boolean>(() => readDevModeStored());
+  const [proPaywallReason, setProPaywallReason] = useState<ProPaywallReason | null>(null);
   const cloudSyncBusyRef = useRef(false);
   const skipNextAutoPushRef = useRef(false);
   const lastSyncedSignatureRef = useRef<string | null>(null);
@@ -2785,17 +2799,98 @@ export default function App() {
   );
   const allAlertedCats = [...runawayAlertItems, ...warningAlertItems];
 
+  const openProPaywall = (reason: ProPaywallReason = 'general') => {
+    setProPaywallReason(reason);
+  };
+
+  const handlePurchasePro = async (): Promise<boolean> => {
+    const res = await purchaseCatteryPro();
+    if (res.success) {
+      setIsPro(true);
+      showActionToast(
+        isEn ? 'Cattery Pro Unlocked!' : 'ปลดล็อก Cattery Pro ถาวรแล้ว!',
+        isEn
+          ? 'Unlimited goals, all 4 Cat House rooms, Secret Cats & deep analytics are now active.'
+          : 'ใช้งานเป้าหมายไม่จำกัด บ้านแมวครบ 4 ห้อง น้องแมวลับ และสถิติเชิงลึกได้เต็มที่แล้วค่ะ'
+      );
+      return true;
+    }
+    return false;
+  };
+
+  const handleRestorePro = async () => {
+    const res = await restoreCatteryProPurchase();
+    if (res.restored) {
+      setIsPro(true);
+      showActionToast(
+        isEn ? 'Purchases Restored' : 'กู้คืนการซื้อสำเร็จ',
+        isEn ? res.messageEn : res.messageTh
+      );
+    } else {
+      showActionToast(
+        isEn ? 'No Previous Purchase Found' : 'ไม่พบประวัติการซื้อเดิม',
+        isEn ? res.messageEn : res.messageTh
+      );
+    }
+    return res;
+  };
+
+  const handleUnlockDevMode = () => {
+    writeDevModeStored(true);
+    setDevModeUnlocked(true);
+    showActionToast(
+      isEn ? 'Developer Mode Enabled' : 'เปิดโหมดนักพัฒนาแล้ว',
+      isEn
+        ? 'Demo Data, Pro simulator & APK tools are now visible in Settings > About.'
+        : 'เปิดเมนูโหมดจำลองข้อมูล 30 วัน, ทดสอบ Pro และเครื่องมือ .APK ในตั้งค่า > เกี่ยวกับแอปแล้ว'
+    );
+  };
+
+  const handleDisableDevMode = () => {
+    writeDevModeStored(false);
+    setDevModeUnlocked(false);
+    if (isDemoMode) {
+      handleExitDemoMode();
+    }
+    showActionToast(
+      isEn ? 'Developer Mode Hidden' : 'ปิดโหมดนักพัฒนาแล้ว',
+      isEn ? 'Returned to standard Production Mode.' : 'กลับสู่โหมดผู้ใช้ทั่วไปเรียบร้อยแล้ว'
+    );
+  };
+
+  const handleToggleDevPro = (next: boolean) => {
+    writeIsProStored(next);
+    setIsPro(next);
+    showActionToast(
+      next
+        ? isEn
+          ? 'Simulated: Cattery Pro ON'
+          : 'ทดสอบสถานะ: เปิด Cattery Pro แล้ว'
+        : isEn
+        ? 'Simulated: Free Version'
+        : 'ทดสอบสถานะ: เวอร์ชันฟรี (Free)'
+    );
+  };
+
   const openOnboarding = (
     dimension?: LifeDimension,
     forceFamily?: boolean,
     template?: SampleGoalTemplate | null
   ) => {
+    const isFamilyTarget = Boolean(
+      forceFamily || (activeTab === 'goals' && goalsScopeView === 'family')
+    );
+    const activePersonalGoalsCount = state.goals.filter(
+      (g) => !g.completedAt && !g.completionOutcome
+    ).length;
+    if (!isPro && !isFamilyTarget && activePersonalGoalsCount >= FREE_MAX_GOALS) {
+      openProPaywall('goals');
+      return;
+    }
     setEditingGoal(null);
     setOnboardingDim(dimension);
     setOnboardingTemplate(template || null);
-    setOnboardingDefaultFamily(
-      Boolean(forceFamily || (activeTab === 'goals' && goalsScopeView === 'family'))
-    );
+    setOnboardingDefaultFamily(isFamilyTarget);
     setOnboardingOpen(true);
   };
 
@@ -2921,7 +3016,6 @@ export default function App() {
 
           {/* Right: History & Insights + Quick Search + Customize + Settings */}
           <div className="shrink-0 flex items-center gap-1 sm:gap-2">
-            <PWAInstallButton compact language={state.language} />
             <button
               type="button"
               onClick={() => openHistoryInsights(undefined)}
@@ -2979,8 +3073,8 @@ export default function App() {
         </div>
       </header>
 
-      {/* Subtle Demo Preview Mode Banner (only shown while Demo Data Mode is active) */}
-      {isDemoMode && (
+      {/* Subtle Demo Preview Mode Banner (only shown in Developer Mode while Demo Data Mode is active) */}
+      {devModeUnlocked && isDemoMode && (
         <div
           role="status"
           className="w-full bg-amber-50 dark:bg-[#241E12] border-b border-amber-400/40 dark:border-amber-500/30"
@@ -3193,6 +3287,8 @@ export default function App() {
                 window.setTimeout(() => syncHealthConnectGoalsNow(todayKey, goalId), 40);
               }
             }}
+            isPro={isPro}
+            onRequestPro={openProPaywall}
           />
           </ErrorBoundary>
         )}
@@ -3310,6 +3406,8 @@ export default function App() {
             onCareFamilyGoalCat={handleCareFamilyGoalCat}
             onUpdateFamilyGoalCat={handleUpdateFamilyGoalCat}
             onOpenFamilyGoalOnboarding={() => openOnboarding(undefined, true)}
+            isPro={isPro}
+            onRequestPro={openProPaywall}
           />
           </ErrorBoundary>
         )}
@@ -4138,6 +4236,13 @@ export default function App() {
         onCreateFamilyRoom={handleCreateFamilyRoom}
         onJoinFamilyRoom={handleJoinFamilyRoom}
         onLeaveFamilyRoom={handleLeaveFamilyRoom}
+        isPro={isPro}
+        onRequestPro={openProPaywall}
+        onRestorePro={handleRestorePro}
+        devModeUnlocked={devModeUnlocked}
+        onUnlockDevMode={handleUnlockDevMode}
+        onDisableDevMode={handleDisableDevMode}
+        onToggleDevPro={handleToggleDevPro}
       />
 
       <ShareAchievementModal
@@ -4157,6 +4262,18 @@ export default function App() {
         }
         nativeHealthSyncBusy={nativeHealthSyncBusy}
         isAndroidNativeHealthConnect={isAndroidNativeHealthConnect}
+        isPro={isPro}
+        onRequestPro={openProPaywall}
+      />
+
+      <CatteryProModal
+        isOpen={proPaywallReason !== null}
+        reason={proPaywallReason || 'general'}
+        isPro={isPro}
+        language={state.language}
+        onClose={() => setProPaywallReason(null)}
+        onPurchasePro={handlePurchasePro}
+        onRestorePro={handleRestorePro}
       />
 
       <TarotModal

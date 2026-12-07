@@ -69,6 +69,11 @@ import {
   getSceneDepthZIndex,
 } from '../data/githubAssets';
 import { getT } from '../data/i18n';
+import {
+  FREE_MAX_STARTER_CATS,
+  countUnlockedStarterCats,
+  type ProPaywallReason,
+} from '../services/proEntitlement';
 import { FOOD_PORTIONS, type FeedPortionType } from '../hooks/useJournalStore';
 import type {
   AppLanguage,
@@ -172,6 +177,8 @@ interface CatSanctuaryViewProps {
     patch: { catName?: string; catCoat?: CatCoat }
   ) => Promise<void>;
   onOpenFamilyGoalOnboarding?: () => void;
+  isPro?: boolean;
+  onRequestPro?: (reason: ProPaywallReason) => void;
 }
 
 const ShopItemIllustration: React.FC<{ itemId: string; size?: number }> = ({
@@ -245,6 +252,8 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
   onCareFamilyGoalCat,
   onUpdateFamilyGoalCat,
   onOpenFamilyGoalOnboarding,
+  isPro = false,
+  onRequestPro,
 }) => {
   const isEn = language === 'en';
   const locale = isEn ? 'en-US' : 'th-TH';
@@ -1269,9 +1278,14 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
     () => cats.filter((c) => c.unlocked).length,
     [cats]
   );
-  const bedroomRoomUnlocked = unlockedPersonalCount >= CAT_BEDROOM_UNLOCK_THRESHOLD;
-  const gardenRoomUnlocked = unlockedPersonalCount >= CAT_GARDEN_UNLOCK_THRESHOLD;
-  const studyRoomUnlocked = unlockedPersonalCount >= CAT_STUDY_UNLOCK_THRESHOLD;
+  const unlockedStarterCatCount = useMemo(
+    () => countUnlockedStarterCats(cats),
+    [cats]
+  );
+  const freeStarterCapReached = !isPro && unlockedStarterCatCount >= FREE_MAX_STARTER_CATS;
+  const bedroomRoomUnlocked = isPro;
+  const gardenRoomUnlocked = isPro;
+  const studyRoomUnlocked = isPro;
 
   const isDedicatedSceneUnlocked = (s: CatSanctuaryScene): boolean => {
     if (s === 'bedroom') return bedroomRoomUnlocked;
@@ -1308,31 +1322,8 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
       : 'ห้องนั่งเล่น';
 
   const handleAssignCatToRoom = (cat: CompanionCat, targetScene: CatSanctuaryScene) => {
-    if (targetScene === 'bedroom' && !bedroomRoomUnlocked) {
-      onActionToast?.(
-        isEn
-          ? `Collect ${CAT_BEDROOM_UNLOCK_THRESHOLD} cats to unlock Bedroom`
-          : `สะสมครบ ${CAT_BEDROOM_UNLOCK_THRESHOLD} ตัวเพื่อปลดล็อกห้องนอน`,
-        `${unlockedPersonalCount}/${CAT_BEDROOM_UNLOCK_THRESHOLD}`
-      );
-      return;
-    }
-    if (targetScene === 'garden' && !gardenRoomUnlocked) {
-      onActionToast?.(
-        isEn
-          ? `Collect ${CAT_GARDEN_UNLOCK_THRESHOLD} cats to unlock Garden`
-          : `สะสมครบ ${CAT_GARDEN_UNLOCK_THRESHOLD} ตัวเพื่อปลดล็อกสวนส่วนตัว`,
-        `${unlockedPersonalCount}/${CAT_GARDEN_UNLOCK_THRESHOLD}`
-      );
-      return;
-    }
-    if (targetScene === 'study' && !studyRoomUnlocked) {
-      onActionToast?.(
-        isEn
-          ? `Collect ${CAT_STUDY_UNLOCK_THRESHOLD} cats to unlock Study Room`
-          : `สะสมครบ ${CAT_STUDY_UNLOCK_THRESHOLD} ตัวเพื่อปลดล็อกห้องทำงาน`,
-        `${unlockedPersonalCount}/${CAT_STUDY_UNLOCK_THRESHOLD}`
-      );
+    if (targetScene !== 'room' && !isPro) {
+      onRequestPro?.('rooms');
       return;
     }
 
@@ -2703,12 +2694,26 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                 {(catdexFilter === 'all' || catdexFilter === 'dimensions') && (
                   <div className="space-y-2.5">
                     {catdexFilter === 'all' && (
-                      <div className="flex items-center justify-between px-1">
+                      <div className="flex flex-wrap items-center justify-between gap-2 px-1">
                         <h3 className="text-xs font-bold text-[#5E6B63] dark:text-[#98A69D] uppercase tracking-wide">
                           {isEn
                             ? `6 Life Dimensions · ${unlockedBreedCount}/${ALL_CAT_COATS.length}`
                             : `สายพันธุ์ 6 มิติชีวิต · ${unlockedBreedCount}/${ALL_CAT_COATS.length}`}
                         </h3>
+                        {!isPro && (
+                          <button
+                            type="button"
+                            onClick={() => onRequestPro?.('cats')}
+                            className="text-[11px] font-semibold font-mono-num text-[#9A5E0F] dark:text-[#F2C078] hover:underline inline-flex items-center gap-1"
+                          >
+                            <Lock className="w-3 h-3 shrink-0" />
+                            <span>
+                              {isEn
+                                ? `Free: ${Math.min(unlockedStarterCatCount, FREE_MAX_STARTER_CATS)}/${FREE_MAX_STARTER_CATS} cats`
+                                : `ฟรี ${Math.min(unlockedStarterCatCount, FREE_MAX_STARTER_CATS)}/${FREE_MAX_STARTER_CATS} ตัว · Pro ไม่จำกัด`}
+                            </span>
+                          </button>
+                        )}
                       </div>
                     )}
 
@@ -2720,6 +2725,7 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                           const unlockedPersonal = ownedPersonal.filter((c) => c.unlocked);
                           const hasFamily = familyCoats.has(coatId);
                           const isBreedUnlocked = unlockedPersonal.length > 0 || hasFamily;
+                          const isStarterProLocked = !isBreedUnlocked && freeStarterCapReached;
                           const highestStage = unlockedPersonal.reduce(
                             (max, c) => Math.max(max, getCatStageInfo(c.xp).stage),
                             hasFamily ? 2 : 1
@@ -2730,9 +2736,13 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                               key={coatId}
                               type="button"
                               data-senior-catdex-card="true"
-                              onClick={() =>
-                                setSelectedCatalogItem({ kind: 'coat', coatId })
-                              }
+                              onClick={() => {
+                                if (isStarterProLocked) {
+                                  onRequestPro?.('cats');
+                                  return;
+                                }
+                                setSelectedCatalogItem({ kind: 'coat', coatId });
+                              }}
                               className={`relative aspect-square rounded-2xl p-2 border flex flex-col items-center justify-between text-center transition-all hover:-translate-y-0.5 active:scale-[0.98] ${
                                 isBreedUnlocked
                                   ? 'bg-white dark:bg-[#192820] border-[#2F6B4F]/45 ring-1 ring-[#2F6B4F]/15 shadow-sm hover:border-[#2F6B4F]/75'
@@ -2747,6 +2757,16 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                                   backgroundColor: isBreedUnlocked ? dim.accentHex : '#78716C',
                                 }}
                               />
+                              {isStarterProLocked && (
+                                <span
+                                  data-senior-catdex-badge="true"
+                                  data-senior-keep-size="true"
+                                  className="absolute top-1.5 right-1.5 px-1.5 py-0.5 rounded-md bg-[#FFF3DB] dark:bg-[#2F2412] text-[#9A5E0F] dark:text-[#F2C078] text-[9px] font-bold inline-flex items-center gap-0.5"
+                                >
+                                  <Lock className="w-2.5 h-2.5 shrink-0" />
+                                  <span>Pro</span>
+                                </span>
+                              )}
                               {hasFamily && unlockedPersonal.length === 0 && (
                                 <span
                                   data-senior-catdex-badge="true"
@@ -2767,7 +2787,7 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                                 />
                                 {!isBreedUnlocked && (
                                   <span className="absolute bottom-0 right-0 w-4 h-4 rounded-full bg-[#1A2620] text-amber-300 text-[10px] font-extrabold flex items-center justify-center shadow">
-                                    ?
+                                    {isStarterProLocked ? '🔒' : '?'}
                                   </span>
                                 )}
                               </div>
@@ -2832,7 +2852,7 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                 {/* SECTION B: UNIFIED SECRET CATS (5 PERSONAL + 3 FAMILY) — COMPACT 3-COLUMN STICKER GRID */}
                 {(catdexFilter === 'all' || catdexFilter === 'secret') && (
                   <div className="space-y-2.5">
-                    <div className="flex items-center justify-between px-1">
+                    <div className="flex flex-wrap items-center justify-between gap-2 px-1">
                       <h3 className="text-xs font-bold text-amber-700 dark:text-amber-300 flex items-center gap-1.5">
                         <Sparkles className="w-3.5 h-3.5 shrink-0" />
                         <span>
@@ -2841,6 +2861,16 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                             : `แมวซีเคร็ตทั้งหมด (ส่วนตัว & ครอบครัว) · ${unlockedAllSecretsCount}/${SECRET_CATS.length}`}
                         </span>
                       </h3>
+                      {!isPro && (
+                        <button
+                          type="button"
+                          onClick={() => onRequestPro?.('cats')}
+                          className="text-[11px] font-semibold text-[#9A5E0F] dark:text-[#F2C078] hover:underline inline-flex items-center gap-1"
+                        >
+                          <Lock className="w-3 h-3 shrink-0" />
+                          <span>{isEn ? 'Unlock with Pro' : 'ปลดล็อกด้วย Cattery Pro'}</span>
+                        </button>
+                      )}
                     </div>
 
                     <div data-senior-grid-2="true" className="grid grid-cols-3 gap-2.5">
@@ -2852,6 +2882,7 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                         const isUnlocked = isFamilySecret
                           ? unlockedFamilySecretSet.has(meta.id)
                           : Boolean(ownedPersonalSecret);
+                        const isSecretProLocked = !isPro && !isUnlocked;
                         const prog = getSecretCatProgress(meta.id);
                         const pct = Math.min(100, Math.round((prog.cur / prog.max) * 100));
                         const bonding = ownedPersonalSecret
@@ -2863,9 +2894,13 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                             key={meta.id}
                             type="button"
                             data-senior-catdex-card="true"
-                            onClick={() =>
-                              setSelectedCatalogItem({ kind: 'secret', secretId: meta.id })
-                            }
+                            onClick={() => {
+                              if (isSecretProLocked) {
+                                onRequestPro?.('cats');
+                                return;
+                              }
+                              setSelectedCatalogItem({ kind: 'secret', secretId: meta.id });
+                            }}
                             className={`relative aspect-square rounded-2xl p-2 border flex flex-col items-center justify-between text-center transition-all hover:-translate-y-0.5 active:scale-[0.98] ${
                               isUnlocked
                                 ? 'bg-gradient-to-b from-[#FFFDF4] to-[#F1FAF4] dark:from-[#262014] dark:to-[#16261E] border-amber-400/80 ring-1 ring-amber-400/25 shadow-sm'
@@ -2882,6 +2917,16 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                                 🏠 {isEn ? 'Family' : 'ครอบครัว'}
                               </span>
                             )}
+                            {isSecretProLocked && (
+                              <span
+                                data-senior-catdex-badge="true"
+                                data-senior-keep-size="true"
+                                className="absolute top-1.5 right-1.5 px-1.5 py-0.5 rounded-md bg-[#FFF3DB] dark:bg-[#2F2412] text-[#9A5E0F] dark:text-[#F2C078] text-[9px] font-bold inline-flex items-center gap-0.5 leading-none"
+                              >
+                                <Lock className="w-2.5 h-2.5 shrink-0" />
+                                <span>Pro</span>
+                              </span>
+                            )}
 
                             {/* Cat Sticker Avatar */}
                             <div className="relative flex-1 flex items-center justify-center pt-1">
@@ -2895,7 +2940,7 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                               />
                               {!isUnlocked ? (
                                 <span className="absolute bottom-0 right-0 w-4 h-4 rounded-full bg-[#1A2620] text-amber-300 text-[10px] font-extrabold flex items-center justify-center shadow">
-                                  ?
+                                  {isSecretProLocked ? '🔒' : '?'}
                                 </span>
                               ) : (
                                 <span className="absolute bottom-0 right-0 w-4 h-4 rounded-full bg-amber-400 text-[#1A2620] text-[9px] font-bold flex items-center justify-center shadow">
@@ -3787,6 +3832,8 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
               <CatLivingRoom
                 cats={activeCats}
                 unlockedCatCount={cats.filter((c) => c.unlocked).length}
+                isPro={isPro}
+                onRequestPro={onRequestPro}
                 selectedCatId={activeCat?.id || ''}
                 onSelectCat={handleLivingRoomSelect}
                 onMoveCatPosition={onMoveCatPosition}

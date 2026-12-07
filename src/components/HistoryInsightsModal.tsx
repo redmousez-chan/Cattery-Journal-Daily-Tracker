@@ -8,21 +8,27 @@ import {
   Check,
   ChevronLeft,
   ChevronRight,
+  Crown,
+  Download,
   Droplets,
   FileText,
   Footprints,
   Hash,
   HeartPulse,
   LineChart as LineChartIcon,
+  Lock,
   Moon,
+  Printer,
   RefreshCw,
   Search,
+  Sparkles,
   Star,
   Target,
   Utensils,
   Wallet,
   X,
 } from 'lucide-react';
+import type { ProPaywallReason } from '../services/proEntitlement';
 import {
   Bar,
   BarChart,
@@ -66,6 +72,8 @@ interface HistoryInsightsModalProps {
   ) => Promise<NativeHealthConnectSyncResult | null>;
   nativeHealthSyncBusy?: boolean;
   isAndroidNativeHealthConnect?: boolean;
+  isPro?: boolean;
+  onRequestPro?: (reason: ProPaywallReason) => void;
 }
 
 interface ParsedBpReading {
@@ -321,6 +329,8 @@ export const HistoryInsightsModal: React.FC<HistoryInsightsModalProps> = ({
   onSyncNativeHealthConnect,
   nativeHealthSyncBusy = false,
   isAndroidNativeHealthConnect = false,
+  isPro = false,
+  onRequestPro,
 }) => {
   const isEn = state.language === 'en';
   const locale = isEn ? 'en-US' : 'th-TH';
@@ -373,7 +383,8 @@ export const HistoryInsightsModal: React.FC<HistoryInsightsModalProps> = ({
   const [chartStyle, setChartStyle] = useState<'bar' | 'line'>('bar');
   const [topicSearch, setTopicSearch] = useState('');
 
-  const [rangeId, setRangeId] = useState<InsightsRangeId>('30d');
+  const [rangeId, setRangeId] = useState<InsightsRangeId>(() => (isPro ? '30d' : '7d'));
+  const isRangeProLocked = !isPro && rangeId !== '7d';
   const [customStart, setCustomStart] = useState<string>(() => {
     const d = new Date(todayDate);
     d.setDate(d.getDate() - 13);
@@ -393,6 +404,9 @@ export const HistoryInsightsModal: React.FC<HistoryInsightsModalProps> = ({
 
   useEffect(() => {
     if (!isOpen) return;
+    if (!isPro) {
+      setRangeId('7d');
+    }
     const saved = loadPinnedSelection();
     setPinnedSelection(saved);
     setSelectedCalendarDate(null);
@@ -1153,6 +1167,68 @@ export const HistoryInsightsModal: React.FC<HistoryInsightsModalProps> = ({
             <div className="flex items-center gap-1.5 shrink-0">
               <button
                 type="button"
+                onClick={() => {
+                  if (!isPro) {
+                    onRequestPro?.('export');
+                    return;
+                  }
+                  const rows = [
+                    ['Date', 'Steps', 'WorkoutMinutes', 'SleepHours', 'MoodScore', 'EntriesCount'],
+                    ...dateKeys.map((dk) => {
+                      const log = state.dailyLogs[dk];
+                      const entryCount = (state.bujoEntries || []).filter((e) => e.date === dk).length;
+                      return [
+                        dk,
+                        String(log?.googleFitSteps ?? ''),
+                        String(log?.workoutMinutes ?? ''),
+                        String(log?.sleepHours ?? ''),
+                        String(log?.moodScore ?? ''),
+                        String(entryCount),
+                      ];
+                    }),
+                  ];
+                  const csv = '\uFEFF' + rows.map((r) => r.join(',')).join('\n');
+                  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+                  const url = URL.createObjectURL(blob);
+                  const a = document.createElement('a');
+                  a.href = url;
+                  a.download = `cattery-insights-${startKey}-to-${endKey}.csv`;
+                  a.click();
+                  URL.revokeObjectURL(url);
+                }}
+                title={isEn ? 'Export CSV Report' : 'ส่งออกไฟล์ CSV'}
+                className="min-h-[38px] px-2.5 rounded-xl border border-black/10 dark:border-white/15 bg-white dark:bg-[#1B2620] text-[#324039] dark:text-[#C5D1CA] hover:border-[#2F6B4F] text-[11px] sm:text-xs font-semibold inline-flex items-center gap-1 whitespace-nowrap transition-colors"
+              >
+                {!isPro ? (
+                  <Lock className="w-3.5 h-3.5 text-[#B87318] dark:text-[#F2C078] shrink-0" />
+                ) : (
+                  <Download className="w-3.5 h-3.5 text-[#2F6B4F] dark:text-[#7AC49D] shrink-0" />
+                )}
+                <span className="hidden md:inline">CSV</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  if (!isPro) {
+                    onRequestPro?.('export');
+                    return;
+                  }
+                  window.print();
+                }}
+                title={isEn ? 'Print / Export PDF' : 'พิมพ์ / ส่งออก PDF'}
+                className="min-h-[38px] px-2.5 rounded-xl border border-black/10 dark:border-white/15 bg-white dark:bg-[#1B2620] text-[#324039] dark:text-[#C5D1CA] hover:border-[#2F6B4F] text-[11px] sm:text-xs font-semibold inline-flex items-center gap-1 whitespace-nowrap transition-colors"
+              >
+                {!isPro ? (
+                  <Lock className="w-3.5 h-3.5 text-[#B87318] dark:text-[#F2C078] shrink-0" />
+                ) : (
+                  <Printer className="w-3.5 h-3.5 text-[#2F6B4F] dark:text-[#7AC49D] shrink-0" />
+                )}
+                <span className="hidden md:inline">PDF</span>
+              </button>
+
+              <button
+                type="button"
                 onClick={togglePinCurrent}
                 aria-pressed={isCurrentPinned}
                 title={
@@ -1412,18 +1488,22 @@ export const HistoryInsightsModal: React.FC<HistoryInsightsModalProps> = ({
             >
               {ranges.map((r) => {
                 const active = rangeId === r.id;
+                const locked = !isPro && r.id !== '7d';
                 return (
                   <button
                     key={r.id}
                     type="button"
                     onClick={() => setRangeId(r.id)}
-                    className={`min-h-[32px] px-1.5 sm:px-2.5 rounded-lg text-[11px] font-semibold whitespace-nowrap transition-colors ${
+                    className={`min-h-[32px] px-1.5 sm:px-2.5 rounded-lg text-[11px] font-semibold whitespace-nowrap inline-flex items-center justify-center gap-1 transition-colors ${
                       active
                         ? 'bg-white dark:bg-[#1E2B24] text-[#1A2620] dark:text-white shadow-2xs'
                         : 'text-[#5E6B63] dark:text-[#98A69D] hover:text-[#1A2620] dark:hover:text-white'
                     }`}
                   >
-                    {isEn ? r.labelEn : r.labelTh}
+                    <span>{isEn ? r.labelEn : r.labelTh}</span>
+                    {locked && (
+                      <Lock className="w-2.5 h-2.5 text-[#B87318] dark:text-[#F2C078] shrink-0" />
+                    )}
                   </button>
                 );
               })}
@@ -1455,8 +1535,52 @@ export const HistoryInsightsModal: React.FC<HistoryInsightsModalProps> = ({
         {/* Scrollable Content Area */}
         <div
           data-senior-scroll-body="true"
-          className="flex-1 overflow-y-auto px-4 sm:px-6 py-4 space-y-4"
+          className="relative flex-1 overflow-y-auto px-4 sm:px-6 py-4 space-y-4"
         >
+          {isRangeProLocked && (
+            <div className="sticky top-3 z-20 mx-auto max-w-md rounded-3xl bg-[#FAF8F4]/96 dark:bg-[#15201B]/96 backdrop-blur-md border border-[#C98827]/45 shadow-xl p-5 text-center space-y-3">
+              <div className="w-11 h-11 rounded-2xl bg-[#B87318]/15 text-[#9A5E0F] dark:text-[#F2C078] flex items-center justify-center mx-auto">
+                <Crown className="w-6 h-6" />
+              </div>
+              <div className="space-y-1">
+                <h3 className="text-base font-bold text-[#1A2620] dark:text-[#EDF2EE]">
+                  {isEn
+                    ? 'Unlock 30-Day & All-Time Analytics'
+                    : 'ปลดล็อกสถิติย้อนหลัง 30 วัน / รายเดือน / ทั้งหมด'}
+                </h3>
+                <p className="text-xs sm:text-sm text-[#54635B] dark:text-[#A3B2A9] leading-relaxed">
+                  {isEn
+                    ? 'Free includes the latest 7 days. Upgrade once to Cattery Pro to view complete history, 6-dimension balance charts, and export PDF / CSV.'
+                    : 'เวอร์ชันฟรีดูข้อมูลย้อนหลังได้ 7 วัน อัปเกรด Cattery Pro ครั้งเดียวเพื่อดูรายงานย้อนหลังทุกช่วงเวลาพร้อมส่งออก PDF / CSV'}
+                </p>
+              </div>
+              <div className="flex flex-col sm:flex-row gap-2 justify-center pt-1">
+                <button
+                  type="button"
+                  onClick={() => onRequestPro?.('insights')}
+                  className="min-h-[44px] px-4 py-2 rounded-xl bg-[#2F6B4F] hover:bg-[#24543D] text-white text-sm font-bold inline-flex items-center justify-center gap-1.5 transition-colors"
+                >
+                  <Sparkles className="w-4 h-4 shrink-0" />
+                  <span>{isEn ? 'Unlock Cattery Pro' : 'ปลดล็อก Cattery Pro'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setRangeId('7d')}
+                  className="min-h-[44px] px-4 py-2 rounded-xl border border-black/12 dark:border-white/15 bg-white dark:bg-white/6 text-xs sm:text-sm font-semibold text-[#324039] dark:text-[#D5DFD9]"
+                >
+                  {isEn ? 'Back to 7 Days (Free)' : 'กลับไปดู 7 วัน (ฟรี)'}
+                </button>
+              </div>
+            </div>
+          )}
+
+          <div
+            className={
+              isRangeProLocked
+                ? 'space-y-4 blur-[5px] pointer-events-none select-none opacity-75'
+                : 'space-y-4'
+            }
+          >
           {/* ================================================================
               A. DYNAMIC TAG INSIGHTS (3 Switchable Display Modes)
           ================================================================ */}
@@ -2799,6 +2923,7 @@ export const HistoryInsightsModal: React.FC<HistoryInsightsModalProps> = ({
               </div>
             </div>
           )}
+          </div>
         </div>
       </div>
     </div>

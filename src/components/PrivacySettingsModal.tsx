@@ -20,6 +20,7 @@ import {
   CloudDownload,
   CloudUpload,
   Copy,
+  Crown,
   Download,
   Droplets,
   ExternalLink,
@@ -45,12 +46,14 @@ import {
   Moon,
   Palette,
   Plus,
+  Printer,
   RefreshCw,
   RotateCcw,
   ScanFace,
   Share2,
   ShieldCheck,
   Smartphone,
+  Sparkles,
   Sun,
   Target,
   Trash2,
@@ -62,6 +65,12 @@ import {
   WifiOff,
   X,
 } from 'lucide-react';
+import {
+  PRO_PRICE_THB,
+  PRO_PRICE_USD,
+  verifyDevSecretCode,
+  type ProPaywallReason,
+} from '../services/proEntitlement';
 import {
   ACCENT_THEMES,
   APP_VERSION,
@@ -282,6 +291,13 @@ interface PrivacySettingsModalProps {
   onCreateFamilyRoom?: (roomName: string, useCloud: boolean) => Promise<void>;
   onJoinFamilyRoom?: (inviteCode: string) => Promise<void>;
   onLeaveFamilyRoom?: () => Promise<void>;
+  isPro?: boolean;
+  onRequestPro?: (reason: ProPaywallReason) => void;
+  onRestorePro?: () => Promise<{ restored: boolean; messageTh: string; messageEn: string }>;
+  devModeUnlocked?: boolean;
+  onUnlockDevMode?: () => void;
+  onDisableDevMode?: () => void;
+  onToggleDevPro?: (next: boolean) => void;
 }
 
 export type SettingsTab =
@@ -386,7 +402,18 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
   onCreateFamilyRoom,
   onJoinFamilyRoom,
   onLeaveFamilyRoom,
+  isPro = false,
+  onRequestPro,
+  onRestorePro,
+  devModeUnlocked = false,
+  onUnlockDevMode,
+  onDisableDevMode,
+  onToggleDevPro,
 }) => {
+  const [versionTapCount, setVersionTapCount] = useState(0);
+  const [showDevCodeInput, setShowDevCodeInput] = useState(false);
+  const [devCodeInput, setDevCodeInput] = useState('');
+  const [restoringPro, setRestoringPro] = useState(false);
   const [settingsFamilyName, setSettingsFamilyName] = useState(
     state.userName ? `บ้านแมวของ${state.userName}` : 'บ้านแมวของเรา'
   );
@@ -608,8 +635,8 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
       id: 'about',
       label: isEn ? 'About & Guide' : 'เกี่ยวกับแอป & คู่มือ',
       desc: isEn
-        ? `Guide, Saturday Sister credits, Android / .APK · v${APP_VERSION}`
-        : `คู่มือใช้งาน เครดิตผู้จัดทำ ติดตั้ง Android / .APK · v${APP_VERSION}`,
+        ? `Guide & Saturday Sister credits · v${APP_VERSION}`
+        : `คู่มือใช้งานและเครดิตผู้จัดทำ · v${APP_VERSION}`,
       icon: HelpCircle,
     },
   ];
@@ -1823,6 +1850,74 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
               mobileSectionOpen ? 'hidden md:flex' : 'flex'
             } flex-col flex-1 min-h-0 w-full md:flex-none md:w-64 lg:w-72 md:shrink-0 md:border-r border-black/8 dark:border-white/10 bg-[#FAF8F4] md:bg-white/60 dark:bg-[#101714] md:dark:bg-[#131B17] overflow-y-auto overscroll-contain p-3 sm:p-4 pb-28 md:pb-12 space-y-2`}
           >
+            {/* Cattery Pro Membership & Restore Purchases Card */}
+            <div
+              className={`rounded-2xl border p-3.5 space-y-2.5 shrink-0 ${
+                isPro
+                  ? 'bg-[#EEF6F1] dark:bg-[#162920] border-[#2F6B4F]/30'
+                  : 'bg-[#FFF9ED] dark:bg-[#231D12] border-[#C98827]/35'
+              }`}
+            >
+              <div className="flex items-start justify-between gap-2">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <div
+                    className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
+                      isPro
+                        ? 'bg-[#2F6B4F] text-white'
+                        : 'bg-[#B87318]/15 text-[#9A5E0F] dark:text-[#F2C078]'
+                    }`}
+                  >
+                    <Crown className="w-4 h-4" />
+                  </div>
+                  <div className="min-w-0">
+                    <div className="text-sm font-bold text-[#1A2620] dark:text-[#EDF2EE] leading-snug">
+                      {isPro ? 'Cattery Pro' : isEn ? 'Upgrade to Pro' : 'อัปเกรด Cattery Pro'}
+                    </div>
+                    <div className="text-[11px] text-[#54635B] dark:text-[#A3B2A9] leading-snug">
+                      {isPro
+                        ? isEn
+                          ? 'Lifetime unlocked'
+                          : 'ปลดล็อกถาวรแล้ว'
+                        : isEn
+                        ? `One-time ${PRO_PRICE_USD} · Unlock all`
+                        : `จ่ายครั้งเดียว ${PRO_PRICE_THB} · ปลดล็อกถาวร`}
+                    </div>
+                  </div>
+                </div>
+              </div>
+              <div className="flex flex-col gap-1.5">
+                {!isPro && onRequestPro && (
+                  <button
+                    type="button"
+                    onClick={() => onRequestPro('general')}
+                    className="w-full min-h-[40px] px-3 py-2 rounded-xl bg-[#2F6B4F] hover:bg-[#24543D] text-white text-xs font-bold flex items-center justify-center gap-1.5 transition-colors"
+                  >
+                    <Sparkles className="w-3.5 h-3.5" />
+                    <span>{isEn ? 'Unlock Cattery Pro' : 'ปลดล็อก Cattery Pro'}</span>
+                  </button>
+                )}
+                {onRestorePro && (
+                  <button
+                    type="button"
+                    disabled={restoringPro}
+                    onClick={async () => {
+                      setRestoringPro(true);
+                      try {
+                        const res = await onRestorePro();
+                        notify(isEn ? res.messageEn : res.messageTh);
+                      } finally {
+                        setRestoringPro(false);
+                      }
+                    }}
+                    className="w-full min-h-[38px] px-3 py-1.5 rounded-xl border border-black/12 dark:border-white/15 bg-white/80 dark:bg-white/6 hover:border-[#2F6B4F] text-[#324039] dark:text-[#D5DFD9] text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors disabled:opacity-60"
+                  >
+                    <RotateCcw className={`w-3.5 h-3.5 ${restoringPro ? 'animate-spin' : ''}`} />
+                    <span>{isEn ? 'Restore Purchases' : 'กู้คืนการซื้อ (Restore Purchases)'}</span>
+                  </button>
+                )}
+              </div>
+            </div>
+
             <div className="px-2 pt-1 pb-1.5 text-[11px] font-semibold uppercase tracking-wide text-[#5E6B63] dark:text-[#98A69D]">
               {isEn ? 'Settings Menu' : 'เมนูการตั้งค่าทั้งหมด'}
             </div>
@@ -1888,10 +1983,37 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
               );
             })}
 
-            {/* Subtle App Version Footer Caption */}
-            <div className="pt-3 pb-1 text-center text-[11px] text-[#5E6B63]/75 dark:text-[#98A69D]/70 shrink-0 select-none">
+            {/* Subtle App Version Footer Caption (Tap 7 times to reveal Developer Mode) */}
+            <button
+              type="button"
+              onClick={() => {
+                if (devModeUnlocked) {
+                  setActiveTab('about');
+                  setMobileSectionOpen(true);
+                  return;
+                }
+                const next = versionTapCount + 1;
+                if (next >= 7) {
+                  setVersionTapCount(0);
+                  onUnlockDevMode?.();
+                  setActiveTab('about');
+                  setMobileSectionOpen(true);
+                } else {
+                  setVersionTapCount(next);
+                  if (next >= 4) {
+                    const left = 7 - next;
+                    notify(
+                      isEn
+                        ? `Tap ${left} more time(s) to open Developer Mode`
+                        : `แตะอีก ${left} ครั้งเพื่อเปิดโหมดนักพัฒนา`
+                    );
+                  }
+                }
+              }}
+              className="w-full pt-3 pb-1 text-center text-[11px] text-[#5E6B63]/75 dark:text-[#98A69D]/70 shrink-0 select-none hover:text-[#2F6B4F] transition-colors"
+            >
               Cattery Journal • v{APP_VERSION}
-            </div>
+            </button>
           </nav>
 
           {/* RIGHT CONTENT PANE (Shown on mobile only when a section is selected, always shown on desktop) */}
@@ -3450,76 +3572,6 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
               {/* SECTION 5: EXTERNAL APP SYNC (ACCOUNT CLOUD BACKUP, GOOGLE DRIVE, CALENDAR, GMAIL, .ICS & HEALTH) */}
               {activeTab === 'sync' && (
                 <div className="space-y-5">
-                  {/* Demo / Preview Data Mode Card (Safe Sandbox — Cloud Sync Suspended) */}
-                  {(onEnterDemoMode || onExitDemoMode) && (
-                    <section
-                      className={`rounded-3xl border-2 p-4 sm:p-5 space-y-3.5 shadow-xs ${
-                        isDemoMode
-                          ? 'border-amber-500/55 bg-amber-50/85 dark:bg-[#241E12]'
-                          : 'border-black/10 dark:border-white/12 bg-white dark:bg-[#17211C]'
-                      }`}
-                    >
-                      <div className="flex flex-wrap items-start justify-between gap-2.5">
-                        <div className="min-w-0 flex-1 space-y-1">
-                          <div className="flex flex-wrap items-center gap-2">
-                            <span aria-hidden="true" className="text-base">🧪</span>
-                            <h3 className="text-sm sm:text-base font-bold text-[#1A2620] dark:text-white leading-snug">
-                              {isEn
-                                ? 'Demo / Preview Data Mode'
-                                : 'โหมดจำลองข้อมูลเต็มรูปแบบ (Demo Data)'}
-                            </h3>
-                            {isDemoMode && (
-                              <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-amber-600 text-white">
-                                {isEn ? 'Demo Active · Cloud Paused' : 'กำลังทดสอบ · ระงับซิงก์ Cloud'}
-                              </span>
-                            )}
-                          </div>
-                          <p className="text-xs text-[#5E6B63] dark:text-[#98A69D] leading-relaxed">
-                            {isEn
-                              ? 'Preview the entire app with 30 days of realistic notes, blood pressure, expenses, sleep/steps, all cat breeds, decorations & badges. Cloud Firestore sync is automatically paused so your real account is never overwritten.'
-                              : 'ทดลองดูภาพรวมแอปตอนมีข้อมูลครบ 30 วัน (ความดัน รายจ่าย ก้าวเดิน การนอน อารมณ์ น้องแมวครบทุกสายพันธุ์ ของตกแต่ง และเหรียญรางวัลทั้งหมด) โดยระงับการซิงก์ขึ้น Cloud อัตโนมัติเพื่อไม่ให้ทับข้อมูลจริง'}
-                          </p>
-                        </div>
-                      </div>
-
-                      <div className="flex flex-col sm:flex-row flex-wrap gap-2.5">
-                        {onEnterDemoMode && (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              onEnterDemoMode();
-                              onClose();
-                            }}
-                            className="flex-1 min-h-[46px] px-4 py-2.5 rounded-xl bg-[#2F6B4F] hover:bg-[#25573F] text-white text-xs sm:text-sm font-semibold transition-colors cursor-pointer"
-                          >
-                            {isEn
-                              ? 'Load Full Demo Data (30 Days + All Unlocked)'
-                              : 'จำลองข้อมูลเต็มรูปแบบ (30 วัน + ปลดล็อกทั้งหมด)'}
-                          </button>
-                        )}
-                        {onExitDemoMode && (
-                          <button
-                            type="button"
-                            disabled={!isDemoMode}
-                            onClick={() => {
-                              onExitDemoMode();
-                              onClose();
-                            }}
-                            className={`flex-1 min-h-[46px] px-4 py-2.5 rounded-xl border text-xs sm:text-sm font-semibold transition-colors ${
-                              isDemoMode
-                                ? 'border-amber-600 bg-amber-600 hover:bg-amber-700 text-white cursor-pointer'
-                                : 'border-black/12 dark:border-white/15 bg-[#FAF8F4] dark:bg-white/5 text-[#5E6B63]/60 dark:text-[#98A69D]/60 cursor-not-allowed'
-                            }`}
-                          >
-                            {isEn
-                              ? 'Exit Demo Mode (Restore Real Data)'
-                              : 'ปิดโหมดจำลอง (กลับสู่ข้อมูลจริง)'}
-                          </button>
-                        )}
-                      </div>
-                    </section>
-                  )}
-
                   {/* Account & Cross-Device Cloud Backup (Firebase Firestore — Primary) */}
                   <section className="rounded-3xl bg-gradient-to-br from-[#EDF6F0] via-white to-[#FAF8F4] dark:from-[#16281F] dark:via-[#17211C] dark:to-[#131C18] border-2 border-[#2F6B4F]/40 dark:border-[#7AC49D]/35 p-4 sm:p-5 space-y-4 shadow-sm">
                     <div className="flex flex-wrap items-start justify-between gap-3">
@@ -3712,7 +3764,6 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                                 : 'เข้าสู่ระบบด้วย Google (Continue with Google)'}
                             </span>
                           </button>
-                          <PWAInstallButton language={state.language} alwaysShowGuide />
                         </>
                       )}
                     </div>
@@ -4726,30 +4777,76 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                           : 'เลือกดาวน์โหลดข้อมูลเป้าหมาย บันทึกประจำวัน อารมณ์ และการเงินไปใช้งานต่อได้ทันที'}
                       </div>
                     </div>
-                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                       <button
                         type="button"
                         onClick={handleExportPlainJson}
                         className="min-h-[44px] px-3 rounded-xl bg-[#2F6B4F] text-white text-xs font-medium flex items-center justify-center gap-1.5 hover:bg-[#25573F]"
                       >
                         <Download className="w-3.5 h-3.5" />
-                        <span>{isEn ? 'JSON (Full)' : 'JSON (ทั้งหมด)'}</span>
+                        <span>{isEn ? 'JSON Backup (Free)' : 'สำรองข้อมูล JSON (ฟรี)'}</span>
                       </button>
                       <button
                         type="button"
-                        onClick={handleExportCsv}
+                        onClick={() => {
+                          if (!isPro) {
+                            onRequestPro?.('export');
+                            return;
+                          }
+                          handleExportCsv();
+                        }}
                         className="min-h-[44px] px-3 rounded-xl border border-black/12 dark:border-white/15 text-xs font-medium flex items-center justify-center gap-1.5 hover:bg-black/5 dark:hover:bg-white/5"
                       >
-                        <FileSpreadsheet className="w-3.5 h-3.5 text-[#2F6B4F]" />
-                        <span>CSV (Excel)</span>
+                        {!isPro ? (
+                          <Lock className="w-3.5 h-3.5 text-[#B87318] dark:text-[#F2C078]" />
+                        ) : (
+                          <FileSpreadsheet className="w-3.5 h-3.5 text-[#2F6B4F]" />
+                        )}
+                        <span>{isPro ? 'CSV (Excel)' : 'CSV (Excel) · Pro'}</span>
                       </button>
                       <button
                         type="button"
-                        onClick={handleExportMarkdown}
+                        onClick={() => {
+                          if (!isPro) {
+                            onRequestPro?.('export');
+                            return;
+                          }
+                          window.print();
+                        }}
                         className="min-h-[44px] px-3 rounded-xl border border-black/12 dark:border-white/15 text-xs font-medium flex items-center justify-center gap-1.5 hover:bg-black/5 dark:hover:bg-white/5"
                       >
-                        <FileText className="w-3.5 h-3.5 text-[#2F6B4F]" />
-                        <span>Markdown (.md)</span>
+                        {!isPro ? (
+                          <Lock className="w-3.5 h-3.5 text-[#B87318] dark:text-[#F2C078]" />
+                        ) : (
+                          <Printer className="w-3.5 h-3.5 text-[#2F6B4F]" />
+                        )}
+                        <span>
+                          {isPro
+                            ? isEn
+                              ? 'Print / Save PDF'
+                              : 'พิมพ์ / บันทึกเป็น PDF'
+                            : isEn
+                            ? 'Export PDF · Pro'
+                            : 'ส่งออก PDF · Pro'}
+                        </span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (!isPro) {
+                            onRequestPro?.('export');
+                            return;
+                          }
+                          handleExportMarkdown();
+                        }}
+                        className="min-h-[44px] px-3 rounded-xl border border-black/12 dark:border-white/15 text-xs font-medium flex items-center justify-center gap-1.5 hover:bg-black/5 dark:hover:bg-white/5"
+                      >
+                        {!isPro ? (
+                          <Lock className="w-3.5 h-3.5 text-[#B87318] dark:text-[#F2C078]" />
+                        ) : (
+                          <FileText className="w-3.5 h-3.5 text-[#2F6B4F]" />
+                        )}
+                        <span>{isPro ? 'Markdown (.md)' : 'Markdown (.md) · Pro'}</span>
                       </button>
                     </div>
                   </div>
@@ -5139,11 +5236,68 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                             <ExternalLink className="w-3.5 h-3.5 shrink-0" />
                           </a>
                         </div>
-                        <div className="text-xs text-[#5E6B63] dark:text-[#98A69D] mt-0.5">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (devModeUnlocked) return;
+                            const next = versionTapCount + 1;
+                            if (next >= 7) {
+                              setVersionTapCount(0);
+                              setShowDevCodeInput(false);
+                              onUnlockDevMode?.();
+                            } else {
+                              setVersionTapCount(next);
+                              if (next === 3) {
+                                setShowDevCodeInput(true);
+                              }
+                              if (next >= 4) {
+                                const left = 7 - next;
+                                notify(
+                                  isEn
+                                    ? `Tap ${left} more time(s) to open Developer Mode`
+                                    : `แตะอีก ${left} ครั้งเพื่อเปิดโหมดนักพัฒนา`
+                                );
+                              }
+                            }
+                          }}
+                          className="text-left text-xs text-[#5E6B63] dark:text-[#98A69D] mt-0.5 select-none hover:text-[#2F6B4F] transition-colors"
+                        >
                           Cattery Journal - Daily Trackers · v{APP_VERSION}
-                        </div>
+                        </button>
                       </div>
                     </div>
+                    {!devModeUnlocked && showDevCodeInput && (
+                      <form
+                        onSubmit={(e) => {
+                          e.preventDefault();
+                          if (verifyDevSecretCode(devCodeInput)) {
+                            setDevCodeInput('');
+                            setShowDevCodeInput(false);
+                            setVersionTapCount(0);
+                            onUnlockDevMode?.();
+                          } else {
+                            notify(
+                              isEn ? 'Invalid developer code' : 'รหัสทดสอบนักพัฒนาไม่ถูกต้องค่ะ'
+                            );
+                          }
+                        }}
+                        className="flex items-center gap-2 pt-1"
+                      >
+                        <input
+                          type="password"
+                          value={devCodeInput}
+                          onChange={(e) => setDevCodeInput(e.target.value)}
+                          placeholder={isEn ? 'Developer secret code...' : 'กรอกรหัสลับนักพัฒนา...'}
+                          className="flex-1 min-h-[40px] px-3 rounded-xl border border-black/12 dark:border-white/15 bg-white dark:bg-[#17211C] text-xs"
+                        />
+                        <button
+                          type="submit"
+                          className="min-h-[40px] px-3.5 rounded-xl bg-[#2F6B4F] text-white text-xs font-semibold"
+                        >
+                          {isEn ? 'Unlock' : 'ยืนยัน'}
+                        </button>
+                      </form>
+                    )}
                     <button
                       type="button"
                       disabled={updatingApp}
@@ -5166,76 +5320,6 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                       </span>
                     </button>
                   </div>
-
-                  {/* Demo / Preview Data Mode Quick Controls in About & Guide Tab */}
-                  {(onEnterDemoMode || onExitDemoMode) && (
-                    <>
-                      <hr className="border-black/8 dark:border-white/10" />
-                      <div
-                        className={`p-4 rounded-2xl border space-y-3 ${
-                          isDemoMode
-                            ? 'border-amber-500/55 bg-amber-50/85 dark:bg-[#241E12]'
-                            : 'border-black/10 dark:border-white/12 bg-[#FAF8F4] dark:bg-white/5'
-                        }`}
-                      >
-                        <div className="space-y-1">
-                          <div className="flex flex-wrap items-center gap-2 text-sm font-bold text-[#1A2620] dark:text-white">
-                            <span aria-hidden="true">🧪</span>
-                            <span>
-                              {isEn
-                                ? 'Demo / Preview Data Mode (30 Days)'
-                                : 'โหมดจำลองข้อมูลเต็มรูปแบบ (Demo Data)'}
-                            </span>
-                            {isDemoMode && (
-                              <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-amber-600 text-white">
-                                {isEn ? 'Active · Cloud Paused' : 'กำลังทดสอบ · ระงับซิงก์ Cloud'}
-                              </span>
-                            )}
-                          </div>
-                          <p className="text-xs text-[#5E6B63] dark:text-[#98A69D] leading-relaxed">
-                            {isEn
-                              ? 'Load 30 days of bilingual demo data with all cats, furniture & achievements unlocked. Cloud Sync stays paused until you exit Demo Mode.'
-                              : 'โหลดข้อมูลตัวอย่างครบ 30 วันพร้อมปลดล็อกน้องแมว ของแต่ง และเหรียญรางวัลทั้งหมด โดยไม่เขียนทับบัญชี Cloud จริง (สลับภาษาไทย/อังกฤษได้ทันที)'}
-                          </p>
-                        </div>
-                        <div className="flex flex-col sm:flex-row flex-wrap gap-2">
-                          {onEnterDemoMode && (
-                            <button
-                              type="button"
-                              onClick={() => {
-                                onEnterDemoMode();
-                                onClose();
-                              }}
-                              className="flex-1 min-h-[44px] px-4 py-2 rounded-xl bg-[#2F6B4F] hover:bg-[#25573F] text-white text-xs sm:text-sm font-semibold transition-colors cursor-pointer"
-                            >
-                              {isEn
-                                ? 'Load Full Demo Data (30 Days + All Unlocked)'
-                                : 'จำลองข้อมูลเต็มรูปแบบ (30 วัน + ปลดล็อกทั้งหมด)'}
-                            </button>
-                          )}
-                          {onExitDemoMode && (
-                            <button
-                              type="button"
-                              disabled={!isDemoMode}
-                              onClick={() => {
-                                onExitDemoMode();
-                                onClose();
-                              }}
-                              className={`flex-1 min-h-[44px] px-4 py-2 rounded-xl border text-xs sm:text-sm font-semibold transition-colors ${
-                                isDemoMode
-                                  ? 'border-amber-600 bg-amber-600 hover:bg-amber-700 text-white cursor-pointer'
-                                  : 'border-black/12 dark:border-white/15 bg-white dark:bg-white/5 text-[#5E6B63]/60 dark:text-[#98A69D]/60 cursor-not-allowed'
-                              }`}
-                            >
-                              {isEn
-                                ? 'Exit Demo Mode (Restore Real Data)'
-                                : 'ปิดโหมดจำลอง (กลับสู่ข้อมูลจริง)'}
-                            </button>
-                          )}
-                        </div>
-                      </div>
-                    </>
-                  )}
 
                   {/* App Guide & First-Time Onboarding */}
                   {(onOpenFirstTimeOnboarding || onOpenTutorial) && (
@@ -5299,57 +5383,162 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                     </>
                   )}
 
-                  <hr className="border-black/8 dark:border-white/10" />
+                  {/* HIDDEN DEVELOPER & TESTING MODE (Unlocked only by tapping version 7x or secret code) */}
+                  {devModeUnlocked && (
+                    <>
+                      <hr className="border-black/8 dark:border-white/10" />
+                      <div className="p-4 rounded-2xl border border-amber-500/40 bg-amber-50/60 dark:bg-[#241E12] space-y-4">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div>
+                            <div className="text-sm font-bold text-[#1A2620] dark:text-white">
+                              {isEn ? 'Developer & QA Testing Tools' : 'โหมดนักพัฒนา & เครื่องมือทดสอบ'}
+                            </div>
+                            <p className="text-xs text-[#5E6B63] dark:text-[#98A69D]">
+                              {isEn
+                                ? 'Hidden from regular Google Play users.'
+                                : 'ซ่อนจากผู้ใช้ทั่วไปในเวอร์ชัน Google Play Store'}
+                            </p>
+                          </div>
+                          {onDisableDevMode && (
+                            <button
+                              type="button"
+                              onClick={onDisableDevMode}
+                              className="min-h-[36px] px-3 rounded-xl border border-black/15 dark:border-white/20 bg-white dark:bg-[#17211C] text-xs font-semibold hover:border-amber-600 transition-colors"
+                            >
+                              {isEn ? 'Hide Dev Mode' : 'ปิดโหมดนักพัฒนา'}
+                            </button>
+                          )}
+                        </div>
 
-                  {/* Install App (PWA) & Package Android APK */}
-                  <div className="space-y-3">
-                    <div>
-                      <div className="text-sm font-medium flex items-center gap-1.5">
-                        <Smartphone className="w-4 h-4 text-[#2F6B4F] dark:text-[#7AC49D]" />
-                        <span>
-                          {isEn
-                            ? 'Install on Android / Build Android APK'
-                            : 'ติดตั้งลงมือถือ Android / ทำไฟล์ .APK'}
-                        </span>
+                        {/* QA Pro Tier Simulator */}
+                        {onToggleDevPro && (
+                          <div className="p-3.5 rounded-xl bg-white dark:bg-[#17211C] border border-black/10 dark:border-white/12 flex flex-wrap items-center justify-between gap-3">
+                            <div className="min-w-0 flex-1">
+                              <div className="text-xs sm:text-sm font-bold text-[#1A2620] dark:text-white">
+                                {isEn ? 'Simulate Cattery Pro Entitlement' : 'จำลองสิทธิ์ Cattery Pro (ทดสอบ Free / Pro)'}
+                              </div>
+                              <p className="text-xs text-[#5E6B63] dark:text-[#98A69D]">
+                                {isPro
+                                  ? isEn
+                                    ? 'Currently testing as Cattery Pro user'
+                                    : 'สถานะปัจจุบัน: สมาชิก Cattery Pro'
+                                  : isEn
+                                  ? 'Currently testing as Free user'
+                                  : 'สถานะปัจจุบัน: ผู้ใช้เวอร์ชันฟรี (Free)'}
+                              </p>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => onToggleDevPro(!isPro)}
+                              className={`min-h-[40px] px-3.5 rounded-xl text-xs font-bold transition-colors ${
+                                isPro
+                                  ? 'bg-[#2F6B4F] text-white'
+                                  : 'border border-black/15 dark:border-white/20 bg-[#FAF8F4] dark:bg-white/6 text-[#1A2620] dark:text-white'
+                              }`}
+                            >
+                              {isPro
+                                ? isEn
+                                  ? 'Switch to Free'
+                                  : 'สลับเป็นเวอร์ชันฟรี'
+                                : isEn
+                                ? 'Switch to Pro'
+                                : 'สลับเป็น Pro'}
+                            </button>
+                          </div>
+                        )}
+
+                        {/* Demo Data Mode (30 Days) */}
+                        {(onEnterDemoMode || onExitDemoMode) && (
+                          <div className="p-3.5 rounded-xl bg-white dark:bg-[#17211C] border border-black/10 dark:border-white/12 space-y-2.5">
+                            <div className="space-y-0.5">
+                              <div className="text-xs sm:text-sm font-bold text-[#1A2620] dark:text-white">
+                                {isEn
+                                  ? 'Demo / Preview Data Mode (30 Days)'
+                                  : 'โหมดจำลองข้อมูล 30 วัน (Demo Data Mode)'}
+                              </div>
+                              <p className="text-xs text-[#5E6B63] dark:text-[#98A69D]">
+                                {isEn
+                                  ? 'Load 30 days of sample records without overwriting Cloud Sync.'
+                                  : 'โหลดข้อมูลตัวอย่าง 30 วันโดยระงับการซิงก์ Cloud ชั่วคราว'}
+                              </p>
+                            </div>
+                            <div className="flex flex-col sm:flex-row gap-2">
+                              {onEnterDemoMode && (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    onEnterDemoMode();
+                                    onClose();
+                                  }}
+                                  className="flex-1 min-h-[42px] px-3.5 rounded-xl bg-[#2F6B4F] hover:bg-[#25573F] text-white text-xs font-semibold transition-colors"
+                                >
+                                  {isEn ? 'Load 30-Day Demo Data' : 'เปิดโหมดจำลอง 30 วัน'}
+                                </button>
+                              )}
+                              {onExitDemoMode && (
+                                <button
+                                  type="button"
+                                  disabled={!isDemoMode}
+                                  onClick={() => {
+                                    onExitDemoMode();
+                                    onClose();
+                                  }}
+                                  className={`flex-1 min-h-[42px] px-3.5 rounded-xl border text-xs font-semibold transition-colors ${
+                                    isDemoMode
+                                      ? 'border-amber-600 bg-amber-600 hover:bg-amber-700 text-white'
+                                      : 'border-black/12 dark:border-white/15 bg-[#FAF8F4] dark:bg-white/5 text-[#5E6B63]/60 cursor-not-allowed'
+                                  }`}
+                                >
+                                  {isEn ? 'Exit Demo Mode' : 'ปิดโหมดจำลอง (คืนข้อมูลจริง)'}
+                                </button>
+                              )}
+                            </div>
+                          </div>
+                        )}
+
+                        {/* PWA / Android APK Tools */}
+                        <div className="p-3.5 rounded-xl bg-white dark:bg-[#17211C] border border-black/10 dark:border-white/12 space-y-2.5">
+                          <div className="text-xs sm:text-sm font-bold flex items-center gap-1.5">
+                            <Smartphone className="w-4 h-4 text-[#2F6B4F] dark:text-[#7AC49D]" />
+                            <span>
+                              {isEn
+                                ? 'Install PWA / Android APK Packaging'
+                                : 'ติดตั้งลงมือถือ Android / ทำไฟล์ .APK'}
+                            </span>
+                          </div>
+                          <div className="flex flex-wrap items-center gap-2">
+                            <PWAInstallButton language={state.language} alwaysShowGuide />
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const sharedUrl = window.location.origin;
+                                navigator.clipboard?.writeText(sharedUrl).then(
+                                  () =>
+                                    notify(
+                                      isEn
+                                        ? 'Copied App URL for PWABuilder.'
+                                        : 'คัดลอกลิงก์แอปสำหรับ PWABuilder แล้ว'
+                                    ),
+                                  () =>
+                                    notify(
+                                      isEn ? `App URL: ${sharedUrl}` : `ลิงก์แอป: ${sharedUrl}`
+                                    )
+                                );
+                              }}
+                              className="min-h-[42px] px-3.5 rounded-xl border border-black/12 dark:border-white/15 text-xs font-medium hover:border-[#2F6B4F] inline-flex items-center gap-1.5"
+                            >
+                              <Copy className="w-3.5 h-3.5 text-[#2F6B4F] dark:text-[#7AC49D]" />
+                              <span>
+                                {isEn
+                                  ? 'Copy URL for PWABuilder (.APK)'
+                                  : 'คัดลอกลิงก์ทำไฟล์ .APK'}
+                              </span>
+                            </button>
+                          </div>
+                        </div>
                       </div>
-                      <p className="text-xs text-[#5E6B63] dark:text-[#98A69D] mt-0.5 leading-relaxed">
-                        {isEn
-                          ? 'This app is a full offline-capable PWA. Install it directly from Chrome on Android, or wrap the Shared URL into a signed Android .apk with PWABuilder.'
-                          : 'แอปรองรับการติดตั้งแบบ PWA เต็มรูปแบบ (ใช้งานออฟไลน์เต็มจอเหมือนแอปจริง) ติดตั้งผ่าน Chrome บน Android ได้ทันที หรือนำลิงก์ไปสร้างไฟล์ .APK ฟรีผ่าน PWABuilder'}
-                      </p>
-                    </div>
-
-                    <div className="flex flex-wrap items-center gap-2">
-                      <PWAInstallButton language={state.language} alwaysShowGuide />
-                      <button
-                        type="button"
-                        onClick={() => {
-                          const sharedUrl =
-                            'https://ais-pre-bf7wir6woveuibk4pfqq76-473011302507.asia-east1.run.app';
-                          navigator.clipboard?.writeText(sharedUrl).then(
-                            () =>
-                              notify(
-                                isEn
-                                  ? 'Copied App URL! Paste it into pwabuilder.com to generate an Android .apk.'
-                                  : 'คัดลอกลิงก์แอปแล้ว! นำไปวางที่ pwabuilder.com เพื่อสร้างไฟล์ Android .APK ได้เลย'
-                              ),
-                            () =>
-                              notify(
-                                isEn ? `App URL: ${sharedUrl}` : `ลิงก์แอป: ${sharedUrl}`
-                              )
-                          );
-                        }}
-                        className="min-h-[44px] px-3.5 rounded-xl border border-black/12 dark:border-white/15 text-xs font-medium hover:border-[#2F6B4F] inline-flex items-center gap-1.5"
-                      >
-                        <Copy className="w-3.5 h-3.5 text-[#2F6B4F] dark:text-[#7AC49D]" />
-                        <span>
-                          {isEn
-                            ? 'Copy URL for PWABuilder (.APK)'
-                            : 'คัดลอกลิงก์ทำไฟล์ .APK (PWABuilder)'}
-                        </span>
-                      </button>
-                    </div>
-                  </div>
+                    </>
+                  )}
                 </div>
               )}
 

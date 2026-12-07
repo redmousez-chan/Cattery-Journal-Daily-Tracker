@@ -7,6 +7,10 @@ import {
   writeStoredAppPin,
 } from '../services/appPinStorage';
 import {
+  canUnlockMoreStarterCats,
+  readIsProStored,
+} from '../services/proEntitlement';
+import {
   ACCENT_THEMES,
   CAT_BEDROOM_UNLOCK_THRESHOLD,
   CAT_COATS,
@@ -978,6 +982,9 @@ function evaluateSecretCatUnlocks(nextState: AppState): {
   state: AppState;
   newlyUnlocked: CompanionCat | null;
 } {
+  if (!readIsProStored()) {
+    return { state: nextState, newlyUnlocked: null };
+  }
   const existingSecretIds = new Set<string>(
     nextState.cats
       .filter((c) => c.isSecret || Boolean(c.secretId))
@@ -1160,6 +1167,9 @@ function applySmartAutoLink(
     nextCats = nextCats.map((c) => {
       if (c.goalId !== goal.id) return c;
       if (!c.unlocked) {
+        if (!canUnlockMoreStarterCats(nextCats)) {
+          return c;
+        }
         const unlockedPool: CatCoat[] = [
           ...nextCats.filter((x) => x.unlocked && !x.isSecret).map((x) => x.coat),
           ...((prev.localFamilyRoom?.sharedGoals || [])
@@ -1731,6 +1741,9 @@ export function useJournalStore() {
         if (amount <= 0) return c;
 
         if (!c.unlocked) {
+          if (!canUnlockMoreStarterCats(prev.cats)) {
+            return c;
+          }
           const freshCoat = pickDiverseCatCoat(c.dimension, existingUnlockedCoats);
           revealedCoatForGoal = freshCoat;
           const resolvedName =
