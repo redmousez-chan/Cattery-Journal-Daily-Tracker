@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Check, Sparkles, Type } from 'lucide-react';
+import { Check, Type } from 'lucide-react';
 import type { AppFontSize, AppLanguage } from '../types/journal';
 
 interface FirstTimeFontSizeModalProps {
@@ -57,8 +57,8 @@ export const FONT_CHOICE_OPTIONS: FontChoiceOption[] = [
     subTh: 'กะทัดรัด เห็นข้อมูลต่อหน้าได้มากขึ้น',
     subEn: 'Compact size to view more content per screen',
     previewRootPx: 14,
-    badgeTh: '88% · 14px',
-    badgeEn: '88% · 14px',
+    badgeTh: '88% • 14px',
+    badgeEn: '88% • 14px',
   },
   {
     id: 'normal',
@@ -67,8 +67,8 @@ export const FONT_CHOICE_OPTIONS: FontChoiceOption[] = [
     subTh: 'มาตรฐานสมดุล อ่านง่ายพอดีตา',
     subEn: 'Balanced everyday reading size',
     previewRootPx: 16,
-    badgeTh: '100% · 16px',
-    badgeEn: '100% · 16px',
+    badgeTh: '100% • 16px',
+    badgeEn: '100% • 16px',
   },
   {
     id: 'large',
@@ -77,8 +77,8 @@ export const FONT_CHOICE_OPTIONS: FontChoiceOption[] = [
     subTh: 'ขยายตัวหนังสือใหญ่ขึ้น อ่านสบายตา',
     subEn: 'Larger, comfortable everyday reading',
     previewRootPx: 17.5,
-    badgeTh: '109% · 17.5px',
-    badgeEn: '109% · 17.5px',
+    badgeTh: '109% • 17.5px',
+    badgeEn: '109% • 17.5px',
   },
   {
     id: 'xlarge',
@@ -87,29 +87,29 @@ export const FONT_CHOICE_OPTIONS: FontChoiceOption[] = [
     subTh: 'ตัวอักษรคมชัดพิเศษ คงหน้าจอแบบปกติ',
     subEn: 'Extra-clear text while keeping standard layout',
     previewRootPx: 19,
-    badgeTh: '119% · 19px',
-    badgeEn: '119% · 19px',
+    badgeTh: '119% • 19px',
+    badgeEn: '119% • 19px',
   },
   {
     id: 'xxlarge',
     labelTh: 'ใหญ่พิเศษ (XL)',
     labelEn: 'Extra Large (XL)',
-    subTh: 'ตัวอักษรใหญ่ชัด + ปุ่มกดใหญ่ขึ้น',
-    subEn: 'Extra-large text + larger tap targets',
+    subTh: 'ตัวอักษรใหญ่ชัด พร้อมปุ่มกดที่ใหญ่ขึ้น',
+    subEn: 'Extra-large text with larger tap targets',
     previewRootPx: 21,
-    badgeTh: '131% · 21px',
-    badgeEn: '131% · 21px',
+    badgeTh: '131% • 21px',
+    badgeEn: '131% • 21px',
     isElderly: true,
   },
   {
     id: 'elderly',
-    labelTh: 'โหมดผู้สูงอายุ (ตัวหนังสือใหญ่ + หน้าจอดูง่าย)',
-    labelEn: 'Senior / Easy Mode (Large Text + Simple Screen)',
-    subTh: 'ฟอนต์ใหญ่สม่ำเสมอ ไม่ตัดคำ (…) ปุ่มเมนู 2 คอลัมน์ ปุ่มใหญ่เต็มหน้าจอ',
-    subEn: 'Uniform 22px base text, zero truncation, 2-col tabs & full-width buttons',
+    labelTh: 'โหมดผู้สูงอายุ (หน้าจอดูง่าย)',
+    labelEn: 'Senior Mode (Easy View)',
+    subTh: 'ฟอนต์ใหญ่สม่ำเสมอ ไม่ตัดคำ (…) ปุ่มเมนู 2 คอลัมน์ และปุ่มใหญ่กดง่าย',
+    subEn: 'Uniform 22px base text, zero truncation, 2-col tabs & large buttons',
     previewRootPx: 22,
-    badgeTh: 'Senior Mode · 22px',
-    badgeEn: 'Senior Mode · 22px',
+    badgeTh: 'Senior Mode • 22px',
+    badgeEn: 'Senior Mode • 22px',
     isElderly: true,
   },
 ];
@@ -142,10 +142,6 @@ export const FirstTimeFontSizeModal: React.FC<FirstTimeFontSizeModalProps> = ({
 
   if (!isOpen) return null;
 
-  const previewPx = getPreviewPxForFontSize(selected);
-  const isSeniorChoice = selected === 'elderly';
-  const isElderlyChoice = selected === 'xxlarge' || selected === 'elderly';
-
   const handleChoose = (size: AppFontSize) => {
     applyRootFontSizeToDocument(size);
     setSelected(size);
@@ -160,7 +156,7 @@ export const FirstTimeFontSizeModal: React.FC<FirstTimeFontSizeModalProps> = ({
       className="fixed inset-0 z-[70] bg-black/55 backdrop-blur-sm flex items-center justify-center p-3 sm:p-5 pt-safe-modal"
     >
       <div className="w-full max-w-lg max-h-full sm:max-h-[90dvh] rounded-3xl bg-[#FFFDF9] dark:bg-[#141D18] border border-black/10 dark:border-white/15 shadow-2xl flex flex-col overflow-hidden">
-        {/* Compact Header (fixed px so Senior Mode never inflates header height) */}
+        {/* Compact Header (fixed px, no truncation) */}
         <div className="px-[16px] py-[12px] border-b border-black/8 dark:border-white/10 shrink-0">
           <div data-no-elderly-wrap="true" className="flex items-center gap-[10px]">
             <div className="w-[34px] h-[34px] rounded-[10px] bg-[#2F6B4F]/12 text-[#2F6B4F] dark:text-[#7AC49D] flex items-center justify-center shrink-0">
@@ -170,90 +166,25 @@ export const FirstTimeFontSizeModal: React.FC<FirstTimeFontSizeModalProps> = ({
               <h2
                 id="first-time-font-modal-title"
                 data-senior-keep-size="true"
-                data-senior-allow-truncate="true"
-                className="font-display text-[16px] font-bold text-[#1A2620] dark:text-white leading-tight truncate"
+                className="font-display text-[16px] font-bold text-[#1A2620] dark:text-white leading-tight"
               >
-                {isEn
-                  ? 'Choose a comfortable text size'
-                  : 'เลือกขนาดตัวอักษรที่อ่านสบายตา'}
+                {isEn ? 'Text Size' : 'ขนาดตัวอักษร'}
               </h2>
               <p
                 data-senior-keep-size="true"
                 className="mt-[2px] text-[12px] text-[#5E6B63] dark:text-[#98A69D] leading-snug"
               >
                 {isEn
-                  ? 'Tap an option to preview live. Change anytime in Settings.'
-                  : 'แตะเลือกเพื่อดูตัวอย่างข้อความจริง และเปลี่ยนใหม่ได้ในหน้าตั้งค่า'}
+                  ? 'Tap any option to apply immediately. Change anytime in Settings.'
+                  : 'แตะเลือกขนาดที่สบายตา ระบบจะปรับให้เห็นทันที และเปลี่ยนใหม่ได้ในตั้งค่า'}
               </p>
             </div>
           </div>
         </div>
 
-        {/* Scrollable Content: Live Preview + Options */}
-        <div className="flex-1 min-h-0 overflow-y-auto px-[14px] py-[12px] space-y-[10px]">
-          {/* Live Preview Box (Pure single-layer rem typography matching real app cards 100%) */}
-          <div className="rounded-[16px] bg-[#F4F9F5] dark:bg-[#192820] border border-[#2F6B4F]/25 dark:border-[#7AC49D]/25 p-[14px] space-y-[8px] transition-all">
-            <div data-no-elderly-wrap="true" className="flex items-center justify-between gap-[8px]">
-              <span
-                data-senior-keep-size="true"
-                className="inline-flex items-center gap-[5px] text-[12px] font-semibold text-[#2F6B4F] dark:text-[#7AC49D]"
-              >
-                <Sparkles className="w-[13px] h-[13px] shrink-0" />
-                <span>{isEn ? 'Live Preview' : 'ตัวอย่างข้อความจริง'}</span>
-              </span>
-              <span
-                data-senior-keep-size="true"
-                className="font-mono-num text-[12px] font-semibold text-[#5E6B63] dark:text-[#98A69D] shrink-0"
-              >
-                {isSeniorChoice ? `Senior · ${previewPx}px` : `${previewPx}px`}
-              </span>
-            </div>
-
-            <div className="text-[1rem] font-bold leading-snug text-[#1A2620] dark:text-white transition-all duration-150">
-              {isEn ? 'Drink 1 glass of clean water' : 'ดื่มน้ำสะอาด 1 แก้วแล้วหรือยังคะ?'}
-            </div>
-
-            <p className="text-[0.875rem] leading-relaxed text-[#46564E] dark:text-[#C5D1CA] transition-all duration-150">
-              {isEn
-                ? 'Gentle daily steps help both you and your companion cats stay healthy and happy.'
-                : 'ค่อยๆ ดูแลสุขภาพทีละก้าวเล็กๆ ในทุกวัน เพื่อตัวคุณและน้องแมวที่น่ารักในบ้านแมวค่ะ'}
-            </p>
-
-            <div
-              data-no-elderly-wrap={isSeniorChoice ? undefined : 'true'}
-              className={`pt-[4px] flex flex-wrap items-center gap-[8px] ${
-                isSeniorChoice ? 'flex-col items-stretch' : ''
-              }`}
-            >
-              <span
-                className={`inline-flex items-center justify-center rounded-[12px] bg-[#2F6B4F] text-white text-[0.875rem] font-semibold transition-all duration-150 ${
-                  isSeniorChoice
-                    ? 'w-full min-h-[46px] px-[14px] py-[8px]'
-                    : isElderlyChoice
-                    ? 'min-h-[40px] px-[14px] py-[6px]'
-                    : 'min-h-[36px] px-[12px] py-[6px]'
-                }`}
-              >
-                {isEn ? 'Done (+1) ✓' : 'ทำแล้ว (+1) ✓'}
-              </span>
-              <span className="text-[0.75rem] leading-snug text-[#5E6B63] dark:text-[#98A69D]">
-                {isSeniorChoice
-                  ? isEn
-                    ? 'Easy Mode: Full-width buttons, no clipped menus & voice button on Home'
-                    : 'โหมดผู้สูงอายุ: ไม่ตัดคำ (…) ปุ่มเต็มความกว้าง + ปุ่มบันทึกเสียงหน้าหลัก'
-                  : isElderlyChoice
-                  ? isEn
-                    ? 'Larger button for easy tapping'
-                    : 'ปุ่มกดใหญ่ขึ้น แตะง่ายไม่พลาด'
-                  : isEn
-                  ? 'Standard button spacing'
-                  : 'ขนาดปุ่มกดมาตรฐาน'}
-              </span>
-            </div>
-          </div>
-
-          {/* All 6 Font Size Choices (Fixed px sizing so option cards never expand during preview) */}
-          <div className="grid grid-cols-1 gap-[7px]">
+        {/* Scrollable Content: All 6 Font Size Options (Full-width 3-line stack, fixed px) */}
+        <div className="flex-1 min-h-0 overflow-y-auto px-[14px] py-[12px]">
+          <div className="grid grid-cols-1 gap-[8px]">
             {FONT_CHOICE_OPTIONS.map((opt) => {
               const active = selected === opt.id;
               return (
@@ -264,14 +195,14 @@ export const FirstTimeFontSizeModal: React.FC<FirstTimeFontSizeModalProps> = ({
                   data-no-elderly-wrap="true"
                   onClick={() => handleChoose(opt.id)}
                   aria-pressed={active}
-                  className={`w-full rounded-[14px] border-2 px-[12px] py-[9px] min-h-[54px] text-left transition-all flex items-center gap-[10px] ${
+                  className={`w-full rounded-[14px] border-2 px-[14px] py-[11px] text-left transition-all flex items-start gap-[12px] ${
                     active
                       ? 'border-[#2F6B4F] bg-[#2F6B4F]/10 dark:bg-[#2F6B4F]/20 shadow-xs'
                       : 'border-black/10 dark:border-white/12 bg-white dark:bg-[#1A241E] hover:border-[#2F6B4F]/50'
                   }`}
                 >
                   <div
-                    className={`w-[40px] h-[40px] rounded-[10px] flex items-center justify-center font-bold shrink-0 ${
+                    className={`w-[40px] h-[40px] mt-[2px] rounded-[10px] flex items-center justify-center font-bold shrink-0 ${
                       active
                         ? 'bg-[#2F6B4F] text-white'
                         : 'bg-[#F4F2EC] dark:bg-white/8 text-[#2F6B4F] dark:text-[#7AC49D]'
@@ -281,20 +212,21 @@ export const FirstTimeFontSizeModal: React.FC<FirstTimeFontSizeModalProps> = ({
                     กA
                   </div>
 
-                  <div className="min-w-0 flex-1">
+                  {/* Full-width 3-line vertical stack */}
+                  <div className="min-w-0 flex-1 space-y-[4px]">
+                    {/* Line 1: Full-width mode title (fixed 16px, never squeezed by badge) */}
                     <div
-                      data-no-elderly-wrap="true"
-                      className="flex items-center justify-between gap-[6px]"
+                      data-senior-keep-size="true"
+                      className="w-full text-[16px] font-bold text-[#1A2620] dark:text-white leading-snug"
                     >
+                      {isEn ? opt.labelEn : opt.labelTh}
+                    </div>
+
+                    {/* Line 2: Size tag inline-block directly below title (fixed 12px) */}
+                    <div>
                       <span
                         data-senior-keep-size="true"
-                        className="text-[15px] font-bold text-[#1A2620] dark:text-white leading-snug"
-                      >
-                        {isEn ? opt.labelEn : opt.labelTh}
-                      </span>
-                      <span
-                        data-senior-keep-size="true"
-                        className={`text-[11px] font-mono-num font-semibold px-[7px] py-[2px] rounded-[7px] whitespace-nowrap shrink-0 ${
+                        className={`inline-block text-[12px] font-mono-num font-semibold px-[8px] py-[2px] rounded-[7px] whitespace-nowrap ${
                           opt.isElderly
                             ? 'bg-amber-500/15 text-[#9C5410] dark:text-[#F2C078]'
                             : 'bg-black/6 dark:bg-white/10 text-[#5E6B63] dark:text-[#98A69D]'
@@ -303,16 +235,23 @@ export const FirstTimeFontSizeModal: React.FC<FirstTimeFontSizeModalProps> = ({
                         {isEn ? opt.badgeEn : opt.badgeTh}
                       </span>
                     </div>
+
+                    {/* Line 3: Full-width description (fixed 13px unselected, exact single-layer real px when selected) */}
                     <div
                       data-senior-keep-size="true"
-                      className="text-[12px] text-[#5E6B63] dark:text-[#98A69D] mt-[2px] leading-snug"
+                      style={{ fontSize: active ? `${opt.previewRootPx}px` : '13px' }}
+                      className={`w-full leading-relaxed transition-all duration-150 ${
+                        active
+                          ? 'text-[#1A2620] dark:text-[#EDF2EE] font-medium'
+                          : 'text-[#5E6B63] dark:text-[#98A69D]'
+                      }`}
                     >
                       {isEn ? opt.subEn : opt.subTh}
                     </div>
                   </div>
 
                   <div
-                    className={`w-[20px] h-[20px] rounded-full border-2 flex items-center justify-center shrink-0 ${
+                    className={`w-[22px] h-[22px] mt-[2px] rounded-full border-2 flex items-center justify-center shrink-0 ${
                       active
                         ? 'border-[#2F6B4F] bg-[#2F6B4F] text-white'
                         : 'border-black/20 dark:border-white/25'
@@ -341,7 +280,7 @@ export const FirstTimeFontSizeModal: React.FC<FirstTimeFontSizeModalProps> = ({
           </button>
           <p
             data-senior-keep-size="true"
-            className="text-center text-[11.5px] text-[#5E6B63] dark:text-[#98A69D]"
+            className="text-center text-[12px] text-[#5E6B63] dark:text-[#98A69D]"
           >
             {isEn
               ? 'You can always adjust text size later in Settings.'

@@ -39,7 +39,6 @@ import {
 import {
   FONT_CHOICE_OPTIONS,
   applyRootFontSizeToDocument,
-  getPreviewPxForFontSize,
 } from './FirstTimeFontSizeModal';
 import type {
   AppFontSize,
@@ -753,18 +752,15 @@ export const FirstTimeOnboardingModal: React.FC<FirstTimeOnboardingModalProps> =
               <h2
                 id="welcome-onboarding-title"
                 data-senior-keep-size="true"
-                data-senior-allow-truncate="true"
-                className="min-w-0 flex-1 truncate text-[13.5px] sm:text-[15px] font-bold text-[#1A2620] dark:text-white leading-tight"
+                className="min-w-0 flex-1 text-[15px] sm:text-[16px] font-bold text-[#1A2620] dark:text-white leading-tight whitespace-nowrap"
               >
                 <span className="text-[#2F6B4F] dark:text-[#7AC49D]">
-                  {isEn ? 'Step 2/3' : 'ขั้นตอนที่ 2 จาก 3'}
+                  {isEn ? 'Step 2 of 3' : 'ขั้นตอนที่ 2 จาก 3'}
                 </span>
-                <span aria-hidden="true" className="mx-[4px] text-[#5E6B63] dark:text-[#98A69D]">
+                <span aria-hidden="true" className="mx-[5px] text-[#5E6B63] dark:text-[#98A69D]">
                   •
                 </span>
-                <span>
-                  {isEn ? 'Choose Text Size' : 'เลือกขนาดตัวอักษรที่อ่านสบายตา'}
-                </span>
+                <span>{isEn ? 'Text Size' : 'ขนาดตัวอักษร'}</span>
               </h2>
             </div>
           ) : (
@@ -1027,153 +1023,92 @@ export const FirstTimeOnboardingModal: React.FC<FirstTimeOnboardingModalProps> =
             </div>
           )}
 
-          {/* STAGE 2: FONT SIZE & DISPLAY MODE SELECTION (ALL 6 OPTIONS + LIVE PREVIEW) */}
-          {stage === 'font' && (() => {
-            const previewPx = getPreviewPxForFontSize(selectedFontSize);
-            const isSeniorChoice = selectedFontSize === 'elderly';
-            const isElderlyChoice = selectedFontSize === 'xxlarge' || selectedFontSize === 'elderly';
-            return (
-              <div className="space-y-[10px]">
-                {/* Live Preview Box (Pure single-layer rem typography matching real app cards 100%) */}
-                <div className="rounded-[16px] bg-[#F4F9F5] dark:bg-[#192820] border border-[#2F6B4F]/25 dark:border-[#7AC49D]/25 p-[14px] space-y-[8px] transition-all">
-                  <div data-no-elderly-wrap="true" className="flex items-center justify-between gap-[8px]">
-                    <span
-                      data-senior-keep-size="true"
-                      className="inline-flex items-center gap-[5px] text-[12px] font-semibold text-[#2F6B4F] dark:text-[#7AC49D]"
-                    >
-                      <Sparkles className="w-[13px] h-[13px] shrink-0" />
-                      <span>{isEn ? 'Live Preview' : 'ตัวอย่างข้อความจริง'}</span>
-                    </span>
-                    <span
-                      data-senior-keep-size="true"
-                      className="font-mono-num text-[12px] font-semibold text-[#5E6B63] dark:text-[#98A69D] shrink-0"
-                    >
-                      {isSeniorChoice ? `Senior · ${previewPx}px` : `${previewPx}px`}
-                    </span>
-                  </div>
-
-                  <div className="text-[1rem] font-bold leading-snug text-[#1A2620] dark:text-white transition-all duration-150">
-                    {isEn ? 'Drink 1 glass of clean water' : 'ดื่มน้ำสะอาด 1 แก้วแล้วหรือยังคะ?'}
-                  </div>
-
-                  <p className="text-[0.875rem] leading-relaxed text-[#46564E] dark:text-[#C5D1CA] transition-all duration-150">
-                    {isEn
-                      ? 'Gentle daily steps help both you and your companion cats stay healthy and happy.'
-                      : 'ค่อยๆ ดูแลสุขภาพทีละก้าวเล็กๆ ในทุกวัน เพื่อตัวคุณและน้องแมวที่น่ารักในบ้านแมวค่ะ'}
-                  </p>
-
-                  <div
-                    data-no-elderly-wrap={isSeniorChoice ? undefined : 'true'}
-                    className={`pt-[4px] flex flex-wrap items-center gap-[8px] ${
-                      isSeniorChoice ? 'flex-col items-stretch' : ''
+          {/* STAGE 2: FONT SIZE & DISPLAY MODE SELECTION (ALL 6 OPTIONS, FULL-WIDTH 3-LINE STACK) */}
+          {stage === 'font' && (
+            <div className="grid grid-cols-1 gap-[8px]">
+              {FONT_CHOICE_OPTIONS.map((opt) => {
+                const active = selectedFontSize === opt.id;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    data-elderly-compact="true"
+                    data-no-elderly-wrap="true"
+                    onClick={() => {
+                      applyRootFontSizeToDocument(opt.id);
+                      setSelectedFontSize(opt.id);
+                      onSelectFontSize?.(opt.id);
+                    }}
+                    aria-pressed={active}
+                    className={`w-full rounded-[14px] border-2 px-[14px] py-[11px] text-left transition-all flex items-start gap-[12px] ${
+                      active
+                        ? 'border-[#2F6B4F] bg-[#2F6B4F]/10 dark:bg-[#2F6B4F]/20 shadow-xs'
+                        : 'border-black/10 dark:border-white/12 bg-white dark:bg-[#1A241E] hover:border-[#2F6B4F]/50'
                     }`}
                   >
-                    <span
-                      className={`inline-flex items-center justify-center rounded-[12px] bg-[#2F6B4F] text-white text-[0.875rem] font-semibold transition-all duration-150 ${
-                        isSeniorChoice
-                          ? 'w-full min-h-[46px] px-[14px] py-[8px]'
-                          : isElderlyChoice
-                          ? 'min-h-[40px] px-[14px] py-[6px]'
-                          : 'min-h-[36px] px-[12px] py-[6px]'
+                    <div
+                      className={`w-[40px] h-[40px] mt-[2px] rounded-[10px] flex items-center justify-center font-bold shrink-0 ${
+                        active
+                          ? 'bg-[#2F6B4F] text-white'
+                          : 'bg-[#F4F2EC] dark:bg-white/8 text-[#2F6B4F] dark:text-[#7AC49D]'
                       }`}
+                      style={{ fontSize: `${Math.min(20, opt.previewRootPx)}px` }}
                     >
-                      {isEn ? 'Done (+1) ✓' : 'ทำแล้ว (+1) ✓'}
-                    </span>
-                    <span className="text-[0.75rem] leading-snug text-[#5E6B63] dark:text-[#98A69D]">
-                      {isSeniorChoice
-                        ? isEn
-                          ? 'Easy Mode: Full-width buttons, no clipped menus & voice button on Home'
-                          : 'โหมดผู้สูงอายุ: ไม่ตัดคำ (…) ปุ่มเต็มความกว้าง + ปุ่มบันทึกเสียงหน้าหลัก'
-                        : isElderlyChoice
-                        ? isEn
-                          ? 'Larger text & easier touch targets'
-                          : 'ตัวอักษรใหญ่ชัด แตะง่ายสบายตา'
-                        : isEn
-                        ? 'Standard layout spacing'
-                        : 'จัดวางหน้าจอแบบมาตรฐาน'}
-                    </span>
-                  </div>
-                </div>
+                      กA
+                    </div>
 
-                {/* All 6 Font Size Options (Locked to fixed px sizing so cards never expand during preview) */}
-                <div className="grid grid-cols-1 gap-[7px]">
-                  {FONT_CHOICE_OPTIONS.map((opt) => {
-                    const active = selectedFontSize === opt.id;
-                    return (
-                      <button
-                        key={opt.id}
-                        type="button"
-                        data-elderly-compact="true"
-                        data-no-elderly-wrap="true"
-                        onClick={() => {
-                          applyRootFontSizeToDocument(opt.id);
-                          setSelectedFontSize(opt.id);
-                          onSelectFontSize?.(opt.id);
-                        }}
-                        aria-pressed={active}
-                        className={`w-full rounded-[14px] border-2 px-[12px] py-[9px] min-h-[54px] text-left transition-all flex items-center gap-[10px] ${
+                    {/* Full-width 3-line vertical stack */}
+                    <div className="min-w-0 flex-1 space-y-[4px]">
+                      {/* Line 1: Full-width mode title (fixed 16px, never squeezed by badge) */}
+                      <div
+                        data-senior-keep-size="true"
+                        className="w-full text-[16px] font-bold text-[#1A2620] dark:text-white leading-snug"
+                      >
+                        {isEn ? opt.labelEn : opt.labelTh}
+                      </div>
+
+                      {/* Line 2: Size tag inline-block directly below title (fixed 12px) */}
+                      <div>
+                        <span
+                          data-senior-keep-size="true"
+                          className={`inline-block text-[12px] font-mono-num font-semibold px-[8px] py-[2px] rounded-[7px] whitespace-nowrap ${
+                            opt.isElderly
+                              ? 'bg-amber-500/15 text-[#9C5410] dark:text-[#F2C078]'
+                              : 'bg-black/6 dark:bg-white/10 text-[#5E6B63] dark:text-[#98A69D]'
+                          }`}
+                        >
+                          {isEn ? opt.badgeEn : opt.badgeTh}
+                        </span>
+                      </div>
+
+                      {/* Line 3: Full-width description (fixed 13px unselected, exact single-layer real px when selected) */}
+                      <div
+                        data-senior-keep-size="true"
+                        style={{ fontSize: active ? `${opt.previewRootPx}px` : '13px' }}
+                        className={`w-full leading-relaxed transition-all duration-150 ${
                           active
-                            ? 'border-[#2F6B4F] bg-[#2F6B4F]/10 dark:bg-[#2F6B4F]/20 shadow-xs'
-                            : 'border-black/10 dark:border-white/12 bg-white dark:bg-[#1A241E] hover:border-[#2F6B4F]/50'
+                            ? 'text-[#1A2620] dark:text-[#EDF2EE] font-medium'
+                            : 'text-[#5E6B63] dark:text-[#98A69D]'
                         }`}
                       >
-                        <div
-                          className={`w-[40px] h-[40px] rounded-[10px] flex items-center justify-center font-bold shrink-0 ${
-                            active
-                              ? 'bg-[#2F6B4F] text-white'
-                              : 'bg-[#F4F2EC] dark:bg-white/8 text-[#2F6B4F] dark:text-[#7AC49D]'
-                          }`}
-                          style={{ fontSize: `${Math.min(20, opt.previewRootPx)}px` }}
-                        >
-                          กA
-                        </div>
+                        {isEn ? opt.subEn : opt.subTh}
+                      </div>
+                    </div>
 
-                        <div className="min-w-0 flex-1">
-                          <div
-                            data-no-elderly-wrap="true"
-                            className="flex items-center justify-between gap-[6px]"
-                          >
-                            <span
-                              data-senior-keep-size="true"
-                              className="text-[15px] font-bold text-[#1A2620] dark:text-white leading-snug"
-                            >
-                              {isEn ? opt.labelEn : opt.labelTh}
-                            </span>
-                            <span
-                              data-senior-keep-size="true"
-                              className={`text-[11px] font-mono-num font-semibold px-[7px] py-[2px] rounded-[7px] whitespace-nowrap shrink-0 ${
-                                opt.isElderly
-                                  ? 'bg-amber-500/15 text-[#9C5410] dark:text-[#F2C078]'
-                                  : 'bg-black/6 dark:bg-white/10 text-[#5E6B63] dark:text-[#98A69D]'
-                              }`}
-                            >
-                              {isEn ? opt.badgeEn : opt.badgeTh}
-                            </span>
-                          </div>
-                          <div
-                            data-senior-keep-size="true"
-                            className="text-[12px] text-[#5E6B63] dark:text-[#98A69D] mt-[2px] leading-snug"
-                          >
-                            {isEn ? opt.subEn : opt.subTh}
-                          </div>
-                        </div>
-
-                        <div
-                          className={`w-[20px] h-[20px] rounded-full border-2 flex items-center justify-center shrink-0 ${
-                            active
-                              ? 'border-[#2F6B4F] bg-[#2F6B4F] text-white'
-                              : 'border-black/20 dark:border-white/25'
-                          }`}
-                        >
-                          {active && <Check className="w-[12px] h-[12px] stroke-[3]" />}
-                        </div>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-            );
-          })()}
+                    <div
+                      className={`w-[22px] h-[22px] mt-[2px] rounded-full border-2 flex items-center justify-center shrink-0 ${
+                        active
+                          ? 'border-[#2F6B4F] bg-[#2F6B4F] text-white'
+                          : 'border-black/20 dark:border-white/25'
+                      }`}
+                    >
+                      {active && <Check className="w-[12px] h-[12px] stroke-[3]" />}
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          )}
 
           {/* STAGE 2, SUB-STEP 1: PICK 1 EASY GOAL */}
           {stage === 'goal' && goalSubStep === 1 && (

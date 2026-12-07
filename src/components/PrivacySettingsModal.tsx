@@ -1,8 +1,8 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { TimePickerInput } from './TimePickerInput';
 import {
+  FONT_CHOICE_OPTIONS,
   applyRootFontSizeToDocument,
-  getPreviewPxForFontSize,
 } from './FirstTimeFontSizeModal';
 import {
   ArrowDown,
@@ -2070,7 +2070,7 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
 
                   <hr className="border-black/8 dark:border-white/10" />
 
-                  {/* Font Size Setting */}
+                  {/* Font Size Setting (Unified 6-card full-width 3-line stack, fixed px, no separate preview box) */}
                   <div className="space-y-2.5">
                     <div className="flex items-center justify-between gap-2">
                       <div className="flex items-center gap-2 text-sm font-medium flex-1 min-w-0">
@@ -2079,29 +2079,21 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                       </div>
                       <span className="text-xs font-mono-num text-[#5E6B63] dark:text-[#98A69D] shrink-0">
                         {currentFontSize === 'small'
-                          ? '88% · 14px'
+                          ? '88% • 14px'
                           : currentFontSize === 'normal'
-                          ? '100% · 16px'
+                          ? '100% • 16px'
                           : currentFontSize === 'large'
-                          ? '109% · 17.5px'
+                          ? '109% • 17.5px'
                           : currentFontSize === 'xlarge'
-                          ? '119% · 19px'
+                          ? '119% • 19px'
                           : currentFontSize === 'xxlarge'
-                          ? '131% · XL (21px)'
-                          : isEn
-                          ? 'Senior Mode · 22px'
-                          : 'โหมดผู้สูงอายุ · 22px'}
+                          ? '131% • 21px'
+                          : 'Senior Mode • 22px'}
                       </span>
                     </div>
-                    <div data-senior-tab-grid="2" className="grid grid-cols-2 sm:grid-cols-4 gap-[8px]">
-                      {(
-                        [
-                          { id: 'small' as AppFontSize, labelTh: 'เล็ก', labelEn: 'Small', samplePx: 14 },
-                          { id: 'normal' as AppFontSize, labelTh: 'ปกติ', labelEn: 'Normal', samplePx: 16 },
-                          { id: 'large' as AppFontSize, labelTh: 'ใหญ่', labelEn: 'Large', samplePx: 17.5 },
-                          { id: 'xlarge' as AppFontSize, labelTh: 'ใหญ่มาก', labelEn: 'Very Large', samplePx: 19 },
-                        ] as const
-                      ).map((opt) => {
+
+                    <div className="grid grid-cols-1 gap-[8px]">
+                      {FONT_CHOICE_OPTIONS.map((opt) => {
                         const active = currentFontSize === opt.id;
                         return (
                           <button
@@ -2109,6 +2101,7 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                             type="button"
                             data-elderly-compact="true"
                             data-no-elderly-wrap="true"
+                            aria-pressed={active}
                             onClick={() => {
                               applyRootFontSizeToDocument(opt.id);
                               try {
@@ -2118,194 +2111,73 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                               }
                               onSetFontSize?.(opt.id);
                             }}
-                            className={`min-h-[52px] px-[10px] py-[8px] rounded-[14px] border flex flex-col items-center justify-center gap-[3px] transition-colors ${
+                            className={`w-full rounded-[14px] border-2 px-[14px] py-[11px] text-left transition-all flex items-start gap-[12px] ${
                               active
-                                ? 'border-[#2F6B4F] bg-[#2F6B4F]/12 text-[#2F6B4F] dark:text-[#7AC49D]'
-                                : 'border-black/10 dark:border-white/15 bg-[#FAF8F4] dark:bg-white/5 hover:border-[#2F6B4F]/50'
+                                ? 'border-[#2F6B4F] bg-[#2F6B4F]/10 dark:bg-[#2F6B4F]/20 shadow-xs'
+                                : 'border-black/10 dark:border-white/12 bg-[#FAF8F4] dark:bg-white/5 hover:border-[#2F6B4F]/50'
                             }`}
                           >
-                            <span
-                              className="font-semibold leading-none"
-                              style={{ fontSize: `${opt.samplePx}px` }}
+                            <div
+                              className={`w-[40px] h-[40px] mt-[2px] rounded-[10px] flex items-center justify-center font-bold shrink-0 ${
+                                active
+                                  ? 'bg-[#2F6B4F] text-white'
+                                  : 'bg-white dark:bg-white/8 text-[#2F6B4F] dark:text-[#7AC49D]'
+                              }`}
+                              style={{ fontSize: `${Math.min(20, opt.previewRootPx)}px` }}
                             >
                               กA
-                            </span>
-                            <span
-                              data-senior-keep-size="true"
-                              className="text-[12px] font-medium leading-tight"
+                            </div>
+
+                            {/* Full-width 3-line vertical stack */}
+                            <div className="min-w-0 flex-1 space-y-[4px]">
+                              {/* Line 1: Full-width mode title (fixed 16px, never squeezed by badge) */}
+                              <div
+                                data-senior-keep-size="true"
+                                className="w-full text-[16px] font-bold text-[#1A2620] dark:text-white leading-snug"
+                              >
+                                {isEn ? opt.labelEn : opt.labelTh}
+                              </div>
+
+                              {/* Line 2: Size tag inline-block directly below title (fixed 12px) */}
+                              <div>
+                                <span
+                                  data-senior-keep-size="true"
+                                  className={`inline-block text-[12px] font-mono-num font-semibold px-[8px] py-[2px] rounded-[7px] whitespace-nowrap ${
+                                    opt.isElderly
+                                      ? 'bg-amber-500/15 text-[#9C5410] dark:text-[#F2C078]'
+                                      : 'bg-black/6 dark:bg-white/10 text-[#5E6B63] dark:text-[#98A69D]'
+                                  }`}
+                                >
+                                  {isEn ? opt.badgeEn : opt.badgeTh}
+                                </span>
+                              </div>
+
+                              {/* Line 3: Full-width description (fixed 13px unselected, exact single-layer real px when selected) */}
+                              <div
+                                data-senior-keep-size="true"
+                                style={{ fontSize: active ? `${opt.previewRootPx}px` : '13px' }}
+                                className={`w-full leading-relaxed transition-all duration-150 ${
+                                  active
+                                    ? 'text-[#1A2620] dark:text-[#EDF2EE] font-medium'
+                                    : 'text-[#5E6B63] dark:text-[#98A69D]'
+                                }`}
+                              >
+                                {isEn ? opt.subEn : opt.subTh}
+                              </div>
+                            </div>
+
+                            <div
+                              className={`w-[22px] h-[22px] mt-[2px] rounded-full border-2 flex items-center justify-center shrink-0 ${
+                                active
+                                  ? 'border-[#2F6B4F] bg-[#2F6B4F] text-white'
+                                  : 'border-black/20 dark:border-white/25'
+                              }`}
                             >
-                              {isEn ? opt.labelEn : opt.labelTh}
-                            </span>
+                              {active && <Check className="w-[12px] h-[12px] stroke-[3]" />}
+                            </div>
                           </button>
                         );
                       })}
-                    </div>
-
-                    {/* Extra Large (XL) & Dedicated Senior / Easy Mode (Isolated data-ui-mode="senior") */}
-                    <div className="pt-[6px] space-y-[10px]">
-                      <button
-                        type="button"
-                        data-elderly-compact="true"
-                        data-no-elderly-wrap="true"
-                        onClick={() => {
-                          applyRootFontSizeToDocument('xxlarge');
-                          try {
-                            localStorage.setItem('hasSelectedInitialFontSize', 'true');
-                          } catch {
-                            // ignore storage errors
-                          }
-                          onSetFontSize?.('xxlarge');
-                        }}
-                        className={`w-full min-h-[56px] px-[14px] py-[10px] rounded-[14px] border flex items-center gap-[12px] text-left transition-colors ${
-                          currentFontSize === 'xxlarge'
-                            ? 'border-[#2F6B4F] bg-[#2F6B4F]/12 text-[#1F563C] dark:text-[#9CD9B8] ring-1 ring-[#2F6B4F]/30'
-                            : 'border-black/10 dark:border-white/15 bg-[#FAF8F4] dark:bg-white/5 hover:border-[#2F6B4F]/50'
-                        }`}
-                      >
-                        <span
-                          className="font-bold leading-none shrink-0 text-[#2F6B4F] dark:text-[#7AC49D]"
-                          style={{ fontSize: '20px' }}
-                        >
-                          กA
-                        </span>
-                        <span className="min-w-0 flex-1 flex flex-col gap-[2px]">
-                          <span
-                            data-senior-keep-size="true"
-                            className="text-[15px] font-semibold leading-snug"
-                          >
-                            {isEn ? 'Extra Large (XL · 21px)' : 'ใหญ่พิเศษ (XL · 21px)'}
-                          </span>
-                          <span
-                            data-senior-keep-size="true"
-                            className="text-[12px] text-[#5E6B63] dark:text-[#98A69D] leading-snug"
-                          >
-                            {isEn
-                              ? '21px (131%) · Clearer text & larger tap buttons'
-                              : 'ขยาย 131% · ตัวอักษรใหญ่ขึ้นและปุ่มกดใหญ่ขึ้น'}
-                          </span>
-                        </span>
-                      </button>
-
-                      {/* Dedicated Senior / Easy Mode Card */}
-                      <div
-                        className={`rounded-[16px] border-2 p-[14px] transition-colors space-y-[10px] ${
-                          currentFontSize === 'elderly'
-                            ? 'border-[#2F6B4F] bg-[#2F6B4F]/10 dark:bg-[#16281F]'
-                            : 'border-amber-500/35 bg-[#FFFBF2] dark:bg-[#221D15]'
-                        }`}
-                      >
-                        <div
-                          data-no-elderly-wrap="true"
-                          className="flex items-center justify-between gap-[10px]"
-                        >
-                          <div className="min-w-0 flex-1 space-y-[2px]">
-                            <div
-                              data-senior-keep-size="true"
-                              className="text-[15px] font-bold text-[#1A2620] dark:text-white leading-snug"
-                            >
-                              {isEn
-                                ? 'Senior / Easy Mode (Large Text + Simple Screen)'
-                                : 'โหมดผู้สูงอายุ (ตัวหนังสือใหญ่ + หน้าจอดูง่าย)'}
-                            </div>
-                            <p
-                              data-senior-keep-size="true"
-                              className="text-[12px] text-[#46564E] dark:text-[#C5D1CA] leading-relaxed"
-                            >
-                              {isEn
-                                ? '22px base text (min 16–18px everywhere), zero text clipping (…), 2-column big tab buttons, prominent Cat Room, and full-width tap & voice buttons.'
-                                : 'ฟอนต์ใหญ่สม่ำเสมอ (ฐาน 22px ขั้นต่ำ 16–18px) ไม่ตัดคำ (…) ปุ่มเมนูจัดเรียง 2 คอลัมน์กดง่าย ภาพบ้านแมวเด่นชัด และปุ่มใหญ่เต็มหน้าจอ'}
-                            </p>
-                          </div>
-                          <button
-                            type="button"
-                            role="switch"
-                            aria-checked={currentFontSize === 'elderly'}
-                            onClick={() => {
-                              const nextSize: AppFontSize =
-                                currentFontSize === 'elderly' ? 'normal' : 'elderly';
-                              applyRootFontSizeToDocument(nextSize);
-                              try {
-                                localStorage.setItem('hasSelectedInitialFontSize', 'true');
-                              } catch {
-                                // ignore storage errors
-                              }
-                              onSetFontSize?.(nextSize);
-                            }}
-                            className={`relative inline-flex h-[30px] w-[52px] shrink-0 items-center rounded-full transition-colors cursor-pointer ${
-                              currentFontSize === 'elderly'
-                                ? 'bg-[#2F6B4F]'
-                                : 'bg-black/20 dark:bg-white/25'
-                            }`}
-                          >
-                            <span
-                              className={`inline-block h-[22px] w-[22px] transform rounded-full bg-white shadow transition-transform ${
-                                currentFontSize === 'elderly' ? 'translate-x-[26px]' : 'translate-x-[4px]'
-                              }`}
-                            />
-                          </button>
-                        </div>
-
-                        <button
-                          type="button"
-                          data-elderly-compact="true"
-                          data-senior-keep-size="true"
-                          onClick={() => {
-                            const nextSize: AppFontSize =
-                              currentFontSize === 'elderly' ? 'normal' : 'elderly';
-                            applyRootFontSizeToDocument(nextSize);
-                            try {
-                              localStorage.setItem('hasSelectedInitialFontSize', 'true');
-                            } catch {
-                              // ignore storage errors
-                            }
-                            onSetFontSize?.(nextSize);
-                          }}
-                          className={`w-full min-h-[44px] px-[14px] py-[9px] rounded-[12px] font-semibold text-[13.5px] transition-colors ${
-                            currentFontSize === 'elderly'
-                              ? 'bg-[#2F6B4F] text-white'
-                              : 'bg-white dark:bg-[#17211C] border border-[#2F6B4F]/40 text-[#2F6B4F] dark:text-[#7AC49D] hover:bg-[#2F6B4F]/10'
-                          }`}
-                        >
-                          {currentFontSize === 'elderly'
-                            ? isEn
-                              ? '✓ Senior Mode Active (Tap to return to Normal)'
-                              : '✓ กำลังเปิดใช้โหมดผู้สูงอายุอยู่ (แตะเพื่อกลับโหมดปกติ)'
-                            : isEn
-                            ? 'Enable Senior / Easy Mode'
-                            : 'เปิดใช้งานโหมดผู้สูงอายุ'}
-                        </button>
-                      </div>
-                    </div>
-
-                    {/* Real-App Single-Layer Rem Live Preview Card */}
-                    <div className="rounded-[16px] bg-[#F4F9F5] dark:bg-[#192820] border border-[#2F6B4F]/25 dark:border-[#7AC49D]/25 px-[14px] py-[12px] space-y-[6px]">
-                      <div
-                        data-no-elderly-wrap="true"
-                        className="flex items-center justify-between gap-[8px]"
-                      >
-                        <span
-                          data-senior-keep-size="true"
-                          className="text-[12px] font-semibold text-[#2F6B4F] dark:text-[#7AC49D]"
-                        >
-                          {isEn ? 'Live Preview' : 'ตัวอย่างข้อความจริง'}
-                        </span>
-                        <span
-                          data-senior-keep-size="true"
-                          className="text-[12px] font-mono-num font-semibold text-[#5E6B63] dark:text-[#98A69D] shrink-0"
-                        >
-                          {currentFontSize === 'elderly'
-                            ? `Senior · ${getPreviewPxForFontSize(currentFontSize)}px`
-                            : `${getPreviewPxForFontSize(currentFontSize)}px`}
-                        </span>
-                      </div>
-                      <div className="text-[1rem] font-bold leading-snug text-[#1A2620] dark:text-white">
-                        {isEn ? 'Drink 1 glass of clean water' : 'ดื่มน้ำสะอาด 1 แก้วแล้วหรือยังคะ?'}
-                      </div>
-                      <p className="text-[0.875rem] leading-relaxed text-[#46564E] dark:text-[#C5D1CA]">
-                        {isEn
-                          ? 'Gentle daily steps help both you and your companion cats stay healthy and happy.'
-                          : 'ค่อยๆ ดูแลสุขภาพทีละก้าวเล็กๆ ในทุกวัน เพื่อตัวคุณและน้องแมวที่น่ารักในบ้านแมวค่ะ'}
-                      </p>
                     </div>
                   </div>
 
