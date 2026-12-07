@@ -236,13 +236,12 @@ export const FirstTimeFontSizeModal: React.FC<FirstTimeFontSizeModalProps> = ({
                       </span>
                     </div>
 
-                    {/* Line 3: Full-width description (fixed 13px unselected, exact single-layer real px when selected) */}
+                    {/* Line 3: Full-width description (fixed 13px across all cards) */}
                     <div
                       data-senior-keep-size="true"
-                      style={{ fontSize: active ? `${opt.previewRootPx}px` : '13px' }}
-                      className={`w-full leading-relaxed transition-all duration-150 ${
+                      className={`w-full text-[13px] leading-relaxed ${
                         active
-                          ? 'text-[#1A2620] dark:text-[#EDF2EE] font-medium'
+                          ? 'text-[#1A2620] dark:text-[#EDF2EE]'
                           : 'text-[#5E6B63] dark:text-[#98A69D]'
                       }`}
                     >
