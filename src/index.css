@@ -70,23 +70,23 @@
   }
 
   :root[data-font-size="large"] {
-    font-size: clamp(16.75px, 2.3vw, 18px);
+    font-size: 17.5px;
   }
 
   :root[data-font-size="xlarge"] {
-    font-size: clamp(17.75px, 2.6vw, 20px);
+    font-size: 19px;
   }
 
   :root[data-font-size="xxlarge"] {
-    font-size: 20px;
+    font-size: 21px;
   }
 
   :root[data-font-size="elderly"] {
-    font-size: 23px;
+    font-size: 22px;
   }
 
   :root[data-ui-mode="senior"] {
-    font-size: 21px;
+    font-size: 22px;
   }
 
   body,
@@ -923,21 +923,43 @@
   will-change: transform;
 }
 
-/* Top header safe-area clearance for Android/iOS notched & edge-to-edge WebViews */
+/* Top header & full-screen modal safe-area clearance for Android/iOS notched & edge-to-edge WebViews */
 .pt-safe-header {
-  padding-top: max(env(safe-area-inset-top, 36px), 6px);
+  padding-top: max(env(safe-area-inset-top, 0px), 6px);
 }
 
-.native-android .pt-safe-header {
-  padding-top: max(env(safe-area-inset-top, 36px), 36px);
+:root.native-capacitor .pt-safe-header,
+:root.native-android .pt-safe-header {
+  padding-top: max(env(safe-area-inset-top, 0px), var(--native-status-bar-height, 24px));
+}
+
+.pt-safe-modal-header {
+  padding-top: env(safe-area-inset-top, 0px);
+}
+
+:root.native-capacitor .pt-safe-modal-header,
+:root.native-android .pt-safe-modal-header {
+  padding-top: max(env(safe-area-inset-top, 0px), var(--native-status-bar-height, 24px));
 }
 
 .pt-safe-modal {
   padding-top: env(safe-area-inset-top, 0px);
 }
 
-.native-android .pt-safe-modal {
-  padding-top: max(env(safe-area-inset-top, 12px), 12px);
+:root.native-capacitor .pt-safe-modal,
+:root.native-android .pt-safe-modal {
+  padding-top: max(env(safe-area-inset-top, 0px), var(--native-status-bar-height, 24px));
+}
+
+/* Guarantee every full-screen (fixed inset-0) modal clears the Android/iOS status bar on native platforms */
+:root.native-capacitor .fixed.inset-0:not([data-safe-header-inner="true"]):not([data-no-safe-top="true"]),
+:root.native-android .fixed.inset-0:not([data-safe-header-inner="true"]):not([data-no-safe-top="true"]) {
+  padding-top: max(env(safe-area-inset-top, 0px), var(--native-status-bar-height, 24px));
+}
+
+:root.native-capacitor .fixed.inset-0:not([data-safe-header-inner="true"]):not([data-no-safe-top="true"]) > *,
+:root.native-android .fixed.inset-0:not([data-safe-header-inner="true"]):not([data-no-safe-top="true"]) > * {
+  max-height: 100%;
 }
 
 /* ============================================================================

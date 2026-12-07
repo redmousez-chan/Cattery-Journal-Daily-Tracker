@@ -311,7 +311,8 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-start justify-center p-3 sm:p-6 pt-12 sm:pt-16"
+      data-no-safe-top="true"
+      className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-start justify-center p-3 sm:p-6 pt-[max(calc(env(safe-area-inset-top,0px)+1.5rem),3rem)] sm:pt-16"
       role="dialog"
       aria-modal="true"
       aria-label={isEn ? 'Global Search' : 'ค้นหาในแอพ'}

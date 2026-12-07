@@ -1116,19 +1116,19 @@ export const HistoryInsightsModal: React.FC<HistoryInsightsModalProps> = ({
       role="dialog"
       aria-modal="true"
       aria-label={isEn ? 'Custom Insights & Reports' : 'รายงานและสถิติย้อนหลัง'}
-      className="fixed inset-0 z-50 bg-black/50 backdrop-blur-[2px] flex items-end sm:items-center justify-center sm:p-4"
+      className="fixed inset-0 z-50 bg-black/50 backdrop-blur-[2px] flex items-end sm:items-center justify-center sm:p-4 pt-safe-modal"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
     >
       <div
         data-senior-scroll-modal="true"
-        className="w-full sm:max-w-4xl h-[94dvh] sm:h-[90dvh] max-h-[880px] rounded-t-3xl sm:rounded-3xl bg-[#FAF8F4] dark:bg-[#101714] text-[#1A2620] dark:text-[#EDF2EE] border border-black/10 dark:border-white/12 shadow-2xl flex flex-col overflow-hidden"
+        className="w-full sm:max-w-4xl h-[94dvh] sm:h-[90dvh] max-h-full sm:max-h-[880px] rounded-t-3xl sm:rounded-3xl bg-[#FAF8F4] dark:bg-[#101714] text-[#1A2620] dark:text-[#EDF2EE] border border-black/10 dark:border-white/12 shadow-2xl flex flex-col overflow-hidden"
       >
         {/* Sticky Top Header & Filter Controls (Unstuck in Senior Mode so full chart space opens up) */}
         <div
           data-senior-unsticky="true"
-          className="pt-safe-modal shrink-0 bg-white/95 dark:bg-[#151F1A]/95 backdrop-blur-md border-b border-black/8 dark:border-white/10"
+          className="shrink-0 bg-white/95 dark:bg-[#151F1A]/95 backdrop-blur-md border-b border-black/8 dark:border-white/10"
         >
           {/* Title Row */}
           <div className="px-4 sm:px-6 pt-3.5 pb-2.5 flex items-center justify-between gap-3">

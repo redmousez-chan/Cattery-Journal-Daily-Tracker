@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { applyRootFontSizeToDocument } from '../components/FirstTimeFontSizeModal';
 import {
   clearStoredAppPin,
   isValidFourDigitPin,
@@ -1315,19 +1316,8 @@ export function useJournalStore() {
     const resolvedFontSize: AppFontSize = isValidAppFontSize(state.fontSize)
       ? state.fontSize
       : 'normal';
-    root.dataset.fontSize = resolvedFontSize;
-    if (resolvedFontSize === 'elderly') {
-      root.dataset.uiMode = 'senior';
-      root.dataset.fontScale = 'elderly';
-    } else if (resolvedFontSize === 'xxlarge') {
-      delete root.dataset.uiMode;
-      root.dataset.fontScale = 'elderly';
-    } else {
-      delete root.dataset.uiMode;
-      delete root.dataset.fontScale;
-    }
+    applyRootFontSizeToDocument(resolvedFontSize);
     root.lang = state.language || 'th';
-    root.style.fontSize = '';
     try {
       localStorage.setItem(FONT_SIZE_STORAGE_KEY, resolvedFontSize);
     } catch {
@@ -1347,6 +1337,7 @@ export function useJournalStore() {
   }, []);
 
   const setFontSize = useCallback((fontSize: AppFontSize) => {
+    applyRootFontSizeToDocument(fontSize);
     try {
       localStorage.setItem(FONT_SIZE_STORAGE_KEY, fontSize);
     } catch {

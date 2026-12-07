@@ -138,7 +138,7 @@ export const AppLockScreen: React.FC<AppLockScreenProps> = ({
   };
 
   return (
-    <div className="min-h-screen bg-[#FAF8F4] dark:bg-[#101714] text-[#1A2620] dark:text-[#EDF2EE] flex flex-col items-center justify-center p-5 sm:p-6">
+    <div className="min-h-screen bg-[#FAF8F4] dark:bg-[#101714] text-[#1A2620] dark:text-[#EDF2EE] flex flex-col items-center justify-center p-5 sm:p-6 pt-safe-modal">
       <div className="w-full max-w-sm bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 rounded-3xl p-6 sm:p-8 text-center shadow-sm">
         <div className="w-14 h-14 mx-auto rounded-2xl bg-[#2F6B4F]/10 text-[#2F6B4F] dark:text-[#7AC49D] flex items-center justify-center mb-4">
           {hasPin ? <Lock className="w-6 h-6" /> : <ScanFace className="w-7 h-7" />}

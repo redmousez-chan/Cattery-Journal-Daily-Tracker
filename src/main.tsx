@@ -4,6 +4,7 @@ import { registerSW } from 'virtual:pwa-register';
 import App from './App.tsx';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { preloadCatteryAssets } from './data/githubAssets';
+import { initNativeStatusBarOnLaunch } from './services/nativeStatusBar';
 import './index.css';
 
 function isNativeCapacitorApp(): boolean {
@@ -15,6 +16,10 @@ function isNativeCapacitorApp(): boolean {
 }
 
 const isNativeApp = isNativeCapacitorApp();
+
+if (isNativeApp) {
+  initNativeStatusBarOnLaunch();
+}
 
 // Warm browser image cache safely without ever blocking native WebView startup
 try {

@@ -42,6 +42,10 @@ import {
 import { getLogicalTodayDate, getLogicalTodayKey } from './utils/logicalDate';
 import { getT } from './data/i18n';
 import {
+  applyNativePlatformClasses,
+  configureNativeStatusBar,
+} from './services/nativeStatusBar';
+import {
   buildDemoAppState,
   clearDemoModeBackup,
   isDemoModeStored,
@@ -461,12 +465,17 @@ export default function App() {
   );
 
   useEffect(() => {
+    applyNativePlatformClasses();
     if (isAndroidNativeHealthConnect) {
       document.documentElement.classList.add('native-android');
       return () => document.documentElement.classList.remove('native-android');
     }
     return undefined;
   }, [isAndroidNativeHealthConnect]);
+
+  useEffect(() => {
+    void configureNativeStatusBar(state.theme === 'dark' ? 'dark' : 'light');
+  }, [state.theme]);
 
   const openHistoryInsights = useCallback((topic?: InsightsTopicId) => {
     setHistoryInsightsTopic(topic);

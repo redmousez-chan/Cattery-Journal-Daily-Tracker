@@ -38,6 +38,7 @@ import {
 } from '../services/firebaseCloudSync';
 import {
   FONT_CHOICE_OPTIONS,
+  applyRootFontSizeToDocument,
   getPreviewPxForFontSize,
 } from './FirstTimeFontSizeModal';
 import type {
@@ -329,6 +330,12 @@ export const FirstTimeOnboardingModal: React.FC<FirstTimeOnboardingModalProps> =
     setTrialFed(false);
     savedGoalInSessionRef.current = false;
   }, [isOpen, initialStage]); // intentionally exclude language/fontSize so live previews in Stage 1 & 2 don't reset the wizard
+
+  // Ensure root html font-size reflects selectedFontSize immediately while on Stage 2
+  useEffect(() => {
+    if (!isOpen || stage !== 'font') return;
+    applyRootFontSizeToDocument(selectedFontSize);
+  }, [isOpen, stage, selectedFontSize]);
 
   // Sync background app tab while stepping through Stage 3 tour slides
   useEffect(() => {
@@ -723,12 +730,12 @@ export const FirstTimeOnboardingModal: React.FC<FirstTimeOnboardingModalProps> =
 
   return (
     <div
-      className="fixed inset-0 z-[80] bg-black/60 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4"
+      className="fixed inset-0 z-[80] bg-black/60 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4 pt-safe-modal"
       role="dialog"
       aria-modal="true"
       aria-labelledby="welcome-onboarding-title"
     >
-      <div className="w-full max-w-lg bg-[#FAF8F4] dark:bg-[#141D18] border border-black/10 dark:border-white/15 rounded-t-3xl sm:rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-[92dvh]">
+      <div className="w-full max-w-lg bg-[#FAF8F4] dark:bg-[#141D18] border border-black/10 dark:border-white/15 rounded-t-3xl sm:rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-full sm:max-h-[92dvh]">
         {/* Top Progress Header */}
         <div className="px-5 pt-4 pb-3 bg-white dark:bg-[#17211C] border-b border-black/6 dark:border-white/10 flex items-center justify-between gap-3">
           <div className="flex items-center gap-2.5 min-w-0">
@@ -992,7 +999,7 @@ export const FirstTimeOnboardingModal: React.FC<FirstTimeOnboardingModalProps> =
             const isElderlyChoice = selectedFontSize === 'xxlarge' || selectedFontSize === 'elderly';
             return (
               <div className="space-y-4">
-                {/* Live Preview Box */}
+                {/* Live Preview Box (100% real app rem-based card typography) */}
                 <div className="rounded-2xl bg-[#F4F9F5] dark:bg-[#192820] border border-[#2F6B4F]/25 dark:border-[#7AC49D]/25 p-4 space-y-2.5 transition-all">
                   <div className="flex items-center justify-between gap-2">
                     <span
@@ -1008,24 +1015,15 @@ export const FirstTimeOnboardingModal: React.FC<FirstTimeOnboardingModalProps> =
                       data-senior-keep-size="true"
                       style={{ fontSize: '13px' }}
                     >
-                      {isSeniorChoice ? 'Senior · 21px+' : `${previewPx}px`}
+                      {isSeniorChoice ? `Senior · ${previewPx}px` : `${previewPx}px`}
                     </span>
                   </div>
 
-                  <div
-                    className="font-semibold text-[#1A2620] dark:text-white transition-all duration-150"
-                    style={{ fontSize: `${previewPx}px`, lineHeight: 1.4 }}
-                  >
+                  <div className="text-[1rem] font-bold leading-snug text-[#1A2620] dark:text-white transition-all duration-150">
                     {isEn ? 'Drink 1 glass of clean water' : 'ดื่มน้ำสะอาด 1 แก้วแล้วหรือยังคะ?'}
                   </div>
 
-                  <p
-                    className="text-[#46564E] dark:text-[#C5D1CA] transition-all duration-150"
-                    style={{
-                      fontSize: `${isSeniorChoice ? 18 : Math.round(previewPx * 0.875)}px`,
-                      lineHeight: 1.55,
-                    }}
-                  >
+                  <p className="text-[0.875rem] leading-relaxed text-[#46564E] dark:text-[#C5D1CA] transition-all duration-150">
                     {isEn
                       ? 'Gentle daily steps help both you and your companion cats stay healthy and happy.'
                       : 'ค่อยๆ ดูแลสุขภาพทีละก้าวเล็กๆ ในทุกวัน เพื่อตัวคุณและน้องแมวที่น่ารักในบ้านแมวค่ะ'}
@@ -1033,22 +1031,17 @@ export const FirstTimeOnboardingModal: React.FC<FirstTimeOnboardingModalProps> =
 
                   <div className={`pt-1 flex flex-wrap items-center gap-2 ${isSeniorChoice ? 'flex-col items-stretch' : ''}`}>
                     <span
-                      className={`inline-flex items-center justify-center rounded-xl bg-[#2F6B4F] text-white font-semibold transition-all duration-150 ${
-                        isSeniorChoice ? 'w-full' : ''
+                      className={`inline-flex items-center justify-center rounded-xl bg-[#2F6B4F] text-white text-[0.875rem] font-semibold transition-all duration-150 ${
+                        isSeniorChoice
+                          ? 'w-full min-h-[50px] px-4 py-2.5'
+                          : isElderlyChoice
+                          ? 'min-h-[44px] px-4 py-2'
+                          : 'min-h-[38px] px-3.5 py-1.5'
                       }`}
-                      style={{
-                        fontSize: `${isSeniorChoice ? 18 : Math.round(previewPx * 0.82)}px`,
-                        minHeight: isSeniorChoice ? '50px' : isElderlyChoice ? '44px' : '36px',
-                        padding: isSeniorChoice ? '8px 16px' : isElderlyChoice ? '8px 16px' : '6px 14px',
-                      }}
                     >
                       {isEn ? 'Done (+1) ✓' : 'ทำแล้ว (+1) ✓'}
                     </span>
-                    <span
-                      className="text-[#5E6B63] dark:text-[#98A69D]"
-                      data-senior-keep-size="true"
-                      style={{ fontSize: `${isSeniorChoice ? 14.5 : Math.max(12, Math.round(previewPx * 0.72))}px` }}
-                    >
+                    <span className="text-[0.75rem] leading-snug text-[#5E6B63] dark:text-[#98A69D]">
                       {isSeniorChoice
                         ? isEn
                           ? 'Easy Mode: Full-width buttons, no clipped menus & voice button on Home'
@@ -1074,6 +1067,7 @@ export const FirstTimeOnboardingModal: React.FC<FirstTimeOnboardingModalProps> =
                         type="button"
                         data-elderly-compact="true"
                         onClick={() => {
+                          applyRootFontSizeToDocument(opt.id);
                           setSelectedFontSize(opt.id);
                           onSelectFontSize?.(opt.id);
                         }}
@@ -1490,7 +1484,7 @@ export const FirstTimeOnboardingModal: React.FC<FirstTimeOnboardingModalProps> =
         </div>
 
         {/* Footer Navigation Controls */}
-        <div className="px-5 py-3.5 bg-white dark:bg-[#17211C] border-t border-black/6 dark:border-white/10 flex items-center justify-between gap-2.5">
+        <div className="px-4 sm:px-5 py-3.5 bg-white dark:bg-[#17211C] border-t border-black/6 dark:border-white/10 flex items-center justify-between gap-2">
           {/* STAGE 1 FOOTER */}
           {stage === 'language' && (
             <>
@@ -1516,6 +1510,7 @@ export const FirstTimeOnboardingModal: React.FC<FirstTimeOnboardingModalProps> =
             <>
               <button
                 type="button"
+                data-elderly-compact="true"
                 onClick={() => {
                   if (initialStage === 'language') {
                     setStage('language');
@@ -1523,22 +1518,24 @@ export const FirstTimeOnboardingModal: React.FC<FirstTimeOnboardingModalProps> =
                     onSkip();
                   }
                 }}
-                className="min-h-[44px] px-4 rounded-2xl border border-black/12 dark:border-white/15 text-xs sm:text-sm font-medium inline-flex items-center gap-1.5 hover:bg-black/5 dark:hover:bg-white/5 shrink-0"
+                className="min-h-[44px] px-3 sm:px-4 rounded-2xl border border-black/12 dark:border-white/15 text-sm font-medium inline-flex items-center justify-center gap-1.5 hover:bg-black/5 dark:hover:bg-white/5 shrink-0"
               >
-                <ArrowLeft className="w-4 h-4" />
+                <ArrowLeft className="w-4 h-4 shrink-0" />
                 <span>{initialStage === 'language' ? (isEn ? 'Back' : 'ย้อนกลับ') : isEn ? 'Close' : 'ปิด'}</span>
               </button>
               <button
                 type="button"
+                data-elderly-compact="true"
                 onClick={() => {
+                  applyRootFontSizeToDocument(selectedFontSize);
                   onConfirmFontSize?.(selectedFontSize);
                   setTourIndex(0);
                   setStage('tour');
                 }}
-                className="min-h-[44px] px-4 sm:px-5 rounded-2xl bg-[#2F6B4F] hover:bg-[#25573F] text-white text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 shadow-sm transition-colors shrink-0"
+                className="min-h-[44px] min-w-0 px-3 sm:px-4 rounded-2xl bg-[#2F6B4F] hover:bg-[#25573F] text-white text-sm font-semibold inline-flex items-center justify-center gap-1.5 shadow-sm transition-colors text-center leading-tight"
               >
-                <span className="whitespace-nowrap">
-                  {isEn ? 'Confirm · View App Guide' : 'ยืนยันขนาดตัวอักษร · ไปต่อ'}
+                <span>
+                  {isEn ? 'Confirm · Next' : 'ยืนยันขนาดนี้ · ไปต่อ'}
                 </span>
                 <ArrowRight className="w-4 h-4 shrink-0" />
               </button>
