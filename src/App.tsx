@@ -108,10 +108,8 @@ import {
   purchaseCatteryPro,
   readDevModeStored,
   readIsProStored,
-  readProReceipt,
   restoreCatteryProPurchase,
   writeDevModeStored,
-  writeIsProStored,
   type ProPaywallReason,
 } from './services/proEntitlement';
 import {
@@ -516,6 +514,7 @@ export default function App() {
   );
 
   const openOnboardingGuide = useCallback((stage: OnboardingStartStage) => {
+    setPrivacyOpen(false);
     setInitialFontModalOpen(false);
     setOnboardingStartStage(stage);
     setOnboardingModalOpen(true);
@@ -2857,21 +2856,11 @@ export default function App() {
     return res;
   };
 
-  const handleUnlockDevMode = (activateTempPro = false) => {
+  const handleUnlockDevMode = () => {
     writeDevModeStored(true);
     setDevModeUnlocked(true);
-    if (activateTempPro) {
-      writeIsProStored(true);
-      setIsPro(true);
-    }
     showActionToast(
-      activateTempPro
-        ? isEn
-          ? 'Developer Mode + Temporary Pro Enabled'
-          : 'เปิดโหมดนักพัฒนา & ปลดล็อก Pro ชั่วคราวแล้ว'
-        : isEn
-        ? 'Developer Mode Enabled'
-        : 'เปิดโหมดนักพัฒนาแล้ว',
+      isEn ? 'Developer Mode Enabled' : 'เปิดโหมดนักพัฒนาแล้ว',
       isEn
         ? 'Demo Data & APK tools are now visible in Settings > About.'
         : 'เปิดเมนูโหมดจำลองข้อมูล 30 วัน และเครื่องมือ .APK ในตั้งค่า > เกี่ยวกับแอปแล้ว'
@@ -2881,10 +2870,6 @@ export default function App() {
   const handleDisableDevMode = () => {
     writeDevModeStored(false);
     setDevModeUnlocked(false);
-    if (!readProReceipt()) {
-      writeIsProStored(false);
-      setIsPro(false);
-    }
     if (isDemoMode) {
       handleExitDemoMode();
     }

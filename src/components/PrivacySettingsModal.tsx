@@ -295,7 +295,7 @@ interface PrivacySettingsModalProps {
   onRequestPro?: (reason: ProPaywallReason) => void;
   onRestorePro?: () => Promise<{ restored: boolean; messageTh: string; messageEn: string }>;
   devModeUnlocked?: boolean;
-  onUnlockDevMode?: (activateTempPro?: boolean) => void;
+  onUnlockDevMode?: () => void;
   onDisableDevMode?: () => void;
 }
 
@@ -801,7 +801,7 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
       onRequestPro?.('sync');
       return;
     }
-    if (!googleOAuthReady) {
+    if (!googleOAuthReady && !isCapacitorNativePlatform()) {
       await handleConnectGoogleAccount('personal');
       return;
     }
@@ -1463,7 +1463,11 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
       if (email) setDriveConnectedEmail(email);
       return existingToken;
     }
-    const connected = await connectGoogleWorkspaceAccount('personal');
+    const connected = await connectGoogleWorkspaceAccount('personal', [
+      'email',
+      'profile',
+      'https://www.googleapis.com/auth/drive.file',
+    ]);
     setDriveConnectedEmail(connected.email);
     return connected.accessToken;
   };
@@ -1473,7 +1477,7 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
       onRequestPro?.('sync');
       return;
     }
-    if (!googleOAuthReady) {
+    if (!googleOAuthReady && !isCapacitorNativePlatform()) {
       notify(missingGoogleClientMsg);
       onActionToast?.(
         isEn ? 'Google Drive (Optional Add-On)' : 'Google Drive (ฟีเจอร์เสริม)',
@@ -1483,7 +1487,11 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
     }
     setDriveBusy(true);
     try {
-      const connected = await connectGoogleWorkspaceAccount('personal');
+      const connected = await connectGoogleWorkspaceAccount('personal', [
+        'email',
+        'profile',
+        'https://www.googleapis.com/auth/drive.file',
+      ]);
       setDriveConnectedEmail(connected.email);
       const existingFile = await findDriveBackupFile(connected.accessToken, state.driveBackupFileId);
       setDriveRemoteInfo(existingFile);
@@ -5238,7 +5246,7 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                             setDevCodeInput('');
                             setShowDevCodeInput(false);
                             setVersionTapCount(0);
-                            onUnlockDevMode?.(true);
+                            onUnlockDevMode?.();
                           } else {
                             notify(
                               isEn ? 'Invalid developer code' : 'รหัสทดสอบนักพัฒนาไม่ถูกต้องค่ะ'
@@ -5305,19 +5313,7 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                               : 'เปิดดูทัวร์แนะนำ 4 หน้าจอหลักของแอป ลองตั้งเป้าหมายเริ่มต้นกับพี่สาว หรือเริ่มดูคู่มือใหม่ทั้งหมดตั้งแต่ขั้นตอนเลือกภาษาได้ทุกเมื่อ'}
                           </div>
                         </div>
-                        <div className="flex flex-wrap items-center gap-2">
-                          {onOpenTutorial && (
-                            <button
-                              type="button"
-                              onClick={() => {
-                                onClose();
-                                onOpenTutorial();
-                              }}
-                              className="min-h-[44px] px-4 rounded-xl bg-[#2F6B4F] hover:bg-[#25573F] text-white text-xs font-semibold shrink-0 whitespace-nowrap transition-colors"
-                            >
-                              {isEn ? '4-Screen App Tour' : 'ทัวร์แนะนำ 4 หน้าจอแอป'}
-                            </button>
-                          )}
+                        <div className="space-y-2">
                           {onOpenFirstTimeOnboarding && (
                             <button
                               type="button"
@@ -5325,23 +5321,39 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                                 onClose();
                                 onOpenFirstTimeOnboarding('goal');
                               }}
-                              className="min-h-[44px] px-3.5 rounded-xl border border-[#2F6B4F]/35 bg-[#2F6B4F]/8 text-[#2F6B4F] dark:text-[#7AC49D] text-xs font-semibold hover:bg-[#2F6B4F]/15 shrink-0 whitespace-nowrap transition-colors"
+                              className="w-full min-h-[44px] px-4 py-2.5 rounded-xl bg-[#2F6B4F] hover:bg-[#25573F] text-white text-xs sm:text-sm font-semibold text-center leading-snug transition-colors"
                             >
-                              {isEn ? 'Starter Goal & Cat Setup' : 'ตั้งเป้าหมายเริ่มต้น & รับเลี้ยงแมว'}
+                              {isEn
+                                ? 'Replay Onboarding Walkthrough (First Goal -> Feed First Cat)'
+                                : 'ดูสาธิตการใช้งานอีกครั้ง (ตั้งเป้าหมาย -> ให้อาหารแมวตัวแรก)'}
                             </button>
                           )}
-                          {onOpenFirstTimeOnboarding && (
-                            <button
-                              type="button"
-                              onClick={() => {
-                                onClose();
-                                onOpenFirstTimeOnboarding('language');
-                              }}
-                              className="min-h-[44px] px-3.5 rounded-xl border border-black/12 dark:border-white/15 text-xs font-medium hover:border-[#2F6B4F] shrink-0 whitespace-nowrap transition-colors"
-                            >
-                              {isEn ? 'Replay Full Guide (From Language)' : 'เริ่มคู่มือใหม่ตั้งแต่เลือกภาษา'}
-                            </button>
-                          )}
+                          <div className="flex flex-wrap items-center gap-2">
+                            {onOpenTutorial && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  onClose();
+                                  onOpenTutorial();
+                                }}
+                                className="min-h-[44px] px-3.5 rounded-xl border border-[#2F6B4F]/35 bg-[#2F6B4F]/8 text-[#2F6B4F] dark:text-[#7AC49D] text-xs font-semibold hover:bg-[#2F6B4F]/15 shrink-0 whitespace-nowrap transition-colors"
+                              >
+                                {isEn ? '4-Screen App Tour' : 'ทัวร์แนะนำ 4 หน้าจอแอป'}
+                              </button>
+                            )}
+                            {onOpenFirstTimeOnboarding && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  onClose();
+                                  onOpenFirstTimeOnboarding('language');
+                                }}
+                                className="min-h-[44px] px-3.5 rounded-xl border border-black/12 dark:border-white/15 text-xs font-medium hover:border-[#2F6B4F] shrink-0 whitespace-nowrap transition-colors"
+                              >
+                                {isEn ? 'Replay Full Guide (From Language)' : 'เริ่มคู่มือใหม่ตั้งแต่เลือกภาษา'}
+                              </button>
+                            )}
+                          </div>
                         </div>
                       </div>
                     </>

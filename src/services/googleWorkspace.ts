@@ -1,3 +1,4 @@
+import { SocialLogin } from '@capgo/capacitor-social-login';
 import {
   GoogleAuthProvider,
   onAuthStateChanged,
@@ -5,7 +6,11 @@ import {
   signOut,
   type User,
 } from 'firebase/auth';
-import { auth } from './firebaseCloudSync';
+import {
+  auth,
+  ensureNativeSocialLoginInitialized,
+  isCapacitorNativePlatform,
+} from './firebaseCloudSync';
 import { formatLocalDateKey } from '../data/dimensions';
 import type {
   CalendarEventItem,
@@ -155,18 +160,109 @@ function loadGoogleIdentityServicesScript(): Promise<void> {
 }
 
 /**
- * Request an in-memory Google Calendar OAuth access token via Google Identity Services (GIS).
- * Supports minimal read-only scope by default, or calendar.events write scope when writeAccess is true.
+ * Request an in-memory Google OAuth access token directly via @capgo/capacitor-social-login
+ * on Native Android/iOS (Capacitor), avoiding Firebase signInWithPopup / signInWithRedirect.
+ */
+async function requestNativeGoogleAccessToken(options: {
+  scopes: string[];
+  forceRefreshToken?: boolean;
+}): Promise<{
+  accessToken: string;
+  email: string;
+  displayName: string;
+}> {
+  try {
+    await ensureNativeSocialLoginInitialized();
+    const res = await SocialLogin.login({
+      provider: 'google',
+      options: {
+        scopes: options.scopes,
+        forceRefreshToken: Boolean(options.forceRefreshToken),
+      },
+    });
+
+    const googleResult = res?.result;
+    const rawAccessToken =
+      googleResult && 'accessToken' in googleResult ? googleResult.accessToken : null;
+    const accessToken =
+      typeof rawAccessToken === 'string'
+        ? rawAccessToken
+        : rawAccessToken &&
+          typeof rawAccessToken === 'object' &&
+          typeof rawAccessToken.token === 'string'
+        ? rawAccessToken.token
+        : '';
+
+    if (!accessToken) {
+      throw new Error(
+        'ไม่ได้รับ Access Token จาก Google — กรุณากดอนุญาตสิทธิ์เข้าถึงปฏิทิน/อีเมลแล้วลองใหม่อีกครั้ง'
+      );
+    }
+
+    const profile =
+      googleResult && 'profile' in googleResult && googleResult.profile
+        ? googleResult.profile
+        : null;
+    let email = (profile?.email || auth?.currentUser?.email || '').trim();
+    let displayName = (profile?.name || auth?.currentUser?.displayName || '').trim();
+
+    if (!email) {
+      try {
+        const infoRes = await fetch('https://www.googleapis.com/oauth2/v2/userinfo', {
+          headers: { Authorization: `Bearer ${accessToken}` },
+        });
+        if (infoRes.ok) {
+          const info = await infoRes.json();
+          if (typeof info?.email === 'string' && info.email.trim()) {
+            email = info.email.trim();
+          }
+          if (!displayName && typeof info?.name === 'string' && info.name.trim()) {
+            displayName = info.name.trim();
+          }
+        }
+      } catch {
+        // Best-effort profile lookup; Calendar API only requires the Bearer accessToken
+      }
+    }
+
+    if (!email) email = 'unknown@gmail.com';
+    if (!displayName) displayName = email.split('@')[0];
+
+    return { accessToken, email, displayName };
+  } catch (err: unknown) {
+    const rawCode =
+      err && typeof err === 'object' && 'code' in err
+        ? String((err as { code?: unknown }).code)
+        : '';
+    const rawMsg = err instanceof Error ? err.message : String(err || '');
+
+    if (
+      rawCode === 'USER_CANCELLED' ||
+      rawCode === 'auth/popup-closed-by-user' ||
+      /user_cancelled|cancelled by user|canceled by user/i.test(rawMsg)
+    ) {
+      throw new Error('ยกเลิกการขอสิทธิ์ Google Calendar / Gmail');
+    }
+
+    if (/ModifiedMainActivityForSocialLoginPlugin|modifying the main activity/i.test(rawMsg)) {
+      throw new Error(
+        'แอป Android ยังไม่ได้เปิดรับสิทธิ์ Google Scopes ใน MainActivity (ModifiedMainActivityForSocialLoginPlugin)'
+      );
+    }
+
+    throw err instanceof Error ? err : new Error(rawMsg || 'ไม่สามารถเชื่อมต่อบัญชี Google ได้');
+  }
+}
+
+/**
+ * Request an in-memory Google Calendar OAuth access token.
+ * - On Native Android/iOS (Capacitor): uses @capgo/capacitor-social-login directly with calendar.readonly scope.
+ * - On Web browsers: uses Google Identity Services (GIS) popup.
  */
 export async function requestGoogleCalendarTokenGIS(options?: {
   forcePrompt?: boolean;
   writeAccess?: boolean;
 }): Promise<string> {
-  const clientId = getGoogleOAuthClientId();
-  if (!clientId) {
-    throw new Error('ยังไม่ได้ตั้งค่า VITE_GOOGLE_CLIENT_ID สำหรับเชื่อมต่อ Google Calendar');
-  }
-
   const needsWrite = Boolean(options?.writeAccess);
 
   if (
@@ -176,6 +272,32 @@ export async function requestGoogleCalendarTokenGIS(options?: {
     (!needsWrite || activeCalendarGisHasWriteScope)
   ) {
     return activeCalendarGisToken;
+  }
+
+  // Native Android / iOS (Capacitor): request Google Calendar scope directly via @capgo/capacitor-social-login
+  if (isCapacitorNativePlatform()) {
+    const nativeScopes = needsWrite
+      ? ['email', 'profile', GOOGLE_CALENDAR_READONLY_SCOPE, GOOGLE_CALENDAR_EVENTS_SCOPE]
+      : ['email', 'profile', GOOGLE_CALENDAR_READONLY_SCOPE];
+
+    const { accessToken, email } = await requestNativeGoogleAccessToken({
+      scopes: nativeScopes,
+      forceRefreshToken: Boolean(options?.forcePrompt),
+    });
+
+    activeCalendarGisToken = accessToken;
+    activeCalendarGisExpiresAt = Date.now() + 50 * 60 * 1000;
+    activeCalendarGisHasWriteScope = needsWrite;
+    activeAccessToken = accessToken;
+    if (email && email !== 'unknown@gmail.com') {
+      tokenCacheByEmail.set(email.toLowerCase(), accessToken);
+    }
+    return accessToken;
+  }
+
+  const clientId = getGoogleOAuthClientId();
+  if (!clientId) {
+    throw new Error('ยังไม่ได้ตั้งค่า VITE_GOOGLE_CLIENT_ID สำหรับเชื่อมต่อ Google Calendar');
   }
 
   await loadGoogleIdentityServicesScript();
@@ -304,13 +426,57 @@ export async function signOutWorkspace() {
 }
 
 export async function connectGoogleWorkspaceAccount(
-  role: EmailAccountRole
+  role: EmailAccountRole,
+  nativeCustomScopes?: string[]
 ): Promise<{
   email: string;
   displayName: string;
   accessToken: string;
   role: EmailAccountRole;
 }> {
+  // 1. Native Android / iOS (Capacitor): request OAuth scopes directly via @capgo/capacitor-social-login
+  // Never call signInWithPopup or signInWithRedirect on native mobile (avoids firebaseapp.com browser errors)
+  if (isCapacitorNativePlatform()) {
+    const nativeScopes =
+      nativeCustomScopes && nativeCustomScopes.length > 0
+        ? nativeCustomScopes
+        : [
+            'email',
+            'profile',
+            GOOGLE_CALENDAR_READONLY_SCOPE,
+            'https://www.googleapis.com/auth/gmail.readonly',
+          ];
+
+    isSigningIn = true;
+    try {
+      const { accessToken, email, displayName } = await requestNativeGoogleAccessToken({
+        scopes: nativeScopes,
+        forceRefreshToken: true,
+      });
+
+      activeAccessToken = accessToken;
+      tokenCacheByEmail.set(email.toLowerCase(), accessToken);
+      if (
+        nativeScopes.includes(GOOGLE_CALENDAR_READONLY_SCOPE) ||
+        nativeScopes.includes(GOOGLE_CALENDAR_EVENTS_SCOPE)
+      ) {
+        activeCalendarGisToken = accessToken;
+        activeCalendarGisExpiresAt = Date.now() + 50 * 60 * 1000;
+        activeCalendarGisHasWriteScope = nativeScopes.includes(GOOGLE_CALENDAR_EVENTS_SCOPE);
+      }
+
+      return {
+        email,
+        displayName,
+        accessToken,
+        role,
+      };
+    } finally {
+      isSigningIn = false;
+    }
+  }
+
+  // 2. Web browsers: keep existing Firebase Auth signInWithPopup flow unchanged
   if (!auth) {
     throw new Error('ระบบเชื่อมต่อบัญชี Google ยังไม่ได้ตั้งค่าในสภาพแวดล้อมนี้');
   }
@@ -532,7 +698,7 @@ export async function ensureGoogleCalendarWriteToken(options?: {
     }
   }
 
-  if (isGoogleOAuthClientConfigured()) {
+  if (isCapacitorNativePlatform() || isGoogleOAuthClientConfigured()) {
     return await requestGoogleCalendarTokenGIS({
       writeAccess: true,
       forcePrompt: true,
@@ -987,7 +1153,14 @@ export async function connectGoogleFitAccount(): Promise<{
   displayName: string;
   accessToken: string;
 }> {
-  const connected = await connectGoogleWorkspaceAccount('personal');
+  const connected = await connectGoogleWorkspaceAccount('personal', [
+    'email',
+    'profile',
+    'https://www.googleapis.com/auth/fitness.activity.read',
+    'https://www.googleapis.com/auth/fitness.sleep.read',
+    'https://www.googleapis.com/auth/fitness.heart_rate.read',
+    'https://www.googleapis.com/auth/fitness.blood_pressure.read',
+  ]);
   return {
     email: connected.email,
     displayName: connected.displayName,
