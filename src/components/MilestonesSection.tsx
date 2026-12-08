@@ -243,7 +243,7 @@ export const MilestonesSection: React.FC<MilestonesSectionProps> = ({
                 : `ดูรายการเหรียญรางวัลได้ฟรี · ปลดล็อก 0/${summary.items.length} เหรียญ · อัปเกรด Pro เพื่อสะสมเหรียญรางวัล`
               : isEn
               ? `Earned ${displayEarnedCount}/${summary.items.length} · Streak ${summary.currentStreak}d · Available ${availableCoins} coins`
-              : `ปลดล็อค ${displayEarnedCount}/${summary.items.length} เหรียญ · ต่อเนื่อง ${summary.currentStreak} วัน · ใช้ซื้อของได้ ${availableCoins.toLocaleString('th-TH')} เหรียญ`}
+              : `ปลดล็อก ${displayEarnedCount}/${summary.items.length} เหรียญ · ต่อเนื่อง ${summary.currentStreak} วัน · ใช้ซื้อของได้ ${availableCoins.toLocaleString('th-TH')} เหรียญ`}
           </p>
         </div>
 
@@ -302,7 +302,7 @@ export const MilestonesSection: React.FC<MilestonesSectionProps> = ({
                   id: 'locked' as MilestoneFilter,
                   label: isEn
                     ? `Locked (${displayLockedCount})`
-                    : `ยังไม่ปลดล็อค (${displayLockedCount})`,
+                    : `ยังไม่ปลดล็อก (${displayLockedCount})`,
                 },
               ] as const
             ).map((tab) => {
@@ -374,7 +374,7 @@ export const MilestonesSection: React.FC<MilestonesSectionProps> = ({
               <div className="rounded-2xl border border-dashed border-black/12 dark:border-white/15 p-5 text-center text-xs text-[#5E6B63] dark:text-[#98A69D]">
                 {isEn
                   ? 'No badges earned yet. Log progress or journal today to unlock your first badge!'
-                  : 'ยังไม่มีเหรียญที่ปลดล็อค เริ่มบันทึกความคืบหน้าหรือจดบันทึกวันนี้เพื่อรับเหรียญแรก!'}
+                  : 'ยังไม่มีเหรียญที่ปลดล็อก เริ่มบันทึกความคืบหน้าหรือจดบันทึกวันนี้เพื่อรับเหรียญแรก!'}
               </div>
             ) : (
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
@@ -390,7 +390,7 @@ export const MilestonesSection: React.FC<MilestonesSectionProps> = ({
                 <span className="min-w-0 break-words">
                   {isEn
                     ? `Locked Badges & Next Goals (${lockedItems.length})`
-                    : `เหรียญที่รอปลดล็อค (${lockedItems.length})`}
+                    : `เหรียญที่รอปลดล็อก (${lockedItems.length})`}
                 </span>
               </div>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
@@ -406,7 +406,7 @@ export const MilestonesSection: React.FC<MilestonesSectionProps> = ({
           <div className="rounded-2xl border border-dashed border-black/12 dark:border-white/15 p-6 text-center text-xs text-[#5E6B63] dark:text-[#98A69D]">
             {isEn
               ? 'No badges unlocked yet. Keep your daily streak going!'
-              : 'ยังไม่มีเหรียญที่ได้รับ ลองบันทึกเป้าหมายหรืออารมณ์วันนี้เพื่อปลดล็อคเหรียญแรก'}
+              : 'ยังไม่มีเหรียญที่ได้รับ ลองบันทึกเป้าหมายหรืออารมณ์วันนี้เพื่อปลดล็อกเหรียญแรก'}
           </div>
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
@@ -420,7 +420,7 @@ export const MilestonesSection: React.FC<MilestonesSectionProps> = ({
           <div className="rounded-2xl border border-dashed border-[#2F6B4F]/30 p-6 text-center text-xs font-medium text-[#2F6B4F] dark:text-[#7AC49D]">
             {isEn
               ? 'Congratulations! You have unlocked every milestone badge!'
-              : 'สุดยอด! คุณปลดล็อคเหรียญความสำเร็จครบทุกใบแล้ว!'}
+              : 'สุดยอด! คุณปลดล็อกเหรียญความสำเร็จครบทุกใบแล้ว!'}
           </div>
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">

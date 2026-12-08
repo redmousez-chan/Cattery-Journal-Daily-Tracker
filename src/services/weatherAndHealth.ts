@@ -1,5 +1,6 @@
 import { unzipSync, strFromU8 } from 'fflate';
 import type {
+  DailyTrackerLog,
   Goal,
   HealthConnectData,
   HealthDailyRecord,
@@ -202,6 +203,201 @@ export function getLatestHealthRecordForDate(
   const sortedDates = Object.keys(map).sort((a, b) => (a < b ? 1 : -1));
   if (sortedDates.length === 0) return { record: null, isToday: false };
   return { record: map[sortedDates[0]] || null, isToday: sortedDates[0] === todayKey };
+}
+
+export const HEALTH_DIARY_NOTE_TAG = 'health-diary-summary';
+
+export function formatSleepHoursReadable(hours: number, isEn = false): string {
+  if (!Number.isFinite(hours) || hours <= 0) return '';
+  const totalMins = Math.round(hours * 60);
+  const wholeHrs = Math.floor(totalMins / 60);
+  const remMins = totalMins % 60;
+  if (isEn) {
+    if (wholeHrs > 0 && remMins > 0) return `${wholeHrs}h ${remMins}m`;
+    if (wholeHrs > 0) return `${wholeHrs}h`;
+    return `${remMins}m`;
+  }
+  if (wholeHrs > 0 && remMins > 0) return `${wholeHrs} ชม. ${remMins} นาที`;
+  if (wholeHrs > 0) return `${wholeHrs} ชม.`;
+  return `${remMins} นาที`;
+}
+
+export function formatHealthSummaryForDiary(
+  metrics: {
+    steps?: number;
+    sleepHours?: number;
+    workoutMinutes?: number;
+  },
+  isEn = false
+): string | null {
+  const parts: string[] = [];
+  if (typeof metrics.steps === 'number' && Number.isFinite(metrics.steps) && metrics.steps > 0) {
+    const roundedSteps = Math.round(metrics.steps);
+    parts.push(
+      isEn
+        ? `${roundedSteps.toLocaleString('en-US')} steps`
+        : `เดิน ${roundedSteps.toLocaleString('th-TH')} ก้าว`
+    );
+  }
+  if (
+    typeof metrics.sleepHours === 'number' &&
+    Number.isFinite(metrics.sleepHours) &&
+    metrics.sleepHours > 0
+  ) {
+    const sleepText = formatSleepHoursReadable(metrics.sleepHours, isEn);
+    if (sleepText) {
+      parts.push(isEn ? `Sleep ${sleepText}` : `นอนหลับ ${sleepText}`);
+    }
+  }
+  if (
+    typeof metrics.workoutMinutes === 'number' &&
+    Number.isFinite(metrics.workoutMinutes) &&
+    metrics.workoutMinutes > 0
+  ) {
+    const mins = Math.round(metrics.workoutMinutes);
+    parts.push(isEn ? `Workout ${mins}m` : `ออกกำลังกาย ${mins} นาที`);
+  }
+  if (parts.length === 0) return null;
+  const prefix = isEn ? 'Health Summary:' : 'บันทึกสุขภาพ:';
+  return `${prefix} ${parts.join(' • ')}`;
+}
+
+const SYNCED_HEALTH_SOURCE_RE =
+  /health\s*connect|google\s*fit|apple\s*health|samsung\s*health|huawei\s*health|garmin|fitbit|zepp|amazfit|mi\s*fit|xiaomi/i;
+
+export function isHealthConnectSourceLabel(source?: string): boolean {
+  if (!source || typeof source !== 'string') return false;
+  return SYNCED_HEALTH_SOURCE_RE.test(source);
+}
+
+/**
+ * Strips raw Health Connect / wearable telemetry fields from `dailyLogs` before
+ * uploading snapshots to Cloud Firestore or exporting backup files, keeping raw
+ * health metrics strictly on-device per Google Play Health Connect policy.
+ * Goal progress (`goalProgress`, `goalFoodAwarded`), mood, and user-authored notes remain intact.
+ */
+export function stripRawHealthFieldsFromDailyLogs(
+  dailyLogs: Record<string, DailyTrackerLog> | undefined
+): Record<string, DailyTrackerLog> {
+  if (!dailyLogs || typeof dailyLogs !== 'object') return {};
+  const cleaned: Record<string, DailyTrackerLog> = {};
+  for (const [dateKey, log] of Object.entries(dailyLogs)) {
+    if (!log || typeof log !== 'object') continue;
+    const {
+      googleFitSteps: _gSteps,
+      googleFitCalories: _gCal,
+      googleFitHeartRateBpm: _gHr,
+      googleFitBloodPressure: _gBp,
+      googleFitSyncedSteps: _gSyncSteps,
+      googleFitSyncedCalories: _gSyncCal,
+      healthConnectSource,
+      healthConnectUpdatedAt: _hcUpd,
+      healthConnectSyncedSteps: _hcSteps,
+      healthConnectSyncedSleepHours,
+      healthConnectSyncedWorkoutMinutes,
+      sleepHours,
+      sleepQuality,
+      sleepSource,
+      workoutMinutes,
+      workoutSessions,
+      workoutTypes,
+      ...restLog
+    } = log;
+    void _gSteps;
+    void _gCal;
+    void _gHr;
+    void _gBp;
+    void _gSyncSteps;
+    void _gSyncCal;
+    void _hcUpd;
+    void _hcSteps;
+
+    const sleepCameFromHealthConnect =
+      healthConnectSyncedSleepHours !== undefined ||
+      isHealthConnectSourceLabel(sleepSource) ||
+      (!sleepSource && Boolean(healthConnectSource));
+
+    const workoutCameFromHealthConnect =
+      healthConnectSyncedWorkoutMinutes !== undefined || Boolean(healthConnectSource);
+
+    const sanitizedLog: DailyTrackerLog = { ...restLog };
+    if (!sleepCameFromHealthConnect) {
+      if (sleepHours !== undefined) sanitizedLog.sleepHours = sleepHours;
+      if (sleepQuality !== undefined) sanitizedLog.sleepQuality = sleepQuality;
+      if (sleepSource !== undefined) sanitizedLog.sleepSource = sleepSource;
+    }
+    if (!workoutCameFromHealthConnect) {
+      if (workoutMinutes !== undefined) sanitizedLog.workoutMinutes = workoutMinutes;
+      if (workoutSessions !== undefined) sanitizedLog.workoutSessions = workoutSessions;
+      if (workoutTypes !== undefined) sanitizedLog.workoutTypes = workoutTypes;
+    }
+
+    cleaned[dateKey] = sanitizedLog;
+  }
+  return cleaned;
+}
+
+/**
+ * Restores device-local raw Health Connect fields from `localPrev` into `incoming`
+ * dailyLogs after pulling a sanitized Cloud Firestore snapshot, so cloud sync
+ * never erases on-device Health Connect history.
+ */
+export function mergeLocalHealthFieldsIntoDailyLogs(
+  incoming: Record<string, DailyTrackerLog> | undefined,
+  localPrev: Record<string, DailyTrackerLog> | undefined
+): Record<string, DailyTrackerLog> {
+  const merged: Record<string, DailyTrackerLog> = { ...(incoming || {}) };
+  if (!localPrev || typeof localPrev !== 'object') return merged;
+
+  for (const [dateKey, localLog] of Object.entries(localPrev)) {
+    if (!localLog || typeof localLog !== 'object') continue;
+    const hasLocalHealth =
+      localLog.healthConnectSource !== undefined ||
+      localLog.healthConnectUpdatedAt !== undefined ||
+      localLog.googleFitSteps !== undefined ||
+      localLog.healthConnectSyncedSteps !== undefined ||
+      localLog.healthConnectSyncedSleepHours !== undefined ||
+      localLog.healthConnectSyncedWorkoutMinutes !== undefined ||
+      isHealthConnectSourceLabel(localLog.sleepSource);
+    if (!hasLocalHealth) continue;
+
+    const base: DailyTrackerLog = merged[dateKey] || {
+      date: dateKey,
+      goalProgress: {},
+      goalFoodAwarded: {},
+      moodTags: [],
+      focusDimensions: [],
+    };
+    merged[dateKey] = {
+      ...base,
+      ...(localLog.googleFitSteps !== undefined ? { googleFitSteps: localLog.googleFitSteps } : {}),
+      ...(localLog.googleFitCalories !== undefined ? { googleFitCalories: localLog.googleFitCalories } : {}),
+      ...(localLog.googleFitHeartRateBpm !== undefined ? { googleFitHeartRateBpm: localLog.googleFitHeartRateBpm } : {}),
+      ...(localLog.googleFitBloodPressure !== undefined ? { googleFitBloodPressure: localLog.googleFitBloodPressure } : {}),
+      ...(localLog.googleFitSyncedSteps !== undefined ? { googleFitSyncedSteps: localLog.googleFitSyncedSteps } : {}),
+      ...(localLog.googleFitSyncedCalories !== undefined ? { googleFitSyncedCalories: localLog.googleFitSyncedCalories } : {}),
+      ...(localLog.healthConnectSource !== undefined ? { healthConnectSource: localLog.healthConnectSource } : {}),
+      ...(localLog.healthConnectUpdatedAt !== undefined ? { healthConnectUpdatedAt: localLog.healthConnectUpdatedAt } : {}),
+      ...(localLog.healthConnectSyncedSteps !== undefined ? { healthConnectSyncedSteps: localLog.healthConnectSyncedSteps } : {}),
+      ...(localLog.healthConnectSyncedSleepHours !== undefined ? { healthConnectSyncedSleepHours: localLog.healthConnectSyncedSleepHours } : {}),
+      ...(localLog.healthConnectSyncedWorkoutMinutes !== undefined ? { healthConnectSyncedWorkoutMinutes: localLog.healthConnectSyncedWorkoutMinutes } : {}),
+      ...(base.sleepHours === undefined && localLog.sleepHours !== undefined
+        ? {
+            sleepHours: localLog.sleepHours,
+            sleepQuality: localLog.sleepQuality,
+            sleepSource: localLog.sleepSource,
+          }
+        : {}),
+      ...(base.workoutMinutes === undefined && localLog.workoutMinutes !== undefined
+        ? {
+            workoutMinutes: localLog.workoutMinutes,
+            workoutSessions: localLog.workoutSessions,
+            workoutTypes: localLog.workoutTypes,
+          }
+        : {}),
+    };
+  }
+  return merged;
 }
 
 // --- Internal Multi-Platform Health Connect Parser Helpers ---

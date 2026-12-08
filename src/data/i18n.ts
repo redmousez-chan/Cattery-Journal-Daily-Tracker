@@ -83,7 +83,7 @@ const TH: Translations = {
   remindersTitle: 'เตือนความจำ',
   manageNotesBtn: 'จัดการโน้ต',
   calendarEmailTitle: 'ปฏิทินและอีเมล',
-  syncBtn: 'ซิงค์',
+  syncBtn: 'ซิงก์',
   tarotTitle: 'ไพ่ประจำวัน',
   weatherTitle: 'อากาศวันนี้',
   auspiciousColorsTitle: 'สีมงคลประจำวัน',

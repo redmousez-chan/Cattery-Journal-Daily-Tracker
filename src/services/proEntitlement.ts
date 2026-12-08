@@ -1,4 +1,5 @@
 import { Capacitor } from '@capacitor/core';
+import { sha256HexSync } from './privacyCrypto';
 
 export type ProPaywallReason =
   | 'goals'
@@ -20,7 +21,9 @@ export const PRO_PRODUCT_ID = 'cattery_pro_lifetime';
 export const PRO_PRICE_THB = '฿149';
 export const PRO_PRICE_USD = '$4.99';
 
-export const DEV_SECRET_CODES = ['LIQUID888'];
+const DEV_SECRET_CODE_HASHES = [
+  'a5dbf3f7baed1dccc8573275714780a48bd6c61133d29eda386d8544fb1cc225',
+];
 
 const PRO_ENTITLEMENT_KEY = 'cattery_pro_entitlement_v1';
 const PRO_RECEIPT_KEY = 'cattery_pro_receipt_v1';
@@ -223,6 +226,51 @@ export async function restoreCatteryProPurchase(): Promise<{
   };
 }
 
+/**
+ * Silently reconciles local Pro entitlement with the native Play Billing bridge on app launch.
+ * Prevents spoofed localStorage receipts on native devices and restores legitimate purchases automatically.
+ */
+export async function reconcileProEntitlementWithNativeBilling(): Promise<boolean> {
+  const currentStored = readIsProStored();
+  if (!Capacitor.isNativePlatform()) {
+    return currentStored;
+  }
+  const bridge = getPlayBillingBridge();
+  if (!bridge?.restorePurchases) {
+    return currentStored;
+  }
+  try {
+    const res = await bridge.restorePurchases();
+    if (res?.hasPro === true) {
+      const platform = getCurrentPlatform();
+      const existing = readProReceipt();
+      const receipt: ProPurchaseReceipt =
+        existing && (existing.platform === 'android' || existing.platform === 'ios')
+          ? existing
+          : {
+              productId: PRO_PRODUCT_ID,
+              purchasedAt: new Date().toISOString(),
+              platform: platform === 'ios' ? 'ios' : 'android',
+            };
+      saveProReceipt(receipt);
+      writeIsProStored(true);
+      return true;
+    }
+    if (res?.hasPro === false) {
+      writeIsProStored(false);
+      try {
+        window.localStorage.removeItem(PRO_RECEIPT_KEY);
+      } catch {
+        // ignore storage errors
+      }
+      return false;
+    }
+  } catch {
+    // Keep cached entitlement if offline or billing service temporarily unavailable
+  }
+  return currentStored;
+}
+
 export function readDevModeStored(): boolean {
   try {
     if (typeof window === 'undefined') return false;
@@ -243,7 +291,9 @@ export function writeDevModeStored(enabled: boolean): void {
 
 export function verifyDevSecretCode(code: string): boolean {
   const normalized = code.trim().toUpperCase();
-  return DEV_SECRET_CODES.includes(normalized);
+  if (!normalized) return false;
+  const digest = sha256HexSync(`cattery-dev-v1:${normalized}`);
+  return DEV_SECRET_CODE_HASHES.includes(digest);
 }
 
 export function countUnlockedStarterCats(

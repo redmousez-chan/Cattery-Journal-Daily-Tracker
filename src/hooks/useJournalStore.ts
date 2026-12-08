@@ -44,9 +44,12 @@ import {
 import { getItemDedicatedScene } from '../data/githubAssets';
 import { clearMemoryTokens, type GoogleFitDailySummary } from '../services/googleWorkspace';
 import {
+  HEALTH_DIARY_NOTE_TAG,
   deriveSleepQuality,
+  formatHealthSummaryForDiary,
   getLatestHealthRecordForDate,
   inferHealthConnectMetricForGoal,
+  mergeLocalHealthFieldsIntoDailyLogs,
 } from '../services/weatherAndHealth';
 import { computeMilestones } from '../utils/milestones';
 import { getGoalPeriodStatus } from '../utils/goalPeriod';
@@ -3506,16 +3509,23 @@ export function useJournalStore() {
       setState((prev) => {
         const migrated = migrateState(nextState);
         const migratedPriv: Partial<AppState['privacy']> = migrated?.privacy || {};
-        const resolvedPin = isValidFourDigitPin(migratedPriv.appPin) ? migratedPriv.appPin : '';
-        const pinEnabled = Boolean(migratedPriv.pinEnabled && resolvedPin);
-        if (pinEnabled) {
+        const incomingPin = isValidFourDigitPin(migratedPriv.appPin) ? migratedPriv.appPin : '';
+        const localExistingPin = isValidFourDigitPin(prev?.privacy?.appPin)
+          ? prev.privacy.appPin
+          : readStoredAppPin();
+        // Keep device-local PIN intact when restoring a cloud/backup snapshot that strips PIN for security
+        const resolvedPin = incomingPin || localExistingPin;
+        const pinEnabled = Boolean(resolvedPin && (incomingPin ? migratedPriv.pinEnabled : prev?.privacy?.pinEnabled ?? true));
+        if (pinEnabled && resolvedPin) {
           writeStoredAppPin(resolvedPin);
-        } else {
+        } else if (!localExistingPin) {
           clearStoredAppPin();
         }
-        // Preserve device-local WebAuthn biometric lock so syncing from another device never causes a biometric lock loop
+        // Preserve device-local Health Connect records (both healthData and raw dailyLogs telemetry) & WebAuthn biometrics
         return {
           ...migrated,
+          dailyLogs: mergeLocalHealthFieldsIntoDailyLogs(migrated.dailyLogs, prev.dailyLogs),
+          healthData: nextState?.healthData ? migrated.healthData : prev.healthData,
           privacy: {
             pinEnabled,
             appPin: pinEnabled ? resolvedPin : undefined,
@@ -4117,6 +4127,8 @@ export function useJournalStore() {
     updatedGoalTitles: string[];
     completedGoalTitles: string[];
     coinsEarned: number;
+    foodEarned: number;
+    xpEarned: number;
   } => {
     const existingLog: DailyTrackerLog = prev.dailyLogs[dateKey] || {
       date: dateKey,
@@ -4135,9 +4147,17 @@ export function useJournalStore() {
     let nextWeeklyBonusKeys = prev.weeklyBonusKeys;
     let nextPoints = prev.points;
     let coinsEarned = 0;
+    let foodEarned = 0;
+    let xpEarned = 0;
     const nextSnoozedGoalsUntil = { ...(prev.snoozedGoalsUntil || {}) };
     const updatedGoalTitles: string[] = [];
     const completedGoalTitles: string[] = [];
+
+    const harmonyMult =
+      (hasSecretBuff(prev.cats, 'secret_crystal') ? 1.1 : 1) *
+      (hasSecretBuff(prev.cats, 'secret_harmony') ? 1.05 : 1) *
+      (hasSecretBuff(prev.cats, 'secret_harmony_twins') ? 1.05 : 1);
+    const activeBuddyFoodMult = hasSecretBuff(prev.cats, 'secret_active_buddy') ? 1.1 : 1;
 
     const creditGoalToTargetValue = (goal: Goal, metricValue: number) => {
       if (!Number.isFinite(metricValue) || metricValue <= 0) return;
@@ -4166,7 +4186,12 @@ export function useJournalStore() {
         },
       };
 
-      const { foodDelta, newAwardedToday, nextWeeklyBonusKeys: wbKeys } = computeFoodAward(
+      const {
+        foodDelta,
+        newAwardedToday,
+        nextWeeklyBonusKeys: wbKeys,
+        xpMult,
+      } = computeFoodAward(
         { ...prev, weeklyBonusKeys: nextWeeklyBonusKeys },
         goal,
         dateKey,
@@ -4180,11 +4205,23 @@ export function useJournalStore() {
         [goal.id]: newAwardedToday,
       };
 
+      const targetPerDay = Math.max(1, goal.dailyTarget || goal.periodTarget || 1);
+      const justCompletedToday = prevLogged < targetPerDay && nextVal >= targetPerDay;
+      const buffedFoodDelta = Math.round(foodDelta * activeBuddyFoodMult);
+      const baseSessionXp = justCompletedToday ? 20 : 12;
+      const catXpGain = Math.round(baseSessionXp * xpMult * harmonyMult);
+
       let hcRolledCoat: CatCoat | null = null;
       let hcRevealedCat: CompanionCat | null = null;
+      let goalFoodAwardedNow = 0;
+      let goalXpAwardedNow = 0;
+
       nextCats = nextCats.map((c) => {
         if (c.goalId !== goal.id) return c;
         if (!c.unlocked) {
+          if (!canUnlockMoreStarterCats(nextCats)) {
+            return c;
+          }
           const unlockedPool: CatCoat[] = [
             ...nextCats.filter((x) => x.unlocked && !x.isSecret).map((x) => x.coat),
             ...((prev.localFamilyRoom?.sharedGoals || [])
@@ -4192,27 +4229,43 @@ export function useJournalStore() {
               .map((fg) => fg.catCoat)),
           ];
           const freshCoat = pickDiverseCatCoat(c.dimension, unlockedPool);
+          const resolvedName =
+            c.name === 'น้องแมวปริศนา'
+              ? pickUniqueCatName(
+                  nextCats.map((x) => x.name),
+                  prev.language
+                )
+              : c.name;
+          const unlockFood = buffedFoodDelta + 30;
+          const unlockXp = Math.round(25 * xpMult * harmonyMult);
           hcRolledCoat = freshCoat;
+          goalFoodAwardedNow += unlockFood;
+          goalXpAwardedNow += unlockXp;
           const revealed: CompanionCat = {
             ...c,
             coat: freshCoat,
+            name: resolvedName,
             unlocked: true,
             unlockedAt: dateKey,
             lastProgressAt: dateKey,
             lastFullnessDecayDate: dateKey,
             happiness: Math.min(100, c.happiness + 15),
-            xp: c.xp + 25,
-            foodUnits: (c.foodUnits || 0) + foodDelta + 30,
+            xp: c.xp + unlockXp,
+            foodUnits: (c.foodUnits || 0) + unlockFood,
           };
           hcRevealedCat = revealed;
           return revealed;
         }
+        goalFoodAwardedNow += buffedFoodDelta;
+        goalXpAwardedNow += catXpGain;
         return {
           ...c,
           unlocked: true,
           unlockedAt: c.unlockedAt || dateKey,
           lastProgressAt: dateKey,
-          foodUnits: (c.foodUnits || 0) + foodDelta,
+          happiness: Math.min(100, c.happiness + (justCompletedToday ? 10 : 5)),
+          xp: c.xp + catXpGain,
+          foodUnits: (c.foodUnits || 0) + buffedFoodDelta,
         };
       });
 
@@ -4232,11 +4285,11 @@ export function useJournalStore() {
         setTimeout(() => setRecentlyUnlockedCat(toShow), 0);
       }
 
-      const targetPerDay = Math.max(1, goal.dailyTarget || goal.periodTarget || 1);
-      const justCompletedToday = prevLogged < targetPerDay && nextVal >= targetPerDay;
       const earnedNow = justCompletedToday ? 35 : 15;
       nextPoints += earnedNow;
       coinsEarned += earnedNow;
+      foodEarned += goalFoodAwardedNow;
+      xpEarned += goalXpAwardedNow;
       updatedGoalTitles.push(goal.title);
       if (justCompletedToday) {
         completedGoalTitles.push(goal.title);
@@ -4321,7 +4374,7 @@ export function useJournalStore() {
       snoozedGoalsUntil: nextSnoozedGoalsUntil,
     };
 
-    return { nextState, updatedGoalTitles, completedGoalTitles, coinsEarned };
+    return { nextState, updatedGoalTitles, completedGoalTitles, coinsEarned, foodEarned, xpEarned };
   };
 
   const applyHealthConnectImport = useCallback(
@@ -4339,6 +4392,8 @@ export function useJournalStore() {
       updatedGoalTitles: string[];
       completedGoalTitles: string[];
       coinsEarned: number;
+      foodEarned: number;
+      xpEarned: number;
       latestRecord: HealthDailyRecord | null;
     } => {
       let outcome = {
@@ -4346,6 +4401,8 @@ export function useJournalStore() {
         updatedGoalTitles: [] as string[],
         completedGoalTitles: [] as string[],
         coinsEarned: 0,
+        foodEarned: 0,
+        xpEarned: 0,
         latestRecord: null as HealthDailyRecord | null,
       };
 
@@ -4458,19 +4515,25 @@ export function useJournalStore() {
           healthData: nextHealthData,
         };
 
-        const targetRec = boundedRecords[todayKey] || boundedRecords[boundedDates[0]] || null;
+        const todayRec = boundedRecords[todayKey] || null;
+        const latestRec = todayRec || boundedRecords[boundedDates[0]] || null;
         let updatedGoalTitles: string[] = [];
         let completedGoalTitles: string[] = [];
         let coinsEarned = 0;
+        let foodEarned = 0;
+        let xpEarned = 0;
 
-        if (targetRec && nextHealthData.autoSyncGoals) {
-          const applied = applyHealthConnectToGoalsState(workingState, todayKey, targetRec, {
+        // Credit today's Health goals strictly from today's Health Connect record so yesterday's steps never leak into today
+        if (todayRec && nextHealthData.autoSyncGoals) {
+          const applied = applyHealthConnectToGoalsState(workingState, todayKey, todayRec, {
             onlyEnabledGoals: false,
           });
           workingState = applied.nextState;
           updatedGoalTitles = applied.updatedGoalTitles;
           completedGoalTitles = applied.completedGoalTitles;
           coinsEarned = applied.coinsEarned;
+          foodEarned = applied.foodEarned;
+          xpEarned = applied.xpEarned;
         }
 
         outcome = {
@@ -4478,7 +4541,9 @@ export function useJournalStore() {
           updatedGoalTitles,
           completedGoalTitles,
           coinsEarned,
-          latestRecord: targetRec,
+          foodEarned,
+          xpEarned,
+          latestRecord: latestRec,
         };
 
         return workingState;
@@ -4498,6 +4563,8 @@ export function useJournalStore() {
       updatedGoalTitles: string[];
       completedGoalTitles: string[];
       coinsEarned: number;
+      foodEarned: number;
+      xpEarned: number;
       recordDate?: string;
     } => {
       let outcome = {
@@ -4505,6 +4572,8 @@ export function useJournalStore() {
         updatedGoalTitles: [] as string[],
         completedGoalTitles: [] as string[],
         coinsEarned: 0,
+        foodEarned: 0,
+        xpEarned: 0,
         recordDate: undefined as string | undefined,
       };
 
@@ -4522,6 +4591,8 @@ export function useJournalStore() {
           updatedGoalTitles: applied.updatedGoalTitles,
           completedGoalTitles: applied.completedGoalTitles,
           coinsEarned: applied.coinsEarned,
+          foodEarned: applied.foodEarned,
+          xpEarned: applied.xpEarned,
           recordDate: record.date,
         };
         return {
@@ -4537,6 +4608,94 @@ export function useJournalStore() {
       });
 
       return outcome;
+    },
+    []
+  );
+
+  /**
+   * User-initiated action: converts a specific day's on-device Health Connect metrics
+   * into a human-readable Daily Note (`BuJoEntry`) so the user can preserve it as a
+   * diary memory and sync it alongside their journal.
+   */
+  const saveHealthSummaryToDiary = useCallback(
+    (
+      dateKey: string
+    ): {
+      saved: boolean;
+      updated: boolean;
+      summaryText?: string;
+    } => {
+      let result: { saved: boolean; updated: boolean; summaryText?: string } = {
+        saved: false,
+        updated: false,
+      };
+
+      setState((prev) => {
+        const rec = prev.healthData?.recordsByDate?.[dateKey];
+        const dayLog = prev.dailyLogs[dateKey];
+        const isEn = prev.language === 'en';
+        const steps = rec?.steps ?? dayLog?.googleFitSteps;
+        const sleepHours = rec?.sleepHours ?? dayLog?.sleepHours;
+        const workoutMinutes = rec?.workoutMinutes ?? dayLog?.workoutMinutes;
+        const summaryText = formatHealthSummaryForDiary(
+          { steps, sleepHours, workoutMinutes },
+          isEn
+        );
+        if (!summaryText) return prev;
+
+        const existingIndex = prev.bujoEntries.findIndex(
+          (e) =>
+            e.date === dateKey &&
+            e.type === 'note' &&
+            (e.tags?.includes(HEALTH_DIARY_NOTE_TAG) ||
+              e.content.startsWith('บันทึกสุขภาพ:') ||
+              e.content.startsWith('Health Summary:'))
+        );
+
+        const now = new Date();
+        const hhmm = `${String(now.getHours()).padStart(2, '0')}:${String(
+          now.getMinutes()
+        ).padStart(2, '0')}`;
+
+        if (existingIndex >= 0) {
+          const existing = prev.bujoEntries[existingIndex];
+          const updatedEntries = [...prev.bujoEntries];
+          updatedEntries[existingIndex] = {
+            ...existing,
+            content: summaryText,
+            topic: 'สุขภาพ',
+            dimension: 'physical',
+            tags: Array.from(
+              new Set([...(existing.tags || []), 'สุขภาพ', HEALTH_DIARY_NOTE_TAG])
+            ),
+          };
+          result = { saved: true, updated: true, summaryText };
+          return {
+            ...prev,
+            bujoEntries: updatedEntries,
+          };
+        }
+
+        const newEntry: BuJoEntry = {
+          id: `bujo_health_${dateKey}_${Date.now().toString(36)}`,
+          date: dateKey,
+          type: 'note',
+          status: 'open',
+          content: summaryText,
+          topic: 'สุขภาพ',
+          tags: ['สุขภาพ', HEALTH_DIARY_NOTE_TAG],
+          dimension: 'physical',
+          time: hhmm,
+          createdAt: now.toISOString(),
+        };
+        result = { saved: true, updated: false, summaryText };
+        return {
+          ...prev,
+          bujoEntries: [newEntry, ...prev.bujoEntries],
+        };
+      });
+
+      return result;
     },
     []
   );
@@ -5069,6 +5228,7 @@ export function useJournalStore() {
     setHealthConnectSettings,
     applyHealthConnectImport,
     syncHealthConnectGoalsNow,
+    saveHealthSummaryToDiary,
     setTrackSleepEnabled,
     setTrackStepsEnabled,
     setNotificationsEnabled,

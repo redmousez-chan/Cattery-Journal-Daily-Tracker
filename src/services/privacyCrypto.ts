@@ -65,6 +65,10 @@ function sha256FallbackHex(input: string): string {
     .join('');
 }
 
+export function sha256HexSync(input: string): string {
+  return sha256FallbackHex(input);
+}
+
 export async function hashPin(pin: string): Promise<string> {
   const payload = `bloomnote-vault-v1:${pin}`;
   if (typeof crypto !== 'undefined' && crypto.subtle && typeof crypto.subtle.digest === 'function') {

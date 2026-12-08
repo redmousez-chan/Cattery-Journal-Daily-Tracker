@@ -16,6 +16,7 @@ import {
   YAxis,
 } from 'recharts';
 import {
+  Activity,
   ArrowDownRight,
   ArrowUpRight,
   BarChart3,
@@ -48,6 +49,7 @@ interface DayPoint {
   habitsTotal: number;
   foodEarned: number;
   sleepHours: number | null;
+  steps: number | null;
 }
 
 interface DimensionRadarPoint {
@@ -195,6 +197,30 @@ const DailyTrendTooltip: React.FC<{
           +{item.foodEarned} {isEn ? 'units' : 'หน่วย'}
         </span>
       </div>
+      {(item.steps !== null || item.sleepHours !== null) && (
+        <div className="pt-1 mt-1 border-t border-black/6 dark:border-white/10 space-y-0.5">
+          {item.steps !== null && (
+            <div className="flex justify-between gap-4">
+              <span className="text-[#5E6B63] dark:text-[#98A69D]">
+                {isEn ? 'Steps:' : 'ก้าวเดิน:'}
+              </span>
+              <span className="font-mono-num font-medium">
+                {item.steps.toLocaleString(isEn ? 'en-US' : 'th-TH')} {isEn ? 'steps' : 'ก้าว'}
+              </span>
+            </div>
+          )}
+          {item.sleepHours !== null && (
+            <div className="flex justify-between gap-4">
+              <span className="text-[#5E6B63] dark:text-[#98A69D]">
+                {isEn ? 'Sleep:' : 'การนอน:'}
+              </span>
+              <span className="font-mono-num font-medium">
+                {item.sleepHours} {isEn ? 'h' : 'ชม.'}
+              </span>
+            </div>
+          )}
+        </div>
+      )}
     </div>
   );
 };
@@ -248,6 +274,10 @@ export const WeeklyInsightsModule: React.FC<WeeklyInsightsModuleProps> = ({
 
       const foodEarned = Object.values(log?.goalFoodAwarded || {}).reduce((s, n) => s + n, 0);
 
+      const healthRec = state.healthData?.recordsByDate?.[dateKey];
+      const sleepHoursVal = healthRec?.sleepHours ?? log?.sleepHours ?? null;
+      const stepsVal = healthRec?.steps ?? log?.googleFitSteps ?? null;
+
       return {
         dateKey,
         dayLabel,
@@ -257,10 +287,11 @@ export const WeeklyInsightsModule: React.FC<WeeklyInsightsModuleProps> = ({
         habitsDone,
         habitsTotal: dayTasks.length,
         foodEarned,
-        sleepHours: log?.sleepHours ?? null,
+        sleepHours: sleepHoursVal !== null && sleepHoursVal > 0 ? Number(sleepHoursVal.toFixed(1)) : null,
+        steps: stepsVal !== null && stepsVal > 0 ? Math.round(stepsVal) : null,
       };
     });
-  }, [selectedKeys, state.dailyLogs, state.goals, state.bujoEntries, isEn]);
+  }, [selectedKeys, state.dailyLogs, state.healthData, state.goals, state.bujoEntries, isEn]);
 
   const radarData: DimensionRadarPoint[] = useMemo(() => {
     const currentScores = computeDimensionWeeklyScores(state, selectedKeys);
@@ -304,6 +335,13 @@ export const WeeklyInsightsModule: React.FC<WeeklyInsightsModuleProps> = ({
           ).toFixed(1)
         : null;
 
+    const stepsDays = dailySeries.filter((d) => d.steps !== null);
+    const avgSteps =
+      stepsDays.length > 0
+        ? Math.round(stepsDays.reduce((s, d) => s + (d.steps || 0), 0) / stepsDays.length)
+        : null;
+    const hasLocalHealthData = sleepDays.length > 0 || stepsDays.length > 0;
+
     const totalDone = dailySeries.reduce((s, d) => s + d.habitsDone, 0);
     const totalTasks = dailySeries.reduce((s, d) => s + d.habitsTotal, 0);
     const totalFood = dailySeries.reduce((s, d) => s + d.foodEarned, 0);
@@ -317,6 +355,8 @@ export const WeeklyInsightsModule: React.FC<WeeklyInsightsModuleProps> = ({
       avgGoalPct,
       avgMood,
       avgSleep,
+      avgSteps,
+      hasLocalHealthData,
       totalDone,
       totalTasks,
       totalFood,
@@ -402,13 +442,25 @@ export const WeeklyInsightsModule: React.FC<WeeklyInsightsModuleProps> = ({
             {kpis.avgMood ? `${kpis.avgMood}/5` : '—'}
           </div>
           <div className="text-[11px] text-[#5E6B63] dark:text-[#98A69D] font-mono-num mt-0.5">
-            {kpis.avgSleep
-              ? isEn
-                ? `Avg sleep ${kpis.avgSleep}h/night`
-                : `นอนเฉลี่ย ${kpis.avgSleep} ชม./คืน`
-              : isEn
-              ? 'No sleep data yet'
-              : 'ยังไม่มีข้อมูลการนอน'}
+            {kpis.avgSleep || kpis.avgSteps ? (
+              <>
+                {kpis.avgSleep
+                  ? isEn
+                    ? `Sleep ${kpis.avgSleep}h`
+                    : `นอน ${kpis.avgSleep} ชม.`
+                  : ''}
+                {kpis.avgSleep && kpis.avgSteps ? ' · ' : ''}
+                {kpis.avgSteps
+                  ? isEn
+                    ? `${kpis.avgSteps.toLocaleString('en-US')} steps/d`
+                    : `${kpis.avgSteps.toLocaleString('th-TH')} ก้าว/วัน`
+                  : ''}
+              </>
+            ) : isEn ? (
+              'No sleep or step data yet'
+            ) : (
+              'ยังไม่มีข้อมูลการนอนหรือก้าวเดิน'
+            )}
           </div>
         </div>
 
@@ -638,6 +690,138 @@ export const WeeklyInsightsModule: React.FC<WeeklyInsightsModuleProps> = ({
             )}
           </div>
         </div>
+        {/* Chart 3: Local On-Device Health Connect Steps & Sleep (Never Synced to Cloud) */}
+        {kpis.hasLocalHealthData && (
+          <div className="w-full rounded-2xl bg-[#FAF8F4] dark:bg-[#111A15] border border-black/6 dark:border-white/8 p-4 flex flex-col justify-between min-w-0">
+            <div className="mb-3 flex flex-wrap items-start justify-between gap-2">
+              <div className="min-w-0">
+                <h3 className="text-sm font-semibold flex items-center gap-1.5">
+                  <Activity className="w-3.5 h-3.5 text-[#2F6B4F] dark:text-[#7AC49D] shrink-0" />
+                  <span>
+                    {isEn
+                      ? 'Health Connect: Steps & Sleep (7 Days)'
+                      : 'สถิติสุขภาพ: ก้าวเดิน & การนอน (7 วัน)'}
+                  </span>
+                  {!isPro && (
+                    <Lock className="w-3.5 h-3.5 text-[#C98827] dark:text-[#F2C078] shrink-0" />
+                  )}
+                </h3>
+                <p className="text-[11px] text-[#5E6B63] dark:text-[#98A69D]">
+                  {isEn
+                    ? 'Bars = Steps · Indigo line = Sleep hours · Calculated strictly on-device'
+                    : 'แท่งสีเขียว = ก้าวเดิน · เส้นสีคราม = ชั่วโมงนอน · ประมวลผลเฉพาะในเครื่อง (ไม่ส่งขึ้น Cloud)'}
+                </p>
+              </div>
+              <span className="inline-flex items-center px-2 py-0.5 rounded-lg bg-[#2F6B4F]/10 text-[#2F6B4F] dark:text-[#7AC49D] text-[10px] font-semibold shrink-0">
+                {isEn ? 'On-Device Only' : 'เฉพาะในเครื่อง'}
+              </span>
+            </div>
+
+            <div className="relative w-full h-[220px] min-w-0">
+              <div
+                className={`w-full h-full ${
+                  !isPro ? 'blur-[6px] pointer-events-none select-none opacity-75' : ''
+                }`}
+              >
+                <ResponsiveContainer width="100%" height="100%">
+                  <ComposedChart data={dailySeries} margin={{ top: 8, right: 0, left: 0, bottom: 0 }}>
+                    <CartesianGrid strokeDasharray="3 3" stroke="rgba(128,128,128,0.16)" vertical={false} />
+                    <XAxis
+                      dataKey="dayLabel"
+                      tick={{ fontSize: 11, fill: '#6B7871' }}
+                      axisLine={false}
+                      tickLine={false}
+                    />
+                    <YAxis
+                      yAxisId="steps"
+                      width={38}
+                      tick={{ fontSize: 10, fill: '#2F6B4F' }}
+                      axisLine={false}
+                      tickLine={false}
+                      tickFormatter={(v) => (Number(v) >= 1000 ? `${Math.round(Number(v) / 1000)}k` : String(v))}
+                    />
+                    <YAxis
+                      yAxisId="sleep"
+                      orientation="right"
+                      width={28}
+                      domain={[0, 12]}
+                      tick={{ fontSize: 10, fill: '#6366F1' }}
+                      axisLine={false}
+                      tickLine={false}
+                      unit={isEn ? 'h' : 'ชม'}
+                    />
+                    <Tooltip
+                      contentStyle={{ borderRadius: '12px', fontSize: '12px' }}
+                      formatter={(value, name) => {
+                        const num = Number(value ?? 0);
+                        if (name === 'steps') {
+                          return [
+                            `${num.toLocaleString(isEn ? 'en-US' : 'th-TH')} ${isEn ? 'steps' : 'ก้าว'}`,
+                            isEn ? 'Steps' : 'ก้าวเดิน',
+                          ];
+                        }
+                        return [
+                          `${num} ${isEn ? 'h' : 'ชม.'}`,
+                          isEn ? 'Sleep' : 'การนอนหลับ',
+                        ];
+                      }}
+                    />
+                    <Legend
+                      wrapperStyle={{ fontSize: '11px', paddingTop: '6px' }}
+                      iconType="circle"
+                      formatter={(val) =>
+                        val === 'steps'
+                          ? isEn
+                            ? 'Steps'
+                            : 'ก้าวเดิน'
+                          : isEn
+                          ? 'Sleep (hrs)'
+                          : 'การนอน (ชม.)'
+                      }
+                    />
+                    <Bar
+                      yAxisId="steps"
+                      dataKey="steps"
+                      name="steps"
+                      fill="#2F6B4F"
+                      radius={[6, 6, 0, 0]}
+                      maxBarSize={26}
+                    />
+                    <Line
+                      yAxisId="sleep"
+                      type="monotone"
+                      dataKey="sleepHours"
+                      name="sleepHours"
+                      stroke="#6366F1"
+                      strokeWidth={2.5}
+                      dot={{ r: 4, fill: '#6366F1', stroke: '#FFFFFF', strokeWidth: 1.5 }}
+                      activeDot={{ r: 6 }}
+                      connectNulls
+                    />
+                  </ComposedChart>
+                </ResponsiveContainer>
+              </div>
+              {!isPro && (
+                <div className="absolute inset-0 z-10 flex items-center justify-center p-3">
+                  <div className="rounded-2xl bg-[#FAF8F4]/95 dark:bg-[#15201B]/95 backdrop-blur-md border border-[#C98827]/45 shadow-lg px-4 py-3 text-center max-w-xs space-y-2">
+                    <div className="inline-flex items-center gap-1.5 text-xs font-bold text-[#9A5E0F] dark:text-[#F2C078]">
+                      <Lock className="w-3.5 h-3.5 shrink-0" />
+                      <span>{isEn ? 'Health Graph · Pro' : 'กราฟสุขภาพ · Pro'}</span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => onRequestPro?.('insights')}
+                      className="min-h-[38px] px-4 rounded-xl bg-[#2F6B4F] hover:bg-[#24543D] text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                    >
+                      <Crown className="w-3.5 h-3.5 shrink-0" />
+                      <span>{isEn ? 'Upgrade to Pro' : 'อัปเกรดเป็น Pro'}</span>
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
+        )}
       </div>
       </ErrorBoundary>
 

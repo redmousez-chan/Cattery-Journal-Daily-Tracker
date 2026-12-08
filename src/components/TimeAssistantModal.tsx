@@ -13,13 +13,11 @@ import {
   Wallet,
   Utensils,
   Lightbulb,
-  BookOpen,
   CalendarDays,
   Bell,
   BellOff,
   Droplets,
   Flower2,
-  PenLine,
   Plus,
   HeartPulse,
   Sparkles,
@@ -27,6 +25,7 @@ import {
   Footprints,
   Activity,
   Upload,
+  BookOpen,
 } from 'lucide-react';
 import {
   ACTIVITY_CATEGORY_META,
@@ -40,7 +39,6 @@ import {
   formatGoalActionLabel,
   formatLocalDateKey,
   formatPeriodRangeLabel,
-  formatSubEmotionLabel,
   getAllActivityItems,
   getGentleReminderMessage,
   getThaiFullDate,
@@ -98,7 +96,6 @@ import type {
   WeatherSnapshot,
 } from '../types/journal';
 import {
-  formatGoalReminderSummary,
   getGoalPeriodStatus,
   getSmartGoalStep,
   shouldRemindGoal,
@@ -165,7 +162,6 @@ const SwipeablePendingTaskCard: React.FC<SwipeablePendingTaskCardProps> = ({
   isEn,
   compact = false,
   tomorrowKey,
-  nextMondayKey,
   isPickingCustom,
   rescheduleDate,
   rescheduleTime,
@@ -205,7 +201,7 @@ const SwipeablePendingTaskCard: React.FC<SwipeablePendingTaskCardProps> = ({
                 : ''}
             </div>
           </div>
-          <span className="text-[10px] text-[#5E6B63]/75 dark:text-[#98A69D]/75 whitespace-nowrap shrink-0 pt-0.5">
+          <span className="text-[10px] text-[#536159] dark:text-[#A6B4AB] whitespace-nowrap shrink-0 pt-0.5">
             {isEn ? '⇄ Swipe' : '⇄ ปัดได้'}
           </span>
         </div>
@@ -363,6 +359,11 @@ interface TimeAssistantModalProps {
   } | void;
   nativeHealthSyncBusy?: boolean;
   onSyncNativeHealthConnect?: (requestPermissions?: boolean) => Promise<unknown> | void;
+  onSaveHealthToDiary?: (dateKey: string) => {
+    saved: boolean;
+    updated: boolean;
+    summaryText?: string;
+  };
   trackSleepEnabled?: boolean;
   trackStepsEnabled?: boolean;
   onCreateSuggestedGoal?: (dimension: LifeDimension, template?: SampleGoalTemplate) => void;
@@ -448,20 +449,15 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
   onUpdateDailyLog,
   onToggleRestDay,
   onLogGoalProgress,
-  onDismissGoalToday,
-  onSelectGoalDetail,
-  onQuickNoteForGoal,
   onOpenPeriodTracker,
   onQuickLogPeriodToday,
   onDismissPeriodAlert,
-  googleFitEnabled,
-  googleFitSyncBusy,
-  onSyncGoogleFitNow,
   healthData,
   onImportHealthConnect,
   onSyncHealthConnectGoalsNow,
   nativeHealthSyncBusy = false,
   onSyncNativeHealthConnect,
+  onSaveHealthToDiary,
   trackSleepEnabled = true,
   trackStepsEnabled = true,
   onCreateSuggestedGoal,
@@ -596,7 +592,7 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
   const [sleepEditing, setSleepEditing] = useState(false);
   const [sleepInput, setSleepInput] = useState(String(todayLog.sleepHours ?? 7.2));
   const [customFocusNote, setCustomFocusNote] = useState('');
-  const [focusCardReopened, setFocusCardReopened] = useState(false);
+  const [, setFocusCardReopened] = useState(false);
 
   // Midday inputs
   const [middayMode, setMiddayMode] = useState<'idea' | 'expense' | 'meal' | 'task'>('idea');
@@ -611,7 +607,7 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
   // Shared notification toggle for notes created via assistant (OFF by default)
   const [noteReminderOn, setNoteReminderOn] = useState(false);
   const [noteReminderDate, setNoteReminderDate] = useState(() => getLogicalTodayKey(customDayStart));
-  const [noteReminderTime, setNoteReminderTime] = useState('09:00');
+  const [noteReminderTime] = useState('09:00');
 
   // Evening follow-up
   const [followUpText, setFollowUpText] = useState('');
@@ -638,7 +634,7 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
   const [bedtimeWorkoutDraft, setBedtimeWorkoutDraft] = useState(
     todayLog.workoutMinutes != null ? String(todayLog.workoutMinutes) : ''
   );
-  const [editingCompletedBedtimeMood, setEditingCompletedBedtimeMood] = useState(false);
+  const [, setEditingCompletedBedtimeMood] = useState(false);
   const [addingAnotherDream, setAddingAnotherDream] = useState(false);
   const [mindfulOffset, setMindfulOffset] = useState(0);
 
@@ -908,7 +904,6 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
 
   const dayOfWeek = todayDate.getDay();
   const isWeekendToday = dayOfWeek === 0 || dayOfWeek === 6;
-  const dayOfMonth = todayDate.getDate();
   const effectiveDailyLogs: Record<string, DailyTrackerLog> = dailyLogs || {
     [todayKey]: todayLog,
   };
@@ -937,7 +932,6 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
   const hasFinanceGoal = unloggedActiveGoals.some((g) => g.dimension === 'finance');
   const hasWorkGoal = activeGoals.some((g) => g.dimension === 'work');
   const hasBudgetActive = Boolean(budgetSettings?.enabled);
-  const isMonthBoundary = dayOfMonth <= 3 || dayOfMonth >= 27;
 
   // Today's compact agenda items (Calendar events + timed BuJo events for today)
   const todayAgendaItems = (() => {
@@ -983,7 +977,7 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
 
   const personalRoutinePresets = [
     ...BASE_ROUTINE_PRESETS,
-    ...(usesBloodPressure ? ['วัดความดันตอนเช้า แล้วมาบันทึกในโน๊ต'] : []),
+    ...(usesBloodPressure ? ['วัดความดันตอนเช้า แล้วมาบันทึกในโน้ต'] : []),
   ];
 
   const todayLoggedContents = new Set(todayEntries.map((e) => e.content.trim()));
@@ -1069,80 +1063,6 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
       ? [{ label: 'วัดความดันและเช็กสุขภาพประจำสัปดาห์', folder: 'สุขภาพ', topic: 'สุขภาพ' }]
       : []),
   ];
-
-  const nightMoodGuides = (() => {
-    const score = todayLog.moodScore;
-    if (score === 5) {
-      return isEn
-        ? [
-            ...(activeGoals.length > 0
-              ? [`Proud of making progress on "${activeGoals[0].title}" today`]
-              : ['Completed something meaningful today']),
-            'Enjoyed warm moments with people or things I love',
-            'Felt energized and grateful for how today went',
-          ]
-        : [
-            ...(activeGoals.length > 0
-              ? [`ได้ลงมือทำเป้าหมาย "${activeGoals[0].title}" วันนี้แล้วภูมิใจ`]
-              : ['ทำสิ่งสำคัญของวันนี้สำเร็จไปอีกก้าว']),
-            'ได้ใช้เวลาดีๆ กับสิ่งที่ชอบและรู้สึกใจฟู',
-            'วันนี้พลังงานดีมาก รู้สึกขอบคุณสิ่งดีๆ ที่เกิดขึ้น',
-          ];
-    }
-    if (score === 4) {
-      return isEn
-        ? [
-            'Everything flowed smoothly at a comfortable pace',
-            'Found a calm pocket of time to rest and recharge',
-            'Feeling steady and content with today',
-          ]
-        : [
-            'วันนี้ทุกอย่างราบรื่น เป็นจังหวะที่สบายใจดี',
-            'ได้พักผ่อนและใช้เวลากับสิ่งที่ชอบอย่างสงบ',
-            'รู้สึกพอใจกับสิ่งเล็กๆ ที่ทำได้ในวันนี้',
-          ];
-    }
-    if (score === 3) {
-      return isEn
-        ? [
-            'A quiet, ordinary day with nothing too heavy',
-            'Busy in parts, yet managed to get through okay',
-            'Just taking things slow and letting the day pass',
-          ]
-        : [
-            'เป็นวันเรียบง่ายธรรมดาๆ ไม่ได้มีเรื่องหวือหวา',
-            'วันนี้ค่อนข้างยุ่งแต่ก็ผ่านมาได้ตามปกติ',
-            'ค่อยๆ ใช้ชีวิตไปเรื่อยๆ และพร้อมพักผ่อนแล้ว',
-          ];
-    }
-    if (score === 2) {
-      return isEn
-        ? [
-            'Feeling drained from a packed schedule and need good sleep',
-            'Low energy today, ready to put everything down and rest',
-            'A bit worn out mentally and craving quiet time',
-          ]
-        : [
-            'วันนี้ใช้พลังไปเยอะ รู้สึกเหนื่อยอยากนอนพักให้เต็มอิ่ม',
-            'ค่อนข้างล้าจากงานหรือเรื่องระหว่างวัน ขอวางทุกอย่างลงก่อน',
-            'พลังงานเหลือน้อย แต่อย่างน้อยก็ผ่านวันนี้มาได้แล้ว',
-          ];
-    }
-    if (score === 1) {
-      return isEn
-        ? [
-            'Today felt heavy and overwhelming — I just need to breathe',
-            'Carrying a lot of stress and hoping tomorrow feels lighter',
-            'Feeling rough right now, letting myself rest without guilt',
-          ]
-        : [
-            'วันนี้มีเรื่องหนักใจหรือกดดันเยอะ อยากพักหายใจยาวๆ',
-            'รู้สึกเครียดและแบกหลายอย่างไว้ ขอวางลงก่อนนอนคืนนี้',
-            'วันนี้ไม่ง่ายเลย ขออนุญาตใจดีกับตัวเองและพักให้เต็มที่',
-          ];
-    }
-    return [];
-  })();
 
   const sisterAvatarSrc = getSisterAvatarUrl({
     isRestDay: Boolean(todayLog.restDay),
@@ -1941,7 +1861,7 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
                         <span className="break-words">
                           {isEn
                             ? `Pre-Period Check-in (${daysLeft}d before expected period)`
-                            : `เช็คอินช่วงก่อนมีรอบเดือน (อีก ${daysLeft} วัน)`}
+                            : `เช็กอินช่วงก่อนมีรอบเดือน (อีก ${daysLeft} วัน)`}
                         </span>
                       </div>
                       <p className="text-[#324039] dark:text-[#D5DFD8] leading-relaxed break-words">
@@ -2180,7 +2100,7 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
                         isEn ? 'Started a brand new day!' : 'เริ่มวันใหม่เรียบร้อยแล้ว!',
                         isEn
                           ? 'Switched to today’s date and refreshed your daily trackers.'
-                          : 'อัปเดตเป็นวันที่ใหม่และพร้อมจดบันทึกของวันนี้แล้วนะ ☀️'
+                          : 'อัปเดตเป็นวันที่ใหม่และพร้อมจดบันทึกของวันนี้แล้วนะคะ ☀️'
                       );
                     }}
                     className="shrink-0 min-h-[44px] px-4 rounded-xl bg-[#2F6B4F] hover:bg-[#25573F] text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 shadow-xs transition-colors"
@@ -3327,6 +3247,28 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
                           <span>{isEn ? 'Sync Health Connect' : 'ซิงก์ Health Connect'}</span>
                         </button>
                       )}
+                      {onSaveHealthToDiary &&
+                        (currentSteps > 0 ||
+                          workoutMinsToday > 0 ||
+                          (latestHcRec?.sleepHours ?? todayLog.sleepHours ?? 0) > 0) && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const res = onSaveHealthToDiary(todayKey);
+                              if (res.saved) {
+                                showSaved(
+                                  isEn
+                                    ? 'Saved health summary to Daily Diary'
+                                    : 'บันทึกสรุปสุขภาพลงไดอารี่วันนี้แล้ว'
+                                );
+                              }
+                            }}
+                            className="min-h-[34px] px-2.5 rounded-xl border border-[#2F6B4F]/35 bg-[#2F6B4F]/10 text-[#2F6B4F] dark:text-[#7AC49D] hover:bg-[#2F6B4F]/18 text-[11px] font-semibold inline-flex items-center gap-1 whitespace-nowrap transition-colors"
+                          >
+                            <BookOpen className="w-3 h-3 shrink-0" />
+                            <span>{isEn ? 'Save to Diary' : 'บันทึกลงไดอารี่'}</span>
+                          </button>
+                        )}
                       {onImportHealthConnect && (
                         <button
                           type="button"

@@ -240,7 +240,7 @@ const TOUR_SLIDES: TourSlideMeta[] = [
     bulletsTh: [
       'แต่งห้องนั่งเล่นและสวนแมวด้วยของเล่นจากเหรียญ Milestone',
       'ดูกราฟเช็กความอิ่มและความสุขของน้องแมวทุกตัวได้ในหน้าเดียว',
-      'ปลดล็อคแมวซีเคร็ตที่ซ่อนอยู่พร้อมสกิลพิเศษติดตัวถาวร',
+      'ปลดล็อกแมวซีเคร็ตที่ซ่อนอยู่พร้อมสกิลพิเศษติดตัวถาวร',
     ],
     bulletsEn: [
       'Decorate the cat living room & garden with Milestone rewards',
@@ -720,7 +720,7 @@ export const FirstTimeOnboardingModal: React.FC<FirstTimeOnboardingModalProps> =
                 {isEn ? 'Secret Cats' : 'ตามหาแมวลับ'}
               </div>
               <div className="text-[10px] text-amber-800/80 dark:text-amber-200/80 leading-snug">
-                {isEn ? 'Unlock rare buffs' : 'ปลดล็อคสกิลพิเศษ'}
+                {isEn ? 'Unlock rare buffs' : 'ปลดล็อกสกิลพิเศษ'}
               </div>
             </div>
           </div>
@@ -1365,7 +1365,7 @@ export const FirstTimeOnboardingModal: React.FC<FirstTimeOnboardingModalProps> =
                       ? 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border border-emerald-300/60 dark:border-emerald-700/50'
                       : trialLogged
                       ? 'bg-[#C26D27] hover:bg-[#A65B1D] text-white shadow-sm'
-                      : 'bg-black/5 dark:bg-white/5 text-[#5E6B63]/60 dark:text-[#98A69D]/50 border border-black/8 dark:border-white/8 cursor-not-allowed'
+                      : 'bg-black/5 dark:bg-white/5 text-[#536159] dark:text-[#A6B4AB] border border-black/8 dark:border-white/8 cursor-not-allowed'
                   }`}
                 >
                   <span className="flex items-center gap-2 min-w-0">

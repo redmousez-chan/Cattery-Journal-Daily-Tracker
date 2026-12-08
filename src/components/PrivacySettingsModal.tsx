@@ -36,7 +36,6 @@ import {
   Heart,
   HeartPulse,
   HelpCircle,
-  Home,
   KeyRound,
   LayoutGrid,
   Link2,
@@ -61,7 +60,6 @@ import {
   Upload,
   User,
   Users,
-  Watch,
   WifiOff,
   X,
 } from 'lucide-react';
@@ -127,6 +125,7 @@ import {
   isWebBluetoothSupported,
   parseHealthExportFile,
   playGentleAlertChime,
+  stripRawHealthFieldsFromDailyLogs,
 } from '../services/weatherAndHealth';
 import {
   openNativeHealthConnectSettings,
@@ -608,7 +607,7 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
     },
     {
       id: 'sync',
-      label: isEn ? 'Sync & Backup' : 'ซิงค์ & สำรองข้อมูล',
+      label: isEn ? 'Sync & Backup' : 'ซิงก์ & สำรองข้อมูล',
       desc: googleOAuthReady
         ? isEn
           ? 'Cloud sync, Google Drive, Calendar, Health & local backup'
@@ -825,10 +824,10 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
 
       const msg = isEn
         ? `Synced Google Calendar (today: ${todayCount}, this week: ${weekCount}, total: ${gcalEvents.length} events).`
-        : `ซิงค์ Google Calendar สำเร็จ · วันนี้ ${todayCount} นัด · สัปดาห์นี้ ${weekCount} นัด (รวม ${gcalEvents.length} รายการ)`;
+        : `ซิงก์ Google Calendar สำเร็จ · วันนี้ ${todayCount} นัด · สัปดาห์นี้ ${weekCount} นัด (รวม ${gcalEvents.length} รายการ)`;
       notify(msg);
       onActionToast?.(
-        isEn ? 'Google Calendar Synced' : 'ซิงค์ Google Calendar สำเร็จ',
+        isEn ? 'Google Calendar Synced' : 'ซิงก์ Google Calendar สำเร็จ',
         msg
       );
     } catch (err: any) {
@@ -839,7 +838,7 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
           : 'การเชื่อมต่อ Google Calendar ถูกยกเลิกหรือมีข้อผิดพลาด');
       notify(errMsg);
       onActionToast?.(
-        isEn ? 'Google Calendar Sync' : 'ซิงค์ Google Calendar ไม่สำเร็จ',
+        isEn ? 'Google Calendar Sync' : 'ซิงก์ Google Calendar ไม่สำเร็จ',
         errMsg
       );
     } finally {
@@ -895,7 +894,7 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
           : `เชื่อมต่อบัญชี${roleLabel} (${email}) แล้ว · ดึงกิจกรรม Google Calendar มา ${calCount} รายการ`;
         notify(msg);
         onActionToast?.(
-          isEn ? 'Google Workspace Synced' : 'ซิงค์ Gmail & ปฏิทินสำเร็จ',
+          isEn ? 'Google Workspace Synced' : 'ซิงก์ Gmail & ปฏิทินสำเร็จ',
           msg
         );
       }
@@ -1167,7 +1166,7 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
         ? `Synced ${res.heartRateBpm} bpm from ${res.deviceName}`
         : `อ่านค่าชีพจร ${res.heartRateBpm} bpm จาก ${res.deviceName} แล้ว`;
       notify(msg);
-      onActionToast?.(isEn ? 'Bluetooth Heart Rate Synced' : 'ซิงค์ชีพจรจากนาฬิกาแล้ว', msg);
+      onActionToast?.(isEn ? 'Bluetooth Heart Rate Synced' : 'ซิงก์ชีพจรจากนาฬิกาแล้ว', msg);
     } catch (err: any) {
       notify(err?.message || (isEn ? 'Could not connect Bluetooth device' : 'ไม่สามารถเชื่อมต่ออุปกรณ์ Bluetooth ได้'));
     } finally {
@@ -1301,8 +1300,25 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
     }
   };
 
+  const buildSanitizedBackupPayload = () => {
+    const { healthData: _omittedHealthData, ...restState } = state;
+    void _omittedHealthData;
+    return {
+      ...restState,
+      dailyLogs: stripRawHealthFieldsFromDailyLogs(restState.dailyLogs),
+      privacy: {
+        ...state.privacy,
+        pinEnabled: false,
+        appPin: undefined,
+        pinHash: undefined,
+        biometricEnabled: false,
+        biometricCredentialId: undefined,
+      },
+    };
+  };
+
   const handleExportPlainJson = () => {
-    const blob = new Blob([JSON.stringify(state, null, 2)], {
+    const blob = new Blob([JSON.stringify(buildSanitizedBackupPayload(), null, 2)], {
       type: 'application/json;charset=utf-8',
     });
     triggerDownload(blob, `cattery-journal-export-${getLogicalTodayKey(state.customDayStart)}.json`);
@@ -1425,7 +1441,10 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
       notify('กรุณาตั้งรหัสผ่านสำหรับเข้ารหัสไฟล์อย่างน้อย 4 ตัวอักษร');
       return;
     }
-    const encrypted = await encryptBackupPayload(JSON.stringify(state), backupPass);
+    const encrypted = await encryptBackupPayload(
+      JSON.stringify(buildSanitizedBackupPayload()),
+      backupPass
+    );
     const blob = new Blob([encrypted], { type: 'application/json' });
     triggerDownload(blob, `cattery-journal-encrypted-backup-${getLogicalTodayKey(state.customDayStart)}.json`);
     notify('ส่งออกไฟล์สำรองข้อมูลแบบเข้ารหัส AES-GCM แล้ว');
@@ -1498,7 +1517,7 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
       notify(
         isEn
           ? `Signed in with Google (${connected.email}). Ready to sync with Google Drive.`
-          : `เข้าสู่ระบบ Google (${connected.email}) เรียบร้อย พร้อมซิงค์กับ Google Drive แล้วค่ะ`
+          : `เข้าสู่ระบบ Google (${connected.email}) เรียบร้อย พร้อมซิงก์กับ Google Drive แล้วค่ะ`
       );
     } catch (err: any) {
       notify(
@@ -1550,7 +1569,7 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
       const existingFileId = driveRemoteInfo?.id || state.driveBackupFileId;
       const result = await uploadBackupToGoogleDrive(
         token,
-        JSON.stringify(state, null, 2),
+        JSON.stringify(buildSanitizedBackupPayload(), null, 2),
         existingFileId
       );
       const syncedAt = new Date().toLocaleString(isEn ? 'en-US' : 'th-TH', {
@@ -1643,7 +1662,7 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
 
   const handleSaveToOtherCloudOrDevice = async () => {
     const filename = `cattery-journal-backup-${getLogicalTodayKey(state.customDayStart)}.json`;
-    const jsonString = JSON.stringify(state, null, 2);
+    const jsonString = JSON.stringify(buildSanitizedBackupPayload(), null, 2);
     const blob = new Blob([jsonString], { type: 'application/json;charset=utf-8' });
 
     // Try Web Share API with file (great on mobile for iCloud Drive / OneDrive / Dropbox / Files)
@@ -2057,7 +2076,7 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                   }
                 }
               }}
-              className="w-full pt-3 pb-1 text-center text-[11px] text-[#5E6B63]/75 dark:text-[#98A69D]/70 shrink-0 select-none hover:text-[#2F6B4F] transition-colors"
+              className="w-full pt-3 pb-1 text-center text-[11px] text-[#536159] dark:text-[#A6B4AB] shrink-0 select-none hover:text-[#2F6B4F] transition-colors"
             >
               Cattery Journal • v{APP_VERSION}
             </button>
@@ -3516,7 +3535,7 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                             <h3 className="text-sm sm:text-base font-bold text-[#1A2620] dark:text-white leading-snug">
                               {isEn
                                 ? 'Account & Cloud Backup'
-                                : 'บัญชีผู้ใช้และการซิงค์ข้อมูล (Cloud Backup)'}
+                                : 'บัญชีผู้ใช้และการซิงก์ข้อมูล (Cloud Backup)'}
                             </h3>
                             {!isPro ? (
                               <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#FFF6E6] dark:bg-[#2B2314] border border-[#D99B38]/40 text-[#9A6012] dark:text-[#F0B45A]">
@@ -3629,7 +3648,7 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                           <span>
                             {isEn
                               ? 'Unlock Cloud Sync & Account Login (Cattery Pro)'
-                              : 'ปลดล็อกการเชื่อมบัญชี & ซิงค์ Cloud (Cattery Pro)'}
+                              : 'ปลดล็อกการเชื่อมบัญชี & ซิงก์ Cloud (Cattery Pro)'}
                           </span>
                         </button>
                       ) : cloudUser ? (
@@ -3909,7 +3928,7 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                               ? 'Optional — min 4 chars to encrypt/decrypt'
                               : 'ไม่บังคับ — เว้นว่างหากไม่ต้องการเข้ารหัส (ขั้นต่ำ 4 ตัวอักษร)'
                           }
-                          className="w-full min-h-[44px] rounded-xl border border-black/12 dark:border-white/15 bg-white dark:bg-[#101714] px-3.5 text-sm text-[#1A2620] dark:text-white placeholder:text-[#5E6B63]/70 dark:placeholder:text-[#98A69D]/60"
+                          className="w-full min-h-[44px] rounded-xl border border-black/12 dark:border-white/15 bg-white dark:bg-[#101714] px-3.5 text-sm text-[#1A2620] dark:text-white placeholder:text-[#536159] dark:placeholder:text-[#A6B4AB]"
                         />
                       </div>
 
@@ -3953,7 +3972,7 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                         <h3 className="text-sm sm:text-base font-semibold flex flex-wrap items-center gap-2 break-words">
                           <Calendar className="w-4 h-4 text-[#2F6B4F] dark:text-[#7AC49D]" />
                           <span>
-                            {isEn ? 'Google Calendar & Gmail Sync' : 'ซิงค์ Google Calendar & อีเมล'}
+                            {isEn ? 'Google Calendar & Gmail Sync' : 'ซิงก์ Google Calendar & อีเมล'}
                           </span>
                           {!isPro ? (
                             <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#FFF6E6] dark:bg-[#2B2314] border border-[#D99B38]/40 text-[#9A6012] dark:text-[#F0B45A]">
@@ -4022,14 +4041,14 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                           {!isPro
                             ? isEn
                               ? 'Unlock Google Calendar & Email Sync (Pro)'
-                              : 'ปลดล็อกซิงค์ Google Calendar & อีเมล (Pro)'
+                              : 'ปลดล็อกซิงก์ Google Calendar & อีเมล (Pro)'
                             : syncBusy
                             ? isEn
                               ? 'Syncing Google Calendar...'
                               : 'กำลังดึงนัดหมายจาก Google Calendar...'
                             : isEn
                             ? 'Sync Google Calendar Now (Today & This Week)'
-                            : 'ซิงค์ Google Calendar ตอนนี้ (วันนี้ & สัปดาห์นี้)'}
+                            : 'ซิงก์ Google Calendar ตอนนี้ (วันนี้ & สัปดาห์นี้)'}
                         </span>
                       </button>
 
@@ -4157,7 +4176,7 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                                 <button
                                   type="button"
                                   onClick={() => handleRefreshAccount(acc)}
-                                  aria-label={isEn ? 'Refresh account' : 'ซิงค์บัญชีนี้ใหม่'}
+                                  aria-label={isEn ? 'Refresh account' : 'ซิงก์บัญชีนี้ใหม่'}
                                   className="min-h-[34px] min-w-[34px] rounded-lg hover:bg-black/5 dark:hover:bg-white/10 flex items-center justify-center"
                                 >
                                   <RefreshCw className={`w-3.5 h-3.5 ${syncBusy ? 'animate-spin' : ''}`} />
@@ -5425,7 +5444,7 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                                   className={`flex-1 min-h-[42px] px-3.5 rounded-xl border text-xs font-semibold transition-colors ${
                                     isDemoMode
                                       ? 'border-amber-600 bg-amber-600 hover:bg-amber-700 text-white'
-                                      : 'border-black/12 dark:border-white/15 bg-[#FAF8F4] dark:bg-white/5 text-[#5E6B63]/60 cursor-not-allowed'
+                                      : 'border-black/12 dark:border-white/15 bg-[#FAF8F4] dark:bg-white/5 text-[#536159] cursor-not-allowed'
                                   }`}
                                 >
                                   {isEn ? 'Exit Demo Mode' : 'ปิดโหมดจำลอง (คืนข้อมูลจริง)'}
@@ -5582,7 +5601,7 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                                 {isFamilyCloudMode
                                   ? isEn
                                     ? 'Live Cloud Sync'
-                                    : 'ซิงค์เรียลไทม์'
+                                    : 'ซิงก์เรียลไทม์'
                                   : isEn
                                   ? 'Local Mode'
                                   : 'โหมดในเครื่อง'}
@@ -5699,10 +5718,10 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                                 {!isPro
                                   ? isEn
                                     ? 'Google Live Sync (Pro)'
-                                    : 'ซิงค์ข้ามเครื่อง (Pro)'
+                                    : 'ซิงก์ข้ามเครื่อง (Pro)'
                                   : isEn
                                   ? 'Connect Google Live Sync'
-                                  : 'เชื่อม Google ซิงค์ข้ามเครื่อง'}
+                                  : 'เชื่อม Google ซิงก์ข้ามเครื่อง'}
                               </span>
                             </button>
                           )}

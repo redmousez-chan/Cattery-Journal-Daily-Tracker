@@ -32,6 +32,7 @@ import {
   readStoredAppPin,
   writeStoredAppPin,
 } from './appPinStorage';
+import { stripRawHealthFieldsFromDailyLogs } from './weatherAndHealth';
 
 export function isCapacitorNativePlatform(): boolean {
   try {
@@ -685,11 +686,19 @@ function stripUndefinedForFirestore(value: unknown, stripLargeImages = false): u
 }
 
 function buildSanitizedSnapshot(appState: AppState): Record<string, unknown> {
-  // Exclude volatile transient metadata & device-bound WebAuthn biometric credentials from cloud sync
+  // Exclude device-bound Health Connect records, WebAuthn biometrics, and local App PIN from cloud sync
+  const { healthData: _omittedHealthData, ...stateWithoutHealth } = appState;
+  void _omittedHealthData;
+
   const cleanState: Partial<AppState> = {
-    ...appState,
+    ...stateWithoutHealth,
+    // Strip raw Health Connect / wearable fields from dailyLogs so only goal progress, mood & diary entries sync to Cloud
+    dailyLogs: stripRawHealthFieldsFromDailyLogs(stateWithoutHealth.dailyLogs),
     privacy: {
       ...(appState.privacy || { pinEnabled: false, biometricEnabled: false, autoLockMinutes: 0 }),
+      pinEnabled: false,
+      appPin: undefined,
+      pinHash: undefined,
       biometricEnabled: false,
       biometricCredentialId: undefined,
     },
@@ -744,11 +753,6 @@ export async function pushJournalToCloud(
   const userName = (appState.userName || user.displayName || 'Cattery User').slice(0, 100);
   const deviceLabel = getDeviceLabel().slice(0, 120);
   const snapshot = buildSanitizedSnapshot(appState);
-  const resolvedAppPin = appState?.privacy?.pinEnabled
-    ? isValidFourDigitPin(appState?.privacy?.appPin)
-      ? appState.privacy.appPin
-      : readStoredAppPin()
-    : '';
 
   let existingCreatedAt: unknown = null;
   try {
@@ -767,7 +771,8 @@ export async function pushJournalToCloud(
       schemaVersion: SCHEMA_VERSION,
       userName,
       deviceLabel,
-      appPin: resolvedAppPin,
+      // App PIN is strictly on-device; keep empty string to scrub any legacy plaintext PIN in Firestore
+      appPin: '',
       stats,
       snapshot,
       createdAt: isUpdate ? existingCreatedAt : serverTimestamp(),
@@ -784,25 +789,29 @@ export async function pushJournalToCloud(
 }
 
 /**
- * Lightweight direct sync of the user's 4-digit `appPin` field to `users/{uid}` in Firestore.
- * Safe no-op if offline or if the user document has not been initialized yet (full sync will create it).
+ * App PIN is now stored strictly on-device for privacy.
+ * Calling this scrubs any legacy plaintext `appPin` previously stored in `users/{uid}`.
  */
 export async function saveAppPinToFirestore(
   user: CloudUserProfile,
-  appPin: string
+  _appPin: string
 ): Promise<boolean> {
+  void _appPin;
   if (!db || !user?.uid) return false;
-  const cleanPin = isValidFourDigitPin(appPin) ? appPin : '';
   const docRef = doc(db, CLOUD_SYNC_COLLECTION, user.uid);
   try {
     const existingSnap = await getDoc(docRef);
     if (!existingSnap.exists()) {
       return false;
     }
+    const existingPin = existingSnap.data()?.appPin;
+    if (!existingPin) {
+      return true;
+    }
     await setDoc(
       docRef,
       {
-        appPin: cleanPin,
+        appPin: '',
         updatedAt: serverTimestamp(),
       },
       { merge: true }
@@ -824,38 +833,41 @@ function parseCloudSnapshotDoc(
     const rawStats =
       data.stats && typeof data.stats === 'object' ? (data.stats as Record<string, unknown>) : {};
     const snapshotObj = data.snapshot as AppState;
-    const hasTopLevelPin = typeof data.appPin === 'string';
-    const remoteAppPin = isValidFourDigitPin(data.appPin)
+    const localPin = readStoredAppPin();
+    const legacyRemotePin = isValidFourDigitPin(data.appPin)
       ? data.appPin
       : isValidFourDigitPin(snapshotObj?.privacy?.appPin)
       ? snapshotObj.privacy.appPin
       : '';
-
-    if (hasTopLevelPin) {
-      writeStoredAppPin(remoteAppPin);
+    // Keep device-local PIN if already configured; fall back to legacy remote PIN only on migration
+    const effectivePin = localPin || legacyRemotePin;
+    if (!localPin && legacyRemotePin) {
+      writeStoredAppPin(legacyRemotePin);
     }
 
     const basePriv: Partial<AppState['privacy']> = snapshotObj?.privacy || {};
-    const mergedSnapshot: AppState = hasTopLevelPin
-      ? {
-          ...snapshotObj,
-          privacy: {
-            ...basePriv,
-            appPin: remoteAppPin || undefined,
-            pinEnabled: Boolean(remoteAppPin),
-            biometricEnabled: Boolean(basePriv.biometricEnabled),
-            hideFinancialAmounts: Boolean(basePriv.hideFinancialAmounts),
-            localOnlyMode: basePriv.localOnlyMode ?? true,
-          },
-        }
-      : snapshotObj;
+    const { healthData: _omittedRemoteHealth, ...snapshotWithoutHealth } = snapshotObj;
+    void _omittedRemoteHealth;
+
+    const mergedSnapshot: AppState = {
+      ...snapshotWithoutHealth,
+      dailyLogs: stripRawHealthFieldsFromDailyLogs(snapshotWithoutHealth.dailyLogs),
+      privacy: {
+        ...basePriv,
+        appPin: effectivePin || undefined,
+        pinEnabled: Boolean(effectivePin),
+        biometricEnabled: Boolean(basePriv.biometricEnabled),
+        hideFinancialAmounts: Boolean(basePriv.hideFinancialAmounts),
+        localOnlyMode: basePriv.localOnlyMode ?? true,
+      },
+    };
 
     return {
       ownerId: String(data.ownerId || user.uid),
       schemaVersion: Number.isFinite(Number(data.schemaVersion)) ? Number(data.schemaVersion) : 1,
       userName: String(data.userName || ''),
       deviceLabel: String(data.deviceLabel || ''),
-      appPin: remoteAppPin || undefined,
+      appPin: effectivePin || undefined,
       stats: {
         goalsCount: Number.isFinite(Number(rawStats.goalsCount)) ? Number(rawStats.goalsCount) : 0,
         entriesCount: Number.isFinite(Number(rawStats.entriesCount))

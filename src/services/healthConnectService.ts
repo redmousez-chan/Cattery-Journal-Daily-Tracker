@@ -162,9 +162,9 @@ export async function requestHealthConnectPermissions(): Promise<HealthConnectPe
       deniedTypes: [],
       errorCode: 'not_android_native',
       messageTh:
-        'การเชื่อมต่อ Health Connect อัตโนมัติทำงานบนแอป Android (.apk) — บนเว็บหรือ iPad ข้อมูลจะซิงก์มาให้เองผ่าน Cloud Firestore หรือเลือกนำเข้าไฟล์ด้านล่างได้ค่ะ',
+        'การเชื่อมต่อ Health Connect อัตโนมัติทำงานบนแอป Android (.apk) โดยเก็บข้อมูลสุขภาพดิบไว้เฉพาะในเครื่อง ส่วนความคืบหน้าเป้าหมายและบันทึกไดอารี่ที่คุณกดบันทึกจะซิงก์ผ่าน Cloud ได้ตามปกติค่ะ',
       messageEn:
-        'Automatic Health Connect sync runs inside the Android (.apk) app. On Web or iPad, health data syncs automatically via Cloud Firestore or file import below.',
+        'Automatic Health Connect sync runs inside the Android (.apk) app and keeps raw health data on-device only. Goal progress and saved diary notes still sync via Cloud.',
     };
   }
 
@@ -482,9 +482,9 @@ export async function syncHealthConnectData(options?: {
       authorizedTypes: [],
       errorCode: 'not_android_native',
       messageTh:
-        'การซิงก์อัตโนมัติผ่าน Health Connect รองรับเมื่อใช้งานในแอป Android (.apk) — บนเว็บหรือ iPad สามารถรับข้อมูลสุขภาพที่ซิงก์มาจากเครื่อง Android ผ่าน Cloud Firestore ได้ทันทีค่ะ',
+        'การซิงก์อัตโนมัติผ่าน Health Connect รองรับในแอป Android (.apk) และเก็บข้อมูลสุขภาพดิบเฉพาะในเครื่อง เพื่อความปลอดภัยตามนโยบาย Google Play — สามารถนำเข้าไฟล์หรือบันทึกสรุปลงไดอารี่เพื่อซิงก์ข้ามเครื่องได้ค่ะ',
       messageEn:
-        'Automatic native Health Connect sync runs inside the Android (.apk) app. On Web or iPad, health records sync automatically from your Android device via Cloud Firestore.',
+        'Automatic Health Connect sync runs inside the Android (.apk) app and keeps raw health records strictly on-device per Google Play policy. Goal progress and saved diary summaries sync across devices.',
     };
   }
 

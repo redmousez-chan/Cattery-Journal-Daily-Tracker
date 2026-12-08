@@ -138,6 +138,7 @@ export const AppSplashScreen: React.FC<AppSplashScreenProps> = ({
           ? 'Opening the Cattery and preparing your journal'
           : 'กำลังเปิดประตูบ้านแมวและเตรียมสมุดบันทึก'
       }
+      data-no-safe-top="true"
       className={`fixed inset-0 z-[120] flex flex-col items-center justify-center px-6 bg-[#FDFBF7] dark:bg-[#131B16] text-[#1A2620] dark:text-[#EDF2EE] transition-opacity duration-350 select-none ${
         fadingOut ? 'opacity-0 pointer-events-none' : 'opacity-100'
       }`}

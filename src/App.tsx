@@ -3,7 +3,6 @@ import {
   BarChart3,
   BellOff,
   BellRing,
-  BookHeart,
   BookOpen,
   Cat,
   Check,
@@ -25,7 +24,6 @@ import {
   X,
 } from 'lucide-react';
 import {
-  CAT_COATS,
   CAT_ROOM_SHOP_MAP,
   DIMENSION_FOLDER_MAP,
   DIMENSION_MAP,
@@ -82,7 +80,10 @@ import {
 } from './services/firebaseCloudSync';
 import { App as CapacitorApp } from '@capacitor/app';
 import { useOnlineStatus } from './hooks/usePWAInstall';
-import { playGentleAlertChime } from './services/weatherAndHealth';
+import {
+  playGentleAlertChime,
+  stripRawHealthFieldsFromDailyLogs,
+} from './services/weatherAndHealth';
 import {
   isAndroidNativeHealthConnectPlatform,
   syncHealthConnectData,
@@ -108,6 +109,7 @@ import {
   purchaseCatteryPro,
   readDevModeStored,
   readIsProStored,
+  reconcileProEntitlementWithNativeBilling,
   restoreCatteryProPurchase,
   writeDevModeStored,
   type ProPaywallReason,
@@ -333,6 +335,7 @@ export default function App() {
     setHealthConnectSettings,
     applyHealthConnectImport,
     syncHealthConnectGoalsNow,
+    saveHealthSummaryToDiary,
     dismissGoalReminderToday,
     restoreGoalReminderToday,
     dismissWelcomeOnboarding,
@@ -346,7 +349,6 @@ export default function App() {
     setFamilyAvatarEmoji,
     setFamilyRoomLink,
     setLocalFamilyRoom,
-    linkGoalToFamily,
     unlockFamilySecretCats,
     syncProGiftCat,
     lastAutoLinkEvent,
@@ -420,6 +422,15 @@ export default function App() {
     useState<FamilySharedGoal | null>(null);
   const [completionGoalId, setCompletionGoalId] = useState<string | null>(null);
   const [plannerLaunchTarget, setPlannerLaunchTarget] = useState<PlannerLaunchTarget | null>(null);
+  const [plannerSelectedDate, setPlannerSelectedDate] = useState<string>(() =>
+    getLogicalTodayKey(state.customDayStart)
+  );
+  const tabScrollPositionsRef = useRef<Record<MainTab, number>>({
+    dashboard: 0,
+    goals: 0,
+    planner: 0,
+    garden: 0,
+  });
   const [onboardingStartStage, setOnboardingStartStage] = useState<OnboardingStartStage>(() => {
     try {
       return !localStorage.getItem(LANGUAGE_CHOSEN_KEY) ? 'language' : 'goal';
@@ -467,6 +478,17 @@ export default function App() {
   const [isPro, setIsPro] = useState<boolean>(() => readIsProStored());
   const [devModeUnlocked, setDevModeUnlocked] = useState<boolean>(() => readDevModeStored());
   const [proPaywallReason, setProPaywallReason] = useState<ProPaywallReason | null>(null);
+
+  // Silently reconcile local Pro status with Google Play Billing on native app boot
+  useEffect(() => {
+    let active = true;
+    void reconcileProEntitlementWithNativeBilling().then((verifiedPro) => {
+      if (active) setIsPro(verifiedPro);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   // Automatically unlock (or lock) the exclusive Cattery Pro Gift Cat (Crystal Cat) whenever Pro entitlement changes
   useEffect(() => {
@@ -540,7 +562,18 @@ export default function App() {
   }, [resetAllData]);
 
   const handleSetActiveTab = useCallback((tab: MainTab) => {
-    setActiveTab(tab);
+    setActiveTab((prev) => {
+      if (typeof window !== 'undefined') {
+        tabScrollPositionsRef.current[prev] = window.scrollY;
+      }
+      if (prev !== tab && typeof window !== 'undefined') {
+        const targetY = tabScrollPositionsRef.current[tab] ?? 0;
+        window.requestAnimationFrame(() => {
+          window.scrollTo({ top: targetY, behavior: 'auto' });
+        });
+      }
+      return tab;
+    });
     setCustomizeMode(false);
   }, []);
 
@@ -561,22 +594,28 @@ export default function App() {
     }
   }, []);
 
-  // Unified Global Toast Notification (single-slot override, monotonic unique key, reliable useEffect auto-dismiss + fade-out)
+  // Unified Global Toast Notification (single-slot override, monotonic unique key, optional quick-jump action)
   const [toastMessage, setToastMessage] = useState<{
     id: string;
     title: string;
     detail?: string;
     variant?: 'default' | 'autolink';
+    action?: { label: string; onClick: () => void };
   } | null>(null);
   const [toastFading, setToastFading] = useState(false);
   const toastSeqRef = useRef(0);
 
   const showActionToast = useCallback(
-    (title: string, detail?: string, variant: 'default' | 'autolink' = 'default') => {
+    (
+      title: string,
+      detail?: string,
+      variant: 'default' | 'autolink' = 'default',
+      action?: { label: string; onClick: () => void }
+    ) => {
       toastSeqRef.current += 1;
       const id = `toast-${Date.now()}-${toastSeqRef.current}`;
       setToastFading(false);
-      setToastMessage({ id, title, detail, variant });
+      setToastMessage({ id, title, detail, variant, action });
     },
     []
   );
@@ -754,7 +793,6 @@ export default function App() {
   // FAMILY & COUPLE CO-OP SPACE (LIVE FIRESTORE + LOCAL HOUSEHOLD MODE)
   // =========================================================================
   const [cloudFamilyRoom, setCloudFamilyRoom] = useState<FamilyRoom | null>(null);
-  const [familyBusy, setFamilyBusy] = useState(false);
   const lastMemberSyncSigRef = useRef<string>('');
 
   const activeFamilyRoom: FamilyRoom | null = cloudUser
@@ -915,38 +953,33 @@ export default function App() {
 
   const handleCreateFamilyRoom = useCallback(
     async (roomName: string, useCloud: boolean) => {
-      setFamilyBusy(true);
-      try {
-        const ownerProfile = buildCurrentMemberProfile('owner');
-        if (useCloud && cloudUser) {
-          const created = await createCloudFamilyRoom(cloudUser, roomName, ownerProfile);
-          setCloudFamilyRoom(created);
-          setFamilyRoomLink(created.roomId, created.inviteCode);
-          showActionToast(
-            state.language === 'en' ? `Created "${created.roomName}"` : `สร้างบ้าน "${created.roomName}" แล้ว`,
-            state.language === 'en'
-              ? `Invite code: ${created.inviteCode}`
-              : `รหัสเชิญสมาชิก: ${created.inviteCode}`
-          );
-        } else {
-          const localCreated = createLocalFallbackRoom(
-            effectiveFamilyUid,
-            roomName,
-            ownerProfile,
-            state.language
-          );
-          setLocalFamilyRoom(localCreated);
-          showActionToast(
-            state.language === 'en'
-              ? `Created "${localCreated.roomName}"`
-              : `สร้างบ้าน "${localCreated.roomName}" เรียบร้อยแล้ว`,
-            state.language === 'en'
-              ? `Invite code: ${localCreated.inviteCode} · Ready with demo partner`
-              : `รหัสเชิญ: ${localCreated.inviteCode} · พร้อมสมาชิกจำลองให้ทดลองทันที`
-          );
-        }
-      } finally {
-        setFamilyBusy(false);
+      const ownerProfile = buildCurrentMemberProfile('owner');
+      if (useCloud && cloudUser) {
+        const created = await createCloudFamilyRoom(cloudUser, roomName, ownerProfile);
+        setCloudFamilyRoom(created);
+        setFamilyRoomLink(created.roomId, created.inviteCode);
+        showActionToast(
+          state.language === 'en' ? `Created "${created.roomName}"` : `สร้างบ้าน "${created.roomName}" แล้ว`,
+          state.language === 'en'
+            ? `Invite code: ${created.inviteCode}`
+            : `รหัสเชิญสมาชิก: ${created.inviteCode}`
+        );
+      } else {
+        const localCreated = createLocalFallbackRoom(
+          effectiveFamilyUid,
+          roomName,
+          ownerProfile,
+          state.language
+        );
+        setLocalFamilyRoom(localCreated);
+        showActionToast(
+          state.language === 'en'
+            ? `Created "${localCreated.roomName}"`
+            : `สร้างบ้าน "${localCreated.roomName}" เรียบร้อยแล้ว`,
+          state.language === 'en'
+            ? `Invite code: ${localCreated.inviteCode} · Ready with demo partner`
+            : `รหัสเชิญ: ${localCreated.inviteCode} · พร้อมสมาชิกจำลองให้ทดลองทันที`
+        );
       }
     },
     [
@@ -962,69 +995,59 @@ export default function App() {
 
   const handleJoinFamilyRoom = useCallback(
     async (inviteCode: string) => {
-      setFamilyBusy(true);
-      try {
-        let user = cloudUser;
-        if (!user) {
-          try {
-            user = await signInCloudGoogle();
-          } catch (signInErr) {
-            const rawCode =
-              signInErr && typeof signInErr === 'object' && 'code' in signInErr
-                ? String((signInErr as { code?: unknown }).code)
-                : '';
-            if (rawCode !== 'auth/popup-closed-by-user' && rawCode !== 'auth/cancelled-popup-request') {
-              const rawMsg =
-                signInErr instanceof Error
-                  ? signInErr.message
-                  : String(signInErr || 'Google Sign-In failed');
-              const formatted = formatFirebaseAuthError(signInErr, state.language === 'en');
-              setAuthErrorDialog({
-                title: formatted.title,
-                message: rawMsg || formatted.detail,
-              });
-              showActionToast(formatted.title, formatted.detail);
-            }
-            return;
+      let user = cloudUser;
+      if (!user) {
+        try {
+          user = await signInCloudGoogle();
+        } catch (signInErr) {
+          const rawCode =
+            signInErr && typeof signInErr === 'object' && 'code' in signInErr
+              ? String((signInErr as { code?: unknown }).code)
+              : '';
+          if (rawCode !== 'auth/popup-closed-by-user' && rawCode !== 'auth/cancelled-popup-request') {
+            const rawMsg =
+              signInErr instanceof Error
+                ? signInErr.message
+                : String(signInErr || 'Google Sign-In failed');
+            const formatted = formatFirebaseAuthError(signInErr, state.language === 'en');
+            setAuthErrorDialog({
+              title: formatted.title,
+              message: rawMsg || formatted.detail,
+            });
+            showActionToast(formatted.title, formatted.detail);
           }
-          setCloudUser(user);
-          setCloudSyncMeta({ cloudSyncEnabled: true, cloudAccountEmail: user.email });
+          return;
         }
-        const memberProfile = buildCurrentMemberProfile('member');
-        const joined = await joinCloudFamilyRoomByCode(user, inviteCode, memberProfile);
-        setCloudFamilyRoom(joined);
-        setFamilyRoomLink(joined.roomId, joined.inviteCode);
-        showActionToast(
-          state.language === 'en'
-            ? `Welcome to "${joined.roomName}"!`
-            : `ยินดีต้อนรับสู่ "${joined.roomName}"!`,
-          state.language === 'en'
-            ? 'Your shared goals and family cats are now synced'
-            : 'พร้อมช่วยกันทำเป้าหมายและปลดล็อกแมวครอบครัวไปด้วยกันแล้ว'
-        );
-      } finally {
-        setFamilyBusy(false);
+        setCloudUser(user);
+        setCloudSyncMeta({ cloudSyncEnabled: true, cloudAccountEmail: user.email });
       }
+      const memberProfile = buildCurrentMemberProfile('member');
+      const joined = await joinCloudFamilyRoomByCode(user, inviteCode, memberProfile);
+      setCloudFamilyRoom(joined);
+      setFamilyRoomLink(joined.roomId, joined.inviteCode);
+      showActionToast(
+        state.language === 'en'
+          ? `Welcome to "${joined.roomName}"!`
+          : `ยินดีต้อนรับสู่ "${joined.roomName}"!`,
+        state.language === 'en'
+          ? 'Your shared goals and family cats are now synced'
+          : 'พร้อมช่วยกันทำเป้าหมายและปลดล็อกแมวครอบครัวไปด้วยกันแล้ว'
+      );
     },
     [buildCurrentMemberProfile, cloudUser, setCloudSyncMeta, setFamilyRoomLink, showActionToast, state.language]
   );
 
   const handleLeaveFamilyRoom = useCallback(async () => {
-    setFamilyBusy(true);
-    try {
-      if (isFamilyCloudMode && cloudFamilyRoom && cloudUser) {
-        await leaveCloudFamilyRoom(cloudFamilyRoom, cloudUser.uid);
-        setCloudFamilyRoom(null);
-        setFamilyRoomLink(undefined, undefined);
-      } else {
-        setLocalFamilyRoom(null);
-      }
-      showActionToast(
-        state.language === 'en' ? 'Left family home' : 'ออกจากบ้านครอบครัวแล้ว'
-      );
-    } finally {
-      setFamilyBusy(false);
+    if (isFamilyCloudMode && cloudFamilyRoom && cloudUser) {
+      await leaveCloudFamilyRoom(cloudFamilyRoom, cloudUser.uid);
+      setCloudFamilyRoom(null);
+      setFamilyRoomLink(undefined, undefined);
+    } else {
+      setLocalFamilyRoom(null);
     }
+    showActionToast(
+      state.language === 'en' ? 'Left family home' : 'ออกจากบ้านครอบครัวแล้ว'
+    );
   }, [cloudFamilyRoom, cloudUser, isFamilyCloudMode, setFamilyRoomLink, setLocalFamilyRoom, showActionToast, state.language]);
 
   const handleAddLocalFamilyMember = useCallback(
@@ -1058,108 +1081,6 @@ export default function App() {
       );
     },
     [setLocalFamilyRoom, showActionToast, state.customDayStart, state.language]
-  );
-
-  const handleAddFamilySharedGoal = useCallback(
-    async (input: {
-      title: string;
-      description?: string;
-      dimension: LifeDimension;
-      unit: string;
-      targetTotal: number;
-      dailyStepHint?: number;
-      targetDate: string;
-      catCoat: CatCoat;
-      trackingMode?: 'cumulative' | 'periodic';
-      frequency?: 'daily' | 'weekly' | 'monthly';
-      periodTarget?: number;
-    }) => {
-      if (!activeFamilyRoom) return;
-      const creatorName =
-        activeFamilyRoom.members?.[effectiveFamilyUid]?.displayName ||
-        state.userName ||
-        'สมาชิกบ้าน';
-      const newGoal = buildSharedCoopGoal({
-        ...input,
-        createdByUid: effectiveFamilyUid,
-        createdByName: creatorName,
-      });
-      const nextGoals = [newGoal, ...(activeFamilyRoom.sharedGoals || [])];
-      if (isFamilyCloudMode && cloudFamilyRoom) {
-        await persistCloudRoomExtras(cloudFamilyRoom.roomId, { sharedGoals: nextGoals });
-      } else {
-        setLocalFamilyRoom((prev) =>
-          prev ? { ...prev, sharedGoals: nextGoals, updatedAt: new Date().toISOString() } : prev
-        );
-      }
-      showActionToast(
-        state.language === 'en' ? 'Added shared family goal!' : 'เพิ่มเป้าหมายครอบครัวแล้ว!',
-        newGoal.title
-      );
-    },
-    [activeFamilyRoom, cloudFamilyRoom, effectiveFamilyUid, isFamilyCloudMode, setLocalFamilyRoom, showActionToast, state.language, state.userName]
-  );
-
-  const handleSharePersonalGoalToFamily = useCallback(
-    async (goal: Goal) => {
-      if (!activeFamilyRoom) return;
-      const creatorName =
-        activeFamilyRoom.members?.[effectiveFamilyUid]?.displayName ||
-        state.userName ||
-        'สมาชิกบ้าน';
-      const linkedCat = state.cats.find((c) => c.goalId === goal.id);
-      const mappedFamilyFreq: 'daily' | 'weekly' | 'monthly' =
-        goal.frequency === 'monthly'
-          ? 'monthly'
-          : goal.frequency === 'weekly_once' || goal.frequency === 'custom_weekly'
-          ? 'weekly'
-          : 'daily';
-      const sharedGoal = buildSharedCoopGoal({
-        title: goal.title,
-        description: goal.vision,
-        dimension: goal.dimension,
-        unit: goal.unit,
-        targetTotal: goal.totalTarget,
-        dailyStepHint: goal.dailyTarget,
-        targetDate: goal.targetDate,
-        catCoat: goal.catCoat,
-        catName:
-          linkedCat && linkedCat.name !== 'น้องแมวปริศนา' ? linkedCat.name : undefined,
-        createdByUid: effectiveFamilyUid,
-        createdByName: creatorName,
-        trackingMode: goal.trackingMode || 'periodic',
-        frequency: mappedFamilyFreq,
-        periodTarget:
-          goal.periodTarget ??
-          (mappedFamilyFreq === 'monthly'
-            ? goal.monthlyTarget ?? goal.dailyTarget
-            : mappedFamilyFreq === 'weekly'
-            ? goal.weeklyTarget ?? goal.dailyTarget
-            : goal.dailyTarget),
-      });
-      if (goal.currentProgress > 0) {
-        sharedGoal.currentTotal = goal.currentProgress;
-        sharedGoal.contributions[effectiveFamilyUid] = {
-          displayName: creatorName,
-          amount: goal.currentProgress,
-          lastUpdatedAt: new Date().toISOString(),
-        };
-      }
-      const nextGoals = [sharedGoal, ...(activeFamilyRoom.sharedGoals || [])];
-      if (isFamilyCloudMode && cloudFamilyRoom) {
-        await persistCloudRoomExtras(cloudFamilyRoom.roomId, { sharedGoals: nextGoals });
-      } else {
-        setLocalFamilyRoom((prev) =>
-          prev ? { ...prev, sharedGoals: nextGoals, updatedAt: new Date().toISOString() } : prev
-        );
-      }
-      linkGoalToFamily(goal.id, sharedGoal.id);
-      showActionToast(
-        state.language === 'en' ? 'Shared goal with your family!' : 'แชร์เป้าหมายเข้าบ้านครอบครัวแล้ว!',
-        goal.title
-      );
-    },
-    [activeFamilyRoom, cloudFamilyRoom, effectiveFamilyUid, isFamilyCloudMode, linkGoalToFamily, setLocalFamilyRoom, showActionToast, state.cats, state.language, state.userName]
   );
 
   const handleLogFamilyGoalProgress = useCallback(
@@ -1287,24 +1208,6 @@ export default function App() {
       state.userName,
       unlockFamilySecretCats,
     ]
-  );
-
-  const handleDeleteFamilyGoal = useCallback(
-    async (goalId: string) => {
-      if (!activeFamilyRoom) return;
-      const nextGoals = activeFamilyRoom.sharedGoals.filter((g) => g.id !== goalId);
-      if (isFamilyCloudMode && cloudFamilyRoom) {
-        await persistCloudRoomExtras(cloudFamilyRoom.roomId, { sharedGoals: nextGoals });
-      } else {
-        setLocalFamilyRoom((prev) =>
-          prev ? { ...prev, sharedGoals: nextGoals, updatedAt: new Date().toISOString() } : prev
-        );
-      }
-      showActionToast(
-        state.language === 'en' ? 'Removed shared goal' : 'ลบเป้าหมายร่วมกันแล้ว'
-      );
-    },
-    [activeFamilyRoom, cloudFamilyRoom, isFamilyCloudMode, setLocalFamilyRoom, showActionToast, state.language]
   );
 
   const handleSendFamilyCheer = useCallback(
@@ -1679,10 +1582,18 @@ export default function App() {
       lastCloudSyncAt: _lastCloudSyncAt,
       cloudAccountEmail: _cloudAccountEmail,
       cloudSyncEnabled: _cloudSyncEnabled,
+      healthData: _healthData,
       ...syncableState
     } = target;
+    void _lastCloudSyncAt;
+    void _cloudAccountEmail;
+    void _cloudSyncEnabled;
+    void _healthData;
     try {
-      return JSON.stringify(syncableState);
+      return JSON.stringify({
+        ...syncableState,
+        dailyLogs: stripRawHealthFieldsFromDailyLogs(syncableState.dailyLogs),
+      });
     } catch {
       return String(Date.now());
     }
@@ -2300,6 +2211,8 @@ export default function App() {
         lastNativeHealthAutoSyncMsRef.current = Date.now();
 
         let updatedGoalCount = 0;
+        let foodEarned = 0;
+        let xpEarned = 0;
         let coinsEarned = 0;
         if (result.records.length > 0) {
           const importOutcome = applyHealthConnectImport(result.records, {
@@ -2309,6 +2222,8 @@ export default function App() {
             nativeAutoSyncEnabled: true,
           });
           updatedGoalCount = importOutcome.updatedGoalTitles.length;
+          foodEarned = importOutcome.foodEarned;
+          xpEarned = importOutcome.xpEarned;
           coinsEarned = importOutcome.coinsEarned;
         } else {
           setHealthConnectSettings({
@@ -2321,12 +2236,8 @@ export default function App() {
           });
         }
 
-        // Push updated healthData to Cloud Firestore immediately so iPad & web stay in sync
-        if (cloudUser && (typeof navigator === 'undefined' || navigator.onLine)) {
-          window.setTimeout(() => {
-            void handleSyncCloudNow(true, cloudUser);
-          }, 180);
-        }
+        // Raw Health Connect records remain strictly on-device per Google Play policy.
+        // Updated goal progress & cat food/XP sync automatically via sanitized Cloud Sync.
 
         if (!silent) {
           const detailParts: string[] = [];
@@ -2352,22 +2263,31 @@ export default function App() {
             );
           }
           if (updatedGoalCount > 0) {
+            const rewardBits: string[] = [];
+            if (foodEarned > 0) {
+              rewardBits.push(
+                curState.language === 'en' ? `+${foodEarned} cat food` : `+${foodEarned} อาหารแมว`
+              );
+            }
+            if (xpEarned > 0) {
+              rewardBits.push(`+${xpEarned} XP`);
+            }
+            if (coinsEarned > 0 && rewardBits.length === 0) {
+              rewardBits.push(
+                curState.language === 'en' ? `+${coinsEarned} coins` : `+${coinsEarned} เหรียญ`
+              );
+            }
             detailParts.push(
               curState.language === 'en'
-                ? `Updated ${updatedGoalCount} goal(s)${coinsEarned ? ` (+${coinsEarned} coins)` : ''}`
-                : `อัปเดต ${updatedGoalCount} เป้าหมาย${coinsEarned ? ` (+${coinsEarned} เหรียญ)` : ''}`
-            );
-          }
-          if (cloudUser) {
-            detailParts.push(
-              curState.language === 'en' ? 'Synced to Cloud' : 'ซิงก์ขึ้นคลาวด์แล้ว'
+                ? `Updated ${updatedGoalCount} goal(s)${rewardBits.length ? ` (${rewardBits.join(', ')})` : ''}`
+                : `อัปเดต ${updatedGoalCount} เป้าหมาย${rewardBits.length ? ` (${rewardBits.join(', ')})` : ''}`
             );
           }
 
           showActionToast(
             curState.language === 'en'
-              ? 'Auto-Synced from Health Connect'
-              : 'ซิงก์อัตโนมัติจาก Health Connect แล้ว',
+              ? 'Synced from Health Connect'
+              : 'ซิงก์จาก Health Connect แล้ว',
             detailParts.length > 0
               ? detailParts.join(' · ')
               : curState.language === 'en'
@@ -2387,12 +2307,42 @@ export default function App() {
     },
     [
       applyHealthConnectImport,
-      cloudUser,
-      handleSyncCloudNow,
       isPro,
       setHealthConnectSettings,
       showActionToast,
     ]
+  );
+
+  const handleSaveHealthSummaryToDiary = useCallback(
+    (dateKey: string) => {
+      const res = saveHealthSummaryToDiary(dateKey);
+      if (res.saved) {
+        const curEn = latestStateRef.current.language === 'en';
+        showActionToast(
+          res.updated
+            ? curEn
+              ? 'Updated Health Summary in Diary'
+              : 'อัปเดตบันทึกสุขภาพในไดอารี่แล้ว'
+            : curEn
+            ? 'Saved Health Summary to Diary'
+            : 'บันทึกลงไดอารี่เรียบร้อยแล้ว',
+          res.summaryText,
+          'default',
+          {
+            label: curEn ? 'View Diary' : 'ดูในไดอารี่',
+            onClick: () => {
+              setHistoryInsightsOpen(false);
+              setAssistantOpen(false);
+              setPlannerSelectedDate(dateKey);
+              setPlannerLaunchTarget({ horizon: 'day', date: dateKey, diaryMode: true });
+              handleSetActiveTab('planner');
+            },
+          }
+        );
+      }
+      return res;
+    },
+    [saveHealthSummaryToDiary, showActionToast, handleSetActiveTab]
   );
 
   // Auto-sync Health Connect on Android APK launch & app resume when user enabled native connection
@@ -2464,6 +2414,134 @@ export default function App() {
     state.healthData?.nativeAutoSyncEnabled,
     handleSyncNativeHealthConnect,
   ]);
+
+  // Layered Back/Escape handler: closes ONLY the topmost open modal/overlay, or returns to Dashboard before exiting Android app
+  const backStateRef = useRef({
+    authErrorDialog,
+    proPaywallReason,
+    sharePayload,
+    recentlyUnlockedSecretCat,
+    recentlyUnlockedCat,
+    recentlyRevealedFamilyGoal,
+    recentlyReturnedCat,
+    completionGoalId,
+    selectedGoalDetailId,
+    globalSearchOpen,
+    historyInsightsOpen,
+    voiceNoteOpen,
+    quickNoteOpen,
+    quickTxOpen,
+    moodModalOpen,
+    tarotModalOpen,
+    assistantOpen,
+    onboardingOpen,
+    privacyOpen,
+    fabOpen,
+    customizeMode,
+    activeTab,
+  });
+  backStateRef.current = {
+    authErrorDialog,
+    proPaywallReason,
+    sharePayload,
+    recentlyUnlockedSecretCat,
+    recentlyUnlockedCat,
+    recentlyRevealedFamilyGoal,
+    recentlyReturnedCat,
+    completionGoalId,
+    selectedGoalDetailId,
+    globalSearchOpen,
+    historyInsightsOpen,
+    voiceNoteOpen,
+    quickNoteOpen,
+    quickTxOpen,
+    moodModalOpen,
+    tarotModalOpen,
+    assistantOpen,
+    onboardingOpen,
+    privacyOpen,
+    fabOpen,
+    customizeMode,
+    activeTab,
+  };
+
+  const closeTopmostLayer = useCallback((): boolean => {
+    const s = backStateRef.current;
+    if (s.authErrorDialog) { setAuthErrorDialog(null); return true; }
+    if (s.proPaywallReason) { setProPaywallReason(null); return true; }
+    if (s.sharePayload) { setSharePayload(null); return true; }
+    if (s.recentlyUnlockedSecretCat) { dismissUnlockedSecretCat(); return true; }
+    if (s.recentlyUnlockedCat) { dismissUnlockedCat(); return true; }
+    if (s.recentlyRevealedFamilyGoal) { setRecentlyRevealedFamilyGoal(null); return true; }
+    if (s.recentlyReturnedCat) { dismissReturnedCat(); return true; }
+    if (s.completionGoalId) { setCompletionGoalId(null); return true; }
+    if (s.selectedGoalDetailId) { setSelectedGoalDetailId(null); return true; }
+    if (s.globalSearchOpen) { setGlobalSearchOpen(false); return true; }
+    if (s.historyInsightsOpen) { setHistoryInsightsOpen(false); return true; }
+    if (s.voiceNoteOpen) { setVoiceNoteOpen(false); return true; }
+    if (s.quickNoteOpen) { setQuickNoteOpen(false); return true; }
+    if (s.quickTxOpen) { setQuickTxOpen(false); return true; }
+    if (s.moodModalOpen) { setMoodModalOpen(false); return true; }
+    if (s.tarotModalOpen) { setTarotModalOpen(false); return true; }
+    if (s.assistantOpen) { setAssistantOpen(false); return true; }
+    if (s.onboardingOpen) {
+      setOnboardingOpen(false);
+      setOnboardingTemplate(null);
+      setOnboardingDefaultFamily(false);
+      setEditingGoal(null);
+      return true;
+    }
+    if (s.privacyOpen) { setPrivacyOpen(false); return true; }
+    if (s.fabOpen) { setFabOpen(false); return true; }
+    if (s.customizeMode) { setCustomizeMode(false); return true; }
+    return false;
+  }, [dismissUnlockedSecretCat, dismissUnlockedCat, dismissReturnedCat]);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || e.defaultPrevented) return;
+      if (closeTopmostLayer()) {
+        e.preventDefault();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+
+    let cancelled = false;
+    let removeBackListener: (() => void) | null = null;
+    try {
+      void CapacitorApp.addListener('backButton', ({ canGoBack }) => {
+        if (cancelled) return;
+        if (closeTopmostLayer()) return;
+        if (backStateRef.current.activeTab !== 'dashboard') {
+          handleSetActiveTab('dashboard');
+          return;
+        }
+        if (canGoBack) {
+          window.history.back();
+        } else {
+          void CapacitorApp.exitApp();
+        }
+      })
+        .then((handle) => {
+          if (cancelled) {
+            void handle.remove();
+          } else {
+            removeBackListener = () => {
+              void handle.remove();
+            };
+          }
+        })
+        .catch(() => {});
+    } catch {
+      // Safe fallback on web
+    }
+
+    return () => {
+      cancelled = true;
+      window.removeEventListener('keydown', onKeyDown);
+      removeBackListener?.();
+    };
+  }, [closeTopmostLayer, handleSetActiveTab]);
 
   // Synchronize Android/iOS Capacitor Local Notifications queue whenever reminders or settings change
   useEffect(() => {
@@ -3212,6 +3290,7 @@ export default function App() {
               handleSyncNativeHealthConnect({ requestPermissions, silent: false })
             }
             nativeHealthSyncBusy={nativeHealthSyncBusy}
+            onSaveHealthToDiary={handleSaveHealthSummaryToDiary}
           />
           </ErrorBoundary>
         )}
@@ -3364,6 +3443,9 @@ export default function App() {
             onToggleFamilyHouseItem={handleToggleFamilyHouseItem}
             onDeleteFamilyHouseItem={handleDeleteFamilyHouseItem}
             onOpenFamilyManage={openFamilyManagement}
+            selectedDate={plannerSelectedDate}
+            onSelectDate={setPlannerSelectedDate}
+            onSaveHealthToDiary={handleSaveHealthSummaryToDiary}
             isPro={isPro}
             onRequestPro={openProPaywall}
           />
@@ -3462,6 +3544,20 @@ export default function App() {
                 {toastMessage.detail}
               </div>
             )}
+            {toastMessage.action && (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  const fn = toastMessage.action?.onClick;
+                  dismissActionToast();
+                  fn?.();
+                }}
+                className="mt-1.5 inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white/18 hover:bg-white/28 dark:bg-black/12 dark:hover:bg-black/20 text-[11px] font-semibold transition-colors"
+              >
+                {toastMessage.action.label} →
+              </button>
+            )}
           </div>
           <button
             type="button"
@@ -3491,7 +3587,7 @@ export default function App() {
             />
             <span
               aria-hidden="true"
-              className="absolute -bottom-0.5 -right-0.5 w-4 h-4 rounded-full bg-white dark:bg-[#17211C] border border-[var(--accent-border)] flex items-center justify-center text-[9px]"
+              className="absolute -bottom-0.5 -right-0.5 w-4 h-4 rounded-full bg-white dark:bg-[#17211C] border border-[var(--accent-border)] flex items-center justify-center text-[10px]"
             >
               💛
             </span>
@@ -3952,9 +4048,24 @@ export default function App() {
             if (g.healthConnectAutoSync) {
               window.setTimeout(() => syncHealthConnectGoalsNow(todayKey), 60);
             }
+            const createdTitle = g.title;
             showActionToast(
               isEn ? `Created goal "${g.title}"` : `สร้างเป้าหมาย "${g.title}" แล้ว`,
-              isEn ? 'Added to your Dashboard & Goals' : 'เพิ่มลงในหน้าหลักและหน้าเป้าหมายแล้ว'
+              isEn ? 'Added to your Dashboard & Goals' : 'เพิ่มลงในหน้าหลักและหน้าเป้าหมายแล้ว',
+              'default',
+              {
+                label: isEn ? 'Visit Cat' : 'ไปหาน้องแมว',
+                onClick: () => {
+                  const matchedCat = latestStateRef.current.cats.find(
+                    (c) => !c.isSecret && c.goalTitle === createdTitle
+                  );
+                  if (matchedCat) {
+                    handleFocusCat(matchedCat.id);
+                  } else {
+                    handleSetActiveTab('garden');
+                  }
+                },
+              }
             );
           }
         }}
@@ -4004,7 +4115,17 @@ export default function App() {
               ? saved.tags.map((tg) => `#${tg}`).join(' ')
               : isEn
               ? `Added to Smart Journal (${displaySlashDate})`
-              : `เพิ่มเข้าไปในสมุดบันทึกวันที่ ${displaySlashDate} แล้ว`
+              : `เพิ่มเข้าไปในสมุดบันทึกวันที่ ${displaySlashDate} แล้ว`,
+            'default',
+            {
+              label: isEn ? 'View in Journal' : 'ดูในสมุดบันทึก',
+              onClick: () => {
+                const targetDate = entry.date || todayKey;
+                setPlannerSelectedDate(targetDate);
+                setPlannerLaunchTarget({ horizon: 'day', date: targetDate });
+                handleSetActiveTab('planner');
+              },
+            }
           );
         }}
       />
@@ -4015,9 +4136,19 @@ export default function App() {
         onClose={() => setVoiceNoteOpen(false)}
         onSave={(entry) => {
           addBuJoEntry(entry);
+          const targetDate = entry.date || todayKey;
           showActionToast(
             isEn ? 'Voice note saved' : 'บันทึกด้วยเสียงเรียบร้อยแล้ว',
-            entry.content.slice(0, 60)
+            entry.content.slice(0, 60),
+            'default',
+            {
+              label: isEn ? 'View in Journal' : 'ดูในสมุดบันทึก',
+              onClick: () => {
+                setPlannerSelectedDate(targetDate);
+                setPlannerLaunchTarget({ horizon: 'day', date: targetDate });
+                handleSetActiveTab('planner');
+              },
+            }
           );
         }}
         onSaveBatch={({ entries, transactions, summaryCategories }) => {
@@ -4035,11 +4166,24 @@ export default function App() {
               return `${label} ${count}`;
             })
             .join(' · ');
+          const targetDate = entries[0]?.date || transactions[0]?.date || todayKey;
           showActionToast(
             isEn
               ? `Auto-saved ${totalCount} ${totalCount === 1 ? 'item' : 'items'}`
               : `บันทึกแยกหมวดอัตโนมัติ ${totalCount} รายการ`,
-            breakdown
+            breakdown,
+            'default',
+            {
+              label: isEn ? 'View in Journal' : 'ดูในสมุดบันทึก',
+              onClick: () => {
+                setPlannerSelectedDate(targetDate);
+                setPlannerLaunchTarget({
+                  horizon: entries.length === 0 && transactions.length > 0 ? 'finance' : 'day',
+                  date: targetDate,
+                });
+                handleSetActiveTab('planner');
+              },
+            }
           );
         }}
       />
@@ -4163,6 +4307,7 @@ export default function App() {
         onSyncNativeHealthConnect={(requestPermissions) =>
           handleSyncNativeHealthConnect({ requestPermissions, silent: false })
         }
+        onSaveHealthToDiary={handleSaveHealthSummaryToDiary}
         trackSleepEnabled={state.trackSleepEnabled !== false}
         trackStepsEnabled={state.trackStepsEnabled !== false}
         onCreateSuggestedGoal={(dim, tpl) => {
@@ -4284,6 +4429,7 @@ export default function App() {
         isAndroidNativeHealthConnect={isAndroidNativeHealthConnect}
         isPro={isPro}
         onRequestPro={openProPaywall}
+        onSaveHealthToDiary={handleSaveHealthSummaryToDiary}
       />
 
       <CatteryProModal
@@ -4438,7 +4584,7 @@ export default function App() {
               <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-100/90 dark:bg-amber-900/45 text-amber-800 dark:text-amber-200 text-xs font-semibold">
                 <Sparkles className="w-3.5 h-3.5 text-amber-500" />
                 <span>
-                  {isEn ? 'Secret Cat Discovered!' : 'ปลดล็อคแมวตัวซีเคร็ตสำเร็จ!'}
+                  {isEn ? 'Secret Cat Discovered!' : 'ปลดล็อกแมวตัวซีเคร็ตสำเร็จ!'}
                 </span>
                 <Sparkles className="w-3.5 h-3.5 text-amber-500" />
               </div>

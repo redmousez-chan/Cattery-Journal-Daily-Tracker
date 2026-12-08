@@ -4,47 +4,30 @@ import {
   ArrowUp,
   Award,
   BarChart3,
-  Bell,
-  BellOff,
-  CalendarPlus,
   Check,
   CheckCircle2,
   ChevronDown,
-  Crown,
   Eye,
   EyeOff,
   Fish,
   Heart,
   Lock,
-  MoreVertical,
-  NotebookPen,
-  Pencil,
   Plus,
   RotateCcw,
-  Share2,
-  Sparkles,
   Target,
-  Trash2,
   Trophy,
-  Wallet,
   X,
 } from 'lucide-react';
 import { FREE_MAX_GOALS, type ProPaywallReason } from '../services/proEntitlement';
 import {
-  CAT_COATS,
   DEFAULT_GOALS_SECTIONS,
   DIMENSIONS,
   DIMENSION_MAP,
   GOALS_SECTION_LABELS,
   HORIZON_META,
-  formatLocalDateKey,
-  getCatCareStatus,
   getCatCoatMeta,
-  getCatPlumpness,
   getCatStageInfo,
   getGentleSisterCheckinFeedback,
-  getGoalMiniAmount,
-  isGoalReadyForCompletionDecision,
   sortGoalsByPriorityAndDimension,
 } from '../data/dimensions';
 import { getLogicalTodayKey } from '../utils/logicalDate';
@@ -66,17 +49,11 @@ import { CatSvg } from './CatSvg';
 import { WeeklyInsightsModule } from './WeeklyInsightsModule';
 import { MilestonesSection } from './MilestonesSection';
 import {
-  DONE_WATERMARK_URL,
-  formatGoalReminderSummary,
   getFamilyGoalPeriodStatus,
-  getFamilyGoalSwipeIncrement,
   getGoalPeriodStatus,
-  getGoalSwipeIncrement,
-  getSmartGoalStep,
   isFamilyGoalSnoozedForToday,
   isGoalSnoozedForToday,
 } from '../utils/goalPeriod';
-import { UnifiedSwipeCard } from './UnifiedSwipeCard';
 import { UnifiedGoalCard } from './UnifiedGoalCard';
 import type { NativeHealthConnectSyncResult } from '../services/healthConnectService';
 
@@ -161,56 +138,6 @@ interface GoalsViewProps {
   onRequestPro?: (reason: ProPaywallReason) => void;
 }
 
-const DIMENSION_CARD_TONE: Record<LifeDimension, string> = {
-  physical:
-    'bg-[#F2FAF5] dark:bg-[#13221A] border border-[#2F6B4F]/22 dark:border-[#7AC49D]/22',
-  mental:
-    'bg-[#F6F3FB] dark:bg-[#1C1826] border border-[#7B61B8]/22 dark:border-[#B7A3EA]/22',
-  work:
-    'bg-[#F2F7FB] dark:bg-[#131D26] border border-[#3B6D96]/22 dark:border-[#84B4DC]/22',
-  finance:
-    'bg-[#FDF8EE] dark:bg-[#231D13] border border-[#C58A2B]/25 dark:border-[#E8BC6B]/22',
-  relationships:
-    'bg-[#FDF3F6] dark:bg-[#24161B] border border-[#C45874]/22 dark:border-[#E998AE]/22',
-  growth:
-    'bg-[#F1F9F8] dark:bg-[#132120] border border-[#2E8279]/22 dark:border-[#75C7BE]/22',
-};
-
-function formatLastUpdatedDate(
-  dateKey: string | undefined,
-  todayKey: string,
-  isEn: boolean
-): string {
-  if (!dateKey) return isEn ? 'Not updated yet' : 'ยังไม่เคยอัปเดต';
-  if (dateKey === todayKey) return isEn ? 'Today' : 'วันนี้';
-  const todayParts = todayKey.split('-').map(Number);
-  const logicalToday =
-    todayParts.length === 3 && !todayParts.some((n) => Number.isNaN(n))
-      ? new Date(todayParts[0], todayParts[1] - 1, todayParts[2])
-      : new Date();
-  const yesterday = new Date(logicalToday);
-  yesterday.setDate(yesterday.getDate() - 1);
-  if (dateKey === formatLocalDateKey(yesterday)) {
-    return isEn ? 'Yesterday' : 'เมื่อวาน';
-  }
-  const parts = dateKey.split('-').map(Number);
-  if (parts.length !== 3 || parts.some((n) => Number.isNaN(n))) return dateKey;
-  const parsed = new Date(parts[0], parts[1] - 1, parts[2]);
-  return parsed.toLocaleDateString(isEn ? 'en-US' : 'th-TH', {
-    day: 'numeric',
-    month: 'short',
-    year: parts[0] !== logicalToday.getFullYear() ? '2-digit' : undefined,
-  });
-}
-
-function getQuickGoalStep(goal: Goal, periodTarget?: number): number {
-  const effectiveTarget =
-    periodTarget ??
-    (goal.trackingMode === 'cumulative'
-      ? goal.totalTarget
-      : goal.periodTarget || goal.dailyTarget || goal.totalTarget);
-  return getSmartGoalStep(goal.unit, effectiveTarget);
-}
 
 export const GoalsView: React.FC<GoalsViewProps> = ({
   state,
@@ -227,7 +154,6 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
   onClearFocusedGoal,
   language = 'th',
   onNavigateTab,
-  onFocusCat,
   onPetCat,
   onFeedCatQuick,
   onQuickNoteForGoal,
@@ -263,7 +189,6 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
   const [scopeView, setScopeView] = useState<'personal' | 'family' | 'all'>(
     initialScope || 'personal'
   );
-  const [familyCustomAmounts, setFamilyCustomAmounts] = useState<Record<string, string>>({});
   const [showCompletedPersonalGoals, setShowCompletedPersonalGoals] = useState(false);
   const [showSnoozedPersonalGoals, setShowSnoozedPersonalGoals] = useState(false);
   const [showCompletedFamilyGoals, setShowCompletedFamilyGoals] = useState(false);
@@ -287,36 +212,9 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
   const [horizonFilter, setHorizonFilter] = useState<GoalHorizon | 'all'>('all');
   const [dimensionFilter, setDimensionFilter] = useState<LifeDimension | 'all'>('all');
   const [openFilterMenu, setOpenFilterMenu] = useState<'horizon' | 'dimension' | null>(null);
-  const [customAmounts, setCustomAmounts] = useState<Record<string, string>>({});
-  const [expandedGoalId, setExpandedGoalId] = useState<string | null>(null);
-  const [expandedFamilyGoalId, setExpandedFamilyGoalId] = useState<string | null>(null);
   const [openMenuGoalId, setOpenMenuGoalId] = useState<string | null>(null);
-  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [logFeedback, setLogFeedback] = useState<string>('');
   const [highlightedGoalId, setHighlightedGoalId] = useState<string | null>(null);
-  const [sparklingGoalId, setSparklingGoalId] = useState<string | null>(null);
-
-  const lastUpdatedByGoalId = useMemo(() => {
-    const map: Record<string, string> = {};
-    for (const [dateKey, log] of Object.entries(dailyLogs)) {
-      const progressMap = log?.goalProgress;
-      if (!progressMap) continue;
-      for (const [goalId, val] of Object.entries(progressMap)) {
-        if ((val || 0) > 0 && (!map[goalId] || dateKey > map[goalId])) {
-          map[goalId] = dateKey;
-        }
-      }
-    }
-    for (const cat of cats) {
-      if (cat.goalId && cat.lastProgressAt) {
-        const key = cat.lastProgressAt.slice(0, 10);
-        if (!map[cat.goalId] || key > map[cat.goalId]) {
-          map[cat.goalId] = key;
-        }
-      }
-    }
-    return map;
-  }, [dailyLogs, cats]);
 
   // Close 3-dot card action menu or filter dropdowns when clicking outside or pressing Escape
   useEffect(() => {
@@ -345,7 +243,6 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
     setHorizonFilter('all');
     setDimensionFilter('all');
     setHighlightedGoalId(focusedGoalId);
-    setExpandedGoalId(focusedGoalId);
 
     const scrollTimer = window.setTimeout(() => {
       const cardEl = document.getElementById(`goal-card-${focusedGoalId}`);
@@ -382,18 +279,6 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
   const activeGoals = useMemo(() => goals.filter((g) => !g.trackingEnded), [goals]);
   const endedGoals = useMemo(() => goals.filter((g) => g.trackingEnded), [goals]);
 
-  const renewalPromptGoals = useMemo(
-    () =>
-      activeGoals.filter((g) => {
-        if (g.completionAlertPermanentlyDismissed) return false;
-        if (!isGoalReadyForCompletionDecision(g, todayKey)) return false;
-        if (dimensionFilter !== 'all' && g.dimension !== dimensionFilter) return false;
-        if (horizonFilter !== 'all' && g.horizon !== horizonFilter) return false;
-        return true;
-      }),
-    [activeGoals, todayKey, dimensionFilter, horizonFilter]
-  );
-
   const filteredEndedGoals = useMemo(
     () =>
       endedGoals.filter((g) => {
@@ -427,10 +312,6 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
     const isMini = goal.miniHabitModeDate === todayKey;
 
     onLogGoalProgress(goal.id, amount);
-    setSparklingGoalId(goal.id);
-    window.setTimeout(() => {
-      setSparklingGoalId((prev) => (prev === goal.id ? null : prev));
-    }, 1700);
 
     const sisterMsg = isEn
       ? isMini
@@ -447,14 +328,6 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
       detail
     );
     setTimeout(() => setLogFeedback(''), 5000);
-  };
-
-  const handleSubmitCustom = (goal: Goal, e: React.FormEvent) => {
-    e.preventDefault();
-    const val = Number(customAmounts[goal.id]);
-    if (!val || val <= 0) return;
-    handleLogWithFeedback(goal, val);
-    setCustomAmounts((prev) => ({ ...prev, [goal.id]: '' }));
   };
 
   const renderHorizonDropdown = () => {

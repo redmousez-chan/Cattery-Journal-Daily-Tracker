@@ -951,14 +951,17 @@
   padding-top: max(env(safe-area-inset-top, 0px), var(--native-status-bar-height, 24px));
 }
 
-/* Guarantee every full-screen (fixed inset-0) modal clears the Android/iOS status bar on native platforms */
+/* Guarantee every full-screen (fixed inset-0) modal clears notch/status bar on PWA, iOS Safari & native Android */
+.fixed.inset-0:not([data-safe-header-inner="true"]):not([data-no-safe-top="true"]) {
+  padding-top: max(env(safe-area-inset-top, 0px), 0px);
+}
+
 :root.native-capacitor .fixed.inset-0:not([data-safe-header-inner="true"]):not([data-no-safe-top="true"]),
 :root.native-android .fixed.inset-0:not([data-safe-header-inner="true"]):not([data-no-safe-top="true"]) {
   padding-top: max(env(safe-area-inset-top, 0px), var(--native-status-bar-height, 24px));
 }
 
-:root.native-capacitor .fixed.inset-0:not([data-safe-header-inner="true"]):not([data-no-safe-top="true"]) > *,
-:root.native-android .fixed.inset-0:not([data-safe-header-inner="true"]):not([data-no-safe-top="true"]) > * {
+.fixed.inset-0:not([data-safe-header-inner="true"]):not([data-no-safe-top="true"]) > * {
   max-height: 100%;
 }
 
@@ -1202,6 +1205,16 @@
   text-overflow: clip !important;
   white-space: normal !important;
   word-break: break-word;
+}
+
+@media (max-width: 480px) {
+  :root[data-font-size="xlarge"] main [role="tablist"] > button,
+  :root[data-font-size="xlarge"] [role="dialog"] button .truncate {
+    white-space: normal !important;
+    overflow: visible !important;
+    text-overflow: clip !important;
+    overflow-wrap: break-word;
+  }
 }
 
 :root:is([data-ui-mode="senior"], [data-font-size="xxlarge"]) main .line-clamp-1,

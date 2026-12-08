@@ -118,6 +118,7 @@ export const VoiceNoteModal: React.FC<VoiceNoteModalProps> = ({
   const [manualTagOverrides, setManualTagOverrides] = useState<string[] | null>(null);
   const recognitionRef = useRef<SpeechRecognitionLike | null>(null);
   const isStartingRef = useRef(false);
+  const isSavingRef = useRef(false);
   const sessionBaseTranscriptRef = useRef('');
 
   const isSecureEnv = typeof window === 'undefined' ? true : window.isSecureContext !== false;
@@ -125,6 +126,7 @@ export const VoiceNoteModal: React.FC<VoiceNoteModalProps> = ({
 
   useEffect(() => {
     if (isOpen) {
+      isSavingRef.current = false;
       setVoiceMode('auto');
       setCategoryOverrides({});
       setRemovedIds([]);
@@ -409,9 +411,11 @@ export const VoiceNoteModal: React.FC<VoiceNoteModalProps> = ({
 
   const handleSave = (e: React.FormEvent) => {
     e.preventDefault();
+    if (isSavingRef.current) return;
     stopListening();
     const clean = combinedText.trim();
     if (!clean) return;
+    isSavingRef.current = true;
     const todayKey = getLogicalTodayKey();
 
     if (voiceMode === 'auto') {

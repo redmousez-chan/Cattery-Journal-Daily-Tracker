@@ -885,7 +885,7 @@ export interface SubEmotionGroup {
 export const SUB_EMOTION_GROUPS: Record<1 | 2 | 3 | 4 | 5, SubEmotionGroup> = {
   5: {
     score: 5,
-    promptTh: 'วันนี้มีเรื่องอะไรที่ทำให้ใจฟูบ้าง? ลองเลือกความรู้สึกที่ใกล้เคียงดูนะ',
+    promptTh: 'วันนี้มีเรื่องอะไรที่ทำให้ใจฟูบ้างคะ ลองเลือกความรู้สึกที่ใกล้เคียงดูนะคะ',
     promptEn: 'What made your heart feel bright today? Pick up to 3 feelings:',
     panelBgClass: 'bg-[#FFFBF0] dark:bg-[#241E12]',
     panelBorderClass: 'border-amber-300/60 dark:border-amber-500/35',
@@ -941,7 +941,7 @@ export const SUB_EMOTION_GROUPS: Record<1 | 2 | 3 | 4 | 5, SubEmotionGroup> = {
   },
   2: {
     score: 2,
-    promptTh: 'วันนี้หนักหนาใช่ไหม... รู้สึกอย่างไรบ้างเล่าให้ฟังได้นะ',
+    promptTh: 'วันนี้หนักหนาใช่ไหมคะ... รู้สึกอย่างไรบ้างเล่าให้ฟังได้นะคะ',
     promptEn: 'Was today a bit heavy? Tell me what feels closest:',
     panelBgClass: 'bg-[#FAF5FC] dark:bg-[#201926]',
     panelBorderClass: 'border-purple-300/55 dark:border-purple-400/30',
@@ -960,7 +960,7 @@ export const SUB_EMOTION_GROUPS: Record<1 | 2 | 3 | 4 | 5, SubEmotionGroup> = {
   },
   1: {
     score: 1,
-    promptTh: 'ไม่เป็นไรเลยนะที่จะรู้สึกแบบนี้ ตอนนี้ใจกำลังรู้สึกแบบไหนอยู่?',
+    promptTh: 'ไม่เป็นไรเลยนะคะที่จะรู้สึกแบบนี้ ตอนนี้ใจกำลังรู้สึกแบบไหนอยู่คะ',
     promptEn: 'It is completely okay to feel this way. What is your heart carrying right now?',
     panelBgClass: 'bg-[#FDF4F6] dark:bg-[#24181D]',
     panelBorderClass: 'border-rose-300/55 dark:border-rose-400/30',
@@ -1854,7 +1854,7 @@ export const CATTERY_SECTION_LABELS: Record<
   secretBuffs: {
     th: 'แถบสกิลติดตัวแมวซีเคร็ต (Active Buffs)',
     en: 'Secret Cat Active Buffs Bar',
-    descTh: 'สรุปโบนัสพิเศษจากแมวซีเคร็ตที่คุณปลดล็อคแล้ว',
+    descTh: 'สรุปโบนัสพิเศษจากแมวซีเคร็ตที่คุณปลดล็อกแล้ว',
     descEn: 'Shows passive buffs granted by unlocked Secret Cats',
   },
   catDetailCard: {
@@ -1898,9 +1898,9 @@ export interface SecretCatMeta {
 export const SECRET_CATS: SecretCatMeta[] = [
   {
     id: 'secret_crystal',
-    nameTh: 'คริสตัล',
+    nameTh: 'น้องคริสตัล',
     nameEn: 'Crystal',
-    breedTh: 'แมวคริสตัล',
+    breedTh: 'น้องคริสตัล (Crystal Cat)',
     breedEn: 'Crystal Cat',
     titleTh: 'ของขวัญสุดพิเศษสำหรับผู้ใช้ Cattery Pro',
     titleEn: 'Exclusive Gift for Cattery Pro Members',
@@ -2776,7 +2776,7 @@ export function getHallOfFameEligibility(
     );
   }
   if (!cat || !cat.unlocked) {
-    reasonsTh.push('น้องแมวยังไม่ได้ถูกปลดล็อคจากการเริ่มลงมือทำ');
+    reasonsTh.push('น้องแมวยังไม่ได้ถูกปลดล็อกจากการเริ่มลงมือทำ');
     reasonsEn.push('Companion cat has not been unlocked yet');
   } else if (care?.isRunaway) {
     reasonsTh.push(`น้อง ${cat.name} หนีเที่ยวเพราะหิวมานาน (ต้องเพิ่ม Progress เรียกน้องกลับและป้อนอาหารก่อน)`);
@@ -2936,7 +2936,7 @@ export const NEGATIVE_HABIT_PRESETS: NegativeHabitPreset[] = [
     titleTh: 'งดช้อปปิ้งออนไลน์ตามอารมณ์',
     titleEn: 'Avoid impulse online shopping',
     defaultTriggersTh: [
-      'เครียดหรือเหนื่อยเลยเปิดแอพช้อปปิ้งคลายเครียด',
+      'เครียดหรือเหนื่อยเลยเปิดแอปช้อปปิ้งคลายเครียด',
       'เห็นโปรแฟลชเซลหรือไลฟ์สดแล้วกลัวพลาด',
       'ไถมือถือตอนดึกแล้วกดใส่ตะกร้าเพลิน',
     ],
@@ -2948,7 +2948,7 @@ export const NEGATIVE_HABIT_PRESETS: NegativeHabitPreset[] = [
     defaultReplacementsTh: [
       'พักของไว้ในตะกร้า 48 ชั่วโมงก่อนตัดสินใจซื้อ',
       'โอนเงินจำนวนเท่าที่เกือบซื้อเข้าบัญชีออมแทน',
-      'ปิดแจ้งเตือนโปรโมชั่นแอพช้อปปิ้ง',
+      'ปิดแจ้งเตือนโปรโมชั่นแอปช้อปปิ้ง',
     ],
     defaultReplacementsEn: [
       'Wait 48 hours in the cart before buying anything',

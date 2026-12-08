@@ -105,8 +105,11 @@ export const QuickNoteModal: React.FC<QuickNoteModalProps> = ({
   const [reminderDate, setReminderDate] = useState(todayKey);
   const [reminderTime, setReminderTime] = useState('09:00');
 
+  const isSavingRef = React.useRef(false);
+
   useEffect(() => {
     if (isOpen) {
+      isSavingRef.current = false;
       const currentDayKey = getLogicalTodayKey();
       setType(initialType);
       setFolder(initialFolder || folders[0] || 'หน้าหลัก');
@@ -212,7 +215,9 @@ export const QuickNoteModal: React.FC<QuickNoteModalProps> = ({
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    if (isSavingRef.current) return;
     if (!content.trim() && images.length === 0) return;
+    isSavingRef.current = true;
 
     const chosenFolder = folder || 'หน้าหลัก';
     const rawText = content.trim() || (isEn ? 'Photo note' : 'บันทึกภาพประกอบ');

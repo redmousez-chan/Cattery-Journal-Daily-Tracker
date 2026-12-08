@@ -600,7 +600,7 @@ export const FamilySpaceView: React.FC<FamilySpaceViewProps> = ({
                   >
                     <Cloud className="w-4 h-4" />
                     <span>
-                      {isEn ? 'Sign in with Google for Live Sync' : 'เข้าสู่ระบบ Google เพื่อซิงค์ข้ามเครื่องแบบเรียลไทม์'}
+                      {isEn ? 'Sign in with Google for Live Sync' : 'เข้าสู่ระบบ Google เพื่อซิงก์ข้ามเครื่องแบบเรียลไทม์'}
                     </span>
                   </button>
                   <button
@@ -747,7 +747,7 @@ export const FamilySpaceView: React.FC<FamilySpaceViewProps> = ({
                 {isCloudMode ? (
                   <span className="inline-flex items-center gap-1 text-[11px] font-medium text-emerald-700 dark:text-emerald-300">
                     <Cloud className="w-3 h-3" />
-                    {isEn ? 'Live Sync' : 'ซิงค์เรียลไทม์'}
+                    {isEn ? 'Live Sync' : 'ซิงก์เรียลไทม์'}
                   </span>
                 ) : (
                   <span className="inline-flex items-center gap-1 text-[11px] font-medium text-amber-700 dark:text-amber-300">
@@ -806,7 +806,7 @@ export const FamilySpaceView: React.FC<FamilySpaceViewProps> = ({
             <p className="text-xs text-amber-900 dark:text-amber-200 leading-relaxed">
               {isEn
                 ? 'Currently in Local Household Mode (great for trying out or sharing one device). Sign in with Google to sync live across two phones with an invite code!'
-                : 'ตอนนี้เป็นโหมดบ้านบนเครื่องนี้ (เหมาะสำหรับลองใช้งานหรือใช้ร่วมกัน 1 เครื่อง) หากต้องการชวนแฟน/ครอบครัวซิงค์ข้ามเครื่องแบบเรียลไทม์ สามารถเชื่อมต่อ Google ได้เลย'}
+                : 'ตอนนี้เป็นโหมดบ้านบนเครื่องนี้ (เหมาะสำหรับลองใช้งานหรือใช้ร่วมกัน 1 เครื่อง) หากต้องการชวนแฟน/ครอบครัวซิงก์ข้ามเครื่องแบบเรียลไทม์ สามารถเชื่อมต่อ Google ได้เลย'}
             </p>
             <button
               type="button"
@@ -814,7 +814,7 @@ export const FamilySpaceView: React.FC<FamilySpaceViewProps> = ({
               className="min-h-[36px] px-3.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-medium shrink-0 flex items-center justify-center gap-1.5"
             >
               <Cloud className="w-3.5 h-3.5" />
-              <span>{isEn ? 'Connect Cloud Sync' : 'เชื่อมซิงค์ข้ามเครื่อง'}</span>
+              <span>{isEn ? 'Connect Cloud Sync' : 'เชื่อมซิงก์ข้ามเครื่อง'}</span>
             </button>
           </div>
         )}
@@ -893,7 +893,7 @@ export const FamilySpaceView: React.FC<FamilySpaceViewProps> = ({
                     key: 'shareSharedGoals' as const,
                     labelTh: 'เป้าหมายร่วมกัน (Co-op Goals)',
                     labelEn: 'Co-op Shared Goals',
-                    descTh: 'ซิงค์ความคืบหน้าและหลอดพลังเป้าหมายที่ทำร่วมกัน',
+                    descTh: 'ซิงก์ความคืบหน้าและหลอดพลังเป้าหมายที่ทำร่วมกัน',
                     descEn: 'Sync your progress on shared family goals',
                   },
                   {

@@ -1,5 +1,6 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Activity,
   ArrowDown,
   ArrowUp,
   Bell,
@@ -76,6 +77,10 @@ import {
 } from '../services/googleWorkspace';
 import { TimePickerInput } from './TimePickerInput';
 import { DONE_WATERMARK_URL, getGoalPeriodStatus } from '../utils/goalPeriod';
+import {
+  HEALTH_DIARY_NOTE_TAG,
+  formatSleepHoursReadable,
+} from '../services/weatherAndHealth';
 import { getLogicalTodayKey } from '../utils/logicalDate';
 import type {
   ActivityCategory,
@@ -216,6 +221,13 @@ interface PlannerViewProps {
   onToggleFamilyHouseItem?: (id: string) => Promise<void>;
   onDeleteFamilyHouseItem?: (id: string) => Promise<void>;
   onOpenFamilyManage?: () => void;
+  selectedDate?: string;
+  onSelectDate?: (dateKey: string) => void;
+  onSaveHealthToDiary?: (dateKey: string) => {
+    saved: boolean;
+    updated: boolean;
+    summaryText?: string;
+  };
   isPro?: boolean;
   onRequestPro?: (reason: ProPaywallReason) => void;
 }
@@ -375,6 +387,9 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
   onToggleFamilyHouseItem,
   onDeleteFamilyHouseItem,
   onOpenFamilyManage,
+  selectedDate: controlledSelectedDate,
+  onSelectDate: onControlledSelectDate,
+  onSaveHealthToDiary,
   isPro = false,
   onRequestPro,
 }) => {
@@ -395,7 +410,18 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
   const [lastTimelineHorizon, setLastTimelineHorizon] = useState<'day' | 'week' | 'month' | 'year'>('day');
   const [calendarMenuOpen, setCalendarMenuOpen] = useState(false);
   const initialLogicalToday = getLogicalTodayKey(state.customDayStart);
-  const [selectedDate, setSelectedDate] = useState<string>(initialLogicalToday);
+  const [internalSelectedDate, setInternalSelectedDate] = useState<string>(
+    controlledSelectedDate || initialLogicalToday
+  );
+  const selectedDate = controlledSelectedDate || internalSelectedDate;
+  const setSelectedDate = useCallback(
+    (next: string | ((prev: string) => string)) => {
+      const resolved = typeof next === 'function' ? next(selectedDate) : next;
+      setInternalSelectedDate(resolved);
+      onControlledSelectDate?.(resolved);
+    },
+    [selectedDate, onControlledSelectDate]
+  );
   const prevLogicalTodayRef = useRef<string>(initialLogicalToday);
   const [notesInitialQuery, setNotesInitialQuery] = useState('');
   const [notesInitialFolder, setNotesInitialFolder] = useState<string | undefined>(undefined);
@@ -1714,7 +1740,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                     )}
 
                     {entries.length === 0 && events.length === 0 && (
-                      <p className="text-[#5E6B63]/60 italic">
+                      <p className="text-[#536159] italic">
                         {isEn ? 'Free · hold to add' : 'ว่าง · กดค้างเพื่อเพิ่ม'}
                       </p>
                     )}
@@ -1826,7 +1852,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                       <span className="font-mono-num font-medium text-[11px] inline-flex items-center gap-0.5">
                         {Number(cell.slice(8))}
                         {familyCellEventsCount > 0 && (
-                          <span className="text-[9px]" aria-label={isEn ? 'Family event' : 'นัดครอบครัว'}>
+                          <span className="text-[10px]" aria-label={isEn ? 'Family event' : 'นัดครอบครัว'}>
                             🏠
                           </span>
                         )}
@@ -1848,7 +1874,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                         <span className="w-5 h-5 rounded-full border border-dashed border-black/15 dark:border-white/15" />
                       )}
                       <span
-                        className={`text-[9px] font-mono-num truncate max-w-full ${
+                        className={`text-[10px] font-mono-num truncate max-w-full ${
                           active
                             ? 'text-white/90'
                             : familyCellEventsCount > 0
@@ -2389,6 +2415,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
               selectedDate={selectedDate}
               entries={dayEntries}
               dayLog={dayLog}
+              healthRecord={state.healthData?.recordsByDate?.[selectedDate] || null}
               transactions={state.transactions}
               goals={state.goals}
               customActivities={state.customActivities || []}
@@ -2399,6 +2426,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
               onSaveWeatherSnapshot={(dateKey, snap) =>
                 onUpdateDailyLog(dateKey, { weatherSnapshot: snap })
               }
+              onSaveHealthToDiary={onSaveHealthToDiary}
               onPreviewImage={setPreviewImage}
               onActionToast={onActionToast}
               isPro={isPro}
@@ -2406,6 +2434,76 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
             />
           ) : (
             <div className="space-y-4">
+              {/* On-Device Health Connect Summary Card for Selected Date with User-Initiated Save to Diary */}
+              {(() => {
+                const dayHealthRec = state.healthData?.recordsByDate?.[selectedDate];
+                const hcSteps = dayHealthRec?.steps ?? dayLog?.googleFitSteps ?? 0;
+                const hcSleep = dayHealthRec?.sleepHours ?? dayLog?.sleepHours ?? 0;
+                const hcWorkout = dayHealthRec?.workoutMinutes ?? dayLog?.workoutMinutes ?? 0;
+                if (hcSteps <= 0 && hcSleep <= 0 && hcWorkout <= 0) return null;
+                const hasSavedHealthNote = dayEntries.some(
+                  (e) =>
+                    e.type === 'note' &&
+                    (e.tags?.includes(HEALTH_DIARY_NOTE_TAG) ||
+                      e.content.startsWith('บันทึกสุขภาพ:') ||
+                      e.content.startsWith('Health Summary:'))
+                );
+                return (
+                  <div className="rounded-2xl bg-[#F4FAF6] dark:bg-[#14201A] border border-[#2F6B4F]/20 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2.5">
+                    <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                      <span className="w-8 h-8 rounded-xl bg-[#2F6B4F]/12 text-[#2F6B4F] dark:text-[#7AC49D] flex items-center justify-center shrink-0">
+                        <Activity className="w-4 h-4" />
+                      </span>
+                      <div className="min-w-0 space-y-0.5">
+                        <div className="text-[11px] font-semibold text-[#2F6B4F] dark:text-[#7AC49D]">
+                          {isEn ? 'Health Connect Summary (On-Device)' : 'ข้อมูลสุขภาพจาก Health Connect (เฉพาะในเครื่อง)'}
+                        </div>
+                        <div className="text-xs font-mono-num text-[#1A2620] dark:text-[#EDF2EE] flex flex-wrap items-center gap-x-2.5 gap-y-0.5">
+                          {hcSteps > 0 && (
+                            <span>
+                              👟 <strong>{hcSteps.toLocaleString(isEn ? 'en-US' : 'th-TH')}</strong>{' '}
+                              {isEn ? 'steps' : 'ก้าว'}
+                            </span>
+                          )}
+                          {hcSleep > 0 && (
+                            <span>
+                              😴 <strong>{formatSleepHoursReadable(hcSleep, isEn)}</strong>
+                            </span>
+                          )}
+                          {hcWorkout > 0 && (
+                            <span>
+                              🏃 <strong>{hcWorkout}</strong> {isEn ? 'm' : 'นาที'}
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                    {onSaveHealthToDiary && (
+                      <button
+                        type="button"
+                        onClick={() => onSaveHealthToDiary(selectedDate)}
+                        className={`min-h-[34px] px-3 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors ${
+                          hasSavedHealthNote
+                            ? 'bg-white dark:bg-white/10 text-[#2F6B4F] dark:text-[#7AC49D] border border-[#2F6B4F]/30 hover:bg-[#2F6B4F]/10'
+                            : 'bg-[#2F6B4F] hover:bg-[#24543D] text-white'
+                        }`}
+                      >
+                        {hasSavedHealthNote ? (
+                          <>
+                            <Check className="w-3.5 h-3.5 shrink-0" />
+                            <span>{isEn ? 'Saved · Update Diary' : 'บันทึกแล้ว · อัปเดตไดอารี่'}</span>
+                          </>
+                        ) : (
+                          <>
+                            <BookOpen className="w-3.5 h-3.5 shrink-0" />
+                            <span>{isEn ? 'Save to Diary' : 'บันทึกลงไดอารี่'}</span>
+                          </>
+                        )}
+                      </button>
+                    )}
+                  </div>
+                );
+              })()}
               {/* 1-Line Quick Capture Bar (Replaces bulky inline forms!) */}
               <div className="bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 rounded-3xl p-2.5 sm:p-3 flex flex-col sm:flex-row items-stretch sm:items-center gap-2 shadow-2xs">
                 <div className="flex items-center gap-2 flex-1 min-w-0">

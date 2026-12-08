@@ -240,7 +240,7 @@ export const GoalDetailModal: React.FC<GoalDetailModalProps> = ({
                   return (
                     <div className="w-[66px] h-[66px] rounded-2xl bg-rose-500/12 border border-dashed border-rose-500/40 flex flex-col items-center justify-center">
                       <span className="text-2xl">🐾</span>
-                      <span className="text-[9px] font-semibold text-rose-600 dark:text-rose-300">
+                      <span className="text-[10px] font-semibold text-rose-600 dark:text-rose-300">
                         {isEn ? 'Away' : 'หนีไป'}
                       </span>
                     </div>

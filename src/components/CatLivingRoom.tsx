@@ -291,7 +291,6 @@ export const CatLivingRoom: React.FC<CatLivingRoomProps> = ({
   speechBubble = null,
   placedItems = [],
   sparkleItemId = null,
-  shopCoins,
   onOpenShop,
   language = 'th',
   embedded = false,

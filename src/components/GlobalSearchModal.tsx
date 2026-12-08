@@ -75,18 +75,6 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
     [state.goals]
   );
 
-  const jumpToDashboardWidget = (widgetId: DashboardWidgetId, fallback?: () => void) => {
-    onNavigateTab('dashboard');
-    window.setTimeout(() => {
-      const el = document.querySelector(`[data-widget-id="${widgetId}"]`);
-      if (el) {
-        el.scrollIntoView({ behavior: 'smooth', block: 'center' });
-      } else if (fallback) {
-        fallback();
-      }
-    }, 120);
-  };
-
   const cardShortcuts: SearchCardShortcut[] = useMemo(
     () => [
       {
@@ -134,7 +122,7 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
         subtitle: isEn
           ? 'Search past notes, folders, pins, and reminders'
           : 'ค้นหาโน้ตย้อนหลัง จัดโฟลเดอร์ ปักหมุด แจ้งเตือน',
-        keywords: ['โน้ต', 'โน๊ต', 'โฟลเดอร์', 'สมุด', 'notes', 'folder', 'journal', 'ค้นหา'],
+        keywords: ['โน้ต', 'โน้ต', 'โฟลเดอร์', 'สมุด', 'notes', 'folder', 'journal', 'ค้นหา'],
         action: () => onOpenPlannerTarget({ horizon: 'notes', searchQuery }),
       },
       {
@@ -315,7 +303,7 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
       className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-start justify-center p-3 sm:p-6 pt-[max(calc(env(safe-area-inset-top,0px)+1.5rem),3rem)] sm:pt-16"
       role="dialog"
       aria-modal="true"
-      aria-label={isEn ? 'Global Search' : 'ค้นหาในแอพ'}
+      aria-label={isEn ? 'Global Search' : 'ค้นหาในแอป'}
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
@@ -334,7 +322,7 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
                 ? 'Search notes, expenses, #tags, folders, goals, or cards...'
                 : 'ค้นหาโน้ต, รายรับ-รายจ่าย, #แท็ก, โฟลเดอร์, เป้าหมาย หรือการ์ด...'
             }
-            className="flex-1 min-w-0 bg-transparent text-sm py-1.5 focus:outline-none placeholder:text-[#5E6B63]/80 dark:placeholder:text-[#98A69D]/75"
+            className="flex-1 min-w-0 bg-transparent text-sm py-1.5 focus:outline-none placeholder:text-[#5E6B63]/80 dark:placeholder:text-[#A6B4AB]"
           />
           {searchQuery && (
             <button

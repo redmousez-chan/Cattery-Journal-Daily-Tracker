@@ -3,6 +3,7 @@ import {
   Activity,
   ArrowDown,
   ArrowUp,
+  BookOpen,
   CalendarDays,
   Check,
   CheckCircle2,
@@ -18,7 +19,6 @@ import {
   Mic,
   Plus,
   RefreshCw,
-  RotateCcw,
   Send,
   ShieldCheck,
   Sparkles,
@@ -26,7 +26,6 @@ import {
   X,
 } from 'lucide-react';
 import {
-  DEFAULT_DASHBOARD_WIDGETS,
   DIMENSION_MAP,
   MOOD_META,
   SUB_EMOTION_GROUPS,
@@ -35,7 +34,6 @@ import {
   getAllActivityItems,
   getCatCoatMeta,
   getCatStageInfo,
-  getGoalMiniAmount,
   inferAutoTags,
   inferDefaultExpenseCategory,
   normalizeDashboardWidgets,
@@ -66,11 +64,8 @@ import { CatSvg } from './CatSvg';
 import { SubEmotionPicker } from './SubEmotionPicker';
 import { detectCurrentTimePeriod, type TimePeriod } from './TimeAssistantModal';
 import {
-  DONE_WATERMARK_URL,
   getFamilyGoalPeriodStatus,
-  getFamilyGoalSwipeIncrement,
   getGoalPeriodStatus,
-  getGoalSwipeIncrement,
   getSmartGoalStep,
   isFamilyGoalSnoozedForToday,
   isGoalSnoozedForToday,
@@ -81,7 +76,11 @@ import {
 } from '../utils/sisterPsychology';
 import { UnifiedSwipeCard } from './UnifiedSwipeCard';
 import { UnifiedGoalCard } from './UnifiedGoalCard';
-import { getLatestHealthRecordForDate } from '../services/weatherAndHealth';
+import {
+  HEALTH_DIARY_NOTE_TAG,
+  formatSleepHoursReadable,
+  getLatestHealthRecordForDate,
+} from '../services/weatherAndHealth';
 import type { NativeHealthConnectSyncResult } from '../services/healthConnectService';
 import type { InsightsTopicId } from './HistoryInsightsModal';
 
@@ -163,6 +162,11 @@ interface DashboardViewProps {
     requestPermissions?: boolean
   ) => Promise<NativeHealthConnectSyncResult | null>;
   nativeHealthSyncBusy?: boolean;
+  onSaveHealthToDiary?: (dateKey: string) => {
+    saved: boolean;
+    updated: boolean;
+    summaryText?: string;
+  };
 }
 
 function getNextMondayKey(base: Date): string {
@@ -237,7 +241,6 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   onMoveWidget,
   onOpenOnboarding,
   onNavigateTab,
-  onFocusCat,
   onOpenPlannerTarget,
   onActionToast,
   familyRoom = null,
@@ -252,6 +255,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   onOpenVoiceNote,
   onSyncNativeHealthConnect,
   nativeHealthSyncBusy = false,
+  onSaveHealthToDiary,
 }) => {
   const isEn = state.language === 'en';
   const isSeniorMode = state.fontSize === 'elderly';
@@ -279,9 +283,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   const [rescheduleTaskId, setRescheduleTaskId] = useState<string | null>(null);
   const [customRescheduleDate, setCustomRescheduleDate] = useState('');
 
-  // Quick Habit numeric inputs & confirmation + cat reward banner
-  const [habitAmounts, setHabitAmounts] = useState<Record<string, string>>({});
-  const [familyCustomAmounts, setFamilyCustomAmounts] = useState<Record<string, string>>({});
+  // Quick Habit confirmation + cat reward banner
   const [habitConfirm, setHabitConfirm] = useState<{
     id: number;
     goalId: string;
@@ -606,15 +608,6 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         catRewardText
       );
     }
-  };
-
-  const handleSubmitHabitInput = (e: React.FormEvent, goal: Goal) => {
-    e.preventDefault();
-    const raw = (habitAmounts[goal.id] ?? '').trim();
-    const parsed = raw === '' ? getOneTapHabitStep(goal) : Number(raw.replace(',', '.'));
-    if (!Number.isFinite(parsed) || parsed <= 0) return;
-    handleLogHabitAmount(goal, parsed);
-    setHabitAmounts((prev) => ({ ...prev, [goal.id]: '' }));
   };
 
   const handleToggleQuickActivity = (actId: string) => {
@@ -1062,16 +1055,25 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         // HEALTH CONNECT SUMMARY CARD (Sortable & Toggleable in Dashboard Layout)
         // ------------------------------------------------------------------
         if (widget.id === 'healthConnect') {
-          const todayRec = getLatestHealthRecordForDate(state.healthData, todayKey).record;
-          const stepsVal = todayRec?.steps ?? todayLog?.googleFitSteps ?? 0;
-          const sleepVal = todayRec?.sleepHours ?? todayLog?.sleepHours ?? 0;
-          const workoutVal = todayRec?.workoutMinutes ?? todayLog?.workoutMinutes ?? 0;
+          const todayRec = state.healthData?.recordsByDate?.[todayKey] || getLatestHealthRecordForDate(state.healthData, todayKey).record;
+          const isTodayHealthRec = Boolean(state.healthData?.recordsByDate?.[todayKey]);
+          const targetHealthDate = isTodayHealthRec ? todayKey : todayRec?.date || todayKey;
+          const stepsVal = (isTodayHealthRec ? todayRec?.steps : undefined) ?? todayLog?.googleFitSteps ?? todayRec?.steps ?? 0;
+          const sleepVal = (isTodayHealthRec ? todayRec?.sleepHours : undefined) ?? todayLog?.sleepHours ?? todayRec?.sleepHours ?? 0;
+          const workoutVal = (isTodayHealthRec ? todayRec?.workoutMinutes : undefined) ?? todayLog?.workoutMinutes ?? todayRec?.workoutMinutes ?? 0;
+          const hasAnyMetric = stepsVal > 0 || sleepVal > 0 || workoutVal > 0;
+          const alreadySavedDiary = state.bujoEntries.some(
+            (e) =>
+              e.date === targetHealthDate &&
+              e.type === 'note' &&
+              (e.tags?.includes(HEALTH_DIARY_NOTE_TAG) ||
+                e.content.startsWith('บันทึกสุขภาพ:') ||
+                e.content.startsWith('Health Summary:'))
+          );
           const healthConnected = Boolean(
             state.healthData?.enabled ||
               state.healthData?.nativeAutoSyncEnabled ||
-              stepsVal > 0 ||
-              sleepVal > 0 ||
-              workoutVal > 0
+              hasAnyMetric
           );
           if (!customizeMode && !healthConnected && !widget.visible) return null;
 
@@ -1079,60 +1081,93 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             widget.id,
             idx,
             widget.visible,
-            <section className="rounded-2xl bg-white/95 dark:bg-[#17211C]/95 border border-black/8 dark:border-white/10 px-3.5 py-2.5 flex items-center justify-between gap-2.5 shadow-2xs">
-              <button
-                type="button"
-                onClick={() => onOpenHistoryInsights?.('activity')}
-                className="flex-1 min-w-0 flex items-center gap-2.5 text-left text-xs text-[#324039] dark:text-[#D1DDD6] hover:text-[#2F6B4F] dark:hover:text-[#7AC49D] transition-colors"
-              >
-                <span className="w-8 h-8 rounded-xl bg-[#2F6B4F]/10 text-[#2F6B4F] dark:text-[#7AC49D] flex items-center justify-center shrink-0">
-                  <Activity className="w-4 h-4" />
-                </span>
-                <div className="min-w-0 flex-1 space-y-0.5">
-                  <div className="text-[11px] font-semibold text-[#5E6B63] dark:text-[#98A69D]">
-                    {isEn ? 'Health Connect Today' : 'สรุปสุขภาพ Health Connect วันนี้'}
-                  </div>
-                  <div className="min-w-0 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 font-mono-num tabular-nums text-xs">
-                    <span className="whitespace-nowrap">
-                      👟{' '}
-                      <strong className="text-[#1A2620] dark:text-white">
-                        {stepsVal > 0 ? stepsVal.toLocaleString(locale) : '—'}
-                      </strong>
-                      {stepsVal > 0 ? (isEn ? ' steps' : ' ก้าว') : ''}
-                    </span>
-                    <span className="text-black/25 dark:text-white/25" aria-hidden="true">·</span>
-                    <span className="whitespace-nowrap">
-                      😴{' '}
-                      <strong className="text-[#1A2620] dark:text-white">
-                        {sleepVal > 0 ? `${sleepVal}${isEn ? 'h' : ' ชม.'}` : '—'}
-                      </strong>
-                    </span>
-                    <span className="text-black/25 dark:text-white/25" aria-hidden="true">·</span>
-                    <span className="whitespace-nowrap">
-                      🏃{' '}
-                      <strong className="text-[#1A2620] dark:text-white">
-                        {workoutVal > 0 ? `${workoutVal}${isEn ? 'm' : ' น.'}` : '—'}
-                      </strong>
-                    </span>
-                  </div>
-                </div>
-                <ChevronRight className="w-4 h-4 text-[#5E6B63] dark:text-[#98A69D] shrink-0" />
-              </button>
-
-              {onSyncNativeHealthConnect && (
+            <section className="rounded-2xl bg-white/95 dark:bg-[#17211C]/95 border border-black/8 dark:border-white/10 px-3.5 py-2.5 space-y-2 shadow-2xs">
+              <div className="flex items-center justify-between gap-2.5">
                 <button
                   type="button"
-                  data-elderly-compact="true"
-                  disabled={nativeHealthSyncBusy}
-                  onClick={() => void onSyncNativeHealthConnect(true)}
-                  aria-label={isEn ? 'Sync Health Connect' : 'ซิงก์ Health Connect'}
-                  title={isEn ? 'Sync Health Connect' : 'ซิงก์ Health Connect'}
-                  className="min-h-[34px] min-w-[34px] rounded-xl border border-black/8 dark:border-white/12 bg-[#FAF8F4] dark:bg-white/5 text-[#2F6B4F] dark:text-[#7AC49D] hover:border-[#2F6B4F] flex items-center justify-center shrink-0 disabled:opacity-50 transition-colors"
+                  onClick={() => onOpenHistoryInsights?.('activity')}
+                  className="flex-1 min-w-0 flex items-center gap-2.5 text-left text-xs text-[#324039] dark:text-[#D1DDD6] hover:text-[#2F6B4F] dark:hover:text-[#7AC49D] transition-colors"
                 >
-                  <RefreshCw
-                    className={`w-3.5 h-3.5 ${nativeHealthSyncBusy ? 'animate-spin' : ''}`}
-                  />
+                  <span className="w-8 h-8 rounded-xl bg-[#2F6B4F]/10 text-[#2F6B4F] dark:text-[#7AC49D] flex items-center justify-center shrink-0">
+                    <Activity className="w-4 h-4" />
+                  </span>
+                  <div className="min-w-0 flex-1 space-y-0.5">
+                    <div className="text-[11px] font-semibold text-[#5E6B63] dark:text-[#98A69D]">
+                      {isEn ? 'Health Connect Today' : 'สรุปสุขภาพ Health Connect วันนี้'}
+                    </div>
+                    <div className="min-w-0 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 font-mono-num tabular-nums text-xs">
+                      <span className="whitespace-nowrap">
+                        👟{' '}
+                        <strong className="text-[#1A2620] dark:text-white">
+                          {stepsVal > 0 ? stepsVal.toLocaleString(locale) : '—'}
+                        </strong>
+                        {stepsVal > 0 ? (isEn ? ' steps' : ' ก้าว') : ''}
+                      </span>
+                      <span className="text-black/25 dark:text-white/25" aria-hidden="true">·</span>
+                      <span className="whitespace-nowrap">
+                        😴{' '}
+                        <strong className="text-[#1A2620] dark:text-white">
+                          {sleepVal > 0 ? formatSleepHoursReadable(sleepVal, isEn) : '—'}
+                        </strong>
+                      </span>
+                      <span className="text-black/25 dark:text-white/25" aria-hidden="true">·</span>
+                      <span className="whitespace-nowrap">
+                        🏃{' '}
+                        <strong className="text-[#1A2620] dark:text-white">
+                          {workoutVal > 0 ? `${workoutVal}${isEn ? 'm' : ' น.'}` : '—'}
+                        </strong>
+                      </span>
+                    </div>
+                  </div>
+                  <ChevronRight className="w-4 h-4 text-[#5E6B63] dark:text-[#98A69D] shrink-0" />
                 </button>
+
+                {onSyncNativeHealthConnect && (
+                  <button
+                    type="button"
+                    data-elderly-compact="true"
+                    disabled={nativeHealthSyncBusy}
+                    onClick={() => void onSyncNativeHealthConnect(true)}
+                    aria-label={isEn ? 'Sync Health Connect' : 'ซิงก์ Health Connect'}
+                    title={isEn ? 'Sync Health Connect' : 'ซิงก์ Health Connect'}
+                    className="min-h-[34px] min-w-[34px] rounded-xl border border-black/8 dark:border-white/12 bg-[#FAF8F4] dark:bg-white/5 text-[#2F6B4F] dark:text-[#7AC49D] hover:border-[#2F6B4F] flex items-center justify-center shrink-0 disabled:opacity-50 transition-colors"
+                  >
+                    <RefreshCw
+                      className={`w-3.5 h-3.5 ${nativeHealthSyncBusy ? 'animate-spin' : ''}`}
+                    />
+                  </button>
+                )}
+              </div>
+
+              {hasAnyMetric && onSaveHealthToDiary && (
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-1.5 border-t border-black/6 dark:border-white/8">
+                  <span className="text-[10px] text-[#536159] dark:text-[#A6B4AB]">
+                    {isEn
+                      ? 'Stored on-device · Save a summary to sync with your Diary'
+                      : 'เก็บเฉพาะในเครื่อง · กดสรุปลงไดอารี่เพื่อเก็บเป็นความทรงจำ'}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => onSaveHealthToDiary(targetHealthDate)}
+                    className={`min-h-[30px] px-2.5 rounded-xl text-[11px] font-semibold inline-flex items-center gap-1 whitespace-nowrap transition-colors ${
+                      alreadySavedDiary
+                        ? 'bg-[#2F6B4F]/12 text-[#2F6B4F] dark:text-[#7AC49D] border border-[#2F6B4F]/25 hover:bg-[#2F6B4F]/20'
+                        : 'bg-[#2F6B4F] hover:bg-[#24543D] text-white'
+                    }`}
+                  >
+                    {alreadySavedDiary ? (
+                      <>
+                        <Check className="w-3 h-3 shrink-0" />
+                        <span>{isEn ? 'Saved · Update Diary' : 'บันทึกแล้ว · อัปเดตไดอารี่'}</span>
+                      </>
+                    ) : (
+                      <>
+                        <BookOpen className="w-3 h-3 shrink-0" />
+                        <span>{isEn ? 'Save to Diary' : 'บันทึกลงไดอารี่'}</span>
+                      </>
+                    )}
+                  </button>
+                </div>
               )}
             </section>
           );
@@ -1577,9 +1612,6 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                     )
                 );
                 const prioritizedFamilyGoals = pendingFamilyGoals.slice(0, 3);
-                const memberList = Object.values(familyRoom.members || {});
-                const otherMembers = memberList.filter((m) => m.uid !== currentFamilyUid);
-                const cheerTarget = otherMembers[0];
 
                 const markFamilyGoalLogged = (fg: FamilyRoom['sharedGoals'][number], delta: number) => {
                   const famStatus = getFamilyGoalPeriodStatus(fg, todayKey);

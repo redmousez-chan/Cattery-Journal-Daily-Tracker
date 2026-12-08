@@ -259,7 +259,7 @@ export const NewCatRevealModal: React.FC<NewCatRevealModalProps> = ({
               {cat.isFamilyPark
                 ? isEn
                   ? 'Arrived in your Public Family Cat Park! Go say hi & give treats.'
-                  : 'เข้ามาวิ่งเล่นในสวนแมวส่วนกลางแล้ว! ไปทักทายและให้ขนมกันเถอะ'
+                  : 'เข้ามาวิ่งเล่นในสวนแมวส่วนกลางแล้วค่ะ ไปทักทายและให้ขนมกันนะคะ'
                 : isEn
                 ? 'Welcome bonus: +30 cat food & +35 pts'
                 : 'รับอาหารต้อนรับ +30 หน่วย และ +35 แต้ม'}

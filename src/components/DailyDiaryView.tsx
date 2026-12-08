@@ -1,6 +1,8 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
+  Activity,
   BookHeart,
+  Check,
   Clock,
   CloudSun,
   Download,
@@ -27,7 +29,11 @@ import {
 } from '../data/dimensions';
 import { getLogicalTodayKey } from '../utils/logicalDate';
 import { SATURDAY_SISTER_CARDS } from '../data/tarotDeckData';
-import { fetchLiveWeather } from '../services/weatherAndHealth';
+import {
+  HEALTH_DIARY_NOTE_TAG,
+  fetchLiveWeather,
+  formatSleepHoursReadable,
+} from '../services/weatherAndHealth';
 import type { ProPaywallReason } from '../services/proEntitlement';
 import {
   CatPaperClipSvg,
@@ -90,6 +96,7 @@ import type {
   DailyTrackerLog,
   FinanceTransaction,
   Goal,
+  HealthDailyRecord,
   WeatherSnapshot,
 } from '../types/journal';
 
@@ -632,6 +639,7 @@ interface DailyDiaryViewProps {
   selectedDate: string;
   entries: BuJoEntry[];
   dayLog: DailyTrackerLog;
+  healthRecord?: HealthDailyRecord | null;
   transactions: FinanceTransaction[];
   goals: Goal[];
   customActivities: CustomActivityItem[];
@@ -643,6 +651,11 @@ interface DailyDiaryViewProps {
     patch: Partial<Pick<BuJoEntry, 'imageWidths'>>
   ) => void;
   onSaveWeatherSnapshot?: (dateKey: string, snap: WeatherSnapshot) => void;
+  onSaveHealthToDiary?: (dateKey: string) => {
+    saved: boolean;
+    updated: boolean;
+    summaryText?: string;
+  };
   onPreviewImage?: (src: string) => void;
   onActionToast?: (title: string, detail?: string) => void;
   isPro?: boolean;
@@ -716,6 +729,7 @@ export const DailyDiaryView: React.FC<DailyDiaryViewProps> = ({
   selectedDate,
   entries,
   dayLog,
+  healthRecord = null,
   transactions,
   goals,
   customActivities,
@@ -724,6 +738,7 @@ export const DailyDiaryView: React.FC<DailyDiaryViewProps> = ({
   accentTheme,
   onUpdateBuJoEntry,
   onSaveWeatherSnapshot,
+  onSaveHealthToDiary,
   onPreviewImage,
   onActionToast,
   isPro = false,
@@ -810,8 +825,6 @@ export const DailyDiaryView: React.FC<DailyDiaryViewProps> = ({
 
   // Auto-detect today's mood theme from daily check-in, mood tags, sleep, or Rest Day mode
   const detectedMoodThemeId = useMemo(() => detectMoodScrapbookTheme(dayLog), [dayLog]);
-
-  const isAutoMoodActive = paperThemeSelection === 'auto_mood';
 
   const resolvedMoodThemeId: MoodScrapbookThemeId = useMemo(() => {
     if (
@@ -3924,6 +3937,75 @@ export const DailyDiaryView: React.FC<DailyDiaryViewProps> = ({
           </div>
         </div>
       )}
+
+      {/* On-Device Health Connect Quick-Save Card (UI only, not part of exported scrapbook PNG) */}
+      {(() => {
+        const hcSteps = healthRecord?.steps ?? dayLog.googleFitSteps ?? 0;
+        const hcSleep = healthRecord?.sleepHours ?? dayLog.sleepHours ?? 0;
+        const hcWorkout = healthRecord?.workoutMinutes ?? dayLog.workoutMinutes ?? 0;
+        if ((hcSteps <= 0 && hcSleep <= 0 && hcWorkout <= 0) || !onSaveHealthToDiary) {
+          return null;
+        }
+        const alreadySaved = entries.some(
+          (e) =>
+            e.type === 'note' &&
+            (e.tags?.includes(HEALTH_DIARY_NOTE_TAG) ||
+              e.content.startsWith('บันทึกสุขภาพ:') ||
+              e.content.startsWith('Health Summary:'))
+        );
+        return (
+          <div className="mx-auto max-w-3xl rounded-2xl bg-[#F4FAF6] dark:bg-[#14201A] border border-[#2F6B4F]/20 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2.5">
+            <div className="flex items-center gap-2.5 min-w-0 flex-1">
+              <span className="w-8 h-8 rounded-xl bg-[#2F6B4F]/12 text-[#2F6B4F] dark:text-[#7AC49D] flex items-center justify-center shrink-0">
+                <Activity className="w-4 h-4" />
+              </span>
+              <div className="min-w-0 space-y-0.5">
+                <div className="text-[11px] font-semibold text-[#2F6B4F] dark:text-[#7AC49D]">
+                  {isEn ? 'Health Connect (On-Device)' : 'ข้อมูล Health Connect วันนี้ (เฉพาะในเครื่อง)'}
+                </div>
+                <div className="text-xs font-mono-num text-[#1A2620] dark:text-[#EDF2EE] flex flex-wrap items-center gap-x-2.5 gap-y-0.5">
+                  {hcSteps > 0 && (
+                    <span>
+                      👟 <strong>{hcSteps.toLocaleString(numLocale)}</strong> {isEn ? 'steps' : 'ก้าว'}
+                    </span>
+                  )}
+                  {hcSleep > 0 && (
+                    <span>
+                      😴 <strong>{formatSleepHoursReadable(hcSleep, isEn)}</strong>
+                    </span>
+                  )}
+                  {hcWorkout > 0 && (
+                    <span>
+                      🏃 <strong>{hcWorkout}</strong> {isEn ? 'm' : 'นาที'}
+                    </span>
+                  )}
+                </div>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => onSaveHealthToDiary(selectedDate)}
+              className={`min-h-[34px] px-3 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors ${
+                alreadySaved
+                  ? 'bg-white dark:bg-white/10 text-[#2F6B4F] dark:text-[#7AC49D] border border-[#2F6B4F]/30 hover:bg-[#2F6B4F]/10'
+                  : 'bg-[#2F6B4F] hover:bg-[#24543D] text-white'
+              }`}
+            >
+              {alreadySaved ? (
+                <>
+                  <Check className="w-3.5 h-3.5 shrink-0" />
+                  <span>{isEn ? 'Saved · Update Diary' : 'บันทึกแล้ว · อัปเดตไดอารี่'}</span>
+                </>
+              ) : (
+                <>
+                  <BookHeart className="w-3.5 h-3.5 shrink-0" />
+                  <span>{isEn ? 'Save to Diary' : 'บันทึกลงไดอารี่'}</span>
+                </>
+              )}
+            </button>
+          </div>
+        );
+      })()}
 
       {/* =================================================================== */}
       {/* HANDMADE BULLET JOURNAL / SCRAPBOOK COLLAGE SPREAD (5 LAYOUTS)       */}

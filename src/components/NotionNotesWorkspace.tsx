@@ -345,7 +345,7 @@ export const NotionNotesWorkspace: React.FC<NotionNotesWorkspaceProps> = ({
 
   // Add Item Sheet state (for Folder Entries)
   const [itemContent, setItemContent] = useState('');
-  const [itemType, setItemType] = useState<BuJoEntryType>('note');
+  const [itemType] = useState<BuJoEntryType>('note');
   const [itemDate, setItemDate] = useState(todayKey);
   const [itemExpense, setItemExpense] = useState('');
   const [itemCustomProps, setItemCustomProps] = useState<Record<string, string | number | boolean>>(

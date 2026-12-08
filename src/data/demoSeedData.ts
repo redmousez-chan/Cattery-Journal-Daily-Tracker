@@ -16,7 +16,6 @@ import type {
   FinanceTransaction,
   Goal,
   HealthDailyRecord,
-  LifeDimension,
   ShoppingItem,
   TodoItem,
 } from '../types/journal';

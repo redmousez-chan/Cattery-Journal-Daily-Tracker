@@ -18,7 +18,7 @@ const NO_SPENDING_GOAL_REGEX =
   /no\s*spend|no-spend|งดช้อป|ไม่ช้อป|งดซื้อของฟุ่มเฟือย|ไม่ใช้เงินฟุ่มเฟือย|วันปลอดรายจ่าย|งดใช้จ่าย|งดช้อปปิ้ง|ไม่ซื้อของฟุ่มเฟือย/i;
 
 const JOURNAL_MOOD_GOAL_REGEX =
-  /สำรวจใจ|จดบันทึก|เขียนไดอารี่|ไดอารี่|บันทึกอารมณ์|บันทึกประจำวัน|เขียนบันทึก|เช็กอินอารมณ์|เช็คอินอารมณ์|บันทึกความฝัน|ขอบคุณตัวเอง|เขียนขอบคุณ|journal|diary|mood\s*check|self[\s-]*reflect|reflect|mindful|gratitude|dream\s*log/i;
+  /สำรวจใจ|จดบันทึก|เขียนไดอารี่|ไดอารี่|บันทึกอารมณ์|บันทึกประจำวัน|เขียนบันทึก|เช็กอินอารมณ์|เช็กอินอารมณ์|บันทึกความฝัน|ขอบคุณตัวเอง|เขียนขอบคุณ|journal|diary|mood\s*check|self[\s-]*reflect|reflect|mindful|gratitude|dream\s*log/i;
 
 const SLEEP_LOG_GOAL_REGEX =
   /นอนหลับ|การนอน|นอนให้ครบ|นอนให้พอ|เข้านอน|ชั่วโมงนอน|พักผ่อนให้พอ|sleep|bedtime/i;
