@@ -2,6 +2,7 @@ import React from 'react';
 import { Sparkles, X } from 'lucide-react';
 import { getThaiFullDate } from '../data/dimensions';
 import { getLogicalTodayDate } from '../utils/logicalDate';
+import type { ProPaywallReason } from '../services/proEntitlement';
 import type { AppLanguage, TarotDraw } from '../types/journal';
 import { SaturdaySisterTarot } from './SaturdaySisterTarot';
 
@@ -10,6 +11,8 @@ interface TarotModalProps {
   tarotDraw?: TarotDraw;
   dateKey: string;
   language?: AppLanguage;
+  isPro?: boolean;
+  onRequestPro?: (reason: ProPaywallReason) => void;
   onSaveTarotDraw: (draw: TarotDraw) => void;
   onAddTarotNote?: (noteContent: string, cardName: string) => void;
   onClose: () => void;
@@ -20,6 +23,8 @@ export const TarotModal: React.FC<TarotModalProps> = ({
   tarotDraw,
   dateKey,
   language = 'th',
+  isPro = false,
+  onRequestPro,
   onSaveTarotDraw,
   onAddTarotNote,
   onClose,
@@ -74,6 +79,8 @@ export const TarotModal: React.FC<TarotModalProps> = ({
             tarotDraw={tarotDraw}
             dateKey={dateKey}
             language={language}
+            isPro={isPro}
+            onRequestPro={onRequestPro}
             onSaveTarotDraw={onSaveTarotDraw}
             onAddTarotNote={onAddTarotNote}
           />

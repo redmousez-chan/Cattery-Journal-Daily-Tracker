@@ -295,9 +295,8 @@ interface PrivacySettingsModalProps {
   onRequestPro?: (reason: ProPaywallReason) => void;
   onRestorePro?: () => Promise<{ restored: boolean; messageTh: string; messageEn: string }>;
   devModeUnlocked?: boolean;
-  onUnlockDevMode?: () => void;
+  onUnlockDevMode?: (activateTempPro?: boolean) => void;
   onDisableDevMode?: () => void;
-  onToggleDevPro?: (next: boolean) => void;
 }
 
 export type SettingsTab =
@@ -408,7 +407,6 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
   devModeUnlocked = false,
   onUnlockDevMode,
   onDisableDevMode,
-  onToggleDevPro,
 }) => {
   const [versionTapCount, setVersionTapCount] = useState(0);
   const [showDevCodeInput, setShowDevCodeInput] = useState(false);
@@ -799,6 +797,10 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
 
   // External Sync Handlers (Google Calendar via GIS calendar.readonly, Gmail, .ics, Health Apps, Bluetooth)
   const handleSyncGoogleCalendarOnly = async () => {
+    if (!isPro) {
+      onRequestPro?.('sync');
+      return;
+    }
     if (!googleOAuthReady) {
       await handleConnectGoogleAccount('personal');
       return;
@@ -846,6 +848,10 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
   };
 
   const handleConnectGoogleAccount = async (role: EmailAccountRole) => {
+    if (!isPro) {
+      onRequestPro?.('sync');
+      return;
+    }
     setSyncBusy(true);
     try {
       const { email, displayName, accessToken } = await connectGoogleWorkspaceAccount(role);
@@ -908,6 +914,10 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
   };
 
   const handleRefreshAccount = async (account: ConnectedEmailAccount) => {
+    if (!isPro) {
+      onRequestPro?.('sync');
+      return;
+    }
     const token = getTokenForEmail(account.email);
     if (!token) {
       await handleConnectGoogleAccount(account.role);
@@ -995,6 +1005,11 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
   };
 
   const handleHealthFileSync = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    if (!isPro) {
+      e.target.value = '';
+      onRequestPro?.('sync');
+      return;
+    }
     const file = e.target.files?.[0];
     if (!file) return;
     try {
@@ -1131,6 +1146,10 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
   };
 
   const handleBluetoothHealthSync = async () => {
+    if (!isPro) {
+      onRequestPro?.('sync');
+      return;
+    }
     setBleBusy(true);
     try {
       const res = await connectBluetoothHeartRate();
@@ -1450,6 +1469,10 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
   };
 
   const handleSignInGoogleDrive = async () => {
+    if (!isPro) {
+      onRequestPro?.('sync');
+      return;
+    }
     if (!googleOAuthReady) {
       notify(missingGoogleClientMsg);
       onActionToast?.(
@@ -1480,6 +1503,10 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
   };
 
   const handlePrepareDriveUpload = async () => {
+    if (!isPro) {
+      onRequestPro?.('sync');
+      return;
+    }
     if (!googleOAuthReady && !getAnyActiveWorkspaceToken()) {
       notify(missingGoogleClientMsg);
       onActionToast?.(
@@ -1547,6 +1574,10 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
   };
 
   const handlePrepareDriveRestore = async () => {
+    if (!isPro) {
+      onRequestPro?.('sync');
+      return;
+    }
     if (!googleOAuthReady && !getAnyActiveWorkspaceToken()) {
       notify(missingGoogleClientMsg);
       onActionToast?.(
@@ -1673,6 +1704,14 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
         ? `Downloaded ${filename} to your device. Move or upload it to iCloud, OneDrive, or Dropbox anytime.`
         : `ดาวน์โหลดไฟล์ ${filename} ลงเครื่องแล้ว สามารถเก็บในเครื่องหรืออัปโหลดขึ้น iCloud / OneDrive / Dropbox ได้เลย`
     );
+  };
+
+  const handleUnifiedLocalBackupSave = async () => {
+    if (backupPass.trim().length > 0) {
+      await handleExportEncrypted();
+    } else {
+      await handleSaveToOtherCloudOrDevice();
+    }
   };
 
   const handleAddFolderSubmit = (e: React.FormEvent) => {
@@ -2099,6 +2138,7 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                           <button
                             key={opt.id}
                             type="button"
+                            data-font-picker-card="true"
                             data-elderly-compact="true"
                             data-no-elderly-wrap="true"
                             aria-pressed={active}
@@ -2111,27 +2151,29 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                               }
                               onSetFontSize?.(opt.id);
                             }}
-                            className={`w-full rounded-[14px] border-2 px-[14px] py-[11px] text-left transition-all flex items-start gap-[12px] ${
+                            className={`w-full rounded-[14px] border-2 px-[14px] py-[11px] text-left transition-colors flex items-start gap-[12px] ${
                               active
                                 ? 'border-[#2F6B4F] bg-[#2F6B4F]/10 dark:bg-[#2F6B4F]/20 shadow-xs'
                                 : 'border-black/10 dark:border-white/12 bg-[#FAF8F4] dark:bg-white/5 hover:border-[#2F6B4F]/50'
                             }`}
                           >
                             <div
-                              className={`w-[40px] h-[40px] mt-[2px] rounded-[10px] flex items-center justify-center font-bold shrink-0 ${
+                              data-font-picker-glyph="true"
+                              data-senior-keep-size="true"
+                              className={`w-[40px] h-[40px] mt-[2px] rounded-[10px] flex items-center justify-center text-[15px] font-bold shrink-0 ${
                                 active
                                   ? 'bg-[#2F6B4F] text-white'
                                   : 'bg-white dark:bg-white/8 text-[#2F6B4F] dark:text-[#7AC49D]'
                               }`}
-                              style={{ fontSize: `${Math.min(20, opt.previewRootPx)}px` }}
                             >
                               กA
                             </div>
 
                             {/* Full-width 3-line vertical stack */}
                             <div className="min-w-0 flex-1 space-y-[4px]">
-                              {/* Line 1: Full-width mode title (fixed 16px, never squeezed by badge) */}
+                              {/* Line 1: Full-width mode title (fixed 16px, never scales on selection) */}
                               <div
+                                data-font-picker-title="true"
                                 data-senior-keep-size="true"
                                 className="w-full text-[16px] font-bold text-[#1A2620] dark:text-white leading-snug"
                               >
@@ -2141,6 +2183,7 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                               {/* Line 2: Size tag inline-block directly below title (fixed 12px) */}
                               <div>
                                 <span
+                                  data-font-picker-badge="true"
                                   data-senior-keep-size="true"
                                   className={`inline-block text-[12px] font-mono-num font-semibold px-[8px] py-[2px] rounded-[7px] whitespace-nowrap ${
                                     opt.isElderly
@@ -2154,6 +2197,7 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
 
                               {/* Line 3: Full-width description (fixed 13px across all cards) */}
                               <div
+                                data-font-picker-desc="true"
                                 data-senior-keep-size="true"
                                 className={`w-full text-[13px] leading-relaxed ${
                                   active
@@ -3466,9 +3510,16 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                                 ? 'Account & Cloud Backup'
                                 : 'บัญชีผู้ใช้และการซิงค์ข้อมูล (Cloud Backup)'}
                             </h3>
-                            <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#2F6B4F] text-white">
-                              {isEn ? 'Primary Sync' : 'ซิงก์หลัก · แนะนำ'}
-                            </span>
+                            {!isPro ? (
+                              <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#FFF6E6] dark:bg-[#2B2314] border border-[#D99B38]/40 text-[#9A6012] dark:text-[#F0B45A]">
+                                <Lock className="w-2.5 h-2.5" />
+                                <span>Cattery Pro</span>
+                              </span>
+                            ) : (
+                              <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#2F6B4F] text-white">
+                                {isEn ? 'Primary Sync' : 'ซิงก์หลัก · แนะนำ'}
+                              </span>
+                            )}
                             <span
                               className={`text-[11px] font-semibold px-2.5 py-0.5 rounded-full ${
                                 isDemoMode
@@ -3560,7 +3611,20 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
 
                     {/* Action Buttons */}
                     <div className="flex flex-wrap items-center gap-2">
-                      {cloudUser ? (
+                      {!isPro ? (
+                        <button
+                          type="button"
+                          onClick={() => onRequestPro?.('sync')}
+                          className="min-h-[42px] px-4 rounded-xl bg-[#FFF6E6] dark:bg-[#2B2314] border border-[#D99B38]/45 text-[#9A6012] dark:text-[#F0B45A] hover:bg-[#FCEFD2] dark:hover:bg-[#352B19] text-xs font-semibold inline-flex items-center gap-2 shadow-xs transition-colors"
+                        >
+                          <Lock className="w-3.5 h-3.5 shrink-0" />
+                          <span>
+                            {isEn
+                              ? 'Unlock Cloud Sync & Account Login (Cattery Pro)'
+                              : 'ปลดล็อกการเชื่อมบัญชี & ซิงค์ Cloud (Cattery Pro)'}
+                          </span>
+                        </button>
+                      ) : cloudUser ? (
                         <>
                           <button
                             type="button"
@@ -3640,174 +3704,228 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                     </div>
                   </section>
 
-                  {/* Local Device / Other Cloud (.json) + Optional Google Drive Backup */}
+                  {/* Unified Local File Backup (.json) + Optional Google Drive Backup */}
                   <div className="space-y-4 bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 rounded-3xl p-4 sm:p-6">
                     <div className="flex items-start justify-between gap-3">
                       <div className="flex-1 min-w-0">
                         <h3 className="text-sm sm:text-base font-semibold flex flex-wrap items-center gap-2 break-words">
-                          <HardDrive className="w-4 h-4 text-[#2F6B4F] dark:text-[#7AC49D]" />
+                          <HardDrive className="w-4 h-4 text-[#2F6B4F] dark:text-[#7AC49D] shrink-0" />
                           <span>
                             {googleOAuthReady
                               ? isEn
-                                ? 'Optional File Backup (Google Drive / Other Cloud / Device)'
-                                : 'สำรองไฟล์เพิ่มเติม (Google Drive / คลาวด์อื่น / ในเครื่อง)'
+                                ? 'File Backup (Google Drive / Local .json)'
+                                : 'สำรองและกู้คืนไฟล์ (Google Drive / ลงเครื่อง .json)'
                               : isEn
-                              ? 'Local & File Backup (.json)'
+                              ? 'Local File Backup & Restore (.json)'
                               : 'สำรองและกู้คืนไฟล์ลงเครื่อง (.json)'}
                           </span>
-                          {googleOAuthReady && (
-                            <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-black/6 dark:bg-white/10 text-[#5E6B63] dark:text-[#98A69D]">
-                              {isEn ? 'Optional Add-On' : 'ฟีเจอร์เสริม'}
+                          {!googleOAuthReady && (
+                            <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-300">
+                              {isEn ? 'Free' : 'ฟรี'}
                             </span>
                           )}
                         </h3>
                         <p className="text-xs text-[#5E6B63] dark:text-[#98A69D] mt-0.5 leading-relaxed">
                           {googleOAuthReady
                             ? isEn
-                              ? 'Back up and restore your entire journal safely via Google Drive (only accesses this app’s own backup file), or save directly to iCloud, OneDrive, Dropbox, or local storage.'
-                              : 'สำรองและกู้คืนไฟล์ข้อมูลบน Google Drive หรือเลือกเก็บไฟล์สำรองไว้ในคลาวด์อื่น / ในเครื่องได้เลย (แยกอิสระจาก Cloud Backup ด้านบน)'
+                              ? 'Back up via Google Drive or save/restore a local .json file (with optional encryption).'
+                              : 'สำรองขึ้น Google Drive หรือบันทึกและกู้คืนไฟล์ .json ลงเครื่อง / คลาวด์อื่น (เลือกตั้งรหัสผ่านเข้ารหัสได้)'
                             : isEn
-                            ? 'Save or restore a complete .json backup file directly to your device, iCloud, OneDrive, or Dropbox.'
-                            : 'บันทึกหรือกู้คืนไฟล์สำรองข้อมูล .json ลงในเครื่อง หรือแชร์เก็บไว้ใน iCloud / OneDrive / Dropbox ได้ตลอดเวลา'}
+                            ? 'Save or restore a complete .json backup file locally or share to iCloud, OneDrive, or Dropbox.'
+                            : 'บันทึกหรือแชร์ไฟล์สำรอง .json ลงเครื่อง / คลาวด์อื่น และกู้คืนข้อมูลได้ตลอดเวลา'}
                         </p>
                       </div>
                     </div>
 
                     {googleOAuthReady && (
                       <>
-                        {/* Sync Status Strip */}
-                        <div className="rounded-2xl bg-[#FAF8F4] dark:bg-white/5 border border-black/8 dark:border-white/10 px-3.5 py-2.5 text-xs flex flex-wrap items-center justify-between gap-2">
-                          <span className="text-[#5E6B63] dark:text-[#98A69D]">
-                            {driveConnectedEmail
-                              ? isEn
-                                ? `Google Account: ${driveConnectedEmail}`
-                                : `บัญชี Google: ${driveConnectedEmail}`
-                              : isEn
-                              ? 'Google Drive not signed in yet'
-                              : 'ยังไม่ได้เข้าสู่ระบบ Google Drive'}
-                          </span>
-                          <span className="font-mono-num font-medium text-[#1A2620] dark:text-white">
-                            {state.lastDriveSyncAt
-                              ? isEn
-                                ? `Last backup: ${state.lastDriveSyncAt}`
-                                : `สำรองล่าสุด: ${state.lastDriveSyncAt}`
-                              : driveRemoteInfo?.modifiedTime
-                              ? isEn
-                                ? 'Cloud backup found'
-                                : 'พบไฟล์สำรองบน Drive'
-                              : isEn
-                              ? 'Not backed up yet'
-                              : 'ยังไม่เคยสำรองขึ้น Drive'}
-                          </span>
-                        </div>
+                        {!isPro ? (
+                          <div className="rounded-2xl bg-[#FFF9EC] dark:bg-[#2B2314]/80 border border-[#D99B38]/40 p-3.5 flex flex-wrap items-center justify-between gap-2.5">
+                            <div className="flex items-center gap-2 text-xs text-[#9A6012] dark:text-[#F0B45A] font-medium">
+                              <Lock className="w-4 h-4 shrink-0" />
+                              <span>
+                                {isEn
+                                  ? 'Google Drive Backup & Restore is available in Cattery Pro'
+                                  : 'สำรองและกู้คืนบน Google Drive สำหรับสมาชิก Cattery Pro'}
+                              </span>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => onRequestPro?.('sync')}
+                              className="min-h-[36px] px-3.5 rounded-xl bg-[#2F6B4F] hover:bg-[#25573F] text-white text-xs font-semibold inline-flex items-center gap-1.5"
+                            >
+                              <Crown className="w-3.5 h-3.5" />
+                              <span>{isEn ? 'Upgrade Pro' : 'ปลดล็อก Pro'}</span>
+                            </button>
+                          </div>
+                        ) : (
+                          <>
+                            {/* Sync Status Strip */}
+                            <div className="rounded-2xl bg-[#FAF8F4] dark:bg-white/5 border border-black/8 dark:border-white/10 px-3.5 py-2.5 text-xs flex flex-wrap items-center justify-between gap-2">
+                              <span className="text-[#5E6B63] dark:text-[#98A69D]">
+                                {driveConnectedEmail
+                                  ? isEn
+                                    ? `Google Account: ${driveConnectedEmail}`
+                                    : `บัญชี Google: ${driveConnectedEmail}`
+                                  : isEn
+                                  ? 'Google Drive not signed in yet'
+                                  : 'ยังไม่ได้เข้าสู่ระบบ Google Drive'}
+                              </span>
+                              <span className="font-mono-num font-medium text-[#1A2620] dark:text-white">
+                                {state.lastDriveSyncAt
+                                  ? isEn
+                                    ? `Last backup: ${state.lastDriveSyncAt}`
+                                    : `สำรองล่าสุด: ${state.lastDriveSyncAt}`
+                                  : driveRemoteInfo?.modifiedTime
+                                  ? isEn
+                                    ? 'Cloud backup found'
+                                    : 'พบไฟล์สำรองบน Drive'
+                                  : isEn
+                                  ? 'Not backed up yet'
+                                  : 'ยังไม่เคยสำรองขึ้น Drive'}
+                              </span>
+                            </div>
 
-                        {/* Official Google Sign-In Button when not signed in */}
-                        {!driveConnectedEmail && (
-                          <button
-                            type="button"
-                            disabled={driveBusy}
-                            onClick={handleSignInGoogleDrive}
-                            className="w-full min-h-[46px] px-4 rounded-xl bg-white dark:bg-[#101714] border border-black/15 dark:border-white/20 hover:bg-[#FAF8F4] dark:hover:bg-white/5 text-[#1A2620] dark:text-white text-xs sm:text-sm font-medium shadow-xs flex items-center justify-center gap-2.5 disabled:opacity-55 transition-colors"
-                          >
-                            <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
-                              <path
-                                fill="#4285F4"
-                                d="M23.49 12.27c0-.79-.07-1.55-.2-2.27H12v4.3h6.45a5.52 5.52 0 0 1-2.39 3.62v3h3.87c2.26-2.08 3.56-5.15 3.56-8.65z"
-                              />
-                              <path
-                                fill="#34A853"
-                                d="M12 24c3.24 0 5.95-1.07 7.93-2.91l-3.87-3c-1.07.72-2.44 1.15-4.06 1.15-3.12 0-5.77-2.11-6.72-4.95H1.28v3.1A12 12 0 0 0 12 24z"
-                              />
-                              <path
-                                fill="#FBBC05"
-                                d="M5.28 14.29A7.2 7.2 0 0 1 4.9 12c0-.79.14-1.56.38-2.29v-3.1H1.28A12 12 0 0 0 0 12c0 1.94.46 3.77 1.28 5.39l4-3.1z"
-                              />
-                              <path
-                                fill="#EA4335"
-                                d="M12 4.76c1.76 0 3.34.61 4.58 1.8l3.44-3.44C17.95 1.19 15.24 0 12 0A12 12 0 0 0 1.28 6.61l4 3.1C6.23 6.87 8.88 4.76 12 4.76z"
-                              />
-                            </svg>
-                            <span>
-                              {driveBusy
-                                ? isEn
-                                  ? 'Signing in with Google...'
-                                  : 'กำลังเชื่อมต่อ Google...'
-                                : isEn
-                                ? 'Sign in with Google to use Drive Backup'
-                                : 'Sign in with Google (เชื่อมต่อ Google Drive)'}
-                            </span>
-                          </button>
+                            {/* Official Google Sign-In Button when not signed in */}
+                            {!driveConnectedEmail && (
+                              <button
+                                type="button"
+                                disabled={driveBusy}
+                                onClick={handleSignInGoogleDrive}
+                                className="w-full min-h-[46px] px-4 rounded-xl bg-white dark:bg-[#101714] border border-black/15 dark:border-white/20 hover:bg-[#FAF8F4] dark:hover:bg-white/5 text-[#1A2620] dark:text-white text-xs sm:text-sm font-medium shadow-xs flex items-center justify-center gap-2.5 disabled:opacity-55 transition-colors"
+                              >
+                                <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
+                                  <path
+                                    fill="#4285F4"
+                                    d="M23.49 12.27c0-.79-.07-1.55-.2-2.27H12v4.3h6.45a5.52 5.52 0 0 1-2.39 3.62v3h3.87c2.26-2.08 3.56-5.15 3.56-8.65z"
+                                  />
+                                  <path
+                                    fill="#34A853"
+                                    d="M12 24c3.24 0 5.95-1.07 7.93-2.91l-3.87-3c-1.07.72-2.44 1.15-4.06 1.15-3.12 0-5.77-2.11-6.72-4.95H1.28v3.1A12 12 0 0 0 12 24z"
+                                  />
+                                  <path
+                                    fill="#FBBC05"
+                                    d="M5.28 14.29A7.2 7.2 0 0 1 4.9 12c0-.79.14-1.56.38-2.29v-3.1H1.28A12 12 0 0 0 0 12c0 1.94.46 3.77 1.28 5.39l4-3.1z"
+                                  />
+                                  <path
+                                    fill="#EA4335"
+                                    d="M12 4.76c1.76 0 3.34.61 4.58 1.8l3.44-3.44C17.95 1.19 15.24 0 12 0A12 12 0 0 0 1.28 6.61l4 3.1C6.23 6.87 8.88 4.76 12 4.76z"
+                                  />
+                                </svg>
+                                <span>
+                                  {driveBusy
+                                    ? isEn
+                                      ? 'Signing in with Google...'
+                                      : 'กำลังเชื่อมต่อ Google...'
+                                    : isEn
+                                    ? 'Sign in with Google to use Drive Backup'
+                                    : 'Sign in with Google (เชื่อมต่อ Google Drive)'}
+                                </span>
+                              </button>
+                            )}
+
+                            {/* Google Drive Upload & Restore Controls */}
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                              <button
+                                type="button"
+                                disabled={driveBusy}
+                                onClick={handlePrepareDriveUpload}
+                                className="min-h-[44px] px-4 rounded-xl bg-[#2F6B4F] hover:bg-[#25573F] text-white text-xs sm:text-sm font-medium flex items-center justify-center gap-2 disabled:opacity-55 transition-colors"
+                              >
+                                <CloudUpload className="w-4 h-4 shrink-0" />
+                                <span>
+                                  {driveBusy
+                                    ? isEn
+                                      ? 'Working...'
+                                      : 'กำลังดำเนินการ...'
+                                    : isEn
+                                    ? 'Back Up to Google Drive'
+                                    : 'สำรองขึ้น Google Drive'}
+                                </span>
+                              </button>
+                              <button
+                                type="button"
+                                disabled={driveBusy}
+                                onClick={handlePrepareDriveRestore}
+                                className="min-h-[44px] px-4 rounded-xl border border-[#2F6B4F]/40 bg-[#2F6B4F]/8 hover:bg-[#2F6B4F]/15 text-[#2F6B4F] dark:text-[#7AC49D] text-xs sm:text-sm font-medium flex items-center justify-center gap-2 disabled:opacity-55 transition-colors"
+                              >
+                                <CloudDownload className="w-4 h-4 shrink-0" />
+                                <span>
+                                  {isEn ? 'Restore from Google Drive' : 'กู้คืนจาก Google Drive'}
+                                </span>
+                              </button>
+                            </div>
+                          </>
                         )}
-
-                        {/* Google Drive Upload & Restore Controls */}
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                          <button
-                            type="button"
-                            disabled={driveBusy}
-                            onClick={handlePrepareDriveUpload}
-                            className="min-h-[44px] px-4 rounded-xl bg-[#2F6B4F] hover:bg-[#25573F] text-white text-xs sm:text-sm font-medium flex items-center justify-center gap-2 disabled:opacity-55 transition-colors"
-                          >
-                            <CloudUpload className="w-4 h-4 shrink-0" />
-                            <span>
-                              {driveBusy
-                                ? isEn
-                                  ? 'Working...'
-                                  : 'กำลังดำเนินการ...'
-                                : isEn
-                                ? 'Back Up to Google Drive'
-                                : 'สำรองขึ้น Google Drive'}
-                            </span>
-                          </button>
-                          <button
-                            type="button"
-                            disabled={driveBusy}
-                            onClick={handlePrepareDriveRestore}
-                            className="min-h-[44px] px-4 rounded-xl border border-[#2F6B4F]/40 bg-[#2F6B4F]/8 hover:bg-[#2F6B4F]/15 text-[#2F6B4F] dark:text-[#7AC49D] text-xs sm:text-sm font-medium flex items-center justify-center gap-2 disabled:opacity-55 transition-colors"
-                          >
-                            <CloudDownload className="w-4 h-4 shrink-0" />
-                            <span>
-                              {isEn ? 'Restore from Google Drive' : 'กู้คืนจาก Google Drive'}
-                            </span>
-                          </button>
-                        </div>
                       </>
                     )}
 
-                    {/* Other Cloud (iCloud / OneDrive / Dropbox) or Local Device Backup */}
+                    {/* Unified Local File Backup & Optional Encryption (.json) — Always 100% Free */}
                     <div
                       className={
                         googleOAuthReady
-                          ? 'pt-3 border-t border-black/8 dark:border-white/10 space-y-2.5'
-                          : 'space-y-2.5'
+                          ? 'pt-3 border-t border-black/8 dark:border-white/10 space-y-3'
+                          : 'space-y-3'
                       }
                     >
                       {googleOAuthReady && (
-                        <div className="text-xs font-semibold flex items-center gap-1.5 text-[#1A2620] dark:text-[#EDF2EE]">
+                        <div className="text-xs font-semibold flex flex-wrap items-center gap-1.5 text-[#1A2620] dark:text-[#EDF2EE]">
                           <HardDrive className="w-3.5 h-3.5 text-[#2F6B4F] dark:text-[#7AC49D]" />
                           <span>
                             {isEn
-                              ? 'Other Cloud Services & Local Device Storage'
-                              : 'คลาวด์อื่น (iCloud / OneDrive / Dropbox) หรือเก็บในเครื่อง'}
+                              ? 'Local File Backup & Restore (.json)'
+                              : 'สำรองและกู้คืนไฟล์ลงเครื่อง (.json)'}
+                          </span>
+                          <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-300">
+                            {isEn ? 'Free' : 'ฟรี'}
                           </span>
                         </div>
                       )}
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+
+                      <div className="space-y-1.5">
+                        <label
+                          htmlFor="local-backup-passphrase"
+                          className="block text-[11px] font-medium text-[#5E6B63] dark:text-[#98A69D]"
+                        >
+                          {isEn
+                            ? 'Encryption Passphrase (Optional — leave blank for unencrypted backup)'
+                            : 'รหัสผ่านเข้ารหัสไฟล์ (ไม่บังคับ — เว้นว่างหากไม่ต้องการเข้ารหัส)'}
+                        </label>
+                        <input
+                          id="local-backup-passphrase"
+                          type="password"
+                          value={backupPass}
+                          onChange={(e) => setBackupPass(e.target.value)}
+                          placeholder={
+                            isEn
+                              ? 'Optional — min 4 chars to encrypt/decrypt'
+                              : 'ไม่บังคับ — เว้นว่างหากไม่ต้องการเข้ารหัส (ขั้นต่ำ 4 ตัวอักษร)'
+                          }
+                          className="w-full min-h-[44px] rounded-xl border border-black/12 dark:border-white/15 bg-white dark:bg-[#101714] px-3.5 text-sm text-[#1A2620] dark:text-white placeholder:text-[#5E6B63]/70 dark:placeholder:text-[#98A69D]/60"
+                        />
+                      </div>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                         <button
                           type="button"
-                          onClick={handleSaveToOtherCloudOrDevice}
-                          className="min-h-[42px] px-3.5 rounded-xl border border-black/12 dark:border-white/15 hover:border-[#2F6B4F] text-xs font-medium flex items-center justify-center gap-1.5"
+                          onClick={handleUnifiedLocalBackupSave}
+                          className="min-h-[44px] px-3.5 rounded-xl bg-[#2F6B4F] hover:bg-[#25573F] text-white text-xs sm:text-sm font-medium flex items-center justify-center gap-2 transition-colors"
                         >
-                          <Share2 className="w-3.5 h-3.5 text-[#2F6B4F] dark:text-[#7AC49D]" />
+                          {backupPass.trim().length > 0 ? (
+                            <Lock className="w-4 h-4 shrink-0" />
+                          ) : (
+                            <Share2 className="w-4 h-4 shrink-0" />
+                          )}
                           <span>
                             {isEn
-                              ? 'Save / Share to Cloud or Device'
-                              : 'บันทึก / แชร์ไฟล์ลงคลาวด์หรือเครื่อง'}
+                              ? 'Save / Share Backup (.json)'
+                              : 'บันทึก / แชร์ไฟล์สำรอง (.json)'}
                           </span>
                         </button>
-                        <label className="min-h-[42px] px-3.5 rounded-xl border border-black/12 dark:border-white/15 hover:border-[#2F6B4F] text-xs font-medium flex items-center justify-center gap-1.5 cursor-pointer">
-                          <Upload className="w-3.5 h-3.5 text-[#2F6B4F] dark:text-[#7AC49D]" />
+                        <label className="min-h-[44px] px-3.5 rounded-xl border border-black/15 dark:border-white/15 hover:border-[#2F6B4F] bg-white dark:bg-[#101714] text-[#1A2620] dark:text-white text-xs sm:text-sm font-medium flex items-center justify-center gap-2 cursor-pointer transition-colors">
+                          <Upload className="w-4 h-4 text-[#2F6B4F] dark:text-[#7AC49D] shrink-0" />
                           <span>
-                            {isEn ? 'Restore from Cloud / Device File' : 'กู้คืนจากไฟล์ในเครื่อง / คลาวด์'}
+                            {isEn ? 'Restore from File (.json)' : 'กู้คืนจากไฟล์ (.json)'}
                           </span>
                           <input
                             type="file"
@@ -3829,11 +3947,16 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                           <span>
                             {isEn ? 'Google Calendar & Gmail Sync' : 'ซิงค์ Google Calendar & อีเมล'}
                           </span>
-                          {googleOAuthReady && (
+                          {!isPro ? (
+                            <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#FFF6E6] dark:bg-[#2B2314] border border-[#D99B38]/40 text-[#9A6012] dark:text-[#F0B45A]">
+                              <Lock className="w-2.5 h-2.5" />
+                              <span>Cattery Pro</span>
+                            </span>
+                          ) : googleOAuthReady ? (
                             <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-[#2F6B4F]/12 text-[#2F6B4F] dark:text-[#7AC49D]">
                               GIS · calendar.readonly
                             </span>
-                          )}
+                          ) : null}
                         </h3>
                         <p className="text-xs text-[#5E6B63] dark:text-[#98A69D] mt-0.5 leading-relaxed">
                           {googleOAuthReady
@@ -3876,11 +3999,23 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                         type="button"
                         disabled={syncBusy}
                         onClick={() => void handleSyncGoogleCalendarOnly()}
-                        className="w-full min-h-[44px] px-4 rounded-xl bg-[#2F6B4F] text-white text-xs sm:text-sm font-medium hover:bg-[#25573F] flex items-center justify-center gap-2 disabled:opacity-60"
+                        className={`w-full min-h-[44px] px-4 rounded-xl text-xs sm:text-sm font-medium flex items-center justify-center gap-2 disabled:opacity-60 transition-colors ${
+                          !isPro
+                            ? 'bg-[#FFF6E6] dark:bg-[#2B2314] border border-[#D99B38]/45 text-[#9A6012] dark:text-[#F0B45A] hover:bg-[#FCEFD2] dark:hover:bg-[#352B19]'
+                            : 'bg-[#2F6B4F] text-white hover:bg-[#25573F]'
+                        }`}
                       >
-                        <RefreshCw className={`w-4 h-4 ${syncBusy ? 'animate-spin' : ''}`} />
+                        {!isPro ? (
+                          <Lock className="w-4 h-4 shrink-0" />
+                        ) : (
+                          <RefreshCw className={`w-4 h-4 ${syncBusy ? 'animate-spin' : ''}`} />
+                        )}
                         <span>
-                          {syncBusy
+                          {!isPro
+                            ? isEn
+                              ? 'Unlock Google Calendar & Email Sync (Pro)'
+                              : 'ปลดล็อกซิงค์ Google Calendar & อีเมล (Pro)'
+                            : syncBusy
                             ? isEn
                               ? 'Syncing Google Calendar...'
                               : 'กำลังดึงนัดหมายจาก Google Calendar...'
@@ -3897,8 +4032,20 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                           onClick={() => handleConnectGoogleAccount('work')}
                           className="min-h-[42px] px-3.5 rounded-xl border border-black/12 dark:border-white/15 text-xs font-medium flex items-center justify-center gap-2 hover:border-[#2F6B4F] disabled:opacity-50"
                         >
-                          <Briefcase className="w-3.5 h-3.5 text-amber-700 dark:text-amber-300" />
-                          <span>{isEn ? 'Connect Work Gmail' : 'เชื่อมบัญชี Google (งาน)'}</span>
+                          {!isPro ? (
+                            <Lock className="w-3.5 h-3.5 text-[#B5721A] dark:text-[#F0B45A]" />
+                          ) : (
+                            <Briefcase className="w-3.5 h-3.5 text-amber-700 dark:text-amber-300" />
+                          )}
+                          <span>
+                            {!isPro
+                              ? isEn
+                                ? 'Work Gmail (Pro)'
+                                : 'เชื่อมอีเมลงาน (Pro)'
+                              : isEn
+                              ? 'Connect Work Gmail'
+                              : 'เชื่อมบัญชี Google (งาน)'}
+                          </span>
                         </button>
                         <button
                           type="button"
@@ -3906,8 +4053,20 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                           onClick={() => handleConnectGoogleAccount('personal')}
                           className="min-h-[42px] px-3.5 rounded-xl border border-black/12 dark:border-white/15 text-xs font-medium flex items-center justify-center gap-2 hover:border-[#2F6B4F] disabled:opacity-50"
                         >
-                          <User className="w-3.5 h-3.5 text-[#2F6B4F] dark:text-[#7AC49D]" />
-                          <span>{isEn ? 'Connect Personal Gmail' : 'เชื่อมบัญชี Google (ส่วนตัว)'}</span>
+                          {!isPro ? (
+                            <Lock className="w-3.5 h-3.5 text-[#B5721A] dark:text-[#F0B45A]" />
+                          ) : (
+                            <User className="w-3.5 h-3.5 text-[#2F6B4F] dark:text-[#7AC49D]" />
+                          )}
+                          <span>
+                            {!isPro
+                              ? isEn
+                                ? 'Personal Gmail (Pro)'
+                                : 'เชื่อมอีเมลส่วนตัว (Pro)'
+                              : isEn
+                              ? 'Connect Personal Gmail'
+                              : 'เชื่อมบัญชี Google (ส่วนตัว)'}
+                          </span>
                         </button>
                       </div>
 
@@ -4065,181 +4224,174 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                               <HeartPulse className="w-4 h-4 text-[#2F6B4F] dark:text-[#7AC49D] shrink-0" />
                               <span className="break-words">
                                 {isEn
-                                  ? 'Health Connect, Health Apps & Wearables'
-                                  : 'Health Connect, แอปสุขภาพ & นาฬิกาอัจฉริยะ'}
+                                  ? 'Health Connect (Health Hub)'
+                                  : 'Health Connect (ศูนย์กลางสุขภาพ)'}
                               </span>
+                              {!isPro ? (
+                                <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#FFF6E6] dark:bg-[#2B2314] border border-[#D99B38]/40 text-[#9A6012] dark:text-[#F0B45A]">
+                                  <Lock className="w-2.5 h-2.5" />
+                                  <span>Cattery Pro</span>
+                                </span>
+                              ) : Boolean(hd?.enabled || hd?.nativeAutoSyncEnabled) ? (
+                                <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-emerald-600/15 text-emerald-800 dark:text-emerald-300 border border-emerald-600/25 shrink-0">
+                                  {isEn ? 'Active' : 'เปิดใช้งานอยู่'}
+                                </span>
+                              ) : null}
                             </h3>
                             <p className="text-xs text-[#5E6B63] dark:text-[#98A69D] mt-0.5 leading-relaxed break-words">
                               {isEn
-                                ? 'Central Android & smartwatch hub — import Steps, Sleep & Workouts from Health Connect, Huawei Health, Samsung Health, or Apple Health and sync across devices via Cloud Firestore.'
-                                : 'ศูนย์กลางข้อมูลสุขภาพ Android และนาฬิกาอัจฉริยะ — นำเข้าก้าวเดิน การนอน และการออกกำลังกายจาก Health Connect / Huawei / Samsung / Apple Health พร้อมซิงก์ขึ้นคลาวด์ข้ามเครื่อง'}
+                                ? 'Automatically sync steps, sleep, and workouts.'
+                                : 'ซิงก์ข้อมูลก้าวเดิน การนอน และการออกกำลังกายอัตโนมัติ'}
                             </p>
                           </div>
+
+                          {onSetHealthConnectSettings && (
+                            <button
+                              type="button"
+                              role="switch"
+                              aria-checked={Boolean(isPro && (hd?.enabled || hd?.nativeAutoSyncEnabled))}
+                              aria-label={
+                                isEn
+                                  ? 'Enable or disable Health Connect'
+                                  : 'เปิดหรือปิดการเชื่อมต่อ Health Connect'
+                              }
+                              onClick={() => {
+                                if (!isPro) {
+                                  onRequestPro?.('sync');
+                                  return;
+                                }
+                                const nextEnabled = !Boolean(
+                                  hd?.enabled || hd?.nativeAutoSyncEnabled
+                                );
+                                onSetHealthConnectSettings({
+                                  enabled: nextEnabled,
+                                  autoSyncGoals: nextEnabled ? hd?.autoSyncGoals ?? true : false,
+                                  nativeAutoSyncEnabled: nextEnabled
+                                    ? hd?.nativeAutoSyncEnabled ?? false
+                                    : false,
+                                });
+                                notify(
+                                  nextEnabled
+                                    ? isEn
+                                      ? 'Health Connect enabled.'
+                                      : 'เปิดใช้งาน Health Connect แล้ว'
+                                    : isEn
+                                    ? 'Health Connect disabled — cards hidden from Goals & Home.'
+                                    : 'ปิดการซิงก์ Health Connect และซ่อนการ์ดออกจากหน้าเป้าหมายแล้ว'
+                                );
+                              }}
+                              className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full transition-colors duration-200 mt-0.5 ${
+                                isPro && (hd?.enabled || hd?.nativeAutoSyncEnabled)
+                                  ? 'bg-[#2F6B4F]'
+                                  : 'bg-black/20 dark:bg-white/20'
+                              }`}
+                            >
+                              <span
+                                className={`inline-block h-4 w-4 transform rounded-full bg-white shadow-sm transition-transform duration-200 ${
+                                  isPro && (hd?.enabled || hd?.nativeAutoSyncEnabled)
+                                    ? 'translate-x-6'
+                                    : 'translate-x-1'
+                                }`}
+                              />
+                            </button>
+                          )}
                         </div>
 
-                        {/* PRIMARY CARD: Health Connect */}
-                        <div className="rounded-2xl bg-[#F3F9F5] dark:bg-[#122019] border border-[#2F6B4F]/35 p-3.5 sm:p-4 space-y-3.5">
-                          <div className="flex items-start justify-between gap-3">
-                            <div className="flex-1 min-w-0 space-y-0.5">
-                              <div className="text-xs sm:text-sm font-bold text-[#1A2620] dark:text-white flex flex-wrap items-center gap-1.5">
-                                <Watch className="w-4 h-4 text-[#2F6B4F] dark:text-[#7AC49D] shrink-0" />
-                                <span className="break-words">
-                                  {isEn
-                                    ? 'Health Connect (Primary Hub)'
-                                    : 'Health Connect (ศูนย์กลางข้อมูลสุขภาพหลัก)'}
-                                </span>
-                                <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-[#2F6B4F] text-white shrink-0">
-                                  {isEn ? 'Primary' : 'ระบบหลัก'}
-                                </span>
-                                {Boolean(hd?.enabled || hd?.nativeAutoSyncEnabled) && (
-                                  <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-emerald-600/15 text-emerald-800 dark:text-emerald-300 border border-emerald-600/25 shrink-0">
-                                    {isEn ? 'Enabled' : 'เปิดใช้งานอยู่'}
-                                  </span>
-                                )}
-                              </div>
-                              <p className="text-[11px] text-[#4E6157] dark:text-[#A5B8AD] leading-relaxed break-words">
+                        {!isPro && (
+                          <div className="rounded-2xl bg-[#FFF9EC] dark:bg-[#2B2314]/80 border border-[#D99B38]/40 p-3.5 flex flex-wrap items-center justify-between gap-2.5">
+                            <div className="flex items-center gap-2 text-xs text-[#9A6012] dark:text-[#F0B45A] font-medium">
+                              <Lock className="w-4 h-4 shrink-0" />
+                              <span>
                                 {isEn
-                                  ? 'Turn on to show Health Connect cards and sync Steps, Sleep & Workouts. Turn off to hide all Health Connect cards from Home & Goals.'
-                                  : 'เปิดเพื่อแสดงการ์ดและซิงก์ก้าวเดิน การนอน และการออกกำลังกาย (หากปิดไว้ ระบบจะซ่อนการ์ด Health Connect ออกจากหน้าเป้าหมายและหน้าหลักอัตโนมัติ)'}
-                              </p>
+                                  ? 'Health Connect, Google Fit & Smartwatch sync are Cattery Pro features'
+                                  : 'การเชื่อมต่อ Health Connect, Google Fit และนาฬิกาอัจฉริยะ สำหรับสมาชิก Cattery Pro'}
+                              </span>
                             </div>
+                            <button
+                              type="button"
+                              onClick={() => onRequestPro?.('sync')}
+                              className="min-h-[36px] px-3.5 rounded-xl bg-[#2F6B4F] hover:bg-[#25573F] text-white text-xs font-semibold inline-flex items-center gap-1.5"
+                            >
+                              <Crown className="w-3.5 h-3.5" />
+                              <span>{isEn ? 'Upgrade Pro' : 'ปลดล็อก Pro'}</span>
+                            </button>
+                          </div>
+                        )}
 
-                            {onSetHealthConnectSettings && (
+                        {/* Streamlined Health Connect Controls */}
+                        <div className={`rounded-2xl bg-[#F3F9F5] dark:bg-[#122019] border border-[#2F6B4F]/30 p-3.5 sm:p-4 space-y-3.5 ${!isPro ? 'opacity-70' : ''}`}>
+                          {onSyncNativeHealthConnect && (
+                            <div className="flex flex-wrap items-center gap-2">
                               <button
                                 type="button"
-                                role="switch"
-                                aria-checked={Boolean(hd?.enabled || hd?.nativeAutoSyncEnabled)}
-                                aria-label={
-                                  isEn
-                                    ? 'Enable or disable Health Connect'
-                                    : 'เปิดหรือปิดการเชื่อมต่อ Health Connect'
-                                }
-                                onClick={() => {
-                                  const nextEnabled = !Boolean(
-                                    hd?.enabled || hd?.nativeAutoSyncEnabled
-                                  );
-                                  onSetHealthConnectSettings({
-                                    enabled: nextEnabled,
-                                    autoSyncGoals: nextEnabled ? hd?.autoSyncGoals ?? true : false,
-                                    nativeAutoSyncEnabled: nextEnabled
-                                      ? hd?.nativeAutoSyncEnabled ?? false
-                                      : false,
-                                  });
-                                  notify(
-                                    nextEnabled
-                                      ? isEn
-                                        ? 'Health Connect enabled.'
-                                        : 'เปิดใช้งาน Health Connect แล้ว'
-                                      : isEn
-                                      ? 'Health Connect disabled — cards hidden from Goals & Home.'
-                                      : 'ปิดการซิงก์ Health Connect และซ่อนการ์ดออกจากหน้าเป้าหมายแล้ว'
-                                  );
+                                disabled={nativeHealthSyncBusy}
+                                onClick={async () => {
+                                  if (!isPro) {
+                                    onRequestPro?.('sync');
+                                    return;
+                                  }
+                                  const res = await onSyncNativeHealthConnect(true);
+                                  let msg = res ? (isEn ? res.messageEn : res.messageTh) : '';
+                                  if (
+                                    hcAutoSyncGoals &&
+                                    onSyncHealthConnectGoalsNow &&
+                                    (!res?.ok || !res.records?.length)
+                                  ) {
+                                    const goalRes = onSyncHealthConnectGoalsNow(todayKey);
+                                    if (goalRes.updatedGoalTitles.length > 0) {
+                                      const goalMsg = isEn
+                                        ? `Updated: ${goalRes.updatedGoalTitles.join(', ')}${goalRes.coinsEarned ? ` (+${goalRes.coinsEarned} coins)` : ''}`
+                                        : `อัปเดตเป้า: ${goalRes.updatedGoalTitles.join(', ')}${goalRes.coinsEarned ? ` (+${goalRes.coinsEarned} เหรียญ)` : ''}`;
+                                      msg = msg ? `${msg} · ${goalMsg}` : goalMsg;
+                                      onActionToast?.(
+                                        isEn ? 'Health Connect Synced' : 'ซิงก์จาก Health Connect แล้ว',
+                                        goalMsg
+                                      );
+                                    }
+                                  }
+                                  if (msg) {
+                                    notify(msg);
+                                  }
                                 }}
-                                className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full transition-colors duration-200 mt-0.5 ${
-                                  hd?.enabled || hd?.nativeAutoSyncEnabled
-                                    ? 'bg-[#2F6B4F]'
-                                    : 'bg-black/20 dark:bg-white/20'
-                                }`}
+                                className="flex-1 min-w-[200px] min-h-[44px] px-3.5 py-2 rounded-xl bg-[#2F6B4F] hover:bg-[#25573F] disabled:opacity-60 text-white text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-2 shadow-xs transition-colors"
                               >
-                                <span
-                                  className={`inline-block h-4 w-4 transform rounded-full bg-white shadow-sm transition-transform duration-200 ${
-                                    hd?.enabled || hd?.nativeAutoSyncEnabled
-                                      ? 'translate-x-6'
-                                      : 'translate-x-1'
+                                <RefreshCw
+                                  className={`w-4 h-4 shrink-0 ${
+                                    nativeHealthSyncBusy ? 'animate-spin' : ''
                                   }`}
                                 />
+                                <span className="break-words text-left sm:text-center">
+                                  {nativeHealthSyncBusy
+                                    ? isEn
+                                      ? 'Syncing Health Connect...'
+                                      : 'กำลังซิงก์จาก Health Connect...'
+                                    : isEn
+                                    ? 'Sync Health Connect Now (7 Days)'
+                                    : 'ซิงก์ Health Connect ตอนนี้ (ย้อนหลัง 7 วัน)'}
+                                </span>
                               </button>
-                            )}
-                          </div>
 
-                          {/* Native Android Capacitor Auto-Sync Section */}
-                          {onSyncNativeHealthConnect && (
-                            <div className="rounded-2xl bg-white dark:bg-[#17211C] border border-[#2F6B4F]/25 p-3 space-y-2.5">
-                              <div className="flex items-start justify-between gap-2.5">
-                                <div className="flex-1 min-w-0 space-y-0.5">
-                                  <div className="text-xs font-bold text-[#1A2620] dark:text-white flex flex-wrap items-center gap-1.5">
-                                    <Smartphone className="w-3.5 h-3.5 text-[#2F6B4F] dark:text-[#7AC49D] shrink-0" />
-                                    <span className="break-words">
-                                      {isEn
-                                        ? 'Automatic Sync (Android App · Capacitor)'
-                                        : 'เชื่อมต่ออัตโนมัติบนแอป Android (ไม่ต้องอัปโหลดไฟล์)'}
-                                    </span>
-                                  </div>
-                                  <p className="text-[11px] text-[#5E6B63] dark:text-[#98A69D] leading-relaxed break-words">
-                                    {isAndroidNativeHealthConnect
-                                      ? hd?.nativeAutoSyncEnabled
-                                        ? isEn
-                                          ? 'Connected — auto-syncs today & past 7 days on app launch/resume and uploads to Cloud Firestore for iPad.'
-                                          : 'ซิงก์อัตโนมัติจาก Health Connect เปิดอยู่ — ดึงข้อมูลวันนี้และย้อนหลัง 7 วันอัตโนมัติทุกครั้งที่เปิดหรือกลับเข้าแอป พร้อมซิงก์ขึ้น Cloud ให้ iPad ทันที'
-                                        : isEn
-                                        ? 'Tap below to grant Health Connect permission once for automatic background sync.'
-                                        : 'กดปุ่มด้านล่างเพื่อขอสิทธิ์ Health Connect ครั้งแรก จากนั้นแอปจะซิงก์ก้าวเดิน การนอน และการออกกำลังกายให้อัตโนมัติ'
-                                      : isEn
-                                      ? 'Works natively when installed as an Android App (.apk). On Web / iPad, data synced from your Android app updates automatically via Cloud Firestore.'
-                                      : 'ทำงานอัตโนมัติเมื่อเปิดในแอป Android (.apk) — บนเว็บและ iPad จะได้รับข้อมูลสุขภาพที่ซิงก์มาจากมือถือ Android ผ่าน Cloud Firestore อัตโนมัติ'}
-                                  </p>
-                                </div>
-                              </div>
-
-                              <div className="flex flex-wrap items-center gap-2">
+                              {isAndroidNativeHealthConnect && (
                                 <button
                                   type="button"
-                                  disabled={nativeHealthSyncBusy}
-                                  onClick={async () => {
-                                    const res = await onSyncNativeHealthConnect(true);
-                                    if (res) {
-                                      notify(isEn ? res.messageEn : res.messageTh);
-                                    }
-                                  }}
-                                  className="flex-1 min-w-[200px] min-h-[44px] px-3.5 py-2 rounded-xl bg-[#2F6B4F] hover:bg-[#25573F] disabled:opacity-60 text-white text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-2 shadow-xs transition-colors"
+                                  onClick={() => void openNativeHealthConnectSettings()}
+                                  className="min-h-[44px] px-3 rounded-xl border border-black/12 dark:border-white/15 bg-white dark:bg-[#17211C] text-xs font-medium text-[#1A2620] dark:text-[#EDF2EE] hover:border-[#2F6B4F] shrink-0 whitespace-nowrap"
                                 >
-                                  <RefreshCw
-                                    className={`w-4 h-4 shrink-0 ${
-                                      nativeHealthSyncBusy ? 'animate-spin' : ''
-                                    }`}
-                                  />
-                                  <span className="break-words text-left sm:text-center">
-                                    {nativeHealthSyncBusy
-                                      ? isEn
-                                        ? 'Syncing Health Connect...'
-                                        : 'กำลังซิงก์จาก Health Connect...'
-                                      : isAndroidNativeHealthConnect && hd?.nativeAutoSyncEnabled
-                                      ? isEn
-                                        ? 'Sync Health Connect Now (7 Days)'
-                                        : 'ซิงก์ Health Connect ตอนนี้ (ย้อนหลัง 7 วัน)'
-                                      : isEn
-                                      ? 'Connect Health Connect Auto-Sync (Android App)'
-                                      : 'เชื่อมต่อ Health Connect อัตโนมัติ (Android App)'}
-                                  </span>
+                                  {isEn ? 'Permissions' : 'ตั้งค่าสิทธิ์'}
                                 </button>
+                              )}
+                            </div>
+                          )}
 
-                                {isAndroidNativeHealthConnect && (
-                                  <button
-                                    type="button"
-                                    onClick={() => void openNativeHealthConnectSettings()}
-                                    className="min-h-[44px] px-3 rounded-xl border border-black/12 dark:border-white/15 bg-[#FAF8F4] dark:bg-white/5 text-xs font-medium text-[#1A2620] dark:text-[#EDF2EE] hover:border-[#2F6B4F] shrink-0 whitespace-nowrap"
-                                  >
-                                    {isEn ? 'Permissions' : 'ตั้งค่าสิทธิ์'}
-                                  </button>
-                                )}
-                              </div>
-
-                              {/* Auto-Sync on App Launch / Resume Toggle */}
-                              <div className="flex items-center justify-between gap-3 pt-2 border-t border-black/6 dark:border-white/8">
+                          {/* Sub-switches: Auto-Sync on App Launch & Auto-Update Health Goals */}
+                          <div className="space-y-3 pt-1 border-t border-[#2F6B4F]/15">
+                            {onSyncNativeHealthConnect && (
+                              <div className="flex items-center justify-between gap-3 pt-2">
                                 <div className="flex-1 min-w-0">
-                                  <div className="text-[11px] font-semibold text-[#1A2620] dark:text-white break-words">
+                                  <div className="text-xs font-semibold text-[#1A2620] dark:text-white break-words">
                                     {isEn
-                                      ? 'Auto-Sync on App Launch & Resume'
+                                      ? 'Auto-sync on app launch or resume'
                                       : 'ซิงก์อัตโนมัติเมื่อเปิดหรือกลับเข้าแอป'}
-                                  </div>
-                                  <div className="text-[10px] text-[#5E6B63] dark:text-[#98A69D] break-words">
-                                    {hd?.nativeAutoSyncEnabled
-                                      ? isEn
-                                        ? 'Status: Auto-Synced from Health Connect'
-                                        : 'สถานะ: ซิงก์อัตโนมัติจาก Health Connect'
-                                      : isEn
-                                      ? 'Turn on to keep Android & iPad health stats synced automatically'
-                                      : 'เปิดไว้เพื่อให้แอปดึงข้อมูลเบื้องหลังและซิงก์ขึ้นคลาวด์อัตโนมัติ'}
                                   </div>
                                 </div>
                                 <button
@@ -4252,6 +4404,10 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                                       : 'เปิดหรือปิดการซิงก์ Health Connect อัตโนมัติเมื่อเปิดแอป'
                                   }
                                   onClick={async () => {
+                                    if (!isPro) {
+                                      onRequestPro?.('sync');
+                                      return;
+                                    }
                                     const next = !hd?.nativeAutoSyncEnabled;
                                     onSetHealthConnectSettings?.({
                                       nativeAutoSyncEnabled: next,
@@ -4287,29 +4443,52 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                                   />
                                 </button>
                               </div>
+                            )}
+
+                            <div className="flex items-start justify-between gap-3 pt-2 border-t border-[#2F6B4F]/10">
+                              <div className="flex-1 min-w-0">
+                                <div className="text-xs font-semibold text-[#1A2620] dark:text-white break-words">
+                                  {isEn
+                                    ? 'Auto-update health goals'
+                                    : 'อัปเดตเป้าหมายสุขภาพอัตโนมัติ'}
+                                </div>
+                                <p className="text-[11px] text-[#5E6B63] dark:text-[#98A69D] leading-snug break-words mt-0.5">
+                                  {isEn
+                                    ? 'Updates steps & sleep progress bars and earns reward coins automatically.'
+                                    : 'อัปเดตหลอดความคืบหน้าก้าวเดิน การนอน และรับเหรียญรางวัลอัตโนมัติ'}
+                                </p>
+                              </div>
+                              <button
+                                type="button"
+                                role="switch"
+                                aria-checked={hcAutoSyncGoals}
+                                aria-label={
+                                  isEn
+                                    ? 'Toggle Health Connect auto goal sync'
+                                    : 'เปิด/ปิดการซิงก์ Health Connect เข้าเป้าหมายอัตโนมัติ'
+                                }
+                                onClick={() => {
+                                  if (!isPro) {
+                                    onRequestPro?.('sync');
+                                    return;
+                                  }
+                                  const next = !hcAutoSyncGoals;
+                                  onSetHealthConnectSettings?.({ autoSyncGoals: next });
+                                  if (next && latestHealthRec) {
+                                    onSyncHealthConnectGoalsNow?.(todayKey);
+                                  }
+                                }}
+                                className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full transition-colors duration-200 mt-0.5 ${
+                                  hcAutoSyncGoals ? 'bg-[#2F6B4F]' : 'bg-black/20 dark:bg-white/20'
+                                }`}
+                              >
+                                <span
+                                  className={`inline-block h-4 w-4 transform rounded-full bg-white shadow-sm transition-transform duration-200 ${
+                                    hcAutoSyncGoals ? 'translate-x-6' : 'translate-x-1'
+                                  }`}
+                                />
+                              </button>
                             </div>
-                          )}
-
-                          {/* Web / iPad / Manual File Upload Button (.zip, .json, .csv, .xml) */}
-                          <label className="w-full min-h-[44px] px-4 py-2 rounded-2xl border border-[#2F6B4F]/40 bg-white dark:bg-[#17211C] hover:bg-[#2F6B4F]/8 text-[#2F6B4F] dark:text-[#7AC49D] text-xs sm:text-sm font-semibold flex items-center justify-center gap-2 cursor-pointer transition-colors text-center">
-                            <Upload className="w-4 h-4 shrink-0" />
-                            <span className="break-words">
-                              {isEn
-                                ? 'Import Health Export File (.zip / .json / .csv / .xml)'
-                                : 'นำเข้าไฟล์ Health Connect / นาฬิกา (.zip / .json / .csv)'}
-                            </span>
-                            <input
-                              type="file"
-                              accept=".zip,.json,.csv,.xml,.txt,*/*"
-                              onChange={handleHealthFileSync}
-                              className="hidden"
-                            />
-                          </label>
-
-                          <div className="text-[11px] text-[#5E6B63] dark:text-[#98A69D] leading-relaxed break-words">
-                            {isEn
-                              ? 'Compatible exports for Web/iPad: Android Health Connect (.zip/.json/.csv), Huawei Health, Samsung Health (.zip/.csv), and Apple Health (export.zip / export.xml).'
-                              : 'สำหรับใช้งานบนเว็บ/iPad รองรับไฟล์ส่งออกจาก Android Health Connect, Huawei Health, Samsung Health และ Apple Health'}
                           </div>
 
                           {/* Synced Health Summary Snapshot (Steps, Sleep, Workouts) */}
@@ -4381,86 +4560,50 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                                   <Cloud className="w-3 h-3 text-[#2F6B4F] dark:text-[#7AC49D] shrink-0" />
                                   <span>
                                     {isEn
-                                      ? 'Saved to Cloud Firestore for cross-device history'
-                                      : 'บันทึกและซิงก์ข้อมูลสุขภาพขึ้น Cloud Firestore เพื่อดูย้อนหลังข้ามเครื่องแล้ว'}
+                                      ? 'Synced to Cloud Firestore across devices'
+                                      : 'ซิงก์ข้อมูลสุขภาพขึ้นคลาวด์ข้ามเครื่องแล้ว'}
                                   </span>
                                 </div>
                               )}
                             </div>
                           )}
 
-                          {/* Auto-pull into Health Goals toggle + Sync Now */}
-                          <div className="pt-2 border-t border-[#2F6B4F]/15 space-y-2.5">
-                            <div className="flex items-start justify-between gap-3">
-                              <div className="flex-1 min-w-0">
-                                <div className="text-xs font-semibold text-[#1A2620] dark:text-white break-words">
-                                  {isEn
-                                    ? 'Auto-sync into Health Goals & earn coins'
-                                    : 'ดึงข้อมูลอัตโนมัติเข้าเป้าหมายสุขภาพและรับเหรียญ'}
-                                </div>
-                                <p className="text-[11px] text-[#5E6B63] dark:text-[#98A69D] leading-snug break-words">
-                                  {isEn
-                                    ? 'Updates Steps, Sleep & Workout goal progress bars and checks off completed targets.'
-                                    : 'อัปเดตหลอดความคืบหน้าเป้านอน ก้าวเดิน และออกกำลังกาย พร้อมติ๊กสำเร็จและรับเหรียญรางวัลอัตโนมัติ'}
-                                </p>
-                              </div>
+                          {/* Web / iPad / Manual File Upload Button (.zip, .json, .csv, .xml) */}
+                          <div className="pt-1 border-t border-[#2F6B4F]/15 space-y-1.5">
+                            {!isPro ? (
                               <button
                                 type="button"
-                                role="switch"
-                                aria-checked={hcAutoSyncGoals}
-                                aria-label={
-                                  isEn
-                                    ? 'Toggle Health Connect auto goal sync'
-                                    : 'เปิด/ปิดการซิงก์ Health Connect เข้าเป้าหมายอัตโนมัติ'
-                                }
-                                onClick={() => {
-                                  const next = !hcAutoSyncGoals;
-                                  onSetHealthConnectSettings?.({ autoSyncGoals: next });
-                                  if (next && latestHealthRec) {
-                                    onSyncHealthConnectGoalsNow?.(todayKey);
-                                  }
-                                }}
-                                className={`relative inline-flex h-7 w-12 shrink-0 cursor-pointer items-center rounded-full transition-colors duration-200 ${
-                                  hcAutoSyncGoals ? 'bg-[#2F6B4F]' : 'bg-black/20 dark:bg-white/20'
-                                }`}
+                                onClick={() => onRequestPro?.('sync')}
+                                className="w-full min-h-[44px] px-4 py-2 rounded-xl border border-[#D99B38]/45 bg-[#FFF9EC] dark:bg-[#2B2314] text-[#9A6012] dark:text-[#F0B45A] text-xs sm:text-sm font-semibold flex items-center justify-center gap-2 cursor-pointer transition-colors text-center"
                               >
-                                <span
-                                  className={`inline-block h-5 w-5 transform rounded-full bg-white shadow-sm transition-transform duration-200 ${
-                                    hcAutoSyncGoals ? 'translate-x-6' : 'translate-x-1'
-                                  }`}
-                                />
-                              </button>
-                            </div>
-
-                            {latestHealthRec && onSyncHealthConnectGoalsNow && (
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  const res = onSyncHealthConnectGoalsNow(todayKey);
-                                  const msg =
-                                    res.updatedGoalTitles.length > 0
-                                      ? isEn
-                                        ? `Updated: ${res.updatedGoalTitles.join(', ')}${res.coinsEarned ? ` (+${res.coinsEarned} coins)` : ''}`
-                                        : `อัปเดตเป้า: ${res.updatedGoalTitles.join(', ')}${res.coinsEarned ? ` (+${res.coinsEarned} เหรียญ)` : ''}`
-                                      : isEn
-                                      ? 'All matching health goals are already up to date with Health Connect.'
-                                      : 'เป้าหมายสุขภาพทั้งหมดอัปเดตตรงกับข้อมูล Health Connect ล่าสุดแล้วค่ะ';
-                                  notify(msg);
-                                  onActionToast?.(
-                                    isEn ? 'Health Connect Synced' : 'ซิงก์จาก Health Connect แล้ว',
-                                    msg
-                                  );
-                                }}
-                                className="min-h-[38px] px-3.5 rounded-xl bg-white dark:bg-[#17211C] border border-[#2F6B4F]/35 text-[#2F6B4F] dark:text-[#7AC49D] text-xs font-semibold inline-flex items-center gap-1.5 hover:bg-[#2F6B4F]/10 transition-colors"
-                              >
-                                <RefreshCw className="w-3.5 h-3.5 shrink-0" />
-                                <span>
+                                <Lock className="w-4 h-4 shrink-0" />
+                                <span className="break-words">
                                   {isEn
-                                    ? 'Apply Health Connect Data to Goals Now'
-                                    : 'ดึงข้อมูล Health Connect อัปเดตเป้าหมายตอนนี้'}
+                                    ? 'Import Health Export File (Pro)'
+                                    : 'นำเข้าไฟล์สุขภาพ (.zip / .json / .csv) · Pro'}
                                 </span>
                               </button>
+                            ) : (
+                              <label className="w-full min-h-[44px] px-4 py-2 rounded-xl border border-[#2F6B4F]/35 bg-white dark:bg-[#17211C] hover:bg-[#2F6B4F]/8 text-[#2F6B4F] dark:text-[#7AC49D] text-xs sm:text-sm font-medium flex items-center justify-center gap-2 cursor-pointer transition-colors text-center">
+                                <Upload className="w-4 h-4 shrink-0" />
+                                <span className="break-words">
+                                  {isEn
+                                    ? 'Import Health File (.zip / .json / .csv)'
+                                    : 'นำเข้าไฟล์สุขภาพ / นาฬิกา (.zip / .json / .csv)'}
+                                </span>
+                                <input
+                                  type="file"
+                                  accept=".zip,.json,.csv,.xml,.txt,*/*"
+                                  onChange={handleHealthFileSync}
+                                  className="hidden"
+                                />
+                              </label>
                             )}
+                            <p className="text-[11px] text-[#5E6B63] dark:text-[#98A69D] leading-snug break-words">
+                              {isEn
+                                ? 'Supports exports from Health Connect, Huawei, Samsung & Apple Health.'
+                                : 'รองรับไฟล์จาก Health Connect, Huawei, Samsung และ Apple Health'}
+                            </p>
                           </div>
                         </div>
 
@@ -4503,6 +4646,10 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                                   }
                                   disabled={googleFitSyncBusy}
                                   onClick={async () => {
+                                    if (!isPro) {
+                                      onRequestPro?.('sync');
+                                      return;
+                                    }
                                     if (!fitEnabled) {
                                       onSetGoogleFitEnabled(true);
                                       await onSyncGoogleFitNow(true);
@@ -4576,60 +4723,6 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                       </div>
                     );
                   })()}
-
-                  {/* Local Encrypted File Backup & Restore (Moved into Sync & Backup) */}
-                  <div className="space-y-3 bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 rounded-3xl p-4 sm:p-6">
-                    <div className="flex items-start gap-2.5">
-                      <HardDrive className="w-4 h-4 text-[#2F6B4F] dark:text-[#7AC49D] shrink-0 mt-0.5" />
-                      <div className="min-w-0 flex-1">
-                        <div className="text-sm font-semibold break-words">
-                          {isEn
-                            ? 'Local File Backup & Restore (AES-GCM)'
-                            : 'สำรองและกู้คืนไฟล์ข้อมูลในเครื่อง'}
-                        </div>
-                        <div className="text-xs text-[#5E6B63] dark:text-[#98A69D] mt-0.5 leading-relaxed break-words">
-                          {isEn
-                            ? 'Save an encrypted backup file locally or restore from a previous .json backup.'
-                            : 'ส่งออกไฟล์สำรองข้อมูลแบบเข้ารหัสเก็บไว้ในเครื่อง หรือเลือกไฟล์ .json เพื่อกู้คืนข้อมูล'}
-                        </div>
-                      </div>
-                    </div>
-                    <input
-                      type="password"
-                      value={backupPass}
-                      onChange={(e) => setBackupPass(e.target.value)}
-                      placeholder={
-                        isEn
-                          ? 'Passphrase for encrypted backup/restore (min 4 chars)'
-                          : 'รหัสผ่านสำหรับเข้ารหัส/ถอดรหัสไฟล์สำรอง (ขั้นต่ำ 4 ตัวอักษร)'
-                      }
-                      className="w-full min-h-[44px] rounded-xl border border-black/12 dark:border-white/15 bg-white dark:bg-[#101714] px-3.5 text-sm"
-                    />
-                    <div className="grid grid-cols-2 gap-2">
-                      <button
-                        type="button"
-                        onClick={handleExportEncrypted}
-                        className="min-h-[44px] px-2.5 sm:px-3 rounded-xl border border-black/12 dark:border-white/15 hover:border-[#2F6B4F] text-[11px] sm:text-xs font-medium flex items-center justify-center gap-1.5 whitespace-nowrap min-w-0 transition-colors"
-                      >
-                        <Lock className="w-3.5 h-3.5 shrink-0" />
-                        <span className="truncate whitespace-nowrap">
-                          {isEn ? 'Export Encrypted' : 'สำรอง (เข้ารหัส)'}
-                        </span>
-                      </button>
-                      <label className="min-h-[44px] px-2.5 sm:px-3 rounded-xl border border-black/12 dark:border-white/15 hover:border-[#2F6B4F] text-[11px] sm:text-xs font-medium flex items-center justify-center gap-1.5 whitespace-nowrap min-w-0 cursor-pointer transition-colors">
-                        <Upload className="w-3.5 h-3.5 shrink-0" />
-                        <span className="truncate whitespace-nowrap">
-                          {isEn ? 'Import / Restore' : 'นำเข้า / กู้คืน (.json)'}
-                        </span>
-                        <input
-                          type="file"
-                          accept=".json"
-                          onChange={handleImportBackup}
-                          className="hidden"
-                        />
-                      </label>
-                    </div>
-                  </div>
                 </div>
               )}
 
@@ -5145,7 +5238,7 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                             setDevCodeInput('');
                             setShowDevCodeInput(false);
                             setVersionTapCount(0);
-                            onUnlockDevMode?.();
+                            onUnlockDevMode?.(true);
                           } else {
                             notify(
                               isEn ? 'Invalid developer code' : 'รหัสทดสอบนักพัฒนาไม่ถูกต้องค่ะ'
@@ -5280,43 +5373,6 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                             </button>
                           )}
                         </div>
-
-                        {/* QA Pro Tier Simulator */}
-                        {onToggleDevPro && (
-                          <div className="p-3.5 rounded-xl bg-white dark:bg-[#17211C] border border-black/10 dark:border-white/12 flex flex-wrap items-center justify-between gap-3">
-                            <div className="min-w-0 flex-1">
-                              <div className="text-xs sm:text-sm font-bold text-[#1A2620] dark:text-white">
-                                {isEn ? 'Simulate Cattery Pro Entitlement' : 'จำลองสิทธิ์ Cattery Pro (ทดสอบ Free / Pro)'}
-                              </div>
-                              <p className="text-xs text-[#5E6B63] dark:text-[#98A69D]">
-                                {isPro
-                                  ? isEn
-                                    ? 'Currently testing as Cattery Pro user'
-                                    : 'สถานะปัจจุบัน: สมาชิก Cattery Pro'
-                                  : isEn
-                                  ? 'Currently testing as Free user'
-                                  : 'สถานะปัจจุบัน: ผู้ใช้เวอร์ชันฟรี (Free)'}
-                              </p>
-                            </div>
-                            <button
-                              type="button"
-                              onClick={() => onToggleDevPro(!isPro)}
-                              className={`min-h-[40px] px-3.5 rounded-xl text-xs font-bold transition-colors ${
-                                isPro
-                                  ? 'bg-[#2F6B4F] text-white'
-                                  : 'border border-black/15 dark:border-white/20 bg-[#FAF8F4] dark:bg-white/6 text-[#1A2620] dark:text-white'
-                              }`}
-                            >
-                              {isPro
-                                ? isEn
-                                  ? 'Switch to Free'
-                                  : 'สลับเป็นเวอร์ชันฟรี'
-                                : isEn
-                                ? 'Switch to Pro'
-                                : 'สลับเป็น Pro'}
-                            </button>
-                          </div>
-                        )}
 
                         {/* Demo Data Mode (30 Days) */}
                         {(onEnterDemoMode || onExitDemoMode) && (
@@ -5617,11 +5673,25 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                           {!isFamilyCloudMode && onSignInCloud && (
                             <button
                               type="button"
-                              onClick={() => void onSignInCloud()}
+                              onClick={() => {
+                                if (!isPro) {
+                                  onRequestPro?.('sync');
+                                  return;
+                                }
+                                void onSignInCloud();
+                              }}
                               className="min-h-[38px] px-3.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-medium inline-flex items-center gap-1.5"
                             >
-                              <Cloud className="w-3.5 h-3.5" />
-                              <span>{isEn ? 'Connect Google Live Sync' : 'เชื่อม Google ซิงค์ข้ามเครื่อง'}</span>
+                              {!isPro ? <Lock className="w-3.5 h-3.5" /> : <Cloud className="w-3.5 h-3.5" />}
+                              <span>
+                                {!isPro
+                                  ? isEn
+                                    ? 'Google Live Sync (Pro)'
+                                    : 'ซิงค์ข้ามเครื่อง (Pro)'
+                                  : isEn
+                                  ? 'Connect Google Live Sync'
+                                  : 'เชื่อม Google ซิงค์ข้ามเครื่อง'}
+                              </span>
                             </button>
                           )}
                           {onLeaveFamilyRoom && (

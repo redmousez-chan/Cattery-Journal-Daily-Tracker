@@ -1819,6 +1819,33 @@
   margin-top: 0.5rem !important;
 }
 
+/* Font-Size Picker Cards: lock typography & card metrics to fixed px across all font-size & Senior modes */
+[data-font-picker-card="true"] {
+  padding: 11px 14px !important;
+  gap: 12px !important;
+  min-height: 0 !important;
+}
+
+[data-font-picker-card="true"] [data-font-picker-glyph="true"] {
+  font-size: 15px !important;
+  line-height: 1 !important;
+}
+
+[data-font-picker-card="true"] [data-font-picker-title="true"] {
+  font-size: 16px !important;
+  line-height: 1.35 !important;
+}
+
+[data-font-picker-card="true"] [data-font-picker-badge="true"] {
+  font-size: 12px !important;
+  line-height: 1.3 !important;
+}
+
+[data-font-picker-card="true"] [data-font-picker-desc="true"] {
+  font-size: 13px !important;
+  line-height: 1.5 !important;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

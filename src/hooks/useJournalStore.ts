@@ -996,6 +996,9 @@ function evaluateSecretCatUnlocks(nextState: AppState): {
   const checkCondition = (secretId: SecretCatId): boolean => {
     if (existingSecretIds.has(secretId)) return false;
     switch (secretId) {
+      case 'secret_crystal': {
+        return readIsProStored();
+      }
       case 'secret_harmony': {
         const allDims: LifeDimension[] = [
           'work',
@@ -1709,6 +1712,7 @@ export function useJournalStore() {
       }
 
       const harmonyMult =
+        (hasSecretBuff(prev.cats, 'secret_crystal') ? 1.1 : 1) *
         (hasSecretBuff(prev.cats, 'secret_harmony') ? 1.05 : 1) *
         (hasSecretBuff(prev.cats, 'secret_harmony_twins') ? 1.05 : 1);
       const phoenixBonus = hasSecretBuff(prev.cats, 'secret_phoenix') ? 1.1 : 1;
@@ -4895,6 +4899,73 @@ export function useJournalStore() {
     }, 0);
   }, []);
 
+  const syncProGiftCat = useCallback((isProActive: boolean) => {
+    setState((prev) => {
+      const existingIdx = prev.cats.findIndex(
+        (c) => c.secretId === 'secret_crystal' || c.id === 'secret_crystal'
+      );
+      if (isProActive) {
+        if (existingIdx >= 0) {
+          const existing = prev.cats[existingIdx];
+          const needsNameFix = existing.name === 'น้องคริสตัล';
+          if (
+            existing.unlocked &&
+            existing.isSecret &&
+            existing.secretId === 'secret_crystal' &&
+            !needsNameFix
+          ) {
+            return prev;
+          }
+          const updatedCats = [...prev.cats];
+          updatedCats[existingIdx] = {
+            ...existing,
+            name: needsNameFix ? 'คริสตัล' : existing.name,
+            unlocked: true,
+            isSecret: true,
+            secretId: 'secret_crystal',
+          };
+          return { ...prev, cats: updatedCats };
+        }
+        const meta = SECRET_CAT_MAP.secret_crystal;
+        if (!meta) return prev;
+        const today = getLogicalTodayKey(prev.customDayStart);
+        const crystalCat: CompanionCat = {
+          id: meta.id,
+          name: meta.nameTh,
+          coat: meta.baseCoat,
+          dimension: meta.dimension,
+          goalId: `secret-${meta.id}`,
+          goalTitle: meta.titleTh,
+          unlocked: true,
+          unlockedAt: today,
+          xp: 500,
+          fullness: 100,
+          happiness: 100,
+          mealsEaten: 0,
+          foodUnits: 0,
+          isSecret: true,
+          secretId: meta.id,
+          bondingXp: 0,
+          bondingLevel: 1,
+          createdAt: today,
+        };
+        return {
+          ...prev,
+          cats: [...prev.cats, crystalCat],
+        };
+      }
+
+      // Free tier: ensure Pro gift cat is locked (not in unlocked cats list)
+      if (existingIdx < 0) return prev;
+      return {
+        ...prev,
+        cats: prev.cats.filter(
+          (c) => c.secretId !== 'secret_crystal' && c.id !== 'secret_crystal'
+        ),
+      };
+    });
+  }, []);
+
   return {
     state,
     recentlyUnlockedCat,
@@ -5017,6 +5088,7 @@ export function useJournalStore() {
     setLocalFamilyRoom,
     linkGoalToFamily,
     unlockFamilySecretCats,
+    syncProGiftCat,
     lastAutoLinkEvent,
     dismissAutoLinkEvent,
   };

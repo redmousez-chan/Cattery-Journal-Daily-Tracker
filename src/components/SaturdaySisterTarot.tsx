@@ -1,17 +1,20 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Briefcase, Check, Heart, Leaf, PenLine, Sparkles, Wallet } from 'lucide-react';
+import { Briefcase, Check, Heart, Leaf, Lock, PenLine, Sparkles, Wallet } from 'lucide-react';
 import { SISTER_AVATAR_URL } from '../data/dimensions';
 import { SATURDAY_SISTER_CARDS } from '../data/tarotDeckData';
 import {
   getTarotBackSvg,
   getTarotCardSvg,
 } from '../data/saturdaySisterArt';
+import type { ProPaywallReason } from '../services/proEntitlement';
 import type { AppLanguage, TarotDraw } from '../types/journal';
 
 interface SaturdaySisterTarotProps {
   tarotDraw?: TarotDraw;
   dateKey: string;
   language?: AppLanguage;
+  isPro?: boolean;
+  onRequestPro?: (reason: ProPaywallReason) => void;
   onSaveTarotDraw: (draw: TarotDraw) => void;
   onAddTarotNote?: (noteContent: string, cardName: string) => void;
 }
@@ -20,6 +23,8 @@ export const SaturdaySisterTarot: React.FC<SaturdaySisterTarotProps> = ({
   tarotDraw,
   dateKey,
   language = 'th',
+  isPro = false,
+  onRequestPro,
   onSaveTarotDraw,
   onAddTarotNote,
 }) => {
@@ -52,6 +57,10 @@ export const SaturdaySisterTarot: React.FC<SaturdaySisterTarotProps> = ({
 
   const handlePickFromFan = (fanIndex?: number) => {
     if (pickingCardIdx !== null) return;
+    if (!isPro && Boolean(tarotDraw)) {
+      onRequestPro?.('tarot');
+      return;
+    }
     const visualIdx =
       typeof fanIndex === 'number'
         ? fanIndex
@@ -78,6 +87,10 @@ export const SaturdaySisterTarot: React.FC<SaturdaySisterTarotProps> = ({
   };
 
   const handleDrawAgain = () => {
+    if (!isPro && Boolean(tarotDraw)) {
+      onRequestPro?.('tarot');
+      return;
+    }
     setFlipped(false);
     setIsPicking(true);
     setNoteOpen(false);
@@ -255,12 +268,35 @@ export const SaturdaySisterTarot: React.FC<SaturdaySisterTarotProps> = ({
                 <button
                   type="button"
                   onClick={handleDrawAgain}
-                  className="min-h-[40px] px-3 rounded-xl border border-black/12 dark:border-white/15 bg-white dark:bg-[#17211C] text-xs font-semibold inline-flex items-center justify-center gap-1.5 hover:bg-black/5 dark:hover:bg-white/10 transition-colors whitespace-nowrap cursor-pointer"
+                  className={`min-h-[40px] px-3 rounded-xl border text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap cursor-pointer ${
+                    !isPro
+                      ? 'border-[#D99B38]/45 bg-[#FFF9EC] dark:bg-[#2B2314] text-[#9A6012] dark:text-[#F0B45A] hover:bg-[#FCEFD2] dark:hover:bg-[#352B19]'
+                      : 'border-black/12 dark:border-white/15 bg-white dark:bg-[#17211C] hover:bg-black/5 dark:hover:bg-white/10'
+                  }`}
                 >
-                  <span aria-hidden="true">🔄</span>
-                  <span>{lang === 'th' ? 'สุ่มใหม่' : 'Redraw'}</span>
+                  {!isPro ? (
+                    <Lock className="w-3.5 h-3.5 shrink-0" />
+                  ) : (
+                    <span aria-hidden="true">🔄</span>
+                  )}
+                  <span>
+                    {!isPro
+                      ? lang === 'th'
+                        ? 'สุ่มใหม่ (Pro)'
+                        : 'Redraw (Pro)'
+                      : lang === 'th'
+                      ? 'สุ่มใหม่'
+                      : 'Redraw'}
+                  </span>
                 </button>
               </div>
+              {!isPro && (
+                <p className="text-[11px] text-[#5E6B63] dark:text-[#98A69D]">
+                  {lang === 'th'
+                    ? '🔒 ผู้ใช้ฟรีเปิดไพ่ได้วันละ 1 ใบ · อัปเกรด Cattery Pro เพื่อสุ่มเพิ่มได้ไม่จำกัด'
+                    : '🔒 Free includes 1 draw/day · Upgrade to Cattery Pro for unlimited redraws'}
+                </p>
+              )}
             </div>
           </div>
 

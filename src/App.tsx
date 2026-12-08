@@ -108,6 +108,7 @@ import {
   purchaseCatteryPro,
   readDevModeStored,
   readIsProStored,
+  readProReceipt,
   restoreCatteryProPurchase,
   writeDevModeStored,
   writeIsProStored,
@@ -349,6 +350,7 @@ export default function App() {
     setLocalFamilyRoom,
     linkGoalToFamily,
     unlockFamilySecretCats,
+    syncProGiftCat,
     lastAutoLinkEvent,
     dismissAutoLinkEvent,
   } = useJournalStore();
@@ -467,6 +469,11 @@ export default function App() {
   const [isPro, setIsPro] = useState<boolean>(() => readIsProStored());
   const [devModeUnlocked, setDevModeUnlocked] = useState<boolean>(() => readDevModeStored());
   const [proPaywallReason, setProPaywallReason] = useState<ProPaywallReason | null>(null);
+
+  // Automatically unlock (or lock) the exclusive Cattery Pro Gift Cat (Crystal Cat) whenever Pro entitlement changes
+  useEffect(() => {
+    syncProGiftCat(isPro);
+  }, [isPro, syncProGiftCat]);
   const cloudSyncBusyRef = useRef(false);
   const skipNextAutoPushRef = useRef(false);
   const lastSyncedSignatureRef = useRef<string | null>(null);
@@ -1957,6 +1964,10 @@ export default function App() {
 
   const handleSignInCloud = useCallback(
     async (options?: { fromOnboarding?: boolean }) => {
+      if (!isPro) {
+        setProPaywallReason('sync');
+        return;
+      }
       if (cloudSyncBusyRef.current) return;
       cloudSyncBusyRef.current = true;
       setCloudSyncBusy(true);
@@ -1983,7 +1994,7 @@ export default function App() {
         setCloudSyncBusy(false);
       }
     },
-    [finalizeCloudSignIn, showActionToast, state.language]
+    [isPro, finalizeCloudSignIn, showActionToast, state.language]
   );
 
   const handleSignOutCloud = useCallback(async () => {
@@ -2008,7 +2019,7 @@ export default function App() {
 
   // Real-time cross-device listener (Cloud Firestore users/{uid}) for instant phone <-> tablet sync
   useEffect(() => {
-    if (!cloudUser || !state.cloudSyncEnabled || isDemoMode) return;
+    if (!isPro || !cloudUser || !state.cloudSyncEnabled || isDemoMode) return;
 
     let unsub: (() => void) | null = null;
     try {
@@ -2057,11 +2068,11 @@ export default function App() {
         // ignore cleanup error
       }
     };
-  }, [cloudUser, state.cloudSyncEnabled, isDemoMode, computeSyncSignature, restoreState]);
+  }, [isPro, cloudUser, state.cloudSyncEnabled, isDemoMode, computeSyncSignature, restoreState]);
 
   // Debounced auto-push to Firestore when signed in & Auto-Sync is enabled
   useEffect(() => {
-    if (!cloudUser || !state.cloudSyncEnabled || isDemoMode) return;
+    if (!isPro || !cloudUser || !state.cloudSyncEnabled || isDemoMode) return;
 
     if (skipNextAutoPushRef.current) {
       lastSyncedSignatureRef.current = syncContentSignature;
@@ -2090,17 +2101,21 @@ export default function App() {
     }, 1800);
 
     return () => window.clearTimeout(timer);
-  }, [cloudUser, state.cloudSyncEnabled, isDemoMode, syncContentSignature, isOnline, handleSyncCloudNow]);
+  }, [isPro, cloudUser, state.cloudSyncEnabled, isDemoMode, syncContentSignature, isOnline, handleSyncCloudNow]);
 
   // Automatically sync pending offline edits as soon as connection returns
   useEffect(() => {
-    if (isOnline && cloudUser && state.cloudSyncEnabled && cloudPendingOfflineSync && !isDemoMode) {
+    if (isPro && isOnline && cloudUser && state.cloudSyncEnabled && cloudPendingOfflineSync && !isDemoMode) {
       void handleSyncCloudNow(true);
     }
-  }, [isOnline, cloudUser, state.cloudSyncEnabled, cloudPendingOfflineSync, isDemoMode, handleSyncCloudNow]);
+  }, [isPro, isOnline, cloudUser, state.cloudSyncEnabled, cloudPendingOfflineSync, isDemoMode, handleSyncCloudNow]);
 
   const handleSyncGoogleFit = useCallback(
     async (forceConnect = false, silent = false) => {
+      if (!isPro) {
+        if (!silent) setProPaywallReason('sync');
+        return;
+      }
       if (googleFitSyncBusyRef.current) return;
 
       const existingToken = forceConnect ? null : getAnyActiveWorkspaceToken();
@@ -2205,6 +2220,7 @@ export default function App() {
     },
     [
       applyGoogleFitSync,
+      isPro,
       state.customDayStart,
       setGoogleFitEnabled,
       showActionToast,
@@ -2215,7 +2231,7 @@ export default function App() {
 
   // Periodic background Google Fit sync every 30 minutes when enabled & token is active in memory
   useEffect(() => {
-    if (!state.googleFitEnabled) return;
+    if (!isPro || !state.googleFitEnabled) return;
     if (getAnyActiveWorkspaceToken()) {
       void handleSyncGoogleFit(false, true);
     }
@@ -2225,7 +2241,7 @@ export default function App() {
       }
     }, 30 * 60 * 1000);
     return () => window.clearInterval(interval);
-  }, [state.googleFitEnabled, handleSyncGoogleFit]);
+  }, [isPro, state.googleFitEnabled, handleSyncGoogleFit]);
 
   // Native Android Health Connect Sync (Capacitor @capgo/capacitor-health) + Immediate Cloud Firestore Push
   const handleSyncNativeHealthConnect = useCallback(
@@ -2235,6 +2251,10 @@ export default function App() {
     }): Promise<NativeHealthConnectSyncResult | null> => {
       const requestPermissions = Boolean(options?.requestPermissions);
       const silent = Boolean(options?.silent);
+      if (!isPro) {
+        if (!silent) setProPaywallReason('sync');
+        return null;
+      }
       if (nativeHealthSyncBusyRef.current) return null;
 
       // Throttle silent background resume syncs to avoid duplicate queries within 45 seconds
@@ -2370,6 +2390,7 @@ export default function App() {
       applyHealthConnectImport,
       cloudUser,
       handleSyncCloudNow,
+      isPro,
       setHealthConnectSettings,
       showActionToast,
     ]
@@ -2377,7 +2398,7 @@ export default function App() {
 
   // Auto-sync Health Connect on Android APK launch & app resume when user enabled native connection
   useEffect(() => {
-    if (!isAndroidNativeHealthConnect) return;
+    if (!isPro || !isAndroidNativeHealthConnect) return;
     if (!state.healthData?.nativeAutoSyncEnabled) return;
 
     void handleSyncNativeHealthConnect({ requestPermissions: false, silent: true });
@@ -2439,6 +2460,7 @@ export default function App() {
       removeFns.forEach((fn) => fn());
     };
   }, [
+    isPro,
     isAndroidNativeHealthConnect,
     state.healthData?.nativeAutoSyncEnabled,
     handleSyncNativeHealthConnect,
@@ -2835,40 +2857,40 @@ export default function App() {
     return res;
   };
 
-  const handleUnlockDevMode = () => {
+  const handleUnlockDevMode = (activateTempPro = false) => {
     writeDevModeStored(true);
     setDevModeUnlocked(true);
+    if (activateTempPro) {
+      writeIsProStored(true);
+      setIsPro(true);
+    }
     showActionToast(
-      isEn ? 'Developer Mode Enabled' : 'เปิดโหมดนักพัฒนาแล้ว',
+      activateTempPro
+        ? isEn
+          ? 'Developer Mode + Temporary Pro Enabled'
+          : 'เปิดโหมดนักพัฒนา & ปลดล็อก Pro ชั่วคราวแล้ว'
+        : isEn
+        ? 'Developer Mode Enabled'
+        : 'เปิดโหมดนักพัฒนาแล้ว',
       isEn
-        ? 'Demo Data, Pro simulator & APK tools are now visible in Settings > About.'
-        : 'เปิดเมนูโหมดจำลองข้อมูล 30 วัน, ทดสอบ Pro และเครื่องมือ .APK ในตั้งค่า > เกี่ยวกับแอปแล้ว'
+        ? 'Demo Data & APK tools are now visible in Settings > About.'
+        : 'เปิดเมนูโหมดจำลองข้อมูล 30 วัน และเครื่องมือ .APK ในตั้งค่า > เกี่ยวกับแอปแล้ว'
     );
   };
 
   const handleDisableDevMode = () => {
     writeDevModeStored(false);
     setDevModeUnlocked(false);
+    if (!readProReceipt()) {
+      writeIsProStored(false);
+      setIsPro(false);
+    }
     if (isDemoMode) {
       handleExitDemoMode();
     }
     showActionToast(
       isEn ? 'Developer Mode Hidden' : 'ปิดโหมดนักพัฒนาแล้ว',
       isEn ? 'Returned to standard Production Mode.' : 'กลับสู่โหมดผู้ใช้ทั่วไปเรียบร้อยแล้ว'
-    );
-  };
-
-  const handleToggleDevPro = (next: boolean) => {
-    writeIsProStored(next);
-    setIsPro(next);
-    showActionToast(
-      next
-        ? isEn
-          ? 'Simulated: Cattery Pro ON'
-          : 'ทดสอบสถานะ: เปิด Cattery Pro แล้ว'
-        : isEn
-        ? 'Simulated: Free Version'
-        : 'ทดสอบสถานะ: เวอร์ชันฟรี (Free)'
     );
   };
 
@@ -3348,6 +3370,8 @@ export default function App() {
             onToggleFamilyHouseItem={handleToggleFamilyHouseItem}
             onDeleteFamilyHouseItem={handleDeleteFamilyHouseItem}
             onOpenFamilyManage={openFamilyManagement}
+            isPro={isPro}
+            onRequestPro={openProPaywall}
           />
           </ErrorBoundary>
         )}
@@ -3784,6 +3808,7 @@ export default function App() {
         initialStage={onboardingStartStage}
         cloudUser={cloudUser}
         cloudSyncBusy={cloudSyncBusy}
+        isPro={isPro}
         onSignInCloud={() => handleSignInCloud({ fromOnboarding: true })}
         onSelectLanguage={handleChooseInitialLanguage}
         onSelectFontSize={(size) => {
@@ -4155,6 +4180,8 @@ export default function App() {
         onJumpToPlanner={() => handleSetActiveTab('planner')}
         onNavigateAfterSave={handleAssistantNavigateAfterSave}
         onActionToast={showActionToast}
+        isPro={isPro}
+        onRequestPro={openProPaywall}
       />
 
       <PrivacySettingsModal
@@ -4242,7 +4269,6 @@ export default function App() {
         devModeUnlocked={devModeUnlocked}
         onUnlockDevMode={handleUnlockDevMode}
         onDisableDevMode={handleDisableDevMode}
-        onToggleDevPro={handleToggleDevPro}
       />
 
       <ShareAchievementModal
@@ -4281,6 +4307,8 @@ export default function App() {
         language={state.language}
         tarotDraw={todayLog.tarotDraw}
         dateKey={todayKey}
+        isPro={isPro}
+        onRequestPro={openProPaywall}
         onSaveTarotDraw={(draw) => {
           saveTarotDraw(todayKey, draw);
           showActionToast(

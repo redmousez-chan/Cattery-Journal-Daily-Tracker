@@ -77,6 +77,7 @@ import {
   getPeriodAssistantAlert,
   isPrePeriodPmsWindow,
 } from '../utils/periodTracker';
+import type { ProPaywallReason } from '../services/proEntitlement';
 import type {
   AppLanguage,
   BudgetSettings,
@@ -369,6 +370,8 @@ interface TimeAssistantModalProps {
   onJumpToPlanner: () => void;
   onNavigateAfterSave?: (dest: AssistantSaveDest) => void;
   onActionToast?: (title: string, detail?: string) => void;
+  isPro?: boolean;
+  onRequestPro?: (reason: ProPaywallReason) => void;
 }
 
 const MOOD_OPTIONS: { score: 1 | 2 | 3 | 4 | 5; label: string }[] = [
@@ -466,6 +469,8 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
   onJumpToPlanner,
   onNavigateAfterSave,
   onActionToast,
+  isPro = false,
+  onRequestPro,
 }) => {
   const isEn = language === 'en';
   const healthConnectFileRef = useRef<HTMLInputElement | null>(null);
@@ -1568,6 +1573,8 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
                 tarotDraw={todayLog.tarotDraw}
                 dateKey={todayKey}
                 language={language}
+                isPro={isPro}
+                onRequestPro={onRequestPro}
                 onSaveTarotDraw={onSaveTarotDraw}
                 onAddTarotNote={(noteContent, cardName) => {
                   onAddBuJoEntry({

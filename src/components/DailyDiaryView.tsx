@@ -6,6 +6,7 @@ import {
   Download,
   Image as ImageIcon,
   Layers,
+  Lock,
   Maximize2,
   MoonStar,
   Palette,
@@ -27,6 +28,7 @@ import {
 import { getLogicalTodayKey } from '../utils/logicalDate';
 import { SATURDAY_SISTER_CARDS } from '../data/tarotDeckData';
 import { fetchLiveWeather } from '../services/weatherAndHealth';
+import type { ProPaywallReason } from '../services/proEntitlement';
 import {
   CatPaperClipSvg,
   CornerWashiTape,
@@ -643,6 +645,8 @@ interface DailyDiaryViewProps {
   onSaveWeatherSnapshot?: (dateKey: string, snap: WeatherSnapshot) => void;
   onPreviewImage?: (src: string) => void;
   onActionToast?: (title: string, detail?: string) => void;
+  isPro?: boolean;
+  onRequestPro?: (reason: ProPaywallReason) => void;
 }
 
 function drawRoundedRect(
@@ -722,6 +726,8 @@ export const DailyDiaryView: React.FC<DailyDiaryViewProps> = ({
   onSaveWeatherSnapshot,
   onPreviewImage,
   onActionToast,
+  isPro = false,
+  onRequestPro,
 }) => {
   const isEn = language === 'en';
   const numLocale = isEn ? 'en-US' : 'th-TH';
@@ -731,15 +737,20 @@ export const DailyDiaryView: React.FC<DailyDiaryViewProps> = ({
   const [shuffleTick, setShuffleTick] = useState(0);
 
   const [layoutId, setLayoutId] = useState<ScrapbookLayoutId>(() => {
+    if (!isPro) return 'classic_collage';
     const savedMap = loadSavedLayoutsByDate();
     return normalizeLayoutId(savedMap[selectedDate]);
   });
 
-  // Sync per-date saved layout whenever selectedDate changes
+  // Sync per-date saved layout whenever selectedDate or Pro status changes
   useEffect(() => {
+    if (!isPro) {
+      setLayoutId('classic_collage');
+      return;
+    }
     const savedMap = loadSavedLayoutsByDate();
     setLayoutId(normalizeLayoutId(savedMap[selectedDate]));
-  }, [selectedDate]);
+  }, [selectedDate, isPro]);
 
   const [paperThemeSelection, setPaperThemeSelection] = useState<PaperThemeSelection>(() => {
     try {
@@ -823,6 +834,10 @@ export const DailyDiaryView: React.FC<DailyDiaryViewProps> = ({
   }, [paperThemeSelection, detectedMoodThemeId]);
 
   const handleSelectLayout = (nextId: ScrapbookLayoutId, notify = false) => {
+    if (!isPro && nextId !== 'classic_collage') {
+      onRequestPro?.('diary');
+      return;
+    }
     setLayoutId(nextId);
     setShuffleTick((t) => t + 1);
     saveLayoutForDate(selectedDate, nextId);
@@ -840,6 +855,10 @@ export const DailyDiaryView: React.FC<DailyDiaryViewProps> = ({
   };
 
   const handleShuffleLayout = () => {
+    if (!isPro) {
+      onRequestPro?.('diary');
+      return;
+    }
     const currentIndex = SCRAPBOOK_LAYOUTS.findIndex((l) => l.id === layoutId);
     const nextIndex = (currentIndex + 1 + SCRAPBOOK_LAYOUTS.length) % SCRAPBOOK_LAYOUTS.length;
     handleSelectLayout(SCRAPBOOK_LAYOUTS[nextIndex].id, true);
@@ -3632,8 +3651,20 @@ export const DailyDiaryView: React.FC<DailyDiaryViewProps> = ({
             onClick={handleShuffleLayout}
             className="min-h-[40px] px-3.5 rounded-xl bg-[#FDF2F6] dark:bg-[#2B1B22] border border-[#E6B2C4] dark:border-[#C4557A]/45 text-[#9C3B5E] dark:text-[#F4A6C1] hover:bg-[#FCE6EE] dark:hover:bg-[#352029] text-xs font-semibold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 active:scale-[0.98]"
           >
-            <Shuffle className="w-3.5 h-3.5 shrink-0" />
-            <span>{isEn ? '✨ Shuffle Layout' : '✨ สุ่มรูปแบบใหม่'}</span>
+            {!isPro ? (
+              <Lock className="w-3.5 h-3.5 shrink-0" />
+            ) : (
+              <Shuffle className="w-3.5 h-3.5 shrink-0" />
+            )}
+            <span>
+              {!isPro
+                ? isEn
+                  ? 'Shuffle Layout (Pro)'
+                  : 'สุ่มรูปแบบใหม่ (Pro)'
+                : isEn
+                ? '✨ Shuffle Layout'
+                : '✨ สุ่มรูปแบบใหม่'}
+            </span>
           </button>
 
           <button
@@ -3702,25 +3733,38 @@ export const DailyDiaryView: React.FC<DailyDiaryViewProps> = ({
             </div>
             <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
               {SCRAPBOOK_LAYOUTS.map((tpl) => {
-                const active = tpl.id === layoutId;
+                const isTemplateLocked = !isPro && tpl.id !== 'classic_collage';
+                const active = tpl.id === layoutId && !isTemplateLocked;
                 return (
                   <button
                     key={tpl.id}
                     type="button"
                     onClick={() => handleSelectLayout(tpl.id, false)}
-                    className={`min-h-[44px] px-3 py-2 rounded-xl border text-left transition-all ${
+                    className={`min-h-[44px] px-3 py-2 rounded-xl border text-left transition-all flex items-center justify-between gap-1.5 ${
                       active
                         ? 'border-[#C4557A] bg-[#FDF2F6] dark:bg-[#2B1B22] text-[#9C3B5E] dark:text-[#F4A6C1] ring-1 ring-[#C4557A]/30'
+                        : isTemplateLocked
+                        ? 'border-black/10 dark:border-white/12 bg-black/[0.02] dark:bg-white/[0.03] text-[#5E6B63] dark:text-[#98A69D] hover:border-[#D99B38]/60'
                         : 'border-black/10 dark:border-white/12 hover:border-[#C4557A]/50'
                     }`}
                   >
                     <div className="text-xs font-semibold truncate">
                       {isEn ? tpl.labelEn : tpl.labelTh}
                     </div>
+                    {isTemplateLocked && (
+                      <Lock className="w-3.5 h-3.5 shrink-0 text-[#B5721A] dark:text-[#F0B45A]" />
+                    )}
                   </button>
                 );
               })}
             </div>
+            {!isPro && (
+              <p className="text-[11px] text-[#5E6B63] dark:text-[#98A69D]">
+                {isEn
+                  ? '🔒 Free includes 1 standard template · Upgrade to Cattery Pro to unlock all 5 scrapbook templates.'
+                  : '🔒 ผู้ใช้ฟรีใช้ได้ 1 เทมเพลตมาตรฐาน · อัปเกรด Cattery Pro เพื่อปลดล็อกเทมเพลตไดอารี่ครบทุกแบบ'}
+              </p>
+            )}
           </div>
 
           <div className="space-y-2.5 pt-3 border-t border-black/6 dark:border-white/8">

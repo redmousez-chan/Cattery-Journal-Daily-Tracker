@@ -18,6 +18,7 @@ import {
   Utensils,
 } from 'lucide-react';
 import { CAT_ROOM_SHOP_MAP } from '../data/dimensions';
+import type { ProPaywallReason } from '../services/proEntitlement';
 import type { AppState } from '../types/journal';
 import {
   computeMilestones,
@@ -27,12 +28,14 @@ import {
 
 interface MilestonesSectionProps {
   state: AppState;
+  isPro?: boolean;
+  onRequestPro?: (reason: ProPaywallReason) => void;
   onNavigateCatShop?: () => void;
 }
 
 type MilestoneFilter = 'all' | 'earned' | 'locked';
 
-const BadgeEmblem: React.FC<{ item: MilestoneItem }> = ({ item }) => {
+const BadgeEmblem: React.FC<{ item: MilestoneItem; unlocked: boolean }> = ({ item, unlocked }) => {
   const iconProps = {
     className: 'w-5 h-5',
     strokeWidth: 2,
@@ -70,12 +73,12 @@ const BadgeEmblem: React.FC<{ item: MilestoneItem }> = ({ item }) => {
   return (
     <div
       className={`relative w-12 h-12 rounded-2xl flex items-center justify-center shrink-0 transition-transform ${
-        item.earned
+        unlocked
           ? 'text-white shadow-sm'
           : 'bg-black/[0.04] dark:bg-white/[0.06] text-[#5E6B63] dark:text-[#98A69D] border border-dashed border-black/15 dark:border-white/20'
       }`}
       style={
-        item.earned
+        unlocked
           ? {
               background: `linear-gradient(135deg, ${item.accentHex}, ${item.accentHex}CC)`,
             }
@@ -84,8 +87,8 @@ const BadgeEmblem: React.FC<{ item: MilestoneItem }> = ({ item }) => {
       aria-hidden="true"
     >
       {renderIcon()}
-      {!item.earned && (
-        <span className="absolute -bottom-1 -right-1 w-5 h-5 rounded-lg bg-white dark:bg-[#17211C] border border-black/12 dark:border-white/15 flex items-center justify-center text-[#5E6B63] dark:text-[#98A69D]">
+      {!unlocked && (
+        <span className="absolute -bottom-1 -right-1 w-5 h-5 rounded-lg bg-white dark:bg-[#17211C] border border-black/12 dark:border-white/15 flex items-center justify-center text-[#B5721A] dark:text-[#F0B45A]">
           <Lock className="w-2.5 h-2.5" />
         </span>
       )}
@@ -95,6 +98,8 @@ const BadgeEmblem: React.FC<{ item: MilestoneItem }> = ({ item }) => {
 
 export const MilestonesSection: React.FC<MilestonesSectionProps> = ({
   state,
+  isPro = false,
+  onRequestPro,
   onNavigateCatShop,
 }) => {
   const [filter, setFilter] = useState<MilestoneFilter>('all');
@@ -110,32 +115,51 @@ export const MilestonesSection: React.FC<MilestonesSectionProps> = ({
       ),
     [state.ownedCatRoomItems]
   );
-  const availableCoins = Math.max(0, summary.totalCoinsEarned - spentCoins);
+  const availableCoins = isPro ? Math.max(0, summary.totalCoinsEarned - spentCoins) : 0;
 
   const earnedItems = useMemo(
-    () => summary.items.filter((i) => i.earned),
-    [summary.items]
+    () => (isPro ? summary.items.filter((i) => i.earned) : []),
+    [summary.items, isPro]
   );
   const lockedItems = useMemo(
-    () => summary.items.filter((i) => !i.earned),
-    [summary.items]
+    () => (isPro ? summary.items.filter((i) => !i.earned) : summary.items),
+    [summary.items, isPro]
   );
+
+  const displayEarnedCount = earnedItems.length;
+  const displayLockedCount = lockedItems.length;
 
   const renderBadgeRow = (item: MilestoneItem) => {
     const title = isEn ? item.titleEn : item.titleTh;
     const desc = isEn ? item.descEn : item.descTh;
     const progressLabel = formatMilestoneProgress(item, state.language);
+    const isEarned = Boolean(isPro && item.earned);
 
     return (
       <div
         key={item.id}
+        role={!isPro ? 'button' : undefined}
+        tabIndex={!isPro ? 0 : undefined}
+        onClick={!isPro ? () => onRequestPro?.('achievements') : undefined}
+        onKeyDown={
+          !isPro
+            ? (e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault();
+                  onRequestPro?.('achievements');
+                }
+              }
+            : undefined
+        }
         className={`p-3.5 rounded-2xl border flex items-start gap-3.5 transition-colors ${
-          item.earned
+          isEarned
             ? 'bg-[#FAF8F4] dark:bg-white/[0.04] border-black/10 dark:border-white/12'
+            : !isPro
+            ? 'bg-transparent border-black/8 dark:border-white/10 opacity-90 hover:border-[#D99B38]/60 cursor-pointer'
             : 'bg-transparent border-black/8 dark:border-white/10 opacity-90'
         }`}
       >
-        <BadgeEmblem item={item} />
+        <BadgeEmblem item={item} unlocked={isEarned} />
 
         <div className="min-w-0 flex-1 space-y-1.5">
           <div className="flex items-start justify-between gap-2">
@@ -146,7 +170,12 @@ export const MilestonesSection: React.FC<MilestonesSectionProps> = ({
               </p>
             </div>
             <div className="shrink-0 flex flex-col items-end gap-0.5 text-[11px] font-medium">
-              {item.earned ? (
+              {!isPro ? (
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-[#FFF6E6] dark:bg-[#2B2314] border border-[#D99B38]/35 text-[#9A6012] dark:text-[#F0B45A] whitespace-nowrap text-[10px] font-semibold">
+                  <Lock className="w-2.5 h-2.5" />
+                  <span>Pro</span>
+                </span>
+              ) : isEarned ? (
                 <span className="flex items-center gap-1 text-[#2F6B4F] dark:text-[#7AC49D] whitespace-nowrap">
                   <CheckCircle2 className="w-3.5 h-3.5" />
                   <span>{isEn ? 'Earned' : 'สำเร็จแล้ว'}</span>
@@ -169,15 +198,19 @@ export const MilestonesSection: React.FC<MilestonesSectionProps> = ({
               <div
                 className="h-full rounded-full transition-all duration-300"
                 style={{
-                  width: `${item.pct}%`,
-                  backgroundColor: item.earned ? item.accentHex : '#8B9A90',
+                  width: `${isPro ? item.pct : 0}%`,
+                  backgroundColor: isEarned ? item.accentHex : '#8B9A90',
                 }}
               />
             </div>
             <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-[11px] font-mono-num text-[#5E6B63] dark:text-[#98A69D]">
-              <span>{progressLabel}</span>
+              <span>{isPro ? progressLabel : isEn ? 'Locked · Pro feature' : 'ล็อกไว้สำหรับ Cattery Pro'}</span>
               <span>
-                {item.earned
+                {!isPro
+                  ? isEn
+                    ? 'Upgrade to collect'
+                    : 'อัปเกรด Pro เพื่อสะสมเหรียญ'
+                  : isEarned
                   ? isEn
                     ? `Received +${item.coinReward} coins`
                     : `รับแล้ว +${item.coinReward} เหรียญ`
@@ -204,9 +237,13 @@ export const MilestonesSection: React.FC<MilestonesSectionProps> = ({
             {isEn ? 'Milestones & Reward Coins' : 'Milestones & เหรียญแลกของเล่นแมว'}
           </h2>
           <p className="text-xs text-[#5E6B63] dark:text-[#98A69D] font-mono-num mt-0.5 break-words">
-            {isEn
-              ? `Earned ${summary.earnedCount}/${summary.items.length} · Streak ${summary.currentStreak}d · Available ${availableCoins} coins`
-              : `ปลดล็อค ${summary.earnedCount}/${summary.items.length} เหรียญ · ต่อเนื่อง ${summary.currentStreak} วัน · ใช้ซื้อของได้ ${availableCoins.toLocaleString('th-TH')} เหรียญ`}
+            {!isPro
+              ? isEn
+                ? `View-only preview · 0/${summary.items.length} earned · Upgrade to Pro to unlock medals & coins`
+                : `ดูรายการเหรียญรางวัลได้ฟรี · ปลดล็อก 0/${summary.items.length} เหรียญ · อัปเกรด Pro เพื่อสะสมเหรียญรางวัล`
+              : isEn
+              ? `Earned ${displayEarnedCount}/${summary.items.length} · Streak ${summary.currentStreak}d · Available ${availableCoins} coins`
+              : `ปลดล็อค ${displayEarnedCount}/${summary.items.length} เหรียญ · ต่อเนื่อง ${summary.currentStreak} วัน · ใช้ซื้อของได้ ${availableCoins.toLocaleString('th-TH')} เหรียญ`}
           </p>
         </div>
 
@@ -214,12 +251,30 @@ export const MilestonesSection: React.FC<MilestonesSectionProps> = ({
           {onNavigateCatShop && (
             <button
               type="button"
-              onClick={onNavigateCatShop}
+              onClick={() => {
+                if (!isPro) {
+                  onRequestPro?.('shop');
+                  return;
+                }
+                onNavigateCatShop();
+              }}
               className="min-h-[36px] px-3 rounded-xl bg-[#FFF6E6] dark:bg-[#2B2314] border border-[#D99B38]/35 text-[#9A6012] dark:text-[#F0B45A] text-xs font-medium inline-flex items-center justify-center sm:justify-start gap-1.5 hover:bg-[#FCEBD0] dark:hover:bg-[#352B19] transition-colors self-start"
             >
-              <ShoppingBag className="w-3.5 h-3.5 shrink-0" />
+              {!isPro ? (
+                <Lock className="w-3.5 h-3.5 shrink-0" />
+              ) : (
+                <ShoppingBag className="w-3.5 h-3.5 shrink-0" />
+              )}
               <span className="font-mono-num">{availableCoins.toLocaleString('th-TH')}</span>
-              <span>{isEn ? 'Cat Shop →' : 'ซื้อของแต่งห้องแมว →'}</span>
+              <span>
+                {!isPro
+                  ? isEn
+                    ? 'Cat Shop (Pro)'
+                    : 'ร้านค้าของแต่งบ้าน (Pro)'
+                  : isEn
+                  ? 'Cat Shop →'
+                  : 'ซื้อของแต่งห้องแมว →'}
+              </span>
             </button>
           )}
 
@@ -240,14 +295,14 @@ export const MilestonesSection: React.FC<MilestonesSectionProps> = ({
                 {
                   id: 'earned' as MilestoneFilter,
                   label: isEn
-                    ? `Earned (${summary.earnedCount})`
-                    : `ได้แล้ว (${summary.earnedCount})`,
+                    ? `Earned (${displayEarnedCount})`
+                    : `ได้แล้ว (${displayEarnedCount})`,
                 },
                 {
                   id: 'locked' as MilestoneFilter,
                   label: isEn
-                    ? `Locked (${summary.lockedCount})`
-                    : `ยังไม่ปลดล็อค (${summary.lockedCount})`,
+                    ? `Locked (${displayLockedCount})`
+                    : `ยังไม่ปลดล็อค (${displayLockedCount})`,
                 },
               ] as const
             ).map((tab) => {
@@ -272,6 +327,36 @@ export const MilestonesSection: React.FC<MilestonesSectionProps> = ({
           </div>
         </div>
       </div>
+
+      {!isPro && (
+        <div className="p-3.5 sm:p-4 rounded-2xl bg-[#FFF9EC] dark:bg-[#2B2314]/80 border border-[#D99B38]/40 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex items-start gap-2.5 min-w-0">
+            <div className="w-8 h-8 rounded-xl bg-[#D99B38]/20 text-[#9A6012] dark:text-[#F0B45A] flex items-center justify-center shrink-0 mt-0.5">
+              <Lock className="w-4 h-4" />
+            </div>
+            <div className="min-w-0">
+              <div className="text-xs sm:text-sm font-semibold text-[#1A2620] dark:text-[#EDF2EE]">
+                {isEn
+                  ? 'Unlock Achievements & Collect Reward Coins with Cattery Pro'
+                  : 'ปลดล็อกระบบสะสมเหรียญรางวัลทั้งหมดด้วย Cattery Pro'}
+              </div>
+              <p className="text-[11px] text-[#5E6B63] dark:text-[#98A69D] mt-0.5 leading-snug">
+                {isEn
+                  ? 'Free users can preview all milestone medals below. Upgrade to earn medals and spend reward coins in the Cat Shop.'
+                  : 'ผู้ใช้ฟรีสามารถดูรายการเหรียญรางวัลทั้งหมดได้ด้านล่าง อัปเกรด Cattery Pro เพื่อเริ่มสะสมเหรียญและรับเหรียญทองไว้แต่งห้องน้องแมว'}
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => onRequestPro?.('achievements')}
+            className="min-h-[40px] px-4 rounded-xl bg-[#2F6B4F] hover:bg-[#25573F] text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 shrink-0 transition-colors"
+          >
+            <Crown className="w-3.5 h-3.5" />
+            <span>{isEn ? 'Upgrade Pro' : 'ปลดล็อก Pro'}</span>
+          </button>
+        </div>
+      )}
 
       {/* Earned vs Locked Badges Lists */}
       {filter === 'all' && (

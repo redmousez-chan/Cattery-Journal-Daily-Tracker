@@ -1892,9 +1892,29 @@ export interface SecretCatMeta {
   baseCoat: CatCoat;
   dimension: LifeDimension;
   isFamilyCoop?: boolean;
+  isProGift?: boolean;
 }
 
 export const SECRET_CATS: SecretCatMeta[] = [
+  {
+    id: 'secret_crystal',
+    nameTh: 'คริสตัล',
+    nameEn: 'Crystal',
+    breedTh: 'แมวคริสตัล',
+    breedEn: 'Crystal Cat',
+    titleTh: 'ของขวัญสุดพิเศษสำหรับผู้ใช้ Cattery Pro',
+    titleEn: 'Exclusive Gift for Cattery Pro Members',
+    hintTh: 'ปลดล็อกอัตโนมัติทันทีเป็นของขวัญเมื่ออัปเกรดเป็น Cattery Pro',
+    hintEn: 'Automatically unlocked immediately as a gift when you upgrade to Cattery Pro',
+    buffTh: 'สกิล Pro: ช่วยเพิ่มโบนัส XP ให้น้องแมวทุกตัวในบ้าน +10%',
+    buffEn: 'Pro Skill: +10% bonus XP for every companion cat in your house',
+    buffShortTh: '+10% XP แมวทุกตัว',
+    buffShortEn: '+10% Cat XP',
+    accentHex: '#67B7DC',
+    baseCoat: 'white_cream',
+    dimension: 'growth',
+    isProGift: true,
+  },
   {
     id: 'secret_harmony',
     nameTh: 'น้องซากุระ',

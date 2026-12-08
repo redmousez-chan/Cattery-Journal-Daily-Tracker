@@ -781,13 +781,10 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
     setStatusFilter('all');
     setSelectedCatId(catId);
     setEditingName(false);
+    setCatCardMode('large');
+    setCatDetailModalOpen(true);
     const target = cats.find((c) => c.id === catId);
     if (target) {
-      if (target.unlocked && !target.isRunaway) {
-        onPetCat(catId);
-        setPettedRoomCatId(catId);
-        setTimeout(() => setPettedRoomCatId(null), 1600);
-      }
       setSpeechBubble({ catId, text: buildCatSpeechLine(target) });
       if (speechTimerRef.current) {
         window.clearTimeout(speechTimerRef.current);
@@ -970,6 +967,16 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
   };
 
   const getSecretCatProgress = (sid: SecretCatId) => {
+    if (sid === 'secret_crystal') {
+      return {
+        cur: isPro ? 1 : 0,
+        max: 1,
+        unit: 'Pro',
+        cond: isEn
+          ? 'Unlocked automatically as an instant gift for Cattery Pro'
+          : 'ปลดล็อกอัตโนมัติทันทีเป็นของขวัญสำหรับผู้ใช้ Cattery Pro',
+      };
+    }
     if (
       sid === 'secret_harmony_twins' ||
       sid === 'secret_cozy_homemaker' ||
@@ -1429,8 +1436,8 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                       ? `Move ${cat.name} to ${opt.label}`
                       : `ย้าย ${cat.name} ไปที่${opt.label}`
                     : isEn
-                    ? `Unlock at ${opt.unlockAt} cats`
-                    : `ปลดล็อกที่ ${opt.unlockAt} ตัว`
+                    ? 'Unlock with Cattery Pro'
+                    : 'ปลดล็อกด้วย Cattery Pro'
                 }
                 className={`min-h-[34px] px-2 py-1 rounded-xl border text-[11px] font-semibold inline-flex items-center justify-center gap-1 transition-all cursor-pointer ${
                   isSelectedRoom || isPinnedHome
@@ -1632,15 +1639,47 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                   <button
                     type="button"
                     onClick={() => {
+                      if (!isPro) {
+                        onRequestPro?.('shop');
+                        return;
+                      }
                       setShowShopModal(true);
                       setSelectedShopItemId((prev) => prev || CAT_ROOM_SHOP_ITEMS[0]?.id || null);
                     }}
-                    title={isEn ? 'Shop & Home Decor' : 'ร้านค้า & ของแต่งบ้าน'}
-                    aria-label={isEn ? 'Shop & Home Decor' : 'ร้านค้า & ของแต่งบ้าน'}
+                    title={
+                      !isPro
+                        ? isEn
+                          ? '🔒 Shop & Home Decor (Cattery Pro)'
+                          : '🔒 ร้านค้า & ของแต่งบ้าน (Cattery Pro)'
+                        : isEn
+                        ? 'Shop & Home Decor'
+                        : 'ร้านค้า & ของแต่งบ้าน'
+                    }
+                    aria-label={
+                      !isPro
+                        ? isEn
+                          ? 'Shop & Home Decor (Pro)'
+                          : 'ร้านค้า & ของแต่งบ้าน (Pro)'
+                        : isEn
+                        ? 'Shop & Home Decor'
+                        : 'ร้านค้า & ของแต่งบ้าน'
+                    }
                     className="relative z-20 min-w-[44px] min-h-[44px] px-3 rounded-2xl bg-white/95 dark:bg-[#17211C]/95 hover:bg-white dark:hover:bg-[#1E2B24] border border-[#D99B38]/50 hover:border-[#B5721A] text-xs font-semibold text-[#1A2620] dark:text-white inline-flex items-center justify-center gap-1.5 shadow-2xs whitespace-nowrap shrink-0 active:scale-95 transition-all cursor-pointer"
                   >
-                    <ShoppingBag className="w-4 h-4 text-[#B5721A] dark:text-[#F0B45A] shrink-0" />
-                    <span className="hidden sm:inline">{isEn ? 'Decor' : 'แต่งสวน'}</span>
+                    {!isPro ? (
+                      <Lock className="w-3.5 h-3.5 text-[#B5721A] dark:text-[#F0B45A] shrink-0" />
+                    ) : (
+                      <ShoppingBag className="w-4 h-4 text-[#B5721A] dark:text-[#F0B45A] shrink-0" />
+                    )}
+                    <span className="hidden sm:inline">
+                      {!isPro
+                        ? isEn
+                          ? 'Shop (Pro)'
+                          : 'ร้านค้า (Pro)'
+                        : isEn
+                        ? 'Decor'
+                        : 'แต่งสวน'}
+                    </span>
                   </button>
                   {onOpenFamilyManage && (
                     <button
@@ -2620,6 +2659,8 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
             const unlockedAllSecretsCount = SECRET_CATS.filter((meta) =>
               meta.isFamilyCoop
                 ? unlockedFamilySecretSet.has(meta.id)
+                : meta.isProGift
+                ? isPro || cats.some((c) => c.secretId === meta.id && c.unlocked)
                 : cats.some((c) => c.secretId === meta.id && c.unlocked)
             ).length;
             const totalCatalogCount = ALL_CAT_COATS.length + SECRET_CATS.length;
@@ -2879,8 +2920,11 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                           (c) => c.secretId === meta.id && c.unlocked
                         );
                         const isFamilySecret = Boolean(meta.isFamilyCoop);
+                        const isProGiftSecret = Boolean(meta.isProGift);
                         const isUnlocked = isFamilySecret
                           ? unlockedFamilySecretSet.has(meta.id)
+                          : isProGiftSecret
+                          ? isPro || Boolean(ownedPersonalSecret)
                           : Boolean(ownedPersonalSecret);
                         const isSecretProLocked = !isPro && !isUnlocked;
                         const prog = getSecretCatProgress(meta.id);
@@ -2903,8 +2947,10 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                             }}
                             className={`relative aspect-square rounded-2xl p-2 border flex flex-col items-center justify-between text-center transition-all hover:-translate-y-0.5 active:scale-[0.98] ${
                               isUnlocked
-                                ? 'bg-gradient-to-b from-[#FFFDF4] to-[#F1FAF4] dark:from-[#262014] dark:to-[#16261E] border-amber-400/80 ring-1 ring-amber-400/25 shadow-sm'
-                                : 'bg-[#E5E3DD]/90 dark:bg-[#0D1310] border-stone-400/50 dark:border-stone-700/70 opacity-85 hover:opacity-100 hover:border-amber-400/50'
+                                ? isProGiftSecret
+                                  ? 'bg-gradient-to-b from-[#F3FBFF] to-[#EEF7F2] dark:from-[#14252E] dark:to-[#16261E] border-sky-400/80 ring-1 ring-sky-400/25 shadow-sm'
+                                  : 'bg-gradient-to-b from-[#FFFDF4] to-[#F1FAF4] dark:from-[#262014] dark:to-[#16261E] border-amber-400/80 ring-1 ring-amber-400/25 shadow-sm'
+                                : 'bg-[#E5E3DD]/90 dark:bg-[#0D1310] border-stone-400/50 dark:border-stone-700/70 opacity-90 hover:opacity-100 hover:border-amber-400/60'
                             }`}
                           >
                             {/* Family tag badge for the 3 family co-op secret cats */}
@@ -2917,6 +2963,16 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                                 🏠 {isEn ? 'Family' : 'ครอบครัว'}
                               </span>
                             )}
+                            {/* Pro Gift badge for Crystal Cat */}
+                            {isProGiftSecret && isUnlocked && (
+                              <span
+                                data-senior-catdex-badge="true"
+                                data-senior-keep-size="true"
+                                className="absolute top-1.5 left-1.5 px-1.5 py-0.5 rounded-md bg-sky-500/15 text-sky-800 dark:text-sky-200 text-[9px] font-bold leading-none"
+                              >
+                                🎁 Pro
+                              </span>
+                            )}
                             {isSecretProLocked && (
                               <span
                                 data-senior-catdex-badge="true"
@@ -2924,7 +2980,13 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                                 className="absolute top-1.5 right-1.5 px-1.5 py-0.5 rounded-md bg-[#FFF3DB] dark:bg-[#2F2412] text-[#9A5E0F] dark:text-[#F2C078] text-[9px] font-bold inline-flex items-center gap-0.5 leading-none"
                               >
                                 <Lock className="w-2.5 h-2.5 shrink-0" />
-                                <span>Pro</span>
+                                <span>
+                                  {isProGiftSecret
+                                    ? isEn
+                                      ? 'Pro Gift'
+                                      : 'ของขวัญ Pro'
+                                    : 'Pro'}
+                                </span>
                               </span>
                             )}
 
@@ -2955,10 +3017,10 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                                 className={`text-[11px] font-semibold truncate ${
                                   isUnlocked
                                     ? 'text-[#1A2620] dark:text-[#EDF2EE]'
-                                    : 'text-stone-600 dark:text-stone-400'
+                                    : 'text-stone-700 dark:text-stone-300'
                                 }`}
                               >
-                                {isUnlocked
+                                {isUnlocked || isProGiftSecret
                                   ? isEn
                                     ? meta.nameEn
                                     : meta.nameTh
@@ -2978,9 +3040,17 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                                 <div className="text-[9px] font-semibold text-[#2F6B4F] dark:text-[#7AC49D] font-mono-num">
                                   {bonding
                                     ? `✨ Lv.${bonding.level}`
+                                    : isProGiftSecret
+                                    ? isEn
+                                      ? '🎁 Pro Gift'
+                                      : '🎁 ของขวัญ Pro'
                                     : isEn
                                     ? '✨ Unlocked'
                                     : '✨ ปลดล็อกแล้ว'}
+                                </div>
+                              ) : isProGiftSecret ? (
+                                <div className="text-[9px] font-semibold text-[#9A5E0F] dark:text-[#F2C078] truncate">
+                                  🔒 {isEn ? 'Gift for Pro' : 'ของขวัญสำหรับ Pro'}
                                 </div>
                               ) : (
                                 <div className="w-full flex items-center gap-1">
@@ -3237,11 +3307,14 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                   // Secret Cat Detail Modal (Both Personal & Family Secret Cats)
                   const meta = SECRET_CAT_MAP[selectedCatalogItem.secretId];
                   const isFamilySecret = Boolean(meta.isFamilyCoop);
+                  const isProGiftSecret = Boolean(meta.isProGift);
                   const ownedPersonalSecret = cats.find(
                     (c) => c.secretId === meta.id && c.unlocked
                   );
                   const isUnlocked = isFamilySecret
                     ? unlockedFamilySecretSet.has(meta.id)
+                    : isProGiftSecret
+                    ? isPro || Boolean(ownedPersonalSecret)
                     : Boolean(ownedPersonalSecret);
                   const prog = getSecretCatProgress(meta.id);
                   const pct = Math.min(100, Math.round((prog.cur / prog.max) * 100));
@@ -3263,6 +3336,11 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                             <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-lg bg-amber-500/15 text-amber-800 dark:text-amber-300 text-[11px] font-bold">
                               ✨ {isEn ? 'Secret Cat' : 'แมวซีเคร็ต'}
                             </span>
+                            {isProGiftSecret && (
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-sky-500/15 text-sky-800 dark:text-sky-200 text-[11px] font-bold">
+                                🎁 {isEn ? 'Cattery Pro Gift' : 'ของขวัญสำหรับ Pro'}
+                              </span>
+                            )}
                             {isFamilySecret && (
                               <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-rose-500/15 text-rose-700 dark:text-rose-300 text-[11px] font-bold">
                                 🏠 {isEn ? 'Family' : 'ครอบครัว'}
@@ -3845,7 +3923,13 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                 placedItems={placedRoomItems}
                 sparkleItemId={sparkleItemId}
                 shopCoins={availableMilestoneCoins}
-                onOpenShop={() => setShowShopModal(true)}
+                onOpenShop={() => {
+                  if (!isPro) {
+                    onRequestPro?.('shop');
+                    return;
+                  }
+                  setShowShopModal(true);
+                }}
                 language={language}
                 visualMoodIcons
                 celebrateAllTick={sanctuaryCelebrateTick}
@@ -4161,10 +4245,10 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
             </button>
           )}
 
-          {/* Cat Detail Modal / Bottom Sheet (Compact Single-Screen Layout) */}
+          {/* Cat Detail Modal (Centered Popup on Tap) */}
           {catDetailModalOpen && activeCat && stageInfo && (
             <div
-              className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4"
+              className="fixed inset-0 z-50 bg-black/55 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4"
               onClick={() => setCatDetailModalOpen(false)}
               role="dialog"
               aria-modal="true"
@@ -4174,10 +4258,8 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                 onClick={(e) => e.stopPropagation()}
                 onTouchStart={handleDetailSwipeStart}
                 onTouchEnd={handleDetailSwipeEnd}
-                className="w-full sm:max-w-lg max-h-[92vh] overflow-y-auto bg-[#FAF5EC] dark:bg-[#191512] border border-[#E5D4C1] dark:border-[#3A2E26] rounded-t-3xl sm:rounded-3xl p-3 sm:p-4 shadow-2xl space-y-2.5"
+                className="w-full max-w-lg max-h-[88vh] overflow-y-auto bg-[#FAF5EC] dark:bg-[#191512] border border-[#E5D4C1] dark:border-[#3A2E26] rounded-3xl p-3.5 sm:p-4 shadow-2xl space-y-2.5"
               >
-                {/* Mobile Drag Handle */}
-                <div className="w-9 h-1 rounded-full bg-[#C8B7A6]/60 mx-auto sm:hidden -mt-0.5" />
 
                 {/* Modal Header: Stepper (< 15/23 >) + Close (✕) ONLY — No duplicate cat name */}
                 <div className="flex items-center justify-between gap-2">
@@ -5249,7 +5331,7 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
       )}
 
       {/* Shared Cat Room & Park Shop Modal (Single shared modal for both Private House & Shared Park) */}
-      {showShopModal && (
+      {showShopModal && isPro && (
         <div
           className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4"
           onClick={() => {

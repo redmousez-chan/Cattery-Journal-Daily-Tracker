@@ -37,6 +37,7 @@ import { DailyDiaryView } from './DailyDiaryView';
 import { SubEmotionPicker } from './SubEmotionPicker';
 import { UnifiedSwipeCard } from './UnifiedSwipeCard';
 import type { PlannerLaunchTarget } from './DashboardView';
+import type { ProPaywallReason } from '../services/proEntitlement';
 import { compressImageFiles } from '../utils/imageAttachment';
 import {
   ACTIVITY_CATEGORY_LIST,
@@ -215,6 +216,8 @@ interface PlannerViewProps {
   onToggleFamilyHouseItem?: (id: string) => Promise<void>;
   onDeleteFamilyHouseItem?: (id: string) => Promise<void>;
   onOpenFamilyManage?: () => void;
+  isPro?: boolean;
+  onRequestPro?: (reason: ProPaywallReason) => void;
 }
 
 type HorizonView = 'day' | 'week' | 'month' | 'year' | 'notes' | 'finance' | 'mood';
@@ -372,6 +375,8 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
   onToggleFamilyHouseItem,
   onDeleteFamilyHouseItem,
   onOpenFamilyManage,
+  isPro = false,
+  onRequestPro,
 }) => {
   const isEn = state.language === 'en';
   const shareFamilyCalList = familyPrivacy?.shareFamilyCalendarAndList !== false;
@@ -2396,6 +2401,8 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
               }
               onPreviewImage={setPreviewImage}
               onActionToast={onActionToast}
+              isPro={isPro}
+              onRequestPro={onRequestPro}
             />
           ) : (
             <div className="space-y-4">

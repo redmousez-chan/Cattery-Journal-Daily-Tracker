@@ -191,31 +191,34 @@ export const FirstTimeFontSizeModal: React.FC<FirstTimeFontSizeModalProps> = ({
                 <button
                   key={opt.id}
                   type="button"
+                  data-font-picker-card="true"
                   data-elderly-compact="true"
                   data-no-elderly-wrap="true"
                   onClick={() => handleChoose(opt.id)}
                   aria-pressed={active}
-                  className={`w-full rounded-[14px] border-2 px-[14px] py-[11px] text-left transition-all flex items-start gap-[12px] ${
+                  className={`w-full rounded-[14px] border-2 px-[14px] py-[11px] text-left transition-colors flex items-start gap-[12px] ${
                     active
                       ? 'border-[#2F6B4F] bg-[#2F6B4F]/10 dark:bg-[#2F6B4F]/20 shadow-xs'
                       : 'border-black/10 dark:border-white/12 bg-white dark:bg-[#1A241E] hover:border-[#2F6B4F]/50'
                   }`}
                 >
                   <div
-                    className={`w-[40px] h-[40px] mt-[2px] rounded-[10px] flex items-center justify-center font-bold shrink-0 ${
+                    data-font-picker-glyph="true"
+                    data-senior-keep-size="true"
+                    className={`w-[40px] h-[40px] mt-[2px] rounded-[10px] flex items-center justify-center text-[15px] font-bold shrink-0 ${
                       active
                         ? 'bg-[#2F6B4F] text-white'
                         : 'bg-[#F4F2EC] dark:bg-white/8 text-[#2F6B4F] dark:text-[#7AC49D]'
                     }`}
-                    style={{ fontSize: `${Math.min(20, opt.previewRootPx)}px` }}
                   >
                     กA
                   </div>
 
                   {/* Full-width 3-line vertical stack */}
                   <div className="min-w-0 flex-1 space-y-[4px]">
-                    {/* Line 1: Full-width mode title (fixed 16px, never squeezed by badge) */}
+                    {/* Line 1: Full-width mode title (fixed 16px, never scales on selection) */}
                     <div
+                      data-font-picker-title="true"
                       data-senior-keep-size="true"
                       className="w-full text-[16px] font-bold text-[#1A2620] dark:text-white leading-snug"
                     >
@@ -225,6 +228,7 @@ export const FirstTimeFontSizeModal: React.FC<FirstTimeFontSizeModalProps> = ({
                     {/* Line 2: Size tag inline-block directly below title (fixed 12px) */}
                     <div>
                       <span
+                        data-font-picker-badge="true"
                         data-senior-keep-size="true"
                         className={`inline-block text-[12px] font-mono-num font-semibold px-[8px] py-[2px] rounded-[7px] whitespace-nowrap ${
                           opt.isElderly
@@ -238,6 +242,7 @@ export const FirstTimeFontSizeModal: React.FC<FirstTimeFontSizeModalProps> = ({
 
                     {/* Line 3: Full-width description (fixed 13px across all cards) */}
                     <div
+                      data-font-picker-desc="true"
                       data-senior-keep-size="true"
                       className={`w-full text-[13px] leading-relaxed ${
                         active

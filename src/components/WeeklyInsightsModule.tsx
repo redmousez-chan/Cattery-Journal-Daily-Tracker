@@ -19,18 +19,23 @@ import {
   ArrowDownRight,
   ArrowUpRight,
   BarChart3,
+  Crown,
+  Lock,
   Minus,
   Sparkles,
 } from 'lucide-react';
 import { DIMENSIONS, MOOD_META, formatLocalDateKey } from '../data/dimensions';
 import { getLogicalTodayDate } from '../utils/logicalDate';
 import type { AppState, LifeDimension } from '../types/journal';
+import type { ProPaywallReason } from '../services/proEntitlement';
 import { ErrorBoundary } from './ErrorBoundary';
 
 interface WeeklyInsightsModuleProps {
   state: AppState;
   onNavigateTab: (tab: 'dashboard' | 'goals' | 'planner' | 'garden') => void;
   onOpenOnboarding: (dimension?: LifeDimension) => void;
+  isPro?: boolean;
+  onRequestPro?: (reason: ProPaywallReason) => void;
 }
 
 interface DayPoint {
@@ -198,6 +203,8 @@ export const WeeklyInsightsModule: React.FC<WeeklyInsightsModuleProps> = ({
   state,
   onNavigateTab,
   onOpenOnboarding,
+  isPro = false,
+  onRequestPro,
 }) => {
   const isEn = state.language === 'en';
   const [weekOffset, setWeekOffset] = useState<0 | 1>(0);
@@ -433,8 +440,9 @@ export const WeeklyInsightsModule: React.FC<WeeklyInsightsModuleProps> = ({
         {/* Chart 1: 7-Day Goal Completion % & Mood Score */}
         <div className="w-full rounded-2xl bg-[#FAF8F4] dark:bg-[#111A15] border border-black/6 dark:border-white/8 p-4 flex flex-col justify-between min-w-0">
           <div className="mb-3 w-full min-w-0">
-            <h3 className="text-sm font-semibold break-words">
-              {isEn ? 'Daily Goal Progress vs. Mood' : 'ความสำเร็จเป้ารายวันเทียบกับอารมณ์'}
+            <h3 className="text-sm font-semibold break-words flex items-center gap-1.5">
+              <span>{isEn ? 'Daily Goal Progress vs. Mood' : 'ความสำเร็จเป้ารายวันเทียบกับอารมณ์'}</span>
+              {!isPro && <Lock className="w-3.5 h-3.5 text-[#C98827] dark:text-[#F2C078] shrink-0" />}
             </h3>
             <p className="text-[11px] text-[#5E6B63] dark:text-[#98A69D] break-words">
               {isEn
@@ -443,89 +451,121 @@ export const WeeklyInsightsModule: React.FC<WeeklyInsightsModuleProps> = ({
             </p>
           </div>
 
-          <div className="w-full h-[240px] min-w-0">
-            <ResponsiveContainer width="100%" height="100%">
-              <ComposedChart data={dailySeries} margin={{ top: 8, right: 0, left: 0, bottom: 0 }}>
-                <CartesianGrid strokeDasharray="3 3" stroke="rgba(128,128,128,0.16)" vertical={false} />
-                <XAxis
-                  dataKey="dayLabel"
-                  tick={{ fontSize: 11, fill: '#6B7871' }}
-                  axisLine={false}
-                  tickLine={false}
-                />
-                <YAxis
-                  yAxisId="left"
-                  width={34}
-                  domain={[0, 100]}
-                  tick={{ fontSize: 10, fill: '#6B7871' }}
-                  axisLine={false}
-                  tickLine={false}
-                  unit="%"
-                />
-                <YAxis
-                  yAxisId="right"
-                  orientation="right"
-                  width={22}
-                  domain={[0, 5]}
-                  ticks={[1, 2, 3, 4, 5]}
-                  tick={{ fontSize: 10, fill: '#C26D27' }}
-                  axisLine={false}
-                  tickLine={false}
-                />
-                <Tooltip content={<DailyTrendTooltip isEn={isEn} />} />
-                <Legend
-                  wrapperStyle={{ fontSize: '11px', paddingTop: '6px' }}
-                  iconType="circle"
-                />
-                <Bar
-                  yAxisId="left"
-                  dataKey="goalPct"
-                  name={isEn ? 'Daily Goal %' : '% สำเร็จเป้ารายวัน'}
-                  fill="#2F6B4F"
-                  radius={[6, 6, 0, 0]}
-                  maxBarSize={28}
-                />
-                <Line
-                  yAxisId="right"
-                  type="monotone"
-                  dataKey="moodScore"
-                  name={isEn ? 'Mood (1–5)' : 'อารมณ์ (1-5)'}
-                  stroke="#C26D27"
-                  strokeWidth={2.5}
-                  dot={(props: { cx?: number; cy?: number; payload?: DayPoint }) => {
-                    const { cx, cy, payload } = props;
-                    if (cx === undefined || cy === undefined || !payload?.moodScore) {
-                      return <g key={`empty-${cx}-${cy}`} />;
-                    }
-                    const moodMeta = MOOD_META[payload.moodScore as 1 | 2 | 3 | 4 | 5];
-                    const color = moodMeta?.colorHex || '#C26D27';
-                    return (
-                      <circle
-                        key={`mood-dot-${payload.dateKey}`}
-                        cx={cx}
-                        cy={cy}
-                        r={5}
-                        fill={color}
-                        stroke="#FFFFFF"
-                        strokeWidth={2}
-                      />
-                    );
-                  }}
-                  activeDot={{ r: 6.5 }}
-                  connectNulls
-                />
-              </ComposedChart>
-            </ResponsiveContainer>
+          <div className="relative w-full h-[240px] min-w-0">
+            <div
+              className={`w-full h-full ${
+                !isPro ? 'blur-[6px] pointer-events-none select-none opacity-75' : ''
+              }`}
+            >
+              <ResponsiveContainer width="100%" height="100%">
+                <ComposedChart data={dailySeries} margin={{ top: 8, right: 0, left: 0, bottom: 0 }}>
+                  <CartesianGrid strokeDasharray="3 3" stroke="rgba(128,128,128,0.16)" vertical={false} />
+                  <XAxis
+                    dataKey="dayLabel"
+                    tick={{ fontSize: 11, fill: '#6B7871' }}
+                    axisLine={false}
+                    tickLine={false}
+                  />
+                  <YAxis
+                    yAxisId="left"
+                    width={34}
+                    domain={[0, 100]}
+                    tick={{ fontSize: 10, fill: '#6B7871' }}
+                    axisLine={false}
+                    tickLine={false}
+                    unit="%"
+                  />
+                  <YAxis
+                    yAxisId="right"
+                    orientation="right"
+                    width={22}
+                    domain={[0, 5]}
+                    ticks={[1, 2, 3, 4, 5]}
+                    tick={{ fontSize: 10, fill: '#C26D27' }}
+                    axisLine={false}
+                    tickLine={false}
+                  />
+                  <Tooltip content={<DailyTrendTooltip isEn={isEn} />} />
+                  <Legend
+                    wrapperStyle={{ fontSize: '11px', paddingTop: '6px' }}
+                    iconType="circle"
+                  />
+                  <Bar
+                    yAxisId="left"
+                    dataKey="goalPct"
+                    name={isEn ? 'Daily Goal %' : '% สำเร็จเป้ารายวัน'}
+                    fill="#2F6B4F"
+                    radius={[6, 6, 0, 0]}
+                    maxBarSize={28}
+                  />
+                  <Line
+                    yAxisId="right"
+                    type="monotone"
+                    dataKey="moodScore"
+                    name={isEn ? 'Mood (1–5)' : 'อารมณ์ (1-5)'}
+                    stroke="#C26D27"
+                    strokeWidth={2.5}
+                    dot={(props: { cx?: number; cy?: number; payload?: DayPoint }) => {
+                      const { cx, cy, payload } = props;
+                      if (cx === undefined || cy === undefined || !payload?.moodScore) {
+                        return <g key={`empty-${cx}-${cy}`} />;
+                      }
+                      const moodMeta = MOOD_META[payload.moodScore as 1 | 2 | 3 | 4 | 5];
+                      const color = moodMeta?.colorHex || '#C26D27';
+                      return (
+                        <circle
+                          key={`mood-dot-${payload.dateKey}`}
+                          cx={cx}
+                          cy={cy}
+                          r={5}
+                          fill={color}
+                          stroke="#FFFFFF"
+                          strokeWidth={2}
+                        />
+                      );
+                    }}
+                    activeDot={{ r: 6.5 }}
+                    connectNulls
+                  />
+                </ComposedChart>
+              </ResponsiveContainer>
+            </div>
+            {!isPro && (
+              <div className="absolute inset-0 z-10 flex items-center justify-center p-3">
+                <div className="rounded-2xl bg-[#FAF8F4]/95 dark:bg-[#15201B]/95 backdrop-blur-md border border-[#C98827]/45 shadow-lg px-4 py-3 text-center max-w-xs space-y-2">
+                  <div className="inline-flex items-center gap-1.5 text-xs font-bold text-[#9A5E0F] dark:text-[#F2C078]">
+                    <Lock className="w-3.5 h-3.5 shrink-0" />
+                    <span>{isEn ? 'Trend Graph · Pro' : 'กราฟแนวโน้ม · Pro'}</span>
+                  </div>
+                  <p className="text-[11px] text-[#54635B] dark:text-[#A3B2A9]">
+                    {isEn
+                      ? 'Upgrade to Cattery Pro to view interactive bar & line trend graphs.'
+                      : 'อัปเกรด Cattery Pro เพื่อปลดล็อกกราฟแท่งและกราฟเส้นแนวโน้ม'}
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => onRequestPro?.('insights')}
+                    className="min-h-[38px] px-4 rounded-xl bg-[#2F6B4F] hover:bg-[#24543D] text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                  >
+                    <Crown className="w-3.5 h-3.5 shrink-0" />
+                    <span>{isEn ? 'Upgrade to Pro' : 'อัปเกรดเป็น Pro'}</span>
+                  </button>
+                </div>
+              </div>
+            )}
           </div>
         </div>
 
         {/* Chart 2: 6 Life Dimensions Balance Radar */}
         <div className="w-full rounded-2xl bg-[#FAF8F4] dark:bg-[#111A15] border border-black/6 dark:border-white/8 p-4 flex flex-col justify-between min-w-0">
           <div className="mb-1">
-            <h3 className="text-sm font-semibold">
-              {isEn
-                ? '6 Dimensions Balance (This vs. Last Week)'
-                : 'สมดุล 6 มิติชีวิต (สัปดาห์นี้ vs ก่อนหน้า)'}
+            <h3 className="text-sm font-semibold flex items-center gap-1.5">
+              <span>
+                {isEn
+                  ? '6 Dimensions Balance (This vs. Last Week)'
+                  : 'สมดุล 6 มิติชีวิต (สัปดาห์นี้ vs ก่อนหน้า)'}
+              </span>
+              {!isPro && <Lock className="w-3.5 h-3.5 text-[#C98827] dark:text-[#F2C078] shrink-0" />}
             </h3>
             <p className="text-[11px] text-[#5E6B63] dark:text-[#98A69D]">
               {isEn
@@ -534,39 +574,68 @@ export const WeeklyInsightsModule: React.FC<WeeklyInsightsModuleProps> = ({
             </p>
           </div>
 
-          <div className="w-full h-[240px] min-w-0">
-            <ResponsiveContainer width="100%" height="100%">
-              <RadarChart cx="50%" cy="50%" outerRadius="70%" data={radarData}>
-                <PolarGrid stroke="rgba(128,128,128,0.22)" />
-                <PolarAngleAxis
-                  dataKey="label"
-                  tick={{ fontSize: 11, fill: '#5E6B63' }}
-                />
-                <PolarRadiusAxis
-                  angle={30}
-                  domain={[0, 100]}
-                  tick={false}
-                  axisLine={false}
-                />
-                <Radar
-                  name={isEn ? 'Last Week' : 'สัปดาห์ก่อน'}
-                  dataKey="lastWeek"
-                  stroke="#98A69D"
-                  fill="#98A69D"
-                  fillOpacity={0.14}
-                  strokeDasharray="4 4"
-                />
-                <Radar
-                  name={isEn ? 'This Week' : 'สัปดาห์นี้'}
-                  dataKey="thisWeek"
-                  stroke="#2F6B4F"
-                  fill="#2F6B4F"
-                  fillOpacity={0.32}
-                  strokeWidth={2}
-                />
-                <Legend wrapperStyle={{ fontSize: '11px' }} />
-              </RadarChart>
-            </ResponsiveContainer>
+          <div className="relative w-full h-[240px] min-w-0">
+            <div
+              className={`w-full h-full ${
+                !isPro ? 'blur-[6px] pointer-events-none select-none opacity-75' : ''
+              }`}
+            >
+              <ResponsiveContainer width="100%" height="100%">
+                <RadarChart cx="50%" cy="50%" outerRadius="70%" data={radarData}>
+                  <PolarGrid stroke="rgba(128,128,128,0.22)" />
+                  <PolarAngleAxis
+                    dataKey="label"
+                    tick={{ fontSize: 11, fill: '#5E6B63' }}
+                  />
+                  <PolarRadiusAxis
+                    angle={30}
+                    domain={[0, 100]}
+                    tick={false}
+                    axisLine={false}
+                  />
+                  <Radar
+                    name={isEn ? 'Last Week' : 'สัปดาห์ก่อน'}
+                    dataKey="lastWeek"
+                    stroke="#98A69D"
+                    fill="#98A69D"
+                    fillOpacity={0.14}
+                    strokeDasharray="4 4"
+                  />
+                  <Radar
+                    name={isEn ? 'This Week' : 'สัปดาห์นี้'}
+                    dataKey="thisWeek"
+                    stroke="#2F6B4F"
+                    fill="#2F6B4F"
+                    fillOpacity={0.32}
+                    strokeWidth={2}
+                  />
+                  <Legend wrapperStyle={{ fontSize: '11px' }} />
+                </RadarChart>
+              </ResponsiveContainer>
+            </div>
+            {!isPro && (
+              <div className="absolute inset-0 z-10 flex items-center justify-center p-3">
+                <div className="rounded-2xl bg-[#FAF8F4]/95 dark:bg-[#15201B]/95 backdrop-blur-md border border-[#C98827]/45 shadow-lg px-4 py-3 text-center max-w-xs space-y-2">
+                  <div className="inline-flex items-center gap-1.5 text-xs font-bold text-[#9A5E0F] dark:text-[#F2C078]">
+                    <Lock className="w-3.5 h-3.5 shrink-0" />
+                    <span>{isEn ? '6-Dimension Radar · Pro' : 'กราฟสมดุล 6 มิติ · Pro'}</span>
+                  </div>
+                  <p className="text-[11px] text-[#54635B] dark:text-[#A3B2A9]">
+                    {isEn
+                      ? 'Upgrade to Cattery Pro to unlock the 6-dimension life balance radar graph.'
+                      : 'อัปเกรด Cattery Pro เพื่อปลดล็อกแผนภูมิสมดุล 6 มิติชีวิต'}
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => onRequestPro?.('insights')}
+                    className="min-h-[38px] px-4 rounded-xl bg-[#2F6B4F] hover:bg-[#24543D] text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                  >
+                    <Crown className="w-3.5 h-3.5 shrink-0" />
+                    <span>{isEn ? 'Upgrade to Pro' : 'อัปเกรดเป็น Pro'}</span>
+                  </button>
+                </div>
+              </div>
+            )}
           </div>
         </div>
       </div>

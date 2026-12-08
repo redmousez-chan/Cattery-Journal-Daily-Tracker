@@ -213,6 +213,7 @@ export type CatSpritePose = 'idle' | 'happy' | 'sleep' | 'chubby' | 'slim';
 interface CatSpriteSpec {
   folder: string;
   fileId: string;
+  poseUrls?: Record<CatSpritePose, string>;
 }
 
 export const CAT_COAT_SPRITE_MAP: Record<CatCoat, CatSpriteSpec> = {
@@ -247,8 +248,19 @@ export const CAT_COAT_SPRITE_MAP: Record<CatCoat, CatSpriteSpec> = {
   tortoiseshell: { folder: 'mental-cats', fileId: 'tortoiseshell' },
 };
 
-// 7. Secret / Special Golden-Card Cats (/secret-cats/) — all 8 breeds mapped 1-to-1
+// 7. Secret / Special Golden-Card Cats (/secret-cats/) — all 9 breeds mapped 1-to-1
 export const SECRET_CAT_SPRITE_MAP: Record<SecretCatId, CatSpriteSpec> = {
+  secret_crystal: {
+    folder: 'secret-cats',
+    fileId: 'crystal',
+    poseUrls: {
+      idle: '/secret-cats/crystal-idle.png',
+      happy: '/secret-cats/crystal-happy.png',
+      sleep: '/secret-cats/crystal-sleep.png',
+      chubby: '/secret-cats/crystal-chubby.png',
+      slim: '/secret-cats/crystal-slim.png',
+    },
+  },
   secret_maneki: { folder: 'secret-cats', fileId: 'maneki' },
   secret_phoenix: { folder: 'secret-cats', fileId: 'mainecoon' },
   secret_active_buddy: { folder: 'secret-cats', fileId: 'munchkin' },
@@ -269,6 +281,9 @@ export function getCatSpriteUrl(options: {
     (options.secretId && SECRET_CAT_SPRITE_MAP[options.secretId]) ||
     CAT_COAT_SPRITE_MAP[options.coat] ||
     CAT_COAT_SPRITE_MAP.calico;
+  if (spec.poseUrls) {
+    return spec.poseUrls[pose] || spec.poseUrls.idle;
+  }
   return `${GITHUB_ASSET_BASE_URL}/${spec.folder}/${spec.fileId}-${pose}.png`;
 }
 

@@ -45,6 +45,7 @@ export type CatCoat =
 export type CatStage = 1 | 2 | 3 | 4;
 
 export type SecretCatId =
+  | 'secret_crystal'
   | 'secret_harmony'
   | 'secret_phoenix'
   | 'secret_mystic'

@@ -6,6 +6,11 @@ export type ProPaywallReason =
   | 'cats'
   | 'insights'
   | 'export'
+  | 'tarot'
+  | 'diary'
+  | 'achievements'
+  | 'shop'
+  | 'sync'
   | 'general';
 
 export const FREE_MAX_GOALS = 5;
@@ -15,7 +20,7 @@ export const PRO_PRODUCT_ID = 'cattery_pro_lifetime';
 export const PRO_PRICE_THB = '฿149';
 export const PRO_PRICE_USD = '$4.99';
 
-export const DEV_SECRET_CODES = ['CATDEV', 'CATTERYDEV', 'CATTERYPRO', '220DEV'];
+export const DEV_SECRET_CODES = ['LIQUID888'];
 
 const PRO_ENTITLEMENT_KEY = 'cattery_pro_entitlement_v1';
 const PRO_RECEIPT_KEY = 'cattery_pro_receipt_v1';

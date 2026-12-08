@@ -1388,12 +1388,39 @@ export const CatLivingRoom: React.FC<CatLivingRoomProps> = ({
         {onOpenShop && (
           <button
             type="button"
-            onClick={onOpenShop}
-            aria-label={isEn ? 'Shop' : 'ร้านค้า'}
-            title={isEn ? 'Shop' : 'ร้านค้า'}
-            className="w-9 h-9 rounded-2xl bg-white/95 dark:bg-[#17211C]/95 border border-[#D99B38]/50 shadow-2xs hover:border-[#B5721A] active:scale-95 transition-all flex items-center justify-center text-[#B5721A] dark:text-[#F0B45A] cursor-pointer shrink-0"
+            onClick={() => {
+              if (!isPro) {
+                onRequestPro?.('shop');
+                return;
+              }
+              onOpenShop();
+            }}
+            aria-label={
+              !isPro
+                ? isEn
+                  ? 'Shop & Home Decor (Pro)'
+                  : 'ร้านค้า & ของแต่งบ้าน (Pro)'
+                : isEn
+                ? 'Shop'
+                : 'ร้านค้า'
+            }
+            title={
+              !isPro
+                ? isEn
+                  ? '🔒 Shop & Home Decor (Cattery Pro)'
+                  : '🔒 ร้านค้า & ของแต่งบ้าน (Cattery Pro)'
+                : isEn
+                ? 'Shop'
+                : 'ร้านค้า'
+            }
+            className="relative w-9 h-9 rounded-2xl bg-white/95 dark:bg-[#17211C]/95 border border-[#D99B38]/50 shadow-2xs hover:border-[#B5721A] active:scale-95 transition-all flex items-center justify-center text-[#B5721A] dark:text-[#F0B45A] cursor-pointer shrink-0"
           >
             <ShoppingBag className="w-4 h-4 shrink-0" aria-hidden="true" />
+            {!isPro && (
+              <span className="absolute -top-1 -right-1 w-4 h-4 rounded-full bg-[#B5721A] text-white flex items-center justify-center shadow-xs">
+                <Lock className="w-2.5 h-2.5" aria-hidden="true" />
+              </span>
+            )}
           </button>
         )}
       </div>

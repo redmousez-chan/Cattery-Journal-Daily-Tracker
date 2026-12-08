@@ -383,8 +383,7 @@ export const HistoryInsightsModal: React.FC<HistoryInsightsModalProps> = ({
   const [chartStyle, setChartStyle] = useState<'bar' | 'line'>('bar');
   const [topicSearch, setTopicSearch] = useState('');
 
-  const [rangeId, setRangeId] = useState<InsightsRangeId>(() => (isPro ? '30d' : '7d'));
-  const isRangeProLocked = !isPro && rangeId !== '7d';
+  const [rangeId, setRangeId] = useState<InsightsRangeId>('30d');
   const [customStart, setCustomStart] = useState<string>(() => {
     const d = new Date(todayDate);
     d.setDate(d.getDate() - 13);
@@ -404,9 +403,6 @@ export const HistoryInsightsModal: React.FC<HistoryInsightsModalProps> = ({
 
   useEffect(() => {
     if (!isOpen) return;
-    if (!isPro) {
-      setRangeId('7d');
-    }
     const saved = loadPinnedSelection();
     setPinnedSelection(saved);
     setSelectedCalendarDate(null);
@@ -1475,20 +1471,22 @@ export const HistoryInsightsModal: React.FC<HistoryInsightsModalProps> = ({
                     >
                       <Icon className="w-3.5 h-3.5 shrink-0" />
                       <span className="truncate">{isEn ? mode.labelEn : mode.labelTh}</span>
+                      {mode.id === 'chart' && !isPro && (
+                        <Lock className="w-2.5 h-2.5 text-[#C98827] dark:text-[#F2C078] shrink-0" />
+                      )}
                     </button>
                   );
                 })}
               </div>
             )}
 
-            {/* Time Range Picker */}
+            {/* Time Range Picker — Free users can view all historical ranges in List/Log view */}
             <div
               data-senior-hscroll="true"
               className="grid grid-cols-5 sm:inline-flex items-center gap-1 p-1 rounded-xl bg-[#F2EFE8] dark:bg-white/6 w-full sm:w-auto"
             >
               {ranges.map((r) => {
                 const active = rangeId === r.id;
-                const locked = !isPro && r.id !== '7d';
                 return (
                   <button
                     key={r.id}
@@ -1501,9 +1499,6 @@ export const HistoryInsightsModal: React.FC<HistoryInsightsModalProps> = ({
                     }`}
                   >
                     <span>{isEn ? r.labelEn : r.labelTh}</span>
-                    {locked && (
-                      <Lock className="w-2.5 h-2.5 text-[#B87318] dark:text-[#F2C078] shrink-0" />
-                    )}
                   </button>
                 );
               })}
@@ -1537,50 +1532,7 @@ export const HistoryInsightsModal: React.FC<HistoryInsightsModalProps> = ({
           data-senior-scroll-body="true"
           className="relative flex-1 overflow-y-auto px-4 sm:px-6 py-4 space-y-4"
         >
-          {isRangeProLocked && (
-            <div className="sticky top-3 z-20 mx-auto max-w-md rounded-3xl bg-[#FAF8F4]/96 dark:bg-[#15201B]/96 backdrop-blur-md border border-[#C98827]/45 shadow-xl p-5 text-center space-y-3">
-              <div className="w-11 h-11 rounded-2xl bg-[#B87318]/15 text-[#9A5E0F] dark:text-[#F2C078] flex items-center justify-center mx-auto">
-                <Crown className="w-6 h-6" />
-              </div>
-              <div className="space-y-1">
-                <h3 className="text-base font-bold text-[#1A2620] dark:text-[#EDF2EE]">
-                  {isEn
-                    ? 'Unlock 30-Day & All-Time Analytics'
-                    : 'ปลดล็อกสถิติย้อนหลัง 30 วัน / รายเดือน / ทั้งหมด'}
-                </h3>
-                <p className="text-xs sm:text-sm text-[#54635B] dark:text-[#A3B2A9] leading-relaxed">
-                  {isEn
-                    ? 'Free includes the latest 7 days. Upgrade once to Cattery Pro to view complete history, 6-dimension balance charts, and export PDF / CSV.'
-                    : 'เวอร์ชันฟรีดูข้อมูลย้อนหลังได้ 7 วัน อัปเกรด Cattery Pro ครั้งเดียวเพื่อดูรายงานย้อนหลังทุกช่วงเวลาพร้อมส่งออก PDF / CSV'}
-                </p>
-              </div>
-              <div className="flex flex-col sm:flex-row gap-2 justify-center pt-1">
-                <button
-                  type="button"
-                  onClick={() => onRequestPro?.('insights')}
-                  className="min-h-[44px] px-4 py-2 rounded-xl bg-[#2F6B4F] hover:bg-[#24543D] text-white text-sm font-bold inline-flex items-center justify-center gap-1.5 transition-colors"
-                >
-                  <Sparkles className="w-4 h-4 shrink-0" />
-                  <span>{isEn ? 'Unlock Cattery Pro' : 'ปลดล็อก Cattery Pro'}</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setRangeId('7d')}
-                  className="min-h-[44px] px-4 py-2 rounded-xl border border-black/12 dark:border-white/15 bg-white dark:bg-white/6 text-xs sm:text-sm font-semibold text-[#324039] dark:text-[#D5DFD9]"
-                >
-                  {isEn ? 'Back to 7 Days (Free)' : 'กลับไปดู 7 วัน (ฟรี)'}
-                </button>
-              </div>
-            </div>
-          )}
-
-          <div
-            className={
-              isRangeProLocked
-                ? 'space-y-4 blur-[5px] pointer-events-none select-none opacity-75'
-                : 'space-y-4'
-            }
-          >
+          <div className="space-y-4">
           {/* ================================================================
               A. DYNAMIC TAG INSIGHTS (3 Switchable Display Modes)
           ================================================================ */}
@@ -1786,7 +1738,12 @@ export const HistoryInsightsModal: React.FC<HistoryInsightsModalProps> = ({
                           : 'ไม่มีข้อมูลในช่วงเวลาที่เลือกสำหรับสร้างกราฟ'}
                       </div>
                     ) : (
-                      <div className="h-60 w-full">
+                      <div className="relative">
+                        <div
+                          className={`h-60 w-full ${
+                            !isPro ? 'blur-[6px] pointer-events-none select-none opacity-75' : ''
+                          }`}
+                        >
                         <ResponsiveContainer width="100%" height="100%">
                           {tagAnalytics.dominantKind === 'bp' ? (
                             <LineChart
@@ -1872,6 +1829,30 @@ export const HistoryInsightsModal: React.FC<HistoryInsightsModalProps> = ({
                             </BarChart>
                           )}
                         </ResponsiveContainer>
+                        </div>
+                        {!isPro && (
+                          <div className="absolute inset-0 z-10 flex items-center justify-center p-3">
+                            <div className="rounded-2xl bg-[#FAF8F4]/95 dark:bg-[#15201B]/95 backdrop-blur-md border border-[#C98827]/45 shadow-lg px-4 py-3.5 text-center max-w-xs space-y-2">
+                              <div className="inline-flex items-center gap-1.5 text-xs font-bold text-[#9A5E0F] dark:text-[#F2C078]">
+                                <Lock className="w-3.5 h-3.5 shrink-0" />
+                                <span>{isEn ? 'Charts & Graphs · Pro' : 'แผนภูมิและกราฟ · Pro'}</span>
+                              </div>
+                              <p className="text-[11px] text-[#54635B] dark:text-[#A3B2A9] leading-relaxed">
+                                {isEn
+                                  ? 'List history is free. Upgrade to Cattery Pro to view interactive bar & line charts.'
+                                  : 'ดูประวัติแบบรายการได้ฟรี อัปเกรด Cattery Pro เพื่อปลดล็อกกราฟแท่งและกราฟเส้นแนวโน้ม'}
+                              </p>
+                              <button
+                                type="button"
+                                onClick={() => onRequestPro?.('insights')}
+                                className="min-h-[38px] px-4 rounded-xl bg-[#2F6B4F] hover:bg-[#24543D] text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                              >
+                                <Crown className="w-3.5 h-3.5 shrink-0" />
+                                <span>{isEn ? 'Upgrade to Pro' : 'อัปเกรดเป็น Pro'}</span>
+                              </button>
+                            </div>
+                          </div>
+                        )}
                       </div>
                     )}
                   </section>
@@ -2150,7 +2131,12 @@ export const HistoryInsightsModal: React.FC<HistoryInsightsModalProps> = ({
                           : 'ยังไม่มีข้อมูลความคืบหน้าในช่วงเวลานี้'}
                       </div>
                     ) : (
-                      <div className="h-60 w-full">
+                      <div className="relative">
+                        <div
+                          className={`h-60 w-full ${
+                            !isPro ? 'blur-[6px] pointer-events-none select-none opacity-75' : ''
+                          }`}
+                        >
                         <ResponsiveContainer width="100%" height="100%">
                           {chartStyle === 'line' ? (
                             <LineChart
@@ -2213,6 +2199,30 @@ export const HistoryInsightsModal: React.FC<HistoryInsightsModalProps> = ({
                             </BarChart>
                           )}
                         </ResponsiveContainer>
+                        </div>
+                        {!isPro && (
+                          <div className="absolute inset-0 z-10 flex items-center justify-center p-3">
+                            <div className="rounded-2xl bg-[#FAF8F4]/95 dark:bg-[#15201B]/95 backdrop-blur-md border border-[#C98827]/45 shadow-lg px-4 py-3.5 text-center max-w-xs space-y-2">
+                              <div className="inline-flex items-center gap-1.5 text-xs font-bold text-[#9A5E0F] dark:text-[#F2C078]">
+                                <Lock className="w-3.5 h-3.5 shrink-0" />
+                                <span>{isEn ? 'Charts & Graphs · Pro' : 'แผนภูมิและกราฟ · Pro'}</span>
+                              </div>
+                              <p className="text-[11px] text-[#54635B] dark:text-[#A3B2A9] leading-relaxed">
+                                {isEn
+                                  ? 'Upgrade to Cattery Pro to unlock goal trend bar & line graphs.'
+                                  : 'อัปเกรดเป็น Cattery Pro เพื่อปลดล็อกกราฟแนวโน้มเป้าหมายทั้งหมด'}
+                              </p>
+                              <button
+                                type="button"
+                                onClick={() => onRequestPro?.('insights')}
+                                className="min-h-[38px] px-4 rounded-xl bg-[#2F6B4F] hover:bg-[#24543D] text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                              >
+                                <Crown className="w-3.5 h-3.5 shrink-0" />
+                                <span>{isEn ? 'Upgrade to Pro' : 'อัปเกรดเป็น Pro'}</span>
+                              </button>
+                            </div>
+                          </div>
+                        )}
                       </div>
                     )}
                   </section>
@@ -2389,37 +2399,67 @@ export const HistoryInsightsModal: React.FC<HistoryInsightsModalProps> = ({
                   )}
 
                   <section className="rounded-2xl bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 p-4 space-y-3">
-                    <h3 className="text-xs sm:text-sm font-bold">
-                      {isEn ? 'Systolic & Diastolic Trend' : 'กราฟแนวโน้มความดันตัวบน / ตัวล่าง'}
+                    <h3 className="text-xs sm:text-sm font-bold flex items-center gap-1.5">
+                      <span>{isEn ? 'Systolic & Diastolic Trend' : 'กราฟแนวโน้มความดันตัวบน / ตัวล่าง'}</span>
+                      {!isPro && <Lock className="w-3.5 h-3.5 text-[#C98827] dark:text-[#F2C078] shrink-0" />}
                     </h3>
-                    <div className="h-56 w-full">
-                      <ResponsiveContainer width="100%" height="100%">
-                        <LineChart
-                          data={bpReadings.map((r) => ({ ...r, label: formatAxisDate(r.date, isEn) }))}
-                          margin={{ top: 10, right: 12, left: -16, bottom: 0 }}
-                        >
-                          <CartesianGrid strokeDasharray="3 3" stroke="rgba(128,128,128,0.16)" />
-                          <XAxis dataKey="label" tick={{ fontSize: 11 }} />
-                          <YAxis domain={[50, 170]} tick={{ fontSize: 11 }} />
-                          <ReferenceLine y={120} stroke="#C84B31" strokeDasharray="4 4" strokeOpacity={0.45} />
-                          <ReferenceLine y={80} stroke="#25638B" strokeDasharray="4 4" strokeOpacity={0.45} />
-                          <Tooltip
-                            contentStyle={{ borderRadius: '12px', fontSize: '12px' }}
-                            formatter={(value, name) => [
-                              `${Number(value ?? 0)} mmHg`,
-                              name === 'systolic'
-                                ? isEn
-                                  ? 'Systolic'
-                                  : 'ตัวบน (SYS)'
-                                : isEn
-                                ? 'Diastolic'
-                                : 'ตัวล่าง (DIA)',
-                            ]}
-                          />
-                          <Line type="monotone" dataKey="systolic" stroke="#C84B31" strokeWidth={2.5} dot={{ r: 3.5 }} />
-                          <Line type="monotone" dataKey="diastolic" stroke="#25638B" strokeWidth={2.5} dot={{ r: 3.5 }} />
-                        </LineChart>
-                      </ResponsiveContainer>
+                    <div className="relative">
+                      <div
+                        className={`h-56 w-full ${
+                          !isPro ? 'blur-[6px] pointer-events-none select-none opacity-75' : ''
+                        }`}
+                      >
+                        <ResponsiveContainer width="100%" height="100%">
+                          <LineChart
+                            data={bpReadings.map((r) => ({ ...r, label: formatAxisDate(r.date, isEn) }))}
+                            margin={{ top: 10, right: 12, left: -16, bottom: 0 }}
+                          >
+                            <CartesianGrid strokeDasharray="3 3" stroke="rgba(128,128,128,0.16)" />
+                            <XAxis dataKey="label" tick={{ fontSize: 11 }} />
+                            <YAxis domain={[50, 170]} tick={{ fontSize: 11 }} />
+                            <ReferenceLine y={120} stroke="#C84B31" strokeDasharray="4 4" strokeOpacity={0.45} />
+                            <ReferenceLine y={80} stroke="#25638B" strokeDasharray="4 4" strokeOpacity={0.45} />
+                            <Tooltip
+                              contentStyle={{ borderRadius: '12px', fontSize: '12px' }}
+                              formatter={(value, name) => [
+                                `${Number(value ?? 0)} mmHg`,
+                                name === 'systolic'
+                                  ? isEn
+                                    ? 'Systolic'
+                                    : 'ตัวบน (SYS)'
+                                  : isEn
+                                  ? 'Diastolic'
+                                  : 'ตัวล่าง (DIA)',
+                              ]}
+                            />
+                            <Line type="monotone" dataKey="systolic" stroke="#C84B31" strokeWidth={2.5} dot={{ r: 3.5 }} />
+                            <Line type="monotone" dataKey="diastolic" stroke="#25638B" strokeWidth={2.5} dot={{ r: 3.5 }} />
+                          </LineChart>
+                        </ResponsiveContainer>
+                      </div>
+                      {!isPro && (
+                        <div className="absolute inset-0 z-10 flex items-center justify-center p-3">
+                          <div className="rounded-2xl bg-[#FAF8F4]/95 dark:bg-[#15201B]/95 backdrop-blur-md border border-[#C98827]/45 shadow-lg px-4 py-3 text-center max-w-xs space-y-2">
+                            <div className="inline-flex items-center gap-1.5 text-xs font-bold text-[#9A5E0F] dark:text-[#F2C078]">
+                              <Lock className="w-3.5 h-3.5 shrink-0" />
+                              <span>{isEn ? 'Trend Graph · Pro' : 'กราฟแนวโน้ม · Pro'}</span>
+                            </div>
+                            <p className="text-[11px] text-[#54635B] dark:text-[#A3B2A9]">
+                              {isEn
+                                ? 'View the full reading log table below for free, or upgrade to unlock graphs.'
+                                : 'ดูตารางประวัติความดันด้านล่างได้ฟรี อัปเกรด Pro เพื่อปลดล็อกกราฟ'}
+                            </p>
+                            <button
+                              type="button"
+                              onClick={() => onRequestPro?.('insights')}
+                              className="min-h-[36px] px-4 rounded-xl bg-[#2F6B4F] hover:bg-[#24543D] text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                            >
+                              <Crown className="w-3.5 h-3.5 shrink-0" />
+                              <span>{isEn ? 'Upgrade to Pro' : 'อัปเกรดเป็น Pro'}</span>
+                            </button>
+                          </div>
+                        </div>
+                      )}
                     </div>
                   </section>
 
@@ -2666,40 +2706,64 @@ export const HistoryInsightsModal: React.FC<HistoryInsightsModalProps> = ({
                     {isEn ? 'No activity data in this range.' : 'ยังไม่มีข้อมูลก้าวเดินหรือการออกกำลังกายในช่วงนี้'}
                   </div>
                 ) : (
-                  <div className="h-60 w-full">
-                    <ResponsiveContainer width="100%" height="100%">
-                      <BarChart data={activityDays.slice(-31)} margin={{ top: 10, right: 8, left: -14, bottom: 0 }}>
-                        <CartesianGrid strokeDasharray="3 3" stroke="rgba(128,128,128,0.16)" />
-                        <XAxis dataKey="axisLabel" tick={{ fontSize: 11 }} />
-                        <YAxis tick={{ fontSize: 11 }} />
-                        <ReferenceLine
-                          y={activityMetric === 'steps' ? stepsTarget : workoutTarget}
-                          stroke="#2F6B4F"
-                          strokeDasharray="4 4"
-                          strokeOpacity={0.7}
-                        />
-                        <Tooltip
-                          contentStyle={{ borderRadius: '12px', fontSize: '12px' }}
-                          formatter={(value) => {
-                            const num = Number(value ?? 0);
-                            return [
-                              activityMetric === 'steps'
-                                ? `${num.toLocaleString(locale)} ${isEn ? 'steps' : 'ก้าว'}`
-                                : `${num} ${isEn ? 'min' : 'นาที'}`,
-                              activityMetric === 'steps' ? (isEn ? 'Steps' : 'ก้าวเดิน') : isEn ? 'Workout' : 'ออกกำลังกาย',
-                            ];
-                          }}
-                        />
-                        <Bar dataKey={activityMetric === 'steps' ? 'steps' : 'workoutMinutes'} radius={[6, 6, 0, 0]}>
-                          {activityDays.slice(-31).map((entry) => (
-                            <Cell
-                              key={entry.date}
-                              fill={(activityMetric === 'steps' ? entry.metSteps : entry.metWorkout) ? '#2F6B4F' : '#B8C6BE'}
-                            />
-                          ))}
-                        </Bar>
-                      </BarChart>
-                    </ResponsiveContainer>
+                  <div className="relative">
+                    <div
+                      className={`h-60 w-full ${
+                        !isPro ? 'blur-[6px] pointer-events-none select-none opacity-75' : ''
+                      }`}
+                    >
+                      <ResponsiveContainer width="100%" height="100%">
+                        <BarChart data={activityDays.slice(-31)} margin={{ top: 10, right: 8, left: -14, bottom: 0 }}>
+                          <CartesianGrid strokeDasharray="3 3" stroke="rgba(128,128,128,0.16)" />
+                          <XAxis dataKey="axisLabel" tick={{ fontSize: 11 }} />
+                          <YAxis tick={{ fontSize: 11 }} />
+                          <ReferenceLine
+                            y={activityMetric === 'steps' ? stepsTarget : workoutTarget}
+                            stroke="#2F6B4F"
+                            strokeDasharray="4 4"
+                            strokeOpacity={0.7}
+                          />
+                          <Tooltip
+                            contentStyle={{ borderRadius: '12px', fontSize: '12px' }}
+                            formatter={(value) => {
+                              const num = Number(value ?? 0);
+                              return [
+                                activityMetric === 'steps'
+                                  ? `${num.toLocaleString(locale)} ${isEn ? 'steps' : 'ก้าว'}`
+                                  : `${num} ${isEn ? 'min' : 'นาที'}`,
+                                activityMetric === 'steps' ? (isEn ? 'Steps' : 'ก้าวเดิน') : isEn ? 'Workout' : 'ออกกำลังกาย',
+                              ];
+                            }}
+                          />
+                          <Bar dataKey={activityMetric === 'steps' ? 'steps' : 'workoutMinutes'} radius={[6, 6, 0, 0]}>
+                            {activityDays.slice(-31).map((entry) => (
+                              <Cell
+                                key={entry.date}
+                                fill={(activityMetric === 'steps' ? entry.metSteps : entry.metWorkout) ? '#2F6B4F' : '#B8C6BE'}
+                              />
+                            ))}
+                          </Bar>
+                        </BarChart>
+                      </ResponsiveContainer>
+                    </div>
+                    {!isPro && (
+                      <div className="absolute inset-0 z-10 flex items-center justify-center p-3">
+                        <div className="rounded-2xl bg-[#FAF8F4]/95 dark:bg-[#15201B]/95 backdrop-blur-md border border-[#C98827]/45 shadow-lg px-4 py-3 text-center max-w-xs space-y-2">
+                          <div className="inline-flex items-center gap-1.5 text-xs font-bold text-[#9A5E0F] dark:text-[#F2C078]">
+                            <Lock className="w-3.5 h-3.5 shrink-0" />
+                            <span>{isEn ? 'Activity Chart · Pro' : 'กราฟกิจกรรม · Pro'}</span>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => onRequestPro?.('insights')}
+                            className="min-h-[36px] px-4 rounded-xl bg-[#2F6B4F] hover:bg-[#24543D] text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                          >
+                            <Crown className="w-3.5 h-3.5 shrink-0" />
+                            <span>{isEn ? 'Upgrade to Pro' : 'อัปเกรดเป็น Pro'}</span>
+                          </button>
+                        </div>
+                      </div>
+                    )}
                   </div>
                 )}
               </section>
@@ -2744,24 +2808,48 @@ export const HistoryInsightsModal: React.FC<HistoryInsightsModalProps> = ({
                     {isEn ? 'No sleep data in this range.' : 'ยังไม่มีข้อมูลการนอนหลับในช่วงเวลานี้'}
                   </div>
                 ) : (
-                  <div className="h-60 w-full">
-                    <ResponsiveContainer width="100%" height="100%">
-                      <BarChart data={sleepDays.slice(-31)} margin={{ top: 10, right: 8, left: -18, bottom: 0 }}>
-                        <CartesianGrid strokeDasharray="3 3" stroke="rgba(128,128,128,0.16)" />
-                        <XAxis dataKey="axisLabel" tick={{ fontSize: 11 }} />
-                        <YAxis domain={[0, 12]} tick={{ fontSize: 11 }} />
-                        <ReferenceLine y={sleepTarget} stroke="#2F6B4F" strokeDasharray="4 4" strokeOpacity={0.7} />
-                        <Tooltip
-                          contentStyle={{ borderRadius: '12px', fontSize: '12px' }}
-                          formatter={(value) => [`${Number(value ?? 0)} ${isEn ? 'hrs' : 'ชม.'}`, isEn ? 'Sleep' : 'การนอน']}
-                        />
-                        <Bar dataKey="sleepHours" radius={[6, 6, 0, 0]}>
-                          {sleepDays.slice(-31).map((entry) => (
-                            <Cell key={entry.date} fill={entry.metTarget ? '#2F6B4F' : '#D4A373'} />
-                          ))}
-                        </Bar>
-                      </BarChart>
-                    </ResponsiveContainer>
+                  <div className="relative">
+                    <div
+                      className={`h-60 w-full ${
+                        !isPro ? 'blur-[6px] pointer-events-none select-none opacity-75' : ''
+                      }`}
+                    >
+                      <ResponsiveContainer width="100%" height="100%">
+                        <BarChart data={sleepDays.slice(-31)} margin={{ top: 10, right: 8, left: -18, bottom: 0 }}>
+                          <CartesianGrid strokeDasharray="3 3" stroke="rgba(128,128,128,0.16)" />
+                          <XAxis dataKey="axisLabel" tick={{ fontSize: 11 }} />
+                          <YAxis domain={[0, 12]} tick={{ fontSize: 11 }} />
+                          <ReferenceLine y={sleepTarget} stroke="#2F6B4F" strokeDasharray="4 4" strokeOpacity={0.7} />
+                          <Tooltip
+                            contentStyle={{ borderRadius: '12px', fontSize: '12px' }}
+                            formatter={(value) => [`${Number(value ?? 0)} ${isEn ? 'hrs' : 'ชม.'}`, isEn ? 'Sleep' : 'การนอน']}
+                          />
+                          <Bar dataKey="sleepHours" radius={[6, 6, 0, 0]}>
+                            {sleepDays.slice(-31).map((entry) => (
+                              <Cell key={entry.date} fill={entry.metTarget ? '#2F6B4F' : '#D4A373'} />
+                            ))}
+                          </Bar>
+                        </BarChart>
+                      </ResponsiveContainer>
+                    </div>
+                    {!isPro && (
+                      <div className="absolute inset-0 z-10 flex items-center justify-center p-3">
+                        <div className="rounded-2xl bg-[#FAF8F4]/95 dark:bg-[#15201B]/95 backdrop-blur-md border border-[#C98827]/45 shadow-lg px-4 py-3 text-center max-w-xs space-y-2">
+                          <div className="inline-flex items-center gap-1.5 text-xs font-bold text-[#9A5E0F] dark:text-[#F2C078]">
+                            <Lock className="w-3.5 h-3.5 shrink-0" />
+                            <span>{isEn ? 'Sleep Chart · Pro' : 'กราฟการนอน · Pro'}</span>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => onRequestPro?.('insights')}
+                            className="min-h-[36px] px-4 rounded-xl bg-[#2F6B4F] hover:bg-[#24543D] text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                          >
+                            <Crown className="w-3.5 h-3.5 shrink-0" />
+                            <span>{isEn ? 'Upgrade to Pro' : 'อัปเกรดเป็น Pro'}</span>
+                          </button>
+                        </div>
+                      </div>
+                    )}
                   </div>
                 )}
               </section>
@@ -2803,23 +2891,47 @@ export const HistoryInsightsModal: React.FC<HistoryInsightsModalProps> = ({
               {financeData.txCount > 0 && (
                 <>
                   <section className="rounded-2xl bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 p-4">
-                    <div className="h-56 w-full">
-                      <ResponsiveContainer width="100%" height="100%">
-                        <BarChart data={financeData.dailySeries.slice(-31)} margin={{ top: 10, right: 8, left: -12, bottom: 0 }}>
-                          <CartesianGrid strokeDasharray="3 3" stroke="rgba(128,128,128,0.16)" />
-                          <XAxis dataKey="axisLabel" tick={{ fontSize: 11 }} />
-                          <YAxis tick={{ fontSize: 11 }} />
-                          <Tooltip
-                            contentStyle={{ borderRadius: '12px', fontSize: '12px' }}
-                            formatter={(value, name) => [
-                              formatMoney(Number(value ?? 0)),
-                              name === 'income' ? (isEn ? 'Income' : 'รายรับ') : isEn ? 'Expense' : 'รายจ่าย',
-                            ]}
-                          />
-                          <Bar dataKey="income" fill="#2F6B4F" radius={[5, 5, 0, 0]} />
-                          <Bar dataKey="expense" fill="#C84B31" radius={[5, 5, 0, 0]} />
-                        </BarChart>
-                      </ResponsiveContainer>
+                    <div className="relative">
+                      <div
+                        className={`h-56 w-full ${
+                          !isPro ? 'blur-[6px] pointer-events-none select-none opacity-75' : ''
+                        }`}
+                      >
+                        <ResponsiveContainer width="100%" height="100%">
+                          <BarChart data={financeData.dailySeries.slice(-31)} margin={{ top: 10, right: 8, left: -12, bottom: 0 }}>
+                            <CartesianGrid strokeDasharray="3 3" stroke="rgba(128,128,128,0.16)" />
+                            <XAxis dataKey="axisLabel" tick={{ fontSize: 11 }} />
+                            <YAxis tick={{ fontSize: 11 }} />
+                            <Tooltip
+                              contentStyle={{ borderRadius: '12px', fontSize: '12px' }}
+                              formatter={(value, name) => [
+                                formatMoney(Number(value ?? 0)),
+                                name === 'income' ? (isEn ? 'Income' : 'รายรับ') : isEn ? 'Expense' : 'รายจ่าย',
+                              ]}
+                            />
+                            <Bar dataKey="income" fill="#2F6B4F" radius={[5, 5, 0, 0]} />
+                            <Bar dataKey="expense" fill="#C84B31" radius={[5, 5, 0, 0]} />
+                          </BarChart>
+                        </ResponsiveContainer>
+                      </div>
+                      {!isPro && (
+                        <div className="absolute inset-0 z-10 flex items-center justify-center p-3">
+                          <div className="rounded-2xl bg-[#FAF8F4]/95 dark:bg-[#15201B]/95 backdrop-blur-md border border-[#C98827]/45 shadow-lg px-4 py-3 text-center max-w-xs space-y-2">
+                            <div className="inline-flex items-center gap-1.5 text-xs font-bold text-[#9A5E0F] dark:text-[#F2C078]">
+                              <Lock className="w-3.5 h-3.5 shrink-0" />
+                              <span>{isEn ? 'Finance Chart · Pro' : 'กราฟการเงิน · Pro'}</span>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => onRequestPro?.('insights')}
+                              className="min-h-[36px] px-4 rounded-xl bg-[#2F6B4F] hover:bg-[#24543D] text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                            >
+                              <Crown className="w-3.5 h-3.5 shrink-0" />
+                              <span>{isEn ? 'Upgrade to Pro' : 'อัปเกรดเป็น Pro'}</span>
+                            </button>
+                          </div>
+                        </div>
+                      )}
                     </div>
                   </section>
 
