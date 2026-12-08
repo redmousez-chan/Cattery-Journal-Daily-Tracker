@@ -2824,7 +2824,7 @@ export default function App() {
     setProPaywallReason(reason);
   };
 
-  const handlePurchasePro = async (): Promise<boolean> => {
+  const handlePurchasePro = async () => {
     const res = await purchaseCatteryPro();
     if (res.success) {
       setIsPro(true);
@@ -2834,9 +2834,18 @@ export default function App() {
           ? 'Unlimited goals, all 4 Cat House rooms, Secret Cats & deep analytics are now active.'
           : 'ใช้งานเป้าหมายไม่จำกัด บ้านแมวครบ 4 ห้อง น้องแมวลับ และสถิติเชิงลึกได้เต็มที่แล้วค่ะ'
       );
-      return true;
+      return res;
     }
-    return false;
+    const failMsg = isEn
+      ? res.messageEn ||
+        'Please complete your Cattery Pro purchase through the Cattery Journal app on Google Play Store.'
+      : res.messageTh ||
+        'กรุณาดำเนินการสั่งซื้อ Cattery Pro ผ่านแอป Cattery Journal บน Google Play Store เท่านั้นค่ะ';
+    showActionToast(
+      isEn ? 'Google Play Purchase Required' : 'สั่งซื้อผ่าน Google Play Store',
+      failMsg
+    );
+    return res;
   };
 
   const handleRestorePro = async () => {

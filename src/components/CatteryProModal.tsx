@@ -18,6 +18,7 @@ import {
   PRO_PRICE_THB,
   PRO_PRICE_USD,
   type ProPaywallReason,
+  type ProPurchaseResult,
 } from '../services/proEntitlement';
 
 interface CatteryProModalProps {
@@ -26,7 +27,7 @@ interface CatteryProModalProps {
   isPro: boolean;
   language: AppLanguage;
   onClose: () => void;
-  onPurchasePro: () => Promise<boolean>;
+  onPurchasePro: () => Promise<ProPurchaseResult>;
   onRestorePro: () => Promise<{ restored: boolean; messageTh: string; messageEn: string }>;
 }
 
@@ -170,8 +171,8 @@ export const CatteryProModal: React.FC<CatteryProModalProps> = ({
     setBusyAction('purchase');
     setStatusFeedback(null);
     try {
-      const ok = await onPurchasePro();
-      if (ok) {
+      const res = await onPurchasePro();
+      if (res.success) {
         setStatusFeedback({
           kind: 'success',
           text: isEn
@@ -181,6 +182,15 @@ export const CatteryProModal: React.FC<CatteryProModalProps> = ({
         window.setTimeout(() => {
           onClose();
         }, 700);
+      } else {
+        setStatusFeedback({
+          kind: 'info',
+          text: isEn
+            ? res.messageEn ||
+              'Please complete your Cattery Pro purchase through the Cattery Journal app on Google Play Store.'
+            : res.messageTh ||
+              'กรุณาดำเนินการสั่งซื้อ Cattery Pro ผ่านแอป Cattery Journal บน Google Play Store เท่านั้นค่ะ',
+        });
       }
     } finally {
       setBusyAction(null);

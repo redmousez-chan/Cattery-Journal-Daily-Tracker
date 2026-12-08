@@ -35,13 +35,19 @@ export interface ProPurchaseReceipt {
 export function readIsProStored(): boolean {
   try {
     if (typeof window === 'undefined') return false;
-    return window.localStorage.getItem(PRO_ENTITLEMENT_KEY) === '1';
+    if (window.localStorage.getItem(PRO_ENTITLEMENT_KEY) !== '1') return false;
+    const receipt = readProReceipt();
+    return Boolean(
+      receipt &&
+        receipt.productId === PRO_PRODUCT_ID &&
+        (receipt.platform === 'android' || receipt.platform === 'ios')
+    );
   } catch {
     return false;
   }
 }
 
-export function writeIsProStored(isPro: boolean): void {
+function writeIsProStored(isPro: boolean): void {
   try {
     if (typeof window === 'undefined') return;
     window.localStorage.setItem(PRO_ENTITLEMENT_KEY, isPro ? '1' : '0');
@@ -103,36 +109,67 @@ function getPlayBillingBridge(): PlayBillingBridge | null {
   }
 }
 
-export async function purchaseCatteryPro(): Promise<{
+export interface ProPurchaseResult {
   success: boolean;
   alreadyOwned?: boolean;
   receipt?: ProPurchaseReceipt;
-}> {
+  messageTh?: string;
+  messageEn?: string;
+}
+
+export async function purchaseCatteryPro(): Promise<ProPurchaseResult> {
   if (readIsProStored()) {
     const existing = readProReceipt();
-    return { success: true, alreadyOwned: true, receipt: existing || undefined };
+    return {
+      success: true,
+      alreadyOwned: true,
+      receipt: existing || undefined,
+      messageTh: 'คุณเป็นสมาชิก Cattery Pro อยู่แล้วค่ะ',
+      messageEn: 'You already own Cattery Pro.',
+    };
   }
 
   const bridge = getPlayBillingBridge();
   if (bridge?.purchaseLifetimePro) {
     try {
       const res = await bridge.purchaseLifetimePro(PRO_PRODUCT_ID);
-      if (!res?.purchased) {
-        return { success: false };
+      if (res?.purchased === true) {
+        const platform = getCurrentPlatform();
+        const receipt: ProPurchaseReceipt = {
+          productId: PRO_PRODUCT_ID,
+          purchasedAt: new Date().toISOString(),
+          platform: platform === 'ios' ? 'ios' : 'android',
+        };
+        saveProReceipt(receipt);
+        writeIsProStored(true);
+        return {
+          success: true,
+          receipt,
+          messageTh: 'ปลดล็อก Cattery Pro ถาวรเรียบร้อยแล้วค่ะ',
+          messageEn: 'Cattery Pro lifetime unlock is now active.',
+        };
       }
+      return {
+        success: false,
+        messageTh: 'การชำระเงินถูกยกเลิกหรือไม่สำเร็จ กรุณาลองใหม่อีกครั้งค่ะ',
+        messageEn: 'Purchase was cancelled or could not be completed. Please try again.',
+      };
     } catch {
-      return { success: false };
+      return {
+        success: false,
+        messageTh: 'ไม่สามารถเชื่อมต่อระบบชำระเงิน Google Play ได้ในขณะนี้ กรุณาลองใหม่อีกครั้งค่ะ',
+        messageEn: 'Could not connect to Google Play Billing right now. Please try again.',
+      };
     }
   }
 
-  const receipt: ProPurchaseReceipt = {
-    productId: PRO_PRODUCT_ID,
-    purchasedAt: new Date().toISOString(),
-    platform: getCurrentPlatform(),
+  return {
+    success: false,
+    messageTh:
+      'กรุณาดำเนินการสั่งซื้อ Cattery Pro ผ่านแอป Cattery Journal บน Google Play Store เท่านั้นค่ะ',
+    messageEn:
+      'Please complete your Cattery Pro purchase through the Cattery Journal app on Google Play Store.',
   };
-  saveProReceipt(receipt);
-  writeIsProStored(true);
-  return { success: true, receipt };
 }
 
 export async function restoreCatteryProPurchase(): Promise<{
@@ -144,12 +181,17 @@ export async function restoreCatteryProPurchase(): Promise<{
   if (bridge?.restorePurchases) {
     try {
       const res = await bridge.restorePurchases();
-      if (res?.hasPro) {
-        const receipt: ProPurchaseReceipt = readProReceipt() || {
-          productId: PRO_PRODUCT_ID,
-          purchasedAt: new Date().toISOString(),
-          platform: getCurrentPlatform(),
-        };
+      if (res?.hasPro === true) {
+        const platform = getCurrentPlatform();
+        const existing = readProReceipt();
+        const receipt: ProPurchaseReceipt =
+          existing && (existing.platform === 'android' || existing.platform === 'ios')
+            ? existing
+            : {
+                productId: PRO_PRODUCT_ID,
+                purchasedAt: new Date().toISOString(),
+                platform: platform === 'ios' ? 'ios' : 'android',
+              };
         saveProReceipt(receipt);
         writeIsProStored(true);
         return {
@@ -158,25 +200,26 @@ export async function restoreCatteryProPurchase(): Promise<{
           messageEn: 'Cattery Pro lifetime unlock has been restored.',
         };
       }
+      return {
+        restored: false,
+        messageTh: 'ยังไม่พบประวัติการซื้อ Cattery Pro ในบัญชี Google Play นี้ค่ะ',
+        messageEn: 'No previous Cattery Pro purchase was found on this Google Play account.',
+      };
     } catch {
-      // fall through to local receipt check
+      return {
+        restored: false,
+        messageTh: 'ไม่สามารถเชื่อมต่อ Google Play เพื่อตรวจสอบประวัติการซื้อได้ กรุณาลองใหม่อีกครั้งค่ะ',
+        messageEn: 'Could not reach Google Play to verify purchases. Please try again.',
+      };
     }
-  }
-
-  const receipt = readProReceipt();
-  if (receipt || readIsProStored()) {
-    writeIsProStored(true);
-    return {
-      restored: true,
-      messageTh: 'พบประวัติการซื้อ Cattery Pro และกู้คืนสิทธิ์เรียบร้อยแล้วค่ะ',
-      messageEn: 'Found your Cattery Pro purchase and restored full access.',
-    };
   }
 
   return {
     restored: false,
-    messageTh: 'ยังไม่พบประวัติการซื้อ Cattery Pro ในบัญชีหรืออุปกรณ์นี้ค่ะ',
-    messageEn: 'No previous Cattery Pro purchase was found on this account or device.',
+    messageTh:
+      'กรุณากู้คืนสิทธิ์ Cattery Pro ผ่านแอป Cattery Journal บน Google Play Store เท่านั้นค่ะ',
+    messageEn:
+      'Please restore your Cattery Pro purchase through the Cattery Journal app on Google Play Store.',
   };
 }
 
