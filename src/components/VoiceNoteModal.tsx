@@ -675,7 +675,7 @@ export const VoiceNoteModal: React.FC<VoiceNoteModalProps> = ({
     }
 
     // 2. Start real MediaRecorder audio capture (audio/webm or audio/mp4 with clean voice constraints)
-    //    so Gemini 2.5 Flash can accurately transcribe Thai speech and numbers when recording stops.
+    //    so Gemini 3.5 Flash Lite can accurately transcribe Thai speech and numbers when recording stops.
     let audioRecorderStarted = false;
     if (mediaRecorderSupported) {
       const recResult = await startAudioRecorder();
@@ -1139,7 +1139,7 @@ export const VoiceNoteModal: React.FC<VoiceNoteModalProps> = ({
               <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
               <span>
                 {isEn
-                  ? 'Refining audio with Gemini 2.5 Flash for accurate numbers & wording...'
+                  ? 'Refining audio with Gemini 3.5 Flash Lite for accurate numbers & wording...'
                   : 'กำลังใช้ Gemini AI ถอดความเสียงภาษาไทยและตัวเลขให้แม่นยำขึ้น...'}
               </span>
             </div>

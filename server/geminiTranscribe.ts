@@ -17,7 +17,7 @@ const ALLOWED_AUDIO_MIME_TYPES = new Set([
 
 // ~12MB base64 (~9MB raw audio, several minutes of voice notes)
 const MAX_BASE64_LENGTH = 12 * 1024 * 1024;
-const TRANSCRIPTION_MODEL = 'gemini-2.5-flash';
+const TRANSCRIPTION_MODEL = 'gemini-3.5-flash-lite';
 
 let sharedAiClient: GoogleGenAI | null = null;
 let cachedApiKey = '';

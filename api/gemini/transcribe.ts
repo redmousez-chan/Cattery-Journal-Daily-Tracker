@@ -31,7 +31,7 @@ const ALLOWED_AUDIO_MIME_TYPES = new Set([
 
 // ~6MB base64 (~4.5MB raw audio; at 32kbps this holds >15 minutes of voice)
 const MAX_BASE64_LENGTH = 6 * 1024 * 1024;
-const TRANSCRIPTION_MODEL = 'gemini-2.5-flash';
+const TRANSCRIPTION_MODEL = 'gemini-3.5-flash-lite';
 
 function sendJson(res: ServerResponseLike, statusCode: number, payload: Record<string, unknown>): void {
   res.setHeader('Content-Type', 'application/json; charset=utf-8');

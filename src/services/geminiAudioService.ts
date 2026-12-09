@@ -329,7 +329,7 @@ function resolveTranscribeEndpoint(): string | null {
 }
 
 /**
- * Sends recorded Base64 audio to the server-side Gemini 2.5 Flash endpoint
+ * Sends recorded Base64 audio to the server-side Gemini 3.5 Flash Lite endpoint
  * for high-accuracy Thai + numeric transcription. Always returns a structured
  * fallback result instead of throwing so offline/unconfigured environments
  * smoothly keep the live SpeechRecognition draft.
