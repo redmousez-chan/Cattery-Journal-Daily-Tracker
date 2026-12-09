@@ -81,12 +81,12 @@ async function startServer(): Promise<void> {
       return;
     }
 
-    const isAuthenticated = await verifyFirebaseAuthHeader(req.headers);
-    if (!isAuthenticated) {
+    const isAuthValid = await verifyFirebaseAuthHeader(req.headers);
+    if (!isAuthValid) {
       res.status(401).json({
         ok: false,
         code: 'UNAUTHORIZED',
-        error: 'กรุณาเข้าสู่ระบบบัญชีก่อนใช้งานถอดความเสียงด้วย Gemini AI (401)',
+        error: 'โทเค็นยืนยันตัวตนไม่ถูกต้องหรือหมดอายุ (401) กรุณาเข้าสู่ระบบใหม่อีกครั้งค่ะ',
         message: 'Unauthorized',
       });
       return;

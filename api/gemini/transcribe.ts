@@ -110,10 +110,15 @@ function resolveFirebaseWebApiKey(): string {
   return '';
 }
 
-async function verifyFirebaseAuthHeader(
+async function verifyOptionalFirebaseAuthHeader(
   headers: Record<string, string | string[] | undefined> | undefined
 ): Promise<boolean> {
   const authHeader = getHeaderValue(headers, 'authorization');
+  // Guest mode: no Authorization header attached — allow when x-app-secret already passed
+  if (!authHeader) {
+    return true;
+  }
+
   const match = /^Bearer\s+(.+)$/i.exec(authHeader);
   const idToken = (match?.[1] || '').trim();
   if (!idToken || idToken.length < 20) {
@@ -378,13 +383,13 @@ export default async function handler(
       return;
     }
 
-    // 2. Verify Firebase Auth ID token from Authorization: Bearer <token>
-    const isAuthenticated = await verifyFirebaseAuthHeader(req.headers);
-    if (!isAuthenticated) {
+    // 2. If Authorization Bearer token is attached, verify Firebase ID token (Guest mode without Authorization is allowed)
+    const isAuthValid = await verifyOptionalFirebaseAuthHeader(req.headers);
+    if (!isAuthValid) {
       sendJson(res, 401, {
         ok: false,
         code: 'UNAUTHORIZED',
-        error: 'กรุณาเข้าสู่ระบบบัญชีก่อนใช้งานถอดความเสียงด้วย Gemini AI (401)',
+        error: 'โทเค็นยืนยันตัวตนไม่ถูกต้องหรือหมดอายุ (401) กรุณาเข้าสู่ระบบใหม่อีกครั้งค่ะ',
       });
       return;
     }

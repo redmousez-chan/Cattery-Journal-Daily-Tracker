@@ -430,13 +430,13 @@ export const VoiceNoteModal: React.FC<VoiceNoteModalProps> = ({
     // Show clear user-friendly Thai/English feedback for 401, 413, or any server error field
     if (result.fallbackReason === 'unauthorized' || result.statusCode === 401) {
       setErrorMsg(
-        !signedInUser
+        signedInUser
           ? isEn
-            ? 'Please sign in to use Gemini AI voice refinement (you can still edit and save the live draft below).'
-            : 'กรุณาเข้าสู่ระบบบัญชีก่อนใช้งานถอดความเสียงด้วย Gemini AI ค่ะ (ข้อความชั่วคราวด้านล่างยังแก้ไขและบันทึกได้ตามปกติ)'
+            ? 'Could not verify authorization for Gemini AI (401). Please sign in again or check app settings.'
+            : 'ไม่สามารถยืนยันสิทธิ์การใช้งาน Gemini AI ได้ (401) กรุณาเข้าสู่ระบบใหม่อีกครั้งหรือตรวจสอบการตั้งค่าแอปค่ะ'
           : isEn
-          ? 'Could not verify authorization for Gemini AI (401). Please sign in again or check app settings.'
-          : 'ไม่สามารถยืนยันสิทธิ์การใช้งาน Gemini AI ได้ (401) กรุณาเข้าสู่ระบบใหม่อีกครั้งหรือตรวจสอบการตั้งค่าแอปค่ะ'
+          ? 'Authorization check failed for Gemini AI (401). Please check app secret configuration.'
+          : 'ไม่สามารถยืนยันสิทธิ์การใช้งาน Gemini AI ได้ (401) กรุณาตรวจสอบการตั้งค่า App Secret ของแอปค่ะ'
       );
     } else if (result.fallbackReason === 'payload_too_large' || result.statusCode === 413) {
       setErrorMsg(

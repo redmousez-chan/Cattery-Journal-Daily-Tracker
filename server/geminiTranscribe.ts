@@ -117,6 +117,11 @@ export async function verifyFirebaseAuthHeader(
     }
   }
   const authHeader = (Array.isArray(rawAuth) ? rawAuth[0] || '' : rawAuth || '').trim();
+  // Guest mode: no Authorization header attached — allow when x-app-secret already passed
+  if (!authHeader) {
+    return true;
+  }
+
   const match = /^Bearer\s+(.+)$/i.exec(authHeader);
   const idToken = (match?.[1] || '').trim();
   if (!idToken || idToken.length < 20) {
