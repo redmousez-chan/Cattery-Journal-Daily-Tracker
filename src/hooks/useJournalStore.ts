@@ -519,13 +519,15 @@ function migrateState(rawInput: Partial<AppState> | null | undefined): AppState 
     }));
 
   // Automatic rollover: if user took no action on unfinished tasks from past days, carry them over to today automatically
+  // Never force makeup work for tasks scheduled on a Rest Day
   const shouldAutoRollover = parsed.autoRolloverDate !== todayKey;
   const normalizedBujoEntries: BuJoEntry[] = shouldAutoRollover
     ? rawEntries.map((entry) => {
         if (
           (entry.type === 'task' || entry.type === 'priority') &&
           entry.status === 'open' &&
-          entry.date < todayKey
+          entry.date < todayKey &&
+          !rawDailyLogs[entry.date]?.restDay
         ) {
           return {
             ...entry,
@@ -1298,8 +1300,8 @@ export function useJournalStore() {
     setActiveLogicalDaySettings(state.customDayStart);
   }, [state.customDayStart]);
 
-  // Automatic mid-session rollover when crossing Custom Day Start cutoff (e.g. 00:00 or 04:00)
-  // Carries over unfinished open tasks & updates cat decay (honoring Rest Day freeze) without touching long-term progress
+  // Automatic mid-session & resume rollover when crossing Custom Day Start cutoff (e.g. 00:00 or 04:00)
+  // Automatically exits yesterday's Rest Day into Normal Mode, keeps goals & streak intact, and resumes cat fullness tracking
   useEffect(() => {
     const checkRollover = () => {
       setState((prev) => {
@@ -1308,9 +1310,20 @@ export function useJournalStore() {
         return migrateState(prev);
       });
     };
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        checkRollover();
+      }
+    };
     checkRollover();
     const timer = window.setInterval(checkRollover, 60000);
-    return () => window.clearInterval(timer);
+    window.addEventListener('focus', checkRollover);
+    document.addEventListener('visibilitychange', handleVisibility);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener('focus', checkRollover);
+      document.removeEventListener('visibilitychange', handleVisibility);
+    };
   }, [state.customDayStart]);
 
   useEffect(() => {
@@ -1864,11 +1877,24 @@ export function useJournalStore() {
               }
             : c
         );
+        const prevLog = prev.dailyLogs[today] || {
+          date: today,
+          goalProgress: {},
+          moodTags: [],
+          focusDimensions: [],
+        };
         return {
           ...prev,
           sharedTreats: Math.max(0, currentShared - portion.cost),
           points: prev.points + 15,
           cats: nextCats,
+          dailyLogs: {
+            ...prev.dailyLogs,
+            [today]: {
+              ...prevLog,
+              catFeedings: (prevLog.catFeedings || 0) + 1,
+            },
+          },
         };
       }
 
@@ -1914,11 +1940,24 @@ export function useJournalStore() {
           : c
       );
 
+      const prevLog = prev.dailyLogs[today] || {
+        date: today,
+        goalProgress: {},
+        moodTags: [],
+        focusDimensions: [],
+      };
       return {
         ...prev,
         foodUnits: nextCats.reduce((sum, c) => sum + (c.foodUnits || 0), 0),
         points: prev.points + 15,
         cats: nextCats,
+        dailyLogs: {
+          ...prev.dailyLogs,
+          [today]: {
+            ...prevLog,
+            catFeedings: (prevLog.catFeedings || 0) + 1,
+          },
+        },
       };
     });
   }, []);

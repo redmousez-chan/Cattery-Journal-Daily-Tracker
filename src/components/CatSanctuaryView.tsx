@@ -314,6 +314,13 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
   const [speechBubble, setSpeechBubble] = useState<{ catId: string; text: string } | null>(null);
   const [animAction, setAnimAction] = useState<CatAnimState>('idle');
   const [pettedRoomCatId] = useState<string | null>(null);
+  const [eatingRoomCatId, setEatingRoomCatId] = useState<string | null>(null);
+  const [feedHeartBurst, setFeedHeartBurst] = useState<{ catId: string; tick: number } | null>(null);
+  const [cardFeedBubble, setCardFeedBubble] = useState<{
+    catId: string;
+    tick: number;
+    text: string;
+  } | null>(null);
   const [reactionText, setReactionText] = useState<string>('');
   const [foodDeltaBadge, setFoodDeltaBadge] = useState<{ id: number; amount: number } | null>(null);
   const [catCardMode, setCatCardMode] = useState<'compact' | 'large'>('large');
@@ -327,12 +334,16 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
   const focusScrollTimerRef = useRef<number | null>(null);
   const focusAnimTimerRef = useRef<number | null>(null);
   const focusHighlightTimerRef = useRef<number | null>(null);
+  const feedRoomAnimTimerRef = useRef<number | null>(null);
+  const cardBubbleTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
     return () => {
       if (focusScrollTimerRef.current) window.clearTimeout(focusScrollTimerRef.current);
       if (focusAnimTimerRef.current) window.clearTimeout(focusAnimTimerRef.current);
       if (focusHighlightTimerRef.current) window.clearTimeout(focusHighlightTimerRef.current);
+      if (feedRoomAnimTimerRef.current) window.clearTimeout(feedRoomAnimTimerRef.current);
+      if (cardBubbleTimerRef.current) window.clearTimeout(cardBubbleTimerRef.current);
     };
   }, []);
 
@@ -376,6 +387,7 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
   }, [focusedCatId, onClearFocusedCat]);
 
   const todayKey = getLogicalTodayKey(customDayStart);
+  const isTodayRestDay = Boolean(dailyLogs[todayKey]?.restDay);
 
   const activeCats = useMemo(
     () => cats.filter((c) => !c.inHallOfFame && !c.archivedRetired),
@@ -385,11 +397,11 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
   const hungryActiveCats = useMemo(
     () =>
       activeCats.filter((c) => {
-        if (!c.unlocked || c.isSecret) return false;
-        const care = getCatCareStatus(c, todayKey);
+        if (!c.unlocked || c.isSecret || isTodayRestDay) return false;
+        const care = getCatCareStatus(c, todayKey, { isRestDay: isTodayRestDay, dailyLogs });
         return care.isRunaway || care.isThin || c.fullness < 55;
       }),
-    [activeCats, todayKey]
+    [activeCats, todayKey, isTodayRestDay, dailyLogs]
   );
 
   const chubbyActiveCats = useMemo(
@@ -595,7 +607,9 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
     );
   };
 
-  const activeCatCare = activeCat ? getCatCareStatus(activeCat, todayKey) : null;
+  const activeCatCare = activeCat
+    ? getCatCareStatus(activeCat, todayKey, { isRestDay: isTodayRestDay, dailyLogs })
+    : null;
   const activeCatChubby = activeCat && !activeCat.isSecret ? isCatChubby(activeCat) : false;
   const activeCatPlumpness =
     activeCat && !activeCat.isSecret
@@ -650,6 +664,8 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
   const effectiveAnim: CatAnimState =
     animAction !== 'idle'
       ? animAction
+      : isTodayRestDay
+      ? 'sleepingCurled'
       : activeCat && !activeCat.isSecret && (activeCat.fullness < 35 || activeCatCare?.isThin)
       ? 'hungry'
       : autoIdlePose;
@@ -663,12 +679,41 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
     }, 2200);
   };
 
+  const triggerFeedCelebration = (catId: string, bubbleText: string) => {
+    const nextTick = Date.now();
+    setEatingRoomCatId(catId);
+    setFeedHeartBurst({ catId, tick: nextTick });
+    setSpeechBubble({ catId, text: bubbleText });
+    setCardFeedBubble({ catId, tick: nextTick, text: bubbleText });
+
+    if (feedRoomAnimTimerRef.current) window.clearTimeout(feedRoomAnimTimerRef.current);
+    feedRoomAnimTimerRef.current = window.setTimeout(() => {
+      setEatingRoomCatId(null);
+      feedRoomAnimTimerRef.current = null;
+    }, 2400);
+
+    if (speechTimerRef.current) window.clearTimeout(speechTimerRef.current);
+    speechTimerRef.current = window.setTimeout(() => {
+      setSpeechBubble((prev) => (prev?.catId === catId ? null : prev));
+      speechTimerRef.current = null;
+    }, 3400);
+
+    if (cardBubbleTimerRef.current) window.clearTimeout(cardBubbleTimerRef.current);
+    cardBubbleTimerRef.current = window.setTimeout(() => {
+      setCardFeedBubble((prev) => (prev?.tick === nextTick ? null : prev));
+      cardBubbleTimerRef.current = null;
+    }, 3400);
+  };
+
   const handleFeed = (portion: FeedPortionType) => {
     if (!activeCat) return;
     if (highlightedFeedCatId === activeCat.id) {
       setHighlightedFeedCatId(null);
     }
     const item = FOOD_PORTIONS[portion];
+    const cuteFeedSpeech = isEn
+      ? 'Yum! Thank you for taking care of yourself 💛'
+      : 'งั่มๆ อร่อยจัง! ขอบคุณที่ดูแลตัวเองนะ 💛';
     if (activeCat.isSecret) {
       if (sharedTreats < item.cost) {
         setReactionText(
@@ -690,6 +735,7 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
         ? `Purr~ ${activeCat.name} loved the special treat! (+${item.xpGain} Bonding XP)`
         : `เมี้ยว~ ${activeCat.name} ชอบขนมมากเลย! (+${item.xpGain} ความสนิท)`;
       triggerReaction('eating', msg);
+      triggerFeedCelebration(activeCat.id, cuteFeedSpeech);
       onActionToast?.(
         isEn ? `Gave treat to ${activeCat.name}` : `ให้ขนม ${activeCat.name} แล้ว`,
         `-${item.cost} ${isEn ? 'shared treats' : 'แต้มขนมส่วนกลาง'} · +${item.xpGain} Bonding XP`
@@ -722,6 +768,7 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
       ? `Yummy! ${activeCat.name} gained +${item.xpGain} XP & +${item.fullnessGain}% fullness`
       : `งั่มๆ อร่อยจัง! ${activeCat.name} ได้ +${item.xpGain} XP และอิ่มขึ้น +${item.fullnessGain}%`;
     triggerReaction('eating', msg);
+    triggerFeedCelebration(activeCat.id, cuteFeedSpeech);
     onActionToast?.(
       isEn ? `Fed ${activeCat.name}` : `ให้อาหาร ${activeCat.name} แล้ว`,
       `-${item.cost} ${isEn ? 'food' : 'หน่วย'} · +${item.xpGain} XP · ${isEn ? 'Fullness' : 'อิ่ม'} +${item.fullnessGain}%`
@@ -731,6 +778,7 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
   const handlePet = () => {
     if (!activeCat) return;
     onPetCat(activeCat.id);
+    setFeedHeartBurst({ catId: activeCat.id, tick: Date.now() });
     triggerReaction(
       'happy',
       activeCat.isSecret
@@ -747,7 +795,12 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
     if (!cat.unlocked) {
       return isEn ? 'Peek-a-boo! Log progress to unlock me~' : 'แอบอยู่ตรงนี้~ มาทำเป้าปลดล็อกกันนะ!';
     }
-    const care = getCatCareStatus(cat, todayKey);
+    if (isTodayRestDay) {
+      return isEn
+        ? 'Rest Day~ Napping right beside you today 🌿'
+        : 'วันพักใจ~ นอนพักเป็นเพื่อนคุณอยู่นะ พลังไม่ลดเลย 🌿';
+    }
+    const care = getCatCareStatus(cat, todayKey, { isRestDay: isTodayRestDay, dailyLogs });
     if (care.isRunaway) {
       return isEn ? 'Miss you! Log progress to bring me home' : 'คิดถึงจัง! ทำเป้าเรียกหนูกลับบ้านหน่อย';
     }
@@ -3938,6 +3991,27 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
               data-tour="cat-living-room"
               className="scroll-mt-20 space-y-2.5"
             >
+              {isTodayRestDay && (
+                <div
+                  role="status"
+                  className="rounded-2xl bg-[#EEF6F1] dark:bg-[#182720] border border-[#2F6B4F]/28 dark:border-[#7AC49D]/30 px-3.5 py-2.5 flex items-center gap-2.5 text-xs sm:text-[13px] text-[#1E3B2B] dark:text-[#D9EFE2] shadow-2xs"
+                >
+                  <span
+                    aria-hidden="true"
+                    className="w-7 h-7 rounded-xl bg-white/85 dark:bg-white/10 border border-[#2F6B4F]/20 flex items-center justify-center text-sm shrink-0"
+                  >
+                    🌿
+                  </span>
+                  <div className="min-w-0 leading-snug">
+                    <span className="font-semibold">
+                      {isEn
+                        ? 'Rest Mode active: Your cats are napping peacefully beside you today — energy & streak won\'t drop 🌿'
+                        : 'โหมดพักใจทำงานอยู่: วันนี้น้องแมวนอนพักเป็นเพื่อนคุณ พลังงานไม่ลดลงเลย 🌿'}
+                    </span>
+                  </div>
+                </div>
+              )}
+
               <CatLivingRoom
                 cats={activeCats}
                 unlockedCatCount={cats.filter((c) => c.unlocked).length}
@@ -3950,6 +4024,9 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                 onZonesChange={setCatZoneMap}
                 focusSceneRequest={focusSceneRequest}
                 pettedCatId={pettedRoomCatId}
+                eatingCatId={eatingRoomCatId}
+                heartBurst={feedHeartBurst}
+                isRestDay={isTodayRestDay}
                 speechBubble={speechBubble}
                 placedItems={placedRoomItems}
                 sparkleItemId={sparkleItemId}
@@ -4067,7 +4144,10 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
           {/* Compact 3-Column Cat Grid (Initially shows first 2 rows / 6 cats, expandable) */}
           <div data-senior-grid-2="true" className="grid grid-cols-3 gap-2 sm:gap-2.5">
             {(showAllCatsInGrid ? displayCats : displayCats.slice(0, 6)).map((cat) => {
-              const catCare = getCatCareStatus(cat, todayKey);
+              const catCare = getCatCareStatus(cat, todayKey, {
+                isRestDay: isTodayRestDay,
+                dailyLogs,
+              });
               const catStage = getCatStageInfo(cat.xp);
               const catBreed = getCatCoatMeta(cat.coat);
               const catChubby = !cat.isSecret && isCatChubby(cat);
@@ -4612,6 +4692,19 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                         </div>
                       </div>
 
+                      {cardFeedBubble?.catId === activeCat.id && (
+                        <div
+                          key={`compact-bubble-${cardFeedBubble.tick}`}
+                          role="status"
+                          className="flex items-center justify-between gap-2 text-xs font-semibold text-[#1A2620] dark:text-[#EDF2EE] bg-amber-50 dark:bg-amber-950/35 border border-amber-300/60 dark:border-amber-700/50 rounded-xl px-3 py-1.5"
+                        >
+                          <span>💬 {cardFeedBubble.text}</span>
+                          <span aria-hidden="true" className="shrink-0">
+                            ❤️💛
+                          </span>
+                        </div>
+                      )}
+
                       {reactionText && (
                         <div className="text-xs font-medium text-[#2F6B4F] dark:text-[#86CEA6] bg-[#2F6B4F]/10 rounded-xl px-3 py-1.5">
                           {reactionText}
@@ -4876,8 +4969,52 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
               </div>
 
               {/* Tightened Cat Illustration Canvas */}
-              <div className="flex flex-col items-center justify-center relative min-h-[148px]">
+              <div className="flex flex-col items-center justify-center relative min-h-[156px] pt-6">
                 <div className="w-36 h-5 rounded-full bg-[#E8DEC8]/75 dark:bg-white/5 absolute bottom-1.5" />
+
+                {/* Cute Feeding Speech Bubble + Floating Hearts Animation directly above the cat */}
+                {cardFeedBubble?.catId === activeCat.id && (
+                  <div
+                    key={`card-bubble-${cardFeedBubble.tick}`}
+                    role="status"
+                    className="pointer-events-none absolute top-0 left-1/2 -translate-x-1/2 z-30 flex flex-col items-center"
+                  >
+                    <div className="relative px-3 py-1.5 rounded-2xl bg-white dark:bg-[#1D2822] border border-amber-400/50 dark:border-amber-400/40 text-[11px] sm:text-xs font-semibold text-[#1A2620] dark:text-[#EDF2EE] shadow-md whitespace-nowrap">
+                      {cardFeedBubble.text}
+                      <span
+                        aria-hidden="true"
+                        className="absolute -bottom-1 left-1/2 -translate-x-1/2 w-2.5 h-2.5 rotate-45 bg-white dark:bg-[#1D2822] border-r border-b border-amber-400/50 dark:border-amber-400/40"
+                      />
+                    </div>
+                  </div>
+                )}
+
+                {feedHeartBurst?.catId === activeCat.id && (
+                  <div
+                    key={`card-hearts-${feedHeartBurst.tick}`}
+                    aria-hidden="true"
+                    className="pointer-events-none absolute top-9 left-1/2 -translate-x-1/2 z-30 flex items-center gap-4"
+                  >
+                    <span
+                      className="cat-heart-burst text-base drop-shadow-xs"
+                      style={{ animationDelay: '0ms' }}
+                    >
+                      ❤️
+                    </span>
+                    <span
+                      className="cat-heart-burst text-sm drop-shadow-xs -mt-2"
+                      style={{ animationDelay: '130ms' }}
+                    >
+                      💛
+                    </span>
+                    <span
+                      className="cat-heart-burst text-base drop-shadow-xs"
+                      style={{ animationDelay: '250ms' }}
+                    >
+                      🩷
+                    </span>
+                  </div>
+                )}
 
                 <button
                   type="button"

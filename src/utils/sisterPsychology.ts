@@ -995,15 +995,15 @@ export function getSisterConversation(params: {
       return isEn
         ? {
             primary:
-              'Tasks and goals are tucked away today. Your cats and streak are safe.',
+              'Today is our gentle Rest Day 🌿 I am taking care of your cats and keeping your daily streak safe — no need to worry about goals, just rest easy.',
             secondary:
-              'Take a slow breath, sip some warm water, and rest as much as you need today.',
+              'Take a slow breath, sip warm water, and feel free to check in, jot a light note, or pet your cats whenever you like.',
           }
         : {
             primary:
-              'พี่ซ่อนงานและเป้าหมายให้ชั่วคราวแล้วนะ น้องแมวอิ่มและสถิติปลอดภัยค่ะ',
+              'วันนี้เป็นวันพักของเรานะ 🌿 พี่ดูแลน้องแมวและรักษาวันต่อเนื่องให้เรียบร้อยแล้ว ไม่ต้องกังวลเรื่องเป้าหมาย พักให้สบายใจได้เลย',
             secondary:
-              'วันนี้พักผ่อนให้สบายใจ ดื่มน้ำอุ่นๆ แล้วแวะลูบหัวน้องแมวเล่นก็เก่งมากแล้วค่ะ',
+              'ดื่มน้ำอุ่นๆ หายใจช้าๆ แค่เช็กอินความรู้สึก เขียนโน้ตเบาๆ หรือแวะลูบหัวน้องแมวเล่นก็เก่งมากแล้วค่ะ',
           };
     }
 

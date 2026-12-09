@@ -55,8 +55,10 @@ interface CatLivingRoomProps {
   visualMoodIcons?: boolean;
   /** Incrementing tick to make all cats jump joyfully (e.g. after pressing Welcome Hug CTA) */
   celebrateAllTick?: number;
-  /** Triggered when a daily habit is checked in: makes linked cat bounce with a floating heart */
+  /** Triggered when a daily habit is checked in or a cat is fed: makes linked cat bounce with floating hearts */
   heartBurst?: { catId: string; tick: number } | null;
+  /** When Rest Mode ("วันนี้ขอพักใจ") is active today, cats nap peacefully with frozen decay */
+  isRestDay?: boolean;
   isPro?: boolean;
   onRequestPro?: (reason: ProPaywallReason) => void;
 }
@@ -294,6 +296,7 @@ export const CatLivingRoom: React.FC<CatLivingRoomProps> = ({
   visualMoodIcons = false,
   celebrateAllTick = 0,
   heartBurst = null,
+  isRestDay = false,
   isPro = false,
   onRequestPro,
 }) => {
@@ -786,21 +789,25 @@ export const CatLivingRoom: React.FC<CatLivingRoomProps> = ({
           ? resolveCustomBottomPercent(customPos)
           : pose.bottomPercent;
         const stage = getCatStageInfo(cat.xp).stage;
-        const care = getCatCareStatus(cat, todayKey);
+        const care = getCatCareStatus(cat, todayKey, { isRestDay });
         const chubby = isCatChubby(cat);
         const isSelected = cat.id === selectedCatId;
         const isPetted = pettedCatId === cat.id;
         const isEating = eatingCatId === cat.id;
         const isHeartBurstCat = activeHeartCatId === cat.id;
-        const isHungryVisual = care.isThin || cat.fullness < 55;
-        const isMissingVisual = care.isWarningBeforeRunaway || cat.happiness < 60;
+        const isHungryVisual = !isRestDay && (care.isThin || cat.fullness < 55);
+        const isMissingVisual = !isRestDay && (care.isWarningBeforeRunaway || cat.happiness < 60);
         const activePose: CatAnimState =
-          isCelebratingAll || isHeartBurstCat
-            ? 'jumping'
-            : isEating
+          isEating
             ? 'eating'
+            : isCelebratingAll || isHeartBurstCat
+            ? 'jumping'
             : isPetted
             ? 'happy'
+            : isRestDay
+            ? idx % 2 === 0
+              ? 'sleepingCurled'
+              : 'sleepingBellyUp'
             : isHungryVisual
             ? 'hungry'
             : spontaneousAction?.catId === cat.id
@@ -890,10 +897,37 @@ export const CatLivingRoom: React.FC<CatLivingRoomProps> = ({
                   </div>
                 )}
 
+                {isHeartBurstCat && (
+                  <div
+                    key={`hearts-${cat.id}-${heartBurst?.tick || 0}`}
+                    aria-hidden="true"
+                    className="pointer-events-none absolute -top-3 left-1/2 -translate-x-1/2 z-30 flex items-center gap-1"
+                  >
+                    <span
+                      className="cat-heart-burst text-sm drop-shadow-xs"
+                      style={{ animationDelay: '0ms' }}
+                    >
+                      ❤️
+                    </span>
+                    <span
+                      className="cat-heart-burst text-xs drop-shadow-xs -mt-2"
+                      style={{ animationDelay: '140ms' }}
+                    >
+                      💛
+                    </span>
+                    <span
+                      className="cat-heart-burst text-xs drop-shadow-xs"
+                      style={{ animationDelay: '260ms' }}
+                    >
+                      🩷
+                    </span>
+                  </div>
+                )}
+
                 {speechBubble?.catId === cat.id && (
                   <div
                     role="status"
-                    className="pointer-events-none absolute -top-9 left-1/2 -translate-x-1/2 z-30 px-2.5 py-1 rounded-xl bg-white/95 dark:bg-[#1D2822]/95 border border-[#2F6B4F]/35 text-[11px] font-medium text-[#1A2620] dark:text-[#EDF2EE] shadow-md whitespace-nowrap"
+                    className="pointer-events-none absolute -top-11 left-1/2 -translate-x-1/2 z-30 px-2.5 py-1 rounded-xl bg-white/95 dark:bg-[#1D2822]/95 border border-[#2F6B4F]/35 text-[11px] font-medium text-[#1A2620] dark:text-[#EDF2EE] shadow-md whitespace-nowrap max-w-[230px] truncate"
                   >
                     {speechBubble.text}
                     <span

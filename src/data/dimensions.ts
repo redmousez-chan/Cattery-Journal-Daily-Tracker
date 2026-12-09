@@ -2701,7 +2701,14 @@ export interface CatCareStatus {
   isRunaway: boolean;
 }
 
-export function getCatCareStatus(cat: CompanionCat, todayKey = formatLocalDateKey()): CatCareStatus {
+export function getCatCareStatus(
+  cat: CompanionCat,
+  todayKey = formatLocalDateKey(),
+  options?: {
+    isRestDay?: boolean;
+    dailyLogs?: Record<string, { restDay?: boolean }>;
+  }
+): CatCareStatus {
   if (!cat.unlocked || cat.isSecret || cat.inHallOfFame || cat.archivedRetired) {
     return {
       daysSinceCare: 0,
@@ -2716,11 +2723,21 @@ export function getCatCareStatus(cat: CompanionCat, todayKey = formatLocalDateKe
     (d): d is string => Boolean(d && /^\d{4}-\d{2}-\d{2}$/.test(d))
   );
   const latestCare = careDates.sort().at(-1) || todayKey;
-  const daysSinceCare = getDaysBetweenDateKeys(latestCare, todayKey);
+  const rawDaysSinceCare = getDaysBetweenDateKeys(latestCare, todayKey);
+  let restDaysCount = 0;
+  if (options?.dailyLogs) {
+    for (const [dKey, log] of Object.entries(options.dailyLogs)) {
+      if (log?.restDay && dKey > latestCare && dKey <= todayKey) {
+        restDaysCount += 1;
+      }
+    }
+  }
+  const daysSinceCare = Math.max(0, rawDaysSinceCare - restDaysCount);
   const isRunaway = Boolean(cat.isRunaway);
-  const isThin = !isRunaway && (cat.fullness <= 28 || daysSinceCare >= 4);
+  const isRestDayActive = Boolean(options?.isRestDay || options?.dailyLogs?.[todayKey]?.restDay);
+  const isThin = !isRunaway && !isRestDayActive && (cat.fullness <= 28 || daysSinceCare >= 4);
   const isWarningBeforeRunaway =
-    !isRunaway && (daysSinceCare >= 4 || cat.fullness <= 25);
+    !isRunaway && !isRestDayActive && (daysSinceCare >= 4 || cat.fullness <= 25);
   const daysUntilRunaway = isRunaway ? 0 : Math.max(1, 7 - daysSinceCare);
 
   return {

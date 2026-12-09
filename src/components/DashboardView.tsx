@@ -9,19 +9,20 @@ import {
   CheckCircle2,
   ChevronDown,
   ChevronRight,
+  ChevronUp,
   Clock3,
   Eye,
   EyeOff,
   Fish,
-  Flame,
   Heart,
   Leaf,
   Lock,
   Mic,
+  PenLine,
   Plus,
   RefreshCw,
   Send,
-  ShieldCheck,
+  Smile,
   Sparkles,
   Wallet,
   X,
@@ -327,6 +328,13 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     | { kind: 'family'; goalId: string }
     | null
   >(null);
+
+  // Rest Day low-stimulus Quick Actions & Exit Confirmation states
+  const [showExtraRestTools, setShowExtraRestTools] = useState(false);
+  const [showRestNoteComposer, setShowRestNoteComposer] = useState(false);
+  const [restNoteText, setRestNoteText] = useState('');
+  const [confirmExitRestDayOpen, setConfirmExitRestDayOpen] = useState(false);
+  const restMoodSectionRef = useRef<HTMLElement | null>(null);
 
   const nowDate = new Date();
   const periodSchedule = normalizeTimePeriodSchedule(state.timePeriodSchedule);
@@ -826,40 +834,14 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 </div>
               </div>
 
-              <div className="space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <button
                   type="button"
-                  onClick={() => {
-                    onToggleRestDay?.(false);
-                    onActionToast?.(
-                      isEn ? 'Returned to Normal Mode' : 'กลับมาโหมดปกติแล้ว',
-                      isEn
-                        ? 'Your tasks and goals are visible again.'
-                        : 'แสดงรายการงานและเป้าหมายตามปกติแล้วค่ะ'
-                    );
-                  }}
+                  onClick={() => setConfirmExitRestDayOpen(true)}
                   className="w-full sm:w-auto min-h-[38px] px-3.5 rounded-xl border border-[var(--accent-border)] bg-white/90 dark:bg-[#17211C] text-[var(--accent)] dark:text-[var(--accent-dark-text)] text-xs font-semibold hover:bg-[var(--accent)] hover:text-white transition-colors whitespace-nowrap"
                 >
                   {isEn ? 'Return to Normal Mode' : 'กลับมาโหมดปกติ'}
                 </button>
-                <div className="grid grid-cols-2 gap-2">
-                  <button
-                    type="button"
-                    onClick={() => onOpenTimeAssistant(currentPeriod, 'tarot')}
-                    className="min-h-[38px] px-2.5 rounded-xl bg-white/85 dark:bg-[#17211C] border border-black/10 dark:border-white/15 text-xs font-semibold text-[#1A2620] dark:text-[#EDF2EE] hover:border-[var(--accent)] transition-colors inline-flex items-center justify-center gap-1 whitespace-nowrap min-w-0"
-                  >
-                    <span aria-hidden="true" className="shrink-0">🔮</span>
-                    <span className="truncate">{isEn ? 'Tarot' : 'ไพ่ทาโรต์'}</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => onOpenTimeAssistant(currentPeriod, 'colors')}
-                    className="min-h-[38px] px-2.5 rounded-xl bg-white/85 dark:bg-[#17211C] border border-black/10 dark:border-white/15 text-xs font-semibold text-[#1A2620] dark:text-[#EDF2EE] hover:border-[var(--accent)] transition-colors inline-flex items-center justify-center gap-1 whitespace-nowrap min-w-0"
-                  >
-                    <span aria-hidden="true" className="shrink-0">🎨</span>
-                    <span className="truncate">{isEn ? 'Colors' : 'สีมงคล'}</span>
-                  </button>
-                </div>
               </div>
             </div>
 
@@ -883,33 +865,166 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               </div>
             </div>
 
-            <div className="flex flex-wrap items-center gap-2 text-xs">
-              <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[var(--accent-soft)] text-[var(--accent)] dark:text-[var(--accent-dark-text)] font-medium">
-                <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
-                <span>
-                  {isEn ? 'Cat Hunger & Mood Frozen Today' : 'แช่แข็งความอิ่มและอารมณ์น้องแมวทั้งวัน'}
-                </span>
-              </span>
-              <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-500/12 text-amber-800 dark:text-amber-300 font-medium">
-                <Flame className="w-3.5 h-3.5 shrink-0" />
-                <span>{isEn ? 'Streak Freeze Protected' : 'รักษาสถิติต่อเนื่อง (Streak Freeze)'}</span>
-              </span>
-              <button
-                type="button"
-                onClick={() => onOpenTimeAssistant()}
-                className="text-xs font-semibold text-[var(--accent)] dark:text-[var(--accent-dark-text)] hover:underline inline-flex items-center gap-1 whitespace-nowrap"
-              >
-                <Sparkles className="w-3.5 h-3.5 shrink-0" />
-                <span>{isEn ? 'Talk to Daily Sister' : 'คุยกับพี่สาว'}</span>
-              </button>
+            {/* 3 Calm Quick Actions for Rest Day */}
+            <div className="space-y-2.5">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    restMoodSectionRef.current?.scrollIntoView({
+                      behavior: 'smooth',
+                      block: 'center',
+                    });
+                  }}
+                  className="min-h-[44px] px-3.5 rounded-2xl bg-white dark:bg-[#17211C] border border-[var(--accent-border)] text-xs sm:text-[13px] font-semibold text-[#1A2620] dark:text-[#EDF2EE] hover:border-[var(--accent)] transition-colors inline-flex items-center justify-center gap-2 shadow-2xs"
+                >
+                  <Smile className="w-4 h-4 text-[var(--accent)] dark:text-[var(--accent-dark-text)] shrink-0" />
+                  <span>{isEn ? 'Mood Check-in' : 'เช็กอินความรู้สึก'}</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setShowRestNoteComposer((prev) => !prev)}
+                  className={`min-h-[44px] px-3.5 rounded-2xl border text-xs sm:text-[13px] font-semibold transition-colors inline-flex items-center justify-center gap-2 shadow-2xs ${
+                    showRestNoteComposer
+                      ? 'bg-[var(--accent)] text-white border-[var(--accent)]'
+                      : 'bg-white dark:bg-[#17211C] border-[var(--accent-border)] text-[#1A2620] dark:text-[#EDF2EE] hover:border-[var(--accent)]'
+                  }`}
+                >
+                  <PenLine className="w-4 h-4 shrink-0" />
+                  <span>{isEn ? '+ Note' : '+ โน้ต'}</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => onNavigateTab('garden')}
+                  className="min-h-[44px] px-3.5 rounded-2xl bg-white dark:bg-[#17211C] border border-[var(--accent-border)] text-xs sm:text-[13px] font-semibold text-[#1A2620] dark:text-[#EDF2EE] hover:border-[var(--accent)] transition-colors inline-flex items-center justify-center gap-2 shadow-2xs"
+                >
+                  <Heart className="w-4 h-4 text-[#C44D6D] shrink-0" />
+                  <span>{isEn ? 'Pet Your Cats' : 'ไปลูบหัวน้องแมว'}</span>
+                </button>
+              </div>
+
+              {showRestNoteComposer && (
+                <div className="p-3.5 rounded-2xl bg-white/95 dark:bg-[#17211C] border border-[var(--accent-border)] space-y-2.5">
+                  <textarea
+                    rows={3}
+                    value={restNoteText}
+                    onChange={(e) => setRestNoteText(e.target.value)}
+                    placeholder={
+                      isEn
+                        ? 'Write anything light on your mind today...'
+                        : 'อยากเขียนระบาย หรือบันทึกเรื่องราวเบาๆ อะไรวันนี้ไหมคะ...'
+                    }
+                    className="w-full rounded-xl border border-black/10 dark:border-white/15 bg-[#FAF8F4] dark:bg-[#101714] p-3 text-sm focus:outline-none focus:border-[var(--accent)]"
+                  />
+                  <div className="flex items-center justify-end gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setShowRestNoteComposer(false)}
+                      className="min-h-[36px] px-3 rounded-xl text-xs font-medium text-[#5E6B63] dark:text-[#98A69D] hover:bg-black/5 dark:hover:bg-white/5"
+                    >
+                      {isEn ? 'Cancel' : 'ยกเลิก'}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={!restNoteText.trim()}
+                      onClick={() => {
+                        const content = restNoteText.trim();
+                        if (!content) return;
+                        onAddBuJoEntry({
+                          date: todayKey,
+                          type: 'note',
+                          content,
+                          topic: 'บันทึกวันพักใจ',
+                          folder: 'หน้าหลัก',
+                          tags: inferAutoTags({
+                            type: 'note',
+                            topic: 'บันทึกวันพักใจ',
+                            folder: 'หน้าหลัก',
+                            content,
+                          }),
+                          dimension: 'mental',
+                          reminderEnabled: false,
+                        });
+                        setRestNoteText('');
+                        setShowRestNoteComposer(false);
+                        onActionToast?.(
+                          isEn ? 'Note saved gently' : 'บันทึกโน้ตเรียบร้อยแล้วค่ะ',
+                          content
+                        );
+                      }}
+                      className="min-h-[36px] px-4 rounded-xl bg-[var(--accent)] hover:bg-[var(--accent-hover)] disabled:opacity-45 text-white text-xs font-semibold transition-colors"
+                    >
+                      {isEn ? 'Save Note' : 'บันทึกโน้ต'}
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {/* Collapsible Extra Tools (Tarot, Lucky Colors, Talk to Sister) */}
+              <div className="pt-0.5 space-y-2">
+                <button
+                  type="button"
+                  onClick={() => setShowExtraRestTools((prev) => !prev)}
+                  className="min-h-[32px] px-2.5 rounded-xl text-[11px] font-medium text-[#5E6B63] dark:text-[#98A69D] hover:text-[var(--accent)] dark:hover:text-[var(--accent-dark-text)] inline-flex items-center gap-1 transition-colors"
+                >
+                  {showExtraRestTools ? (
+                    <ChevronUp className="w-3.5 h-3.5 shrink-0" />
+                  ) : (
+                    <ChevronDown className="w-3.5 h-3.5 shrink-0" />
+                  )}
+                  <span>
+                    {showExtraRestTools
+                      ? isEn
+                        ? 'Hide other tools'
+                        : 'ซ่อนเครื่องมืออื่น'
+                      : isEn
+                      ? 'More tools'
+                      : 'ดูเครื่องมืออื่น'}
+                  </span>
+                </button>
+
+                {showExtraRestTools && (
+                  <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                    <button
+                      type="button"
+                      onClick={() => onOpenTimeAssistant(currentPeriod, 'tarot')}
+                      className="min-h-[36px] px-3 rounded-xl bg-white/85 dark:bg-[#17211C] border border-black/10 dark:border-white/15 text-xs font-medium text-[#1A2620] dark:text-[#EDF2EE] hover:border-[var(--accent)] transition-colors inline-flex items-center gap-1.5 whitespace-nowrap"
+                    >
+                      <span aria-hidden="true">🔮</span>
+                      <span>{isEn ? 'Tarot' : 'ไพ่ทาโรต์'}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onOpenTimeAssistant(currentPeriod, 'colors')}
+                      className="min-h-[36px] px-3 rounded-xl bg-white/85 dark:bg-[#17211C] border border-black/10 dark:border-white/15 text-xs font-medium text-[#1A2620] dark:text-[#EDF2EE] hover:border-[var(--accent)] transition-colors inline-flex items-center gap-1.5 whitespace-nowrap"
+                    >
+                      <span aria-hidden="true">🎨</span>
+                      <span>{isEn ? 'Lucky Colors' : 'สีมงคล'}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onOpenTimeAssistant()}
+                      className="min-h-[36px] px-3 rounded-xl bg-white/85 dark:bg-[#17211C] border border-black/10 dark:border-white/15 text-xs font-medium text-[var(--accent)] dark:text-[var(--accent-dark-text)] hover:border-[var(--accent)] transition-colors inline-flex items-center gap-1.5 whitespace-nowrap"
+                    >
+                      <Sparkles className="w-3.5 h-3.5 shrink-0" />
+                      <span>{isEn ? 'Open Daily Sister' : 'หน้าพี่สาวประจำวัน'}</span>
+                    </button>
+                  </div>
+                )}
+              </div>
             </div>
           </section>
 
           {/* 2. Minimal 3-Second Mood Check-In */}
-          <section className="rounded-3xl bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 p-4 sm:p-5 space-y-3">
+          <section
+            ref={restMoodSectionRef}
+            className="rounded-3xl bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 p-4 sm:p-5 space-y-3 scroll-mt-20"
+          >
             <div className="flex items-center justify-between gap-2">
               <h3 className="text-sm font-semibold text-[#1A2620] dark:text-white">
-                {isEn ? '3-Second Gentle Mood Check-In' : 'เช็กอินอารมณ์ 3 วินาที'}
+                {isEn ? '3-Second Gentle Mood Check-In' : 'เช็กอินความรู้สึก 3 วินาที'}
               </h3>
               <span className="text-[11px] text-[#5E6B63] dark:text-[#98A69D]">
                 {isEn ? 'No pressure — tap how you feel' : 'แตะบอกความรู้สึกตอนนี้ได้เลย'}
@@ -990,8 +1105,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 </h3>
                 <p className="text-xs text-[#2F6B4F] dark:text-[#86CEA6] mt-0.5 break-words">
                   {isEn
-                    ? 'All cats are cozy and their hunger is paused for your Rest Day.'
-                    : 'น้องแมวทุกตัวกำลังนอนพักเป็นเพื่อน ความอิ่มและความสุขถูกแช่แข็งไว้อย่างปลอดภัย'}
+                    ? 'All cats are napping gently beside you — their energy is safe all day.'
+                    : 'น้องแมวทุกตัวกำลังนอนพักเป็นเพื่อนคุณ พี่ช่วยดูแลพลังงานให้น้องไม่ลดตลอดวันนี้แล้วค่ะ'}
                 </p>
               </div>
               <button
@@ -1019,6 +1134,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 onSelectCat={(catId) => setSelectedMiniCatId(catId)}
                 pettedCatId={miniPettedCatId}
                 eatingCatId={miniEatingCatId}
+                isRestDay={isRestDayToday}
                 placedItems={state.placedCatRoomItems}
                 language={state.language}
               />
@@ -2481,12 +2597,6 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                         type="button"
                         onClick={() => {
                           onToggleRestDay(true);
-                          onActionToast?.(
-                            isEn ? '🌿 Rest Day Mode enabled' : '🌿 เปิดโหมดวันนี้ขอพักใจแล้ว',
-                            isEn
-                              ? 'Cat hunger & streak are safely frozen for today.'
-                              : 'แช่แข็งความอิ่มน้องแมวและรักษาสถิติให้ตลอดวันนี้แล้ว พักให้สบายนะคะ'
-                          );
                         }}
                         title={isEn ? 'Rest Day Mode' : 'โหมดวันนี้ขอพักใจ'}
                         className="min-h-[34px] px-2.5 rounded-xl bg-[#FAF8F4] dark:bg-white/6 border border-black/10 dark:border-white/15 text-[11px] font-medium text-[#324039] dark:text-[#D1DDD6] hover:border-[var(--accent)] transition-colors inline-flex items-center gap-1 whitespace-nowrap shrink-0"
@@ -2526,6 +2636,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                     onSelectCat={(catId) => setSelectedMiniCatId(catId)}
                     pettedCatId={miniPettedCatId}
                     eatingCatId={miniEatingCatId}
+                    isRestDay={isRestDayToday}
                     placedItems={state.placedCatRoomItems}
                     language={state.language}
                   />
@@ -2936,6 +3047,61 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           </div>
         );
       })()}
+      {/* Confirm Dialog before exiting Rest Day Mode */}
+      {confirmExitRestDayOpen && (
+        <div
+          className="fixed inset-0 z-50 bg-black/45 backdrop-blur-xs flex items-center justify-center p-4"
+          onClick={() => setConfirmExitRestDayOpen(false)}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="exit-rest-day-title"
+            className="w-full max-w-sm rounded-3xl bg-[#FAF8F4] dark:bg-[#17211C] border border-black/10 dark:border-white/12 shadow-xl p-5 space-y-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="space-y-1.5 text-center">
+              <div className="text-2xl" aria-hidden="true">
+                🌿
+              </div>
+              <h3
+                id="exit-rest-day-title"
+                className="text-base font-bold text-[#1A2620] dark:text-white leading-snug"
+              >
+                {isEn
+                  ? 'Ready to show your goals normally again?'
+                  : 'ต้องการกลับมาแสดงเป้าหมายตามปกติแล้วใช่ไหมคะ?'}
+              </h3>
+              <p className="text-xs text-[#5E6B63] dark:text-[#98A69D] leading-relaxed">
+                {isEn
+                  ? 'Your daily goals and task lists will reappear right away.'
+                  : 'รายการเป้าหมายและงานประจำวันจะกลับมาแสดงตามปกติค่ะ'}
+              </p>
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => setConfirmExitRestDayOpen(false)}
+                className="min-h-[42px] px-3 rounded-2xl border border-black/10 dark:border-white/15 bg-white dark:bg-white/5 text-xs sm:text-sm font-semibold text-[#324039] dark:text-[#D1DDD6] hover:border-[var(--accent)] transition-colors"
+              >
+                {isEn ? 'Keep Resting' : 'พักต่ออีกหน่อย'}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setConfirmExitRestDayOpen(false);
+                  setShowExtraRestTools(false);
+                  setShowRestNoteComposer(false);
+                  onToggleRestDay?.(false);
+                }}
+                className="min-h-[42px] px-3 rounded-2xl bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white text-xs sm:text-sm font-semibold transition-colors shadow-2xs"
+              >
+                {isEn ? 'Switch Back' : 'กลับมาโหมดปกติ'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

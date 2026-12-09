@@ -445,7 +445,7 @@ export const FirstTimeOnboardingModal: React.FC<FirstTimeOnboardingModalProps> =
   const handleTrialFeed = () => {
     setTrialFed(true);
     setSparkleBurst(true);
-    window.setTimeout(() => setSparkleBurst(false), 1100);
+    window.setTimeout(() => setSparkleBurst(false), 1400);
   };
 
   const handleCompleteGoalAndFinish = () => {
@@ -1181,10 +1181,30 @@ export const FirstTimeOnboardingModal: React.FC<FirstTimeOnboardingModalProps> =
                 </div>
               )}
 
-              <div className="p-3.5 rounded-2xl bg-white dark:bg-[#17211C] border border-[#2F6B4F]/20 text-xs sm:text-sm text-[#1A2620] dark:text-[#EDF2EE] leading-relaxed">
-                {isEn
-                  ? 'Hi there! I am your Daily Sister. Let us start super gently — pick 1 small habit you would love to try today, and a kitten will arrive to cheer you on!'
-                  : 'สวัสดีค่ะ พี่สาวประจำวันเองนะ 🌿 มาเริ่มต้นแบบไม่กดดันกันเถอะ เลือกเป้าหมายง่ายๆ แค่ 1 อย่างด้านล่าง แล้วจะมีน้องแมวตัวแรกมารออยู่เป็นเพื่อนเลย!'}
+              <div className="p-3.5 rounded-2xl bg-white dark:bg-[#17211C] border border-[#2F6B4F]/20 text-xs sm:text-sm text-[#1A2620] dark:text-[#EDF2EE] leading-relaxed space-y-2">
+                <p>
+                  {isEn
+                    ? 'Hi there! I am your Daily Sister. Let us start super gently — pick 1 small habit you would love to try today, and a kitten will arrive to cheer you on!'
+                    : 'สวัสดีค่ะ พี่สาวประจำวันเองนะ 🌿 มาเริ่มต้นแบบไม่กดดันกันเถอะ เลือกเป้าหมายง่ายๆ แค่ 1 อย่างด้านล่าง แล้วจะมีน้องแมวตัวแรกมารออยู่เป็นเพื่อนเลย!'}
+                </p>
+                <p className="text-[11px] sm:text-xs font-medium text-[#2F6B4F] dark:text-[#7AC49D]">
+                  {isEn
+                    ? 'No need to aim huge — start with something small and genuinely doable today.'
+                    : 'ไม่ต้องตั้งเป้าให้ยิ่งใหญ่ เริ่มจากสิ่งเล็กๆ ที่ทำได้จริงก่อนนะ'}
+                </p>
+              </div>
+
+              {/* Clear Goal Selection Status Badge */}
+              <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-2xl bg-[#2F6B4F]/10 dark:bg-[#2F6B4F]/20 border border-[#2F6B4F]/25">
+                <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#2F6B4F] dark:text-[#86CEA6]">
+                  <span className="w-4 h-4 rounded-full bg-[#2F6B4F] text-white inline-flex items-center justify-center shrink-0">
+                    <Check className="w-2.5 h-2.5" />
+                  </span>
+                  <span>{isEn ? '1 goal selected' : 'เลือกแล้ว 1 เป้าหมาย'}</span>
+                </span>
+                <span className="text-xs font-medium text-[#1A2620] dark:text-[#EDF2EE] truncate max-w-[65%]">
+                  {activeGoalTitle}
+                </span>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
@@ -1354,16 +1374,58 @@ export const FirstTimeOnboardingModal: React.FC<FirstTimeOnboardingModalProps> =
           {/* STAGE 2, SUB-STEP 3: INTERACTIVE TRIAL (+1 LOG & FEED CAT) */}
           {stage === 'goal' && goalSubStep === 3 && (
             <div className="space-y-4">
-              <div className="rounded-3xl bujo-dots bg-gradient-to-b from-[#FFFDF7] to-[#EEF8F2] dark:from-[#1B2520] dark:to-[#131C18] border border-[#2F6B4F]/25 p-5 flex flex-col items-center text-center relative overflow-hidden">
+              <div className="rounded-3xl bujo-dots bg-gradient-to-b from-[#FFFDF7] to-[#EEF8F2] dark:from-[#1B2520] dark:to-[#131C18] border border-[#2F6B4F]/25 px-5 pt-7 pb-5 flex flex-col items-center text-center relative overflow-hidden">
                 {sparkleBurst && (
                   <div className="absolute inset-0 pointer-events-none flex items-center justify-center">
                     <Sparkles className="w-12 h-12 text-amber-400 animate-ping opacity-75" />
                   </div>
                 )}
+
+                {/* Cute Feeding Speech Bubble + Floating Hearts when user feeds the first cat */}
+                {trialFed && (
+                  <>
+                    <div
+                      role="status"
+                      className="relative mb-2 px-3 py-1.5 rounded-2xl bg-white dark:bg-[#1D2822] border border-amber-400/55 text-xs font-semibold text-[#1A2620] dark:text-[#EDF2EE] shadow-md max-w-[95%]"
+                    >
+                      {isEn
+                        ? 'Yum! Thank you for taking care of yourself 💛'
+                        : 'งั่มๆ อร่อยจัง! ขอบคุณที่ดูแลตัวเองนะ 💛'}
+                      <span
+                        aria-hidden="true"
+                        className="absolute -bottom-1 left-1/2 -translate-x-1/2 w-2.5 h-2.5 rotate-45 bg-white dark:bg-[#1D2822] border-r border-b border-amber-400/55"
+                      />
+                    </div>
+                    <div
+                      aria-hidden="true"
+                      className="pointer-events-none absolute top-14 left-1/2 -translate-x-1/2 z-20 flex items-center gap-5"
+                    >
+                      <span
+                        className="cat-heart-burst text-lg drop-shadow-xs"
+                        style={{ animationDelay: '0ms' }}
+                      >
+                        ❤️
+                      </span>
+                      <span
+                        className="cat-heart-burst text-base drop-shadow-xs -mt-2"
+                        style={{ animationDelay: '150ms' }}
+                      >
+                        💛
+                      </span>
+                      <span
+                        className="cat-heart-burst text-lg drop-shadow-xs"
+                        style={{ animationDelay: '280ms' }}
+                      >
+                        🩷
+                      </span>
+                    </div>
+                  </>
+                )}
+
                 <CatSvg
                   coat={activeCoat}
                   stage={1}
-                  animState={catAnimState}
+                  animState={trialFed ? (sparkleBurst ? 'eating' : 'happy') : catAnimState}
                   variantSeed={`onboarding-${activeCoat}`}
                   size={128}
                 />
@@ -1418,38 +1480,61 @@ export const FirstTimeOnboardingModal: React.FC<FirstTimeOnboardingModalProps> =
                   )}
                 </button>
 
-                <button
-                  type="button"
-                  disabled={!trialLogged || trialFed}
-                  onClick={handleTrialFeed}
-                  className={`w-full min-h-[48px] px-4 rounded-2xl text-sm font-semibold flex items-center justify-between gap-2 transition-all ${
-                    trialFed
-                      ? 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border border-emerald-300/60 dark:border-emerald-700/50'
-                      : trialLogged
-                      ? 'bg-[#C26D27] hover:bg-[#A65B1D] text-white shadow-sm'
-                      : 'bg-black/5 dark:bg-white/5 text-[#536159] dark:text-[#A6B4AB] border border-black/8 dark:border-white/8 cursor-not-allowed'
-                  }`}
-                >
-                  <span className="flex items-center gap-2 min-w-0">
-                    {trialFed ? (
-                      <Check className="w-4 h-4 shrink-0" />
-                    ) : (
-                      <Utensils className="w-4 h-4 shrink-0" />
-                    )}
-                    <span className="truncate">
-                      {trialFed
-                        ? isEn
-                          ? `${displayCatName} loved it! Happiness 96%`
-                          : `${displayCatName} กินอิ่มอร่อยมากเลย! ความสุข 96%`
-                        : isEn
-                        ? `Feed ${displayCatName}`
-                        : `ป้อนอาหารให้${displayCatName}`}
+                {trialLogged && !trialFed && (
+                  <div
+                    role="status"
+                    className="px-3 py-2 rounded-xl bg-amber-50 dark:bg-amber-950/35 border border-amber-300/60 dark:border-amber-700/50 text-[11px] sm:text-xs font-medium text-amber-900 dark:text-amber-200 text-center leading-snug"
+                  >
+                    {isEn
+                      ? `Nice! You earned +55 🐟 from completing your goal — tap below to feed ${displayCatName} right away!`
+                      : `เยี่ยมเลย! คุณได้รับปลา +55 🐟 จากการทำเป้าหมายสำเร็จแล้ว กดป้อนให้${displayCatName}ด้านล่างได้เลย!`}
+                  </div>
+                )}
+
+                <div className="space-y-1.5">
+                  <button
+                    type="button"
+                    disabled={!trialLogged || trialFed}
+                    onClick={handleTrialFeed}
+                    className={`w-full min-h-[48px] px-4 rounded-2xl text-sm font-semibold flex items-center justify-between gap-2 transition-all ${
+                      trialFed
+                        ? 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border border-emerald-300/60 dark:border-emerald-700/50'
+                        : trialLogged
+                        ? 'bg-gradient-to-r from-[#EA580C] to-[#D97706] hover:from-[#DC4E07] hover:to-[#C26D27] text-white shadow-md ring-2 ring-amber-400/55 animate-pulse cursor-pointer'
+                        : 'bg-black/5 dark:bg-white/5 text-[#536159] dark:text-[#A6B4AB] border border-black/8 dark:border-white/8 cursor-not-allowed'
+                    }`}
+                  >
+                    <span className="flex items-center gap-2 min-w-0">
+                      {trialFed ? (
+                        <Check className="w-4 h-4 shrink-0" />
+                      ) : (
+                        <Utensils className="w-4 h-4 shrink-0" />
+                      )}
+                      <span className="truncate">
+                        {trialFed
+                          ? isEn
+                            ? `${displayCatName} loved it! Happiness 96%`
+                            : `${displayCatName} กินอิ่มอร่อยมากเลย! ความสุข 96%`
+                          : isEn
+                          ? `Feed ${displayCatName} now!`
+                          : `ป้อนอาหารให้${displayCatName}เลย!`}
+                      </span>
                     </span>
-                  </span>
-                  {trialLogged && !trialFed && (
-                    <span className="text-xs font-mono-num opacity-90 shrink-0">-25 🐟</span>
+                    {trialLogged && !trialFed && (
+                      <span className="text-xs font-mono-num font-bold opacity-95 shrink-0">
+                        -25 🐟
+                      </span>
+                    )}
+                  </button>
+
+                  {!trialLogged && (
+                    <p className="text-[11px] sm:text-xs text-[#5E6B63] dark:text-[#98A69D] text-center px-2 leading-snug">
+                      {isEn
+                        ? 'Tap Check-in on the goal above first to earn +55 🐟 to feed your kitten'
+                        : 'กดเช็กอินเป้าหมายด้านบนก่อน เพื่อรับปลา +55 มาให้อาหารน้องแมว'}
+                    </p>
                   )}
-                </button>
+                </div>
               </div>
 
               {trialFed && (

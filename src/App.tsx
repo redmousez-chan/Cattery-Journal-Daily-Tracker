@@ -2873,10 +2873,7 @@ export default function App() {
     if (nextEnabled) {
       setActiveGoalReminder(null);
       showActionToast(
-        isEn ? '🌿 Rest Day Mode Activated' : '🌿 เปิดโหมดวันนี้ขอพักใจแล้ว',
-        isEn
-          ? 'Cat hunger & your streaks are safely frozen for today. Rest easy!'
-          : 'แช่แข็งความหิวน้องแมวและรักษาสถิติให้ตลอดวันนี้แล้ว พักผ่อนได้เต็มที่เลยนะ'
+        isEn ? '🌿 Rest Day Mode Activated' : '🌿 เปิดโหมดวันนี้ขอพักใจแล้ว'
       );
     } else {
       showActionToast(
@@ -4306,6 +4303,7 @@ export default function App() {
         calendarEvents={state.calendarEvents}
         todayTransactionsCount={todayTransactionsCount}
         goals={state.goals}
+        cats={state.cats}
         budgetSettings={state.budgetSettings}
         customActivities={state.customActivities || []}
         routineReminders={state.routineReminders}
@@ -4387,6 +4385,15 @@ export default function App() {
         onSaveTarotDraw={(draw) => saveTarotDraw(todayKey, draw)}
         onToggleRestDay={handleToggleRestDay}
         onJumpToPlanner={() => handleSetActiveTab('planner')}
+        onVisitCatHouse={() => {
+          setAssistantOpen(false);
+          handleSetActiveTab('garden');
+        }}
+        onOpenInsights={() => openHistoryInsights('all')}
+        onPlanNextWeek={() => {
+          setPlannerLaunchTarget({ horizon: 'week' });
+          handleSetActiveTab('planner');
+        }}
         onNavigateAfterSave={handleAssistantNavigateAfterSave}
         onActionToast={showActionToast}
         isPro={isPro}

@@ -28,6 +28,10 @@ import {
   BookOpen,
   Lock,
   PenLine,
+  Heart,
+  Smile,
+  ChevronDown,
+  ChevronUp,
 } from 'lucide-react';
 import {
   ACTIVITY_CATEGORY_META,
@@ -78,11 +82,14 @@ import {
   isPrePeriodPmsWindow,
 } from '../utils/periodTracker';
 import { FREE_MAX_GOALS, type ProPaywallReason } from '../services/proEntitlement';
+import { computeWeekendWeeklySummary } from '../utils/weekendWeeklySummary';
+import { WeekendWeeklySummaryCard } from './WeekendWeeklySummaryCard';
 import type {
   AppLanguage,
   BudgetSettings,
   BuJoEntry,
   CalendarEventItem,
+  CompanionCat,
   CustomActivityItem,
   CustomDayStartSettings,
   DailyTrackerLog,
@@ -309,6 +316,7 @@ interface TimeAssistantModalProps {
   calendarEvents?: CalendarEventItem[];
   todayTransactionsCount?: number;
   goals: Goal[];
+  cats?: CompanionCat[];
   budgetSettings?: BudgetSettings;
   customActivities?: CustomActivityItem[];
   routineReminders?: string[];
@@ -371,6 +379,9 @@ interface TimeAssistantModalProps {
   onCreateSuggestedGoal?: (dimension: LifeDimension, template?: SampleGoalTemplate) => void;
   onSaveTarotDraw: (draw: TarotDraw) => void;
   onJumpToPlanner: () => void;
+  onVisitCatHouse?: () => void;
+  onOpenInsights?: () => void;
+  onPlanNextWeek?: () => void;
   onNavigateAfterSave?: (dest: AssistantSaveDest) => void;
   onActionToast?: (title: string, detail?: string) => void;
   isPro?: boolean;
@@ -431,6 +442,7 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
   calendarEvents = [],
   todayTransactionsCount = 0,
   goals,
+  cats = [],
   budgetSettings,
   customActivities = [],
   routineReminders = [],
@@ -465,6 +477,9 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
   onCreateSuggestedGoal,
   onSaveTarotDraw,
   onJumpToPlanner,
+  onVisitCatHouse,
+  onOpenInsights,
+  onPlanNextWeek,
   onNavigateAfterSave,
   onActionToast,
   isPro = false,
@@ -626,6 +641,10 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
   const [bedtimeSubEmotionOpen, setBedtimeSubEmotionOpen] = useState(false);
   // Collapsible Quick Action Pill panel per period (keeps modal short & scannable)
   const [openQuickPanel, setOpenQuickPanel] = useState<string | null>(null);
+  const [showExtraRestTools, setShowExtraRestTools] = useState(false);
+  const [confirmExitRestDayOpen, setConfirmExitRestDayOpen] = useState(false);
+  const [restSubEmotionOpen, setRestSubEmotionOpen] = useState(false);
+  const [restEncouragementAccepted, setRestEncouragementAccepted] = useState(false);
   const [quickDailyNoteText, setQuickDailyNoteText] = useState('');
   const quickDailyNoteInputRef = useRef<HTMLTextAreaElement | null>(null);
   const toggleQuickPanel = (panelId: string) =>
@@ -712,17 +731,23 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
       setPmsNote('');
       setCustomFocusNote('');
       setFocusCardReopened(false);
+      setConfirmExitRestDayOpen(false);
+      setRestEncouragementAccepted(false);
       if (initialMorningTab === 'tarot') {
         setMorningTab('tarot');
         setOpenQuickPanel('global-tarot');
+        setShowExtraRestTools(true);
       } else if (initialMorningTab === 'colors') {
         setMorningTab('colors');
         setOpenQuickPanel('global-colors');
+        setShowExtraRestTools(true);
       } else if (initialMorningTab) {
         setMorningTab(initialMorningTab === 'dream' ? 'focus' : initialMorningTab);
         setOpenQuickPanel(null);
+        setShowExtraRestTools(false);
       } else {
         setOpenQuickPanel(null);
+        setShowExtraRestTools(false);
       }
     }
     wasOpenRef.current = isOpen;
@@ -1144,26 +1169,16 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
               <button
                 type="button"
                 onClick={() => {
-                  const nextVal = !Boolean(todayLog.restDay);
-                  onToggleRestDay(nextVal);
-                  showSaved(
-                    nextVal
-                      ? isEn
-                        ? '🌿 Rest Day enabled — cat hunger & streak frozen for today.'
-                        : '🌿 เปิดโหมดพักใจแล้ว — แช่แข็งความอิ่มน้องแมวและรักษาสถิติให้ทั้งวันค่ะ'
-                      : isEn
-                      ? 'Returned to Normal Mode.'
-                      : 'กลับมาโหมดปกติเรียบร้อยแล้วค่ะ'
-                  );
-                  onActionToast?.(
-                    nextVal
-                      ? isEn
-                        ? '🌿 Rest Day Mode enabled'
-                        : '🌿 เปิดโหมดวันนี้ขอพักใจแล้ว'
-                      : isEn
-                      ? 'Returned to Normal Mode'
-                      : 'กลับมาโหมดปกติแล้ว'
-                  );
+                  const isCurrentlyResting = Boolean(todayLog.restDay);
+                  if (isCurrentlyResting) {
+                    setConfirmExitRestDayOpen(true);
+                    return;
+                  }
+                  setShowExtraRestTools(false);
+                  setOpenQuickPanel(null);
+                  setRestEncouragementAccepted(false);
+                  setSavedNotice('');
+                  onToggleRestDay(true);
                 }}
                 className={`shrink-0 min-h-[34px] px-2.5 py-1 rounded-xl border text-xs font-semibold transition-colors inline-flex items-center gap-1.5 whitespace-nowrap ${
                   todayLog.restDay
@@ -1227,13 +1242,13 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
             <div className="px-3.5 py-2.5 rounded-2xl bg-[#EAF4EE] dark:bg-[#172B21] border border-[#2F6B4F]/25 flex flex-wrap items-center justify-between gap-2 text-xs">
               <span className="text-[#23543D] dark:text-[#9AD9B8] font-medium leading-relaxed">
                 {isEn
-                  ? '🌿 Rest Day active — Cat hunger is frozen and your streak is safe today.'
-                  : '🌿 โหมดพักใจกำลังทำงาน — แช่แข็งความอิ่มน้องแมวและรักษาสถิติต่อเนื่องให้ทั้งวันแล้ว พักผ่อนได้เต็มที่นะ'}
+                  ? 'Today is our gentle Rest Day 🌿 I am looking after your cats and keeping your streak safe — no need to worry about goals, just rest easy.'
+                  : 'วันนี้เป็นวันพักของเรานะ 🌿 พี่ดูแลน้องแมวและรักษาวันต่อเนื่องให้เรียบร้อยแล้ว ไม่ต้องกังวลเรื่องเป้าหมาย พักให้สบายใจได้เลย'}
               </span>
               {onToggleRestDay && (
                 <button
                   type="button"
-                  onClick={() => onToggleRestDay(false)}
+                  onClick={() => setConfirmExitRestDayOpen(true)}
                   className="text-[11px] font-semibold text-[#2F6B4F] dark:text-[#8AD0AA] underline whitespace-nowrap shrink-0"
                 >
                   {isEn ? 'Switch back' : 'กลับมาโหมดปกติ'}
@@ -1242,7 +1257,8 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
             </div>
           )}
 
-          {/* Interactive Period Tabs (Warm Cream & Terracotta) */}
+          {/* Interactive Period Tabs (Hidden by default on Rest Day to reduce visual stimulation) */}
+          {(!todayLog.restDay || showExtraRestTools) && (
           <div className="space-y-1.5">
             <div className="flex flex-wrap items-center gap-1 p-1 rounded-2xl bg-[#FAF5EC] dark:bg-white/5 border border-[#E5D4C1]/70 dark:border-white/10 max-w-full">
               {[
@@ -1306,6 +1322,7 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
               })}
             </div>
           </div>
+          )}
         </div>
 
         {/* Content Body */}
@@ -1366,8 +1383,13 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
               : '';
             const stepIncrementFormatted = stepIncrement.toLocaleString(isEn ? 'en-US' : 'th-TH');
             const nudgeUnitSuffix = dueGoalNudge?.unit ? ` ${dueGoalNudge.unit}` : '';
+            const restDayGreetingLine = isEn
+              ? 'Try sipping a warm drink or listening to some soft music today — I am right here keeping you company 💛'
+              : 'วันนี้ลองหาเครื่องดื่มอุ่นๆ จิบ หรือเปิดเพลงเบาๆ ฟังให้สบายใจนะ พี่อยู่เป็นเพื่อนตรงนี้เสมอค่ะ 💛';
             const bubbleLine =
-              dueGoalNudge && mindfulOffset % 2 === 0
+              todayLog.restDay && mindfulOffset === 0
+                ? restDayGreetingLine
+                : dueGoalNudge && mindfulOffset % 2 === 0
                 ? getGentleReminderMessage(
                     nudgeActionLabel,
                     currentHour,
@@ -1377,6 +1399,10 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
                 : sisterChat.primary;
 
             const handlePrimaryBubbleAction = () => {
+              if (todayLog.restDay) {
+                setRestEncouragementAccepted(true);
+                return;
+              }
               if (dueGoalNudge && onLogGoalProgress) {
                 onLogGoalProgress(dueGoalNudge.id, stepIncrement);
                 markCardCompleted(`goal-nudge-${dueGoalNudge.id}`);
@@ -1454,10 +1480,22 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
                       <button
                         type="button"
                         onClick={handlePrimaryBubbleAction}
-                        className="min-h-[34px] px-3.5 rounded-xl bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white text-xs font-semibold inline-flex items-center gap-1 transition-colors whitespace-nowrap shadow-2xs"
+                        className={`min-h-[34px] px-3.5 rounded-xl text-xs font-semibold inline-flex items-center gap-1 transition-colors whitespace-nowrap shadow-2xs ${
+                          todayLog.restDay && restEncouragementAccepted
+                            ? 'bg-amber-500/15 text-amber-800 dark:text-amber-200 border border-amber-400/40'
+                            : 'bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white'
+                        }`}
                       >
                         <span>
-                          {dueGoalNudge
+                          {todayLog.restDay
+                            ? restEncouragementAccepted
+                              ? isEn
+                                ? 'Received with warmth 💛'
+                                : 'รับกำลังใจไว้แล้วนะ 💛'
+                              : isEn
+                              ? 'Receive Encouragement 💛'
+                              : 'รับกำลังใจแล้ว 💛'
+                            : dueGoalNudge
                             ? isEn
                               ? `Done (+${stepIncrementFormatted}${nudgeUnitSuffix}) ✓`
                               : `ทำแล้ว (+${stepIncrementFormatted}${nudgeUnitSuffix}) ✓`
@@ -1468,7 +1506,10 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
                       </button>
                       <button
                         type="button"
-                        onClick={() => setMindfulOffset((prev) => prev + 1)}
+                        onClick={() => {
+                          setRestEncouragementAccepted(false);
+                          setMindfulOffset((prev) => prev + 1);
+                        }}
                         className="min-h-[34px] px-3 rounded-xl bg-white/90 dark:bg-white/6 border border-[#E5D4C1] dark:border-[#4A3B30] text-xs font-medium text-[#7A5E48] dark:text-[#D5C3B3] hover:border-[var(--accent)] transition-colors whitespace-nowrap"
                       >
                         {isEn ? 'Chat more' : 'คุยต่ออีกนิด'}
@@ -1480,7 +1521,184 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
             );
           })()}
 
-          {/* Global 1-Tap Utility Chips: Daily Tarot & Lucky Colors (Accessible from ALL time tabs) */}
+          {/* Rest Day Calm Quick Actions: Only 3 gentle activities + subtle "More tools" expander */}
+          {todayLog.restDay && (
+            <div className="space-y-3">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                <button
+                  type="button"
+                  onClick={() => toggleQuickPanel('rest-mood')}
+                  className={`min-h-[44px] px-3.5 rounded-2xl border text-xs sm:text-[13px] font-semibold inline-flex items-center justify-center gap-2 transition-colors ${
+                    openQuickPanel === 'rest-mood'
+                      ? 'bg-[var(--accent)] text-white border-[var(--accent)] shadow-2xs'
+                      : 'bg-[#FFFDF9] dark:bg-white/5 border-[#E5D4C1] dark:border-white/12 text-[#4A3525] dark:text-[#F4ECE4] hover:border-[var(--accent)]'
+                  }`}
+                >
+                  <Smile className="w-4 h-4 shrink-0" />
+                  <span>
+                    {todayLog.moodScore
+                      ? isEn
+                        ? 'Mood Check-in ✓'
+                        : 'เช็กอินความรู้สึก ✓'
+                      : isEn
+                      ? 'Mood Check-in'
+                      : 'เช็กอินความรู้สึก'}
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={openQuickDailyNotePanel}
+                  className={`min-h-[44px] px-3.5 rounded-2xl border text-xs sm:text-[13px] font-semibold inline-flex items-center justify-center gap-2 transition-colors ${
+                    openQuickPanel === 'quick-daily-note'
+                      ? 'bg-[var(--accent)] text-white border-[var(--accent)] shadow-2xs'
+                      : 'bg-[#FFFDF9] dark:bg-white/5 border-[#E5D4C1] dark:border-white/12 text-[#4A3525] dark:text-[#F4ECE4] hover:border-[var(--accent)]'
+                  }`}
+                >
+                  <PenLine className="w-4 h-4 shrink-0" />
+                  <span>{isEn ? '+ Note' : '+ โน้ต'}</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (onVisitCatHouse) {
+                      onVisitCatHouse();
+                    } else {
+                      onClose();
+                    }
+                  }}
+                  className="min-h-[44px] px-3.5 rounded-2xl border bg-[#FFFDF9] dark:bg-white/5 border-[#E5D4C1] dark:border-white/12 text-[#4A3525] dark:text-[#F4ECE4] hover:border-[var(--accent)] text-xs sm:text-[13px] font-semibold inline-flex items-center justify-center gap-2 transition-colors"
+                >
+                  <Heart className="w-4 h-4 text-[#C44D6D] shrink-0" />
+                  <span>{isEn ? 'Pet Your Cats' : 'ไปลูบหัวน้องแมว'}</span>
+                </button>
+              </div>
+
+              {openQuickPanel === 'rest-mood' && (
+                <div className="p-3.5 rounded-2xl bg-[#FFFDF9] dark:bg-[#17211C] border border-[#E5D4C1] dark:border-white/12 space-y-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-semibold text-[#4A3525] dark:text-[#F4ECE4]">
+                      {isEn ? 'How does your heart feel right now?' : 'ตอนนี้ใจของเรารู้สึกแบบไหนคะ?'}
+                    </span>
+                    <span className="text-[11px] text-[#7A5E48] dark:text-[#C8B7A6]">
+                      {isEn ? 'Tap gently' : 'แตะเลือกเบาๆ ได้เลย'}
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-5 gap-1.5">
+                    {([5, 4, 3, 2, 1] as const).map((score) => {
+                      const meta = MOOD_META[score];
+                      const active = todayLog.moodScore === score;
+                      return (
+                        <button
+                          key={score}
+                          type="button"
+                          onClick={() => {
+                            const validSubIds = new Set(
+                              SUB_EMOTION_GROUPS[score].options.map((o) => o.id)
+                            );
+                            const preservedSubs = (todayLog.subEmotions || []).filter((id) =>
+                              validSubIds.has(id)
+                            );
+                            onUpdateDailyLog({ moodScore: score, subEmotions: preservedSubs });
+                            setRestSubEmotionOpen(true);
+                            showSaved(
+                              isEn
+                                ? `Saved mood: ${meta.emoji} ${meta.shortEn}`
+                                : `เช็กอินความรู้สึกแล้ว: ${meta.emoji} ${meta.shortTh}`
+                            );
+                          }}
+                          className={`min-h-[58px] rounded-2xl border-2 flex flex-col items-center justify-center gap-1 transition-all ${
+                            active
+                              ? 'shadow-xs'
+                              : 'border-black/8 dark:border-white/10 bg-[#FAF5EC]/70 dark:bg-white/5 hover:border-[var(--accent)]'
+                          }`}
+                          style={
+                            active
+                              ? {
+                                  borderColor: meta.colorHex,
+                                  backgroundColor: `${meta.colorHex}1F`,
+                                }
+                              : undefined
+                          }
+                        >
+                          <span className="text-xl leading-none" aria-hidden="true">
+                            {meta.emoji}
+                          </span>
+                          <span className="text-[10px] font-medium truncate max-w-full px-1">
+                            {isEn ? meta.shortEn : meta.shortTh}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                  {todayLog.moodScore && (
+                    <SubEmotionPicker
+                      moodScore={todayLog.moodScore}
+                      selected={todayLog.subEmotions || []}
+                      isOpen={restSubEmotionOpen}
+                      language={language}
+                      compact
+                      onChange={(nextSubs) => onUpdateDailyLog({ subEmotions: nextSubs })}
+                      onSkip={() => setRestSubEmotionOpen(false)}
+                      onDone={() => setRestSubEmotionOpen(false)}
+                    />
+                  )}
+                </div>
+              )}
+
+              {openQuickPanel === 'quick-daily-note' && !showExtraRestTools && (
+                <div className="p-3.5 rounded-2xl bg-[#FFFDF9] dark:bg-[#17211C] border border-[#E5D4C1] dark:border-white/12 space-y-2.5">
+                  <textarea
+                    ref={quickDailyNoteInputRef}
+                    rows={3}
+                    value={quickDailyNoteText}
+                    onChange={(e) => setQuickDailyNoteText(e.target.value)}
+                    placeholder={
+                      isEn
+                        ? 'Write anything light or gentle on your mind today...'
+                        : 'พิมพ์ระบาย หรือบันทึกเรื่องราวเบาๆ ในวันพักผ่อนได้เลย...'
+                    }
+                    className="w-full rounded-xl border border-[#E5D4C1] dark:border-white/15 bg-[#FAF5EC] dark:bg-[#101714] p-3 text-sm focus:outline-none focus:border-[var(--accent)]"
+                  />
+                  <button
+                    type="button"
+                    disabled={!quickDailyNoteText.trim()}
+                    onClick={handleSaveQuickDailyNote}
+                    className="w-full min-h-[42px] rounded-xl bg-[var(--accent)] hover:bg-[var(--accent-hover)] disabled:opacity-45 text-white text-xs sm:text-sm font-semibold transition-colors"
+                  >
+                    {isEn ? 'Save Note' : 'บันทึกโน้ตวันนี้'}
+                  </button>
+                </div>
+              )}
+
+              <div className="flex justify-center pt-0.5">
+                <button
+                  type="button"
+                  onClick={() => setShowExtraRestTools((prev) => !prev)}
+                  className="min-h-[32px] px-3 rounded-xl text-[11px] font-medium text-[#7A5E48] dark:text-[#C8B7A6] hover:text-[var(--accent)] dark:hover:text-[var(--accent-dark-text)] inline-flex items-center gap-1 transition-colors"
+                >
+                  {showExtraRestTools ? (
+                    <ChevronUp className="w-3.5 h-3.5 shrink-0" />
+                  ) : (
+                    <ChevronDown className="w-3.5 h-3.5 shrink-0" />
+                  )}
+                  <span>
+                    {showExtraRestTools
+                      ? isEn
+                        ? 'Hide other tools'
+                        : 'ซ่อนเครื่องมืออื่น'
+                      : isEn
+                      ? 'More tools'
+                      : 'ดูเครื่องมืออื่น'}
+                  </span>
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* Global 1-Tap Utility Chips: Daily Tarot & Lucky Colors (Collapsed under More Tools on Rest Day) */}
+          {(!todayLog.restDay || showExtraRestTools) && (
           <div className="space-y-3">
             <div className="grid grid-cols-2 gap-2">
               <button
@@ -1649,6 +1867,7 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
               </div>
             )}
           </div>
+          )}
 
           {/* Saturday Sister Period & Ovulation Reminder (Swipe left/right or tap X to dismiss for today) */}
           {periodSettings?.assistantDismissedDate !== todayKey &&
@@ -1970,8 +2189,45 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
               );
             })()}
 
+          {/* Weekend Special: Sister's Weekly Summary (Saturday & Sunday, strictly local 7-day calculation) */}
+          {isWeekendToday && (() => {
+            const weekendSummary = computeWeekendWeeklySummary({
+              referenceDate: todayDate,
+              dailyLogs: effectiveDailyLogs,
+              allEntries: allEntries || todayEntries,
+              goals,
+              cats,
+              healthData,
+              language,
+            });
+            return (
+              <WeekendWeeklySummaryCard
+                summary={weekendSummary}
+                sisterAvatarSrc={sisterAvatarSrc}
+                language={language}
+                isPro={isPro}
+                onRequestPro={onRequestPro}
+                onOpenInsights={() => {
+                  onClose();
+                  onOpenInsights?.();
+                }}
+                onPlanNextWeek={() => {
+                  onClose();
+                  if (onPlanNextWeek) {
+                    onPlanNextWeek();
+                  } else {
+                    onJumpToPlanner();
+                  }
+                }}
+              />
+            );
+          })()}
+
           {/* Duplicate stacked goal nudge box merged into single top Speech Bubble above */}
 
+          {/* Period-specific tools (Collapsed under More Tools during Rest Day to reduce stimulation) */}
+          {(!todayLog.restDay || showExtraRestTools) && (
+            <>
           {/* MORNING (04:00 - 11:59) */}
           {period === 'morning' && (() => {
             const sleepHrs = todayLog.sleepHours ?? 7.2;
@@ -4175,8 +4431,68 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
               )}
             </div>
           )}
+            </>
+          )}
         </div>
       </div>
+
+      {/* Confirm Dialog before exiting Rest Day Mode */}
+      {confirmExitRestDayOpen && (
+        <div
+          className="fixed inset-0 z-[60] bg-black/50 backdrop-blur-xs flex items-center justify-center p-4"
+          onClick={() => setConfirmExitRestDayOpen(false)}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="assistant-exit-rest-day-title"
+            className="w-full max-w-sm rounded-3xl bg-[#FAF8F4] dark:bg-[#17211C] border border-black/10 dark:border-white/12 shadow-xl p-5 space-y-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="space-y-1.5 text-center">
+              <div className="text-2xl" aria-hidden="true">
+                🌿
+              </div>
+              <h3
+                id="assistant-exit-rest-day-title"
+                className="text-base font-bold text-[#1A2620] dark:text-white leading-snug"
+              >
+                {isEn
+                  ? 'Ready to show your goals normally again?'
+                  : 'ต้องการกลับมาแสดงเป้าหมายตามปกติแล้วใช่ไหมคะ?'}
+              </h3>
+              <p className="text-xs text-[#5E6B63] dark:text-[#98A69D] leading-relaxed">
+                {isEn
+                  ? 'Your daily goals and task lists will reappear right away.'
+                  : 'รายการเป้าหมายและงานประจำวันจะกลับมาแสดงตามปกติค่ะ'}
+              </p>
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => setConfirmExitRestDayOpen(false)}
+                className="min-h-[42px] px-3 rounded-2xl border border-black/10 dark:border-white/15 bg-white dark:bg-white/5 text-xs sm:text-sm font-semibold text-[#324039] dark:text-[#D1DDD6] hover:border-[var(--accent)] transition-colors"
+              >
+                {isEn ? 'Keep Resting' : 'พักต่ออีกหน่อย'}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setConfirmExitRestDayOpen(false);
+                  setShowExtraRestTools(false);
+                  onToggleRestDay?.(false);
+                  showSaved(
+                    isEn ? 'Returned to Normal Mode.' : 'กลับมาโหมดปกติเรียบร้อยแล้วค่ะ'
+                  );
+                }}
+                className="min-h-[42px] px-3 rounded-2xl bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white text-xs sm:text-sm font-semibold transition-colors shadow-2xs"
+              >
+                {isEn ? 'Switch Back' : 'กลับมาโหมดปกติ'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

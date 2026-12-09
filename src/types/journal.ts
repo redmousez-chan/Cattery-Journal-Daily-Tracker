@@ -233,6 +233,7 @@ export interface DailyTrackerLog {
   wakeFeeling?: 'refreshed' | 'neutral' | 'groggy';
   dreamTags?: string[];
   waterGlasses?: number;
+  catFeedings?: number; // Number of times companion/secret cats were fed on this logical day
   tarotDraw?: TarotDraw;
   noSpendingDay?: boolean;
   restDay?: boolean; // True when user activates "วันนี้ขอพักใจ (Rest Day / Low-Energy Mode)"
