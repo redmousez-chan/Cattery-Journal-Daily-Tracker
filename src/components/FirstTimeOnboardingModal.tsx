@@ -49,7 +49,8 @@ import type {
   LifeDimension,
 } from '../types/journal';
 
-export type OnboardingStartStage = 'language' | 'font' | 'goal' | 'tour';
+export type OnboardingStartStage = 'language' | 'font' | 'tour' | 'goal';
+export type OnboardingSessionMode = 'first_time' | 'replay';
 export type OnboardingPreviewTab = 'dashboard' | 'goals' | 'planner' | 'garden';
 
 interface StarterGoalPreset {
@@ -257,11 +258,18 @@ export interface FirstGoalOnboardingPayload {
   fedFirstMeal: boolean;
 }
 
+export interface OnboardingFinishInfo {
+  savedRealGoal: boolean;
+  wasDryRunDemo: boolean;
+}
+
 interface FirstTimeOnboardingModalProps {
   isOpen: boolean;
   language: AppLanguage;
   fontSize?: AppFontSize;
   initialStage?: OnboardingStartStage;
+  sessionMode?: OnboardingSessionMode;
+  hasExistingGoals?: boolean;
   cloudUser?: CloudUserProfile | null;
   cloudSyncBusy?: boolean;
   isPro?: boolean;
@@ -270,7 +278,7 @@ interface FirstTimeOnboardingModalProps {
   onSelectFontSize?: (size: AppFontSize) => void;
   onConfirmFontSize?: (size: AppFontSize) => void;
   onSaveFirstGoal: (payload: FirstGoalOnboardingPayload) => void;
-  onFinishAll: () => void;
+  onFinishAll: (info?: OnboardingFinishInfo) => void;
   onSkip: () => void;
   onPreviewTab?: (tab: OnboardingPreviewTab) => void;
 }
@@ -280,6 +288,8 @@ export const FirstTimeOnboardingModal: React.FC<FirstTimeOnboardingModalProps> =
   language,
   fontSize = 'normal',
   initialStage = 'language',
+  sessionMode = 'first_time',
+  hasExistingGoals = false,
   cloudUser = null,
   cloudSyncBusy = false,
   isPro = false,
@@ -293,8 +303,21 @@ export const FirstTimeOnboardingModal: React.FC<FirstTimeOnboardingModalProps> =
   onPreviewTab,
 }) => {
   const isEn = language === 'en';
+  const isReplayMode = sessionMode === 'replay';
+  // In Replay mode, never duplicate goals/cats or grant free rewards when user already has >= 1 goal.
+  // Exception: if the user still has 0 goals in the app, allow saving their first real goal.
+  const isDryRunDemo = isReplayMode && hasExistingGoals;
 
-  // Master 3-stage flow: 'language' -> 'font' -> 'tour' (plus standalone 'goal' setup from Settings)
+  // Unified sequence:
+  // First-time launch: 'language' -> 'font' -> 'tour' -> 'goal' -> Finish
+  // Replay from About/Guide: 'tour' -> 'goal' -> Finish (dry-run when user already has goals)
+  const stageSequence = useMemo<OnboardingStartStage[]>(() => {
+    if (initialStage === 'language') return ['language', 'font', 'tour', 'goal'];
+    if (initialStage === 'font') return ['font', 'tour', 'goal'];
+    if (initialStage === 'tour') return ['tour', 'goal'];
+    return ['goal'];
+  }, [initialStage]);
+
   const [stage, setStage] = useState<OnboardingStartStage>(initialStage);
   const [selectedFontSize, setSelectedFontSize] = useState<AppFontSize>(fontSize);
   const [goalSubStep, setGoalSubStep] = useState<1 | 2 | 3>(1);
@@ -425,8 +448,10 @@ export const FirstTimeOnboardingModal: React.FC<FirstTimeOnboardingModalProps> =
     window.setTimeout(() => setSparkleBurst(false), 1100);
   };
 
-  const handleContinueToTourFromGoal = () => {
-    if (!savedGoalInSessionRef.current) {
+  const handleCompleteGoalAndFinish = () => {
+    let savedRealGoal = false;
+
+    if (!isDryRunDemo && !savedGoalInSessionRef.current) {
       const targetDateObj = getLogicalTodayDate();
       targetDateObj.setDate(targetDateObj.getDate() + 30);
       const targetDate = formatLocalDateKey(targetDateObj);
@@ -468,11 +493,13 @@ export const FirstTimeOnboardingModal: React.FC<FirstTimeOnboardingModalProps> =
         fedFirstMeal: trialFed,
       });
       savedGoalInSessionRef.current = true;
+      savedRealGoal = true;
     }
 
-    // Seamlessly transition straight into Stage 3: 4-Screen Interactive App Tour
-    setTourIndex(0);
-    setStage('tour');
+    onFinishAll({
+      savedRealGoal,
+      wasDryRunDemo: isDryRunDemo,
+    });
   };
 
   const catAnimState = trialFed ? 'happy' : 'idle';
@@ -481,7 +508,9 @@ export const FirstTimeOnboardingModal: React.FC<FirstTimeOnboardingModalProps> =
     catName.trim() ||
     (isEn ? CAT_COATS[activeCoat].defaultNameEn : CAT_COATS[activeCoat].defaultNameTh);
 
-  const stageNumber = stage === 'language' ? 1 : stage === 'font' || stage === 'goal' ? 2 : 3;
+  const totalStages = stageSequence.length;
+  const currentStageIdx = Math.max(0, stageSequence.indexOf(stage));
+  const stageNumber = currentStageIdx + 1;
   const activeTourSlide = TOUR_SLIDES[tourIndex] || TOUR_SLIDES[0];
 
   // Visual showcase for each of the 4 screens in Stage 3
@@ -754,15 +783,28 @@ export const FirstTimeOnboardingModal: React.FC<FirstTimeOnboardingModalProps> =
               <h2
                 id="welcome-onboarding-title"
                 data-senior-keep-size="true"
-                className="min-w-0 flex-1 text-[15px] sm:text-[16px] font-bold text-[#1A2620] dark:text-white leading-tight whitespace-nowrap"
+                className="min-w-0 flex-1 text-[15px] sm:text-[16px] font-bold text-[#1A2620] dark:text-white leading-tight flex items-center gap-[6px] flex-wrap"
               >
-                <span className="text-[#2F6B4F] dark:text-[#7AC49D]">
-                  {isEn ? 'Step 2 of 3' : 'ขั้นตอนที่ 2 จาก 3'}
+                <span className="whitespace-nowrap">
+                  <span className="text-[#2F6B4F] dark:text-[#7AC49D]">
+                    {isEn ? `Step ${stageNumber} of ${totalStages}` : `ขั้นตอนที่ ${stageNumber} จาก ${totalStages}`}
+                  </span>
+                  <span aria-hidden="true" className="mx-[5px] text-[#5E6B63] dark:text-[#98A69D]">
+                    •
+                  </span>
+                  <span>{isEn ? 'Text Size' : 'ขนาดตัวอักษร'}</span>
                 </span>
-                <span aria-hidden="true" className="mx-[5px] text-[#5E6B63] dark:text-[#98A69D]">
-                  •
-                </span>
-                <span>{isEn ? 'Text Size' : 'ขนาดตัวอักษร'}</span>
+                {isReplayMode && (
+                  <span className="inline-flex items-center px-[6px] py-[2px] rounded-[6px] bg-amber-500/15 border border-amber-500/30 text-[10px] font-semibold text-amber-800 dark:text-amber-300 whitespace-nowrap">
+                    {isDryRunDemo
+                      ? isEn
+                        ? 'Demo · No save'
+                        : 'โหมดสาธิต / ไม่บันทึกซ้ำ'
+                      : isEn
+                      ? 'Walkthrough'
+                      : 'โหมดสาธิต'}
+                  </span>
+                )}
               </h2>
             </div>
           ) : (
@@ -780,9 +822,9 @@ export const FirstTimeOnboardingModal: React.FC<FirstTimeOnboardingModalProps> =
               )}
 
               <div className="min-w-0">
-                <div className="text-[11px] font-medium text-[#5E6B63] dark:text-[#98A69D] flex items-center gap-1.5 truncate">
-                  <span className="font-semibold text-[#2F6B4F] dark:text-[#7AC49D]">
-                    {isEn ? `Step ${stageNumber} of 3` : `ขั้นตอนที่ ${stageNumber} จาก 3`}
+                <div className="text-[11px] font-medium text-[#5E6B63] dark:text-[#98A69D] flex items-center gap-1.5 flex-wrap">
+                  <span className="font-semibold text-[#2F6B4F] dark:text-[#7AC49D] whitespace-nowrap">
+                    {isEn ? `Step ${stageNumber} of ${totalStages}` : `ขั้นตอนที่ ${stageNumber} จาก ${totalStages}`}
                   </span>
                   <span aria-hidden="true">·</span>
                   <span className="truncate">
@@ -792,12 +834,23 @@ export const FirstTimeOnboardingModal: React.FC<FirstTimeOnboardingModalProps> =
                         : 'เลือกภาษา'
                       : stage === 'goal'
                       ? isEn
-                        ? `First Goal (${goalSubStep}/3)`
-                        : `เป้าหมายแรก (${goalSubStep}/3)`
+                        ? `First Goal & Cat (${goalSubStep}/3)`
+                        : `ตั้งเป้าหมาย & ให้อาหารแมว (${goalSubStep}/3)`
                       : isEn
                       ? `App Tour (${tourIndex + 1}/4)`
-                      : `คู่มือ & ทัวร์หน้าจอ (${tourIndex + 1}/4)`}
+                      : `ทัวร์ 4 หน้าจอแอป (${tourIndex + 1}/4)`}
                   </span>
+                  {isReplayMode && (
+                    <span className="inline-flex items-center px-1.5 py-0.5 rounded-md bg-amber-500/15 border border-amber-500/30 text-[10px] font-semibold text-amber-800 dark:text-amber-300 whitespace-nowrap">
+                      {isDryRunDemo
+                        ? isEn
+                          ? 'Demo Mode · No duplicate save'
+                          : 'โหมดสาธิต / ไม่บันทึกซ้ำ'
+                        : isEn
+                        ? 'Walkthrough · Saves 1st goal'
+                        : 'โหมดสาธิต · บันทึกเป้าหมายแรกได้'}
+                    </span>
+                  )}
                 </div>
                 <h2
                   id="welcome-onboarding-title"
@@ -818,7 +871,7 @@ export const FirstTimeOnboardingModal: React.FC<FirstTimeOnboardingModalProps> =
                         : 'ตั้งชื่อน้องแมว'
                       : isEn
                       ? 'Try Caring for Cat'
-                      : 'ทดลองดูแลน้องแมว'
+                      : 'ทดลองดูแลและให้อาหารแมว'
                     : isEn
                     ? activeTourSlide.titleEn
                     : activeTourSlide.titleTh}
@@ -836,12 +889,12 @@ export const FirstTimeOnboardingModal: React.FC<FirstTimeOnboardingModalProps> =
             aria-label={isEn ? 'Skip guide' : 'ข้ามคู่มือ'}
             className="min-h-[34px] px-[9px] py-[5px] rounded-[10px] text-[12px] font-medium text-[#5E6B63] dark:text-[#98A69D] hover:bg-black/5 dark:hover:bg-white/10 inline-flex items-center gap-[4px] whitespace-nowrap shrink-0"
           >
-            <span>{isEn ? 'Skip' : 'ข้าม'}</span>
+            <span>{isReplayMode ? (isEn ? 'Close' : 'ปิด') : isEn ? 'Skip' : 'ข้าม'}</span>
             <X className="w-[14px] h-[14px] shrink-0" />
           </button>
         </div>
 
-        {/* Unified 3-Phase Progress Rail */}
+        {/* Unified Multi-Phase Progress Rail */}
         <div
           data-no-elderly-wrap="true"
           className={
@@ -850,20 +903,20 @@ export const FirstTimeOnboardingModal: React.FC<FirstTimeOnboardingModalProps> =
               : 'px-5 pt-3 flex items-center gap-2 shrink-0'
           }
         >
-          {[1, 2, 3].map((p) => {
-            const isCompleted = p < stageNumber;
-            const isCurrent = p === stageNumber;
+          {stageSequence.map((seqStage, idx) => {
+            const isCompleted = idx < currentStageIdx;
+            const isCurrent = idx === currentStageIdx;
             const subRatio =
-              p === 2 && isCurrent && stage === 'goal'
+              seqStage === 'goal' && isCurrent
                 ? `${Math.round((goalSubStep / 3) * 100)}%`
-                : p === 3 && isCurrent
+                : seqStage === 'tour' && isCurrent
                 ? `${Math.round(((tourIndex + 1) / TOUR_SLIDES.length) * 100)}%`
                 : isCompleted || isCurrent
                 ? '100%'
                 : '0%';
             return (
               <div
-                key={p}
+                key={seqStage}
                 className="h-[5px] flex-1 rounded-full bg-black/10 dark:bg-white/10 overflow-hidden"
               >
                 <div
@@ -899,8 +952,8 @@ export const FirstTimeOnboardingModal: React.FC<FirstTimeOnboardingModalProps> =
                 </h3>
                 <p className="text-xs text-[#5E6B63] dark:text-[#98A69D] leading-relaxed">
                   {isEn
-                    ? 'Select your preferred display language before choosing text size and viewing the app guide.'
-                    : 'เลือกภาษาที่ต้องการใช้งานก่อนตั้งค่าขนาดตัวอักษรและดูคู่มือแอป (เปลี่ยนทีหลังได้ในหน้าตั้งค่า)'}
+                    ? 'Choose your display language, then pick text size, preview the 4 main screens, and try setting your first goal & feeding your first cat.'
+                    : 'เลือกภาษาที่ต้องการใช้งาน ต่อด้วยเลือกขนาดตัวอักษร ชมทัวร์ 4 หน้าจอ และทดลองตั้งเป้าหมายแรกพร้อมให้อาหารแมวตัวแรก (เปลี่ยนภาษาทีหลังได้ในหน้าตั้งค่า)'}
                 </p>
               </div>
 
@@ -1116,9 +1169,18 @@ export const FirstTimeOnboardingModal: React.FC<FirstTimeOnboardingModalProps> =
             </div>
           )}
 
-          {/* STAGE 2, SUB-STEP 1: PICK 1 EASY GOAL */}
+          {/* STAGE 4, SUB-STEP 1: PICK 1 EASY GOAL */}
           {stage === 'goal' && goalSubStep === 1 && (
             <div className="space-y-4">
+              {isDryRunDemo && (
+                <div className="px-3.5 py-2.5 rounded-2xl bg-amber-500/12 dark:bg-amber-500/15 border border-amber-500/30 text-[11px] sm:text-xs text-amber-900 dark:text-amber-200 leading-relaxed">
+                  <strong>{isEn ? 'Demo Mode (No duplicate save):' : 'โหมดสาธิต (ไม่บันทึกซ้ำ):'}</strong>{' '}
+                  {isEn
+                    ? 'Try picking a goal and feeding a demo cat freely — nothing will be duplicated into your real Goals list or Cat inventory.'
+                    : 'ทดลองเลือกเป้าหมายและลองป้อนอาหารน้องแมวได้เหมือนจริง โดยไม่สร้างเป้าหมายซ้ำ ไม่สร้างแมวซ้ำ และไม่บวกของเพิ่มเข้าบัญชีจริงค่ะ'}
+                </div>
+              )}
+
               <div className="p-3.5 rounded-2xl bg-white dark:bg-[#17211C] border border-[#2F6B4F]/20 text-xs sm:text-sm text-[#1A2620] dark:text-[#EDF2EE] leading-relaxed">
                 {isEn
                   ? 'Hi there! I am your Daily Sister. Let us start super gently — pick 1 small habit you would love to try today, and a kitten will arrive to cheer you on!'
@@ -1402,9 +1464,13 @@ export const FirstTimeOnboardingModal: React.FC<FirstTimeOnboardingModalProps> =
                       {isEn ? 'Awesome job!' : 'เก่งมากเลยค่ะ!'}
                     </div>
                     <p className="mt-0.5">
-                      {isEn
-                        ? `Next, let me quickly show you all 4 main tabs of Cattery Journal so you feel right at home.`
-                        : `ต่อไปพี่สาวขอพาเดินชม 4 หน้าจอหลักของแอปสั้นๆ จะได้ใช้งานได้คล่องตั้งแต่วันแรกเลยนะ`}
+                      {isDryRunDemo
+                        ? isEn
+                          ? 'Walkthrough complete! This replay demo did not add duplicate goals or extra rewards to your account. Tap below to return to the app.'
+                          : 'ทบทวนครบทุกขั้นตอนแล้วค่ะ! (โหมดสาธิตนี้ไม่บันทึกเป้าหมายซ้ำและไม่เพิ่มของในบัญชีจริง) กดปุ่มด้านล่างเพื่อกลับเข้าสู่แอปได้เลยนะ'
+                        : isEn
+                        ? `Your first goal and ${displayCatName} are all set! Tap below to enter your Cattery Journal home screen.`
+                        : `เป้าหมายแรกและ${displayCatName}พร้อมเริ่มต้นไปกับคุณแล้วค่ะ! กดปุ่มด้านล่างเพื่อเข้าสู่หน้าหลักของแอปได้เลยนะ`}
                     </p>
                   </div>
                 </div>
@@ -1475,7 +1541,7 @@ export const FirstTimeOnboardingModal: React.FC<FirstTimeOnboardingModalProps> =
           {stage === 'language' && (
             <>
               <div className="text-xs text-[#5E6B63] dark:text-[#98A69D] min-w-0 shrink-0">
-                {isEn ? 'Step 1 of 3' : 'ลำดับที่ 1 / 3'}
+                {isEn ? `Step ${stageNumber} of ${totalStages}` : `ลำดับที่ ${stageNumber} / ${totalStages}`}
               </div>
               <button
                 type="button"
@@ -1500,7 +1566,7 @@ export const FirstTimeOnboardingModal: React.FC<FirstTimeOnboardingModalProps> =
                 data-senior-keep-size="true"
                 data-no-elderly-wrap="true"
                 onClick={() => {
-                  if (initialStage === 'language') {
+                  if (stageSequence.includes('language')) {
                     setStage('language');
                   } else {
                     onSkip();
@@ -1509,7 +1575,7 @@ export const FirstTimeOnboardingModal: React.FC<FirstTimeOnboardingModalProps> =
                 className="min-h-[42px] px-[12px] py-[8px] rounded-[14px] border border-black/12 dark:border-white/15 text-[14px] font-medium inline-flex items-center justify-center gap-[5px] hover:bg-black/5 dark:hover:bg-white/5 shrink-0"
               >
                 <ArrowLeft className="w-[15px] h-[15px] shrink-0" />
-                <span>{initialStage === 'language' ? (isEn ? 'Back' : 'ย้อนกลับ') : isEn ? 'Close' : 'ปิด'}</span>
+                <span>{stageSequence.includes('language') ? (isEn ? 'Back' : 'ย้อนกลับ') : isEn ? 'Close' : 'ปิด'}</span>
               </button>
               <button
                 type="button"
@@ -1532,66 +1598,7 @@ export const FirstTimeOnboardingModal: React.FC<FirstTimeOnboardingModalProps> =
             </>
           )}
 
-          {/* STAGE 2 FOOTER */}
-          {stage === 'goal' && (
-            <>
-              <button
-                type="button"
-                onClick={() => {
-                  if (goalSubStep > 1) {
-                    setGoalSubStep((s) => (s === 3 ? 2 : 1));
-                  } else if (initialStage === 'language') {
-                    setStage('language');
-                  } else {
-                    onSkip();
-                  }
-                }}
-                className="min-h-[44px] px-4 rounded-2xl border border-black/12 dark:border-white/15 text-xs sm:text-sm font-medium inline-flex items-center gap-1.5 hover:bg-black/5 dark:hover:bg-white/5"
-              >
-                <ArrowLeft className="w-4 h-4" />
-                <span>
-                  {goalSubStep > 1 || initialStage === 'language'
-                    ? isEn
-                      ? 'Back'
-                      : 'ย้อนกลับ'
-                    : isEn
-                    ? 'Close'
-                    : 'ปิด'}
-                </span>
-              </button>
-
-              {goalSubStep < 3 ? (
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (goalSubStep === 1 && !catName.trim()) {
-                      setCatName(
-                        isEn
-                          ? CAT_COATS[activeCoat].defaultNameEn
-                          : CAT_COATS[activeCoat].defaultNameTh
-                      );
-                    }
-                    setGoalSubStep((s) => (s === 1 ? 2 : 3));
-                  }}
-                  className="min-h-[44px] px-5 rounded-2xl bg-[#2F6B4F] hover:bg-[#25573F] text-white text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 shadow-sm transition-colors"
-                >
-                  <span>{isEn ? 'Next' : 'ถัดไป'}</span>
-                  <ArrowRight className="w-4 h-4" />
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  onClick={handleContinueToTourFromGoal}
-                  className="flex-1 sm:flex-none min-h-[44px] px-5 rounded-2xl bg-[#2F6B4F] hover:bg-[#25573F] text-white text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-1.5 shadow-sm transition-colors"
-                >
-                  <span>{isEn ? 'Continue · View App Tour' : 'ไปต่อ · ดูวิธีใช้งานแอป'}</span>
-                  <ArrowRight className="w-4 h-4" />
-                </button>
-              )}
-            </>
-          )}
-
-          {/* STAGE 3 FOOTER */}
+          {/* STAGE 3 (4-SCREEN APP TOUR) FOOTER */}
           {stage === 'tour' && (
             <>
               <button
@@ -1599,19 +1606,24 @@ export const FirstTimeOnboardingModal: React.FC<FirstTimeOnboardingModalProps> =
                 onClick={() => {
                   if (tourIndex > 0) {
                     setTourIndex((i) => i - 1);
-                  } else if (initialStage === 'language' || initialStage === 'font') {
+                  } else if (stageSequence.includes('font')) {
                     setStage('font');
-                  } else if (initialStage === 'goal') {
-                    setGoalSubStep(3);
-                    setStage('goal');
                   } else {
                     onSkip();
                   }
                 }}
-                className="min-h-[44px] px-4 rounded-2xl border border-black/12 dark:border-white/15 text-xs sm:text-sm font-medium inline-flex items-center gap-1.5 hover:bg-black/5 dark:hover:bg-white/5"
+                className="min-h-[44px] px-4 rounded-2xl border border-black/12 dark:border-white/15 text-xs sm:text-sm font-medium inline-flex items-center gap-1.5 hover:bg-black/5 dark:hover:bg-white/5 shrink-0"
               >
-                <ArrowLeft className="w-4 h-4" />
-                <span>{isEn ? 'Back' : 'ย้อนกลับ'}</span>
+                <ArrowLeft className="w-4 h-4 shrink-0" />
+                <span>
+                  {tourIndex > 0 || stageSequence.includes('font')
+                    ? isEn
+                      ? 'Back'
+                      : 'ย้อนกลับ'
+                    : isEn
+                    ? 'Close'
+                    : 'ปิด'}
+                </span>
               </button>
 
               {/* Slide Progress Dots */}
@@ -1635,19 +1647,92 @@ export const FirstTimeOnboardingModal: React.FC<FirstTimeOnboardingModalProps> =
                 <button
                   type="button"
                   onClick={() => setTourIndex((i) => Math.min(TOUR_SLIDES.length - 1, i + 1))}
-                  className="min-h-[44px] px-5 rounded-2xl bg-[#2F6B4F] hover:bg-[#25573F] text-white text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 shadow-sm transition-colors"
+                  className="min-h-[44px] px-5 rounded-2xl bg-[#2F6B4F] hover:bg-[#25573F] text-white text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 shadow-sm transition-colors shrink-0"
                 >
                   <span>{isEn ? 'Next' : 'ถัดไป'}</span>
-                  <ArrowRight className="w-4 h-4" />
+                  <ArrowRight className="w-4 h-4 shrink-0" />
                 </button>
               ) : (
                 <button
                   type="button"
-                  onClick={onFinishAll}
-                  className="flex-1 sm:flex-none min-h-[44px] px-5 rounded-2xl bg-[#2F6B4F] hover:bg-[#25573F] text-white text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-1.5 shadow-sm transition-colors"
+                  onClick={() => {
+                    setGoalSubStep(1);
+                    setStage('goal');
+                  }}
+                  className="flex-1 sm:flex-none min-h-[44px] px-4 sm:px-5 rounded-2xl bg-[#2F6B4F] hover:bg-[#25573F] text-white text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-1.5 shadow-sm transition-colors"
                 >
-                  <Sparkles className="w-4 h-4" />
-                  <span>{isEn ? 'Start Using App' : 'เริ่มต้นใช้งานจริง'}</span>
+                  <span className="truncate">
+                    {isEn ? 'Next · Goal & Feed Cat' : 'ไปต่อ · ตั้งเป้าหมาย & ให้อาหารแมว'}
+                  </span>
+                  <ArrowRight className="w-4 h-4 shrink-0" />
+                </button>
+              )}
+            </>
+          )}
+
+          {/* STAGE 4 (FIRST GOAL & CAT FEEDING DEMO) FOOTER */}
+          {stage === 'goal' && (
+            <>
+              <button
+                type="button"
+                onClick={() => {
+                  if (goalSubStep > 1) {
+                    setGoalSubStep((s) => (s === 3 ? 2 : 1));
+                  } else if (stageSequence.includes('tour')) {
+                    setTourIndex(TOUR_SLIDES.length - 1);
+                    setStage('tour');
+                  } else {
+                    onSkip();
+                  }
+                }}
+                className="min-h-[44px] px-4 rounded-2xl border border-black/12 dark:border-white/15 text-xs sm:text-sm font-medium inline-flex items-center gap-1.5 hover:bg-black/5 dark:hover:bg-white/5 shrink-0"
+              >
+                <ArrowLeft className="w-4 h-4 shrink-0" />
+                <span>
+                  {goalSubStep > 1 || stageSequence.includes('tour')
+                    ? isEn
+                      ? 'Back'
+                      : 'ย้อนกลับ'
+                    : isEn
+                    ? 'Close'
+                    : 'ปิด'}
+                </span>
+              </button>
+
+              {goalSubStep < 3 ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (goalSubStep === 1 && !catName.trim()) {
+                      setCatName(
+                        isEn
+                          ? CAT_COATS[activeCoat].defaultNameEn
+                          : CAT_COATS[activeCoat].defaultNameTh
+                      );
+                    }
+                    setGoalSubStep((s) => (s === 1 ? 2 : 3));
+                  }}
+                  className="min-h-[44px] px-5 rounded-2xl bg-[#2F6B4F] hover:bg-[#25573F] text-white text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 shadow-sm transition-colors shrink-0"
+                >
+                  <span>{isEn ? 'Next' : 'ถัดไป'}</span>
+                  <ArrowRight className="w-4 h-4 shrink-0" />
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={handleCompleteGoalAndFinish}
+                  className="flex-1 sm:flex-none min-h-[44px] px-4 sm:px-5 rounded-2xl bg-[#2F6B4F] hover:bg-[#25573F] text-white text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-1.5 shadow-sm transition-colors"
+                >
+                  <Sparkles className="w-4 h-4 shrink-0" />
+                  <span className="truncate">
+                    {isDryRunDemo
+                      ? isEn
+                        ? 'Finish Demo · Return to App'
+                        : 'จบการสาธิต · กลับเข้าแอป'
+                      : isEn
+                      ? 'Start Using App'
+                      : 'เริ่มต้นใช้งานจริง'}
+                  </span>
                 </button>
               )}
             </>

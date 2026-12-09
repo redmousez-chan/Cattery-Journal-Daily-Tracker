@@ -6,9 +6,6 @@ import {
   ShoppingBag,
 } from 'lucide-react';
 import {
-  CAT_BEDROOM_UNLOCK_THRESHOLD,
-  CAT_GARDEN_UNLOCK_THRESHOLD,
-  CAT_STUDY_UNLOCK_THRESHOLD,
   getCatCareStatus,
   getCatPlumpness,
   getCatStageInfo,
@@ -279,7 +276,7 @@ function buildCappedCatZones(
 
 export const CatLivingRoom: React.FC<CatLivingRoomProps> = ({
   cats,
-  unlockedCatCount,
+  unlockedCatCount: _unlockedCatCount,
   selectedCatId,
   onSelectCat,
   onMoveCatPosition,
@@ -327,19 +324,9 @@ export const CatLivingRoom: React.FC<CatLivingRoomProps> = ({
     }
   }, [heartBurst]);
 
-  // 4-Room Tiered Unlock Progression:
-  // Scene 1: Living Room (default)
-  // Scene 2: Bedroom (6+ cats)
-  // Scene 3: Private Garden (12+ cats)
-  // Scene 4: Study Room (18+ cats)
-  const effectiveUnlockedCount = useMemo(
-    () =>
-      typeof unlockedCatCount === 'number'
-        ? unlockedCatCount
-        : cats.filter((c) => c.unlocked).length,
-    [unlockedCatCount, cats]
-  );
-
+  // 4-Room Cattery Pro Unlock:
+  // Scene 1: Living Room (Free)
+  // Scenes 2-4: Bedroom, Private Garden, Study Room (Cattery Pro)
   const bedroomUnlocked = isPro;
   const gardenUnlocked = isPro;
   const studyUnlocked = isPro;
@@ -1208,7 +1195,7 @@ export const CatLivingRoom: React.FC<CatLivingRoomProps> = ({
           </span>
         </button>
 
-        {/* Scene 2: Bedroom (6+ cats) */}
+        {/* Scene 2: Bedroom (Cattery Pro) */}
         <button
           type="button"
           onClick={() => {
@@ -1226,8 +1213,8 @@ export const CatLivingRoom: React.FC<CatLivingRoomProps> = ({
                 ? `Bedroom (${bedroomCatCount})`
                 : `ห้องนอน (${bedroomCatCount} ตัว)`
               : isEn
-              ? `Bedroom locked (${effectiveUnlockedCount}/${CAT_BEDROOM_UNLOCK_THRESHOLD})`
-              : `ห้องนอน (ปลดล็อกที่ ${CAT_BEDROOM_UNLOCK_THRESHOLD} ตัว)`
+              ? 'Bedroom (Cattery Pro)'
+              : 'ห้องนอน (Cattery Pro)'
           }
           title={
             bedroomUnlocked
@@ -1235,15 +1222,15 @@ export const CatLivingRoom: React.FC<CatLivingRoomProps> = ({
                 ? `Bedroom (${bedroomCatCount})`
                 : `ห้องนอน (${bedroomCatCount} ตัว)`
               : isEn
-              ? `Unlock Bedroom at ${CAT_BEDROOM_UNLOCK_THRESHOLD} cats (${effectiveUnlockedCount}/${CAT_BEDROOM_UNLOCK_THRESHOLD})`
-              : `ปลดล็อกห้องนอนเมื่อสะสมครบ ${CAT_BEDROOM_UNLOCK_THRESHOLD} ตัว (${effectiveUnlockedCount}/${CAT_BEDROOM_UNLOCK_THRESHOLD})`
+              ? '🔒 Unlock Cozy Bedroom with Cattery Pro'
+              : '🔒 ปลดล็อกห้องนอนด้วย Cattery Pro'
           }
           className={`relative h-8 px-2 sm:px-2.5 rounded-xl inline-flex items-center justify-center gap-1 text-xs font-semibold transition-all cursor-pointer ${
             activeSceneKey === 'bedroom'
               ? 'bg-[var(--accent)] text-white shadow-xs'
               : bedroomUnlocked
               ? 'text-[#1A2620] dark:text-[#E2EAE5] hover:bg-black/5 dark:hover:bg-white/10'
-              : 'text-[#5E6B63] opacity-55 hover:opacity-80'
+              : 'text-[#9A6012] dark:text-[#F0B45A] opacity-80 hover:opacity-100'
           }`}
         >
           <span aria-hidden="true" className="text-sm leading-none">
@@ -1253,11 +1240,11 @@ export const CatLivingRoom: React.FC<CatLivingRoomProps> = ({
             {isEn ? 'Bedroom' : 'ห้องนอน'}
           </span>
           {!bedroomUnlocked && (
-            <Lock className="w-2.5 h-2.5 text-amber-700 dark:text-amber-300 shrink-0" />
+            <Lock className="w-2.5 h-2.5 text-[#B5721A] dark:text-[#F0B45A] shrink-0" />
           )}
         </button>
 
-        {/* Scene 3: Private Garden (12+ cats) */}
+        {/* Scene 3: Private Garden (Cattery Pro) */}
         <button
           type="button"
           onClick={() => {
@@ -1275,8 +1262,8 @@ export const CatLivingRoom: React.FC<CatLivingRoomProps> = ({
                 ? `Garden (${gardenCatCount})`
                 : `สวนส่วนตัว (${gardenCatCount} ตัว)`
               : isEn
-              ? `Garden locked (${effectiveUnlockedCount}/${CAT_GARDEN_UNLOCK_THRESHOLD})`
-              : `สวนส่วนตัว (ปลดล็อกที่ ${CAT_GARDEN_UNLOCK_THRESHOLD} ตัว)`
+              ? 'Private Garden (Cattery Pro)'
+              : 'สวนส่วนตัว (Cattery Pro)'
           }
           title={
             gardenUnlocked
@@ -1284,15 +1271,15 @@ export const CatLivingRoom: React.FC<CatLivingRoomProps> = ({
                 ? `Garden (${gardenCatCount})`
                 : `สวนส่วนตัว (${gardenCatCount} ตัว)`
               : isEn
-              ? `Unlock Garden at ${CAT_GARDEN_UNLOCK_THRESHOLD} cats (${effectiveUnlockedCount}/${CAT_GARDEN_UNLOCK_THRESHOLD})`
-              : `ปลดล็อกสวนส่วนตัวเมื่อสะสมครบ ${CAT_GARDEN_UNLOCK_THRESHOLD} ตัว (${effectiveUnlockedCount}/${CAT_GARDEN_UNLOCK_THRESHOLD})`
+              ? '🔒 Unlock Private Garden with Cattery Pro'
+              : '🔒 ปลดล็อกสวนส่วนตัวด้วย Cattery Pro'
           }
           className={`relative h-8 px-2 sm:px-2.5 rounded-xl inline-flex items-center justify-center gap-1 text-xs font-semibold transition-all cursor-pointer ${
             activeSceneKey === 'garden'
               ? 'bg-[var(--accent)] text-white shadow-xs'
               : gardenUnlocked
               ? 'text-[#1A2620] dark:text-[#E2EAE5] hover:bg-black/5 dark:hover:bg-white/10'
-              : 'text-[#5E6B63] opacity-55 hover:opacity-80'
+              : 'text-[#9A6012] dark:text-[#F0B45A] opacity-80 hover:opacity-100'
           }`}
         >
           <span aria-hidden="true" className="text-sm leading-none">
@@ -1302,11 +1289,11 @@ export const CatLivingRoom: React.FC<CatLivingRoomProps> = ({
             {isEn ? 'Garden' : 'สวนส่วนตัว'}
           </span>
           {!gardenUnlocked && (
-            <Lock className="w-2.5 h-2.5 text-amber-700 dark:text-amber-300 shrink-0" />
+            <Lock className="w-2.5 h-2.5 text-[#B5721A] dark:text-[#F0B45A] shrink-0" />
           )}
         </button>
 
-        {/* Scene 4: Study Room (18+ cats) */}
+        {/* Scene 4: Study Room (Cattery Pro) */}
         <button
           type="button"
           onClick={() => {
@@ -1324,8 +1311,8 @@ export const CatLivingRoom: React.FC<CatLivingRoomProps> = ({
                 ? `Study Room (${studyCatCount})`
                 : `ห้องทำงาน (${studyCatCount} ตัว)`
               : isEn
-              ? `Study Room locked (${effectiveUnlockedCount}/${CAT_STUDY_UNLOCK_THRESHOLD})`
-              : `ห้องทำงาน (ปลดล็อกที่ ${CAT_STUDY_UNLOCK_THRESHOLD} ตัว)`
+              ? 'Study Room (Cattery Pro)'
+              : 'ห้องทำงาน (Cattery Pro)'
           }
           title={
             studyUnlocked
@@ -1333,15 +1320,15 @@ export const CatLivingRoom: React.FC<CatLivingRoomProps> = ({
                 ? `Study Room (${studyCatCount})`
                 : `ห้องทำงาน (${studyCatCount} ตัว)`
               : isEn
-              ? `Unlock Study Room at ${CAT_STUDY_UNLOCK_THRESHOLD} cats (${effectiveUnlockedCount}/${CAT_STUDY_UNLOCK_THRESHOLD})`
-              : `ปลดล็อกห้องทำงานเมื่อสะสมครบ ${CAT_STUDY_UNLOCK_THRESHOLD} ตัว (${effectiveUnlockedCount}/${CAT_STUDY_UNLOCK_THRESHOLD})`
+              ? '🔒 Unlock Study Room with Cattery Pro'
+              : '🔒 ปลดล็อกห้องทำงานด้วย Cattery Pro'
           }
           className={`relative h-8 px-2 sm:px-2.5 rounded-xl inline-flex items-center justify-center gap-1 text-xs font-semibold transition-all cursor-pointer ${
             activeSceneKey === 'study'
               ? 'bg-[var(--accent)] text-white shadow-xs'
               : studyUnlocked
               ? 'text-[#1A2620] dark:text-[#E2EAE5] hover:bg-black/5 dark:hover:bg-white/10'
-              : 'text-[#5E6B63] opacity-55 hover:opacity-80'
+              : 'text-[#9A6012] dark:text-[#F0B45A] opacity-80 hover:opacity-100'
           }`}
         >
           <span aria-hidden="true" className="text-sm leading-none">
@@ -1351,7 +1338,7 @@ export const CatLivingRoom: React.FC<CatLivingRoomProps> = ({
             {isEn ? 'Study' : 'ห้องทำงาน'}
           </span>
           {!studyUnlocked && (
-            <Lock className="w-2.5 h-2.5 text-amber-700 dark:text-amber-300 shrink-0" />
+            <Lock className="w-2.5 h-2.5 text-[#B5721A] dark:text-[#F0B45A] shrink-0" />
           )}
         </button>
       </div>

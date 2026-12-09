@@ -651,8 +651,19 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
                   onClick={() => onOpenOnboarding(dimensionFilter !== 'all' ? dimensionFilter : undefined)}
                   className="min-h-[40px] px-4 rounded-xl bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap"
                 >
-                  <Plus className="w-3.5 h-3.5" />
-                  <span>{isEn ? 'Create Goal' : 'สร้างเป้าหมายใหม่'}</span>
+                  {!isPro &&
+                  goals.filter((g) => !g.completedAt && !g.completionOutcome).length >= FREE_MAX_GOALS ? (
+                    <Lock className="w-3.5 h-3.5 shrink-0" />
+                  ) : (
+                    <Plus className="w-3.5 h-3.5 shrink-0" />
+                  )}
+                  <span>
+                    {isEn ? 'Create Goal' : 'สร้างเป้าหมายใหม่'}
+                    {!isPro &&
+                    goals.filter((g) => !g.completedAt && !g.completionOutcome).length >= FREE_MAX_GOALS
+                      ? ` (${FREE_MAX_GOALS}/${FREE_MAX_GOALS} · Pro)`
+                      : ''}
+                  </span>
                 </button>
               </div>
             ) : (() => {
@@ -733,10 +744,16 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
                       onShareGoal={onShareGoal}
                       onActionToast={onActionToast}
                       healthData={state?.healthData}
+                      isPro={isPro}
+                      onRequestPro={onRequestPro}
                       onToggleHealthConnectAutoSync={onToggleGoalHealthConnect}
                       onSyncHealthConnectGoal={
                         onSyncHealthConnectGoalsNow
                           ? (goalId) => {
+                              if (!isPro) {
+                                onRequestPro?.('sync');
+                                return;
+                              }
                               const res = onSyncHealthConnectGoalsNow(todayKey, goalId);
                               const updatedCount =
                                 res && typeof res === 'object' ? res.updatedGoalTitles.length : 0;
@@ -993,8 +1010,19 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
               }
               className="w-full sm:w-auto min-h-[46px] px-6 rounded-2xl bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white text-sm font-semibold inline-flex items-center justify-center gap-2 shadow-2xs transition-colors whitespace-nowrap"
             >
-              <Plus className="w-4 h-4 shrink-0" />
-              <span>{t.goalsCreateBtn}</span>
+              {!isPro &&
+              goals.filter((g) => !g.completedAt && !g.completionOutcome).length >= FREE_MAX_GOALS ? (
+                <Lock className="w-4 h-4 shrink-0" />
+              ) : (
+                <Plus className="w-4 h-4 shrink-0" />
+              )}
+              <span>
+                {t.goalsCreateBtn}
+                {!isPro &&
+                goals.filter((g) => !g.completedAt && !g.completionOutcome).length >= FREE_MAX_GOALS
+                  ? ` (${FREE_MAX_GOALS}/${FREE_MAX_GOALS} · Pro)`
+                  : ''}
+              </span>
             </button>
           </div>
         );

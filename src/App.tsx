@@ -11,6 +11,7 @@ import {
   Clock,
   Heart,
   LayoutGrid,
+  Lock,
   Mic,
   NotebookPen,
   Plus,
@@ -116,6 +117,7 @@ import {
 } from './services/proEntitlement';
 import {
   FirstTimeOnboardingModal,
+  type OnboardingSessionMode,
   type OnboardingStartStage,
 } from './components/FirstTimeOnboardingModal';
 import {
@@ -388,6 +390,7 @@ export default function App() {
     type: BuJoEntryType;
     folder?: string;
     tag?: string;
+    date?: string;
     reminderEnabled?: boolean;
     contextBadge?: string;
   }>({ type: 'note' });
@@ -431,27 +434,30 @@ export default function App() {
     planner: 0,
     garden: 0,
   });
+  const [onboardingSessionMode, setOnboardingSessionMode] =
+    useState<OnboardingSessionMode>('first_time');
   const [onboardingStartStage, setOnboardingStartStage] = useState<OnboardingStartStage>(() => {
     try {
-      return !localStorage.getItem(LANGUAGE_CHOSEN_KEY) ? 'language' : 'goal';
+      const langChosen = Boolean(localStorage.getItem(LANGUAGE_CHOSEN_KEY));
+      const fontChosen = Boolean(localStorage.getItem(HAS_SELECTED_INITIAL_FONT_KEY));
+      if (!langChosen) return 'language';
+      if (!fontChosen) return 'font';
+      return 'tour';
     } catch {
       return 'language';
     }
   });
   const [onboardingModalOpen, setOnboardingModalOpen] = useState<boolean>(() => {
-    try {
-      const langChosen = Boolean(localStorage.getItem(LANGUAGE_CHOSEN_KEY));
-      if (!langChosen) return true;
-    } catch {
-      // ignore storage errors
-    }
-    return !state.hasCompletedWelcomeOnboarding && state.goals.length === 0;
+    // Never re-trigger first-time onboarding once completed or once the user already has goals
+    const alreadyOnboarded = Boolean(state.hasCompletedWelcomeOnboarding) || state.goals.length > 0;
+    return !alreadyOnboarded;
   });
   const [initialFontModalOpen, setInitialFontModalOpen] = useState<boolean>(() => {
     try {
-      // On brand-new launch (no language chosen yet), FirstTimeOnboardingModal handles Step 1 Language -> Step 2 Font Size -> Step 3 Tour in order.
-      const langChosen = Boolean(localStorage.getItem(LANGUAGE_CHOSEN_KEY));
-      if (!langChosen) return false;
+      // If first-time onboarding is opening, FirstTimeOnboardingModal handles Font Size inline (never overlap both modals).
+      const alreadyOnboarded =
+        Boolean(state.hasCompletedWelcomeOnboarding) || state.goals.length > 0;
+      if (!alreadyOnboarded) return false;
       return !localStorage.getItem(HAS_SELECTED_INITIAL_FONT_KEY);
     } catch {
       return false;
@@ -535,12 +541,16 @@ export default function App() {
     [setLanguage]
   );
 
-  const openOnboardingGuide = useCallback((stage: OnboardingStartStage) => {
-    setPrivacyOpen(false);
-    setInitialFontModalOpen(false);
-    setOnboardingStartStage(stage);
-    setOnboardingModalOpen(true);
-  }, []);
+  const openOnboardingGuide = useCallback(
+    (stage: OnboardingStartStage, mode: OnboardingSessionMode = 'replay') => {
+      setPrivacyOpen(false);
+      setInitialFontModalOpen(false);
+      setOnboardingSessionMode(mode);
+      setOnboardingStartStage(stage);
+      setOnboardingModalOpen(true);
+    },
+    []
+  );
 
   const handleResetAllData = useCallback(() => {
     clearDemoModeBackup();
@@ -557,6 +567,7 @@ export default function App() {
     setCustomizeMode(false);
     setActiveTab('dashboard');
     setInitialFontModalOpen(false);
+    setOnboardingSessionMode('first_time');
     setOnboardingStartStage('language');
     setOnboardingModalOpen(true);
   }, [resetAllData]);
@@ -1826,11 +1837,13 @@ export default function App() {
         if (options?.fromOnboarding) {
           try {
             localStorage.setItem(LANGUAGE_CHOSEN_KEY, existing.snapshot.language || cur.language);
+            localStorage.setItem(HAS_SELECTED_INITIAL_FONT_KEY, 'true');
           } catch {
             // ignore storage errors
           }
           dismissWelcomeOnboarding();
           markTutorialSeen();
+          setInitialFontModalOpen(false);
           setOnboardingModalOpen(false);
           setActiveTab('dashboard');
         }
@@ -3279,6 +3292,10 @@ export default function App() {
             onSendFamilyCheer={handleSendFamilyCheer}
             onOpenFamilyManage={openFamilyManagement}
             onToggleGoalHealthConnect={(goalId, enabled) => {
+              if (!isPro && enabled) {
+                openProPaywall('sync');
+                return;
+              }
               updateGoal(goalId, { healthConnectAutoSync: enabled });
               if (enabled) {
                 window.setTimeout(() => syncHealthConnectGoalsNow(todayKey, goalId), 40);
@@ -3291,6 +3308,8 @@ export default function App() {
             }
             nativeHealthSyncBusy={nativeHealthSyncBusy}
             onSaveHealthToDiary={handleSaveHealthSummaryToDiary}
+            isPro={isPro}
+            onRequestPro={openProPaywall}
           />
           </ErrorBoundary>
         )}
@@ -3377,6 +3396,10 @@ export default function App() {
             nativeHealthSyncBusy={nativeHealthSyncBusy}
             isAndroidNativeHealthConnect={isAndroidNativeHealthConnect}
             onToggleGoalHealthConnect={(goalId, enabled) => {
+              if (!isPro && enabled) {
+                openProPaywall('sync');
+                return;
+              }
               updateGoal(goalId, { healthConnectAutoSync: enabled });
               if (enabled) {
                 window.setTimeout(() => syncHealthConnectGoalsNow(todayKey, goalId), 40);
@@ -3446,6 +3469,10 @@ export default function App() {
             selectedDate={plannerSelectedDate}
             onSelectDate={setPlannerSelectedDate}
             onSaveHealthToDiary={handleSaveHealthSummaryToDiary}
+            onOpenQuickNote={(dateKey) => {
+              setQuickNoteContext({ type: 'note', date: dateKey });
+              setQuickNoteOpen(true);
+            }}
             isPro={isPro}
             onRequestPro={openProPaywall}
           />
@@ -3814,19 +3841,44 @@ export default function App() {
               <span className="truncate">{isEn ? 'Add New Task' : 'เพิ่มงานใหม่'}</span>
             </button>
             {/* 4. เพิ่มเป้าหมายใหม่ */}
-            <button
-              type="button"
-              onClick={() => {
-                setFabOpen(false);
-                openOnboarding();
-              }}
-              className="w-full min-h-[46px] px-3.5 rounded-2xl bg-white dark:bg-[#17211C] border border-black/10 dark:border-white/15 shadow-xl text-xs sm:text-sm font-medium text-[#1A2620] dark:text-[#E8ECE9] flex items-center gap-3 hover:border-[#2F6B4F] active:scale-[0.98] transition-all whitespace-nowrap"
-            >
-              <span className="w-7 h-7 rounded-xl bg-[#2E8279]/14 text-[#2E8279] dark:text-[#75C7BE] flex items-center justify-center shrink-0">
-                <Target className="w-4 h-4" />
-              </span>
-              <span className="truncate">{isEn ? 'Add New Goal' : 'เพิ่มเป้าหมายใหม่'}</span>
-            </button>
+            {(() => {
+              const atFreeGoalCap =
+                !isPro &&
+                state.goals.filter((g) => !g.completedAt && !g.completionOutcome).length >=
+                  FREE_MAX_GOALS;
+              return (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setFabOpen(false);
+                    openOnboarding();
+                  }}
+                  className="w-full min-h-[46px] px-3.5 rounded-2xl bg-white dark:bg-[#17211C] border border-black/10 dark:border-white/15 shadow-xl text-xs sm:text-sm font-medium text-[#1A2620] dark:text-[#E8ECE9] flex items-center gap-3 hover:border-[#2F6B4F] active:scale-[0.98] transition-all whitespace-nowrap"
+                >
+                  <span
+                    className={`w-7 h-7 rounded-xl flex items-center justify-center shrink-0 ${
+                      atFreeGoalCap
+                        ? 'bg-amber-500/15 text-amber-700 dark:text-amber-300'
+                        : 'bg-[#2E8279]/14 text-[#2E8279] dark:text-[#75C7BE]'
+                    }`}
+                  >
+                    {atFreeGoalCap ? (
+                      <Lock className="w-4 h-4" />
+                    ) : (
+                      <Target className="w-4 h-4" />
+                    )}
+                  </span>
+                  <span className="truncate flex-1 text-left">
+                    {isEn ? 'Add New Goal' : 'เพิ่มเป้าหมายใหม่'}
+                  </span>
+                  {atFreeGoalCap && (
+                    <span className="px-1.5 py-0.5 rounded-md bg-amber-500/15 text-amber-800 dark:text-amber-300 text-[10px] font-semibold shrink-0">
+                      Pro
+                    </span>
+                  )}
+                </button>
+              );
+            })()}
             {/* 5. บันทึกด้วยเสียง */}
             <button
               type="button"
@@ -3871,9 +3923,9 @@ export default function App() {
         hasPendingCloudSync={cloudPendingOfflineSync && Boolean(cloudUser)}
       />
 
-      {/* First-time Comfortable Font Size Setup Modal */}
+      {/* First-time Comfortable Font Size Setup Modal (legacy returning users only; never overlaps onboarding) */}
       <FirstTimeFontSizeModal
-        isOpen={initialFontModalOpen}
+        isOpen={initialFontModalOpen && !onboardingModalOpen}
         language={state.language}
         currentFontSize={state.fontSize || 'normal'}
         onSelectPreview={(size) => {
@@ -3890,12 +3942,14 @@ export default function App() {
         }}
       />
 
-      {/* Unified 3-Stage Onboarding (Language -> Font Size -> 4-Screen Interactive App Tour) */}
+      {/* Unified Onboarding Sequence (Language -> Font Size -> 4-Screen Tour -> First Goal & Feed Cat) */}
       <FirstTimeOnboardingModal
         isOpen={onboardingModalOpen && !initialFontModalOpen}
         language={state.language}
         fontSize={state.fontSize || 'normal'}
         initialStage={onboardingStartStage}
+        sessionMode={onboardingSessionMode}
+        hasExistingGoals={state.goals.length > 0}
         cloudUser={cloudUser}
         cloudSyncBusy={cloudSyncBusy}
         isPro={isPro}
@@ -3914,12 +3968,16 @@ export default function App() {
           setInitialFontModalOpen(false);
         }}
         onSaveFirstGoal={(payload) => {
+          // Guard: during Replay/Sandbox mode, never create duplicate goals/cats or farm rewards if the user already has >= 1 goal
+          if (onboardingSessionMode === 'replay' && state.goals.length > 0) {
+            return;
+          }
           completeFirstTimeOnboarding(payload);
         }}
         onPreviewTab={(tab) => {
           setActiveTab(tab);
         }}
-        onFinishAll={() => {
+        onFinishAll={(info) => {
           try {
             localStorage.setItem(LANGUAGE_CHOSEN_KEY, state.language);
             localStorage.setItem(HAS_SELECTED_INITIAL_FONT_KEY, 'true');
@@ -3931,12 +3989,21 @@ export default function App() {
           setInitialFontModalOpen(false);
           setOnboardingModalOpen(false);
           setActiveTab('dashboard');
-          showActionToast(
-            isEn ? 'All set! Welcome to Cattery Journal' : 'พร้อมเริ่มต้นใช้งาน Cattery Journal แล้ว!',
-            isEn
-              ? 'You can reopen the 4-screen tour anytime in Settings'
-              : 'สามารถเปิดดูคู่มือและทัวร์ 4 หน้าจอซ้ำได้ทุกเมื่อในหน้าตั้งค่าค่ะ'
-          );
+          if (info?.wasDryRunDemo) {
+            showActionToast(
+              isEn ? 'Walkthrough demo completed' : 'จบการสาธิตการใช้งานแล้ว',
+              isEn
+                ? 'Back to your real journal — no duplicate goals or rewards were added.'
+                : 'กลับสู่หน้าหลักเรียบร้อย (โหมดสาธิตไม่ได้สร้างเป้าหมายซ้ำหรือเพิ่มของในบัญชีจริงค่ะ)'
+            );
+          } else {
+            showActionToast(
+              isEn ? 'All set! Welcome to Cattery Journal' : 'พร้อมเริ่มต้นใช้งาน Cattery Journal แล้ว!',
+              isEn
+                ? 'You can replay the walkthrough anytime in About & Guide.'
+                : 'สามารถเปิดดูสาธิตการใช้งานซ้ำได้ทุกเมื่อในหน้าเกี่ยวกับแอปและคู่มือค่ะ'
+            );
+          }
         }}
         onSkip={() => {
           try {
@@ -3974,6 +4041,8 @@ export default function App() {
         defaultFamilyShared={onboardingDefaultFamily}
         existingCatNames={existingCatNames}
         existingCatCoats={existingCatCoats}
+        isPro={isPro}
+        onRequestPro={openProPaywall}
         onSyncBudgetFromGoal={updateBudgetSettings}
         onClose={() => {
           setOnboardingOpen(false);
@@ -4085,6 +4154,7 @@ export default function App() {
         initialType={quickNoteContext.type}
         initialFolder={quickNoteContext.folder}
         initialTag={quickNoteContext.tag}
+        initialDate={quickNoteContext.date}
         initialReminderEnabled={quickNoteContext.reminderEnabled}
         contextBadge={quickNoteContext.contextBadge}
         language={state.language}
@@ -4390,8 +4460,8 @@ export default function App() {
         onRestoreState={restoreState}
         onResetAll={handleResetAllData}
         onLockNow={() => setIsUnlocked(false)}
-        onOpenTutorial={() => openOnboardingGuide('tour')}
-        onOpenFirstTimeOnboarding={(stage) => openOnboardingGuide(stage || 'goal')}
+        onOpenTutorial={() => openOnboardingGuide('tour', 'replay')}
+        onOpenFirstTimeOnboarding={(stage) => openOnboardingGuide(stage || 'tour', 'replay')}
         familyRoom={activeFamilyRoom}
         isFamilyCloudMode={isFamilyCloudMode}
         currentFamilyUid={effectiveFamilyUid}

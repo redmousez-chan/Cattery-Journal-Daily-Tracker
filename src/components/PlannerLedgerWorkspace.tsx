@@ -8,6 +8,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Edit3,
+  Lock,
   PiggyBank,
   Plus,
   SlidersHorizontal,
@@ -17,6 +18,7 @@ import {
   X,
 } from 'lucide-react';
 import { EXPENSE_CATEGORIES, formatLocalDateKey, getIsoWeekKey } from '../data/dimensions';
+import { FREE_MAX_GOALS } from '../services/proEntitlement';
 import { getLogicalTodayKey } from '../utils/logicalDate';
 import type { AppLanguage, BudgetSettings, FinanceTransaction, Goal } from '../types/journal';
 
@@ -37,6 +39,7 @@ interface PlannerLedgerWorkspaceProps {
   ) => void;
   onDeleteTransaction?: (id: string) => void;
   onActionToast?: (title: string, detail?: string) => void;
+  isPro?: boolean;
 }
 
 const INCOME_CATEGORIES = [
@@ -60,6 +63,7 @@ export const PlannerLedgerWorkspace: React.FC<PlannerLedgerWorkspaceProps> = ({
   onUpdateTransaction,
   onDeleteTransaction,
   onActionToast,
+  isPro = false,
 }) => {
   const isEn = language === 'en';
   const [scope, setScope] = useState<'month' | 'day' | 'all'>('month');
@@ -676,17 +680,34 @@ export const PlannerLedgerWorkspace: React.FC<PlannerLedgerWorkspaceProps> = ({
                         ? 'Turn this budget into a Finance Goal to earn food for your Calico cat!'
                         : 'เพิ่มการคุมงบนี้เป็นเป้าหมายการเงิน เพื่อสะสมแต้มและปลดล็อกน้องแมวสามสี!'}
                     </span>
-                    <button
-                      type="button"
-                      data-senior-full-btn="true"
-                      onClick={onCreateBudgetGoal}
-                      className="min-h-[34px] px-3 rounded-xl bg-[#2F6B4F] text-white text-xs font-medium hover:bg-[#25573F] inline-flex items-center gap-1.5"
-                    >
-                      <Target className="w-3.5 h-3.5 shrink-0" />
-                      <span>
-                        {isEn ? 'Add as Finance Goal' : 'ตั้งเป็นเป้าหมายการเงิน'}
-                      </span>
-                    </button>
+                    {(() => {
+                      const atFreeGoalCap =
+                        !isPro &&
+                        goals.filter((g) => !g.completedAt && !g.completionOutcome).length >=
+                          FREE_MAX_GOALS;
+                      return (
+                        <button
+                          type="button"
+                          data-senior-full-btn="true"
+                          onClick={onCreateBudgetGoal}
+                          className={`min-h-[34px] px-3 rounded-xl text-white text-xs font-medium inline-flex items-center gap-1.5 transition-colors ${
+                            atFreeGoalCap
+                              ? 'bg-amber-600 hover:bg-amber-700'
+                              : 'bg-[#2F6B4F] hover:bg-[#25573F]'
+                          }`}
+                        >
+                          {atFreeGoalCap ? (
+                            <Lock className="w-3.5 h-3.5 shrink-0" />
+                          ) : (
+                            <Target className="w-3.5 h-3.5 shrink-0" />
+                          )}
+                          <span>
+                            {isEn ? 'Add as Finance Goal' : 'ตั้งเป็นเป้าหมายการเงิน'}
+                            {atFreeGoalCap ? ` (${FREE_MAX_GOALS}/${FREE_MAX_GOALS} · Pro)` : ''}
+                          </span>
+                        </button>
+                      );
+                    })()}
                   </div>
                 )}
               </>

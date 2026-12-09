@@ -16,6 +16,7 @@ import {
   Flame,
   Heart,
   Leaf,
+  Lock,
   Mic,
   Plus,
   RefreshCw,
@@ -63,6 +64,7 @@ import { CatLivingRoom } from './CatLivingRoom';
 import { CatSvg } from './CatSvg';
 import { SubEmotionPicker } from './SubEmotionPicker';
 import { detectCurrentTimePeriod, type TimePeriod } from './TimeAssistantModal';
+import type { ProPaywallReason } from '../services/proEntitlement';
 import {
   getFamilyGoalPeriodStatus,
   getGoalPeriodStatus,
@@ -167,6 +169,8 @@ interface DashboardViewProps {
     updated: boolean;
     summaryText?: string;
   };
+  isPro?: boolean;
+  onRequestPro?: (reason: ProPaywallReason) => void;
 }
 
 function getNextMondayKey(base: Date): string {
@@ -256,6 +260,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   onSyncNativeHealthConnect,
   nativeHealthSyncBusy = false,
   onSaveHealthToDiary,
+  isPro = false,
+  onRequestPro,
 }) => {
   const isEn = state.language === 'en';
   const isSeniorMode = state.fontSize === 'elderly';
@@ -1007,6 +1013,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               <CatLivingRoom
                 embedded
                 cats={ownedCurrentCats}
+                isPro={isPro}
+                onRequestPro={onRequestPro}
                 selectedCatId={focusedMiniCat?.id || ''}
                 onSelectCat={(catId) => setSelectedMiniCatId(catId)}
                 pettedCatId={miniPettedCatId}
@@ -1127,14 +1135,47 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                     type="button"
                     data-elderly-compact="true"
                     disabled={nativeHealthSyncBusy}
-                    onClick={() => void onSyncNativeHealthConnect(true)}
-                    aria-label={isEn ? 'Sync Health Connect' : 'ซิงก์ Health Connect'}
-                    title={isEn ? 'Sync Health Connect' : 'ซิงก์ Health Connect'}
-                    className="min-h-[34px] min-w-[34px] rounded-xl border border-black/8 dark:border-white/12 bg-[#FAF8F4] dark:bg-white/5 text-[#2F6B4F] dark:text-[#7AC49D] hover:border-[#2F6B4F] flex items-center justify-center shrink-0 disabled:opacity-50 transition-colors"
+                    onClick={() => {
+                      if (!isPro) {
+                        onRequestPro?.('sync');
+                        return;
+                      }
+                      void onSyncNativeHealthConnect(true);
+                    }}
+                    aria-label={
+                      !isPro
+                        ? isEn
+                          ? 'Sync Health Connect (Cattery Pro)'
+                          : 'ซิงก์ Health Connect (Cattery Pro)'
+                        : isEn
+                        ? 'Sync Health Connect'
+                        : 'ซิงก์ Health Connect'
+                    }
+                    title={
+                      !isPro
+                        ? isEn
+                          ? '🔒 Sync Health Connect (Cattery Pro)'
+                          : '🔒 ซิงก์ Health Connect (Cattery Pro)'
+                        : isEn
+                        ? 'Sync Health Connect'
+                        : 'ซิงก์ Health Connect'
+                    }
+                    className={`min-h-[34px] rounded-xl border flex items-center justify-center gap-1 shrink-0 disabled:opacity-50 transition-colors ${
+                      !isPro
+                        ? 'px-2.5 border-[#D99B38]/45 bg-[#FFF6E6] dark:bg-[#2B2314] text-[#9A6012] dark:text-[#F0B45A] hover:bg-[#FCEFD2] dark:hover:bg-[#352B19] text-[10px] font-bold'
+                        : 'min-w-[34px] border-black/8 dark:border-white/12 bg-[#FAF8F4] dark:bg-white/5 text-[#2F6B4F] dark:text-[#7AC49D] hover:border-[#2F6B4F]'
+                    }`}
                   >
-                    <RefreshCw
-                      className={`w-3.5 h-3.5 ${nativeHealthSyncBusy ? 'animate-spin' : ''}`}
-                    />
+                    {!isPro ? (
+                      <>
+                        <Lock className="w-3 h-3 shrink-0" />
+                        <span>Pro</span>
+                      </>
+                    ) : (
+                      <RefreshCw
+                        className={`w-3.5 h-3.5 ${nativeHealthSyncBusy ? 'animate-spin' : ''}`}
+                      />
+                    )}
                   </button>
                 )}
               </div>
@@ -1945,10 +1986,16 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                           }
                           onActionToast={onActionToast}
                           healthData={state.healthData}
+                          isPro={isPro}
+                          onRequestPro={onRequestPro}
                           onToggleHealthConnectAutoSync={onToggleGoalHealthConnect}
                           onSyncHealthConnectGoal={
                             onSyncHealthConnectGoalsNow
                               ? (goalId) => {
+                                  if (!isPro) {
+                                    onRequestPro?.('sync');
+                                    return;
+                                  }
                                   const res = onSyncHealthConnectGoalsNow(todayKey, goalId);
                                   const updatedCount =
                                     res && typeof res === 'object'
@@ -2036,10 +2083,16 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                             }}
                             onActionToast={onActionToast}
                             healthData={state.healthData}
+                            isPro={isPro}
+                            onRequestPro={onRequestPro}
                             onToggleHealthConnectAutoSync={onToggleGoalHealthConnect}
                             onSyncHealthConnectGoal={
                               onSyncHealthConnectGoalsNow
                                 ? (goalId) => {
+                                    if (!isPro) {
+                                      onRequestPro?.('sync');
+                                      return;
+                                    }
                                     onSyncHealthConnectGoalsNow(todayKey, goalId);
                                     onActionToast?.(
                                       isEn ? 'Synced from Health Connect' : 'ซิงก์จาก Health Connect แล้ว',
@@ -2086,10 +2139,16 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                             }
                             onActionToast={onActionToast}
                             healthData={state.healthData}
+                            isPro={isPro}
+                            onRequestPro={onRequestPro}
                             onToggleHealthConnectAutoSync={onToggleGoalHealthConnect}
                             onSyncHealthConnectGoal={
                               onSyncHealthConnectGoalsNow
                                 ? (goalId) => {
+                                    if (!isPro) {
+                                      onRequestPro?.('sync');
+                                      return;
+                                    }
                                     onSyncHealthConnectGoalsNow(todayKey, goalId);
                                     onActionToast?.(
                                       isEn ? 'Synced from Health Connect' : 'ซิงก์จาก Health Connect แล้ว',
@@ -2461,6 +2520,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                     celebrateAllTick={heroCelebrateTick}
                     heartBurst={heroHeartBurst}
                     cats={ownedCurrentCats}
+                    isPro={isPro}
+                    onRequestPro={onRequestPro}
                     selectedCatId={focusedMiniCat?.id || ''}
                     onSelectCat={(catId) => setSelectedMiniCatId(catId)}
                     pettedCatId={miniPettedCatId}

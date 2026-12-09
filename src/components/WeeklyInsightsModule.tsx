@@ -28,7 +28,7 @@ import {
 import { DIMENSIONS, MOOD_META, formatLocalDateKey } from '../data/dimensions';
 import { getLogicalTodayDate } from '../utils/logicalDate';
 import type { AppState, LifeDimension } from '../types/journal';
-import type { ProPaywallReason } from '../services/proEntitlement';
+import { FREE_MAX_GOALS, type ProPaywallReason } from '../services/proEntitlement';
 import { ErrorBoundary } from './ErrorBoundary';
 
 interface WeeklyInsightsModuleProps {
@@ -868,13 +868,34 @@ export const WeeklyInsightsModule: React.FC<WeeklyInsightsModuleProps> = ({
                     </span>
                   </span>
                   {dim.goalCount === 0 ? (
-                    <button
-                      type="button"
-                      onClick={() => onOpenOnboarding(dim.dimensionId)}
-                      className="text-[10px] font-medium text-[#2F6B4F] dark:text-[#7AC49D] hover:underline"
-                    >
-                      {isEn ? '+ Add Goal' : '+ ตั้งเป้า'}
-                    </button>
+                    (() => {
+                      const atFreeCap =
+                        !isPro &&
+                        state.goals.filter((g) => !g.completedAt && !g.completionOutcome).length >=
+                          FREE_MAX_GOALS;
+                      return (
+                        <button
+                          type="button"
+                          onClick={() => onOpenOnboarding(dim.dimensionId)}
+                          className={`text-[10px] font-medium inline-flex items-center gap-0.5 hover:underline ${
+                            atFreeCap
+                              ? 'text-amber-700 dark:text-amber-300'
+                              : 'text-[#2F6B4F] dark:text-[#7AC49D]'
+                          }`}
+                        >
+                          {atFreeCap && <Lock className="w-2.5 h-2.5 shrink-0" />}
+                          <span>
+                            {atFreeCap
+                              ? isEn
+                                ? '+ Add Goal · Pro'
+                                : '+ ตั้งเป้า · Pro'
+                              : isEn
+                              ? '+ Add Goal'
+                              : '+ ตั้งเป้า'}
+                          </span>
+                        </button>
+                      );
+                    })()
                   ) : (
                     <span className="text-[10px] text-[#5E6B63] dark:text-[#98A69D]">
                       {isEn

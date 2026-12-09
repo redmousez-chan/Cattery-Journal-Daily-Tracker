@@ -68,6 +68,7 @@ import {
 } from '../data/githubAssets';
 import { getT } from '../data/i18n';
 import {
+  FREE_MAX_GOALS,
   FREE_MAX_STARTER_CATS,
   countUnlockedStarterCats,
   type ProPaywallReason,
@@ -3278,21 +3279,37 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                                 🎯 {isEn ? 'Log Goal to Unlock' : 'ทำเป้าหมายเพื่อปลดล็อกน้อง'}
                               </button>
                             )}
-                            {!isUnlocked && ownedPersonal.length === 0 && (
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setSelectedCatalogItem(null);
-                                  onOpenOnboarding(dim.id);
-                                }}
-                                className="w-full min-h-[42px] rounded-xl bg-[#2F6B4F] hover:bg-[#25573F] text-white text-xs font-semibold"
-                              >
-                                +{' '}
-                                {isEn
-                                  ? `Create ${dim.labelEn} Goal`
-                                  : `ตั้งเป้าหมายมิติ${dim.labelTh}`}
-                              </button>
-                            )}
+                            {!isUnlocked && ownedPersonal.length === 0 && (() => {
+                              const atFreeGoalCap =
+                                !isPro &&
+                                goals.filter((g) => !g.completedAt && !g.completionOutcome).length >=
+                                  FREE_MAX_GOALS;
+                              return (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setSelectedCatalogItem(null);
+                                    onOpenOnboarding(dim.id);
+                                  }}
+                                  className={`w-full min-h-[42px] rounded-xl text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors ${
+                                    atFreeGoalCap
+                                      ? 'bg-amber-600 hover:bg-amber-700 text-white'
+                                      : 'bg-[#2F6B4F] hover:bg-[#25573F] text-white'
+                                  }`}
+                                >
+                                  {atFreeGoalCap && <Lock className="w-3.5 h-3.5 shrink-0" />}
+                                  <span>
+                                    {atFreeGoalCap
+                                      ? isEn
+                                        ? `Create ${dim.labelEn} Goal (${FREE_MAX_GOALS}/${FREE_MAX_GOALS} · Pro)`
+                                        : `ตั้งเป้าหมายมิติ${dim.labelTh} (${FREE_MAX_GOALS}/${FREE_MAX_GOALS} · Pro)`
+                                      : isEn
+                                      ? `+ Create ${dim.labelEn} Goal`
+                                      : `+ ตั้งเป้าหมายมิติ${dim.labelTh}`}
+                                  </span>
+                                </button>
+                              );
+                            })()}
                           </div>
                         </div>
                       </div>

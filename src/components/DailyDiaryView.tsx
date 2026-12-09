@@ -12,6 +12,7 @@ import {
   Maximize2,
   MoonStar,
   Palette,
+  PenLine,
   Share2,
   Shuffle,
   SlidersHorizontal,
@@ -656,6 +657,7 @@ interface DailyDiaryViewProps {
     updated: boolean;
     summaryText?: string;
   };
+  onOpenQuickNote?: (dateKey: string) => void;
   onPreviewImage?: (src: string) => void;
   onActionToast?: (title: string, detail?: string) => void;
   isPro?: boolean;
@@ -739,6 +741,7 @@ export const DailyDiaryView: React.FC<DailyDiaryViewProps> = ({
   onUpdateBuJoEntry,
   onSaveWeatherSnapshot,
   onSaveHealthToDiary,
+  onOpenQuickNote,
   onPreviewImage,
   onActionToast,
   isPro = false,
@@ -3658,6 +3661,17 @@ export const DailyDiaryView: React.FC<DailyDiaryViewProps> = ({
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
+          {/* Permanent + Note Quick Action Chip */}
+          {onOpenQuickNote && (
+            <button
+              type="button"
+              onClick={() => onOpenQuickNote(selectedDate)}
+              className="min-h-[40px] px-3.5 rounded-xl bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white text-xs font-semibold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 active:scale-[0.98]"
+            >
+              <PenLine className="w-3.5 h-3.5 shrink-0" />
+              <span>{isEn ? '+ Note' : '+ โน้ต'}</span>
+            </button>
+          )}
           {/* Primary Shuffle Layout Button */}
           <button
             type="button"

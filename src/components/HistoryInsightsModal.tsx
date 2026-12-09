@@ -2682,12 +2682,30 @@ export const HistoryInsightsModal: React.FC<HistoryInsightsModalProps> = ({
                   <button
                     type="button"
                     disabled={nativeHealthSyncBusy}
-                    onClick={() => void onSyncNativeHealthConnect(true)}
-                    className="min-h-[34px] px-3 rounded-xl border border-[#2F6B4F]/35 bg-white dark:bg-[#17211C] text-[#2F6B4F] dark:text-[#7AC49D] text-xs font-semibold inline-flex items-center gap-1.5 disabled:opacity-60"
+                    onClick={() => {
+                      if (!isPro) {
+                        onRequestPro?.('sync');
+                        return;
+                      }
+                      void onSyncNativeHealthConnect(true);
+                    }}
+                    className={`min-h-[34px] px-3 rounded-xl border text-xs font-semibold inline-flex items-center gap-1.5 disabled:opacity-60 transition-colors ${
+                      !isPro
+                        ? 'border-[#D99B38]/45 bg-[#FFF6E6] dark:bg-[#2B2314] text-[#9A6012] dark:text-[#F0B45A] hover:bg-[#FCEFD2] dark:hover:bg-[#352B19]'
+                        : 'border-[#2F6B4F]/35 bg-white dark:bg-[#17211C] text-[#2F6B4F] dark:text-[#7AC49D]'
+                    }`}
                   >
-                    <RefreshCw className={`w-3.5 h-3.5 ${nativeHealthSyncBusy ? 'animate-spin' : ''}`} />
+                    {!isPro ? (
+                      <Lock className="w-3.5 h-3.5 shrink-0" />
+                    ) : (
+                      <RefreshCw className={`w-3.5 h-3.5 ${nativeHealthSyncBusy ? 'animate-spin' : ''}`} />
+                    )}
                     <span>
-                      {isAndroidNativeHealthConnect
+                      {!isPro
+                        ? isEn
+                          ? 'Sync Health Connect · Pro'
+                          : 'ซิงก์ Health Connect · Pro'
+                        : isAndroidNativeHealthConnect
                         ? isEn
                           ? 'Sync Health Connect'
                           : 'ซิงก์ Health Connect'

@@ -7,6 +7,7 @@ import {
   BellOff,
   Check,
   Clock,
+  Lock,
   Minus,
   PenLine,
   Plus,
@@ -15,6 +16,7 @@ import {
   Sprout,
   X,
 } from 'lucide-react';
+import type { ProPaywallReason } from '../services/proEntitlement';
 import {
   DIMENSIONS,
   DIMENSION_MAP,
@@ -77,6 +79,8 @@ interface OnboardingModalProps {
     goalId: string,
     patch: Partial<Omit<Goal, 'id' | 'createdAt'>> & { catName?: string }
   ) => void;
+  isPro?: boolean;
+  onRequestPro?: (reason: ProPaywallReason) => void;
 }
 
 const getDefaultTargetDate = (daysAhead = 30) => {
@@ -198,6 +202,8 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
   onClose,
   onSaveGoal,
   onUpdateGoal,
+  isPro = false,
+  onRequestPro,
 }) => {
   const isEn = language === 'en';
   const numLocale = isEn ? 'en-US' : 'th-TH';
@@ -1814,18 +1820,30 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                   <label className="flex items-start gap-2.5 cursor-pointer">
                     <input
                       type="checkbox"
-                      checked={healthConnectAutoSync}
-                      onChange={(e) => setHealthConnectAutoSync(e.target.checked)}
+                      checked={isPro && healthConnectAutoSync}
+                      onChange={(e) => {
+                        if (!isPro) {
+                          onRequestPro?.('sync');
+                          return;
+                        }
+                        setHealthConnectAutoSync(e.target.checked);
+                      }}
                       className="mt-0.5 w-4 h-4 accent-[#2F6B4F] shrink-0"
                     />
                     <div className="min-w-0 flex-1">
-                      <div className="text-xs font-semibold text-[#1A2620] dark:text-[#EDF2EE] flex items-center gap-1.5">
+                      <div className="text-xs font-semibold text-[#1A2620] dark:text-[#EDF2EE] flex items-center gap-1.5 flex-wrap">
                         <Activity className="w-3.5 h-3.5 text-[#2F6B4F] dark:text-[#7AC49D] shrink-0" />
                         <span>
                           {isEn
                             ? 'Auto-sync from Health Connect'
                             : 'ดึงข้อมูลอัตโนมัติจาก Health Connect'}
                         </span>
+                        {!isPro && (
+                          <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md bg-amber-500/15 text-amber-800 dark:text-amber-300 text-[10px] font-semibold">
+                            <Lock className="w-2.5 h-2.5 shrink-0" />
+                            <span>Pro</span>
+                          </span>
+                        )}
                       </div>
                       <p className="text-[11px] text-[#5E6B63] dark:text-[#98A69D] mt-0.5 leading-relaxed">
                         {isEn
@@ -1835,7 +1853,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                     </div>
                   </label>
 
-                  {healthConnectAutoSync && (
+                  {isPro && healthConnectAutoSync && (
                     <div className="flex flex-wrap gap-1.5 pt-0.5">
                       {(
                         [

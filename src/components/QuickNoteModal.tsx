@@ -23,6 +23,7 @@ interface QuickNoteModalProps {
   initialTag?: string;
   initialReminderEnabled?: boolean;
   initialContent?: string;
+  initialDate?: string;
   contextBadge?: string;
   folders: string[];
   availableTags?: string[];
@@ -77,6 +78,7 @@ export const QuickNoteModal: React.FC<QuickNoteModalProps> = ({
   initialTag,
   initialReminderEnabled = false,
   initialContent = '',
+  initialDate,
   contextBadge,
   folders,
   availableTags = DEFAULT_JOURNAL_TAGS,
@@ -110,7 +112,7 @@ export const QuickNoteModal: React.FC<QuickNoteModalProps> = ({
   useEffect(() => {
     if (isOpen) {
       isSavingRef.current = false;
-      const currentDayKey = getLogicalTodayKey();
+      const currentDayKey = initialDate || getLogicalTodayKey();
       setType(initialType);
       setFolder(initialFolder || folders[0] || 'หน้าหลัก');
       setSelectedTags(initialTag ? [initialTag] : []);
@@ -126,7 +128,7 @@ export const QuickNoteModal: React.FC<QuickNoteModalProps> = ({
         setExpenseCategory('อาหารและเครื่องดื่ม');
       }
     }
-  }, [isOpen, initialType, initialFolder, initialTag, initialReminderEnabled, initialContent, folders]);
+  }, [isOpen, initialType, initialFolder, initialTag, initialReminderEnabled, initialContent, initialDate, folders]);
 
   const autoTagsPreview = useMemo(() => {
     const amtNum = Number(expenseAmount);
@@ -235,7 +237,8 @@ export const QuickNoteModal: React.FC<QuickNoteModalProps> = ({
 
     const amtNum = Number(expenseAmount);
     const validExpense = !Number.isNaN(amtNum) && amtNum > 0 ? amtNum : undefined;
-    const savedDateKey = type === 'event' ? eventDate || todayKey : todayKey;
+    const defaultDateKey = initialDate || todayKey;
+    const savedDateKey = type === 'event' ? eventDate || defaultDateKey : defaultDateKey;
 
     onSave({
       date: savedDateKey,

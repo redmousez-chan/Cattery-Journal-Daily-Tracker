@@ -277,7 +277,7 @@ interface PrivacySettingsModalProps {
   onResetAll: () => void;
   onLockNow: () => void;
   onOpenTutorial?: () => void;
-  onOpenFirstTimeOnboarding?: (stage?: 'language' | 'goal' | 'tour') => void;
+  onOpenFirstTimeOnboarding?: (stage?: 'language' | 'font' | 'tour' | 'goal') => void;
   onActionToast?: (title: string, detail?: string) => void;
   initialTab?: SettingsTab;
   familyRoom?: FamilyRoom | null;
@@ -4380,15 +4380,27 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                                     notify(msg);
                                   }
                                 }}
-                                className="flex-1 min-w-[200px] min-h-[44px] px-3.5 py-2 rounded-xl bg-[#2F6B4F] hover:bg-[#25573F] disabled:opacity-60 text-white text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-2 shadow-xs transition-colors"
+                                className={`flex-1 min-w-[200px] min-h-[44px] px-3.5 py-2 rounded-xl disabled:opacity-60 text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-2 shadow-xs transition-colors ${
+                                  !isPro
+                                    ? 'bg-[#FFF6E6] dark:bg-[#2B2314] border border-[#D99B38]/45 text-[#9A6012] dark:text-[#F0B45A] hover:bg-[#FCEFD2] dark:hover:bg-[#352B19]'
+                                    : 'bg-[#2F6B4F] hover:bg-[#25573F] text-white'
+                                }`}
                               >
-                                <RefreshCw
-                                  className={`w-4 h-4 shrink-0 ${
-                                    nativeHealthSyncBusy ? 'animate-spin' : ''
-                                  }`}
-                                />
+                                {!isPro ? (
+                                  <Lock className="w-4 h-4 shrink-0" />
+                                ) : (
+                                  <RefreshCw
+                                    className={`w-4 h-4 shrink-0 ${
+                                      nativeHealthSyncBusy ? 'animate-spin' : ''
+                                    }`}
+                                  />
+                                )}
                                 <span className="break-words text-left sm:text-center">
-                                  {nativeHealthSyncBusy
+                                  {!isPro
+                                    ? isEn
+                                      ? 'Sync Health Connect Now (Pro)'
+                                      : 'ซิงก์ Health Connect ตอนนี้ (Pro)'
+                                    : nativeHealthSyncBusy
                                     ? isEn
                                       ? 'Syncing Health Connect...'
                                       : 'กำลังซิงก์จาก Health Connect...'
@@ -4424,7 +4436,7 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                                 <button
                                   type="button"
                                   role="switch"
-                                  aria-checked={Boolean(hd?.nativeAutoSyncEnabled)}
+                                  aria-checked={Boolean(isPro && hd?.nativeAutoSyncEnabled)}
                                   aria-label={
                                     isEn
                                       ? 'Toggle automatic Health Connect sync on app launch and resume'
@@ -4458,14 +4470,14 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                                     }
                                   }}
                                   className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full transition-colors duration-200 ${
-                                    hd?.nativeAutoSyncEnabled
+                                    isPro && hd?.nativeAutoSyncEnabled
                                       ? 'bg-[#2F6B4F]'
                                       : 'bg-black/20 dark:bg-white/20'
                                   }`}
                                 >
                                   <span
                                     className={`inline-block h-4 w-4 transform rounded-full bg-white shadow-sm transition-transform duration-200 ${
-                                      hd?.nativeAutoSyncEnabled ? 'translate-x-6' : 'translate-x-1'
+                                      isPro && hd?.nativeAutoSyncEnabled ? 'translate-x-6' : 'translate-x-1'
                                     }`}
                                   />
                                 </button>
@@ -4488,7 +4500,7 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                               <button
                                 type="button"
                                 role="switch"
-                                aria-checked={hcAutoSyncGoals}
+                                aria-checked={Boolean(isPro && hcAutoSyncGoals)}
                                 aria-label={
                                   isEn
                                     ? 'Toggle Health Connect auto goal sync'
@@ -4506,12 +4518,12 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                                   }
                                 }}
                                 className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full transition-colors duration-200 mt-0.5 ${
-                                  hcAutoSyncGoals ? 'bg-[#2F6B4F]' : 'bg-black/20 dark:bg-white/20'
+                                  isPro && hcAutoSyncGoals ? 'bg-[#2F6B4F]' : 'bg-black/20 dark:bg-white/20'
                                 }`}
                               >
                                 <span
                                   className={`inline-block h-4 w-4 transform rounded-full bg-white shadow-sm transition-transform duration-200 ${
-                                    hcAutoSyncGoals ? 'translate-x-6' : 'translate-x-1'
+                                    isPro && hcAutoSyncGoals ? 'translate-x-6' : 'translate-x-1'
                                   }`}
                                 />
                               </button>
@@ -4582,16 +4594,14 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                                 </div>
                               </div>
 
-                              {cloudUser && (
-                                <div className="text-[10px] text-[#5E6B63] dark:text-[#98A69D] flex items-center gap-1">
-                                  <Cloud className="w-3 h-3 text-[#2F6B4F] dark:text-[#7AC49D] shrink-0" />
-                                  <span>
-                                    {isEn
-                                      ? 'Synced to Cloud Firestore across devices'
-                                      : 'ซิงก์ข้อมูลสุขภาพขึ้นคลาวด์ข้ามเครื่องแล้ว'}
-                                  </span>
-                                </div>
-                              )}
+                              <div className="text-[10px] text-[#5E6B63] dark:text-[#98A69D] flex items-center gap-1">
+                                <ShieldCheck className="w-3 h-3 text-[#2F6B4F] dark:text-[#7AC49D] shrink-0" />
+                                <span>
+                                  {isEn
+                                    ? 'Raw Health Connect data stays on this device only'
+                                    : 'ข้อมูลสุขภาพดิบเก็บเฉพาะในเครื่องตามนโยบาย Google Play'}
+                                </span>
+                              </div>
                             </div>
                           )}
 
@@ -4648,6 +4658,12 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                                     <span className="break-words">
                                       {isEn ? 'Google Fit (Legacy Fallback)' : 'Google Fit (ตัวเลือกสำรอง)'}
                                     </span>
+                                    {!isPro && (
+                                      <span className="inline-flex items-center gap-0.5 text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-[#FFF6E6] dark:bg-[#2B2314] border border-[#D99B38]/40 text-[#9A6012] dark:text-[#F0B45A] shrink-0">
+                                        <Lock className="w-2.5 h-2.5" />
+                                        <span>Pro</span>
+                                      </span>
+                                    )}
                                     <span className="text-[10px] font-medium px-1.5 py-0.5 rounded-full bg-black/6 dark:bg-white/10 text-[#5E6B63] dark:text-[#98A69D] shrink-0">
                                       {isEn ? 'Optional' : 'สำรอง'}
                                     </span>
@@ -4665,7 +4681,7 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                                 <button
                                   type="button"
                                   role="switch"
-                                  aria-checked={fitEnabled}
+                                  aria-checked={Boolean(isPro && fitEnabled)}
                                   aria-label={
                                     isEn
                                       ? 'Toggle Google Fit fallback sync'
@@ -4688,18 +4704,18 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                                     }
                                   }}
                                   className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full transition-colors duration-200 ${
-                                    fitEnabled ? 'bg-[#2F6B4F]' : 'bg-black/20 dark:bg-white/20'
+                                    isPro && fitEnabled ? 'bg-[#2F6B4F]' : 'bg-black/20 dark:bg-white/20'
                                   }`}
                                 >
                                   <span
                                     className={`inline-block h-4 w-4 transform rounded-full bg-white shadow-sm transition-transform duration-200 ${
-                                      fitEnabled ? 'translate-x-6' : 'translate-x-1'
+                                      isPro && fitEnabled ? 'translate-x-6' : 'translate-x-1'
                                     }`}
                                   />
                                 </button>
                               </div>
 
-                              {fitEnabled && (
+                              {isPro && fitEnabled && (
                                 <div className="flex flex-wrap items-center gap-2 pt-1 border-t border-black/6 dark:border-white/8">
                                   <button
                                     type="button"
@@ -4729,11 +4745,23 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                             type="button"
                             disabled={bleBusy}
                             onClick={handleBluetoothHealthSync}
-                            className="w-full min-h-[42px] px-3.5 rounded-xl border border-black/12 dark:border-white/15 text-xs font-medium flex items-center justify-center gap-2 hover:border-[#2F6B4F] disabled:opacity-50"
+                            className={`w-full min-h-[42px] px-3.5 rounded-xl border text-xs font-medium flex items-center justify-center gap-2 disabled:opacity-50 transition-colors ${
+                              !isPro
+                                ? 'border-[#D99B38]/45 bg-[#FFF9EC] dark:bg-[#2B2314] text-[#9A6012] dark:text-[#F0B45A] font-semibold'
+                                : 'border-black/12 dark:border-white/15 hover:border-[#2F6B4F]'
+                            }`}
                           >
-                            <HeartPulse className="w-3.5 h-3.5 text-[#2F6B4F] dark:text-[#7AC49D] shrink-0" />
+                            {!isPro ? (
+                              <Lock className="w-3.5 h-3.5 shrink-0" />
+                            ) : (
+                              <HeartPulse className="w-3.5 h-3.5 text-[#2F6B4F] dark:text-[#7AC49D] shrink-0" />
+                            )}
                             <span className="truncate">
-                              {bleBusy
+                              {!isPro
+                                ? isEn
+                                  ? 'Connect Bluetooth Watch (Pro)'
+                                  : 'เชื่อมต่อนาฬิกา Bluetooth (Pro)'
+                                : bleBusy
                                 ? isEn
                                   ? 'Scanning Bluetooth...'
                                   : 'กำลังค้นหานาฬิกา...'
@@ -5322,45 +5350,35 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                             <HelpCircle className="w-4 h-4 text-[#2F6B4F] dark:text-[#7AC49D]" />
                             <span>
                               {isEn
-                                ? 'Onboarding & 4-Screen Interactive App Tour'
-                                : 'เปิดคู่มือแนะนำการใช้งานครั้งแรก & ทัวร์หน้าจอแอป'}
+                                ? 'Onboarding Walkthrough & 4-Screen App Tour'
+                                : 'เปิดคู่มือแนะนำการใช้งาน & ทัวร์หน้าจอแอป'}
                             </span>
                           </div>
                           <div className="text-xs text-[#5E6B63] dark:text-[#98A69D] mt-0.5 leading-relaxed">
                             {isEn
-                              ? 'Reopen the 4-screen app tour, set up a starter goal & cat with Daily Sister, or replay the full guide starting from language selection.'
-                              : 'เปิดดูทัวร์แนะนำ 4 หน้าจอหลักของแอป ลองตั้งเป้าหมายเริ่มต้นกับพี่สาว หรือเริ่มดูคู่มือใหม่ทั้งหมดตั้งแต่ขั้นตอนเลือกภาษาได้ทุกเมื่อ'}
+                              ? 'Replay the unified walkthrough (4-screen feature tour → interactive first goal & cat feeding demo). Replaying runs in safe Demo Mode and will not create duplicate goals.'
+                              : 'ดูสาธิตการใช้งานตามลำดับมาตรฐาน (ทัวร์ 4 หน้าจอ → ทดลองตั้งเป้าหมาย & ให้อาหารแมว) โดยทำงานในโหมดสาธิตเพื่อไม่สร้างเป้าหมายหรือแมวซ้ำซ้อน'}
                           </div>
                         </div>
                         <div className="space-y-2">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              onClose();
+                              if (onOpenFirstTimeOnboarding) {
+                                onOpenFirstTimeOnboarding('tour');
+                              } else {
+                                onOpenTutorial?.();
+                              }
+                            }}
+                            className="w-full min-h-[44px] px-4 py-2.5 rounded-xl bg-[#2F6B4F] hover:bg-[#25573F] text-white text-xs sm:text-sm font-semibold text-center leading-snug transition-colors"
+                          >
+                            {isEn
+                              ? 'Replay Onboarding Walkthrough (4-Screen Tour → Goal & Feed Cat)'
+                              : 'ดูสาธิตการใช้งานอีกครั้ง (ทัวร์ 4 หน้าจอ → ตั้งเป้าหมาย & ให้อาหารแมว)'}
+                          </button>
                           {onOpenFirstTimeOnboarding && (
-                            <button
-                              type="button"
-                              onClick={() => {
-                                onClose();
-                                onOpenFirstTimeOnboarding('goal');
-                              }}
-                              className="w-full min-h-[44px] px-4 py-2.5 rounded-xl bg-[#2F6B4F] hover:bg-[#25573F] text-white text-xs sm:text-sm font-semibold text-center leading-snug transition-colors"
-                            >
-                              {isEn
-                                ? 'Replay Onboarding Walkthrough (First Goal -> Feed First Cat)'
-                                : 'ดูสาธิตการใช้งานอีกครั้ง (ตั้งเป้าหมาย -> ให้อาหารแมวตัวแรก)'}
-                            </button>
-                          )}
-                          <div className="flex flex-wrap items-center gap-2">
-                            {onOpenTutorial && (
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  onClose();
-                                  onOpenTutorial();
-                                }}
-                                className="min-h-[44px] px-3.5 rounded-xl border border-[#2F6B4F]/35 bg-[#2F6B4F]/8 text-[#2F6B4F] dark:text-[#7AC49D] text-xs font-semibold hover:bg-[#2F6B4F]/15 shrink-0 whitespace-nowrap transition-colors"
-                              >
-                                {isEn ? '4-Screen App Tour' : 'ทัวร์แนะนำ 4 หน้าจอแอป'}
-                              </button>
-                            )}
-                            {onOpenFirstTimeOnboarding && (
+                            <div className="flex flex-wrap items-center gap-2">
                               <button
                                 type="button"
                                 onClick={() => {
@@ -5369,10 +5387,12 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                                 }}
                                 className="min-h-[44px] px-3.5 rounded-xl border border-black/12 dark:border-white/15 text-xs font-medium hover:border-[#2F6B4F] shrink-0 whitespace-nowrap transition-colors"
                               >
-                                {isEn ? 'Replay Full Guide (From Language)' : 'เริ่มคู่มือใหม่ตั้งแต่เลือกภาษา'}
+                                {isEn
+                                  ? 'Replay from Language & Text Size'
+                                  : 'เริ่มคู่มือใหม่ตั้งแต่เลือกภาษา & ขนาดตัวอักษร'}
                               </button>
-                            )}
-                          </div>
+                            </div>
+                          )}
                         </div>
                       </div>
                     </>

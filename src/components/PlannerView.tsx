@@ -228,6 +228,7 @@ interface PlannerViewProps {
     updated: boolean;
     summaryText?: string;
   };
+  onOpenQuickNote?: (dateKey: string) => void;
   isPro?: boolean;
   onRequestPro?: (reason: ProPaywallReason) => void;
 }
@@ -390,6 +391,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
   selectedDate: controlledSelectedDate,
   onSelectDate: onControlledSelectDate,
   onSaveHealthToDiary,
+  onOpenQuickNote,
   isPro = false,
   onRequestPro,
 }) => {
@@ -2381,6 +2383,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
           onUpdateBudgetSettings={onUpdateBudgetSettings}
           onCreateBudgetGoal={onCreateBudgetGoal}
           onActionToast={onActionToast}
+          isPro={isPro}
         />
       )}
 
@@ -2427,6 +2430,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                 onUpdateDailyLog(dateKey, { weatherSnapshot: snap })
               }
               onSaveHealthToDiary={onSaveHealthToDiary}
+              onOpenQuickNote={onOpenQuickNote}
               onPreviewImage={setPreviewImage}
               onActionToast={onActionToast}
               isPro={isPro}

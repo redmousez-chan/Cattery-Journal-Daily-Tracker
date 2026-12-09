@@ -37,6 +37,7 @@ import type {
   SecretCatId,
 } from '../types/journal';
 import { DIMENSION_MAP, DIMENSIONS, SECRET_CAT_MAP } from '../data/dimensions';
+import type { ProPaywallReason } from '../services/proEntitlement';
 import {
   DEFAULT_FAMILY_PRIVACY,
   FAMILY_AVATAR_OPTIONS,
@@ -106,6 +107,8 @@ interface FamilySpaceViewProps {
   sharedTreats?: number;
   onOpenSanctuary?: () => void;
   onActionToast?: (title: string, detail?: string) => void;
+  isPro?: boolean;
+  onRequestPro?: (reason: ProPaywallReason) => void;
 }
 
 const MOOD_DISPLAY: Record<number, { emoji: string; th: string; en: string }> = {
@@ -219,6 +222,8 @@ export const FamilySpaceView: React.FC<FamilySpaceViewProps> = ({
   sharedTreats = 0,
   onOpenSanctuary,
   onActionToast,
+  isPro = false,
+  onRequestPro,
 }) => {
   const isEn = language === 'en';
   const locale = isEn ? 'en-US' : 'th-TH';
@@ -595,12 +600,28 @@ export const FamilySpaceView: React.FC<FamilySpaceViewProps> = ({
                   <button
                     type="button"
                     disabled={busyAction}
-                    onClick={() => void onSignInCloud()}
-                    className="w-full min-h-[44px] rounded-xl bg-[#2F6B4F] hover:bg-[#25573F] text-white text-xs sm:text-sm font-medium flex items-center justify-center gap-2 transition-colors disabled:opacity-60"
+                    onClick={() => {
+                      if (!isPro && onRequestPro) {
+                        onRequestPro('sync');
+                        return;
+                      }
+                      void onSignInCloud();
+                    }}
+                    className={`w-full min-h-[44px] rounded-xl text-xs sm:text-sm font-medium flex items-center justify-center gap-2 transition-colors disabled:opacity-60 ${
+                      !isPro
+                        ? 'bg-amber-600 hover:bg-amber-700 text-white'
+                        : 'bg-[#2F6B4F] hover:bg-[#25573F] text-white'
+                    }`}
                   >
-                    <Cloud className="w-4 h-4" />
+                    {!isPro ? <Lock className="w-4 h-4 shrink-0" /> : <Cloud className="w-4 h-4 shrink-0" />}
                     <span>
-                      {isEn ? 'Sign in with Google for Live Sync' : 'เข้าสู่ระบบ Google เพื่อซิงก์ข้ามเครื่องแบบเรียลไทม์'}
+                      {!isPro
+                        ? isEn
+                          ? 'Sign in with Google for Live Sync (Pro)'
+                          : 'เข้าสู่ระบบ Google เพื่อซิงก์ข้ามเครื่อง (Pro)'
+                        : isEn
+                        ? 'Sign in with Google for Live Sync'
+                        : 'เข้าสู่ระบบ Google เพื่อซิงก์ข้ามเครื่องแบบเรียลไทม์'}
                     </span>
                   </button>
                   <button
@@ -810,11 +831,25 @@ export const FamilySpaceView: React.FC<FamilySpaceViewProps> = ({
             </p>
             <button
               type="button"
-              onClick={() => void onSignInCloud()}
+              onClick={() => {
+                if (!isPro && onRequestPro) {
+                  onRequestPro('sync');
+                  return;
+                }
+                void onSignInCloud();
+              }}
               className="min-h-[36px] px-3.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-medium shrink-0 flex items-center justify-center gap-1.5"
             >
-              <Cloud className="w-3.5 h-3.5" />
-              <span>{isEn ? 'Connect Cloud Sync' : 'เชื่อมซิงก์ข้ามเครื่อง'}</span>
+              {!isPro ? <Lock className="w-3.5 h-3.5 shrink-0" /> : <Cloud className="w-3.5 h-3.5 shrink-0" />}
+              <span>
+                {!isPro
+                  ? isEn
+                    ? 'Connect Cloud Sync (Pro)'
+                    : 'เชื่อมซิงก์ข้ามเครื่อง (Pro)'
+                  : isEn
+                  ? 'Connect Cloud Sync'
+                  : 'เชื่อมซิงก์ข้ามเครื่อง'}
+              </span>
             </button>
           </div>
         )}

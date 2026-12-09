@@ -4,6 +4,7 @@ import {
   Award,
   Check,
   ChevronDown,
+  Lock,
   NotebookPen,
   Pencil,
   RefreshCw,
@@ -13,6 +14,7 @@ import {
   Trash2,
   Wallet,
 } from 'lucide-react';
+import type { ProPaywallReason } from '../services/proEntitlement';
 import {
   DIMENSION_MAP,
   getCatStageInfo,
@@ -114,6 +116,8 @@ export interface UnifiedPersonalGoalCardProps {
   healthData?: HealthConnectData;
   onToggleHealthConnectAutoSync?: (goalId: string, enabled: boolean) => void;
   onSyncHealthConnectGoal?: (goalId: string) => void;
+  isPro?: boolean;
+  onRequestPro?: (reason: ProPaywallReason) => void;
 }
 
 export interface UnifiedFamilyGoalCardProps {
@@ -723,26 +727,60 @@ export const UnifiedGoalCard: React.FC<UnifiedGoalCardProps> = (props) => {
                 <label className="flex items-center gap-2 text-xs font-semibold text-[#1A2620] dark:text-[#EDF2EE] cursor-pointer">
                   <input
                     type="checkbox"
-                    checked={derived.healthAutoSync}
-                    onChange={(e) =>
-                      props.onToggleHealthConnectAutoSync?.(props.goal.id, e.target.checked)
-                    }
+                    checked={Boolean(props.isPro) && derived.healthAutoSync}
+                    onChange={(e) => {
+                      if (!props.isPro) {
+                        props.onRequestPro?.('sync');
+                        return;
+                      }
+                      props.onToggleHealthConnectAutoSync?.(props.goal.id, e.target.checked);
+                    }}
                     className="w-4 h-4 accent-[#2F6B4F] shrink-0"
                   />
-                  <span>
-                    {isEn
-                      ? 'Auto-sync from Health Connect'
-                      : 'ซิงก์ข้อมูลอัตโนมัติจาก Health Connect'}
+                  <span className="inline-flex items-center gap-1.5 flex-wrap">
+                    <span>
+                      {isEn
+                        ? 'Auto-sync from Health Connect'
+                        : 'ซิงก์ข้อมูลอัตโนมัติจาก Health Connect'}
+                    </span>
+                    {!props.isPro && (
+                      <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md bg-amber-500/15 text-amber-800 dark:text-amber-300 text-[10px] font-semibold">
+                        <Lock className="w-2.5 h-2.5 shrink-0" />
+                        <span>Pro</span>
+                      </span>
+                    )}
                   </span>
                 </label>
                 {props.onSyncHealthConnectGoal && (
                   <button
                     type="button"
-                    onClick={() => props.onSyncHealthConnectGoal?.(props.goal.id)}
-                    className="min-h-[32px] px-3 rounded-lg bg-[#2F6B4F] hover:bg-[#25573F] text-white text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap"
+                    onClick={() => {
+                      if (!props.isPro) {
+                        props.onRequestPro?.('sync');
+                        return;
+                      }
+                      props.onSyncHealthConnectGoal?.(props.goal.id);
+                    }}
+                    className={`min-h-[32px] px-3 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap transition-colors ${
+                      !props.isPro
+                        ? 'bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/35 text-amber-900 dark:text-amber-200'
+                        : 'bg-[#2F6B4F] hover:bg-[#25573F] text-white'
+                    }`}
                   >
-                    <RefreshCw className="w-3.5 h-3.5 shrink-0" />
-                    <span>{isEn ? 'Sync Health Connect' : 'ซิงก์ Health Connect'}</span>
+                    {!props.isPro ? (
+                      <Lock className="w-3.5 h-3.5 shrink-0" />
+                    ) : (
+                      <RefreshCw className="w-3.5 h-3.5 shrink-0" />
+                    )}
+                    <span>
+                      {!props.isPro
+                        ? isEn
+                          ? 'Sync Health Connect · Pro'
+                          : 'ซิงก์ Health Connect · Pro'
+                        : isEn
+                        ? 'Sync Health Connect'
+                        : 'ซิงก์ Health Connect'}
+                    </span>
                   </button>
                 )}
               </div>

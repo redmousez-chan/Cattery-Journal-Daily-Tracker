@@ -26,6 +26,8 @@ import {
   Activity,
   Upload,
   BookOpen,
+  Lock,
+  PenLine,
 } from 'lucide-react';
 import {
   ACTIVITY_CATEGORY_META,
@@ -75,7 +77,7 @@ import {
   getPeriodAssistantAlert,
   isPrePeriodPmsWindow,
 } from '../utils/periodTracker';
-import type { ProPaywallReason } from '../services/proEntitlement';
+import { FREE_MAX_GOALS, type ProPaywallReason } from '../services/proEntitlement';
 import type {
   AppLanguage,
   BudgetSettings,
@@ -624,8 +626,35 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
   const [bedtimeSubEmotionOpen, setBedtimeSubEmotionOpen] = useState(false);
   // Collapsible Quick Action Pill panel per period (keeps modal short & scannable)
   const [openQuickPanel, setOpenQuickPanel] = useState<string | null>(null);
+  const [quickDailyNoteText, setQuickDailyNoteText] = useState('');
+  const quickDailyNoteInputRef = useRef<HTMLTextAreaElement | null>(null);
   const toggleQuickPanel = (panelId: string) =>
     setOpenQuickPanel((prev) => (prev === panelId ? null : panelId));
+  const openQuickDailyNotePanel = () => {
+    setOpenQuickPanel((prev) => (prev === 'quick-daily-note' ? null : 'quick-daily-note'));
+    window.setTimeout(() => {
+      quickDailyNoteInputRef.current?.focus();
+    }, 40);
+  };
+  const handleSaveQuickDailyNote = () => {
+    const content = quickDailyNoteText.trim();
+    if (!content) return;
+    onAddBuJoEntry({
+      date: todayKey,
+      type: 'note',
+      content,
+      topic: 'บันทึกประจำวัน',
+      folder: 'หน้าหลัก',
+      tags: inferAutoTags({ type: 'note', topic: 'บันทึกประจำวัน', folder: 'หน้าหลัก', content }),
+      dimension: 'mental',
+      reminderEnabled: noteReminderOn,
+      reminderDate: noteReminderOn ? noteReminderDate : undefined,
+      reminderTime: noteReminderOn ? noteReminderTime : undefined,
+    });
+    setQuickDailyNoteText('');
+    setOpenQuickPanel(null);
+    showSaved(isEn ? 'Note saved to Daily Diary!' : 'บันทึกโน้ตลงสมุดวันนี้แล้ว!');
+  };
   const [bedtimeStepsEditing, setBedtimeStepsEditing] = useState(false);
   const [bedtimeStepsDraft, setBedtimeStepsDraft] = useState(
     todayLog.googleFitSteps != null ? String(todayLog.googleFitSteps) : ''
@@ -2206,6 +2235,10 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
                             type="button"
                             disabled={nativeHealthSyncBusy}
                             onClick={async () => {
+                              if (!isPro) {
+                                onRequestPro?.('sync');
+                                return;
+                              }
                               if (onSyncNativeHealthConnect) {
                                 await onSyncNativeHealthConnect(true);
                               }
@@ -2216,25 +2249,63 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
                                   : 'ซิงก์ข้อมูลจาก Health Connect แล้ว'
                               );
                             }}
-                            className="min-h-[28px] px-2.5 rounded-lg bg-[#2F6B4F] hover:bg-[#25573F] text-white text-[10px] font-semibold inline-flex items-center gap-1 whitespace-nowrap disabled:opacity-60 transition-colors"
+                            className={`min-h-[28px] px-2.5 rounded-lg text-[10px] font-semibold inline-flex items-center gap-1 whitespace-nowrap disabled:opacity-60 transition-colors ${
+                              !isPro
+                                ? 'bg-[#FFF6E6] dark:bg-[#2B2314] border border-[#D99B38]/45 text-[#9A6012] dark:text-[#F0B45A] hover:bg-[#FCEFD2] dark:hover:bg-[#352B19]'
+                                : 'bg-[#2F6B4F] hover:bg-[#25573F] text-white'
+                            }`}
                           >
-                            <RefreshCw
-                              className={`w-2.5 h-2.5 shrink-0 ${
-                                nativeHealthSyncBusy ? 'animate-spin' : ''
-                              }`}
-                            />
-                            <span>{isEn ? 'Sync Health Connect' : 'ซิงก์ Health Connect'}</span>
+                            {!isPro ? (
+                              <Lock className="w-2.5 h-2.5 shrink-0" />
+                            ) : (
+                              <RefreshCw
+                                className={`w-2.5 h-2.5 shrink-0 ${
+                                  nativeHealthSyncBusy ? 'animate-spin' : ''
+                                }`}
+                              />
+                            )}
+                            <span>
+                              {!isPro
+                                ? isEn
+                                  ? 'Sync Health Connect · Pro'
+                                  : 'ซิงก์ Health Connect · Pro'
+                                : isEn
+                                ? 'Sync Health Connect'
+                                : 'ซิงก์ Health Connect'}
+                            </span>
                           </button>
                         )}
                         {onImportHealthConnect && (
                           <button
                             type="button"
                             disabled={healthConnectBusy}
-                            onClick={() => healthConnectFileRef.current?.click()}
-                            className="min-h-[28px] px-2 rounded-lg border border-[#E5D4C1] dark:border-white/15 text-[10px] font-semibold text-[#5E6B63] dark:text-[#C5D1CA] inline-flex items-center gap-1 whitespace-nowrap"
+                            onClick={() => {
+                              if (!isPro) {
+                                onRequestPro?.('sync');
+                                return;
+                              }
+                              healthConnectFileRef.current?.click();
+                            }}
+                            className={`min-h-[28px] px-2 rounded-lg border text-[10px] font-semibold inline-flex items-center gap-1 whitespace-nowrap transition-colors ${
+                              !isPro
+                                ? 'border-[#D99B38]/45 bg-[#FFF9EC] dark:bg-[#2B2314] text-[#9A6012] dark:text-[#F0B45A]'
+                                : 'border-[#E5D4C1] dark:border-white/15 text-[#5E6B63] dark:text-[#C5D1CA]'
+                            }`}
                           >
-                            <Upload className="w-2.5 h-2.5" />
-                            <span>{isEn ? 'Import' : 'นำเข้าไฟล์'}</span>
+                            {!isPro ? (
+                              <Lock className="w-2.5 h-2.5 shrink-0" />
+                            ) : (
+                              <Upload className="w-2.5 h-2.5 shrink-0" />
+                            )}
+                            <span>
+                              {!isPro
+                                ? isEn
+                                  ? 'Import · Pro'
+                                  : 'นำเข้าไฟล์ · Pro'
+                                : isEn
+                                ? 'Import'
+                                : 'นำเข้าไฟล์'}
+                            </span>
                           </button>
                         )}
                       </div>
@@ -2330,6 +2401,10 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
                       ? `Agenda (${todayAgendaItems.length})`
                       : `นัดหมาย (${todayAgendaItems.length})`,
                   },
+                  {
+                    id: 'quick-daily-note',
+                    label: isEn ? '+ Note' : '+ โน้ต',
+                  },
                 ].map((pill) => {
                   const active = openQuickPanel === pill.id;
                   return (
@@ -2337,20 +2412,51 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
                       key={pill.id}
                       type="button"
                       onClick={() => {
+                        if (pill.id === 'quick-daily-note') {
+                          openQuickDailyNotePanel();
+                          return;
+                        }
                         if (pill.id === 'morning-focus') setMorningTab('focus');
                         toggleQuickPanel(pill.id);
                       }}
-                      className={`min-h-[38px] px-3 rounded-xl border text-xs font-semibold transition-colors whitespace-nowrap ${
+                      className={`min-h-[38px] px-3 rounded-xl border text-xs font-semibold transition-colors whitespace-nowrap inline-flex items-center gap-1 ${
                         active
                           ? 'bg-[var(--accent)] text-white border-[var(--accent)] shadow-2xs'
                           : 'bg-[#FFFDF9] dark:bg-white/5 border-[#E5D4C1] dark:border-white/12 text-[#4A3525] dark:text-[#F4ECE4] hover:border-[var(--accent)]'
                       }`}
                     >
-                      {pill.label}
+                      {pill.id === 'quick-daily-note' && <PenLine className="w-3.5 h-3.5 shrink-0" />}
+                      <span>{pill.label}</span>
                     </button>
                   );
                 })}
               </div>
+
+              {/* Expanded Quick Daily Note Panel (always available anytime) */}
+              {openQuickPanel === 'quick-daily-note' && (
+                <div className="p-3.5 rounded-2xl bg-[#FFFDF9] dark:bg-[#17211C] border border-[#E5D4C1] dark:border-white/12 space-y-2.5">
+                  <textarea
+                    ref={quickDailyNoteInputRef}
+                    rows={3}
+                    value={quickDailyNoteText}
+                    onChange={(e) => setQuickDailyNoteText(e.target.value)}
+                    placeholder={
+                      isEn
+                        ? 'Jot down a quick daily note, thought, or memo...'
+                        : 'พิมพ์บันทึกประจำวัน เรื่องราว หรือโน้ตสั้นๆ ของวันนี้...'
+                    }
+                    className="w-full rounded-xl border border-[#E5D4C1] dark:border-white/15 bg-[#FAF5EC] dark:bg-[#101714] p-3 text-sm focus:outline-none focus:border-[var(--accent)]"
+                  />
+                  <button
+                    type="button"
+                    disabled={!quickDailyNoteText.trim()}
+                    onClick={handleSaveQuickDailyNote}
+                    className="w-full min-h-[42px] rounded-xl bg-[var(--accent)] hover:bg-[var(--accent-hover)] disabled:opacity-45 text-white text-xs sm:text-sm font-semibold transition-colors"
+                  >
+                    {isEn ? 'Save Note' : 'บันทึกโน้ตวันนี้'}
+                  </button>
+                </div>
+              )}
 
               {/* Expanded Morning Panel: Dream Log */}
               {openQuickPanel === 'morning-dream' && (
@@ -2678,16 +2784,35 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
                                         {tpl.dailyTarget.toLocaleString(isEn ? 'en-US' : 'th-TH')} {tpl.unit} · {tpl.miniHabitLabel}
                                       </div>
                                     </div>
-                                    {onCreateSuggestedGoal && (
-                                      <button
-                                        type="button"
-                                        onClick={() => onCreateSuggestedGoal(dim, tpl)}
-                                        className="min-h-[36px] px-3 rounded-xl bg-[#2F6B4F] hover:bg-[#25573F] text-white text-[11px] font-semibold inline-flex items-center gap-1 whitespace-nowrap shrink-0 transition-colors"
-                                      >
-                                        <Plus className="w-3.5 h-3.5" />
-                                        <span>{isEn ? 'Create Goal' : 'สร้างเป้าหมาย'}</span>
-                                      </button>
-                                    )}
+                                    {onCreateSuggestedGoal && (() => {
+                                      const atFreeGoalCap = !isPro && activeGoals.length >= FREE_MAX_GOALS;
+                                      return (
+                                        <button
+                                          type="button"
+                                          onClick={() => onCreateSuggestedGoal(dim, tpl)}
+                                          className={`min-h-[36px] px-3 rounded-xl text-white text-[11px] font-semibold inline-flex items-center gap-1 whitespace-nowrap shrink-0 transition-colors ${
+                                            atFreeGoalCap
+                                              ? 'bg-amber-600 hover:bg-amber-700'
+                                              : 'bg-[#2F6B4F] hover:bg-[#25573F]'
+                                          }`}
+                                        >
+                                          {atFreeGoalCap ? (
+                                            <Lock className="w-3.5 h-3.5 shrink-0" />
+                                          ) : (
+                                            <Plus className="w-3.5 h-3.5 shrink-0" />
+                                          )}
+                                          <span>
+                                            {atFreeGoalCap
+                                              ? isEn
+                                                ? 'Create Goal · Pro'
+                                                : 'สร้างเป้าหมาย · Pro'
+                                              : isEn
+                                              ? 'Create Goal'
+                                              : 'สร้างเป้าหมาย'}
+                                          </span>
+                                        </button>
+                                      );
+                                    })()}
                                   </div>
                                 ))}
                               </div>
@@ -2788,7 +2913,44 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
                     </button>
                   );
                 })}
+                <button
+                  type="button"
+                  onClick={openQuickDailyNotePanel}
+                  className={`min-h-[40px] px-3.5 rounded-xl text-xs font-semibold flex items-center gap-1.5 border transition-colors whitespace-nowrap ${
+                    openQuickPanel === 'quick-daily-note'
+                      ? 'bg-[var(--accent)] text-white border-[var(--accent)] shadow-2xs'
+                      : 'bg-[#FFFDF9] dark:bg-white/5 border-[#E5D4C1] dark:border-white/12 text-[#4A3525] dark:text-[#F4ECE4] hover:border-[var(--accent)]'
+                  }`}
+                >
+                  <PenLine className="w-3.5 h-3.5 shrink-0" />
+                  <span>{isEn ? '+ Note' : '+ โน้ต'}</span>
+                </button>
               </div>
+
+              {openQuickPanel === 'quick-daily-note' && (
+                <div className="p-3.5 rounded-2xl bg-[#FFFDF9] dark:bg-[#17211C] border border-[#E5D4C1] dark:border-white/12 space-y-2.5">
+                  <textarea
+                    ref={quickDailyNoteInputRef}
+                    rows={3}
+                    value={quickDailyNoteText}
+                    onChange={(e) => setQuickDailyNoteText(e.target.value)}
+                    placeholder={
+                      isEn
+                        ? 'Jot down a quick daily note, thought, or memo...'
+                        : 'พิมพ์บันทึกประจำวัน เรื่องราว หรือโน้ตสั้นๆ ของวันนี้...'
+                    }
+                    className="w-full rounded-xl border border-[#E5D4C1] dark:border-white/15 bg-[#FAF5EC] dark:bg-[#101714] p-3 text-sm focus:outline-none focus:border-[var(--accent)]"
+                  />
+                  <button
+                    type="button"
+                    disabled={!quickDailyNoteText.trim()}
+                    onClick={handleSaveQuickDailyNote}
+                    className="w-full min-h-[42px] rounded-xl bg-[var(--accent)] hover:bg-[var(--accent-hover)] disabled:opacity-45 text-white text-xs sm:text-sm font-semibold transition-colors"
+                  >
+                    {isEn ? 'Save Note' : 'บันทึกโน้ตวันนี้'}
+                  </button>
+                </div>
+              )}
 
               {openQuickPanel?.startsWith('midday-') && (
                 <div className="p-3.5 rounded-2xl bg-[#FFFDF9] dark:bg-[#17211C] border border-[#E5D4C1] dark:border-white/12 space-y-3">
@@ -2920,7 +3082,44 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
                   <Plus className="w-3.5 h-3.5 shrink-0" />
                   <span>{isEn ? 'Tomorrow Follow-up' : 'งานติดตามพรุ่งนี้'}</span>
                 </button>
+                <button
+                  type="button"
+                  onClick={openQuickDailyNotePanel}
+                  className={`min-h-[40px] px-3.5 rounded-xl text-xs font-semibold flex items-center gap-1.5 border transition-colors whitespace-nowrap ${
+                    openQuickPanel === 'quick-daily-note'
+                      ? 'bg-[var(--accent)] text-white border-[var(--accent)] shadow-2xs'
+                      : 'bg-[#FFFDF9] dark:bg-white/5 border-[#E5D4C1] dark:border-white/12 text-[#4A3525] dark:text-[#F4ECE4] hover:border-[var(--accent)]'
+                  }`}
+                >
+                  <PenLine className="w-3.5 h-3.5 shrink-0" />
+                  <span>{isEn ? '+ Note' : '+ โน้ต'}</span>
+                </button>
               </div>
+
+              {openQuickPanel === 'quick-daily-note' && (
+                <div className="p-3.5 rounded-2xl bg-[#FFFDF9] dark:bg-[#17211C] border border-[#E5D4C1] dark:border-white/12 space-y-2.5">
+                  <textarea
+                    ref={quickDailyNoteInputRef}
+                    rows={3}
+                    value={quickDailyNoteText}
+                    onChange={(e) => setQuickDailyNoteText(e.target.value)}
+                    placeholder={
+                      isEn
+                        ? 'Jot down a quick daily note, thought, or memo...'
+                        : 'พิมพ์บันทึกประจำวัน เรื่องราว หรือโน้ตสั้นๆ ของวันนี้...'
+                    }
+                    className="w-full rounded-xl border border-[#E5D4C1] dark:border-white/15 bg-[#FAF5EC] dark:bg-[#101714] p-3 text-sm focus:outline-none focus:border-[var(--accent)]"
+                  />
+                  <button
+                    type="button"
+                    disabled={!quickDailyNoteText.trim()}
+                    onClick={handleSaveQuickDailyNote}
+                    className="w-full min-h-[42px] rounded-xl bg-[var(--accent)] hover:bg-[var(--accent-hover)] disabled:opacity-45 text-white text-xs sm:text-sm font-semibold transition-colors"
+                  >
+                    {isEn ? 'Save Note' : 'บันทึกโน้ตวันนี้'}
+                  </button>
+                </div>
+              )}
 
               {openQuickPanel === 'evening-tasks' && (
                 unfinishedTasks.length === 0 ? (
@@ -3227,6 +3426,10 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
                           type="button"
                           disabled={nativeHealthSyncBusy}
                           onClick={async () => {
+                            if (!isPro) {
+                              onRequestPro?.('sync');
+                              return;
+                            }
                             if (onSyncNativeHealthConnect) {
                               await onSyncNativeHealthConnect(true);
                             }
@@ -3237,14 +3440,30 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
                                 : 'ซิงก์ข้อมูลก้าวเดินและการออกกำลังกายจาก Health Connect แล้ว'
                             );
                           }}
-                          className="min-h-[34px] px-3 rounded-xl bg-[#2F6B4F] hover:bg-[#25573F] text-white text-[11px] font-semibold inline-flex items-center gap-1.5 whitespace-nowrap disabled:opacity-60 transition-colors"
+                          className={`min-h-[34px] px-3 rounded-xl text-[11px] font-semibold inline-flex items-center gap-1.5 whitespace-nowrap disabled:opacity-60 transition-colors ${
+                            !isPro
+                              ? 'bg-[#FFF6E6] dark:bg-[#2B2314] border border-[#D99B38]/45 text-[#9A6012] dark:text-[#F0B45A] hover:bg-[#FCEFD2] dark:hover:bg-[#352B19]'
+                              : 'bg-[#2F6B4F] hover:bg-[#25573F] text-white'
+                          }`}
                         >
-                          <RefreshCw
-                            className={`w-3.5 h-3.5 shrink-0 ${
-                              nativeHealthSyncBusy ? 'animate-spin' : ''
-                            }`}
-                          />
-                          <span>{isEn ? 'Sync Health Connect' : 'ซิงก์ Health Connect'}</span>
+                          {!isPro ? (
+                            <Lock className="w-3.5 h-3.5 shrink-0" />
+                          ) : (
+                            <RefreshCw
+                              className={`w-3.5 h-3.5 shrink-0 ${
+                                nativeHealthSyncBusy ? 'animate-spin' : ''
+                              }`}
+                            />
+                          )}
+                          <span>
+                            {!isPro
+                              ? isEn
+                                ? 'Sync Health Connect · Pro'
+                                : 'ซิงก์ Health Connect · Pro'
+                              : isEn
+                              ? 'Sync Health Connect'
+                              : 'ซิงก์ Health Connect'}
+                          </span>
                         </button>
                       )}
                       {onSaveHealthToDiary &&
@@ -3273,11 +3492,33 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
                         <button
                           type="button"
                           disabled={healthConnectBusy}
-                          onClick={() => healthConnectFileRef.current?.click()}
-                          className="min-h-[34px] px-2.5 rounded-xl border border-[#E5D4C1] dark:border-white/15 bg-white dark:bg-white/5 text-[11px] font-medium text-[#5E6B63] dark:text-[#C5D1CA] inline-flex items-center gap-1 whitespace-nowrap"
+                          onClick={() => {
+                            if (!isPro) {
+                              onRequestPro?.('sync');
+                              return;
+                            }
+                            healthConnectFileRef.current?.click();
+                          }}
+                          className={`min-h-[34px] px-2.5 rounded-xl border text-[11px] font-semibold inline-flex items-center gap-1 whitespace-nowrap transition-colors ${
+                            !isPro
+                              ? 'border-[#D99B38]/45 bg-[#FFF9EC] dark:bg-[#2B2314] text-[#9A6012] dark:text-[#F0B45A]'
+                              : 'border-[#E5D4C1] dark:border-white/15 bg-white dark:bg-white/5 text-[#5E6B63] dark:text-[#C5D1CA]'
+                          }`}
                         >
-                          <Upload className="w-3 h-3 shrink-0" />
-                          <span>{isEn ? 'Import' : 'นำเข้า'}</span>
+                          {!isPro ? (
+                            <Lock className="w-3 h-3 shrink-0" />
+                          ) : (
+                            <Upload className="w-3 h-3 shrink-0" />
+                          )}
+                          <span>
+                            {!isPro
+                              ? isEn
+                                ? 'Import · Pro'
+                                : 'นำเข้าไฟล์ · Pro'
+                              : isEn
+                              ? 'Import'
+                              : 'นำเข้า'}
+                          </span>
                         </button>
                       )}
                       <button
@@ -3404,24 +3645,60 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
                         },
                       ]
                     : []),
+                  {
+                    id: 'quick-daily-note',
+                    label: isEn ? '+ Note' : '+ โน้ต',
+                  },
                 ].map((pill) => {
                   const active = openQuickPanel === pill.id;
                   return (
                     <button
                       key={pill.id}
                       type="button"
-                      onClick={() => toggleQuickPanel(pill.id)}
-                      className={`min-h-[38px] px-3 rounded-xl border text-xs font-semibold transition-colors whitespace-nowrap ${
+                      onClick={() => {
+                        if (pill.id === 'quick-daily-note') {
+                          openQuickDailyNotePanel();
+                          return;
+                        }
+                        toggleQuickPanel(pill.id);
+                      }}
+                      className={`min-h-[38px] px-3 rounded-xl border text-xs font-semibold transition-colors whitespace-nowrap inline-flex items-center gap-1 ${
                         active
                           ? 'bg-[var(--accent)] text-white border-[var(--accent)] shadow-2xs'
                           : 'bg-[#FFFDF9] dark:bg-white/5 border-[#E5D4C1] dark:border-white/12 text-[#4A3525] dark:text-[#F4ECE4] hover:border-[var(--accent)]'
                       }`}
                     >
-                      {pill.label}
+                      {pill.id === 'quick-daily-note' && <PenLine className="w-3.5 h-3.5 shrink-0" />}
+                      <span>{pill.label}</span>
                     </button>
                   );
                 })}
               </div>
+
+              {openQuickPanel === 'quick-daily-note' && (
+                <div className="p-3.5 rounded-2xl bg-[#FFFDF9] dark:bg-[#17211C] border border-[#E5D4C1] dark:border-white/12 space-y-2.5">
+                  <textarea
+                    ref={quickDailyNoteInputRef}
+                    rows={3}
+                    value={quickDailyNoteText}
+                    onChange={(e) => setQuickDailyNoteText(e.target.value)}
+                    placeholder={
+                      isEn
+                        ? 'Jot down a quick daily note, thought, or memo...'
+                        : 'พิมพ์บันทึกประจำวัน เรื่องราว หรือโน้ตสั้นๆ ของวันนี้...'
+                    }
+                    className="w-full rounded-xl border border-[#E5D4C1] dark:border-white/15 bg-[#FAF5EC] dark:bg-[#101714] p-3 text-sm focus:outline-none focus:border-[var(--accent)]"
+                  />
+                  <button
+                    type="button"
+                    disabled={!quickDailyNoteText.trim()}
+                    onClick={handleSaveQuickDailyNote}
+                    className="w-full min-h-[42px] rounded-xl bg-[var(--accent)] hover:bg-[var(--accent-hover)] disabled:opacity-45 text-white text-xs sm:text-sm font-semibold transition-colors"
+                  >
+                    {isEn ? 'Save Note' : 'บันทึกโน้ตวันนี้'}
+                  </button>
+                </div>
+              )}
 
               {/* Expanded Bedtime Panel: Unfinished Tasks */}
               {openQuickPanel === 'night-tasks' && unfinishedTasks.length > 0 && (
@@ -3772,6 +4049,18 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
                 </button>
                 <button
                   type="button"
+                  onClick={openQuickDailyNotePanel}
+                  className={`min-h-[38px] px-3 rounded-xl border text-xs font-semibold flex items-center gap-1.5 transition-colors whitespace-nowrap ${
+                    openQuickPanel === 'quick-daily-note'
+                      ? 'bg-[var(--accent)] text-white border-[var(--accent)] shadow-2xs'
+                      : 'bg-[#FFFDF9] dark:bg-white/5 border-[#E5D4C1] dark:border-white/12 text-[#4A3525] dark:text-[#F4ECE4] hover:border-[var(--accent)]'
+                  }`}
+                >
+                  <PenLine className="w-3.5 h-3.5 shrink-0" />
+                  <span>{isEn ? '+ Note' : '+ โน้ต'}</span>
+                </button>
+                <button
+                  type="button"
                   onClick={() => setNoteReminderOn((v) => !v)}
                   className={`min-h-[38px] px-3 rounded-xl text-xs font-medium flex items-center gap-1.5 border ml-auto whitespace-nowrap ${
                     noteReminderOn
@@ -3783,6 +4072,31 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
                   <span>{noteReminderOn ? (isEn ? 'Reminder On' : 'แจ้งเตือนเปิด') : isEn ? 'Muted' : 'ปิดเตือน'}</span>
                 </button>
               </div>
+
+              {openQuickPanel === 'quick-daily-note' && (
+                <div className="p-3.5 rounded-2xl bg-[#FFFDF9] dark:bg-[#17211C] border border-[#E5D4C1] dark:border-white/12 space-y-2.5">
+                  <textarea
+                    ref={quickDailyNoteInputRef}
+                    rows={3}
+                    value={quickDailyNoteText}
+                    onChange={(e) => setQuickDailyNoteText(e.target.value)}
+                    placeholder={
+                      isEn
+                        ? 'Jot down a quick daily note, thought, or memo...'
+                        : 'พิมพ์บันทึกประจำวัน เรื่องราว หรือโน้ตสั้นๆ ของวันนี้...'
+                    }
+                    className="w-full rounded-xl border border-[#E5D4C1] dark:border-white/15 bg-[#FAF5EC] dark:bg-[#101714] p-3 text-sm focus:outline-none focus:border-[var(--accent)]"
+                  />
+                  <button
+                    type="button"
+                    disabled={!quickDailyNoteText.trim()}
+                    onClick={handleSaveQuickDailyNote}
+                    className="w-full min-h-[42px] rounded-xl bg-[var(--accent)] hover:bg-[var(--accent-hover)] disabled:opacity-45 text-white text-xs sm:text-sm font-semibold transition-colors"
+                  >
+                    {isEn ? 'Save Note' : 'บันทึกโน้ตวันนี้'}
+                  </button>
+                </div>
+              )}
 
               {openQuickPanel === 'weekend-guides' && (
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
