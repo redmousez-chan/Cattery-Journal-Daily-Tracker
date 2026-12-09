@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Check, Hash, Mic, MicOff, Plus, RotateCcw, Settings, Sparkles, X } from 'lucide-react';
+import { Check, Hash, Loader2, Mic, MicOff, Plus, RotateCcw, Settings, Sparkles, X } from 'lucide-react';
 import {
   getTagLabel,
   inferAutoTags,
@@ -24,6 +24,12 @@ import {
   startNativeSpeechRecognition,
   type NativeSpeechSession,
 } from '../services/nativeSpeechService';
+import {
+  isMediaRecorderSupported,
+  startAudioRecorder,
+  transcribeAudioViaGemini,
+  type AudioRecorderSession,
+} from '../services/geminiAudioService';
 import type {
   AppLanguage,
   BuJoEntry,
@@ -120,6 +126,11 @@ export const VoiceNoteModal: React.FC<VoiceNoteModalProps> = ({
   const [interimText, setInterimText] = useState('');
   const [isListening, setIsListening] = useState(false);
   const [isRequestingPermission, setIsRequestingPermission] = useState(false);
+  const [isTranscribing, setIsTranscribing] = useState(false);
+  const [hasAudioCaptureActive, setHasAudioCaptureActive] = useState(false);
+  const [transcriptionBadge, setTranscriptionBadge] = useState<
+    null | { kind: 'gemini' | 'fallback'; text: string }
+  >(null);
   const [errorMsg, setErrorMsg] = useState('');
   const [permissionDeniedKind, setPermissionDeniedKind] = useState<
     null | 'denied' | 'permanently_denied'
@@ -134,18 +145,23 @@ export const VoiceNoteModal: React.FC<VoiceNoteModalProps> = ({
   const [manualTagOverrides, setManualTagOverrides] = useState<string[] | null>(null);
   const recognitionRef = useRef<SpeechRecognitionLike | null>(null);
   const nativeSessionRef = useRef<NativeSpeechSession | null>(null);
+  const mediaRecorderRef = useRef<AudioRecorderSession | null>(null);
   const isStartingRef = useRef(false);
   const isSavingRef = useRef(false);
   const sessionBaseTranscriptRef = useRef('');
+  const liveDraftRef = useRef('');
+  const transcriptionRequestIdRef = useRef(0);
 
   const isNativeRuntime = useMemo(() => isCapacitorNativeRuntime(), []);
   const isSecureEnv = typeof window === 'undefined' ? true : window.isSecureContext !== false;
   const webSpeechSupported = Boolean(getSpeechRecognitionCtor()) && isSecureEnv;
-  const speechSupported = nativeSpeechReady || webSpeechSupported;
+  const mediaRecorderSupported = useMemo(
+    () => isSecureEnv && isMediaRecorderSupported(),
+    [isSecureEnv]
+  );
+  const speechSupported = nativeSpeechReady || webSpeechSupported || mediaRecorderSupported;
 
-  const stopActiveEngines = useCallback(() => {
-    isStartingRef.current = false;
-    setIsRequestingPermission(false);
+  const stopSpeechEnginesOnly = useCallback(() => {
     if (nativeSessionRef.current) {
       const activeNative = nativeSessionRef.current;
       nativeSessionRef.current = null;
@@ -161,9 +177,23 @@ export const VoiceNoteModal: React.FC<VoiceNoteModalProps> = ({
       }
       recognitionRef.current = null;
     }
+  }, []);
+
+  const stopActiveEngines = useCallback(() => {
+    isStartingRef.current = false;
+    transcriptionRequestIdRef.current += 1;
+    setIsRequestingPermission(false);
+    setIsTranscribing(false);
+    setHasAudioCaptureActive(false);
+    stopSpeechEnginesOnly();
+    if (mediaRecorderRef.current) {
+      const activeRecorder = mediaRecorderRef.current;
+      mediaRecorderRef.current = null;
+      activeRecorder.cancel();
+    }
     setIsListening(false);
     setInterimText('');
-  }, []);
+  }, [stopSpeechEnginesOnly]);
 
   useEffect(() => {
     if (isOpen) {
@@ -176,6 +206,8 @@ export const VoiceNoteModal: React.FC<VoiceNoteModalProps> = ({
       setNewTagDraft('');
       setManualTagOverrides(null);
       setPermissionDeniedKind(null);
+      setTranscriptionBadge(null);
+      setIsTranscribing(false);
       setErrorMsg('');
 
       let active = true;
@@ -211,6 +243,7 @@ export const VoiceNoteModal: React.FC<VoiceNoteModalProps> = ({
       stopActiveEngines();
       setErrorMsg('');
       setPermissionDeniedKind(null);
+      setTranscriptionBadge(null);
     }
   }, [isOpen, stopActiveEngines]);
 
@@ -320,8 +353,93 @@ export const VoiceNoteModal: React.FC<VoiceNoteModalProps> = ({
 
   if (!isOpen) return null;
 
-  const stopListening = () => {
-    stopActiveEngines();
+  const stopListening = async () => {
+    isStartingRef.current = false;
+    setIsRequestingPermission(false);
+    setIsListening(false);
+    setHasAudioCaptureActive(false);
+
+    // Stop live speech recognition first and preserve whatever real-time draft was captured
+    stopSpeechEnginesOnly();
+
+    const basePrefix = sessionBaseTranscriptRef.current;
+    const sessionDraft = liveDraftRef.current.trim();
+    const preservedLiveText =
+      sessionDraft
+        ? [basePrefix, sessionDraft].filter(Boolean).join(' ').trim()
+        : combinedText.trim();
+
+    if (preservedLiveText) {
+      setTranscript(preservedLiveText);
+    }
+    setInterimText('');
+
+    const activeRecorder = mediaRecorderRef.current;
+    mediaRecorderRef.current = null;
+    if (!activeRecorder) return;
+
+    const clip = await activeRecorder.stop();
+    if (!clip) return;
+
+    const requestId = ++transcriptionRequestIdRef.current;
+    setIsTranscribing(true);
+    setErrorMsg('');
+
+    const result = await transcribeAudioViaGemini({
+      audioBase64: clip.base64,
+      mimeType: clip.mimeType,
+      language,
+      voiceMode,
+      draftTranscript: sessionDraft,
+    });
+
+    // Ignore stale response if user edited, cleared, restarted, saved, or closed the modal
+    if (transcriptionRequestIdRef.current !== requestId) {
+      return;
+    }
+
+    setIsTranscribing(false);
+
+    if (result.ok && result.transcript) {
+      const merged = [basePrefix, result.transcript].filter(Boolean).join(' ').trim();
+      setTranscript(merged);
+      setInterimText('');
+      setRemovedIds([]);
+      setTranscriptionBadge({
+        kind: 'gemini',
+        text: isEn
+          ? 'Transcribed with Gemini AI — tap below to edit numbers or text before saving'
+          : 'ถอดความด้วย Gemini AI แล้ว — แตะแก้ไขข้อความหรือตัวเลขก่อนบันทึกได้ทันที',
+      });
+      return;
+    }
+
+    // Graceful fallback: preserve SpeechRecognition draft cleanly without showing a blocking error
+    if (preservedLiveText) {
+      setTranscriptionBadge({
+        kind: 'fallback',
+        text:
+          result.fallbackReason === 'offline'
+            ? isEn
+              ? 'Offline mode — showing live speech draft (tap to edit before saving)'
+              : 'ออฟไลน์ — แสดงข้อความจากระบบรับเสียงในเครื่อง (แตะแก้ไขก่อนบันทึกได้)'
+            : isEn
+            ? 'Showing live speech draft — tap to check numbers before saving'
+            : 'แสดงข้อความจากระบบรับเสียงในเครื่อง — แตะตรวจสอบหรือแก้ตัวเลขก่อนบันทึกได้',
+      });
+    } else if (result.fallbackReason === 'empty') {
+      setErrorMsg(
+        isEn
+          ? 'Could not hear speech clearly. Please speak closer to the mic or type below.'
+          : 'ไม่ได้ยินเสียงพูดชัดเจน ลองพูดใกล้ไมค์อีกครั้งหรือพิมพ์ข้อความด้านล่างได้เลยค่ะ'
+      );
+    } else if (result.fallbackReason === 'offline') {
+      setErrorMsg(
+        isEn
+          ? 'Offline and no on-device speech draft was detected. Please type below or try again when online.'
+          : 'ขณะนี้ออฟไลน์และไม่พบข้อความชั่วคราว กรุณาพิมพ์ด้านล่างหรือลองพูดใหม่เมื่อต่ออินเทอร์เน็ตค่ะ'
+      );
+    }
   };
 
   const showPermissionDeniedFeedback = (kind: 'denied' | 'permanently_denied') => {
@@ -361,16 +479,18 @@ export const VoiceNoteModal: React.FC<VoiceNoteModalProps> = ({
     }
   };
 
-  const startWebSpeechRecognition = (langCode: string) => {
+  const startWebSpeechRecognition = (langCode: string, hasConcurrentAudioRecorder: boolean) => {
     const Ctor = getSpeechRecognitionCtor();
     if (!Ctor) {
-      isStartingRef.current = false;
-      setIsRequestingPermission(false);
-      setErrorMsg(
-        isEn
-          ? 'Voice recognition is not supported in this WebView/browser. You can use your keyboard mic or type below.'
-          : 'อุปกรณ์หรือเบราว์เซอร์นี้ไม่รองรับการแปลงเสียงเป็นข้อความโดยตรง สามารถแตะปุ่มไมค์บนแป้นพิมพ์มือถือหรือพิมพ์ด้านล่างแทนได้เลยค่ะ'
-      );
+      if (!hasConcurrentAudioRecorder) {
+        isStartingRef.current = false;
+        setIsRequestingPermission(false);
+        setErrorMsg(
+          isEn
+            ? 'Voice recognition is not supported in this WebView/browser. You can use your keyboard mic or type below.'
+            : 'อุปกรณ์หรือเบราว์เซอร์นี้ไม่รองรับการแปลงเสียงเป็นข้อความโดยตรง สามารถแตะปุ่มไมค์บนแป้นพิมพ์มือถือหรือพิมพ์ด้านล่างแทนได้เลยค่ะ'
+        );
+      }
       return;
     }
 
@@ -384,7 +504,6 @@ export const VoiceNoteModal: React.FC<VoiceNoteModalProps> = ({
         recognitionRef.current = null;
       }
 
-      sessionBaseTranscriptRef.current = transcript.trim();
       const rec = new Ctor();
       rec.lang = langCode;
       rec.continuous = true;
@@ -426,6 +545,12 @@ export const VoiceNoteModal: React.FC<VoiceNoteModalProps> = ({
           }
         }
 
+        const sessionFinal = finalSegments.join(' ').trim();
+        const sessionCombined = [sessionFinal, interimChunk].filter(Boolean).join(' ').trim();
+        if (sessionCombined) {
+          liveDraftRef.current = sessionCombined;
+        }
+
         const basePrefix = sessionBaseTranscriptRef.current;
         const nextFull = [basePrefix, ...finalSegments].filter(Boolean).join(' ').trim();
         if (nextFull) {
@@ -442,13 +567,27 @@ export const VoiceNoteModal: React.FC<VoiceNoteModalProps> = ({
       };
 
       rec.onerror = (ev) => {
+        const audioStillRecording = Boolean(mediaRecorderRef.current);
+        if (ev.error === 'not-allowed' || ev.error === 'service-not-allowed') {
+          if (!audioStillRecording) {
+            isStartingRef.current = false;
+            setIsRequestingPermission(false);
+            setIsListening(false);
+            setInterimText('');
+            showPermissionDeniedFeedback(isNativeRuntime ? 'permanently_denied' : 'denied');
+          }
+          return;
+        }
+        // If MediaRecorder is capturing audio cleanly, ignore non-fatal Web Speech hiccups
+        // so the user can keep speaking and Gemini will transcribe the recorded audio on stop.
+        if (audioStillRecording) {
+          return;
+        }
         isStartingRef.current = false;
         setIsRequestingPermission(false);
         setIsListening(false);
         setInterimText('');
-        if (ev.error === 'not-allowed' || ev.error === 'service-not-allowed') {
-          showPermissionDeniedFeedback(isNativeRuntime ? 'permanently_denied' : 'denied');
-        } else if (ev.error === 'audio-capture') {
+        if (ev.error === 'audio-capture') {
           setErrorMsg(
             isEn
               ? 'No microphone was detected on this device. Please type your note below.'
@@ -464,11 +603,15 @@ export const VoiceNoteModal: React.FC<VoiceNoteModalProps> = ({
       };
 
       rec.onend = () => {
-        isStartingRef.current = false;
-        setIsRequestingPermission(false);
         if (recognitionRef.current === rec) {
           recognitionRef.current = null;
         }
+        // Keep listening state active while MediaRecorder is still capturing audio
+        if (mediaRecorderRef.current) {
+          return;
+        }
+        isStartingRef.current = false;
+        setIsRequestingPermission(false);
         setIsListening(false);
         setInterimText('');
       };
@@ -476,34 +619,96 @@ export const VoiceNoteModal: React.FC<VoiceNoteModalProps> = ({
       recognitionRef.current = rec;
       rec.start();
     } catch {
-      isStartingRef.current = false;
-      setIsRequestingPermission(false);
       recognitionRef.current = null;
-      setIsListening(false);
-      setErrorMsg(
-        isEn
-          ? 'Could not start microphone. Please try again or type below.'
-          : 'ไม่สามารถเริ่มไมโครโฟนได้ ลองอีกครั้งหรือพิมพ์ด้านล่างได้เลยค่ะ'
-      );
+      if (!hasConcurrentAudioRecorder && !mediaRecorderRef.current) {
+        isStartingRef.current = false;
+        setIsRequestingPermission(false);
+        setIsListening(false);
+        setErrorMsg(
+          isEn
+            ? 'Could not start microphone. Please try again or type below.'
+            : 'ไม่สามารถเริ่มไมโครโฟนได้ ลองอีกครั้งหรือพิมพ์ด้านล่างได้เลยค่ะ'
+        );
+      }
     }
   };
 
   const startListening = async () => {
-    if (isStartingRef.current || isListening || isRequestingPermission) return;
+    if (isStartingRef.current || isListening || isRequestingPermission || isTranscribing) return;
 
     const langCode = isEn ? 'en-US' : 'th-TH';
     isStartingRef.current = true;
+    transcriptionRequestIdRef.current += 1;
+    sessionBaseTranscriptRef.current = combinedText.trim();
+    liveDraftRef.current = '';
     setIsRequestingPermission(true);
     setErrorMsg('');
     setPermissionDeniedKind(null);
+    setTranscriptionBadge(null);
 
-    // 1. Prefer Capacitor Native SpeechRecognition on Android / iOS apps
-    // (properly triggers Android RECORD_AUDIO runtime permission & bypasses Android WebView Web Speech API limits)
+    if (!isSecureEnv && !isNativeSpeechPluginRegistered()) {
+      isStartingRef.current = false;
+      setIsRequestingPermission(false);
+      setErrorMsg(
+        isEn
+          ? 'Microphone requires a secure HTTPS connection. Please type your note or use your keyboard mic below.'
+          : 'การใช้ไมโครโฟนจำเป็นต้องเปิดผ่าน HTTPS กรุณาพิมพ์ข้อความหรือใช้ไมค์บนแป้นพิมพ์มือถือแทนนะคะ'
+      );
+      return;
+    }
+
+    // 1. Ensure Android/iOS native runtime permission first if Capacitor native plugin is present
+    if (isNativeSpeechPluginRegistered()) {
+      const nativePerm = await requestMicrophonePermission();
+      if (nativePerm.state === 'denied' || nativePerm.state === 'permanently_denied') {
+        isStartingRef.current = false;
+        setIsRequestingPermission(false);
+        showPermissionDeniedFeedback(nativePerm.state);
+        return;
+      }
+    }
+
+    // 2. Start real MediaRecorder audio capture (audio/webm or audio/mp4 with clean voice constraints)
+    //    so Gemini 2.5 Flash can accurately transcribe Thai speech and numbers when recording stops.
+    let audioRecorderStarted = false;
+    if (mediaRecorderSupported) {
+      const recResult = await startAudioRecorder();
+      if (recResult.session) {
+        mediaRecorderRef.current = recResult.session;
+        audioRecorderStarted = true;
+        isStartingRef.current = false;
+        setIsRequestingPermission(false);
+        setPermissionDeniedKind(null);
+        setHasAudioCaptureActive(true);
+        setIsListening(true);
+      } else if (
+        recResult.errorKind === 'permission_denied' ||
+        recResult.errorKind === 'permanently_denied'
+      ) {
+        isStartingRef.current = false;
+        setIsRequestingPermission(false);
+        showPermissionDeniedFeedback(
+          recResult.errorKind === 'permanently_denied' ? 'permanently_denied' : 'denied'
+        );
+        return;
+      } else if (recResult.errorKind === 'no_microphone') {
+        isStartingRef.current = false;
+        setIsRequestingPermission(false);
+        setErrorMsg(
+          isEn
+            ? 'No microphone was detected on this device. Please type your note below.'
+            : 'ไม่พบไมโครโฟนบนอุปกรณ์นี้ กรุณาพิมพ์ข้อความด้านล่างแทนได้เลยค่ะ'
+        );
+        return;
+      }
+    }
+
+    // 3. Concurrently start SpeechRecognition (Capacitor Native on Android/iOS, or Web Speech API)
+    //    for live real-time draft text and offline fallback.
     if (isNativeSpeechPluginRegistered()) {
       const nativeAvail = await isNativeSpeechAvailable();
       setNativeSpeechReady(nativeAvail);
       if (nativeAvail) {
-        sessionBaseTranscriptRef.current = transcript.trim();
         const session = await startNativeSpeechRecognition(langCode, {
           onStart: () => {
             isStartingRef.current = false;
@@ -512,28 +717,40 @@ export const VoiceNoteModal: React.FC<VoiceNoteModalProps> = ({
             setIsListening(true);
           },
           onPartialResult: (partial) => {
+            const cleanPartial = partial.trim();
+            if (cleanPartial) {
+              liveDraftRef.current = cleanPartial;
+            }
             setInterimText(partial);
           },
           onFinalResult: (finalText) => {
             const cleanFinal = finalText.trim();
             if (!cleanFinal) return;
+            liveDraftRef.current = cleanFinal;
             const prefix = sessionBaseTranscriptRef.current;
             const merged = [prefix, cleanFinal].filter(Boolean).join(' ').trim();
-            sessionBaseTranscriptRef.current = merged;
             setTranscript(merged);
             setInterimText('');
           },
           onEnd: () => {
+            nativeSessionRef.current = null;
+            if (mediaRecorderRef.current) {
+              // Keep listening so user can tap Stop to finalize Gemini audio transcription
+              return;
+            }
             isStartingRef.current = false;
             setIsRequestingPermission(false);
-            nativeSessionRef.current = null;
             setIsListening(false);
             setInterimText('');
           },
           onError: (code, detail) => {
+            nativeSessionRef.current = null;
+            // If MediaRecorder is capturing audio cleanly, keep recording silently for Gemini
+            if (mediaRecorderRef.current && code !== 'permission_denied' && code !== 'permanently_denied') {
+              return;
+            }
             isStartingRef.current = false;
             setIsRequestingPermission(false);
-            nativeSessionRef.current = null;
             setIsListening(false);
             setInterimText('');
             if (code === 'permanently_denied') {
@@ -542,15 +759,15 @@ export const VoiceNoteModal: React.FC<VoiceNoteModalProps> = ({
               showPermissionDeniedFeedback('denied');
             } else if (code === 'unavailable') {
               if (webSpeechSupported) {
-                startWebSpeechRecognition(langCode);
-              } else {
+                startWebSpeechRecognition(langCode, audioRecorderStarted);
+              } else if (!audioRecorderStarted) {
                 setErrorMsg(
                   isEn
                     ? 'Speech recognition service is unavailable on this device. Please install Google Speech Services or use your keyboard mic below.'
                     : 'ไม่พบบริการแปลงเสียงเป็นข้อความบนเครื่องนี้ กรุณาอัปเดตแอป Google หรือแตะไมค์บนแป้นพิมพ์ด้านล่างแทนค่ะ'
                 );
               }
-            } else {
+            } else if (!audioRecorderStarted) {
               setErrorMsg(
                 isEn
                   ? `Could not start voice recognition${detail ? ` (${detail})` : ''}. Try again or type below.`
@@ -566,46 +783,37 @@ export const VoiceNoteModal: React.FC<VoiceNoteModalProps> = ({
       }
     }
 
-    // 2. Fallback: Web Speech API (Web browsers & WebViews without native speech plugin)
-    if (!isSecureEnv) {
+    // 4. Web Speech API live draft (concurrent with MediaRecorder if available)
+    if (webSpeechSupported) {
+      if (!audioRecorderStarted) {
+        const perm = await requestMicrophonePermission();
+        if (perm.state === 'denied' || perm.state === 'permanently_denied') {
+          isStartingRef.current = false;
+          setIsRequestingPermission(false);
+          showPermissionDeniedFeedback(perm.state);
+          return;
+        }
+      }
+      startWebSpeechRecognition(langCode, audioRecorderStarted);
+      return;
+    }
+
+    // If neither MediaRecorder nor SpeechRecognition is available
+    if (!audioRecorderStarted) {
       isStartingRef.current = false;
       setIsRequestingPermission(false);
       setErrorMsg(
         isEn
-          ? 'Microphone requires a secure HTTPS connection. Please type your note or use your keyboard mic below.'
-          : 'การใช้ไมโครโฟนจำเป็นต้องเปิดผ่าน HTTPS กรุณาพิมพ์ข้อความหรือใช้ไมค์บนแป้นพิมพ์มือถือแทนนะคะ'
+          ? 'Voice recording is not supported in this browser/WebView. You can use your keyboard mic or type below.'
+          : 'เบราว์เซอร์หรือ WebView นี้ไม่รองรับการอัดเสียงโดยตรง สามารถแตะปุ่มไมค์บนแป้นพิมพ์มือถือหรือพิมพ์ด้านล่างแทนได้เลยค่ะ'
       );
-      return;
     }
-
-    if (!getSpeechRecognitionCtor()) {
-      isStartingRef.current = false;
-      setIsRequestingPermission(false);
-      setErrorMsg(
-        isEn
-          ? 'Voice recognition is not supported in this browser/WebView. You can use your keyboard mic or type below.'
-          : 'เบราว์เซอร์หรือ WebView นี้ไม่รองรับการแปลงเสียงเป็นข้อความโดยตรง สามารถแตะปุ่มไมค์บนแป้นพิมพ์มือถือหรือพิมพ์ด้านล่างแทนได้เลยค่ะ'
-      );
-      return;
-    }
-
-    // Explicitly request runtime microphone permission (getUserMedia) BEFORE calling Web Speech API
-    // so Android WebView / Chrome triggers the OS permission dialog instead of failing with 'not-allowed'.
-    const perm = await requestMicrophonePermission();
-    if (perm.state === 'denied' || perm.state === 'permanently_denied') {
-      isStartingRef.current = false;
-      setIsRequestingPermission(false);
-      showPermissionDeniedFeedback(perm.state);
-      return;
-    }
-
-    startWebSpeechRecognition(langCode);
   };
 
   const handleSave = (e: React.FormEvent) => {
     e.preventDefault();
-    if (isSavingRef.current) return;
-    stopListening();
+    if (isSavingRef.current || isTranscribing) return;
+    stopActiveEngines();
     const clean = combinedText.trim();
     if (!clean) return;
     isSavingRef.current = true;
@@ -722,7 +930,7 @@ export const VoiceNoteModal: React.FC<VoiceNoteModalProps> = ({
       aria-modal="true"
       aria-labelledby="voice-note-title"
       onClick={() => {
-        stopListening();
+        stopActiveEngines();
         onClose();
       }}
     >
@@ -757,7 +965,7 @@ export const VoiceNoteModal: React.FC<VoiceNoteModalProps> = ({
           <button
             type="button"
             onClick={() => {
-              stopListening();
+              stopActiveEngines();
               onClose();
             }}
             aria-label={isEn ? 'Close' : 'ปิดหน้าต่าง'}
@@ -790,10 +998,10 @@ export const VoiceNoteModal: React.FC<VoiceNoteModalProps> = ({
         <div className="rounded-2xl bg-[#FAF8F4] dark:bg-[#101714] border border-black/8 dark:border-white/10 py-4 px-4 flex flex-col items-center justify-center gap-2.5 text-center">
           <button
             type="button"
-            disabled={isRequestingPermission}
+            disabled={isRequestingPermission || isTranscribing}
             onClick={() => {
               if (isListening) {
-                stopListening();
+                void stopListening();
               } else {
                 void startListening();
               }
@@ -813,7 +1021,13 @@ export const VoiceNoteModal: React.FC<VoiceNoteModalProps> = ({
                 : 'เริ่มพูดบันทึกเสียง'
             }
           >
-            {isListening ? <MicOff className="w-7 h-7" /> : <Mic className="w-7 h-7" />}
+            {isTranscribing ? (
+              <Loader2 className="w-7 h-7 animate-spin" />
+            ) : isListening ? (
+              <MicOff className="w-7 h-7" />
+            ) : (
+              <Mic className="w-7 h-7" />
+            )}
           </button>
           <div className="space-y-0.5">
             <div className="text-sm font-semibold text-[#1A2620] dark:text-white">
@@ -821,8 +1035,16 @@ export const VoiceNoteModal: React.FC<VoiceNoteModalProps> = ({
                 ? isEn
                   ? 'Requesting microphone permission...'
                   : 'กำลังขออนุญาตใช้ไมโครโฟน...'
-                : isListening
+                : isTranscribing
                 ? isEn
+                  ? 'Refining Thai & numbers with Gemini AI...'
+                  : 'กำลังถอดความเสียงและตัวเลขด้วย Gemini AI...'
+                : isListening
+                ? hasAudioCaptureActive
+                  ? isEn
+                    ? 'Recording audio... Tap to stop & refine with Gemini AI'
+                    : 'กำลังอัดเสียง... แตะเพื่อหยุดและถอดความด้วย Gemini AI'
+                  : isEn
                   ? 'Listening... Tap to pause'
                   : 'กำลังฟังเสียงของคุณ... แตะอีกครั้งเพื่อหยุด'
                 : speechSupported
@@ -834,15 +1056,15 @@ export const VoiceNoteModal: React.FC<VoiceNoteModalProps> = ({
                 : 'พิมพ์หรือใช้ไมค์บนแป้นพิมพ์ด้านล่างได้เลย'}
             </div>
             <div className="text-[11px] text-[#5E6B63] dark:text-[#98A69D] flex items-center justify-center gap-1">
-              <Sparkles className="w-3 h-3 text-[#2F6B4F] dark:text-[#7AC49D]" />
+              <Sparkles className="w-3 h-3 text-[#2F6B4F] dark:text-[#7AC49D] shrink-0" />
               <span>
                 {voiceMode === 'auto'
                   ? isEn
-                    ? 'Try: "Coffee 85 baht and remember to send report at 5pm"'
-                    : 'ตัวอย่าง: "ซื้อกาแฟ 85 บาท แล้วอย่าลืมส่งรายงาน 5 โมงเย็น"'
+                    ? 'Try: "Coffee 80 baht, drank 2 glasses of water, report at 5pm"'
+                    : 'ตัวอย่าง: "ซื้อกาแฟ 80 บาท ดื่มน้ำ 2 แก้ว แล้วอย่าลืมส่งรายงาน 5 โมงเย็น"'
                   : isEn
-                  ? 'Language: English (US)'
-                  : 'ภาษาที่รับเสียง: ภาษาไทย (th-TH)'}
+                  ? 'Language: English (US) + Gemini Audio'
+                  : 'ภาษาที่รับเสียง: ภาษาไทย (th-TH) + ถอดความด้วย Gemini AI'}
               </span>
             </div>
           </div>
@@ -885,12 +1107,16 @@ export const VoiceNoteModal: React.FC<VoiceNoteModalProps> = ({
         <div className="space-y-1.5">
           <div className="flex items-center justify-between text-xs text-[#5E6B63] dark:text-[#98A69D]">
             <span>{isEn ? 'Transcript (editable)' : 'ข้อความที่ถอดเสียงได้ (แก้ไขเพิ่มได้)'}</span>
-            {combinedText && (
+            {combinedText && !isTranscribing && (
               <button
                 type="button"
                 onClick={() => {
+                  transcriptionRequestIdRef.current += 1;
+                  liveDraftRef.current = '';
+                  sessionBaseTranscriptRef.current = '';
                   setTranscript('');
                   setInterimText('');
+                  setTranscriptionBadge(null);
                   setCategoryOverrides({});
                   setRemovedIds([]);
                 }}
@@ -901,10 +1127,37 @@ export const VoiceNoteModal: React.FC<VoiceNoteModalProps> = ({
               </button>
             )}
           </div>
+
+          {isTranscribing && (
+            <div className="rounded-xl bg-[#2F6B4F]/10 border border-[#2F6B4F]/25 px-3 py-2 text-[11px] font-medium text-[#2F6B4F] dark:text-[#7AC49D] flex items-center gap-2">
+              <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
+              <span>
+                {isEn
+                  ? 'Refining audio with Gemini 2.5 Flash for accurate numbers & wording...'
+                  : 'กำลังใช้ Gemini AI ถอดความเสียงภาษาไทยและตัวเลขให้แม่นยำขึ้น...'}
+              </span>
+            </div>
+          )}
+
+          {!isTranscribing && transcriptionBadge && (
+            <div
+              className={`rounded-xl px-3 py-1.5 text-[11px] flex items-center gap-1.5 ${
+                transcriptionBadge.kind === 'gemini'
+                  ? 'bg-[#2F6B4F]/10 border border-[#2F6B4F]/25 text-[#2F6B4F] dark:text-[#7AC49D] font-medium'
+                  : 'bg-[#FAF8F4] dark:bg-white/5 border border-black/10 dark:border-white/10 text-[#5E6B63] dark:text-[#98A69D]'
+              }`}
+            >
+              <Sparkles className="w-3 h-3 shrink-0" />
+              <span>{transcriptionBadge.text}</span>
+            </div>
+          )}
+
           <textarea
             rows={3}
             value={interimText ? `${transcript}${transcript ? ' ' : ''}${interimText}` : transcript}
             onChange={(e) => {
+              transcriptionRequestIdRef.current += 1;
+              setIsTranscribing(false);
               setInterimText('');
               setTranscript(e.target.value);
               setRemovedIds([]);
@@ -1156,12 +1409,20 @@ export const VoiceNoteModal: React.FC<VoiceNoteModalProps> = ({
 
         <button
           type="submit"
-          disabled={!combinedText.trim()}
+          disabled={!combinedText.trim() || isTranscribing}
           className="w-full min-h-[44px] rounded-2xl bg-[#2F6B4F] text-white text-sm font-semibold flex items-center justify-center gap-1.5 hover:bg-[#25573F] active:scale-[0.99] disabled:opacity-45 transition-all"
         >
-          <Check className="w-4 h-4" />
+          {isTranscribing ? (
+            <Loader2 className="w-4 h-4 animate-spin" />
+          ) : (
+            <Check className="w-4 h-4" />
+          )}
           <span>
-            {voiceMode === 'auto' && autoParsedItems.length > 1
+            {isTranscribing
+              ? isEn
+                ? 'Refining transcript with Gemini AI...'
+                : 'กำลังถอดความเสียงด้วย Gemini AI...'
+              : voiceMode === 'auto' && autoParsedItems.length > 1
               ? isEn
                 ? `Auto-Save ${autoParsedItems.length} Categorized Items`
                 : `บันทึกแยกหมวดอัตโนมัติ (${autoParsedItems.length} รายการ)`

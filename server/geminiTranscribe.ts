@@ -1,0 +1,279 @@
+import { GoogleGenAI } from '@google/genai';
+
+const ALLOWED_AUDIO_MIME_TYPES = new Set([
+  'audio/webm',
+  'audio/mp4',
+  'audio/ogg',
+  'audio/wav',
+  'audio/mpeg',
+  'audio/mp3',
+  'audio/aac',
+  'audio/flac',
+  'audio/x-m4a',
+  'audio/m4a',
+  'audio/3gpp',
+]);
+
+// ~12MB base64 (~9MB raw audio, several minutes of voice notes)
+const MAX_BASE64_LENGTH = 12 * 1024 * 1024;
+const TRANSCRIPTION_MODEL = 'gemini-2.5-flash';
+
+let sharedAiClient: GoogleGenAI | null = null;
+let cachedApiKey = '';
+
+function resolveGeminiApiKey(): string {
+  const raw = (process.env.GEMINI_API_KEY || '').trim();
+  if (!raw || raw === 'MY_GEMINI_API_KEY') return '';
+  return raw;
+}
+
+export function isGeminiServerConfigured(): boolean {
+  return Boolean(resolveGeminiApiKey());
+}
+
+function getGeminiClient(): GoogleGenAI | null {
+  const apiKey = resolveGeminiApiKey();
+  if (!apiKey) return null;
+  if (!sharedAiClient || cachedApiKey !== apiKey) {
+    sharedAiClient = new GoogleGenAI({
+      apiKey,
+      httpOptions: {
+        headers: {
+          'User-Agent': 'aistudio-build',
+        },
+      },
+    });
+    cachedApiKey = apiKey;
+  }
+  return sharedAiClient;
+}
+
+export function normalizeAudioMimeType(rawMimeType?: string): string {
+  const base = (rawMimeType || 'audio/webm').split(';')[0].trim().toLowerCase();
+  if (base === 'audio/x-m4a' || base === 'audio/m4a') return 'audio/mp4';
+  if (ALLOWED_AUDIO_MIME_TYPES.has(base)) return base;
+  return 'audio/webm';
+}
+
+export function stripBase64DataPrefix(raw: string): string {
+  const trimmed = raw.trim();
+  const commaIdx = trimmed.indexOf(',');
+  if (trimmed.startsWith('data:') && commaIdx !== -1) {
+    return trimmed.slice(commaIdx + 1).replace(/\s+/g, '');
+  }
+  return trimmed.replace(/\s+/g, '');
+}
+
+export interface TranscribeAudioInput {
+  audioBase64: string;
+  mimeType?: string;
+  language?: 'th' | 'en';
+  voiceMode?: string;
+  draftTranscript?: string;
+}
+
+export interface TranscribeAudioResult {
+  ok: boolean;
+  transcript?: string;
+  model?: string;
+  statusCode: number;
+  code?:
+    | 'API_KEY_UNCONFIGURED'
+    | 'INVALID_PAYLOAD'
+    | 'AUDIO_TOO_LARGE'
+    | 'EMPTY_TRANSCRIPT'
+    | 'API_KEY_INVALID'
+    | 'QUOTA_EXCEEDED'
+    | 'UPSTREAM_ERROR';
+  message?: string;
+}
+
+function buildSystemInstruction(language: 'th' | 'en'): string {
+  if (language === 'en') {
+    return [
+      'You are a high-precision speech-to-text transcription engine for Cattery Journal, a personal daily journal and tracker app.',
+      'Listen carefully to the audio and transcribe exactly what the user spoke.',
+      'Pay special attention to numbers, prices/currency (baht, dollars), times (e.g., 5pm, 17:00, 9:30), water glasses, book pages, steps, sleep hours, income/expenses, tasks, reminders, and life goals.',
+      'Use Arabic digits for numbers (e.g., 80, 250, 5:30) so expenses, times, and habit quantities parse cleanly.',
+      'Output ONLY the clean transcribed text. Do not add explanations, bullet points, quotation marks, markdown, or timestamps.',
+      'If the audio contains only silence or unintelligible background noise with no speech, return an empty string.',
+    ].join('\n');
+  }
+
+  return [
+    'คุณคือระบบถอดความเสียงพูดเป็นข้อความความแม่นยำสูงสำหรับแอปสมุดบันทึกชีวิตประจำวัน (Cattery Journal)',
+    'ให้ฟังไฟล์เสียงอย่างละเอียดและถอดความเป็นภาษาไทย (หรือไทยปนอังกฤษตามที่ผู้ใช้พูดจริง) ให้ตรงตามเสียงที่พูดมากที่สุด',
+    'บริบทที่พบบ่อยในสมุดบันทึกนี้ ได้แก่:',
+    '- รายรับ-รายจ่าย และราคาสินค้า/อาหาร/ของใช้ (เช่น ซื้อกาแฟ 80 บาท, ค่าข้าว 65 บาท, ทรายแมว 250 บาท, ได้รับเงิน 1500 บาท)',
+    '- เวลาและการนัดหมาย (เช่น 5 โมงเย็น, 09:30, 8 โมงเช้า, ทุ่มครึ่ง, พรุ่งนี้บ่าย 2)',
+    '- ตัวเลขติดตามพฤติกรรมและเป้าหมายประจำวัน (เช่น ดื่มน้ำ 8 แก้ว, อ่านหนังสือ 20 หน้า, เดิน 6000 ก้าว, นอน 7 ชั่วโมง, ออกกำลังกาย 30 นาที)',
+    '- งานที่ต้องทำ ไอเดีย ความฝัน และบันทึกความรู้สึกประจำวัน',
+    'ข้อบังคับสำคัญ:',
+    '1. ตรวจสอบตัวเลขภาษาไทยจากเสียงจริงอย่างระมัดระวังเป็นพิเศษ โดยเฉพาะคู่ตัวเลขที่มักฟังเพี้ยน เช่น แปดสิบ (80) กับ ห้าสิบ (50), สิบ (10) กับ สี่สิบ (40), ยี่สิบ (20) กับ เจ็ดสิบ (70), ห้า (5) กับ เก้า (9), ร้อย กับ พัน',
+    '2. เขียนตัวเลขจำนวนเงิน เวลา และปริมาณเป็นเลขอารบิก (เช่น 80 บาท, 2 แก้ว, 15 หน้า, 5 โมงเย็น หรือ 17:00) เพื่อให้ระบบแยกหมวดอัตโนมัติอ่านค่าได้แม่นยำ',
+    '3. ส่งคืนเฉพาะข้อความที่ถอดเสียงได้เท่านั้น ห้ามใส่เครื่องหมายคำพูด ห้ามใส่คำอธิบายเพิ่มเติม ห้ามใส่หัวข้อหรือสัญลักษณ์ Markdown',
+    '4. หากในไฟล์เสียงมีแต่ความเงียบหรือเสียงรบกวนที่ไม่มีคำพูด ให้ส่งคืนข้อความว่างเปล่า',
+  ].join('\n');
+}
+
+function buildUserPrompt(language: 'th' | 'en', voiceMode?: string, draftTranscript?: string): string {
+  const modeHint =
+    voiceMode && voiceMode !== 'auto'
+      ? language === 'en'
+        ? `Selected note type: ${voiceMode}.`
+        : `หมวดที่ผู้ใช้เลือกไว้: ${voiceMode}`
+      : language === 'en'
+      ? 'Selected mode: Auto-categorize daily journal entry (may contain multiple items like expenses, tasks, reminders, meals, water/reading goals, notes).'
+      : 'โหมดบันทึก: แยกหมวดอัตโนมัติ (อาจพูดรวมหลายเรื่อง เช่น รายจ่าย รายรับ นัดหมาย งานที่ต้องทำ จำนวนแก้วน้ำ/หน้าหนังสือ หรือบันทึกประจำวัน)';
+
+  const cleanDraft = (draftTranscript || '').trim().slice(0, 600);
+  const draftHint = cleanDraft
+    ? language === 'en'
+      ? `Optional noisy live browser draft (for name/topic reference ONLY — NEVER copy numbers from this draft; ALWAYS trust the actual audio waveform): "${cleanDraft}"`
+      : `ข้อความร่างชั่วคราวจากเบราว์เซอร์ (ใช้ดูบริบทชื่อเฉพาะเท่านั้น ห้ามคัดลอกตัวเลขจากร่างนี้ ให้ยึดเสียงพูดจริงในไฟล์เสียงเป็นหลัก 100%): "${cleanDraft}"`
+    : '';
+
+  if (language === 'en') {
+    return [
+      'Transcribe the attached voice recording accurately.',
+      modeHint,
+      draftHint,
+      'Return only the clean transcript text.',
+    ]
+      .filter(Boolean)
+      .join('\n');
+  }
+
+  return [
+    'ถอดความไฟล์เสียงบันทึกประจำวันต่อไปนี้ให้แม่นยำ โดยเฉพาะคำภาษาไทยและตัวเลขทุกตัว',
+    modeHint,
+    draftHint,
+    'ตอบกลับเฉพาะข้อความที่ถอดเสียงได้เท่านั้น',
+  ]
+    .filter(Boolean)
+    .join('\n');
+}
+
+function cleanModelTranscript(raw: string): string {
+  return raw
+    .trim()
+    .replace(/^["'“”‘’]+|["'“”‘’]+$/g, '')
+    .replace(/^```[\w-]*\s*|\s*```$/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+export async function transcribeAudioWithGemini(
+  input: TranscribeAudioInput
+): Promise<TranscribeAudioResult> {
+  const ai = getGeminiClient();
+  if (!ai) {
+    return {
+      ok: false,
+      statusCode: 503,
+      code: 'API_KEY_UNCONFIGURED',
+      message: 'GEMINI_API_KEY is not configured on the server.',
+    };
+  }
+
+  if (!input || typeof input.audioBase64 !== 'string' || !input.audioBase64.trim()) {
+    return {
+      ok: false,
+      statusCode: 400,
+      code: 'INVALID_PAYLOAD',
+      message: 'Missing audioBase64 payload.',
+    };
+  }
+
+  const base64Data = stripBase64DataPrefix(input.audioBase64);
+  if (!base64Data || base64Data.length < 100) {
+    return {
+      ok: false,
+      statusCode: 400,
+      code: 'INVALID_PAYLOAD',
+      message: 'Recorded audio clip is empty or too short.',
+    };
+  }
+
+  if (base64Data.length > MAX_BASE64_LENGTH) {
+    return {
+      ok: false,
+      statusCode: 413,
+      code: 'AUDIO_TOO_LARGE',
+      message: 'Recorded audio exceeds the maximum supported size.',
+    };
+  }
+
+  const mimeType = normalizeAudioMimeType(input.mimeType);
+  const language: 'th' | 'en' = input.language === 'en' ? 'en' : 'th';
+  const systemInstruction = buildSystemInstruction(language);
+  const promptText = buildUserPrompt(language, input.voiceMode, input.draftTranscript);
+
+  try {
+    const response = await ai.models.generateContent({
+      model: TRANSCRIPTION_MODEL,
+      contents: {
+        parts: [
+          {
+            inlineData: {
+              mimeType,
+              data: base64Data,
+            },
+          },
+          {
+            text: promptText,
+          },
+        ],
+      },
+      config: {
+        systemInstruction,
+        temperature: 0.1,
+      },
+    });
+
+    const cleaned = cleanModelTranscript(response.text || '');
+    if (!cleaned) {
+      return {
+        ok: false,
+        statusCode: 422,
+        code: 'EMPTY_TRANSCRIPT',
+        message: 'No speech detected in audio clip.',
+      };
+    }
+
+    return {
+      ok: true,
+      statusCode: 200,
+      transcript: cleaned,
+      model: TRANSCRIPTION_MODEL,
+    };
+  } catch (err: unknown) {
+    const message = err instanceof Error ? err.message : String(err || 'Unknown Gemini API error');
+    const lower = message.toLowerCase();
+
+    if (lower.includes('api_key_invalid') || lower.includes('permission_denied') || lower.includes('403')) {
+      return {
+        ok: false,
+        statusCode: 403,
+        code: 'API_KEY_INVALID',
+        message: 'Gemini API key is invalid or lacks permission.',
+      };
+    }
+
+    if (lower.includes('resource_exhausted') || lower.includes('429') || lower.includes('quota')) {
+      return {
+        ok: false,
+        statusCode: 429,
+        code: 'QUOTA_EXCEEDED',
+        message: 'Gemini API quota temporarily exceeded.',
+      };
+    }
+
+    return {
+      ok: false,
+      statusCode: 502,
+      code: 'UPSTREAM_ERROR',
+      message: 'Failed to transcribe audio with Gemini API.',
+    };
+  }
+}

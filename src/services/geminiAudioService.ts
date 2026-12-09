@@ -1,0 +1,399 @@
+import { isCapacitorNativeRuntime } from './nativeSpeechService';
+import type { AppLanguage } from '../types/journal';
+
+export interface RecordedAudioClip {
+  base64: string;
+  mimeType: string;
+  durationMs: number;
+  sizeBytes: number;
+}
+
+export interface AudioRecorderSession {
+  mimeType: string;
+  stop: () => Promise<RecordedAudioClip | null>;
+  cancel: () => void;
+}
+
+export interface StartAudioRecorderResult {
+  session: AudioRecorderSession | null;
+  errorKind?: 'unsupported' | 'permission_denied' | 'permanently_denied' | 'no_microphone' | 'failed';
+}
+
+export interface GeminiTranscribeResponse {
+  ok: boolean;
+  transcript?: string;
+  model?: string;
+  fallbackReason?:
+    | 'offline'
+    | 'unconfigured'
+    | 'unreachable'
+    | 'empty'
+    | 'timeout'
+    | 'upstream_error';
+}
+
+const PREFERRED_AUDIO_MIME_TYPES = [
+  'audio/webm;codecs=opus',
+  'audio/webm',
+  'audio/mp4;codecs=mp4a.40.2',
+  'audio/mp4',
+  'audio/ogg;codecs=opus',
+];
+
+export function isMediaRecorderSupported(): boolean {
+  return (
+    typeof window !== 'undefined' &&
+    typeof MediaRecorder !== 'undefined' &&
+    typeof navigator !== 'undefined' &&
+    Boolean(navigator.mediaDevices?.getUserMedia)
+  );
+}
+
+export function pickSupportedAudioMimeType(): string {
+  if (typeof MediaRecorder === 'undefined') return 'audio/webm';
+  if (typeof MediaRecorder.isTypeSupported !== 'function') return '';
+  for (const candidate of PREFERRED_AUDIO_MIME_TYPES) {
+    try {
+      if (MediaRecorder.isTypeSupported(candidate)) {
+        return candidate;
+      }
+    } catch {
+      // ignore unsupported check errors
+    }
+  }
+  return '';
+}
+
+function normalizeMimeForApi(rawMime: string): string {
+  const base = (rawMime || 'audio/webm').split(';')[0].trim().toLowerCase();
+  return base || 'audio/webm';
+}
+
+function blobToBase64(blob: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error('Failed to encode audio blob'));
+    reader.onloadend = () => {
+      const dataUrl = typeof reader.result === 'string' ? reader.result : '';
+      const commaIndex = dataUrl.indexOf(',');
+      resolve(commaIndex >= 0 ? dataUrl.slice(commaIndex + 1) : dataUrl);
+    };
+    reader.readAsDataURL(blob);
+  });
+}
+
+function stopMediaStream(stream: MediaStream | null): void {
+  if (!stream) return;
+  stream.getTracks().forEach((track) => {
+    try {
+      track.stop();
+    } catch {
+      // ignore track cleanup errors
+    }
+  });
+}
+
+/**
+ * Starts a MediaRecorder session with clean voice capture settings
+ * (echoCancellation, noiseSuppression, autoGainControl, mono channel)
+ * so real audio can be transcribed accurately by Gemini Multimodal Audio.
+ */
+export async function startAudioRecorder(): Promise<StartAudioRecorderResult> {
+  if (!isMediaRecorderSupported()) {
+    return { session: null, errorKind: 'unsupported' };
+  }
+
+  let wasAlreadyDenied = false;
+  try {
+    if (navigator.permissions?.query) {
+      const perm = await navigator.permissions.query({ name: 'microphone' as PermissionName });
+      wasAlreadyDenied = perm.state === 'denied';
+    }
+  } catch {
+    // Permissions API not supported for microphone on some browsers/WebViews
+  }
+
+  let stream: MediaStream | null = null;
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({
+      audio: {
+        echoCancellation: true,
+        noiseSuppression: true,
+        autoGainControl: true,
+        channelCount: 1,
+      },
+    });
+  } catch (err: unknown) {
+    const errName = err instanceof Error ? err.name : '';
+    if (errName === 'OverconstrainedError' || errName === 'ConstraintNotSatisfiedError') {
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      } catch (retryErr: unknown) {
+        const retryName = retryErr instanceof Error ? retryErr.name : '';
+        if (
+          retryName === 'NotAllowedError' ||
+          retryName === 'PermissionDeniedError' ||
+          retryName === 'SecurityError'
+        ) {
+          return {
+            session: null,
+            errorKind: wasAlreadyDenied || isCapacitorNativeRuntime() ? 'permanently_denied' : 'permission_denied',
+          };
+        }
+        return { session: null, errorKind: 'failed' };
+      }
+    } else if (
+      errName === 'NotAllowedError' ||
+      errName === 'PermissionDeniedError' ||
+      errName === 'SecurityError'
+    ) {
+      return {
+        session: null,
+        errorKind: wasAlreadyDenied || isCapacitorNativeRuntime() ? 'permanently_denied' : 'permission_denied',
+      };
+    } else if (errName === 'NotFoundError' || errName === 'DevicesNotFoundError') {
+      return { session: null, errorKind: 'no_microphone' };
+    } else {
+      return { session: null, errorKind: 'failed' };
+    }
+  }
+
+  if (!stream) {
+    return { session: null, errorKind: 'failed' };
+  }
+
+  const chosenMime = pickSupportedAudioMimeType();
+  let recorder: MediaRecorder;
+  try {
+    recorder = chosenMime
+      ? new MediaRecorder(stream, { mimeType: chosenMime })
+      : new MediaRecorder(stream);
+  } catch {
+    try {
+      recorder = new MediaRecorder(stream);
+    } catch {
+      stopMediaStream(stream);
+      return { session: null, errorKind: 'failed' };
+    }
+  }
+
+  const chunks: Blob[] = [];
+  const startedAt = Date.now();
+  let stopped = false;
+  let cancelled = false;
+
+  recorder.ondataavailable = (ev: BlobEvent) => {
+    if (ev.data && ev.data.size > 0) {
+      chunks.push(ev.data);
+    }
+  };
+
+  try {
+    // Collect slices every 250ms so even brief utterances on Android Chrome/WebView flush data reliably
+    recorder.start(250);
+  } catch {
+    stopMediaStream(stream);
+    return { session: null, errorKind: 'failed' };
+  }
+
+  const activeMime = recorder.mimeType || chosenMime || 'audio/webm';
+
+  const stop = (): Promise<RecordedAudioClip | null> => {
+    if (stopped) return Promise.resolve(null);
+    stopped = true;
+
+    return new Promise((resolve) => {
+      const finalize = async () => {
+        stopMediaStream(stream);
+        if (cancelled) {
+          resolve(null);
+          return;
+        }
+        const durationMs = Math.max(0, Date.now() - startedAt);
+        const blobType = activeMime || chunks[0]?.type || 'audio/webm';
+        const blob = new Blob(chunks, { type: blobType });
+        if (blob.size < 400 || durationMs < 180) {
+          resolve(null);
+          return;
+        }
+        try {
+          const base64 = await blobToBase64(blob);
+          if (!base64 || base64.length < 100) {
+            resolve(null);
+            return;
+          }
+          resolve({
+            base64,
+            mimeType: normalizeMimeForApi(blobType),
+            durationMs,
+            sizeBytes: blob.size,
+          });
+        } catch {
+          resolve(null);
+        }
+      };
+
+      if (recorder.state === 'inactive') {
+        void finalize();
+        return;
+      }
+
+      const safetyTimer = window.setTimeout(() => {
+        void finalize();
+      }, 2500);
+
+      recorder.onstop = () => {
+        window.clearTimeout(safetyTimer);
+        void finalize();
+      };
+
+      recorder.onerror = () => {
+        window.clearTimeout(safetyTimer);
+        stopMediaStream(stream);
+        resolve(null);
+      };
+
+      try {
+        recorder.requestData();
+      } catch {
+        // ignore requestData errors on browsers that don't support it
+      }
+
+      try {
+        recorder.stop();
+      } catch {
+        window.clearTimeout(safetyTimer);
+        void finalize();
+      }
+    });
+  };
+
+  const cancel = () => {
+    cancelled = true;
+    if (stopped) {
+      stopMediaStream(stream);
+      return;
+    }
+    stopped = true;
+    try {
+      if (recorder.state !== 'inactive') {
+        recorder.stop();
+      }
+    } catch {
+      // ignore stop errors on cancel
+    }
+    stopMediaStream(stream);
+  };
+
+  return {
+    session: {
+      mimeType: normalizeMimeForApi(activeMime),
+      stop,
+      cancel,
+    },
+  };
+}
+
+function resolveTranscribeEndpoint(): string | null {
+  try {
+    const env = (import.meta as unknown as { env?: Record<string, string | undefined> })?.env;
+    const configuredBase = (env?.VITE_API_BASE_URL || '').trim().replace(/\/+$/, '');
+    if (configuredBase) {
+      return `${configuredBase}/api/gemini/transcribe`;
+    }
+  } catch {
+    // ignore env read errors
+  }
+
+  // On Capacitor native APK without a configured remote backend URL, localhost has no Node API server.
+  // Skip waiting on a doomed localhost POST and fall back immediately to SpeechRecognition.
+  if (isCapacitorNativeRuntime()) {
+    const origin = typeof window !== 'undefined' ? window.location.origin : '';
+    if (!origin || /^capacitor:|^file:|^https?:\/\/localhost(?::\d+)?$/i.test(origin)) {
+      return null;
+    }
+  }
+
+  return '/api/gemini/transcribe';
+}
+
+/**
+ * Sends recorded Base64 audio to the server-side Gemini 2.5 Flash endpoint
+ * for high-accuracy Thai + numeric transcription. Always returns a structured
+ * fallback result instead of throwing so offline/unconfigured environments
+ * smoothly keep the live SpeechRecognition draft.
+ */
+export async function transcribeAudioViaGemini(params: {
+  audioBase64: string;
+  mimeType: string;
+  language: AppLanguage;
+  voiceMode: string;
+  draftTranscript?: string;
+}): Promise<GeminiTranscribeResponse> {
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    return { ok: false, fallbackReason: 'offline' };
+  }
+
+  const endpoint = resolveTranscribeEndpoint();
+  if (!endpoint) {
+    return { ok: false, fallbackReason: 'unreachable' };
+  }
+
+  const controller = new AbortController();
+  const timeoutId = window.setTimeout(() => controller.abort(), 22000);
+
+  try {
+    const response = await fetch(endpoint, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        audioBase64: params.audioBase64,
+        mimeType: params.mimeType,
+        language: params.language,
+        voiceMode: params.voiceMode,
+        draftTranscript: params.draftTranscript || '',
+      }),
+      signal: controller.signal,
+    });
+
+    window.clearTimeout(timeoutId);
+
+    const contentType = response.headers.get('content-type') || '';
+    if (!contentType.includes('application/json')) {
+      return { ok: false, fallbackReason: 'unreachable' };
+    }
+
+    const payload = (await response.json()) as {
+      ok?: boolean;
+      transcript?: string;
+      model?: string;
+      code?: string;
+    };
+
+    if (response.ok && payload.ok && typeof payload.transcript === 'string' && payload.transcript.trim()) {
+      return {
+        ok: true,
+        transcript: payload.transcript.trim(),
+        model: payload.model,
+      };
+    }
+
+    if (response.status === 503 || payload.code === 'API_KEY_UNCONFIGURED') {
+      return { ok: false, fallbackReason: 'unconfigured' };
+    }
+
+    if (response.status === 422 || payload.code === 'EMPTY_TRANSCRIPT') {
+      return { ok: false, fallbackReason: 'empty' };
+    }
+
+    return { ok: false, fallbackReason: 'upstream_error' };
+  } catch (err: unknown) {
+    window.clearTimeout(timeoutId);
+    if (err instanceof Error && err.name === 'AbortError') {
+      return { ok: false, fallbackReason: 'timeout' };
+    }
+    return { ok: false, fallbackReason: 'unreachable' };
+  }
+}
