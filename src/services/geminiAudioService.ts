@@ -26,6 +26,7 @@ export interface GeminiTranscribeResponse {
   fallbackReason?:
     | 'offline'
     | 'unconfigured'
+    | 'unauthorized'
     | 'unreachable'
     | 'empty'
     | 'timeout'
@@ -329,6 +330,7 @@ export async function transcribeAudioViaGemini(params: {
   language: AppLanguage;
   voiceMode: string;
   draftTranscript?: string;
+  appSecret?: string;
 }): Promise<GeminiTranscribeResponse> {
   if (typeof navigator !== 'undefined' && navigator.onLine === false) {
     return { ok: false, fallbackReason: 'offline' };
@@ -339,6 +341,11 @@ export async function transcribeAudioViaGemini(params: {
     return { ok: false, fallbackReason: 'unreachable' };
   }
 
+  const resolvedAppSecret =
+    params.appSecret !== undefined
+      ? params.appSecret
+      : import.meta.env.VITE_APP_API_SECRET || '';
+
   const controller = new AbortController();
   const timeoutId = window.setTimeout(() => controller.abort(), 22000);
 
@@ -347,6 +354,7 @@ export async function transcribeAudioViaGemini(params: {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
+        'x-app-secret': resolvedAppSecret,
       },
       body: JSON.stringify({
         audioBase64: params.audioBase64,
@@ -359,6 +367,10 @@ export async function transcribeAudioViaGemini(params: {
     });
 
     window.clearTimeout(timeoutId);
+
+    if (response.status === 401) {
+      return { ok: false, fallbackReason: 'unauthorized' };
+    }
 
     const contentType = response.headers.get('content-type') || '';
     if (!contentType.includes('application/json')) {

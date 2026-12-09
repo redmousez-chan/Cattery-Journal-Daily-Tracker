@@ -391,6 +391,7 @@ export const VoiceNoteModal: React.FC<VoiceNoteModalProps> = ({
       language,
       voiceMode,
       draftTranscript: sessionDraft,
+      appSecret: import.meta.env.VITE_APP_API_SECRET || '',
     });
 
     // Ignore stale response if user edited, cleared, restarted, saved, or closed the modal

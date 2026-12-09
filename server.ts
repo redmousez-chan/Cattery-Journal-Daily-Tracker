@@ -5,6 +5,7 @@ import path from 'node:path';
 import {
   isGeminiServerConfigured,
   transcribeAudioWithGemini,
+  verifyAppSecretHeader,
 } from './server/geminiTranscribe.ts';
 
 const PORT = Number(process.env.PORT) || 3000;
@@ -24,7 +25,7 @@ async function startServer(): Promise<void> {
       res.setHeader('Vary', 'Origin');
     }
     res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
-    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, x-app-secret');
     if (req.method === 'OPTIONS') {
       res.status(204).end();
       return;
@@ -40,6 +41,15 @@ async function startServer(): Promise<void> {
   });
 
   app.post('/api/gemini/transcribe', async (req, res) => {
+    if (!verifyAppSecretHeader(req.headers)) {
+      res.status(401).json({
+        ok: false,
+        code: 'UNAUTHORIZED',
+        message: 'Unauthorized',
+      });
+      return;
+    }
+
     try {
       const body = (req.body || {}) as {
         audioBase64?: unknown;

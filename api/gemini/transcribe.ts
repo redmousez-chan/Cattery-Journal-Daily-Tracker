@@ -1,4 +1,7 @@
-import { transcribeAudioWithGemini } from '../../server/geminiTranscribe.ts';
+import {
+  transcribeAudioWithGemini,
+  verifyAppSecretHeader,
+} from '../../server/geminiTranscribe.ts';
 
 interface VercelRequestLike {
   method?: string;
@@ -24,7 +27,7 @@ export default async function handler(
     res.setHeader('Vary', 'Origin');
   }
   res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, x-app-secret');
 
   if (req.method === 'OPTIONS') {
     res.status(204).end();
@@ -33,6 +36,15 @@ export default async function handler(
 
   if (req.method !== 'POST') {
     res.status(405).json({ ok: false, message: 'Method Not Allowed' });
+    return;
+  }
+
+  if (!verifyAppSecretHeader(req.headers)) {
+    res.status(401).json({
+      ok: false,
+      code: 'UNAUTHORIZED',
+      message: 'Unauthorized',
+    });
     return;
   }
 

@@ -1,3 +1,4 @@
+import { createHash, timingSafeEqual } from 'node:crypto';
 import { GoogleGenAI } from '@google/genai';
 
 const ALLOWED_AUDIO_MIME_TYPES = new Set([
@@ -29,6 +30,42 @@ function resolveGeminiApiKey(): string {
 
 export function isGeminiServerConfigured(): boolean {
   return Boolean(resolveGeminiApiKey());
+}
+
+/**
+ * Verifies the `x-app-secret` header against `process.env.APP_API_SECRET`
+ * using a constant-time digest comparison when `APP_API_SECRET` is configured.
+ * Returns `true` if `APP_API_SECRET` is unset/empty so local dev continues smoothly.
+ */
+export function verifyAppSecretHeader(
+  headers?: Record<string, string | string[] | undefined>
+): boolean {
+  const expectedSecret = (process.env.APP_API_SECRET || '').trim();
+  if (!expectedSecret) {
+    return true;
+  }
+
+  let rawProvided: string | string[] | undefined;
+  if (headers) {
+    for (const [key, value] of Object.entries(headers)) {
+      if (key.toLowerCase() === 'x-app-secret') {
+        rawProvided = value;
+        break;
+      }
+    }
+  }
+
+  const providedSecret = (
+    Array.isArray(rawProvided) ? rawProvided[0] || '' : rawProvided || ''
+  ).trim();
+
+  if (!providedSecret) {
+    return false;
+  }
+
+  const expectedDigest = createHash('sha256').update(expectedSecret, 'utf8').digest();
+  const providedDigest = createHash('sha256').update(providedSecret, 'utf8').digest();
+  return timingSafeEqual(expectedDigest, providedDigest);
 }
 
 function getGeminiClient(): GoogleGenAI | null {
