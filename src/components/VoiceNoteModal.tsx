@@ -415,7 +415,12 @@ export const VoiceNoteModal: React.FC<VoiceNoteModalProps> = ({
       return;
     }
 
-    // Graceful fallback: preserve SpeechRecognition draft cleanly without showing a blocking error
+    // Show server-returned error immediately if present, while still keeping any live speech draft editable
+    if (result.errorMessage) {
+      setErrorMsg(result.errorMessage);
+    }
+
+    // Graceful fallback: preserve SpeechRecognition draft cleanly in the editable textarea
     if (preservedLiveText) {
       setTranscriptionBadge({
         kind: 'fallback',
@@ -428,13 +433,13 @@ export const VoiceNoteModal: React.FC<VoiceNoteModalProps> = ({
             ? 'Showing live speech draft — tap to check numbers before saving'
             : 'แสดงข้อความจากระบบรับเสียงในเครื่อง — แตะตรวจสอบหรือแก้ตัวเลขก่อนบันทึกได้',
       });
-    } else if (result.fallbackReason === 'empty') {
+    } else if (!result.errorMessage && result.fallbackReason === 'empty') {
       setErrorMsg(
         isEn
           ? 'Could not hear speech clearly. Please speak closer to the mic or type below.'
           : 'ไม่ได้ยินเสียงพูดชัดเจน ลองพูดใกล้ไมค์อีกครั้งหรือพิมพ์ข้อความด้านล่างได้เลยค่ะ'
       );
-    } else if (result.fallbackReason === 'offline') {
+    } else if (!result.errorMessage && result.fallbackReason === 'offline') {
       setErrorMsg(
         isEn
           ? 'Offline and no on-device speech draft was detected. Please type below or try again when online.'

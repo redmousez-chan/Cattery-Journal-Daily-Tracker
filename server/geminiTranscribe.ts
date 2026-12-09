@@ -111,6 +111,7 @@ export interface TranscribeAudioInput {
 
 export interface TranscribeAudioResult {
   ok: boolean;
+  text?: string;
   transcript?: string;
   model?: string;
   statusCode: number;
@@ -122,6 +123,7 @@ export interface TranscribeAudioResult {
     | 'API_KEY_INVALID'
     | 'QUOTA_EXCEEDED'
     | 'UPSTREAM_ERROR';
+  error?: string;
   message?: string;
 }
 
@@ -209,6 +211,7 @@ export async function transcribeAudioWithGemini(
       ok: false,
       statusCode: 503,
       code: 'API_KEY_UNCONFIGURED',
+      error: 'GEMINI_API_KEY is not configured on the server.',
       message: 'GEMINI_API_KEY is not configured on the server.',
     };
   }
@@ -218,6 +221,7 @@ export async function transcribeAudioWithGemini(
       ok: false,
       statusCode: 400,
       code: 'INVALID_PAYLOAD',
+      error: 'Missing audioBase64 payload.',
       message: 'Missing audioBase64 payload.',
     };
   }
@@ -228,6 +232,7 @@ export async function transcribeAudioWithGemini(
       ok: false,
       statusCode: 400,
       code: 'INVALID_PAYLOAD',
+      error: 'Recorded audio clip is empty or too short.',
       message: 'Recorded audio clip is empty or too short.',
     };
   }
@@ -237,6 +242,7 @@ export async function transcribeAudioWithGemini(
       ok: false,
       statusCode: 413,
       code: 'AUDIO_TOO_LARGE',
+      error: 'Recorded audio exceeds the maximum supported size.',
       message: 'Recorded audio exceeds the maximum supported size.',
     };
   }
@@ -274,6 +280,7 @@ export async function transcribeAudioWithGemini(
         ok: false,
         statusCode: 422,
         code: 'EMPTY_TRANSCRIPT',
+        error: 'No speech detected in audio clip.',
         message: 'No speech detected in audio clip.',
       };
     }
@@ -281,6 +288,7 @@ export async function transcribeAudioWithGemini(
     return {
       ok: true,
       statusCode: 200,
+      text: cleaned,
       transcript: cleaned,
       model: TRANSCRIPTION_MODEL,
     };
@@ -293,6 +301,7 @@ export async function transcribeAudioWithGemini(
         ok: false,
         statusCode: 403,
         code: 'API_KEY_INVALID',
+        error: 'Gemini API key is invalid or lacks permission.',
         message: 'Gemini API key is invalid or lacks permission.',
       };
     }
@@ -302,6 +311,7 @@ export async function transcribeAudioWithGemini(
         ok: false,
         statusCode: 429,
         code: 'QUOTA_EXCEEDED',
+        error: 'Gemini API quota temporarily exceeded.',
         message: 'Gemini API quota temporarily exceeded.',
       };
     }
@@ -310,6 +320,7 @@ export async function transcribeAudioWithGemini(
       ok: false,
       statusCode: 502,
       code: 'UPSTREAM_ERROR',
+      error: 'Failed to transcribe audio with Gemini API.',
       message: 'Failed to transcribe audio with Gemini API.',
     };
   }

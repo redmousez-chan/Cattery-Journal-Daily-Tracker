@@ -23,6 +23,7 @@ export interface GeminiTranscribeResponse {
   ok: boolean;
   transcript?: string;
   model?: string;
+  errorMessage?: string;
   fallbackReason?:
     | 'offline'
     | 'unconfigured'
@@ -167,14 +168,23 @@ export async function startAudioRecorder(): Promise<StartAudioRecorderResult> {
   let recorder: MediaRecorder;
   try {
     recorder = chosenMime
-      ? new MediaRecorder(stream, { mimeType: chosenMime })
-      : new MediaRecorder(stream);
+      ? new MediaRecorder(stream, {
+          mimeType: chosenMime,
+          audioBitsPerSecond: 32000,
+        })
+      : new MediaRecorder(stream, { audioBitsPerSecond: 32000 });
   } catch {
     try {
-      recorder = new MediaRecorder(stream);
+      recorder = chosenMime
+        ? new MediaRecorder(stream, { mimeType: chosenMime })
+        : new MediaRecorder(stream);
     } catch {
-      stopMediaStream(stream);
-      return { session: null, errorKind: 'failed' };
+      try {
+        recorder = new MediaRecorder(stream);
+      } catch {
+        stopMediaStream(stream);
+        return { session: null, errorKind: 'failed' };
+      }
     }
   }
 
@@ -368,39 +378,75 @@ export async function transcribeAudioViaGemini(params: {
 
     window.clearTimeout(timeoutId);
 
-    if (response.status === 401) {
-      return { ok: false, fallbackReason: 'unauthorized' };
-    }
-
     const contentType = response.headers.get('content-type') || '';
     if (!contentType.includes('application/json')) {
-      return { ok: false, fallbackReason: 'unreachable' };
+      return {
+        ok: false,
+        fallbackReason: 'unreachable',
+        errorMessage: !response.ok ? `Transcription server error (HTTP ${response.status})` : undefined,
+      };
     }
 
     const payload = (await response.json()) as {
       ok?: boolean;
+      text?: string;
       transcript?: string;
       model?: string;
       code?: string;
+      error?: string;
+      message?: string;
     };
 
-    if (response.ok && payload.ok && typeof payload.transcript === 'string' && payload.transcript.trim()) {
+    const apiError =
+      typeof payload.error === 'string' && payload.error.trim()
+        ? payload.error.trim()
+        : undefined;
+
+    if (response.status === 401) {
+      return {
+        ok: false,
+        fallbackReason: 'unauthorized',
+        errorMessage: apiError || 'Unauthorized (401)',
+      };
+    }
+
+    const resolvedText = (
+      typeof payload.text === 'string'
+        ? payload.text
+        : typeof payload.transcript === 'string'
+        ? payload.transcript
+        : ''
+    ).trim();
+
+    if (response.ok && resolvedText && !apiError) {
       return {
         ok: true,
-        transcript: payload.transcript.trim(),
+        transcript: resolvedText,
         model: payload.model,
       };
     }
 
     if (response.status === 503 || payload.code === 'API_KEY_UNCONFIGURED') {
-      return { ok: false, fallbackReason: 'unconfigured' };
+      return {
+        ok: false,
+        fallbackReason: 'unconfigured',
+        errorMessage: apiError,
+      };
     }
 
     if (response.status === 422 || payload.code === 'EMPTY_TRANSCRIPT') {
-      return { ok: false, fallbackReason: 'empty' };
+      return {
+        ok: false,
+        fallbackReason: 'empty',
+        errorMessage: apiError,
+      };
     }
 
-    return { ok: false, fallbackReason: 'upstream_error' };
+    return {
+      ok: false,
+      fallbackReason: 'upstream_error',
+      errorMessage: apiError || (typeof payload.message === 'string' ? payload.message.trim() : undefined),
+    };
   } catch (err: unknown) {
     window.clearTimeout(timeoutId);
     if (err instanceof Error && err.name === 'AbortError') {
