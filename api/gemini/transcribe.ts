@@ -40,7 +40,30 @@ const ALLOWED_AUDIO_MIME_TYPES = new Set([
 const MAX_AUDIO_BASE64_BYTES = Math.floor(1.5 * 1024 * 1024);
 // Hard cap on total raw HTTP body (~1.7 MB to leave room for JSON wrapper & draft hint)
 const MAX_RAW_BODY_BYTES = MAX_AUDIO_BASE64_BYTES + 200 * 1024;
-const TRANSCRIPTION_MODEL = 'gemini-3.5-flash-lite';
+
+// Primary fast model (thinkingBudget: 0 -> ~1s response) with automatic fallback on 429/503/high-demand/unavailable
+const MODEL_CANDIDATES: ReadonlyArray<{ model: string; disableThinkingBudget: boolean }> = [
+  { model: 'gemini-2.5-flash', disableThinkingBudget: true },
+  { model: 'gemini-2.5-flash-lite', disableThinkingBudget: true },
+  { model: 'gemini-3.5-flash-lite', disableThinkingBudget: false },
+  { model: 'gemini-3.5-transcribe', disableThinkingBudget: false },
+];
+
+function shouldFallbackToNextModel(statusCode: number, message: string): boolean {
+  if (statusCode === 429 || statusCode === 503 || statusCode === 500 || statusCode === 404) {
+    return true;
+  }
+  const lower = message.toLowerCase();
+  return (
+    lower.includes('high demand') ||
+    lower.includes('overloaded') ||
+    lower.includes('temporarily unavailable') ||
+    lower.includes('resource_exhausted') ||
+    lower.includes('no longer available') ||
+    lower.includes('not found') ||
+    lower.includes('unsupported')
+  );
+}
 
 function sendJson(
   res: ServerResponseLike,
@@ -252,8 +275,8 @@ function buildSystemInstruction(language: 'th' | 'en'): string {
     return [
       'You are a high-precision speech-to-text transcription engine for Cattery Journal, a personal daily journal and tracker app.',
       'Listen carefully to the audio and transcribe exactly what the user spoke.',
-      'Pay special attention to numbers, prices/currency (baht, dollars), times (e.g., 5pm, 17:00, 9:30), water glasses, book pages, steps, sleep hours, income/expenses, tasks, reminders, and life goals.',
-      'Use Arabic digits for numbers (e.g., 80, 250, 5:30) so expenses, times, and habit quantities parse cleanly.',
+      'Convert all numbers to Arabic digits (e.g., 80, 250, 650, 5:30) so expenses, times, water glasses, book pages, steps, sleep hours, and life goals parse cleanly.',
+      'If the very first syllable of the first word was slightly clipped when the microphone opened, restore the complete, natural word based on context.',
       'Output ONLY the clean transcribed text. Do not add explanations, bullet points, quotation marks, markdown, or timestamps.',
       'If the audio contains only silence or unintelligible background noise with no speech, return an empty string.',
     ].join('\n');
@@ -261,15 +284,15 @@ function buildSystemInstruction(language: 'th' | 'en'): string {
 
   return [
     'คุณคือระบบถอดความเสียงพูดเป็นข้อความความแม่นยำสูงสำหรับแอปสมุดบันทึกชีวิตประจำวัน (Cattery Journal)',
-    'ให้ฟังไฟล์เสียงอย่างละเอียดและถอดความเป็นภาษาไทย (หรือไทยปนอังกฤษตามที่ผู้ใช้พูดจริง) ให้ตรงตามเสียงที่พูดมากที่สุด',
+    'ถอดความเสียงภาษาไทยเป็นข้อความที่ถูกต้อง แปลงตัวเลขเป็นเลขอารบิกทั้งหมด (เช่น 80, 250, 650) และหากพยางค์แรกของคำภาษาไทยขาดหายจากจังหวะเปิดไมโครโฟน ให้เติมคำศัพท์ภาษาไทยที่สมบูรณ์ตามบริบทให้ถูกต้อง (เช่น เสียงขาดเป็น "ังสัน 650" ให้เติมเป็น "สังสรรค์ 650", "ื้อกาแฟ 80" ให้เติมเป็น "ซื้อกาแฟ 80")',
     'บริบทที่พบบ่อยในสมุดบันทึกนี้ ได้แก่:',
-    '- รายรับ-รายจ่าย และราคาสินค้า/อาหาร/ของใช้ (เช่น ซื้อกาแฟ 80 บาท, ค่าข้าว 65 บาท, ทรายแมว 250 บาท, ได้รับเงิน 1500 บาท)',
+    '- รายรับ-รายจ่าย และราคาสินค้า/อาหาร/ของใช้ (เช่น ซื้อกาแฟ 80 บาท, ค่าข้าว 65 บาท, สังสรรค์ 650 บาท, ทรายแมว 250 บาท, ได้รับเงิน 1500 บาท)',
     '- เวลาและการนัดหมาย (เช่น 5 โมงเย็น, 09:30, 8 โมงเช้า, ทุ่มครึ่ง, พรุ่งนี้บ่าย 2)',
     '- ตัวเลขติดตามพฤติกรรมและเป้าหมายประจำวัน (เช่น ดื่มน้ำ 8 แก้ว, อ่านหนังสือ 20 หน้า, เดิน 6000 ก้าว, นอน 7 ชั่วโมง, ออกกำลังกาย 30 นาที)',
     '- งานที่ต้องทำ ไอเดีย ความฝัน และบันทึกความรู้สึกประจำวัน',
     'ข้อบังคับสำคัญ:',
     '1. ตรวจสอบตัวเลขภาษาไทยจากเสียงจริงอย่างระมัดระวังเป็นพิเศษ โดยเฉพาะคู่ตัวเลขที่มักฟังเพี้ยน เช่น แปดสิบ (80) กับ ห้าสิบ (50), สิบ (10) กับ สี่สิบ (40), ยี่สิบ (20) กับ เจ็ดสิบ (70), ห้า (5) กับ เก้า (9), ร้อย กับ พัน',
-    '2. เขียนตัวเลขจำนวนเงิน เวลา และปริมาณเป็นเลขอารบิก (เช่น 80 บาท, 2 แก้ว, 15 หน้า, 5 โมงเย็น หรือ 17:00) เพื่อให้ระบบแยกหมวดอัตโนมัติอ่านค่าได้แม่นยำ',
+    '2. แปลงตัวเลขจำนวนเงิน เวลา และปริมาณเป็นเลขอารบิกทั้งหมด (เช่น 80, 250, 650, 2 แก้ว, 15 หน้า, 17:00)',
     '3. ส่งคืนเฉพาะข้อความที่ถอดเสียงได้เท่านั้น ห้ามใส่เครื่องหมายคำพูด ห้ามใส่คำอธิบายเพิ่มเติม ห้ามใส่หัวข้อหรือสัญลักษณ์ Markdown',
     '4. หากในไฟล์เสียงมีแต่ความเงียบหรือเสียงรบกวนที่ไม่มีคำพูด ให้ส่งคืนข้อความว่างเปล่า',
   ].join('\n');
@@ -457,111 +480,147 @@ export default async function handler(
     const draftTranscript =
       typeof body.draftTranscript === 'string' ? body.draftTranscript : undefined;
 
-    const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${TRANSCRIPTION_MODEL}:generateContent?key=${encodeURIComponent(apiKey)}`;
+    const systemInstructionText = buildSystemInstruction(language);
+    const userPromptText = buildUserPrompt(language, voiceMode, draftTranscript);
 
-    const geminiResponse = await fetch(endpoint, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        systemInstruction: {
-          parts: [{ text: buildSystemInstruction(language) }],
-        },
-        contents: [
-          {
-            role: 'user',
-            parts: [
-              {
-                inlineData: {
-                  mimeType,
-                  data: cleanBase64,
-                },
-              },
-              {
-                text: buildUserPrompt(language, voiceMode, draftTranscript),
-              },
-            ],
-          },
-        ],
-        generationConfig: {
-          temperature: 0.1,
-        },
-      }),
-    });
+    let lastStatus = 502;
+    let lastErrorMessage = 'Gemini API request failed.';
 
-    const rawGeminiText = await geminiResponse.text();
-    let geminiJson: {
-      candidates?: Array<{
-        content?: {
-          parts?: Array<{ text?: string }>;
-        };
-      }>;
-      error?: {
-        code?: number;
-        status?: string;
-        message?: string;
+    for (let i = 0; i < MODEL_CANDIDATES.length; i++) {
+      const candidate = MODEL_CANDIDATES[i];
+      const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${candidate.model}:generateContent?key=${encodeURIComponent(apiKey)}`;
+
+      const generationConfig: Record<string, unknown> = {
+        temperature: 0.1,
       };
-    } = {};
+      if (candidate.disableThinkingBudget) {
+        generationConfig.thinkingConfig = { thinkingBudget: 0 };
+      }
 
-    try {
-      geminiJson = rawGeminiText ? (JSON.parse(rawGeminiText) as typeof geminiJson) : {};
-    } catch {
-      geminiJson = {};
-    }
+      const geminiResponse = await fetch(endpoint, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          systemInstruction: {
+            parts: [{ text: systemInstructionText }],
+          },
+          contents: [
+            {
+              role: 'user',
+              parts: [
+                {
+                  inlineData: {
+                    mimeType,
+                    data: cleanBase64,
+                  },
+                },
+                {
+                  text: userPromptText,
+                },
+              ],
+            },
+          ],
+          generationConfig,
+        }),
+      });
 
-    if (!geminiResponse.ok) {
-      const upstreamMsg = geminiJson?.error?.message || `Gemini API error (${geminiResponse.status})`;
-      const lower = upstreamMsg.toLowerCase();
-      console.error(`[api/gemini/transcribe] upstream_status=${geminiResponse.status}`);
-      if (
-        geminiResponse.status === 403 ||
-        lower.includes('api_key_invalid') ||
-        lower.includes('permission_denied')
-      ) {
-        sendJson(res, 403, {
+      const rawGeminiText = await geminiResponse.text();
+      let geminiJson: {
+        candidates?: Array<{
+          content?: {
+            parts?: Array<{ text?: string }>;
+          };
+        }>;
+        error?: {
+          code?: number;
+          status?: string;
+          message?: string;
+        };
+      } = {};
+
+      try {
+        geminiJson = rawGeminiText ? (JSON.parse(rawGeminiText) as typeof geminiJson) : {};
+      } catch {
+        geminiJson = {};
+      }
+
+      if (!geminiResponse.ok) {
+        const upstreamMsg =
+          geminiJson?.error?.message || `Gemini API error (${geminiResponse.status})`;
+        const lower = upstreamMsg.toLowerCase();
+        lastStatus = geminiResponse.status;
+        lastErrorMessage = upstreamMsg;
+        console.error(
+          `[api/gemini/transcribe] model=${candidate.model} upstream_status=${geminiResponse.status}`
+        );
+
+        // Hard auth error: no point trying fallback models with an invalid API key
+        if (
+          geminiResponse.status === 403 ||
+          lower.includes('api_key_invalid') ||
+          lower.includes('permission_denied')
+        ) {
+          sendJson(res, 403, {
+            ok: false,
+            code: 'API_KEY_INVALID',
+            error: `Gemini API key error: ${upstreamMsg}`,
+          });
+          return;
+        }
+
+        // Immediately switch to next fallback model on 429 / 503 / High Demand / unavailable model
+        const hasNextModel = i < MODEL_CANDIDATES.length - 1;
+        if (hasNextModel && shouldFallbackToNextModel(geminiResponse.status, upstreamMsg)) {
+          continue;
+        }
+
+        if (geminiResponse.status === 429 || lower.includes('quota') || lower.includes('exhausted')) {
+          sendJson(res, 429, {
+            ok: false,
+            code: 'QUOTA_EXCEEDED',
+            error: `Gemini API quota exceeded: ${upstreamMsg}`,
+          });
+          return;
+        }
+
+        sendJson(res, geminiResponse.status === 503 ? 503 : 502, {
           ok: false,
-          code: 'API_KEY_INVALID',
-          error: `Gemini API key error: ${upstreamMsg}`,
+          code: 'UPSTREAM_ERROR',
+          error: upstreamMsg,
         });
         return;
       }
-      if (geminiResponse.status === 429 || lower.includes('quota') || lower.includes('exhausted')) {
-        sendJson(res, 429, {
+
+      const parts = geminiJson?.candidates?.[0]?.content?.parts || [];
+      const combinedRaw = parts
+        .map((p) => (typeof p?.text === 'string' ? p.text : ''))
+        .join(' ');
+      const text = cleanModelTranscript(combinedRaw);
+
+      if (!text) {
+        sendJson(res, 422, {
           ok: false,
-          code: 'QUOTA_EXCEEDED',
-          error: `Gemini API quota exceeded: ${upstreamMsg}`,
+          code: 'EMPTY_TRANSCRIPT',
+          error: 'ไม่พบเสียงพูดที่ชัดเจนในไฟล์เสียง',
         });
         return;
       }
-      sendJson(res, 502, {
-        ok: false,
-        code: 'UPSTREAM_ERROR',
-        error: upstreamMsg,
+
+      sendJson(res, 200, {
+        ok: true,
+        text,
+        transcript: text,
+        model: candidate.model,
       });
       return;
     }
 
-    const parts = geminiJson?.candidates?.[0]?.content?.parts || [];
-    const combinedRaw = parts
-      .map((p) => (typeof p?.text === 'string' ? p.text : ''))
-      .join(' ');
-    const text = cleanModelTranscript(combinedRaw);
-
-    if (!text) {
-      sendJson(res, 422, {
-        ok: false,
-        code: 'EMPTY_TRANSCRIPT',
-        error: 'ไม่พบเสียงพูดที่ชัดเจนในไฟล์เสียง',
-      });
-      return;
-    }
-
-    sendJson(res, 200, {
-      ok: true,
-      text,
-      transcript: text,
-      model: TRANSCRIPTION_MODEL,
+    sendJson(res, lastStatus === 429 ? 429 : lastStatus === 503 ? 503 : 502, {
+      ok: false,
+      code: lastStatus === 429 ? 'QUOTA_EXCEEDED' : 'UPSTREAM_ERROR',
+      error: lastErrorMessage,
     });
   } catch {
     console.error('[api/gemini/transcribe] error_code=INTERNAL_ERROR');

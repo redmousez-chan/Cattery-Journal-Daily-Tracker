@@ -703,7 +703,7 @@ export const VoiceNoteModal: React.FC<VoiceNoteModalProps> = ({
     }
 
     // 2. Start real MediaRecorder audio capture (audio/webm or audio/mp4 with clean voice constraints)
-    //    so Gemini 3.5 Flash Lite can accurately transcribe Thai speech and numbers when recording stops.
+    //    and wait until MediaRecorder is 100% warmed up & recording before turning red + vibrating.
     let audioRecorderStarted = false;
     if (mediaRecorderSupported) {
       const recResult = await startAudioRecorder();
@@ -715,6 +715,11 @@ export const VoiceNoteModal: React.FC<VoiceNoteModalProps> = ({
         setPermissionDeniedKind(null);
         setHasAudioCaptureActive(true);
         setIsListening(true);
+        try {
+          navigator.vibrate?.(40);
+        } catch {
+          // ignore vibration unsupported/blocked errors
+        }
       } else if (
         recResult.errorKind === 'permission_denied' ||
         recResult.errorKind === 'permanently_denied'
@@ -1040,9 +1045,11 @@ export const VoiceNoteModal: React.FC<VoiceNoteModalProps> = ({
                 void startListening();
               }
             }}
-            className={`w-16 h-16 rounded-full flex items-center justify-center transition-all shadow-lg active:scale-95 disabled:opacity-70 ${
+            className={`w-16 h-16 rounded-full flex items-center justify-center transition-all shadow-lg active:scale-95 disabled:opacity-75 ${
               isListening
                 ? 'bg-rose-500 text-white ring-8 ring-rose-500/20 animate-pulse'
+                : isRequestingPermission
+                ? 'bg-amber-500 text-white ring-4 ring-amber-500/20'
                 : 'bg-[#2F6B4F] hover:bg-[#25573F] text-white'
             }`}
             aria-label={
@@ -1050,12 +1057,16 @@ export const VoiceNoteModal: React.FC<VoiceNoteModalProps> = ({
                 ? isEn
                   ? 'Stop recording'
                   : 'หยุดอัดเสียง'
+                : isRequestingPermission
+                ? isEn
+                  ? 'Preparing microphone'
+                  : 'กำลังเตรียมไมค์'
                 : isEn
                 ? 'Start recording'
                 : 'เริ่มพูดบันทึกเสียง'
             }
           >
-            {isTranscribing ? (
+            {isRequestingPermission || isTranscribing ? (
               <Loader2 className="w-7 h-7 animate-spin" />
             ) : isListening ? (
               <MicOff className="w-7 h-7" />
@@ -1067,8 +1078,8 @@ export const VoiceNoteModal: React.FC<VoiceNoteModalProps> = ({
             <div className="text-sm font-semibold text-[#1A2620] dark:text-white">
               {isRequestingPermission
                 ? isEn
-                  ? 'Requesting microphone permission...'
-                  : 'กำลังขออนุญาตใช้ไมโครโฟน...'
+                  ? 'Preparing mic...'
+                  : 'กำลังเตรียมไมค์...'
                 : isTranscribing
                 ? isEn
                   ? 'Refining Thai & numbers with Gemini AI...'
@@ -1076,11 +1087,11 @@ export const VoiceNoteModal: React.FC<VoiceNoteModalProps> = ({
                 : isListening
                 ? hasAudioCaptureActive
                   ? isEn
-                    ? 'Recording audio... Tap to stop & refine with Gemini AI'
-                    : 'กำลังอัดเสียง... แตะเพื่อหยุดและถอดความด้วย Gemini AI'
+                    ? 'Recording... Start speaking now'
+                    : 'กำลังอัดเสียง... เริ่มพูดได้เลย'
                   : isEn
-                  ? 'Listening... Tap to pause'
-                  : 'กำลังฟังเสียงของคุณ... แตะอีกครั้งเพื่อหยุด'
+                  ? 'Listening... Start speaking now'
+                  : 'กำลังรับเสียง... เริ่มพูดได้เลย'
                 : speechSupported
                 ? isEn
                   ? 'Tap mic to start speaking'
@@ -1092,7 +1103,15 @@ export const VoiceNoteModal: React.FC<VoiceNoteModalProps> = ({
             <div className="text-[11px] text-[#5E6B63] dark:text-[#98A69D] flex items-center justify-center gap-1">
               <Sparkles className="w-3 h-3 text-[#2F6B4F] dark:text-[#7AC49D] shrink-0" />
               <span>
-                {voiceMode === 'auto'
+                {isRequestingPermission
+                  ? isEn
+                    ? 'Wait a brief moment until the red button appears...'
+                    : 'รอสักครู่จนปุ่มเปลี่ยนเป็นสีแดงและสั่นเบาๆ แล้วค่อยเริ่มพูดนะคะ'
+                  : isListening
+                  ? isEn
+                    ? 'Tap the red button again when finished speaking'
+                    : 'แตะปุ่มสีแดงอีกครั้งเมื่อพูดจบเพื่อถอดความด้วย Gemini AI'
+                  : voiceMode === 'auto'
                   ? isEn
                     ? 'Try: "Coffee 80 baht, drank 2 glasses of water, report at 5pm"'
                     : 'ตัวอย่าง: "ซื้อกาแฟ 80 บาท ดื่มน้ำ 2 แก้ว แล้วอย่าลืมส่งรายงาน 5 โมงเย็น"'
@@ -1167,7 +1186,7 @@ export const VoiceNoteModal: React.FC<VoiceNoteModalProps> = ({
               <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
               <span>
                 {isEn
-                  ? 'Refining audio with Gemini 3.5 Flash Lite for accurate numbers & wording...'
+                  ? 'Refining audio with Gemini AI for accurate numbers & wording...'
                   : 'กำลังใช้ Gemini AI ถอดความเสียงภาษาไทยและตัวเลขให้แม่นยำขึ้น...'}
               </span>
             </div>

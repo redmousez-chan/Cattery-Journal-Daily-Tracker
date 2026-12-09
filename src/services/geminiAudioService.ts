@@ -191,7 +191,7 @@ export async function startAudioRecorder(): Promise<StartAudioRecorderResult> {
   }
 
   const chunks: Blob[] = [];
-  const startedAt = Date.now();
+  let startedAt = Date.now();
   let stopped = false;
   let cancelled = false;
 
@@ -202,12 +202,40 @@ export async function startAudioRecorder(): Promise<StartAudioRecorderResult> {
   };
 
   try {
-    // Collect slices every 250ms so even brief utterances on Android Chrome/WebView flush data reliably
-    recorder.start(250);
+    // Wait until MediaRecorder actually enters recording state + brief DSP warm-up
+    // so the user's first syllable is never clipped when the red indicator lights up.
+    await new Promise<void>((resolve, reject) => {
+      let settled = false;
+      const done = () => {
+        if (settled) return;
+        settled = true;
+        startedAt = Date.now();
+        window.setTimeout(resolve, 120);
+      };
+      const safetyTimer = window.setTimeout(done, 600);
+
+      recorder.onstart = () => {
+        window.clearTimeout(safetyTimer);
+        done();
+      };
+      recorder.onerror = () => {
+        window.clearTimeout(safetyTimer);
+        if (!settled) {
+          settled = true;
+          reject(new Error('MediaRecorder start failed'));
+        }
+      };
+
+      // Collect slices every 250ms so even brief utterances on Android Chrome/WebView flush data reliably
+      recorder.start(250);
+    });
   } catch {
     stopMediaStream(stream);
     return { session: null, errorKind: 'failed' };
   }
+
+  recorder.onstart = null;
+  recorder.onerror = null;
 
   const activeMime = recorder.mimeType || chosenMime || 'audio/webm';
 

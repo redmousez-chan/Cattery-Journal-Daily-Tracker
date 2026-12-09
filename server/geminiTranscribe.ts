@@ -17,7 +17,31 @@ const ALLOWED_AUDIO_MIME_TYPES = new Set([
 
 // Strict 1.5 MB cap for audioBase64 payload (1,572,864 bytes)
 const MAX_BASE64_LENGTH = Math.floor(1.5 * 1024 * 1024);
-const TRANSCRIPTION_MODEL = 'gemini-3.5-flash-lite';
+
+// Primary fast model (thinkingBudget: 0) with automatic fallback on 429/503/high-demand/unavailable
+const MODEL_CANDIDATES: ReadonlyArray<{ model: string; disableThinkingBudget: boolean }> = [
+  { model: 'gemini-2.5-flash', disableThinkingBudget: true },
+  { model: 'gemini-2.5-flash-lite', disableThinkingBudget: true },
+  { model: 'gemini-3.5-flash-lite', disableThinkingBudget: false },
+  { model: 'gemini-3.5-transcribe', disableThinkingBudget: false },
+];
+
+function shouldFallbackToNextModel(message: string): boolean {
+  const lower = message.toLowerCase();
+  return (
+    lower.includes('429') ||
+    lower.includes('503') ||
+    lower.includes('500') ||
+    lower.includes('404') ||
+    lower.includes('high demand') ||
+    lower.includes('overloaded') ||
+    lower.includes('temporarily unavailable') ||
+    lower.includes('resource_exhausted') ||
+    lower.includes('no longer available') ||
+    lower.includes('not found') ||
+    lower.includes('unsupported')
+  );
+}
 
 const ALLOWED_CORS_ORIGINS = new Set([
   'https://cattery-journal-daily-tracker.vercel.app',
@@ -227,8 +251,8 @@ function buildSystemInstruction(language: 'th' | 'en'): string {
     return [
       'You are a high-precision speech-to-text transcription engine for Cattery Journal, a personal daily journal and tracker app.',
       'Listen carefully to the audio and transcribe exactly what the user spoke.',
-      'Pay special attention to numbers, prices/currency (baht, dollars), times (e.g., 5pm, 17:00, 9:30), water glasses, book pages, steps, sleep hours, income/expenses, tasks, reminders, and life goals.',
-      'Use Arabic digits for numbers (e.g., 80, 250, 5:30) so expenses, times, and habit quantities parse cleanly.',
+      'Convert all numbers to Arabic digits (e.g., 80, 250, 650, 5:30) so expenses, times, water glasses, book pages, steps, sleep hours, and life goals parse cleanly.',
+      'If the very first syllable of the first word was slightly clipped when the microphone opened, restore the complete, natural word based on context.',
       'Output ONLY the clean transcribed text. Do not add explanations, bullet points, quotation marks, markdown, or timestamps.',
       'If the audio contains only silence or unintelligible background noise with no speech, return an empty string.',
     ].join('\n');
@@ -236,15 +260,15 @@ function buildSystemInstruction(language: 'th' | 'en'): string {
 
   return [
     'คุณคือระบบถอดความเสียงพูดเป็นข้อความความแม่นยำสูงสำหรับแอปสมุดบันทึกชีวิตประจำวัน (Cattery Journal)',
-    'ให้ฟังไฟล์เสียงอย่างละเอียดและถอดความเป็นภาษาไทย (หรือไทยปนอังกฤษตามที่ผู้ใช้พูดจริง) ให้ตรงตามเสียงที่พูดมากที่สุด',
+    'ถอดความเสียงภาษาไทยเป็นข้อความที่ถูกต้อง แปลงตัวเลขเป็นเลขอารบิกทั้งหมด (เช่น 80, 250, 650) และหากพยางค์แรกของคำภาษาไทยขาดหายจากจังหวะเปิดไมโครโฟน ให้เติมคำศัพท์ภาษาไทยที่สมบูรณ์ตามบริบทให้ถูกต้อง (เช่น เสียงขาดเป็น "ังสัน 650" ให้เติมเป็น "สังสรรค์ 650", "ื้อกาแฟ 80" ให้เติมเป็น "ซื้อกาแฟ 80")',
     'บริบทที่พบบ่อยในสมุดบันทึกนี้ ได้แก่:',
-    '- รายรับ-รายจ่าย และราคาสินค้า/อาหาร/ของใช้ (เช่น ซื้อกาแฟ 80 บาท, ค่าข้าว 65 บาท, ทรายแมว 250 บาท, ได้รับเงิน 1500 บาท)',
+    '- รายรับ-รายจ่าย และราคาสินค้า/อาหาร/ของใช้ (เช่น ซื้อกาแฟ 80 บาท, ค่าข้าว 65 บาท, สังสรรค์ 650 บาท, ทรายแมว 250 บาท, ได้รับเงิน 1500 บาท)',
     '- เวลาและการนัดหมาย (เช่น 5 โมงเย็น, 09:30, 8 โมงเช้า, ทุ่มครึ่ง, พรุ่งนี้บ่าย 2)',
     '- ตัวเลขติดตามพฤติกรรมและเป้าหมายประจำวัน (เช่น ดื่มน้ำ 8 แก้ว, อ่านหนังสือ 20 หน้า, เดิน 6000 ก้าว, นอน 7 ชั่วโมง, ออกกำลังกาย 30 นาที)',
     '- งานที่ต้องทำ ไอเดีย ความฝัน และบันทึกความรู้สึกประจำวัน',
     'ข้อบังคับสำคัญ:',
     '1. ตรวจสอบตัวเลขภาษาไทยจากเสียงจริงอย่างระมัดระวังเป็นพิเศษ โดยเฉพาะคู่ตัวเลขที่มักฟังเพี้ยน เช่น แปดสิบ (80) กับ ห้าสิบ (50), สิบ (10) กับ สี่สิบ (40), ยี่สิบ (20) กับ เจ็ดสิบ (70), ห้า (5) กับ เก้า (9), ร้อย กับ พัน',
-    '2. เขียนตัวเลขจำนวนเงิน เวลา และปริมาณเป็นเลขอารบิก (เช่น 80 บาท, 2 แก้ว, 15 หน้า, 5 โมงเย็น หรือ 17:00) เพื่อให้ระบบแยกหมวดอัตโนมัติอ่านค่าได้แม่นยำ',
+    '2. แปลงตัวเลขจำนวนเงิน เวลา และปริมาณเป็นเลขอารบิกทั้งหมด (เช่น 80, 250, 650, 2 แก้ว, 15 หน้า, 17:00)',
     '3. ส่งคืนเฉพาะข้อความที่ถอดเสียงได้เท่านั้น ห้ามใส่เครื่องหมายคำพูด ห้ามใส่คำอธิบายเพิ่มเติม ห้ามใส่หัวข้อหรือสัญลักษณ์ Markdown',
     '4. หากในไฟล์เสียงมีแต่ความเงียบหรือเสียงรบกวนที่ไม่มีคำพูด ให้ส่งคืนข้อความว่างเปล่า',
   ].join('\n');
@@ -350,76 +374,96 @@ export async function transcribeAudioWithGemini(
   const systemInstruction = buildSystemInstruction(language);
   const promptText = buildUserPrompt(language, input.voiceMode, input.draftTranscript);
 
-  try {
-    const response = await ai.models.generateContent({
-      model: TRANSCRIPTION_MODEL,
-      contents: {
-        parts: [
-          {
-            inlineData: {
-              mimeType,
-              data: base64Data,
+  let lastErrorMessage = 'Failed to transcribe audio with Gemini API.';
+
+  for (let i = 0; i < MODEL_CANDIDATES.length; i++) {
+    const candidate = MODEL_CANDIDATES[i];
+    try {
+      const response = await ai.models.generateContent({
+        model: candidate.model,
+        contents: {
+          parts: [
+            {
+              inlineData: {
+                mimeType,
+                data: base64Data,
+              },
             },
-          },
-          {
-            text: promptText,
-          },
-        ],
-      },
-      config: {
-        systemInstruction,
-        temperature: 0.1,
-      },
-    });
+            {
+              text: promptText,
+            },
+          ],
+        },
+        config: {
+          systemInstruction,
+          temperature: 0.1,
+          ...(candidate.disableThinkingBudget ? { thinkingConfig: { thinkingBudget: 0 } } : {}),
+        },
+      });
 
-    const cleaned = cleanModelTranscript(response.text || '');
-    if (!cleaned) {
+      const cleaned = cleanModelTranscript(response.text || '');
+      if (!cleaned) {
+        return {
+          ok: false,
+          statusCode: 422,
+          code: 'EMPTY_TRANSCRIPT',
+          error: 'ไม่พบเสียงพูดที่ชัดเจนในไฟล์เสียง',
+          message: 'No speech detected in audio clip.',
+        };
+      }
+
+      return {
+        ok: true,
+        statusCode: 200,
+        text: cleaned,
+        transcript: cleaned,
+        model: candidate.model,
+      };
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : String(err || 'Unknown Gemini API error');
+      const lower = message.toLowerCase();
+      lastErrorMessage = message;
+
+      if (lower.includes('api_key_invalid') || lower.includes('permission_denied') || lower.includes('403')) {
+        return {
+          ok: false,
+          statusCode: 403,
+          code: 'API_KEY_INVALID',
+          error: 'Gemini API key is invalid or lacks permission.',
+          message: 'Gemini API key is invalid or lacks permission.',
+        };
+      }
+
+      const hasNextModel = i < MODEL_CANDIDATES.length - 1;
+      if (hasNextModel && shouldFallbackToNextModel(message)) {
+        continue;
+      }
+
+      if (lower.includes('resource_exhausted') || lower.includes('429') || lower.includes('quota')) {
+        return {
+          ok: false,
+          statusCode: 429,
+          code: 'QUOTA_EXCEEDED',
+          error: 'Gemini API quota temporarily exceeded.',
+          message: 'Gemini API quota temporarily exceeded.',
+        };
+      }
+
       return {
         ok: false,
-        statusCode: 422,
-        code: 'EMPTY_TRANSCRIPT',
-        error: 'No speech detected in audio clip.',
-        message: 'No speech detected in audio clip.',
+        statusCode: lower.includes('503') ? 503 : 502,
+        code: 'UPSTREAM_ERROR',
+        error: 'Failed to transcribe audio with Gemini API.',
+        message: 'Failed to transcribe audio with Gemini API.',
       };
     }
-
-    return {
-      ok: true,
-      statusCode: 200,
-      text: cleaned,
-      transcript: cleaned,
-      model: TRANSCRIPTION_MODEL,
-    };
-  } catch (err: unknown) {
-    const message = err instanceof Error ? err.message : String(err || 'Unknown Gemini API error');
-    const lower = message.toLowerCase();
-
-    if (lower.includes('api_key_invalid') || lower.includes('permission_denied') || lower.includes('403')) {
-      return {
-        ok: false,
-        statusCode: 403,
-        code: 'API_KEY_INVALID',
-        error: 'Gemini API key is invalid or lacks permission.',
-        message: 'Gemini API key is invalid or lacks permission.',
-      };
-    }
-
-    if (lower.includes('resource_exhausted') || lower.includes('429') || lower.includes('quota')) {
-      return {
-        ok: false,
-        statusCode: 429,
-        code: 'QUOTA_EXCEEDED',
-        error: 'Gemini API quota temporarily exceeded.',
-        message: 'Gemini API quota temporarily exceeded.',
-      };
-    }
-
-    return {
-      ok: false,
-      statusCode: 502,
-      code: 'UPSTREAM_ERROR',
-      error: 'Failed to transcribe audio with Gemini API.',
-      message: 'Failed to transcribe audio with Gemini API.',
-    };
   }
+
+  return {
+    ok: false,
+    statusCode: 503,
+    code: 'UPSTREAM_ERROR',
+    error: lastErrorMessage,
+    message: lastErrorMessage,
+  };
 }
