@@ -1,5 +1,5 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Check, Hash, Mic, MicOff, Plus, RotateCcw, Sparkles, X } from 'lucide-react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Check, Hash, Mic, MicOff, Plus, RotateCcw, Settings, Sparkles, X } from 'lucide-react';
 import {
   getTagLabel,
   inferAutoTags,
@@ -14,6 +14,16 @@ import {
   type ParsedVoiceItem,
   type SmartVoiceCategory,
 } from '../utils/smartVoiceParser';
+import {
+  checkMicrophonePermission,
+  isCapacitorNativeRuntime,
+  isNativeSpeechAvailable,
+  isNativeSpeechPluginRegistered,
+  openAppPermissionSettings,
+  requestMicrophonePermission,
+  startNativeSpeechRecognition,
+  type NativeSpeechSession,
+} from '../services/nativeSpeechService';
 import type {
   AppLanguage,
   BuJoEntry,
@@ -109,7 +119,13 @@ export const VoiceNoteModal: React.FC<VoiceNoteModalProps> = ({
   const [transcript, setTranscript] = useState('');
   const [interimText, setInterimText] = useState('');
   const [isListening, setIsListening] = useState(false);
+  const [isRequestingPermission, setIsRequestingPermission] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
+  const [permissionDeniedKind, setPermissionDeniedKind] = useState<
+    null | 'denied' | 'permanently_denied'
+  >(null);
+  const [nativeSpeechReady, setNativeSpeechReady] = useState(false);
+  const [openingSettings, setOpeningSettings] = useState(false);
   const [categoryOverrides, setCategoryOverrides] = useState<Record<string, SmartVoiceCategory>>({});
   const [removedIds, setRemovedIds] = useState<string[]>([]);
   const [tagOverrides, setTagOverrides] = useState<Record<string, string[]>>({});
@@ -117,12 +133,37 @@ export const VoiceNoteModal: React.FC<VoiceNoteModalProps> = ({
   const [newTagDraft, setNewTagDraft] = useState('');
   const [manualTagOverrides, setManualTagOverrides] = useState<string[] | null>(null);
   const recognitionRef = useRef<SpeechRecognitionLike | null>(null);
+  const nativeSessionRef = useRef<NativeSpeechSession | null>(null);
   const isStartingRef = useRef(false);
   const isSavingRef = useRef(false);
   const sessionBaseTranscriptRef = useRef('');
 
+  const isNativeRuntime = useMemo(() => isCapacitorNativeRuntime(), []);
   const isSecureEnv = typeof window === 'undefined' ? true : window.isSecureContext !== false;
-  const speechSupported = Boolean(getSpeechRecognitionCtor()) && isSecureEnv;
+  const webSpeechSupported = Boolean(getSpeechRecognitionCtor()) && isSecureEnv;
+  const speechSupported = nativeSpeechReady || webSpeechSupported;
+
+  const stopActiveEngines = useCallback(() => {
+    isStartingRef.current = false;
+    setIsRequestingPermission(false);
+    if (nativeSessionRef.current) {
+      const activeNative = nativeSessionRef.current;
+      nativeSessionRef.current = null;
+      void activeNative.stop().catch(() => {
+        // ignore stop errors
+      });
+    }
+    if (recognitionRef.current) {
+      try {
+        recognitionRef.current.stop();
+      } catch {
+        // ignore stop errors
+      }
+      recognitionRef.current = null;
+    }
+    setIsListening(false);
+    setInterimText('');
+  }, []);
 
   useEffect(() => {
     if (isOpen) {
@@ -134,31 +175,50 @@ export const VoiceNoteModal: React.FC<VoiceNoteModalProps> = ({
       setAddingTagItemId(null);
       setNewTagDraft('');
       setManualTagOverrides(null);
-    } else {
-      isStartingRef.current = false;
-      try {
-        recognitionRef.current?.stop();
-      } catch {
-        // ignore stop errors
-      }
-      recognitionRef.current = null;
-      setIsListening(false);
-      setInterimText('');
+      setPermissionDeniedKind(null);
       setErrorMsg('');
+
+      let active = true;
+      void (async () => {
+        const nativeAvail = await isNativeSpeechAvailable();
+        if (active) {
+          setNativeSpeechReady(nativeAvail);
+        }
+        const perm = await checkMicrophonePermission();
+        if (active && perm.state === 'granted') {
+          setPermissionDeniedKind(null);
+          setErrorMsg('');
+        }
+      })();
+
+      // Automatically clear permission warning if user returns after enabling Mic in Android/iOS Settings
+      const handleVisibilityChange = () => {
+        if (document.visibilityState !== 'visible') return;
+        void checkMicrophonePermission().then((perm) => {
+          if (active && perm.state === 'granted') {
+            setPermissionDeniedKind(null);
+            setErrorMsg('');
+          }
+        });
+      };
+      document.addEventListener('visibilitychange', handleVisibilityChange);
+
+      return () => {
+        active = false;
+        document.removeEventListener('visibilitychange', handleVisibilityChange);
+      };
+    } else {
+      stopActiveEngines();
+      setErrorMsg('');
+      setPermissionDeniedKind(null);
     }
-  }, [isOpen]);
+  }, [isOpen, stopActiveEngines]);
 
   useEffect(() => {
     return () => {
-      isStartingRef.current = false;
-      try {
-        recognitionRef.current?.stop();
-      } catch {
-        // ignore
-      }
-      recognitionRef.current = null;
+      stopActiveEngines();
     };
-  }, []);
+  }, [stopActiveEngines]);
 
   const combinedText = useMemo(() => {
     const base = transcript.trim();
@@ -261,41 +321,59 @@ export const VoiceNoteModal: React.FC<VoiceNoteModalProps> = ({
   if (!isOpen) return null;
 
   const stopListening = () => {
-    isStartingRef.current = false;
-    try {
-      recognitionRef.current?.stop();
-    } catch {
-      // ignore
-    }
-    recognitionRef.current = null;
-    setIsListening(false);
-    setInterimText('');
+    stopActiveEngines();
   };
 
-  const startListening = () => {
-    if (isStartingRef.current || isListening) return;
-
-    if (!isSecureEnv) {
+  const showPermissionDeniedFeedback = (kind: 'denied' | 'permanently_denied') => {
+    setPermissionDeniedKind(kind);
+    if (kind === 'permanently_denied') {
       setErrorMsg(
         isEn
-          ? 'Microphone requires a secure HTTPS connection. Please type your note or use your keyboard mic below.'
-          : 'การใช้ไมโครโฟนจำเป็นต้องเปิดผ่าน HTTPS กรุณาพิมพ์ข้อความหรือใช้ไมค์บนแป้นพิมพ์มือถือแทนนะคะ'
+          ? isNativeRuntime
+            ? 'Microphone permission is blocked in system settings. Tap "Open App Settings" below to enable Microphone access.'
+            : 'Microphone permission is blocked by your browser. Enable Microphone access in site settings or type below.'
+          : isNativeRuntime
+          ? 'สิทธิ์ไมโครโฟนถูกปฏิเสธหรือปิดไว้ถาวร กรุณากดปุ่ม "เปิดหน้าตั้งค่าแอป" ด้านล่างเพื่ออนุญาตสิทธิ์ไมโครโฟนค่ะ'
+          : 'เบราว์เซอร์บล็อกสิทธิ์ไมโครโฟนไว้ กรุณากดไอคอนรูปแม่กุญแจข้างแถบที่อยู่เพื่ออนุญาตไมโครโฟน หรือพิมพ์ด้านล่างแทนค่ะ'
       );
-      return;
+    } else {
+      setErrorMsg(
+        isEn
+          ? 'Microphone permission was not granted. Please allow microphone access to record your voice, or type below.'
+          : 'ยังไม่ได้อนุญาตสิทธิ์ไมโครโฟน กรุณากดอนุญาตสิทธิ์ไมโครโฟนเพื่อเริ่มพูด หรือเปิดหน้าตั้งค่าแอปด้านล่างค่ะ'
+      );
     }
+  };
 
+  const handleOpenAppSettings = async () => {
+    setOpeningSettings(true);
+    try {
+      const opened = await openAppPermissionSettings();
+      if (!opened) {
+        setErrorMsg(
+          isEn
+            ? 'Please open your device Settings > Apps > Cattery Journal > Permissions > Microphone and allow access.'
+            : 'กรุณาเปิด การตั้งค่าของเครื่อง > แอป > Cattery Journal > การอนุญาต > ไมโครโฟน แล้วเลือกอนุญาตค่ะ'
+        );
+      }
+    } finally {
+      setOpeningSettings(false);
+    }
+  };
+
+  const startWebSpeechRecognition = (langCode: string) => {
     const Ctor = getSpeechRecognitionCtor();
     if (!Ctor) {
+      isStartingRef.current = false;
+      setIsRequestingPermission(false);
       setErrorMsg(
         isEn
-          ? 'Voice recognition is not supported in this browser. You can use your keyboard mic or type below.'
-          : 'เบราว์เซอร์นี้ไม่รองรับการอัดเสียงเป็นข้อความโดยตรง สามารถแตะปุ่มไมค์บนแป้นพิมพ์มือถือหรือพิมพ์ด้านล่างแทนได้เลยค่ะ'
+          ? 'Voice recognition is not supported in this WebView/browser. You can use your keyboard mic or type below.'
+          : 'อุปกรณ์หรือเบราว์เซอร์นี้ไม่รองรับการแปลงเสียงเป็นข้อความโดยตรง สามารถแตะปุ่มไมค์บนแป้นพิมพ์มือถือหรือพิมพ์ด้านล่างแทนได้เลยค่ะ'
       );
       return;
     }
 
-    isStartingRef.current = true;
-    setErrorMsg('');
     try {
       if (recognitionRef.current) {
         try {
@@ -308,12 +386,14 @@ export const VoiceNoteModal: React.FC<VoiceNoteModalProps> = ({
 
       sessionBaseTranscriptRef.current = transcript.trim();
       const rec = new Ctor();
-      rec.lang = isEn ? 'en-US' : 'th-TH';
+      rec.lang = langCode;
       rec.continuous = true;
       rec.interimResults = true;
 
       rec.onstart = () => {
         isStartingRef.current = false;
+        setIsRequestingPermission(false);
+        setPermissionDeniedKind(null);
         setIsListening(true);
       };
 
@@ -363,14 +443,11 @@ export const VoiceNoteModal: React.FC<VoiceNoteModalProps> = ({
 
       rec.onerror = (ev) => {
         isStartingRef.current = false;
+        setIsRequestingPermission(false);
         setIsListening(false);
         setInterimText('');
         if (ev.error === 'not-allowed' || ev.error === 'service-not-allowed') {
-          setErrorMsg(
-            isEn
-              ? 'Microphone permission was denied. Please allow mic access or type your note below.'
-              : 'ยังไม่ได้อนุญาตสิทธิ์ไมโครโฟน กรุณากดอนุญาตหรือพิมพ์ข้อความด้านล่างแทนได้เลยค่ะ'
-          );
+          showPermissionDeniedFeedback(isNativeRuntime ? 'permanently_denied' : 'denied');
         } else if (ev.error === 'audio-capture') {
           setErrorMsg(
             isEn
@@ -388,6 +465,7 @@ export const VoiceNoteModal: React.FC<VoiceNoteModalProps> = ({
 
       rec.onend = () => {
         isStartingRef.current = false;
+        setIsRequestingPermission(false);
         if (recognitionRef.current === rec) {
           recognitionRef.current = null;
         }
@@ -399,6 +477,7 @@ export const VoiceNoteModal: React.FC<VoiceNoteModalProps> = ({
       rec.start();
     } catch {
       isStartingRef.current = false;
+      setIsRequestingPermission(false);
       recognitionRef.current = null;
       setIsListening(false);
       setErrorMsg(
@@ -407,6 +486,120 @@ export const VoiceNoteModal: React.FC<VoiceNoteModalProps> = ({
           : 'ไม่สามารถเริ่มไมโครโฟนได้ ลองอีกครั้งหรือพิมพ์ด้านล่างได้เลยค่ะ'
       );
     }
+  };
+
+  const startListening = async () => {
+    if (isStartingRef.current || isListening || isRequestingPermission) return;
+
+    const langCode = isEn ? 'en-US' : 'th-TH';
+    isStartingRef.current = true;
+    setIsRequestingPermission(true);
+    setErrorMsg('');
+    setPermissionDeniedKind(null);
+
+    // 1. Prefer Capacitor Native SpeechRecognition on Android / iOS apps
+    // (properly triggers Android RECORD_AUDIO runtime permission & bypasses Android WebView Web Speech API limits)
+    if (isNativeSpeechPluginRegistered()) {
+      const nativeAvail = await isNativeSpeechAvailable();
+      setNativeSpeechReady(nativeAvail);
+      if (nativeAvail) {
+        sessionBaseTranscriptRef.current = transcript.trim();
+        const session = await startNativeSpeechRecognition(langCode, {
+          onStart: () => {
+            isStartingRef.current = false;
+            setIsRequestingPermission(false);
+            setPermissionDeniedKind(null);
+            setIsListening(true);
+          },
+          onPartialResult: (partial) => {
+            setInterimText(partial);
+          },
+          onFinalResult: (finalText) => {
+            const cleanFinal = finalText.trim();
+            if (!cleanFinal) return;
+            const prefix = sessionBaseTranscriptRef.current;
+            const merged = [prefix, cleanFinal].filter(Boolean).join(' ').trim();
+            sessionBaseTranscriptRef.current = merged;
+            setTranscript(merged);
+            setInterimText('');
+          },
+          onEnd: () => {
+            isStartingRef.current = false;
+            setIsRequestingPermission(false);
+            nativeSessionRef.current = null;
+            setIsListening(false);
+            setInterimText('');
+          },
+          onError: (code, detail) => {
+            isStartingRef.current = false;
+            setIsRequestingPermission(false);
+            nativeSessionRef.current = null;
+            setIsListening(false);
+            setInterimText('');
+            if (code === 'permanently_denied') {
+              showPermissionDeniedFeedback('permanently_denied');
+            } else if (code === 'permission_denied') {
+              showPermissionDeniedFeedback('denied');
+            } else if (code === 'unavailable') {
+              if (webSpeechSupported) {
+                startWebSpeechRecognition(langCode);
+              } else {
+                setErrorMsg(
+                  isEn
+                    ? 'Speech recognition service is unavailable on this device. Please install Google Speech Services or use your keyboard mic below.'
+                    : 'ไม่พบบริการแปลงเสียงเป็นข้อความบนเครื่องนี้ กรุณาอัปเดตแอป Google หรือแตะไมค์บนแป้นพิมพ์ด้านล่างแทนค่ะ'
+                );
+              }
+            } else {
+              setErrorMsg(
+                isEn
+                  ? `Could not start voice recognition${detail ? ` (${detail})` : ''}. Try again or type below.`
+                  : 'ไม่สามารถเริ่มรับเสียงได้ชั่วคราว กรุณาลองกดใหม่อีกครั้งหรือพิมพ์ด้านล่างได้ค่ะ'
+              );
+            }
+          },
+        });
+        if (session) {
+          nativeSessionRef.current = session;
+        }
+        return;
+      }
+    }
+
+    // 2. Fallback: Web Speech API (Web browsers & WebViews without native speech plugin)
+    if (!isSecureEnv) {
+      isStartingRef.current = false;
+      setIsRequestingPermission(false);
+      setErrorMsg(
+        isEn
+          ? 'Microphone requires a secure HTTPS connection. Please type your note or use your keyboard mic below.'
+          : 'การใช้ไมโครโฟนจำเป็นต้องเปิดผ่าน HTTPS กรุณาพิมพ์ข้อความหรือใช้ไมค์บนแป้นพิมพ์มือถือแทนนะคะ'
+      );
+      return;
+    }
+
+    if (!getSpeechRecognitionCtor()) {
+      isStartingRef.current = false;
+      setIsRequestingPermission(false);
+      setErrorMsg(
+        isEn
+          ? 'Voice recognition is not supported in this browser/WebView. You can use your keyboard mic or type below.'
+          : 'เบราว์เซอร์หรือ WebView นี้ไม่รองรับการแปลงเสียงเป็นข้อความโดยตรง สามารถแตะปุ่มไมค์บนแป้นพิมพ์มือถือหรือพิมพ์ด้านล่างแทนได้เลยค่ะ'
+      );
+      return;
+    }
+
+    // Explicitly request runtime microphone permission (getUserMedia) BEFORE calling Web Speech API
+    // so Android WebView / Chrome triggers the OS permission dialog instead of failing with 'not-allowed'.
+    const perm = await requestMicrophonePermission();
+    if (perm.state === 'denied' || perm.state === 'permanently_denied') {
+      isStartingRef.current = false;
+      setIsRequestingPermission(false);
+      showPermissionDeniedFeedback(perm.state);
+      return;
+    }
+
+    startWebSpeechRecognition(langCode);
   };
 
   const handleSave = (e: React.FormEvent) => {
@@ -597,8 +790,15 @@ export const VoiceNoteModal: React.FC<VoiceNoteModalProps> = ({
         <div className="rounded-2xl bg-[#FAF8F4] dark:bg-[#101714] border border-black/8 dark:border-white/10 py-4 px-4 flex flex-col items-center justify-center gap-2.5 text-center">
           <button
             type="button"
-            onClick={isListening ? stopListening : startListening}
-            className={`w-16 h-16 rounded-full flex items-center justify-center transition-all shadow-lg active:scale-95 ${
+            disabled={isRequestingPermission}
+            onClick={() => {
+              if (isListening) {
+                stopListening();
+              } else {
+                void startListening();
+              }
+            }}
+            className={`w-16 h-16 rounded-full flex items-center justify-center transition-all shadow-lg active:scale-95 disabled:opacity-70 ${
               isListening
                 ? 'bg-rose-500 text-white ring-8 ring-rose-500/20 animate-pulse'
                 : 'bg-[#2F6B4F] hover:bg-[#25573F] text-white'
@@ -617,7 +817,11 @@ export const VoiceNoteModal: React.FC<VoiceNoteModalProps> = ({
           </button>
           <div className="space-y-0.5">
             <div className="text-sm font-semibold text-[#1A2620] dark:text-white">
-              {isListening
+              {isRequestingPermission
+                ? isEn
+                  ? 'Requesting microphone permission...'
+                  : 'กำลังขออนุญาตใช้ไมโครโฟน...'
+                : isListening
                 ? isEn
                   ? 'Listening... Tap to pause'
                   : 'กำลังฟังเสียงของคุณ... แตะอีกครั้งเพื่อหยุด'
@@ -645,8 +849,35 @@ export const VoiceNoteModal: React.FC<VoiceNoteModalProps> = ({
         </div>
 
         {errorMsg && (
-          <div className="rounded-2xl bg-amber-500/10 border border-amber-500/30 px-3.5 py-2 text-xs text-amber-800 dark:text-amber-300 leading-relaxed">
-            {errorMsg}
+          <div className="rounded-2xl bg-amber-500/10 border border-amber-500/30 px-3.5 py-2.5 text-xs text-amber-900 dark:text-amber-200 leading-relaxed space-y-2.5">
+            <p>{errorMsg}</p>
+            {permissionDeniedKind && (
+              <div className="flex flex-wrap items-center gap-2">
+                {isNativeRuntime && (
+                  <button
+                    type="button"
+                    disabled={openingSettings}
+                    onClick={() => void handleOpenAppSettings()}
+                    className="min-h-[36px] px-3 rounded-xl bg-[#2F6B4F] hover:bg-[#25573F] text-white text-xs font-semibold inline-flex items-center gap-1.5 shadow-xs transition-colors disabled:opacity-60"
+                  >
+                    <Settings className="w-3.5 h-3.5 shrink-0" />
+                    <span>
+                      {isEn ? 'Open App Settings' : 'เปิดหน้าตั้งค่าแอป'}
+                    </span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => void startListening()}
+                  className="min-h-[36px] px-3 rounded-xl border border-amber-600/35 bg-white/80 dark:bg-white/10 hover:bg-white dark:hover:bg-white/15 text-amber-900 dark:text-amber-200 text-xs font-semibold inline-flex items-center gap-1.5 transition-colors"
+                >
+                  <Mic className="w-3.5 h-3.5 shrink-0" />
+                  <span>
+                    {isEn ? 'Try Again' : 'ลองขอสิทธิ์อีกครั้ง'}
+                  </span>
+                </button>
+              </div>
+            )}
           </div>
         )}
 

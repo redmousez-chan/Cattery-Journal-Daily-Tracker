@@ -11,6 +11,7 @@
     "lint": "tsc --noEmit"
   },
   "dependencies": {
+    "@capacitor-community/speech-recognition": "^8.0.0",
     "@capacitor/app": "^9.0.2",
     "@capacitor/core": "^9.1.0",
     "@capacitor/local-notifications": "^9.0.0",
@@ -20,6 +21,7 @@
     "@google/genai": "^2.4.0",
     "@tailwindcss/vite": "^4.3.3",
     "@vitejs/plugin-react": "^6.1.1",
+    "capacitor-native-settings": "^8.2.0",
     "dotenv": "^17.2.3",
     "express": "^4.21.2",
     "fflate": "^0.8.3",
