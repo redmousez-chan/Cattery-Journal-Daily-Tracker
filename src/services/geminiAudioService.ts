@@ -23,11 +23,13 @@ export interface GeminiTranscribeResponse {
   ok: boolean;
   transcript?: string;
   model?: string;
+  statusCode?: number;
   errorMessage?: string;
   fallbackReason?:
     | 'offline'
     | 'unconfigured'
     | 'unauthorized'
+    | 'payload_too_large'
     | 'unreachable'
     | 'empty'
     | 'timeout'
@@ -341,6 +343,7 @@ export async function transcribeAudioViaGemini(params: {
   voiceMode: string;
   draftTranscript?: string;
   appSecret?: string;
+  authToken?: string;
 }): Promise<GeminiTranscribeResponse> {
   if (typeof navigator !== 'undefined' && navigator.onLine === false) {
     return { ok: false, fallbackReason: 'offline' };
@@ -356,16 +359,21 @@ export async function transcribeAudioViaGemini(params: {
       ? params.appSecret
       : import.meta.env.VITE_APP_API_SECRET || '';
 
+  const requestHeaders: Record<string, string> = {
+    'Content-Type': 'application/json',
+    'x-app-secret': resolvedAppSecret,
+  };
+  if (params.authToken && params.authToken.trim()) {
+    requestHeaders.Authorization = `Bearer ${params.authToken.trim()}`;
+  }
+
   const controller = new AbortController();
   const timeoutId = window.setTimeout(() => controller.abort(), 22000);
 
   try {
     const response = await fetch(endpoint, {
       method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'x-app-secret': resolvedAppSecret,
-      },
+      headers: requestHeaders,
       body: JSON.stringify({
         audioBase64: params.audioBase64,
         mimeType: params.mimeType,
@@ -380,8 +388,25 @@ export async function transcribeAudioViaGemini(params: {
 
     const contentType = response.headers.get('content-type') || '';
     if (!contentType.includes('application/json')) {
+      if (response.status === 413) {
+        return {
+          ok: false,
+          statusCode: 413,
+          fallbackReason: 'payload_too_large',
+          errorMessage: 'ไฟล์เสียงมีขนาดเกิน 1.5 MB กรุณาอัดเสียงให้สั้นลงแล้วลองใหม่อีกครั้งค่ะ',
+        };
+      }
+      if (response.status === 401) {
+        return {
+          ok: false,
+          statusCode: 401,
+          fallbackReason: 'unauthorized',
+          errorMessage: 'ไม่ได้รับอนุญาตให้ใช้งานบริการถอดความเสียง (401)',
+        };
+      }
       return {
         ok: false,
+        statusCode: response.status,
         fallbackReason: 'unreachable',
         errorMessage: !response.ok ? `Transcription server error (HTTP ${response.status})` : undefined,
       };
@@ -405,8 +430,19 @@ export async function transcribeAudioViaGemini(params: {
     if (response.status === 401) {
       return {
         ok: false,
+        statusCode: 401,
         fallbackReason: 'unauthorized',
-        errorMessage: apiError || 'Unauthorized (401)',
+        errorMessage: apiError || 'ไม่ได้รับอนุญาตให้ใช้งานบริการถอดความเสียง (401)',
+      };
+    }
+
+    if (response.status === 413 || payload.code === 'PAYLOAD_TOO_LARGE' || payload.code === 'AUDIO_TOO_LARGE') {
+      return {
+        ok: false,
+        statusCode: 413,
+        fallbackReason: 'payload_too_large',
+        errorMessage:
+          apiError || 'ไฟล์เสียงมีขนาดเกิน 1.5 MB กรุณาอัดเสียงให้สั้นลงแล้วลองใหม่อีกครั้งค่ะ',
       };
     }
 
@@ -421,6 +457,7 @@ export async function transcribeAudioViaGemini(params: {
     if (response.ok && resolvedText && !apiError) {
       return {
         ok: true,
+        statusCode: 200,
         transcript: resolvedText,
         model: payload.model,
       };
@@ -429,6 +466,7 @@ export async function transcribeAudioViaGemini(params: {
     if (response.status === 503 || payload.code === 'API_KEY_UNCONFIGURED') {
       return {
         ok: false,
+        statusCode: response.status,
         fallbackReason: 'unconfigured',
         errorMessage: apiError,
       };
@@ -437,6 +475,7 @@ export async function transcribeAudioViaGemini(params: {
     if (response.status === 422 || payload.code === 'EMPTY_TRANSCRIPT') {
       return {
         ok: false,
+        statusCode: response.status,
         fallbackReason: 'empty',
         errorMessage: apiError,
       };
@@ -444,8 +483,10 @@ export async function transcribeAudioViaGemini(params: {
 
     return {
       ok: false,
+      statusCode: response.status,
       fallbackReason: 'upstream_error',
-      errorMessage: apiError || (typeof payload.message === 'string' ? payload.message.trim() : undefined),
+      errorMessage:
+        apiError || (typeof payload.message === 'string' ? payload.message.trim() : undefined),
     };
   } catch (err: unknown) {
     window.clearTimeout(timeoutId);

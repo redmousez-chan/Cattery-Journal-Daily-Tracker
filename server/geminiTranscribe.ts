@@ -15,9 +15,30 @@ const ALLOWED_AUDIO_MIME_TYPES = new Set([
   'audio/3gpp',
 ]);
 
-// ~12MB base64 (~9MB raw audio, several minutes of voice notes)
-const MAX_BASE64_LENGTH = 12 * 1024 * 1024;
+// Strict 1.5 MB cap for audioBase64 payload (1,572,864 bytes)
+const MAX_BASE64_LENGTH = Math.floor(1.5 * 1024 * 1024);
 const TRANSCRIPTION_MODEL = 'gemini-3.5-flash-lite';
+
+const ALLOWED_CORS_ORIGINS = new Set([
+  'https://cattery-journal-daily-tracker.vercel.app',
+  'https://localhost',
+  'http://localhost',
+  'capacitor://localhost',
+]);
+
+export function isAllowedApiOrigin(origin: string | undefined): boolean {
+  if (!origin) return false;
+  if (ALLOWED_CORS_ORIGINS.has(origin)) return true;
+  const appUrl = (process.env.APP_URL || '').trim();
+  if (appUrl && !/^MY_[A-Z0-9_]+$/i.test(appUrl)) {
+    try {
+      if (new URL(appUrl).origin === origin) return true;
+    } catch {
+      // ignore invalid APP_URL
+    }
+  }
+  return false;
+}
 
 let sharedAiClient: GoogleGenAI | null = null;
 let cachedApiKey = '';
@@ -66,6 +87,75 @@ export function verifyAppSecretHeader(
   const expectedDigest = createHash('sha256').update(expectedSecret, 'utf8').digest();
   const providedDigest = createHash('sha256').update(providedSecret, 'utf8').digest();
   return timingSafeEqual(expectedDigest, providedDigest);
+}
+
+function resolveFirebaseWebApiKey(): string {
+  const candidates = [
+    process.env.FIREBASE_API_KEY,
+    process.env.VITE_FIREBASE_API_KEY,
+    process.env.NEXT_PUBLIC_FIREBASE_API_KEY,
+  ];
+  for (const raw of candidates) {
+    const trimmed = (raw || '').trim();
+    if (trimmed && !/^MY_[A-Z0-9_]+$/i.test(trimmed)) {
+      return trimmed;
+    }
+  }
+  return '';
+}
+
+export async function verifyFirebaseAuthHeader(
+  headers?: Record<string, string | string[] | undefined>
+): Promise<boolean> {
+  let rawAuth: string | string[] | undefined;
+  if (headers) {
+    for (const [key, value] of Object.entries(headers)) {
+      if (key.toLowerCase() === 'authorization') {
+        rawAuth = value;
+        break;
+      }
+    }
+  }
+  const authHeader = (Array.isArray(rawAuth) ? rawAuth[0] || '' : rawAuth || '').trim();
+  const match = /^Bearer\s+(.+)$/i.exec(authHeader);
+  const idToken = (match?.[1] || '').trim();
+  if (!idToken || idToken.length < 20) {
+    return false;
+  }
+
+  const firebaseApiKey = resolveFirebaseWebApiKey();
+  if (firebaseApiKey) {
+    try {
+      const lookupRes = await fetch(
+        `https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=${encodeURIComponent(firebaseApiKey)}`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ idToken }),
+        }
+      );
+      if (!lookupRes.ok) return false;
+      const data = (await lookupRes.json()) as {
+        users?: Array<{ localId?: string; disabled?: boolean }>;
+      };
+      const firstUser = data?.users?.[0];
+      return Boolean(firstUser?.localId && !firstUser?.disabled);
+    } catch {
+      return false;
+    }
+  }
+
+  try {
+    const infoRes = await fetch(
+      `https://oauth2.googleapis.com/tokeninfo?id_token=${encodeURIComponent(idToken)}`
+    );
+    if (!infoRes.ok) return false;
+    const info = (await infoRes.json()) as { sub?: string; exp?: string };
+    const expSec = Number(info?.exp || 0);
+    return Boolean(info?.sub && (!expSec || expSec * 1000 > Date.now()));
+  } catch {
+    return false;
+  }
 }
 
 function getGeminiClient(): GoogleGenAI | null {
@@ -237,13 +327,16 @@ export async function transcribeAudioWithGemini(
     };
   }
 
-  if (base64Data.length > MAX_BASE64_LENGTH) {
+  if (
+    Buffer.byteLength(input.audioBase64, 'utf8') > MAX_BASE64_LENGTH ||
+    Buffer.byteLength(base64Data, 'utf8') > MAX_BASE64_LENGTH
+  ) {
     return {
       ok: false,
       statusCode: 413,
       code: 'AUDIO_TOO_LARGE',
-      error: 'Recorded audio exceeds the maximum supported size.',
-      message: 'Recorded audio exceeds the maximum supported size.',
+      error: 'ไฟล์เสียงมีขนาดเกิน 1.5 MB กรุณาอัดเสียงให้สั้นลงแล้วลองใหม่อีกครั้งค่ะ',
+      message: 'Recorded audio exceeds the 1.5 MB limit.',
     };
   }
 

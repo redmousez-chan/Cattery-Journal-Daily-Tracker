@@ -15,6 +15,13 @@ interface ServerResponseLike {
   end: (chunk?: string) => void;
 }
 
+const ALLOWED_ORIGINS = new Set([
+  'https://cattery-journal-daily-tracker.vercel.app',
+  'https://localhost',
+  'http://localhost',
+  'capacitor://localhost',
+]);
+
 const ALLOWED_AUDIO_MIME_TYPES = new Set([
   'audio/webm',
   'audio/mp4',
@@ -29,11 +36,17 @@ const ALLOWED_AUDIO_MIME_TYPES = new Set([
   'audio/3gpp',
 ]);
 
-// ~6MB base64 (~4.5MB raw audio; at 32kbps this holds >15 minutes of voice)
-const MAX_BASE64_LENGTH = 6 * 1024 * 1024;
+// Strict 1.5 MB cap for audioBase64 payload (1,572,864 bytes)
+const MAX_AUDIO_BASE64_BYTES = Math.floor(1.5 * 1024 * 1024);
+// Hard cap on total raw HTTP body (~1.7 MB to leave room for JSON wrapper & draft hint)
+const MAX_RAW_BODY_BYTES = MAX_AUDIO_BASE64_BYTES + 200 * 1024;
 const TRANSCRIPTION_MODEL = 'gemini-3.5-flash-lite';
 
-function sendJson(res: ServerResponseLike, statusCode: number, payload: Record<string, unknown>): void {
+function sendJson(
+  res: ServerResponseLike,
+  statusCode: number,
+  payload: Record<string, unknown>
+): void {
   res.setHeader('Content-Type', 'application/json; charset=utf-8');
   if (typeof res.status === 'function') {
     const withStatus = res.status(statusCode);
@@ -60,6 +73,10 @@ function getHeaderValue(
   return '';
 }
 
+function isAllowedOrigin(origin: string): boolean {
+  return Boolean(origin && ALLOWED_ORIGINS.has(origin));
+}
+
 function verifyAppSecretHeader(
   headers: Record<string, string | string[] | undefined> | undefined
 ): boolean {
@@ -78,6 +95,73 @@ function verifyAppSecretHeader(
   return timingSafeEqual(expectedDigest, providedDigest);
 }
 
+function resolveFirebaseWebApiKey(): string {
+  const candidates = [
+    process.env.FIREBASE_API_KEY,
+    process.env.VITE_FIREBASE_API_KEY,
+    process.env.NEXT_PUBLIC_FIREBASE_API_KEY,
+  ];
+  for (const raw of candidates) {
+    const trimmed = (raw || '').trim();
+    if (trimmed && !/^MY_[A-Z0-9_]+$/i.test(trimmed)) {
+      return trimmed;
+    }
+  }
+  return '';
+}
+
+async function verifyFirebaseAuthHeader(
+  headers: Record<string, string | string[] | undefined> | undefined
+): Promise<boolean> {
+  const authHeader = getHeaderValue(headers, 'authorization');
+  const match = /^Bearer\s+(.+)$/i.exec(authHeader);
+  const idToken = (match?.[1] || '').trim();
+  if (!idToken || idToken.length < 20) {
+    return false;
+  }
+
+  const firebaseApiKey = resolveFirebaseWebApiKey();
+
+  // Primary verification: Firebase Auth REST API accounts:lookup
+  if (firebaseApiKey) {
+    try {
+      const lookupRes = await fetch(
+        `https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=${encodeURIComponent(firebaseApiKey)}`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ idToken }),
+        }
+      );
+      if (!lookupRes.ok) {
+        return false;
+      }
+      const data = (await lookupRes.json()) as {
+        users?: Array<{ localId?: string; disabled?: boolean }>;
+      };
+      const firstUser = data?.users?.[0];
+      return Boolean(firstUser?.localId && !firstUser?.disabled);
+    } catch {
+      return false;
+    }
+  }
+
+  // Fallback verification if Firebase Web API key env var is not present
+  try {
+    const infoRes = await fetch(
+      `https://oauth2.googleapis.com/tokeninfo?id_token=${encodeURIComponent(idToken)}`
+    );
+    if (!infoRes.ok) {
+      return false;
+    }
+    const info = (await infoRes.json()) as { sub?: string; exp?: string };
+    const expSec = Number(info?.exp || 0);
+    return Boolean(info?.sub && (!expSec || expSec * 1000 > Date.now()));
+  } catch {
+    return false;
+  }
+}
+
 function normalizeAudioMimeType(rawMimeType?: string): string {
   const base = (rawMimeType || 'audio/webm').split(';')[0].trim().toLowerCase();
   if (base === 'audio/x-m4a' || base === 'audio/m4a') return 'audio/mp4';
@@ -94,12 +178,24 @@ function stripBase64DataPrefix(raw: string): string {
   return trimmed.replace(/\s+/g, '');
 }
 
+class PayloadTooLargeError extends Error {
+  constructor() {
+    super('PAYLOAD_TOO_LARGE');
+  }
+}
+
 async function readJsonBody(req: IncomingRequestLike): Promise<Record<string, unknown>> {
   if (req.body !== undefined && req.body !== null) {
     if (typeof req.body === 'string') {
+      if (Buffer.byteLength(req.body, 'utf8') > MAX_RAW_BODY_BYTES) {
+        throw new PayloadTooLargeError();
+      }
       return req.body.trim() ? (JSON.parse(req.body) as Record<string, unknown>) : {};
     }
     if (Buffer.isBuffer(req.body)) {
+      if (req.body.byteLength > MAX_RAW_BODY_BYTES) {
+        throw new PayloadTooLargeError();
+      }
       const str = req.body.toString('utf8').trim();
       return str ? (JSON.parse(str) as Record<string, unknown>) : {};
     }
@@ -114,15 +210,32 @@ async function readJsonBody(req: IncomingRequestLike): Promise<Record<string, un
 
   const rawText = await new Promise<string>((resolve, reject) => {
     const chunks: Buffer[] = [];
+    let totalBytes = 0;
+    let exceeded = false;
     req.on?.('data', (chunk) => {
-      if (Buffer.isBuffer(chunk)) {
-        chunks.push(chunk);
-      } else if (typeof chunk === 'string') {
-        chunks.push(Buffer.from(chunk, 'utf8'));
+      if (exceeded) return;
+      const buf = Buffer.isBuffer(chunk)
+        ? chunk
+        : typeof chunk === 'string'
+        ? Buffer.from(chunk, 'utf8')
+        : null;
+      if (!buf) return;
+      totalBytes += buf.byteLength;
+      if (totalBytes > MAX_RAW_BODY_BYTES) {
+        exceeded = true;
+        reject(new PayloadTooLargeError());
+        return;
+      }
+      chunks.push(buf);
+    });
+    req.on?.('end', () => {
+      if (!exceeded) {
+        resolve(Buffer.concat(chunks).toString('utf8'));
       }
     });
-    req.on?.('end', () => resolve(Buffer.concat(chunks).toString('utf8')));
-    req.on?.('error', (err) => reject(err));
+    req.on?.('error', (err) => {
+      if (!exceeded) reject(err);
+    });
   });
 
   if (!rawText.trim()) return {};
@@ -210,20 +323,39 @@ export default async function handler(
 ): Promise<void> {
   try {
     const origin = getHeaderValue(req.headers, 'origin');
-    if (origin) {
+    const originAllowed = isAllowedOrigin(origin);
+
+    if (originAllowed) {
       res.setHeader('Access-Control-Allow-Origin', origin);
       res.setHeader('Vary', 'Origin');
+      res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
+      res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, x-app-secret');
     }
-    res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
-    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, x-app-secret');
 
     if (req.method === 'OPTIONS') {
+      if (origin && !originAllowed) {
+        sendJson(res, 403, {
+          ok: false,
+          code: 'ORIGIN_NOT_ALLOWED',
+          error: 'Origin not allowed.',
+        });
+        return;
+      }
       if (typeof res.status === 'function') {
         res.status(204).end();
       } else {
         res.statusCode = 204;
         res.end();
       }
+      return;
+    }
+
+    if (origin && !originAllowed) {
+      sendJson(res, 403, {
+        ok: false,
+        code: 'ORIGIN_NOT_ALLOWED',
+        error: 'Origin not allowed.',
+      });
       return;
     }
 
@@ -236,11 +368,23 @@ export default async function handler(
       return;
     }
 
+    // 1. Verify shared app secret header (when APP_API_SECRET is configured)
     if (!verifyAppSecretHeader(req.headers)) {
       sendJson(res, 401, {
         ok: false,
         code: 'UNAUTHORIZED',
-        error: 'Unauthorized: Invalid x-app-secret header.',
+        error: 'ไม่ได้รับอนุญาตให้ใช้งานบริการถอดความเสียง (401)',
+      });
+      return;
+    }
+
+    // 2. Verify Firebase Auth ID token from Authorization: Bearer <token>
+    const isAuthenticated = await verifyFirebaseAuthHeader(req.headers);
+    if (!isAuthenticated) {
+      sendJson(res, 401, {
+        ok: false,
+        code: 'UNAUTHORIZED',
+        error: 'กรุณาเข้าสู่ระบบบัญชีก่อนใช้งานถอดความเสียงด้วย Gemini AI (401)',
       });
       return;
     }
@@ -250,7 +394,7 @@ export default async function handler(
       sendJson(res, 503, {
         ok: false,
         code: 'API_KEY_UNCONFIGURED',
-        error: 'GEMINI_API_KEY is not configured on the server.',
+        error: 'ยังไม่ได้ตั้งค่า GEMINI_API_KEY บนเซิร์ฟเวอร์',
       });
       return;
     }
@@ -258,31 +402,44 @@ export default async function handler(
     let body: Record<string, unknown>;
     try {
       body = await readJsonBody(req);
-    } catch {
+    } catch (parseErr: unknown) {
+      if (parseErr instanceof PayloadTooLargeError) {
+        sendJson(res, 413, {
+          ok: false,
+          code: 'PAYLOAD_TOO_LARGE',
+          error: 'ไฟล์เสียงมีขนาดเกิน 1.5 MB กรุณาอัดเสียงให้สั้นลงแล้วลองใหม่อีกครั้งค่ะ',
+        });
+        return;
+      }
       sendJson(res, 400, {
         ok: false,
         code: 'INVALID_PAYLOAD',
-        error: 'Invalid JSON request body.',
+        error: 'ข้อมูลคำขอไม่ถูกต้อง',
       });
       return;
     }
 
     const rawAudioBase64 = typeof body.audioBase64 === 'string' ? body.audioBase64 : '';
     const cleanBase64 = stripBase64DataPrefix(rawAudioBase64);
-    if (!cleanBase64 || cleanBase64.length < 100) {
-      sendJson(res, 400, {
+
+    // 3. Enforce strict 1.5 MB audioBase64 limit BEFORE calling Gemini API
+    if (
+      Buffer.byteLength(rawAudioBase64, 'utf8') > MAX_AUDIO_BASE64_BYTES ||
+      Buffer.byteLength(cleanBase64, 'utf8') > MAX_AUDIO_BASE64_BYTES
+    ) {
+      sendJson(res, 413, {
         ok: false,
-        code: 'INVALID_PAYLOAD',
-        error: 'Recorded audio clip is empty or too short.',
+        code: 'PAYLOAD_TOO_LARGE',
+        error: 'ไฟล์เสียงมีขนาดเกิน 1.5 MB กรุณาอัดเสียงให้สั้นลงแล้วลองใหม่อีกครั้งค่ะ',
       });
       return;
     }
 
-    if (cleanBase64.length > MAX_BASE64_LENGTH) {
-      sendJson(res, 413, {
+    if (!cleanBase64 || cleanBase64.length < 100) {
+      sendJson(res, 400, {
         ok: false,
-        code: 'AUDIO_TOO_LARGE',
-        error: 'Recorded audio is too large for transcription.',
+        code: 'INVALID_PAYLOAD',
+        error: 'ไม่พบข้อมูลเสียงหรือไฟล์เสียงสั้นเกินไป',
       });
       return;
     }
@@ -351,6 +508,7 @@ export default async function handler(
     if (!geminiResponse.ok) {
       const upstreamMsg = geminiJson?.error?.message || `Gemini API error (${geminiResponse.status})`;
       const lower = upstreamMsg.toLowerCase();
+      console.error(`[api/gemini/transcribe] upstream_status=${geminiResponse.status}`);
       if (
         geminiResponse.status === 403 ||
         lower.includes('api_key_invalid') ||
@@ -389,7 +547,7 @@ export default async function handler(
       sendJson(res, 422, {
         ok: false,
         code: 'EMPTY_TRANSCRIPT',
-        error: 'No speech detected in audio clip.',
+        error: 'ไม่พบเสียงพูดที่ชัดเจนในไฟล์เสียง',
       });
       return;
     }
@@ -400,15 +558,12 @@ export default async function handler(
       transcript: text,
       model: TRANSCRIPTION_MODEL,
     });
-  } catch (err: unknown) {
-    const safeErrMessage =
-      err instanceof Error
-        ? err.message.replace(/key=[^&\s]+/gi, 'key=[REDACTED]')
-        : 'Unexpected server error while transcribing audio.';
+  } catch {
+    console.error('[api/gemini/transcribe] error_code=INTERNAL_ERROR');
     sendJson(res, 500, {
       ok: false,
       code: 'UPSTREAM_ERROR',
-      error: safeErrMessage,
+      error: 'เกิดข้อผิดพลาดชั่วคราวขณะถอดความเสียง กรุณาลองใหม่อีกครั้งค่ะ',
     });
   }
 }

@@ -4,9 +4,11 @@ import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import {
+  isAllowedApiOrigin,
   isGeminiServerConfigured,
   transcribeAudioWithGemini,
   verifyAppSecretHeader,
+  verifyFirebaseAuthHeader,
 } from './server/geminiTranscribe.ts';
 
 const PORT = Number(process.env.PORT) || 3000;
@@ -16,20 +18,46 @@ async function startServer(): Promise<void> {
   const app = express();
   const httpServer = http.createServer(app);
 
-  app.use(express.json({ limit: '15mb' }));
+  app.use(express.json({ limit: '2mb' }));
+  app.use(
+    (
+      err: { type?: string; status?: number } | null,
+      _req: express.Request,
+      res: express.Response,
+      next: express.NextFunction
+    ) => {
+      if (err && (err.type === 'entity.too.large' || err.status === 413)) {
+        res.status(413).json({
+          ok: false,
+          code: 'PAYLOAD_TOO_LARGE',
+          error: 'ไฟล์เสียงมีขนาดเกิน 1.5 MB กรุณาอัดเสียงให้สั้นลงแล้วลองใหม่อีกครั้งค่ะ',
+        });
+        return;
+      }
+      next(err);
+    }
+  );
 
-  // Allow Capacitor Android/iOS WebView origins (https://localhost, capacitor://localhost)
-  // as well as same-origin web clients to call /api/* routes cleanly.
+  // Restrict /api/* CORS strictly to allowlisted origins (no wildcard)
   app.use('/api', (req, res, next) => {
-    const origin = req.headers.origin;
-    if (origin) {
+    const origin = typeof req.headers.origin === 'string' ? req.headers.origin : '';
+    const allowed = isAllowedApiOrigin(origin);
+    if (allowed) {
       res.setHeader('Access-Control-Allow-Origin', origin);
       res.setHeader('Vary', 'Origin');
+      res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+      res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, x-app-secret');
     }
-    res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
-    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, x-app-secret');
     if (req.method === 'OPTIONS') {
+      if (origin && !allowed) {
+        res.status(403).json({ ok: false, code: 'ORIGIN_NOT_ALLOWED', error: 'Origin not allowed.' });
+        return;
+      }
       res.status(204).end();
+      return;
+    }
+    if (origin && !allowed) {
+      res.status(403).json({ ok: false, code: 'ORIGIN_NOT_ALLOWED', error: 'Origin not allowed.' });
       return;
     }
     next();
@@ -47,7 +75,18 @@ async function startServer(): Promise<void> {
       res.status(401).json({
         ok: false,
         code: 'UNAUTHORIZED',
-        error: 'Unauthorized: Invalid x-app-secret header.',
+        error: 'ไม่ได้รับอนุญาตให้ใช้งานบริการถอดความเสียง (401)',
+        message: 'Unauthorized',
+      });
+      return;
+    }
+
+    const isAuthenticated = await verifyFirebaseAuthHeader(req.headers);
+    if (!isAuthenticated) {
+      res.status(401).json({
+        ok: false,
+        code: 'UNAUTHORIZED',
+        error: 'กรุณาเข้าสู่ระบบบัญชีก่อนใช้งานถอดความเสียงด้วย Gemini AI (401)',
         message: 'Unauthorized',
       });
       return;

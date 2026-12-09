@@ -30,6 +30,7 @@ import {
   transcribeAudioViaGemini,
   type AudioRecorderSession,
 } from '../services/geminiAudioService';
+import { auth as firebaseAuth } from '../services/firebaseCloudSync';
 import type {
   AppLanguage,
   BuJoEntry,
@@ -385,6 +386,16 @@ export const VoiceNoteModal: React.FC<VoiceNoteModalProps> = ({
     setIsTranscribing(true);
     setErrorMsg('');
 
+    let firebaseIdToken = '';
+    const signedInUser = firebaseAuth?.currentUser || null;
+    if (signedInUser) {
+      try {
+        firebaseIdToken = await signedInUser.getIdToken();
+      } catch {
+        firebaseIdToken = '';
+      }
+    }
+
     const result = await transcribeAudioViaGemini({
       audioBase64: clip.base64,
       mimeType: clip.mimeType,
@@ -392,6 +403,7 @@ export const VoiceNoteModal: React.FC<VoiceNoteModalProps> = ({
       voiceMode,
       draftTranscript: sessionDraft,
       appSecret: import.meta.env.VITE_APP_API_SECRET || '',
+      authToken: firebaseIdToken || undefined,
     });
 
     // Ignore stale response if user edited, cleared, restarted, saved, or closed the modal
@@ -415,8 +427,24 @@ export const VoiceNoteModal: React.FC<VoiceNoteModalProps> = ({
       return;
     }
 
-    // Show server-returned error immediately if present, while still keeping any live speech draft editable
-    if (result.errorMessage) {
+    // Show clear user-friendly Thai/English feedback for 401, 413, or any server error field
+    if (result.fallbackReason === 'unauthorized' || result.statusCode === 401) {
+      setErrorMsg(
+        !signedInUser
+          ? isEn
+            ? 'Please sign in to use Gemini AI voice refinement (you can still edit and save the live draft below).'
+            : 'กรุณาเข้าสู่ระบบบัญชีก่อนใช้งานถอดความเสียงด้วย Gemini AI ค่ะ (ข้อความชั่วคราวด้านล่างยังแก้ไขและบันทึกได้ตามปกติ)'
+          : isEn
+          ? 'Could not verify authorization for Gemini AI (401). Please sign in again or check app settings.'
+          : 'ไม่สามารถยืนยันสิทธิ์การใช้งาน Gemini AI ได้ (401) กรุณาเข้าสู่ระบบใหม่อีกครั้งหรือตรวจสอบการตั้งค่าแอปค่ะ'
+      );
+    } else if (result.fallbackReason === 'payload_too_large' || result.statusCode === 413) {
+      setErrorMsg(
+        isEn
+          ? 'Audio clip exceeds the 1.5 MB limit (413). Please record a shorter clip and try again.'
+          : 'ไฟล์เสียงมีขนาดเกิน 1.5 MB (413) กรุณาอัดเสียงเป็นช่วงสั้นลงแล้วลองใหม่อีกครั้งค่ะ'
+      );
+    } else if (result.errorMessage) {
       setErrorMsg(result.errorMessage);
     }
 
