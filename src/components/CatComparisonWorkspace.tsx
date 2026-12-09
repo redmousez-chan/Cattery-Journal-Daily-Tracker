@@ -4,10 +4,12 @@ import {
   ArrowUpDown,
   BarChart3,
   Heart,
+  Lock,
   Sparkles,
   Target,
   X,
 } from 'lucide-react';
+import { FREE_MAX_GOALS } from '../services/proEntitlement';
 import {
   CAT_COATS,
   DIMENSION_MAP,
@@ -24,6 +26,7 @@ interface CatComparisonWorkspaceProps {
   cats: CompanionCat[];
   goals: Goal[];
   language?: AppLanguage;
+  isPro?: boolean;
   onSelectCatForCare: (catId: string) => void;
   onOpenOnboarding?: () => void;
 }
@@ -52,6 +55,7 @@ export const CatComparisonWorkspace: React.FC<CatComparisonWorkspaceProps> = ({
   cats,
   goals,
   language = 'th',
+  isPro = false,
   onSelectCatForCare,
   onOpenOnboarding,
 }) => {
@@ -201,15 +205,33 @@ export const CatComparisonWorkspace: React.FC<CatComparisonWorkspaceProps> = ({
             ? 'Add a goal to adopt your first companion cat and unlock the squad health matrix.'
             : 'ลองตั้งเป้าหมายแรกเพื่อรับน้องแมวเข้าบ้าน แล้วมาดูชาร์ตภาพรวมสุขภาพที่นี่นะ'}
         </p>
-        {onOpenOnboarding && (
-          <button
-            type="button"
-            onClick={onOpenOnboarding}
-            className="min-h-[44px] px-5 rounded-xl bg-[#2F6B4F] text-white text-sm font-medium"
-          >
-            {isEn ? 'Set Goal & Adopt a Cat' : 'ตั้งเป้าหมายและรับน้องแมว'}
-          </button>
-        )}
+        {onOpenOnboarding && (() => {
+          const atFreeGoalCap =
+            !isPro &&
+            goals.filter((g) => !g.completedAt && !g.completionOutcome).length >= FREE_MAX_GOALS;
+          return (
+            <button
+              type="button"
+              onClick={onOpenOnboarding}
+              className={`min-h-[44px] px-5 rounded-xl text-sm font-medium inline-flex items-center justify-center gap-1.5 transition-colors ${
+                atFreeGoalCap
+                  ? 'bg-[#FFF6E6] dark:bg-[#2B2314] border border-[#D99B38]/45 text-[#9A6012] dark:text-[#F0B45A] font-semibold'
+                  : 'bg-[#2F6B4F] text-white'
+              }`}
+            >
+              {atFreeGoalCap && <Lock className="w-3.5 h-3.5 shrink-0" />}
+              <span>
+                {atFreeGoalCap
+                  ? isEn
+                    ? `Set Goal & Adopt a Cat (${FREE_MAX_GOALS}/${FREE_MAX_GOALS} · Pro)`
+                    : `ตั้งเป้าหมายและรับน้องแมว (${FREE_MAX_GOALS}/${FREE_MAX_GOALS} · Pro)`
+                  : isEn
+                  ? 'Set Goal & Adopt a Cat'
+                  : 'ตั้งเป้าหมายและรับน้องแมว'}
+              </span>
+            </button>
+          );
+        })()}
       </section>
     );
   }

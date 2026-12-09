@@ -19,6 +19,7 @@ import {
   Hash,
   ImagePlus,
   List,
+  Lock,
   Pencil,
   Plus,
   RefreshCw,
@@ -593,6 +594,61 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
       prevLogicalTodayRef.current = todayKey;
     }
   }, [todayKey, selectedDate]);
+
+  // Support Android System Back Gesture & Escape for PlannerView local modals & sheets
+  useEffect(() => {
+    if (
+      !editCalDeleteConfirmOpen &&
+      !editCalConfirmOpen &&
+      !editingCalendarEvent &&
+      !pendingGoogleEvent &&
+      !showDetailedComposer &&
+      !calendarMenuOpen
+    ) {
+      return;
+    }
+    const handleCloseTopmost = (e: Event) => {
+      if (e.defaultPrevented) return;
+      if (editCalDeleteConfirmOpen) {
+        setEditCalDeleteConfirmOpen(false);
+        e.preventDefault();
+        return;
+      }
+      if (editCalConfirmOpen) {
+        setEditCalConfirmOpen(false);
+        e.preventDefault();
+        return;
+      }
+      if (editingCalendarEvent) {
+        setEditingCalendarEvent(null);
+        e.preventDefault();
+        return;
+      }
+      if (pendingGoogleEvent) {
+        setPendingGoogleEvent(null);
+        e.preventDefault();
+        return;
+      }
+      if (showDetailedComposer) {
+        setShowDetailedComposer(false);
+        e.preventDefault();
+        return;
+      }
+      if (calendarMenuOpen) {
+        setCalendarMenuOpen(false);
+        e.preventDefault();
+      }
+    };
+    window.addEventListener('cattery:close-topmost-modal', handleCloseTopmost);
+    return () => window.removeEventListener('cattery:close-topmost-modal', handleCloseTopmost);
+  }, [
+    editCalDeleteConfirmOpen,
+    editCalConfirmOpen,
+    editingCalendarEvent,
+    pendingGoogleEvent,
+    showDetailedComposer,
+    calendarMenuOpen,
+  ]);
   const tomorrowKey = useMemo(() => {
     const d = new Date(selectedDateObj);
     d.setDate(d.getDate() + 1);
@@ -3028,16 +3084,34 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                         {ev.source === 'local' && (
                           <button
                             type="button"
-                            onClick={() =>
+                            onClick={() => {
+                              if (!isPro) {
+                                onRequestPro?.('sync');
+                                return;
+                              }
                               setPendingGoogleEvent({
                                 title: ev.title,
                                 date: ev.date,
                                 startTime: ev.startTime === 'ทั้งวัน' ? '09:00' : ev.startTime,
-                              })
+                              });
+                            }}
+                            title={
+                              !isPro
+                                ? isEn
+                                  ? '🔒 Sync to Google Calendar (Cattery Pro)'
+                                  : '🔒 ซิงก์ไป Google Calendar (Cattery Pro)'
+                                : isEn
+                                ? 'Add to Google Calendar'
+                                : 'เพิ่มลง Google Calendar'
                             }
-                            className="min-h-[34px] px-2.5 rounded-xl border border-[#175B57]/25 text-[11px] font-medium text-[#175B57] dark:text-[#7CD0CE] whitespace-nowrap shrink-0"
+                            className={`min-h-[34px] px-2.5 rounded-xl border text-[11px] font-medium inline-flex items-center gap-1 whitespace-nowrap shrink-0 transition-colors ${
+                              !isPro
+                                ? 'border-[#D99B38]/45 bg-[#FFF6E6] dark:bg-[#2B2314] text-[#9A6012] dark:text-[#F0B45A] font-semibold hover:bg-[#FCEFD2] dark:hover:bg-[#352B19]'
+                                : 'border-[#175B57]/25 text-[#175B57] dark:text-[#7CD0CE] hover:bg-[#175B57]/10'
+                            }`}
                           >
-                            Google Cal
+                            {!isPro && <Lock className="w-3 h-3 shrink-0" />}
+                            <span>{!isPro ? 'Google Cal · Pro' : 'Google Cal'}</span>
                           </button>
                         )}
                       </div>

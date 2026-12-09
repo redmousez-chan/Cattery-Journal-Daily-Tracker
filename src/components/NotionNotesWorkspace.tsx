@@ -333,6 +333,48 @@ export const NotionNotesWorkspace: React.FC<NotionNotesWorkspaceProps> = ({
     Record<string, string | number | boolean>
   >({});
 
+  // Support Android System Back Gesture & Escape for Notes bottom sheets & modals
+  useEffect(() => {
+    if (
+      !editingCustomPropsEntry &&
+      !editingEntry &&
+      !showPropsSheet &&
+      !showCreateDbSheet &&
+      !showAddItemSheet
+    ) {
+      return;
+    }
+    const handleCloseTopmost = (e: Event) => {
+      if (e.defaultPrevented) return;
+      if (editingCustomPropsEntry) {
+        setEditingCustomPropsEntry(null);
+        e.preventDefault();
+        return;
+      }
+      if (editingEntry) {
+        setEditingEntry(null);
+        e.preventDefault();
+        return;
+      }
+      if (showPropsSheet) {
+        setShowPropsSheet(false);
+        e.preventDefault();
+        return;
+      }
+      if (showCreateDbSheet) {
+        setShowCreateDbSheet(false);
+        e.preventDefault();
+        return;
+      }
+      if (showAddItemSheet) {
+        setShowAddItemSheet(false);
+        e.preventDefault();
+      }
+    };
+    window.addEventListener('cattery:close-topmost-modal', handleCloseTopmost);
+    return () => window.removeEventListener('cattery:close-topmost-modal', handleCloseTopmost);
+  }, [editingCustomPropsEntry, editingEntry, showPropsSheet, showCreateDbSheet, showAddItemSheet]);
+
   // Create Database state
   const [newDbTemplateId, setNewDbTemplateId] = useState<DatabaseTemplateId>('books_series');
   const [newDbName, setNewDbName] = useState('');

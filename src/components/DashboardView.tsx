@@ -336,6 +336,30 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   const [confirmExitRestDayOpen, setConfirmExitRestDayOpen] = useState(false);
   const restMoodSectionRef = useRef<HTMLElement | null>(null);
 
+  // Support Android System Back Gesture & Escape for Dashboard local modals
+  useEffect(() => {
+    if (!confirmExitRestDayOpen && !dashboardCatModal && !showRestNoteComposer) return;
+    const handleCloseTopmost = (e: Event) => {
+      if (e.defaultPrevented) return;
+      if (confirmExitRestDayOpen) {
+        setConfirmExitRestDayOpen(false);
+        e.preventDefault();
+        return;
+      }
+      if (dashboardCatModal) {
+        setDashboardCatModal(null);
+        e.preventDefault();
+        return;
+      }
+      if (showRestNoteComposer) {
+        setShowRestNoteComposer(false);
+        e.preventDefault();
+      }
+    };
+    window.addEventListener('cattery:close-topmost-modal', handleCloseTopmost);
+    return () => window.removeEventListener('cattery:close-topmost-modal', handleCloseTopmost);
+  }, [confirmExitRestDayOpen, dashboardCatModal, showRestNoteComposer]);
+
   const nowDate = new Date();
   const periodSchedule = normalizeTimePeriodSchedule(state.timePeriodSchedule);
   const todayDate = getLogicalTodayDate(state.customDayStart, nowDate);

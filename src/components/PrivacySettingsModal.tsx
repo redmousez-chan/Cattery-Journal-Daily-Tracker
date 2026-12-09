@@ -64,6 +64,7 @@ import {
   X,
 } from 'lucide-react';
 import {
+  FREE_MAX_GOALS,
   PRO_PRICE_THB,
   PRO_PRICE_USD,
   verifyDevSecretCode,
@@ -491,6 +492,30 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
     hideFinancialAmounts: Boolean(state?.privacy?.hideFinancialAmounts),
     localOnlyMode: state?.privacy?.localOnlyMode ?? true,
   };
+
+  // Support Android System Back Gesture & Escape for inner dialogs and mobile drill-down navigation
+  useEffect(() => {
+    if (!isOpen) return;
+    const handleCloseTopmost = (e: Event) => {
+      if (e.defaultPrevented) return;
+      if (driveConfirmDialog) {
+        setDriveConfirmDialog(null);
+        e.preventDefault();
+        return;
+      }
+      if (confirmReset) {
+        setConfirmReset(false);
+        e.preventDefault();
+        return;
+      }
+      if (mobileSectionOpen && typeof window !== 'undefined' && window.innerWidth < 768) {
+        setMobileSectionOpen(false);
+        e.preventDefault();
+      }
+    };
+    window.addEventListener('cattery:close-topmost-modal', handleCloseTopmost);
+    return () => window.removeEventListener('cattery:close-topmost-modal', handleCloseTopmost);
+  }, [isOpen, driveConfirmDialog, confirmReset, mobileSectionOpen]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -1914,7 +1939,7 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
             aria-label={isEn ? 'Settings menu' : 'รายการเมนูตั้งค่า'}
             className={`${
               mobileSectionOpen ? 'hidden md:flex' : 'flex'
-            } flex-col flex-1 min-h-0 w-full md:flex-none md:w-64 lg:w-72 md:shrink-0 md:border-r border-black/8 dark:border-white/10 bg-[#FAF8F4] md:bg-white/60 dark:bg-[#101714] md:dark:bg-[#131B17] overflow-y-auto overscroll-contain p-3 sm:p-4 pb-28 md:pb-12 space-y-2`}
+            } flex-col flex-1 min-h-0 w-full md:flex-none md:w-64 lg:w-72 md:shrink-0 md:border-r border-black/8 dark:border-white/10 bg-[#FAF8F4] md:bg-white/60 dark:bg-[#101714] md:dark:bg-[#131B17] overflow-y-auto overscroll-y-contain p-3 sm:p-4 pb-28 md:pb-12 space-y-2`}
           >
             {/* Cattery Pro Membership & Restore Purchases Card */}
             <div
@@ -2086,7 +2111,7 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
           <div
             className={`${
               mobileSectionOpen ? 'block' : 'hidden md:block'
-            } flex-1 min-w-0 min-h-0 overflow-y-auto overflow-x-hidden overscroll-contain`}
+            } flex-1 min-w-0 min-h-0 overflow-y-auto overflow-x-hidden overscroll-y-contain`}
           >
             <div className="max-w-3xl mx-auto p-4 sm:p-6 pb-28 space-y-5">
               {statusMsg && (
@@ -3303,19 +3328,41 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                         : `กำลังติดตาม: ${state.goals.filter((g) => !g.trackingEnded).length} เป้าหมาย · จบแล้ว: ${state.goals.filter((g) => g.trackingEnded).length} เป้าหมาย`}
                     </div>
                     <div className="flex flex-wrap gap-2">
-                      {onOpenNewGoal && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            onClose();
-                            onOpenNewGoal();
-                          }}
-                          className="min-h-[38px] px-3.5 rounded-xl bg-[#2F6B4F] text-white text-xs font-medium inline-flex items-center gap-1.5"
-                        >
-                          <Plus className="w-3.5 h-3.5" />
-                          <span>{isEn ? 'New Goal' : 'ตั้งเป้าหมายใหม่'}</span>
-                        </button>
-                      )}
+                      {onOpenNewGoal && (() => {
+                        const atFreeGoalCap =
+                          !isPro &&
+                          state.goals.filter((g) => !g.completedAt && !g.completionOutcome).length >=
+                            FREE_MAX_GOALS;
+                        return (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              onClose();
+                              onOpenNewGoal();
+                            }}
+                            className={`min-h-[38px] px-3.5 rounded-xl text-xs font-medium inline-flex items-center gap-1.5 transition-colors ${
+                              atFreeGoalCap
+                                ? 'bg-[#FFF6E6] dark:bg-[#2B2314] border border-[#D99B38]/45 text-[#9A6012] dark:text-[#F0B45A] font-semibold'
+                                : 'bg-[#2F6B4F] text-white'
+                            }`}
+                          >
+                            {atFreeGoalCap ? (
+                              <Lock className="w-3.5 h-3.5 shrink-0" />
+                            ) : (
+                              <Plus className="w-3.5 h-3.5 shrink-0" />
+                            )}
+                            <span>
+                              {atFreeGoalCap
+                                ? isEn
+                                  ? `New Goal (${FREE_MAX_GOALS}/${FREE_MAX_GOALS} · Pro)`
+                                  : `ตั้งเป้าหมายใหม่ (${FREE_MAX_GOALS}/${FREE_MAX_GOALS} · Pro)`
+                                : isEn
+                                ? 'New Goal'
+                                : 'ตั้งเป้าหมายใหม่'}
+                            </span>
+                          </button>
+                        );
+                      })()}
                       {onNavigateTab && (
                         <button
                           type="button"
@@ -3618,20 +3665,35 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                       {cloudUser && onToggleCloudAutoSync && (
                         <button
                           type="button"
-                          onClick={() => onToggleCloudAutoSync(!Boolean(state.cloudSyncEnabled))}
-                          className={`min-h-[30px] px-2.5 rounded-xl text-[11px] font-semibold border transition-colors shrink-0 ${
-                            state.cloudSyncEnabled
+                          onClick={() => {
+                            if (!isPro) {
+                              onRequestPro?.('sync');
+                              return;
+                            }
+                            onToggleCloudAutoSync(!Boolean(state.cloudSyncEnabled));
+                          }}
+                          className={`min-h-[30px] px-2.5 rounded-xl text-[11px] font-semibold border transition-colors shrink-0 inline-flex items-center gap-1 ${
+                            !isPro
+                              ? 'bg-[#FFF6E6] dark:bg-[#2B2314] border-[#D99B38]/45 text-[#9A6012] dark:text-[#F0B45A]'
+                              : state.cloudSyncEnabled
                               ? 'bg-[#2F6B4F]/12 border-[#2F6B4F]/35 text-[#2F6B4F] dark:text-[#8AD0AA]'
                               : 'bg-[#FAF8F4] dark:bg-white/5 border-black/10 dark:border-white/15 text-[#5E6B63] dark:text-[#98A69D]'
                           }`}
                         >
-                          {state.cloudSyncEnabled
-                            ? isEn
-                              ? 'Real-Time Sync: ON'
-                              : 'ซิงก์เรียลไทม์: เปิด'
-                            : isEn
-                            ? 'Real-Time Sync: OFF'
-                            : 'ซิงก์เรียลไทม์: ปิด'}
+                          {!isPro && <Lock className="w-2.5 h-2.5 shrink-0" />}
+                          <span>
+                            {!isPro
+                              ? isEn
+                                ? 'Real-Time Sync · Pro'
+                                : 'ซิงก์เรียลไทม์ · Pro'
+                              : state.cloudSyncEnabled
+                              ? isEn
+                                ? 'Real-Time Sync: ON'
+                                : 'ซิงก์เรียลไทม์: เปิด'
+                              : isEn
+                              ? 'Real-Time Sync: OFF'
+                              : 'ซิงก์เรียลไทม์: ปิด'}
+                          </span>
                         </button>
                       )}
                     </div>
@@ -4176,10 +4238,35 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                                 <button
                                   type="button"
                                   onClick={() => handleRefreshAccount(acc)}
-                                  aria-label={isEn ? 'Refresh account' : 'ซิงก์บัญชีนี้ใหม่'}
-                                  className="min-h-[34px] min-w-[34px] rounded-lg hover:bg-black/5 dark:hover:bg-white/10 flex items-center justify-center"
+                                  aria-label={
+                                    !isPro
+                                      ? isEn
+                                        ? 'Refresh account (Cattery Pro)'
+                                        : 'ซิงก์บัญชีนี้ใหม่ (Cattery Pro)'
+                                      : isEn
+                                      ? 'Refresh account'
+                                      : 'ซิงก์บัญชีนี้ใหม่'
+                                  }
+                                  title={
+                                    !isPro
+                                      ? isEn
+                                        ? '🔒 Refresh account (Cattery Pro)'
+                                        : '🔒 ซิงก์บัญชีนี้ใหม่ (Cattery Pro)'
+                                      : isEn
+                                      ? 'Refresh account'
+                                      : 'ซิงก์บัญชีนี้ใหม่'
+                                  }
+                                  className={`min-h-[34px] min-w-[34px] rounded-lg flex items-center justify-center transition-colors ${
+                                    !isPro
+                                      ? 'bg-[#FFF6E6] dark:bg-[#2B2314] border border-[#D99B38]/40 text-[#9A6012] dark:text-[#F0B45A]'
+                                      : 'hover:bg-black/5 dark:hover:bg-white/10'
+                                  }`}
                                 >
-                                  <RefreshCw className={`w-3.5 h-3.5 ${syncBusy ? 'animate-spin' : ''}`} />
+                                  {!isPro ? (
+                                    <Lock className="w-3.5 h-3.5" />
+                                  ) : (
+                                    <RefreshCw className={`w-3.5 h-3.5 ${syncBusy ? 'animate-spin' : ''}`} />
+                                  )}
                                 </button>
                                 <button
                                   type="button"
@@ -4427,10 +4514,18 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                             {onSyncNativeHealthConnect && (
                               <div className="flex items-center justify-between gap-3 pt-2">
                                 <div className="flex-1 min-w-0">
-                                  <div className="text-xs font-semibold text-[#1A2620] dark:text-white break-words">
-                                    {isEn
-                                      ? 'Auto-sync on app launch or resume'
-                                      : 'ซิงก์อัตโนมัติเมื่อเปิดหรือกลับเข้าแอป'}
+                                  <div className="text-xs font-semibold text-[#1A2620] dark:text-white flex flex-wrap items-center gap-1.5 break-words">
+                                    <span>
+                                      {isEn
+                                        ? 'Auto-sync on app launch or resume'
+                                        : 'ซิงก์อัตโนมัติเมื่อเปิดหรือกลับเข้าแอป'}
+                                    </span>
+                                    {!isPro && (
+                                      <span className="inline-flex items-center gap-0.5 text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-[#FFF6E6] dark:bg-[#2B2314] border border-[#D99B38]/40 text-[#9A6012] dark:text-[#F0B45A] shrink-0">
+                                        <Lock className="w-2.5 h-2.5" />
+                                        <span>Pro</span>
+                                      </span>
+                                    )}
                                   </div>
                                 </div>
                                 <button
@@ -4486,10 +4581,18 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
 
                             <div className="flex items-start justify-between gap-3 pt-2 border-t border-[#2F6B4F]/10">
                               <div className="flex-1 min-w-0">
-                                <div className="text-xs font-semibold text-[#1A2620] dark:text-white break-words">
-                                  {isEn
-                                    ? 'Auto-update health goals'
-                                    : 'อัปเดตเป้าหมายสุขภาพอัตโนมัติ'}
+                                <div className="text-xs font-semibold text-[#1A2620] dark:text-white flex flex-wrap items-center gap-1.5 break-words">
+                                  <span>
+                                    {isEn
+                                      ? 'Auto-update health goals'
+                                      : 'อัปเดตเป้าหมายสุขภาพอัตโนมัติ'}
+                                  </span>
+                                  {!isPro && (
+                                    <span className="inline-flex items-center gap-0.5 text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-[#FFF6E6] dark:bg-[#2B2314] border border-[#D99B38]/40 text-[#9A6012] dark:text-[#F0B45A] shrink-0">
+                                      <Lock className="w-2.5 h-2.5" />
+                                      <span>Pro</span>
+                                    </span>
+                                  )}
                                 </div>
                                 <p className="text-[11px] text-[#5E6B63] dark:text-[#98A69D] leading-snug break-words mt-0.5">
                                   {isEn

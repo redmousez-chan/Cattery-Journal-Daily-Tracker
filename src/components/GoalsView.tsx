@@ -237,6 +237,26 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
     };
   }, [openMenuGoalId, openFilterMenu]);
 
+  // Support Android System Back Gesture & Escape for GoalsView local modals & menus
+  useEffect(() => {
+    if (!goalCatModal && !openMenuGoalId && !openFilterMenu) return;
+    const handleCloseTopmost = (e: Event) => {
+      if (e.defaultPrevented) return;
+      if (goalCatModal) {
+        setGoalCatModal(null);
+        e.preventDefault();
+        return;
+      }
+      if (openMenuGoalId || openFilterMenu) {
+        setOpenMenuGoalId(null);
+        setOpenFilterMenu(null);
+        e.preventDefault();
+      }
+    };
+    window.addEventListener('cattery:close-topmost-modal', handleCloseTopmost);
+    return () => window.removeEventListener('cattery:close-topmost-modal', handleCloseTopmost);
+  }, [goalCatModal, openMenuGoalId, openFilterMenu]);
+
   useEffect(() => {
     if (!focusedGoalId) return;
     setSubTab('goals');

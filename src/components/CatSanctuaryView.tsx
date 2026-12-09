@@ -347,6 +347,30 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
     };
   }, []);
 
+  // Support Android System Back Gesture & Escape for Cat Sanctuary local modals
+  useEffect(() => {
+    if (!showShopModal && !selectedCatalogItem && !catDetailModalOpen) return;
+    const handleCloseTopmost = (e: Event) => {
+      if (e.defaultPrevented) return;
+      if (showShopModal) {
+        setShowShopModal(false);
+        e.preventDefault();
+        return;
+      }
+      if (selectedCatalogItem) {
+        setSelectedCatalogItem(null);
+        e.preventDefault();
+        return;
+      }
+      if (catDetailModalOpen) {
+        setCatDetailModalOpen(false);
+        e.preventDefault();
+      }
+    };
+    window.addEventListener('cattery:close-topmost-modal', handleCloseTopmost);
+    return () => window.removeEventListener('cattery:close-topmost-modal', handleCloseTopmost);
+  }, [showShopModal, selectedCatalogItem, catDetailModalOpen]);
+
   // Auto-select, switch to Personal Sanctuary or Family Park, open detail modal & highlight feed bar for a newly revealed/returned cat
   useEffect(() => {
     if (!focusedCatId) return;
@@ -2688,6 +2712,7 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
           cats={activeCats}
           goals={goals}
           language={language}
+          isPro={isPro}
           onSelectCatForCare={handleSelectCatFromComparison}
           onOpenOnboarding={() => onOpenOnboarding()}
         />
@@ -3401,6 +3426,12 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                             <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-lg bg-amber-500/15 text-amber-800 dark:text-amber-300 text-[11px] font-bold">
                               ✨ {isEn ? 'Secret Cat' : 'แมวซีเคร็ต'}
                             </span>
+                            {!isPro && !isUnlocked && (
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-[#FFF6E6] dark:bg-[#2B2314] border border-[#D99B38]/45 text-[#9A6012] dark:text-[#F0B45A] text-[11px] font-bold">
+                                <Lock className="w-2.5 h-2.5 shrink-0" />
+                                <span>Pro</span>
+                              </span>
+                            )}
                             {isProGiftSecret && (
                               <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-sky-500/15 text-sky-800 dark:text-sky-200 text-[11px] font-bold">
                                 🎁 {isEn ? 'Cattery Pro Gift' : 'ของขวัญสำหรับ Pro'}
@@ -3628,6 +3659,22 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                               {isEn
                                 ? 'Go to Family Cat Park'
                                 : 'ไปที่สวนแมวส่วนกลางของครอบครัว'}
+                            </button>
+                          ) : !isPro ? (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setSelectedCatalogItem(null);
+                                onRequestPro?.('cats');
+                              }}
+                              className="w-full min-h-[42px] rounded-xl bg-[#FFF6E6] dark:bg-[#2B2314] border border-[#D99B38]/50 text-[#9A6012] dark:text-[#F0B45A] hover:bg-[#FCEFD2] dark:hover:bg-[#352B19] text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors"
+                            >
+                              <Lock className="w-3.5 h-3.5 shrink-0" />
+                              <span>
+                                {isEn
+                                  ? 'Unlock Secret Cat with Cattery Pro'
+                                  : 'ปลดล็อกแมวลับด้วย Cattery Pro'}
+                              </span>
                             </button>
                           ) : (
                             <div className="rounded-xl bg-black/[0.04] dark:bg-white/[0.04] px-3 py-2.5 text-[11px] text-[#5E6B63] dark:text-[#98A69D] text-center">

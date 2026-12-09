@@ -139,6 +139,30 @@ export const PlannerMoodWorkspace: React.FC<PlannerMoodWorkspaceProps> = ({
     setMoodNote(dailyLogs[selectedDate]?.moodReason || '');
   }, [selectedDate, dailyLogs]);
 
+  // Support Android System Back Gesture & Escape for Mood & Period bottom sheets
+  useEffect(() => {
+    if (!showCheckinSheet && !periodSettingsOpen && !periodHistoryOpen) return;
+    const handleCloseTopmost = (e: Event) => {
+      if (e.defaultPrevented) return;
+      if (showCheckinSheet) {
+        setShowCheckinSheet(false);
+        e.preventDefault();
+        return;
+      }
+      if (periodSettingsOpen) {
+        setPeriodSettingsOpen(false);
+        e.preventDefault();
+        return;
+      }
+      if (periodHistoryOpen) {
+        setPeriodHistoryOpen(false);
+        e.preventDefault();
+      }
+    };
+    window.addEventListener('cattery:close-topmost-modal', handleCloseTopmost);
+    return () => window.removeEventListener('cattery:close-topmost-modal', handleCloseTopmost);
+  }, [showCheckinSheet, periodSettingsOpen, periodHistoryOpen]);
+
   const allActivities = useMemo(
     () => getAllActivityItems(customActivities),
     [customActivities]

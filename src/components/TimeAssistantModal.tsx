@@ -645,6 +645,18 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
   const [confirmExitRestDayOpen, setConfirmExitRestDayOpen] = useState(false);
   const [restSubEmotionOpen, setRestSubEmotionOpen] = useState(false);
   const [restEncouragementAccepted, setRestEncouragementAccepted] = useState(false);
+
+  // Close inner confirmation dialog first on Android back gesture / Escape before closing P'Sao modal
+  useEffect(() => {
+    if (!isOpen || !confirmExitRestDayOpen) return;
+    const handleCloseTopmost = (e: Event) => {
+      if (e.defaultPrevented) return;
+      setConfirmExitRestDayOpen(false);
+      e.preventDefault();
+    };
+    window.addEventListener('cattery:close-topmost-modal', handleCloseTopmost);
+    return () => window.removeEventListener('cattery:close-topmost-modal', handleCloseTopmost);
+  }, [isOpen, confirmExitRestDayOpen]);
   const [quickDailyNoteText, setQuickDailyNoteText] = useState('');
   const quickDailyNoteInputRef = useRef<HTMLTextAreaElement | null>(null);
   const toggleQuickPanel = (panelId: string) =>
@@ -1133,7 +1145,7 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
       aria-modal="true"
       aria-label="ผู้ช่วยประจำวันตามช่วงเวลา"
     >
-      <div className="w-full max-w-2xl bg-white dark:bg-[#17211C] rounded-t-3xl sm:rounded-3xl border border-black/8 dark:border-white/10 max-h-[92vh] overflow-y-auto overscroll-contain">
+      <div className="w-full max-w-2xl bg-white dark:bg-[#17211C] rounded-t-3xl sm:rounded-3xl border border-black/8 dark:border-white/10 max-h-[92vh] overflow-y-auto overscroll-y-contain">
         <div className="sm:hidden w-10 h-1.5 bg-black/15 dark:bg-white/20 rounded-full mx-auto mt-3" />
 
         {/* Header + Period Selector (Scrolls naturally with content so full viewport opens up below) */}

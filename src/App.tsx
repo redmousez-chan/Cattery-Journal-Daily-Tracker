@@ -2428,7 +2428,11 @@ export default function App() {
     handleSyncNativeHealthConnect,
   ]);
 
-  // Layered Back/Escape handler: closes ONLY the topmost open modal/overlay, or returns to Dashboard before exiting Android app
+  // Layered Android Back Gesture / Hardware Back / Escape handler:
+  // 1) Close topmost open modal/overlay/drawer (including child-owned modals via cancelable event)
+  // 2) If on a secondary tab (planner/goals/garden), navigate back to the main Dashboard tab
+  // 3) If already on Dashboard with no modal open, require double back within 2s before exiting Android app
+  const lastBackExitAttemptRef = useRef<number>(0);
   const backStateRef = useRef({
     authErrorDialog,
     proPaywallReason,
@@ -2448,10 +2452,16 @@ export default function App() {
     tarotModalOpen,
     assistantOpen,
     onboardingOpen,
+    onboardingModalOpen,
+    onboardingSessionMode,
+    initialFontModalOpen,
     privacyOpen,
+    activeNotification,
+    activeGoalReminder,
     fabOpen,
     customizeMode,
     activeTab,
+    language: state.language,
   });
   backStateRef.current = {
     authErrorDialog,
@@ -2472,14 +2482,21 @@ export default function App() {
     tarotModalOpen,
     assistantOpen,
     onboardingOpen,
+    onboardingModalOpen,
+    onboardingSessionMode,
+    initialFontModalOpen,
     privacyOpen,
+    activeNotification,
+    activeGoalReminder,
     fabOpen,
     customizeMode,
     activeTab,
+    language: state.language,
   };
 
   const closeTopmostLayer = useCallback((): boolean => {
     const s = backStateRef.current;
+    // Highest-priority global dialogs / paywall / reveal overlays
     if (s.authErrorDialog) { setAuthErrorDialog(null); return true; }
     if (s.proPaywallReason) { setProPaywallReason(null); return true; }
     if (s.sharePayload) { setSharePayload(null); return true; }
@@ -2489,6 +2506,17 @@ export default function App() {
     if (s.recentlyReturnedCat) { dismissReturnedCat(); return true; }
     if (s.completionGoalId) { setCompletionGoalId(null); return true; }
     if (s.selectedGoalDetailId) { setSelectedGoalDetailId(null); return true; }
+
+    // Allow mounted child modals/views (Cat Detail, Shop, Confirm Dialogs, Settings mobile drill-down, Calendar Editor)
+    // to intercept and close their own topmost sub-layer before closing parent modals
+    if (typeof window !== 'undefined') {
+      const childCloseEvent = new CustomEvent('cattery:close-topmost-modal', { cancelable: true });
+      window.dispatchEvent(childCloseEvent);
+      if (childCloseEvent.defaultPrevented) {
+        return true;
+      }
+    }
+
     if (s.globalSearchOpen) { setGlobalSearchOpen(false); return true; }
     if (s.historyInsightsOpen) { setHistoryInsightsOpen(false); return true; }
     if (s.voiceNoteOpen) { setVoiceNoteOpen(false); return true; }
@@ -2504,11 +2532,28 @@ export default function App() {
       setEditingGoal(null);
       return true;
     }
-    if (s.privacyOpen) { setPrivacyOpen(false); return true; }
+    if (s.onboardingModalOpen) {
+      setOnboardingModalOpen(false);
+      if (s.onboardingSessionMode === 'first_time') {
+        dismissWelcomeOnboarding();
+      }
+      return true;
+    }
+    if (s.initialFontModalOpen) {
+      setInitialFontModalOpen(false);
+      return true;
+    }
+    if (s.privacyOpen) {
+      setPrivacyOpen(false);
+      setPrivacyInitialTab(undefined);
+      return true;
+    }
+    if (s.activeNotification) { setActiveNotification(null); return true; }
+    if (s.activeGoalReminder) { setActiveGoalReminder(null); return true; }
     if (s.fabOpen) { setFabOpen(false); return true; }
     if (s.customizeMode) { setCustomizeMode(false); return true; }
     return false;
-  }, [dismissUnlockedSecretCat, dismissUnlockedCat, dismissReturnedCat]);
+  }, [dismissUnlockedSecretCat, dismissUnlockedCat, dismissReturnedCat, dismissWelcomeOnboarding]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -2522,18 +2567,32 @@ export default function App() {
     let cancelled = false;
     let removeBackListener: (() => void) | null = null;
     try {
-      void CapacitorApp.addListener('backButton', ({ canGoBack }) => {
+      void CapacitorApp.addListener('backButton', () => {
         if (cancelled) return;
-        if (closeTopmostLayer()) return;
+        // 1. Close topmost open modal, sheet, or overlay
+        if (closeTopmostLayer()) {
+          lastBackExitAttemptRef.current = 0;
+          return;
+        }
+        // 2. If not on the main Dashboard tab, return smoothly to Dashboard
         if (backStateRef.current.activeTab !== 'dashboard') {
+          lastBackExitAttemptRef.current = 0;
           handleSetActiveTab('dashboard');
           return;
         }
-        if (canGoBack) {
-          window.history.back();
-        } else {
+        // 3. At main Dashboard root: require a second back gesture within 2 seconds to exit
+        const now = Date.now();
+        if (now - lastBackExitAttemptRef.current < 2000) {
+          lastBackExitAttemptRef.current = 0;
           void CapacitorApp.exitApp();
+          return;
         }
+        lastBackExitAttemptRef.current = now;
+        showActionToast(
+          backStateRef.current.language === 'en'
+            ? 'Swipe back again to exit'
+            : 'ปัดอีกครั้งเพื่อออกจากแอป'
+        );
       })
         .then((handle) => {
           if (cancelled) {
@@ -2554,7 +2613,7 @@ export default function App() {
       window.removeEventListener('keydown', onKeyDown);
       removeBackListener?.();
     };
-  }, [closeTopmostLayer, handleSetActiveTab]);
+  }, [closeTopmostLayer, handleSetActiveTab, showActionToast]);
 
   // Synchronize Android/iOS Capacitor Local Notifications queue whenever reminders or settings change
   useEffect(() => {

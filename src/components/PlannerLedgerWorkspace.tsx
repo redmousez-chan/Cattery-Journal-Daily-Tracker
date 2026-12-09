@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
   ArrowDownLeft,
@@ -98,6 +98,18 @@ export const PlannerLedgerWorkspace: React.FC<PlannerLedgerWorkspaceProps> = ({
   const [editAmount, setEditAmount] = useState('');
   const [editNote, setEditNote] = useState('');
   const [editCategory, setEditCategory] = useState('');
+
+  // Support Android System Back Gesture & Escape for Ledger Bottom Sheet
+  useEffect(() => {
+    if (!showAddSheet) return;
+    const handleCloseTopmost = (e: Event) => {
+      if (e.defaultPrevented) return;
+      setShowAddSheet(false);
+      e.preventDefault();
+    };
+    window.addEventListener('cattery:close-topmost-modal', handleCloseTopmost);
+    return () => window.removeEventListener('cattery:close-topmost-modal', handleCloseTopmost);
+  }, [showAddSheet]);
 
   const monthKey = selectedDate.slice(0, 7);
   const todayKey = getLogicalTodayKey();
