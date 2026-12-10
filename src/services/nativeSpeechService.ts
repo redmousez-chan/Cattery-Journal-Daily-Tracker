@@ -230,31 +230,85 @@ export async function openAppPermissionSettings(): Promise<boolean> {
   }
 }
 
+export const GOOGLE_SPEECH_UNAVAILABLE_TH =
+  'อุปกรณ์ยังไม่เปิดใช้งานบริการแปลงเสียงพูดของ Google';
+export const GOOGLE_SPEECH_UNAVAILABLE_EN =
+  'Google Speech Recognition service is not enabled on this device.';
+
+export function extractSpeechErrorMessage(err: unknown): string {
+  if (err instanceof Error && err.message) {
+    return err.message;
+  }
+  if (typeof err === 'object' && err !== null) {
+    const maybeMsg = (err as { message?: unknown; errorMessage?: unknown }).message
+      ?? (err as { errorMessage?: unknown }).errorMessage;
+    if (typeof maybeMsg === 'string' && maybeMsg.trim()) {
+      return maybeMsg.trim();
+    }
+  }
+  const str = String(err || '').trim();
+  return str && str !== '[object Object]' ? str : 'Unknown speech recognition error';
+}
+
 /**
  * Starts a native Capacitor SpeechRecognition session (Android / iOS).
- * Streams partial results and notifies cleanly when listening stops.
+ * Strictly enforces:
+ * 1) SpeechRecognition.available() check
+ * 2) SpeechRecognition.checkPermissions() + requestPermissions() before start()
+ * 3) SpeechRecognition.start({ language, maxResults: 3, prompt, partialResults: true, popup: true })
+ * 4) Propagates real system error messages (err.message) without silently swallowing failures.
  */
 export async function startNativeSpeechRecognition(
   lang: string,
   callbacks: NativeSpeechStartCallbacks
 ): Promise<NativeSpeechSession | null> {
-  if (!isNativeSpeechPluginRegistered()) return null;
+  if (!isCapacitorNativeRuntime()) return null;
 
-  const perm = await requestMicrophonePermission();
-  if (perm.state !== 'granted') {
-    callbacks.onError?.(
-      perm.state === 'permanently_denied' ? 'permanently_denied' : 'permission_denied'
-    );
+  const effectiveLang = (lang || 'th-TH').trim() || 'th-TH';
+  const isEnglish = effectiveLang.toLowerCase().startsWith('en');
+
+  // Step 1: Verify Google Speech Recognition service availability BEFORE starting
+  try {
+    const availRes = await SpeechRecognition.available();
+    if (!availRes?.available) {
+      callbacks.onError?.(
+        'unavailable',
+        isEnglish ? GOOGLE_SPEECH_UNAVAILABLE_EN : GOOGLE_SPEECH_UNAVAILABLE_TH
+      );
+      return null;
+    }
+  } catch (err) {
+    const msg = extractSpeechErrorMessage(err);
+    callbacks.onError?.('unavailable', msg);
     return null;
   }
 
-  const available = await isNativeSpeechAvailable();
-  if (!available) {
-    callbacks.onError?.('unavailable');
+  // Step 2: Always checkPermissions() and requestPermissions() if not granted before start()
+  try {
+    const before = await SpeechRecognition.checkPermissions();
+    let permState = before?.speechRecognition;
+
+    if (permState !== 'granted') {
+      const requested = await SpeechRecognition.requestPermissions();
+      permState = requested?.speechRecognition;
+    }
+
+    if (permState !== 'granted') {
+      const isPermanent = before?.speechRecognition === 'denied' || permState === 'denied';
+      callbacks.onError?.(
+        isPermanent ? 'permanently_denied' : 'permission_denied',
+        `Permission status: ${permState || 'denied'}`
+      );
+      return null;
+    }
+  } catch (err) {
+    const msg = extractSpeechErrorMessage(err);
+    callbacks.onError?.('permission_denied', msg);
     return null;
   }
 
   let cleanedUp = false;
+  let endedNotified = false;
   let latestPartial = '';
   const handles: PluginListenerHandle[] = [];
 
@@ -271,6 +325,12 @@ export async function startNativeSpeechRecognition(
     handles.length = 0;
   };
 
+  const notifyEndOnce = () => {
+    if (endedNotified) return;
+    endedNotified = true;
+    callbacks.onEnd?.();
+  };
+
   try {
     // Ensure any previous stale native recognition session is stopped first
     try {
@@ -279,7 +339,7 @@ export async function startNativeSpeechRecognition(
         await SpeechRecognition.stop();
       }
     } catch {
-      // ignore stale stop errors
+      // ignore stale stop check errors
     }
 
     const partialHandle = await SpeechRecognition.addListener('partialResults', (data) => {
@@ -299,40 +359,45 @@ export async function startNativeSpeechRecognition(
           latestPartial = '';
         }
         void cleanup();
-        callbacks.onEnd?.();
+        notifyEndOnce();
       }
     });
     handles.push(stateHandle);
 
     callbacks.onStart?.();
 
-    // Start native speech recognition with real-time partial results (no blocking Google popup)
+    const promptText = isEnglish ? 'Listening...' : 'กำลังฟังเสียงพูด...';
+
+    // Use Android's standard Google Speech popup (popup: true) for reliable voice capture & clear waveform UI
     const startPromise = SpeechRecognition.start({
-      language: lang,
-      maxResults: 1,
+      language: effectiveLang,
+      maxResults: 3,
+      prompt: promptText,
       partialResults: true,
-      popup: false,
+      popup: true,
     });
 
-    // Some Android versions resolve start() immediately when partialResults: true,
-    // while others resolve with { matches } when recognition finishes.
     void startPromise
-      .then((res) => {
+      .then(async (res) => {
         const finalBest = (res?.matches?.[0] || '').trim();
         if (finalBest) {
           latestPartial = '';
           callbacks.onFinalResult?.(finalBest);
         }
+        // On Android with popup: true, start() resolves once the Google dialog finishes
+        if (isCapacitorAndroidRuntime() || Array.isArray(res?.matches)) {
+          await cleanup();
+          notifyEndOnce();
+        }
       })
-      .catch((err: unknown) => {
-        const msg = err instanceof Error ? err.message : String(err || '');
+      .catch(async (err: unknown) => {
+        const msg = extractSpeechErrorMessage(err);
         const lower = msg.toLowerCase();
-        void cleanup();
+        await cleanup();
         if (lower.includes('permission') || lower.includes('denied') || lower.includes('not allowed')) {
           callbacks.onError?.('permanently_denied', msg);
-        } else if (lower.includes('no match') || lower.includes('speech timeout') || lower.includes('cancelled')) {
-          // Normal silence/cancel — end gracefully without alarming error
-          callbacks.onEnd?.();
+        } else if (lower.includes('not available') || lower.includes('unavailable')) {
+          callbacks.onError?.('unavailable', msg);
         } else {
           callbacks.onError?.('start_failed', msg);
         }
@@ -350,15 +415,17 @@ export async function startNativeSpeechRecognition(
           latestPartial = '';
         }
         await cleanup();
-        callbacks.onEnd?.();
+        notifyEndOnce();
       },
     };
   } catch (err) {
     await cleanup();
-    const msg = err instanceof Error ? err.message : String(err || '');
+    const msg = extractSpeechErrorMessage(err);
     const lower = msg.toLowerCase();
     if (lower.includes('permission') || lower.includes('denied')) {
       callbacks.onError?.('permanently_denied', msg);
+    } else if (lower.includes('not available') || lower.includes('unavailable')) {
+      callbacks.onError?.('unavailable', msg);
     } else {
       callbacks.onError?.('start_failed', msg);
     }

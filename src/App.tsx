@@ -4385,6 +4385,7 @@ export default function App() {
         isOpen={voiceNoteOpen}
         language={state.language}
         onClose={() => setVoiceNoteOpen(false)}
+        onErrorToast={(title, detail) => showActionToast(title, detail, 'default')}
         onSave={(entry) => {
           addBuJoEntry(entry);
           const targetDate = entry.date || todayKey;

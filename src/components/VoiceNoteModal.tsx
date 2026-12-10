@@ -15,10 +15,12 @@ import {
   type SmartVoiceCategory,
 } from '../utils/smartVoiceParser';
 import {
+  GOOGLE_SPEECH_UNAVAILABLE_EN,
+  GOOGLE_SPEECH_UNAVAILABLE_TH,
   checkMicrophonePermission,
+  extractSpeechErrorMessage,
   isCapacitorNativeRuntime,
   isNativeSpeechAvailable,
-  isNativeSpeechPluginRegistered,
   openAppPermissionSettings,
   requestMicrophonePermission,
   startNativeSpeechRecognition,
@@ -50,6 +52,7 @@ interface VoiceNoteModalProps {
   onClose: () => void;
   onSave: (entry: Omit<BuJoEntry, 'id' | 'createdAt' | 'status'>) => void;
   onSaveBatch?: (payload: VoiceBatchPayload) => void;
+  onErrorToast?: (title: string, detail?: string) => void;
 }
 
 interface SpeechRecognitionAlternativeLike {
@@ -120,6 +123,7 @@ export const VoiceNoteModal: React.FC<VoiceNoteModalProps> = ({
   onClose,
   onSave,
   onSaveBatch,
+  onErrorToast,
 }) => {
   const isEn = language === 'en';
   const [voiceMode, setVoiceMode] = useState<VoiceMode>('auto');
@@ -160,7 +164,8 @@ export const VoiceNoteModal: React.FC<VoiceNoteModalProps> = ({
     () => isSecureEnv && isMediaRecorderSupported(),
     [isSecureEnv]
   );
-  const speechSupported = nativeSpeechReady || webSpeechSupported || mediaRecorderSupported;
+  const speechSupported =
+    isNativeRuntime || nativeSpeechReady || webSpeechSupported || mediaRecorderSupported;
 
   const stopSpeechEnginesOnly = useCallback(() => {
     if (nativeSessionRef.current) {
@@ -476,25 +481,29 @@ export const VoiceNoteModal: React.FC<VoiceNoteModalProps> = ({
     }
   };
 
-  const showPermissionDeniedFeedback = (kind: 'denied' | 'permanently_denied') => {
+  const showPermissionDeniedFeedback = (
+    kind: 'denied' | 'permanently_denied',
+    detail?: string
+  ) => {
     setPermissionDeniedKind(kind);
-    if (kind === 'permanently_denied') {
-      setErrorMsg(
-        isEn
+    const baseMsg =
+      kind === 'permanently_denied'
+        ? isEn
           ? isNativeRuntime
             ? 'Microphone permission is blocked in system settings. Tap "Open App Settings" below to enable Microphone access.'
             : 'Microphone permission is blocked by your browser. Enable Microphone access in site settings or type below.'
           : isNativeRuntime
           ? 'สิทธิ์ไมโครโฟนถูกปฏิเสธหรือปิดไว้ถาวร กรุณากดปุ่ม "เปิดหน้าตั้งค่าแอป" ด้านล่างเพื่ออนุญาตสิทธิ์ไมโครโฟนค่ะ'
           : 'เบราว์เซอร์บล็อกสิทธิ์ไมโครโฟนไว้ กรุณากดไอคอนรูปแม่กุญแจข้างแถบที่อยู่เพื่ออนุญาตไมโครโฟน หรือพิมพ์ด้านล่างแทนค่ะ'
-      );
-    } else {
-      setErrorMsg(
-        isEn
-          ? 'Microphone permission was not granted. Please allow microphone access to record your voice, or type below.'
-          : 'ยังไม่ได้อนุญาตสิทธิ์ไมโครโฟน กรุณากดอนุญาตสิทธิ์ไมโครโฟนเพื่อเริ่มพูด หรือเปิดหน้าตั้งค่าแอปด้านล่างค่ะ'
-      );
-    }
+        : isEn
+        ? 'Microphone permission was not granted. Please allow microphone access to record your voice, or type below.'
+        : 'ยังไม่ได้อนุญาตสิทธิ์ไมโครโฟน กรุณากดอนุญาตสิทธิ์ไมโครโฟนเพื่อเริ่มพูด หรือเปิดหน้าตั้งค่าแอปด้านล่างค่ะ';
+    const fullMsg = detail ? `${baseMsg} (${detail})` : baseMsg;
+    setErrorMsg(fullMsg);
+    onErrorToast?.(
+      isEn ? 'Microphone permission required' : 'ไม่สามารถเข้าถึงไมโครโฟนได้',
+      detail || baseMsg
+    );
   };
 
   const handleOpenAppSettings = async () => {
@@ -680,80 +689,21 @@ export const VoiceNoteModal: React.FC<VoiceNoteModalProps> = ({
     setPermissionDeniedKind(null);
     setTranscriptionBadge(null);
 
-    if (!isSecureEnv && !isNativeSpeechPluginRegistered()) {
-      isStartingRef.current = false;
-      setIsRequestingPermission(false);
-      setErrorMsg(
-        isEn
-          ? 'Microphone requires a secure HTTPS connection. Please type your note or use your keyboard mic below.'
-          : 'การใช้ไมโครโฟนจำเป็นต้องเปิดผ่าน HTTPS กรุณาพิมพ์ข้อความหรือใช้ไมค์บนแป้นพิมพ์มือถือแทนนะคะ'
-      );
-      return;
-    }
-
-    // 1. Ensure Android/iOS native runtime permission first if Capacitor native plugin is present
-    if (isNativeSpeechPluginRegistered()) {
-      const nativePerm = await requestMicrophonePermission();
-      if (nativePerm.state === 'denied' || nativePerm.state === 'permanently_denied') {
-        isStartingRef.current = false;
-        setIsRequestingPermission(false);
-        showPermissionDeniedFeedback(nativePerm.state);
-        return;
-      }
-    }
-
-    // 2. Start real MediaRecorder audio capture (audio/webm or audio/mp4 with clean voice constraints)
-    //    and wait until MediaRecorder is 100% warmed up & recording before turning red + vibrating.
-    let audioRecorderStarted = false;
-    if (mediaRecorderSupported) {
-      const recResult = await startAudioRecorder();
-      if (recResult.session) {
-        mediaRecorderRef.current = recResult.session;
-        audioRecorderStarted = true;
-        isStartingRef.current = false;
-        setIsRequestingPermission(false);
-        setPermissionDeniedKind(null);
-        setHasAudioCaptureActive(true);
-        setIsListening(true);
-        try {
-          navigator.vibrate?.(40);
-        } catch {
-          // ignore vibration unsupported/blocked errors
-        }
-      } else if (
-        recResult.errorKind === 'permission_denied' ||
-        recResult.errorKind === 'permanently_denied'
-      ) {
-        isStartingRef.current = false;
-        setIsRequestingPermission(false);
-        showPermissionDeniedFeedback(
-          recResult.errorKind === 'permanently_denied' ? 'permanently_denied' : 'denied'
-        );
-        return;
-      } else if (recResult.errorKind === 'no_microphone') {
-        isStartingRef.current = false;
-        setIsRequestingPermission(false);
-        setErrorMsg(
-          isEn
-            ? 'No microphone was detected on this device. Please type your note below.'
-            : 'ไม่พบไมโครโฟนบนอุปกรณ์นี้ กรุณาพิมพ์ข้อความด้านล่างแทนได้เลยค่ะ'
-        );
-        return;
-      }
-    }
-
-    // 3. Concurrently start SpeechRecognition (Capacitor Native on Android/iOS, or Web Speech API)
-    //    for live real-time draft text and offline fallback.
-    if (isNativeSpeechPluginRegistered()) {
-      const nativeAvail = await isNativeSpeechAvailable();
-      setNativeSpeechReady(nativeAvail);
-      if (nativeAvail) {
+    try {
+      // 1. NATIVE MOBILE (Android / iOS): Force @capacitor-community/speech-recognition ONLY
+      //    (never lock Android mic hardware with MediaRecorder or swallow errors silently)
+      if (isNativeRuntime) {
         const session = await startNativeSpeechRecognition(langCode, {
           onStart: () => {
             isStartingRef.current = false;
             setIsRequestingPermission(false);
             setPermissionDeniedKind(null);
             setIsListening(true);
+            try {
+              navigator.vibrate?.(35);
+            } catch {
+              // ignore vibration errors
+            }
           },
           onPartialResult: (partial) => {
             const cleanPartial = partial.trim();
@@ -770,13 +720,16 @@ export const VoiceNoteModal: React.FC<VoiceNoteModalProps> = ({
             const merged = [prefix, cleanFinal].filter(Boolean).join(' ').trim();
             setTranscript(merged);
             setInterimText('');
+            setRemovedIds([]);
+            setTranscriptionBadge({
+              kind: 'fallback',
+              text: isEn
+                ? 'Captured with Google Speech Recognition — tap below to edit before saving'
+                : 'รับเสียงผ่านบริการแปลงเสียงพูดของ Google เรียบร้อย — แตะแก้ไขก่อนบันทึกได้ทันที',
+            });
           },
           onEnd: () => {
             nativeSessionRef.current = null;
-            if (mediaRecorderRef.current) {
-              // Keep listening so user can tap Stop to finalize Gemini audio transcription
-              return;
-            }
             isStartingRef.current = false;
             setIsRequestingPermission(false);
             setIsListening(false);
@@ -784,67 +737,142 @@ export const VoiceNoteModal: React.FC<VoiceNoteModalProps> = ({
           },
           onError: (code, detail) => {
             nativeSessionRef.current = null;
-            // If MediaRecorder is capturing audio cleanly, keep recording silently for Gemini
-            if (mediaRecorderRef.current && code !== 'permission_denied' && code !== 'permanently_denied') {
-              return;
-            }
             isStartingRef.current = false;
             setIsRequestingPermission(false);
             setIsListening(false);
             setInterimText('');
+
             if (code === 'permanently_denied') {
-              showPermissionDeniedFeedback('permanently_denied');
-            } else if (code === 'permission_denied') {
-              showPermissionDeniedFeedback('denied');
-            } else if (code === 'unavailable') {
-              if (webSpeechSupported) {
-                startWebSpeechRecognition(langCode, audioRecorderStarted);
-              } else if (!audioRecorderStarted) {
-                setErrorMsg(
-                  isEn
-                    ? 'Speech recognition service is unavailable on this device. Please install Google Speech Services or use your keyboard mic below.'
-                    : 'ไม่พบบริการแปลงเสียงเป็นข้อความบนเครื่องนี้ กรุณาอัปเดตแอป Google หรือแตะไมค์บนแป้นพิมพ์ด้านล่างแทนค่ะ'
-                );
-              }
-            } else if (!audioRecorderStarted) {
-              setErrorMsg(
-                isEn
-                  ? `Could not start voice recognition${detail ? ` (${detail})` : ''}. Try again or type below.`
-                  : 'ไม่สามารถเริ่มรับเสียงได้ชั่วคราว กรุณาลองกดใหม่อีกครั้งหรือพิมพ์ด้านล่างได้ค่ะ'
-              );
+              showPermissionDeniedFeedback('permanently_denied', detail);
+              return;
             }
+            if (code === 'permission_denied') {
+              showPermissionDeniedFeedback('denied', detail);
+              return;
+            }
+            if (code === 'unavailable') {
+              setNativeSpeechReady(false);
+              const baseNotice = isEn
+                ? GOOGLE_SPEECH_UNAVAILABLE_EN
+                : GOOGLE_SPEECH_UNAVAILABLE_TH;
+              const hasExtraDetail =
+                Boolean(detail) &&
+                detail !== GOOGLE_SPEECH_UNAVAILABLE_TH &&
+                detail !== GOOGLE_SPEECH_UNAVAILABLE_EN;
+              const fullError = hasExtraDetail ? `${baseNotice} (${detail})` : baseNotice;
+              setErrorMsg(fullError);
+              onErrorToast?.(baseNotice, hasExtraDetail ? detail : undefined);
+              return;
+            }
+
+            const realError = detail || (isEn ? 'Unknown error' : 'ไม่ทราบสาเหตุ');
+            const displayError = isEn
+              ? `Speech recognition error: ${realError}`
+              : `ไม่สามารถรับเสียงได้: ${realError}`;
+            setErrorMsg(displayError);
+            onErrorToast?.(
+              isEn ? 'Voice recording failed' : 'บันทึกเสียงไม่สำเร็จ',
+              realError
+            );
           },
         });
+
         if (session) {
           nativeSessionRef.current = session;
+          setNativeSpeechReady(true);
         }
         return;
       }
-    }
 
-    // 4. Web Speech API live draft (concurrent with MediaRecorder if available)
-    if (webSpeechSupported) {
-      if (!audioRecorderStarted) {
-        const perm = await requestMicrophonePermission();
-        if (perm.state === 'denied' || perm.state === 'permanently_denied') {
+      // 2. WEB BROWSER FLOW: Check secure context first
+      if (!isSecureEnv) {
+        isStartingRef.current = false;
+        setIsRequestingPermission(false);
+        const msg = isEn
+          ? 'Microphone requires a secure HTTPS connection. Please type your note or use your keyboard mic below.'
+          : 'การใช้ไมโครโฟนจำเป็นต้องเปิดผ่าน HTTPS กรุณาพิมพ์ข้อความหรือใช้ไมค์บนแป้นพิมพ์มือถือแทนนะคะ';
+        setErrorMsg(msg);
+        onErrorToast?.(isEn ? 'HTTPS Required' : 'ต้องใช้งานผ่าน HTTPS', msg);
+        return;
+      }
+
+      // 3. Web MediaRecorder audio capture for Gemini AI transcription
+      let audioRecorderStarted = false;
+      if (mediaRecorderSupported) {
+        const recResult = await startAudioRecorder();
+        if (recResult.session) {
+          mediaRecorderRef.current = recResult.session;
+          audioRecorderStarted = true;
           isStartingRef.current = false;
           setIsRequestingPermission(false);
-          showPermissionDeniedFeedback(perm.state);
+          setPermissionDeniedKind(null);
+          setHasAudioCaptureActive(true);
+          setIsListening(true);
+          try {
+            navigator.vibrate?.(40);
+          } catch {
+            // ignore vibration unsupported/blocked errors
+          }
+        } else if (
+          recResult.errorKind === 'permission_denied' ||
+          recResult.errorKind === 'permanently_denied'
+        ) {
+          isStartingRef.current = false;
+          setIsRequestingPermission(false);
+          showPermissionDeniedFeedback(
+            recResult.errorKind === 'permanently_denied' ? 'permanently_denied' : 'denied'
+          );
+          return;
+        } else if (recResult.errorKind === 'no_microphone') {
+          isStartingRef.current = false;
+          setIsRequestingPermission(false);
+          const msg = isEn
+            ? 'No microphone was detected on this device. Please type your note below.'
+            : 'ไม่พบไมโครโฟนบนอุปกรณ์นี้ กรุณาพิมพ์ข้อความด้านล่างแทนได้เลยค่ะ';
+          setErrorMsg(msg);
+          onErrorToast?.(isEn ? 'No microphone found' : 'ไม่พบไมโครโฟน', msg);
           return;
         }
       }
-      startWebSpeechRecognition(langCode, audioRecorderStarted);
-      return;
-    }
 
-    // If neither MediaRecorder nor SpeechRecognition is available
-    if (!audioRecorderStarted) {
+      // 4. Web Speech API live draft (concurrent with MediaRecorder if available)
+      if (webSpeechSupported) {
+        if (!audioRecorderStarted) {
+          const perm = await requestMicrophonePermission();
+          if (perm.state === 'denied' || perm.state === 'permanently_denied') {
+            isStartingRef.current = false;
+            setIsRequestingPermission(false);
+            showPermissionDeniedFeedback(perm.state);
+            return;
+          }
+        }
+        startWebSpeechRecognition(langCode, audioRecorderStarted);
+        return;
+      }
+
+      // If neither MediaRecorder nor SpeechRecognition is available
+      if (!audioRecorderStarted) {
+        isStartingRef.current = false;
+        setIsRequestingPermission(false);
+        const msg = isEn
+          ? 'Voice recording is not supported in this browser/WebView. You can use your keyboard mic or type below.'
+          : 'เบราว์เซอร์หรือ WebView นี้ไม่รองรับการอัดเสียงโดยตรง สามารถแตะปุ่มไมค์บนแป้นพิมพ์มือถือหรือพิมพ์ด้านล่างแทนได้เลยค่ะ';
+        setErrorMsg(msg);
+        onErrorToast?.(isEn ? 'Voice not supported' : 'ไม่รองรับการอัดเสียง', msg);
+      }
+    } catch (err) {
       isStartingRef.current = false;
       setIsRequestingPermission(false);
-      setErrorMsg(
-        isEn
-          ? 'Voice recording is not supported in this browser/WebView. You can use your keyboard mic or type below.'
-          : 'เบราว์เซอร์หรือ WebView นี้ไม่รองรับการอัดเสียงโดยตรง สามารถแตะปุ่มไมค์บนแป้นพิมพ์มือถือหรือพิมพ์ด้านล่างแทนได้เลยค่ะ'
+      setIsListening(false);
+      setInterimText('');
+      const realErr = extractSpeechErrorMessage(err);
+      const displayErr = isEn
+        ? `Voice recording error: ${realErr}`
+        : `เกิดข้อผิดพลาดในการบันทึกเสียง: ${realErr}`;
+      setErrorMsg(displayErr);
+      onErrorToast?.(
+        isEn ? 'Voice recording failed' : 'บันทึกเสียงไม่สำเร็จ',
+        realErr
       );
     }
   };
@@ -1105,10 +1133,14 @@ export const VoiceNoteModal: React.FC<VoiceNoteModalProps> = ({
               <span>
                 {isRequestingPermission
                   ? isEn
-                    ? 'Wait a brief moment until the red button appears...'
-                    : 'รอสักครู่จนปุ่มเปลี่ยนเป็นสีแดงและสั่นเบาๆ แล้วค่อยเริ่มพูดนะคะ'
+                    ? 'Checking microphone & Google Speech service...'
+                    : 'กำลังตรวจสอบสิทธิ์ไมโครโฟนและบริการแปลงเสียงพูด...'
                   : isListening
-                  ? isEn
+                  ? isNativeRuntime
+                    ? isEn
+                      ? 'Speak into Google Voice popup — text will appear automatically'
+                      : 'กำลังฟังเสียงพูด... พูดเสร็จแล้วข้อความจะปรากฏให้อัตโนมัติ'
+                    : isEn
                     ? 'Tap the red button again when finished speaking'
                     : 'แตะปุ่มสีแดงอีกครั้งเมื่อพูดจบเพื่อถอดความด้วย Gemini AI'
                   : voiceMode === 'auto'
@@ -1116,7 +1148,11 @@ export const VoiceNoteModal: React.FC<VoiceNoteModalProps> = ({
                     ? 'Try: "Coffee 80 baht, drank 2 glasses of water, report at 5pm"'
                     : 'ตัวอย่าง: "ซื้อกาแฟ 80 บาท ดื่มน้ำ 2 แก้ว แล้วอย่าลืมส่งรายงาน 5 โมงเย็น"'
                   : isEn
-                  ? 'Language: English (US) + Gemini Audio'
+                  ? isNativeRuntime
+                    ? 'Language: English (US) · Google Speech'
+                    : 'Language: English (US) + Gemini Audio'
+                  : isNativeRuntime
+                  ? 'ภาษาที่รับเสียง: ภาษาไทย (th-TH) · บริการเสียงพูดของ Google'
                   : 'ภาษาที่รับเสียง: ภาษาไทย (th-TH) + ถอดความด้วย Gemini AI'}
               </span>
             </div>
@@ -1124,8 +1160,15 @@ export const VoiceNoteModal: React.FC<VoiceNoteModalProps> = ({
         </div>
 
         {errorMsg && (
-          <div className="rounded-2xl bg-amber-500/10 border border-amber-500/30 px-3.5 py-2.5 text-xs text-amber-900 dark:text-amber-200 leading-relaxed space-y-2.5">
-            <p>{errorMsg}</p>
+          <div
+            role="alert"
+            className={`rounded-2xl border px-3.5 py-2.5 text-xs leading-relaxed space-y-2.5 ${
+              permissionDeniedKind
+                ? 'bg-amber-500/10 border-amber-500/30 text-amber-900 dark:text-amber-200'
+                : 'bg-rose-500/10 border-rose-500/35 text-rose-900 dark:text-rose-200'
+            }`}
+          >
+            <p className="font-medium break-words">{errorMsg}</p>
             {permissionDeniedKind && (
               <div className="flex flex-wrap items-center gap-2">
                 {isNativeRuntime && (
