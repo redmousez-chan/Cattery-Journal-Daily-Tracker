@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { TimePickerInput } from './TimePickerInput';
+import { navigateToPublicRoute } from '../utils/publicRoute';
 import {
   FONT_CHOICE_OPTIONS,
   applyRootFontSizeToDocument,
@@ -2125,14 +2126,30 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
               );
             })}
 
-            {/* Subtle App Version Footer Caption (Silent 20 consecutive taps within 1.5s opens Developer Mode password prompt) */}
-            <button
-              type="button"
-              onClick={() => handleVersionBadgeTap(true)}
-              className="w-full pt-3 pb-1 text-center text-[11px] text-[#536159] dark:text-[#A6B4AB] shrink-0 select-none hover:text-[#2F6B4F] transition-colors"
-            >
-              Cattery Journal • v{APP_VERSION}
-            </button>
+            {/* Public Privacy Policy Link + Subtle App Version Footer Caption */}
+            <div className="pt-3 pb-1 flex flex-col items-center gap-1.5 shrink-0">
+              <a
+                href="/privacy"
+                onClick={(e) => {
+                  if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+                  e.preventDefault();
+                  onClose();
+                  navigateToPublicRoute('/privacy', state.language);
+                }}
+                className="inline-flex items-center gap-1 text-[11px] font-medium text-[#2F6B4F] dark:text-[#7AC49D] hover:underline"
+              >
+                <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
+                <span>{isEn ? 'Privacy Policy' : 'นโยบายความเป็นส่วนตัว (Privacy Policy)'}</span>
+              </a>
+              {/* Silent 20 consecutive taps within 1.5s opens Developer Mode password prompt */}
+              <button
+                type="button"
+                onClick={() => handleVersionBadgeTap(true)}
+                className="w-full text-center text-[11px] text-[#536159] dark:text-[#A6B4AB] select-none hover:text-[#2F6B4F] transition-colors"
+              >
+                Cattery Journal • v{APP_VERSION}
+              </button>
+            </div>
           </nav>
 
           {/* RIGHT CONTENT PANE (Shown on mobile only when a section is selected, always shown on desktop) */}
@@ -5310,6 +5327,37 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
 
                   <hr className="border-black/8 dark:border-white/10" />
 
+                  {/* Public Privacy Policy Link Card */}
+                  <a
+                    href="/privacy"
+                    onClick={(e) => {
+                      if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+                      e.preventDefault();
+                      onClose();
+                      navigateToPublicRoute('/privacy', state.language);
+                    }}
+                    className="w-full p-3.5 rounded-2xl bg-[#FAF8F4] dark:bg-white/5 border border-black/8 dark:border-white/10 hover:border-[#2F6B4F]/50 flex items-center justify-between gap-3 transition-colors"
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div className="w-9 h-9 rounded-xl bg-[#2F6B4F]/12 text-[#2F6B4F] dark:text-[#7AC49D] flex items-center justify-center shrink-0">
+                        <ShieldCheck className="w-4 h-4" />
+                      </div>
+                      <div className="min-w-0">
+                        <div className="text-sm font-semibold text-[#1A2620] dark:text-[#EDF2EE]">
+                          {isEn ? 'Privacy Policy' : 'นโยบายความเป็นส่วนตัว (Privacy Policy)'}
+                        </div>
+                        <div className="text-xs text-[#5E6B63] dark:text-[#98A69D] leading-snug mt-0.5">
+                          {isEn
+                            ? 'Local storage, Cloud Sync, Health Connect permissions & data deletion'
+                            : 'รายละเอียดการจัดเก็บข้อมูล, Health Connect, สิทธิ์การลบข้อมูล และติดต่อผู้พัฒนา'}
+                        </div>
+                      </div>
+                    </div>
+                    <ChevronRight className="w-4 h-4 text-[#5E6B63] shrink-0" />
+                  </a>
+
+                  <hr className="border-black/8 dark:border-white/10" />
+
                   {/* Reset */}
                   <div className="space-y-2">
                     {!confirmReset ? (
@@ -5416,6 +5464,21 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                           : 'เช็กอัปเดตเวอร์ชันล่าสุด / ล้างแคช'}
                       </span>
                     </button>
+                    <a
+                      href="/privacy"
+                      onClick={(e) => {
+                        if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+                        e.preventDefault();
+                        onClose();
+                        navigateToPublicRoute('/privacy', state.language);
+                      }}
+                      className="w-full min-h-[38px] px-3 rounded-xl border border-[#2F6B4F]/25 bg-white dark:bg-[#17211C] text-xs font-semibold text-[#2F6B4F] dark:text-[#7AC49D] hover:border-[#2F6B4F] flex items-center justify-center gap-1.5 transition-colors"
+                    >
+                      <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
+                      <span>
+                        {isEn ? 'Read Privacy Policy (/privacy)' : 'อ่านนโยบายความเป็นส่วนตัว (/privacy)'}
+                      </span>
+                    </a>
                   </div>
 
                   {/* App Guide & First-Time Onboarding */}
