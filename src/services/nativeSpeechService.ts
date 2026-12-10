@@ -16,6 +16,7 @@ export interface NativeSpeechStartCallbacks {
   onPartialResult?: (text: string) => void;
   onFinalResult?: (text: string) => void;
   onEnd?: () => void;
+  onFallbackToPopup?: (reason?: string, isFromError?: boolean) => void;
   onError?: (code: 'permission_denied' | 'permanently_denied' | 'unavailable' | 'start_failed', detail?: string) => void;
 }
 
@@ -251,16 +252,31 @@ export function extractSpeechErrorMessage(err: unknown): string {
 }
 
 /**
+ * Dispatches SpeechRecognition.stop() without hanging indefinitely.
+ * On Android, @capacitor-community/speech-recognition's Java stop() method does not call
+ * call.resolve(), so awaiting SpeechRecognition.stop() directly would block forever.
+ */
+async function safeStopNativeSpeech(): Promise<void> {
+  if (!isCapacitorNativeRuntime()) return;
+  try {
+    await Promise.race([
+      SpeechRecognition.stop().catch(() => {
+        // ignore stop errors when already stopped
+      }),
+      new Promise<void>((resolve) => setTimeout(resolve, 180)),
+    ]);
+  } catch {
+    // ignore stop errors
+  }
+}
+
+/**
  * Safely stops any active native speech recognition session and removes all plugin listeners.
  * Called on explicit user stop, modal close, or component unmount to prevent leaked listeners.
  */
 export async function stopAndCleanupNativeSpeech(): Promise<void> {
   if (!isCapacitorNativeRuntime()) return;
-  try {
-    await SpeechRecognition.stop();
-  } catch {
-    // ignore stop errors if already stopped
-  }
+  await safeStopNativeSpeech();
   try {
     await SpeechRecognition.removeAllListeners();
   } catch {
@@ -269,13 +285,18 @@ export async function stopAndCleanupNativeSpeech(): Promise<void> {
 }
 
 /**
- * Starts a native Capacitor SpeechRecognition session (Android / iOS) in silent background mode.
+ * Starts a native Capacitor SpeechRecognition session (Android / iOS) in silent background mode
+ * with automatic fallback to popup: true if Android blocks background recognition or fails to
+ * emit partialResults within 2 seconds.
+ *
  * Strictly enforces:
  * 1) SpeechRecognition.available() check
  * 2) SpeechRecognition.checkPermissions() + requestPermissions() before start()
- * 3) SpeechRecognition.start({ language, maxResults: 3, partialResults: true, popup: false })
- * 4) Real-time text streaming via 'partialResults' listener + full removeAllListeners() cleanup on stop
- * 5) Propagates real system error messages (err.message) without silently swallowing failures.
+ * 3) await SpeechRecognition.removeAllListeners() before attaching fresh listeners
+ * 4) partialResults (data.matches?.[0]) + listeningState ('stopped') listeners
+ * 5) try/catch around SpeechRecognition.start({ language, maxResults: 3, partialResults: true, popup: false })
+ * 6) Automatic popup: true fallback on background error or 2s timeout with zero partialResults
+ * 7) Real system error message (err.message) reporting without silent swallowing.
  */
 export async function startNativeSpeechRecognition(
   lang: string,
@@ -285,6 +306,7 @@ export async function startNativeSpeechRecognition(
 
   const effectiveLang = (lang || 'th-TH').trim() || 'th-TH';
   const isEnglish = effectiveLang.toLowerCase().startsWith('en');
+  const promptText = isEnglish ? 'Listening...' : 'กำลังฟังเสียงพูด...';
 
   // Step 1: Verify Google Speech Recognition service availability BEFORE starting
   try {
@@ -328,16 +350,42 @@ export async function startNativeSpeechRecognition(
 
   let cleanedUp = false;
   let endedNotified = false;
+  let stoppedByUser = false;
+  let fallbackStarted = false;
+  let receivedPartial = false;
+  let receivedStarted = false;
+  let receivedNativeStopped = false;
   let latestPartial = '';
   const handles: PluginListenerHandle[] = [];
 
-  const cleanup = async () => {
-    if (cleanedUp) return;
-    cleanedUp = true;
+  let silentProbeTimer: ReturnType<typeof setTimeout> | null = null;
+  let fallbackWatchdogTimer: ReturnType<typeof setTimeout> | null = null;
+  let postStopTimer: ReturnType<typeof setTimeout> | null = null;
+
+  const clearFallbackTimers = () => {
+    if (silentProbeTimer !== null) {
+      clearTimeout(silentProbeTimer);
+      silentProbeTimer = null;
+    }
+    if (fallbackWatchdogTimer !== null) {
+      clearTimeout(fallbackWatchdogTimer);
+      fallbackWatchdogTimer = null;
+    }
+  };
+
+  const clearAllTimers = () => {
+    clearFallbackTimers();
+    if (postStopTimer !== null) {
+      clearTimeout(postStopTimer);
+      postStopTimer = null;
+    }
+  };
+
+  const detachListeners = async () => {
     await Promise.all(
       handles.map((h) =>
         h.remove().catch(() => {
-          // ignore listener cleanup errors
+          // ignore individual handle cleanup errors
         })
       )
     );
@@ -349,21 +397,91 @@ export async function startNativeSpeechRecognition(
     }
   };
 
+  const cleanup = async () => {
+    clearAllTimers();
+    if (cleanedUp) return;
+    cleanedUp = true;
+    await detachListeners();
+  };
+
   const notifyEndOnce = () => {
     if (endedNotified) return;
     endedNotified = true;
     callbacks.onEnd?.();
   };
 
+  const reportError = (msg: string) => {
+    const lower = msg.toLowerCase();
+    if (lower.includes('permission') || lower.includes('denied') || lower.includes('not allowed')) {
+      callbacks.onError?.('permanently_denied', msg);
+    } else if (lower.includes('not available') || lower.includes('unavailable')) {
+      callbacks.onError?.('unavailable', msg);
+    } else {
+      callbacks.onError?.('start_failed', msg);
+    }
+  };
+
+  const startPopupFallback = async (reason?: string, isFromError = false) => {
+    if (stoppedByUser || endedNotified || fallbackStarted) return;
+    fallbackStarted = true;
+    clearAllTimers();
+
+    // Stop any stalled background recognizer and clear stale listeners before opening popup
+    await safeStopNativeSpeech();
+    await detachListeners();
+
+    if (stoppedByUser || endedNotified) return;
+
+    // Keep the red pulsing Mic icon active while transitioning seamlessly to popup: true
+    callbacks.onFallbackToPopup?.(reason, isFromError);
+    callbacks.onStart?.();
+
+    try {
+      const res = await SpeechRecognition.start({
+        language: effectiveLang,
+        maxResults: 3,
+        prompt: promptText,
+        partialResults: false,
+        popup: true,
+      });
+
+      if (stoppedByUser || endedNotified) {
+        await cleanup();
+        return;
+      }
+
+      const finalBest = (res?.matches?.[0] || '').trim();
+      if (finalBest) {
+        latestPartial = '';
+        callbacks.onFinalResult?.(finalBest);
+      }
+      await cleanup();
+      notifyEndOnce();
+    } catch (fallbackErr: unknown) {
+      if (stoppedByUser || endedNotified) {
+        await cleanup();
+        return;
+      }
+      const fallbackMsg = extractSpeechErrorMessage(fallbackErr);
+      await cleanup();
+      // On Android, Activity.RESULT_CANCELED resolves to "0" when the user taps outside to dismiss the popup
+      if (fallbackMsg === '0') {
+        notifyEndOnce();
+        return;
+      }
+      reportError(fallbackMsg);
+    }
+  };
+
   try {
-    // Ensure any previous stale native recognition session and listeners are cleaned up first
+    // Step 3: Always stop any stale native session (non-blocking) and clear old listeners BEFORE start()
     try {
       const status = await SpeechRecognition.isListening();
       if (status?.listening) {
-        await SpeechRecognition.stop();
+        await safeStopNativeSpeech();
       }
     } catch {
-      // ignore stale stop check errors
+      // ignore stale status check errors
     }
     try {
       await SpeechRecognition.removeAllListeners();
@@ -371,72 +489,171 @@ export async function startNativeSpeechRecognition(
       // ignore stale listener cleanup errors
     }
 
+    // Step 4: Attach fresh partialResults & listeningState listeners before start()
     const partialHandle = await SpeechRecognition.addListener('partialResults', (data) => {
+      if (stoppedByUser || fallbackStarted || endedNotified) return;
       const best = (data?.matches?.[0] || '').trim();
       if (!best) return;
+
+      receivedPartial = true;
+      clearFallbackTimers();
       latestPartial = best;
       callbacks.onPartialResult?.(best);
+
+      // If Android already emitted listeningState: 'stopped' (onEndOfSpeech) and this is the
+      // trailing onResults() delivery, commit immediately and finish cleanly.
+      if (receivedNativeStopped) {
+        if (postStopTimer !== null) {
+          clearTimeout(postStopTimer);
+          postStopTimer = null;
+        }
+        latestPartial = '';
+        callbacks.onFinalResult?.(best);
+        void cleanup().then(notifyEndOnce);
+      }
     });
     handles.push(partialHandle);
 
     const stateHandle = await SpeechRecognition.addListener('listeningState', (data) => {
+      if (stoppedByUser || fallbackStarted || endedNotified) return;
       if (data?.status === 'started') {
+        receivedStarted = true;
         callbacks.onStart?.();
       } else if (data?.status === 'stopped') {
+        receivedNativeStopped = true;
         if (latestPartial) {
           callbacks.onFinalResult?.(latestPartial);
           latestPartial = '';
         }
-        void cleanup();
-        notifyEndOnce();
+
+        // Wait briefly (~450ms) so Android's SpeechRecognizer.onResults() can still deliver the
+        // final transcript right after onEndOfSpeech(), then automatically stop & reset the button.
+        if (postStopTimer !== null) {
+          clearTimeout(postStopTimer);
+        }
+        postStopTimer = setTimeout(() => {
+          postStopTimer = null;
+          if (stoppedByUser || fallbackStarted || endedNotified) return;
+          if (!receivedPartial && !receivedStarted && isCapacitorAndroidRuntime()) {
+            void startPopupFallback('Background speech stopped without results', false);
+            return;
+          }
+          if (latestPartial) {
+            callbacks.onFinalResult?.(latestPartial);
+            latestPartial = '';
+          }
+          void cleanup().then(notifyEndOnce);
+        }, 450);
       }
     });
     handles.push(stateHandle);
 
     callbacks.onStart?.();
 
-    // Run speech recognition silently in the background without Google's white popup overlay,
-    // streaming live partial results directly into the app's transcript field.
-    const startPromise = SpeechRecognition.start({
-      language: effectiveLang,
-      maxResults: 3,
-      partialResults: true,
-      popup: false,
-    });
-
-    void startPromise
-      .then(async (res) => {
-        const finalBest = (res?.matches?.[0] || '').trim();
-        if (finalBest) {
-          latestPartial = '';
-          callbacks.onFinalResult?.(finalBest);
-          await cleanup();
-          notifyEndOnce();
-        }
-        // Note: With partialResults: true & popup: false, SpeechRecognition.start() resolves
-        // immediately without matches while continuing to listen in the background and emit
-        // 'partialResults' & 'listeningState' events until stopped.
-      })
-      .catch(async (err: unknown) => {
-        const msg = extractSpeechErrorMessage(err);
-        const lower = msg.toLowerCase();
-        await cleanup();
-        if (lower.includes('permission') || lower.includes('denied') || lower.includes('not allowed')) {
-          callbacks.onError?.('permanently_denied', msg);
-        } else if (lower.includes('not available') || lower.includes('unavailable')) {
-          callbacks.onError?.('unavailable', msg);
-        } else {
-          callbacks.onError?.('start_failed', msg);
-        }
+    // Step 5: Start silent background recognition wrapped in try / catch
+    try {
+      const res = await SpeechRecognition.start({
+        language: effectiveLang,
+        maxResults: 3,
+        partialResults: true,
+        popup: false,
       });
+
+      if (stoppedByUser || endedNotified) {
+        await cleanup();
+        return null;
+      }
+
+      const finalBest = (res?.matches?.[0] || '').trim();
+      if (finalBest) {
+        receivedPartial = true;
+        latestPartial = '';
+        callbacks.onFinalResult?.(finalBest);
+        await cleanup();
+        notifyEndOnce();
+        return null;
+      }
+
+      // Step 6: Arm Android fallback detection when background start() returns without matches:
+      //  a) 650ms probe detects Java onError() silently flipping isListening() to false
+      //  b) 2000ms watchdog automatically falls back to popup: true if no partialResults arrive
+      if (isCapacitorAndroidRuntime()) {
+        silentProbeTimer = setTimeout(() => {
+          silentProbeTimer = null;
+          if (
+            stoppedByUser ||
+            fallbackStarted ||
+            endedNotified ||
+            receivedPartial ||
+            receivedStarted ||
+            receivedNativeStopped
+          ) {
+            return;
+          }
+          void SpeechRecognition.isListening()
+            .then((status) => {
+              if (
+                !stoppedByUser &&
+                !fallbackStarted &&
+                !endedNotified &&
+                !receivedPartial &&
+                !receivedStarted &&
+                !receivedNativeStopped &&
+                status &&
+                status.listening === false
+              ) {
+                void startPopupFallback('Background speech recognition stopped silently', false);
+              }
+            })
+            .catch(() => {
+              // ignore probe error; 2-second watchdog below still guarantees fallback
+            });
+        }, 650);
+
+        fallbackWatchdogTimer = setTimeout(() => {
+          fallbackWatchdogTimer = null;
+          if (
+            stoppedByUser ||
+            fallbackStarted ||
+            endedNotified ||
+            receivedPartial ||
+            receivedNativeStopped
+          ) {
+            return;
+          }
+          void startPopupFallback('No partialResults received within 2 seconds', false);
+        }, 2000);
+      }
+    } catch (err: unknown) {
+      const msg = extractSpeechErrorMessage(err);
+      const lower = msg.toLowerCase();
+
+      if (lower.includes('permission') || lower.includes('denied') || lower.includes('not allowed')) {
+        await cleanup();
+        callbacks.onError?.('permanently_denied', msg);
+        return null;
+      }
+      if (lower.includes('not available') || lower.includes('unavailable')) {
+        await cleanup();
+        callbacks.onError?.('unavailable', msg);
+        return null;
+      }
+
+      // On Android, automatically fall back to popup: true while surfacing the real err.message
+      if (isCapacitorAndroidRuntime()) {
+        void startPopupFallback(msg, true);
+      } else {
+        await cleanup();
+        reportError(msg);
+        return null;
+      }
+    }
 
     return {
       stop: async () => {
-        try {
-          await SpeechRecognition.stop();
-        } catch {
-          // ignore stop errors
-        }
+        stoppedByUser = true;
+        clearAllTimers();
+        await safeStopNativeSpeech();
         if (latestPartial) {
           callbacks.onFinalResult?.(latestPartial);
           latestPartial = '';
@@ -448,14 +665,7 @@ export async function startNativeSpeechRecognition(
   } catch (err) {
     await cleanup();
     const msg = extractSpeechErrorMessage(err);
-    const lower = msg.toLowerCase();
-    if (lower.includes('permission') || lower.includes('denied')) {
-      callbacks.onError?.('permanently_denied', msg);
-    } else if (lower.includes('not available') || lower.includes('unavailable')) {
-      callbacks.onError?.('unavailable', msg);
-    } else {
-      callbacks.onError?.('start_failed', msg);
-    }
+    reportError(msg);
     return null;
   }
 }
