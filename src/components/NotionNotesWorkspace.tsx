@@ -1,14 +1,18 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Camera,
   Check,
   CheckSquare,
   ChevronLeft,
   ChevronRight,
   Database,
   Edit3,
+  ExternalLink,
   Folder,
   FolderPlus,
+  ImagePlus,
   LayoutGrid,
+  Link2,
   List,
   Pin,
   Plus,
@@ -33,6 +37,7 @@ import {
   inferDimensionFromFolder,
 } from '../data/dimensions';
 import { getLogicalTodayKey } from '../utils/logicalDate';
+import { compressImageFiles } from '../utils/imageAttachment';
 import { EntryEditModal } from './EntryEditModal';
 import type {
   AppLanguage,
@@ -131,6 +136,35 @@ const VIRTUAL_TODO = '__TODO__';
 const VIRTUAL_SHOPPING = '__SHOPPING__';
 const PAGE_SIZE = 20;
 const CORE_FILTER_FOLDERS = ['งานและโปรเจกต์', 'สุขภาพ', 'การเงิน', 'คลังไอเดีย'];
+const VIEW_PREFS_STORAGE_KEY = 'cattery_db_view_modes_v1';
+
+function loadSavedViewModePrefs(): Record<string, DatabaseViewMode> {
+  if (typeof window === 'undefined') return {};
+  try {
+    const raw = window.localStorage.getItem(VIEW_PREFS_STORAGE_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object') return {};
+    const result: Record<string, DatabaseViewMode> = {};
+    for (const [key, val] of Object.entries(parsed)) {
+      if (val === 'list' || val === 'gallery' || val === 'checklist') {
+        result[key] = val;
+      }
+    }
+    return result;
+  } catch {
+    return {};
+  }
+}
+
+function saveViewModePrefs(prefs: Record<string, DatabaseViewMode>): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(VIEW_PREFS_STORAGE_KEY, JSON.stringify(prefs));
+  } catch {
+    // Ignore storage quota or private mode errors
+  }
+}
 
 interface DatabaseTemplatePreset {
   id: DatabaseTemplateId;
@@ -145,7 +179,33 @@ interface DatabaseTemplatePreset {
   fields: DatabaseFieldDef[];
 }
 
+const COLLECTION_STATUS_OPTIONS = ['สะสมแล้ว', 'อยากได้', 'กำลังอ่าน/ดู', 'จบแล้ว'];
+
+const COLLECTION_DEFAULT_FIELDS: DatabaseFieldDef[] = [
+  { id: 'creator', name: 'รายละเอียดเพิ่มเติม / ผู้แต่ง / ช่องทาง', type: 'text' },
+  { id: 'link', name: 'ลิงก์อ้างอิง (URL)', type: 'url' },
+  {
+    id: 'progress',
+    name: 'สถานะ',
+    type: 'select',
+    options: COLLECTION_STATUS_OPTIONS,
+  },
+  { id: 'rating', name: 'คะแนนความประทับใจ', type: 'rating' },
+];
+
 const DATABASE_TEMPLATES: DatabaseTemplatePreset[] = [
+  {
+    id: 'collection',
+    emoji: '🖼️',
+    titleTh: 'คอลเลกชัน & รีวิว',
+    titleEn: 'Collection & Reviews',
+    descTh: 'เก็บของสะสม หนังสือ ซีรีส์ คาเฟ่ พร้อมรูปปก ลิงก์ สถานะ และดาวรีวิว (การ์ด 2 คอลัมน์)',
+    descEn: 'Collectibles, books, series & cafes with cover photo, link, status & rating (2-col grid)',
+    defaultFolderTh: 'คอลเลกชัน & รีวิว',
+    defaultFolderEn: 'Collection & Reviews',
+    defaultViewMode: 'gallery',
+    fields: COLLECTION_DEFAULT_FIELDS,
+  },
   {
     id: 'general',
     emoji: '📝',
@@ -163,27 +223,6 @@ const DATABASE_TEMPLATES: DatabaseTemplatePreset[] = [
         type: 'select',
         options: ['บันทึกใหม่', 'กำลังสรุป', 'เก็บเข้าคลัง'],
       },
-    ],
-  },
-  {
-    id: 'books_series',
-    emoji: '📚',
-    titleTh: 'รีวิวหนังสือ / ซีรีส์',
-    titleEn: 'Book & Series Reviews',
-    descTh: 'เก็บชื่อเรื่อง ผู้แต่ง/ช่องทาง สถานะ และให้คะแนนดาว 1–5',
-    descEn: 'Track titles, author/platform, status, and 1–5 star ratings',
-    defaultFolderTh: 'รีวิวหนังสือ & ซีรีส์',
-    defaultFolderEn: 'Books & Series',
-    defaultViewMode: 'gallery',
-    fields: [
-      { id: 'creator', name: 'ผู้แต่ง / ช่องทาง', type: 'text' },
-      {
-        id: 'progress',
-        name: 'สถานะ',
-        type: 'select',
-        options: ['อยากอ่าน/ดู', 'กำลังอ่าน/ดู', 'จบแล้ว'],
-      },
-      { id: 'rating', name: 'คะแนนรีวิว', type: 'rating' },
     ],
   },
   {
@@ -233,21 +272,522 @@ const FIELD_TYPE_META: Record<
   { labelTh: string; labelEn: string; emoji: string }
 > = {
   text: { labelTh: 'ข้อความ', labelEn: 'Text', emoji: 'Aa' },
+  url: { labelTh: 'ลิงก์อ้างอิง (URL)', labelEn: 'URL Link', emoji: '🔗' },
   number: { labelTh: 'ตัวเลข / ราคา', labelEn: 'Number / Price', emoji: '#' },
   select: { labelTh: 'สถานะ / แท็ก', labelEn: 'Status / Tag', emoji: '🏷️' },
   date: { labelTh: 'วันที่', labelEn: 'Date', emoji: '📅' },
   rating: { labelTh: 'คะแนนดาว (1-5)', labelEn: 'Star Rating', emoji: '⭐' },
 };
 
+function isCollectionTemplate(templateId?: DatabaseTemplateId): boolean {
+  return templateId === 'collection' || templateId === 'books_series';
+}
+
+/**
+ * Ensures legacy `books_series` folders seamlessly inherit the unified
+ * Collection & Reviews fields (URL link + expanded status tags) without losing user fields.
+ */
+function getEffectiveFolderFields(cfg?: FolderDatabaseConfig): DatabaseFieldDef[] {
+  if (!cfg) return [];
+  const baseFields = cfg.fields || [];
+  if (!isCollectionTemplate(cfg.templateId)) {
+    return baseFields;
+  }
+  const byId = new Map<string, DatabaseFieldDef>();
+  baseFields.forEach((f) => byId.set(f.id, { ...f }));
+
+  const existingProgress = byId.get('progress');
+  if (existingProgress && existingProgress.type === 'select') {
+    const mergedOptions = Array.from(
+      new Set([...COLLECTION_STATUS_OPTIONS, ...(existingProgress.options || [])])
+    );
+    byId.set('progress', { ...existingProgress, options: mergedOptions });
+  }
+
+  const ordered: DatabaseFieldDef[] = [];
+  const seen = new Set<string>();
+  for (const def of COLLECTION_DEFAULT_FIELDS) {
+    const existing = byId.get(def.id);
+    if (existing) {
+      ordered.push(existing);
+      seen.add(def.id);
+    } else if (cfg.templateId === 'books_series') {
+      // Automatically upgrade legacy books_series schema with the missing URL field
+      ordered.push({ ...def });
+      seen.add(def.id);
+    }
+  }
+  baseFields.forEach((f) => {
+    if (!seen.has(f.id)) {
+      ordered.push(byId.get(f.id) || f);
+      seen.add(f.id);
+    }
+  });
+  return ordered;
+}
+
+function normalizeSafeExternalUrl(raw?: string | number | boolean): string | null {
+  if (typeof raw !== 'string') return null;
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  if (/^(javascript|data|vbscript|file):/i.test(trimmed)) return null;
+  const candidate = /^https?:\/\//i.test(trimmed)
+    ? trimmed
+    : /^[a-z0-9-]+(\.[a-z0-9-]+)+(\/.*)?$/i.test(trimmed)
+    ? `https://${trimmed}`
+    : '';
+  if (!candidate) return null;
+  try {
+    const parsed = new URL(candidate);
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return null;
+    return parsed.toString();
+  } catch {
+    return null;
+  }
+}
+
+function getUrlHostLabel(safeUrl: string): string {
+  try {
+    return new URL(safeUrl).hostname.replace(/^www\./i, '');
+  } catch {
+    return safeUrl;
+  }
+}
+
+const DIRECT_IMAGE_EXT_RE = /\.(jpe?g|png|webp|gif|avif|bmp|jfif|svg)$/i;
+const DIRECT_IMAGE_HOST_HINTS = [
+  'images.unsplash.com',
+  'images.pexels.com',
+  'i.imgur.com',
+  'i.pinimg.com',
+  'pbs.twimg.com',
+  'lh3.googleusercontent.com',
+  'lh4.googleusercontent.com',
+  'lh5.googleusercontent.com',
+  'lh6.googleusercontent.com',
+  'i.redd.it',
+  'cdn.pixabay.com',
+  'res.cloudinary.com',
+  'images.ctfassets.net',
+  'upload.wikimedia.org',
+  'media.tenor.com',
+  'media.giphy.com',
+  'img.susercontent.com',
+  'cf.shopee.',
+  'm.media-amazon.com',
+  'img.wongnai.com',
+  'picsum.photos',
+  'f.ptcdn.info',
+];
+
+function isLikelyDirectImageUrl(safeUrl: string): boolean {
+  try {
+    const parsed = new URL(safeUrl);
+    if (DIRECT_IMAGE_EXT_RE.test(parsed.pathname)) return true;
+    const host = parsed.hostname.toLowerCase();
+    if (
+      DIRECT_IMAGE_HOST_HINTS.some(
+        (h) => host === h || host.endsWith(`.${h}`) || host.includes(h)
+      )
+    ) {
+      return true;
+    }
+    const formatParam =
+      parsed.searchParams.get('format') ||
+      parsed.searchParams.get('fm') ||
+      parsed.searchParams.get('ext') ||
+      '';
+    if (/^(jpe?g|png|webp|gif|avif)$/i.test(formatParam)) return true;
+    if (DIRECT_IMAGE_EXT_RE.test(parsed.search)) return true;
+    return false;
+  } catch {
+    return false;
+  }
+}
+
+function getEntryExternalCoverUrl(
+  entry: BuJoEntry,
+  entryFields: DatabaseFieldDef[]
+): string | null {
+  if (!entry.customProps) return null;
+  const candidates: string[] = [];
+  for (const field of entryFields) {
+    if (field.type === 'url') {
+      const safe = normalizeSafeExternalUrl(entry.customProps[field.id]);
+      if (safe && !candidates.includes(safe)) {
+        candidates.push(safe);
+      }
+    }
+  }
+  const fallbackLink = normalizeSafeExternalUrl(entry.customProps.link);
+  if (fallbackLink && !candidates.includes(fallbackLink)) {
+    candidates.push(fallbackLink);
+  }
+  if (candidates.length === 0) return null;
+  return candidates.find((u) => isLikelyDirectImageUrl(u)) || candidates[0];
+}
+
+interface ExternalCoverImageProps {
+  src: string;
+  alt: string;
+  fallbackIcon: string;
+  variant: 'card' | 'detail';
+  isEn?: boolean;
+}
+
+const ExternalCoverImage: React.FC<ExternalCoverImageProps> = ({
+  src,
+  alt,
+  fallbackIcon,
+  variant,
+  isEn = false,
+}) => {
+  const imgRef = useRef<HTMLImageElement | null>(null);
+  const [status, setStatus] = useState<'loading' | 'loaded' | 'error'>('loading');
+
+  useEffect(() => {
+    setStatus('loading');
+    const el = imgRef.current;
+    if (el && el.complete) {
+      setStatus(el.naturalWidth > 0 ? 'loaded' : 'error');
+    }
+  }, [src]);
+
+  if (variant === 'detail') {
+    return (
+      <>
+        {status === 'loaded' ? (
+          <div className="relative w-full max-h-[44vh] flex items-center justify-center bg-[#111814] overflow-hidden">
+            <img
+              ref={imgRef}
+              src={src}
+              alt={alt}
+              referrerPolicy="no-referrer"
+              onLoad={() => setStatus('loaded')}
+              onError={() => setStatus('error')}
+              className="w-full max-h-[44vh] object-contain"
+            />
+            <span className="absolute bottom-2.5 left-3 px-2 py-0.5 rounded-lg bg-black/55 backdrop-blur-xs text-white/90 text-[10px] font-medium inline-flex items-center gap-1">
+              <Link2 className="w-2.5 h-2.5 shrink-0" />
+              <span>{isEn ? 'From URL' : 'ภาพปกจากลิงก์'}</span>
+            </span>
+          </div>
+        ) : (
+          <div className="relative h-32 w-full bg-gradient-to-br from-[#EDF5F0] via-[#FAF8F4] to-[#E6F1EA] dark:from-[#132119] dark:via-[#111915] dark:to-[#18261E] flex items-center justify-center overflow-hidden">
+            <span className="text-5xl select-none" aria-hidden="true">
+              {fallbackIcon}
+            </span>
+            {status === 'loading' && (
+              <img
+                ref={imgRef}
+                src={src}
+                alt=""
+                aria-hidden="true"
+                referrerPolicy="no-referrer"
+                onLoad={() => setStatus('loaded')}
+                onError={() => setStatus('error')}
+                className="absolute w-1 h-1 opacity-0 pointer-events-none"
+              />
+            )}
+          </div>
+        )}
+      </>
+    );
+  }
+
+  return (
+    <div className="relative w-full h-full">
+      {status !== 'loaded' && (
+        <div className="w-full h-full flex flex-col items-center justify-center gap-1 select-none">
+          <span className="text-3xl sm:text-4xl drop-shadow-2xs" aria-hidden="true">
+            {fallbackIcon}
+          </span>
+        </div>
+      )}
+      {status !== 'error' && (
+        <img
+          ref={imgRef}
+          src={src}
+          alt={alt}
+          loading="lazy"
+          referrerPolicy="no-referrer"
+          onLoad={() => setStatus('loaded')}
+          onError={() => setStatus('error')}
+          className={`absolute inset-0 w-full h-full object-cover transition-all duration-300 group-hover:scale-[1.03] ${
+            status === 'loaded' ? 'opacity-100' : 'opacity-0 pointer-events-none'
+          }`}
+        />
+      )}
+    </div>
+  );
+};
+
+interface ListRowThumbnailProps {
+  uploadedSrc?: string | null;
+  externalSrc?: string | null;
+  fallbackIcon: string;
+  alt: string;
+  onClick: () => void;
+}
+
+const ListRowThumbnail: React.FC<ListRowThumbnailProps> = ({
+  uploadedSrc,
+  externalSrc,
+  fallbackIcon,
+  alt,
+  onClick,
+}) => {
+  const effectiveSrc = uploadedSrc || externalSrc || null;
+  const isExternal = !uploadedSrc && Boolean(externalSrc);
+  const imgRef = useRef<HTMLImageElement | null>(null);
+  const [status, setStatus] = useState<'loading' | 'loaded' | 'error'>(
+    effectiveSrc ? (uploadedSrc ? 'loaded' : 'loading') : 'error'
+  );
+
+  useEffect(() => {
+    if (!effectiveSrc) {
+      setStatus('error');
+      return;
+    }
+    setStatus(uploadedSrc ? 'loaded' : 'loading');
+    const el = imgRef.current;
+    if (el && el.complete) {
+      setStatus(el.naturalWidth > 0 ? 'loaded' : 'error');
+    }
+  }, [effectiveSrc, uploadedSrc]);
+
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-label={alt}
+      className="relative w-11 h-11 rounded-xl overflow-hidden border border-black/8 dark:border-white/10 bg-gradient-to-br from-[#F4F8F5] via-[#FAF8F4] to-[#EEF4EF] dark:from-[#132019] dark:via-[#111915] dark:to-[#17241D] flex items-center justify-center shrink-0 hover:border-[#2F6B4F]/50 transition-colors"
+    >
+      {status !== 'loaded' && (
+        <span className="text-lg select-none" aria-hidden="true">
+          {fallbackIcon}
+        </span>
+      )}
+      {effectiveSrc && status !== 'error' && (
+        <img
+          ref={imgRef}
+          src={effectiveSrc}
+          alt={alt}
+          loading={isExternal ? 'lazy' : undefined}
+          referrerPolicy={isExternal ? 'no-referrer' : undefined}
+          onLoad={() => setStatus('loaded')}
+          onError={() => setStatus('error')}
+          className={`absolute inset-0 w-full h-full object-cover transition-opacity duration-200 ${
+            status === 'loaded' ? 'opacity-100' : 'opacity-0 pointer-events-none'
+          }`}
+        />
+      )}
+    </button>
+  );
+};
+
+interface UrlFieldWithLivePreviewProps {
+  value: string;
+  onChange: (next: string) => void;
+  isEn: boolean;
+  hasUploadedCover?: boolean;
+  fallbackIcon?: string;
+}
+
+const UrlFieldWithLivePreview: React.FC<UrlFieldWithLivePreviewProps> = ({
+  value,
+  onChange,
+  isEn,
+  hasUploadedCover = false,
+  fallbackIcon = '🖼️',
+}) => {
+  const safeUrl = normalizeSafeExternalUrl(value);
+  const [debouncedUrl, setDebouncedUrl] = useState<string | null>(safeUrl);
+  const [previewStatus, setPreviewStatus] = useState<'idle' | 'loading' | 'loaded' | 'error'>(
+    safeUrl ? 'loading' : 'idle'
+  );
+  const previewImgRef = useRef<HTMLImageElement | null>(null);
+
+  useEffect(() => {
+    if (!safeUrl) {
+      setDebouncedUrl(null);
+      setPreviewStatus('idle');
+      return;
+    }
+    if (safeUrl === debouncedUrl) {
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      setDebouncedUrl(safeUrl);
+      setPreviewStatus('loading');
+    }, 220);
+    return () => window.clearTimeout(timer);
+  }, [safeUrl, debouncedUrl]);
+
+  useEffect(() => {
+    if (!debouncedUrl) return;
+    const el = previewImgRef.current;
+    if (el && el.complete) {
+      setPreviewStatus(el.naturalWidth > 0 ? 'loaded' : 'error');
+    }
+  }, [debouncedUrl]);
+
+  const looksLikeImage = debouncedUrl ? isLikelyDirectImageUrl(debouncedUrl) : false;
+
+  return (
+    <div className="relative space-y-2">
+      <div className="flex items-center gap-2">
+        <div className="relative flex-1 min-w-0">
+          <Link2 className="w-3.5 h-3.5 text-[#5E6B63] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+          <input
+            type="url"
+            inputMode="url"
+            value={value}
+            onChange={(e) => onChange(e.target.value)}
+            placeholder={
+              isEn
+                ? 'https://... (webpage or direct image URL)'
+                : 'วางลิงก์เว็บ ร้านค้า หรือลิงก์รูปภาพโดยตรง (https://...)'
+            }
+            className="w-full min-h-[42px] rounded-xl border border-black/12 dark:border-white/15 bg-[#FAF8F4] dark:bg-[#101714] pl-8 pr-3 text-sm"
+          />
+        </div>
+        {safeUrl && (
+          <a
+            href={safeUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="min-h-[42px] px-3 rounded-xl bg-sky-500/12 text-sky-700 dark:text-sky-300 border border-sky-500/25 hover:bg-sky-500/20 text-xs font-semibold inline-flex items-center gap-1 whitespace-nowrap shrink-0 transition-colors"
+          >
+            <ExternalLink className="w-3.5 h-3.5 shrink-0" />
+            <span>{isEn ? 'Open' : 'เปิดลิงก์'}</span>
+          </a>
+        )}
+      </div>
+
+      {/* Hidden probe to test any pasted URL seamlessly */}
+      {debouncedUrl && previewStatus === 'loading' && (
+        <img
+          key={debouncedUrl}
+          ref={previewImgRef}
+          src={debouncedUrl}
+          alt=""
+          aria-hidden="true"
+          referrerPolicy="no-referrer"
+          onLoad={() => setPreviewStatus('loaded')}
+          onError={() => setPreviewStatus('error')}
+          className="absolute top-0 left-0 w-1 h-1 opacity-0 pointer-events-none"
+        />
+      )}
+
+      {/* Live Preview: Loaded Direct Image */}
+      {debouncedUrl && previewStatus === 'loaded' && (
+        <div className="rounded-2xl border border-[#2F6B4F]/25 bg-[#F4F8F5] dark:bg-[#132019] p-2.5 flex items-center gap-3">
+          <div className="w-20 h-16 rounded-xl overflow-hidden bg-black/5 dark:bg-black/30 border border-black/8 dark:border-white/10 shrink-0">
+            <img
+              src={debouncedUrl}
+              alt={isEn ? 'Cover preview from link' : 'ตัวอย่างรูปปกจากลิงก์'}
+              referrerPolicy="no-referrer"
+              onError={() => setPreviewStatus('error')}
+              className="w-full h-full object-cover"
+            />
+          </div>
+          <div className="min-w-0 flex-1 space-y-0.5">
+            <div className="text-xs font-semibold text-[#2F6B4F] dark:text-[#7AC49D] flex items-center gap-1">
+              <Check className="w-3.5 h-3.5 shrink-0" />
+              <span className="truncate">
+                {hasUploadedCover
+                  ? isEn
+                    ? 'Image URL preview ready'
+                    : 'ดึงตัวอย่างรูปจากลิงก์ได้แล้ว'
+                  : isEn
+                  ? 'Auto cover image ready'
+                  : 'ใช้เป็นรูปภาพปกให้อัตโนมัติ'}
+              </span>
+            </div>
+            <p className="text-[11px] text-[#5E6B63] dark:text-[#98A69D] leading-snug">
+              {hasUploadedCover
+                ? isEn
+                  ? 'Your uploaded device photo will still be used as the main cover.'
+                  : 'รายการนี้มีรูปที่อัปโหลดจากเครื่องแล้ว ระบบจะใช้รูปจากเครื่องเป็นปกหลัก'
+                : isEn
+                ? 'This image will appear on your 2-column card and detail view.'
+                : 'ภาพนี้จะแสดงเป็นปกในการ์ด 2 คอลัมน์และหน้าดูรายละเอียดทันที'}
+            </p>
+          </div>
+        </div>
+      )}
+
+      {/* Subtle Loading Hint (only shown when URL looks like an image) */}
+      {debouncedUrl && previewStatus === 'loading' && looksLikeImage && (
+        <div className="rounded-xl border border-black/8 dark:border-white/10 bg-[#FAF8F4] dark:bg-white/5 px-3 py-2 text-[11px] text-[#5E6B63] dark:text-[#98A69D] flex items-center gap-2">
+          <span className="w-2 h-2 rounded-full bg-[#2F6B4F] animate-pulse shrink-0" />
+          <span>
+            {isEn ? 'Loading image preview from link...' : 'กำลังโหลดตัวอย่างรูปภาพจากลิงก์...'}
+          </span>
+        </div>
+      )}
+
+      {/* Graceful Fallback Notice (only when URL looks like an image but source blocks hotlinking/fails) */}
+      {debouncedUrl && previewStatus === 'error' && looksLikeImage && (
+        <div className="rounded-xl border border-black/8 dark:border-white/10 bg-[#FAF8F4] dark:bg-white/5 px-3 py-2 flex items-center gap-2.5 text-[11px] text-[#5E6B63] dark:text-[#98A69D]">
+          <span className="w-8 h-8 rounded-lg bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 flex items-center justify-center text-base shrink-0">
+            {fallbackIcon}
+          </span>
+          <span className="leading-snug">
+            {isEn
+              ? 'This host does not allow direct image display — the category icon will appear instead, and the link stays clickable.'
+              : 'เว็บต้นทางไม่อนุญาตให้ดึงรูปโดยตรง — ระบบจะแสดงไอคอนหมวดหมู่แทน และยังกดเปิดลิงก์ได้ตามปกติ'}
+          </span>
+        </div>
+      )}
+    </div>
+  );
+};
+
+function splitEntryTitleAndNote(content: string): { title: string; note: string } {
+  const normalized = (content || '').replace(/\r\n/g, '\n').trim();
+  if (!normalized) return { title: '', note: '' };
+  const newlineIdx = normalized.indexOf('\n');
+  if (newlineIdx === -1) {
+    return { title: normalized, note: '' };
+  }
+  return {
+    title: normalized.slice(0, newlineIdx).trim(),
+    note: normalized.slice(newlineIdx + 1).trim(),
+  };
+}
+
+function getStatusBadgeToneClass(statusText: string): string {
+  const s = statusText.trim();
+  if (s === 'อยากได้' || s.includes('อยาก')) {
+    return 'bg-amber-500/14 text-amber-800 dark:text-amber-300 border border-amber-500/25';
+  }
+  if (s === 'กำลังอ่าน/ดู' || s.includes('กำลัง')) {
+    return 'bg-sky-500/14 text-sky-800 dark:text-sky-300 border border-sky-500/25';
+  }
+  return 'bg-[#2F6B4F]/12 text-[#2F6B4F] dark:text-[#86CFA9] border border-[#2F6B4F]/20';
+}
+
 function getDefaultFolderConfig(folderName: string): FolderDatabaseConfig {
   const lower = folderName.toLowerCase();
-  if (lower.includes('หนังสือ') || lower.includes('ซีรีส์') || lower.includes('book') || lower.includes('หนัง')) {
-    const preset = DATABASE_TEMPLATES.find((t) => t.id === 'books_series')!;
+  if (
+    lower.includes('คอลเลกชัน') ||
+    lower.includes('ของสะสม') ||
+    lower.includes('collection') ||
+    lower.includes('คาเฟ่') ||
+    lower.includes('รีวิว') ||
+    lower.includes('หนังสือ') ||
+    lower.includes('ซีรีส์') ||
+    lower.includes('book') ||
+    lower.includes('หนัง')
+  ) {
+    const preset = DATABASE_TEMPLATES.find((t) => t.id === 'collection')!;
     return {
       templateId: preset.id,
       viewMode: preset.defaultViewMode,
       icon: preset.emoji,
-      fields: preset.fields,
+      fields: preset.fields.map((f) => ({ ...f })),
     };
   }
   if (lower.includes('ซื้อ') || lower.includes('shop') || lower.includes('อยากได้')) {
@@ -256,7 +796,7 @@ function getDefaultFolderConfig(folderName: string): FolderDatabaseConfig {
       templateId: preset.id,
       viewMode: preset.defaultViewMode,
       icon: preset.emoji,
-      fields: preset.fields,
+      fields: preset.fields.map((f) => ({ ...f })),
     };
   }
   return {
@@ -317,25 +857,32 @@ export const NotionNotesWorkspace: React.FC<NotionNotesWorkspaceProps> = ({
   const [searchQuery, setSearchQuery] = useState(initialQuery || '');
   const [selectedTag, setSelectedTag] = useState<string | null>(null);
   const [currentPage, setCurrentPage] = useState(1);
-  const [localViewModes, setLocalViewModes] = useState<Record<string, DatabaseViewMode>>({
-    [VIRTUAL_ALL]: 'list',
-    [VIRTUAL_TODO]: 'checklist',
-    [VIRTUAL_SHOPPING]: 'checklist',
-  });
+  const [savedViewModes, setSavedViewModes] = useState<Record<string, DatabaseViewMode>>(() =>
+    loadSavedViewModePrefs()
+  );
 
   // Modals / Bottom Sheets
   const [showAddItemSheet, setShowAddItemSheet] = useState(false);
+  const [editingItemEntryId, setEditingItemEntryId] = useState<string | null>(null);
   const [showCreateDbSheet, setShowCreateDbSheet] = useState(false);
   const [showPropsSheet, setShowPropsSheet] = useState(false);
   const [editingEntry, setEditingEntry] = useState<BuJoEntry | null>(null);
+  const [detailEntryId, setDetailEntryId] = useState<string | null>(null);
+  const [detailImageIndex, setDetailImageIndex] = useState(0);
   const [editingCustomPropsEntry, setEditingCustomPropsEntry] = useState<BuJoEntry | null>(null);
   const [customPropsEditDraft, setCustomPropsEditDraft] = useState<
     Record<string, string | number | boolean>
   >({});
 
+  const detailEntry = useMemo(
+    () => (detailEntryId ? entries.find((e) => e.id === detailEntryId) || null : null),
+    [detailEntryId, entries]
+  );
+
   // Support Android System Back Gesture & Escape for Notes bottom sheets & modals
   useEffect(() => {
     if (
+      !detailEntryId &&
       !editingCustomPropsEntry &&
       !editingEntry &&
       !showPropsSheet &&
@@ -356,6 +903,17 @@ export const NotionNotesWorkspace: React.FC<NotionNotesWorkspaceProps> = ({
         e.preventDefault();
         return;
       }
+      if (showAddItemSheet) {
+        setShowAddItemSheet(false);
+        setEditingItemEntryId(null);
+        e.preventDefault();
+        return;
+      }
+      if (detailEntryId) {
+        setDetailEntryId(null);
+        e.preventDefault();
+        return;
+      }
       if (showPropsSheet) {
         setShowPropsSheet(false);
         e.preventDefault();
@@ -364,32 +922,38 @@ export const NotionNotesWorkspace: React.FC<NotionNotesWorkspaceProps> = ({
       if (showCreateDbSheet) {
         setShowCreateDbSheet(false);
         e.preventDefault();
-        return;
-      }
-      if (showAddItemSheet) {
-        setShowAddItemSheet(false);
-        e.preventDefault();
       }
     };
     window.addEventListener('cattery:close-topmost-modal', handleCloseTopmost);
     return () => window.removeEventListener('cattery:close-topmost-modal', handleCloseTopmost);
-  }, [editingCustomPropsEntry, editingEntry, showPropsSheet, showCreateDbSheet, showAddItemSheet]);
+  }, [
+    detailEntryId,
+    editingCustomPropsEntry,
+    editingEntry,
+    showPropsSheet,
+    showCreateDbSheet,
+    showAddItemSheet,
+  ]);
 
   // Create Database state
-  const [newDbTemplateId, setNewDbTemplateId] = useState<DatabaseTemplateId>('books_series');
+  const [newDbTemplateId, setNewDbTemplateId] = useState<DatabaseTemplateId>('collection');
   const [newDbName, setNewDbName] = useState('');
 
   // Add Custom Property state
   const [newFieldName, setNewFieldName] = useState('');
   const [newFieldType, setNewFieldType] = useState<DatabaseFieldType>('text');
-  const [newFieldOptionsText, setNewFieldOptionsText] = useState('รอทำ, กำลังทำ, เสร็จแล้ว');
+  const [newFieldOptionsText, setNewFieldOptionsText] = useState('สะสมแล้ว, อยากได้, กำลังอ่าน/ดู, จบแล้ว');
   const [newFieldUnit, setNewFieldUnit] = useState('');
 
-  // Add Item Sheet state (for Folder Entries)
+  // Add / Edit Item Sheet state (for Folder Entries & Collection/Reviews)
+  const [itemTitle, setItemTitle] = useState('');
+  const [itemNote, setItemNote] = useState('');
   const [itemContent, setItemContent] = useState('');
   const [itemType] = useState<BuJoEntryType>('note');
   const [itemDate, setItemDate] = useState(todayKey);
   const [itemExpense, setItemExpense] = useState('');
+  const [itemImages, setItemImages] = useState<string[]>([]);
+  const [isCompressingPhotos, setIsCompressingPhotos] = useState(false);
   const [itemCustomProps, setItemCustomProps] = useState<Record<string, string | number | boolean>>(
     {}
   );
@@ -424,24 +988,44 @@ export const NotionNotesWorkspace: React.FC<NotionNotesWorkspaceProps> = ({
 
   const activeFolderConfig: FolderDatabaseConfig = useMemo(() => {
     if (!isFolderDb) {
+      const defaultVirtualMode: DatabaseViewMode = isVirtualAll ? 'list' : 'checklist';
       return {
         templateId: isVirtualTodo ? 'todo' : isVirtualShopping ? 'shopping' : 'general',
-        viewMode: localViewModes[activeDb] || (isVirtualAll ? 'list' : 'checklist'),
+        viewMode: savedViewModes[activeDb] || defaultVirtualMode,
         fields: [],
       };
     }
     return folderDatabases[activeDb] || getDefaultFolderConfig(activeDb);
-  }, [activeDb, isFolderDb, isVirtualTodo, isVirtualShopping, isVirtualAll, folderDatabases, localViewModes]);
+  }, [
+    activeDb,
+    isFolderDb,
+    isVirtualTodo,
+    isVirtualShopping,
+    isVirtualAll,
+    folderDatabases,
+    savedViewModes,
+  ]);
 
-  const activeViewMode: DatabaseViewMode = isFolderDb
-    ? activeFolderConfig.viewMode || 'list'
-    : localViewModes[activeDb] || (isVirtualAll ? 'list' : 'checklist');
+  const activeViewMode: DatabaseViewMode = useMemo(() => {
+    if (isFolderDb) {
+      return (
+        savedViewModes[activeDb] ??
+        folderDatabases[activeDb]?.viewMode ??
+        getDefaultFolderConfig(activeDb).viewMode ??
+        'list'
+      );
+    }
+    return savedViewModes[activeDb] ?? (isVirtualAll ? 'list' : 'checklist');
+  }, [activeDb, isFolderDb, isVirtualAll, savedViewModes, folderDatabases]);
 
   const handleSetViewMode = (mode: DatabaseViewMode) => {
+    setSavedViewModes((prev) => {
+      const next = { ...prev, [activeDb]: mode };
+      saveViewModePrefs(next);
+      return next;
+    });
     if (isFolderDb && onUpdateFolderDatabase) {
       onUpdateFolderDatabase(activeDb, { ...activeFolderConfig, viewMode: mode });
-    } else {
-      setLocalViewModes((prev) => ({ ...prev, [activeDb]: mode }));
     }
   };
 
@@ -557,6 +1141,11 @@ export const NotionNotesWorkspace: React.FC<NotionNotesWorkspaceProps> = ({
       icon: preset.emoji,
       fields: preset.fields.map((f) => ({ ...f })),
     });
+    setSavedViewModes((prev) => {
+      const next = { ...prev, [cleanName]: preset.defaultViewMode };
+      saveViewModePrefs(next);
+      return next;
+    });
     setActiveDb(cleanName);
     setNewDbName('');
     setShowCreateDbSheet(false);
@@ -602,9 +1191,82 @@ export const NotionNotesWorkspace: React.FC<NotionNotesWorkspaceProps> = ({
     });
   };
 
+  const isActiveCollectionMode = isFolderDb && isCollectionTemplate(activeFolderConfig.templateId);
+
+  const openAddItemSheet = () => {
+    setEditingItemEntryId(null);
+    setItemTitle('');
+    setItemNote('');
+    setItemContent('');
+    setItemDate(todayKey);
+    setItemExpense('');
+    setItemImages([]);
+    setItemCustomProps({});
+    setShowAddItemSheet(true);
+  };
+
+  const openEditEntrySmart = (entry: BuJoEntry) => {
+    const entryFolder = entry.folder || 'หน้าหลัก';
+    const entryCfg = folderDatabases[entryFolder] || getDefaultFolderConfig(entryFolder);
+    if (isCollectionTemplate(entryCfg.templateId)) {
+      const { title, note } = splitEntryTitleAndNote(entry.content);
+      setEditingItemEntryId(entry.id);
+      setItemTitle(title);
+      setItemNote(note);
+      setItemContent(entry.content);
+      setItemDate(entry.date);
+      setItemExpense(entry.expenseAmount ? String(entry.expenseAmount) : '');
+      setItemImages(entry.images || []);
+      setItemCustomProps({ ...(entry.customProps || {}) });
+      setShowAddItemSheet(true);
+      return;
+    }
+    setEditingEntry(entry);
+  };
+
+  const handlePickItemImages = async (files: FileList | null) => {
+    if (!files || files.length === 0) return;
+    const remaining = Math.max(0, 4 - itemImages.length);
+    if (remaining <= 0) return;
+    setIsCompressingPhotos(true);
+    try {
+      // Auto-compress cover/collection photos to max 800px width/dimension at 0.75 JPEG quality
+      const compressed = await compressImageFiles(files, remaining, 800, 0.75);
+      if (compressed.length > 0) {
+        setItemImages((prev) => [...prev, ...compressed].slice(0, 4));
+      }
+    } finally {
+      setIsCompressingPhotos(false);
+    }
+  };
+
+  const editingTargetEntry = useMemo(
+    () => (editingItemEntryId ? entries.find((e) => e.id === editingItemEntryId) || null : null),
+    [editingItemEntryId, entries]
+  );
+
+  const formFolderConfig: FolderDatabaseConfig = useMemo(() => {
+    if (editingTargetEntry) {
+      const f = editingTargetEntry.folder || 'หน้าหลัก';
+      return folderDatabases[f] || getDefaultFolderConfig(f);
+    }
+    return activeFolderConfig;
+  }, [editingTargetEntry, folderDatabases, activeFolderConfig]);
+
+  const isFormCollectionMode = Boolean(
+    editingTargetEntry
+      ? isCollectionTemplate(formFolderConfig.templateId)
+      : isActiveCollectionMode
+  );
+
+  const formFields = useMemo(
+    () => getEffectiveFolderFields(formFolderConfig),
+    [formFolderConfig]
+  );
+
   const handleSaveNewItem = (e: React.FormEvent) => {
     e.preventDefault();
-    if (isVirtualTodo) {
+    if (isVirtualTodo && !editingTargetEntry) {
       if (!todoTitle.trim() || !onAddTodoItem) return;
       onAddTodoItem({
         title: todoTitle.trim(),
@@ -618,7 +1280,7 @@ export const NotionNotesWorkspace: React.FC<NotionNotesWorkspaceProps> = ({
       return;
     }
 
-    if (isVirtualShopping) {
+    if (isVirtualShopping && !editingTargetEntry) {
       if (!shopName.trim() || !onAddShoppingItem) return;
       const numPrice = Number(shopPrice);
       onAddShoppingItem({
@@ -643,43 +1305,89 @@ export const NotionNotesWorkspace: React.FC<NotionNotesWorkspaceProps> = ({
       return;
     }
 
-    if (!itemContent.trim() || !onAddEntry) return;
-    const targetFolder = isFolderDb ? activeDb : 'หน้าหลัก';
+    const combinedContent = isFormCollectionMode
+      ? [itemTitle.trim(), itemNote.trim()].filter(Boolean).join('\n')
+      : itemContent.trim();
+
+    if (!combinedContent && itemImages.length === 0) return;
+
+    const finalContent =
+      combinedContent || (isEn ? 'Untitled collection item' : 'รายการคอลเลกชันใหม่');
     const validAmt = Number(itemExpense) > 0 ? Number(itemExpense) : undefined;
     const cleanedProps: Record<string, string | number | boolean> = {};
     Object.entries(itemCustomProps).forEach(([k, v]) => {
-      if (v !== '' && v !== undefined && v !== null) cleanedProps[k] = v;
+      if (v === '' || v === undefined || v === null) return;
+      const def = formFields.find((f) => f.id === k);
+      if (def?.type === 'rating' && Number(v) <= 0) return;
+      if (typeof v === 'string' && !v.trim()) return;
+      cleanedProps[k] = typeof v === 'string' ? v.trim() : v;
     });
+
+    if (editingTargetEntry) {
+      onUpdateEntry(editingTargetEntry.id, {
+        content: finalContent,
+        date: itemDate || editingTargetEntry.date,
+        images: itemImages,
+        expenseAmount: validAmt,
+        expenseCategory: validAmt
+          ? editingTargetEntry.expenseCategory ||
+            inferDefaultExpenseCategory({
+              type: editingTargetEntry.type,
+              folder: editingTargetEntry.folder,
+              topic: editingTargetEntry.topic,
+              content: finalContent,
+            })
+          : undefined,
+        customProps: cleanedProps,
+      });
+      setEditingItemEntryId(null);
+      setItemTitle('');
+      setItemNote('');
+      setItemContent('');
+      setItemExpense('');
+      setItemImages([]);
+      setItemCustomProps({});
+      setShowAddItemSheet(false);
+      onActionToast?.(isEn ? 'Updated item' : 'บันทึกการแก้ไขเรียบร้อยแล้ว');
+      return;
+    }
+
+    if (!onAddEntry) return;
+    const targetFolder = isFolderDb ? activeDb : 'หน้าหลัก';
     const autoTags = inferAutoTags({
       type: itemType,
       topic: targetFolder,
       folder: targetFolder,
-      content: itemContent.trim(),
+      content: finalContent,
       expenseAmount: validAmt,
     });
 
     onAddEntry({
       date: itemDate || todayKey,
       type: activeViewMode === 'checklist' ? 'task' : itemType,
-      content: itemContent.trim(),
+      content: finalContent,
       topic: targetFolder,
       folder: targetFolder,
       tags: autoTags,
       dimension: inferDimensionFromFolder(targetFolder),
+      images: itemImages.length > 0 ? itemImages : undefined,
       expenseAmount: validAmt,
       expenseCategory: validAmt
         ? inferDefaultExpenseCategory({
             type: itemType,
             folder: targetFolder,
             topic: targetFolder,
-            content: itemContent.trim(),
+            content: finalContent,
           })
         : undefined,
       customProps: Object.keys(cleanedProps).length > 0 ? cleanedProps : undefined,
     });
 
+    setItemTitle('');
+    setItemNote('');
     setItemContent('');
     setItemExpense('');
+    setItemImages([]);
     setItemCustomProps({});
     setShowAddItemSheet(false);
     onActionToast?.(
@@ -694,7 +1402,13 @@ export const NotionNotesWorkspace: React.FC<NotionNotesWorkspaceProps> = ({
 
   const saveCustomPropsEditor = () => {
     if (!editingCustomPropsEntry) return;
-    onUpdateEntry(editingCustomPropsEntry.id, { customProps: customPropsEditDraft });
+    const cleaned: Record<string, string | number | boolean> = {};
+    Object.entries(customPropsEditDraft).forEach(([k, v]) => {
+      if (v === '' || v === undefined || v === null) return;
+      if (typeof v === 'string' && !v.trim()) return;
+      cleaned[k] = typeof v === 'string' ? v.trim() : v;
+    });
+    onUpdateEntry(editingCustomPropsEntry.id, { customProps: cleaned });
     setEditingCustomPropsEntry(null);
     onActionToast?.(isEn ? 'Properties updated' : 'อัปเดตคุณสมบัติเรียบร้อยแล้ว');
   };
@@ -712,6 +1426,23 @@ export const NotionNotesWorkspace: React.FC<NotionNotesWorkspaceProps> = ({
           {'★'.repeat(stars)}
           <span className="opacity-35">{'★'.repeat(5 - stars)}</span>
         </span>
+      );
+    }
+    if (field.type === 'url') {
+      const safeUrl = normalizeSafeExternalUrl(rawVal);
+      if (!safeUrl) return null;
+      return (
+        <a
+          key={field.id}
+          href={safeUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+          onClick={(e) => e.stopPropagation()}
+          className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-sky-500/12 text-sky-700 dark:text-sky-300 hover:bg-sky-500/20 text-[11px] font-medium transition-colors"
+        >
+          <ExternalLink className="w-3 h-3 shrink-0" />
+          <span className="max-w-[120px] truncate">{getUrlHostLabel(safeUrl)}</span>
+        </a>
       );
     }
     if (field.type === 'number') {
@@ -732,12 +1463,15 @@ export const NotionNotesWorkspace: React.FC<NotionNotesWorkspaceProps> = ({
       );
     }
     if (field.type === 'select') {
+      const textVal = String(rawVal);
       return (
         <span
           key={field.id}
-          className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-[#2F6B4F]/12 text-[#2F6B4F] dark:text-[#86CFA9] text-[11px] font-medium"
+          className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[11px] font-medium ${getStatusBadgeToneClass(
+            textVal
+          )}`}
         >
-          {String(rawVal)}
+          {textVal}
         </span>
       );
     }
@@ -755,12 +1489,13 @@ export const NotionNotesWorkspace: React.FC<NotionNotesWorkspaceProps> = ({
   const renderFieldInput = (
     field: DatabaseFieldDef,
     value: string | number | boolean | undefined,
-    onChange: (next: string | number) => void
+    onChange: (next: string | number) => void,
+    urlPreviewOpts?: { hasUploadedCover?: boolean; fallbackIcon?: string }
   ) => {
     if (field.type === 'rating') {
       const current = Number(value) || 0;
       return (
-        <div className="flex items-center gap-1">
+        <div className="flex flex-wrap items-center gap-1.5">
           {[1, 2, 3, 4, 5].map((n) => (
             <button
               key={n}
@@ -776,7 +1511,32 @@ export const NotionNotesWorkspace: React.FC<NotionNotesWorkspaceProps> = ({
               <Star className={`w-4 h-4 ${n <= current ? 'fill-current' : ''}`} />
             </button>
           ))}
+          {current > 0 ? (
+            <button
+              type="button"
+              onClick={() => onChange(0)}
+              className="text-[11px] text-[#5E6B63] dark:text-[#98A69D] hover:text-rose-600 px-1.5"
+            >
+              {isEn ? 'Clear' : 'ล้างดาว'}
+            </button>
+          ) : (
+            <span className="text-[11px] text-[#5E6B63] dark:text-[#98A69D] ml-1">
+              {isEn ? 'Optional' : 'ไม่ให้ดาวก็ได้'}
+            </span>
+          )}
         </div>
+      );
+    }
+    if (field.type === 'url') {
+      const strVal = typeof value === 'string' ? value : '';
+      return (
+        <UrlFieldWithLivePreview
+          value={strVal}
+          onChange={(next) => onChange(next)}
+          isEn={isEn}
+          hasUploadedCover={urlPreviewOpts?.hasUploadedCover}
+          fallbackIcon={urlPreviewOpts?.fallbackIcon}
+        />
       );
     }
     if (field.type === 'select' && field.options && field.options.length > 0) {
@@ -850,7 +1610,10 @@ export const NotionNotesWorkspace: React.FC<NotionNotesWorkspaceProps> = ({
       : 'เช็กลิสต์ซื้อของ'
     : getFolderLabel(activeDb, language);
 
-  const activeFields = activeFolderConfig.fields || [];
+  const activeFields = useMemo(
+    () => getEffectiveFolderFields(activeFolderConfig),
+    [activeFolderConfig]
+  );
   const totalCount = isVirtualTodo
     ? filteredTodos.length
     : isVirtualShopping
@@ -971,6 +1734,13 @@ export const NotionNotesWorkspace: React.FC<NotionNotesWorkspaceProps> = ({
                     type="button"
                     onClick={() => {
                       if (activeDb === folder) setActiveDb(VIRTUAL_ALL);
+                      setSavedViewModes((prev) => {
+                        if (!(folder in prev)) return prev;
+                        const next = { ...prev };
+                        delete next[folder];
+                        saveViewModePrefs(next);
+                        return next;
+                      });
                       onDeleteFolder(folder);
                       onActionToast?.(
                         isEn ? `Removed "${folder}"` : `ลบคลัง "${folder}" แล้ว`
@@ -1037,38 +1807,99 @@ export const NotionNotesWorkspace: React.FC<NotionNotesWorkspaceProps> = ({
               )}
             </div>
 
-            {/* 3-Way View Switcher: List / Gallery / Checklist */}
-            <div
-              data-senior-view-switcher="true"
-              className="inline-flex p-0.5 rounded-xl bg-[#FAF8F4] dark:bg-white/5 border border-black/8 dark:border-white/10 shrink-0"
-            >
-              {(
-                [
-                  { id: 'list', icon: List, labelTh: 'รายการ', labelEn: 'List' },
-                  { id: 'gallery', icon: LayoutGrid, labelTh: 'การ์ด', labelEn: 'Gallery' },
-                  { id: 'checklist', icon: CheckSquare, labelTh: 'เช็กลิสต์', labelEn: 'Checklist' },
-                ] as const
-              ).map((v) => {
-                const Icon = v.icon;
-                const active = activeViewMode === v.id;
-                return (
-                  <button
-                    key={v.id}
-                    type="button"
-                    onClick={() => handleSetViewMode(v.id)}
-                    title={isEn ? v.labelEn : v.labelTh}
-                    className={`min-h-[34px] px-2 sm:px-2.5 rounded-lg text-xs font-medium inline-flex items-center justify-center gap-1 transition-colors whitespace-nowrap ${
-                      active
-                        ? 'bg-white dark:bg-[#17211C] text-[#2F6B4F] dark:text-[#7AC49D] shadow-xs'
-                        : 'text-[#5E6B63] dark:text-[#98A69D]'
-                    }`}
-                  >
-                    <Icon className="w-3.5 h-3.5 shrink-0" />
-                    <span className="hidden sm:inline">{isEn ? v.labelEn : v.labelTh}</span>
-                  </button>
-                );
-              })}
-            </div>
+            {/* View Switcher: Gallery (2-Column Grid) vs List (Compact Rows) [+ Checklist for To-Do/Shopping] */}
+            {(() => {
+              const showChecklistOption =
+                isVirtualTodo ||
+                isVirtualShopping ||
+                activeFolderConfig.templateId === 'todo' ||
+                activeFolderConfig.templateId === 'shopping' ||
+                activeViewMode === 'checklist';
+              const viewOptions: ReadonlyArray<{
+                id: DatabaseViewMode;
+                icon: typeof LayoutGrid;
+                labelTh: string;
+                labelEn: string;
+                titleTh: string;
+                titleEn: string;
+              }> = showChecklistOption
+                ? [
+                    {
+                      id: 'gallery',
+                      icon: LayoutGrid,
+                      labelTh: 'โชว์ภาพ',
+                      labelEn: 'Gallery',
+                      titleTh: 'มุมมองแกลเลอรีโชว์ภาพ (2 คอลัมน์)',
+                      titleEn: '2-Column Gallery View',
+                    },
+                    {
+                      id: 'list',
+                      icon: List,
+                      labelTh: 'รายการ',
+                      labelEn: 'List',
+                      titleTh: 'มุมมองรายการบรรทัดข้อความ',
+                      titleEn: 'Compact List View',
+                    },
+                    {
+                      id: 'checklist',
+                      icon: CheckSquare,
+                      labelTh: 'เช็กลิสต์',
+                      labelEn: 'Checklist',
+                      titleTh: 'มุมมองเช็กลิสต์',
+                      titleEn: 'Checklist View',
+                    },
+                  ]
+                : [
+                    {
+                      id: 'gallery',
+                      icon: LayoutGrid,
+                      labelTh: 'โชว์ภาพ',
+                      labelEn: 'Gallery',
+                      titleTh: 'มุมมองแกลเลอรีโชว์ภาพ (2 คอลัมน์)',
+                      titleEn: '2-Column Gallery View',
+                    },
+                    {
+                      id: 'list',
+                      icon: List,
+                      labelTh: 'รายการ',
+                      labelEn: 'List',
+                      titleTh: 'มุมมองรายการบรรทัดข้อความ',
+                      titleEn: 'Compact List View',
+                    },
+                  ];
+
+              return (
+                <div
+                  data-senior-view-switcher="true"
+                  role="group"
+                  aria-label={isEn ? 'Switch view mode' : 'สลับมุมมองการแสดงผล'}
+                  className="inline-flex p-0.5 rounded-xl bg-[#FAF8F4] dark:bg-white/5 border border-black/10 dark:border-white/12 shrink-0"
+                >
+                  {viewOptions.map((v) => {
+                    const Icon = v.icon;
+                    const active = activeViewMode === v.id;
+                    return (
+                      <button
+                        key={v.id}
+                        type="button"
+                        aria-pressed={active}
+                        aria-label={isEn ? v.titleEn : v.titleTh}
+                        onClick={() => handleSetViewMode(v.id)}
+                        title={isEn ? v.titleEn : v.titleTh}
+                        className={`min-h-[34px] px-2.5 rounded-lg text-xs font-medium inline-flex items-center justify-center gap-1 transition-all whitespace-nowrap ${
+                          active
+                            ? 'bg-[#2F6B4F] text-white shadow-xs'
+                            : 'text-[#5E6B63] dark:text-[#98A69D] hover:text-[#1A2620] dark:hover:text-white'
+                        }`}
+                      >
+                        <Icon className="w-3.5 h-3.5 shrink-0" />
+                        <span className="hidden sm:inline">{isEn ? v.labelEn : v.labelTh}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              );
+            })()}
           </div>
 
           <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 shrink-0">
@@ -1089,10 +1920,7 @@ export const NotionNotesWorkspace: React.FC<NotionNotesWorkspaceProps> = ({
 
             <button
               type="button"
-              onClick={() => {
-                setItemDate(todayKey);
-                setShowAddItemSheet(true);
-              }}
+              onClick={openAddItemSheet}
               className="min-h-[38px] px-3 sm:px-3.5 rounded-xl bg-[#2F6B4F] text-white text-xs sm:text-sm font-semibold hover:bg-[#25573F] inline-flex items-center gap-1.5 shadow-xs whitespace-nowrap"
             >
               <Plus className="w-4 h-4 shrink-0" />
@@ -1506,7 +2334,7 @@ export const NotionNotesWorkspace: React.FC<NotionNotesWorkspaceProps> = ({
           </p>
           <button
             type="button"
-            onClick={() => setShowAddItemSheet(true)}
+            onClick={openAddItemSheet}
             className="min-h-[40px] px-4 rounded-xl bg-[#2F6B4F] text-white text-xs font-semibold inline-flex items-center gap-1.5"
           >
             <Plus className="w-4 h-4" />
@@ -1514,140 +2342,232 @@ export const NotionNotesWorkspace: React.FC<NotionNotesWorkspaceProps> = ({
           </button>
         </div>
       ) : filteredEntries.length === 0 ? null : activeViewMode === 'gallery' ? (
-        /* Gallery Card Grid View */
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
+        /* Catdex-Inspired 2-Column Gallery Card Grid */
+        <div
+          data-senior-grid-2="true"
+          className="grid grid-cols-2 gap-3 sm:gap-3.5"
+        >
           {paginatedEntries.map((entry) => {
-            const entryFields = isFolderDb
-              ? activeFields
-              : (folderDatabases[entry.folder || 'หน้าหลัก']?.fields || []);
+            const entryFolder = entry.folder || 'หน้าหลัก';
+            const entryCfg = isFolderDb
+              ? activeFolderConfig
+              : folderDatabases[entryFolder] || getDefaultFolderConfig(entryFolder);
+            const entryFields = getEffectiveFolderFields(entryCfg);
             const isDone = entry.status === 'done';
+            const { title: cardTitle, note: cardNote } = splitEntryTitleAndNote(entry.content);
+            const coverPhoto = entry.images && entry.images.length > 0 ? entry.images[0] : null;
+            const photoCount = entry.images?.length || 0;
+            const externalCoverUrl = !coverPhoto
+              ? getEntryExternalCoverUrl(entry, entryFields)
+              : null;
+
+            const statusField = entryFields.find((f) => f.type === 'select');
+            const ratingField = entryFields.find((f) => f.type === 'rating');
+            const urlField = entryFields.find((f) => f.type === 'url');
+            const creatorField = entryFields.find((f) => f.id === 'creator' || f.type === 'text');
+
+            const statusVal = statusField ? String(entry.customProps?.[statusField.id] || '').trim() : '';
+            const ratingVal = ratingField
+              ? Math.max(0, Math.min(5, Number(entry.customProps?.[ratingField.id]) || 0))
+              : 0;
+            const safeLinkUrl = urlField
+              ? normalizeSafeExternalUrl(entry.customProps?.[urlField.id])
+              : null;
+            const creatorVal = creatorField
+              ? String(entry.customProps?.[creatorField.id] || '').trim()
+              : '';
+            const subtitleText = cardNote || creatorVal;
+            const fallbackIcon = entryCfg.icon || '🖼️';
+
             return (
               <article
                 key={entry.id}
-                className={`bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 rounded-2xl p-4 flex flex-col justify-between gap-3 hover:border-[#2F6B4F]/45 transition-colors ${
+                role="button"
+                tabIndex={0}
+                onClick={() => {
+                  setDetailImageIndex(0);
+                  setDetailEntryId(entry.id);
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    setDetailImageIndex(0);
+                    setDetailEntryId(entry.id);
+                  }
+                }}
+                className={`group cursor-pointer rounded-2xl bg-white dark:bg-[#17211C] border border-[#2F6B4F]/20 dark:border-white/12 shadow-2xs hover:border-[#2F6B4F]/60 hover:shadow-sm hover:-translate-y-0.5 active:scale-[0.99] transition-all overflow-hidden flex flex-col focus:outline-none focus:ring-2 focus:ring-[#2F6B4F]/45 ${
                   isDone ? 'opacity-70' : ''
                 }`}
               >
-                <div className="space-y-2.5">
-                  {entry.images && entry.images.length > 0 && (
+                {/* Top Rounded Cover Image (Uploaded Photo, Auto-Detected URL Image, or Soft Category Icon) */}
+                <div className="relative aspect-[4/3] w-full bg-gradient-to-br from-[#F4F8F5] via-[#FAF8F4] to-[#EEF4EF] dark:from-[#132019] dark:via-[#111915] dark:to-[#17241D] overflow-hidden border-b border-black/5 dark:border-white/8">
+                  {coverPhoto ? (
                     <img
-                      src={entry.images[0]}
-                      alt=""
-                      className="w-full h-32 object-cover rounded-xl border border-black/6"
+                      src={coverPhoto}
+                      alt={cardTitle}
+                      loading="lazy"
+                      className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
                     />
-                  )}
-                  <div className="flex items-start justify-between gap-2">
-                    <p className={`text-sm font-medium leading-snug min-w-0 flex-1 break-words ${isDone ? 'line-through' : ''}`}>
-                      {entry.content}
-                    </p>
-                    <button
-                      type="button"
-                      onClick={() => onUpdateEntry(entry.id, { pinned: !entry.pinned })}
-                      aria-label={entry.pinned ? 'Unpin' : 'Pin'}
-                      className={`p-1 rounded-lg shrink-0 ${
-                        entry.pinned ? 'text-[#2F6B4F]' : 'text-[#9AA69E] hover:text-[#2F6B4F]'
-                      }`}
-                    >
-                      <Pin className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
-
-                  {/* Custom Properties Display */}
-                  {entryFields.length > 0 && (
-                    <div className="flex flex-wrap gap-1.5">
-                      {entryFields.map((f) => renderFieldValueBadge(f, entry.customProps?.[f.id]))}
+                  ) : externalCoverUrl ? (
+                    <ExternalCoverImage
+                      src={externalCoverUrl}
+                      alt={cardTitle}
+                      fallbackIcon={fallbackIcon}
+                      variant="card"
+                      isEn={isEn}
+                    />
+                  ) : (
+                    <div className="w-full h-full flex flex-col items-center justify-center gap-1 select-none">
+                      <span className="text-3xl sm:text-4xl drop-shadow-2xs" aria-hidden="true">
+                        {fallbackIcon}
+                      </span>
                     </div>
                   )}
 
-                  {entry.expenseAmount && entry.expenseAmount > 0 && (
-                    <div className="text-[11px] font-mono-num text-[#7D416E] dark:text-[#DF9FD0]">
-                      💸 ฿{entry.expenseAmount.toLocaleString(isEn ? 'en-US' : 'th-TH')}
-                    </div>
+                  {/* Subtle top-left photo counter badge when >1 image */}
+                  {photoCount > 1 && (
+                    <span className="absolute top-2 left-2 px-1.5 py-0.5 rounded-lg bg-black/55 backdrop-blur-xs text-white text-[10px] font-mono-num font-semibold">
+                      1/{photoCount}
+                    </span>
                   )}
 
-                  {entry.tags && entry.tags.length > 0 && (
-                    <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-[#2F6B4F] dark:text-[#7AC49D]">
-                      {entry.tags.map((tg) => (
-                        <button
-                          key={tg}
-                          type="button"
-                          onClick={() => setSelectedTag((prev) => (prev === tg ? null : tg))}
-                          className="hover:underline font-medium"
-                        >
-                          #{getTagLabel(tg, language)}
-                        </button>
-                      ))}
-                    </div>
-                  )}
-                </div>
-
-                <div className="flex items-center justify-between gap-2 pt-2 border-t border-black/6 dark:border-white/8 text-[11px] text-[#5E6B63] dark:text-[#98A69D]">
+                  {/* Subtle Pin Toggle on Top-Right */}
                   <button
                     type="button"
-                    onClick={() => onJumpToDate(entry.date)}
-                    className="font-mono-num hover:underline"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onUpdateEntry(entry.id, { pinned: !entry.pinned });
+                    }}
+                    aria-label={entry.pinned ? 'Unpin' : 'Pin'}
+                    className={`absolute top-2 right-2 w-7 h-7 rounded-full backdrop-blur-xs flex items-center justify-center transition-colors ${
+                      entry.pinned
+                        ? 'bg-[#2F6B4F] text-white shadow-xs'
+                        : 'bg-white/80 dark:bg-[#17211C]/80 text-[#5E6B63] dark:text-[#98A69D] opacity-80 hover:opacity-100 hover:text-[#2F6B4F]'
+                    }`}
                   >
-                    {entry.date}
-                    {isVirtualAll && entry.folder ? ` · ${getFolderLabel(entry.folder, language)}` : ''}
+                    <Pin className="w-3.5 h-3.5" />
                   </button>
-                  <div className="flex items-center gap-1">
-                    {entryFields.length > 0 && (
-                      <button
-                        type="button"
-                        onClick={() => openCustomPropsEditor(entry)}
-                        title={isEn ? 'Edit properties' : 'แก้คุณสมบัติ'}
-                        className="p-1.5 rounded-lg hover:bg-black/5 dark:hover:bg-white/10 text-[#2F6B4F] dark:text-[#7AC49D]"
-                      >
-                        <SlidersHorizontal className="w-3.5 h-3.5" />
-                      </button>
+                </div>
+
+                {/* Card Body: Title + Short Note + Optional Status / Stars / Link */}
+                <div className="p-2.5 sm:p-3 flex-1 flex flex-col justify-between gap-2 min-w-0">
+                  <div className="space-y-1 min-w-0">
+                    <h4
+                      className={`text-[13px] sm:text-sm font-bold text-[#1A2620] dark:text-[#EDF2EE] leading-snug line-clamp-2 break-words ${
+                        isDone ? 'line-through' : ''
+                      }`}
+                    >
+                      {cardTitle}
+                    </h4>
+
+                    {subtitleText && (
+                      <p className="text-[11px] sm:text-xs text-[#5E6B63] dark:text-[#98A69D] leading-snug line-clamp-2 break-words">
+                        {subtitleText}
+                      </p>
                     )}
-                    <button
-                      type="button"
-                      onClick={() => setEditingEntry(entry)}
-                      aria-label={isEn ? 'Edit' : 'แก้ไข'}
-                      className="p-1.5 rounded-lg hover:bg-black/5 dark:hover:bg-white/10"
-                    >
-                      <Edit3 className="w-3.5 h-3.5" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        onDeleteEntry(entry.id);
-                        onActionToast?.(isEn ? 'Item deleted' : 'ลบรายการแล้ว');
-                      }}
-                      aria-label={isEn ? 'Delete' : 'ลบ'}
-                      className="p-1.5 rounded-lg hover:bg-rose-500/10 hover:text-rose-600"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
                   </div>
+
+                  {/* Clean Optional Metadata Strip (only renders values actually filled in) */}
+                  {(statusVal || ratingVal > 0 || safeLinkUrl) && (
+                    <div className="flex flex-wrap items-center justify-between gap-1 pt-1">
+                      <div className="flex flex-wrap items-center gap-1 min-w-0">
+                        {statusVal && (
+                          <span
+                            className={`px-1.5 py-0.5 rounded-md text-[10px] font-semibold leading-tight max-w-full truncate ${getStatusBadgeToneClass(
+                              statusVal
+                            )}`}
+                          >
+                            {statusVal}
+                          </span>
+                        )}
+                        {ratingVal > 0 && (
+                          <span
+                            aria-label={`${ratingVal} out of 5 stars`}
+                            className="inline-flex items-center px-1.5 py-0.5 rounded-md bg-[#FFF8E6] dark:bg-[#2A2210] text-[#B87D14] dark:text-[#F0C86B] text-[10px] font-semibold leading-tight tracking-tight"
+                          >
+                            {'★'.repeat(ratingVal)}
+                          </span>
+                        )}
+                      </div>
+
+                      {safeLinkUrl && (
+                        <a
+                          href={safeLinkUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          onClick={(e) => e.stopPropagation()}
+                          title={getUrlHostLabel(safeLinkUrl)}
+                          aria-label={isEn ? 'Open link' : 'เปิดลิงก์อ้างอิง'}
+                          className="w-6 h-6 rounded-lg bg-sky-500/12 text-sky-700 dark:text-sky-300 hover:bg-sky-500/22 inline-flex items-center justify-center shrink-0 transition-colors"
+                        >
+                          <ExternalLink className="w-3 h-3" />
+                        </a>
+                      )}
+                    </div>
+                  )}
                 </div>
               </article>
             );
           })}
         </div>
       ) : (
-        /* List or Checklist View */
+        /* Compact Horizontal List / Checklist View (1 Item Per Row) */
         <div className="bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 rounded-3xl divide-y divide-black/6 dark:divide-white/8 overflow-hidden">
           {paginatedEntries.map((entry) => {
-            const entryFields = isFolderDb
-              ? activeFields
-              : (folderDatabases[entry.folder || 'หน้าหลัก']?.fields || []);
+            const entryFolder = entry.folder || 'หน้าหลัก';
+            const entryCfg = isFolderDb
+              ? activeFolderConfig
+              : folderDatabases[entryFolder] || getDefaultFolderConfig(entryFolder);
+            const entryFields = getEffectiveFolderFields(entryCfg);
             const isDone = entry.status === 'done';
+            const { title: rowTitle, note: rowNote } = splitEntryTitleAndNote(entry.content);
+            const uploadedThumb = entry.images && entry.images.length > 0 ? entry.images[0] : null;
+            const externalThumb = !uploadedThumb
+              ? getEntryExternalCoverUrl(entry, entryFields)
+              : null;
+
+            const statusField = entryFields.find((f) => f.type === 'select');
+            const ratingField = entryFields.find((f) => f.type === 'rating');
+            const urlField = entryFields.find((f) => f.type === 'url');
+            const creatorField = entryFields.find((f) => f.id === 'creator' || f.type === 'text');
+
+            const statusVal = statusField
+              ? String(entry.customProps?.[statusField.id] || '').trim()
+              : '';
+            const ratingVal = ratingField
+              ? Math.max(0, Math.min(5, Number(entry.customProps?.[ratingField.id]) || 0))
+              : 0;
+            const safeLinkUrl = urlField
+              ? normalizeSafeExternalUrl(entry.customProps?.[urlField.id])
+              : null;
+            const creatorVal = creatorField
+              ? String(entry.customProps?.[creatorField.id] || '').trim()
+              : '';
+            const extraFields = entryFields.filter(
+              (f) =>
+                f.id !== statusField?.id &&
+                f.id !== ratingField?.id &&
+                f.id !== urlField?.id &&
+                f.id !== creatorField?.id
+            );
+            const compactDetailLine = [creatorVal, rowNote].filter(Boolean).join(' · ');
+            const fallbackIcon = entryCfg.icon || '📝';
+            const isCollectionEntry = isCollectionTemplate(entryCfg.templateId);
+
             return (
               <div
                 key={entry.id}
-                className={`px-4 py-3 flex items-start justify-between gap-3 hover:bg-black/[0.015] dark:hover:bg-white/[0.02] ${
+                className={`px-3.5 sm:px-4 py-3 flex items-center justify-between gap-2.5 sm:gap-3 hover:bg-black/[0.015] dark:hover:bg-white/[0.02] transition-colors ${
                   isDone ? 'opacity-65' : ''
                 }`}
               >
-                <div className="flex items-start gap-3 min-w-0 flex-1">
+                <div className="flex items-center gap-3 min-w-0 flex-1">
                   {activeViewMode === 'checklist' && (
                     <button
                       type="button"
                       onClick={() => onToggleEntryDone?.(entry.id, !isDone)}
                       aria-label={isDone ? 'Mark open' : 'Mark done'}
-                      className={`mt-0.5 w-5 h-5 rounded-md border flex items-center justify-center shrink-0 transition-colors ${
+                      className={`w-5 h-5 rounded-md border flex items-center justify-center shrink-0 transition-colors ${
                         isDone
                           ? 'bg-[#2F6B4F] border-[#2F6B4F] text-white'
                           : 'border-black/20 dark:border-white/25 hover:border-[#2F6B4F]'
@@ -1657,14 +2577,62 @@ export const NotionNotesWorkspace: React.FC<NotionNotesWorkspaceProps> = ({
                     </button>
                   )}
 
+                  {/* Left Small Thumbnail or Category Icon */}
+                  <ListRowThumbnail
+                    uploadedSrc={uploadedThumb}
+                    externalSrc={externalThumb}
+                    fallbackIcon={fallbackIcon}
+                    alt={rowTitle}
+                    onClick={() => {
+                      setDetailImageIndex(0);
+                      setDetailEntryId(entry.id);
+                    }}
+                  />
+
+                  {/* Center: Title + Creator/Details + Optional Status / Rating / Metadata */}
                   <div className="min-w-0 flex-1 space-y-1">
-                    <div className={`text-sm font-medium leading-snug ${isDone ? 'line-through' : ''}`}>
-                      {entry.pinned && <span className="mr-1 text-[#2F6B4F]">📌</span>}
-                      {entry.content}
-                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setDetailImageIndex(0);
+                        setDetailEntryId(entry.id);
+                      }}
+                      className="text-left block w-full min-w-0"
+                    >
+                      <div
+                        className={`text-sm font-semibold text-[#1A2620] dark:text-[#EDF2EE] leading-snug line-clamp-1 break-words ${
+                          isDone ? 'line-through' : ''
+                        }`}
+                      >
+                        {entry.pinned && <span className="mr-1 text-[#2F6B4F]">📌</span>}
+                        {rowTitle}
+                      </div>
+                      {compactDetailLine && (
+                        <div className="text-xs text-[#5E6B63] dark:text-[#98A69D] line-clamp-1 mt-0.5 break-words">
+                          {compactDetailLine}
+                        </div>
+                      )}
+                    </button>
 
                     <div className="flex flex-wrap items-center gap-1.5">
-                      {entryFields.map((f) => renderFieldValueBadge(f, entry.customProps?.[f.id]))}
+                      {statusVal && (
+                        <span
+                          className={`inline-flex items-center px-2 py-0.5 rounded-lg text-[11px] font-medium ${getStatusBadgeToneClass(
+                            statusVal
+                          )}`}
+                        >
+                          {statusVal}
+                        </span>
+                      )}
+                      {ratingVal > 0 && (
+                        <span
+                          aria-label={`${ratingVal} out of 5 stars`}
+                          className="inline-flex items-center px-2 py-0.5 rounded-lg bg-[#FFF8E6] dark:bg-[#2A2210] text-[#B87D14] dark:text-[#F0C86B] text-[11px] font-semibold tracking-tight"
+                        >
+                          {'★'.repeat(ratingVal)}
+                        </span>
+                      )}
+                      {extraFields.map((f) => renderFieldValueBadge(f, entry.customProps?.[f.id]))}
                       {entry.expenseAmount && entry.expenseAmount > 0 && (
                         <span className="px-2 py-0.5 rounded-lg bg-[#F4EEF6] dark:bg-[#241926] text-[#7D416E] dark:text-[#DF9FD0] text-[11px] font-mono-num">
                           ฿{entry.expenseAmount.toLocaleString(isEn ? 'en-US' : 'th-TH')}
@@ -1680,7 +2648,7 @@ export const NotionNotesWorkspace: React.FC<NotionNotesWorkspaceProps> = ({
                           ? ` · ${getFolderLabel(entry.folder, language)}`
                           : ''}
                       </button>
-                      {entry.tags && entry.tags.length > 0 && (
+                      {!isCollectionEntry && entry.tags && entry.tags.length > 0 && (
                         <span className="inline-flex flex-wrap items-center gap-x-1.5 text-[11px] text-[#2F6B4F] dark:text-[#7AC49D]">
                           {entry.tags.map((tg) => (
                             <button
@@ -1698,8 +2666,23 @@ export const NotionNotesWorkspace: React.FC<NotionNotesWorkspaceProps> = ({
                   </div>
                 </div>
 
+                {/* Right: Direct Open Link Button + Quick Actions */}
                 <div className="flex items-center gap-1 shrink-0">
-                  {entryFields.length > 0 && (
+                  {safeLinkUrl && (
+                    <a
+                      href={safeLinkUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      onClick={(e) => e.stopPropagation()}
+                      title={getUrlHostLabel(safeLinkUrl)}
+                      aria-label={isEn ? 'Open link' : 'เปิดลิงก์อ้างอิง'}
+                      className="min-h-[34px] px-2 sm:px-2.5 rounded-xl bg-sky-500/12 text-sky-700 dark:text-sky-300 hover:bg-sky-500/20 border border-sky-500/20 inline-flex items-center justify-center gap-1 text-[11px] font-semibold transition-colors"
+                    >
+                      <ExternalLink className="w-3.5 h-3.5 shrink-0" />
+                      <span className="hidden sm:inline">{isEn ? 'Link' : 'ลิงก์'}</span>
+                    </a>
+                  )}
+                  {!isCollectionEntry && entryFields.length > 0 && (
                     <button
                       type="button"
                       onClick={() => openCustomPropsEditor(entry)}
@@ -1711,7 +2694,7 @@ export const NotionNotesWorkspace: React.FC<NotionNotesWorkspaceProps> = ({
                   )}
                   <button
                     type="button"
-                    onClick={() => setEditingEntry(entry)}
+                    onClick={() => openEditEntrySmart(entry)}
                     aria-label={isEn ? 'Edit' : 'แก้ไข'}
                     className="min-h-[34px] min-w-[34px] rounded-xl flex items-center justify-center text-[#5E6B63] hover:bg-black/5 dark:hover:bg-white/10"
                   >
@@ -1856,13 +2839,16 @@ export const NotionNotesWorkspace: React.FC<NotionNotesWorkspaceProps> = ({
         </section>
       )}
 
-      {/* Bottom Sheet 1: Add New Item (+ เพิ่มรายการใหม่) */}
+      {/* Bottom Sheet 1: Add / Edit Item (+ เพิ่มรายการใหม่) */}
       {showAddItemSheet && (
         <div
           className="fixed inset-0 z-50 bg-black/45 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4"
           role="dialog"
           aria-modal="true"
-          onClick={() => setShowAddItemSheet(false)}
+          onClick={() => {
+            setShowAddItemSheet(false);
+            setEditingItemEntryId(null);
+          }}
         >
           <form
             onSubmit={handleSaveNewItem}
@@ -1872,11 +2858,20 @@ export const NotionNotesWorkspace: React.FC<NotionNotesWorkspaceProps> = ({
             <div className="w-10 h-1 rounded-full bg-black/15 dark:bg-white/20 mx-auto sm:hidden" />
             <div className="flex items-center justify-between gap-2">
               <h3 className="text-base font-semibold">
-                {isEn ? `Add to ${activeDbTitle}` : `เพิ่มรายการใหม่ · ${activeDbTitle}`}
+                {editingTargetEntry
+                  ? isEn
+                    ? 'Edit Collection / Review'
+                    : 'แก้ไขรายการคอลเลกชัน & รีวิว'
+                  : isEn
+                  ? `Add to ${activeDbTitle}`
+                  : `เพิ่มรายการใหม่ · ${activeDbTitle}`}
               </h3>
               <button
                 type="button"
-                onClick={() => setShowAddItemSheet(false)}
+                onClick={() => {
+                  setShowAddItemSheet(false);
+                  setEditingItemEntryId(null);
+                }}
                 aria-label={isEn ? 'Close' : 'ปิด'}
                 className="w-9 h-9 rounded-xl flex items-center justify-center hover:bg-black/5 dark:hover:bg-white/10"
               >
@@ -1884,7 +2879,7 @@ export const NotionNotesWorkspace: React.FC<NotionNotesWorkspaceProps> = ({
               </button>
             </div>
 
-            {isVirtualTodo ? (
+            {isVirtualTodo && !editingTargetEntry ? (
               <div className="space-y-3">
                 <input
                   type="text"
@@ -1924,7 +2919,7 @@ export const NotionNotesWorkspace: React.FC<NotionNotesWorkspaceProps> = ({
                   </div>
                 </div>
               </div>
-            ) : isVirtualShopping ? (
+            ) : isVirtualShopping && !editingTargetEntry ? (
               <div className="space-y-3">
                 <input
                   type="text"
@@ -2000,33 +2995,162 @@ export const NotionNotesWorkspace: React.FC<NotionNotesWorkspaceProps> = ({
               </div>
             ) : (
               <div className="space-y-3.5">
-                <textarea
-                  rows={2}
-                  autoFocus
-                  value={itemContent}
-                  onChange={(e) => setItemContent(e.target.value)}
-                  placeholder={
-                    activeFolderConfig.templateId === 'books_series'
-                      ? isEn
-                        ? 'Book or series title & short review...'
-                        : 'ชื่อหนังสือ / ซีรีส์ และความประทับใจสั้นๆ...'
-                      : isEn
-                      ? 'Write note or item title...'
-                      : 'พิมพ์ชื่อรายการ หรือเนื้อหาที่ต้องการเก็บ...'
-                  }
-                  className="w-full rounded-2xl border border-black/12 dark:border-white/15 bg-[#FAF8F4] dark:bg-[#101714] p-3 text-sm"
-                />
+                {/* Photo Picker (Cover / Collectible Image with auto-compression 800px, quality 0.75) */}
+                <div className="rounded-2xl bg-[#FAF8F4] dark:bg-white/5 border border-black/8 dark:border-white/10 p-3 space-y-2.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-xs font-semibold text-[#1A2620] dark:text-[#EDF2EE]">
+                      {isEn ? 'Cover / Item Photo' : 'รูปภาพปก / รูปของสะสม'}
+                      <span className="ml-1.5 text-[11px] font-normal text-[#5E6B63] dark:text-[#98A69D]">
+                        ({isEn ? 'optional · auto 800px' : 'ไม่บังคับ · ย่อขนาดอัตโนมัติ'})
+                      </span>
+                    </span>
+                    <span className="text-[11px] font-mono-num text-[#5E6B63] dark:text-[#98A69D]">
+                      {itemImages.length}/4
+                    </span>
+                  </div>
 
-                {/* Dynamic Custom Properties Inputs */}
-                {activeFields.length > 0 && (
+                  {itemImages.length > 0 && (
+                    <div className="flex flex-wrap gap-2">
+                      {itemImages.map((src, idx) => (
+                        <div
+                          key={idx}
+                          className="relative w-16 h-16 rounded-xl overflow-hidden border border-black/10 dark:border-white/15 bg-black/5"
+                        >
+                          <img src={src} alt="" className="w-full h-full object-cover" />
+                          {idx === 0 && (
+                            <span className="absolute bottom-0.5 left-0.5 px-1 py-0.2 rounded bg-black/65 text-white text-[9px] font-semibold">
+                              {isEn ? 'Cover' : 'ปก'}
+                            </span>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => setItemImages((prev) => prev.filter((_, i) => i !== idx))}
+                            aria-label={isEn ? 'Remove photo' : 'ลบรูป'}
+                            className="absolute top-0.5 right-0.5 w-5 h-5 rounded-full bg-black/70 text-white flex items-center justify-center"
+                          >
+                            <X className="w-3 h-3" />
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+
+                  {itemImages.length < 4 && (
+                    <div className="grid grid-cols-2 gap-2">
+                      <label className="min-h-[40px] px-3 rounded-xl border border-dashed border-[#2F6B4F]/40 bg-white dark:bg-[#17211C] hover:border-[#2F6B4F] text-xs font-medium text-[#2F6B4F] dark:text-[#7AC49D] flex items-center justify-center gap-1.5 cursor-pointer transition-colors">
+                        <ImagePlus className="w-4 h-4 shrink-0" />
+                        <span>
+                          {isCompressingPhotos
+                            ? isEn
+                              ? 'Optimizing...'
+                              : 'กำลังย่อรูป...'
+                            : isEn
+                            ? 'From Album'
+                            : 'เลือกจากอัลบั้ม'}
+                        </span>
+                        <input
+                          type="file"
+                          accept="image/*"
+                          multiple
+                          disabled={isCompressingPhotos}
+                          className="hidden"
+                          onChange={async (e) => {
+                            await handlePickItemImages(e.target.files);
+                            e.target.value = '';
+                          }}
+                        />
+                      </label>
+
+                      <label className="min-h-[40px] px-3 rounded-xl border border-black/10 dark:border-white/15 bg-white dark:bg-[#17211C] hover:border-[#2F6B4F] text-xs font-medium text-[#324039] dark:text-[#C5D1CA] flex items-center justify-center gap-1.5 cursor-pointer transition-colors">
+                        <Camera className="w-4 h-4 text-[#2F6B4F] dark:text-[#7AC49D] shrink-0" />
+                        <span>{isEn ? 'Take Photo' : 'ถ่ายภาพ'}</span>
+                        <input
+                          type="file"
+                          accept="image/*"
+                          capture="environment"
+                          disabled={isCompressingPhotos}
+                          className="hidden"
+                          onChange={async (e) => {
+                            await handlePickItemImages(e.target.files);
+                            e.target.value = '';
+                          }}
+                        />
+                      </label>
+                    </div>
+                  )}
+                </div>
+
+                {/* Title & Impression Inputs (Unified for Collection & Reviews) */}
+                {isFormCollectionMode ? (
+                  <div className="space-y-2.5">
+                    <div className="space-y-1">
+                      <label className="block text-xs font-semibold text-[#1A2620] dark:text-[#EDF2EE]">
+                        {isEn ? 'Item / Title Name' : 'ชื่อรายการ / ชื่อเรื่อง'}
+                      </label>
+                      <input
+                        type="text"
+                        autoFocus
+                        value={itemTitle}
+                        onChange={(e) => setItemTitle(e.target.value)}
+                        placeholder={
+                          isEn
+                            ? 'e.g. Labubu Macaron, Atomic Habits, Cozy Cafe...'
+                            : 'เช่น โมเดลแมว, หนังสือที่ชอบ, ซีรีส์เรื่องโปรด, คาเฟ่...'
+                        }
+                        className="w-full min-h-[44px] rounded-xl border border-black/12 dark:border-white/15 bg-[#FAF8F4] dark:bg-[#101714] px-3.5 text-sm"
+                      />
+                    </div>
+                    <div className="space-y-1">
+                      <label className="block text-xs font-medium text-[#5E6B63] dark:text-[#98A69D]">
+                        {isEn ? 'Impression / Notes (optional)' : 'บันทึกความประทับใจ (ไม่บังคับ)'}
+                      </label>
+                      <textarea
+                        rows={2}
+                        value={itemNote}
+                        onChange={(e) => setItemNote(e.target.value)}
+                        placeholder={
+                          isEn
+                            ? 'Write your short review, story, or memory...'
+                            : 'เล่าความประทับใจ รีวิวสั้นๆ หรือความทรงจำเกี่ยวกับสิ่งนี้...'
+                        }
+                        className="w-full rounded-2xl border border-black/12 dark:border-white/15 bg-[#FAF8F4] dark:bg-[#101714] p-3 text-sm"
+                      />
+                    </div>
+                  </div>
+                ) : (
+                  <textarea
+                    rows={2}
+                    autoFocus
+                    value={itemContent}
+                    onChange={(e) => setItemContent(e.target.value)}
+                    placeholder={
+                      isEn
+                        ? 'Write note or item title...'
+                        : 'พิมพ์ชื่อรายการ หรือเนื้อหาที่ต้องการเก็บ...'
+                    }
+                    className="w-full rounded-2xl border border-black/12 dark:border-white/15 bg-[#FAF8F4] dark:bg-[#101714] p-3 text-sm"
+                  />
+                )}
+
+                {/* Dynamic Optional Properties (Details/Creator, URL Link, Status Tag, Star Rating, etc.) */}
+                {formFields.length > 0 && (
                   <div className="space-y-3 pt-2 border-t border-black/6 dark:border-white/8">
-                    {activeFields.map((field) => (
+                    {formFields.map((field) => (
                       <div key={field.id} className="space-y-1">
                         <label className="block text-xs font-medium text-[#5E6B63] dark:text-[#98A69D]">
-                          {FIELD_TYPE_META[field.type].emoji} {field.name}
+                          {FIELD_TYPE_META[field.type].emoji} {field.name}{' '}
+                          <span className="text-[10px] opacity-75">
+                            ({isEn ? 'optional' : 'ไม่บังคับ'})
+                          </span>
                         </label>
-                        {renderFieldInput(field, itemCustomProps[field.id], (val) =>
-                          setItemCustomProps((prev) => ({ ...prev, [field.id]: val }))
+                        {renderFieldInput(
+                          field,
+                          itemCustomProps[field.id],
+                          (val) => setItemCustomProps((prev) => ({ ...prev, [field.id]: val })),
+                          {
+                            hasUploadedCover: itemImages.length > 0,
+                            fallbackIcon: formFolderConfig.icon || '🖼️',
+                          }
                         )}
                       </div>
                     ))}
@@ -2066,10 +3190,19 @@ export const NotionNotesWorkspace: React.FC<NotionNotesWorkspaceProps> = ({
 
             <button
               type="submit"
-              className="w-full min-h-[46px] rounded-xl bg-[#2F6B4F] text-white text-sm font-semibold hover:bg-[#25573F] flex items-center justify-center gap-1.5"
+              disabled={isCompressingPhotos}
+              className="w-full min-h-[46px] rounded-xl bg-[#2F6B4F] text-white text-sm font-semibold hover:bg-[#25573F] disabled:opacity-50 flex items-center justify-center gap-1.5"
             >
               <Check className="w-4 h-4" />
-              <span>{isEn ? 'Save Item' : 'บันทึกรายการ'}</span>
+              <span>
+                {editingTargetEntry
+                  ? isEn
+                    ? 'Save Changes'
+                    : 'บันทึกการแก้ไข'
+                  : isEn
+                  ? 'Save Item'
+                  : 'บันทึกรายการ'}
+              </span>
             </button>
           </form>
         </div>
@@ -2142,7 +3275,11 @@ export const NotionNotesWorkspace: React.FC<NotionNotesWorkspaceProps> = ({
                 type="text"
                 value={newDbName}
                 onChange={(e) => setNewDbName(e.target.value)}
-                placeholder={isEn ? 'e.g. Books 2025, Cafe List...' : 'เช่น รีวิวหนังสือ, คาเฟ่ที่อยากไป...'}
+                placeholder={
+                  isEn
+                    ? 'e.g. My Collectibles, Books & Series, Cafes...'
+                    : 'เช่น คอลเลกชันของสะสม, รีวิวหนังสือ & ซีรีส์, คาเฟ่โปรด...'
+                }
                 className="w-full min-h-[44px] rounded-xl border border-black/12 dark:border-white/15 bg-[#FAF8F4] dark:bg-[#101714] px-3.5 text-sm"
               />
             </div>
@@ -2314,16 +3451,26 @@ export const NotionNotesWorkspace: React.FC<NotionNotesWorkspaceProps> = ({
             </div>
 
             <div className="space-y-3">
-              {(
-                folderDatabases[editingCustomPropsEntry.folder || 'หน้าหลัก']?.fields ||
-                activeFields
+              {getEffectiveFolderFields(
+                folderDatabases[editingCustomPropsEntry.folder || 'หน้าหลัก'] ||
+                  getDefaultFolderConfig(editingCustomPropsEntry.folder || 'หน้าหลัก')
               ).map((field) => (
                 <div key={field.id} className="space-y-1">
                   <label className="block text-xs font-medium text-[#5E6B63] dark:text-[#98A69D]">
                     {FIELD_TYPE_META[field.type].emoji} {field.name}
                   </label>
-                  {renderFieldInput(field, customPropsEditDraft[field.id], (val) =>
-                    setCustomPropsEditDraft((prev) => ({ ...prev, [field.id]: val }))
+                  {renderFieldInput(
+                    field,
+                    customPropsEditDraft[field.id],
+                    (val) => setCustomPropsEditDraft((prev) => ({ ...prev, [field.id]: val })),
+                    {
+                      hasUploadedCover: Boolean(editingCustomPropsEntry.images?.length),
+                      fallbackIcon:
+                        (
+                          folderDatabases[editingCustomPropsEntry.folder || 'หน้าหลัก'] ||
+                          getDefaultFolderConfig(editingCustomPropsEntry.folder || 'หน้าหลัก')
+                        ).icon || '🖼️',
+                    }
                   )}
                 </div>
               ))}
@@ -2339,6 +3486,275 @@ export const NotionNotesWorkspace: React.FC<NotionNotesWorkspaceProps> = ({
           </div>
         </div>
       )}
+
+      {/* Expanded Gallery Photo & Full Detail Modal */}
+      {detailEntry && (() => {
+        const detailFolder = detailEntry.folder || 'หน้าหลัก';
+        const detailCfg = folderDatabases[detailFolder] || getDefaultFolderConfig(detailFolder);
+        const detailFields = getEffectiveFolderFields(detailCfg);
+        const { title: detailTitle, note: detailNote } = splitEntryTitleAndNote(detailEntry.content);
+        const imgs = detailEntry.images || [];
+        const safeImgIdx = imgs.length > 0 ? Math.min(detailImageIndex, imgs.length - 1) : 0;
+        const detailExternalCoverUrl =
+          imgs.length === 0 ? getEntryExternalCoverUrl(detailEntry, detailFields) : null;
+
+        const statusField = detailFields.find((f) => f.type === 'select');
+        const ratingField = detailFields.find((f) => f.type === 'rating');
+        const urlField = detailFields.find((f) => f.type === 'url');
+        const otherFields = detailFields.filter(
+          (f) => f.id !== statusField?.id && f.id !== ratingField?.id && f.id !== urlField?.id
+        );
+
+        const statusVal = statusField
+          ? String(detailEntry.customProps?.[statusField.id] || '').trim()
+          : '';
+        const ratingVal = ratingField
+          ? Math.max(0, Math.min(5, Number(detailEntry.customProps?.[ratingField.id]) || 0))
+          : 0;
+        const safeUrl = urlField
+          ? normalizeSafeExternalUrl(detailEntry.customProps?.[urlField.id])
+          : null;
+
+        return (
+          <div
+            className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4"
+            role="dialog"
+            aria-modal="true"
+            onClick={() => setDetailEntryId(null)}
+          >
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="w-full max-w-lg bg-white dark:bg-[#17211C] rounded-t-3xl sm:rounded-3xl border border-black/10 dark:border-white/12 shadow-2xl overflow-hidden max-h-[92vh] flex flex-col"
+            >
+              {/* Top Expanded Cover Image (Uploaded, Auto-Detected URL, or Category Banner) */}
+              <div className="relative bg-[#111814] shrink-0">
+                {imgs.length > 0 ? (
+                  <div className="relative w-full max-h-[44vh] flex items-center justify-center bg-[#111814] overflow-hidden">
+                    <img
+                      src={imgs[safeImgIdx]}
+                      alt={detailTitle}
+                      className="w-full max-h-[44vh] object-contain"
+                    />
+                  </div>
+                ) : detailExternalCoverUrl ? (
+                  <ExternalCoverImage
+                    src={detailExternalCoverUrl}
+                    alt={detailTitle}
+                    fallbackIcon={detailCfg.icon || '🖼️'}
+                    variant="detail"
+                    isEn={isEn}
+                  />
+                ) : (
+                  <div className="h-32 w-full bg-gradient-to-br from-[#EDF5F0] via-[#FAF8F4] to-[#E6F1EA] dark:from-[#132119] dark:via-[#111915] dark:to-[#18261E] flex items-center justify-center">
+                    <span className="text-5xl select-none" aria-hidden="true">
+                      {detailCfg.icon || '🖼️'}
+                    </span>
+                  </div>
+                )}
+
+                <div className="absolute top-3 right-3 flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => onUpdateEntry(detailEntry.id, { pinned: !detailEntry.pinned })}
+                    aria-label={detailEntry.pinned ? 'Unpin' : 'Pin'}
+                    className={`w-9 h-9 rounded-full backdrop-blur-sm flex items-center justify-center transition-colors ${
+                      detailEntry.pinned
+                        ? 'bg-[#2F6B4F] text-white'
+                        : 'bg-black/45 text-white hover:bg-black/65'
+                    }`}
+                  >
+                    <Pin className="w-4 h-4" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setDetailEntryId(null)}
+                    aria-label={isEn ? 'Close' : 'ปิด'}
+                    className="w-9 h-9 rounded-full bg-black/45 text-white hover:bg-black/65 backdrop-blur-sm flex items-center justify-center"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+
+                {/* Multi-Photo Thumbnail Strip */}
+                {imgs.length > 1 && (
+                  <div className="flex items-center gap-1.5 px-3 py-2 bg-black/75 overflow-x-auto no-scrollbar">
+                    {imgs.map((src, idx) => (
+                      <button
+                        key={idx}
+                        type="button"
+                        onClick={() => setDetailImageIndex(idx)}
+                        className={`w-11 h-11 rounded-lg overflow-hidden border-2 shrink-0 transition-all ${
+                          idx === safeImgIdx
+                            ? 'border-[#7AC49D] opacity-100'
+                            : 'border-transparent opacity-60 hover:opacity-90'
+                        }`}
+                      >
+                        <img src={src} alt="" className="w-full h-full object-cover" />
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              {/* Scrollable Details Body */}
+              <div className="p-5 space-y-4 overflow-y-auto flex-1">
+                <div className="space-y-1.5">
+                  <div className="flex flex-wrap items-center gap-2 text-[11px] text-[#5E6B63] dark:text-[#98A69D]">
+                    <span className="inline-flex items-center gap-1 font-medium">
+                      <span>{detailCfg.icon || '📁'}</span>
+                      <span>{getFolderLabel(detailFolder, language)}</span>
+                    </span>
+                    <span>·</span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setDetailEntryId(null);
+                        onJumpToDate(detailEntry.date);
+                      }}
+                      className="font-mono-num hover:underline"
+                    >
+                      {detailEntry.date}
+                    </button>
+                  </div>
+
+                  <h3 className="text-lg font-bold text-[#1A2620] dark:text-white leading-snug break-words">
+                    {detailTitle}
+                  </h3>
+
+                  {/* Status + Star Rating Row (only if provided) */}
+                  {(statusVal || ratingVal > 0) && (
+                    <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                      {statusVal && (
+                        <span
+                          className={`px-2.5 py-1 rounded-xl text-xs font-semibold ${getStatusBadgeToneClass(
+                            statusVal
+                          )}`}
+                        >
+                          {statusVal}
+                        </span>
+                      )}
+                      {ratingVal > 0 && (
+                        <span className="inline-flex items-center gap-0.5 px-2.5 py-1 rounded-xl bg-[#FFF8E6] dark:bg-[#2A2210] text-[#B87D14] dark:text-[#F0C86B] text-xs font-semibold">
+                          {'★'.repeat(ratingVal)}
+                          <span className="opacity-30">{'★'.repeat(5 - ratingVal)}</span>
+                          <span className="ml-1 font-mono-num">{ratingVal}/5</span>
+                        </span>
+                      )}
+                    </div>
+                  )}
+                </div>
+
+                {/* Impression / Full Review Note */}
+                {detailNote && (
+                  <div className="rounded-2xl bg-[#FAF8F4] dark:bg-white/5 border border-black/6 dark:border-white/8 p-3.5 text-sm text-[#2A3630] dark:text-[#DDE7E1] leading-relaxed whitespace-pre-wrap break-words">
+                    {detailNote}
+                  </div>
+                )}
+
+                {/* Other Filled Fields (Author / Channel / Platform / Price / Custom) */}
+                {otherFields.some((f) => {
+                  const v = detailEntry.customProps?.[f.id];
+                  return v !== undefined && v !== '' && v !== null;
+                }) && (
+                  <div className="space-y-1.5">
+                    {otherFields.map((f) => {
+                      const raw = detailEntry.customProps?.[f.id];
+                      if (raw === undefined || raw === '' || raw === null) return null;
+                      return (
+                        <div
+                          key={f.id}
+                          className="flex items-start justify-between gap-3 px-3 py-2 rounded-xl bg-[#FAF8F4] dark:bg-white/5 text-xs"
+                        >
+                          <span className="text-[#5E6B63] dark:text-[#98A69D] shrink-0">
+                            {FIELD_TYPE_META[f.type].emoji} {f.name}
+                          </span>
+                          <span className="font-medium text-[#1A2620] dark:text-[#EDF2EE] text-right break-words">
+                            {f.type === 'number'
+                              ? f.unit === '฿'
+                                ? `฿${Number(raw).toLocaleString(isEn ? 'en-US' : 'th-TH')}`
+                                : `${Number(raw).toLocaleString(isEn ? 'en-US' : 'th-TH')}${
+                                    f.unit ? ` ${f.unit}` : ''
+                                  }`
+                              : String(raw)}
+                          </span>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+
+                {/* Direct Open Link Card (only if URL is provided) */}
+                {safeUrl && (
+                  <a
+                    href={safeUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="w-full min-h-[44px] px-3.5 py-2.5 rounded-2xl bg-sky-500/10 hover:bg-sky-500/16 border border-sky-500/25 text-sky-800 dark:text-sky-300 flex items-center justify-between gap-2.5 transition-colors"
+                  >
+                    <div className="flex items-center gap-2 min-w-0 flex-1">
+                      <Link2 className="w-4 h-4 shrink-0" />
+                      <span className="text-xs font-medium truncate">{getUrlHostLabel(safeUrl)}</span>
+                    </div>
+                    <span className="inline-flex items-center gap-1 text-xs font-semibold shrink-0 whitespace-nowrap">
+                      <span>{isEn ? 'Open Link' : 'เปิดลิงก์'}</span>
+                      <ExternalLink className="w-3.5 h-3.5" />
+                    </span>
+                  </a>
+                )}
+
+                {/* Linked Expense & Tags */}
+                {(detailEntry.expenseAmount || (detailEntry.tags && detailEntry.tags.length > 0)) && (
+                  <div className="flex flex-wrap items-center gap-2 text-xs">
+                    {detailEntry.expenseAmount && detailEntry.expenseAmount > 0 && (
+                      <span className="px-2.5 py-1 rounded-xl bg-[#F4EEF6] dark:bg-[#241926] text-[#7D416E] dark:text-[#DF9FD0] font-mono-num font-medium">
+                        💸 ฿{detailEntry.expenseAmount.toLocaleString(isEn ? 'en-US' : 'th-TH')}
+                      </span>
+                    )}
+                    {(detailEntry.tags || []).map((tg) => (
+                      <span
+                        key={tg}
+                        className="px-2 py-0.5 rounded-lg bg-[#2F6B4F]/10 text-[#2F6B4F] dark:text-[#7AC49D] font-medium"
+                      >
+                        #{getTagLabel(tg, language)}
+                      </span>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              {/* Footer Actions */}
+              <div className="px-5 py-3.5 border-t border-black/6 dark:border-white/8 bg-[#FAF8F4]/70 dark:bg-[#121A16] flex items-center justify-between gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const idToDelete = detailEntry.id;
+                    setDetailEntryId(null);
+                    onDeleteEntry(idToDelete);
+                    onActionToast?.(isEn ? 'Item deleted' : 'ลบรายการแล้ว');
+                  }}
+                  className="min-h-[40px] px-3 rounded-xl border border-rose-500/30 text-rose-600 dark:text-rose-400 hover:bg-rose-500/10 text-xs font-semibold inline-flex items-center gap-1.5"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                  <span>{isEn ? 'Delete' : 'ลบ'}</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    const target = detailEntry;
+                    setDetailEntryId(null);
+                    openEditEntrySmart(target);
+                  }}
+                  className="min-h-[40px] px-4 rounded-xl bg-[#2F6B4F] hover:bg-[#25573F] text-white text-xs font-semibold inline-flex items-center gap-1.5"
+                >
+                  <Edit3 className="w-3.5 h-3.5" />
+                  <span>{isEn ? 'Edit Item' : 'แก้ไขรายการ'}</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
 
       {/* Full Entry Edit Modal */}
       <EntryEditModal

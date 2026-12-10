@@ -1,7 +1,8 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Briefcase, Check, Heart, Leaf, Lock, PenLine, Sparkles, Wallet } from 'lucide-react';
+import { Briefcase, Check, Gem, Heart, Leaf, Lock, PenLine, Sparkles, Wallet } from 'lucide-react';
 import { SISTER_AVATAR_URL } from '../data/dimensions';
 import { SATURDAY_SISTER_CARDS } from '../data/tarotDeckData';
+import { getCrystalForTarotCard } from '../data/tarotCrystalPairing';
 import {
   getTarotBackSvg,
   getTarotCardSvg,
@@ -41,6 +42,11 @@ export const SaturdaySisterTarot: React.FC<SaturdaySisterTarotProps> = ({
     if (!tarotDraw) return null;
     return SATURDAY_SISTER_CARDS[tarotDraw.cardId] || SATURDAY_SISTER_CARDS[0];
   }, [tarotDraw]);
+
+  const pairedCrystal = useMemo(
+    () => (selectedCard ? getCrystalForTarotCard(selectedCard) : null),
+    [selectedCard]
+  );
 
   useEffect(() => {
     if (tarotDraw && !isPicking) {
@@ -243,6 +249,39 @@ export const SaturdaySisterTarot: React.FC<SaturdaySisterTarotProps> = ({
               <div className="p-3.5 rounded-2xl bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 text-sm leading-relaxed">
                 {lang === 'th' ? selectedCard.generalTh : selectedCard.generalEn}
               </div>
+
+              {pairedCrystal && (
+                <div className="p-3.5 rounded-2xl bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 space-y-1.5 text-left">
+                  <div className="flex items-center gap-2">
+                    <span
+                      aria-hidden="true"
+                      className="w-7 h-7 rounded-xl shrink-0 border border-black/10 dark:border-white/15 flex items-center justify-center"
+                      style={{ backgroundColor: `${pairedCrystal.gemHex}24` }}
+                    >
+                      <Gem className="w-3.5 h-3.5" style={{ color: pairedCrystal.gemHex }} />
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <div className="text-[10px] font-semibold text-[#5E6B63] dark:text-[#98A69D]">
+                        {lang === 'en' ? 'Healing Crystal for This Card' : 'หินเสริมพลังประจำไพ่ใบนี้'}
+                      </div>
+                      <div className="text-xs sm:text-sm font-bold text-[#1A2620] dark:text-[#EDF2EE]">
+                        {lang === 'en'
+                          ? pairedCrystal.nameEn
+                          : `${pairedCrystal.nameTh} (${pairedCrystal.nameEn})`}
+                      </div>
+                    </div>
+                  </div>
+                  <div className="text-xs font-medium text-[#2F6B4F] dark:text-[#7AC49D]">
+                    ✦ {lang === 'en' ? pairedCrystal.energyEn : pairedCrystal.energyTh}
+                  </div>
+                  <p className="text-xs text-[#5E6B63] dark:text-[#98A69D] leading-relaxed">
+                    <strong className="font-semibold text-[#1A2620] dark:text-[#EDF2EE]">
+                      {lang === 'en' ? 'Sister’s tip: ' : 'พี่สาวแนะนำ: '}
+                    </strong>
+                    {lang === 'en' ? pairedCrystal.sisterTipEn : pairedCrystal.sisterTipTh}
+                  </p>
+                </div>
+              )}
 
               {lang === 'en' && enParts[0] && (
                 <p className="text-xs text-[#5E6B63] dark:text-[#98A69D] italic">

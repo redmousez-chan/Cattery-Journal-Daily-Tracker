@@ -10,7 +10,6 @@ import {
   Lock,
   Moon,
   ShieldCheck,
-  Sparkles,
   Target,
   TrendingDown,
   TrendingUp,
@@ -79,15 +78,12 @@ export const WeekendWeeklySummaryCard: React.FC<WeekendWeeklySummaryCardProps> =
             className="w-9 h-9 rounded-full object-cover shrink-0 border-2 border-[#E5D4C1] dark:border-[#4A3B30] shadow-2xs"
           />
           <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-1.5">
+            <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
               <h3 className="text-xs sm:text-sm font-bold text-[#4A3525] dark:text-[#F4ECE4] leading-tight">
-                {isEn ? "Sister's Weekly Summary" : 'สรุปสัปดาห์จากพี่สาว'}
+                {isEn ? 'Weekly Wrap-up' : 'สรุปภาพรวมประจำสัปดาห์'}
               </h3>
-              <span
-                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold whitespace-nowrap ${toneStyle.badgeBg}`}
-              >
-                <Sparkles className="w-2.5 h-2.5 shrink-0" />
-                <span>{isEn ? 'Weekend Special' : 'ฉบับวันหยุด'}</span>
+              <span className="text-[11px] font-medium text-[var(--accent)] dark:text-[var(--accent-dark-text)] whitespace-nowrap">
+                {isEn ? 'By Daily Sister' : 'จากพี่สาวประจำวัน'}
               </span>
             </div>
             <p className="text-[11px] text-[#7A5E48] dark:text-[#C8B7A6] mt-0.5 font-mono-num">
@@ -145,10 +141,14 @@ export const WeekendWeeklySummaryCard: React.FC<WeekendWeeklySummaryCardProps> =
                 </span>
               </div>
               <div className="text-[10px] text-[#7A5E48] dark:text-[#B8A594] truncate">
-                {summary.totalEntriesCount > 0
+                {summary.goalsProgressedCount > 0 || summary.completedTasksCount > 0
                   ? isEn
-                    ? `${summary.totalEntriesCount} logs · ${summary.completedTasksCount} done`
-                    : `${summary.totalEntriesCount} บันทึก · เสร็จ ${summary.completedTasksCount} งาน`
+                    ? `${summary.goalsProgressedCount} goals · ${summary.completedTasksCount} tasks done`
+                    : `ทำเป้าหมาย ${summary.goalsProgressedCount} ข้อ · เสร็จ ${summary.completedTasksCount} งาน`
+                  : summary.totalEntriesCount > 0
+                  ? isEn
+                    ? `${summary.totalEntriesCount} journal logs`
+                    : `${summary.totalEntriesCount} บันทึกในสมุด`
                   : isEn
                   ? 'Mon – Sun check-ins'
                   : 'จันทร์ – อาทิตย์'}

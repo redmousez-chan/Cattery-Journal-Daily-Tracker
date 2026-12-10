@@ -7,7 +7,6 @@ import {
   Cat,
   Check,
   CheckCircle2,
-  CheckSquare,
   Clock,
   Heart,
   LayoutGrid,
@@ -82,6 +81,7 @@ import {
 import { App as CapacitorApp } from '@capacitor/app';
 import { useOnlineStatus } from './hooks/usePWAInstall';
 import {
+  inferHealthConnectMetricForGoal,
   playGentleAlertChime,
   stripRawHealthFieldsFromDailyLogs,
 } from './services/weatherAndHealth';
@@ -447,22 +447,23 @@ export default function App() {
       return 'language';
     }
   });
+  const hasExistingLocalUserData =
+    Boolean(state.hasCompletedWelcomeOnboarding) ||
+    Boolean(state.hasSeenTutorial) ||
+    state.goals.length > 0 ||
+    state.bujoEntries.length > 0 ||
+    state.transactions.length > 0 ||
+    Object.keys(state.dailyLogs || {}).length > 0 ||
+    state.cats.some((c) => c.unlocked) ||
+    Boolean(state.userName?.trim()) ||
+    Boolean(state.cloudAccountEmail) ||
+    isDemoModeStored();
+
   const [onboardingModalOpen, setOnboardingModalOpen] = useState<boolean>(() => {
-    // Never re-trigger first-time onboarding once completed or once the user already has goals
-    const alreadyOnboarded = Boolean(state.hasCompletedWelcomeOnboarding) || state.goals.length > 0;
-    return !alreadyOnboarded;
+    // Never force returning users (with local data or signed-in account) through first-time onboarding
+    return !hasExistingLocalUserData;
   });
-  const [initialFontModalOpen, setInitialFontModalOpen] = useState<boolean>(() => {
-    try {
-      // If first-time onboarding is opening, FirstTimeOnboardingModal handles Font Size inline (never overlap both modals).
-      const alreadyOnboarded =
-        Boolean(state.hasCompletedWelcomeOnboarding) || state.goals.length > 0;
-      if (!alreadyOnboarded) return false;
-      return !localStorage.getItem(HAS_SELECTED_INITIAL_FONT_KEY);
-    } catch {
-      return false;
-    }
-  });
+  const [initialFontModalOpen, setInitialFontModalOpen] = useState<boolean>(false);
   const [googleFitSyncBusy, setGoogleFitSyncBusy] = useState(false);
   const googleFitSyncBusyRef = useRef(false);
   const [nativeHealthSyncBusy, setNativeHealthSyncBusy] = useState(false);
@@ -500,6 +501,15 @@ export default function App() {
   useEffect(() => {
     syncProGiftCat(isPro);
   }, [isPro, syncProGiftCat]);
+
+  // Never force already signed-in users through first-time onboarding (only allow manual Replay from Settings)
+  useEffect(() => {
+    if (cloudUser && onboardingModalOpen && onboardingSessionMode === 'first_time') {
+      dismissWelcomeOnboarding();
+      markTutorialSeen();
+      setOnboardingModalOpen(false);
+    }
+  }, [cloudUser, onboardingModalOpen, onboardingSessionMode, dismissWelcomeOnboarding, markTutorialSeen]);
   const cloudSyncBusyRef = useRef(false);
   const skipNextAutoPushRef = useRef(false);
   const lastSyncedSignatureRef = useRef<string | null>(null);
@@ -615,6 +625,9 @@ export default function App() {
   } | null>(null);
   const [toastFading, setToastFading] = useState(false);
   const toastSeqRef = useRef(0);
+  const prevTotalFishRef = useRef<number | null>(null);
+  const suppressFishToastUntilRef = useRef<number>(0);
+  const autoSyncedStepSigRef = useRef<string>('');
 
   const showActionToast = useCallback(
     (
@@ -641,6 +654,7 @@ export default function App() {
     if (!isDemoModeRef.current) {
       saveRealBackupSnapshot(cur);
     }
+    suppressFishToastUntilRef.current = Date.now() + 1800;
     isDemoModeRef.current = true;
     setIsDemoMode(true);
     setDemoModeStored(true);
@@ -662,6 +676,7 @@ export default function App() {
     const cur = latestStateRef.current;
     const backup = readRealBackupSnapshot();
     clearDemoModeBackup();
+    suppressFishToastUntilRef.current = Date.now() + 1800;
     isDemoModeRef.current = false;
     setIsDemoMode(false);
     skipNextAutoPushRef.current = true;
@@ -689,6 +704,7 @@ export default function App() {
   const handleSetLanguage = useCallback(
     (lang: 'th' | 'en') => {
       if (isDemoModeRef.current) {
+        suppressFishToastUntilRef.current = Date.now() + 1800;
         skipNextAutoPushRef.current = true;
         const rebuiltDemo = buildDemoAppState(latestStateRef.current, lang);
         restoreState(rebuiltDemo);
@@ -706,7 +722,11 @@ export default function App() {
     const isDiagnosticToast =
       /auth\/|Error|ไม่สำเร็จ/i.test(toastMessage.title) ||
       (toastMessage.detail?.length ?? 0) > 85;
-    const visibleMs = isDiagnosticToast ? 9000 : 2500;
+    const visibleMs = isDiagnosticToast
+      ? 9000
+      : toastMessage.action
+      ? 4500
+      : 2500;
     const fadeTimer = window.setTimeout(() => {
       setToastFading(true);
     }, visibleMs);
@@ -792,8 +812,8 @@ export default function App() {
     const isEnLang = state.language === 'en';
     showActionToast(
       isEnLang
-        ? `✨ Auto-updated goal '${lastAutoLinkEvent.goalTitle}' (+${lastAutoLinkEvent.xpAwarded} XP)`
-        : `✨ อัปเดตเป้าหมาย '${lastAutoLinkEvent.goalTitle}' ให้อัตโนมัติแล้ว (+${lastAutoLinkEvent.xpAwarded} XP)`,
+        ? `✨ Auto-updated goal '${lastAutoLinkEvent.goalTitle}' (+${lastAutoLinkEvent.xpAwarded} Bond)`
+        : `✨ อัปเดตเป้าหมาย '${lastAutoLinkEvent.goalTitle}' ให้อัตโนมัติแล้ว (+${lastAutoLinkEvent.xpAwarded} แต้มความผูกพัน)`,
       undefined,
       'autolink'
     );
@@ -1061,6 +1081,33 @@ export default function App() {
     );
   }, [cloudFamilyRoom, cloudUser, isFamilyCloudMode, setFamilyRoomLink, setLocalFamilyRoom, showActionToast, state.language]);
 
+  const handleRenameFamilyRoom = useCallback(
+    async (nextRoomName: string) => {
+      if (!activeFamilyRoom) return;
+      const cleanName = nextRoomName.trim().slice(0, 80);
+      if (!cleanName || cleanName === activeFamilyRoom.roomName) return;
+      const nowIso = new Date().toISOString();
+      if (isFamilyCloudMode && cloudFamilyRoom) {
+        setCloudFamilyRoom({ ...cloudFamilyRoom, roomName: cleanName, updatedAt: nowIso });
+        await persistCloudRoomExtras(cloudFamilyRoom.roomId, { roomName: cleanName });
+      } else {
+        setLocalFamilyRoom({ ...activeFamilyRoom, roomName: cleanName, updatedAt: nowIso });
+      }
+      showActionToast(
+        state.language === 'en' ? 'Home name updated' : 'เปลี่ยนชื่อบ้านครอบครัวแล้ว',
+        cleanName
+      );
+    },
+    [
+      activeFamilyRoom,
+      cloudFamilyRoom,
+      isFamilyCloudMode,
+      setLocalFamilyRoom,
+      showActionToast,
+      state.language,
+    ]
+  );
+
   const handleAddLocalFamilyMember = useCallback(
     (name: string, emoji: string) => {
       const nowIso = new Date().toISOString();
@@ -1184,21 +1231,21 @@ export default function App() {
       if (justCompletedGoal) {
         showActionToast(
           state.language === 'en'
-            ? `🎉 Completed "${justCompletedGoal.title}" together! (+${treatsEarned} treats · +${xpEarned} XP)`
-            : `🎉 ช่วยกันพิชิต "${justCompletedGoal.title}" สำเร็จแล้ว! (+${treatsEarned} ขนม · +${xpEarned} XP)`,
+            ? `🎉 Completed "${justCompletedGoal.title}" together! (+${treatsEarned} treats · +${xpEarned} Bond)`
+            : `🎉 ช่วยกันทำ "${justCompletedGoal.title}" สำเร็จแล้ว! (+${treatsEarned} ขนม · +${xpEarned} แต้มความผูกพัน)`,
           newlyUnlockedCats.length > 0
             ? state.language === 'en'
               ? 'A Family Secret Cat has arrived in your Cat Park!'
               : 'ปลดล็อกน้องแมวซีเคร็ตสายพันธุ์ครอบครัวเข้าสวนแมวแล้ว!'
             : state.language === 'en'
-            ? 'Secret cat streak & park hearts updated!'
-            : 'อัปเดตหลอดแมวซีเคร็ตและส่งหัวใจไปสวนแมวส่วนกลางแล้ว!'
+            ? 'Family care days & park hearts updated!'
+            : 'อัปเดตวันดูแลร่วมกันและส่งหัวใจไปสวนแมวส่วนกลางแล้ว!'
         );
       } else if (targetGoal) {
         showActionToast(
           state.language === 'en'
-            ? `Logged +${delta} ${targetGoal.unit} (+${treatsEarned} treats · +${xpEarned} XP)`
-            : `บันทึกเป้าหมายครอบครัว +${delta} ${targetGoal.unit} (+${treatsEarned} ขนม · +${xpEarned} XP)`,
+            ? `Logged +${delta} ${targetGoal.unit} (+${treatsEarned} treats · +${xpEarned} Bond)`
+            : `บันทึกเป้าหมายครอบครัว +${delta} ${targetGoal.unit} (+${treatsEarned} ขนม · +${xpEarned} แต้มความผูกพัน)`,
           targetGoal.title
         );
       }
@@ -1488,11 +1535,11 @@ export default function App() {
             : `🎉 ${catLabel} อัปเป็น Lv.${levelAfter} แล้ว!`
           : action === 'treat'
           ? state.language === 'en'
-            ? `🐟 Fed ${catLabel} (-${FAMILY_PARK_TREAT_COST} treats · +${xpGain} XP)`
-            : `🐟 ป้อนขนมให้ ${catLabel} แล้ว (-${FAMILY_PARK_TREAT_COST} ขนม · +${xpGain} XP)`
+            ? `🐟 Fed ${catLabel} (-${FAMILY_PARK_TREAT_COST} treats · +${xpGain} Bond)`
+            : `🐟 ป้อนขนมให้ ${catLabel} แล้ว (-${FAMILY_PARK_TREAT_COST} ขนม · +${xpGain} แต้มความผูกพัน)`
           : state.language === 'en'
-          ? `🤍 Petted ${catLabel} (+${xpGain} XP · +${happinessGain}% happiness)`
-          : `🤍 ลูบหัว ${catLabel} แล้ว (+${xpGain} XP · ความสุข +${happinessGain}%)`,
+          ? `🤍 Petted ${catLabel} (+${xpGain} Bond · +${happinessGain}% happiness)`
+          : `🤍 ลูบหัว ${catLabel} แล้ว (+${xpGain} แต้มความผูกพัน · ความสุข +${happinessGain}%)`,
         targetGoal.title
       );
     },
@@ -2283,7 +2330,11 @@ export default function App() {
               );
             }
             if (xpEarned > 0) {
-              rewardBits.push(`+${xpEarned} XP`);
+              rewardBits.push(
+                curState.language === 'en'
+                  ? `+${xpEarned} Bond`
+                  : `+${xpEarned} แต้มความผูกพัน`
+              );
             }
             if (coinsEarned > 0 && rewardBits.length === 0) {
               rewardBits.push(
@@ -2926,13 +2977,72 @@ export default function App() {
   const todayEntries = state.bujoEntries.filter((e) => e.date === todayKey);
   const todayTransactionsCount = state.transactions.filter((tx) => tx.date === todayKey).length;
 
+  // Auto-sync today's latest Health Connect step count into active step goals (e.g. "เดินวันละ 8,000 ก้าว")
+  const todayHealthConnectSteps =
+    state.healthData?.recordsByDate?.[todayKey]?.steps ?? todayLog.googleFitSteps ?? 0;
+
+  useEffect(() => {
+    if (todayHealthConnectSteps <= 0) return;
+    const stepGoalsNeedingUpdate = state.goals.filter((g) => {
+      if (g.trackingEnded) return false;
+      if (inferHealthConnectMetricForGoal(g) !== 'steps') return false;
+      const loggedToday = state.dailyLogs[todayKey]?.goalProgress?.[g.id] || 0;
+      return loggedToday < todayHealthConnectSteps;
+    });
+    if (stepGoalsNeedingUpdate.length === 0) return;
+    const sig = `${todayKey}:${todayHealthConnectSteps}:${stepGoalsNeedingUpdate
+      .map((g) => g.id)
+      .sort()
+      .join(',')}`;
+    if (autoSyncedStepSigRef.current === sig) return;
+    autoSyncedStepSigRef.current = sig;
+    syncHealthConnectGoalsNow(todayKey);
+  }, [
+    todayKey,
+    todayHealthConnectSteps,
+    state.goals,
+    state.dailyLogs,
+    syncHealthConnectGoalsNow,
+  ]);
+
+  // Phase 2: Clear Fish Reward Toast with instant shortcut to feed cats whenever self-care earns fish
+  const totalFishStock = (state.foodUnits || 0) + (state.sharedTreats || 0);
+  useEffect(() => {
+    if (prevTotalFishRef.current === null) {
+      prevTotalFishRef.current = totalFishStock;
+      return;
+    }
+    const delta = totalFishStock - prevTotalFishRef.current;
+    prevTotalFishRef.current = totalFishStock;
+
+    if (delta <= 0 || delta > 200) return;
+    if (Date.now() < suppressFishToastUntilRef.current) return;
+
+    showActionToast(
+      isEn
+        ? `Earned +${delta} fish for self-care! 🐟`
+        : `ได้รับปลา +${delta} ตัว จากการดูแลตัวเอง! 🐟`,
+      isEn
+        ? 'Feed your cats now to boost their fullness and happiness.'
+        : 'นำไปป้อนให้น้องแมวอิ่มท้องและอารมณ์ดีได้เลย',
+      'autolink',
+      {
+        label: isEn ? 'Feed my cats 🐟' : 'ไปให้อาหารน้องแมว 🐟',
+        onClick: () => handleSetActiveTab('garden'),
+      }
+    );
+  }, [totalFishStock, isEn, showActionToast, handleSetActiveTab]);
+
   const handleToggleRestDay = (enabled?: boolean) => {
     const nextEnabled = typeof enabled === 'boolean' ? enabled : !isRestDayToday;
     toggleRestDay(todayKey, nextEnabled);
     if (nextEnabled) {
       setActiveGoalReminder(null);
       showActionToast(
-        isEn ? '🌿 Rest Day Mode Activated' : '🌿 เปิดโหมดวันนี้ขอพักใจแล้ว'
+        isEn ? '🌿 Rest Day Mode Activated' : '🌿 เปิดโหมดวันนี้ขอพักใจแล้ว',
+        isEn
+          ? 'Your Self-Care Days & cats are safely cared for today.'
+          : 'ระบบช่วยรักษาวันดูแลตัวเองต่อเนื่องและดูแลความอิ่มให้น้องแมวแล้วนะ'
       );
     } else {
       showActionToast(
@@ -3262,8 +3372,8 @@ export default function App() {
         </div>
       )}
 
-      {/* Main Content Container */}
-      <main className="flex-1 w-full max-w-6xl mx-auto px-3 sm:px-6 pt-4 sm:pt-5 pb-24 md:pb-12 overflow-x-clip">
+      {/* Main Content Container (generous bottom clearance so floating + FAB & mobile nav never cover the last item) */}
+      <main className="flex-1 w-full max-w-6xl mx-auto px-3 sm:px-6 pt-4 sm:pt-5 pb-40 md:pb-28 overflow-x-clip">
         {/* Single Consolidated Welcome Card on secondary tabs (Home, Goals & Cattery stay alert-banner free) */}
         {activeTab !== 'garden' && activeTab !== 'dashboard' && activeTab !== 'goals' && allAlertedCats.length > 0 && (() => {
           const leadCat = allAlertedCats[0].cat;
@@ -3339,6 +3449,10 @@ export default function App() {
               handleSetActiveTab('planner');
             }}
             onOpenVoiceNote={() => setVoiceNoteOpen(true)}
+            onOpenQuickNote={() => {
+              setQuickNoteContext({ type: 'note', date: todayKey });
+              setQuickNoteOpen(true);
+            }}
             onToggleRestDay={handleToggleRestDay}
             onActionToast={showActionToast}
             familyRoom={activeFamilyRoom}
@@ -3847,10 +3961,10 @@ export default function App() {
         />
       )}
 
-      {/* Global Floating + Speed-Dial Button (Bottom-Right) */}
+      {/* Global Floating + Speed-Dial Button (Unified Quick-Add Hub on Every Page) */}
       <div className="fixed bottom-20 right-4 md:bottom-6 md:right-6 z-[45] flex flex-col items-end gap-2.5">
         {fabOpen && (
-          <div className="w-auto min-w-[208px] max-w-[calc(100vw-2rem)] sm:min-w-[228px] flex flex-col items-stretch gap-2 mb-1">
+          <div className="w-auto min-w-[218px] max-w-[calc(100vw-2rem)] sm:min-w-[238px] flex flex-col items-stretch gap-2 mb-1">
             {/* 1. จดบันทึก */}
             <button
               type="button"
@@ -3861,12 +3975,12 @@ export default function App() {
               }}
               className="w-full min-h-[46px] px-3.5 rounded-2xl bg-white dark:bg-[#17211C] border border-black/10 dark:border-white/15 shadow-xl text-xs sm:text-sm font-medium text-[#1A2620] dark:text-[#E8ECE9] flex items-center gap-3 hover:border-[#2F6B4F] active:scale-[0.98] transition-all whitespace-nowrap"
             >
-              <span className="w-7 h-7 rounded-xl bg-rose-500/12 text-[#C4557A] dark:text-[#F08CAE] flex items-center justify-center shrink-0">
+              <span className="w-7 h-7 rounded-xl bg-[#2F6B4F]/12 text-[#2F6B4F] dark:text-[#7AC49D] flex items-center justify-center shrink-0">
                 <NotebookPen className="w-4 h-4" />
               </span>
-              <span className="truncate">{isEn ? 'Write Note' : 'จดบันทึก'}</span>
+              <span className="truncate">{isEn ? 'Write Note / Task' : 'จดบันทึก'}</span>
             </button>
-            {/* 2. รายรับรายจ่าย */}
+            {/* 2. รายรับ-รายจ่าย */}
             <button
               type="button"
               onClick={() => {
@@ -3879,24 +3993,31 @@ export default function App() {
               <span className="w-7 h-7 rounded-xl bg-emerald-500/12 text-emerald-600 dark:text-emerald-300 flex items-center justify-center shrink-0">
                 <Wallet className="w-4 h-4" />
               </span>
-              <span className="truncate">{isEn ? 'Income / Expense' : 'รายรับรายจ่าย'}</span>
+              <span className="truncate">{isEn ? 'Income / Expense' : 'รายรับ-รายจ่าย'}</span>
             </button>
-            {/* 3. เพิ่มงานใหม่ */}
+            {/* 3. อารมณ์ / รอบเดือน */}
             <button
               type="button"
               onClick={() => {
                 setFabOpen(false);
-                setQuickNoteContext({ type: 'task' });
-                setQuickNoteOpen(true);
+                setMoodModalOpen(true);
               }}
               className="w-full min-h-[46px] px-3.5 rounded-2xl bg-white dark:bg-[#17211C] border border-black/10 dark:border-white/15 shadow-xl text-xs sm:text-sm font-medium text-[#1A2620] dark:text-[#E8ECE9] flex items-center gap-3 hover:border-[#2F6B4F] active:scale-[0.98] transition-all whitespace-nowrap"
             >
-              <span className="w-7 h-7 rounded-xl bg-[#2F6B4F]/12 text-[#2F6B4F] dark:text-[#7AC49D] flex items-center justify-center shrink-0">
-                <CheckSquare className="w-4 h-4" />
+              <span className="w-7 h-7 rounded-xl bg-rose-500/12 text-[#C4557A] dark:text-[#F08CAE] flex items-center justify-center shrink-0">
+                <Heart className="w-4 h-4" />
               </span>
-              <span className="truncate">{isEn ? 'Add New Task' : 'เพิ่มงานใหม่'}</span>
+              <span className="truncate">
+                {state.periodSettings?.enabled !== false
+                  ? isEn
+                    ? 'Mood / Period'
+                    : 'อารมณ์ / รอบเดือน'
+                  : isEn
+                  ? 'Daily Mood'
+                  : 'บันทึกอารมณ์'}
+              </span>
             </button>
-            {/* 4. เพิ่มเป้าหมายใหม่ */}
+            {/* 4. สร้างเป้าหมายใหม่ */}
             {(() => {
               const atFreeGoalCap =
                 !isPro &&
@@ -3925,7 +4046,7 @@ export default function App() {
                     )}
                   </span>
                   <span className="truncate flex-1 text-left">
-                    {isEn ? 'Add New Goal' : 'เพิ่มเป้าหมายใหม่'}
+                    {isEn ? 'Create New Goal' : 'สร้างเป้าหมายใหม่'}
                   </span>
                   {atFreeGoalCap && (
                     <span className="px-1.5 py-0.5 rounded-md bg-amber-500/15 text-amber-800 dark:text-amber-300 text-[10px] font-semibold shrink-0">
@@ -3998,7 +4119,7 @@ export default function App() {
         }}
       />
 
-      {/* Unified Onboarding Sequence (Language -> Font Size -> 4-Screen Tour -> First Goal & Feed Cat) */}
+      {/* Streamlined 3-Step Friendly Onboarding (Meet Daily Sister -> Pick First Cat -> First Check-In +10 Welcome Fish) */}
       <FirstTimeOnboardingModal
         isOpen={onboardingModalOpen && !initialFontModalOpen}
         language={state.language}
@@ -4006,11 +4127,13 @@ export default function App() {
         initialStage={onboardingStartStage}
         sessionMode={onboardingSessionMode}
         hasExistingGoals={state.goals.length > 0}
+        initialUserName={state.userName || ''}
         cloudUser={cloudUser}
         cloudSyncBusy={cloudSyncBusy}
         isPro={isPro}
         onSignInCloud={() => handleSignInCloud({ fromOnboarding: true })}
         onSelectLanguage={handleChooseInitialLanguage}
+        onUpdateUserName={updateUserName}
         onSelectFontSize={(size) => {
           setFontSize(size);
         }}
@@ -4024,10 +4147,12 @@ export default function App() {
           setInitialFontModalOpen(false);
         }}
         onSaveFirstGoal={(payload) => {
-          // Guard: during Replay/Sandbox mode, never create duplicate goals/cats or farm rewards if the user already has >= 1 goal
+          // Guard: during Replay mode, never create duplicate goals/cats or grant duplicate fish if user already has >= 1 goal
           if (onboardingSessionMode === 'replay' && state.goals.length > 0) {
             return;
           }
+          // Onboarding Step 3 shows its own dedicated "+10 Welcome Fish" celebration pop-up
+          suppressFishToastUntilRef.current = Date.now() + 2000;
           completeFirstTimeOnboarding(payload);
         }}
         onPreviewTab={(tab) => {
@@ -4047,17 +4172,17 @@ export default function App() {
           setActiveTab('dashboard');
           if (info?.wasDryRunDemo) {
             showActionToast(
-              isEn ? 'Walkthrough demo completed' : 'จบการสาธิตการใช้งานแล้ว',
+              isEn ? 'Welcome guide preview complete' : 'ดูหน้าต้อนรับการใช้งานจบแล้วค่ะ',
               isEn
-                ? 'Back to your real journal — no duplicate goals or rewards were added.'
-                : 'กลับสู่หน้าหลักเรียบร้อย (โหมดสาธิตไม่ได้สร้างเป้าหมายซ้ำหรือเพิ่มของในบัญชีจริงค่ะ)'
+                ? 'Back to your real journal — no duplicate data was added.'
+                : 'กลับสู่หน้าหลักเรียบร้อย (ไม่ได้สร้างข้อมูลซ้ำในบัญชีจริงค่ะ)'
             );
           } else {
             showActionToast(
-              isEn ? 'All set! Welcome to Cattery Journal' : 'พร้อมเริ่มต้นใช้งาน Cattery Journal แล้ว!',
+              isEn ? 'Welcome to Cattery Journal! 🐾' : 'ยินดีต้อนรับสู่ Cattery Journal ค่ะ 🐾',
               isEn
-                ? 'You can replay the walkthrough anytime in About & Guide.'
-                : 'สามารถเปิดดูสาธิตการใช้งานซ้ำได้ทุกเมื่อในหน้าเกี่ยวกับแอปและคู่มือค่ะ'
+                ? 'Your +10 welcome fish are ready whenever you visit the Cat House.'
+                : 'ปลาต้อนรับ +10 ตัวพร้อมแล้ว แวะไปป้อนน้องแมวในบ้านแมวได้ทุกเมื่อเลยนะ'
             );
           }
         }}
@@ -4353,6 +4478,7 @@ export default function App() {
       <TimeAssistantModal
         isOpen={assistantOpen}
         language={state.language}
+        userName={state.userName || cloudUser?.displayName || ''}
         initialPeriod={assistantPeriod}
         initialMorningTab={assistantMorningTab}
         todayLog={todayLog}
@@ -4390,6 +4516,7 @@ export default function App() {
           })
         }
         onAddTransaction={addTransaction}
+        onAddShoppingItem={addShoppingItem}
         onUpdateDailyLog={(patch) => updateDailyLog(todayKey, patch)}
         onLogGoalProgress={(goalId, amount) => logGoalProgress(goalId, amount)}
         onDismissGoalToday={(goalId) => dismissGoalReminderToday(goalId, todayKey)}
@@ -4536,6 +4663,7 @@ export default function App() {
         onUpdateFamilyPrivacy={updateFamilyPrivacy}
         onAddLocalMember={handleAddLocalFamilyMember}
         onCreateFamilyRoom={handleCreateFamilyRoom}
+        onRenameFamilyRoom={handleRenameFamilyRoom}
         onJoinFamilyRoom={handleJoinFamilyRoom}
         onLeaveFamilyRoom={handleLeaveFamilyRoom}
         isPro={isPro}
@@ -4616,6 +4744,14 @@ export default function App() {
         language={state.language}
         todayLog={todayLog}
         customActivities={state.customActivities || []}
+        periodEnabled={state.periodSettings?.enabled !== false}
+        periodLogs={state.periodLogs || []}
+        onAddPeriodCycle={addPeriodCycle}
+        onUpdatePeriodCycle={updatePeriodCycle}
+        onOpenFullMoodPage={() => {
+          setPlannerLaunchTarget({ horizon: 'mood' });
+          handleSetActiveTab('planner');
+        }}
         onAddCustomActivity={addCustomActivity}
         onDeleteCustomActivity={deleteCustomActivity}
         onUpdateDailyLog={(patch) => updateDailyLog(todayKey, patch)}

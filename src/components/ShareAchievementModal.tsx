@@ -4,6 +4,7 @@ import {
   ACCENT_THEMES,
   CAT_COATS,
   DIMENSION_MAP,
+  getCanonicalCatDimension,
   getCatStageInfo,
 } from '../data/dimensions';
 import type { AccentTheme, AppLanguage, CompanionCat, Goal } from '../types/journal';
@@ -95,7 +96,7 @@ export const ShareAchievementModal: React.FC<ShareAchievementModalProps> = ({
   if (!payload) return null;
 
   const { mode, goal, cat } = payload;
-  const dim = DIMENSION_MAP[cat.dimension];
+  const dim = DIMENSION_MAP[getCanonicalCatDimension(cat)];
   const coatMeta = CAT_COATS[cat.coat];
   const stageInfo = getCatStageInfo(cat.xp);
 
@@ -246,8 +247,8 @@ export const ShareAchievementModal: React.FC<ShareAchievementModalProps> = ({
         ctx.font = '500 24px "IBM Plex Sans Thai", sans-serif';
         ctx.fillText(
           isEn
-            ? `XP ${cat.xp} · Fullness ${cat.fullness}% · Happiness ${cat.happiness}%`
-            : `XP ${cat.xp} · ความอิ่ม ${cat.fullness}% · ความสุข ${cat.happiness}%`,
+            ? `Bond ${cat.xp} · Fullness ${cat.fullness}% · Happiness ${cat.happiness}%`
+            : `แต้มความผูกพัน ${cat.xp} · ความอิ่ม ${cat.fullness}% · ความสุข ${cat.happiness}%`,
           width / 2,
           828
         );
@@ -434,8 +435,8 @@ export const ShareAchievementModal: React.FC<ShareAchievementModalProps> = ({
             ) : (
               <div className="text-xs font-mono-num text-[#5E6B63] dark:text-[#98A69D]">
                 {isEn
-                  ? `${cat.xp} XP · Fullness ${cat.fullness}% · Happiness ${cat.happiness}%`
-                  : `${cat.xp} XP · อิ่ม ${cat.fullness}% · ความสุข ${cat.happiness}%`}
+                  ? `${cat.xp} Bond · Fullness ${cat.fullness}% · Happiness ${cat.happiness}%`
+                  : `${cat.xp} แต้มความผูกพัน · อิ่ม ${cat.fullness}% · ความสุข ${cat.happiness}%`}
               </div>
             )}
           </div>

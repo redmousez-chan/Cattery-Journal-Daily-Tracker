@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { TimePickerInput } from './TimePickerInput';
 import {
   FONT_CHOICE_OPTIONS,
@@ -44,6 +44,7 @@ import {
   Mail,
   Moon,
   Palette,
+  PenLine,
   Plus,
   Printer,
   RefreshCw,
@@ -289,6 +290,7 @@ interface PrivacySettingsModalProps {
   onAddLocalMember?: (name: string, emoji: string) => void;
   onUpdateFamilyPrivacy?: (patch: Partial<FamilyPrivacySettings>) => void;
   onCreateFamilyRoom?: (roomName: string, useCloud: boolean) => Promise<void>;
+  onRenameFamilyRoom?: (roomName: string) => Promise<void>;
   onJoinFamilyRoom?: (inviteCode: string) => Promise<void>;
   onLeaveFamilyRoom?: () => Promise<void>;
   isPro?: boolean;
@@ -399,6 +401,7 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
   onAddLocalMember,
   onUpdateFamilyPrivacy,
   onCreateFamilyRoom,
+  onRenameFamilyRoom,
   onJoinFamilyRoom,
   onLeaveFamilyRoom,
   isPro = false,
@@ -408,13 +411,61 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
   onUnlockDevMode,
   onDisableDevMode,
 }) => {
-  const [versionTapCount, setVersionTapCount] = useState(0);
+  const versionTapCountRef = useRef(0);
+  const versionTapTimerRef = useRef<number | null>(null);
   const [showDevCodeInput, setShowDevCodeInput] = useState(false);
   const [devCodeInput, setDevCodeInput] = useState('');
+
+  useEffect(() => {
+    return () => {
+      if (versionTapTimerRef.current !== null) {
+        window.clearTimeout(versionTapTimerRef.current);
+      }
+    };
+  }, []);
+
+  const resetVersionTapCounter = () => {
+    versionTapCountRef.current = 0;
+    if (versionTapTimerRef.current !== null) {
+      window.clearTimeout(versionTapTimerRef.current);
+      versionTapTimerRef.current = null;
+    }
+  };
+
+  const handleVersionBadgeTap = (fromFooter = false) => {
+    if (devModeUnlocked) {
+      if (fromFooter) {
+        setActiveTab('about');
+        setMobileSectionOpen(true);
+      }
+      return;
+    }
+
+    if (versionTapTimerRef.current !== null) {
+      window.clearTimeout(versionTapTimerRef.current);
+      versionTapTimerRef.current = null;
+    }
+
+    const next = versionTapCountRef.current + 1;
+    if (next >= 20) {
+      versionTapCountRef.current = 0;
+      setDevCodeInput('');
+      setShowDevCodeInput(true);
+      return;
+    }
+
+    versionTapCountRef.current = next;
+    versionTapTimerRef.current = window.setTimeout(() => {
+      versionTapCountRef.current = 0;
+      versionTapTimerRef.current = null;
+    }, 1500);
+  };
   const [restoringPro, setRestoringPro] = useState(false);
   const [settingsFamilyName, setSettingsFamilyName] = useState(
     state.userName ? `บ้านแมวของ${state.userName}` : 'บ้านแมวของเรา'
   );
+  const [editingRoomName, setEditingRoomName] = useState(false);
+  const [roomNameDraft, setRoomNameDraft] = useState('');
   const [settingsDisplayName, setSettingsDisplayName] = useState(state.userName || '');
   const [settingsFamilyCode, setSettingsFamilyCode] = useState('');
   const [settingsFamilyBusy, setSettingsFamilyBusy] = useState(false);
@@ -2074,33 +2125,10 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
               );
             })}
 
-            {/* Subtle App Version Footer Caption (Tap 7 times to reveal Developer Mode) */}
+            {/* Subtle App Version Footer Caption (Silent 20 consecutive taps within 1.5s opens Developer Mode password prompt) */}
             <button
               type="button"
-              onClick={() => {
-                if (devModeUnlocked) {
-                  setActiveTab('about');
-                  setMobileSectionOpen(true);
-                  return;
-                }
-                const next = versionTapCount + 1;
-                if (next >= 7) {
-                  setVersionTapCount(0);
-                  onUnlockDevMode?.();
-                  setActiveTab('about');
-                  setMobileSectionOpen(true);
-                } else {
-                  setVersionTapCount(next);
-                  if (next >= 4) {
-                    const left = 7 - next;
-                    notify(
-                      isEn
-                        ? `Tap ${left} more time(s) to open Developer Mode`
-                        : `แตะอีก ${left} ครั้งเพื่อเปิดโหมดนักพัฒนา`
-                    );
-                  }
-                }
-              }}
+              onClick={() => handleVersionBadgeTap(true)}
               className="w-full pt-3 pb-1 text-center text-[11px] text-[#536159] dark:text-[#A6B4AB] shrink-0 select-none hover:text-[#2F6B4F] transition-colors"
             >
               Cattery Journal • v{APP_VERSION}
@@ -2426,8 +2454,8 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                             </div>
                             <p className="text-xs text-[#5E6B63] dark:text-[#98A69D] mt-0.5 leading-relaxed break-words">
                               {isEn
-                                ? 'Control when daily goals, journal dates, streaks, and cat care roll over to the next day.'
-                                : 'กำหนดเวลาตัดรอบวันใหม่สำหรับเป้าหมายรายวัน สมุดบันทึก สถิติต่อเนื่อง และความอิ่มของน้องแมว'}
+                                ? 'Control when daily goals, journal dates, Self-Care Days, and cat care roll over to the next day.'
+                                : 'กำหนดเวลาตัดรอบวันใหม่สำหรับเป้าหมายรายวัน สมุดบันทึก วันดูแลตัวเองต่อเนื่อง และความอิ่มของน้องแมว'}
                             </p>
                           </div>
                           <span className="shrink-0 whitespace-nowrap px-2.5 py-1 rounded-xl bg-[#EBF3EE] dark:bg-[#2F6B4F]/25 text-[#2F6B4F] dark:text-[#7AC49D] text-[11px] font-semibold">
@@ -5360,66 +5388,13 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                         </div>
                         <button
                           type="button"
-                          onClick={() => {
-                            if (devModeUnlocked) return;
-                            const next = versionTapCount + 1;
-                            if (next >= 7) {
-                              setVersionTapCount(0);
-                              setShowDevCodeInput(false);
-                              onUnlockDevMode?.();
-                            } else {
-                              setVersionTapCount(next);
-                              if (next === 3) {
-                                setShowDevCodeInput(true);
-                              }
-                              if (next >= 4) {
-                                const left = 7 - next;
-                                notify(
-                                  isEn
-                                    ? `Tap ${left} more time(s) to open Developer Mode`
-                                    : `แตะอีก ${left} ครั้งเพื่อเปิดโหมดนักพัฒนา`
-                                );
-                              }
-                            }
-                          }}
+                          onClick={() => handleVersionBadgeTap(false)}
                           className="text-left text-xs text-[#5E6B63] dark:text-[#98A69D] mt-0.5 select-none hover:text-[#2F6B4F] transition-colors"
                         >
                           Cattery Journal - Daily Trackers · v{APP_VERSION}
                         </button>
                       </div>
                     </div>
-                    {!devModeUnlocked && showDevCodeInput && (
-                      <form
-                        onSubmit={(e) => {
-                          e.preventDefault();
-                          if (verifyDevSecretCode(devCodeInput)) {
-                            setDevCodeInput('');
-                            setShowDevCodeInput(false);
-                            setVersionTapCount(0);
-                            onUnlockDevMode?.();
-                          } else {
-                            notify(
-                              isEn ? 'Invalid developer code' : 'รหัสทดสอบนักพัฒนาไม่ถูกต้องค่ะ'
-                            );
-                          }
-                        }}
-                        className="flex items-center gap-2 pt-1"
-                      >
-                        <input
-                          type="password"
-                          value={devCodeInput}
-                          onChange={(e) => setDevCodeInput(e.target.value)}
-                          placeholder={isEn ? 'Developer secret code...' : 'กรอกรหัสลับนักพัฒนา...'}
-                          className="flex-1 min-h-[40px] px-3 rounded-xl border border-black/12 dark:border-white/15 bg-white dark:bg-[#17211C] text-xs"
-                        />
-                        <button
-                          type="submit"
-                          className="min-h-[40px] px-3.5 rounded-xl bg-[#2F6B4F] text-white text-xs font-semibold"
-                        >
-                          {isEn ? 'Unlock' : 'ยืนยัน'}
-                        </button>
-                      </form>
-                    )}
                     <button
                       type="button"
                       disabled={updatingApp}
@@ -5453,50 +5428,32 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                             <HelpCircle className="w-4 h-4 text-[#2F6B4F] dark:text-[#7AC49D]" />
                             <span>
                               {isEn
-                                ? 'Onboarding Walkthrough & 4-Screen App Tour'
-                                : 'เปิดคู่มือแนะนำการใช้งาน & ทัวร์หน้าจอแอป'}
+                                ? 'Welcome Onboarding Guide (3 Quick Steps)'
+                                : 'หน้าต้อนรับและแนะนำการใช้งาน (3 ขั้นตอนสั้นๆ)'}
                             </span>
                           </div>
                           <div className="text-xs text-[#5E6B63] dark:text-[#98A69D] mt-0.5 leading-relaxed">
                             {isEn
-                              ? 'Replay the unified walkthrough (4-screen feature tour → interactive first goal & cat feeding demo). Replaying runs in safe Demo Mode and will not create duplicate goals.'
-                              : 'ดูสาธิตการใช้งานตามลำดับมาตรฐาน (ทัวร์ 4 หน้าจอ → ทดลองตั้งเป้าหมาย & ให้อาหารแมว) โดยทำงานในโหมดสาธิตเพื่อไม่สร้างเป้าหมายหรือแมวซ้ำซ้อน'}
+                              ? 'Replay the short 3-step intro anytime without affecting your saved data.'
+                              : 'เปิดดูหน้าต้อนรับ 3 ขั้นตอนสั้นๆ ซ้ำได้ทุกเมื่อ โดยไม่กระทบข้อมูลเดิมในบัญชีของคุณ'}
                           </div>
                         </div>
-                        <div className="space-y-2">
-                          <button
-                            type="button"
-                            onClick={() => {
-                              onClose();
-                              if (onOpenFirstTimeOnboarding) {
-                                onOpenFirstTimeOnboarding('tour');
-                              } else {
-                                onOpenTutorial?.();
-                              }
-                            }}
-                            className="w-full min-h-[44px] px-4 py-2.5 rounded-xl bg-[#2F6B4F] hover:bg-[#25573F] text-white text-xs sm:text-sm font-semibold text-center leading-snug transition-colors"
-                          >
-                            {isEn
-                              ? 'Replay Onboarding Walkthrough (4-Screen Tour → Goal & Feed Cat)'
-                              : 'ดูสาธิตการใช้งานอีกครั้ง (ทัวร์ 4 หน้าจอ → ตั้งเป้าหมาย & ให้อาหารแมว)'}
-                          </button>
-                          {onOpenFirstTimeOnboarding && (
-                            <div className="flex flex-wrap items-center gap-2">
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  onClose();
-                                  onOpenFirstTimeOnboarding('language');
-                                }}
-                                className="min-h-[44px] px-3.5 rounded-xl border border-black/12 dark:border-white/15 text-xs font-medium hover:border-[#2F6B4F] shrink-0 whitespace-nowrap transition-colors"
-                              >
-                                {isEn
-                                  ? 'Replay from Language & Text Size'
-                                  : 'เริ่มคู่มือใหม่ตั้งแต่เลือกภาษา & ขนาดตัวอักษร'}
-                              </button>
-                            </div>
-                          )}
-                        </div>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            onClose();
+                            if (onOpenFirstTimeOnboarding) {
+                              onOpenFirstTimeOnboarding('tour');
+                            } else {
+                              onOpenTutorial?.();
+                            }
+                          }}
+                          className="w-full min-h-[44px] px-4 py-2.5 rounded-xl bg-[#2F6B4F] hover:bg-[#25573F] text-white text-xs sm:text-sm font-semibold text-center leading-snug transition-colors"
+                        >
+                          {isEn
+                            ? 'Replay Welcome Guide (3 Quick Steps)'
+                            : 'ดูหน้าต้อนรับการใช้งานอีกครั้ง (3 ขั้นตอนสั้นๆ)'}
+                        </button>
                       </div>
                     </>
                   )}
@@ -5717,19 +5674,75 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                     <div className="space-y-4">
                       <div className="rounded-2xl bg-[#FAF8F4] dark:bg-white/[0.04] border border-black/8 dark:border-white/10 p-4 space-y-3">
                         <div className="flex flex-wrap items-center justify-between gap-2">
-                          <div>
-                            <div className="text-sm font-bold flex items-center gap-2">
-                              <span>🏡 {familyRoom.roomName}</span>
-                              <span className="text-[11px] font-medium px-2 py-0.5 rounded-lg bg-[#2F6B4F]/12 text-[#2F6B4F] dark:text-[#7AC49D]">
-                                {isFamilyCloudMode
-                                  ? isEn
-                                    ? 'Live Cloud Sync'
-                                    : 'ซิงก์เรียลไทม์'
-                                  : isEn
-                                  ? 'Local Mode'
-                                  : 'โหมดในเครื่อง'}
-                              </span>
-                            </div>
+                          <div className="min-w-0 flex-1">
+                            {editingRoomName && onRenameFamilyRoom ? (
+                              <form
+                                onSubmit={async (e) => {
+                                  e.preventDefault();
+                                  const trimmed = roomNameDraft.trim();
+                                  if (!trimmed) return;
+                                  setSettingsFamilyBusy(true);
+                                  try {
+                                    await onRenameFamilyRoom(trimmed);
+                                    setEditingRoomName(false);
+                                  } finally {
+                                    setSettingsFamilyBusy(false);
+                                  }
+                                }}
+                                className="flex flex-wrap items-center gap-1.5"
+                              >
+                                <input
+                                  type="text"
+                                  maxLength={80}
+                                  autoFocus
+                                  value={roomNameDraft}
+                                  onChange={(e) => setRoomNameDraft(e.target.value)}
+                                  placeholder={isEn ? 'Family home name...' : 'ตั้งชื่อบ้านครอบครัว...'}
+                                  className="flex-1 min-w-[140px] min-h-[36px] px-2.5 rounded-xl bg-white dark:bg-[#101714] border border-[#2F6B4F]/40 text-xs font-semibold outline-none focus:border-[#2F6B4F]"
+                                />
+                                <button
+                                  type="submit"
+                                  disabled={settingsFamilyBusy || !roomNameDraft.trim()}
+                                  className="min-h-[36px] px-3 rounded-xl bg-[#2F6B4F] hover:bg-[#25573F] disabled:opacity-50 text-white text-xs font-semibold whitespace-nowrap"
+                                >
+                                  {isEn ? 'Save' : 'บันทึก'}
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setEditingRoomName(false)}
+                                  className="min-h-[36px] px-2.5 rounded-xl border border-black/10 dark:border-white/15 text-xs text-[#5E6B63] dark:text-[#98A69D]"
+                                >
+                                  {isEn ? 'Cancel' : 'ยกเลิก'}
+                                </button>
+                              </form>
+                            ) : (
+                              <div className="text-sm font-bold flex flex-wrap items-center gap-2">
+                                <span className="break-words">🏡 {familyRoom.roomName}</span>
+                                {onRenameFamilyRoom && (
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setRoomNameDraft(familyRoom.roomName || '');
+                                      setEditingRoomName(true);
+                                    }}
+                                    aria-label={isEn ? 'Edit family home name' : 'แก้ไขชื่อบ้านครอบครัว'}
+                                    title={isEn ? 'Edit home name' : 'แก้ไขชื่อบ้าน'}
+                                    className="w-7 h-7 rounded-lg border border-black/10 dark:border-white/15 bg-white dark:bg-[#101714] text-[#5E6B63] dark:text-[#98A69D] hover:text-[#2F6B4F] hover:border-[#2F6B4F] inline-flex items-center justify-center transition-colors shrink-0"
+                                  >
+                                    <PenLine className="w-3.5 h-3.5" />
+                                  </button>
+                                )}
+                                <span className="text-[11px] font-medium px-2 py-0.5 rounded-lg bg-[#2F6B4F]/12 text-[#2F6B4F] dark:text-[#7AC49D]">
+                                  {isFamilyCloudMode
+                                    ? isEn
+                                      ? 'Live Cloud Sync'
+                                      : 'ซิงก์เรียลไทม์'
+                                    : isEn
+                                    ? 'Local Mode'
+                                    : 'โหมดในเครื่อง'}
+                                </span>
+                              </div>
+                            )}
                             <div className="text-xs text-[#5E6B63] dark:text-[#98A69D] mt-0.5">
                               {Object.keys(familyRoom.members || {}).length}{' '}
                               {isEn ? 'members' : 'สมาชิก'} · {familyRoom.sharedGoals.length}{' '}
@@ -6109,6 +6122,85 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
               </button>
             </div>
           </div>
+        </div>
+      )}
+
+      {!devModeUnlocked && showDevCodeInput && (
+        <div
+          className="fixed inset-0 z-[70] bg-black/50 backdrop-blur-xs flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="dev-mode-password-title"
+          onClick={() => {
+            setShowDevCodeInput(false);
+            setDevCodeInput('');
+            resetVersionTapCounter();
+          }}
+        >
+          <form
+            onClick={(e) => e.stopPropagation()}
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (verifyDevSecretCode(devCodeInput)) {
+                setDevCodeInput('');
+                setShowDevCodeInput(false);
+                resetVersionTapCounter();
+                onUnlockDevMode?.();
+                setActiveTab('about');
+                setMobileSectionOpen(true);
+              } else {
+                notify(
+                  isEn ? 'Invalid developer code' : 'รหัสทดสอบนักพัฒนาไม่ถูกต้องค่ะ'
+                );
+              }
+            }}
+            className="w-full max-w-sm bg-white dark:bg-[#17211C] border border-black/10 dark:border-white/12 rounded-3xl p-5 shadow-2xl space-y-4"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <h4 id="dev-mode-password-title" className="text-sm font-semibold">
+                {isEn ? 'Developer Mode Access' : 'กรอกรหัสผ่านโหมดนักพัฒนา'}
+              </h4>
+              <button
+                type="button"
+                onClick={() => {
+                  setShowDevCodeInput(false);
+                  setDevCodeInput('');
+                  resetVersionTapCounter();
+                }}
+                aria-label={isEn ? 'Close' : 'ปิด'}
+                className="w-8 h-8 rounded-xl flex items-center justify-center hover:bg-black/5 dark:hover:bg-white/10"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <input
+              type="password"
+              autoFocus
+              value={devCodeInput}
+              onChange={(e) => setDevCodeInput(e.target.value)}
+              placeholder={isEn ? 'Developer secret code...' : 'กรอกรหัสลับนักพัฒนา...'}
+              className="w-full min-h-[44px] px-3.5 rounded-xl border border-black/12 dark:border-white/15 bg-[#FAF8F4] dark:bg-[#101714] text-sm"
+            />
+            <div className="flex items-center justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setShowDevCodeInput(false);
+                  setDevCodeInput('');
+                  resetVersionTapCounter();
+                }}
+                className="min-h-[40px] px-3.5 rounded-xl border border-black/12 dark:border-white/15 text-xs font-medium"
+              >
+                {isEn ? 'Cancel' : 'ยกเลิก'}
+              </button>
+              <button
+                type="submit"
+                className="min-h-[40px] px-4 rounded-xl bg-[#2F6B4F] hover:bg-[#25573F] text-white text-xs font-semibold"
+              >
+                {isEn ? 'Unlock' : 'ยืนยัน'}
+              </button>
+            </div>
+          </form>
         </div>
       )}
     </div>

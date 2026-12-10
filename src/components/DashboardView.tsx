@@ -14,7 +14,9 @@ import {
   Eye,
   EyeOff,
   Fish,
+  Gem,
   Heart,
+  HelpCircle,
   Leaf,
   Lock,
   Mic,
@@ -28,12 +30,14 @@ import {
   X,
 } from 'lucide-react';
 import {
+  AUSPICIOUS_COLORS_BY_DAY,
   DIMENSION_MAP,
   MOOD_META,
   SUB_EMOTION_GROUPS,
   formatLocalDateKey,
   formatSubEmotionLabel,
   getAllActivityItems,
+  getCanonicalCatDimension,
   getCatCoatMeta,
   getCatStageInfo,
   inferAutoTags,
@@ -42,6 +46,8 @@ import {
   normalizeTimePeriodSchedule,
   sortGoalsByPriorityAndDimension,
 } from '../data/dimensions';
+import { SATURDAY_SISTER_CARDS } from '../data/tarotDeckData';
+import { getCrystalForTarotCard } from '../data/tarotCrystalPairing';
 import { getSisterAvatarUrl } from '../data/githubAssets';
 import {
   getLogicalTodayDate,
@@ -62,6 +68,7 @@ import type {
   LifeDimension,
 } from '../types/journal';
 import { CatLivingRoom } from './CatLivingRoom';
+import { CatHouseRulesPanel } from './CatHouseRulesGuide';
 import { CatSvg } from './CatSvg';
 import { SubEmotionPicker } from './SubEmotionPicker';
 import { detectCurrentTimePeriod, type TimePeriod } from './TimeAssistantModal';
@@ -77,6 +84,7 @@ import {
   detectAdaptiveEmotionalTone,
   getSisterConversation,
 } from '../utils/sisterPsychology';
+import { buildHomeSisterTeaser } from '../utils/sisterMessageEngine';
 import { UnifiedSwipeCard } from './UnifiedSwipeCard';
 import { UnifiedGoalCard } from './UnifiedGoalCard';
 import {
@@ -161,6 +169,7 @@ interface DashboardViewProps {
   } | void;
   onOpenHistoryInsights?: (topic?: InsightsTopicId) => void;
   onOpenVoiceNote?: () => void;
+  onOpenQuickNote?: () => void;
   onSyncNativeHealthConnect?: (
     requestPermissions?: boolean
   ) => Promise<NativeHealthConnectSyncResult | null>;
@@ -173,6 +182,122 @@ interface DashboardViewProps {
   isPro?: boolean;
   onRequestPro?: (reason: ProPaywallReason) => void;
 }
+
+const SleepingCatOnPillowIllustration: React.FC<{ className?: string }> = ({ className = '' }) => (
+  <svg
+    viewBox="0 0 180 120"
+    fill="none"
+    xmlns="http://www.w3.org/2000/svg"
+    aria-hidden="true"
+    className={className}
+  >
+    {/* Soft pillow shadow */}
+    <ellipse cx="90" cy="106" rx="68" ry="8" fill="#2F6B4F" fillOpacity="0.12" />
+    {/* Cozy plush pillow */}
+    <rect
+      x="18"
+      y="64"
+      width="144"
+      height="40"
+      rx="20"
+      fill="#DCECE2"
+      stroke="#2F6B4F"
+      strokeOpacity="0.22"
+      strokeWidth="2"
+    />
+    {/* Subtle pillow highlight */}
+    <path
+      d="M36 74C56 69 124 69 144 74"
+      stroke="#FFFFFF"
+      strokeOpacity="0.7"
+      strokeWidth="3"
+      strokeLinecap="round"
+    />
+    {/* Curled tail */}
+    <path
+      d="M126 76C140 76 146 66 138 58C133 53 125 56 124 62"
+      stroke="#E8B88A"
+      strokeWidth="9"
+      strokeLinecap="round"
+    />
+    {/* Curled sleeping cat body */}
+    <ellipse cx="94" cy="64" rx="40" ry="25" fill="#F6DFC2" />
+    {/* Soft tabby stripes on back */}
+    <path
+      d="M84 42C86 48 86 52 84 56M96 40C98 47 98 52 96 57M108 43C109 49 109 53 107 57"
+      stroke="#D9A372"
+      strokeWidth="3"
+      strokeLinecap="round"
+    />
+    {/* Cat head tucked warmly */}
+    <circle cx="62" cy="62" r="20" fill="#F9E7CE" />
+    {/* Ears */}
+    <path d="M46 50L44 35L57 44Z" fill="#F6DFC2" />
+    <path d="M47 47L46 39L54 44Z" fill="#F2B8BE" />
+    <path d="M68 44L78 35L79 50Z" fill="#F6DFC2" />
+    <path d="M70 45L76 39L77 47Z" fill="#F2B8BE" />
+    {/* Peaceful closed eyes */}
+    <path
+      d="M52 62C54 65 57 65 59 62"
+      stroke="#5C4636"
+      strokeWidth="2.2"
+      strokeLinecap="round"
+    />
+    <path
+      d="M65 62C67 65 70 65 72 62"
+      stroke="#5C4636"
+      strokeWidth="2.2"
+      strokeLinecap="round"
+    />
+    {/* Tiny pink nose & gentle smile */}
+    <ellipse cx="62" cy="66.5" rx="2.4" ry="1.6" fill="#E28D97" />
+    <path
+      d="M59.5 69C60.8 70.5 63.2 70.5 64.5 69"
+      stroke="#5C4636"
+      strokeWidth="1.6"
+      strokeLinecap="round"
+    />
+    {/* Warm cheek blush */}
+    <ellipse cx="51" cy="67" rx="3.8" ry="2.2" fill="#F29CB8" fillOpacity="0.45" />
+    <ellipse cx="73" cy="67" rx="3.8" ry="2.2" fill="#F29CB8" fillOpacity="0.45" />
+    {/* Tucked front paw */}
+    <ellipse cx="52" cy="79" rx="9" ry="5.5" fill="#FFF4E6" />
+    {/* Gentle floating Zzz */}
+    <text
+      x="118"
+      y="30"
+      fill="#2F6B4F"
+      fillOpacity="0.55"
+      fontSize="13"
+      fontWeight="700"
+      fontFamily="sans-serif"
+    >
+      z
+    </text>
+    <text
+      x="130"
+      y="20"
+      fill="#2F6B4F"
+      fillOpacity="0.38"
+      fontSize="16"
+      fontWeight="700"
+      fontFamily="sans-serif"
+    >
+      z
+    </text>
+    <text
+      x="144"
+      y="12"
+      fill="#2F6B4F"
+      fillOpacity="0.24"
+      fontSize="11"
+      fontWeight="700"
+      fontFamily="sans-serif"
+    >
+      z
+    </text>
+  </svg>
+);
 
 function getNextMondayKey(base: Date): string {
   const d = new Date(base);
@@ -258,6 +383,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   onSyncHealthConnectGoalsNow,
   onOpenHistoryInsights,
   onOpenVoiceNote,
+  onOpenQuickNote,
   onSyncNativeHealthConnect,
   nativeHealthSyncBusy = false,
   onSaveHealthToDiary,
@@ -269,10 +395,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   const locale = isEn ? 'en-US' : 'th-TH';
   const [avatarFailed, setAvatarFailed] = useState(false);
   const [mindfulOffset, setMindfulOffset] = useState(0);
-  const [sisterBubbleSnoozedKey, setSisterBubbleSnoozedKey] = useState<string | null>(null);
   const [heroHeartBurst, setHeroHeartBurst] = useState<{ catId: string; tick: number } | null>(null);
   const [risingHearts, setRisingHearts] = useState<{ id: number; goalId: string }[]>([]);
-  const [sisterCardDismissedKey, setSisterCardDismissedKey] = useState<string | null>(null);
 
   // Restore Dashboard Daily Sister card if a previous version saved a dismissal key
   useEffect(() => {
@@ -308,7 +432,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   const habitConfirmTimerRef = useRef<number | null>(null);
   const animSeqRef = useRef<number>(0);
   const [showClearedHabits, setShowClearedHabits] = useState(false);
-  const [showCompletedFamilyGoals, setShowCompletedFamilyGoals] = useState(false);
+  const [showRemainingHabits, setShowRemainingHabits] = useState(false);
+  const [showGoalsDuringRest, setShowGoalsDuringRest] = useState(false);
   const [locallyDoneFamilyGoalIds, setLocallyDoneFamilyGoalIds] = useState<string[]>([]);
 
   // 3-Second Check-in states
@@ -322,6 +447,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   const [miniPettedCatId, setMiniPettedCatId] = useState<string | null>(null);
   const [miniEatingCatId, setMiniEatingCatId] = useState<string | null>(null);
   const [miniCatReaction, setMiniCatReaction] = useState('');
+  const [showCatRules, setShowCatRules] = useState(false);
   const miniCatTimerRef = useRef<number | null>(null);
   const [dashboardCatModal, setDashboardCatModal] = useState<
     | { kind: 'personal'; catId: string }
@@ -379,6 +505,12 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     activities: [],
   };
   const isRestDayToday = Boolean(todayLog.restDay);
+
+  useEffect(() => {
+    if (isRestDayToday) {
+      setShowGoalsDuringRest(false);
+    }
+  }, [isRestDayToday]);
 
   // Active goals & currently owned present companion cats
   const activeGoals = useMemo(
@@ -498,7 +630,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     [todayLog, completedGoalsToday, activeGoals.length]
   );
 
-  // Single natural spoken message from Daily Sister (silently adapted to time, mood, sleep & Rest Day)
+  // Single natural spoken message from Daily Sister (silently adapted to time, mood, sleep, weather, steps & milestones)
   const sisterChat = useMemo(
     () =>
       getSisterConversation({
@@ -511,17 +643,74 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         dateKey: todayKey,
         language: state.language,
         chatOffset: mindfulOffset,
+        userContext: {
+          userName: state.userName || currentUserName,
+          cats: state.cats,
+          dailyLogs: state.dailyLogs,
+          todayLog,
+          healthData: state.healthData,
+          weather: todayLog.weatherSnapshot,
+          completedGoalsToday,
+          totalActiveGoals: activeGoals.length,
+          moodScore: latestMoodScore,
+        },
       }),
     [
       currentPeriod,
       adaptiveTone.tone,
       isLateNight,
-      todayLog.sleepHours,
-      todayLog.subEmotions,
+      todayLog,
       isRestDayToday,
       todayKey,
       state.language,
+      state.userName,
+      currentUserName,
+      state.cats,
+      state.dailyLogs,
+      state.healthData,
+      completedGoalsToday,
+      activeGoals.length,
+      latestMoodScore,
       mindfulOffset,
+    ]
+  );
+
+  // Short 1–2 line Home card teaser from a separate pool so opening Daily Sister modal never repeats the same copy
+  const homeSisterTeaser = useMemo(
+    () =>
+      buildHomeSisterTeaser({
+        period: currentPeriod,
+        tone: adaptiveTone.tone,
+        dateKey: todayKey,
+        language: state.language,
+        isRestDay: isRestDayToday,
+        userContext: {
+          userName: state.userName || currentUserName,
+          cats: state.cats,
+          dailyLogs: state.dailyLogs,
+          todayLog,
+          healthData: state.healthData,
+          weather: todayLog.weatherSnapshot,
+          completedGoalsToday,
+          totalActiveGoals: activeGoals.length,
+          moodScore: latestMoodScore,
+        },
+      }),
+    [
+      currentPeriod,
+      adaptiveTone.tone,
+      todayKey,
+      state.language,
+      isRestDayToday,
+      state.userName,
+      currentUserName,
+      state.cats,
+      state.dailyLogs,
+      todayLog,
+      state.healthData,
+      completedGoalsToday,
+      activeGoals.length,
+      latestMoodScore,
     ]
   );
 
@@ -536,7 +725,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
       setXpPopId((prev) => (prev === burst ? null : prev));
     }, 1500);
     onActionToast?.(
-      isEn ? '+10 XP sent to your cat!' : 'เสร็จแล้ว! ส่ง +10 XP ให้น้องแมวแล้ว',
+      isEn
+        ? '+10 Bond Points sent to your cat!'
+        : 'เสร็จแล้ว! ส่ง +10 แต้มความผูกพันให้น้องแมวแล้ว',
       task.content
     );
   };
@@ -821,77 +1012,146 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         </div>
       )}
 
-      {/* Minimalist Rest Day / Low-Energy Mode Dashboard */}
+      {/* Minimalist Rest Day / Low-Energy Healing Sanctuary Dashboard */}
       {isRestDayToday && !customizeMode && (
         <div className="space-y-4">
-          {/* 1. Warm Comforting Sister Rest Card (Large-Font safe vertical stack header) */}
-          <section className="rounded-3xl bg-gradient-to-br from-[#F2F8F4] via-[#FAF8F4] to-[#EDF5EF] dark:from-[#16241C] dark:via-[#15201A] dark:to-[#121D17] border border-[var(--accent-border)] p-5 sm:p-6 space-y-4 shadow-sm">
-            <div className="flex flex-col gap-3">
-              <div className="flex items-start gap-3 min-w-0">
-                {!avatarFailed ? (
-                  <img
-                    src={getSisterAvatarUrl({ pose: 'comfort' })}
-                    alt={isEn ? 'Daily Sister' : 'พี่สาวประจำวัน'}
-                    referrerPolicy="no-referrer"
-                    onError={() => setAvatarFailed(true)}
-                    className="w-14 h-14 sm:w-16 sm:h-16 rounded-2xl object-cover border-2 border-white dark:border-[#17211C] shadow-sm shrink-0"
-                  />
-                ) : (
-                  <div className="w-14 h-14 sm:w-16 sm:h-16 rounded-2xl bg-[var(--accent-soft)] text-[var(--accent)] dark:text-[var(--accent-dark-text)] flex items-center justify-center font-semibold text-lg shrink-0">
-                    🌿
+          {/* 1. Dedicated Rest Day Sanctuary Card with Sleeping Cat on Pillow */}
+          <section className="rounded-3xl bg-gradient-to-br from-[#EAF6EE] via-[#F2FAF5] to-[#E4F3E9] dark:from-[#15281E] dark:via-[#14231B] dark:to-[#111E17] border border-[#2F6B4F]/25 dark:border-[#7AC49D]/25 p-5 sm:p-6 space-y-5 shadow-xs">
+            {/* Top Bar: Rest Mode Title + Calm Switch-Back */}
+            <div className="flex flex-wrap items-center justify-between gap-2.5">
+              <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#23593E] dark:text-[#86CEA6]">
+                <Leaf className="w-4 h-4 shrink-0" />
+                <span>
+                  {isEn ? 'Rest Day · Healing Sanctuary' : 'โหมดวันนี้ขอพักใจ (Rest Day)'}
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setConfirmExitRestDayOpen(true)}
+                className="min-h-[40px] px-3.5 rounded-xl border border-[#2F6B4F]/25 dark:border-[#7AC49D]/25 bg-white/90 dark:bg-[#17211C] text-[#324039] dark:text-[#D1DDD6] hover:border-[var(--accent)] hover:text-[var(--accent)] dark:hover:text-[var(--accent-dark-text)] text-xs font-semibold transition-colors whitespace-nowrap"
+              >
+                {isEn ? 'Return to Normal Mode' : 'กลับมาโหมดปกติ'}
+              </button>
+            </div>
+
+            {/* Centerpiece: User's Real Companion Cat Sleeping with zZz + Comforting Message */}
+            {(() => {
+              const restCompanionCat = focusedMiniCat || primaryCat;
+              const rawCatName = restCompanionCat?.name?.trim() || '';
+              const restCatNameTh = rawCatName
+                ? rawCatName.startsWith('น้อง')
+                  ? rawCatName
+                  : `น้อง${rawCatName}`
+                : 'น้องแมว';
+              const restCatNameEn = rawCatName || 'your cat';
+
+              return (
+                <div className="flex flex-col sm:flex-row items-center gap-4 sm:gap-6 text-center sm:text-left">
+                  <div className="relative w-36 h-32 sm:w-40 sm:h-36 shrink-0 flex flex-col items-center justify-end">
+                    {restCompanionCat ? (
+                      <>
+                        {/* Soft pillow shadow underneath the sleeping cat */}
+                        <div
+                          aria-hidden="true"
+                          className="absolute bottom-1.5 inset-x-3 h-7 rounded-full bg-[#D5EBDD] dark:bg-[#1D3528] border border-[#2F6B4F]/15 dark:border-[#7AC49D]/20 shadow-inner"
+                        />
+                        {/* Floating animated zZz sleep effect */}
+                        <div
+                          aria-hidden="true"
+                          className="pointer-events-none absolute top-0 right-2 flex items-end gap-0.5 select-none font-bold text-[#2F6B4F] dark:text-[#86CEA6]"
+                        >
+                          <span className="text-xs cat-anim-zzz">z</span>
+                          <span
+                            className="text-sm cat-anim-zzz"
+                            style={{ animationDelay: '0.45s' }}
+                          >
+                            Z
+                          </span>
+                          <span
+                            className="text-[11px] cat-anim-zzz"
+                            style={{ animationDelay: '0.9s' }}
+                          >
+                            z
+                          </span>
+                        </div>
+                        <CatSvg
+                          coat={restCompanionCat.coat}
+                          secretId={restCompanionCat.secretId}
+                          fullness={restCompanionCat.fullness}
+                          animState="sleeping"
+                          size={120}
+                          className="relative z-10 drop-shadow-xs"
+                        />
+                      </>
+                    ) : (
+                      <SleepingCatOnPillowIllustration className="w-full h-auto drop-shadow-2xs" />
+                    )}
                   </div>
-                )}
-                <div className="min-w-0 flex-1 space-y-0.5">
-                  <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--accent)] dark:text-[var(--accent-dark-text)]">
-                    <Leaf className="w-3.5 h-3.5 shrink-0" />
-                    <span className="break-words">
+
+                  <div className="min-w-0 flex-1 space-y-2.5">
+                    <div className="flex items-center justify-center sm:justify-start gap-2.5">
+                      {!avatarFailed ? (
+                        <img
+                          src={getSisterAvatarUrl({ pose: 'comfort' })}
+                          alt={isEn ? 'Daily Sister' : 'พี่สาวประจำวัน'}
+                          referrerPolicy="no-referrer"
+                          onError={() => setAvatarFailed(true)}
+                          className="w-10 h-10 rounded-full object-cover border-2 border-white dark:border-[#17211C] shadow-xs shrink-0"
+                        />
+                      ) : (
+                        <div className="w-10 h-10 rounded-full bg-[var(--accent-soft)] text-[var(--accent)] dark:text-[var(--accent-dark-text)] flex items-center justify-center text-base shrink-0">
+                          🌿
+                        </div>
+                      )}
+                      <span className="text-xs font-semibold text-[#5E6B63] dark:text-[#98A69D]">
+                        {isEn ? 'A quiet note from Daily Sister' : 'ข้อความอุ่นๆ จากพี่สาวประจำวัน'}
+                      </span>
+                    </div>
+                    <h2 className="text-lg sm:text-xl font-bold text-[#1A2620] dark:text-white leading-snug break-words">
+                      {isEn ? 'Today is our Rest Day' : 'วันนี้เป็นวันพักใจของเรา'}
+                    </h2>
+                    <p className="text-sm text-[#324039] dark:text-[#D1DDD6] leading-relaxed break-words">
                       {isEn
-                        ? 'Rest Day · Low-Energy Mode'
-                        : 'โหมดวันนี้ขอพักใจ (Rest Day)'}
-                    </span>
+                        ? `Today ${restCatNameEn} is resting quietly beside you. I've protected your Self-Care Days and kept ${restCatNameEn} fed and cozy.`
+                        : `วันนี้${restCatNameTh}กำลังนอนพักผ่อนอยู่เป็นเพื่อนนะ พี่ช่วยรักษาวันดูแลตัวเองต่อเนื่องและดูแลความอิ่มให้น้องเรียบร้อยแล้ว`}
+                    </p>
+                    {mindfulOffset > 0 && (
+                      <p className="text-xs sm:text-sm text-[#23593E] dark:text-[#86CEA6] leading-relaxed break-words pt-1 border-t border-[#2F6B4F]/15 dark:border-[#7AC49D]/15">
+                        {sisterChat.primary}
+                      </p>
+                    )}
                   </div>
-                  <h2 className="text-base sm:text-lg font-bold text-[#1A2620] dark:text-white leading-snug break-words">
-                    {isEn
-                      ? 'Take a slow breath — you have done enough'
-                      : 'วันนี้พักให้เต็มที่นะ ไม่ต้องฝืนทำอะไรเลย'}
-                  </h2>
                 </div>
-              </div>
+              );
+            })()}
 
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <button
-                  type="button"
-                  onClick={() => setConfirmExitRestDayOpen(true)}
-                  className="w-full sm:w-auto min-h-[38px] px-3.5 rounded-xl border border-[var(--accent-border)] bg-white/90 dark:bg-[#17211C] text-[var(--accent)] dark:text-[var(--accent-dark-text)] text-xs font-semibold hover:bg-[var(--accent)] hover:text-white transition-colors whitespace-nowrap"
-                >
-                  {isEn ? 'Return to Normal Mode' : 'กลับมาโหมดปกติ'}
-                </button>
-              </div>
-            </div>
-
-            <div className="rounded-2xl bg-white/85 dark:bg-[#101714]/70 border border-[var(--accent-border)] px-4 py-3.5 space-y-2">
-              <p className="text-sm sm:text-base font-medium text-[#1A2620] dark:text-[#EDF2EE] leading-relaxed break-words">
-                {sisterChat.primary}
-              </p>
-              {sisterChat.secondary && (
-                <p className="text-xs sm:text-sm text-[#324039] dark:text-[#D1DDD6] leading-relaxed break-words">
-                  {sisterChat.secondary}
-                </p>
-              )}
-              <div className="flex justify-end pt-0.5">
-                <button
-                  type="button"
-                  onClick={() => setMindfulOffset((prev) => prev + 1)}
-                  className="min-h-[34px] px-3 rounded-xl bg-[var(--accent-soft)] text-[var(--accent)] dark:text-[var(--accent-dark-text)] text-xs font-medium transition-colors whitespace-nowrap shrink-0"
-                >
-                  {isEn ? '✨ Chat a bit more' : '✨ คุยต่ออีกนิด'}
-                </button>
-              </div>
-            </div>
-
-            {/* 3 Calm Quick Actions for Rest Day */}
+            {/* Calm Zero-Pressure Quick Actions for Rest Day */}
             <div className="space-y-2.5">
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+              <div className={`grid gap-2.5 ${onOpenVoiceNote ? 'grid-cols-2 sm:grid-cols-3' : 'grid-cols-2'}`}>
+                {onOpenVoiceNote && (
+                  <button
+                    type="button"
+                    onClick={onOpenVoiceNote}
+                    className="min-h-[46px] px-3.5 rounded-2xl bg-white dark:bg-[#17211C] border border-[var(--accent-border)] text-xs sm:text-[13px] font-semibold text-[#1A2620] dark:text-[#EDF2EE] hover:border-[var(--accent)] transition-colors inline-flex items-center justify-center gap-2 whitespace-nowrap"
+                  >
+                    <Mic className="w-4 h-4 text-[var(--accent)] dark:text-[var(--accent-dark-text)] shrink-0" />
+                    <span>{isEn ? 'Voice Note' : 'บันทึกเสียง'}</span>
+                  </button>
+                )}
+
+                <button
+                  type="button"
+                  onClick={() => setShowRestNoteComposer((prev) => !prev)}
+                  className={`min-h-[46px] px-3.5 rounded-2xl border text-xs sm:text-[13px] font-semibold transition-colors inline-flex items-center justify-center gap-2 ${
+                    showRestNoteComposer
+                      ? 'bg-[var(--accent)] text-white border-[var(--accent)]'
+                      : 'bg-white dark:bg-[#17211C] border-[var(--accent-border)] text-[#1A2620] dark:text-[#EDF2EE] hover:border-[var(--accent)]'
+                  }`}
+                >
+                  <PenLine className="w-4 h-4 shrink-0" />
+                  <span>{isEn ? 'Light Note' : 'จดเบาๆ'}</span>
+                </button>
+
                 <button
                   type="button"
                   onClick={() => {
@@ -900,32 +1160,12 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                       block: 'center',
                     });
                   }}
-                  className="min-h-[44px] px-3.5 rounded-2xl bg-white dark:bg-[#17211C] border border-[var(--accent-border)] text-xs sm:text-[13px] font-semibold text-[#1A2620] dark:text-[#EDF2EE] hover:border-[var(--accent)] transition-colors inline-flex items-center justify-center gap-2 shadow-2xs"
+                  className={`min-h-[46px] px-3.5 rounded-2xl bg-white dark:bg-[#17211C] border border-[var(--accent-border)] text-xs sm:text-[13px] font-semibold text-[#1A2620] dark:text-[#EDF2EE] hover:border-[var(--accent)] transition-colors inline-flex items-center justify-center gap-2 ${
+                    onOpenVoiceNote ? 'col-span-2 sm:col-span-1' : ''
+                  }`}
                 >
                   <Smile className="w-4 h-4 text-[var(--accent)] dark:text-[var(--accent-dark-text)] shrink-0" />
                   <span>{isEn ? 'Mood Check-in' : 'เช็กอินความรู้สึก'}</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setShowRestNoteComposer((prev) => !prev)}
-                  className={`min-h-[44px] px-3.5 rounded-2xl border text-xs sm:text-[13px] font-semibold transition-colors inline-flex items-center justify-center gap-2 shadow-2xs ${
-                    showRestNoteComposer
-                      ? 'bg-[var(--accent)] text-white border-[var(--accent)]'
-                      : 'bg-white dark:bg-[#17211C] border-[var(--accent-border)] text-[#1A2620] dark:text-[#EDF2EE] hover:border-[var(--accent)]'
-                  }`}
-                >
-                  <PenLine className="w-4 h-4 shrink-0" />
-                  <span>{isEn ? '+ Note' : '+ โน้ต'}</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => onNavigateTab('garden')}
-                  className="min-h-[44px] px-3.5 rounded-2xl bg-white dark:bg-[#17211C] border border-[var(--accent-border)] text-xs sm:text-[13px] font-semibold text-[#1A2620] dark:text-[#EDF2EE] hover:border-[var(--accent)] transition-colors inline-flex items-center justify-center gap-2 shadow-2xs"
-                >
-                  <Heart className="w-4 h-4 text-[#C44D6D] shrink-0" />
-                  <span>{isEn ? 'Pet Your Cats' : 'ไปลูบหัวน้องแมว'}</span>
                 </button>
               </div>
 
@@ -946,7 +1186,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                     <button
                       type="button"
                       onClick={() => setShowRestNoteComposer(false)}
-                      className="min-h-[36px] px-3 rounded-xl text-xs font-medium text-[#5E6B63] dark:text-[#98A69D] hover:bg-black/5 dark:hover:bg-white/5"
+                      className="min-h-[38px] px-3 rounded-xl text-xs font-medium text-[#5E6B63] dark:text-[#98A69D] hover:bg-black/5 dark:hover:bg-white/5"
                     >
                       {isEn ? 'Cancel' : 'ยกเลิก'}
                     </button>
@@ -978,7 +1218,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                           content
                         );
                       }}
-                      className="min-h-[36px] px-4 rounded-xl bg-[var(--accent)] hover:bg-[var(--accent-hover)] disabled:opacity-45 text-white text-xs font-semibold transition-colors"
+                      className="min-h-[38px] px-4 rounded-xl bg-[var(--accent)] hover:bg-[var(--accent-hover)] disabled:opacity-45 text-white text-xs font-semibold transition-colors"
                     >
                       {isEn ? 'Save Note' : 'บันทึกโน้ต'}
                     </button>
@@ -986,12 +1226,12 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 </div>
               )}
 
-              {/* Collapsible Extra Tools (Tarot, Lucky Colors, Talk to Sister) */}
-              <div className="pt-0.5 space-y-2">
+              {/* Subtle Footer Links: Chat More & Optional Extra Tools */}
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
                 <button
                   type="button"
                   onClick={() => setShowExtraRestTools((prev) => !prev)}
-                  className="min-h-[32px] px-2.5 rounded-xl text-[11px] font-medium text-[#5E6B63] dark:text-[#98A69D] hover:text-[var(--accent)] dark:hover:text-[var(--accent-dark-text)] inline-flex items-center gap-1 transition-colors"
+                  className="min-h-[36px] px-2.5 rounded-xl text-xs font-medium text-[#5E6B63] dark:text-[#98A69D] hover:text-[var(--accent)] dark:hover:text-[var(--accent-dark-text)] inline-flex items-center gap-1 transition-colors"
                 >
                   {showExtraRestTools ? (
                     <ChevronUp className="w-3.5 h-3.5 shrink-0" />
@@ -1001,43 +1241,50 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                   <span>
                     {showExtraRestTools
                       ? isEn
-                        ? 'Hide other tools'
-                        : 'ซ่อนเครื่องมืออื่น'
+                        ? 'Hide quiet tools'
+                        : 'ซ่อนเครื่องมือเบาๆ'
                       : isEn
-                      ? 'More tools'
-                      : 'ดูเครื่องมืออื่น'}
+                      ? 'Tarot & lucky colors'
+                      : 'เปิดไพ่ & สีมงคล'}
                   </span>
                 </button>
-
-                {showExtraRestTools && (
-                  <div className="flex flex-wrap items-center gap-2 pt-0.5">
-                    <button
-                      type="button"
-                      onClick={() => onOpenTimeAssistant(currentPeriod, 'tarot')}
-                      className="min-h-[36px] px-3 rounded-xl bg-white/85 dark:bg-[#17211C] border border-black/10 dark:border-white/15 text-xs font-medium text-[#1A2620] dark:text-[#EDF2EE] hover:border-[var(--accent)] transition-colors inline-flex items-center gap-1.5 whitespace-nowrap"
-                    >
-                      <span aria-hidden="true">🔮</span>
-                      <span>{isEn ? 'Tarot' : 'ไพ่ทาโรต์'}</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => onOpenTimeAssistant(currentPeriod, 'colors')}
-                      className="min-h-[36px] px-3 rounded-xl bg-white/85 dark:bg-[#17211C] border border-black/10 dark:border-white/15 text-xs font-medium text-[#1A2620] dark:text-[#EDF2EE] hover:border-[var(--accent)] transition-colors inline-flex items-center gap-1.5 whitespace-nowrap"
-                    >
-                      <span aria-hidden="true">🎨</span>
-                      <span>{isEn ? 'Lucky Colors' : 'สีมงคล'}</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => onOpenTimeAssistant()}
-                      className="min-h-[36px] px-3 rounded-xl bg-white/85 dark:bg-[#17211C] border border-black/10 dark:border-white/15 text-xs font-medium text-[var(--accent)] dark:text-[var(--accent-dark-text)] hover:border-[var(--accent)] transition-colors inline-flex items-center gap-1.5 whitespace-nowrap"
-                    >
-                      <Sparkles className="w-3.5 h-3.5 shrink-0" />
-                      <span>{isEn ? 'Open Daily Sister' : 'หน้าพี่สาวประจำวัน'}</span>
-                    </button>
-                  </div>
-                )}
+                <button
+                  type="button"
+                  onClick={() => setMindfulOffset((prev) => prev + 1)}
+                  className="min-h-[36px] px-3 rounded-xl text-xs font-medium text-[var(--accent)] dark:text-[var(--accent-dark-text)] hover:bg-[var(--accent-soft)] transition-colors whitespace-nowrap shrink-0"
+                >
+                  {isEn ? '✨ Another comforting note' : '✨ ฟังคำปลอบใจอีกนิด'}
+                </button>
               </div>
+
+              {showExtraRestTools && (
+                <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                  <button
+                    type="button"
+                    onClick={() => onOpenTimeAssistant(currentPeriod, 'tarot')}
+                    className="min-h-[38px] px-3 rounded-xl bg-white/85 dark:bg-[#17211C] border border-black/10 dark:border-white/15 text-xs font-medium text-[#1A2620] dark:text-[#EDF2EE] hover:border-[var(--accent)] transition-colors inline-flex items-center gap-1.5 whitespace-nowrap"
+                  >
+                    <span aria-hidden="true">🔮</span>
+                    <span>{isEn ? 'Daily Tarot' : 'ไพ่ทาโรต์'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onOpenTimeAssistant(currentPeriod, 'colors')}
+                    className="min-h-[38px] px-3 rounded-xl bg-white/85 dark:bg-[#17211C] border border-black/10 dark:border-white/15 text-xs font-medium text-[#1A2620] dark:text-[#EDF2EE] hover:border-[var(--accent)] transition-colors inline-flex items-center gap-1.5 whitespace-nowrap"
+                  >
+                    <span aria-hidden="true">🎨</span>
+                    <span>{isEn ? 'Lucky Colors' : 'สีมงคล'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onOpenTimeAssistant()}
+                    className="min-h-[38px] px-3 rounded-xl bg-white/85 dark:bg-[#17211C] border border-black/10 dark:border-white/15 text-xs font-medium text-[var(--accent)] dark:text-[var(--accent-dark-text)] hover:border-[var(--accent)] transition-colors inline-flex items-center gap-1.5 whitespace-nowrap"
+                  >
+                    <Sparkles className="w-3.5 h-3.5 shrink-0" />
+                    <span>{isEn ? 'Daily Sister' : 'คุยกับพี่สาวประจำวัน'}</span>
+                  </button>
+                </div>
+              )}
             </div>
           </section>
 
@@ -1194,11 +1441,41 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               </span>
             </button>
           </section>
+
+          {/* 4. Optional Collapsible Toggle to Peek at Today's Goals & Top 3 Focus if Needed */}
+          <section className="rounded-2xl bg-[#EEF7F1] dark:bg-[#13221A]/85 border border-[#2F6B4F]/20 px-4 py-2.5">
+            <button
+              type="button"
+              onClick={() => setShowGoalsDuringRest((prev) => !prev)}
+              className="w-full min-h-[40px] flex items-center justify-between gap-2.5 text-left text-xs font-semibold text-[#23593E] dark:text-[#86CEA6]"
+            >
+              <span className="min-w-0 leading-snug">
+                {showGoalsDuringRest
+                  ? isEn
+                    ? "Tuck Today's Goals & Top 3 Focus back away"
+                    : 'พับซ่อนเป้าหมายวันนี้ & โฟกัส 3 งานสำคัญกลับไว้พักใจ'
+                  : isEn
+                  ? "Today's Goals & Top 3 Focus are paused · Tap to view if needed"
+                  : 'ซ่อนเป้าหมายวันนี้ & โฟกัส 3 งานสำคัญไว้ชั่วคราว · กดดูได้หากจำเป็น'}
+              </span>
+              {showGoalsDuringRest ? (
+                <ChevronUp className="w-4 h-4 shrink-0" />
+              ) : (
+                <ChevronDown className="w-4 h-4 shrink-0" />
+              )}
+            </button>
+          </section>
         </div>
       )}
 
-      {(!isRestDayToday || customizeMode) &&
-        orderedWidgets.map((widget, idx) => {
+      {(!isRestDayToday || customizeMode || showGoalsDuringRest) &&
+        orderedWidgets
+          .filter((widget) =>
+            isRestDayToday && !customizeMode
+              ? widget.id === 'quickHabits' || widget.id === 'todayFocus'
+              : true
+          )
+          .map((widget, idx) => {
         // ------------------------------------------------------------------
         // HEALTH CONNECT SUMMARY CARD (Sortable & Toggleable in Dashboard Layout)
         // ------------------------------------------------------------------
@@ -1355,37 +1632,24 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         }
 
         // ------------------------------------------------------------------
-        // 1. COMPACT OLDER SISTER SPEECH BUBBLE: พี่สาวแวะมาสะกิด (2 ปุ่มเล็กเท่านั้น)
+        // 1. TOP ZONE (HERO / QUICK ACTION): คำทักทายจากพี่สาว + ปุ่มบันทึกด่วน 2 ปุ่ม + ปุ่มวันนี้ขอพักใจ
         // ------------------------------------------------------------------
         if (widget.id === 'heroAssistant') {
-          const periodSessionKey = `${todayKey}_${currentPeriod}`;
-          if (sisterCardDismissedKey === periodSessionKey && !customizeMode) {
-            return null;
-          }
-          const isBubbleResting = sisterBubbleSnoozedKey === periodSessionKey && !customizeMode;
           const isComfortMood =
             adaptiveTone.tone === 'compassion' ||
             (latestMoodScore !== undefined && latestMoodScore <= 2);
-          const moodExpressionBadge = isComfortMood ? '🤍' : '✨';
 
-          if (isBubbleResting) {
-            return renderCardWrapper(
-              widget.id,
-              idx,
-              widget.visible,
-              <div className="relative rounded-2xl bg-[#FFFDF9] dark:bg-[#1E1A17] border border-black/10 dark:border-white/12 px-3.5 py-2.5 space-y-2">
+          return renderCardWrapper(
+            widget.id,
+            idx,
+            widget.visible,
+            <section className="rounded-3xl bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 p-4 sm:p-5 space-y-3.5 shadow-2xs">
+              {/* Row 1: Daily Sister Header (full title, zero truncation) + Rest Day Toggle */}
+              <div className="flex items-center justify-between gap-2">
                 <button
                   type="button"
-                  onClick={() => setSisterCardDismissedKey(periodSessionKey)}
-                  aria-label={isEn ? 'Hide Sister card' : 'ปิดการ์ดพี่สาว'}
-                  className="absolute top-2 right-2 min-h-[28px] min-w-[28px] rounded-lg flex items-center justify-center text-[#5E6B63] dark:text-[#98A69D] hover:text-[#1A2620] dark:hover:text-white hover:bg-black/5 dark:hover:bg-white/10 transition-colors"
-                >
-                  <X className="w-3.5 h-3.5" />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onOpenTimeAssistant()}
-                  className="flex items-center gap-2.5 min-w-0 text-left w-full pr-7"
+                  onClick={() => !customizeMode && onOpenTimeAssistant()}
+                  className="flex items-center gap-2.5 min-w-0 flex-1 text-left group focus:outline-none"
                 >
                   {!avatarFailed ? (
                     <img
@@ -1400,150 +1664,90 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                       alt={isEn ? 'Daily Sister' : 'พี่สาวประจำวัน'}
                       referrerPolicy="no-referrer"
                       onError={() => setAvatarFailed(true)}
-                      className="w-8 h-8 rounded-full object-cover border border-black/10 dark:border-white/15 shrink-0"
+                      className={`w-10 h-10 sm:w-11 sm:h-11 rounded-2xl object-cover border-2 shadow-2xs transition-transform group-hover:scale-[1.03] shrink-0 ${
+                        isComfortMood
+                          ? 'border-amber-400/60'
+                          : 'border-[var(--accent-border)]'
+                      }`}
                     />
                   ) : (
-                    <span className="w-8 h-8 rounded-full bg-[var(--accent-soft)] text-[var(--accent)] dark:text-[var(--accent-dark-text)] text-xs font-bold flex items-center justify-center shrink-0">
-                      SS
-                    </span>
+                    <div className="w-10 h-10 sm:w-11 sm:h-11 rounded-2xl bg-[var(--accent-soft)] text-[var(--accent)] dark:text-[var(--accent-dark-text)] flex items-center justify-center font-semibold text-base shrink-0">
+                      🌿
+                    </div>
                   )}
-                  <span className="text-xs font-medium text-[#324039] dark:text-[#D1DDD6] break-words">
-                    {isEn
-                      ? 'Daily Sister is ready · Tap to open'
-                      : 'พี่สาวประจำวันพร้อมคุยเสมอ · แตะเปิดผู้ช่วย'}
+                  <span className="text-[15px] sm:text-base font-bold text-[#1A2620] dark:text-white leading-tight whitespace-nowrap">
+                    {isEn ? 'Daily Sister' : 'พี่สาวประจำวัน'}
                   </span>
                 </button>
-                <div className="grid grid-cols-2 gap-1.5">
-                  <button
-                    type="button"
-                    onClick={() => onOpenTimeAssistant(currentPeriod, 'tarot')}
-                    className="min-h-[34px] px-2.5 rounded-xl bg-[var(--accent-soft)] text-[var(--accent)] dark:text-[var(--accent-dark-text)] text-xs font-semibold inline-flex items-center justify-center gap-1 whitespace-nowrap min-w-0"
-                  >
-                    <span aria-hidden="true" className="shrink-0">🔮</span>
-                    <span className="truncate">{isEn ? 'Tarot' : 'ไพ่ทาโรต์'}</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => onOpenTimeAssistant(currentPeriod, 'colors')}
-                    className="min-h-[34px] px-2.5 rounded-xl bg-[#FAF8F4] dark:bg-white/6 border border-black/10 dark:border-white/12 text-[#324039] dark:text-[#D1DDD6] text-xs font-semibold inline-flex items-center justify-center gap-1 whitespace-nowrap min-w-0"
-                  >
-                    <span aria-hidden="true" className="shrink-0">🎨</span>
-                    <span className="truncate">{isEn ? 'Colors' : 'สีมงคล'}</span>
-                  </button>
-                </div>
-              </div>
-            );
-          }
 
-          return renderCardWrapper(
-            widget.id,
-            idx,
-            widget.visible,
-            <section className="flex items-start gap-2.5 sm:gap-3">
-              {/* Sister Avatar with subtle mood expression badge */}
+                {onToggleRestDay && !customizeMode && (
+                  <button
+                    type="button"
+                    onClick={() => onToggleRestDay(true)}
+                    aria-label={isEn ? 'Activate Rest Day Mode' : 'เปิดโหมดวันนี้ขอพักใจ'}
+                    className="min-h-[40px] px-2.5 sm:px-3.5 rounded-2xl bg-[#EEF7F1] dark:bg-[#13221A] border border-[var(--accent-border)] text-xs font-semibold text-[var(--accent)] dark:text-[var(--accent-dark-text)] hover:bg-[var(--accent-soft)] transition-colors inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 active:scale-[0.98]"
+                  >
+                    <Leaf className="w-3.5 h-3.5 shrink-0" />
+                    <span>{isEn ? 'Rest Day' : 'วันนี้ขอพักใจ'}</span>
+                  </button>
+                )}
+              </div>
+
+              {/* Row 2: Concise 1–2 line teaser box (distinct from full Daily Sister modal) */}
               <button
                 type="button"
                 onClick={() => !customizeMode && onOpenTimeAssistant()}
-                aria-label={isEn ? 'Open Daily Sister' : 'เปิดผู้ช่วยพี่สาวประจำวัน'}
-                className="relative shrink-0 mt-0.5 group focus:outline-none"
+                className="w-full rounded-2xl bg-[#FAF8F4] dark:bg-[#111915] border border-black/6 dark:border-white/8 hover:border-[var(--accent-border)] px-3.5 py-3 text-left transition-colors focus:outline-none"
               >
-                {!avatarFailed ? (
-                  <img
-                    src={getSisterAvatarUrl({
-                      isRestDay: isRestDayToday,
-                      moodScore: latestMoodScore,
-                      isCelebrating:
-                        adaptiveTone.tone === 'momentum' ||
-                        (latestMoodScore !== undefined && latestMoodScore >= 4),
-                      pose: isComfortMood ? 'comfort' : undefined,
-                    })}
-                    alt={isEn ? 'Daily Sister' : 'พี่สาวประจำวัน'}
-                    referrerPolicy="no-referrer"
-                    onError={() => setAvatarFailed(true)}
-                    className={`w-12 h-12 rounded-full object-cover border-2 shadow-xs transition-transform group-hover:scale-105 ${
-                      isComfortMood
-                        ? 'border-amber-400/70'
-                        : 'border-[var(--accent)]'
-                    }`}
-                  />
-                ) : (
-                  <div className="w-12 h-12 rounded-full bg-[var(--accent-soft)] text-[var(--accent)] dark:text-[var(--accent-dark-text)] flex items-center justify-center font-semibold text-sm border-2 border-white shadow-xs">
-                    SS
-                  </div>
-                )}
-                <span
-                  aria-hidden="true"
-                  className="absolute -bottom-0.5 -right-0.5 w-5 h-5 rounded-full bg-white dark:bg-[#17211C] border border-black/10 dark:border-white/15 flex items-center justify-center text-[10px] shadow-2xs"
-                >
-                  {moodExpressionBadge}
-                </span>
+                <p className="text-sm sm:text-[15px] font-medium text-[#1A2620] dark:text-[#EDF2EE] leading-relaxed break-words">
+                  {homeSisterTeaser}
+                </p>
               </button>
 
-              {/* Compact Speech Bubble + Dismiss X + 2-Column Tarot & Lucky Colors */}
-              <div className="relative flex-1 min-w-0 rounded-2xl rounded-tl-sm bg-white dark:bg-[#17211C] border border-black/10 dark:border-white/12 px-3.5 py-3 shadow-2xs space-y-2.5">
-                {!customizeMode && (
+              {/* Row 3: Paired Quick-Capture Buttons (concise labels, zero mobile clipping) */}
+              {!customizeMode && (
+                <div className="grid grid-cols-2 gap-2.5">
                   <button
                     type="button"
-                    onClick={() => setSisterCardDismissedKey(periodSessionKey)}
-                    aria-label={isEn ? 'Hide Sister card' : 'ปิดการ์ดพี่สาว'}
-                    className="absolute top-2 right-2 min-h-[28px] min-w-[28px] rounded-lg flex items-center justify-center text-[#5E6B63] dark:text-[#98A69D] hover:text-[#1A2620] dark:hover:text-white hover:bg-black/5 dark:hover:bg-white/10 transition-colors"
+                    onClick={() => {
+                      if (onOpenVoiceNote) {
+                        onOpenVoiceNote();
+                      } else {
+                        onOpenPlannerTarget({ horizon: 'day', date: todayKey });
+                      }
+                    }}
+                    className={`${
+                      isSeniorMode ? 'min-h-[54px] text-sm' : 'min-h-[48px] text-[13px] sm:text-sm'
+                    } px-3 rounded-2xl bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white font-semibold transition-colors inline-flex items-center justify-center gap-2 shadow-2xs whitespace-nowrap active:scale-[0.99]`}
                   >
-                    <X className="w-3.5 h-3.5" />
+                    <Mic className="w-4 h-4 shrink-0" />
+                    <span>{isEn ? 'Voice Note' : 'บันทึกเสียง'}</span>
                   </button>
-                )}
 
-                <p
-                  onClick={() => !customizeMode && onOpenTimeAssistant()}
-                  className="pr-7 text-[13px] sm:text-sm font-medium text-[#1A2620] dark:text-[#EDF2EE] leading-snug break-words cursor-pointer"
-                >
-                  {sisterChat.primary}
-                </p>
-
-                {!customizeMode && (
-                  <div className="space-y-2">
-                    <div className="grid grid-cols-2 gap-1.5">
-                      <button
-                        type="button"
-                        onClick={() => onOpenTimeAssistant(currentPeriod, 'tarot')}
-                        className="min-h-[36px] px-2.5 rounded-xl bg-[var(--accent-soft)] text-[var(--accent)] dark:text-[var(--accent-dark-text)] hover:opacity-90 text-xs font-semibold transition-colors inline-flex items-center justify-center gap-1 whitespace-nowrap min-w-0"
-                      >
-                        <span aria-hidden="true" className="shrink-0">🔮</span>
-                        <span className="truncate">{isEn ? 'Tarot' : 'ไพ่ทาโรต์'}</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => onOpenTimeAssistant(currentPeriod, 'colors')}
-                        className="min-h-[36px] px-2.5 rounded-xl border border-black/10 dark:border-white/15 bg-[#FAF8F4] dark:bg-white/5 text-[#324039] dark:text-[#D1DDD6] hover:border-[var(--accent)] text-xs font-semibold transition-colors inline-flex items-center justify-center gap-1 whitespace-nowrap min-w-0"
-                      >
-                        <span aria-hidden="true" className="shrink-0">🎨</span>
-                        <span className="truncate">{isEn ? 'Colors' : 'สีมงคล'}</span>
-                      </button>
-                    </div>
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <button
-                        type="button"
-                        onClick={() => onOpenTimeAssistant()}
-                        className="min-h-[34px] px-3.5 rounded-xl bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white text-xs font-semibold transition-colors whitespace-nowrap shrink-0 active:scale-[0.98]"
-                      >
-                        {isEn ? 'Do it ✓' : 'ทำเลย ✓'}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setSisterBubbleSnoozedKey(periodSessionKey)}
-                        className="min-h-[34px] px-2.5 rounded-xl text-[#5E6B63] dark:text-[#98A69D] hover:bg-black/5 dark:hover:bg-white/8 text-xs font-medium transition-colors whitespace-nowrap shrink-0"
-                      >
-                        {isEn ? 'Rest first' : 'พักก่อน'}
-                      </button>
-                    </div>
-                  </div>
-                )}
-              </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (onOpenQuickNote) {
+                        onOpenQuickNote();
+                      } else {
+                        onOpenPlannerTarget({ horizon: 'notes', date: todayKey });
+                      }
+                    }}
+                    className={`${
+                      isSeniorMode ? 'min-h-[54px] text-sm' : 'min-h-[48px] text-[13px] sm:text-sm'
+                    } px-3 rounded-2xl bg-[#FAF8F4] dark:bg-[#111915] border border-black/10 dark:border-white/15 hover:border-[var(--accent)] text-[#1A2620] dark:text-[#EDF2EE] font-semibold transition-colors inline-flex items-center justify-center gap-2 whitespace-nowrap active:scale-[0.99]`}
+                  >
+                    <PenLine className="w-4 h-4 text-[var(--accent)] dark:text-[var(--accent-dark-text)] shrink-0" />
+                    <span>{isEn ? 'Quick Note' : 'จดบันทึก'}</span>
+                  </button>
+                </div>
+              )}
             </section>
           );
         }
 
         // ------------------------------------------------------------------
-        // 2. TODAY'S FOCUS: โฟกัส 3 งานสำคัญวันนี้ (+10 XP animation & defer)
+        // 2. TODAY'S FOCUS: โฟกัส 3 งานสำคัญวันนี้ (+10 แต้มความผูกพัน & เลื่อนวันได้)
         // ------------------------------------------------------------------
         if (widget.id === 'todayFocus') {
           return renderCardWrapper(
@@ -1551,13 +1755,14 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             idx,
             widget.visible,
             <section className="relative rounded-3xl bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 p-4 sm:p-5 space-y-3">
-              {/* Floating +10 XP Cat Reward Micro-Animation */}
+              {/* Floating +10 Bond Points Cat Reward Micro-Animation */}
               {xpPopId && (
                 <div
                   key={xpPopId}
                   className="pointer-events-none absolute top-3 right-4 z-10 px-3 py-1 rounded-xl bg-[#2F6B4F] text-white text-xs font-semibold shadow-md animate-bounce"
                 >
-                  +10 XP 🐾 {primaryCat ? `→ ${primaryCat.name}` : ''}
+                  {isEn ? '+10 Bond 🐾' : '+10 แต้มความผูกพัน 🐾'}{' '}
+                  {primaryCat ? `→ ${primaryCat.name}` : ''}
                 </div>
               )}
 
@@ -1607,13 +1812,13 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 </form>
               )}
 
-              {top3Tasks.length === 0 && (!familyRoom || familyRoom.sharedGoals.length === 0) ? (
+              {top3Tasks.length === 0 ? (
                 <div className="py-3 text-center text-xs sm:text-sm text-[#5E6B63] dark:text-[#98A69D]">
                   {isEn
                     ? 'All caught up! Add up to 3 priority tasks or enjoy your calm day.'
                     : 'ยอดเยี่ยมมาก! เคลียร์งานสำคัญวันนี้ครบแล้ว แตะ "+ เพิ่มงาน" หากมีรายการเพิ่มเติม'}
                 </div>
-              ) : top3Tasks.length > 0 ? (
+              ) : (
                 <div className="space-y-1.5">
                   <div className="space-y-1.5">
                     {top3Tasks.map((task) => {
@@ -1627,7 +1832,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                             language={state.language}
                             animateExit
                             snoozeLabel={isEn ? 'Tomorrow ➡️' : 'เลื่อนไปพรุ่งนี้ ➡️'}
-                            completeLabel={isEn ? '⬅️ Done (+10 XP)' : '⬅️ ทำเสร็จแล้ว (+10 XP)'}
+                            completeLabel={
+                              isEn ? '⬅️ Done (+10 Bond)' : '⬅️ ทำเสร็จแล้ว (+10 แต้ม)'
+                            }
                             onSnoozeTomorrow={() => {
                               onRescheduleTask(task.id, tomorrowKey);
                               setRescheduleTaskId(null);
@@ -1750,7 +1957,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                     })}
                   </div>
                 </div>
-              ) : null}
+              )}
 
               {openTasksToday.length > 3 && (
                 <div className="text-[11px] text-[#5E6B63] dark:text-[#98A69D] pt-1">
@@ -1759,250 +1966,77 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                     : `และอีก ${openTasksToday.length - 3} รายการในสมุดบันทึก`}
                 </div>
               )}
-
-              {/* Integrated Family Co-op Focus Goals (visually distinct warm amber cards with standard swipe gestures) */}
-              {familyRoom && familyRoom.sharedGoals.length > 0 && (() => {
-                const isFamilyGoalDoneForToday = (g: FamilyRoom['sharedGoals'][number]) => {
-                  const famStatus = getFamilyGoalPeriodStatus(g, todayKey);
-                  if (famStatus.isComplete) return true;
-                  if (locallyDoneFamilyGoalIds.includes(`${g.id}:${famStatus.periodKey}`)) return true;
-                  return false;
-                };
-
-                const snoozedFamilyGoals = familyRoom.sharedGoals.filter(
-                  (g) =>
-                    !isFamilyGoalDoneForToday(g) &&
-                    isFamilyGoalSnoozedForToday(
-                      g,
-                      state.dailyLogs,
-                      todayKey,
-                      state.snoozedGoalsUntil
-                    )
-                );
-                const completedFamilyGoals = familyRoom.sharedGoals.filter((g) =>
-                  isFamilyGoalDoneForToday(g)
-                );
-                const pendingFamilyGoals = familyRoom.sharedGoals.filter(
-                  (g) =>
-                    !isFamilyGoalDoneForToday(g) &&
-                    !isFamilyGoalSnoozedForToday(
-                      g,
-                      state.dailyLogs,
-                      todayKey,
-                      state.snoozedGoalsUntil
-                    )
-                );
-                const prioritizedFamilyGoals = pendingFamilyGoals.slice(0, 3);
-
-                const markFamilyGoalLogged = (fg: FamilyRoom['sharedGoals'][number], delta: number) => {
-                  const famStatus = getFamilyGoalPeriodStatus(fg, todayKey);
-                  if (famStatus.periodLogged + delta >= famStatus.periodTarget) {
-                    const doneToken = `${fg.id}:${famStatus.periodKey}`;
-                    setLocallyDoneFamilyGoalIds((prev) =>
-                      prev.includes(doneToken) ? prev : [...prev, doneToken]
-                    );
-                  }
-                  void onLogFamilyGoalProgress?.(fg.id, delta);
-                };
-
-                return (
-                  <div className="pt-2.5 mt-1 border-t border-amber-400/25 space-y-2">
-                    <div className="space-y-0.5">
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <div className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-amber-800 dark:text-amber-300 min-w-0 flex-1">
-                          <span className="shrink-0">🏠</span>
-                          <span className="break-words">
-                            {isEn
-                              ? `Family Co-op (${familyRoom.roomName})`
-                              : `เป้าหมายร่วมครอบครัว · ${familyRoom.roomName}`}
-                          </span>
-                        </div>
-                        <div className="flex items-center gap-2 shrink-0">
-                          <button
-                            type="button"
-                            onClick={() => onNavigateTab('goals')}
-                            className="text-[11px] font-medium text-amber-700 dark:text-amber-300 hover:underline whitespace-nowrap"
-                          >
-                            {isEn ? 'All goals →' : 'ดูทั้งหมด →'}
-                          </button>
-                          {onOpenFamilyManage && (
-                            <button
-                              type="button"
-                              onClick={onOpenFamilyManage}
-                              className="text-[11px] text-[#5E6B63] dark:text-[#98A69D] hover:text-[#2F6B4F] whitespace-nowrap"
-                              title={isEn ? 'Manage Family Home' : 'จัดการบ้านครอบครัว'}
-                            >
-                              ⚙️
-                            </button>
-                          )}
-                        </div>
-                      </div>
-                    </div>
-
-                    {prioritizedFamilyGoals.length > 0 ? (
-                      <div className="space-y-2">
-                        {prioritizedFamilyGoals.map((fg) => (
-                          <UnifiedGoalCard
-                            key={fg.id}
-                            variant="family"
-                            mode="dashboard"
-                            familyGoal={fg}
-                            familyRoom={familyRoom}
-                            currentFamilyUid={currentFamilyUid}
-                            currentUserName={currentUserName}
-                            todayKey={todayKey}
-                            language={state.language}
-                            enableSwipe={!customizeMode}
-                            onLogFamilyProgress={
-                              onLogFamilyGoalProgress
-                                ? async (_goalId, delta) => {
-                                    markFamilyGoalLogged(fg, delta);
-                                  }
-                                : undefined
-                            }
-                            onSendFamilyCheer={onSendFamilyCheer}
-                            onFocusFamilyPark={() =>
-                              setDashboardCatModal({ kind: 'family', goalId: fg.id })
-                            }
-                            onSnoozeToday={
-                              onSnoozeGoalToday
-                                ? () => {
-                                    onSnoozeGoalToday(`family:${fg.id}`);
-                                    onActionToast?.(
-                                      isEn
-                                        ? 'Snoozed until tomorrow ➡️'
-                                        : 'เลื่อนไปทำวันพรุ่งนี้แล้ว ➡️',
-                                      fg.title
-                                    );
-                                  }
-                                : undefined
-                            }
-                            onActionToast={onActionToast}
-                          />
-                        ))}
-                      </div>
-                    ) : (
-                      completedFamilyGoals.length > 0 && (
-                        <div className="rounded-2xl bg-[#EDF7F0]/90 dark:bg-[#14251C] border border-[#2F6B4F]/25 px-3 py-2 text-xs text-[#2F6B4F] dark:text-[#7AC49D] font-medium flex items-center gap-2">
-                          <CheckCircle2 className="w-4 h-4 shrink-0" />
-                          <span>
-                            {isEn
-                              ? 'All Family Co-op goals are cleared for today! 🐾'
-                              : 'เป้าหมายร่วมครอบครัววันนี้ครบเรียบร้อยแล้ว เก่งมากเลยทั้งบ้าน! 🐾'}
-                          </span>
-                        </div>
-                      )
-                    )}
-
-                    {/* Collapsible Completed / Logged-Today Family Goals Zone */}
-                    {completedFamilyGoals.length > 0 && (
-                      <div className="pt-0.5">
-                        <button
-                          type="button"
-                          onClick={() => setShowCompletedFamilyGoals((v) => !v)}
-                          className="w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl bg-[#2F6B4F]/8 dark:bg-[#2F6B4F]/15 text-[11px] font-semibold text-[#2F6B4F] dark:text-[#7AC49D] hover:bg-[#2F6B4F]/14 transition-colors"
-                        >
-                          <span className="inline-flex items-center gap-1.5">
-                            <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
-                            <span>
-                              {isEn
-                                ? `Completed / Logged today (${completedFamilyGoals.length})`
-                                : `สำเร็จแล้วในรอบนี้ (${completedFamilyGoals.length})`}
-                            </span>
-                          </span>
-                          <ChevronDown
-                            className={`w-3.5 h-3.5 transition-transform ${
-                              showCompletedFamilyGoals ? 'rotate-180' : ''
-                            }`}
-                          />
-                        </button>
-                        {showCompletedFamilyGoals && (
-                          <div className="mt-1.5 space-y-2">
-                            {completedFamilyGoals.map((fg) => (
-                              <UnifiedGoalCard
-                                key={`done-fg-${fg.id}`}
-                                variant="family"
-                                mode="dashboard"
-                                familyGoal={fg}
-                                familyRoom={familyRoom}
-                                currentFamilyUid={currentFamilyUid}
-                                currentUserName={currentUserName}
-                                todayKey={todayKey}
-                                language={state.language}
-                                enableSwipe={false}
-                                onLogFamilyProgress={
-                                  onLogFamilyGoalProgress
-                                    ? async (_goalId, delta) => {
-                                        markFamilyGoalLogged(fg, delta);
-                                      }
-                                    : undefined
-                                }
-                                onSendFamilyCheer={onSendFamilyCheer}
-                                onFocusFamilyPark={() =>
-                                  setDashboardCatModal({ kind: 'family', goalId: fg.id })
-                                }
-                                onActionToast={onActionToast}
-                              />
-                            ))}
-                          </div>
-                        )}
-                      </div>
-                    )}
-
-                    {snoozedFamilyGoals.length > 0 && (
-                      <div className="space-y-2 pt-1">
-                        <div className="text-[11px] font-medium text-[#5E6B63] dark:text-[#98A69D]">
-                          {isEn
-                            ? `➡️ Snoozed to tomorrow (${snoozedFamilyGoals.length})`
-                            : `➡️ เลื่อนไปทำพรุ่งนี้ (${snoozedFamilyGoals.length})`}
-                        </div>
-                        {snoozedFamilyGoals.map((fg) => (
-                          <UnifiedGoalCard
-                            key={`snoozed-fg-${fg.id}`}
-                            variant="family"
-                            mode="dashboard"
-                            familyGoal={fg}
-                            familyRoom={familyRoom}
-                            currentFamilyUid={currentFamilyUid}
-                            currentUserName={currentUserName}
-                            todayKey={todayKey}
-                            language={state.language}
-                            isSnoozed
-                            enableSwipe={false}
-                            onLogFamilyProgress={
-                              onLogFamilyGoalProgress
-                                ? async (_goalId, delta) => {
-                                    markFamilyGoalLogged(fg, delta);
-                                  }
-                                : undefined
-                            }
-                            onSendFamilyCheer={onSendFamilyCheer}
-                            onFocusFamilyPark={() =>
-                              setDashboardCatModal({ kind: 'family', goalId: fg.id })
-                            }
-                            onUnsnoozeToday={() => {
-                              onUnsnoozeGoalToday?.(`family:${fg.id}`);
-                              onActionToast?.(
-                                isEn ? 'Restored to today ↩️' : 'ดึงกลับมาทำวันนี้แล้ว ↩️',
-                                fg.title
-                              );
-                            }}
-                            onActionToast={onActionToast}
-                          />
-                        ))}
-                      </div>
-                    )}
-                  </div>
-                );
-              })()}
             </section>
           );
         }
 
         // ------------------------------------------------------------------
-        // 3. ONE-TAP COMPACT HABIT CHECKLIST: กิจวัตรวันนี้ (แถวเดียวกระชับ + หัวใจลอยขึ้นบ้านแมว)
+        // 3. MIDDLE ZONE (TODAY'S GOALS): เป้าหมายวันนี้
+        //    แสดงเป้าหมายส่วนตัว 3 รายการแรก + เป้าหมายร่วมครอบครัว 1 รายการแรก
+        //    และพับเป้าหมายที่เหลือทั้งหมดไว้ในปุ่ม "ดูเป้าหมายที่เหลือ (+X ข้อ) ▾"
         // ------------------------------------------------------------------
         if (widget.id === 'quickHabits') {
+          const allFamilyGoals = familyRoom?.sharedGoals || [];
+          const isFamilyGoalDoneForToday = (g: FamilyRoom['sharedGoals'][number]) => {
+            const famStatus = getFamilyGoalPeriodStatus(g, todayKey);
+            if (famStatus.isComplete) return true;
+            if (locallyDoneFamilyGoalIds.includes(`${g.id}:${famStatus.periodKey}`)) return true;
+            return false;
+          };
+
+          const snoozedFamilyGoals = allFamilyGoals.filter(
+            (g) =>
+              !isFamilyGoalDoneForToday(g) &&
+              isFamilyGoalSnoozedForToday(
+                g,
+                state.dailyLogs,
+                todayKey,
+                state.snoozedGoalsUntil
+              )
+          );
+          const completedFamilyGoals = allFamilyGoals.filter((g) =>
+            isFamilyGoalDoneForToday(g)
+          );
+          const pendingFamilyGoals = allFamilyGoals.filter(
+            (g) =>
+              !isFamilyGoalDoneForToday(g) &&
+              !isFamilyGoalSnoozedForToday(
+                g,
+                state.dailyLogs,
+                todayKey,
+                state.snoozedGoalsUntil
+              )
+          );
+
+          const markFamilyGoalLogged = (
+            fg: FamilyRoom['sharedGoals'][number],
+            delta: number
+          ) => {
+            const famStatus = getFamilyGoalPeriodStatus(fg, todayKey);
+            if (famStatus.periodLogged + delta >= famStatus.periodTarget) {
+              const doneToken = `${fg.id}:${famStatus.periodKey}`;
+              setLocallyDoneFamilyGoalIds((prev) =>
+                prev.includes(doneToken) ? prev : [...prev, doneToken]
+              );
+            }
+            void onLogFamilyGoalProgress?.(fg.id, delta);
+          };
+
+          const visiblePersonalGoals = showRemainingHabits
+            ? pendingHabitsList
+            : pendingHabitsList.slice(0, 3);
+          const visibleFamilyGoals = showRemainingHabits
+            ? pendingFamilyGoals
+            : pendingFamilyGoals.slice(0, 1);
+
+          const extraPersonalCount = Math.max(0, pendingHabitsList.length - 3);
+          const extraFamilyCount = Math.max(0, pendingFamilyGoals.length - 1);
+          const totalRemainingHidden = extraPersonalCount + extraFamilyCount;
+          const totalPendingGoalsCount = pendingHabitsList.length + pendingFamilyGoals.length;
+          const totalCompletedCount = completedHabitsList.length + completedFamilyGoals.length;
+          const totalSnoozedCount = snoozedHabitsList.length + snoozedFamilyGoals.length;
+          const hasAnyGoals = activeGoals.length > 0 || allFamilyGoals.length > 0;
+
           return renderCardWrapper(
             widget.id,
             idx,
@@ -2011,11 +2045,13 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               <div className="flex flex-wrap items-center justify-between gap-2 px-1">
                 <div className="flex items-baseline gap-2 min-w-0">
                   <h2 className="text-sm sm:text-base font-semibold text-[#1A2620] dark:text-[#EDF2EE]">
-                    {isEn ? "Today's Habits" : 'กิจวัตรวันนี้'}
+                    {isEn ? "Today's Goals" : 'เป้าหมายวันนี้'}
                   </h2>
-                  {activeGoals.length > 0 && (
-                    <span className="text-xs font-mono-num text-[#5E6B63] dark:text-[#98A69D] whitespace-nowrap">
-                      {completedGoalsToday}/{activeGoals.length}
+                  {hasAnyGoals && totalPendingGoalsCount > 0 && (
+                    <span className="text-xs font-mono-num tabular-nums text-[#5E6B63] dark:text-[#98A69D] whitespace-nowrap">
+                      {isEn
+                        ? `${totalPendingGoalsCount} to go`
+                        : `เหลืออีก ${totalPendingGoalsCount} ข้อ`}
                     </span>
                   )}
                 </div>
@@ -2024,7 +2060,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                   onClick={() => onNavigateTab('goals')}
                   className="text-xs font-semibold text-[var(--accent)] dark:text-[var(--accent-dark-text)] hover:underline whitespace-nowrap shrink-0"
                 >
-                  {isEn ? 'All goals →' : 'เป้าหมายทั้งหมด →'}
+                  {isEn ? 'All goals →' : 'ดูทั้งหมด →'}
                 </button>
               </div>
 
@@ -2053,7 +2089,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 </div>
               )}
 
-              {activeGoals.length === 0 ? (
+              {!hasAnyGoals ? (
                 <button
                   type="button"
                   onClick={() => onOpenOnboarding()}
@@ -2062,22 +2098,23 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                   <Plus className="w-4 h-4 shrink-0" />
                   <span>{isEn ? 'Create your first daily habit' : 'สร้างเป้าหมายกิจวัตรแรกของคุณ'}</span>
                 </button>
-              ) : pendingHabitsList.length === 0 ? (
+              ) : totalPendingGoalsCount === 0 ? (
                 <div className="rounded-2xl bg-white dark:bg-[#17211C] border border-[var(--accent-border)] px-4 py-3.5 flex items-center gap-2.5">
                   <CheckCircle2 className="w-5 h-5 text-[var(--accent)] dark:text-[var(--accent-dark-text)] shrink-0" />
                   <span className="text-sm font-semibold text-[#1A2620] dark:text-[#EDF2EE] break-words">
-                    {snoozedHabitsList.length === 0
+                    {totalSnoozedCount === 0
                       ? isEn
-                        ? 'All daily habits done!'
-                        : 'ทำกิจวัตรครบทุกข้อของวันนี้แล้ว 💛'
+                        ? 'All daily goals done!'
+                        : 'ทำเป้าหมายครบทุกข้อของวันนี้แล้ว 💛'
                       : isEn
                       ? "Today's list is clear!"
-                      : 'เคลียร์กิจวัตรหน้าหลักวันนี้เรียบร้อยแล้ว'}
+                      : 'เคลียร์เป้าหมายหน้าหลักวันนี้เรียบร้อยแล้ว'}
                   </span>
                 </div>
               ) : (
                 <div className="space-y-2">
-                  {pendingHabitsList.map((goal) => {
+                  {/* Personal Goals: First 3 by default */}
+                  {visiblePersonalGoals.map((goal) => {
                     const linkedCat = state.cats.find((c) => c.goalId === goal.id);
                     const rowHearts = risingHearts.filter((h) => h.goalId === goal.id);
                     const isFocusedDim = (todayLog.focusDimensions || []).includes(goal.dimension);
@@ -2156,41 +2193,132 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                       </div>
                     );
                   })}
+
+                  {/* Family Co-op Goals: First 1 by default inside Today's Goals */}
+                  {familyRoom && visibleFamilyGoals.length > 0 && (
+                    <div className="pt-1 space-y-2">
+                      <div className="flex items-center justify-between gap-2 px-1">
+                        <div className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-amber-800 dark:text-amber-300 min-w-0 flex-1">
+                          <span className="shrink-0">🏠</span>
+                          <span className="break-words">
+                            {isEn
+                              ? `Family Co-op • ${familyRoom.roomName}`
+                              : `เป้าหมายร่วมครอบครัว • ${familyRoom.roomName}`}
+                          </span>
+                        </div>
+                        {onOpenFamilyManage && (
+                          <button
+                            type="button"
+                            onClick={onOpenFamilyManage}
+                            className="text-[11px] text-[#5E6B63] dark:text-[#98A69D] hover:text-[var(--accent)] whitespace-nowrap shrink-0"
+                            title={isEn ? 'Manage Family Home' : 'จัดการบ้านครอบครัว'}
+                            aria-label={isEn ? 'Manage Family Home' : 'จัดการบ้านครอบครัว'}
+                          >
+                            ⚙️
+                          </button>
+                        )}
+                      </div>
+
+                      {visibleFamilyGoals.map((fg) => (
+                        <UnifiedGoalCard
+                          key={fg.id}
+                          variant="family"
+                          mode="dashboard"
+                          familyGoal={fg}
+                          familyRoom={familyRoom}
+                          currentFamilyUid={currentFamilyUid}
+                          currentUserName={currentUserName}
+                          todayKey={todayKey}
+                          language={state.language}
+                          enableSwipe={!customizeMode}
+                          onLogFamilyProgress={
+                            onLogFamilyGoalProgress
+                              ? async (_goalId, delta) => {
+                                  markFamilyGoalLogged(fg, delta);
+                                }
+                              : undefined
+                          }
+                          onSendFamilyCheer={onSendFamilyCheer}
+                          onFocusFamilyPark={() =>
+                            setDashboardCatModal({ kind: 'family', goalId: fg.id })
+                          }
+                          onSnoozeToday={
+                            onSnoozeGoalToday
+                              ? () => {
+                                  onSnoozeGoalToday(`family:${fg.id}`);
+                                  onActionToast?.(
+                                    isEn
+                                      ? 'Snoozed until tomorrow ➡️'
+                                      : 'เลื่อนไปทำวันพรุ่งนี้แล้ว ➡️',
+                                    fg.title
+                                  );
+                                }
+                              : undefined
+                          }
+                          onActionToast={onActionToast}
+                        />
+                      ))}
+                    </div>
+                  )}
+
+                  {/* Unified Remaining Goals Toggle (folds remaining personal >3 + family >1 together) */}
+                  {totalRemainingHidden > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setShowRemainingHabits((prev) => !prev)}
+                      className="w-full min-h-[42px] px-3.5 rounded-2xl bg-white dark:bg-[#17211C] border border-black/10 dark:border-white/12 hover:border-[var(--accent)] text-xs font-semibold text-[#324039] dark:text-[#D1DDD6] hover:text-[var(--accent)] dark:hover:text-[var(--accent-dark-text)] inline-flex items-center justify-center gap-1.5 transition-colors"
+                    >
+                      <span>
+                        {showRemainingHabits
+                          ? isEn
+                            ? 'Hide remaining goals'
+                            : 'ซ่อนเป้าหมายที่เหลือ'
+                          : isEn
+                          ? `Show remaining goals (+${totalRemainingHidden})`
+                          : `ดูเป้าหมายที่เหลือ (+${totalRemainingHidden} ข้อ)`}
+                      </span>
+                      {showRemainingHabits ? (
+                        <ChevronUp className="w-4 h-4 shrink-0" />
+                      ) : (
+                        <ChevronDown className="w-4 h-4 shrink-0" />
+                      )}
+                    </button>
+                  )}
                 </div>
               )}
 
-              {/* Bottom Zone: Completed in this period & Snoozed (ALL using Unified Expandable Compact Card) */}
-              {(completedHabitsList.length > 0 || snoozedHabitsList.length > 0) && (
-                <div className="rounded-2xl bg-[#EDF7F0]/75 dark:bg-[#13261C]/75 border border-[#2F6B4F]/25 px-3.5 py-3 space-y-2.5">
+              {/* Auto-Collapsed Bottom Drawer: Completed Today & Snoozed (Personal + Family) */}
+              {(totalCompletedCount > 0 || totalSnoozedCount > 0) && (
+                <div className="rounded-2xl bg-[#F4F8F5] dark:bg-[#13221A]/80 border border-[#2F6B4F]/18 px-3.5 py-2.5 space-y-2.5">
                   <button
                     type="button"
                     onClick={() => setShowClearedHabits((v) => !v)}
-                    className="w-full flex items-center justify-between gap-2 text-xs text-[#2F6B4F] dark:text-[#7AC49D]"
+                    className="w-full min-h-[36px] flex items-center justify-between gap-2 text-xs text-[#2F6B4F] dark:text-[#7AC49D]"
                   >
                     <span className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-left">
-                      {completedHabitsList.length > 0 && (
-                        <span className="inline-flex items-center gap-1 font-semibold">
+                      {totalCompletedCount > 0 && (
+                        <span className="inline-flex items-center gap-1.5 font-semibold">
                           <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
                           <span>
                             {isEn
-                              ? `Completed this period (${completedHabitsList.length})`
-                              : `ทำครบแล้วในรอบนี้ (${completedHabitsList.length})`}
+                              ? `Completed today (${totalCompletedCount})`
+                              : `ทำเสร็จแล้ววันนี้ (${totalCompletedCount})`}
                           </span>
                         </span>
                       )}
-                      {snoozedHabitsList.length > 0 && (
+                      {totalSnoozedCount > 0 && (
                         <span className="inline-flex items-center gap-1 font-medium text-[#8E5316] dark:text-[#F4C488]">
                           <Clock3 className="w-3.5 h-3.5 shrink-0" />
                           <span>
                             {isEn
-                              ? `Snoozed (${snoozedHabitsList.length})`
-                              : `เลื่อนไปพรุ่งนี้ (${snoozedHabitsList.length})`}
+                              ? `Saved for tomorrow (${totalSnoozedCount})`
+                              : `เก็บไว้ทำพรุ่งนี้ (${totalSnoozedCount})`}
                           </span>
                         </span>
                       )}
                     </span>
                     <span className="inline-flex items-center gap-1 text-[11px] font-medium shrink-0">
-                      <span>{showClearedHabits ? (isEn ? 'Hide' : 'ซ่อน') : (isEn ? 'View' : 'ดูรายการ')}</span>
+                      <span>{showClearedHabits ? (isEn ? 'Hide' : 'ซ่อน') : (isEn ? 'Show' : 'ดูเพิ่ม')}</span>
                       <ChevronDown
                         className={`w-4 h-4 shrink-0 transition-transform ${
                           showClearedHabits ? 'rotate-180' : ''
@@ -2244,6 +2372,34 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                           />
                         );
                       })}
+
+                      {familyRoom &&
+                        completedFamilyGoals.map((fg) => (
+                          <UnifiedGoalCard
+                            key={`done-fg-${fg.id}`}
+                            variant="family"
+                            mode="dashboard"
+                            familyGoal={fg}
+                            familyRoom={familyRoom}
+                            currentFamilyUid={currentFamilyUid}
+                            currentUserName={currentUserName}
+                            todayKey={todayKey}
+                            language={state.language}
+                            enableSwipe={false}
+                            onLogFamilyProgress={
+                              onLogFamilyGoalProgress
+                                ? async (_goalId, delta) => {
+                                    markFamilyGoalLogged(fg, delta);
+                                  }
+                                : undefined
+                            }
+                            onSendFamilyCheer={onSendFamilyCheer}
+                            onFocusFamilyPark={() =>
+                              setDashboardCatModal({ kind: 'family', goalId: fg.id })
+                            }
+                            onActionToast={onActionToast}
+                          />
+                        ))}
 
                       {snoozedHabitsList.map((g) => {
                         const linkedCat = state.cats.find((c) => c.goalId === g.id);
@@ -2300,6 +2456,42 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                           />
                         );
                       })}
+
+                      {familyRoom &&
+                        snoozedFamilyGoals.map((fg) => (
+                          <UnifiedGoalCard
+                            key={`snoozed-fg-${fg.id}`}
+                            variant="family"
+                            mode="dashboard"
+                            familyGoal={fg}
+                            familyRoom={familyRoom}
+                            currentFamilyUid={currentFamilyUid}
+                            currentUserName={currentUserName}
+                            todayKey={todayKey}
+                            language={state.language}
+                            isSnoozed
+                            enableSwipe={false}
+                            onLogFamilyProgress={
+                              onLogFamilyGoalProgress
+                                ? async (_goalId, delta) => {
+                                    markFamilyGoalLogged(fg, delta);
+                                  }
+                                : undefined
+                            }
+                            onSendFamilyCheer={onSendFamilyCheer}
+                            onFocusFamilyPark={() =>
+                              setDashboardCatModal({ kind: 'family', goalId: fg.id })
+                            }
+                            onUnsnoozeToday={() => {
+                              onUnsnoozeGoalToday?.(`family:${fg.id}`);
+                              onActionToast?.(
+                                isEn ? 'Restored to today ↩️' : 'ดึงกลับมาทำวันนี้แล้ว ↩️',
+                                fg.title
+                              );
+                            }}
+                            onActionToast={onActionToast}
+                          />
+                        ))}
                     </div>
                   )}
                 </div>
@@ -2591,133 +2783,280 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         }
 
         // ------------------------------------------------------------------
-        // 5. HERO CATTERY ROOM: บ้านแมวด้านบนสุด + การ์ดต้อนรับกลับมารวมใบเดียว
+        // 5. BOTTOM ZONE: สถานะบ้านแมว จับคู่สมดุลกับการ์ดไพ่ประจำวัน & หิน/สีมงคล
         // ------------------------------------------------------------------
         if (widget.id === 'catteryMini') {
           const leadAlertCat = alertedCats[0];
           const extraAlertCount = Math.max(0, alertedCats.length - 1);
+          const dayOfWeek = todayDate.getDay();
+          const todayColors = AUSPICIOUS_COLORS_BY_DAY[dayOfWeek] || AUSPICIOUS_COLORS_BY_DAY[0];
+          const drawnTarotCard =
+            todayLog.tarotDraw !== undefined
+              ? SATURDAY_SISTER_CARDS[todayLog.tarotDraw.cardId] || SATURDAY_SISTER_CARDS[0]
+              : null;
+          const pairedCrystal = drawnTarotCard
+            ? getCrystalForTarotCard(drawnTarotCard)
+            : null;
+          const highlightSwatches = [
+            ...(todayColors.fortune || []).slice(0, 2),
+            ...(todayColors.wealth || []).slice(0, 1),
+          ].slice(0, 3);
 
           return renderCardWrapper(
             widget.id,
             idx,
             widget.visible,
             <div className="space-y-3">
-              <section className="rounded-3xl bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 p-3.5 sm:p-4 space-y-3 shadow-2xs">
-                {/* Large-Font Safe Hero Header (stacks cleanly instead of squeezing text) */}
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 px-0.5">
-                  <div className="flex flex-wrap items-baseline gap-2 min-w-0">
-                    <h2 className="text-sm sm:text-base font-bold text-[#1A2620] dark:text-[#EDF2EE]">
-                      {isEn ? 'Cattery Room' : 'บ้านแมววันนี้'}
-                    </h2>
-                    {ownedCurrentCats.length > 0 && (
-                      <span className="text-xs font-mono-num text-[#5E6B63] dark:text-[#98A69D] whitespace-nowrap">
-                        {ownedCurrentCats.length} {isEn ? 'cats' : 'ตัว'}
-                      </span>
-                    )}
-                  </div>
-                  <div className="flex flex-wrap items-center gap-2 shrink-0">
-                    {onToggleRestDay && !customizeMode && (
+              <div className="grid grid-cols-1 md:grid-cols-12 gap-3.5 items-stretch">
+                {/* Left Paired Card (7 cols): Companion Cat Sanctuary Status */}
+                <section className="md:col-span-7 rounded-3xl bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 p-4 flex flex-col justify-between gap-3 shadow-2xs">
+                  <div className="space-y-3">
+                    <div className="flex items-center justify-between gap-2 px-0.5">
+                      <div className="flex items-center gap-1.5 min-w-0">
+                        <h2 className="text-sm sm:text-base font-semibold text-[#1A2620] dark:text-[#EDF2EE]">
+                          {isEn ? 'Cat Sanctuary' : 'สถานะบ้านแมว'}
+                        </h2>
+                        <button
+                          type="button"
+                          onClick={() => setShowCatRules((prev) => !prev)}
+                          aria-expanded={showCatRules}
+                          aria-label={isEn ? 'How fish and cat care work' : 'กติกาบ้านแมวและระบบปลา'}
+                          title={isEn ? 'How fish & cat care work' : 'กติกาบ้านแมว & รางวัลปลา'}
+                          className={`w-7 h-7 rounded-full inline-flex items-center justify-center transition-colors shrink-0 ${
+                            showCatRules
+                              ? 'bg-[var(--accent)] text-white'
+                              : 'bg-[#FAF8F4] dark:bg-[#111915] border border-black/10 dark:border-white/15 text-[#5E6B63] dark:text-[#98A69D] hover:text-[var(--accent)] hover:border-[var(--accent)]'
+                          }`}
+                        >
+                          <HelpCircle className="w-3.5 h-3.5" />
+                        </button>
+                        {ownedCurrentCats.length > 0 && (
+                          <span className="text-xs font-mono-num tabular-nums text-[#5E6B63] dark:text-[#98A69D] whitespace-nowrap">
+                            {ownedCurrentCats.length} {isEn ? 'cats' : 'ตัว'}
+                          </span>
+                        )}
+                      </div>
                       <button
                         type="button"
-                        onClick={() => {
-                          onToggleRestDay(true);
-                        }}
-                        title={isEn ? 'Rest Day Mode' : 'โหมดวันนี้ขอพักใจ'}
-                        className="min-h-[34px] px-2.5 rounded-xl bg-[#FAF8F4] dark:bg-white/6 border border-black/10 dark:border-white/15 text-[11px] font-medium text-[#324039] dark:text-[#D1DDD6] hover:border-[var(--accent)] transition-colors inline-flex items-center gap-1 whitespace-nowrap shrink-0"
+                        onClick={() => onNavigateTab('garden')}
+                        className="min-h-[36px] px-2.5 rounded-xl text-xs font-semibold text-[var(--accent)] dark:text-[var(--accent-dark-text)] inline-flex items-center gap-1 hover:bg-[var(--accent-soft)] whitespace-nowrap shrink-0 transition-colors"
                       >
-                        <span aria-hidden="true">🌿</span>
-                        <span>{isEn ? 'Rest' : 'พักใจ'}</span>
+                        <span>{isEn ? 'Cat House' : 'เข้าบ้านแมว'}</span>
+                        <ChevronRight className="w-3.5 h-3.5 shrink-0" />
                       </button>
+                    </div>
+
+                    {showCatRules && (
+                      <CatHouseRulesPanel
+                        language={state.language}
+                        onClose={() => setShowCatRules(false)}
+                      />
                     )}
+
+                    <div className="relative">
+                      {miniCatReaction && (
+                        <div className="pointer-events-none absolute top-3 right-3 z-20 px-3 py-1.5 rounded-xl bg-white/95 dark:bg-[#17211C]/95 border border-[var(--accent-border)] text-xs font-medium text-[var(--accent)] dark:text-[var(--accent-dark-text)] shadow-sm">
+                          {miniCatReaction}
+                        </div>
+                      )}
+
+                      <CatLivingRoom
+                        embedded
+                        visualMoodIcons
+                        celebrateAllTick={heroCelebrateTick}
+                        heartBurst={heroHeartBurst}
+                        cats={ownedCurrentCats}
+                        isPro={isPro}
+                        onRequestPro={onRequestPro}
+                        selectedCatId={focusedMiniCat?.id || ''}
+                        onSelectCat={(catId) => setSelectedMiniCatId(catId)}
+                        pettedCatId={miniPettedCatId}
+                        eatingCatId={miniEatingCatId}
+                        isRestDay={isRestDayToday}
+                        placedItems={state.placedCatRoomItems}
+                        language={state.language}
+                      />
+                    </div>
+                  </div>
+
+                  {/* Clean Single-Row Sanctuary Status & Primary Action */}
+                  <div
+                    data-senior-action-stack="true"
+                    className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 pt-2 border-t border-black/6 dark:border-white/8"
+                  >
+                    <div className="min-w-0 px-0.5">
+                      {focusedMiniCat ? (
+                        <div className="space-y-0.5">
+                          <div className="text-xs font-semibold text-[#1A2620] dark:text-[#EDF2EE] truncate">
+                            {isEn ? focusedMiniCat.name : `น้อง${focusedMiniCat.name}`}
+                          </div>
+                          <div className="text-[11px] font-mono-num tabular-nums text-[#5E6B63] dark:text-[#98A69D]">
+                            {isEn
+                              ? `Fullness ${Math.round(focusedMiniCat.fullness)}% · Happy ${Math.round(focusedMiniCat.happiness)}%`
+                              : `อิ่ม ${Math.round(focusedMiniCat.fullness)}% · ความสุข ${Math.round(focusedMiniCat.happiness)}%`}
+                          </div>
+                        </div>
+                      ) : (
+                        <span className="text-xs text-[#5E6B63] dark:text-[#98A69D] break-words">
+                          {activeCats.length > 0
+                            ? isEn
+                              ? 'Log a goal to welcome your companion cat'
+                              : 'เริ่มบันทึกเป้าหมายแรกเพื่อพาน้องแมวเข้าบ้าน'
+                            : isEn
+                            ? 'Set your first goal to welcome a companion cat'
+                            : 'ตั้งเป้าหมายแรกเพื่อรับน้องแมวเข้าบ้าน'}
+                        </span>
+                      )}
+                    </div>
                     <button
                       type="button"
-                      onClick={() => onNavigateTab('garden')}
-                      className="min-h-[34px] px-3 rounded-xl border border-[var(--accent-border)] text-xs font-semibold text-[var(--accent)] dark:text-[var(--accent-dark-text)] inline-flex items-center gap-1 hover:bg-[var(--accent-soft)] whitespace-nowrap shrink-0 transition-colors"
+                      data-senior-full-btn="true"
+                      onClick={handleMiniCatInteract}
+                      className="min-h-[42px] px-4 rounded-xl bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white text-xs font-semibold transition-colors inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 active:scale-[0.98]"
                     >
-                      <span>{isEn ? 'Cat House' : 'เข้าบ้านแมว'}</span>
-                      <ChevronRight className="w-3.5 h-3.5 shrink-0" />
+                      <Heart className="w-3.5 h-3.5 fill-current shrink-0" />
+                      <span>
+                        {focusedMiniCat
+                          ? isEn
+                            ? 'Pet / Feed'
+                            : 'ลูบหัว / ป้อนขนม'
+                          : isEn
+                          ? 'Adopt Cat'
+                          : 'รับน้องแมว'}
+                      </span>
                     </button>
                   </div>
-                </div>
+                </section>
 
-                {/* Live Visual-First Cattery Room Hero Canvas */}
-                <div className="relative">
-                  {miniCatReaction && (
-                    <div className="pointer-events-none absolute top-3 right-3 z-20 px-3 py-1.5 rounded-xl bg-white/95 dark:bg-[#17211C]/95 border border-[var(--accent-border)] text-xs font-medium text-[var(--accent)] dark:text-[var(--accent-dark-text)] shadow-sm">
-                      {miniCatReaction}
+                {/* Right Paired Card (5 cols): Unified Daily Tarot & Paired Healing Crystal + Top-Right Lucky Color Dots */}
+                <section className="md:col-span-5 rounded-3xl bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 p-4 flex flex-col justify-between gap-3 shadow-2xs">
+                  {/* Unified Header: Title + Clickable Weekday & 3 Lucky Color Dots */}
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h3 className="text-sm font-semibold text-[#1A2620] dark:text-[#EDF2EE] inline-flex items-center gap-1.5 min-w-0">
+                      <Sparkles className="w-4 h-4 text-[var(--accent)] dark:text-[var(--accent-dark-text)] shrink-0" />
+                      <span className="leading-snug">
+                        {isEn ? 'Daily Tarot & Crystal' : 'ไพ่ทาโรต์ & หินคู่ใจประจำวัน'}
+                      </span>
+                    </h3>
+
+                    <button
+                      type="button"
+                      onClick={() => onOpenTimeAssistant(currentPeriod, 'colors')}
+                      aria-label={
+                        isEn
+                          ? `View lucky colors for ${todayColors.dayNameEn}`
+                          : `ดูรายละเอียดสีมงคลประจำ${todayColors.dayNameTh}`
+                      }
+                      title={
+                        isEn
+                          ? 'Tap to see all lucky colors'
+                          : 'แตะเพื่อดูรายละเอียดสีมงคลทั้งหมด'
+                      }
+                      className="min-h-[34px] px-2.5 rounded-xl bg-[#FAF8F4] dark:bg-[#111915] border border-black/8 dark:border-white/12 hover:border-[var(--accent)] inline-flex items-center gap-2 transition-colors shrink-0"
+                    >
+                      <span className="text-[11px] font-semibold text-[#324039] dark:text-[#D1DDD6] whitespace-nowrap">
+                        {isEn ? todayColors.dayNameEn : todayColors.dayNameTh}
+                      </span>
+                      <span className="inline-flex items-center gap-1" aria-hidden="true">
+                        {highlightSwatches.map((swatch) => (
+                          <span
+                            key={swatch.name}
+                            title={isEn ? swatch.nameEn || swatch.name : swatch.name}
+                            className="w-3.5 h-3.5 rounded-full border border-black/15 dark:border-white/25 shadow-2xs"
+                            style={{ backgroundColor: swatch.hex }}
+                          />
+                        ))}
+                      </span>
+                    </button>
+                  </div>
+
+                  {/* Main Body: Draw CTA before drawing, OR Card Prediction + Card-Matched Crystal after drawing */}
+                  {!drawnTarotCard || !pairedCrystal ? (
+                    <div className="flex-1 flex flex-col justify-between gap-3 rounded-2xl bg-[#FAF8F4] dark:bg-[#111915] border border-black/6 dark:border-white/10 p-4">
+                      <div className="space-y-2">
+                        <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--accent)] dark:text-[var(--accent-dark-text)]">
+                          <Gem className="w-3.5 h-3.5 shrink-0" />
+                          <span>
+                            {isEn ? 'Gentle guidance for today' : 'รับพลังใจและหินคู่ใจสำหรับวันนี้'}
+                          </span>
+                        </div>
+                        <p className="text-xs sm:text-[13px] text-[#5E6B63] dark:text-[#98A69D] leading-relaxed break-words">
+                          {isEn
+                            ? 'Draw 1 comforting tarot card to receive today’s warm outlook and a healing crystal matched to your card’s energy.'
+                            : 'หยิบไพ่ 1 ใบเพื่ออ่านแนวโน้มวันนี้แบบอบอุ่น พร้อมจับคู่หินเสริมพลังที่ตรงกับพลังงานของหน้าไพ่ใบนี้ค่ะ'}
+                        </p>
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={() => onOpenTimeAssistant(currentPeriod, 'tarot')}
+                        className="w-full min-h-[46px] px-4 rounded-2xl bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white text-sm font-semibold transition-colors inline-flex items-center justify-center gap-2 shadow-2xs active:scale-[0.99]"
+                      >
+                        <Sparkles className="w-4 h-4 shrink-0" />
+                        <span>{isEn ? "Draw Today's Healing Tarot" : 'เปิดไพ่ฮีลใจประจำวัน'}</span>
+                      </button>
+                    </div>
+                  ) : (
+                    <div className="flex-1 flex flex-col justify-between gap-2.5">
+                      {/* Drawn Tarot Card + Warm Daily Outlook */}
+                      <button
+                        type="button"
+                        onClick={() => onOpenTimeAssistant(currentPeriod, 'tarot')}
+                        className="w-full text-left rounded-2xl bg-[#FAF8F4] dark:bg-[#111915] border border-black/6 dark:border-white/10 hover:border-[var(--accent)] p-3.5 space-y-1.5 transition-colors group"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-sm sm:text-[15px] font-bold text-[#1A2620] dark:text-[#EDF2EE] break-words">
+                            {drawnTarotCard.n}
+                          </span>
+                          <span className="inline-flex items-center gap-0.5 text-[11px] font-semibold text-[var(--accent)] dark:text-[var(--accent-dark-text)] whitespace-nowrap shrink-0">
+                            <span>{isEn ? 'Full reading' : 'อ่านเพิ่ม'}</span>
+                            <ChevronRight className="w-3.5 h-3.5 group-hover:translate-x-0.5 transition-transform" />
+                          </span>
+                        </div>
+                        <p className="text-xs text-[#324039] dark:text-[#D1DDD6] leading-relaxed break-words">
+                          {isEn ? drawnTarotCard.generalEn : drawnTarotCard.generalTh}
+                        </p>
+                      </button>
+
+                      {/* Paired Healing Crystal Matched to Drawn Card's Energy */}
+                      <div className="rounded-2xl bg-[#FAF8F4] dark:bg-[#111915] border border-black/6 dark:border-white/10 p-3 space-y-2">
+                        <div className="flex items-center gap-2.5">
+                          <span
+                            aria-hidden="true"
+                            className="w-8 h-8 rounded-xl shrink-0 border border-black/10 dark:border-white/15 flex items-center justify-center shadow-2xs"
+                            style={{ backgroundColor: `${pairedCrystal.gemHex}24` }}
+                          >
+                            <Gem className="w-4 h-4" style={{ color: pairedCrystal.gemHex }} />
+                          </span>
+                          <div className="min-w-0 flex-1">
+                            <div className="text-[10px] font-semibold text-[#5E6B63] dark:text-[#98A69D]">
+                              {isEn ? 'Healing Crystal for This Card' : 'หินเสริมพลังประจำไพ่ใบนี้'}
+                            </div>
+                            <div className="text-xs sm:text-[13px] font-bold text-[#1A2620] dark:text-[#EDF2EE] leading-snug break-words">
+                              {isEn
+                                ? pairedCrystal.nameEn
+                                : `${pairedCrystal.nameTh} (${pairedCrystal.nameEn})`}
+                            </div>
+                          </div>
+                        </div>
+
+                        <div className="text-[11px] font-medium text-[var(--accent)] dark:text-[var(--accent-dark-text)] leading-snug">
+                          ✦ {isEn ? pairedCrystal.energyEn : pairedCrystal.energyTh}
+                        </div>
+
+                        <p className="text-[11px] sm:text-xs text-[#5E6B63] dark:text-[#98A69D] leading-relaxed pt-1.5 border-t border-black/6 dark:border-white/8 break-words">
+                          <strong className="font-semibold text-[#1A2620] dark:text-[#EDF2EE]">
+                            {isEn ? 'Sister’s tip: ' : 'พี่สาวแนะนำ: '}
+                          </strong>
+                          {isEn ? pairedCrystal.sisterTipEn : pairedCrystal.sisterTipTh}
+                        </p>
+                      </div>
                     </div>
                   )}
+                </section>
+              </div>
 
-                  <CatLivingRoom
-                    embedded
-                    visualMoodIcons
-                    celebrateAllTick={heroCelebrateTick}
-                    heartBurst={heroHeartBurst}
-                    cats={ownedCurrentCats}
-                    isPro={isPro}
-                    onRequestPro={onRequestPro}
-                    selectedCatId={focusedMiniCat?.id || ''}
-                    onSelectCat={(catId) => setSelectedMiniCatId(catId)}
-                    pettedCatId={miniPettedCatId}
-                    eatingCatId={miniEatingCatId}
-                    isRestDay={isRestDayToday}
-                    placedItems={state.placedCatRoomItems}
-                    language={state.language}
-                  />
-                </div>
-
-                {/* Large-Font Safe quick interact bar */}
-                <div
-                  data-senior-action-stack="true"
-                  className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-0.5"
-                >
-                  <span className="text-xs text-[#5E6B63] dark:text-[#98A69D] line-clamp-2 break-words px-1">
-                    {focusedMiniCat
-                      ? isEn
-                        ? `Tap ${focusedMiniCat.name} to cuddle`
-                        : `น้อง${focusedMiniCat.name}รอให้ลูบหัวอยู่`
-                      : activeCats.length > 0
-                      ? isEn
-                        ? 'Log your first goal progress to unlock your cat'
-                        : 'บันทึกเป้าหมายแรกเพื่อปลดล็อกน้องแมว'
-                      : isEn
-                      ? 'Set your first goal to welcome a companion cat'
-                      : 'ตั้งเป้าหมายแรกเพื่อรับน้องแมวเข้าบ้าน'}
-                  </span>
-                  <button
-                    type="button"
-                    data-senior-full-btn="true"
-                    onClick={handleMiniCatInteract}
-                    className="min-h-[42px] px-4 rounded-xl bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white text-xs font-semibold transition-colors inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 active:scale-[0.98]"
-                  >
-                    <Heart className="w-3.5 h-3.5 fill-current shrink-0" />
-                    <span>
-                      {focusedMiniCat
-                        ? isEn
-                          ? 'Pet / Treat'
-                          : 'ลูบหัว / ป้อนขนม'
-                        : isEn
-                        ? 'Adopt Cat'
-                        : 'รับน้องแมว'}
-                    </span>
-                  </button>
-                </div>
-
-                {/* Simplified Senior-Mode-only 1-Tap Full-Width Voice Note Button */}
-                {isSeniorMode && onOpenVoiceNote && (
-                  <button
-                    type="button"
-                    data-senior-full-btn="true"
-                    onClick={onOpenVoiceNote}
-                    className="w-full min-h-[54px] px-5 py-3 rounded-2xl bg-[#FFF6E8] dark:bg-[#292116] border-2 border-[#D48A3B]/45 text-[#9A5312] dark:text-[#F4C27D] font-bold inline-flex items-center justify-center gap-2.5 shadow-xs active:scale-[0.99] transition-all"
-                  >
-                    <Mic className="w-5 h-5 shrink-0" />
-                    <span>{isEn ? 'Record by Voice' : 'บันทึกด้วยเสียง (พูดได้เลย)'}</span>
-                  </button>
-                )}
-              </section>
-
-              {/* SINGLE Consolidated Welcome Card (strictly 1 card max when any cats missed user) */}
+              {/* SINGLE Consolidated Welcome Card (gentle encouragement when any cats missed user) */}
               {alertedCats.length > 0 && leadAlertCat && !customizeMode && (
                 <section
                   role="status"
@@ -2733,11 +3072,11 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                     <p className="text-[13px] sm:text-sm font-medium text-[#1A2620] dark:text-[#EDF2EE] leading-snug line-clamp-2 break-words">
                       {isEn
                         ? extraAlertCount > 0
-                          ? `Welcome back! ${leadAlertCat.name} and ${extraAlertCount} friend${extraAlertCount > 1 ? 's' : ''} missed you so much. Say hi?`
-                          : `Welcome back! ${leadAlertCat.name} missed you so much. Say a quick hello?`
+                          ? `Welcome back! It’s okay — you can always start fresh. ${leadAlertCat.name} and ${extraAlertCount} friend${extraAlertCount > 1 ? 's' : ''} are happy to see you.`
+                          : `Welcome back! It’s okay — you can always start fresh. ${leadAlertCat.name} is happy to see you.`
                         : extraAlertCount > 0
-                        ? `ยินดีต้อนรับกลับมานะ! น้อง${leadAlertCat.name}และเพื่อนๆ คิดถึงคุณจัง แวะทักทายน้องสักนิดไหม?`
-                        : `ยินดีต้อนรับกลับมานะ! น้อง${leadAlertCat.name}คิดถึงคุณจัง แวะทักทายน้องสักนิดไหม?`}
+                        ? `ไม่เป็นไรนะ เริ่มใหม่ได้เสมอ! น้อง${leadAlertCat.name}และเพื่อนๆ ดีใจที่คุณกลับมาแล้ว แวะทักทายน้องสักนิดไหม?`
+                        : `ไม่เป็นไรนะ เริ่มใหม่ได้เสมอ! น้อง${leadAlertCat.name}ดีใจที่คุณกลับมาแล้ว แวะทักทายน้องสักนิดไหม?`}
                     </p>
                   </div>
                   <button
@@ -2765,7 +3104,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           const linkedGoal = state.goals.find((g) => g.id === cat.goalId);
           const coatMeta = getCatCoatMeta(cat.coat);
           const stageInfo = getCatStageInfo(cat.xp);
-          const dimMeta = DIMENSION_MAP[cat.dimension];
+          const dimMeta = DIMENSION_MAP[getCanonicalCatDimension(cat)];
           const periodStatus = linkedGoal
             ? getGoalPeriodStatus(linkedGoal, state.dailyLogs, todayKey)
             : null;
@@ -2798,7 +3137,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                       </h3>
                       {cat.unlocked && (
                         <span className="px-2 py-0.5 rounded-full bg-[var(--accent-soft)] text-[var(--accent)] dark:text-[var(--accent-dark-text)] text-xs font-semibold font-mono-num">
-                          Lv.{stageInfo.stage} · {cat.xp} XP
+                          {isEn
+                            ? `Stage ${stageInfo.stage} · ${cat.xp} Bond`
+                            : `ระยะ ${stageInfo.stage} · ${cat.xp} แต้มความผูกพัน`}
                         </span>
                       )}
                     </div>

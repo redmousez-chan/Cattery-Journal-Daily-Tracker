@@ -1,6 +1,10 @@
 import React, { useEffect, useState } from 'react';
 import { Fish, Share2, Sparkles, X } from 'lucide-react';
-import { DIMENSION_MAP, getCatCoatMeta } from '../data/dimensions';
+import {
+  DIMENSION_MAP,
+  getCanonicalCatDimension,
+  getCatCoatMeta,
+} from '../data/dimensions';
 import type { AppLanguage, CatCoat, LifeDimension } from '../types/journal';
 import { CatSvg } from './CatSvg';
 
@@ -43,7 +47,7 @@ export const NewCatRevealModal: React.FC<NewCatRevealModalProps> = ({
   if (!cat) return null;
 
   const coatMeta = getCatCoatMeta(cat.coat);
-  const dimMeta = DIMENSION_MAP[cat.dimension];
+  const dimMeta = DIMENSION_MAP[getCanonicalCatDimension(cat)];
 
   return (
     <div

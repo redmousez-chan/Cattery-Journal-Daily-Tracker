@@ -3524,8 +3524,8 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                         {completedPlannerGoals.length > 0 && (
                           <div className="text-[11px] font-semibold text-[#5E6B63] dark:text-[#98A69D]">
                             {isEn
-                              ? `Remaining this period (${incompletePlannerGoals.length})`
-                              : `ยังไม่ครบเป้าในรอบนี้ (${incompletePlannerGoals.length})`}
+                              ? `In progress this cycle (${incompletePlannerGoals.length})`
+                              : `กำลังค่อยๆ ทำในรอบนี้ (${incompletePlannerGoals.length})`}
                           </div>
                         )}
                         {incompletePlannerGoals.map((g) => renderPlannerGoalRow(g, false))}

@@ -13,6 +13,7 @@ import { FREE_MAX_GOALS } from '../services/proEntitlement';
 import {
   CAT_COATS,
   DIMENSION_MAP,
+  getCanonicalCatDimension,
   getCatCareStatus,
   getCatPlumpness,
   getCatStageInfo,
@@ -374,7 +375,7 @@ export const CatComparisonWorkspace: React.FC<CatComparisonWorkspaceProps> = ({
               <div className="absolute inset-5 sm:inset-7">
                 {rows.map((row) => {
                   const isPicked = selectedPlotCatId === row.cat.id;
-                  const dim = DIMENSION_MAP[row.cat.dimension];
+                  const dim = DIMENSION_MAP[getCanonicalCatDimension(row.cat)];
                   return (
                     <button
                       key={row.cat.id}

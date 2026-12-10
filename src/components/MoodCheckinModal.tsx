@@ -1,5 +1,5 @@
-import React, { useEffect, useState } from 'react';
-import { Check, Moon, Plus, Trash2, X } from 'lucide-react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { CalendarDays, Check, Droplets, Moon, Plus, Trash2, X } from 'lucide-react';
 import {
   ACTIVITY_CATEGORY_LIST,
   ACTIVITY_CATEGORY_META,
@@ -11,12 +11,20 @@ import {
   getThaiFullDate,
 } from '../data/dimensions';
 import { SubEmotionPicker } from './SubEmotionPicker';
-import { getLogicalTodayDate } from '../utils/logicalDate';
+import { getLogicalTodayDate, getLogicalTodayKey } from '../utils/logicalDate';
+import {
+  PERIOD_FLOW_META,
+  PERIOD_SYMPTOM_OPTIONS,
+  addDaysToDateKey,
+  formatShortThaiOrEnDate,
+} from '../utils/periodTracker';
 import type {
   ActivityCategory,
   AppLanguage,
   CustomActivityItem,
   DailyTrackerLog,
+  PeriodCycleEntry,
+  PeriodFlowLevel,
 } from '../types/journal';
 
 interface MoodCheckinModalProps {
@@ -24,6 +32,14 @@ interface MoodCheckinModalProps {
   language?: AppLanguage;
   todayLog: DailyTrackerLog;
   customActivities?: CustomActivityItem[];
+  periodEnabled?: boolean;
+  periodLogs?: PeriodCycleEntry[];
+  onAddPeriodCycle?: (entry: Omit<PeriodCycleEntry, 'id' | 'createdAt'>) => void;
+  onUpdatePeriodCycle?: (
+    id: string,
+    patch: Partial<Omit<PeriodCycleEntry, 'id' | 'createdAt'>>
+  ) => void;
+  onOpenFullMoodPage?: () => void;
   onAddCustomActivity?: (item: Omit<CustomActivityItem, 'id'>) => CustomActivityItem | null;
   onDeleteCustomActivity?: (activityId: string) => void;
   onUpdateDailyLog: (patch: Partial<Omit<DailyTrackerLog, 'date' | 'goalProgress'>>) => void;
@@ -36,6 +52,11 @@ export const MoodCheckinModal: React.FC<MoodCheckinModalProps> = ({
   language = 'th',
   todayLog,
   customActivities = [],
+  periodEnabled = true,
+  periodLogs = [],
+  onAddPeriodCycle,
+  onUpdatePeriodCycle,
+  onOpenFullMoodPage,
   onAddCustomActivity,
   onDeleteCustomActivity,
   onUpdateDailyLog,
@@ -43,6 +64,10 @@ export const MoodCheckinModal: React.FC<MoodCheckinModalProps> = ({
   onClose,
 }) => {
   const isEn = language === 'en';
+  const todayKey = getLogicalTodayKey();
+  const canLogPeriod = Boolean(periodEnabled && (onAddPeriodCycle || onUpdatePeriodCycle));
+  const [activeTab, setActiveTab] = useState<'mood' | 'period'>('mood');
+
   const [selectedMood, setSelectedMood] = useState<1 | 2 | 3 | 4 | 5 | undefined>(
     todayLog.moodScore
   );
@@ -56,6 +81,22 @@ export const MoodCheckinModal: React.FC<MoodCheckinModalProps> = ({
   const [reason, setReason] = useState(todayLog.moodReason || '');
   const [sleepHours, setSleepHours] = useState(String(todayLog.sleepHours ?? 7.2));
 
+  // Quick period logging state
+  const matchingTodayCycle = useMemo(() => {
+    for (let i = periodLogs.length - 1; i >= 0; i--) {
+      const c = periodLogs[i];
+      const effectiveEnd = c.endDate || addDaysToDateKey(c.startDate, 4);
+      if (todayKey >= c.startDate && todayKey <= effectiveEnd) {
+        return c;
+      }
+    }
+    return null;
+  }, [periodLogs, todayKey]);
+
+  const [selectedFlow, setSelectedFlow] = useState<PeriodFlowLevel>('medium');
+  const [selectedSymptoms, setSelectedSymptoms] = useState<string[]>([]);
+  const [periodNote, setPeriodNote] = useState('');
+
   // Inline custom activity creator state
   const [showAddActivity, setShowAddActivity] = useState(false);
   const [newActLabel, setNewActLabel] = useState('');
@@ -64,6 +105,7 @@ export const MoodCheckinModal: React.FC<MoodCheckinModalProps> = ({
 
   useEffect(() => {
     if (!isOpen) return;
+    setActiveTab('mood');
     setSelectedMood(todayLog.moodScore);
     setSelectedSubEmotions(todayLog.subEmotions || []);
     setShowSubPicker(false);
@@ -71,9 +113,41 @@ export const MoodCheckinModal: React.FC<MoodCheckinModalProps> = ({
     setReason(todayLog.moodReason || '');
     setSleepHours(String(todayLog.sleepHours ?? 7.2));
     setShowAddActivity(false);
-  }, [isOpen, todayLog]);
+    setSelectedFlow(matchingTodayCycle?.flow || 'medium');
+    setSelectedSymptoms(matchingTodayCycle?.symptoms || []);
+    setPeriodNote(matchingTodayCycle?.note || '');
+  }, [isOpen, todayLog, matchingTodayCycle]);
 
   if (!isOpen) return null;
+
+  const handleSavePeriodQuick = () => {
+    if (matchingTodayCycle && onUpdatePeriodCycle) {
+      onUpdatePeriodCycle(matchingTodayCycle.id, {
+        flow: selectedFlow,
+        symptoms: selectedSymptoms,
+        note: periodNote.trim() || undefined,
+      });
+      onActionToast?.(
+        isEn ? 'Period & symptoms updated' : 'อัปเดตบันทึกรอบเดือนและอาการแล้ว',
+        formatShortThaiOrEnDate(todayKey, language)
+      );
+      onClose();
+      return;
+    }
+    if (onAddPeriodCycle) {
+      onAddPeriodCycle({
+        startDate: todayKey,
+        flow: selectedFlow,
+        symptoms: selectedSymptoms,
+        note: periodNote.trim() || undefined,
+      });
+      onActionToast?.(
+        isEn ? 'Period start logged' : 'บันทึกวันเริ่มรอบเดือนวันนี้แล้ว',
+        formatShortThaiOrEnDate(todayKey, language)
+      );
+      onClose();
+    }
+  };
 
   const allActivities = getAllActivityItems(customActivities);
   const customIdSet = new Set(customActivities.map((c) => c.id));
@@ -150,23 +224,166 @@ export const MoodCheckinModal: React.FC<MoodCheckinModalProps> = ({
         <div className="px-5 pt-4 pb-3 border-b border-black/8 dark:border-white/10 flex items-center justify-between gap-3">
           <div className="flex-1 min-w-0">
             <h2 id="mood-checkin-title" className="text-base font-semibold truncate">
-              {isEn ? "Log Today's Mood & Activities" : 'บันทึกอารมณ์ & กิจกรรมวันนี้'}
+              {canLogPeriod
+                ? isEn
+                  ? 'Mood & Cycle Check-in'
+                  : 'บันทึกอารมณ์ / รอบเดือน'
+                : isEn
+                ? "Log Today's Mood & Activities"
+                : 'บันทึกอารมณ์ & กิจกรรมวันนี้'}
             </h2>
             <p className="text-xs text-[#5E6B63] dark:text-[#98A69D] truncate">
               {getThaiFullDate(getLogicalTodayDate(), language)}
             </p>
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label={isEn ? 'Close mood check-in' : 'ปิดหน้าต่างบันทึกอารมณ์'}
-            className="min-h-[40px] min-w-[40px] rounded-xl flex items-center justify-center hover:bg-black/5 dark:hover:bg-white/10 shrink-0"
-          >
-            <X className="w-5 h-5" />
-          </button>
+          <div className="flex items-center gap-1 shrink-0">
+            {onOpenFullMoodPage && (
+              <button
+                type="button"
+                onClick={() => {
+                  onClose();
+                  onOpenFullMoodPage();
+                }}
+                className="min-h-[36px] px-2.5 rounded-xl border border-black/10 dark:border-white/12 text-[11px] font-medium text-[#2F6B4F] dark:text-[#7AC49D] hover:bg-black/5 dark:hover:bg-white/10 inline-flex items-center gap-1 whitespace-nowrap"
+              >
+                <CalendarDays className="w-3.5 h-3.5" />
+                <span>{isEn ? 'Calendar' : 'ปฏิทิน'}</span>
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label={isEn ? 'Close mood check-in' : 'ปิดหน้าต่างบันทึกอารมณ์'}
+              className="min-h-[40px] min-w-[40px] rounded-xl flex items-center justify-center hover:bg-black/5 dark:hover:bg-white/10 shrink-0"
+            >
+              <X className="w-5 h-5" />
+            </button>
+          </div>
         </div>
 
         <div className="p-5 overflow-y-auto space-y-5 flex-1">
+          {canLogPeriod && (
+            <div className="grid grid-cols-2 gap-1.5 p-1 rounded-2xl bg-[#FAF8F4] dark:bg-white/5 border border-black/8 dark:border-white/10 text-xs">
+              <button
+                type="button"
+                onClick={() => setActiveTab('mood')}
+                className={`min-h-[38px] rounded-xl font-semibold transition-colors ${
+                  activeTab === 'mood'
+                    ? 'bg-[#2F6B4F] text-white'
+                    : 'text-[#5E6B63] dark:text-[#98A69D]'
+                }`}
+              >
+                {isEn ? 'Mood & Activities' : 'บันทึกอารมณ์'}
+              </button>
+              <button
+                type="button"
+                onClick={() => setActiveTab('period')}
+                className={`min-h-[38px] rounded-xl font-semibold transition-colors ${
+                  activeTab === 'period'
+                    ? 'bg-[#C4557A] text-white'
+                    : 'text-[#5E6B63] dark:text-[#98A69D]'
+                }`}
+              >
+                {isEn ? 'Period & Symptoms' : 'รอบเดือน / อาการ'}
+              </button>
+            </div>
+          )}
+
+          {activeTab === 'period' && canLogPeriod ? (
+            <div className="space-y-4">
+              <div className="space-y-1.5">
+                <div className="text-xs font-semibold text-[#5E6B63] dark:text-[#98A69D]">
+                  {isEn ? 'Flow Level' : 'ปริมาณประจำเดือน'}
+                </div>
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                  {(Object.keys(PERIOD_FLOW_META) as PeriodFlowLevel[]).map((lvl) => {
+                    const meta = PERIOD_FLOW_META[lvl];
+                    const active = selectedFlow === lvl;
+                    return (
+                      <button
+                        key={lvl}
+                        type="button"
+                        onClick={() => setSelectedFlow(lvl)}
+                        className={`min-h-[40px] px-2.5 rounded-xl border text-xs font-medium flex items-center justify-center gap-1.5 transition-colors ${
+                          active
+                            ? 'border-[#C4557A] bg-[#C4557A]/12 text-[#9E3558] dark:text-[#F5A8C2]'
+                            : 'border-black/10 dark:border-white/12 bg-[#FAF8F4] dark:bg-white/5'
+                        }`}
+                      >
+                        <span
+                          className="w-2 h-2 rounded-full shrink-0"
+                          style={{ backgroundColor: meta.colorHex }}
+                        />
+                        <span>{isEn ? meta.en : meta.th}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="space-y-1.5">
+                <div className="text-xs font-semibold text-[#5E6B63] dark:text-[#98A69D]">
+                  {isEn ? 'Physical Symptoms / PMS' : 'อาการทางกาย / PMS'}
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {PERIOD_SYMPTOM_OPTIONS.map((sym) => {
+                    const active = selectedSymptoms.includes(sym.id);
+                    return (
+                      <button
+                        key={sym.id}
+                        type="button"
+                        onClick={() =>
+                          setSelectedSymptoms((prev) =>
+                            prev.includes(sym.id)
+                              ? prev.filter((s) => s !== sym.id)
+                              : [...prev, sym.id]
+                          )
+                        }
+                        className={`min-h-[36px] px-2.5 rounded-xl border text-xs font-medium inline-flex items-center gap-1 transition-colors ${
+                          active
+                            ? 'border-[#C4557A] bg-[#C4557A]/14 text-[#9E3558] dark:text-[#F5A8C2]'
+                            : 'border-black/10 dark:border-white/12 bg-[#FAF8F4] dark:bg-white/5'
+                        }`}
+                      >
+                        <span aria-hidden="true">{sym.emoji}</span>
+                        <span>{isEn ? sym.en : sym.th}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <input
+                type="text"
+                value={periodNote}
+                onChange={(e) => setPeriodNote(e.target.value)}
+                placeholder={
+                  isEn
+                    ? 'Optional symptom note (e.g. warm tea, rest)...'
+                    : 'บันทึกอาการเพิ่มเติม เช่น ดื่มน้ำอุ่น ประคบร้อน พักผ่อน...'
+                }
+                className="w-full min-h-[42px] rounded-xl border border-black/12 dark:border-white/15 bg-[#FAF8F4] dark:bg-[#101714] px-3 text-sm"
+              />
+
+              <button
+                type="button"
+                onClick={handleSavePeriodQuick}
+                className="w-full min-h-[46px] rounded-2xl bg-[#C4557A] hover:bg-[#AA4366] text-white text-sm font-semibold flex items-center justify-center gap-1.5"
+              >
+                <Droplets className="w-4 h-4" />
+                <span>
+                  {matchingTodayCycle
+                    ? isEn
+                      ? 'Save Period & Symptoms'
+                      : 'บันทึกอาการรอบเดือนวันนี้'
+                    : isEn
+                    ? 'Mark Period Start Today'
+                    : 'บันทึกวันเริ่มรอบเดือนวันนี้'}
+                </span>
+              </button>
+            </div>
+          ) : (
+            <>
           {/* Daylio-style Emoji Mood Picker with Chart-Matched Colored Frame */}
           <div className="space-y-2.5">
             <label className="block text-sm font-medium">
@@ -498,6 +715,8 @@ export const MoodCheckinModal: React.FC<MoodCheckinModalProps> = ({
             <Check className="w-4 h-4" />
             <span>{isEn ? 'Save Mood & Activities' : 'บันทึกอารมณ์และกิจกรรมวันนี้'}</span>
           </button>
+            </>
+          )}
         </div>
       </div>
     </div>

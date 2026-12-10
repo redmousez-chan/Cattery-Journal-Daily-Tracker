@@ -242,8 +242,8 @@ export const MilestonesSection: React.FC<MilestonesSectionProps> = ({
                 ? `View-only preview · 0/${summary.items.length} earned · Upgrade to Pro to unlock medals & coins`
                 : `ดูรายการเหรียญรางวัลได้ฟรี · ปลดล็อก 0/${summary.items.length} เหรียญ · อัปเกรด Pro เพื่อสะสมเหรียญรางวัล`
               : isEn
-              ? `Earned ${displayEarnedCount}/${summary.items.length} · Streak ${summary.currentStreak}d · Available ${availableCoins} coins`
-              : `ปลดล็อก ${displayEarnedCount}/${summary.items.length} เหรียญ · ต่อเนื่อง ${summary.currentStreak} วัน · ใช้ซื้อของได้ ${availableCoins.toLocaleString('th-TH')} เหรียญ`}
+              ? `Earned ${displayEarnedCount}/${summary.items.length} · Self-Care Days ${summary.currentStreak}d · Available ${availableCoins} coins`
+              : `ปลดล็อก ${displayEarnedCount}/${summary.items.length} เหรียญ · วันดูแลตัวเองต่อเนื่อง ${summary.currentStreak} วัน · ใช้ซื้อของได้ ${availableCoins.toLocaleString('th-TH')} เหรียญ`}
           </p>
         </div>
 
@@ -405,8 +405,8 @@ export const MilestonesSection: React.FC<MilestonesSectionProps> = ({
         earnedItems.length === 0 ? (
           <div className="rounded-2xl border border-dashed border-black/12 dark:border-white/15 p-6 text-center text-xs text-[#5E6B63] dark:text-[#98A69D]">
             {isEn
-              ? 'No badges unlocked yet. Keep your daily streak going!'
-              : 'ยังไม่มีเหรียญที่ได้รับ ลองบันทึกเป้าหมายหรืออารมณ์วันนี้เพื่อปลดล็อกเหรียญแรก'}
+              ? 'No badges unlocked yet. Every gentle self-care day brings you closer!'
+              : 'ยังไม่มีเหรียญที่ได้รับ ลองบันทึกเป้าหมายหรือความรู้สึกวันนี้เพื่อเริ่มเก็บวันดูแลตัวเองต่อเนื่องกันนะ'}
           </div>
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">

@@ -38,13 +38,18 @@ export async function compressImageFile(file: File, maxDim = 960, quality = 0.72
   });
 }
 
-export async function compressImageFiles(files: FileList | File[], maxCount = 4): Promise<string[]> {
+export async function compressImageFiles(
+  files: FileList | File[],
+  maxCount = 4,
+  maxDim = 960,
+  quality = 0.72
+): Promise<string[]> {
   const arr = Array.from(files).slice(0, maxCount);
   const results: string[] = [];
   for (const file of arr) {
     if (!file.type.startsWith('image/')) continue;
     try {
-      const compressed = await compressImageFile(file);
+      const compressed = await compressImageFile(file, maxDim, quality);
       results.push(compressed);
     } catch {
       // skip invalid file

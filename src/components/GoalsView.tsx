@@ -25,6 +25,7 @@ import {
   DIMENSION_MAP,
   GOALS_SECTION_LABELS,
   HORIZON_META,
+  getCanonicalCatDimension,
   getCatCoatMeta,
   getCatStageInfo,
   getGentleSisterCheckinFeedback,
@@ -804,7 +805,7 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
                           <span>
                             {isEn
                               ? `In Progress (${incompleteGoals.length})`
-                              : `ยังไม่ครบเป้าในรอบนี้ (${incompleteGoals.length})`}
+                              : `กำลังค่อยๆ ทำในรอบนี้ (${incompleteGoals.length})`}
                           </span>
                         </h3>
                       </div>
@@ -1462,7 +1463,7 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
                           <span className="text-xs font-semibold text-amber-800 dark:text-amber-300">
                             {isEn
                               ? `In progress (${activeFamilyCards.length})`
-                              : `ยังไม่ครบเป้าในรอบนี้ (${activeFamilyCards.length})`}
+                              : `กำลังค่อยๆ ทำในรอบนี้ (${activeFamilyCards.length})`}
                           </span>
                         </div>
                         <div className="grid grid-cols-1 lg:grid-cols-2 gap-3.5">
@@ -1628,7 +1629,7 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
           const linkedGoal = goals.find((g) => g.id === cat.goalId);
           const coatMeta = getCatCoatMeta(cat.coat);
           const stageInfo = getCatStageInfo(cat.xp);
-          const dimMeta = DIMENSION_MAP[cat.dimension];
+          const dimMeta = DIMENSION_MAP[getCanonicalCatDimension(cat)];
           const periodStatus = linkedGoal
             ? getGoalPeriodStatus(linkedGoal, dailyLogs, todayKey)
             : null;
@@ -1661,7 +1662,9 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
                       </h3>
                       {cat.unlocked && (
                         <span className="px-2 py-0.5 rounded-full bg-[var(--accent-soft)] text-[var(--accent)] dark:text-[var(--accent-dark-text)] text-xs font-semibold font-mono-num">
-                          Lv.{stageInfo.stage} · {cat.xp} XP
+                          {isEn
+                            ? `Stage ${stageInfo.stage} · ${cat.xp} Bond`
+                            : `ระยะ ${stageInfo.stage} · ${cat.xp} แต้มความผูกพัน`}
                         </span>
                       )}
                     </div>

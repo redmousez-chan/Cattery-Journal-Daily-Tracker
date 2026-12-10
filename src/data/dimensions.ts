@@ -1697,15 +1697,21 @@ export const ACCENT_THEMES: AccentThemeMeta[] = [
   },
 ];
 
-// Visual-First Home Screen Layout (Cattery Room Hero at top)
+// Calm Home Screen Hierarchy:
+// 1. Daily Sister -> 2. Today's Focus -> 3. Today's Goals (Personal + Family Co-op)
+// -> 4 & 5. Cat Sanctuary & Daily Tarot/Crystal -> 6. Mood & Quick Finance -> 7. Health Connect
 export const DEFAULT_DASHBOARD_WIDGETS: DashboardWidgetConfig[] = [
-  { id: 'catteryMini', visible: true },
   { id: 'heroAssistant', visible: true },
-  { id: 'quickHabits', visible: true },
   { id: 'todayFocus', visible: true },
-  { id: 'healthConnect', visible: true },
+  { id: 'quickHabits', visible: true },
+  { id: 'catteryMini', visible: true },
   { id: 'quickCheckin', visible: true },
+  { id: 'healthConnect', visible: true },
 ];
+
+const LEGACY_DEFAULT_ORDER_V2 = 'heroAssistant,quickHabits,todayFocus,catteryMini,quickCheckin,healthConnect';
+const LEGACY_DEFAULT_ORDER_V1 = 'catteryMini,heroAssistant,quickHabits,todayFocus,healthConnect,quickCheckin';
+const LEGACY_DEFAULT_ORDER_V0 = 'catteryMini,heroAssistant,quickHabits,todayFocus,quickCheckin';
 
 export function normalizeDashboardWidgets(
   raw?: DashboardWidgetConfig[] | null
@@ -1724,16 +1730,19 @@ export function normalizeDashboardWidgets(
   if (existing.length === 0) {
     return DEFAULT_DASHBOARD_WIDGETS.map((w) => ({ ...w }));
   }
+  // Smoothly upgrade untouched legacy default configs to the updated Top -> Middle -> Bottom hierarchy
+  const existingSig = existing.map((w) => w.id).join(',');
+  if (
+    existing.every((w) => w.visible) &&
+    (existingSig === LEGACY_DEFAULT_ORDER_V2 ||
+      existingSig === LEGACY_DEFAULT_ORDER_V1 ||
+      existingSig === LEGACY_DEFAULT_ORDER_V0)
+  ) {
+    return DEFAULT_DASHBOARD_WIDGETS.map((w) => ({ ...w }));
+  }
   const result = [...existing];
   for (const def of DEFAULT_DASHBOARD_WIDGETS) {
     if (!seen.has(def.id)) {
-      if (def.id === 'healthConnect') {
-        const focusIdx = result.findIndex((w) => w.id === 'todayFocus');
-        if (focusIdx >= 0) {
-          result.splice(focusIdx + 1, 0, { ...def });
-          continue;
-        }
-      }
       result.push({ ...def });
     }
   }
@@ -1906,10 +1915,10 @@ export const SECRET_CATS: SecretCatMeta[] = [
     titleEn: 'Exclusive Gift for Cattery Pro Members',
     hintTh: 'ปลดล็อกอัตโนมัติทันทีเป็นของขวัญเมื่ออัปเกรดเป็น Cattery Pro',
     hintEn: 'Automatically unlocked immediately as a gift when you upgrade to Cattery Pro',
-    buffTh: 'สกิล Pro: ช่วยเพิ่มโบนัส XP ให้น้องแมวทุกตัวในบ้าน +10%',
-    buffEn: 'Pro Skill: +10% bonus XP for every companion cat in your house',
-    buffShortTh: '+10% XP แมวทุกตัว',
-    buffShortEn: '+10% Cat XP',
+    buffTh: 'สกิล Pro: ช่วยเพิ่มโบนัสแต้มความผูกพันให้น้องแมวทุกตัวในบ้าน +10%',
+    buffEn: 'Pro Skill: +10% bonus Bond Points for every companion cat in your house',
+    buffShortTh: '+10% แต้มความผูกพันแมวทุกตัว',
+    buffShortEn: '+10% Cat Bond',
     accentHex: '#67B7DC',
     baseCoat: 'white_cream',
     dimension: 'growth',
@@ -1925,10 +1934,10 @@ export const SECRET_CATS: SecretCatMeta[] = [
     titleEn: 'Guardian of 6-Dimension Balance',
     hintTh: 'จะปรากฏตัวเมื่อคุณพิชิตเป้าหมายเข้า Hall of Fame ได้ครบทั้ง 6 มิติชีวิต',
     hintEn: 'Appears when you graduate at least 1 goal into Hall of Fame across all 6 life dimensions',
-    buffTh: 'สกิล: ช่วยเพิ่ม XP ให้เพื่อนแมวในห้อง +5%',
-    buffEn: 'Skill: +5% bonus XP for all companion cats in the house',
-    buffShortTh: '+5% XP แมวทุกตัว',
-    buffShortEn: '+5% Cat XP',
+    buffTh: 'สกิล: ช่วยเพิ่มแต้มความผูกพันให้เพื่อนแมวในห้อง +5%',
+    buffEn: 'Skill: +5% bonus Bond Points for all companion cats in the house',
+    buffShortTh: '+5% แต้มความผูกพันแมวทุกตัว',
+    buffShortEn: '+5% Cat Bond',
     accentHex: '#E07AA0',
     baseCoat: 'white_cream',
     dimension: 'mental',
@@ -2395,8 +2404,8 @@ export const CAT_COATS: Record<CatCoat, CatCoatMeta> = {
     nameEn: 'British Shorthair',
     breedTh: 'บริติชช็อตแฮร์สีเทา (British Shorthair)',
     breedEn: 'British Shorthair',
-    defaultNameTh: 'ข้าวต้ม',
-    defaultNameEn: 'Cloudy',
+    defaultNameTh: 'หมอก',
+    defaultNameEn: 'Misty',
     taglineTh: 'แก้มกลมอ่อนโยน สงบใจ ประจำเป้าหมายสุขภาพใจ',
     taglineEn: 'Plush peaceful companion for Mental Wellness goals',
     baseHex: '#8E9EAD',
@@ -2517,6 +2526,37 @@ export function getCatCoatMeta(coat?: string): CatCoatMeta {
     return CAT_COATS[coat as CatCoat];
   }
   return CAT_COATS.calico;
+}
+
+/**
+ * Single source of truth for a cat's life dimension.
+ * Every non-secret breed belongs strictly to one canonical dimension in CAT_COATS.
+ */
+export function getCanonicalCatDimension(cat: {
+  coat: CatCoat;
+  dimension: LifeDimension;
+  isSecret?: boolean;
+}): LifeDimension {
+  if (cat.isSecret) return cat.dimension;
+  return CAT_COATS[cat.coat]?.dimension ?? cat.dimension;
+}
+
+/**
+ * Guarantees a cat coat belongs to the requested life dimension.
+ * Falls back to the dimension's canonical default breed when mismatched or absent.
+ */
+export function resolveCatCoatForDimension(
+  dimension: LifeDimension,
+  preferredCoat?: string
+): CatCoat {
+  if (
+    preferredCoat &&
+    preferredCoat in CAT_COATS &&
+    CAT_COATS[preferredCoat as CatCoat].dimension === dimension
+  ) {
+    return preferredCoat as CatCoat;
+  }
+  return DIMENSION_MAP[dimension]?.defaultCatCoat || 'grey_blue';
 }
 
 export function pickUniqueCatName(
@@ -3181,6 +3221,66 @@ export const AUSPICIOUS_COLORS_BY_DAY: Record<number, AuspiciousDayColors> = {
     wealth: MAHA_RED,
     patron: MAHA_PINK_OLDROSE,
     avoid: MAHA_GREEN,
+  },
+};
+
+export interface LuckyStoneMeta {
+  nameTh: string;
+  nameEn: string;
+  meaningTh: string;
+  meaningEn: string;
+  gemHex: string;
+}
+
+export const LUCKY_STONE_BY_DAY: Record<number, LuckyStoneMeta> = {
+  0: {
+    nameTh: 'ซันสโตน (Sunstone)',
+    nameEn: 'Sunstone',
+    meaningTh: 'เติมความอบอุ่นและความมั่นใจเบาๆ',
+    meaningEn: 'Gentle warmth and quiet confidence',
+    gemHex: '#E07A3F',
+  },
+  1: {
+    nameTh: 'มูนสโตน (Moonstone)',
+    nameEn: 'Moonstone',
+    meaningTh: 'ปลอบประโลมใจให้สงบและอ่อนโยน',
+    meaningEn: 'Calm intuition and soft emotional balance',
+    gemHex: '#8FB2D9',
+  },
+  2: {
+    nameTh: 'โรสควอตซ์ (Rose Quartz)',
+    nameEn: 'Rose Quartz',
+    meaningTh: 'โอบกอดตัวเองด้วยความเมตตา',
+    meaningEn: 'Self-kindness and gentle heart energy',
+    gemHex: '#E59BB1',
+  },
+  3: {
+    nameTh: 'หยกเขียว (Green Jade)',
+    nameEn: 'Green Jade',
+    meaningTh: 'สมดุล ราบรื่น และสบายใจ',
+    meaningEn: 'Harmony, ease, and steady flow',
+    gemHex: '#4E9A6E',
+  },
+  4: {
+    nameTh: 'ซิทริน (Citrine)',
+    nameEn: 'Citrine',
+    meaningTh: 'เปิดรับความสดใสและพลังบวก',
+    meaningEn: 'Sunny clarity and uplifting focus',
+    gemHex: '#D9A136',
+  },
+  5: {
+    nameTh: 'อะความารีน (Aquamarine)',
+    nameEn: 'Aquamarine',
+    meaningTh: 'ผ่อนคลายความล้าเหมือนสายน้ำเย็น',
+    meaningEn: 'Refreshing calm and clear breath',
+    gemHex: '#5CA9BE',
+  },
+  6: {
+    nameTh: 'อะเมทิสต์ (Amethyst)',
+    nameEn: 'Amethyst',
+    meaningTh: 'พักใจให้สงบและนอนหลับสบาย',
+    meaningEn: 'Deep serenity and restful mind',
+    gemHex: '#8B6BB8',
   },
 };
 

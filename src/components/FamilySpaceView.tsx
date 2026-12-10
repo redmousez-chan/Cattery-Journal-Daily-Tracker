@@ -1944,7 +1944,7 @@ export const FamilySpaceView: React.FC<FamilySpaceViewProps> = ({
                     unitTh: 'วัน',
                     unitEn: 'days',
                     labelTh: 'ทำเป้าหมายครอบครัวต่อเนื่องครบ 7 วัน',
-                    labelEn: '7-day family co-op goal streak',
+                    labelEn: '7 consecutive family care days',
                   }
                 : sid === 'secret_cozy_homemaker'
                 ? {

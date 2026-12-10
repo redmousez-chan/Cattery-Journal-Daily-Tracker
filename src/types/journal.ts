@@ -188,7 +188,7 @@ export interface BuJoEntry {
   createdAt: string;
 }
 
-export type DatabaseFieldType = 'text' | 'number' | 'select' | 'date' | 'rating';
+export type DatabaseFieldType = 'text' | 'number' | 'select' | 'date' | 'rating' | 'url';
 
 export interface DatabaseFieldDef {
   id: string;
@@ -198,7 +198,7 @@ export interface DatabaseFieldDef {
   unit?: string; // Optional suffix e.g. '฿'
 }
 
-export type DatabaseTemplateId = 'general' | 'books_series' | 'shopping' | 'todo';
+export type DatabaseTemplateId = 'general' | 'collection' | 'books_series' | 'shopping' | 'todo';
 
 export type DatabaseViewMode = 'list' | 'gallery' | 'checklist';
 

@@ -221,14 +221,22 @@ export const UnifiedGoalCard: React.FC<UnifiedGoalCardProps> = (props) => {
 
       const healthMetric = inferHealthConnectMetricForGoal(goal);
       const todayLog = dailyLogs[todayKey];
-      const latestHealthRec = getLatestHealthRecordForDate(props.healthData, todayKey).record;
+      const exactTodayHealthRec = props.healthData?.recordsByDate?.[todayKey];
+      const latestHealthRec =
+        exactTodayHealthRec || getLatestHealthRecordForDate(props.healthData, todayKey).record;
       const healthMetricValue =
         healthMetric === 'steps'
-          ? latestHealthRec?.steps ?? todayLog?.googleFitSteps
+          ? (exactTodayHealthRec ? exactTodayHealthRec.steps : undefined) ??
+            todayLog?.googleFitSteps ??
+            latestHealthRec?.steps
           : healthMetric === 'sleep'
-          ? latestHealthRec?.sleepHours ?? todayLog?.sleepHours
+          ? (exactTodayHealthRec ? exactTodayHealthRec.sleepHours : undefined) ??
+            todayLog?.sleepHours ??
+            latestHealthRec?.sleepHours
           : healthMetric === 'workout'
-          ? latestHealthRec?.workoutMinutes ?? todayLog?.workoutMinutes
+          ? (exactTodayHealthRec ? exactTodayHealthRec.workoutMinutes : undefined) ??
+            todayLog?.workoutMinutes ??
+            latestHealthRec?.workoutMinutes
           : undefined;
       const healthUpdatedAt =
         todayLog?.healthConnectUpdatedAt ||

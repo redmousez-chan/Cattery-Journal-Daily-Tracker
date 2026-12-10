@@ -153,16 +153,16 @@ export function getT(lang: AppLanguage): Translations {
 
 export const WIDGET_LABELS: Record<DashboardWidgetId, { th: string; en: string; descTh: string; descEn: string }> = {
   heroAssistant: {
-    th: 'พี่สาวแวะมาสะกิด (Speech Bubble)',
-    en: 'Daily Sister Speech Bubble',
-    descTh: 'กล่องข้อความกะทัดรัดจากพี่สาว 1-2 บรรทัด พร้อมปุ่มทำเลยและพักก่อน',
-    descEn: 'Compact 1-2 line speech bubble from Daily Sister with quick action buttons',
+    th: 'พี่สาวประจำวัน & ปุ่มบันทึกด่วน',
+    en: 'Daily Sister & Quick Capture',
+    descTh: 'คำทักทายตามช่วงเวลา พร้อมปุ่มบันทึกด้วยเสียง จดบันทึกด่วน และปุ่มวันนี้ขอพักใจ',
+    descEn: 'Time-of-day greeting with Voice Note, Quick Note, and Rest Day toggle',
   },
   todayFocus: {
     th: 'โฟกัส 3 งานสำคัญวันนี้',
     en: "Today's Top 3 Focus Tasks",
-    descTh: 'รายการงานด่วนสูงสุด 3 ข้อ ติ๊กเสร็จรับ +10 XP ให้น้องแมว หรือเลื่อนไปวันหลังได้',
-    descEn: 'Up to 3 priority tasks with +10 XP rewards and easy rescheduling',
+    descTh: 'รายการงานด่วนสูงสุด 3 ข้อ ติ๊กเสร็จรับ +10 แต้มความผูกพันให้น้องแมว หรือเลื่อนไปวันหลังได้',
+    descEn: 'Up to 3 priority tasks with +10 Bond Points rewards and easy rescheduling',
   },
   healthConnect: {
     th: 'สรุปสุขภาพ Health Connect',
@@ -171,10 +171,10 @@ export const WIDGET_LABELS: Record<DashboardWidgetId, { th: string; en: string; 
     descEn: 'Daily steps, sleep, and workout summary with quick Health Connect sync',
   },
   quickHabits: {
-    th: 'กิจวัตรวันนี้ (เช็กอินแตะเดียว)',
-    en: "Today's Habits (1-Tap Checklist)",
-    descTh: 'รายการกิจวัตรแถวเดียวกระชับ แตะวงกลมส่งหัวใจลอยขึ้นบ้านแมว หรือปัดซ้าย-ขวาได้ทันที',
-    descEn: 'Compact 1-tap habit checklist with rising heart animation and swipe gestures',
+    th: 'เป้าหมายวันนี้ (ซ่อนข้อที่เสร็จแล้วอัตโนมัติ)',
+    en: "Today's Goals (Auto-Collapsing)",
+    descTh: 'แสดงเฉพาะเป้าหมายที่ต้องทำวันนี้ และพับข้อที่ทำเสร็จแล้วเก็บไว้ด้านล่างให้หน้าหลักสบายตา',
+    descEn: 'Shows only active goals due today and automatically collapses completed items below',
   },
   quickCheckin: {
     th: 'กล่องบันทึกด่วน 3 วินาที (อารมณ์ & การเงิน)',
@@ -183,9 +183,9 @@ export const WIDGET_LABELS: Record<DashboardWidgetId, { th: string; en: string; 
     descEn: 'Tabbed quick mood + activity logger and smart 1-line expense input',
   },
   catteryMini: {
-    th: 'บ้านแมววันนี้ (ส่วนบนสุด)',
-    en: 'Cattery Room Hero',
-    descTh: 'ฉากบ้านแมวสดด้านบนสุด พร้อมไอคอนแสดงอารมณ์น้องแมวและการ์ดต้อนรับรวมใบเดียว',
-    descEn: 'Top Hero Cattery Room scene with visual mood icons and single consolidated welcome card',
+    th: 'บ้านแมววันนี้ & ไพ่/หินมงคลประจำวัน',
+    en: 'Cat Sanctuary & Daily Tarot',
+    descTh: 'สถานะน้องแมวในบ้านจับคู่สมดุลกับการ์ดไพ่ทาโรต์ หินนำโชค และสีมงคลประจำวัน',
+    descEn: 'Companion cat status paired proportionally with daily tarot, lucky stone, and colors',
   },
 };

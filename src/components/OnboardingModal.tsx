@@ -330,7 +330,11 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
       setStartMode(initialTemplate ? 'full' : 'mini');
       setIsCustomGoal(false);
       setDimension(dim);
-      setCatCoat(isFirstEver ? 'ginger' : pickDiverseCatCoat(dim, existingCoatsRef.current));
+      setCatCoat(
+        isFirstEver
+          ? DIMENSION_MAP[dim].defaultCatCoat
+          : pickDiverseCatCoat(dim, existingCoatsRef.current)
+      );
       setVision(firstSample?.vision || '');
       setHorizon(firstSample?.horizon || 'month');
       setTitle(firstSample?.title || '');
@@ -458,7 +462,11 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
     setDimension(tpl.dimension);
     if (!isEditing) {
       const isFirstEver = isFirstTime || existingCoatsRef.current.length === 0;
-      setCatCoat(isFirstEver ? 'ginger' : pickDiverseCatCoat(tpl.dimension, existingCoatsRef.current));
+      setCatCoat(
+        isFirstEver
+          ? DIMENSION_MAP[tpl.dimension].defaultCatCoat
+          : pickDiverseCatCoat(tpl.dimension, existingCoatsRef.current)
+      );
     }
     setTitle(tpl.title);
     setVision(tpl.vision);
@@ -1526,11 +1534,11 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                       <div className="text-[11px] text-[#2F6B4F]/90 dark:text-[#7AC49D]/90">
                         {isEn
                           ? periodicFreq === 'monthly'
-                            ? 'Monthly goals earn higher cat food & XP bonuses per milestone check-in.'
-                            : 'Weekly goals earn higher cat food & XP bonuses per check-in than daily habits.'
+                            ? 'Monthly goals earn higher cat food & Bond Point bonuses per milestone check-in.'
+                            : 'Weekly goals earn higher cat food & Bond Point bonuses per check-in than daily habits.'
                           : periodicFreq === 'monthly'
-                          ? 'เป้าหมายรายเดือนจะได้รับโบนัสอาหารแมวและ XP ต่อครั้งสูงเป็นพิเศษเมื่อบันทึกความคืบหน้า'
-                          : 'เป้าหมายรายสัปดาห์จะได้รับโบนัสอาหารแมวและ XP ต่อครั้งสูงกว่าเป้าหมายรายวันอย่างสมดุล'}
+                          ? 'เป้าหมายรายเดือนจะได้รับโบนัสอาหารแมวและแต้มความผูกพันต่อครั้งสูงเป็นพิเศษเมื่อบันทึกความคืบหน้า'
+                          : 'เป้าหมายรายสัปดาห์จะได้รับโบนัสอาหารแมวและแต้มความผูกพันต่อครั้งสูงกว่าเป้าหมายรายวันอย่างสมดุล'}
                       </div>
                     )}
                   </div>
@@ -1884,7 +1892,11 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
               {(() => {
                 const isStarterFirstGoal =
                   !isEditing && (isFirstTime || existingCatCoats.length === 0);
-                const previewCoat: CatCoat = isStarterFirstGoal ? 'ginger' : catCoat;
+                const previewCoat: CatCoat = isStarterFirstGoal
+                  ? DIMENSION_MAP[dimension].defaultCatCoat
+                  : catCoat;
+                const previewMeta = getCatCoatMeta(previewCoat);
+                const previewDim = DIMENSION_MAP[previewMeta.dimension];
                 if ((isEditing && editingCatUnlocked) || isStarterFirstGoal) {
                   return (
                     <div className="rounded-3xl bujo-dots bg-[#FAF6EC] dark:bg-[#111A15] border border-[#2F6B4F]/30 dark:border-[#7AC49D]/25 p-4 space-y-3 overflow-hidden">
@@ -1907,16 +1919,16 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                             <h3 className="text-sm font-semibold text-[#1A2620] dark:text-white">
                               {isStarterFirstGoal
                                 ? isEn
-                                  ? 'Your Starter Companion: Kaitun'
-                                  : 'น้องแมวคู่ใจตัวแรก: น้องไข่ตุ๋น (ส้มอ้วนนำโชค)'
+                                  ? `Your Companion: ${previewMeta.defaultNameEn}`
+                                  : `น้องแมวคู่ใจตัวแรก: น้อง${previewMeta.defaultNameTh}`
                                 : isEn
                                 ? 'Companion Cat for This Goal'
                                 : 'น้องแมวคู่ใจประจำเป้าหมายนี้'}
                             </h3>
                             <p className="text-[11px] text-[#5E6B63] dark:text-[#98A69D] mt-0.5">
                               {isEn
-                                ? `${getCatCoatMeta(previewCoat).breedEn} · ${DIMENSION_MAP[dimension].labelEn}`
-                                : `${getCatCoatMeta(previewCoat).breedTh} · มิติ${DIMENSION_MAP[dimension].labelTh}`}
+                                ? `${previewMeta.breedEn} · ${previewDim.labelEn}`
+                                : `${previewMeta.breedTh} · มิติ${previewDim.labelTh}`}
                             </p>
                           </div>
                           <div className="flex items-center gap-1.5">
@@ -1926,7 +1938,9 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                               onChange={(e) => setCatName(e.target.value)}
                               maxLength={24}
                               placeholder={
-                                isEn ? 'Cat nickname (e.g. Kaitun)' : 'ชื่อเล่นน้องแมว (เช่น ไข่ตุ๋น, ถุงทอง, โมจิ)'
+                                isEn
+                                  ? `Cat nickname (e.g. ${previewMeta.defaultNameEn})`
+                                  : `ชื่อเล่นน้องแมว (เช่น ${previewMeta.defaultNameTh})`
                               }
                               className="flex-1 min-w-0 min-h-[38px] rounded-xl border border-black/12 dark:border-white/15 bg-white dark:bg-[#101714] px-3 text-xs"
                             />

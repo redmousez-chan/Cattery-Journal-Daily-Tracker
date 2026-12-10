@@ -40,6 +40,7 @@ import {
   normalizeTimePeriodSchedule,
   pickDiverseCatCoat,
   pickUniqueCatName,
+  resolveCatCoatForDimension,
 } from '../data/dimensions';
 import { getItemDedicatedScene } from '../data/githubAssets';
 import { clearMemoryTokens, type GoogleFitDailySummary } from '../services/googleWorkspace';
@@ -244,10 +245,12 @@ function migrateState(rawInput: Partial<AppState> | null | undefined): AppState 
           typeof c.coat === 'string' && c.coat in CAT_COATS
             ? (c.coat as CatCoat)
             : linkedGoal?.catCoat || 'calico';
-        const dimension: LifeDimension =
+        const fallbackDim: LifeDimension =
           typeof c.dimension === 'string' && c.dimension in DIMENSION_MAP
             ? (c.dimension as LifeDimension)
-            : linkedGoal?.dimension || 'physical';
+            : linkedGoal?.dimension || CAT_COATS[coat].dimension;
+        // Every non-secret breed has one canonical life dimension (never mix e.g. British Shorthair with Physical)
+        const dimension: LifeDimension = c.isSecret ? fallbackDim : CAT_COATS[coat].dimension;
         return {
           ...c,
           id: typeof c.id === 'string' && c.id ? c.id : `cat-migrated-${idx}`,
@@ -303,12 +306,12 @@ function migrateState(rawInput: Partial<AppState> | null | undefined): AppState 
       const perCat = unlockedCount > 0 ? Math.floor(legacyPool / unlockedCount) : 0;
       migratedCats = migratedGoals.map((g, idx) => {
         const shouldUnlock = idx === 0 || g.currentProgress > 0;
-        const resolvedCoat: CatCoat = idx === 0 ? g.catCoat || 'ginger' : g.catCoat;
+        const resolvedCoat: CatCoat = resolveCatCoatForDimension(g.dimension, g.catCoat);
         return {
           id: `cat-${g.id}-${idx}`,
           name: shouldUnlock ? CAT_COATS[resolvedCoat].defaultNameTh : 'น้องแมวปริศนา',
           coat: resolvedCoat,
-          dimension: g.dimension,
+          dimension: CAT_COATS[resolvedCoat].dimension,
           goalId: g.id,
           goalTitle: g.title,
           unlocked: shouldUnlock,
@@ -1556,22 +1559,23 @@ export function useJournalStore() {
           ...prev.cats.map((c) => c.name),
           ...((prev.localFamilyRoom?.sharedGoals || []).map((g) => g.catName || '')),
         ];
-        const starterCoat: CatCoat = isVeryFirstGoal ? 'ginger' : goalFields.catCoat;
+        const resolvedCoat: CatCoat = resolveCatCoatForDimension(
+          goalFields.dimension,
+          isVeryFirstGoal ? DIMENSION_MAP[goalFields.dimension].defaultCatCoat : goalFields.catCoat
+        );
         const resolvedName =
           catName?.trim() ||
           (isVeryFirstGoal
             ? prev.language === 'en'
-              ? CAT_COATS.ginger.defaultNameEn
-              : CAT_COATS.ginger.defaultNameTh
+              ? CAT_COATS[resolvedCoat].defaultNameEn
+              : CAT_COATS[resolvedCoat].defaultNameTh
             : pickUniqueCatName(existingNames, prev.language));
-        const finalGoal: Goal = isVeryFirstGoal
-          ? { ...newGoal, catCoat: starterCoat }
-          : newGoal;
+        const finalGoal: Goal = { ...newGoal, catCoat: resolvedCoat };
         const newCat: CompanionCat = {
           id: `cat-${Date.now()}`,
           name: resolvedName,
-          coat: starterCoat,
-          dimension: goalFields.dimension,
+          coat: resolvedCoat,
+          dimension: CAT_COATS[resolvedCoat].dimension,
           goalId,
           goalTitle: goalFields.title,
           unlocked: isVeryFirstGoal,
@@ -1610,11 +1614,22 @@ export function useJournalStore() {
       const { catName, ...goalPatch } = patch;
       setState((prev) => {
         const today = getLogicalTodayKey(prev.customDayStart);
+        const existingGoal = prev.goals.find((g) => g.id === goalId);
+        const nextDimension: LifeDimension =
+          goalPatch.dimension || existingGoal?.dimension || 'mental';
+        const resolvedNextCoat: CatCoat | undefined =
+          goalPatch.dimension || goalPatch.catCoat
+            ? resolveCatCoatForDimension(
+                nextDimension,
+                goalPatch.catCoat || existingGoal?.catCoat
+              )
+            : undefined;
         const updatedGoals = prev.goals.map((g) =>
           g.id === goalId
             ? {
                 ...g,
                 ...goalPatch,
+                ...(resolvedNextCoat ? { catCoat: resolvedNextCoat } : {}),
                 coachDismissedDate: today,
                 lastScaledAt: today,
                 completionAlertDismissedAt: today,
@@ -1623,11 +1638,12 @@ export function useJournalStore() {
         );
         const updatedCats = prev.cats.map((c) => {
           if (c.goalId !== goalId) return c;
+          const nextCoat = resolvedNextCoat || c.coat;
           return {
             ...c,
             name: catName?.trim() ? catName.trim() : c.name,
-            coat: goalPatch.catCoat || c.coat,
-            dimension: goalPatch.dimension || c.dimension,
+            coat: nextCoat,
+            dimension: c.isSecret ? nextDimension : CAT_COATS[nextCoat].dimension,
             goalTitle: goalPatch.title || c.goalTitle,
             overfedScore: 0,
             challengeDismissedAt: today,
@@ -4338,6 +4354,11 @@ export function useJournalStore() {
     const candidateGoals = prev.goals.filter((g) => {
       if (g.trackingEnded) return false;
       if (opts?.forceGoalId) return g.id === opts.forceGoalId;
+      const inferredMetric = inferHealthConnectMetricForGoal(g);
+      // Step goals always auto-sync with today's Health Connect steps when available
+      if (inferredMetric === 'steps' && typeof record.steps === 'number' && record.steps > 0) {
+        return true;
+      }
       if (g.healthConnectAutoSync === false) return false;
       if (opts?.onlyEnabledGoals && !g.healthConnectAutoSync && !prev.healthData?.autoSyncGoals) {
         return false;
@@ -4618,7 +4639,36 @@ export function useJournalStore() {
 
       setState((prev) => {
         const targetDate = dateKey || getLogicalTodayKey(prev.customDayStart);
-        const { record } = getLatestHealthRecordForDate(prev.healthData, targetDate);
+        const exactTodayRec = prev.healthData?.recordsByDate?.[targetDate];
+        const fallbackLatestRec = getLatestHealthRecordForDate(prev.healthData, targetDate).record;
+        const baseRec = exactTodayRec || (fallbackLatestRec?.date === targetDate ? fallbackLatestRec : null);
+        const dayLogSteps = prev.dailyLogs[targetDate]?.googleFitSteps;
+        const resolvedSteps =
+          typeof exactTodayRec?.steps === 'number' && exactTodayRec.steps > 0
+            ? exactTodayRec.steps
+            : typeof dayLogSteps === 'number' && dayLogSteps > 0
+            ? dayLogSteps
+            : baseRec?.steps;
+
+        const record: HealthDailyRecord | null = baseRec
+          ? {
+              ...baseRec,
+              ...(typeof resolvedSteps === 'number' && resolvedSteps > 0
+                ? { steps: resolvedSteps }
+                : {}),
+            }
+          : typeof resolvedSteps === 'number' && resolvedSteps > 0
+          ? {
+              date: targetDate,
+              steps: resolvedSteps,
+              source: prev.dailyLogs[targetDate]?.healthConnectSource || 'Health Connect',
+              updatedAt:
+                prev.dailyLogs[targetDate]?.healthConnectUpdatedAt ||
+                prev.healthData?.lastSyncedAt ||
+                new Date().toISOString(),
+            }
+          : fallbackLatestRec || null;
+
         if (!record) return prev;
 
         const applied = applyHealthConnectToGoalsState(prev, targetDate, record, {
@@ -4854,14 +4904,23 @@ export function useJournalStore() {
       catName: string;
       initialAmount: number;
       fedFirstMeal: boolean;
+      welcomeFishAmount?: number;
     }) => {
       setState((prev) => {
         const targetDate = getLogicalTodayKey(prev.customDayStart);
         const goalId = `goal-${Date.now()}`;
         const initialAmt = Math.max(0, payload.initialAmount);
 
+        const resolvedStarterCoat: CatCoat = resolveCatCoatForDimension(
+          payload.goal.dimension,
+          payload.goal.catCoat
+        );
+        const canonicalDimension = CAT_COATS[resolvedStarterCoat].dimension;
+
         const newGoal: Goal = {
           ...payload.goal,
+          dimension: canonicalDimension,
+          catCoat: resolvedStarterCoat,
           id: goalId,
           currentProgress: initialAmt,
           createdAt: targetDate,
@@ -4875,16 +4934,20 @@ export function useJournalStore() {
           focusDimensions: [],
         };
 
-        const earnedFood = initialAmt > 0 ? 55 : 25;
+        const usesCustomWelcomeFish = typeof payload.welcomeFishAmount === 'number';
+        const earnedFood = usesCustomWelcomeFish
+          ? Math.max(0, payload.welcomeFishAmount || 0)
+          : initialAmt > 0
+          ? 55
+          : 25;
         const mealCost = payload.fedFirstMeal ? 25 : 0;
         const remainingFood = Math.max(0, earnedFood - mealCost);
 
-        const resolvedStarterCoat: CatCoat = payload.goal.catCoat || 'ginger';
         const newCat: CompanionCat = {
           id: `cat-${Date.now()}`,
           name: payload.catName.trim() || CAT_COATS[resolvedStarterCoat].defaultNameTh,
           coat: resolvedStarterCoat,
-          dimension: payload.goal.dimension,
+          dimension: canonicalDimension,
           goalId,
           goalTitle: payload.goal.title,
           unlocked: true,
@@ -4927,7 +4990,7 @@ export function useJournalStore() {
           goals: [...prev.goals, newGoal],
           cats: nextCats,
           foodUnits: nextCats.reduce((sum, c) => sum + (c.foodUnits || 0), 0),
-          sharedTreats: (prev.sharedTreats ?? 0) + 10,
+          sharedTreats: (prev.sharedTreats ?? 0) + (usesCustomWelcomeFish ? 0 : 10),
           points: prev.points + 50,
           dailyLogs: nextDailyLogs,
         };
