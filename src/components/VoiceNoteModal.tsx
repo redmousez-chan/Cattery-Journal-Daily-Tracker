@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Check, Hash, Loader2, Mic, MicOff, Plus, RotateCcw, Settings, Sparkles, X } from 'lucide-react';
+import { Check, Hash, Loader2, Mic, Plus, RotateCcw, Settings, Sparkles, X } from 'lucide-react';
 import {
   getTagLabel,
   inferAutoTags,
@@ -24,6 +24,7 @@ import {
   openAppPermissionSettings,
   requestMicrophonePermission,
   startNativeSpeechRecognition,
+  stopAndCleanupNativeSpeech,
   type NativeSpeechSession,
 } from '../services/nativeSpeechService';
 import {
@@ -132,7 +133,6 @@ export const VoiceNoteModal: React.FC<VoiceNoteModalProps> = ({
   const [isListening, setIsListening] = useState(false);
   const [isRequestingPermission, setIsRequestingPermission] = useState(false);
   const [isTranscribing, setIsTranscribing] = useState(false);
-  const [hasAudioCaptureActive, setHasAudioCaptureActive] = useState(false);
   const [transcriptionBadge, setTranscriptionBadge] = useState<
     null | { kind: 'gemini' | 'fallback'; text: string }
   >(null);
@@ -174,6 +174,8 @@ export const VoiceNoteModal: React.FC<VoiceNoteModalProps> = ({
       void activeNative.stop().catch(() => {
         // ignore stop errors
       });
+    } else if (isNativeRuntime) {
+      void stopAndCleanupNativeSpeech();
     }
     if (recognitionRef.current) {
       try {
@@ -183,14 +185,13 @@ export const VoiceNoteModal: React.FC<VoiceNoteModalProps> = ({
       }
       recognitionRef.current = null;
     }
-  }, []);
+  }, [isNativeRuntime]);
 
   const stopActiveEngines = useCallback(() => {
     isStartingRef.current = false;
     transcriptionRequestIdRef.current += 1;
     setIsRequestingPermission(false);
     setIsTranscribing(false);
-    setHasAudioCaptureActive(false);
     stopSpeechEnginesOnly();
     if (mediaRecorderRef.current) {
       const activeRecorder = mediaRecorderRef.current;
@@ -363,7 +364,6 @@ export const VoiceNoteModal: React.FC<VoiceNoteModalProps> = ({
     isStartingRef.current = false;
     setIsRequestingPermission(false);
     setIsListening(false);
-    setHasAudioCaptureActive(false);
 
     // Stop live speech recognition first and preserve whatever real-time draft was captured
     stopSpeechEnginesOnly();
@@ -806,7 +806,6 @@ export const VoiceNoteModal: React.FC<VoiceNoteModalProps> = ({
           isStartingRef.current = false;
           setIsRequestingPermission(false);
           setPermissionDeniedKind(null);
-          setHasAudioCaptureActive(true);
           setIsListening(true);
           try {
             navigator.vibrate?.(40);
@@ -1063,45 +1062,57 @@ export const VoiceNoteModal: React.FC<VoiceNoteModalProps> = ({
 
         {/* Compact Warm Mic Trigger */}
         <div className="rounded-2xl bg-[#FAF8F4] dark:bg-[#101714] border border-black/8 dark:border-white/10 py-4 px-4 flex flex-col items-center justify-center gap-2.5 text-center">
-          <button
-            type="button"
-            disabled={isRequestingPermission || isTranscribing}
-            onClick={() => {
-              if (isListening) {
-                void stopListening();
-              } else {
-                void startListening();
-              }
-            }}
-            className={`w-16 h-16 rounded-full flex items-center justify-center transition-all shadow-lg active:scale-95 disabled:opacity-75 ${
-              isListening
-                ? 'bg-rose-500 text-white ring-8 ring-rose-500/20 animate-pulse'
-                : isRequestingPermission
-                ? 'bg-amber-500 text-white ring-4 ring-amber-500/20'
-                : 'bg-[#2F6B4F] hover:bg-[#25573F] text-white'
-            }`}
-            aria-label={
-              isListening
-                ? isEn
-                  ? 'Stop recording'
-                  : 'หยุดอัดเสียง'
-                : isRequestingPermission
-                ? isEn
-                  ? 'Preparing microphone'
-                  : 'กำลังเตรียมไมค์'
-                : isEn
-                ? 'Start recording'
-                : 'เริ่มพูดบันทึกเสียง'
-            }
-          >
-            {isRequestingPermission || isTranscribing ? (
-              <Loader2 className="w-7 h-7 animate-spin" />
-            ) : isListening ? (
-              <MicOff className="w-7 h-7" />
-            ) : (
-              <Mic className="w-7 h-7" />
+          <div className="relative flex items-center justify-center">
+            {isListening && (
+              <>
+                <span
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-0 rounded-full bg-red-500/35 animate-ping"
+                />
+                <span
+                  aria-hidden="true"
+                  className="pointer-events-none absolute -inset-2 rounded-full bg-red-500/20 animate-pulse"
+                />
+              </>
             )}
-          </button>
+            <button
+              type="button"
+              disabled={isRequestingPermission || isTranscribing}
+              onClick={() => {
+                if (isListening) {
+                  void stopListening();
+                } else {
+                  void startListening();
+                }
+              }}
+              className={`relative z-10 w-16 h-16 rounded-full flex items-center justify-center transition-all shadow-lg active:scale-95 disabled:opacity-75 ${
+                isListening
+                  ? 'bg-red-500 hover:bg-red-600 text-white ring-4 ring-red-500/30 animate-pulse'
+                  : isRequestingPermission
+                  ? 'bg-amber-500 text-white ring-4 ring-amber-500/20'
+                  : 'bg-[#2F6B4F] hover:bg-[#25573F] text-white'
+              }`}
+              aria-label={
+                isListening
+                  ? isEn
+                    ? 'Stop recording'
+                    : 'หยุดอัดเสียง'
+                  : isRequestingPermission
+                  ? isEn
+                    ? 'Preparing microphone'
+                    : 'กำลังเตรียมไมค์'
+                  : isEn
+                  ? 'Start recording'
+                  : 'เริ่มพูดบันทึกเสียง'
+              }
+            >
+              {isRequestingPermission || isTranscribing ? (
+                <Loader2 className="w-7 h-7 animate-spin" />
+              ) : (
+                <Mic className="w-7 h-7" />
+              )}
+            </button>
+          </div>
           <div className="space-y-0.5">
             <div className="text-sm font-semibold text-[#1A2620] dark:text-white">
               {isRequestingPermission
@@ -1113,17 +1124,13 @@ export const VoiceNoteModal: React.FC<VoiceNoteModalProps> = ({
                   ? 'Refining Thai & numbers with Gemini AI...'
                   : 'กำลังถอดความเสียงและตัวเลขด้วย Gemini AI...'
                 : isListening
-                ? hasAudioCaptureActive
-                  ? isEn
-                    ? 'Recording... Start speaking now'
-                    : 'กำลังอัดเสียง... เริ่มพูดได้เลย'
-                  : isEn
-                  ? 'Listening... Start speaking now'
-                  : 'กำลังรับเสียง... เริ่มพูดได้เลย'
+                ? isEn
+                  ? 'Listening... (Tap to stop)'
+                  : 'กำลังฟังเสียง... (แตะเพื่อหยุด)'
                 : speechSupported
                 ? isEn
                   ? 'Tap mic to start speaking'
-                  : 'แตะไมโครโฟนเพื่อเริ่มพูด'
+                  : 'แตะไมค์เพื่อเริ่มพูด'
                 : isEn
                 ? 'Use keyboard mic or type below'
                 : 'พิมพ์หรือใช้ไมค์บนแป้นพิมพ์ด้านล่างได้เลย'}
@@ -1138,8 +1145,8 @@ export const VoiceNoteModal: React.FC<VoiceNoteModalProps> = ({
                   : isListening
                   ? isNativeRuntime
                     ? isEn
-                      ? 'Speak into Google Voice popup — text will appear automatically'
-                      : 'กำลังฟังเสียงพูด... พูดเสร็จแล้วข้อความจะปรากฏให้อัตโนมัติ'
+                      ? 'Speak naturally — text appears below in real time'
+                      : 'พูดได้เลย ข้อความจะขึ้นในช่องด้านล่างแบบเรียลไทม์'
                     : isEn
                     ? 'Tap the red button again when finished speaking'
                     : 'แตะปุ่มสีแดงอีกครั้งเมื่อพูดจบเพื่อถอดความด้วย Gemini AI'

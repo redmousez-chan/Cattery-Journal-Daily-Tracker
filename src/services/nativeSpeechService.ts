@@ -251,12 +251,31 @@ export function extractSpeechErrorMessage(err: unknown): string {
 }
 
 /**
- * Starts a native Capacitor SpeechRecognition session (Android / iOS).
+ * Safely stops any active native speech recognition session and removes all plugin listeners.
+ * Called on explicit user stop, modal close, or component unmount to prevent leaked listeners.
+ */
+export async function stopAndCleanupNativeSpeech(): Promise<void> {
+  if (!isCapacitorNativeRuntime()) return;
+  try {
+    await SpeechRecognition.stop();
+  } catch {
+    // ignore stop errors if already stopped
+  }
+  try {
+    await SpeechRecognition.removeAllListeners();
+  } catch {
+    // ignore listener cleanup errors
+  }
+}
+
+/**
+ * Starts a native Capacitor SpeechRecognition session (Android / iOS) in silent background mode.
  * Strictly enforces:
  * 1) SpeechRecognition.available() check
  * 2) SpeechRecognition.checkPermissions() + requestPermissions() before start()
- * 3) SpeechRecognition.start({ language, maxResults: 3, prompt, partialResults: true, popup: true })
- * 4) Propagates real system error messages (err.message) without silently swallowing failures.
+ * 3) SpeechRecognition.start({ language, maxResults: 3, partialResults: true, popup: false })
+ * 4) Real-time text streaming via 'partialResults' listener + full removeAllListeners() cleanup on stop
+ * 5) Propagates real system error messages (err.message) without silently swallowing failures.
  */
 export async function startNativeSpeechRecognition(
   lang: string,
@@ -323,6 +342,11 @@ export async function startNativeSpeechRecognition(
       )
     );
     handles.length = 0;
+    try {
+      await SpeechRecognition.removeAllListeners();
+    } catch {
+      // ignore global listener cleanup errors
+    }
   };
 
   const notifyEndOnce = () => {
@@ -332,7 +356,7 @@ export async function startNativeSpeechRecognition(
   };
 
   try {
-    // Ensure any previous stale native recognition session is stopped first
+    // Ensure any previous stale native recognition session and listeners are cleaned up first
     try {
       const status = await SpeechRecognition.isListening();
       if (status?.listening) {
@@ -340,6 +364,11 @@ export async function startNativeSpeechRecognition(
       }
     } catch {
       // ignore stale stop check errors
+    }
+    try {
+      await SpeechRecognition.removeAllListeners();
+    } catch {
+      // ignore stale listener cleanup errors
     }
 
     const partialHandle = await SpeechRecognition.addListener('partialResults', (data) => {
@@ -366,15 +395,13 @@ export async function startNativeSpeechRecognition(
 
     callbacks.onStart?.();
 
-    const promptText = isEnglish ? 'Listening...' : 'กำลังฟังเสียงพูด...';
-
-    // Use Android's standard Google Speech popup (popup: true) for reliable voice capture & clear waveform UI
+    // Run speech recognition silently in the background without Google's white popup overlay,
+    // streaming live partial results directly into the app's transcript field.
     const startPromise = SpeechRecognition.start({
       language: effectiveLang,
       maxResults: 3,
-      prompt: promptText,
       partialResults: true,
-      popup: true,
+      popup: false,
     });
 
     void startPromise
@@ -383,12 +410,12 @@ export async function startNativeSpeechRecognition(
         if (finalBest) {
           latestPartial = '';
           callbacks.onFinalResult?.(finalBest);
-        }
-        // On Android with popup: true, start() resolves once the Google dialog finishes
-        if (isCapacitorAndroidRuntime() || Array.isArray(res?.matches)) {
           await cleanup();
           notifyEndOnce();
         }
+        // Note: With partialResults: true & popup: false, SpeechRecognition.start() resolves
+        // immediately without matches while continuing to listen in the background and emit
+        // 'partialResults' & 'listeningState' events until stopped.
       })
       .catch(async (err: unknown) => {
         const msg = extractSpeechErrorMessage(err);
