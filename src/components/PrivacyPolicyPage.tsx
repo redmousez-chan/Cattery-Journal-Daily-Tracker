@@ -17,7 +17,7 @@ import {
 } from 'lucide-react';
 import type { AppLanguage } from '../types/journal';
 
-const DEVELOPER_EMAIL = 'redmicez@gmail.com';
+const DEVELOPER_EMAIL = 'saturday.sister19@gmail.com';
 const LAST_UPDATED_TH = '10 ธันวาคม 2569';
 const LAST_UPDATED_EN = 'December 10, 2026';
 
