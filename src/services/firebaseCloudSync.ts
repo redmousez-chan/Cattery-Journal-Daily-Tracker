@@ -574,7 +574,9 @@ export async function signInCloudGoogle(_options?: {
       const res = await SocialLogin.login({
         provider: 'google',
         options: {
+          style: 'standard',
           filterByAuthorizedAccounts: false,
+          autoSelectEnabled: false,
         },
       });
       const googleResult = res?.result;
