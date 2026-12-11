@@ -54,7 +54,6 @@ import {
   Share2,
   ShieldCheck,
   Smartphone,
-  Sparkles,
   Sun,
   Target,
   Trash2,
@@ -67,9 +66,6 @@ import {
 } from 'lucide-react';
 import {
   FREE_MAX_GOALS,
-  PRO_PRICE_THB,
-  PRO_PRICE_USD,
-  verifyDevSecretCode,
   type ProPaywallReason,
 } from '../services/proEntitlement';
 import {
@@ -296,7 +292,7 @@ interface PrivacySettingsModalProps {
   onLeaveFamilyRoom?: () => Promise<void>;
   isPro?: boolean;
   onRequestPro?: (reason: ProPaywallReason) => void;
-  onRestorePro?: () => Promise<{ restored: boolean; messageTh: string; messageEn: string }>;
+  onToggleDevProAccess?: (enabled: boolean) => void;
   devModeUnlocked?: boolean;
   onUnlockDevMode?: () => void;
   onDisableDevMode?: () => void;
@@ -405,17 +401,15 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
   onRenameFamilyRoom,
   onJoinFamilyRoom,
   onLeaveFamilyRoom,
-  isPro = false,
+  isPro = true,
   onRequestPro,
-  onRestorePro,
+  onToggleDevProAccess,
   devModeUnlocked = false,
   onUnlockDevMode,
   onDisableDevMode,
 }) => {
   const versionTapCountRef = useRef(0);
   const versionTapTimerRef = useRef<number | null>(null);
-  const [showDevCodeInput, setShowDevCodeInput] = useState(false);
-  const [devCodeInput, setDevCodeInput] = useState('');
 
   useEffect(() => {
     return () => {
@@ -424,14 +418,6 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
       }
     };
   }, []);
-
-  const resetVersionTapCounter = () => {
-    versionTapCountRef.current = 0;
-    if (versionTapTimerRef.current !== null) {
-      window.clearTimeout(versionTapTimerRef.current);
-      versionTapTimerRef.current = null;
-    }
-  };
 
   const handleVersionBadgeTap = (fromFooter = false) => {
     if (devModeUnlocked) {
@@ -450,8 +436,7 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
     const next = versionTapCountRef.current + 1;
     if (next >= 20) {
       versionTapCountRef.current = 0;
-      setDevCodeInput('');
-      setShowDevCodeInput(true);
+      onUnlockDevMode?.();
       return;
     }
 
@@ -459,9 +444,8 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
     versionTapTimerRef.current = window.setTimeout(() => {
       versionTapCountRef.current = 0;
       versionTapTimerRef.current = null;
-    }, 1500);
+    }, 2500);
   };
-  const [restoringPro, setRestoringPro] = useState(false);
   const [settingsFamilyName, setSettingsFamilyName] = useState(
     state.userName ? `บ้านแมวของ${state.userName}` : 'บ้านแมวของเรา'
   );
@@ -1993,74 +1977,6 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
               mobileSectionOpen ? 'hidden md:flex' : 'flex'
             } flex-col flex-1 min-h-0 w-full md:flex-none md:w-64 lg:w-72 md:shrink-0 md:border-r border-black/8 dark:border-white/10 bg-[#FAF8F4] md:bg-white/60 dark:bg-[#101714] md:dark:bg-[#131B17] overflow-y-auto overscroll-y-contain p-3 sm:p-4 pb-28 md:pb-12 space-y-2`}
           >
-            {/* Cattery Pro Membership & Restore Purchases Card */}
-            <div
-              className={`rounded-2xl border p-3.5 space-y-2.5 shrink-0 ${
-                isPro
-                  ? 'bg-[#EEF6F1] dark:bg-[#162920] border-[#2F6B4F]/30'
-                  : 'bg-[#FFF9ED] dark:bg-[#231D12] border-[#C98827]/35'
-              }`}
-            >
-              <div className="flex items-start justify-between gap-2">
-                <div className="flex items-center gap-2.5 min-w-0">
-                  <div
-                    className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
-                      isPro
-                        ? 'bg-[#2F6B4F] text-white'
-                        : 'bg-[#B87318]/15 text-[#9A5E0F] dark:text-[#F2C078]'
-                    }`}
-                  >
-                    <Crown className="w-4 h-4" />
-                  </div>
-                  <div className="min-w-0">
-                    <div className="text-sm font-bold text-[#1A2620] dark:text-[#EDF2EE] leading-snug">
-                      {isPro ? 'Cattery Pro' : isEn ? 'Upgrade to Pro' : 'อัปเกรด Cattery Pro'}
-                    </div>
-                    <div className="text-[11px] text-[#54635B] dark:text-[#A3B2A9] leading-snug">
-                      {isPro
-                        ? isEn
-                          ? 'Lifetime unlocked'
-                          : 'ปลดล็อกถาวรแล้ว'
-                        : isEn
-                        ? `One-time ${PRO_PRICE_USD} · Unlock all`
-                        : `จ่ายครั้งเดียว ${PRO_PRICE_THB} · ปลดล็อกถาวร`}
-                    </div>
-                  </div>
-                </div>
-              </div>
-              <div className="flex flex-col gap-1.5">
-                {!isPro && onRequestPro && (
-                  <button
-                    type="button"
-                    onClick={() => onRequestPro('general')}
-                    className="w-full min-h-[40px] px-3 py-2 rounded-xl bg-[#2F6B4F] hover:bg-[#24543D] text-white text-xs font-bold flex items-center justify-center gap-1.5 transition-colors"
-                  >
-                    <Sparkles className="w-3.5 h-3.5" />
-                    <span>{isEn ? 'Unlock Cattery Pro' : 'ปลดล็อก Cattery Pro'}</span>
-                  </button>
-                )}
-                {onRestorePro && (
-                  <button
-                    type="button"
-                    disabled={restoringPro}
-                    onClick={async () => {
-                      setRestoringPro(true);
-                      try {
-                        const res = await onRestorePro();
-                        notify(isEn ? res.messageEn : res.messageTh);
-                      } finally {
-                        setRestoringPro(false);
-                      }
-                    }}
-                    className="w-full min-h-[38px] px-3 py-1.5 rounded-xl border border-black/12 dark:border-white/15 bg-white/80 dark:bg-white/6 hover:border-[#2F6B4F] text-[#324039] dark:text-[#D5DFD9] text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors disabled:opacity-60"
-                  >
-                    <RotateCcw className={`w-3.5 h-3.5 ${restoringPro ? 'animate-spin' : ''}`} />
-                    <span>{isEn ? 'Restore Purchases' : 'กู้คืนการซื้อ (Restore Purchases)'}</span>
-                  </button>
-                )}
-              </div>
-            </div>
-
             <div className="px-2 pt-1 pb-1.5 text-[11px] font-semibold uppercase tracking-wide text-[#5E6B63] dark:text-[#98A69D]">
               {isEn ? 'Settings Menu' : 'เมนูการตั้งค่าทั้งหมด'}
             </div>
@@ -2126,8 +2042,60 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
               );
             })}
 
-            {/* Public Privacy Policy Link + Subtle App Version Footer Caption */}
-            <div className="pt-3 pb-1 flex flex-col items-center gap-1.5 shrink-0">
+            {/* Public Privacy Policy Link + Hidden Developer Pro Access Switch + App Version Footer */}
+            <div className="pt-3 pb-1 flex flex-col items-center gap-2 shrink-0">
+              {devModeUnlocked && onToggleDevProAccess && (
+                <div className="w-full rounded-2xl border border-amber-500/40 bg-amber-50/80 dark:bg-[#241E12] p-3 space-y-2">
+                  <div className="flex items-center justify-between gap-2.5">
+                    <div className="min-w-0 text-left">
+                      <div className="text-[11px] font-bold text-[#1A2620] dark:text-white leading-snug">
+                        {isEn
+                          ? 'Developer Mode: Enable Pro Access (Developer Pro Access)'
+                          : 'โหมดนักพัฒนา: เปิดใช้งานสิทธิ์ Pro (Developer Pro Access)'}
+                      </div>
+                      <div className="text-[10px] text-[#5E6B63] dark:text-[#98A69D] mt-0.5">
+                        {isPro
+                          ? isEn
+                            ? 'Active · Full Pro features unlocked'
+                            : 'เปิดอยู่ (ค่าเริ่มต้น) · ปลดล็อกทุกฟีเจอร์'
+                          : isEn
+                          ? 'Off · Testing Free mode'
+                          : 'ปิดอยู่ · กำลังทดสอบโหมด Free'}
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={isPro}
+                      aria-label={
+                        isEn
+                          ? 'Developer Mode: Enable Pro Access'
+                          : 'โหมดนักพัฒนา: เปิดใช้งานสิทธิ์ Pro'
+                      }
+                      onClick={() => onToggleDevProAccess(!isPro)}
+                      className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors ${
+                        isPro ? 'bg-[#2F6B4F]' : 'bg-black/20 dark:bg-white/20'
+                      }`}
+                    >
+                      <span
+                        className={`inline-block h-4 w-4 transform rounded-full bg-white shadow transition-transform ${
+                          isPro ? 'translate-x-6' : 'translate-x-1'
+                        }`}
+                      />
+                    </button>
+                  </div>
+                  {onDisableDevMode && (
+                    <button
+                      type="button"
+                      onClick={onDisableDevMode}
+                      className="w-full min-h-[32px] px-2.5 rounded-xl border border-black/12 dark:border-white/15 bg-white/80 dark:bg-[#17211C] text-[11px] font-medium text-[#5E6B63] dark:text-[#A6B4AB] hover:border-amber-600 transition-colors"
+                    >
+                      {isEn ? 'Hide Developer Switch' : 'ซ่อนสวิตช์นักพัฒนา'}
+                    </button>
+                  )}
+                </div>
+              )}
+
               <a
                 href="/privacy"
                 onClick={(e) => {
@@ -2141,7 +2109,7 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                 <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
                 <span>{isEn ? 'Privacy Policy' : 'นโยบายความเป็นส่วนตัว (Privacy Policy)'}</span>
               </a>
-              {/* Silent 20 consecutive taps within 1.5s opens Developer Mode password prompt */}
+              {/* Silent 20 consecutive taps unlocks Developer Pro Access switch */}
               <button
                 type="button"
                 onClick={() => handleVersionBadgeTap(true)}
@@ -5548,6 +5516,44 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                           )}
                         </div>
 
+                        {/* Developer Pro Access Toggle (Default: true) */}
+                        {onToggleDevProAccess && (
+                          <div className="p-3.5 rounded-xl bg-white dark:bg-[#17211C] border border-black/10 dark:border-white/12 flex items-center justify-between gap-3">
+                            <div className="min-w-0 space-y-0.5">
+                              <div className="text-xs sm:text-sm font-bold text-[#1A2620] dark:text-white">
+                                {isEn
+                                  ? 'Developer Mode: Enable Pro Access (Developer Pro Access)'
+                                  : 'โหมดนักพัฒนา: เปิดใช้งานสิทธิ์ Pro (Developer Pro Access)'}
+                              </div>
+                              <p className="text-xs text-[#5E6B63] dark:text-[#98A69D]">
+                                {isEn
+                                  ? 'Defaults to ON (true) so all features are unlocked. Toggle OFF only to preview Free mode.'
+                                  : 'ตั้งค่าเริ่มต้นเป็น เปิด (true) ไว้เสมอ ใช้สลับปิดเพื่อทดสอบการแสดงผลโหมด Free ในอนาคต'}
+                              </p>
+                            </div>
+                            <button
+                              type="button"
+                              role="switch"
+                              aria-checked={isPro}
+                              aria-label={
+                                isEn
+                                  ? 'Developer Mode: Enable Pro Access'
+                                  : 'โหมดนักพัฒนา: เปิดใช้งานสิทธิ์ Pro'
+                              }
+                              onClick={() => onToggleDevProAccess(!isPro)}
+                              className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors ${
+                                isPro ? 'bg-[#2F6B4F]' : 'bg-black/20 dark:bg-white/20'
+                              }`}
+                            >
+                              <span
+                                className={`inline-block h-4 w-4 transform rounded-full bg-white shadow transition-transform ${
+                                  isPro ? 'translate-x-6' : 'translate-x-1'
+                                }`}
+                              />
+                            </button>
+                          </div>
+                        )}
+
                         {/* Demo Data Mode (30 Days) */}
                         {(onEnterDemoMode || onExitDemoMode) && (
                           <div className="p-3.5 rounded-xl bg-white dark:bg-[#17211C] border border-black/10 dark:border-white/12 space-y-2.5">
@@ -6185,85 +6191,6 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
               </button>
             </div>
           </div>
-        </div>
-      )}
-
-      {!devModeUnlocked && showDevCodeInput && (
-        <div
-          className="fixed inset-0 z-[70] bg-black/50 backdrop-blur-xs flex items-center justify-center p-4"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="dev-mode-password-title"
-          onClick={() => {
-            setShowDevCodeInput(false);
-            setDevCodeInput('');
-            resetVersionTapCounter();
-          }}
-        >
-          <form
-            onClick={(e) => e.stopPropagation()}
-            onSubmit={(e) => {
-              e.preventDefault();
-              if (verifyDevSecretCode(devCodeInput)) {
-                setDevCodeInput('');
-                setShowDevCodeInput(false);
-                resetVersionTapCounter();
-                onUnlockDevMode?.();
-                setActiveTab('about');
-                setMobileSectionOpen(true);
-              } else {
-                notify(
-                  isEn ? 'Invalid developer code' : 'รหัสทดสอบนักพัฒนาไม่ถูกต้องค่ะ'
-                );
-              }
-            }}
-            className="w-full max-w-sm bg-white dark:bg-[#17211C] border border-black/10 dark:border-white/12 rounded-3xl p-5 shadow-2xl space-y-4"
-          >
-            <div className="flex items-center justify-between gap-2">
-              <h4 id="dev-mode-password-title" className="text-sm font-semibold">
-                {isEn ? 'Developer Mode Access' : 'กรอกรหัสผ่านโหมดนักพัฒนา'}
-              </h4>
-              <button
-                type="button"
-                onClick={() => {
-                  setShowDevCodeInput(false);
-                  setDevCodeInput('');
-                  resetVersionTapCounter();
-                }}
-                aria-label={isEn ? 'Close' : 'ปิด'}
-                className="w-8 h-8 rounded-xl flex items-center justify-center hover:bg-black/5 dark:hover:bg-white/10"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-            <input
-              type="password"
-              autoFocus
-              value={devCodeInput}
-              onChange={(e) => setDevCodeInput(e.target.value)}
-              placeholder={isEn ? 'Developer secret code...' : 'กรอกรหัสลับนักพัฒนา...'}
-              className="w-full min-h-[44px] px-3.5 rounded-xl border border-black/12 dark:border-white/15 bg-[#FAF8F4] dark:bg-[#101714] text-sm"
-            />
-            <div className="flex items-center justify-end gap-2">
-              <button
-                type="button"
-                onClick={() => {
-                  setShowDevCodeInput(false);
-                  setDevCodeInput('');
-                  resetVersionTapCounter();
-                }}
-                className="min-h-[40px] px-3.5 rounded-xl border border-black/12 dark:border-white/15 text-xs font-medium"
-              >
-                {isEn ? 'Cancel' : 'ยกเลิก'}
-              </button>
-              <button
-                type="submit"
-                className="min-h-[40px] px-4 rounded-xl bg-[#2F6B4F] hover:bg-[#25573F] text-white text-xs font-semibold"
-              >
-                {isEn ? 'Unlock' : 'ยืนยัน'}
-              </button>
-            </div>
-          </form>
         </div>
       )}
     </div>

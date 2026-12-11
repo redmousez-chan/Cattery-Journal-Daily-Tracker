@@ -202,7 +202,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
   onClose,
   onSaveGoal,
   onUpdateGoal,
-  isPro = false,
+  isPro = true,
   onRequestPro,
 }) => {
   const isEn = language === 'en';

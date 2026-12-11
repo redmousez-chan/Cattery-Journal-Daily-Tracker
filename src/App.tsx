@@ -104,15 +104,12 @@ import {
 } from './components/CatSanctuaryView';
 import { OnboardingModal } from './components/OnboardingModal';
 import { FirstTimeFontSizeModal } from './components/FirstTimeFontSizeModal';
-import { CatteryProModal } from './components/CatteryProModal';
 import {
   FREE_MAX_GOALS,
-  purchaseCatteryPro,
   readDevModeStored,
   readIsProStored,
-  reconcileProEntitlementWithNativeBilling,
-  restoreCatteryProPurchase,
   writeDevModeStored,
+  writeDevProAccessOverride,
   type ProPaywallReason,
 } from './services/proEntitlement';
 import {
@@ -484,18 +481,6 @@ export default function App() {
   isDemoModeRef.current = isDemoMode;
   const [isPro, setIsPro] = useState<boolean>(() => readIsProStored());
   const [devModeUnlocked, setDevModeUnlocked] = useState<boolean>(() => readDevModeStored());
-  const [proPaywallReason, setProPaywallReason] = useState<ProPaywallReason | null>(null);
-
-  // Silently reconcile local Pro status with Google Play Billing on native app boot
-  useEffect(() => {
-    let active = true;
-    void reconcileProEntitlementWithNativeBilling().then((verifiedPro) => {
-      if (active) setIsPro(verifiedPro);
-    });
-    return () => {
-      active = false;
-    };
-  }, []);
 
   // Automatically unlock (or lock) the exclusive Cattery Pro Gift Cat (Crystal Cat) whenever Pro entitlement changes
   useEffect(() => {
@@ -1935,7 +1920,6 @@ export default function App() {
   const handleSignInCloud = useCallback(
     async (options?: { fromOnboarding?: boolean }) => {
       if (!isPro) {
-        setProPaywallReason('sync');
         return;
       }
       if (cloudSyncBusyRef.current) return;
@@ -2083,7 +2067,6 @@ export default function App() {
   const handleSyncGoogleFit = useCallback(
     async (forceConnect = false, silent = false) => {
       if (!isPro) {
-        if (!silent) setProPaywallReason('sync');
         return;
       }
       if (googleFitSyncBusyRef.current) return;
@@ -2222,7 +2205,6 @@ export default function App() {
       const requestPermissions = Boolean(options?.requestPermissions);
       const silent = Boolean(options?.silent);
       if (!isPro) {
-        if (!silent) setProPaywallReason('sync');
         return null;
       }
       if (nativeHealthSyncBusyRef.current) return null;
@@ -2486,7 +2468,6 @@ export default function App() {
   const lastBackExitAttemptRef = useRef<number>(0);
   const backStateRef = useRef({
     authErrorDialog,
-    proPaywallReason,
     sharePayload,
     recentlyUnlockedSecretCat,
     recentlyUnlockedCat,
@@ -2516,7 +2497,6 @@ export default function App() {
   });
   backStateRef.current = {
     authErrorDialog,
-    proPaywallReason,
     sharePayload,
     recentlyUnlockedSecretCat,
     recentlyUnlockedCat,
@@ -2547,9 +2527,8 @@ export default function App() {
 
   const closeTopmostLayer = useCallback((): boolean => {
     const s = backStateRef.current;
-    // Highest-priority global dialogs / paywall / reveal overlays
+    // Highest-priority global dialogs / reveal overlays
     if (s.authErrorDialog) { setAuthErrorDialog(null); return true; }
-    if (s.proPaywallReason) { setProPaywallReason(null); return true; }
     if (s.sharePayload) { setSharePayload(null); return true; }
     if (s.recentlyUnlockedSecretCat) { dismissUnlockedSecretCat(); return true; }
     if (s.recentlyUnlockedCat) { dismissUnlockedCat(); return true; }
@@ -3077,49 +3056,30 @@ export default function App() {
   );
   const allAlertedCats = [...runawayAlertItems, ...warningAlertItems];
 
-  const openProPaywall = (reason: ProPaywallReason = 'general') => {
-    setProPaywallReason(reason);
+  // Pro paywall popup has been removed — all features are unlocked by default
+  const openProPaywall = (_reason: ProPaywallReason = 'general') => {
+    void _reason;
   };
 
-  const handlePurchasePro = async () => {
-    const res = await purchaseCatteryPro();
-    if (res.success) {
-      setIsPro(true);
-      showActionToast(
-        isEn ? 'Cattery Pro Unlocked!' : 'ปลดล็อก Cattery Pro ถาวรแล้ว!',
-        isEn
-          ? 'Unlimited goals, all 4 Cat House rooms, Secret Cats & deep analytics are now active.'
-          : 'ใช้งานเป้าหมายไม่จำกัด บ้านแมวครบ 4 ห้อง น้องแมวลับ และสถิติเชิงลึกได้เต็มที่แล้วค่ะ'
-      );
-      return res;
-    }
-    const failMsg = isEn
-      ? res.messageEn ||
-        'Please complete your Cattery Pro purchase through the Cattery Journal app on Google Play Store.'
-      : res.messageTh ||
-        'กรุณาดำเนินการสั่งซื้อ Cattery Pro ผ่านแอป Cattery Journal บน Google Play Store เท่านั้นค่ะ';
+  const handleToggleDevProAccess = (enabled: boolean) => {
+    writeDevProAccessOverride(enabled);
+    setIsPro(enabled);
     showActionToast(
-      isEn ? 'Google Play Purchase Required' : 'สั่งซื้อผ่าน Google Play Store',
-      failMsg
+      enabled
+        ? isEn
+          ? 'Developer Pro Access: ON'
+          : 'เปิดใช้งานสิทธิ์ Pro แล้ว (โหมดนักพัฒนา)'
+        : isEn
+        ? 'Developer Pro Access: OFF (Free Test)'
+        : 'สลับเป็นโหมด Free เพื่อทดสอบแล้ว',
+      enabled
+        ? isEn
+          ? 'All features (Health Connect, Sync, Unlimited Goals) are unlocked.'
+          : 'ปลดล็อกฟีเจอร์ทั้งหมดรวมถึง Health Connect และการซิงก์ข้อมูลแล้ว'
+        : isEn
+        ? 'Testing Free-tier UI states (no blocking purchase popup).'
+        : 'กำลังทดสอบการแสดงผลแบบ Free (ไม่มีหน้าต่างบล็อกการสั่งซื้อ)'
     );
-    return res;
-  };
-
-  const handleRestorePro = async () => {
-    const res = await restoreCatteryProPurchase();
-    if (res.restored) {
-      setIsPro(true);
-      showActionToast(
-        isEn ? 'Purchases Restored' : 'กู้คืนการซื้อสำเร็จ',
-        isEn ? res.messageEn : res.messageTh
-      );
-    } else {
-      showActionToast(
-        isEn ? 'No Previous Purchase Found' : 'ไม่พบประวัติการซื้อเดิม',
-        isEn ? res.messageEn : res.messageTh
-      );
-    }
-    return res;
   };
 
   const handleUnlockDevMode = () => {
@@ -3128,20 +3088,22 @@ export default function App() {
     showActionToast(
       isEn ? 'Developer Mode Enabled' : 'เปิดโหมดนักพัฒนาแล้ว',
       isEn
-        ? 'Demo Data & APK tools are now visible in Settings > About.'
-        : 'เปิดเมนูโหมดจำลองข้อมูล 30 วัน และเครื่องมือ .APK ในตั้งค่า > เกี่ยวกับแอปแล้ว'
+        ? 'Developer Pro Access switch and QA tools are now visible in Settings.'
+        : 'แสดงสวิตช์ "โหมดนักพัฒนา: เปิดใช้งานสิทธิ์ Pro" และเครื่องมือทดสอบในหน้าตั้งค่าแล้ว'
     );
   };
 
   const handleDisableDevMode = () => {
     writeDevModeStored(false);
     setDevModeUnlocked(false);
+    writeDevProAccessOverride(true);
+    setIsPro(true);
     if (isDemoMode) {
       handleExitDemoMode();
     }
     showActionToast(
       isEn ? 'Developer Mode Hidden' : 'ปิดโหมดนักพัฒนาแล้ว',
-      isEn ? 'Returned to standard Production Mode.' : 'กลับสู่โหมดผู้ใช้ทั่วไปเรียบร้อยแล้ว'
+      isEn ? 'Returned to standard mode with full Pro access.' : 'ซ่อนเมนูนักพัฒนาแล้ว (คงสิทธิ์ใช้งานครบทุกฟีเจอร์ตามปกติ)'
     );
   };
 
@@ -4669,7 +4631,7 @@ export default function App() {
         onLeaveFamilyRoom={handleLeaveFamilyRoom}
         isPro={isPro}
         onRequestPro={openProPaywall}
-        onRestorePro={handleRestorePro}
+        onToggleDevProAccess={handleToggleDevProAccess}
         devModeUnlocked={devModeUnlocked}
         onUnlockDevMode={handleUnlockDevMode}
         onDisableDevMode={handleDisableDevMode}
@@ -4695,16 +4657,6 @@ export default function App() {
         isPro={isPro}
         onRequestPro={openProPaywall}
         onSaveHealthToDiary={handleSaveHealthSummaryToDiary}
-      />
-
-      <CatteryProModal
-        isOpen={proPaywallReason !== null}
-        reason={proPaywallReason || 'general'}
-        isPro={isPro}
-        language={state.language}
-        onClose={() => setProPaywallReason(null)}
-        onPurchasePro={handlePurchasePro}
-        onRestorePro={handleRestorePro}
       />
 
       <TarotModal

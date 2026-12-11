@@ -393,7 +393,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
   onSelectDate: onControlledSelectDate,
   onSaveHealthToDiary,
   onOpenQuickNote,
-  isPro = false,
+  isPro = true,
   onRequestPro,
 }) => {
   const isEn = state.language === 'en';

@@ -69,7 +69,7 @@ export const PlannerLedgerWorkspace: React.FC<PlannerLedgerWorkspaceProps> = ({
   onUpdateTransaction,
   onDeleteTransaction,
   onActionToast,
-  isPro = false,
+  isPro = true,
 }) => {
   const isEn = language === 'en';
   const [activeView, setActiveView] = useState<'overview' | 'analytics'>('overview');

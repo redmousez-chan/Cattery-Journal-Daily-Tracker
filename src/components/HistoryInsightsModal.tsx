@@ -337,7 +337,7 @@ export const HistoryInsightsModal: React.FC<HistoryInsightsModalProps> = ({
   onSyncNativeHealthConnect,
   nativeHealthSyncBusy = false,
   isAndroidNativeHealthConnect = false,
-  isPro = false,
+  isPro = true,
   onRequestPro,
   onSaveHealthToDiary,
 }) => {

@@ -529,7 +529,7 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
   onPlanNextWeek,
   onNavigateAfterSave,
   onActionToast,
-  isPro = false,
+  isPro = true,
   onRequestPro,
 }) => {
   const isEn = language === 'en';

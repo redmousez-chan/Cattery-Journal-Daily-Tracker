@@ -729,15 +729,17 @@ export const UnifiedGoalCard: React.FC<UnifiedGoalCardProps> = (props) => {
           {/* Health Connect Auto-Sync Control for Health Goals (hidden when Health Connect is disabled) */}
           {props.variant === 'personal' &&
             derived.isHealthConnectEnabled &&
-            derived.healthMetric && (
+            derived.healthMetric && (() => {
+            const isProActive = props.isPro !== false;
+            return (
             <div className="rounded-xl bg-[#F3FAF6] dark:bg-[#13221A] border border-[#2F6B4F]/22 px-3 py-2.5 space-y-2">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <label className="flex items-center gap-2 text-xs font-semibold text-[#1A2620] dark:text-[#EDF2EE] cursor-pointer">
                   <input
                     type="checkbox"
-                    checked={Boolean(props.isPro) && derived.healthAutoSync}
+                    checked={isProActive && derived.healthAutoSync}
                     onChange={(e) => {
-                      if (!props.isPro) {
+                      if (!isProActive) {
                         props.onRequestPro?.('sync');
                         return;
                       }
@@ -751,7 +753,7 @@ export const UnifiedGoalCard: React.FC<UnifiedGoalCardProps> = (props) => {
                         ? 'Auto-sync from Health Connect'
                         : 'ซิงก์ข้อมูลอัตโนมัติจาก Health Connect'}
                     </span>
-                    {!props.isPro && (
+                    {!isProActive && (
                       <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md bg-amber-500/15 text-amber-800 dark:text-amber-300 text-[10px] font-semibold">
                         <Lock className="w-2.5 h-2.5 shrink-0" />
                         <span>Pro</span>
@@ -763,25 +765,25 @@ export const UnifiedGoalCard: React.FC<UnifiedGoalCardProps> = (props) => {
                   <button
                     type="button"
                     onClick={() => {
-                      if (!props.isPro) {
+                      if (!isProActive) {
                         props.onRequestPro?.('sync');
                         return;
                       }
                       props.onSyncHealthConnectGoal?.(props.goal.id);
                     }}
                     className={`min-h-[32px] px-3 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap transition-colors ${
-                      !props.isPro
+                      !isProActive
                         ? 'bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/35 text-amber-900 dark:text-amber-200'
                         : 'bg-[#2F6B4F] hover:bg-[#25573F] text-white'
                     }`}
                   >
-                    {!props.isPro ? (
+                    {!isProActive ? (
                       <Lock className="w-3.5 h-3.5 shrink-0" />
                     ) : (
                       <RefreshCw className="w-3.5 h-3.5 shrink-0" />
                     )}
                     <span>
-                      {!props.isPro
+                      {!isProActive
                         ? isEn
                           ? 'Sync Health Connect · Pro'
                           : 'ซิงก์ Health Connect · Pro'
@@ -809,7 +811,8 @@ export const UnifiedGoalCard: React.FC<UnifiedGoalCardProps> = (props) => {
                 )}
               </div>
             </div>
-          )}
+            );
+          })()}
 
           {/* Family Member Contributions Breakdown */}
           {derived.isFamily && familyContributions.length > 0 && (

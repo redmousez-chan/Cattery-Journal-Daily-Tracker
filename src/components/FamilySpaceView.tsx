@@ -222,7 +222,7 @@ export const FamilySpaceView: React.FC<FamilySpaceViewProps> = ({
   sharedTreats = 0,
   onOpenSanctuary,
   onActionToast,
-  isPro = false,
+  isPro = true,
   onRequestPro,
 }) => {
   const isEn = language === 'en';

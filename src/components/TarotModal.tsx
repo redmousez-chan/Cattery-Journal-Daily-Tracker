@@ -23,7 +23,7 @@ export const TarotModal: React.FC<TarotModalProps> = ({
   tarotDraw,
   dateKey,
   language = 'th',
-  isPro = false,
+  isPro = true,
   onRequestPro,
   onSaveTarotDraw,
   onAddTarotNote,

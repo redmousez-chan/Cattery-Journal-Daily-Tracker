@@ -28,6 +28,7 @@ const DEV_SECRET_CODE_HASHES = [
 const PRO_ENTITLEMENT_KEY = 'cattery_pro_entitlement_v1';
 const PRO_RECEIPT_KEY = 'cattery_pro_receipt_v1';
 const DEV_MODE_KEY = 'cattery_dev_mode_unlocked_v1';
+const DEV_PRO_ACCESS_KEY = 'cattery_dev_pro_access_v1';
 
 export interface ProPurchaseReceipt {
   productId: string;
@@ -35,19 +36,37 @@ export interface ProPurchaseReceipt {
   platform: 'android' | 'ios' | 'web';
 }
 
-export function readIsProStored(): boolean {
+/**
+ * Reads the hidden Developer Pro Access switch state.
+ * Defaults to `true` for all users so every feature (including Health Connect & Sync) is unlocked immediately.
+ */
+export function readDevProAccessOverride(): boolean {
   try {
-    if (typeof window === 'undefined') return false;
-    if (window.localStorage.getItem(PRO_ENTITLEMENT_KEY) !== '1') return false;
-    const receipt = readProReceipt();
-    return Boolean(
-      receipt &&
-        receipt.productId === PRO_PRODUCT_ID &&
-        (receipt.platform === 'android' || receipt.platform === 'ios')
-    );
+    if (typeof window === 'undefined') return true;
+    const raw = window.localStorage.getItem(DEV_PRO_ACCESS_KEY);
+    if (raw === '0') return false;
+    return true;
   } catch {
-    return false;
+    return true;
   }
+}
+
+export function writeDevProAccessOverride(enabled: boolean): void {
+  try {
+    if (typeof window === 'undefined') return;
+    window.localStorage.setItem(DEV_PRO_ACCESS_KEY, enabled ? '1' : '0');
+    writeIsProStored(enabled);
+  } catch {
+    // ignore storage errors
+  }
+}
+
+/**
+ * All Cattery Journal features are unlocked (isPro = true) by default for every user.
+ * Only returns false if explicitly toggled OFF via the hidden Developer Pro Access switch.
+ */
+export function readIsProStored(): boolean {
+  return readDevProAccessOverride();
 }
 
 function writeIsProStored(isPro: boolean): void {
@@ -227,48 +246,11 @@ export async function restoreCatteryProPurchase(): Promise<{
 }
 
 /**
- * Silently reconciles local Pro entitlement with the native Play Billing bridge on app launch.
- * Prevents spoofed localStorage receipts on native devices and restores legitimate purchases automatically.
+ * Returns the active Pro entitlement without revoking access via external billing checks.
+ * All features remain unlocked by default (true) unless toggled off in hidden Developer Mode.
  */
 export async function reconcileProEntitlementWithNativeBilling(): Promise<boolean> {
-  const currentStored = readIsProStored();
-  if (!Capacitor.isNativePlatform()) {
-    return currentStored;
-  }
-  const bridge = getPlayBillingBridge();
-  if (!bridge?.restorePurchases) {
-    return currentStored;
-  }
-  try {
-    const res = await bridge.restorePurchases();
-    if (res?.hasPro === true) {
-      const platform = getCurrentPlatform();
-      const existing = readProReceipt();
-      const receipt: ProPurchaseReceipt =
-        existing && (existing.platform === 'android' || existing.platform === 'ios')
-          ? existing
-          : {
-              productId: PRO_PRODUCT_ID,
-              purchasedAt: new Date().toISOString(),
-              platform: platform === 'ios' ? 'ios' : 'android',
-            };
-      saveProReceipt(receipt);
-      writeIsProStored(true);
-      return true;
-    }
-    if (res?.hasPro === false) {
-      writeIsProStored(false);
-      try {
-        window.localStorage.removeItem(PRO_RECEIPT_KEY);
-      } catch {
-        // ignore storage errors
-      }
-      return false;
-    }
-  } catch {
-    // Keep cached entitlement if offline or billing service temporarily unavailable
-  }
-  return currentStored;
+  return readIsProStored();
 }
 
 export function readDevModeStored(): boolean {

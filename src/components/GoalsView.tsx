@@ -181,7 +181,7 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
   onSendFamilyCheer,
   onSyncHealthConnectGoalsNow,
   onToggleGoalHealthConnect,
-  isPro = false,
+  isPro = true,
   onRequestPro,
 }) => {
   const isEn = language === 'en';

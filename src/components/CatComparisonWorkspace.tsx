@@ -56,7 +56,7 @@ export const CatComparisonWorkspace: React.FC<CatComparisonWorkspaceProps> = ({
   cats,
   goals,
   language = 'th',
-  isPro = false,
+  isPro = true,
   onSelectCatForCare,
   onOpenOnboarding,
 }) => {

@@ -744,7 +744,7 @@ export const DailyDiaryView: React.FC<DailyDiaryViewProps> = ({
   onOpenQuickNote,
   onPreviewImage,
   onActionToast,
-  isPro = false,
+  isPro = true,
   onRequestPro,
 }) => {
   const isEn = language === 'en';

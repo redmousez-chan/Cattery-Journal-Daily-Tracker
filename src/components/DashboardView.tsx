@@ -387,7 +387,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   onSyncNativeHealthConnect,
   nativeHealthSyncBusy = false,
   onSaveHealthToDiary,
-  isPro = false,
+  isPro = true,
   onRequestPro,
 }) => {
   const isEn = state.language === 'en';

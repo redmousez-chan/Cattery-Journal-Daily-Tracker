@@ -251,7 +251,7 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
   onCareFamilyGoalCat,
   onUpdateFamilyGoalCat,
   onOpenFamilyGoalOnboarding,
-  isPro = false,
+  isPro = true,
   onRequestPro,
 }) => {
   const isEn = language === 'en';

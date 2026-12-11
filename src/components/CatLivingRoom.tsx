@@ -297,7 +297,7 @@ export const CatLivingRoom: React.FC<CatLivingRoomProps> = ({
   celebrateAllTick = 0,
   heartBurst = null,
   isRestDay = false,
-  isPro = false,
+  isPro = true,
   onRequestPro,
 }) => {
   const isEn = language === 'en';
