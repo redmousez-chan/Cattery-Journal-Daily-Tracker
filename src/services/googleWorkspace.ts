@@ -7,6 +7,7 @@ import {
   type User,
 } from 'firebase/auth';
 import {
+  GOOGLE_WEB_CLIENT_ID,
   auth,
   ensureNativeSocialLoginInitialized,
   isCapacitorNativePlatform,
@@ -82,7 +83,8 @@ export function getGoogleOAuthClientId(): string {
       typeof __VERCEL_FIREBASE_ENV__ !== 'undefined'
         ? __VERCEL_FIREBASE_ENV__?.googleClientId
         : ''
-    )
+    ) ||
+    GOOGLE_WEB_CLIENT_ID
   );
 }
 

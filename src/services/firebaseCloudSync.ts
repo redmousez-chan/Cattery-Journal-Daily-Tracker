@@ -122,7 +122,7 @@ const envDatabaseId = resolveEnvField(
   'databaseId'
 );
 
-const NATIVE_GOOGLE_WEB_CLIENT_ID =
+export const GOOGLE_WEB_CLIENT_ID =
   '488481223423-fapuk0no96b9q39selpkm22vhj5v26p7.apps.googleusercontent.com';
 
 let nativeSocialLoginInitPromise: Promise<void> | null = null;
@@ -132,7 +132,7 @@ export async function ensureNativeSocialLoginInitialized(): Promise<void> {
   if (!nativeSocialLoginInitPromise) {
     nativeSocialLoginInitPromise = SocialLogin.initialize({
       google: {
-        webClientId: NATIVE_GOOGLE_WEB_CLIENT_ID,
+        webClientId: GOOGLE_WEB_CLIENT_ID,
       },
     }).catch((err) => {
       nativeSocialLoginInitPromise = null;

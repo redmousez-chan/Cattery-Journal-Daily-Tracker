@@ -131,7 +131,6 @@ export const VoiceNoteModal: React.FC<VoiceNoteModalProps> = ({
   const [transcript, setTranscript] = useState('');
   const [interimText, setInterimText] = useState('');
   const [isListening, setIsListening] = useState(false);
-  const [nativePopupFallback, setNativePopupFallback] = useState(false);
   const [isRequestingPermission, setIsRequestingPermission] = useState(false);
   const [isTranscribing, setIsTranscribing] = useState(false);
   const [transcriptionBadge, setTranscriptionBadge] = useState<
@@ -200,7 +199,6 @@ export const VoiceNoteModal: React.FC<VoiceNoteModalProps> = ({
       activeRecorder.cancel();
     }
     setIsListening(false);
-    setNativePopupFallback(false);
     setInterimText('');
   }, [stopSpeechEnginesOnly]);
 
@@ -362,11 +360,37 @@ export const VoiceNoteModal: React.FC<VoiceNoteModalProps> = ({
 
   if (!isOpen) return null;
 
+  const commitTranscriptToMultiItemParser = (rawFullText: string) => {
+    const cleanFull = rawFullText.trim();
+    if (!cleanFull) return;
+    setTranscript(cleanFull);
+    setInterimText('');
+    setErrorMsg('');
+    setRemovedIds([]);
+    setCategoryOverrides({});
+
+    const parsed = parseSmartVoiceTranscript(cleanFull, language);
+    if (voiceMode === 'auto' && parsed.length > 0) {
+      setTranscriptionBadge({
+        kind: 'gemini',
+        text: isEn
+          ? `AI Auto-Split found ${parsed.length} ${parsed.length === 1 ? 'item' : 'items'} — review or tap Save below`
+          : `แยกอัตโนมัติได้ ${parsed.length} รายการ — ตรวจสอบหรือกดบันทึกได้เลย`,
+      });
+    } else {
+      setTranscriptionBadge({
+        kind: 'fallback',
+        text: isEn
+          ? 'Voice transcript ready — tap below to edit before saving'
+          : 'ถอดเสียงเรียบร้อย — แตะแก้ไขข้อความก่อนบันทึกได้ทันที',
+      });
+    }
+  };
+
   const stopListening = async () => {
     isStartingRef.current = false;
     setIsRequestingPermission(false);
     setIsListening(false);
-    setNativePopupFallback(false);
 
     // Stop live speech recognition first and preserve whatever real-time draft was captured
     stopSpeechEnginesOnly();
@@ -379,9 +403,11 @@ export const VoiceNoteModal: React.FC<VoiceNoteModalProps> = ({
         : combinedText.trim();
 
     if (preservedLiveText) {
-      setTranscript(preservedLiveText);
+      liveDraftRef.current = '';
+      commitTranscriptToMultiItemParser(preservedLiveText);
+    } else {
+      setInterimText('');
     }
-    setInterimText('');
 
     const activeRecorder = mediaRecorderRef.current;
     mediaRecorderRef.current = null;
@@ -688,7 +714,6 @@ export const VoiceNoteModal: React.FC<VoiceNoteModalProps> = ({
     sessionBaseTranscriptRef.current = combinedText.trim();
     liveDraftRef.current = '';
     setIsRequestingPermission(true);
-    setNativePopupFallback(false);
     setErrorMsg('');
     setPermissionDeniedKind(null);
     setTranscriptionBadge(null);
@@ -716,51 +741,34 @@ export const VoiceNoteModal: React.FC<VoiceNoteModalProps> = ({
             }
             setInterimText(partial);
           },
-          onFallbackToPopup: (reason, isFromError) => {
-            setNativePopupFallback(true);
-            setIsListening(true);
-            if (isFromError && reason) {
-              const notice = isEn
-                ? `Background mode unavailable (${reason}) — switched to Google Voice popup automatically.`
-                : `โหมดรับเสียงเบื้องหลังไม่พร้อมใช้งาน (${reason}) — สลับไปใช้หน้าต่างรับเสียงของ Google อัตโนมัติแล้วค่ะ`;
-              setErrorMsg(notice);
-              onErrorToast?.(
-                isEn ? 'Switched to Google Voice popup' : 'สลับเป็นหน้าต่างรับเสียง Google อัตโนมัติ',
-                reason
-              );
-            }
-          },
           onFinalResult: (finalText) => {
             const cleanFinal = finalText.trim();
             if (!cleanFinal) return;
-            liveDraftRef.current = cleanFinal;
+            liveDraftRef.current = '';
             const prefix = sessionBaseTranscriptRef.current;
             const merged = [prefix, cleanFinal].filter(Boolean).join(' ').trim();
-            setTranscript(merged);
-            setInterimText('');
-            setErrorMsg('');
-            setRemovedIds([]);
-            setTranscriptionBadge({
-              kind: 'fallback',
-              text: isEn
-                ? 'Captured with Google Speech Recognition — tap below to edit before saving'
-                : 'รับเสียงผ่านบริการแปลงเสียงพูดของ Google เรียบร้อย — แตะแก้ไขก่อนบันทึกได้ทันที',
-            });
+            commitTranscriptToMultiItemParser(merged);
           },
           onEnd: () => {
             nativeSessionRef.current = null;
             isStartingRef.current = false;
             setIsRequestingPermission(false);
             setIsListening(false);
-            setNativePopupFallback(false);
-            setInterimText('');
+            const pendingDraft = liveDraftRef.current.trim();
+            if (pendingDraft) {
+              liveDraftRef.current = '';
+              const prefix = sessionBaseTranscriptRef.current;
+              const merged = [prefix, pendingDraft].filter(Boolean).join(' ').trim();
+              commitTranscriptToMultiItemParser(merged);
+            } else {
+              setInterimText('');
+            }
           },
           onError: (code, detail) => {
             nativeSessionRef.current = null;
             isStartingRef.current = false;
             setIsRequestingPermission(false);
             setIsListening(false);
-            setNativePopupFallback(false);
             setInterimText('');
 
             if (code === 'permanently_denied') {
@@ -1165,11 +1173,7 @@ export const VoiceNoteModal: React.FC<VoiceNoteModalProps> = ({
                     : 'กำลังตรวจสอบสิทธิ์ไมโครโฟนและบริการแปลงเสียงพูด...'
                   : isListening
                   ? isNativeRuntime
-                    ? nativePopupFallback
-                      ? isEn
-                        ? 'Switched to Google Voice popup — speak naturally and text will appear below'
-                        : 'สลับเป็นหน้าต่างรับเสียงของ Google อัตโนมัติ — พูดได้เลย ข้อความจะเข้าช่องด้านล่างทันที'
-                      : isEn
+                    ? isEn
                       ? 'Speak naturally — text appears below in real time'
                       : 'พูดได้เลย ข้อความจะขึ้นในช่องด้านล่างแบบเรียลไทม์'
                     : isEn
