@@ -180,6 +180,7 @@ async function requestNativeGoogleAccessToken(options: {
       options: {
         scopes: options.scopes,
         forceRefreshToken: Boolean(options.forceRefreshToken),
+        filterByAuthorizedAccounts: false,
       },
     });
 
