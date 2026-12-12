@@ -133,7 +133,6 @@ export async function ensureNativeSocialLoginInitialized(): Promise<void> {
     nativeSocialLoginInitPromise = SocialLogin.initialize({
       google: {
         webClientId: GOOGLE_WEB_CLIENT_ID,
-        mode: 'online',
       },
     }).catch((err) => {
       nativeSocialLoginInitPromise = null;
@@ -583,12 +582,7 @@ export async function signInCloudGoogle(_options?: {
       }
       const res = await SocialLogin.login({
         provider: 'google',
-        options: {
-          scopes: ['email', 'profile'],
-          style: 'standard',
-          filterByAuthorizedAccounts: false,
-          autoSelectEnabled: false,
-        },
+        options: {},
       });
       const googleResult = res?.result;
       const idToken =
