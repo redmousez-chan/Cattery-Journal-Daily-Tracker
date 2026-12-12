@@ -1,4 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Capacitor } from '@capacitor/core';
+import { FirebaseAuthentication } from '@capacitor-firebase/authentication';
 import { TimePickerInput } from './TimePickerInput';
 import { PrivacyPolicyPage } from './PrivacyPolicyPage';
 import {
@@ -494,6 +496,24 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
   const [syncBusy, setSyncBusy] = useState(false);
   const [bleBusy, setBleBusy] = useState(false);
   const [activeEmailTab, setActiveEmailTab] = useState<'all' | 'work' | 'personal'>('all');
+  const [nativeCalendarEmails, setNativeCalendarEmails] = useState<{
+    personal?: string;
+    work?: string;
+  }>(() => {
+    try {
+      const raw = window.localStorage.getItem('google_calendar_connected_emails_v1');
+      if (raw) {
+        const parsed = JSON.parse(raw) as { personal?: string; work?: string };
+        return {
+          personal: typeof parsed?.personal === 'string' ? parsed.personal : undefined,
+          work: typeof parsed?.work === 'string' ? parsed.work : undefined,
+        };
+      }
+    } catch {
+      // ignore storage errors
+    }
+    return {};
+  });
 
   // Google Drive Cloud Backup states (in-memory token only + mandatory explicit confirmation dialog)
   const [driveBusy, setDriveBusy] = useState(false);
@@ -871,13 +891,202 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
     }
   };
 
-  // External Sync Handlers (Google Calendar via GIS calendar.readonly, Gmail, .ics, Health Apps, Bluetooth)
+  const saveNativeCalendarEmail = (role: EmailAccountRole, email: string) => {
+    const clean = email.trim();
+    if (!clean) return;
+    setNativeCalendarEmails((prev) => {
+      const next = { ...prev, [role]: clean };
+      try {
+        window.localStorage.setItem('google_calendar_connected_emails_v1', JSON.stringify(next));
+      } catch {
+        // ignore storage errors
+      }
+      return next;
+    });
+  };
+
+  const requestNativeGoogleCalendarAuth = async (role: EmailAccountRole) => {
+    const result = await FirebaseAuthentication.signInWithGoogle({
+      useCredentialManager: false,
+      scopes: [
+        'https://www.googleapis.com/auth/calendar.readonly',
+        'https://www.googleapis.com/auth/calendar.events',
+      ],
+    });
+
+    const accessToken = result.credential?.accessToken || '';
+    const email = (result.user?.email || '').trim();
+
+    if (accessToken) {
+      window.localStorage.setItem('cattery_gcal_token', accessToken);
+      if (email) {
+        saveNativeCalendarEmail(role, email);
+      }
+      return { accessToken, email };
+    }
+
+    throw new Error(
+      'Google Sign-In succeeded but credential.accessToken is empty'
+    );
+  };
+
+  const fetchPrimaryGoogleCalendarDirect = async (
+    token: string,
+    role: EmailAccountRole,
+    timeMin: string,
+    timeMax: string
+  ): Promise<CalendarEventItem[]> => {
+    const url = `https://www.googleapis.com/calendar/v3/calendars/primary/events?timeMin=${encodeURIComponent(
+      timeMin
+    )}&timeMax=${encodeURIComponent(
+      timeMax
+    )}&singleEvents=true&orderBy=startTime&maxResults=250`;
+
+    const res = await fetch(url, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+
+    if (!res.ok) {
+      let apiMessage = '';
+      try {
+        const errBody = await res.json();
+        apiMessage =
+          errBody?.error?.message ||
+          errBody?.error_description ||
+          res.statusText ||
+          '';
+      } catch {
+        apiMessage = res.statusText || '';
+      }
+      const err = new Error(
+        apiMessage
+          ? `HTTP ${res.status}: ${apiMessage}`
+          : `Google Calendar API error (HTTP ${res.status})`
+      ) as Error & {
+        status?: number;
+      };
+      err.status = res.status;
+      throw err;
+    }
+
+    const data = await res.json();
+    const items = Array.isArray(data.items) ? data.items : [];
+    const collected: CalendarEventItem[] = [];
+    const seenIds = new Set<string>();
+
+    for (const ev of items) {
+      if (ev.status === 'cancelled') continue;
+      const startRaw: string = ev.start?.dateTime || ev.start?.date || '';
+      if (!startRaw) continue;
+      const endRaw: string = ev.end?.dateTime || ev.end?.date || '';
+      const isAllDay = !ev.start?.dateTime;
+      const datePart = isAllDay ? startRaw.slice(0, 10) : formatLocalDateKey(new Date(startRaw));
+      const startTime = isAllDay
+        ? 'ทั้งวัน'
+        : new Date(startRaw).toLocaleTimeString('th-TH', {
+            hour: '2-digit',
+            minute: '2-digit',
+            hour12: false,
+          });
+      const endTime =
+        !isAllDay && endRaw
+          ? new Date(endRaw).toLocaleTimeString('th-TH', {
+              hour: '2-digit',
+              minute: '2-digit',
+              hour12: false,
+            })
+          : undefined;
+      const eventId = `gcal-${ev.id}`;
+      if (seenIds.has(eventId)) continue;
+      seenIds.add(eventId);
+      collected.push({
+        id: eventId,
+        title: ev.summary || '(ไม่มีชื่อกิจกรรม)',
+        date: datePart,
+        startTime,
+        endTime,
+        source: 'google',
+        accountLabel: role,
+        location: ev.location,
+        description: ev.description,
+        googleEventId: String(ev.id || ''),
+        googleCalendarId: 'primary',
+      });
+    }
+
+    return collected;
+  };
+
+  // External Sync Handlers (Google Calendar via Native Android FirebaseAuth or Web GIS, Gmail, .ics, Health Apps, Bluetooth)
   const handleSyncGoogleCalendarOnly = async () => {
     if (!isPro) {
       onRequestPro?.('sync');
       return;
     }
-    if (!googleOAuthReady && !isCapacitorNativePlatform()) {
+
+    if (Capacitor.isNativePlatform()) {
+      setSyncBusy(true);
+      try {
+        let token = window.localStorage.getItem('cattery_gcal_token') || '';
+        let usedCachedToken = Boolean(token);
+        if (!token) {
+          const authRes = await requestNativeGoogleCalendarAuth('personal');
+          token = authRes.accessToken;
+          usedCachedToken = false;
+        }
+
+        const now = new Date();
+        const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0);
+        const timeMin = new Date(startOfToday.getTime() - 24 * 3600 * 1000).toISOString();
+        const timeMax = new Date(startOfToday.getTime() + 35 * 24 * 3600 * 1000).toISOString();
+
+        let gcalEvents: CalendarEventItem[];
+        try {
+          gcalEvents = await fetchPrimaryGoogleCalendarDirect(token, 'personal', timeMin, timeMax);
+        } catch (fetchErr: any) {
+          // If a previously stored token expired (401), refresh once via FirebaseAuthentication;
+          // for 403 or post-refresh failures, throw the exact Google API error.message directly.
+          if (fetchErr?.status === 401 && usedCachedToken) {
+            window.localStorage.removeItem('cattery_gcal_token');
+            const refreshed = await requestNativeGoogleCalendarAuth('personal');
+            token = refreshed.accessToken;
+            gcalEvents = await fetchPrimaryGoogleCalendarDirect(token, 'personal', timeMin, timeMax);
+          } else {
+            throw fetchErr;
+          }
+        }
+
+        onMergeCalendarEvents?.(gcalEvents, 'google');
+
+        const weekEndDate = new Date(startOfToday.getTime() + 7 * 24 * 3600 * 1000);
+        const weekEndKey = formatLocalDateKey(weekEndDate);
+        const todayCount = gcalEvents.filter((ev) => ev.date === todayKey).length;
+        const weekCount = gcalEvents.filter(
+          (ev) => ev.date >= todayKey && ev.date <= weekEndKey
+        ).length;
+
+        const msg = isEn
+          ? `Synced Google Calendar (today: ${todayCount}, this week: ${weekCount}, total: ${gcalEvents.length} events).`
+          : `ซิงก์ Google Calendar สำเร็จ · วันนี้ ${todayCount} นัด · สัปดาห์นี้ ${weekCount} นัด (รวม ${gcalEvents.length} รายการ)`;
+        notify(msg);
+        onActionToast?.(
+          isEn ? 'Google Calendar Synced' : 'ซิงก์ Google Calendar สำเร็จ',
+          msg
+        );
+      } catch (err: any) {
+        const realErrMsg = err?.message || String(err || 'Unknown error');
+        notify(realErrMsg);
+        onActionToast?.(
+          isEn ? 'Google Calendar Sync Error' : 'ซิงก์ Google Calendar ไม่สำเร็จ',
+          realErrMsg
+        );
+      } finally {
+        setSyncBusy(false);
+      }
+      return;
+    }
+
+    if (!googleOAuthReady) {
       await handleConnectGoogleAccount('personal');
       return;
     }
@@ -893,8 +1102,7 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
       try {
         gcalEvents = await fetchGoogleCalendarEvents(accessToken, 'personal', timeMin, timeMax);
       } catch (firstErr: any) {
-        const firstMsg = String(firstErr?.message || '');
-        if (/ยังไม่ได้อนุญาตสิทธิ์เข้าถึง Google Calendar|401|403/i.test(firstMsg)) {
+        if (firstErr?.status === 401) {
           accessToken = await requestGoogleCalendarTokenGIS({ forcePrompt: true });
           gcalEvents = await fetchGoogleCalendarEvents(accessToken, 'personal', timeMin, timeMax);
         } else {
@@ -919,15 +1127,11 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
         msg
       );
     } catch (err: any) {
-      const errMsg =
-        err?.message ||
-        (isEn
-          ? 'Google Calendar sync was cancelled or failed.'
-          : 'การเชื่อมต่อ Google Calendar ถูกยกเลิกหรือมีข้อผิดพลาด');
-      notify(errMsg);
+      const realErrMsg = err?.message || String(err || 'Unknown error');
+      notify(realErrMsg);
       onActionToast?.(
-        isEn ? 'Google Calendar Sync' : 'ซิงก์ Google Calendar ไม่สำเร็จ',
-        errMsg
+        isEn ? 'Google Calendar Sync Error' : 'ซิงก์ Google Calendar ไม่สำเร็จ',
+        realErrMsg
       );
     } finally {
       setSyncBusy(false);
@@ -939,23 +1143,71 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
       onRequestPro?.('sync');
       return;
     }
+
+    if (Capacitor.isNativePlatform()) {
+      setSyncBusy(true);
+      try {
+        const { accessToken, email } = await requestNativeGoogleCalendarAuth(role);
+        const roleLabel =
+          role === 'work' ? (isEn ? 'Work' : 'งาน') : isEn ? 'Personal' : 'ส่วนตัว';
+
+        const now = new Date();
+        const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0);
+        const timeMin = new Date(startOfToday.getTime() - 24 * 3600 * 1000).toISOString();
+        const timeMax = new Date(startOfToday.getTime() + 35 * 24 * 3600 * 1000).toISOString();
+
+        const gcalEvents = await fetchPrimaryGoogleCalendarDirect(
+          accessToken,
+          role,
+          timeMin,
+          timeMax
+        );
+        onMergeCalendarEvents?.(gcalEvents, 'google');
+
+        const weekEndKey = formatLocalDateKey(
+          new Date(startOfToday.getTime() + 7 * 24 * 3600 * 1000)
+        );
+        const todayCount = gcalEvents.filter((ev) => ev.date === todayKey).length;
+        const weekCount = gcalEvents.filter(
+          (ev) => ev.date >= todayKey && ev.date <= weekEndKey
+        ).length;
+
+        const emailDisplay = email ? ` (${email})` : '';
+        const msg = isEn
+          ? `Connected ${roleLabel}${emailDisplay} — today: ${todayCount}, this week: ${weekCount} (${gcalEvents.length} events).`
+          : `เชื่อมต่อบัญชี${roleLabel}${emailDisplay} สำเร็จ · วันนี้ ${todayCount} นัด · สัปดาห์นี้ ${weekCount} นัด (รวม ${gcalEvents.length} รายการ)`;
+        notify(msg);
+        onActionToast?.(
+          isEn ? 'Google Calendar Connected' : 'เชื่อมต่อ Google Calendar สำเร็จ',
+          msg
+        );
+      } catch (err: any) {
+        const realErrMsg = err?.message || String(err || 'Unknown error');
+        notify(realErrMsg);
+        onActionToast?.(
+          isEn ? 'Google Calendar Error' : 'เชื่อมต่อ Google ไม่สำเร็จ',
+          realErrMsg
+        );
+      } finally {
+        setSyncBusy(false);
+      }
+      return;
+    }
+
     setSyncBusy(true);
     try {
       const { email, displayName, accessToken } = await connectGoogleWorkspaceAccount(role);
       const roleLabel =
         role === 'work' ? (isEn ? 'Work' : 'งาน') : isEn ? 'Personal' : 'ส่วนตัว';
-      const isNative = isCapacitorNativePlatform();
 
       let gmailOk = false;
       let gmailErr = '';
-      if (!isNative) {
-        try {
-          const accountSummary = await fetchGmailSummary(accessToken, email, displayName, role);
-          onUpsertEmailAccount?.(accountSummary);
-          gmailOk = true;
-        } catch (e: any) {
-          gmailErr = e?.message || 'Gmail sync failed';
-        }
+      try {
+        const accountSummary = await fetchGmailSummary(accessToken, email, displayName, role);
+        onUpsertEmailAccount?.(accountSummary);
+        gmailOk = true;
+      } catch (e: any) {
+        gmailErr = e?.message || 'Gmail sync failed';
       }
 
       const now = new Date();
@@ -999,7 +1251,7 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
           msg
         );
       }
-      if (!isNative && !gmailOk && gmailErr && !calErr) {
+      if (!gmailOk && gmailErr && !calErr) {
         notify(
           isEn
             ? `Synced ${calCount} Calendar events, but Gmail could not load: ${gmailErr}`
@@ -1007,7 +1259,12 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
         );
       }
     } catch (err: any) {
-      notify(err?.message || (isEn ? 'Connection cancelled or failed' : 'การเชื่อมต่อถูกยกเลิกหรือมีข้อผิดพลาด'));
+      const realErrMsg = err?.message || String(err || 'Unknown error');
+      notify(realErrMsg);
+      onActionToast?.(
+        isEn ? 'Google Connection Error' : 'เชื่อมต่อ Google ไม่สำเร็จ',
+        realErrMsg
+      );
     } finally {
       setSyncBusy(false);
     }
@@ -4095,7 +4352,7 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                             </span>
                           ) : isCapacitorNativePlatform() ? (
                             <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-[#2F6B4F]/12 text-[#2F6B4F] dark:text-[#7AC49D]">
-                              Native · calendar.readonly
+                              Native · Google Calendar
                             </span>
                           ) : googleOAuthReady ? (
                             <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-[#2F6B4F]/12 text-[#2F6B4F] dark:text-[#7AC49D]">
@@ -4107,7 +4364,7 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                           {isCapacitorNativePlatform()
                             ? isEn
                               ? 'Uses Android Native Google Sign-In (calendar.readonly & calendar.events) to sync your appointments directly into your Calendar and Daily Schedule.'
-                              : 'เชื่อมต่อผ่านระบบ Native Google Sign-In (สิทธิ์ปฏิทิน calendar.readonly) เพื่อดึงรายการนัดหมายของวันนี้และสัปดาห์นี้มาแสดงในหน้าปฏิทินและตารางประจำวันได้ทันที'
+                              : 'เชื่อมต่อผ่านระบบ Native Google Sign-In (สิทธิ์ปฏิทิน Google Calendar) เพื่อดึงรายการนัดหมายของวันนี้และสัปดาห์นี้มาแสดงในหน้าปฏิทินและตารางประจำวันได้ทันที'
                             : googleOAuthReady
                             ? isEn
                               ? 'Uses Google Identity Services (calendar.readonly) to pull today’s and this week’s appointments directly into your Calendar and Daily Schedule.'
@@ -4179,43 +4436,57 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                           type="button"
                           disabled={syncBusy}
                           onClick={() => handleConnectGoogleAccount('work')}
-                          className="min-h-[42px] px-3.5 rounded-xl border border-black/12 dark:border-white/15 text-xs font-medium flex items-center justify-center gap-2 hover:border-[#2F6B4F] disabled:opacity-50"
+                          className="min-h-[42px] px-3.5 py-1.5 rounded-xl border border-black/12 dark:border-white/15 text-xs font-medium flex flex-col items-center justify-center gap-0.5 hover:border-[#2F6B4F] disabled:opacity-50"
                         >
-                          {!isPro ? (
-                            <Lock className="w-3.5 h-3.5 text-[#B5721A] dark:text-[#F0B45A]" />
-                          ) : (
-                            <Briefcase className="w-3.5 h-3.5 text-amber-700 dark:text-amber-300" />
-                          )}
-                          <span>
-                            {!isPro
-                              ? isEn
-                                ? 'Work Gmail (Pro)'
-                                : 'เชื่อมอีเมลงาน (Pro)'
-                              : isEn
-                              ? 'Connect Work Gmail'
-                              : 'เชื่อมบัญชี Google (งาน)'}
+                          <span className="inline-flex items-center justify-center gap-2 max-w-full">
+                            {!isPro ? (
+                              <Lock className="w-3.5 h-3.5 text-[#B5721A] dark:text-[#F0B45A] shrink-0" />
+                            ) : (
+                              <Briefcase className="w-3.5 h-3.5 text-amber-700 dark:text-amber-300 shrink-0" />
+                            )}
+                            <span className="truncate">
+                              {!isPro
+                                ? isEn
+                                  ? 'Work Gmail (Pro)'
+                                  : 'เชื่อมอีเมลงาน (Pro)'
+                                : isEn
+                                ? 'Connect Work Google'
+                                : 'เชื่อมบัญชี Google (งาน)'}
+                            </span>
                           </span>
+                          {nativeCalendarEmails.work && (
+                            <span className="text-[10px] font-normal text-[#2F6B4F] dark:text-[#7AC49D] truncate max-w-full">
+                              {nativeCalendarEmails.work}
+                            </span>
+                          )}
                         </button>
                         <button
                           type="button"
                           disabled={syncBusy}
                           onClick={() => handleConnectGoogleAccount('personal')}
-                          className="min-h-[42px] px-3.5 rounded-xl border border-black/12 dark:border-white/15 text-xs font-medium flex items-center justify-center gap-2 hover:border-[#2F6B4F] disabled:opacity-50"
+                          className="min-h-[42px] px-3.5 py-1.5 rounded-xl border border-black/12 dark:border-white/15 text-xs font-medium flex flex-col items-center justify-center gap-0.5 hover:border-[#2F6B4F] disabled:opacity-50"
                         >
-                          {!isPro ? (
-                            <Lock className="w-3.5 h-3.5 text-[#B5721A] dark:text-[#F0B45A]" />
-                          ) : (
-                            <User className="w-3.5 h-3.5 text-[#2F6B4F] dark:text-[#7AC49D]" />
-                          )}
-                          <span>
-                            {!isPro
-                              ? isEn
-                                ? 'Personal Gmail (Pro)'
-                                : 'เชื่อมอีเมลส่วนตัว (Pro)'
-                              : isEn
-                              ? 'Connect Personal Gmail'
-                              : 'เชื่อมบัญชี Google (ส่วนตัว)'}
+                          <span className="inline-flex items-center justify-center gap-2 max-w-full">
+                            {!isPro ? (
+                              <Lock className="w-3.5 h-3.5 text-[#B5721A] dark:text-[#F0B45A] shrink-0" />
+                            ) : (
+                              <User className="w-3.5 h-3.5 text-[#2F6B4F] dark:text-[#7AC49D] shrink-0" />
+                            )}
+                            <span className="truncate">
+                              {!isPro
+                                ? isEn
+                                  ? 'Personal Gmail (Pro)'
+                                  : 'เชื่อมอีเมลส่วนตัว (Pro)'
+                                : isEn
+                                ? 'Connect Personal Google'
+                                : 'เชื่อมบัญชี Google (ส่วนตัว)'}
+                            </span>
                           </span>
+                          {nativeCalendarEmails.personal && (
+                            <span className="text-[10px] font-normal text-[#2F6B4F] dark:text-[#7AC49D] truncate max-w-full">
+                              {nativeCalendarEmails.personal}
+                            </span>
+                          )}
                         </button>
                       </div>
 
