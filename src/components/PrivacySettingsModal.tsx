@@ -470,6 +470,7 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
   const [confirmReset, setConfirmReset] = useState(false);
   const [biometricSupported, setBiometricSupported] = useState<boolean | null>(null);
   const [biometricInWebView, setBiometricInWebView] = useState(false);
+  const [biometricIsNative, setBiometricIsNative] = useState(false);
   const [biometricBusy, setBiometricBusy] = useState(false);
   const [biometricErrorMsg, setBiometricErrorMsg] = useState('');
   const [updatingApp, setUpdatingApp] = useState(false);
@@ -570,15 +571,18 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
           if (!active) return;
           setBiometricSupported(Boolean(res?.supported));
           setBiometricInWebView(Boolean(res?.inWebView));
+          setBiometricIsNative(Boolean(res?.isNative));
         })
         .catch(() => {
           if (!active) return;
           setBiometricSupported(false);
           setBiometricInWebView(false);
+          setBiometricIsNative(false);
         });
     } catch {
       setBiometricSupported(false);
       setBiometricInWebView(false);
+      setBiometricIsNative(false);
     }
     void checkPhoneNotificationPermission()
       .then((perm) => {
@@ -1239,22 +1243,23 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
     setBiometricErrorMsg('');
     setBiometricBusy(true);
     try {
-      const hasWebAuthn =
-        typeof window !== 'undefined' &&
-        typeof navigator !== 'undefined' &&
-        typeof window.PublicKeyCredential !== 'undefined' &&
-        Boolean(navigator.credentials) &&
-        typeof navigator.credentials.create === 'function';
+      const envStatus = await getBiometricEnvironmentStatus();
+      setBiometricSupported(Boolean(envStatus?.supported));
+      setBiometricInWebView(Boolean(envStatus?.inWebView));
+      setBiometricIsNative(Boolean(envStatus?.isNative));
 
-      if (!hasWebAuthn) {
-        setBiometricSupported(false);
-        const unsupportedMsg = isEn
+      if (!envStatus?.supported) {
+        const unsupportedMsg = envStatus?.isNative
+          ? isEn
+            ? 'Fingerprint / Face unlock is not enrolled on this device yet. Please set up biometrics in Android Settings or use the 4-digit App PIN above.'
+            : 'เครื่องนี้ยังไม่ได้ตั้งค่าสแกนลายนิ้วมือ / ใบหน้าไว้ในระบบ Android กรุณาตั้งค่าในเครื่องก่อน หรือใช้รหัส PIN 4 หลักด้านบนแทนค่ะ'
+          : isEn
           ? 'This browser or device does not support fingerprint / Face ID unlock. Please use the 4-digit App PIN above instead.'
           : 'อุปกรณ์หรือเบราว์เซอร์นี้ไม่รองรับการสแกนลายนิ้วมือ / ใบหน้า แนะนำใช้รหัส PIN 4 หลักด้านบนแทนค่ะ';
         setBiometricErrorMsg(unsupportedMsg);
         notify(unsupportedMsg);
         onActionToast?.(
-          isEn ? 'Biometrics Not Supported' : 'อุปกรณ์นี้ไม่รองรับสแกนนิ้ว/ใบหน้า',
+          isEn ? 'Biometrics Not Available' : 'ยังไม่พร้อมใช้งานสแกนนิ้ว/ใบหน้า',
           unsupportedMsg
         );
         return;
@@ -1275,8 +1280,8 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
       );
     } catch (err: any) {
       const fallbackMsg = isEn
-        ? 'Could not enable fingerprint / Face ID on this browser. You can use the 4-digit App PIN instead.'
-        : 'ไม่สามารถเปิดใช้ระบบสแกนลายนิ้วมือ / ใบหน้าบนเบราว์เซอร์นี้ได้ ใช้รหัส PIN 4 หลักแทนได้ทันทีค่ะ';
+        ? 'Could not enable fingerprint / Face ID on this device. You can use the 4-digit App PIN instead.'
+        : 'ไม่สามารถเปิดใช้ระบบสแกนลายนิ้วมือ / ใบหน้าบนเครื่องนี้ได้ ใช้รหัส PIN 4 หลักแทนได้ทันทีค่ะ';
       const errMsg =
         typeof err?.message === 'string' && err.message.trim()
           ? err.message.trim()
@@ -5208,22 +5213,44 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                               : 'เพิ่มปุ่มปลดล็อกด้วยลายนิ้วมือ / ใบหน้า ไว้ด้านล่างแป้นตัวเลข PIN เฉพาะเครื่องที่รองรับ หากสแกนไม่ผ่านยังสามารถพิมพ์รหัส PIN 4 หลักเข้าแอปได้ทันที'}
                           </p>
                         </div>
-                        {safePrivacy.biometricEnabled && (
+                        {biometricSupported === true && (
                           <button
                             type="button"
+                            role="switch"
+                            aria-checked={Boolean(safePrivacy.biometricEnabled)}
+                            aria-label={
+                              isEn
+                                ? 'Toggle Fingerprint / Face ID unlock'
+                                : 'เปิดหรือปิดการสแกนลายนิ้วมือ / ใบหน้า'
+                            }
+                            disabled={biometricBusy}
                             onClick={() => {
-                              setBiometricErrorMsg('');
-                              onUpdatePrivacy({
-                                biometricEnabled: false,
-                                biometricCredentialId: undefined,
-                              });
-                              notify(
-                                isEn ? 'Biometric unlock disabled.' : 'ปิดตัวเลือกสแกนลายนิ้วมือ / ใบหน้าแล้ว'
-                              );
+                              if (safePrivacy.biometricEnabled) {
+                                setBiometricErrorMsg('');
+                                onUpdatePrivacy({
+                                  biometricEnabled: false,
+                                  biometricCredentialId: undefined,
+                                });
+                                notify(
+                                  isEn
+                                    ? 'Biometric unlock disabled.'
+                                    : 'ปิดตัวเลือกสแกนลายนิ้วมือ / ใบหน้าแล้ว'
+                                );
+                              } else {
+                                void handleEnableDeviceBiometric();
+                              }
                             }}
-                            className="min-h-[36px] px-3 rounded-xl text-xs text-rose-600 border border-rose-500/30 shrink-0"
+                            className={`relative inline-flex h-7 w-12 shrink-0 items-center rounded-full transition-colors disabled:opacity-60 ${
+                              safePrivacy.biometricEnabled
+                                ? 'bg-[#2F6B4F]'
+                                : 'bg-black/15 dark:bg-white/20'
+                            }`}
                           >
-                            {isEn ? 'Disable' : 'ปิดใช้งาน'}
+                            <span
+                              className={`inline-block h-5 w-5 transform rounded-full bg-white shadow transition-transform ${
+                                safePrivacy.biometricEnabled ? 'translate-x-6' : 'translate-x-1'
+                              }`}
+                            />
                           </button>
                         )}
                       </div>
@@ -5239,10 +5266,14 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
 
                       {biometricSupported === false ? (
                         <div className="p-3 rounded-xl bg-[#FAF8F4] dark:bg-white/5 border border-black/8 dark:border-white/10 text-xs text-[#5E6B63] dark:text-[#98A69D] leading-relaxed">
-                          {biometricInWebView
+                          {biometricIsNative
                             ? isEn
-                              ? 'This APK/WebView environment does not expose hardware fingerprint sensors. Your 4-digit App PIN Lock above works 100% reliably here.'
-                              : 'อุปกรณ์หรือโหมด WebView/APK ปัจจุบันไม่รองรับการเรียกเซ็นเซอร์สแกนนิ้วผ่านเบราว์เซอร์ — ใช้รหัส PIN 4 หลักด้านบนได้ครบสมบูรณ์ 100% ค่ะ'
+                              ? 'Fingerprint / Face unlock is not enrolled in your device settings yet. Enroll it in Android Settings to enable this toggle, or use the 4-digit App PIN above.'
+                              : 'เครื่องนี้ยังไม่ได้เพิ่มลายนิ้วมือหรือใบหน้าไว้ในตั้งค่าระบบของ Android กรุณาตั้งค่าในเครื่องก่อนเพื่อเปิดใช้งาน หรือใช้รหัส PIN 4 หลักด้านบนได้ทันทีค่ะ'
+                            : biometricInWebView
+                            ? isEn
+                              ? 'This WebView environment does not expose hardware fingerprint sensors. Your 4-digit App PIN Lock above works 100% reliably here.'
+                              : 'โหมด WebView ปัจจุบันไม่รองรับการเรียกเซ็นเซอร์สแกนนิ้วผ่านเบราว์เซอร์ — ใช้รหัส PIN 4 หลักด้านบนได้ครบสมบูรณ์ 100% ค่ะ'
                             : isEn
                             ? 'This device or browser does not support WebAuthn platform biometrics. Use the 4-digit App PIN Lock above instead.'
                             : 'อุปกรณ์หรือเบราว์เซอร์นี้ยังไม่รองรับการสแกนนิ้ว/ใบหน้าผ่าน WebAuthn คุณสามารถใช้รหัส PIN 4 หลักด้านบนได้เลยค่ะ'}

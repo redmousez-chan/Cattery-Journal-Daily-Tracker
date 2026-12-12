@@ -1,3 +1,19 @@
+import { Capacitor } from '@capacitor/core';
+import {
+  BiometricAuth,
+  BiometryErrorType,
+} from '@aparajita/capacitor-biometric-auth';
+
+export const NATIVE_BIOMETRIC_CREDENTIAL_ID = 'capacitor-native-biometric';
+
+function isNativeCapacitorPlatform(): boolean {
+  try {
+    return Boolean(Capacitor.isNativePlatform());
+  } catch {
+    return false;
+  }
+}
+
 function toBase64Url(buffer: ArrayBuffer): string {
   try {
     const bytes = new Uint8Array(buffer);
@@ -25,11 +41,12 @@ function fromBase64Url(base64url: string): Uint8Array {
 }
 
 /**
- * Detects Android WebView / wrapper APK environments (e.g. freewebtoapk)
+ * Detects Android WebView / wrapper APK environments (non-Capacitor)
  * where WebAuthn platform authenticators (Fingerprint / Biometric) are blocked by Android OS.
  */
 export function isAndroidWebView(): boolean {
   try {
+    if (isNativeCapacitorPlatform()) return false;
     if (typeof navigator === 'undefined') return false;
     const ua = navigator.userAgent || '';
     return (
@@ -47,6 +64,7 @@ export function isAndroidWebView(): boolean {
  */
 export function isInAppBrowser(): boolean {
   try {
+    if (isNativeCapacitorPlatform()) return false;
     if (typeof navigator === 'undefined') return false;
     const ua = navigator.userAgent || '';
     return /\b(Line|FBAN|FBAV|Instagram|Messenger|BytedanceWebview|Musical_ly|TikTok|MicroMessenger|KAKAOTALK)\b/i.test(
@@ -58,10 +76,11 @@ export function isInAppBrowser(): boolean {
 }
 
 /**
- * Detects installed Standalone PWA / Home Screen / TWA / APK wrapper modes.
+ * Detects installed Standalone PWA / Home Screen / TWA / Native Capacitor modes.
  */
 export function isStandalonePwa(): boolean {
   try {
+    if (isNativeCapacitorPlatform()) return true;
     if (typeof window === 'undefined') return false;
     const standaloneMedia =
       typeof window.matchMedia === 'function' &&
@@ -86,16 +105,43 @@ export interface BiometricEnvironmentStatus {
   inWebView: boolean;
   inAppBrowser: boolean;
   isStandalone: boolean;
+  isNative?: boolean;
+  reason?: string;
 }
 
 export async function getBiometricEnvironmentStatus(): Promise<BiometricEnvironmentStatus> {
+  // Native Android / iOS (Capacitor): use @aparajita/capacitor-biometric-auth instead of WebAuthn
+  if (isNativeCapacitorPlatform()) {
+    try {
+      const info = await BiometricAuth.checkBiometry();
+      return {
+        supported: Boolean(info?.isAvailable),
+        inWebView: false,
+        inAppBrowser: false,
+        isStandalone: true,
+        isNative: true,
+        reason: info?.reason || '',
+      };
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : '';
+      return {
+        supported: false,
+        inWebView: false,
+        inAppBrowser: false,
+        isStandalone: true,
+        isNative: true,
+        reason: msg,
+      };
+    }
+  }
+
   const inWebView = isAndroidWebView();
   const inAppBrowser = isInAppBrowser();
   const isStandalone = isStandalonePwa();
 
   try {
     if (inWebView || inAppBrowser || typeof window === 'undefined' || typeof navigator === 'undefined') {
-      return { supported: false, inWebView, inAppBrowser, isStandalone };
+      return { supported: false, inWebView, inAppBrowser, isStandalone, isNative: false };
     }
     const pkc = window.PublicKeyCredential;
     const creds = navigator.credentials;
@@ -106,7 +152,7 @@ export async function getBiometricEnvironmentStatus(): Promise<BiometricEnvironm
       typeof creds.create !== 'function' ||
       typeof creds.get !== 'function'
     ) {
-      return { supported: false, inWebView, inAppBrowser, isStandalone };
+      return { supported: false, inWebView, inAppBrowser, isStandalone, isNative: false };
     }
     const available = await pkc.isUserVerifyingPlatformAuthenticatorAvailable();
     return {
@@ -114,9 +160,10 @@ export async function getBiometricEnvironmentStatus(): Promise<BiometricEnvironm
       inWebView: false,
       inAppBrowser: false,
       isStandalone,
+      isNative: false,
     };
   } catch {
-    return { supported: false, inWebView, inAppBrowser, isStandalone };
+    return { supported: false, inWebView, inAppBrowser, isStandalone, isNative: false };
   }
 }
 
@@ -145,7 +192,68 @@ function generateRandomBytes(length: number): Uint8Array {
   return bytes;
 }
 
+function formatNativeBiometricError(err: unknown, fallback: string): string {
+  const code =
+    err && typeof err === 'object' && 'code' in err
+      ? String((err as { code?: unknown }).code || '')
+      : '';
+  if (
+    code === BiometryErrorType.userCancel ||
+    code === BiometryErrorType.systemCancel ||
+    code === BiometryErrorType.appCancel
+  ) {
+    return 'ยกเลิกการยืนยันตัวตนด้วยลายนิ้วมือ / ใบหน้า — คุณยังสามารถใช้รหัส PIN 4 หลักได้ตามปกติ';
+  }
+  if (code === BiometryErrorType.biometryNotEnrolled) {
+    return 'ยังไม่ได้ตั้งค่าลายนิ้วมือหรือใบหน้าไว้ในเครื่อง กรุณาเพิ่มในหน้าตั้งค่าระบบของ Android ก่อนค่ะ';
+  }
+  if (code === BiometryErrorType.biometryNotAvailable) {
+    return 'อุปกรณ์นี้ไม่รองรับเซ็นเซอร์สแกนลายนิ้วมือ / ใบหน้า กรุณาใช้รหัส PIN 4 หลักแทนค่ะ';
+  }
+  if (code === BiometryErrorType.biometryLockout) {
+    return 'สแกนไม่ผ่านหลายครั้ง ระบบล็อกชั่วคราว กรุณารอสักครู่หรือใช้รหัส PIN 4 หลักแทนค่ะ';
+  }
+  if (err instanceof Error && err.message.trim()) {
+    return err.message.trim();
+  }
+  return fallback;
+}
+
 export async function registerDeviceBiometric(displayName: string): Promise<string> {
+  // Native Android / iOS (Capacitor): verify hardware biometry via BiometricPrompt
+  if (isNativeCapacitorPlatform()) {
+    try {
+      const info = await BiometricAuth.checkBiometry();
+      if (!info?.isAvailable) {
+        if (info?.code === BiometryErrorType.biometryNotEnrolled) {
+          throw new Error(
+            'ยังไม่ได้ลงทะเบียนลายนิ้วมือหรือใบหน้าไว้ในเครื่อง Android กรุณาตั้งค่าในเครื่องก่อนแล้วลองใหม่ค่ะ'
+          );
+        }
+        throw new Error(
+          'อุปกรณ์นี้ยังไม่รองรับหรือยังไม่เปิดใช้การสแกนลายนิ้วมือ / ใบหน้า กรุณาใช้รหัส PIN 4 หลักแทนค่ะ'
+        );
+      }
+
+      await BiometricAuth.authenticate({
+        reason: 'ยืนยันตัวตนเพื่อเข้าใช้งาน Cattery Journal',
+        androidTitle: 'เปิดใช้งานสแกนลายนิ้วมือ / ใบหน้า',
+        androidSubtitle: 'ยืนยันตัวตนเพื่อผูกกับสมุดบันทึก Cattery Journal',
+        cancelTitle: 'ยกเลิก',
+        allowDeviceCredential: true,
+      });
+
+      return NATIVE_BIOMETRIC_CREDENTIAL_ID;
+    } catch (err: unknown) {
+      throw new Error(
+        formatNativeBiometricError(
+          err,
+          'ไม่สามารถเปิดใช้งานสแกนลายนิ้วมือ / ใบหน้าบนเครื่องนี้ได้ กรุณาใช้รหัส PIN 4 หลักแทนค่ะ'
+        )
+      );
+    }
+  }
+
   try {
     if (isAndroidWebView() || isInAppBrowser()) {
       throw new Error(
@@ -220,6 +328,27 @@ export async function registerDeviceBiometric(displayName: string): Promise<stri
 }
 
 export async function verifyDeviceBiometric(credentialId: string): Promise<boolean> {
+  // Native Android / iOS (Capacitor): invoke native BiometricPrompt directly
+  if (isNativeCapacitorPlatform()) {
+    try {
+      await BiometricAuth.authenticate({
+        reason: 'ยืนยันตัวตนเพื่อเข้าใช้งาน Cattery Journal',
+        androidTitle: 'ปลดล็อก Cattery Journal',
+        androidSubtitle: 'สแกนลายนิ้วมือหรือใบหน้าเพื่อเข้าใช้งาน',
+        cancelTitle: 'ใช้รหัส PIN แทน',
+        allowDeviceCredential: true,
+      });
+      return true;
+    } catch (err: unknown) {
+      throw new Error(
+        formatNativeBiometricError(
+          err,
+          'ไม่สามารถปลดล็อกด้วยลายนิ้วมือ / ใบหน้าได้ กรุณาใช้รหัส PIN 4 หลักแทน'
+        )
+      );
+    }
+  }
+
   try {
     if (
       isAndroidWebView() ||

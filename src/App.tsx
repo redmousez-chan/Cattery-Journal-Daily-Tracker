@@ -68,6 +68,7 @@ import {
   isGoogleOAuthClientConfigured,
 } from './services/googleWorkspace';
 import {
+  GOOGLE_WEB_CLIENT_ID,
   formatFirebaseAuthError,
   isCapacitorNativePlatform,
   pullJournalFromCloud,
@@ -1937,9 +1938,19 @@ export default function App() {
           const rawMsg =
             err instanceof Error ? err.message : String(err || 'Google Sign-In failed');
           const formatted = formatFirebaseAuthError(err, state.language === 'en');
+          const baseMessage = rawMsg || formatted.detail;
+          const diagMessage = baseMessage.includes(GOOGLE_WEB_CLIENT_ID)
+            ? baseMessage
+            : `${baseMessage}\nwebClientId: ${GOOGLE_WEB_CLIENT_ID}`;
+          console.error('[CatteryAuth] Google Sign-In dialog error', {
+            code,
+            webClientId: GOOGLE_WEB_CLIENT_ID,
+            message: rawMsg,
+            err,
+          });
           setAuthErrorDialog({
             title: formatted.title,
-            message: rawMsg || formatted.detail,
+            message: diagMessage,
           });
           showActionToast(formatted.title, formatted.detail);
         }
@@ -5022,7 +5033,7 @@ export default function App() {
             </h3>
             <p
               id="auth-error-dialog-msg"
-              className="text-xs leading-relaxed text-[#2C3A32] dark:text-[#D9E3DD] break-words bg-rose-500/5 border border-rose-500/15 rounded-xl p-3 font-mono"
+              className="text-xs leading-relaxed text-[#2C3A32] dark:text-[#D9E3DD] break-words whitespace-pre-wrap bg-rose-500/5 border border-rose-500/15 rounded-xl p-3 font-mono"
             >
               {authErrorDialog.message}
             </p>

@@ -547,12 +547,16 @@ export function formatFirebaseAuthError(
       : 'Authentication window error (third-party cookies or popup may be blocked).';
   }
 
+  const webClientDiag = `webClientId: ${GOOGLE_WEB_CLIENT_ID}`;
+  const rawSuffixEn = rawMsg && !rawMsg.includes(code) ? ` · ${rawMsg}` : '';
+  const rawSuffixTh = rawMsg ? ` (${rawMsg})` : '';
+
   return {
     code,
     title: isEn ? `Google Sign-In Error (${code})` : `เข้าสู่ระบบ Google ไม่สำเร็จ (${code})`,
     detail: isEn
-      ? `${hintEn}${rawMsg && !rawMsg.includes(code) ? ` · ${rawMsg}` : ''}`
-      : `${hintTh}${rawMsg ? ` (${rawMsg})` : ''}`,
+      ? `${hintEn}${rawSuffixEn}${isNative ? ` · ${webClientDiag}` : ''}`
+      : `${hintTh}${rawSuffixTh}${isNative ? ` [${webClientDiag}]` : ''}`,
   };
 }
 
@@ -571,9 +575,16 @@ export async function signInCloudGoogle(_options?: {
   if (isCapacitorNativePlatform()) {
     try {
       await ensureNativeSocialLoginInitialized();
+      // Clear any stale Android Credential Manager / Google session state before starting login
+      try {
+        await SocialLogin.logout({ provider: 'google' });
+      } catch {
+        // Ignore logout errors when no prior session exists
+      }
       const res = await SocialLogin.login({
         provider: 'google',
         options: {
+          scopes: ['email', 'profile'],
           style: 'standard',
           filterByAuthorizedAccounts: false,
           autoSelectEnabled: false,
@@ -585,7 +596,9 @@ export async function signInCloudGoogle(_options?: {
           ? googleResult.idToken
           : '';
       if (!idToken) {
-        const tokenErr = new Error('Google Sign-In did not return an ID token.') as Error & {
+        const tokenErr = new Error(
+          `Google Sign-In did not return an ID token. [webClientId: ${GOOGLE_WEB_CLIENT_ID}]`
+        ) as Error & {
           code?: string;
         };
         tokenErr.code = 'auth/missing-id-token';
@@ -603,6 +616,12 @@ export async function signInCloudGoogle(_options?: {
       const rawCode =
         err && typeof err === 'object' && 'code' in err ? String((err as { code?: unknown }).code) : '';
       const rawMsg = err instanceof Error ? err.message : String(err || '');
+      console.error('[CatteryAuth] Native Google Sign-In failed', {
+        webClientId: GOOGLE_WEB_CLIENT_ID,
+        code: rawCode,
+        message: rawMsg,
+        error: err,
+      });
       if (
         rawCode === 'USER_CANCELLED' ||
         rawCode === 'auth/popup-closed-by-user' ||

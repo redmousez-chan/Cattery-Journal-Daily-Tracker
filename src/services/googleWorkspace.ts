@@ -175,6 +175,12 @@ async function requestNativeGoogleAccessToken(options: {
 }> {
   try {
     await ensureNativeSocialLoginInitialized();
+    // Clear any stale Android Credential Manager state before requesting Workspace / Calendar scopes
+    try {
+      await SocialLogin.logout({ provider: 'google' });
+    } catch {
+      // Ignore logout errors when no prior session exists
+    }
     const res = await SocialLogin.login({
       provider: 'google',
       options: {
@@ -200,7 +206,7 @@ async function requestNativeGoogleAccessToken(options: {
 
     if (!accessToken) {
       throw new Error(
-        'ไม่ได้รับ Access Token จาก Google — กรุณากดอนุญาตสิทธิ์เข้าถึงปฏิทิน/อีเมลแล้วลองใหม่อีกครั้ง'
+        `ไม่ได้รับ Access Token จาก Google — กรุณากดอนุญาตสิทธิ์เข้าถึงปฏิทิน/อีเมลแล้วลองใหม่อีกครั้ง [webClientId: ${GOOGLE_WEB_CLIENT_ID}]`
       );
     }
 
@@ -241,6 +247,14 @@ async function requestNativeGoogleAccessToken(options: {
         : '';
     const rawMsg = err instanceof Error ? err.message : String(err || '');
 
+    console.error('[CatteryWorkspace] Native Google OAuth failed', {
+      webClientId: GOOGLE_WEB_CLIENT_ID,
+      scopes: options.scopes,
+      code: rawCode,
+      message: rawMsg,
+      error: err,
+    });
+
     if (
       rawCode === 'USER_CANCELLED' ||
       rawCode === 'auth/popup-closed-by-user' ||
@@ -251,11 +265,14 @@ async function requestNativeGoogleAccessToken(options: {
 
     if (/ModifiedMainActivityForSocialLoginPlugin|modifying the main activity/i.test(rawMsg)) {
       throw new Error(
-        'แอป Android ยังไม่ได้เปิดรับสิทธิ์ Google Scopes ใน MainActivity (ModifiedMainActivityForSocialLoginPlugin)'
+        `แอป Android ยังไม่ได้เปิดรับสิทธิ์ Google Scopes ใน MainActivity (ModifiedMainActivityForSocialLoginPlugin) [webClientId: ${GOOGLE_WEB_CLIENT_ID}]`
       );
     }
 
-    throw err instanceof Error ? err : new Error(rawMsg || 'ไม่สามารถเชื่อมต่อบัญชี Google ได้');
+    const diagSuffix = rawMsg.includes(GOOGLE_WEB_CLIENT_ID)
+      ? ''
+      : ` [webClientId: ${GOOGLE_WEB_CLIENT_ID}]`;
+    throw new Error(`${rawMsg || 'ไม่สามารถเชื่อมต่อบัญชี Google ได้'}${diagSuffix}`);
   }
 }
 

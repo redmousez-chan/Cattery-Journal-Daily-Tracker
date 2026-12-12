@@ -7,8 +7,10 @@ import {
   ScanFace,
   Unlock,
 } from 'lucide-react';
+import { Capacitor } from '@capacitor/core';
 import { isValidFourDigitPin, readStoredAppPin } from '../services/appPinStorage';
 import {
+  NATIVE_BIOMETRIC_CREDENTIAL_ID,
   getBiometricEnvironmentStatus,
   verifyDeviceBiometric,
 } from '../services/biometricLock';
@@ -34,10 +36,13 @@ export const AppLockScreen: React.FC<AppLockScreenProps> = ({
   onUnlock,
   onBypassBiometric,
 }) => {
+  const isNativePlatform = Capacitor.isNativePlatform();
   const resolvedExpectedPin = isValidFourDigitPin(expectedPin)
     ? expectedPin
     : readStoredAppPin();
-  const hasBiometric = Boolean(biometricEnabled && biometricCredentialId);
+  const effectiveCredentialId =
+    biometricCredentialId || (isNativePlatform ? NATIVE_BIOMETRIC_CREDENTIAL_ID : '');
+  const hasBiometric = Boolean(biometricEnabled && effectiveCredentialId);
   const hasPin = Boolean(pinEnabled && resolvedExpectedPin.length === 4);
 
   const [pin, setPin] = useState('');
@@ -47,7 +52,7 @@ export const AppLockScreen: React.FC<AppLockScreenProps> = ({
   const [biometricSupported, setBiometricSupported] = useState<boolean>(false);
   const [biometricFailed, setBiometricFailed] = useState(false);
 
-  // Check PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable() on mount
+  // Check native BiometricAuth.checkBiometry() or WebAuthn availability on mount
   useEffect(() => {
     if (!hasBiometric) {
       setCheckingEnv(false);
@@ -64,7 +69,7 @@ export const AppLockScreen: React.FC<AppLockScreenProps> = ({
         setBiometricSupported(Boolean(status?.supported));
         setCheckingEnv(false);
 
-        // If ONLY biometric is enabled (no PIN) and device/browser doesn't support WebAuthn, never trap user
+        // If ONLY biometric is enabled (no PIN) and device/browser doesn't support biometrics, never trap user
         if (!status?.supported && !hasPin) {
           onBypassBiometric?.();
           onUnlock();
@@ -87,11 +92,11 @@ export const AppLockScreen: React.FC<AppLockScreenProps> = ({
   }, [hasBiometric, hasPin, onBypassBiometric, onUnlock]);
 
   const handleBiometricUnlock = useCallback(async () => {
-    if (!biometricCredentialId || verifyingBiometric) return;
+    if (!effectiveCredentialId || verifyingBiometric) return;
     setVerifyingBiometric(true);
     setError('');
     try {
-      const ok = await verifyDeviceBiometric(biometricCredentialId);
+      const ok = await verifyDeviceBiometric(effectiveCredentialId);
       if (ok) {
         onUnlock();
       } else {
@@ -112,7 +117,7 @@ export const AppLockScreen: React.FC<AppLockScreenProps> = ({
     } finally {
       setVerifyingBiometric(false);
     }
-  }, [biometricCredentialId, verifyingBiometric, hasPin, onUnlock]);
+  }, [effectiveCredentialId, verifyingBiometric, hasPin, onUnlock]);
 
   const handleDigit = (digit: string) => {
     if (!resolvedExpectedPin || pin.length >= 4) return;
