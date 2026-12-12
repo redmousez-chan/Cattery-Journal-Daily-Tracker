@@ -172,10 +172,17 @@ async function requestNativeGoogleAccessToken(options: {
   displayName: string;
 }> {
   try {
-    const result = await FirebaseAuthentication.signInWithGoogle({
-      useCredentialManager: false,
-      scopes: options.scopes,
-    });
+    const cleanScopes = options.scopes.filter((s) => s.startsWith('https://'));
+    const result = await FirebaseAuthentication.signInWithGoogle(
+      cleanScopes.length > 0
+        ? {
+            useCredentialManager: false,
+            scopes: cleanScopes,
+          }
+        : {
+            useCredentialManager: false,
+          }
+    );
 
     const accessToken = result?.credential?.accessToken || '';
 
@@ -409,6 +416,13 @@ export function clearMemoryTokens() {
 
 export async function signOutWorkspace() {
   clearMemoryTokens();
+  if (isCapacitorNativePlatform()) {
+    try {
+      await FirebaseAuthentication.signOut();
+    } catch {
+      // ignore native sign-out error
+    }
+  }
   if (!auth) return;
   await signOut(auth);
 }
@@ -1139,8 +1153,6 @@ export async function connectGoogleFitAccount(): Promise<{
   accessToken: string;
 }> {
   const connected = await connectGoogleWorkspaceAccount('personal', [
-    'email',
-    'profile',
     'https://www.googleapis.com/auth/fitness.activity.read',
     'https://www.googleapis.com/auth/fitness.sleep.read',
     'https://www.googleapis.com/auth/fitness.heart_rate.read',

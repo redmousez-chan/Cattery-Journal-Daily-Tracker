@@ -35,7 +35,7 @@ import type {
   ShoppingCategory,
 } from '../types/journal';
 
-export const APP_VERSION = '2.2.4';
+export const APP_VERSION = '2.2.5';
 
 export interface DimensionMeta {
   id: LifeDimension;

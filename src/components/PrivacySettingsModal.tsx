@@ -1549,8 +1549,6 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
       return existingToken;
     }
     const connected = await connectGoogleWorkspaceAccount('personal', [
-      'email',
-      'profile',
       'https://www.googleapis.com/auth/drive.file',
     ]);
     setDriveConnectedEmail(connected.email);
@@ -1573,8 +1571,6 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
     setDriveBusy(true);
     try {
       const connected = await connectGoogleWorkspaceAccount('personal', [
-        'email',
-        'profile',
         'https://www.googleapis.com/auth/drive.file',
       ]);
       setDriveConnectedEmail(connected.email);
