@@ -276,17 +276,13 @@ export async function requestGoogleCalendarTokenGIS(options?: {
       ? [GOOGLE_CALENDAR_READONLY_SCOPE, GOOGLE_CALENDAR_EVENTS_SCOPE]
       : [GOOGLE_CALENDAR_READONLY_SCOPE];
 
-    const { accessToken, email } = await requestNativeGoogleAccessToken({
+    const { accessToken } = await requestNativeGoogleAccessToken({
       scopes: nativeScopes,
     });
 
     activeCalendarGisToken = accessToken;
     activeCalendarGisExpiresAt = Date.now() + 50 * 60 * 1000;
     activeCalendarGisHasWriteScope = needsWrite;
-    activeAccessToken = accessToken;
-    if (email && email !== 'unknown@gmail.com') {
-      tokenCacheByEmail.set(email.toLowerCase(), accessToken);
-    }
     return accessToken;
   }
 

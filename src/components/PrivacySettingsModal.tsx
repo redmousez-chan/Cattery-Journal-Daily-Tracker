@@ -1596,7 +1596,7 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
       onRequestPro?.('sync');
       return;
     }
-    if (!googleOAuthReady && !getAnyActiveWorkspaceToken()) {
+    if (!googleOAuthReady && !getAnyActiveWorkspaceToken() && !isCapacitorNativePlatform()) {
       notify(missingGoogleClientMsg);
       onActionToast?.(
         isEn ? 'Google Drive (Optional Add-On)' : 'Google Drive (ฟีเจอร์เสริม)',
@@ -1667,7 +1667,7 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
       onRequestPro?.('sync');
       return;
     }
-    if (!googleOAuthReady && !getAnyActiveWorkspaceToken()) {
+    if (!googleOAuthReady && !getAnyActiveWorkspaceToken() && !isCapacitorNativePlatform()) {
       notify(missingGoogleClientMsg);
       onActionToast?.(
         isEn ? 'Google Drive (Optional Add-On)' : 'Google Drive (ฟีเจอร์เสริม)',
