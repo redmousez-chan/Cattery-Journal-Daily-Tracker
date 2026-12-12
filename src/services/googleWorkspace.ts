@@ -97,7 +97,13 @@ export function getMissingGoogleClientIdMessage(isEn: boolean): string {
     : 'ฟีเจอร์เสริมนี้ต้องตั้งค่า Google OAuth Client ID เพิ่มเติม (สามารถใช้การซิงก์ผ่าน Cloud Backup ด้านบนแทนได้ทันที)';
 }
 
-// In-memory only OAuth token store (never written to localStorage/sessionStorage)
+export const GOOGLE_CALENDAR_NATIVE_SCOPES = [
+  GOOGLE_CALENDAR_READONLY_SCOPE,
+  GOOGLE_CALENDAR_EVENTS_SCOPE,
+];
+
+const CALENDAR_TOKEN_STORAGE_KEY = 'cattery_google_calendar_token_v1';
+
 const tokenCacheByEmail = new Map<string, string>();
 let activeAccessToken: string | null = null;
 let activeCalendarGisToken: string | null = null;
@@ -105,6 +111,71 @@ let activeCalendarGisExpiresAt = 0;
 let activeCalendarGisHasWriteScope = false;
 let isSigningIn = false;
 let gisScriptLoadPromise: Promise<void> | null = null;
+
+function readCachedCalendarToken(): {
+  accessToken: string;
+  expiresAt: number;
+  hasWriteScope: boolean;
+} | null {
+  try {
+    if (typeof window === 'undefined' || !window.localStorage) return null;
+    const raw = window.localStorage.getItem(CALENDAR_TOKEN_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as {
+      accessToken?: unknown;
+      expiresAt?: unknown;
+      hasWriteScope?: unknown;
+    };
+    if (
+      typeof parsed?.accessToken === 'string' &&
+      parsed.accessToken.trim() &&
+      typeof parsed.expiresAt === 'number' &&
+      parsed.expiresAt > Date.now() + 30_000
+    ) {
+      return {
+        accessToken: parsed.accessToken.trim(),
+        expiresAt: parsed.expiresAt,
+        hasWriteScope: Boolean(parsed.hasWriteScope),
+      };
+    }
+  } catch {
+    // ignore storage errors
+  }
+  return null;
+}
+
+function saveCachedCalendarToken(
+  accessToken: string,
+  expiresAt: number,
+  hasWriteScope: boolean
+): void {
+  activeCalendarGisToken = accessToken;
+  activeCalendarGisExpiresAt = expiresAt;
+  activeCalendarGisHasWriteScope = hasWriteScope;
+  try {
+    if (typeof window !== 'undefined' && window.localStorage) {
+      window.localStorage.setItem(
+        CALENDAR_TOKEN_STORAGE_KEY,
+        JSON.stringify({ accessToken, expiresAt, hasWriteScope })
+      );
+    }
+  } catch {
+    // ignore storage quota errors
+  }
+}
+
+function clearCachedCalendarToken(): void {
+  activeCalendarGisToken = null;
+  activeCalendarGisExpiresAt = 0;
+  activeCalendarGisHasWriteScope = false;
+  try {
+    if (typeof window !== 'undefined' && window.localStorage) {
+      window.localStorage.removeItem(CALENDAR_TOKEN_STORAGE_KEY);
+    }
+  } catch {
+    // ignore storage errors
+  }
+}
 
 function loadGoogleIdentityServicesScript(): Promise<void> {
   if (typeof window === 'undefined') {
@@ -251,8 +322,9 @@ async function requestNativeGoogleAccessToken(options: {
 }
 
 /**
- * Request an in-memory Google Calendar OAuth access token.
- * - On Native Android/iOS (Capacitor): uses @capacitor-firebase/authentication with useCredentialManager: false and calendar.readonly scope.
+ * Request a Google Calendar OAuth access token.
+ * - On Native Android/iOS (Capacitor): strictly uses @capacitor-firebase/authentication with
+ *   useCredentialManager: false and Calendar scopes (never Google Identity Services).
  * - On Web browsers: uses Google Identity Services (GIS) popup.
  */
 export async function requestGoogleCalendarTokenGIS(options?: {
@@ -260,6 +332,15 @@ export async function requestGoogleCalendarTokenGIS(options?: {
   writeAccess?: boolean;
 }): Promise<string> {
   const needsWrite = Boolean(options?.writeAccess);
+
+  if (!activeCalendarGisToken) {
+    const restored = readCachedCalendarToken();
+    if (restored) {
+      activeCalendarGisToken = restored.accessToken;
+      activeCalendarGisExpiresAt = restored.expiresAt;
+      activeCalendarGisHasWriteScope = restored.hasWriteScope;
+    }
+  }
 
   if (
     !options?.forcePrompt &&
@@ -270,19 +351,13 @@ export async function requestGoogleCalendarTokenGIS(options?: {
     return activeCalendarGisToken;
   }
 
-  // Native Android / iOS (Capacitor): request Google Calendar scope via @capacitor-firebase/authentication
+  // Native Android / iOS (Capacitor): request Calendar scopes directly via @capacitor-firebase/authentication
   if (isCapacitorNativePlatform()) {
-    const nativeScopes = needsWrite
-      ? [GOOGLE_CALENDAR_READONLY_SCOPE, GOOGLE_CALENDAR_EVENTS_SCOPE]
-      : [GOOGLE_CALENDAR_READONLY_SCOPE];
-
     const { accessToken } = await requestNativeGoogleAccessToken({
-      scopes: nativeScopes,
+      scopes: GOOGLE_CALENDAR_NATIVE_SCOPES,
     });
 
-    activeCalendarGisToken = accessToken;
-    activeCalendarGisExpiresAt = Date.now() + 50 * 60 * 1000;
-    activeCalendarGisHasWriteScope = needsWrite;
+    saveCachedCalendarToken(accessToken, Date.now() + 50 * 60 * 1000, true);
     return accessToken;
   }
 
@@ -404,9 +479,7 @@ export function getCurrentGoogleUserEmail(): string | null {
 
 export function clearMemoryTokens() {
   activeAccessToken = null;
-  activeCalendarGisToken = null;
-  activeCalendarGisExpiresAt = 0;
-  activeCalendarGisHasWriteScope = false;
+  clearCachedCalendarToken();
   tokenCacheByEmail.clear();
 }
 
@@ -433,15 +506,12 @@ export async function connectGoogleWorkspaceAccount(
   role: EmailAccountRole;
 }> {
   // 1. Native Android / iOS (Capacitor): request OAuth scopes via @capacitor-firebase/authentication
-  // Never call signInWithPopup or signInWithRedirect on native mobile (avoids firebaseapp.com browser errors)
+  // Never call Google Identity Services (initTokenClient) or signInWithPopup on native mobile
   if (isCapacitorNativePlatform()) {
     const nativeScopes =
       nativeCustomScopes && nativeCustomScopes.length > 0
         ? nativeCustomScopes
-        : [
-            GOOGLE_CALENDAR_READONLY_SCOPE,
-            'https://www.googleapis.com/auth/gmail.readonly',
-          ];
+        : GOOGLE_CALENDAR_NATIVE_SCOPES;
 
     isSigningIn = true;
     try {
@@ -449,16 +519,19 @@ export async function connectGoogleWorkspaceAccount(
         scopes: nativeScopes,
       });
 
-      activeAccessToken = accessToken;
-      tokenCacheByEmail.set(email.toLowerCase(), accessToken);
-      if (
+      const isCalendarScopes =
         nativeScopes.includes(GOOGLE_CALENDAR_READONLY_SCOPE) ||
-        nativeScopes.includes(GOOGLE_CALENDAR_EVENTS_SCOPE)
-      ) {
-        activeCalendarGisToken = accessToken;
-        activeCalendarGisExpiresAt = Date.now() + 50 * 60 * 1000;
-        activeCalendarGisHasWriteScope = nativeScopes.includes(GOOGLE_CALENDAR_EVENTS_SCOPE);
+        nativeScopes.includes(GOOGLE_CALENDAR_EVENTS_SCOPE);
+      if (isCalendarScopes) {
+        saveCachedCalendarToken(
+          accessToken,
+          Date.now() + 50 * 60 * 1000,
+          nativeScopes.includes(GOOGLE_CALENDAR_EVENTS_SCOPE)
+        );
+      } else {
+        activeAccessToken = accessToken;
       }
+      tokenCacheByEmail.set(email.toLowerCase(), accessToken);
 
       return {
         email,
@@ -558,6 +631,9 @@ export async function fetchGoogleCalendarEvents(
     if (!res.ok) {
       if (calId === 'primary') {
         primaryFailedStatus = res.status;
+        if (res.status === 401) {
+          clearCachedCalendarToken();
+        }
       }
       continue;
     }

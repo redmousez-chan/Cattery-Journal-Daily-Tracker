@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { TimePickerInput } from './TimePickerInput';
-import { navigateToPublicRoute } from '../utils/publicRoute';
+import { PrivacyPolicyPage } from './PrivacyPolicyPage';
 import {
   FONT_CHOICE_OPTIONS,
   applyRootFontSizeToDocument,
@@ -473,6 +473,7 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
   const [biometricIsNative, setBiometricIsNative] = useState(false);
   const [biometricBusy, setBiometricBusy] = useState(false);
   const [biometricErrorMsg, setBiometricErrorMsg] = useState('');
+  const [showPrivacyPolicyModal, setShowPrivacyPolicyModal] = useState(false);
   const [updatingApp, setUpdatingApp] = useState(false);
   const [notifPermission, setNotifPermission] = useState<PhoneNotificationPermission>(() => {
     try {
@@ -595,6 +596,17 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
       active = false;
     };
   }, [isOpen, initialTab, state?.userName]);
+
+  useEffect(() => {
+    if (!showPrivacyPolicyModal) return;
+    const handleCloseTopmost = (e: Event) => {
+      if (e.defaultPrevented) return;
+      setShowPrivacyPolicyModal(false);
+      e.preventDefault();
+    };
+    window.addEventListener('cattery:close-topmost-modal', handleCloseTopmost);
+    return () => window.removeEventListener('cattery:close-topmost-modal', handleCloseTopmost);
+  }, [showPrivacyPolicyModal]);
 
   const goalsSections = useMemo(
     () => (state.goalsConfig && state.goalsConfig.length > 0 ? state.goalsConfig : DEFAULT_GOALS_SECTIONS),
@@ -921,26 +933,39 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
       const { email, displayName, accessToken } = await connectGoogleWorkspaceAccount(role);
       const roleLabel =
         role === 'work' ? (isEn ? 'Work' : 'งาน') : isEn ? 'Personal' : 'ส่วนตัว';
+      const isNative = isCapacitorNativePlatform();
 
       let gmailOk = false;
       let gmailErr = '';
-      try {
-        const accountSummary = await fetchGmailSummary(accessToken, email, displayName, role);
-        onUpsertEmailAccount?.(accountSummary);
-        gmailOk = true;
-      } catch (e: any) {
-        gmailErr = e?.message || 'Gmail sync failed';
+      if (!isNative) {
+        try {
+          const accountSummary = await fetchGmailSummary(accessToken, email, displayName, role);
+          onUpsertEmailAccount?.(accountSummary);
+          gmailOk = true;
+        } catch (e: any) {
+          gmailErr = e?.message || 'Gmail sync failed';
+        }
       }
 
       const now = new Date();
-      const timeMin = new Date(now.getFullYear(), now.getMonth() - 1, 1).toISOString();
-      const timeMax = new Date(now.getFullYear(), now.getMonth() + 4, 0, 23, 59, 59).toISOString();
+      const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0);
+      const timeMin = new Date(startOfToday.getTime() - 24 * 3600 * 1000).toISOString();
+      const timeMax = new Date(startOfToday.getTime() + 35 * 24 * 3600 * 1000).toISOString();
       let calCount = 0;
+      let todayCount = 0;
+      let weekCount = 0;
       let calErr = '';
       try {
         const gcalEvents = await fetchGoogleCalendarEvents(accessToken, role, timeMin, timeMax);
-        onMergeCalendarEvents?.(gcalEvents);
+        onMergeCalendarEvents?.(gcalEvents, 'google');
         calCount = gcalEvents.length;
+        const weekEndKey = formatLocalDateKey(
+          new Date(startOfToday.getTime() + 7 * 24 * 3600 * 1000)
+        );
+        todayCount = gcalEvents.filter((ev) => ev.date === todayKey).length;
+        weekCount = gcalEvents.filter(
+          (ev) => ev.date >= todayKey && ev.date <= weekEndKey
+        ).length;
       } catch (e: any) {
         calErr = e?.message || 'Calendar sync failed';
       }
@@ -955,15 +980,15 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
         );
       } else {
         const msg = isEn
-          ? `Connected ${roleLabel} (${email}) — synced ${calCount} Google Calendar events.`
-          : `เชื่อมต่อบัญชี${roleLabel} (${email}) แล้ว · ดึงกิจกรรม Google Calendar มา ${calCount} รายการ`;
+          ? `Connected ${roleLabel} (${email}) — today: ${todayCount}, this week: ${weekCount} (${calCount} Calendar events).`
+          : `เชื่อมต่อบัญชี${roleLabel} (${email}) สำเร็จ · วันนี้ ${todayCount} นัด · สัปดาห์นี้ ${weekCount} นัด (รวม ${calCount} รายการ)`;
         notify(msg);
         onActionToast?.(
-          isEn ? 'Google Workspace Synced' : 'ซิงก์ Gmail & ปฏิทินสำเร็จ',
+          isEn ? 'Google Calendar Synced' : 'ซิงก์ Google Calendar สำเร็จ',
           msg
         );
       }
-      if (!gmailOk && gmailErr && !calErr) {
+      if (!isNative && !gmailOk && gmailErr && !calErr) {
         notify(
           isEn
             ? `Synced ${calCount} Calendar events, but Gmail could not load: ${gmailErr}`
@@ -2097,19 +2122,14 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                 </div>
               )}
 
-              <a
-                href="/privacy"
-                onClick={(e) => {
-                  if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
-                  e.preventDefault();
-                  onClose();
-                  navigateToPublicRoute('/privacy', state.language);
-                }}
+              <button
+                type="button"
+                onClick={() => setShowPrivacyPolicyModal(true)}
                 className="inline-flex items-center gap-1 text-[11px] font-medium text-[#2F6B4F] dark:text-[#7AC49D] hover:underline"
               >
                 <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
                 <span>{isEn ? 'Privacy Policy' : 'นโยบายความเป็นส่วนตัว (Privacy Policy)'}</span>
-              </a>
+              </button>
               {/* Silent 20 consecutive taps unlocks Developer Pro Access switch */}
               <button
                 type="button"
@@ -5322,16 +5342,11 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
 
                   <hr className="border-black/8 dark:border-white/10" />
 
-                  {/* Public Privacy Policy Link Card */}
-                  <a
-                    href="/privacy"
-                    onClick={(e) => {
-                      if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
-                      e.preventDefault();
-                      onClose();
-                      navigateToPublicRoute('/privacy', state.language);
-                    }}
-                    className="w-full p-3.5 rounded-2xl bg-[#FAF8F4] dark:bg-white/5 border border-black/8 dark:border-white/10 hover:border-[#2F6B4F]/50 flex items-center justify-between gap-3 transition-colors"
+                  {/* In-App Privacy Policy Card */}
+                  <button
+                    type="button"
+                    onClick={() => setShowPrivacyPolicyModal(true)}
+                    className="w-full text-left p-3.5 rounded-2xl bg-[#FAF8F4] dark:bg-white/5 border border-black/8 dark:border-white/10 hover:border-[#2F6B4F]/50 flex items-center justify-between gap-3 transition-colors"
                   >
                     <div className="flex items-center gap-3 min-w-0">
                       <div className="w-9 h-9 rounded-xl bg-[#2F6B4F]/12 text-[#2F6B4F] dark:text-[#7AC49D] flex items-center justify-center shrink-0">
@@ -5349,7 +5364,7 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                       </div>
                     </div>
                     <ChevronRight className="w-4 h-4 text-[#5E6B63] shrink-0" />
-                  </a>
+                  </button>
 
                   <hr className="border-black/8 dark:border-white/10" />
 
@@ -5459,21 +5474,16 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                           : 'เช็กอัปเดตเวอร์ชันล่าสุด / ล้างแคช'}
                       </span>
                     </button>
-                    <a
-                      href="/privacy"
-                      onClick={(e) => {
-                        if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
-                        e.preventDefault();
-                        onClose();
-                        navigateToPublicRoute('/privacy', state.language);
-                      }}
+                    <button
+                      type="button"
+                      onClick={() => setShowPrivacyPolicyModal(true)}
                       className="w-full min-h-[38px] px-3 rounded-xl border border-[#2F6B4F]/25 bg-white dark:bg-[#17211C] text-xs font-semibold text-[#2F6B4F] dark:text-[#7AC49D] hover:border-[#2F6B4F] flex items-center justify-center gap-1.5 transition-colors"
                     >
                       <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
                       <span>
-                        {isEn ? 'Read Privacy Policy (/privacy)' : 'อ่านนโยบายความเป็นส่วนตัว (/privacy)'}
+                        {isEn ? 'Read Privacy Policy' : 'อ่านนโยบายความเป็นส่วนตัว'}
                       </span>
-                    </a>
+                    </button>
                   </div>
 
                   {/* App Guide & First-Time Onboarding */}
@@ -6218,6 +6228,20 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
               </button>
             </div>
           </div>
+        </div>
+      )}
+
+      {showPrivacyPolicyModal && (
+        <div
+          className="fixed inset-0 z-[160] bg-[#FAF8F4] dark:bg-[#101714] overflow-y-auto overscroll-y-contain"
+          role="dialog"
+          aria-modal="true"
+          aria-label={isEn ? 'Privacy Policy' : 'นโยบายความเป็นส่วนตัว'}
+        >
+          <PrivacyPolicyPage
+            initialLanguage={state.language}
+            onBack={() => setShowPrivacyPolicyModal(false)}
+          />
         </div>
       )}
     </div>

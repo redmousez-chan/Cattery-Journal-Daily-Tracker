@@ -231,8 +231,8 @@ function buildCappedCatZones(
     }
   }
 
-  // 3. Preserve existing active scene placements on routine updates (not shuffle) if room has space
-  if (opts.preserveExisting && !opts.isShuffle) {
+  // 3. Preserve existing active scene placements ONLY when user has more cats than fit in one room
+  if (opts.preserveExisting && !opts.isShuffle && list.length > MAX_CATS_PER_SCENE) {
     for (const cat of list) {
       if (placed.has(cat.id)) continue;
       if (cat.preferredScene && validSceneSet.has(cat.preferredScene)) continue;
@@ -243,23 +243,38 @@ function buildCappedCatZones(
     }
   }
 
-  // 4. Fill remaining open slots evenly across all unlocked scenes (max 6 per scene)
+  // 4. Prioritize unlocked present cats (including secret cats like Crystal) together in the main Living Room first (up to 6 per room),
+  //    then overflow naturally into Bedroom -> Garden -> Study Room when more than 6 cats are unlocked.
   const remaining = list.filter((c) => !placed.has(c.id));
-  const rotationCandidates = opts.isShuffle
-    ? [
-        ...fisherYatesShuffle(remaining.filter((c) => prevZones[c.id] === 'resting')),
-        ...fisherYatesShuffle(remaining.filter((c) => prevZones[c.id] !== 'resting')),
-      ]
-    : fisherYatesShuffle(remaining);
+  const unlockedPresentRemaining = remaining.filter((c) => c.unlocked && !c.isRunaway);
+  const otherRemaining = remaining.filter((c) => !c.unlocked || c.isRunaway);
 
-  for (const cat of rotationCandidates) {
+  const orderedRemaining =
+    opts.isShuffle && list.length > MAX_CATS_PER_SCENE
+      ? [
+          ...fisherYatesShuffle(
+            unlockedPresentRemaining.filter((c) => prevZones[c.id] === 'resting')
+          ),
+          ...fisherYatesShuffle(
+            unlockedPresentRemaining.filter((c) => prevZones[c.id] !== 'resting')
+          ),
+          ...fisherYatesShuffle(otherRemaining),
+        ]
+      : [...unlockedPresentRemaining, ...otherRemaining];
+
+  for (const cat of orderedRemaining) {
     const openScenes = safeScenes.filter((s) => buckets[s].length < MAX_CATS_PER_SCENE);
     if (openScenes.length === 0) break;
-    openScenes.sort((a, b) => buckets[a].length - buckets[b].length);
-    const minCount = buckets[openScenes[0]].length;
-    const tied = openScenes.filter((s) => buckets[s].length === minCount);
-    const chosen = tied[Math.floor(Math.random() * tied.length)];
-    tryPlace(cat.id, chosen);
+    if (opts.isShuffle && list.length > MAX_CATS_PER_SCENE) {
+      openScenes.sort((a, b) => buckets[a].length - buckets[b].length);
+      const minCount = buckets[openScenes[0]].length;
+      const tied = openScenes.filter((s) => buckets[s].length === minCount);
+      const chosen = tied[Math.floor(Math.random() * tied.length)];
+      tryPlace(cat.id, chosen);
+    } else {
+      // Keep all unlocked cats (1..6) together in the primary room ('room') first so every unlocked cat is visible simultaneously
+      tryPlace(cat.id, openScenes[0]);
+    }
   }
 
   const result: Record<string, CatZoneAssignment> = {};
@@ -430,9 +445,11 @@ export const CatLivingRoom: React.FC<CatLivingRoomProps> = ({
       cats
         .map(
           (c) =>
-            `${c.id}:${c.preferredScene || ''}:${c.preferredSceneUpdatedAt || 0}:${
-              c.roomPos ? 1 : 0
-            }${c.bedroomPos ? 1 : 0}${c.gardenPos ? 1 : 0}${c.studyPos ? 1 : 0}`
+            `${c.id}:${c.unlocked ? 1 : 0}:${c.isRunaway ? 1 : 0}:${c.preferredScene || ''}:${
+              c.preferredSceneUpdatedAt || 0
+            }:${c.roomPos ? 1 : 0}${c.bedroomPos ? 1 : 0}${c.gardenPos ? 1 : 0}${
+              c.studyPos ? 1 : 0
+            }`
         )
         .join('|'),
     [cats]
