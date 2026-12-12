@@ -149,6 +149,7 @@ function saveCachedCalendarToken(
   expiresAt: number,
   hasWriteScope: boolean
 ): void {
+  activeAccessToken = accessToken;
   activeCalendarGisToken = accessToken;
   activeCalendarGisExpiresAt = expiresAt;
   activeCalendarGisHasWriteScope = hasWriteScope;
@@ -353,11 +354,17 @@ export async function requestGoogleCalendarTokenGIS(options?: {
 
   // Native Android / iOS (Capacitor): request Calendar scopes directly via @capacitor-firebase/authentication
   if (isCapacitorNativePlatform()) {
-    const { accessToken } = await requestNativeGoogleAccessToken({
+    if (options?.forcePrompt) {
+      clearCachedCalendarToken();
+    }
+    const { accessToken, email } = await requestNativeGoogleAccessToken({
       scopes: GOOGLE_CALENDAR_NATIVE_SCOPES,
     });
 
     saveCachedCalendarToken(accessToken, Date.now() + 50 * 60 * 1000, true);
+    if (email) {
+      tokenCacheByEmail.set(email.toLowerCase(), accessToken);
+    }
     return accessToken;
   }
 
@@ -462,13 +469,34 @@ export function getTokenForEmail(email?: string): string | null {
     const t = tokenCacheByEmail.get(email.toLowerCase());
     if (t) return t;
   }
-  return activeAccessToken;
+  if (activeAccessToken) return activeAccessToken;
+  if (activeCalendarGisToken && Date.now() < activeCalendarGisExpiresAt - 30_000) {
+    return activeCalendarGisToken;
+  }
+  const restored = readCachedCalendarToken();
+  if (restored) {
+    activeCalendarGisToken = restored.accessToken;
+    activeCalendarGisExpiresAt = restored.expiresAt;
+    activeCalendarGisHasWriteScope = restored.hasWriteScope;
+    return restored.accessToken;
+  }
+  return null;
 }
 
 export function getAnyActiveWorkspaceToken(): string | null {
   if (activeAccessToken) return activeAccessToken;
   for (const val of tokenCacheByEmail.values()) {
     if (val) return val;
+  }
+  if (activeCalendarGisToken && Date.now() < activeCalendarGisExpiresAt - 30_000) {
+    return activeCalendarGisToken;
+  }
+  const restored = readCachedCalendarToken();
+  if (restored) {
+    activeCalendarGisToken = restored.accessToken;
+    activeCalendarGisExpiresAt = restored.expiresAt;
+    activeCalendarGisHasWriteScope = restored.hasWriteScope;
+    return restored.accessToken;
   }
   return null;
 }
@@ -631,7 +659,7 @@ export async function fetchGoogleCalendarEvents(
     if (!res.ok) {
       if (calId === 'primary') {
         primaryFailedStatus = res.status;
-        if (res.status === 401) {
+        if (res.status === 401 || res.status === 403) {
           clearCachedCalendarToken();
         }
       }

@@ -1367,9 +1367,9 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
     [cats]
   );
   const freeStarterCapReached = !isPro && unlockedStarterCatCount >= FREE_MAX_STARTER_CATS;
-  const bedroomRoomUnlocked = isPro;
-  const gardenRoomUnlocked = isPro;
-  const studyRoomUnlocked = isPro;
+  const bedroomRoomUnlocked = unlockedPersonalCount >= CAT_BEDROOM_UNLOCK_THRESHOLD;
+  const gardenRoomUnlocked = unlockedPersonalCount >= CAT_GARDEN_UNLOCK_THRESHOLD;
+  const studyRoomUnlocked = unlockedPersonalCount >= CAT_STUDY_UNLOCK_THRESHOLD;
 
   const isDedicatedSceneUnlocked = (s: CatSanctuaryScene): boolean => {
     if (s === 'bedroom') return bedroomRoomUnlocked;
@@ -1406,8 +1406,15 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
       : 'ห้องนั่งเล่น';
 
   const handleAssignCatToRoom = (cat: CompanionCat, targetScene: CatSanctuaryScene) => {
-    if (targetScene !== 'room' && !isPro) {
-      onRequestPro?.('rooms');
+    if (!isDedicatedSceneUnlocked(targetScene)) {
+      const threshold = getDedicatedSceneUnlockThreshold(targetScene);
+      const sceneName = getSceneLabel(targetScene);
+      onActionToast?.(
+        isEn ? `🔒 ${sceneName} is locked` : `🔒 "${sceneName}" ยังไม่ปลดล็อก`,
+        isEn
+          ? `Collect at least ${threshold} cats to unlock (${unlockedPersonalCount}/${threshold} cats).`
+          : `ต้องมีน้องแมวอย่างน้อย ${threshold} ตัวเพื่อปลดล็อก (ตอนนี้มี ${unlockedPersonalCount}/${threshold} ตัว)`
+      );
       return;
     }
 

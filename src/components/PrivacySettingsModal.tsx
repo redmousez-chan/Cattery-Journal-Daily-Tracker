@@ -883,13 +883,24 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
     }
     setSyncBusy(true);
     try {
-      const accessToken = await requestGoogleCalendarTokenGIS();
+      let accessToken = await requestGoogleCalendarTokenGIS();
       const now = new Date();
       const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0);
       const timeMin = new Date(startOfToday.getTime() - 24 * 3600 * 1000).toISOString();
       const timeMax = new Date(startOfToday.getTime() + 35 * 24 * 3600 * 1000).toISOString();
 
-      const gcalEvents = await fetchGoogleCalendarEvents(accessToken, 'personal', timeMin, timeMax);
+      let gcalEvents;
+      try {
+        gcalEvents = await fetchGoogleCalendarEvents(accessToken, 'personal', timeMin, timeMax);
+      } catch (firstErr: any) {
+        const firstMsg = String(firstErr?.message || '');
+        if (/ยังไม่ได้อนุญาตสิทธิ์เข้าถึง Google Calendar|401|403/i.test(firstMsg)) {
+          accessToken = await requestGoogleCalendarTokenGIS({ forcePrompt: true });
+          gcalEvents = await fetchGoogleCalendarEvents(accessToken, 'personal', timeMin, timeMax);
+        } else {
+          throw firstErr;
+        }
+      }
       onMergeCalendarEvents?.(gcalEvents, 'google');
 
       const weekEndDate = new Date(startOfToday.getTime() + 7 * 24 * 3600 * 1000);
@@ -1018,26 +1029,33 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
       const timeMin = new Date(now.getFullYear(), now.getMonth() - 1, 1).toISOString();
       const timeMax = new Date(now.getFullYear(), now.getMonth() + 4, 0, 23, 59, 59).toISOString();
 
+      const isNative = isCapacitorNativePlatform();
       let calCount = 0;
       let calErr = '';
-      try {
-        const updated = await fetchGmailSummary(
-          token,
-          account.email,
-          account.displayName,
-          account.role
-        );
-        onUpsertEmailAccount?.(updated);
-      } catch {
-        await handleConnectGoogleAccount(account.role);
-        return;
+      if (!isNative) {
+        try {
+          const updated = await fetchGmailSummary(
+            token,
+            account.email,
+            account.displayName,
+            account.role
+          );
+          onUpsertEmailAccount?.(updated);
+        } catch {
+          await handleConnectGoogleAccount(account.role);
+          return;
+        }
       }
 
       try {
         const gcalEvents = await fetchGoogleCalendarEvents(token, account.role, timeMin, timeMax);
-        onMergeCalendarEvents?.(gcalEvents);
+        onMergeCalendarEvents?.(gcalEvents, 'google');
         calCount = gcalEvents.length;
       } catch (e: any) {
+        if (isNative) {
+          await handleConnectGoogleAccount(account.role);
+          return;
+        }
         calErr = e?.message || '';
       }
 
@@ -4075,6 +4093,10 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                               <Lock className="w-2.5 h-2.5" />
                               <span>Cattery Pro</span>
                             </span>
+                          ) : isCapacitorNativePlatform() ? (
+                            <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-[#2F6B4F]/12 text-[#2F6B4F] dark:text-[#7AC49D]">
+                              Native · calendar.readonly
+                            </span>
                           ) : googleOAuthReady ? (
                             <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-[#2F6B4F]/12 text-[#2F6B4F] dark:text-[#7AC49D]">
                               GIS · calendar.readonly
@@ -4082,7 +4104,11 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                           ) : null}
                         </h3>
                         <p className="text-xs text-[#5E6B63] dark:text-[#98A69D] mt-0.5 leading-relaxed">
-                          {googleOAuthReady
+                          {isCapacitorNativePlatform()
+                            ? isEn
+                              ? 'Uses Android Native Google Sign-In (calendar.readonly & calendar.events) to sync your appointments directly into your Calendar and Daily Schedule.'
+                              : 'เชื่อมต่อผ่านระบบ Native Google Sign-In (สิทธิ์ปฏิทิน calendar.readonly) เพื่อดึงรายการนัดหมายของวันนี้และสัปดาห์นี้มาแสดงในหน้าปฏิทินและตารางประจำวันได้ทันที'
+                            : googleOAuthReady
                             ? isEn
                               ? 'Uses Google Identity Services (calendar.readonly) to pull today’s and this week’s appointments directly into your Calendar and Daily Schedule.'
                               : 'เชื่อมต่อผ่าน Google Identity Services (สิทธิ์อ่านปฏิทิน calendar.readonly) เพื่อดึงรายการนัดหมายของวันนี้และสัปดาห์นี้มาแสดงในหน้าปฏิทินและตารางประจำวันได้ทันที'

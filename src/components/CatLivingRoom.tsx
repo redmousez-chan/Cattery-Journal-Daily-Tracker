@@ -6,6 +6,9 @@ import {
   ShoppingBag,
 } from 'lucide-react';
 import {
+  CAT_BEDROOM_UNLOCK_THRESHOLD,
+  CAT_GARDEN_UNLOCK_THRESHOLD,
+  CAT_STUDY_UNLOCK_THRESHOLD,
   getCatCareStatus,
   getCatPlumpness,
   getCatStageInfo,
@@ -243,14 +246,16 @@ function buildCappedCatZones(
     }
   }
 
-  // 4. Prioritize unlocked present cats (including secret cats like Crystal) together in the main Living Room first (up to 6 per room),
-  //    then overflow naturally into Bedroom -> Garden -> Study Room when more than 6 cats are unlocked.
+  // 4. Prioritize unlocked present cats (including secret cats like Crystal).
+  //    - When only 1 room ('room') is unlocked (0–5 cats), all unlocked cats appear together in Living Room.
+  //    - When 2+ rooms are unlocked (6+ cats), distribute remaining unlocked cats evenly across all unlocked rooms
+  //      so no unlocked room ever appears empty.
   const remaining = list.filter((c) => !placed.has(c.id));
   const unlockedPresentRemaining = remaining.filter((c) => c.unlocked && !c.isRunaway);
   const otherRemaining = remaining.filter((c) => !c.unlocked || c.isRunaway);
 
   const orderedRemaining =
-    opts.isShuffle && list.length > MAX_CATS_PER_SCENE
+    opts.isShuffle && safeScenes.length > 1
       ? [
           ...fisherYatesShuffle(
             unlockedPresentRemaining.filter((c) => prevZones[c.id] === 'resting')
@@ -265,14 +270,18 @@ function buildCappedCatZones(
   for (const cat of orderedRemaining) {
     const openScenes = safeScenes.filter((s) => buckets[s].length < MAX_CATS_PER_SCENE);
     if (openScenes.length === 0) break;
-    if (opts.isShuffle && list.length > MAX_CATS_PER_SCENE) {
+    if (safeScenes.length > 1) {
       openScenes.sort((a, b) => buckets[a].length - buckets[b].length);
       const minCount = buckets[openScenes[0]].length;
-      const tied = openScenes.filter((s) => buckets[s].length === minCount);
-      const chosen = tied[Math.floor(Math.random() * tied.length)];
-      tryPlace(cat.id, chosen);
+      if (opts.isShuffle) {
+        const tied = openScenes.filter((s) => buckets[s].length === minCount);
+        const chosen = tied[Math.floor(Math.random() * tied.length)];
+        tryPlace(cat.id, chosen);
+      } else {
+        tryPlace(cat.id, openScenes[0]);
+      }
     } else {
-      // Keep all unlocked cats (1..6) together in the primary room ('room') first so every unlocked cat is visible simultaneously
+      // Only Living Room is unlocked: keep all unlocked cats together in 'room'
       tryPlace(cat.id, openScenes[0]);
     }
   }
@@ -293,7 +302,7 @@ function buildCappedCatZones(
 
 export const CatLivingRoom: React.FC<CatLivingRoomProps> = ({
   cats,
-  unlockedCatCount: _unlockedCatCount,
+  unlockedCatCount,
   selectedCatId,
   onSelectCat,
   onMoveCatPosition,
@@ -342,12 +351,18 @@ export const CatLivingRoom: React.FC<CatLivingRoomProps> = ({
     }
   }, [heartBurst]);
 
-  // 4-Room Cattery Pro Unlock:
-  // Scene 1: Living Room (Free)
-  // Scenes 2-4: Bedroom, Private Garden, Study Room (Cattery Pro)
-  const bedroomUnlocked = isPro;
-  const gardenUnlocked = isPro;
-  const studyUnlocked = isPro;
+  // 4-Room Cattery Unlock by Cat Count:
+  // Scene 1: Living Room (always unlocked, 1+ cats)
+  // Scene 2: Bedroom (6+ unlocked cats)
+  // Scene 3: Private Garden (12+ unlocked cats)
+  // Scene 4: Study Room (18+ unlocked cats)
+  const effectiveUnlockedCount =
+    typeof unlockedCatCount === 'number'
+      ? unlockedCatCount
+      : cats.filter((c) => c.unlocked).length;
+  const bedroomUnlocked = effectiveUnlockedCount >= CAT_BEDROOM_UNLOCK_THRESHOLD;
+  const gardenUnlocked = effectiveUnlockedCount >= CAT_GARDEN_UNLOCK_THRESHOLD;
+  const studyUnlocked = effectiveUnlockedCount >= CAT_STUDY_UNLOCK_THRESHOLD;
 
   const unlockedScenes = useMemo<CatSanctuaryScene[]>(() => {
     const list: CatSanctuaryScene[] = ['room'];
@@ -376,22 +391,28 @@ export const CatLivingRoom: React.FC<CatLivingRoomProps> = ({
   }, []);
 
   const showLockedHint = (target: 'bedroom' | 'garden' | 'study') => {
-    if (!isPro && onRequestPro) {
-      onRequestPro('rooms');
-      return;
-    }
-    const msg =
+    const threshold =
       target === 'bedroom'
-        ? isEn
-          ? '🔒 Unlock Cozy Bedroom with Cattery Pro'
-          : '🔒 อัปเกรด Cattery Pro เพื่อปลดล็อก "ห้องนอน"'
+        ? CAT_BEDROOM_UNLOCK_THRESHOLD
         : target === 'garden'
-        ? isEn
-          ? '🔒 Unlock Private Garden with Cattery Pro'
-          : '🔒 อัปเกรด Cattery Pro เพื่อปลดล็อก "สวนส่วนตัว"'
-        : isEn
-        ? '🔒 Unlock Study Room with Cattery Pro'
-        : '🔒 อัปเกรด Cattery Pro เพื่อปลดล็อก "ห้องทำงาน"';
+        ? CAT_GARDEN_UNLOCK_THRESHOLD
+        : CAT_STUDY_UNLOCK_THRESHOLD;
+    const missing = Math.max(1, threshold - effectiveUnlockedCount);
+    const roomNameEn =
+      target === 'bedroom'
+        ? 'Cozy Bedroom'
+        : target === 'garden'
+        ? 'Private Garden'
+        : 'Study Room';
+    const roomNameTh =
+      target === 'bedroom'
+        ? 'ห้องนอน'
+        : target === 'garden'
+        ? 'สวนส่วนตัว'
+        : 'ห้องทำงาน';
+    const msg = isEn
+      ? `🔒 Need at least ${threshold} cats to unlock "${roomNameEn}" (${effectiveUnlockedCount}/${threshold} cats · ${missing} more to go)`
+      : `🔒 ต้องมีน้องแมวอย่างน้อย ${threshold} ตัวเพื่อปลดล็อก "${roomNameTh}" (ตอนนี้มี ${effectiveUnlockedCount}/${threshold} ตัว · อีก ${missing} ตัว)`;
     setLockedNotice(msg);
     if (lockedNoticeTimerRef.current) window.clearTimeout(lockedNoticeTimerRef.current);
     lockedNoticeTimerRef.current = window.setTimeout(() => {
@@ -1246,7 +1267,7 @@ export const CatLivingRoom: React.FC<CatLivingRoomProps> = ({
           </span>
         </button>
 
-        {/* Scene 2: Bedroom (Cattery Pro) */}
+        {/* Scene 2: Bedroom (Unlocks at 6 cats) */}
         <button
           type="button"
           onClick={() => {
@@ -1264,8 +1285,8 @@ export const CatLivingRoom: React.FC<CatLivingRoomProps> = ({
                 ? `Bedroom (${bedroomCatCount})`
                 : `ห้องนอน (${bedroomCatCount} ตัว)`
               : isEn
-              ? 'Bedroom (Cattery Pro)'
-              : 'ห้องนอน (Cattery Pro)'
+              ? `Bedroom (Locked — requires ${CAT_BEDROOM_UNLOCK_THRESHOLD} cats)`
+              : `ห้องนอน (ล็อก — ต้องมีน้องแมว ${CAT_BEDROOM_UNLOCK_THRESHOLD} ตัว)`
           }
           title={
             bedroomUnlocked
@@ -1273,29 +1294,29 @@ export const CatLivingRoom: React.FC<CatLivingRoomProps> = ({
                 ? `Bedroom (${bedroomCatCount})`
                 : `ห้องนอน (${bedroomCatCount} ตัว)`
               : isEn
-              ? '🔒 Unlock Cozy Bedroom with Cattery Pro'
-              : '🔒 ปลดล็อกห้องนอนด้วย Cattery Pro'
+              ? `🔒 Unlock Cozy Bedroom at ${CAT_BEDROOM_UNLOCK_THRESHOLD} cats (${effectiveUnlockedCount}/${CAT_BEDROOM_UNLOCK_THRESHOLD})`
+              : `🔒 ปลดล็อกห้องนอนเมื่อมีน้องแมว ${CAT_BEDROOM_UNLOCK_THRESHOLD} ตัว (${effectiveUnlockedCount}/${CAT_BEDROOM_UNLOCK_THRESHOLD})`
           }
-          className={`relative h-8 px-2 sm:px-2.5 rounded-xl inline-flex items-center justify-center gap-1 text-xs font-semibold transition-all cursor-pointer ${
+          className={`relative h-8 px-2 sm:px-2.5 rounded-xl inline-flex items-center justify-center gap-1 text-xs font-semibold transition-all ${
             activeSceneKey === 'bedroom'
-              ? 'bg-[var(--accent)] text-white shadow-xs'
+              ? 'bg-[var(--accent)] text-white shadow-xs cursor-pointer'
               : bedroomUnlocked
-              ? 'text-[#1A2620] dark:text-[#E2EAE5] hover:bg-black/5 dark:hover:bg-white/10'
-              : 'text-[#9A6012] dark:text-[#F0B45A] opacity-80 hover:opacity-100'
+              ? 'text-[#1A2620] dark:text-[#E2EAE5] hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer'
+              : 'text-[#8C857B] dark:text-[#7E8A84] bg-black/[0.03] dark:bg-white/[0.04] opacity-55 cursor-not-allowed'
           }`}
         >
-          <span aria-hidden="true" className="text-sm leading-none">
+          <span aria-hidden="true" className={`text-sm leading-none ${!bedroomUnlocked ? 'grayscale' : ''}`}>
             🛏️
           </span>
           <span className="hidden md:inline whitespace-nowrap">
             {isEn ? 'Bedroom' : 'ห้องนอน'}
           </span>
           {!bedroomUnlocked && (
-            <Lock className="w-2.5 h-2.5 text-[#B5721A] dark:text-[#F0B45A] shrink-0" />
+            <Lock className="w-2.5 h-2.5 text-[#9A6012] dark:text-[#F0B45A] shrink-0" />
           )}
         </button>
 
-        {/* Scene 3: Private Garden (Cattery Pro) */}
+        {/* Scene 3: Private Garden (Unlocks at 12 cats) */}
         <button
           type="button"
           onClick={() => {
@@ -1313,8 +1334,8 @@ export const CatLivingRoom: React.FC<CatLivingRoomProps> = ({
                 ? `Garden (${gardenCatCount})`
                 : `สวนส่วนตัว (${gardenCatCount} ตัว)`
               : isEn
-              ? 'Private Garden (Cattery Pro)'
-              : 'สวนส่วนตัว (Cattery Pro)'
+              ? `Private Garden (Locked — requires ${CAT_GARDEN_UNLOCK_THRESHOLD} cats)`
+              : `สวนส่วนตัว (ล็อก — ต้องมีน้องแมว ${CAT_GARDEN_UNLOCK_THRESHOLD} ตัว)`
           }
           title={
             gardenUnlocked
@@ -1322,29 +1343,29 @@ export const CatLivingRoom: React.FC<CatLivingRoomProps> = ({
                 ? `Garden (${gardenCatCount})`
                 : `สวนส่วนตัว (${gardenCatCount} ตัว)`
               : isEn
-              ? '🔒 Unlock Private Garden with Cattery Pro'
-              : '🔒 ปลดล็อกสวนส่วนตัวด้วย Cattery Pro'
+              ? `🔒 Unlock Private Garden at ${CAT_GARDEN_UNLOCK_THRESHOLD} cats (${effectiveUnlockedCount}/${CAT_GARDEN_UNLOCK_THRESHOLD})`
+              : `🔒 ปลดล็อกสวนส่วนตัวเมื่อมีน้องแมว ${CAT_GARDEN_UNLOCK_THRESHOLD} ตัว (${effectiveUnlockedCount}/${CAT_GARDEN_UNLOCK_THRESHOLD})`
           }
-          className={`relative h-8 px-2 sm:px-2.5 rounded-xl inline-flex items-center justify-center gap-1 text-xs font-semibold transition-all cursor-pointer ${
+          className={`relative h-8 px-2 sm:px-2.5 rounded-xl inline-flex items-center justify-center gap-1 text-xs font-semibold transition-all ${
             activeSceneKey === 'garden'
-              ? 'bg-[var(--accent)] text-white shadow-xs'
+              ? 'bg-[var(--accent)] text-white shadow-xs cursor-pointer'
               : gardenUnlocked
-              ? 'text-[#1A2620] dark:text-[#E2EAE5] hover:bg-black/5 dark:hover:bg-white/10'
-              : 'text-[#9A6012] dark:text-[#F0B45A] opacity-80 hover:opacity-100'
+              ? 'text-[#1A2620] dark:text-[#E2EAE5] hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer'
+              : 'text-[#8C857B] dark:text-[#7E8A84] bg-black/[0.03] dark:bg-white/[0.04] opacity-55 cursor-not-allowed'
           }`}
         >
-          <span aria-hidden="true" className="text-sm leading-none">
+          <span aria-hidden="true" className={`text-sm leading-none ${!gardenUnlocked ? 'grayscale' : ''}`}>
             🌿
           </span>
           <span className="hidden md:inline whitespace-nowrap">
             {isEn ? 'Garden' : 'สวนส่วนตัว'}
           </span>
           {!gardenUnlocked && (
-            <Lock className="w-2.5 h-2.5 text-[#B5721A] dark:text-[#F0B45A] shrink-0" />
+            <Lock className="w-2.5 h-2.5 text-[#9A6012] dark:text-[#F0B45A] shrink-0" />
           )}
         </button>
 
-        {/* Scene 4: Study Room (Cattery Pro) */}
+        {/* Scene 4: Study Room (Unlocks at 18 cats) */}
         <button
           type="button"
           onClick={() => {
@@ -1362,8 +1383,8 @@ export const CatLivingRoom: React.FC<CatLivingRoomProps> = ({
                 ? `Study Room (${studyCatCount})`
                 : `ห้องทำงาน (${studyCatCount} ตัว)`
               : isEn
-              ? 'Study Room (Cattery Pro)'
-              : 'ห้องทำงาน (Cattery Pro)'
+              ? `Study Room (Locked — requires ${CAT_STUDY_UNLOCK_THRESHOLD} cats)`
+              : `ห้องทำงาน (ล็อก — ต้องมีน้องแมว ${CAT_STUDY_UNLOCK_THRESHOLD} ตัว)`
           }
           title={
             studyUnlocked
@@ -1371,25 +1392,25 @@ export const CatLivingRoom: React.FC<CatLivingRoomProps> = ({
                 ? `Study Room (${studyCatCount})`
                 : `ห้องทำงาน (${studyCatCount} ตัว)`
               : isEn
-              ? '🔒 Unlock Study Room with Cattery Pro'
-              : '🔒 ปลดล็อกห้องทำงานด้วย Cattery Pro'
+              ? `🔒 Unlock Study Room at ${CAT_STUDY_UNLOCK_THRESHOLD} cats (${effectiveUnlockedCount}/${CAT_STUDY_UNLOCK_THRESHOLD})`
+              : `🔒 ปลดล็อกห้องทำงานเมื่อมีน้องแมว ${CAT_STUDY_UNLOCK_THRESHOLD} ตัว (${effectiveUnlockedCount}/${CAT_STUDY_UNLOCK_THRESHOLD})`
           }
-          className={`relative h-8 px-2 sm:px-2.5 rounded-xl inline-flex items-center justify-center gap-1 text-xs font-semibold transition-all cursor-pointer ${
+          className={`relative h-8 px-2 sm:px-2.5 rounded-xl inline-flex items-center justify-center gap-1 text-xs font-semibold transition-all ${
             activeSceneKey === 'study'
-              ? 'bg-[var(--accent)] text-white shadow-xs'
+              ? 'bg-[var(--accent)] text-white shadow-xs cursor-pointer'
               : studyUnlocked
-              ? 'text-[#1A2620] dark:text-[#E2EAE5] hover:bg-black/5 dark:hover:bg-white/10'
-              : 'text-[#9A6012] dark:text-[#F0B45A] opacity-80 hover:opacity-100'
+              ? 'text-[#1A2620] dark:text-[#E2EAE5] hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer'
+              : 'text-[#8C857B] dark:text-[#7E8A84] bg-black/[0.03] dark:bg-white/[0.04] opacity-55 cursor-not-allowed'
           }`}
         >
-          <span aria-hidden="true" className="text-sm leading-none">
+          <span aria-hidden="true" className={`text-sm leading-none ${!studyUnlocked ? 'grayscale' : ''}`}>
             💻
           </span>
           <span className="hidden md:inline whitespace-nowrap">
             {isEn ? 'Study' : 'ห้องทำงาน'}
           </span>
           {!studyUnlocked && (
-            <Lock className="w-2.5 h-2.5 text-[#B5721A] dark:text-[#F0B45A] shrink-0" />
+            <Lock className="w-2.5 h-2.5 text-[#9A6012] dark:text-[#F0B45A] shrink-0" />
           )}
         </button>
       </div>
