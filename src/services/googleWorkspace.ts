@@ -1,4 +1,4 @@
-import { SocialLogin } from '@capgo/capacitor-social-login';
+import { FirebaseAuthentication } from '@capacitor-firebase/authentication';
 import {
   GoogleAuthProvider,
   onAuthStateChanged,
@@ -9,7 +9,6 @@ import {
 import {
   GOOGLE_WEB_CLIENT_ID,
   auth,
-  ensureNativeSocialLoginInitialized,
   isCapacitorNativePlatform,
 } from './firebaseCloudSync';
 import { formatLocalDateKey } from '../data/dimensions';
@@ -162,47 +161,23 @@ function loadGoogleIdentityServicesScript(): Promise<void> {
 }
 
 /**
- * Request an in-memory Google OAuth access token directly via @capgo/capacitor-social-login
- * on Native Android/iOS (Capacitor), avoiding Firebase signInWithPopup / signInWithRedirect.
+ * Request an in-memory Google OAuth access token directly via @capacitor-firebase/authentication
+ * on Native Android/iOS (Capacitor) with useCredentialManager: false (classic Google Play Services picker).
  */
 async function requestNativeGoogleAccessToken(options: {
   scopes: string[];
-  forceRefreshToken?: boolean;
 }): Promise<{
   accessToken: string;
   email: string;
   displayName: string;
 }> {
   try {
-    await ensureNativeSocialLoginInitialized();
-    // Clear any stale Android Credential Manager state before requesting Workspace / Calendar scopes
-    try {
-      await SocialLogin.logout({ provider: 'google' });
-    } catch {
-      // Ignore logout errors when no prior session exists
-    }
-    const res = await SocialLogin.login({
-      provider: 'google',
-      options: {
-        scopes: options.scopes,
-        forceRefreshToken: Boolean(options.forceRefreshToken),
-        style: 'standard',
-        filterByAuthorizedAccounts: false,
-        autoSelectEnabled: false,
-      },
+    const result = await FirebaseAuthentication.signInWithGoogle({
+      useCredentialManager: false,
+      scopes: options.scopes,
     });
 
-    const googleResult = res?.result;
-    const rawAccessToken =
-      googleResult && 'accessToken' in googleResult ? googleResult.accessToken : null;
-    const accessToken =
-      typeof rawAccessToken === 'string'
-        ? rawAccessToken
-        : rawAccessToken &&
-          typeof rawAccessToken === 'object' &&
-          typeof rawAccessToken.token === 'string'
-        ? rawAccessToken.token
-        : '';
+    const accessToken = result?.credential?.accessToken || '';
 
     if (!accessToken) {
       throw new Error(
@@ -210,12 +185,8 @@ async function requestNativeGoogleAccessToken(options: {
       );
     }
 
-    const profile =
-      googleResult && 'profile' in googleResult && googleResult.profile
-        ? googleResult.profile
-        : null;
-    let email = (profile?.email || auth?.currentUser?.email || '').trim();
-    let displayName = (profile?.name || auth?.currentUser?.displayName || '').trim();
+    let email = (result?.user?.email || auth?.currentUser?.email || '').trim();
+    let displayName = (result?.user?.displayName || auth?.currentUser?.displayName || '').trim();
 
     if (!email) {
       try {
@@ -257,16 +228,12 @@ async function requestNativeGoogleAccessToken(options: {
 
     if (
       rawCode === 'USER_CANCELLED' ||
+      rawCode === 'SIGN_IN_CANCELLED' ||
+      rawCode === '12501' ||
       rawCode === 'auth/popup-closed-by-user' ||
-      /user_cancelled|cancelled by user|canceled by user/i.test(rawMsg)
+      /user_cancelled|sign_in_cancelled|cancelled by user|canceled by user|12501/i.test(rawMsg)
     ) {
       throw new Error('ยกเลิกการขอสิทธิ์ Google Calendar / Gmail');
-    }
-
-    if (/ModifiedMainActivityForSocialLoginPlugin|modifying the main activity/i.test(rawMsg)) {
-      throw new Error(
-        `แอป Android ยังไม่ได้เปิดรับสิทธิ์ Google Scopes ใน MainActivity (ModifiedMainActivityForSocialLoginPlugin) [webClientId: ${GOOGLE_WEB_CLIENT_ID}]`
-      );
     }
 
     const diagSuffix = rawMsg.includes(GOOGLE_WEB_CLIENT_ID)
@@ -278,7 +245,7 @@ async function requestNativeGoogleAccessToken(options: {
 
 /**
  * Request an in-memory Google Calendar OAuth access token.
- * - On Native Android/iOS (Capacitor): uses @capgo/capacitor-social-login directly with calendar.readonly scope.
+ * - On Native Android/iOS (Capacitor): uses @capacitor-firebase/authentication with useCredentialManager: false and calendar.readonly scope.
  * - On Web browsers: uses Google Identity Services (GIS) popup.
  */
 export async function requestGoogleCalendarTokenGIS(options?: {
@@ -296,15 +263,14 @@ export async function requestGoogleCalendarTokenGIS(options?: {
     return activeCalendarGisToken;
   }
 
-  // Native Android / iOS (Capacitor): request Google Calendar scope directly via @capgo/capacitor-social-login
+  // Native Android / iOS (Capacitor): request Google Calendar scope via @capacitor-firebase/authentication
   if (isCapacitorNativePlatform()) {
     const nativeScopes = needsWrite
-      ? ['email', 'profile', GOOGLE_CALENDAR_READONLY_SCOPE, GOOGLE_CALENDAR_EVENTS_SCOPE]
-      : ['email', 'profile', GOOGLE_CALENDAR_READONLY_SCOPE];
+      ? [GOOGLE_CALENDAR_READONLY_SCOPE, GOOGLE_CALENDAR_EVENTS_SCOPE]
+      : [GOOGLE_CALENDAR_READONLY_SCOPE];
 
     const { accessToken, email } = await requestNativeGoogleAccessToken({
       scopes: nativeScopes,
-      forceRefreshToken: Boolean(options?.forcePrompt),
     });
 
     activeCalendarGisToken = accessToken;
@@ -456,15 +422,13 @@ export async function connectGoogleWorkspaceAccount(
   accessToken: string;
   role: EmailAccountRole;
 }> {
-  // 1. Native Android / iOS (Capacitor): request OAuth scopes directly via @capgo/capacitor-social-login
+  // 1. Native Android / iOS (Capacitor): request OAuth scopes via @capacitor-firebase/authentication
   // Never call signInWithPopup or signInWithRedirect on native mobile (avoids firebaseapp.com browser errors)
   if (isCapacitorNativePlatform()) {
     const nativeScopes =
       nativeCustomScopes && nativeCustomScopes.length > 0
         ? nativeCustomScopes
         : [
-            'email',
-            'profile',
             GOOGLE_CALENDAR_READONLY_SCOPE,
             'https://www.googleapis.com/auth/gmail.readonly',
           ];
@@ -473,7 +437,6 @@ export async function connectGoogleWorkspaceAccount(
     try {
       const { accessToken, email, displayName } = await requestNativeGoogleAccessToken({
         scopes: nativeScopes,
-        forceRefreshToken: true,
       });
 
       activeAccessToken = accessToken;

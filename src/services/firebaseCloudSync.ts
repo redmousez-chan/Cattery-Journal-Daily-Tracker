@@ -1,5 +1,5 @@
 import { Capacitor } from '@capacitor/core';
-import { SocialLogin } from '@capgo/capacitor-social-login';
+import { FirebaseAuthentication } from '@capacitor-firebase/authentication';
 import { initializeApp, getApps, type FirebaseApp } from 'firebase/app';
 import {
   getAuth,
@@ -124,29 +124,6 @@ const envDatabaseId = resolveEnvField(
 
 export const GOOGLE_WEB_CLIENT_ID =
   '488481223423-fapuk0no96b9q39selpkm22vhj5v26p7.apps.googleusercontent.com';
-
-let nativeSocialLoginInitPromise: Promise<void> | null = null;
-
-export async function ensureNativeSocialLoginInitialized(): Promise<void> {
-  if (!isCapacitorNativePlatform()) return;
-  if (!nativeSocialLoginInitPromise) {
-    nativeSocialLoginInitPromise = SocialLogin.initialize({
-      google: {
-        webClientId: GOOGLE_WEB_CLIENT_ID,
-      },
-    }).catch((err) => {
-      nativeSocialLoginInitPromise = null;
-      throw err;
-    });
-  }
-  return nativeSocialLoginInitPromise;
-}
-
-if (isCapacitorNativePlatform()) {
-  void ensureNativeSocialLoginInitialized().catch(() => {
-    // Retry lazily when the user taps "Continue with Google"
-  });
-}
 
 const hasProvisionedConfig = Boolean(
   firebaseConfig && firebaseConfig.apiKey && firebaseConfig.projectId
@@ -570,25 +547,13 @@ export async function signInCloudGoogle(_options?: {
     throw err;
   }
 
-  // 1. Native Android / iOS (Capacitor): strictly use @capgo/capacitor-social-login + signInWithCredential
+  // 1. Native Android / iOS (Capacitor): use @capacitor-firebase/authentication with classic Google Sign-In (useCredentialManager: false) + Firebase Web SDK signInWithCredential
   if (isCapacitorNativePlatform()) {
     try {
-      await ensureNativeSocialLoginInitialized();
-      // Clear any stale Android Credential Manager / Google session state before starting login
-      try {
-        await SocialLogin.logout({ provider: 'google' });
-      } catch {
-        // Ignore logout errors when no prior session exists
-      }
-      const res = await SocialLogin.login({
-        provider: 'google',
-        options: {},
+      const result = await FirebaseAuthentication.signInWithGoogle({
+        useCredentialManager: false,
       });
-      const googleResult = res?.result;
-      const idToken =
-        googleResult && 'idToken' in googleResult && typeof googleResult.idToken === 'string'
-          ? googleResult.idToken
-          : '';
+      const idToken = result?.credential?.idToken || '';
       if (!idToken) {
         const tokenErr = new Error(
           `Google Sign-In did not return an ID token. [webClientId: ${GOOGLE_WEB_CLIENT_ID}]`
@@ -618,8 +583,10 @@ export async function signInCloudGoogle(_options?: {
       });
       if (
         rawCode === 'USER_CANCELLED' ||
+        rawCode === 'SIGN_IN_CANCELLED' ||
+        rawCode === '12501' ||
         rawCode === 'auth/popup-closed-by-user' ||
-        /user_cancelled|cancelled by user/i.test(rawMsg)
+        /user_cancelled|sign_in_cancelled|cancelled by user|canceled by user|12501/i.test(rawMsg)
       ) {
         const cancelErr = new Error('Google Sign-In cancelled by user.') as Error & { code?: string };
         cancelErr.code = 'auth/popup-closed-by-user';
@@ -646,17 +613,16 @@ export async function signInCloudGoogle(_options?: {
 export async function signOutCloud(): Promise<void> {
   if (isCapacitorNativePlatform()) {
     try {
-      await ensureNativeSocialLoginInitialized();
-      await SocialLogin.logout({ provider: 'google' });
+      await FirebaseAuthentication.signOut();
     } catch {
-      // ignore native social logout errors
+      // ignore native sign-out errors
     }
   }
   if (!auth) return;
   try {
     await signOut(auth);
   } catch {
-    // ignore native sign-out error
+    // ignore web sign-out error
   }
 }
 

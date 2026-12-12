@@ -7,6 +7,7 @@
       "dependencies": {
         "@aparajita/capacitor-biometric-auth": "^10.0.0",
         "@capacitor-community/speech-recognition": "^8.0.0",
+        "@capacitor-firebase/authentication": "^8.7.0",
         "@capacitor/app": "^9.0.2",
         "@capacitor/core": "^9.1.0",
         "@capacitor/local-notifications": "^9.0.0",
@@ -234,6 +235,8 @@
     "@cacheable/utils": ["@cacheable/utils@2.5.0", "", { "dependencies": { "hashery": "^1.5.1", "keyv": "^5.6.0" } }, "sha512-buipgOVDkkPXNR5+xBpDw7Zk2n1EvU7qBJCNUcL7rhQ//kfpOXPAvQ511Os0vpLYJ1pZnvudNytkQt2hst3wqA=="],
 
     "@capacitor-community/speech-recognition": ["@capacitor-community/speech-recognition@8.0.0", "", { "peerDependencies": { "@capacitor/core": ">=8.0.0" } }, "sha512-SoFtRKZNu3rwZKvCQrZ3FDHckxiD6K966/d6bNf2pnm/y5h1krzSkSvnnzOW5Yx6yBI7hoS8RickmABc1MKp5Q=="],
+
+    "@capacitor-firebase/authentication": ["@capacitor-firebase/authentication@8.7.0", "", { "peerDependencies": { "@capacitor/core": ">=8.0.0", "firebase": "^12.6.0" }, "optionalPeers": ["firebase"] }, "sha512-LVX1VCBr+2FRKjV0scVNKDMyXIICd2JCOcPDvwzLli5eaVuBeEGV9ZczJmEJSt5LVqH0m33Rkhkyn2NSbaAwHg=="],
 
     "@capacitor/app": ["@capacitor/app@9.0.2", "", { "peerDependencies": { "@capacitor/core": ">=9.0.0" } }, "sha512-uTlqFQC+bEBcTyH04CuxlObCEpM4vckKTsydJmt7jZViKv/+j1unhqIRI85EPB7DBnEDq+mfJBKksvdEEfJMqA=="],
 

@@ -3,13 +3,9 @@ const config = {
   appName: 'Cattery Journal',
   webDir: 'dist',
   plugins: {
-    SocialLogin: {
-      providers: {
-        google: true,
-        facebook: false,
-        apple: false,
-        twitter: false,
-      },
+    FirebaseAuthentication: {
+      skipNativeAuth: true,
+      providers: ['google.com'],
     },
   },
 };

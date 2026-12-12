@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Cattery Journal</string>
+    <string name="title_activity_main">Cattery Journal</string>
+    <string name="package_name">com.saturdaysister.catteryjournal</string>
+    <string name="custom_url_scheme">com.saturdaysister.catteryjournal</string>
+    <string name="default_web_client_id">488481223423-fapuk0no96b9q39selpkm22vhj5v26p7.apps.googleusercontent.com</string>
+</resources>
