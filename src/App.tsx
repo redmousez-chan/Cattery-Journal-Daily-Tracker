@@ -188,6 +188,7 @@ const NOTIFIED_STORAGE_KEY = 'bloomnote_fired_notifications_v1';
 const MUTED_NOTIFS_STORAGE_KEY = 'cattery_muted_notifs_v1';
 const MUTE_ALL_TODAY_TOKEN = '__ALL_TODAY__';
 const LANGUAGE_CHOSEN_KEY = 'cattery_language_chosen_v1';
+const ONBOARDING_COMPLETED_KEY = 'cattery_onboarding_v1_completed';
 
 function loadFiredNotifications(): Record<string, string> {
   try {
@@ -449,21 +450,12 @@ export default function App() {
       return 'language';
     }
   });
-  const hasExistingLocalUserData =
-    Boolean(state.hasCompletedWelcomeOnboarding) ||
-    Boolean(state.hasSeenTutorial) ||
-    state.goals.length > 0 ||
-    state.bujoEntries.length > 0 ||
-    state.transactions.length > 0 ||
-    Object.keys(state.dailyLogs || {}).length > 0 ||
-    state.cats.some((c) => c.unlocked) ||
-    Boolean(state.userName?.trim()) ||
-    Boolean(state.cloudAccountEmail) ||
-    isDemoModeStored();
-
   const [onboardingModalOpen, setOnboardingModalOpen] = useState<boolean>(() => {
-    // Never force returning users (with local data or signed-in account) through first-time onboarding
-    return !hasExistingLocalUserData;
+    try {
+      return localStorage.getItem(ONBOARDING_COMPLETED_KEY) !== 'true';
+    } catch {
+      return true;
+    }
   });
   const [initialFontModalOpen, setInitialFontModalOpen] = useState<boolean>(false);
   const [googleFitSyncBusy, setGoogleFitSyncBusy] = useState(false);
@@ -492,15 +484,6 @@ export default function App() {
   useEffect(() => {
     syncProGiftCat(isPro);
   }, [isPro, syncProGiftCat]);
-
-  // Never force already signed-in users through first-time onboarding (only allow manual Replay from Settings)
-  useEffect(() => {
-    if (cloudUser && onboardingModalOpen && onboardingSessionMode === 'first_time') {
-      dismissWelcomeOnboarding();
-      markTutorialSeen();
-      setOnboardingModalOpen(false);
-    }
-  }, [cloudUser, onboardingModalOpen, onboardingSessionMode, dismissWelcomeOnboarding, markTutorialSeen]);
   const cloudSyncBusyRef = useRef(false);
   const skipNextAutoPushRef = useRef(false);
   const lastSyncedSignatureRef = useRef<string | null>(null);
@@ -561,6 +544,7 @@ export default function App() {
     try {
       localStorage.removeItem(LANGUAGE_CHOSEN_KEY);
       localStorage.removeItem(HAS_SELECTED_INITIAL_FONT_KEY);
+      localStorage.removeItem(ONBOARDING_COMPLETED_KEY);
     } catch {
       // ignore storage errors
     }
@@ -1878,6 +1862,7 @@ export default function App() {
           try {
             localStorage.setItem(LANGUAGE_CHOSEN_KEY, existing.snapshot.language || cur.language);
             localStorage.setItem(HAS_SELECTED_INITIAL_FONT_KEY, 'true');
+            localStorage.setItem(ONBOARDING_COMPLETED_KEY, 'true');
           } catch {
             // ignore storage errors
           }
@@ -4229,6 +4214,7 @@ export default function App() {
           try {
             localStorage.setItem(LANGUAGE_CHOSEN_KEY, state.language);
             localStorage.setItem(HAS_SELECTED_INITIAL_FONT_KEY, 'true');
+            localStorage.setItem(ONBOARDING_COMPLETED_KEY, 'true');
           } catch {
             // ignore storage errors
           }
@@ -4257,6 +4243,7 @@ export default function App() {
           try {
             localStorage.setItem(LANGUAGE_CHOSEN_KEY, state.language);
             localStorage.setItem(HAS_SELECTED_INITIAL_FONT_KEY, 'true');
+            localStorage.setItem(ONBOARDING_COMPLETED_KEY, 'true');
           } catch {
             // ignore storage errors
           }

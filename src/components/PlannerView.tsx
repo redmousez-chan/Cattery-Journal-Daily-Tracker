@@ -3574,7 +3574,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                       </div>
                     )}
                   </div>
-                  <div className="grid grid-cols-5 gap-1.5">
+                  <div className="grid grid-cols-5 gap-1">
                     {([5, 4, 3, 2, 1] as const).map((score) => {
                       const meta = MOOD_META[score];
                       const selected = dayLog.moodScore === score;
@@ -3601,7 +3601,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                             );
                           }}
                           title={isEn ? meta.labelEn : meta.labelTh}
-                          className={`min-h-[56px] rounded-xl border-2 flex flex-col items-center justify-center gap-0.5 transition-all ${
+                          className={`min-h-[56px] px-0.5 rounded-xl border-2 flex flex-col items-center justify-center gap-0.5 transition-all ${
                             selected
                               ? 'bg-[#FAF8F4] dark:bg-white/10 shadow-sm'
                               : 'border-black/10 dark:border-white/10 hover:border-black/25'
@@ -3618,7 +3618,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                           <span className="text-lg leading-none" aria-hidden="true">
                             {meta.emoji}
                           </span>
-                          <span className="text-[10px] font-medium leading-none truncate max-w-full px-0.5">
+                          <span className="text-[11px] font-medium leading-tight text-center whitespace-nowrap">
                             {isEn ? meta.shortEn : meta.shortTh}
                           </span>
                         </button>

@@ -93,7 +93,7 @@ import {
   formatSleepHoursReadable,
   formatWeatherConditionDisplay,
   formatWeatherLocationDisplay,
-  getLatestHealthRecordForDate,
+  isWeatherSnapshotFresh,
 } from '../services/weatherAndHealth';
 import type { NativeHealthConnectSyncResult } from '../services/healthConnectService';
 import type { InsightsTopicId } from './HistoryInsightsModal';
@@ -1318,7 +1318,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 {isEn ? 'No pressure — tap how you feel' : 'แตะบอกความรู้สึกตอนนี้ได้เลย'}
               </span>
             </div>
-            <div className="grid grid-cols-5 gap-1.5">
+            <div className="grid grid-cols-5 gap-1">
               {([5, 4, 3, 2, 1] as const).map((score) => {
                 const meta = MOOD_META[score];
                 const active = todayLog.moodScore === score;
@@ -1341,7 +1341,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                           : `บันทึกอารมณ์แล้ว: ${meta.emoji} ${meta.shortTh}`
                       );
                     }}
-                    className={`min-h-[60px] rounded-2xl border-2 flex flex-col items-center justify-center gap-1 transition-all ${
+                    className={`min-h-[60px] px-0.5 rounded-2xl border-2 flex flex-col items-center justify-center gap-1 transition-all ${
                       active
                         ? 'shadow-sm'
                         : 'border-black/8 dark:border-white/10 bg-[#FAF8F4]/70 dark:bg-white/5 hover:border-black/20'
@@ -1358,7 +1358,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                     <span className="text-xl sm:text-2xl leading-none" aria-hidden="true">
                       {meta.emoji}
                     </span>
-                    <span className="text-[10px] font-medium truncate max-w-full px-1">
+                    <span className="text-[11px] font-medium leading-tight text-center whitespace-nowrap">
                       {isEn ? meta.shortEn : meta.shortTh}
                     </span>
                   </button>
@@ -1497,12 +1497,11 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         // HEALTH CONNECT SUMMARY CARD (Sortable & Toggleable in Dashboard Layout)
         // ------------------------------------------------------------------
         if (widget.id === 'healthConnect') {
-          const todayRec = state.healthData?.recordsByDate?.[todayKey] || getLatestHealthRecordForDate(state.healthData, todayKey).record;
-          const isTodayHealthRec = Boolean(state.healthData?.recordsByDate?.[todayKey]);
-          const targetHealthDate = isTodayHealthRec ? todayKey : todayRec?.date || todayKey;
-          const stepsVal = (isTodayHealthRec ? todayRec?.steps : undefined) ?? todayLog?.googleFitSteps ?? todayRec?.steps ?? 0;
-          const sleepVal = (isTodayHealthRec ? todayRec?.sleepHours : undefined) ?? todayLog?.sleepHours ?? todayRec?.sleepHours ?? 0;
-          const workoutVal = (isTodayHealthRec ? todayRec?.workoutMinutes : undefined) ?? todayLog?.workoutMinutes ?? todayRec?.workoutMinutes ?? 0;
+          const todayRec = state.healthData?.recordsByDate?.[todayKey] || null;
+          const targetHealthDate = todayKey;
+          const stepsVal = Math.max(0, Math.round(todayRec?.steps ?? 0));
+          const sleepVal = Math.max(0, todayRec?.sleepHours ?? 0);
+          const workoutVal = Math.max(0, Math.round(todayRec?.workoutMinutes ?? 0));
           const hasAnyMetric = stepsVal > 0 || sleepVal > 0 || workoutVal > 0;
           const alreadySavedDiary = state.bujoEntries.some(
             (e) =>
@@ -1537,26 +1536,31 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                     <div className="text-[11px] font-semibold text-[#5E6B63] dark:text-[#98A69D]">
                       {isEn ? 'Health Connect Today' : 'สรุปสุขภาพ Health Connect วันนี้'}
                     </div>
-                    <div className="min-w-0 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 font-mono-num tabular-nums text-xs">
+                    <div className="min-w-0 flex flex-wrap items-center gap-x-2 gap-y-0.5 font-mono-num tabular-nums text-xs">
                       <span className="whitespace-nowrap">
                         👟{' '}
                         <strong className="text-[#1A2620] dark:text-white">
-                          {stepsVal > 0 ? stepsVal.toLocaleString(locale) : '—'}
+                          {stepsVal.toLocaleString(locale)}
                         </strong>
-                        {stepsVal > 0 ? (isEn ? ' steps' : ' ก้าว') : ''}
+                        {isEn ? ' steps' : ' ก้าว'}
                       </span>
                       <span className="text-black/25 dark:text-white/25" aria-hidden="true">·</span>
                       <span className="whitespace-nowrap">
                         😴{' '}
                         <strong className="text-[#1A2620] dark:text-white">
-                          {sleepVal > 0 ? formatSleepHoursReadable(sleepVal, isEn) : '—'}
+                          {sleepVal > 0
+                            ? formatSleepHoursReadable(sleepVal, isEn)
+                            : isEn
+                            ? '0h 0m'
+                            : '0 ชม. 0 นาที'}
                         </strong>
                       </span>
                       <span className="text-black/25 dark:text-white/25" aria-hidden="true">·</span>
                       <span className="whitespace-nowrap">
                         🏃{' '}
                         <strong className="text-[#1A2620] dark:text-white">
-                          {workoutVal > 0 ? `${workoutVal}${isEn ? 'm' : ' น.'}` : '—'}
+                          {workoutVal}
+                          {isEn ? 'm' : ' น.'}
                         </strong>
                       </span>
                     </div>
@@ -1719,7 +1723,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                   Number.isFinite(rawW.temperatureC) &&
                   typeof rawW.fetchedAtMs === 'number' &&
                   Number.isFinite(rawW.fetchedAtMs) &&
-                  rawW.conditionTh?.trim()
+                  rawW.conditionTh?.trim() &&
+                  (!weatherLoading || isWeatherSnapshotFresh(rawW))
                     ? rawW
                     : null;
                 return (
@@ -2636,7 +2641,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               {/* Tab 1: 5-Level Mood Emojis + 2-Step Contextual Sub-Emotions + Activity Tags */}
               {checkinTab === 'mood' && (
                 <div className="space-y-3">
-                  <div className="grid grid-cols-5 gap-1.5">
+                  <div className="grid grid-cols-5 gap-1">
                     {([5, 4, 3, 2, 1] as const).map((score) => {
                       const meta = MOOD_META[score];
                       const active = selectedMood === score;
@@ -2662,7 +2667,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                                 : `บันทึกอารมณ์แล้ว: ${meta.emoji} ${meta.shortTh}`
                             );
                           }}
-                          className={`min-h-[60px] rounded-2xl border-2 flex flex-col items-center justify-center gap-1 transition-all ${
+                          className={`min-h-[60px] px-0.5 rounded-2xl border-2 flex flex-col items-center justify-center gap-1 transition-all ${
                             active
                               ? 'shadow-sm'
                               : 'border-black/8 dark:border-white/10 bg-[#FAF8F4]/70 dark:bg-white/5 hover:border-black/20'
@@ -2679,7 +2684,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                           <span className="text-xl sm:text-2xl leading-none" aria-hidden="true">
                             {meta.emoji}
                           </span>
-                          <span className="text-[10px] font-medium truncate max-w-full px-1">
+                          <span className="text-[11px] font-medium leading-tight text-center whitespace-nowrap">
                             {isEn ? meta.shortEn : meta.shortTh}
                           </span>
                         </button>

@@ -391,7 +391,7 @@ export const MoodCheckinModal: React.FC<MoodCheckinModalProps> = ({
                 ? 'How are you feeling today? Pick your mood color'
                 : 'วันนี้เป็นยังไงบ้าง ลองเลือกสีอารมณ์ดูนะ'}
             </label>
-            <div className="grid grid-cols-5 gap-2">
+            <div className="grid grid-cols-5 gap-1">
               {([5, 4, 3, 2, 1] as const).map((score) => {
                 const meta = MOOD_META[score];
                 const active = selectedMood === score;
@@ -407,7 +407,7 @@ export const MoodCheckinModal: React.FC<MoodCheckinModalProps> = ({
                       setSelectedMood(score);
                       setShowSubPicker(true);
                     }}
-                    className={`min-h-[74px] rounded-2xl border p-2 flex flex-col items-center justify-center gap-1.5 transition-all ${
+                    className={`min-h-[74px] rounded-2xl border px-0.5 py-2 flex flex-col items-center justify-center gap-1.5 transition-all ${
                       active
                         ? 'bg-[#FAF8F4] dark:bg-white/10 scale-[1.03]'
                         : 'border-black/10 dark:border-white/10 hover:border-black/25'
@@ -431,7 +431,7 @@ export const MoodCheckinModal: React.FC<MoodCheckinModalProps> = ({
                     >
                       {meta.emoji}
                     </span>
-                    <span className="text-[11px] font-medium leading-tight truncate max-w-full">
+                    <span className="text-[11px] font-medium leading-tight text-center whitespace-nowrap">
                       {isEn ? meta.shortEn : meta.shortTh}
                     </span>
                   </button>

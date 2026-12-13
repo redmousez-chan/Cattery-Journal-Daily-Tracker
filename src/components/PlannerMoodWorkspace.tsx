@@ -1226,7 +1226,7 @@ export const PlannerMoodWorkspace: React.FC<PlannerMoodWorkspaceProps> = ({
                   )}
                 </div>
 
-                <div className="grid grid-cols-5 gap-2">
+                <div className="grid grid-cols-5 gap-1">
                   {([5, 4, 3, 2, 1] as const).map((score) => {
                     const meta = MOOD_META[score];
                     const selected = dayLog.moodScore === score;
@@ -1253,7 +1253,7 @@ export const PlannerMoodWorkspace: React.FC<PlannerMoodWorkspaceProps> = ({
                           );
                         }}
                         title={isEn ? meta.labelEn : meta.labelTh}
-                        className={`min-h-[68px] rounded-2xl border-2 flex flex-col items-center justify-center gap-1 transition-all ${
+                        className={`min-h-[68px] px-0.5 rounded-2xl border-2 flex flex-col items-center justify-center gap-1 transition-all ${
                           selected
                             ? 'shadow-sm'
                             : 'border-black/10 dark:border-white/10 hover:border-black/25 bg-[#FAF8F4]/70 dark:bg-white/5'
@@ -1270,7 +1270,7 @@ export const PlannerMoodWorkspace: React.FC<PlannerMoodWorkspaceProps> = ({
                         <span className="text-2xl leading-none" aria-hidden="true">
                           {meta.emoji}
                         </span>
-                        <span className="text-[11px] font-medium leading-none truncate max-w-full px-1">
+                        <span className="text-[11px] font-medium leading-tight text-center whitespace-nowrap">
                           {isEn ? meta.shortEn : meta.shortTh}
                         </span>
                       </button>

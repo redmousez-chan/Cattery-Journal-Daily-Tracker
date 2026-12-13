@@ -2675,6 +2675,42 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                       );
                     })()}
                   </div>
+
+                  {/* Quick Replay Onboarding Guide in General Settings */}
+                  {(onOpenFirstTimeOnboarding || onOpenTutorial) && (
+                    <>
+                      <hr className="border-black/8 dark:border-white/10" />
+                      <div className="space-y-2.5">
+                        <div>
+                          <div className="text-sm font-semibold flex items-center gap-1.5">
+                            <HelpCircle className="w-4 h-4 text-[#2F6B4F] dark:text-[#7AC49D]" />
+                            <span>
+                              {isEn ? 'App Guide & Onboarding' : 'วิธีใช้งานและแนะนำแอป'}
+                            </span>
+                          </div>
+                          <div className="text-xs text-[#5E6B63] dark:text-[#98A69D] mt-0.5 leading-relaxed">
+                            {isEn
+                              ? 'Re-open the welcome onboarding screen anytime without affecting your saved data.'
+                              : 'เปิดหน้าจอแนะนำการใช้งานครั้งแรกซ้ำได้ทุกเมื่อ โดยไม่กระทบข้อมูลที่บันทึกไว้'}
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            onClose();
+                            if (onOpenFirstTimeOnboarding) {
+                              onOpenFirstTimeOnboarding('tour');
+                            } else {
+                              onOpenTutorial?.();
+                            }
+                          }}
+                          className="w-full min-h-[44px] px-4 py-2.5 rounded-xl bg-[#2F6B4F]/10 hover:bg-[#2F6B4F]/15 dark:bg-[#7AC49D]/15 dark:hover:bg-[#7AC49D]/20 text-[#2F6B4F] dark:text-[#7AC49D] border border-[#2F6B4F]/25 dark:border-[#7AC49D]/30 text-xs sm:text-sm font-semibold text-center leading-snug transition-colors"
+                        >
+                          {isEn ? 'View Guide / Replay Onboarding' : 'ดูวิธีใช้งาน / แนะนำแอปอีกครั้ง'}
+                        </button>
+                      </div>
+                    </>
+                  )}
                 </div>
               )}
 
@@ -5828,8 +5864,8 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                           className="w-full min-h-[44px] px-4 py-2.5 rounded-xl bg-[#2F6B4F] hover:bg-[#25573F] text-white text-xs sm:text-sm font-semibold text-center leading-snug transition-colors"
                         >
                           {isEn
-                            ? 'Replay Welcome Guide (3 Quick Steps)'
-                            : 'ดูหน้าต้อนรับการใช้งานอีกครั้ง (3 ขั้นตอนสั้นๆ)'}
+                            ? 'View Guide / Replay Onboarding'
+                            : 'ดูวิธีใช้งาน / แนะนำแอปอีกครั้ง'}
                         </button>
                       </div>
                     </>

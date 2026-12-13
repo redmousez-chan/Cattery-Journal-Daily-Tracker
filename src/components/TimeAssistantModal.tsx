@@ -1649,7 +1649,7 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
                 <div className="px-3.5 py-2.5 rounded-2xl bg-sky-50/75 dark:bg-sky-950/25 border border-sky-200/70 dark:border-sky-500/20 flex items-center justify-between gap-2 text-xs">
                   <div className="flex items-start sm:items-center gap-2 min-w-0 flex-1">
                     <CloudSun className="w-4 h-4 text-sky-600 dark:text-sky-300 shrink-0 mt-0.5 sm:mt-0" />
-                    {activeWeatherSnapshot ? (
+                    {activeWeatherSnapshot && (!weatherLoading || isWeatherSnapshotFresh(activeWeatherSnapshot)) ? (
                       <div className="min-w-0 flex-1 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 leading-snug">
                         <span className="font-mono-num font-bold text-[#1A2620] dark:text-[#EDF2EE] whitespace-nowrap">
                           {activeWeatherSnapshot.temperatureC}°C
@@ -1803,7 +1803,7 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
                       {isEn ? 'Tap gently' : 'แตะเลือกเบาๆ ได้เลย'}
                     </span>
                   </div>
-                  <div className="grid grid-cols-5 gap-1.5">
+                  <div className="grid grid-cols-5 gap-1">
                     {([5, 4, 3, 2, 1] as const).map((score) => {
                       const meta = MOOD_META[score];
                       const active = todayLog.moodScore === score;
@@ -1826,7 +1826,7 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
                                 : `เช็กอินความรู้สึกแล้ว: ${meta.emoji} ${meta.shortTh}`
                             );
                           }}
-                          className={`min-h-[58px] rounded-2xl border-2 flex flex-col items-center justify-center gap-1 transition-all ${
+                          className={`min-h-[58px] px-0.5 rounded-2xl border-2 flex flex-col items-center justify-center gap-1 transition-all ${
                             active
                               ? 'shadow-xs'
                               : 'border-black/8 dark:border-white/10 bg-[#FAF5EC]/70 dark:bg-white/5 hover:border-[var(--accent)]'
@@ -1843,7 +1843,7 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
                           <span className="text-xl leading-none" aria-hidden="true">
                             {meta.emoji}
                           </span>
-                          <span className="text-[10px] font-medium truncate max-w-full px-1">
+                          <span className="text-[11px] font-medium leading-tight text-center whitespace-nowrap">
                             {isEn ? meta.shortEn : meta.shortTh}
                           </span>
                         </button>
@@ -4598,7 +4598,7 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
               {/* Expanded Bedtime Panel: Mood & Activities */}
               {openQuickPanel === 'night-mood' && (
                 <div className="p-3.5 rounded-2xl bg-[#FFFDF9] dark:bg-[#17211C] border border-[#E5D4C1] dark:border-white/12 space-y-3">
-                  <div className="grid grid-cols-5 gap-1.5">
+                  <div className="grid grid-cols-5 gap-1">
                     {MOOD_OPTIONS.map((m) => {
                       const meta = MOOD_META[m.score];
                       const selected = todayLog.moodScore === m.score;
@@ -4619,7 +4619,7 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
                             onUpdateDailyLog({ moodScore: m.score, subEmotions: preserved });
                           }}
                           title={isEn ? meta.labelEn : meta.labelTh}
-                          className={`min-h-[62px] rounded-2xl border-2 p-1 flex flex-col items-center justify-center gap-1 transition-all ${
+                          className={`min-h-[62px] rounded-2xl border-2 px-0.5 py-1 flex flex-col items-center justify-center gap-1 transition-all ${
                             selected
                               ? 'bg-[#FAF5EC] dark:bg-white/10 shadow-2xs'
                               : 'bg-white dark:bg-[#101714] border-[#E5D4C1]/80 dark:border-white/10'
@@ -4633,7 +4633,7 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
                           <span className="text-lg leading-none" aria-hidden="true">
                             {meta.emoji}
                           </span>
-                          <span className="text-[10px] font-medium leading-tight truncate max-w-full">
+                          <span className="text-[11px] font-medium leading-tight text-center whitespace-nowrap">
                             {isEn ? meta.shortEn : meta.shortTh}
                           </span>
                         </button>
