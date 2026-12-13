@@ -3419,6 +3419,7 @@ export function createEmptyAppState(options?: {
   return {
     hasCompletedFirstGoal: false,
     hasSeenTutorial: options?.hasSeenTutorial ?? true,
+    firstActiveDate: new Date().toISOString(),
     userName: options?.language === 'en' ? 'You' : 'คุณ',
     goals: [],
     cats: [],

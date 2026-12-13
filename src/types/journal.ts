@@ -338,10 +338,17 @@ export interface CalendarEventItem {
 export interface WeatherSnapshot {
   temperatureC: number;
   conditionTh: string;
+  conditionEn?: string;
   humidityPercent: number;
   windKmh: number;
   locationLabel: string;
+  localityName?: string;
+  provinceName?: string;
+  isFallbackLocation?: boolean;
+  lat?: number;
+  lon?: number;
   fetchedAt: string;
+  fetchedAtMs?: number;
 }
 
 export interface PrivacySettings {
@@ -616,6 +623,7 @@ export interface PwaReminderSettings {
 export interface AppState {
   hasCompletedFirstGoal: boolean;
   hasSeenTutorial: boolean;
+  firstActiveDate?: string; // ISO timestamp of user's real first usage (never Demo Mode or Health Connect backfill)
   lastProgressivePromptDate?: string;
   userName: string;
   guestUserId?: string;

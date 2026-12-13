@@ -1193,10 +1193,10 @@ export const HistoryInsightsModal: React.FC<HistoryInsightsModalProps> = ({
                 <BarChart3 className="w-5 h-5" />
               </span>
               <div className="min-w-0">
-                <h2 className="text-base sm:text-lg font-bold leading-tight truncate">
+                <h2 className="text-sm sm:text-lg font-bold leading-snug break-words">
                   {isEn ? 'Custom Insights' : 'รายงานและสถิติย้อนหลัง'}
                 </h2>
-                <p className="text-[11px] sm:text-xs text-[#5E6B63] dark:text-[#98A69D] font-mono-num truncate">
+                <p className="text-[11px] sm:text-xs text-[#5E6B63] dark:text-[#98A69D] font-mono-num leading-snug break-words">
                   {rangeId === 'all'
                     ? isEn
                       ? `All history (${dateKeys.length} days)`
@@ -1319,7 +1319,7 @@ export const HistoryInsightsModal: React.FC<HistoryInsightsModalProps> = ({
           <div className="px-4 sm:px-6 pb-2 flex flex-wrap items-center justify-between gap-2">
             <div
               data-senior-hscroll="true"
-              className="grid grid-cols-3 sm:inline-flex items-center gap-1 p-1 rounded-xl bg-[#F2EFE8] dark:bg-white/6 w-full sm:w-auto"
+              className="flex items-center gap-1 overflow-x-auto no-scrollbar sm:inline-flex p-1 rounded-xl bg-[#F2EFE8] dark:bg-white/6 w-full sm:w-auto"
             >
               {(
                 [
@@ -1354,14 +1354,14 @@ export const HistoryInsightsModal: React.FC<HistoryInsightsModalProps> = ({
                       setTopicSearch('');
                       setSelectedCalendarDate(null);
                     }}
-                    className={`min-h-[34px] px-2 sm:px-3 rounded-lg text-[11px] sm:text-xs font-semibold inline-flex items-center justify-center gap-1 whitespace-nowrap transition-colors ${
+                    className={`min-h-[34px] px-2.5 sm:px-3 rounded-lg text-xs font-semibold inline-flex items-center justify-center gap-1 whitespace-nowrap shrink-0 transition-colors ${
                       active
                         ? 'bg-white dark:bg-[#1E2B24] text-[#2F6B4F] dark:text-[#7AC49D] shadow-2xs'
                         : 'text-[#5E6B63] dark:text-[#98A69D] hover:text-[#1A2620] dark:hover:text-white'
                     }`}
                   >
                     <Icon className="w-3.5 h-3.5 shrink-0" />
-                    <span className="truncate">{isEn ? grp.labelEn : grp.labelTh}</span>
+                    <span>{isEn ? grp.labelEn : grp.labelTh}</span>
                   </button>
                 );
               })}
@@ -1454,7 +1454,7 @@ export const HistoryInsightsModal: React.FC<HistoryInsightsModalProps> = ({
                           className="w-2 h-2 rounded-full shrink-0"
                           style={{ backgroundColor: active ? '#FFFFFF' : dimMeta?.accentHex || '#2F6B4F' }}
                         />
-                        <span className="max-w-[180px] truncate">{goal.title}</span>
+                        <span>{goal.title}</span>
                       </button>
                     );
                   })
@@ -1491,7 +1491,7 @@ export const HistoryInsightsModal: React.FC<HistoryInsightsModalProps> = ({
                 role="tablist"
                 data-senior-hscroll="true"
                 aria-label={isEn ? 'Display format' : 'เลือกรูปแบบการแสดงผล'}
-                className="grid grid-cols-3 sm:inline-flex items-center gap-1 p-1 rounded-xl bg-[#EEF5F0] dark:bg-[#14231B] border border-[#2F6B4F]/20 w-full sm:w-auto"
+                className="flex items-center gap-1 overflow-x-auto no-scrollbar sm:inline-flex p-1 rounded-xl bg-[#EEF5F0] dark:bg-[#14231B] border border-[#2F6B4F]/20 w-full sm:w-auto"
               >
                 {(
                   [
@@ -1509,14 +1509,14 @@ export const HistoryInsightsModal: React.FC<HistoryInsightsModalProps> = ({
                       role="tab"
                       aria-selected={active}
                       onClick={() => setDisplayMode(mode.id)}
-                      className={`min-h-[34px] px-2 sm:px-3 rounded-lg text-[11px] sm:text-xs font-semibold inline-flex items-center justify-center gap-1 whitespace-nowrap transition-colors ${
+                      className={`min-h-[34px] px-2.5 sm:px-3 rounded-lg text-xs font-semibold inline-flex items-center justify-center gap-1 whitespace-nowrap shrink-0 transition-colors ${
                         active
                           ? 'bg-[#2F6B4F] text-white shadow-2xs'
                           : 'text-[#324039] dark:text-[#C5D1CA] hover:text-[#2F6B4F]'
                       }`}
                     >
                       <Icon className="w-3.5 h-3.5 shrink-0" />
-                      <span className="truncate">{isEn ? mode.labelEn : mode.labelTh}</span>
+                      <span>{isEn ? mode.labelEn : mode.labelTh}</span>
                       {mode.id === 'chart' && !isPro && (
                         <Lock className="w-2.5 h-2.5 text-[#C98827] dark:text-[#F2C078] shrink-0" />
                       )}
@@ -1666,7 +1666,7 @@ export const HistoryInsightsModal: React.FC<HistoryInsightsModalProps> = ({
                         ? 'Latest Entry'
                         : 'บันทึกล่าสุด'}
                     </div>
-                    <div className="mt-1 text-sm sm:text-base font-mono-num font-bold tabular-nums truncate">
+                    <div className="mt-1 text-sm sm:text-base font-mono-num font-bold tabular-nums break-words">
                       {tagAnalytics.dominantKind === 'currency'
                         ? formatMoney(tagAnalytics.numericAvg)
                         : tagAnalytics.dominantKind === 'number'
@@ -1681,14 +1681,14 @@ export const HistoryInsightsModal: React.FC<HistoryInsightsModalProps> = ({
                 {/* MODE 1: Structured Report */}
                 {displayMode === 'report' && (
                   <section className="rounded-2xl bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 overflow-hidden">
-                    <div className="px-4 py-3 border-b border-black/8 dark:border-white/10 flex items-center justify-between gap-2">
-                      <h3 className="text-xs sm:text-sm font-bold truncate">
+                    <div className="px-4 py-3 border-b border-black/8 dark:border-white/10 flex flex-wrap items-center justify-between gap-2">
+                      <h3 className="text-xs sm:text-sm font-bold leading-snug break-words">
                         {isEn ? 'Structured Report:' : 'รายงานสรุปหัวข้อ'}{' '}
                         <span className="text-[#2F6B4F] dark:text-[#7AC49D]">
                           #{getTagLabel(selectedTag, state.language)}
                         </span>
                       </h3>
-                      <span className="text-[11px] font-mono-num text-[#5E6B63] dark:text-[#98A69D] shrink-0">
+                      <span className="text-[11px] font-mono-num text-[#5E6B63] dark:text-[#98A69D] whitespace-nowrap shrink-0">
                         {tagAnalytics.entriesInRange.length} {isEn ? 'entries' : 'รายการ'}
                       </span>
                     </div>
@@ -2060,19 +2060,23 @@ export const HistoryInsightsModal: React.FC<HistoryInsightsModalProps> = ({
                     <div className="text-[11px] text-[#5E6B63] dark:text-[#98A69D]">
                       {isEn ? 'Total in Range' : 'ยอดสะสมช่วงนี้'}
                     </div>
-                    <div className="mt-1 text-lg font-mono-num font-bold tabular-nums truncate">
-                      {goalAnalytics.totalLogged.toLocaleString(locale)}{' '}
-                      <span className="text-xs font-normal text-[#5E6B63]">{selectedGoal.unit}</span>
+                    <div className="mt-1 text-base sm:text-lg font-mono-num font-bold tabular-nums break-words">
+                      <span className="whitespace-nowrap">
+                        {goalAnalytics.totalLogged.toLocaleString(locale)}{' '}
+                        <span className="text-xs font-normal text-[#5E6B63]">{selectedGoal.unit}</span>
+                      </span>
                     </div>
                   </div>
                   <div className="rounded-2xl bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 p-3.5">
                     <div className="text-[11px] text-[#5E6B63] dark:text-[#98A69D]">
                       {isEn ? 'Avg / Active Day' : 'เฉลี่ยต่อวันที่ทำ'}
                     </div>
-                    <div className="mt-1 text-lg font-mono-num font-bold tabular-nums truncate">
-                      {goalAnalytics.avgPerLoggedDay > 0
-                        ? `${goalAnalytics.avgPerLoggedDay.toLocaleString(locale)} ${selectedGoal.unit}`
-                        : '—'}
+                    <div className="mt-1 text-base sm:text-lg font-mono-num font-bold tabular-nums break-words">
+                      <span className="whitespace-nowrap">
+                        {goalAnalytics.avgPerLoggedDay > 0
+                          ? `${goalAnalytics.avgPerLoggedDay.toLocaleString(locale)} ${selectedGoal.unit}`
+                          : '—'}
+                      </span>
                     </div>
                   </div>
                 </div>
@@ -2080,11 +2084,11 @@ export const HistoryInsightsModal: React.FC<HistoryInsightsModalProps> = ({
                 {/* MODE 1: Structured Report for Goal */}
                 {displayMode === 'report' && (
                   <section className="rounded-2xl bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 overflow-hidden">
-                    <div className="px-4 py-3 border-b border-black/8 dark:border-white/10 flex items-center justify-between gap-2">
-                      <h3 className="text-xs sm:text-sm font-bold truncate">
+                    <div className="px-4 py-3 border-b border-black/8 dark:border-white/10 flex flex-wrap items-center justify-between gap-2">
+                      <h3 className="text-xs sm:text-sm font-bold leading-snug break-words">
                         {selectedGoal.title}
                       </h3>
-                      <span className="text-[11px] font-mono-num text-[#5E6B63] dark:text-[#98A69D] shrink-0">
+                      <span className="text-[11px] font-mono-num text-[#5E6B63] dark:text-[#98A69D] whitespace-nowrap shrink-0">
                         {isEn ? 'Target:' : 'เป้า:'} {goalAnalytics.targetPerDay} {selectedGoal.unit}
                       </span>
                     </div>
@@ -3141,9 +3145,9 @@ export const HistoryInsightsModal: React.FC<HistoryInsightsModalProps> = ({
                       </h3>
                       {financeData.categories.map((cat) => (
                         <div key={cat.category} className="space-y-1">
-                          <div className="flex items-center justify-between gap-2 text-xs">
-                            <span className="font-medium truncate">{cat.category}</span>
-                            <span className="font-mono-num tabular-nums shrink-0 text-[#5E6B63] dark:text-[#98A69D]">
+                          <div className="flex items-start justify-between gap-2 text-xs">
+                            <span className="font-medium leading-snug break-words min-w-0">{cat.category}</span>
+                            <span className="font-mono-num tabular-nums whitespace-nowrap shrink-0 text-[#5E6B63] dark:text-[#98A69D]">
                               <strong className="text-[#1A2620] dark:text-white mr-1.5">
                                 {formatMoney(cat.amount)}
                               </strong>
@@ -3215,14 +3219,14 @@ export const HistoryInsightsModal: React.FC<HistoryInsightsModalProps> = ({
                 ) : (
                   allEntriesFiltered.map((entry) => (
                     <div key={entry.id} className="px-4 py-3 space-y-1">
-                      <div className="flex items-center justify-between gap-2 text-[11px] text-[#5E6B63] dark:text-[#98A69D]">
+                      <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-[11px] text-[#5E6B63] dark:text-[#98A69D]">
                         <span className="font-mono-num">
                           {formatShortDate(entry.date, isEn)}
                           {entry.time ? ` · ${entry.time}` : ''}
                           {entry.folder ? ` · ${entry.folder}` : ''}
                         </span>
                         {entry.tags && entry.tags.length > 0 && (
-                          <span className="text-[#2F6B4F] dark:text-[#7AC49D] truncate max-w-[160px]">
+                          <span className="text-[#2F6B4F] dark:text-[#7AC49D] break-words">
                             {entry.tags.map((t) => `#${t}`).join(' ')}
                           </span>
                         )}

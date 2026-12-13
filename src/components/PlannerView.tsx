@@ -1346,10 +1346,10 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
               <BookOpen className="w-4 h-4" />
             </div>
             <div className="min-w-0 flex-1">
-              <h1 className="text-base sm:text-lg font-semibold leading-tight truncate">
+              <h1 className="text-base sm:text-lg font-semibold leading-snug break-words">
                 {isEn ? 'Journal' : 'สมุดบันทึก'}
               </h1>
-              <div className="text-[11px] text-[#5E6B63] dark:text-[#98A69D] truncate">
+              <div className="text-[11px] text-[#5E6B63] dark:text-[#98A69D] leading-snug break-words">
                 {getThaiFullDate(selectedDateObj, state.language)}
               </div>
             </div>
@@ -1363,14 +1363,14 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
             <button
               type="button"
               onClick={() => setHorizon(lastTimelineHorizon)}
-              className={`min-h-[38px] px-2 sm:px-3 rounded-xl text-[11px] sm:text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap sm:flex-1 lg:flex-none ${
+              className={`min-h-[38px] px-2 sm:px-3 rounded-xl text-[11px] sm:text-xs font-semibold flex items-center justify-center gap-1 transition-colors whitespace-nowrap sm:flex-1 lg:flex-none ${
                 isTimelineTab
                   ? 'bg-[#2F6B4F] text-white shadow-xs'
                   : 'text-[#4B5851] dark:text-[#B9C5BE] hover:text-[#1A2620] dark:hover:text-white'
               }`}
             >
               <CalendarDays className="w-3.5 h-3.5 shrink-0" />
-              <span className="truncate">{isEn ? 'Timeline' : 'ไทม์ไลน์'}</span>
+              <span>{isEn ? 'Timeline' : 'ไทม์ไลน์'}</span>
             </button>
 
             <button
@@ -1379,40 +1379,40 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                 setNotesInitialFolder(undefined);
                 setHorizon('notes');
               }}
-              className={`min-h-[38px] px-2 sm:px-3 rounded-xl text-[11px] sm:text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap sm:flex-1 lg:flex-none ${
+              className={`min-h-[38px] px-2 sm:px-3 rounded-xl text-[11px] sm:text-xs font-semibold flex items-center justify-center gap-1 transition-colors whitespace-nowrap sm:flex-1 lg:flex-none ${
                 horizon === 'notes'
                   ? 'bg-[#2F6B4F] text-white shadow-xs'
                   : 'text-[#4B5851] dark:text-[#B9C5BE] hover:text-[#1A2620] dark:hover:text-white'
               }`}
             >
               <Database className="w-3.5 h-3.5 shrink-0" />
-              <span className="truncate">{isEn ? 'Database' : 'คลังข้อมูล'}</span>
+              <span>{isEn ? 'Database' : 'คลังข้อมูล'}</span>
             </button>
 
             <button
               type="button"
               onClick={() => setHorizon('finance')}
-              className={`min-h-[38px] px-2 sm:px-3 rounded-xl text-[11px] sm:text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap sm:flex-1 lg:flex-none ${
+              className={`min-h-[38px] px-2 sm:px-3 rounded-xl text-[11px] sm:text-xs font-semibold flex items-center justify-center gap-1 transition-colors whitespace-nowrap sm:flex-1 lg:flex-none ${
                 horizon === 'finance'
                   ? 'bg-[#8E4A7D] text-white shadow-xs'
                   : 'text-[#4B5851] dark:text-[#B9C5BE] hover:text-[#1A2620] dark:hover:text-white'
               }`}
             >
               <Wallet className="w-3.5 h-3.5 shrink-0" />
-              <span className="truncate">{isEn ? 'Finance' : 'การเงิน'}</span>
+              <span>{isEn ? 'Finance' : 'การเงิน'}</span>
             </button>
 
             <button
               type="button"
               onClick={() => setHorizon('mood')}
-              className={`min-h-[38px] px-2 sm:px-3 rounded-xl text-[11px] sm:text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap sm:flex-1 lg:flex-none ${
+              className={`min-h-[38px] px-1.5 sm:px-3 rounded-xl text-[11px] sm:text-xs font-semibold flex items-center justify-center gap-1 transition-colors whitespace-nowrap sm:flex-1 lg:flex-none ${
                 horizon === 'mood'
                   ? 'bg-[#C26D27] text-white shadow-xs'
                   : 'text-[#4B5851] dark:text-[#B9C5BE] hover:text-[#1A2620] dark:hover:text-white'
               }`}
             >
               <Smile className="w-3.5 h-3.5 shrink-0" />
-              <span className="truncate">
+              <span>
                 {periodEnabled
                   ? isEn
                     ? 'Mood & Cycle'
@@ -3365,13 +3365,14 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                   <span className="w-9 h-9 rounded-xl bg-[#2F6B4F]/12 text-[#2F6B4F] dark:text-[#7AC49D] flex items-center justify-center shrink-0 text-xs font-mono-num font-bold">
                     {completedRoutineCount}/{totalRoutineCount}
                   </span>
-                  <div className="flex-1 min-w-0">
-                    <div className="text-sm font-semibold truncate">
-                      {isEn
-                        ? `Daily Routine & Mood Check-in (${completedRoutineCount}/${totalRoutineCount})`
-                        : `เช็กอินกิจวัตรวันนี้ (${completedRoutineCount}/${totalRoutineCount})`}
+                  <div className="flex-1 min-w-0 space-y-0.5">
+                    <div className="text-sm font-semibold leading-snug break-words">
+                      {isEn ? 'Daily Routine & Mood Check-in ' : 'เช็กอินกิจวัตรวันนี้ '}
+                      <span className="whitespace-nowrap font-mono-num">
+                        ({completedRoutineCount}/{totalRoutineCount})
+                      </span>
                     </div>
-                    <div className="text-[11px] text-[#5E6B63] dark:text-[#98A69D] truncate">
+                    <div className="text-[11px] text-[#5E6B63] dark:text-[#98A69D] leading-snug break-words">
                       {dailyTrackerOpen
                         ? isEn
                           ? 'Tap to collapse'

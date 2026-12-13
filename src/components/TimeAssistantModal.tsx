@@ -70,7 +70,10 @@ import {
 import {
   fetchLiveWeather,
   formatHealthSyncTimestamp,
+  formatWeatherConditionDisplay,
+  formatWeatherLocationDisplay,
   getLatestHealthRecordForDate,
+  isWeatherSnapshotFresh,
   parseHealthExportFile,
 } from '../services/weatherAndHealth';
 import { SaturdaySisterTarot } from './SaturdaySisterTarot';
@@ -431,6 +434,8 @@ interface TimeAssistantModalProps {
   onActionToast?: (title: string, detail?: string) => void;
   isPro?: boolean;
   onRequestPro?: (reason: ProPaywallReason) => void;
+  firstActiveDate?: string;
+  isDemoMode?: boolean;
 }
 
 const MOOD_OPTIONS: { score: 1 | 2 | 3 | 4 | 5; label: string }[] = [
@@ -523,6 +528,8 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
   trackStepsEnabled = true,
   onCreateSuggestedGoal,
   onSaveTarotDraw,
+  firstActiveDate,
+  isDemoMode = false,
   onJumpToPlanner,
   onVisitCatHouse,
   onOpenInsights,
@@ -541,7 +548,6 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
   );
   const [weather, setWeather] = useState<WeatherSnapshot | null>(null);
   const [weatherLoading, setWeatherLoading] = useState(false);
-  const [weatherError, setWeatherError] = useState('');
 
   // Persist cleared/dismissed alerts per logical journal date + time-period slot
   const [completedCards, setCompletedCards] = useState<string[]>(() => {
@@ -845,23 +851,48 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
     );
   }, [todayLog.googleFitSteps, healthData, customDayStart, isOpen]);
 
+  const refreshLiveWeatherNow = async (force = false) => {
+    setWeatherLoading(true);
+    try {
+      const w = await fetchLiveWeather({ force, requestPermission: true });
+      setWeather(w);
+      onUpdateDailyLog({ weatherSnapshot: w });
+    } catch {
+      if (force) {
+        setWeather(null);
+      }
+    } finally {
+      setWeatherLoading(false);
+    }
+  };
+
   useEffect(() => {
-    if (!isOpen || period !== 'morning') return;
-    if (todayLog.weatherSnapshot && !weather) {
-      setWeather(todayLog.weatherSnapshot);
+    if (!isOpen) return;
+    if (isWeatherSnapshotFresh(todayLog.weatherSnapshot)) {
+      setWeather(todayLog.weatherSnapshot || null);
       return;
     }
-    if (weather) return;
+    if (isWeatherSnapshotFresh(weather)) {
+      return;
+    }
+    let active = true;
     setWeatherLoading(true);
-    setWeatherError('');
-    fetchLiveWeather()
+    fetchLiveWeather({ force: false, requestPermission: true })
       .then((w) => {
+        if (!active) return;
         setWeather(w);
         onUpdateDailyLog({ weatherSnapshot: w });
       })
-      .catch(() => setWeatherError('ไม่สามารถเชื่อมข้อมูลอากาศได้'))
-      .finally(() => setWeatherLoading(false));
-  }, [isOpen, period, weather, todayLog.weatherSnapshot]);
+      .catch(() => {
+        // Never substitute mock/fallback weather values
+      })
+      .finally(() => {
+        if (active) setWeatherLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [isOpen, todayLog.weatherSnapshot]);
 
   if (!isOpen) return null;
 
@@ -1041,6 +1072,13 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
     completedGoalsToday: completedGoalsTodayCount,
     totalActiveGoals: activeGoals.length,
   });
+  const activeWeatherSnapshot =
+    weather && typeof weather.fetchedAtMs === 'number'
+      ? weather
+      : todayLog.weatherSnapshot && typeof todayLog.weatherSnapshot.fetchedAtMs === 'number'
+      ? todayLog.weatherSnapshot
+      : null;
+
   const sisterChat = getSisterConversation({
     period,
     tone: adaptiveTone.tone,
@@ -1057,10 +1095,12 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
       dailyLogs: effectiveDailyLogs,
       todayLog,
       healthData,
-      weather: weather || todayLog.weatherSnapshot,
+      weather: activeWeatherSnapshot,
       completedGoalsToday: completedGoalsTodayCount,
       totalActiveGoals: activeGoals.length,
       moodScore: todayLog.moodScore,
+      firstActiveDate,
+      isDemoMode,
     },
   });
   const hasFinanceGoal = unloggedActiveGoals.some((g) => g.dimension === 'finance');
@@ -1236,7 +1276,7 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
                 alt={isEn ? 'Saturday Sister Assistant' : 'พี่สาวผู้ช่วย Saturday Sister'}
                 className="w-10 h-10 rounded-full object-cover border border-black/10 shrink-0"
               />
-              <h2 className="flex-1 min-w-0 text-base font-semibold leading-tight truncate text-[#1A2620] dark:text-[#EDF2EE]">
+              <h2 className="flex-1 min-w-0 text-[15px] sm:text-base font-semibold leading-snug break-words text-[#1A2620] dark:text-[#EDF2EE]">
                 {isEn ? 'Your Caring Daily Assistant' : 'พี่สาวประจำวันของคุณ'}
               </h2>
             </div>
@@ -1604,6 +1644,42 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
                     </div>
                   </div>
                 )}
+
+                {/* Live Weather & Area Strip (visible across all periods, real GPS/Open-Meteo only) */}
+                <div className="px-3.5 py-2.5 rounded-2xl bg-sky-50/75 dark:bg-sky-950/25 border border-sky-200/70 dark:border-sky-500/20 flex items-center justify-between gap-2 text-xs">
+                  <div className="flex items-start sm:items-center gap-2 min-w-0 flex-1">
+                    <CloudSun className="w-4 h-4 text-sky-600 dark:text-sky-300 shrink-0 mt-0.5 sm:mt-0" />
+                    {activeWeatherSnapshot ? (
+                      <div className="min-w-0 flex-1 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 leading-snug">
+                        <span className="font-mono-num font-bold text-[#1A2620] dark:text-[#EDF2EE] whitespace-nowrap">
+                          {activeWeatherSnapshot.temperatureC}°C
+                        </span>
+                        <span className="text-black/30 dark:text-white/30" aria-hidden="true">·</span>
+                        <span className="font-medium text-[#1A2620] dark:text-[#EDF2EE] whitespace-nowrap">
+                          {formatWeatherConditionDisplay(activeWeatherSnapshot, isEn)}
+                        </span>
+                        <span className="text-[#4E5E55] dark:text-[#A4B3AA] break-words">
+                          ({formatWeatherLocationDisplay(activeWeatherSnapshot, isEn)})
+                        </span>
+                      </div>
+                    ) : (
+                      <span className="text-[#5E6B63] dark:text-[#98A69D] leading-snug break-words">
+                        {isEn ? 'Updating weather...' : 'กำลังอัปเดตสภาพอากาศ...'}
+                      </span>
+                    )}
+                  </div>
+                  <button
+                    type="button"
+                    disabled={weatherLoading}
+                    onClick={() => void refreshLiveWeatherNow(true)}
+                    aria-label={isEn ? 'Refresh weather' : 'รีเฟรชสภาพอากาศ'}
+                    title={isEn ? 'Refresh weather' : 'รีเฟรชสภาพอากาศ'}
+                    data-elderly-compact="true"
+                    className="p-1.5 rounded-lg hover:bg-black/5 dark:hover:bg-white/10 text-sky-700 dark:text-sky-300 shrink-0 disabled:opacity-50 transition-colors"
+                  >
+                    <RefreshCw className={`w-3.5 h-3.5 ${weatherLoading ? 'animate-spin' : ''}`} />
+                  </button>
+                </div>
 
                 {/* 2. Separate Goal Nudge Sub-Card (Max 1 period-matched Focus goal; hidden completely when none match or all complete) */}
                 {dueGoalNudge && dueGoalPeriodStatus && (
@@ -2471,31 +2547,6 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
                   </button>
                 </div>
               )}
-
-              {/* Top Morning Weather Strip */}
-              <div className="px-3.5 py-2.5 rounded-2xl bg-sky-50/75 dark:bg-sky-950/25 border border-sky-200/70 dark:border-sky-500/20 flex items-center justify-between gap-2 text-xs">
-                <div className="flex items-center gap-2 min-w-0">
-                  <CloudSun className="w-4 h-4 text-sky-600 dark:text-sky-300 shrink-0" />
-                  {weather ? (
-                    <span className="font-mono-num font-semibold text-[#1A2620] dark:text-[#EDF2EE]">
-                      {weather.temperatureC}°C • {weather.conditionTh}
-                    </span>
-                  ) : (
-                    <span className="text-[#5E6B63] dark:text-[#98A69D]">
-                      {weatherError ? '—' : isEn ? 'Loading weather...' : 'กำลังดูสภาพอากาศ...'}
-                    </span>
-                  )}
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setWeather(null)}
-                  aria-label="รีเฟรชอากาศ"
-                  data-elderly-compact="true"
-                  className="p-1.5 rounded-lg hover:bg-black/5 dark:hover:bg-white/10 text-sky-700 dark:text-sky-300 shrink-0"
-                >
-                  <RefreshCw className={`w-3.5 h-3.5 ${weatherLoading ? 'animate-spin' : ''}`} />
-                </button>
-              </div>
 
               {/* Compact Morning Today's Wrap-up (Agenda & Top Tasks) */}
               <div className="p-3.5 rounded-2xl bg-[#FFFDF9] dark:bg-white/5 border border-[#E5D4C1]/80 dark:border-white/10 space-y-2.5">

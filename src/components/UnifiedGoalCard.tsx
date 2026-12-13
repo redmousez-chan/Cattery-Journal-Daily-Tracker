@@ -559,7 +559,7 @@ export const UnifiedGoalCard: React.FC<UnifiedGoalCardProps> = (props) => {
               <span className="senior-only-inline font-semibold">
                 {isEn ? 'Log' : 'ทำแล้ว'}
               </span>
-              <span className="font-mono-num text-[11px] font-bold leading-none px-0.5 truncate max-w-[36px]">
+              <span className="font-mono-num text-[11px] font-bold leading-none px-0.5 whitespace-nowrap">
                 {quickBtnLabel}
               </span>
             </>
@@ -823,11 +823,11 @@ export const UnifiedGoalCard: React.FC<UnifiedGoalCardProps> = (props) => {
               <div className="space-y-1.5">
                 {familyContributions.map((m) => (
                   <div key={m.uid} className="space-y-1">
-                    <div className="flex items-center justify-between gap-2 text-xs">
-                      <span className="truncate font-medium text-[#1A2620] dark:text-[#EDF2EE]">
+                    <div className="flex items-start justify-between gap-2 text-xs">
+                      <span className="font-medium leading-snug break-words min-w-0 text-[#1A2620] dark:text-[#EDF2EE]">
                         {m.avatar} {m.name}
                       </span>
-                      <span className="font-mono-num text-xs text-[#5E6B63] dark:text-[#98A69D] shrink-0">
+                      <span className="font-mono-num text-xs text-[#5E6B63] dark:text-[#98A69D] whitespace-nowrap shrink-0">
                         {m.amount.toLocaleString(numLocale)} {derived.unit} ({m.sharePct}%)
                       </span>
                     </div>

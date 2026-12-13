@@ -1115,7 +1115,7 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
           <div
             role="tablist"
             aria-label={isEn ? 'Goals sections' : 'มุมมองหน้าเป้าหมาย'}
-            className="w-full lg:w-auto max-w-full grid grid-cols-3 items-center gap-1 p-1 rounded-2xl bg-[#FFFDF9] dark:bg-[#1E1A17] border border-[#E5D4C1] dark:border-white/10 shrink-0"
+            className="w-full lg:w-auto max-w-full flex items-center gap-1 overflow-x-auto no-scrollbar sm:grid sm:grid-cols-3 p-1 rounded-2xl bg-[#FFFDF9] dark:bg-[#1E1A17] border border-[#E5D4C1] dark:border-white/10 shrink-0"
           >
             {(
               [
@@ -1145,14 +1145,14 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
                   role="tab"
                   aria-selected={active}
                   onClick={() => setSubTab(tab.id)}
-                  className={`min-w-0 justify-center min-h-[36px] px-1.5 sm:px-3 rounded-xl text-[10.5px] sm:text-xs font-semibold inline-flex items-center gap-1 whitespace-nowrap transition-colors ${
+                  className={`flex-1 sm:flex-none justify-center min-h-[36px] px-2.5 sm:px-3 rounded-xl text-xs font-semibold inline-flex items-center gap-1 whitespace-nowrap shrink-0 transition-colors ${
                     active
                       ? 'bg-[var(--accent)] text-white'
                       : 'text-[#7A5E48] dark:text-[#C8B7A6] hover:text-[#4A3525] dark:hover:text-white'
                   }`}
                 >
                   <Icon className="w-3.5 h-3.5 shrink-0" />
-                  <span className="truncate whitespace-nowrap">{tab.label}</span>
+                  <span>{tab.label}</span>
                 </button>
               );
             })}
@@ -1210,7 +1210,7 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
                   }`}
                 >
                   <div className="min-w-0 flex-1">
-                    <div className="font-medium truncate">{isEn ? meta.en : meta.th}</div>
+                    <div className="font-medium leading-snug break-words">{isEn ? meta.en : meta.th}</div>
                   </div>
                   <div className="flex items-center gap-1 shrink-0">
                     {onMoveSection && (

@@ -836,13 +836,13 @@ export const WeeklyInsightsModule: React.FC<WeeklyInsightsModuleProps> = ({
                 key={dim.dimensionId}
                 className="rounded-2xl bg-[#FAF8F4] dark:bg-white/5 border border-black/6 dark:border-white/8 p-3 flex flex-col justify-between gap-1.5"
               >
-                <div className="flex items-center justify-between gap-1">
-                  <span className="text-xs font-semibold flex items-center gap-1.5 truncate">
+                <div className="flex items-start justify-between gap-1.5">
+                  <span className="text-xs font-semibold flex items-start gap-1.5 min-w-0">
                     <span
-                      className="w-2 h-2 rounded-full shrink-0"
+                      className="w-2 h-2 rounded-full shrink-0 mt-1"
                       style={{ backgroundColor: dim.accentHex }}
                     />
-                    <span className="truncate">{dim.label}</span>
+                    <span className="leading-snug break-words">{dim.label}</span>
                   </span>
                   <span
                     className={`text-[11px] font-mono-num font-semibold flex items-center shrink-0 ${

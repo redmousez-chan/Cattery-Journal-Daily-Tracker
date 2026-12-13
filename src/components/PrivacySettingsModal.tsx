@@ -4296,10 +4296,10 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                           onChange={(e) => setBackupPass(e.target.value)}
                           placeholder={
                             isEn
-                              ? 'Optional — min 4 chars to encrypt/decrypt'
-                              : 'ไม่บังคับ — เว้นว่างหากไม่ต้องการเข้ารหัส (ขั้นต่ำ 4 ตัวอักษร)'
+                              ? 'Set backup passphrase (optional)'
+                              : 'ตั้งรหัสผ่านสำรองไฟล์ (ไม่บังคับ)'
                           }
-                          className="w-full min-h-[44px] rounded-xl border border-black/12 dark:border-white/15 bg-white dark:bg-[#101714] px-3.5 text-sm text-[#1A2620] dark:text-white placeholder:text-[#536159] dark:placeholder:text-[#A6B4AB]"
+                          className="w-full min-h-[44px] rounded-xl border border-black/12 dark:border-white/15 bg-white dark:bg-[#101714] px-3.5 text-xs sm:text-sm text-[#1A2620] dark:text-white placeholder:text-[#536159] dark:placeholder:text-[#A6B4AB]"
                         />
                       </div>
 
@@ -4387,14 +4387,26 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                       ).length;
 
                       return (
-                        <div className="rounded-2xl bg-[#FAF8F4] dark:bg-white/5 border border-black/8 dark:border-white/10 px-3.5 py-2.5 text-xs flex flex-wrap items-center justify-between gap-2">
-                          <span className="text-[#5E6B63] dark:text-[#98A69D]">
+                        <div className="rounded-2xl bg-[#FAF8F4] dark:bg-white/5 border border-black/8 dark:border-white/10 px-3.5 py-2.5 text-xs flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5">
+                          <span className="text-[#5E6B63] dark:text-[#98A69D] whitespace-nowrap">
                             {isEn ? 'Synced calendar status' : 'สถานะปฏิทินที่ซิงก์แล้ว'}
                           </span>
-                          <span className="font-mono-num font-semibold text-[#1A2620] dark:text-white">
-                            {isEn
-                              ? `Today: ${todayGoogleCount} · This week: ${weekGoogleCount} (${googleEvents.length} total)`
-                              : `วันนี้ ${todayGoogleCount} นัด · สัปดาห์นี้ ${weekGoogleCount} นัด (รวม ${googleEvents.length})`}
+                          <span className="font-mono-num tabular-nums font-semibold text-[#1A2620] dark:text-white flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
+                            {isEn ? (
+                              <>
+                                <span className="whitespace-nowrap">Today: {todayGoogleCount}</span>
+                                <span aria-hidden="true">·</span>
+                                <span className="whitespace-nowrap">This week: {weekGoogleCount}</span>
+                                <span className="whitespace-nowrap">({googleEvents.length} total)</span>
+                              </>
+                            ) : (
+                              <>
+                                <span className="whitespace-nowrap">วันนี้ {todayGoogleCount} นัด</span>
+                                <span aria-hidden="true">·</span>
+                                <span className="whitespace-nowrap">สัปดาห์นี้ {weekGoogleCount} นัด</span>
+                                <span className="whitespace-nowrap">(รวม {googleEvents.length})</span>
+                              </>
+                            )}
                           </span>
                         </div>
                       );

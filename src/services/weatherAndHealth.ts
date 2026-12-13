@@ -1,3 +1,5 @@
+import { Capacitor } from '@capacitor/core';
+import { Geolocation } from '@capacitor/geolocation';
 import { unzipSync, strFromU8 } from 'fflate';
 import type {
   DailyTrackerLog,
@@ -6,6 +8,12 @@ import type {
   HealthDailyRecord,
   WeatherSnapshot,
 } from '../types/journal';
+
+export const WEATHER_CACHE_TTL_MS = 15 * 60 * 1000; // 15 minutes
+const WEATHER_CACHE_STORAGE_KEY = 'cattery_live_weather_cache_v2';
+const FALLBACK_COORDS = { lat: 13.7563, lon: 100.5018 };
+export const FALLBACK_WEATHER_LOCATION_TH = 'กรุงเทพมหานคร (ค่าเริ่มต้น)';
+export const FALLBACK_WEATHER_LOCATION_EN = 'Bangkok (Default)';
 
 function mapWmoCodeToThai(code: number): string {
   if (code === 0) return 'ท้องฟ้าแจ่มใส';
@@ -19,51 +27,315 @@ function mapWmoCodeToThai(code: number): string {
   return 'อากาศเปลี่ยนแปลง';
 }
 
-function getBrowserCoords(): Promise<{ lat: number; lon: number; label: string }> {
+function mapWmoCodeToEn(code: number): string {
+  if (code === 0) return 'Clear sky';
+  if (code <= 3) return 'Partly cloudy';
+  if (code === 45 || code === 48) return 'Foggy';
+  if (code >= 51 && code <= 57) return 'Light drizzle';
+  if (code >= 61 && code <= 67) return 'Rainy';
+  if (code >= 71 && code <= 77) return 'Snowy';
+  if (code >= 80 && code <= 82) return 'Rain showers';
+  if (code >= 95) return 'Thunderstorm';
+  return 'Changing weather';
+}
+
+function cleanThaiLocality(raw: string): string {
+  return raw
+    .trim()
+    .replace(/^(เขต|อำเภอ|อ\.|แขวง|ตำบล|ต\.|เทศบาลนคร|เทศบาลเมือง|เทศบาลตำบล)\s*/u, '')
+    .trim();
+}
+
+function cleanThaiProvince(raw: string, hasLocality: boolean): string {
+  const trimmed = raw
+    .trim()
+    .replace(/^(จังหวัด|จ\.)\s*/u, '')
+    .trim();
+  if (!trimmed) return '';
+  if (hasLocality && (trimmed === 'กรุงเทพมหานคร' || trimmed.toLowerCase() === 'bangkok')) {
+    return 'กรุงเทพฯ';
+  }
+  return trimmed;
+}
+
+interface ReverseGeocodeResult {
+  locationLabel: string;
+  localityName: string;
+  provinceName: string;
+}
+
+async function reverseGeocodeThaiArea(lat: number, lon: number): Promise<ReverseGeocodeResult> {
+  try {
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => controller.abort(), 6000);
+    const url = `https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${lat}&longitude=${lon}&localityLanguage=th`;
+    const res = await fetch(url, { signal: controller.signal, cache: 'no-store' });
+    window.clearTimeout(timer);
+    if (!res.ok) {
+      return { locationLabel: 'ตำแหน่งปัจจุบัน', localityName: '', provinceName: '' };
+    }
+    const data = (await res.json()) as {
+      locality?: string;
+      city?: string;
+      principalSubdivision?: string;
+      countryName?: string;
+    };
+
+    const rawLocality = (data.locality || data.city || '').trim();
+    const rawProvince = (data.principalSubdivision || '').trim();
+
+    const localityName = cleanThaiLocality(rawLocality);
+    const provinceName = cleanThaiProvince(rawProvince, Boolean(localityName));
+
+    let locationLabel = '';
+    if (localityName && provinceName) {
+      const sameArea =
+        localityName === provinceName ||
+        (localityName === 'กรุงเทพมหานคร' && provinceName === 'กรุงเทพฯ');
+      locationLabel = sameArea ? provinceName : `${localityName}, ${provinceName}`;
+    } else if (localityName) {
+      locationLabel = localityName;
+    } else if (provinceName) {
+      locationLabel = provinceName;
+    } else if (data.countryName?.trim()) {
+      locationLabel = data.countryName.trim();
+    } else {
+      locationLabel = 'ตำแหน่งปัจจุบัน';
+    }
+
+    return {
+      locationLabel,
+      localityName,
+      provinceName,
+    };
+  } catch {
+    return { locationLabel: 'ตำแหน่งปัจจุบัน', localityName: '', provinceName: '' };
+  }
+}
+
+async function getCurrentCoordinates(
+  requestPermission = true
+): Promise<{ lat: number; lon: number; isFallback: boolean }> {
+  // 1) Native Android / iOS via @capacitor/geolocation
+  if (Capacitor.isNativePlatform()) {
+    try {
+      let perm = await Geolocation.checkPermissions();
+      const hasAccess =
+        perm.location === 'granted' || perm.coarseLocation === 'granted';
+      if (!hasAccess && requestPermission) {
+        perm = await Geolocation.requestPermissions();
+      }
+      const granted =
+        perm.location === 'granted' || perm.coarseLocation === 'granted';
+      if (!granted) {
+        return { ...FALLBACK_COORDS, isFallback: true };
+      }
+
+      const pos = await Geolocation.getCurrentPosition({
+        enableHighAccuracy: false,
+        timeout: 10000,
+        maximumAge: 5 * 60 * 1000,
+      });
+      if (
+        pos?.coords &&
+        Number.isFinite(pos.coords.latitude) &&
+        Number.isFinite(pos.coords.longitude)
+      ) {
+        return {
+          lat: pos.coords.latitude,
+          lon: pos.coords.longitude,
+          isFallback: false,
+        };
+      }
+    } catch {
+      // Permission denied, GPS off, or timeout -> fall back to Bangkok
+    }
+    return { ...FALLBACK_COORDS, isFallback: true };
+  }
+
+  // 2) Web browser Geolocation API
   return new Promise((resolve) => {
-    if (!navigator.geolocation) {
-      resolve({ lat: 13.7563, lon: 100.5018, label: 'กรุงเทพมหานคร' });
+    if (typeof navigator === 'undefined' || !navigator.geolocation) {
+      resolve({ ...FALLBACK_COORDS, isFallback: true });
       return;
     }
     navigator.geolocation.getCurrentPosition(
       (pos) => {
-        resolve({
-          lat: pos.coords.latitude,
-          lon: pos.coords.longitude,
-          label: 'ตำแหน่งปัจจุบันของคุณ',
-        });
+        if (
+          pos?.coords &&
+          Number.isFinite(pos.coords.latitude) &&
+          Number.isFinite(pos.coords.longitude)
+        ) {
+          resolve({
+            lat: pos.coords.latitude,
+            lon: pos.coords.longitude,
+            isFallback: false,
+          });
+        } else {
+          resolve({ ...FALLBACK_COORDS, isFallback: true });
+        }
       },
       () => {
-        resolve({ lat: 13.7563, lon: 100.5018, label: 'กรุงเทพมหานคร' });
+        resolve({ ...FALLBACK_COORDS, isFallback: true });
       },
-      { timeout: 3500 }
+      { enableHighAccuracy: false, timeout: 6000, maximumAge: 5 * 60 * 1000 }
     );
   });
 }
 
-export async function fetchLiveWeather(): Promise<WeatherSnapshot> {
-  const coords = await getBrowserCoords();
-  const url = `https://api.open-meteo.com/v1/forecast?latitude=${coords.lat.toFixed(
-    4
-  )}&longitude=${coords.lon.toFixed(
-    4
-  )}&current=temperature_2m,relative_humidity_2m,weather_code,wind_speed_10m&timezone=auto`;
-
-  const res = await fetch(url);
-  if (!res.ok) {
-    throw new Error('ไม่สามารถดึงข้อมูลอากาศได้ในขณะนี้');
+export function isWeatherSnapshotFresh(
+  snap?: WeatherSnapshot | null,
+  maxAgeMs = WEATHER_CACHE_TTL_MS
+): boolean {
+  if (!snap || typeof snap !== 'object') return false;
+  if (typeof snap.temperatureC !== 'number' || !Number.isFinite(snap.temperatureC)) return false;
+  if (!snap.conditionTh || !snap.conditionTh.trim()) return false;
+  if (typeof snap.fetchedAtMs !== 'number' || !Number.isFinite(snap.fetchedAtMs)) return false;
+  const age = Date.now() - snap.fetchedAtMs;
+  if (age < 0 || age >= maxAgeMs) return false;
+  // Invalidate legacy snapshots that lacked reverse-geocoded area or explicit fallback tag
+  if (
+    !snap.locationLabel ||
+    snap.locationLabel === 'ตำแหน่งปัจจุบันของคุณ' ||
+    snap.locationLabel === 'กรุงเทพมหานคร'
+  ) {
+    return false;
   }
-  const data = await res.json();
-  const current = data.current;
+  return true;
+}
 
-  return {
-    temperatureC: Math.round(current.temperature_2m),
-    conditionTh: mapWmoCodeToThai(Number(current.weather_code)),
-    humidityPercent: Math.round(current.relative_humidity_2m),
-    windKmh: Math.round(current.wind_speed_10m),
-    locationLabel: coords.label,
-    fetchedAt: new Date().toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' }),
-  };
+export function getCachedLiveWeather(): WeatherSnapshot | null {
+  try {
+    if (typeof window === 'undefined' || !window.localStorage) return null;
+    const raw = window.localStorage.getItem(WEATHER_CACHE_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as WeatherSnapshot;
+    return isWeatherSnapshotFresh(parsed) ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+function saveCachedLiveWeather(snap: WeatherSnapshot): void {
+  try {
+    if (typeof window === 'undefined' || !window.localStorage) return;
+    window.localStorage.setItem(WEATHER_CACHE_STORAGE_KEY, JSON.stringify(snap));
+  } catch {
+    // ignore storage errors
+  }
+}
+
+export function formatWeatherLocationDisplay(snap: WeatherSnapshot, isEn = false): string {
+  if (snap.isFallbackLocation) {
+    return isEn ? FALLBACK_WEATHER_LOCATION_EN : FALLBACK_WEATHER_LOCATION_TH;
+  }
+  return snap.locationLabel?.trim() || (isEn ? 'Current location' : 'ตำแหน่งปัจจุบัน');
+}
+
+export function formatWeatherConditionDisplay(snap: WeatherSnapshot, isEn = false): string {
+  if (isEn) {
+    return snap.conditionEn?.trim() || snap.conditionTh;
+  }
+  return snap.conditionTh;
+}
+
+let inFlightWeatherPromise: Promise<WeatherSnapshot> | null = null;
+
+export async function fetchLiveWeather(options?: {
+  force?: boolean;
+  requestPermission?: boolean;
+}): Promise<WeatherSnapshot> {
+  const force = Boolean(options?.force);
+  const requestPermission = options?.requestPermission ?? true;
+
+  if (!force) {
+    const cached = getCachedLiveWeather();
+    if (cached) return cached;
+  }
+
+  if (inFlightWeatherPromise) {
+    return inFlightWeatherPromise;
+  }
+
+  inFlightWeatherPromise = (async () => {
+    const coords = await getCurrentCoordinates(requestPermission);
+    const lat = Number(coords.lat.toFixed(4));
+    const lon = Number(coords.lon.toFixed(4));
+
+    const weatherUrl = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current=temperature_2m,weather_code,relative_humidity_2m,wind_speed_10m&timezone=auto`;
+
+    const [weatherRes, geoInfo] = await Promise.all([
+      fetch(weatherUrl, { cache: 'no-store' }),
+      coords.isFallback
+        ? Promise.resolve<ReverseGeocodeResult>({
+            locationLabel: FALLBACK_WEATHER_LOCATION_TH,
+            localityName: '',
+            provinceName: 'กรุงเทพมหานคร',
+          })
+        : reverseGeocodeThaiArea(lat, lon),
+    ]);
+
+    if (!weatherRes.ok) {
+      throw new Error('ไม่สามารถดึงข้อมูลอากาศได้ในขณะนี้');
+    }
+
+    const data = (await weatherRes.json()) as {
+      current?: {
+        temperature_2m?: unknown;
+        weather_code?: unknown;
+        relative_humidity_2m?: unknown;
+        wind_speed_10m?: unknown;
+      };
+    };
+    const current = data?.current;
+    const rawTemp = current?.temperature_2m;
+    const rawCode = current?.weather_code;
+
+    if (
+      typeof rawTemp !== 'number' ||
+      !Number.isFinite(rawTemp) ||
+      typeof rawCode !== 'number' ||
+      !Number.isFinite(rawCode)
+    ) {
+      throw new Error('ข้อมูลสภาพอากาศจากเซิร์ฟเวอร์ไม่สมบูรณ์');
+    }
+
+    const humidityVal =
+      typeof current?.relative_humidity_2m === 'number' &&
+      Number.isFinite(current.relative_humidity_2m)
+        ? Math.round(current.relative_humidity_2m)
+        : 0;
+    const windVal =
+      typeof current?.wind_speed_10m === 'number' && Number.isFinite(current.wind_speed_10m)
+        ? Math.round(current.wind_speed_10m)
+        : 0;
+
+    const now = new Date();
+    const snapshot: WeatherSnapshot = {
+      temperatureC: Math.round(rawTemp),
+      conditionTh: mapWmoCodeToThai(rawCode),
+      conditionEn: mapWmoCodeToEn(rawCode),
+      humidityPercent: humidityVal,
+      windKmh: windVal,
+      locationLabel: coords.isFallback ? FALLBACK_WEATHER_LOCATION_TH : geoInfo.locationLabel,
+      localityName: coords.isFallback ? '' : geoInfo.localityName,
+      provinceName: coords.isFallback ? 'กรุงเทพมหานคร' : geoInfo.provinceName,
+      isFallbackLocation: coords.isFallback,
+      lat,
+      lon,
+      fetchedAt: now.toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' }),
+      fetchedAtMs: now.getTime(),
+    };
+
+    saveCachedLiveWeather(snapshot);
+    return snapshot;
+  })();
+
+  try {
+    return await inFlightWeatherPromise;
+  } finally {
+    inFlightWeatherPromise = null;
+  }
 }
 
 /**

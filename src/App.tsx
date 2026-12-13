@@ -51,6 +51,7 @@ import {
   saveRealBackupSnapshot,
   setDemoModeStored,
 } from './data/demoSeedData';
+import { clearDemoMilestoneState } from './utils/sisterMessageEngine';
 import { HAS_SELECTED_INITIAL_FONT_KEY, useJournalStore } from './hooks/useJournalStore';
 import { computeMilestones } from './utils/milestones';
 import {
@@ -82,7 +83,10 @@ import {
 import { App as CapacitorApp } from '@capacitor/app';
 import { useOnlineStatus } from './hooks/usePWAInstall';
 import {
+  WEATHER_CACHE_TTL_MS,
+  fetchLiveWeather,
   inferHealthConnectMetricForGoal,
+  isWeatherSnapshotFresh,
   playGentleAlertChime,
   stripRawHealthFieldsFromDailyLogs,
 } from './services/weatherAndHealth';
@@ -468,6 +472,7 @@ export default function App() {
   const nativeHealthSyncBusyRef = useRef(false);
   const lastNativeHealthAutoSyncMsRef = useRef(0);
   const isAndroidNativeHealthConnect = useMemo(() => isAndroidNativeHealthConnectPlatform(), []);
+  const [liveWeatherLoading, setLiveWeatherLoading] = useState(false);
   const isOnline = useOnlineStatus();
   const [cloudUser, setCloudUser] = useState<CloudUserProfile | null>(null);
   const [cloudAuthReady, setCloudAuthReady] = useState(false);
@@ -644,6 +649,7 @@ export default function App() {
     isDemoModeRef.current = true;
     setIsDemoMode(true);
     setDemoModeStored(true);
+    clearDemoMilestoneState();
     skipNextAutoPushRef.current = true;
     setCloudPendingOfflineSync(false);
     const demoState = buildDemoAppState(cur, cur.language);
@@ -662,6 +668,7 @@ export default function App() {
     const cur = latestStateRef.current;
     const backup = readRealBackupSnapshot();
     clearDemoModeBackup();
+    clearDemoMilestoneState();
     suppressFishToastUntilRef.current = Date.now() + 1800;
     isDemoModeRef.current = false;
     setIsDemoMode(false);
@@ -2472,6 +2479,90 @@ export default function App() {
     handleSyncNativeHealthConnect,
   ]);
 
+  const handleRefreshLiveWeather = useCallback(
+    async (force = false) => {
+      const activeTodayKey = getLogicalTodayKey(latestStateRef.current.customDayStart);
+      const existingSnap = latestStateRef.current.dailyLogs[activeTodayKey]?.weatherSnapshot;
+      if (!force && isWeatherSnapshotFresh(existingSnap)) {
+        return;
+      }
+      setLiveWeatherLoading(true);
+      try {
+        const snap = await fetchLiveWeather({ force, requestPermission: true });
+        updateDailyLog(activeTodayKey, { weatherSnapshot: snap });
+      } catch {
+        // Keep loading/updating indicator cleanly without injecting any mock weather
+      } finally {
+        setLiveWeatherLoading(false);
+      }
+    },
+    [logicalDayKey, updateDailyLog]
+  );
+
+  // Auto-refresh live weather on app launch, foreground resume, and whenever cache exceeds 15 minutes
+  useEffect(() => {
+    void handleRefreshLiveWeather(false);
+
+    let cancelled = false;
+    const removeFns: Array<() => void> = [];
+
+    try {
+      void CapacitorApp.addListener('appStateChange', ({ isActive }) => {
+        if (!cancelled && isActive) {
+          void handleRefreshLiveWeather(false);
+        }
+      })
+        .then((handle) => {
+          if (cancelled) {
+            void handle.remove();
+          } else {
+            removeFns.push(() => {
+              void handle.remove();
+            });
+          }
+        })
+        .catch(() => {});
+
+      void CapacitorApp.addListener('resume', () => {
+        if (!cancelled) {
+          void handleRefreshLiveWeather(false);
+        }
+      })
+        .then((handle) => {
+          if (cancelled) {
+            void handle.remove();
+          } else {
+            removeFns.push(() => {
+              void handle.remove();
+            });
+          }
+        })
+        .catch(() => {});
+    } catch {
+      // Safe fallback when Capacitor App plugin is absent
+    }
+
+    const onVisibilityChange = () => {
+      if (document.visibilityState === 'visible') {
+        void handleRefreshLiveWeather(false);
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibilityChange);
+
+    const intervalId = window.setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        void handleRefreshLiveWeather(false);
+      }
+    }, WEATHER_CACHE_TTL_MS);
+
+    return () => {
+      cancelled = true;
+      window.clearInterval(intervalId);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+      removeFns.forEach((fn) => fn());
+    };
+  }, [handleRefreshLiveWeather]);
+
   // Layered Android Back Gesture / Hardware Back / Escape handler:
   // 1) Close topmost open modal/overlay/drawer (including child-owned modals via cancelable event)
   // 2) If on a secondary tab (planner/goals/garden), navigate back to the main Dashboard tab
@@ -3216,17 +3307,17 @@ export default function App() {
       <AppSplashScreen language={state.language} ready={cloudAuthReady} />
       {/* Top Navigation Bar (Today's Command Center contract) */}
       <header className="sticky top-0 z-30 min-h-[56px] md:min-h-[64px] pb-1.5 pt-safe-header w-full bg-white/92 dark:bg-[#101714]/92 backdrop-blur-md border-b border-black/8 dark:border-white/10">
-        <div className="max-w-6xl mx-auto min-h-[44px] md:min-h-[52px] px-3 sm:px-5 lg:px-6 flex items-center justify-between gap-2 md:gap-3 lg:gap-6">
-          {/* Left: App Brand Name + Short Current Date (e.g. ส. 21 พ.ย.) */}
+        <div className="max-w-6xl mx-auto min-h-[44px] md:min-h-[52px] px-2.5 sm:px-5 lg:px-6 flex items-center justify-between gap-1.5 sm:gap-2 md:gap-3 lg:gap-6">
+          {/* Left: App Brand Name + Short Current Date (always full Cattery Journal, never clipped on 360px) */}
           <button
             type="button"
             onClick={() => handleSetActiveTab('dashboard')}
-            className="flex flex-col xl:flex-row xl:items-baseline xl:gap-2 min-w-0 shrink text-left"
+            className="flex flex-col xl:flex-row xl:items-baseline xl:gap-2 shrink-0 text-left"
           >
-            <span className="font-display text-[15px] sm:text-base lg:text-lg font-bold tracking-tight leading-tight truncate text-[#1A2620] dark:text-white">
+            <span className="font-display text-[14px] sm:text-base lg:text-lg font-bold tracking-tight leading-tight whitespace-nowrap text-[#1A2620] dark:text-white">
               Cattery Journal
             </span>
-            <span className="text-[11px] font-medium text-[#5E6B63] dark:text-[#98A69D] font-mono-num leading-tight truncate">
+            <span className="text-[10.5px] sm:text-[11px] font-medium text-[#5E6B63] dark:text-[#98A69D] font-mono-num leading-tight whitespace-nowrap">
               {shortHeaderDate}
             </span>
           </button>
@@ -3261,15 +3352,15 @@ export default function App() {
           </nav>
 
           {/* Right: History & Insights + Quick Search + Customize + Settings */}
-          <div className="shrink-0 flex items-center gap-1 sm:gap-2">
+          <div className="shrink-0 flex items-center gap-1 sm:gap-1.5">
             <button
               type="button"
               onClick={() => openHistoryInsights(undefined)}
               aria-label={isEn ? 'History & Insights' : 'สถิติและข้อมูลย้อนหลัง'}
               title={isEn ? 'History & Insights' : 'สถิติ'}
-              className="min-h-[38px] px-2 sm:px-2.5 lg:px-3 lg:min-h-[42px] rounded-xl border border-[#2F6B4F]/25 bg-[#F2FAF5] dark:bg-[#14241C] text-[#2F6B4F] dark:text-[#7AC49D] hover:border-[#2F6B4F] text-[11px] sm:text-xs font-semibold transition-colors flex items-center justify-center gap-1 shrink-0 whitespace-nowrap"
+              className="min-h-[34px] sm:min-h-[38px] px-1.5 sm:px-2.5 lg:px-3 lg:min-h-[42px] rounded-xl border border-[#2F6B4F]/25 bg-[#F2FAF5] dark:bg-[#14241C] text-[#2F6B4F] dark:text-[#7AC49D] hover:border-[#2F6B4F] text-[11px] sm:text-xs font-semibold transition-colors flex items-center justify-center gap-1 shrink-0 whitespace-nowrap"
             >
-              <BarChart3 className="w-4 h-4 shrink-0" />
+              <BarChart3 className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
               <span>{isEn ? 'Stats' : 'สถิติ'}</span>
             </button>
             <button
@@ -3277,22 +3368,22 @@ export default function App() {
               onClick={() => setGlobalSearchOpen(true)}
               aria-label={isEn ? 'Search notes, goals, and cards' : 'ค้นหาโน้ต เป้าหมาย หรือการ์ด'}
               title={isEn ? 'Search' : 'ค้นหา'}
-              className="min-h-[38px] min-w-[38px] lg:min-h-[42px] lg:min-w-[42px] rounded-xl border border-black/10 dark:border-white/15 bg-white dark:bg-[#17211C] text-[#5E6B63] dark:text-[#98A69D] hover:border-[#2F6B4F] hover:text-[#2F6B4F] transition-colors flex items-center justify-center shrink-0"
+              className="min-h-[34px] min-w-[34px] sm:min-h-[38px] sm:min-w-[38px] lg:min-h-[42px] lg:min-w-[42px] rounded-xl border border-black/10 dark:border-white/15 bg-white dark:bg-[#17211C] text-[#5E6B63] dark:text-[#98A69D] hover:border-[#2F6B4F] hover:text-[#2F6B4F] transition-colors flex items-center justify-center shrink-0"
             >
-              <Search className="w-4 h-4" />
+              <Search className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
             </button>
             <button
               type="button"
               onClick={() => setCustomizeMode((v) => !v)}
               aria-label={isEn ? 'Customize current screen' : 'แก้ไขหน้าจอปัจจุบัน'}
               title={isEn ? 'Customize Screen' : 'แก้ไขหน้าจอ'}
-              className={`min-h-[38px] px-2.5 lg:px-3 lg:min-h-[42px] rounded-xl border text-xs font-medium transition-colors flex items-center justify-center gap-1.5 shrink-0 ${
+              className={`min-h-[34px] min-w-[34px] sm:min-h-[38px] px-2 sm:px-2.5 lg:px-3 lg:min-h-[42px] rounded-xl border text-xs font-medium transition-colors flex items-center justify-center gap-1.5 shrink-0 ${
                 customizeMode
                   ? 'bg-[#2F6B4F] text-white border-[#2F6B4F]'
                   : 'border-black/10 dark:border-white/15 bg-white dark:bg-[#17211C] text-[#1A2620] dark:text-white hover:border-[#2F6B4F]'
               }`}
             >
-              <SlidersHorizontal className="w-4 h-4 shrink-0" />
+              <SlidersHorizontal className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
               <span className="hidden lg:inline whitespace-nowrap">
                 {customizeMode
                   ? isEn
@@ -3311,9 +3402,9 @@ export default function App() {
               }}
               aria-label={isEn ? 'Open Settings' : 'ตั้งค่าแอป'}
               title={t.navSettings}
-              className="min-h-[38px] min-w-[38px] lg:min-h-[42px] lg:min-w-[42px] rounded-xl border border-black/10 dark:border-white/15 bg-white dark:bg-[#17211C] text-[#1A2620] dark:text-white hover:border-[#2F6B4F] hover:text-[#2F6B4F] transition-colors flex items-center justify-center shrink-0"
+              className="min-h-[34px] min-w-[34px] sm:min-h-[38px] sm:min-w-[38px] lg:min-h-[42px] lg:min-w-[42px] rounded-xl border border-black/10 dark:border-white/15 bg-white dark:bg-[#17211C] text-[#1A2620] dark:text-white hover:border-[#2F6B4F] hover:text-[#2F6B4F] transition-colors flex items-center justify-center shrink-0"
             >
-              <Settings className="w-4 h-4" />
+              <Settings className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
             </button>
           </div>
         </div>
@@ -3385,6 +3476,7 @@ export default function App() {
           <ErrorBoundary variant="section" language={state.language} sectionLabel={isEn ? 'Dashboard' : 'หน้าหลัก'}>
           <DashboardView
             state={state}
+            isDemoMode={isDemoMode}
             customizeMode={customizeMode}
             onExitCustomizeMode={() => setCustomizeMode(false)}
             availableMilestoneCoins={availableMilestoneCoins}
@@ -3453,6 +3545,8 @@ export default function App() {
             onSaveHealthToDiary={handleSaveHealthSummaryToDiary}
             isPro={isPro}
             onRequestPro={openProPaywall}
+            weatherLoading={liveWeatherLoading}
+            onRefreshWeather={() => handleRefreshLiveWeather(true)}
           />
           </ErrorBoundary>
         )}
@@ -4453,6 +4547,8 @@ export default function App() {
         isOpen={assistantOpen}
         language={state.language}
         userName={state.userName || cloudUser?.displayName || ''}
+        firstActiveDate={state.firstActiveDate}
+        isDemoMode={isDemoMode}
         initialPeriod={assistantPeriod}
         initialMorningTab={assistantMorningTab}
         todayLog={todayLog}

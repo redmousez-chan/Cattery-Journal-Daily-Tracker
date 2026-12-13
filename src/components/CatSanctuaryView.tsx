@@ -2659,62 +2659,62 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
         </section>
       ) : (
         <>
-          {/* Single-Row 4-Button Icon Navigation Bar */}
+          {/* Single-Row 4-Button Icon Navigation Bar (horizontal scroll on narrow mobile so Thai labels never truncate) */}
           <nav
             aria-label={isEn ? 'Cat Sanctuary Views' : 'เมนูหน้าบ้านแมว'}
             data-senior-tab-grid="2"
-            className="grid grid-cols-4 gap-1.5"
+            className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5 sm:grid sm:grid-cols-4"
           >
             <button
               type="button"
               onClick={() => setSanctuaryTab('active')}
-              className={`min-h-[40px] px-1.5 sm:px-3 rounded-xl text-[11px] sm:text-xs font-semibold inline-flex items-center justify-center gap-1 transition-colors whitespace-nowrap cursor-pointer ${
+              className={`min-h-[40px] px-2.5 sm:px-3 rounded-xl text-xs font-semibold inline-flex items-center justify-center gap-1 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                 sanctuaryTab === 'active'
                   ? 'bg-[var(--accent)] text-white shadow-xs'
                   : 'bg-[#FFFDF9] dark:bg-[#231B16] border border-[#E5D4C1] dark:border-[#3A2E26] text-[#7A5E48] dark:text-[#C8B7A6] hover:border-[var(--accent)]'
               }`}
             >
               <span aria-hidden="true">🐾</span>
-              <span className="truncate">{isEn ? 'House' : 'บ้านแมว'}</span>
+              <span>{isEn ? 'House' : 'บ้านแมว'}</span>
             </button>
 
             <button
               type="button"
               onClick={() => setSanctuaryTab('overview')}
-              className={`min-h-[40px] px-1.5 sm:px-3 rounded-xl text-[11px] sm:text-xs font-semibold inline-flex items-center justify-center gap-1 transition-colors whitespace-nowrap cursor-pointer ${
+              className={`min-h-[40px] px-2.5 sm:px-3 rounded-xl text-xs font-semibold inline-flex items-center justify-center gap-1 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                 sanctuaryTab === 'overview'
                   ? 'bg-[var(--accent)] text-white shadow-xs'
                   : 'bg-[#FFFDF9] dark:bg-[#231B16] border border-[#E5D4C1] dark:border-[#3A2E26] text-[#7A5E48] dark:text-[#C8B7A6] hover:border-[var(--accent)]'
               }`}
             >
               <span aria-hidden="true">📊</span>
-              <span className="truncate">{isEn ? 'Stats' : 'สถิติ'}</span>
+              <span>{isEn ? 'Stats' : 'สถิติ'}</span>
             </button>
 
             <button
               type="button"
               onClick={() => setSanctuaryTab('hallOfFame')}
-              className={`min-h-[40px] px-1.5 sm:px-3 rounded-xl text-[11px] sm:text-xs font-semibold inline-flex items-center justify-center gap-1 transition-colors whitespace-nowrap cursor-pointer ${
+              className={`min-h-[40px] px-2.5 sm:px-3 rounded-xl text-xs font-semibold inline-flex items-center justify-center gap-1 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                 sanctuaryTab === 'hallOfFame'
                   ? 'bg-[var(--accent)] text-white shadow-xs'
                   : 'bg-[#FFFDF9] dark:bg-[#231B16] border border-[#E5D4C1] dark:border-[#3A2E26] text-[#7A5E48] dark:text-[#C8B7A6] hover:border-[var(--accent)]'
               }`}
             >
               <span aria-hidden="true">🏆</span>
-              <span className="truncate">{isEn ? 'Awards' : 'รางวัล'}</span>
+              <span>{isEn ? 'Awards' : 'รางวัล'}</span>
             </button>
 
             <button
               type="button"
               onClick={() => setSanctuaryTab('catdex')}
-              className={`min-h-[40px] px-1.5 sm:px-3 rounded-xl text-[11px] sm:text-xs font-semibold inline-flex items-center justify-center gap-1 transition-colors whitespace-nowrap cursor-pointer ${
+              className={`min-h-[40px] px-2.5 sm:px-3 rounded-xl text-xs font-semibold inline-flex items-center justify-center gap-1 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                 sanctuaryTab === 'catdex'
                   ? 'bg-[var(--accent)] text-white shadow-xs'
                   : 'bg-[#FFFDF9] dark:bg-[#231B16] border border-[#E5D4C1] dark:border-[#3A2E26] text-[#7A5E48] dark:text-[#C8B7A6] hover:border-[var(--accent)]'
               }`}
             >
               <span aria-hidden="true">📖</span>
-              <span className="truncate">{isEn ? 'Breeds' : 'สมุดพันธุ์'}</span>
+              <span>{isEn ? 'Collection' : 'สมุดสะสม'}</span>
             </button>
           </nav>
 

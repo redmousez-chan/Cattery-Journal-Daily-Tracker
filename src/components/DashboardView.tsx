@@ -11,6 +11,7 @@ import {
   ChevronRight,
   ChevronUp,
   Clock3,
+  CloudSun,
   Eye,
   EyeOff,
   Fish,
@@ -90,6 +91,8 @@ import { UnifiedGoalCard } from './UnifiedGoalCard';
 import {
   HEALTH_DIARY_NOTE_TAG,
   formatSleepHoursReadable,
+  formatWeatherConditionDisplay,
+  formatWeatherLocationDisplay,
   getLatestHealthRecordForDate,
 } from '../services/weatherAndHealth';
 import type { NativeHealthConnectSyncResult } from '../services/healthConnectService';
@@ -181,6 +184,9 @@ interface DashboardViewProps {
   };
   isPro?: boolean;
   onRequestPro?: (reason: ProPaywallReason) => void;
+  isDemoMode?: boolean;
+  weatherLoading?: boolean;
+  onRefreshWeather?: () => Promise<void> | void;
 }
 
 const SleepingCatOnPillowIllustration: React.FC<{ className?: string }> = ({ className = '' }) => (
@@ -389,6 +395,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   onSaveHealthToDiary,
   isPro = true,
   onRequestPro,
+  isDemoMode = false,
+  weatherLoading = false,
+  onRefreshWeather,
 }) => {
   const isEn = state.language === 'en';
   const isSeniorMode = state.fontSize === 'elderly';
@@ -653,6 +662,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           completedGoalsToday,
           totalActiveGoals: activeGoals.length,
           moodScore: latestMoodScore,
+          firstActiveDate: state.firstActiveDate,
+          isDemoMode,
         },
       }),
     [
@@ -668,6 +679,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
       state.cats,
       state.dailyLogs,
       state.healthData,
+      state.firstActiveDate,
+      isDemoMode,
       completedGoalsToday,
       activeGoals.length,
       latestMoodScore,
@@ -694,6 +707,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           completedGoalsToday,
           totalActiveGoals: activeGoals.length,
           moodScore: latestMoodScore,
+          firstActiveDate: state.firstActiveDate,
+          isDemoMode,
         },
       }),
     [
@@ -708,6 +723,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
       state.dailyLogs,
       todayLog,
       state.healthData,
+      state.firstActiveDate,
+      isDemoMode,
       completedGoalsToday,
       activeGoals.length,
       latestMoodScore,
@@ -1598,8 +1615,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               </div>
 
               {hasAnyMetric && onSaveHealthToDiary && (
-                <div className="flex flex-wrap items-center justify-between gap-2 pt-1.5 border-t border-black/6 dark:border-white/8">
-                  <span className="text-[10px] text-[#536159] dark:text-[#A6B4AB]">
+                <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 pt-2 border-t border-black/6 dark:border-white/8">
+                  <span className="text-[11px] sm:text-[10px] leading-snug text-[#536159] dark:text-[#A6B4AB] break-words">
                     {isEn
                       ? 'Stored on-device · Save a summary to sync with your Diary'
                       : 'เก็บเฉพาะในเครื่อง · กดสรุปลงไดอารี่เพื่อเก็บเป็นความทรงจำ'}
@@ -1607,7 +1624,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                   <button
                     type="button"
                     onClick={() => onSaveHealthToDiary(targetHealthDate)}
-                    className={`min-h-[30px] px-2.5 rounded-xl text-[11px] font-semibold inline-flex items-center gap-1 whitespace-nowrap transition-colors ${
+                    className={`w-full sm:w-auto min-h-[38px] sm:min-h-[32px] px-3 rounded-xl text-xs sm:text-[11px] font-semibold inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 transition-colors ${
                       alreadySavedDiary
                         ? 'bg-[#2F6B4F]/12 text-[#2F6B4F] dark:text-[#7AC49D] border border-[#2F6B4F]/25 hover:bg-[#2F6B4F]/20'
                         : 'bg-[#2F6B4F] hover:bg-[#24543D] text-white'
@@ -1615,12 +1632,12 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                   >
                     {alreadySavedDiary ? (
                       <>
-                        <Check className="w-3 h-3 shrink-0" />
+                        <Check className="w-3.5 h-3.5 sm:w-3 sm:h-3 shrink-0" />
                         <span>{isEn ? 'Saved · Update Diary' : 'บันทึกแล้ว · อัปเดตไดอารี่'}</span>
                       </>
                     ) : (
                       <>
-                        <BookOpen className="w-3 h-3 shrink-0" />
+                        <BookOpen className="w-3.5 h-3.5 sm:w-3 sm:h-3 shrink-0" />
                         <span>{isEn ? 'Save to Diary' : 'บันทึกลงไดอารี่'}</span>
                       </>
                     )}
@@ -1675,7 +1692,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                       🌿
                     </div>
                   )}
-                  <span className="text-[15px] sm:text-base font-bold text-[#1A2620] dark:text-white leading-tight whitespace-nowrap">
+                  <span className="text-[14px] sm:text-base font-bold text-[#1A2620] dark:text-white leading-snug break-words">
                     {isEn ? 'Daily Sister' : 'พี่สาวประจำวัน'}
                   </span>
                 </button>
@@ -1692,6 +1709,58 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                   </button>
                 )}
               </div>
+
+              {/* Row 1.5: Live Weather & Area Strip (real GPS/Open-Meteo only, zero mock fallback) */}
+              {(() => {
+                const rawW = todayLog.weatherSnapshot;
+                const liveW =
+                  rawW &&
+                  typeof rawW.temperatureC === 'number' &&
+                  Number.isFinite(rawW.temperatureC) &&
+                  typeof rawW.fetchedAtMs === 'number' &&
+                  Number.isFinite(rawW.fetchedAtMs) &&
+                  rawW.conditionTh?.trim()
+                    ? rawW
+                    : null;
+                return (
+                  <div className="px-3 py-2 rounded-2xl bg-sky-50/70 dark:bg-sky-950/25 border border-sky-200/70 dark:border-sky-500/20 flex items-center justify-between gap-2 text-xs">
+                    <div className="flex items-start sm:items-center gap-2 min-w-0 flex-1">
+                      <CloudSun className="w-4 h-4 text-sky-600 dark:text-sky-300 shrink-0 mt-0.5 sm:mt-0" />
+                      {liveW ? (
+                        <div className="min-w-0 flex-1 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 leading-snug">
+                          <span className="font-mono-num font-bold text-[#1A2620] dark:text-[#EDF2EE] whitespace-nowrap">
+                            {liveW.temperatureC}°C
+                          </span>
+                          <span className="text-black/30 dark:text-white/30" aria-hidden="true">·</span>
+                          <span className="font-medium text-[#1A2620] dark:text-[#EDF2EE] whitespace-nowrap">
+                            {formatWeatherConditionDisplay(liveW, isEn)}
+                          </span>
+                          <span className="text-[#4E5E55] dark:text-[#A4B3AA] break-words">
+                            ({formatWeatherLocationDisplay(liveW, isEn)})
+                          </span>
+                        </div>
+                      ) : (
+                        <span className="text-[#5E6B63] dark:text-[#98A69D] leading-snug break-words">
+                          {isEn ? 'Updating weather...' : 'กำลังอัปเดตสภาพอากาศ...'}
+                        </span>
+                      )}
+                    </div>
+                    {onRefreshWeather && (
+                      <button
+                        type="button"
+                        disabled={weatherLoading}
+                        onClick={() => void onRefreshWeather()}
+                        aria-label={isEn ? 'Refresh weather' : 'รีเฟรชสภาพอากาศ'}
+                        title={isEn ? 'Refresh weather' : 'รีเฟรชสภาพอากาศ'}
+                        data-elderly-compact="true"
+                        className="p-1.5 rounded-lg hover:bg-black/5 dark:hover:bg-white/10 text-sky-700 dark:text-sky-300 shrink-0 disabled:opacity-50 transition-colors"
+                      >
+                        <RefreshCw className={`w-3.5 h-3.5 ${weatherLoading ? 'animate-spin' : ''}`} />
+                      </button>
+                    )}
+                  </div>
+                );
+              })()}
 
               {/* Row 2: Concise 1–2 line teaser box (distinct from full Daily Sister modal) */}
               <button

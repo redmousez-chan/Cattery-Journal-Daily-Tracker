@@ -13,6 +13,7 @@ import {
   MoonStar,
   Palette,
   PenLine,
+  RefreshCw,
   Share2,
   Shuffle,
   SlidersHorizontal,
@@ -34,6 +35,9 @@ import {
   HEALTH_DIARY_NOTE_TAG,
   fetchLiveWeather,
   formatSleepHoursReadable,
+  formatWeatherConditionDisplay,
+  formatWeatherLocationDisplay,
+  isWeatherSnapshotFresh,
 } from '../services/weatherAndHealth';
 import type { ProPaywallReason } from '../services/proEntitlement';
 import {
@@ -909,19 +913,36 @@ export const DailyDiaryView: React.FC<DailyDiaryViewProps> = ({
 
   const isTodayDate = selectedDate === getLogicalTodayKey();
 
-  useEffect(() => {
-    // Historical / recorded date: always trust the saved weatherSnapshot for that exact day
-    if (dayLog.weatherSnapshot) {
-      setWeather(dayLog.weatherSnapshot);
-      return;
+  const [weatherRefreshing, setWeatherRefreshing] = useState(false);
+
+  const handleRefreshTodayWeather = async (force = true) => {
+    if (!isTodayDate) return;
+    setWeatherRefreshing(true);
+    try {
+      const snap = await fetchLiveWeather({ force, requestPermission: true });
+      setWeather(snap);
+      onSaveWeatherSnapshot?.(selectedDate, snap);
+    } catch {
+      // Optional weather snapshot — never substitute fake weather values
+    } finally {
+      setWeatherRefreshing(false);
     }
+  };
+
+  useEffect(() => {
     // Never leak today's live current weather into past or future diary pages
     if (!isTodayDate) {
-      setWeather(null);
+      setWeather(dayLog.weatherSnapshot || null);
+      return;
+    }
+    // Today's diary page: use saved snapshot only while fresh (< 15 min), otherwise refresh live
+    if (isWeatherSnapshotFresh(dayLog.weatherSnapshot)) {
+      setWeather(dayLog.weatherSnapshot || null);
       return;
     }
     let active = true;
-    fetchLiveWeather()
+    setWeatherRefreshing(true);
+    fetchLiveWeather({ force: false, requestPermission: true })
       .then((snap) => {
         if (!active) return;
         setWeather(snap);
@@ -929,6 +950,9 @@ export const DailyDiaryView: React.FC<DailyDiaryViewProps> = ({
       })
       .catch(() => {
         // Optional weather snapshot
+      })
+      .finally(() => {
+        if (active) setWeatherRefreshing(false);
       });
     return () => {
       active = false;
@@ -1839,10 +1863,14 @@ export const DailyDiaryView: React.FC<DailyDiaryViewProps> = ({
         );
         ctx.fillStyle = '#1A2620';
         ctx.font = '700 24px "JetBrains Mono", "IBM Plex Sans Thai", sans-serif';
-        ctx.fillText(`${weather.temperatureC}°C · ${weather.conditionTh}`, innerX, topY + 76);
+        ctx.fillText(
+          `${weather.temperatureC}°C · ${formatWeatherConditionDisplay(weather, isEn)}`,
+          innerX,
+          topY + 76
+        );
         ctx.fillStyle = '#5E6B63';
         ctx.font = '400 18px "IBM Plex Sans Thai", sans-serif';
-        ctx.fillText(weather.locationLabel, innerX, topY + 104);
+        ctx.fillText(formatWeatherLocationDisplay(weather, isEn), innerX, topY + 104);
       } else if (key === 'tarot' && tarotCard) {
         ctx.fillStyle = style.titleColor;
         ctx.font = '700 20px "IBM Plex Sans Thai", sans-serif';
@@ -2833,25 +2861,41 @@ export const DailyDiaryView: React.FC<DailyDiaryViewProps> = ({
     if (key === 'weather' && weather) {
       return (
         <div className="flex items-start justify-between gap-2 pr-6">
-          <div className="flex items-center gap-2.5 min-w-0">
+          <div className="flex items-start gap-2.5 min-w-0 flex-1">
             <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-white/75 dark:bg-white/8 flex items-center justify-center shrink-0">
               <CloudSun className="w-5 h-5 text-sky-600 dark:text-sky-300" />
             </div>
-            <div className="min-w-0">
-              <div className="text-[11px] font-semibold text-sky-800/80 dark:text-sky-300/85">
-                {isTodayDate
-                  ? isEn
-                    ? 'Weather Today'
-                    : 'สภาพอากาศวันนี้'
-                  : isEn
-                  ? 'Weather That Day'
-                  : 'สภาพอากาศวันนั้น'}
+            <div className="min-w-0 flex-1 space-y-0.5">
+              <div className="flex items-center justify-between gap-1.5">
+                <span className="text-[11px] font-semibold text-sky-800/80 dark:text-sky-300/85 leading-snug">
+                  {isTodayDate
+                    ? isEn
+                      ? 'Weather Today'
+                      : 'สภาพอากาศวันนี้'
+                    : isEn
+                    ? 'Weather That Day'
+                    : 'สภาพอากาศวันนั้น'}
+                </span>
+                {isTodayDate && (
+                  <button
+                    type="button"
+                    disabled={weatherRefreshing}
+                    onClick={() => void handleRefreshTodayWeather(true)}
+                    aria-label={isEn ? 'Refresh weather' : 'รีเฟรชสภาพอากาศ'}
+                    title={isEn ? 'Refresh weather' : 'รีเฟรชสภาพอากาศ'}
+                    className="p-1 rounded-lg hover:bg-sky-900/10 dark:hover:bg-white/10 text-sky-700 dark:text-sky-300 shrink-0 disabled:opacity-50 transition-colors"
+                  >
+                    <RefreshCw className={`w-3 h-3 ${weatherRefreshing ? 'animate-spin' : ''}`} />
+                  </button>
+                )}
               </div>
-              <div className="text-sm font-bold text-sky-950 dark:text-sky-100 font-mono-num">
-                {weather.temperatureC}°C · {weather.conditionTh}
+              <div className="text-xs sm:text-sm font-bold text-sky-950 dark:text-sky-100 font-mono-num flex flex-wrap items-center gap-x-1.5 gap-y-0.5 leading-snug">
+                <span className="whitespace-nowrap">{weather.temperatureC}°C</span>
+                <span aria-hidden="true">·</span>
+                <span className="break-words">{formatWeatherConditionDisplay(weather, isEn)}</span>
               </div>
-              <div className="text-[11px] text-[#5E6B63] dark:text-[#98A69D] truncate">
-                {weather.locationLabel}
+              <div className="text-[11px] text-[#5E6B63] dark:text-[#98A69D] leading-snug break-words">
+                ({formatWeatherLocationDisplay(weather, isEn)})
               </div>
             </div>
           </div>
@@ -3968,28 +4012,28 @@ export const DailyDiaryView: React.FC<DailyDiaryViewProps> = ({
               e.content.startsWith('Health Summary:'))
         );
         return (
-          <div className="mx-auto max-w-3xl rounded-2xl bg-[#F4FAF6] dark:bg-[#14201A] border border-[#2F6B4F]/20 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2.5">
-            <div className="flex items-center gap-2.5 min-w-0 flex-1">
-              <span className="w-8 h-8 rounded-xl bg-[#2F6B4F]/12 text-[#2F6B4F] dark:text-[#7AC49D] flex items-center justify-center shrink-0">
+          <div className="mx-auto max-w-3xl rounded-2xl bg-[#F4FAF6] dark:bg-[#14201A] border border-[#2F6B4F]/20 px-3.5 py-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5">
+            <div className="flex items-start sm:items-center gap-2.5 min-w-0 flex-1">
+              <span className="w-8 h-8 rounded-xl bg-[#2F6B4F]/12 text-[#2F6B4F] dark:text-[#7AC49D] flex items-center justify-center shrink-0 mt-0.5 sm:mt-0">
                 <Activity className="w-4 h-4" />
               </span>
-              <div className="min-w-0 space-y-0.5">
-                <div className="text-[11px] font-semibold text-[#2F6B4F] dark:text-[#7AC49D]">
+              <div className="min-w-0 flex-1 space-y-1">
+                <div className="text-[11px] font-semibold text-[#2F6B4F] dark:text-[#7AC49D] leading-snug break-words">
                   {isEn ? 'Health Connect (On-Device)' : 'ข้อมูล Health Connect วันนี้ (เฉพาะในเครื่อง)'}
                 </div>
-                <div className="text-xs font-mono-num text-[#1A2620] dark:text-[#EDF2EE] flex flex-wrap items-center gap-x-2.5 gap-y-0.5">
+                <div className="text-xs font-mono-num tabular-nums text-[#1A2620] dark:text-[#EDF2EE] flex flex-wrap items-center gap-x-2.5 gap-y-1">
                   {hcSteps > 0 && (
-                    <span>
+                    <span className="whitespace-nowrap">
                       👟 <strong>{hcSteps.toLocaleString(numLocale)}</strong> {isEn ? 'steps' : 'ก้าว'}
                     </span>
                   )}
                   {hcSleep > 0 && (
-                    <span>
+                    <span className="whitespace-nowrap">
                       😴 <strong>{formatSleepHoursReadable(hcSleep, isEn)}</strong>
                     </span>
                   )}
                   {hcWorkout > 0 && (
-                    <span>
+                    <span className="whitespace-nowrap">
                       🏃 <strong>{hcWorkout}</strong> {isEn ? 'm' : 'นาที'}
                     </span>
                   )}
@@ -3999,7 +4043,7 @@ export const DailyDiaryView: React.FC<DailyDiaryViewProps> = ({
             <button
               type="button"
               onClick={() => onSaveHealthToDiary(selectedDate)}
-              className={`min-h-[34px] px-3 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors ${
+              className={`w-full sm:w-auto min-h-[38px] sm:min-h-[34px] px-3.5 rounded-xl text-xs font-semibold inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 transition-colors ${
                 alreadySaved
                   ? 'bg-white dark:bg-white/10 text-[#2F6B4F] dark:text-[#7AC49D] border border-[#2F6B4F]/30 hover:bg-[#2F6B4F]/10'
                   : 'bg-[#2F6B4F] hover:bg-[#24543D] text-white'

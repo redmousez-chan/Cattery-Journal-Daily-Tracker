@@ -1,3 +1,4 @@
+import { isDemoModeStored } from '../data/demoSeedData';
 import type {
   AppLanguage,
   CompanionCat,
@@ -8,7 +9,11 @@ import type {
 import type { EmotionalTone, SisterPeriod } from './sisterPsychology';
 
 const HISTORY_STORAGE_KEY = 'cattery_sister_msg_history_v1';
+const REAL_FIRST_ACTIVE_MS_KEY = 'cattery_real_first_active_ms_v1';
 const RETENTION_DAYS = 14;
+// Reject timestamps before 2020-01-01 so null/undefined/0 can never become 1970-01-01
+const MIN_VALID_REAL_START_MS = Date.UTC(2020, 0, 1);
+const MS_PER_DAY = 1000 * 60 * 60 * 24;
 
 export interface SisterUserContext {
   userName?: string;
@@ -20,6 +25,8 @@ export interface SisterUserContext {
   completedGoalsToday?: number;
   totalActiveGoals?: number;
   moodScore?: 1 | 2 | 3 | 4 | 5;
+  firstActiveDate?: string | number | null;
+  isDemoMode?: boolean;
 }
 
 export interface DynamicSisterMessage {
@@ -42,7 +49,7 @@ interface HistoryEntry {
 interface PersistedMessageStore {
   records: HistoryEntry[];
   visitDates: string[]; // Sorted YYYY-MM-DD dates
-  slotCache: Record<string, DynamicSisterMessage & { date: string }>;
+  slotCache: Record<string, DynamicSisterMessage & { date: string; weatherSig?: string }>;
   shownMilestones: Record<string, string>; // milestoneId -> dateKey
 }
 
@@ -67,6 +74,10 @@ interface ResolvedContext {
   weekdayEn: string;
   weatherTempC: number | null;
   weatherConditionTh: string;
+  weatherConditionEn: string;
+  weatherAreaPhraseTh: string;
+  weatherAreaPhraseEn: string;
+  weatherSig: string;
   favoriteCatName: string;
   yesterdaySteps: number;
   todaySteps: number;
@@ -77,6 +88,8 @@ interface ResolvedContext {
   sleepHours: number | null;
   totalActiveDays: number;
   consecutiveDays: number;
+  realUsageDays: number;
+  isDemoMode: boolean;
   daysSinceLastVisit: number | null;
 }
 
@@ -202,9 +215,117 @@ function pickFavoriteCatName(cats?: CompanionCat[]): string {
   return sorted[0]?.name?.trim() || '';
 }
 
+function parseValidTimestampMs(raw: unknown): number | null {
+  if (raw === null || raw === undefined || raw === '' || raw === 0 || raw === '0') {
+    return null;
+  }
+  const nowMs = Date.now();
+  let ms: number;
+  if (typeof raw === 'number') {
+    ms = raw;
+  } else if (typeof raw === 'string') {
+    const trimmed = raw.trim();
+    if (!trimmed) return null;
+    if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) {
+      ms = parseDateKeyLocal(trimmed).getTime();
+    } else if (/^\d+$/.test(trimmed)) {
+      ms = Number(trimmed);
+    } else {
+      ms = Date.parse(trimmed);
+    }
+  } else {
+    return null;
+  }
+  if (!Number.isFinite(ms) || ms < MIN_VALID_REAL_START_MS || ms > nowMs + MS_PER_DAY) {
+    return null;
+  }
+  return ms;
+}
+
+function resolveRealStartTimeMs(
+  candidateFirstActive: unknown,
+  isDemoMode: boolean
+): number {
+  const nowMs = Date.now();
+  let storedMs: number | null = null;
+  try {
+    if (typeof window !== 'undefined' && window.localStorage) {
+      storedMs = parseValidTimestampMs(window.localStorage.getItem(REAL_FIRST_ACTIVE_MS_KEY));
+    }
+  } catch {
+    storedMs = null;
+  }
+
+  const candidateMs = isDemoMode ? null : parseValidTimestampMs(candidateFirstActive);
+
+  let effectiveMs: number | null = storedMs;
+  if (candidateMs !== null) {
+    effectiveMs = effectiveMs !== null ? Math.min(effectiveMs, candidateMs) : candidateMs;
+  }
+
+  if (effectiveMs === null) {
+    effectiveMs = nowMs;
+  }
+
+  // Persist real start timestamp only outside Demo Mode so Demo data never pollutes real usage
+  if (!isDemoMode) {
+    try {
+      if (typeof window !== 'undefined' && window.localStorage) {
+        if (storedMs === null || effectiveMs < storedMs) {
+          window.localStorage.setItem(REAL_FIRST_ACTIVE_MS_KEY, String(effectiveMs));
+        }
+      }
+    } catch {
+      // ignore storage errors
+    }
+  }
+
+  return effectiveMs;
+}
+
+/**
+ * Clears cached milestone state and demo-polluted visit history when entering or exiting Demo Mode
+ * so real milestone triggers are always recalculated strictly from genuine user activity.
+ */
+export function clearDemoMilestoneState(): void {
+  try {
+    if (typeof window === 'undefined' || !window.localStorage) return;
+    const store = loadStore();
+    const cleanedShown: Record<string, string> = {};
+    for (const [k, v] of Object.entries(store.shownMilestones)) {
+      if (
+        k !== 'milestone-day-30' &&
+        k !== 'milestone-day-14' &&
+        k !== 'milestone-day-7' &&
+        k !== 'milestone-day-3'
+      ) {
+        cleanedShown[k] = v;
+      }
+    }
+    const storedStartMs = parseValidTimestampMs(
+      window.localStorage.getItem(REAL_FIRST_ACTIVE_MS_KEY)
+    );
+    const minRealDateKey = storedStartMs
+      ? formatDateKeyLocal(new Date(storedStartMs))
+      : formatDateKeyLocal(new Date());
+    const cleanedVisits = store.visitDates.filter((d) => d >= minRealDateKey);
+    const next: PersistedMessageStore = {
+      records: store.records.filter((r) => !r.milestoneId),
+      visitDates: cleanedVisits,
+      slotCache: {},
+      shownMilestones: cleanedShown,
+    };
+    window.localStorage.setItem(HISTORY_STORAGE_KEY, JSON.stringify(next));
+  } catch {
+    // ignore storage errors
+  }
+}
+
 function computeVisitStats(
   todayKey: string,
   storedVisitDates: string[],
+  realStartDateKey: string,
+  isDemoMode: boolean,
   dailyLogs?: Record<string, DailyTrackerLog>
 ): {
   totalActiveDays: number;
@@ -212,20 +333,23 @@ function computeVisitStats(
   daysSinceLastVisit: number | null;
   mergedVisitDates: string[];
 } {
-  const allDatesSet = new Set<string>(storedVisitDates.filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d)));
-  if (dailyLogs) {
+  const allDatesSet = new Set<string>(
+    storedVisitDates.filter(
+      (d) => /^\d{4}-\d{2}-\d{2}$/.test(d) && d >= realStartDateKey && d <= todayKey
+    )
+  );
+  if (dailyLogs && !isDemoMode) {
     for (const [dk, log] of Object.entries(dailyLogs)) {
-      if (!/^\d{4}-\d{2}-\d{2}$/.test(dk) || dk > todayKey) continue;
-      const hasActivity = Boolean(
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(dk) || dk > todayKey || dk < realStartDateKey) continue;
+      // Only count genuine manual user actions — NEVER Health Connect backfilled sleep/steps/workout records
+      const hasManualActivity = Boolean(
         log?.moodScore ||
-          log?.sleepHours ||
           log?.bedtimeStory ||
           log?.restDay ||
           log?.tarotDraw ||
-          (log?.activities && log.activities.length > 0) ||
-          (log?.goalProgress && Object.values(log.goalProgress).some((v) => Number(v) > 0))
+          (log?.activities && log.activities.length > 0)
       );
-      if (hasActivity) {
+      if (hasManualActivity) {
         allDatesSet.add(dk);
       }
     }
@@ -311,12 +435,40 @@ function resolveUserContext(params: {
     }
   }
 
-  const weatherSnap = userContext?.weather || todayLog?.weatherSnapshot || null;
-  const weatherTempC =
-    weatherSnap && typeof weatherSnap.temperatureC === 'number'
-      ? Math.round(weatherSnap.temperatureC)
-      : null;
+  const rawWeatherSnap = userContext?.weather || todayLog?.weatherSnapshot || null;
+  const hasValidLiveWeather = Boolean(
+    rawWeatherSnap &&
+      typeof rawWeatherSnap.temperatureC === 'number' &&
+      Number.isFinite(rawWeatherSnap.temperatureC) &&
+      typeof rawWeatherSnap.fetchedAtMs === 'number' &&
+      Number.isFinite(rawWeatherSnap.fetchedAtMs) &&
+      rawWeatherSnap.conditionTh?.trim()
+  );
+  const weatherSnap = hasValidLiveWeather ? rawWeatherSnap : null;
+  const weatherTempC = weatherSnap ? Math.round(weatherSnap.temperatureC) : null;
   const weatherConditionTh = weatherSnap?.conditionTh?.trim() || '';
+  const weatherConditionEn = weatherSnap?.conditionEn?.trim() || weatherConditionTh;
+  const rawShortArea = weatherSnap
+    ? weatherSnap.isFallbackLocation
+      ? 'กรุงเทพมหานคร'
+      : weatherSnap.localityName?.trim() ||
+        weatherSnap.provinceName?.trim() ||
+        (weatherSnap.locationLabel &&
+        weatherSnap.locationLabel !== 'ตำแหน่งปัจจุบัน' &&
+        weatherSnap.locationLabel !== 'ตำแหน่งปัจจุบันของคุณ'
+          ? weatherSnap.locationLabel.trim()
+          : '')
+    : '';
+  const weatherAreaPhraseTh = rawShortArea ? `แถว${rawShortArea}` : '';
+  const weatherAreaPhraseEn = rawShortArea
+    ? weatherSnap?.isFallbackLocation
+      ? ' in Bangkok'
+      : ` around ${rawShortArea}`
+    : '';
+  const weatherSig =
+    weatherTempC !== null
+      ? `${weatherTempC}|${weatherConditionTh}|${weatherSnap?.locationLabel || ''}`
+      : 'none';
 
   const sleepHours =
     typeof todayLog?.sleepHours === 'number' && todayLog.sleepHours > 0
@@ -326,8 +478,15 @@ function resolveUserContext(params: {
       ? userContext.healthData.recordsByDate[dateKey].sleepHours || null
       : null;
 
+  const isDemoMode = Boolean(userContext?.isDemoMode ?? isDemoModeStored());
+  const realStartTimeMs = resolveRealStartTimeMs(userContext?.firstActiveDate, isDemoMode);
+  const realStartDateKey = formatDateKeyLocal(new Date(realStartTimeMs));
+  const realUsageDays = isDemoMode
+    ? 0
+    : Math.max(0, Math.floor((Date.now() - realStartTimeMs) / MS_PER_DAY));
+
   const { totalActiveDays, consecutiveDays, daysSinceLastVisit, mergedVisitDates } =
-    computeVisitStats(dateKey, store.visitDates, dailyLogs);
+    computeVisitStats(dateKey, store.visitDates, realStartDateKey, isDemoMode, dailyLogs);
 
   const formattedThaiName = !cleanName
     ? 'คนเก่ง'
@@ -350,6 +509,10 @@ function resolveUserContext(params: {
     weekdayEn: EN_WEEKDAYS[dow] || 'today',
     weatherTempC,
     weatherConditionTh,
+    weatherConditionEn,
+    weatherAreaPhraseTh,
+    weatherAreaPhraseEn,
+    weatherSig,
     favoriteCatName: pickFavoriteCatName(userContext?.cats),
     yesterdaySteps,
     todaySteps,
@@ -360,6 +523,8 @@ function resolveUserContext(params: {
     sleepHours,
     totalActiveDays,
     consecutiveDays,
+    realUsageDays,
+    isDemoMode,
     daysSinceLastVisit,
   };
 
@@ -386,8 +551,12 @@ const PART1_OPENERS: Record<SisterPeriod, PartTemplate<string>[]> = {
       priority: 2,
       render: (c) =>
         c.isEn
-          ? `Morning ${c.nameSuffixEn}! It is ${c.weatherTempC}°C outside today.`
-          : `สวัสดีเช้า${c.weekdayTh}นะ${c.nameSuffixTh} อากาศวันนี้ประมาณ ${c.weatherTempC}°C${
+          ? `Morning ${c.nameSuffixEn}! It is ${c.weatherTempC}°C${c.weatherAreaPhraseEn}${
+              c.weatherConditionEn ? ` (${c.weatherConditionEn})` : ''
+            } today.`
+          : `สวัสดีเช้า${c.weekdayTh}นะ${c.nameSuffixTh} อากาศ${
+              c.weatherAreaPhraseTh || 'วันนี้'
+            }ประมาณ ${c.weatherTempC}°C${
               c.weatherConditionTh ? ` (${c.weatherConditionTh})` : ''
             } เลย`,
     },
@@ -462,8 +631,10 @@ const PART1_OPENERS: Record<SisterPeriod, PartTemplate<string>[]> = {
       priority: 2,
       render: (c) =>
         c.isEn
-          ? `Midday check-in, ${c.nameSuffixEn} — around ${c.weatherTempC}°C outside right now.`
-          : `เที่ยงนี้ข้างนอกราวๆ ${c.weatherTempC}°C${
+          ? `Midday check-in, ${c.nameSuffixEn} — around ${c.weatherTempC}°C${c.weatherAreaPhraseEn}${
+              c.weatherConditionEn ? ` (${c.weatherConditionEn})` : ''
+            } right now.`
+          : `เที่ยงนี้${c.weatherAreaPhraseTh}ข้างนอกราวๆ ${c.weatherTempC}°C${
               c.weatherConditionTh ? ` (${c.weatherConditionTh})` : ''
             } อย่าลืมดูแลตัวเองด้วยนะ${c.nameSuffixTh}`,
     },
@@ -545,8 +716,10 @@ const PART1_OPENERS: Record<SisterPeriod, PartTemplate<string>[]> = {
       priority: 2,
       render: (c) =>
         c.isEn
-          ? `Evening breeze at ${c.weatherTempC}°C — glad you made it here, ${c.nameSuffixEn}.`
-          : `เย็นนี้อากาศราว ${c.weatherTempC}°C ดีใจที่ได้มาคุยกันหลังเลิกงานนะ${c.nameSuffixTh}`,
+          ? `Evening breeze at ${c.weatherTempC}°C${c.weatherAreaPhraseEn} — glad you made it here, ${c.nameSuffixEn}.`
+          : `เย็นนี้อากาศ${c.weatherAreaPhraseTh}ราว ${c.weatherTempC}°C${
+              c.weatherConditionTh ? ` (${c.weatherConditionTh})` : ''
+            } ดีใจที่ได้มาคุยกันหลังเลิกงานนะ${c.nameSuffixTh}`,
     },
     {
       id: 'p1-e-5',
@@ -670,8 +843,8 @@ const PART1_OPENERS: Record<SisterPeriod, PartTemplate<string>[]> = {
       priority: 2,
       render: (c) =>
         c.isEn
-          ? `Weekend hello at ${c.weatherTempC}°C — lovely day to recharge, ${c.nameSuffixEn}.`
-          : `วันหยุดอากาศ ${c.weatherTempC}°C${
+          ? `Weekend hello at ${c.weatherTempC}°C${c.weatherAreaPhraseEn} — lovely day to recharge, ${c.nameSuffixEn}.`
+          : `วันหยุดอากาศ${c.weatherAreaPhraseTh} ${c.weatherTempC}°C${
               c.weatherConditionTh ? ` (${c.weatherConditionTh})` : ''
             } เหมาะพักผ่อนสุดๆ เลยนะ${c.nameSuffixTh}`,
     },
@@ -1358,8 +1531,13 @@ function detectMilestoneMessage(
     }
   }
 
-  // 2. Day 30 Milestone (1 Month)
-  if (ctx.totalActiveDays === 30 || ctx.consecutiveDays === 30) {
+  // Never trigger real usage milestone celebrations while Demo Mode is active
+  if (ctx.isDemoMode) {
+    return null;
+  }
+
+  // 2. Day 30 Milestone (1 Month) — strictly requires >= 30 real elapsed days since firstActiveDate
+  if (ctx.realUsageDays >= 30) {
     const milestoneId = 'milestone-day-30';
     if (!store.shownMilestones[milestoneId] || store.shownMilestones[milestoneId] === ctx.dateKey) {
       return {
@@ -1481,11 +1659,12 @@ export function buildDynamicSisterMessage(params: {
     store,
   });
 
-  // Always update visitDates so 3-day / 7-day / 14-day milestones stay accurate
+  // Always update visitDates only outside Demo Mode so Demo data never pollutes real milestones
   const visitChanged =
-    mergedVisitDates.length !== store.visitDates.length ||
-    mergedVisitDates[mergedVisitDates.length - 1] !==
-      store.visitDates[store.visitDates.length - 1];
+    !resolved.isDemoMode &&
+    (mergedVisitDates.length !== store.visitDates.length ||
+      mergedVisitDates[mergedVisitDates.length - 1] !==
+        store.visitDates[store.visitDates.length - 1]);
   if (visitChanged) {
     store.visitDates = mergedVisitDates;
   }
@@ -1493,7 +1672,20 @@ export function buildDynamicSisterMessage(params: {
   // Deterministic slot key so React re-renders during the same day/tab/tone/offset stay stable
   const slotKey = `${dateKey}::${period}::${tone}::${language}::${chatOffset}`;
   const cached = store.slotCache[slotKey];
-  if (cached && cached.date === dateKey) {
+  const cachedInvalidDay30 =
+    cached?.milestoneId === 'milestone-day-30' &&
+    (resolved.isDemoMode || resolved.realUsageDays < 30);
+  const cachedWeatherStale =
+    cached && cached.weatherSig !== undefined && cached.weatherSig !== resolved.weatherSig;
+  const cachedLegacyWeather =
+    cached && cached.weatherSig === undefined && cached.primary.includes('°C');
+  if (
+    cached &&
+    cached.date === dateKey &&
+    !cachedInvalidDay30 &&
+    !cachedWeatherStale &&
+    !cachedLegacyWeather
+  ) {
     if (visitChanged) saveStore(store, dateKey);
     return {
       primary: cached.primary,
@@ -1502,13 +1694,22 @@ export function buildDynamicSisterMessage(params: {
       milestoneId: cached.milestoneId,
     };
   }
+  if (cachedInvalidDay30) {
+    delete store.slotCache[slotKey];
+    delete store.shownMilestones['milestone-day-30'];
+    saveStore(store, dateKey);
+  }
 
   // Check Milestone & Context Triggers on the first greeting of the day (chatOffset === 0)
   if (chatOffset === 0) {
     const milestoneMsg = detectMilestoneMessage(resolved, store);
     if (milestoneMsg && milestoneMsg.milestoneId) {
       store.shownMilestones[milestoneMsg.milestoneId] = dateKey;
-      store.slotCache[slotKey] = { ...milestoneMsg, date: dateKey };
+      store.slotCache[slotKey] = {
+        ...milestoneMsg,
+        date: dateKey,
+        weatherSig: resolved.weatherSig,
+      };
       store.records = [
         ...recentRecords,
         {
@@ -1605,7 +1806,11 @@ export function buildDynamicSisterMessage(params: {
     comboId,
   };
 
-  store.slotCache[slotKey] = { ...composed, date: dateKey };
+  store.slotCache[slotKey] = {
+    ...composed,
+    date: dateKey,
+    weatherSig: resolved.weatherSig,
+  };
   store.records = [
     ...recentRecords,
     {
@@ -1637,14 +1842,26 @@ export function buildHomeSisterTeaser(params: {
 }): string {
   const { period, tone, dateKey, language, isRestDay = false, userContext } = params;
   const isEn = language === 'en';
-  const weatherSnap = userContext?.weather || userContext?.todayLog?.weatherSnapshot || null;
-  const tempC =
-    weatherSnap && typeof weatherSnap.temperatureC === 'number'
-      ? Math.round(weatherSnap.temperatureC)
-      : null;
+  const rawWeatherSnap = userContext?.weather || userContext?.todayLog?.weatherSnapshot || null;
+  const hasValidLiveWeather = Boolean(
+    rawWeatherSnap &&
+      typeof rawWeatherSnap.temperatureC === 'number' &&
+      Number.isFinite(rawWeatherSnap.temperatureC) &&
+      typeof rawWeatherSnap.fetchedAtMs === 'number' &&
+      Number.isFinite(rawWeatherSnap.fetchedAtMs)
+  );
+  const weatherSnap = hasValidLiveWeather ? rawWeatherSnap : null;
+  const tempC = weatherSnap ? Math.round(weatherSnap.temperatureC) : null;
+  const shortArea = weatherSnap
+    ? weatherSnap.isFallbackLocation
+      ? ''
+      : weatherSnap.localityName?.trim() || weatherSnap.provinceName?.trim() || ''
+    : '';
 
-  const tempTagTh = tempC !== null ? ` ${tempC}°C` : '';
-  const tempTagEn = tempC !== null ? ` (${tempC}°C)` : '';
+  const tempTagTh =
+    tempC !== null ? ` ${shortArea ? `แถว${shortArea} ` : ''}${tempC}°C` : '';
+  const tempTagEn =
+    tempC !== null ? ` (${shortArea ? `${shortArea} ` : ''}${tempC}°C)` : '';
 
   if (isRestDay) {
     const restPool = isEn
