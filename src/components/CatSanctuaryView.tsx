@@ -4693,37 +4693,46 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                         </button>
                       </div>
 
-                      <div className="text-xs text-[#5E6B63] dark:text-[#98A69D] flex flex-wrap items-center gap-x-1.5 gap-y-0.5 leading-snug">
+                      <div className="text-xs text-[#5E6B63] dark:text-[#98A69D] flex flex-wrap items-center gap-x-1.5 gap-y-1 leading-snug">
                         {activeCat.isSecret && activeSecretMeta ? (
                           <>
-                            <Sparkles className="w-3 h-3 text-amber-500 shrink-0" />
-                            <span className="font-semibold text-amber-700 dark:text-amber-300">
-                              {isEn ? 'Secret Cat' : 'สายพันธุ์พิเศษ'}
+                            <span className="inline-flex items-center gap-1 font-semibold text-amber-700 dark:text-amber-300 whitespace-nowrap">
+                              <Sparkles className="w-3 h-3 text-amber-500 shrink-0" />
+                              <span>{isEn ? 'Secret Cat' : 'สายพันธุ์พิเศษ'}</span>
                             </span>
                             <span aria-hidden="true">·</span>
-                            <span className="min-w-0">
+                            <span className="whitespace-nowrap">
                               {isEn ? activeSecretMeta.breedEn : activeSecretMeta.breedTh}
                             </span>
                           </>
                         ) : (
                           <>
-                            <span
-                              className="w-2 h-2 rounded-full shrink-0"
-                              style={{ backgroundColor: dimMeta.accentHex }}
-                            />
-                            <span className="font-medium text-[#3C4A42] dark:text-[#C5D2CA]">
-                              {isEn ? dimMeta.labelEn : dimMeta.labelTh}
+                            <span className="inline-flex items-center gap-1.5 font-medium text-[#3C4A42] dark:text-[#C5D2CA] whitespace-nowrap">
+                              <span
+                                className="w-2 h-2 rounded-full shrink-0"
+                                style={{ backgroundColor: dimMeta.accentHex }}
+                              />
+                              <span>{isEn ? dimMeta.labelEn : dimMeta.labelTh}</span>
                             </span>
                             <span aria-hidden="true">·</span>
-                            <span className="min-w-0">
-                              {activeCat.unlocked
-                                ? `${isEn ? coatMeta.breedEn : coatMeta.breedTh} · ${
-                                    isEn ? activeCatAgeStage.labelEn : activeCatAgeStage.labelTh
-                                  }${activeCatAgeStage.hasCrown ? ' 👑' : ''}`
-                                : isEn
-                                ? 'Log 1st progress to reveal'
-                                : 'บันทึกความคืบหน้าครั้งแรกเพื่อปลดล็อก'}
-                            </span>
+                            {activeCat.unlocked ? (
+                              <>
+                                <span className="whitespace-nowrap">
+                                  {isEn ? coatMeta.breedEn : coatMeta.breedTh}
+                                </span>
+                                <span aria-hidden="true">·</span>
+                                <span className="font-medium text-[#2F6B4F] dark:text-[#7AC49D] whitespace-nowrap">
+                                  {isEn ? activeCatAgeStage.labelEn : activeCatAgeStage.labelTh}
+                                  {activeCatAgeStage.hasCrown ? ' 👑' : ''}
+                                </span>
+                              </>
+                            ) : (
+                              <span className="whitespace-nowrap">
+                                {isEn
+                                  ? 'Log 1st progress to reveal'
+                                  : 'บันทึกความคืบหน้าครั้งแรกเพื่อปลดล็อก'}
+                              </span>
+                            )}
                           </>
                         )}
                       </div>
@@ -5119,31 +5128,35 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                     )}
                   </div>
 
-                  {/* Single-Line Concise Metadata (Breed · Dimension · Body Status) */}
-                  <div className="text-xs text-[#5E6B63] dark:text-[#98A69D] truncate">
+                  {/* Naturally Wrapping Metadata (Breed · Age Stage · Body Status) — No Ellipsis Truncation */}
+                  <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-xs leading-snug text-[#5E6B63] dark:text-[#98A69D]">
                     {activeCat.isSecret && activeSecretMeta ? (
                       <>
-                        <span className="text-amber-700 dark:text-amber-300 font-semibold">
+                        <span className="text-amber-700 dark:text-amber-300 font-semibold whitespace-nowrap">
                           ✨ {isEn ? 'Special' : 'สายพันธุ์พิเศษ'}
                         </span>
-                        {' · '}
-                        <span>{isEn ? activeSecretMeta.breedEn : activeSecretMeta.breedTh}</span>
-                        {' · '}
-                        <span>{isEn ? 'Always cheerful' : 'อารมณ์ดีเสมอ'}</span>
+                        <span aria-hidden="true">·</span>
+                        <span className="whitespace-nowrap">
+                          {isEn ? activeSecretMeta.breedEn : activeSecretMeta.breedTh}
+                        </span>
+                        <span aria-hidden="true">·</span>
+                        <span className="whitespace-nowrap">
+                          {isEn ? 'Always cheerful' : 'อารมณ์ดีเสมอ'}
+                        </span>
                       </>
                     ) : (
                       <>
-                        <span>
+                        <span className="whitespace-nowrap">
                           {isEn ? CAT_COATS[activeCat.coat].breedEn : CAT_COATS[activeCat.coat].breedTh}
                         </span>
-                        {' · '}
-                        <span className="font-medium text-[#2F6B4F] dark:text-[#7AC49D]">
+                        <span aria-hidden="true">·</span>
+                        <span className="font-medium text-[#2F6B4F] dark:text-[#7AC49D] whitespace-nowrap">
                           {isEn ? activeCatAgeStage.labelEn : activeCatAgeStage.labelTh}
                           {activeCatAgeStage.hasCrown ? ' 👑' : ''}
                         </span>
-                        {' · '}
+                        <span aria-hidden="true">·</span>
                         <span
-                          className={`font-medium ${
+                          className={`font-medium whitespace-nowrap ${
                             activeCatBodyCondition === 'slim'
                               ? 'text-rose-600 dark:text-rose-300'
                               : activeCatBodyCondition === 'chubby'
