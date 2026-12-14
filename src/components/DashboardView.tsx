@@ -46,6 +46,7 @@ import {
   getCatCoatMeta,
   getCatStageInfo,
   getEffectiveCatGoalProgressPercent,
+  getFinanceCategoryLabel,
   getJournalCategoryGroup,
   inferAutoTags,
   inferDefaultExpenseCategory,
@@ -937,7 +938,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     setSmartExpenseText('');
     onActionToast?.(
       isEn ? 'Expense logged' : 'จดรายจ่ายด่วนเรียบร้อย',
-      `${parsed.note} · ฿${parsed.amount.toLocaleString(locale)} (${category})`
+      `${parsed.note} · ฿${parsed.amount.toLocaleString(locale)} (${getFinanceCategoryLabel(category, state.language)})`
     );
   };
 
@@ -3097,10 +3098,10 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                         >
                           <div className="min-w-0 flex-1 flex items-center gap-1.5 text-xs">
                             <span className="font-medium text-[#1A2620] dark:text-[#EDF2EE] truncate">
-                              {tx.note || tx.category}
+                              {tx.note || getFinanceCategoryLabel(tx.category, state.language)}
                             </span>
                             <span className="text-[11px] text-[#5E6B63] dark:text-[#98A69D] truncate shrink-0">
-                              · {tx.category}
+                              · {getFinanceCategoryLabel(tx.category, state.language)}
                             </span>
                           </div>
                           <span

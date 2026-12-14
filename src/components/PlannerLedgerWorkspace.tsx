@@ -21,7 +21,12 @@ import {
   Wallet,
   X,
 } from 'lucide-react';
-import { EXPENSE_CATEGORIES, formatLocalDateKey, getIsoWeekKey } from '../data/dimensions';
+import {
+  EXPENSE_CATEGORIES,
+  formatLocalDateKey,
+  getFinanceCategoryLabel,
+  getIsoWeekKey,
+} from '../data/dimensions';
 import { FREE_MAX_GOALS } from '../services/proEntitlement';
 import { getLogicalTodayKey } from '../utils/logicalDate';
 import type { AppLanguage, BudgetSettings, FinanceTransaction, Goal } from '../types/journal';
@@ -533,7 +538,9 @@ export const PlannerLedgerWorkspace: React.FC<PlannerLedgerWorkspaceProps> = ({
             className="text-[11px] text-[#5E6B63] dark:text-[#98A69D] truncate"
           >
             {catMeta?.emoji || (isSaving ? '🐷' : isExpense ? '💳' : '💚')}{' '}
-            {isEn ? catMeta?.labelEn || tx.category : tx.category}
+            {isEn
+              ? catMeta?.labelEn || getFinanceCategoryLabel(tx.category, language)
+              : tx.category}
             {showDateMeta ? ` · ${tx.date}` : ''}
           </div>
         </div>
@@ -886,7 +893,9 @@ export const PlannerLedgerWorkspace: React.FC<PlannerLedgerWorkspaceProps> = ({
                         <div className="flex items-center justify-between text-xs gap-2">
                           <span className="truncate font-medium">
                             {catMeta?.emoji || '💳'}{' '}
-                            {isEn ? catMeta?.labelEn || item.category : item.category}
+                            {isEn
+                              ? catMeta?.labelEn || getFinanceCategoryLabel(item.category, language)
+                              : item.category}
                           </span>
                           <span className="font-mono-num shrink-0 text-[#753464] dark:text-[#DFA0CE] font-medium">
                             ฿{formatMoney(item.amount)} ({item.pct}%)
@@ -1325,7 +1334,7 @@ export const PlannerLedgerWorkspace: React.FC<PlannerLedgerWorkspaceProps> = ({
                 <option value="all">{isEn ? 'All Categories' : 'ทุกหมวดหมู่'}</option>
                 {availableCategories.map((cat) => (
                   <option key={cat} value={cat}>
-                    {cat}
+                    {getFinanceCategoryLabel(cat, language)}
                   </option>
                 ))}
               </select>

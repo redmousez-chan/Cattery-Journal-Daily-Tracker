@@ -660,7 +660,7 @@ export const FamilySpaceView: React.FC<FamilySpaceViewProps> = ({
                     maxLength={12}
                     value={joinCodeInput}
                     onChange={(e) => setJoinCodeInput(normalizeInviteCode(e.target.value))}
-                    placeholder="เช่น CAT7K9"
+                    placeholder={isEn ? 'e.g. CAT7K9' : 'เช่น CAT7K9'}
                     className="w-full min-h-[42px] px-3.5 rounded-xl bg-[#FAF8F4] dark:bg-white/5 border border-black/10 dark:border-white/15 text-sm font-mono-num tracking-widest uppercase outline-none focus:border-[#2F6B4F]"
                   />
                 </div>
@@ -1411,7 +1411,7 @@ export const FamilySpaceView: React.FC<FamilySpaceViewProps> = ({
                     maxLength={24}
                     value={goalUnit}
                     onChange={(e) => setGoalUnit(e.target.value)}
-                    placeholder="ครั้ง / บาท / กม."
+                    placeholder={isEn ? 'times / THB / km' : 'ครั้ง / บาท / กม.'}
                     className="w-full min-h-[40px] px-3 rounded-xl bg-white dark:bg-[#101714] border border-black/10 dark:border-white/15 text-xs outline-none focus:border-[#2F6B4F]"
                   />
                 </div>

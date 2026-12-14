@@ -181,6 +181,42 @@ interface DatabaseTemplatePreset {
 
 const COLLECTION_STATUS_OPTIONS = ['สะสมแล้ว', 'อยากได้', 'กำลังอ่าน/ดู', 'จบแล้ว'];
 
+const NOTION_FIELD_EN_LABELS: Record<string, string> = {
+  'รายละเอียดเพิ่มเติม / ผู้แต่ง / ช่องทาง': 'Details / Creator / Source',
+  'ลิงก์อ้างอิง (URL)': 'Reference Link (URL)',
+  'สถานะ': 'Status',
+  'คะแนนความประทับใจ': 'Rating',
+  'ราคา': 'Price',
+  'หมวด / ร้าน': 'Category / Store',
+  'ความสำคัญ': 'Priority',
+  'กำหนดส่ง': 'Due Date',
+};
+
+const NOTION_OPTION_EN_LABELS: Record<string, string> = {
+  'สะสมแล้ว': 'Collected',
+  'อยากได้': 'Wishlist',
+  'กำลังอ่าน/ดู': 'In Progress',
+  'จบแล้ว': 'Completed',
+  'บันทึกใหม่': 'New Note',
+  'กำลังสรุป': 'Summarizing',
+  'เก็บเข้าคลัง': 'Archived',
+  'ของใช้': 'Household',
+  'อาหาร': 'Food',
+  'ของแมว': 'Cat Supplies',
+  'ออนไลน์': 'Online',
+  'สูง': 'High',
+  'ปกติ': 'Medium',
+  'ต่ำ': 'Low',
+};
+
+function getNotionFieldLabel(name: string, isEn: boolean): string {
+  return isEn ? NOTION_FIELD_EN_LABELS[name] || name : name;
+}
+
+function getNotionOptionLabel(opt: string, isEn: boolean): string {
+  return isEn ? NOTION_OPTION_EN_LABELS[opt] || opt : opt;
+}
+
 const COLLECTION_DEFAULT_FIELDS: DatabaseFieldDef[] = [
   { id: 'creator', name: 'รายละเอียดเพิ่มเติม / ผู้แต่ง / ช่องทาง', type: 'text' },
   { id: 'link', name: 'ลิงก์อ้างอิง (URL)', type: 'url' },
@@ -942,7 +978,11 @@ export const NotionNotesWorkspace: React.FC<NotionNotesWorkspaceProps> = ({
   // Add Custom Property state
   const [newFieldName, setNewFieldName] = useState('');
   const [newFieldType, setNewFieldType] = useState<DatabaseFieldType>('text');
-  const [newFieldOptionsText, setNewFieldOptionsText] = useState('สะสมแล้ว, อยากได้, กำลังอ่าน/ดู, จบแล้ว');
+  const [newFieldOptionsText, setNewFieldOptionsText] = useState(() =>
+    language === 'en'
+      ? 'Collected, Wishlist, In Progress, Completed'
+      : 'สะสมแล้ว, อยากได้, กำลังอ่าน/ดู, จบแล้ว'
+  );
   const [newFieldUnit, setNewFieldUnit] = useState('');
 
   // Add / Edit Item Sheet state (for Folder Entries & Collection/Reviews)
@@ -1455,7 +1495,7 @@ export const NotionNotesWorkspace: React.FC<NotionNotesWorkspaceProps> = ({
           key={field.id}
           className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-[#F4EEF6] dark:bg-[#241926] text-[#7D416E] dark:text-[#DF9FD0] text-[11px] font-mono-num font-medium"
         >
-          <span>{field.name}:</span>
+          <span>{getNotionFieldLabel(field.name, isEn)}:</span>
           <span>
             {field.unit === '฿' ? `฿${formatted}` : `${formatted}${field.unit ? ` ${field.unit}` : ''}`}
           </span>
@@ -1471,7 +1511,7 @@ export const NotionNotesWorkspace: React.FC<NotionNotesWorkspaceProps> = ({
             textVal
           )}`}
         >
-          {textVal}
+          {getNotionOptionLabel(textVal, isEn)}
         </span>
       );
     }
@@ -1480,7 +1520,9 @@ export const NotionNotesWorkspace: React.FC<NotionNotesWorkspaceProps> = ({
         key={field.id}
         className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-black/5 dark:bg-white/8 text-[#44524A] dark:text-[#C4D0C8] text-[11px]"
       >
-        <span className="text-[#5E6B63] dark:text-[#98A69D]">{field.name}:</span>
+        <span className="text-[#5E6B63] dark:text-[#98A69D]">
+          {getNotionFieldLabel(field.name, isEn)}:
+        </span>
         <span className={field.type === 'date' ? 'font-mono-num' : ''}>{String(rawVal)}</span>
       </span>
     );
@@ -1555,7 +1597,7 @@ export const NotionNotesWorkspace: React.FC<NotionNotesWorkspaceProps> = ({
                     : 'border-black/10 dark:border-white/12 bg-[#FAF8F4] dark:bg-white/5 hover:border-[#2F6B4F]'
                 }`}
               >
-                {opt}
+                {getNotionOptionLabel(opt, isEn)}
               </button>
             );
           })}
@@ -1590,7 +1632,7 @@ export const NotionNotesWorkspace: React.FC<NotionNotesWorkspaceProps> = ({
         type="text"
         value={typeof value === 'string' || typeof value === 'number' ? String(value) : ''}
         onChange={(e) => onChange(e.target.value)}
-        placeholder={`${field.name}...`}
+        placeholder={`${getNotionFieldLabel(field.name, isEn)}...`}
         className="w-full min-h-[42px] rounded-xl border border-black/12 dark:border-white/15 bg-[#FAF8F4] dark:bg-[#101714] px-3 text-sm"
       />
     );
@@ -3138,7 +3180,7 @@ export const NotionNotesWorkspace: React.FC<NotionNotesWorkspaceProps> = ({
                     {formFields.map((field) => (
                       <div key={field.id} className="space-y-1">
                         <label className="block text-xs font-medium text-[#5E6B63] dark:text-[#98A69D]">
-                          {FIELD_TYPE_META[field.type].emoji} {field.name}{' '}
+                          {FIELD_TYPE_META[field.type].emoji} {getNotionFieldLabel(field.name, isEn)}{' '}
                           <span className="text-[10px] opacity-75">
                             ({isEn ? 'optional' : 'ไม่บังคับ'})
                           </span>
@@ -3457,7 +3499,7 @@ export const NotionNotesWorkspace: React.FC<NotionNotesWorkspaceProps> = ({
               ).map((field) => (
                 <div key={field.id} className="space-y-1">
                   <label className="block text-xs font-medium text-[#5E6B63] dark:text-[#98A69D]">
-                    {FIELD_TYPE_META[field.type].emoji} {field.name}
+                    {FIELD_TYPE_META[field.type].emoji} {getNotionFieldLabel(field.name, isEn)}
                   </label>
                   {renderFieldInput(
                     field,

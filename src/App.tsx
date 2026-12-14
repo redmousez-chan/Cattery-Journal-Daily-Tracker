@@ -783,6 +783,12 @@ export default function App() {
   const t = useMemo(() => getT(state.language), [state.language]);
   const isEn = state.language === 'en';
 
+  useEffect(() => {
+    if (typeof document !== 'undefined') {
+      document.documentElement.lang = state.language === 'en' ? 'en' : 'th';
+    }
+  }, [state.language]);
+
   const availableMilestoneCoins = useMemo(() => {
     const summary = computeMilestones(state);
     const spent = (state.ownedCatRoomItems || []).reduce(
@@ -3287,6 +3293,7 @@ export default function App() {
   if (isAppLocked) {
     return (
       <AppLockScreen
+        language={state.language}
         biometricEnabled={Boolean(state?.privacy?.biometricEnabled)}
         biometricCredentialId={state?.privacy?.biometricCredentialId}
         pinEnabled={hasPinLock}
@@ -3326,7 +3333,7 @@ export default function App() {
 
           {/* Center (Desktop/Tablet): Clean 4-tab navigation */}
           <nav
-            aria-label="เมนูหลัก"
+            aria-label={state.language === 'en' ? 'Main menu' : 'เมนูหลัก'}
             className="hidden md:flex items-center gap-3 lg:gap-5 xl:gap-6 text-xs lg:text-sm font-medium text-[#5E6B63] dark:text-[#98A69D] min-w-0"
           >
             {[
@@ -3928,7 +3935,7 @@ export default function App() {
               </div>
               <div className="flex-1 min-w-0">
                 <div className="text-[11px] font-semibold text-[#2F6B4F] dark:text-[#7AC49D] break-words">
-                  ถึงกำหนดแจ้งเตือนบันทึก ·{' '}
+                  {state.language === 'en' ? 'Scheduled note reminder · ' : 'ถึงกำหนดแจ้งเตือนบันทึก · '}
                   {activeNotification.reminderDate || activeNotification.date}{' '}
                   {activeNotification.reminderTime || '09:00'}
                 </div>
@@ -3943,7 +3950,7 @@ export default function App() {
                 muteNotificationForToday(`note_${activeNotification.id}`);
                 setActiveNotification(null);
               }}
-              aria-label="ปิดการแจ้งเตือนวันนี้"
+              aria-label={state.language === 'en' ? "Dismiss today's reminder" : 'ปิดการแจ้งเตือนวันนี้'}
               className="p-1.5 rounded-lg text-[#5E6B63] hover:bg-black/5 dark:hover:bg-white/10 shrink-0"
             >
               <X className="w-4 h-4" />
@@ -3992,7 +3999,7 @@ export default function App() {
 
       {/* Mobile Fixed Bottom Thumb-Zone Navigation Bar (4 primary tabs) */}
       <nav
-        aria-label="แถบนำทางมือถือ"
+        aria-label={state.language === 'en' ? 'Mobile navigation' : 'แถบนำทางมือถือ'}
         className="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-white/95 dark:bg-[#101714]/95 backdrop-blur-md border-t border-black/8 dark:border-white/10 pb-safe"
       >
         <div className="grid grid-cols-4 h-[58px] items-center">

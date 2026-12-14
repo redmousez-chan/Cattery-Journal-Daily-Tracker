@@ -982,15 +982,17 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
       const isAllDay = !ev.start?.dateTime;
       const datePart = isAllDay ? startRaw.slice(0, 10) : formatLocalDateKey(new Date(startRaw));
       const startTime = isAllDay
-        ? 'ทั้งวัน'
-        : new Date(startRaw).toLocaleTimeString('th-TH', {
+        ? isEn
+          ? 'All day'
+          : 'ทั้งวัน'
+        : new Date(startRaw).toLocaleTimeString(isEn ? 'en-US' : 'th-TH', {
             hour: '2-digit',
             minute: '2-digit',
             hour12: false,
           });
       const endTime =
         !isAllDay && endRaw
-          ? new Date(endRaw).toLocaleTimeString('th-TH', {
+          ? new Date(endRaw).toLocaleTimeString(isEn ? 'en-US' : 'th-TH', {
               hour: '2-digit',
               minute: '2-digit',
               hour12: false,
@@ -1001,7 +1003,7 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
       seenIds.add(eventId);
       collected.push({
         id: eventId,
-        title: ev.summary || '(ไม่มีชื่อกิจกรรม)',
+        title: ev.summary || (isEn ? '(Untitled Event)' : '(ไม่มีชื่อกิจกรรม)'),
         date: datePart,
         startTime,
         endTime,
@@ -1462,15 +1464,25 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
 
       if (parsed.heartRateBpm || parsed.bloodPressure) {
         const vitals = [
-          parsed.heartRateBpm ? `ชีพจร ${parsed.heartRateBpm} bpm` : '',
-          parsed.bloodPressure ? `ความดัน ${parsed.bloodPressure}` : '',
+          parsed.heartRateBpm
+            ? isEn
+              ? `Heart rate ${parsed.heartRateBpm} bpm`
+              : `ชีพจร ${parsed.heartRateBpm} bpm`
+            : '',
+          parsed.bloodPressure
+            ? isEn
+              ? `Blood pressure ${parsed.bloodPressure}`
+              : `ความดัน ${parsed.bloodPressure}`
+            : '',
         ]
           .filter(Boolean)
           .join(' · ');
         onAddBuJoEntry?.({
           date: todayKey,
           type: 'note',
-          content: `ซิงก์สุขภาพ (${parsed.sourceLabel}): ${vitals}`,
+          content: isEn
+            ? `Health Sync (${parsed.sourceLabel}): ${vitals}`
+            : `ซิงก์สุขภาพ (${parsed.sourceLabel}): ${vitals}`,
           topic: 'สุขภาพ',
           folder: 'สุขภาพ',
           tags: ['สุขภาพ'],
@@ -1520,7 +1532,9 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
       onAddBuJoEntry?.({
         date: todayKey,
         type: 'note',
-        content: `ชีพจรจาก ${res.deviceName}: ${res.heartRateBpm} bpm`,
+        content: isEn
+          ? `Heart rate from ${res.deviceName}: ${res.heartRateBpm} bpm`
+          : `ชีพจรจาก ${res.deviceName}: ${res.heartRateBpm} bpm`,
         topic: 'สุขภาพ',
         folder: 'สุขภาพ',
         tags: ['สุขภาพ'],
@@ -1804,7 +1818,11 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
 
   const handleExportEncrypted = async () => {
     if (backupPass.length < 4) {
-      notify('กรุณาตั้งรหัสผ่านสำหรับเข้ารหัสไฟล์อย่างน้อย 4 ตัวอักษร');
+      notify(
+        isEn
+          ? 'Please enter an encryption password of at least 4 characters.'
+          : 'กรุณาตั้งรหัสผ่านสำหรับเข้ารหัสไฟล์อย่างน้อย 4 ตัวอักษร'
+      );
       return;
     }
     const encrypted = await encryptBackupPayload(
@@ -1813,7 +1831,11 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
     );
     const blob = new Blob([encrypted], { type: 'application/json' });
     triggerDownload(blob, `cattery-journal-encrypted-backup-${getLogicalTodayKey(state.customDayStart)}.json`);
-    notify('ส่งออกไฟล์สำรองข้อมูลแบบเข้ารหัส AES-GCM แล้ว');
+    notify(
+      isEn
+        ? 'Exported AES-GCM encrypted backup file.'
+        : 'ส่งออกไฟล์สำรองข้อมูลแบบเข้ารหัส AES-GCM แล้ว'
+    );
   };
 
   const handleImportBackup = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -1827,14 +1849,22 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
         return;
       }
       if (backupPass.length < 4) {
-        notify('ไฟล์นี้ถูกเข้ารหัส กรุณาใส่รหัสผ่านด้านบนก่อนนำเข้า');
+        notify(
+          isEn
+            ? 'This backup is encrypted. Please enter your password above first.'
+            : 'ไฟล์นี้ถูกเข้ารหัส กรุณาใส่รหัสผ่านด้านบนก่อนนำเข้า'
+        );
         return;
       }
       const plain = await decryptBackupPayload(content, backupPass);
       const parsed = JSON.parse(plain) as AppState;
       setDriveConfirmDialog({ mode: 'restore', payload: parsed });
     } catch {
-      notify('รหัสผ่านไม่ถูกต้องหรือไฟล์สำรองเสียหาย');
+      notify(
+        isEn
+          ? 'Incorrect password or corrupted backup file.'
+          : 'รหัสผ่านไม่ถูกต้องหรือไฟล์สำรองเสียหาย'
+      );
     } finally {
       e.target.value = '';
     }

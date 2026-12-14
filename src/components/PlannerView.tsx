@@ -1073,9 +1073,18 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
     try {
       const created = await createGoogleCalendarEvent(token, pendingGoogleEvent);
       onMergeCalendarEvents([created]);
-      showNotice(`เพิ่ม "${created.title}" ลงใน Google Calendar แล้ว`);
+      showNotice(
+        isEn
+          ? `Added "${created.title}" to Google Calendar`
+          : `เพิ่ม "${created.title}" ลงใน Google Calendar แล้ว`
+      );
     } catch (err: any) {
-      showNotice(err?.message || 'ไม่สามารถบันทึกกิจกรรมลง Google Calendar ได้');
+      showNotice(
+        err?.message ||
+          (isEn
+            ? 'Could not save event to Google Calendar'
+            : 'ไม่สามารถบันทึกกิจกรรมลง Google Calendar ได้')
+      );
     } finally {
       setPendingGoogleEvent(null);
     }
@@ -1882,7 +1891,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                     d.setMonth(d.getMonth() - 1);
                     setSelectedDate(formatLocalDateKey(d));
                   }}
-                  aria-label="เดือนก่อนหน้า"
+                  aria-label={isEn ? 'Previous month' : 'เดือนก่อนหน้า'}
                   className="min-h-[40px] min-w-[40px] rounded-xl border border-black/10 dark:border-white/10 flex items-center justify-center"
                 >
                   <ChevronLeft className="w-4 h-4" />
@@ -1894,7 +1903,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                     d.setMonth(d.getMonth() + 1);
                     setSelectedDate(formatLocalDateKey(d));
                   }}
-                  aria-label="เดือนถัดไป"
+                  aria-label={isEn ? 'Next month' : 'เดือนถัดไป'}
                   className="min-h-[40px] min-w-[40px] rounded-xl border border-black/10 dark:border-white/10 flex items-center justify-center"
                 >
                   <ChevronRight className="w-4 h-4" />
@@ -1970,7 +1979,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                               ? 'rgba(255,255,255,0.92)'
                               : `${moodMeta.colorHex}26`,
                           }}
-                          aria-label={moodMeta.labelTh}
+                          aria-label={isEn ? moodMeta.labelEn : moodMeta.labelTh}
                         >
                           {moodMeta.emoji}
                         </span>
@@ -3998,7 +4007,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                                 : { borderColor: 'rgba(128,128,128,0.2)' }
                             }
                           >
-                            {cat.labelTh}
+                            {isEn ? cat.labelEn : cat.labelTh}
                           </button>
                         ))}
                       </div>
@@ -4682,12 +4691,25 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
           aria-modal="true"
         >
           <div className="w-full max-w-sm bg-white dark:bg-[#17211C] rounded-3xl p-6 border border-black/10 dark:border-white/10 space-y-4">
-            <h3 className="text-base font-semibold">ยืนยันการเพิ่มกิจกรรมลง Google Calendar</h3>
+            <h3 className="text-base font-semibold">
+              {isEn ? 'Add Event to Google Calendar?' : 'ยืนยันการเพิ่มกิจกรรมลง Google Calendar'}
+            </h3>
             <p className="text-sm text-[#5E6B63] dark:text-[#98A69D]">
-              คุณต้องการสร้างกิจกรรม <strong>“{pendingGoogleEvent.title}”</strong> ในวันที่{' '}
-              <span className="font-mono-num">{pendingGoogleEvent.date}</span> เวลา{' '}
-              <span className="font-mono-num">{pendingGoogleEvent.startTime}</span> บน Google Calendar
-              ใช่หรือไม่?
+              {isEn ? (
+                <>
+                  Create event <strong>“{pendingGoogleEvent.title}”</strong> on{' '}
+                  <span className="font-mono-num">{pendingGoogleEvent.date}</span> at{' '}
+                  <span className="font-mono-num">{pendingGoogleEvent.startTime}</span> in Google
+                  Calendar?
+                </>
+              ) : (
+                <>
+                  คุณต้องการสร้างกิจกรรม <strong>“{pendingGoogleEvent.title}”</strong> ในวันที่{' '}
+                  <span className="font-mono-num">{pendingGoogleEvent.date}</span> เวลา{' '}
+                  <span className="font-mono-num">{pendingGoogleEvent.startTime}</span> บน Google
+                  Calendar ใช่หรือไม่?
+                </>
+              )}
             </p>
             <div className="flex justify-end gap-2">
               <button
@@ -4695,7 +4717,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                 onClick={() => setPendingGoogleEvent(null)}
                 className="min-h-[42px] px-4 rounded-xl border border-black/12 dark:border-white/15 text-sm"
               >
-                ยกเลิก
+                {isEn ? 'Cancel' : 'ยกเลิก'}
               </button>
               <button
                 type="button"
@@ -4703,7 +4725,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                 className="min-h-[42px] px-4 rounded-xl bg-[#2F6B4F] text-white text-sm font-medium flex items-center gap-1.5"
               >
                 <Check className="w-4 h-4" />
-                <span>ยืนยันส่งกิจกรรม</span>
+                <span>{isEn ? 'Confirm & Send' : 'ยืนยันส่งกิจกรรม'}</span>
               </button>
             </div>
           </div>
@@ -5016,14 +5038,14 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
             <button
               type="button"
               onClick={() => setPreviewImage(null)}
-              aria-label="ปิดภาพตัวอย่าง"
+              aria-label={isEn ? 'Close image preview' : 'ปิดภาพตัวอย่าง'}
               className="absolute -top-10 right-0 w-9 h-9 rounded-full bg-white/15 text-white flex items-center justify-center"
             >
               <X className="w-5 h-5" />
             </button>
             <img
               src={previewImage}
-              alt="ภาพประกอบโน้ต"
+              alt={isEn ? 'Note attachment' : 'ภาพประกอบโน้ต'}
               className="w-full max-h-[82vh] object-contain rounded-2xl bg-black"
             />
           </div>

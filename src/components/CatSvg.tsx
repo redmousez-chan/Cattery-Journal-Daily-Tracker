@@ -127,6 +127,8 @@ export const CatSvg: React.FC<CatSvgProps> = ({
   const safeCoat: CatCoat = coat in CAT_COATS ? coat : 'calico';
   const coatMeta = CAT_COATS[safeCoat];
   const secretMeta = secretId ? SECRET_CAT_MAP[secretId] : undefined;
+  const isEn =
+    typeof document !== 'undefined' && document.documentElement.lang === 'en';
 
   const targetPose = resolveCatSpritePose({
     animState,
@@ -152,7 +154,7 @@ export const CatSvg: React.FC<CatSvgProps> = ({
         className={`select-none overflow-hidden shrink-0 ${
           fillHeight ? 'h-full w-auto aspect-square' : ''
         } ${className}`}
-        aria-label="แมวซีเคร็ตปริศนา (ยังไม่ปลดล็อก)"
+        aria-label={isEn ? 'Mystery secret cat (locked)' : 'แมวซีเคร็ตปริศนา (ยังไม่ปลดล็อก)'}
       >
         <defs>
           <radialGradient id={`secret-lock-glow-${uid}`} cx="50%" cy="50%" r="50%">
@@ -221,7 +223,7 @@ export const CatSvg: React.FC<CatSvgProps> = ({
         className={`select-none overflow-hidden shrink-0 ${
           fillHeight ? 'h-full w-auto aspect-square' : ''
         } ${className}`}
-        aria-label="น้องแมวปริศนา (รอเปิดตัว)"
+        aria-label={isEn ? 'Mystery cat (awaiting reveal)' : 'น้องแมวปริศนา (รอเปิดตัว)'}
       >
         <ellipse
           cx="60"
@@ -320,7 +322,13 @@ export const CatSvg: React.FC<CatSvgProps> = ({
       ? 'cat-anim-breathe'
       : '';
 
-  const altText = secretMeta ? secretMeta.breedTh : coatMeta.breedTh;
+  const altText = secretMeta
+    ? isEn
+      ? secretMeta.breedEn
+      : secretMeta.breedTh
+    : isEn
+    ? coatMeta.breedEn
+    : coatMeta.breedTh;
   const crownFontSize = fillHeight ? 'text-sm sm:text-base' : size >= 100 ? 'text-xl' : size >= 60 ? 'text-sm' : 'text-[10px]';
 
   return (
@@ -343,8 +351,12 @@ export const CatSvg: React.FC<CatSvgProps> = ({
       >
         {showCompletionCrown && (
           <span
-            aria-label="เป้าหมายสำเร็จ 100%"
-            title="เป้าหมายสำเร็จ 100% — วัยแมวโตเต็มวัย"
+            aria-label={isEn ? '100% Goal Completed' : 'เป้าหมายสำเร็จ 100%'}
+            title={
+              isEn
+                ? '100% Goal Completed — Adult Cat'
+                : 'เป้าหมายสำเร็จ 100% — วัยแมวโตเต็มวัย'
+            }
             className={`pointer-events-none absolute -top-2 left-1/2 -translate-x-1/2 z-20 leading-none drop-shadow-[0_2px_4px_rgba(180,120,0,0.45)] ${crownFontSize}`}
           >
             👑

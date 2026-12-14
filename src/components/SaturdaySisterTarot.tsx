@@ -185,7 +185,7 @@ export const SaturdaySisterTarot: React.FC<SaturdaySisterTarotProps> = ({
                   <button
                     key={c.id}
                     type="button"
-                    aria-label={`เลือกไพ่ใบที่ ${idx + 1}`}
+                    aria-label={lang === 'th' ? `เลือกไพ่ใบที่ ${idx + 1}` : `Pick card ${idx + 1}`}
                     onClick={() => handlePickFromFan(idx)}
                     style={{
                       transform: `translateY(${isSelected ? -18 : -arcOffset}px)`,
@@ -347,7 +347,7 @@ export const SaturdaySisterTarot: React.FC<SaturdaySisterTarotProps> = ({
                 <span>
                   {lang === 'th'
                     ? `บันทึกโน้ตไพ่ "${selectedCard.n}" ลงสมุดบันทึกพร้อมแท็ก #ไพ่ทาโรต์ แล้ว`
-                    : `Saved note for "${selectedCard.n}" with #ไพ่ทาโรต์ tag`}
+                    : `Saved note for "${selectedCard.n}" with #Tarot tag`}
                 </span>
               </div>
               <button
@@ -394,7 +394,7 @@ export const SaturdaySisterTarot: React.FC<SaturdaySisterTarotProps> = ({
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-[#6A3E91] dark:text-[#CFA8F5]">
                   <span className="px-2 py-0.5 rounded-lg bg-[#F5EEFB] dark:bg-purple-900/30">
-                    #ไพ่ทาโรต์
+                    {lang === 'th' ? '#ไพ่ทาโรต์' : '#Tarot'}
                   </span>
                   <span className="px-2 py-0.5 rounded-lg bg-[#F5EEFB] dark:bg-purple-900/30">
                     #{selectedCard.n}

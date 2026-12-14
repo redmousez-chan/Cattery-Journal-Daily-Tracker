@@ -251,13 +251,19 @@ export interface SampleGoalTemplate {
   id: string;
   dimension: LifeDimension;
   title: string;
+  titleEn: string;
   vision: string;
+  visionEn: string;
   actionPlanTitle: string;
+  actionPlanTitleEn: string;
   miniHabitLabel: string;
+  miniHabitLabelEn: string;
+  miniChipLabelEn?: string;
   miniHabitTarget: number;
   dailyTarget: number;
   totalTarget: number;
   unit: string;
+  unitEn: string;
   horizon: GoalHorizon;
   frequency: GoalFrequency;
   daysPerWeek: number;
@@ -270,13 +276,18 @@ export const SAMPLE_GOALS_BY_DIMENSION: Record<LifeDimension, SampleGoalTemplate
       id: 'sample-work-focus',
       dimension: 'work',
       title: 'จัดระเบียบงานสำคัญและโฟกัสแบบไม่วอกแวก',
+      titleEn: 'Organize key tasks & focus without distractions',
       vision: 'ทำงานเสร็จตามเวลา มีเวลาพักผ่อนช่วงเย็นแบบสบายใจ',
+      visionEn: 'Finish work on time and enjoy a calm, guilt-free evening',
       actionPlanTitle: 'เขียน 3 งานสำคัญตอนเช้าและทำทีละอย่าง',
+      actionPlanTitleEn: 'Write 3 morning priorities and finish them one by one',
       miniHabitLabel: 'จดงานสำคัญที่สุด 1 อย่างของวันนี้ (2 นาที)',
+      miniHabitLabelEn: "Write today's #1 most important task (2 mins)",
       miniHabitTarget: 1,
       dailyTarget: 3,
       totalTarget: 60,
       unit: 'งาน',
+      unitEn: 'tasks',
       horizon: 'month',
       frequency: 'custom_weekly',
       daysPerWeek: 5,
@@ -286,13 +297,18 @@ export const SAMPLE_GOALS_BY_DIMENSION: Record<LifeDimension, SampleGoalTemplate
       id: 'sample-work-deep',
       dimension: 'work',
       title: 'ฝึกโฟกัสงานลึกวันละ 30 นาที',
+      titleEn: 'Practice 30 mins of daily deep work',
       vision: 'งานใหญ่เดินหน้าทุกวันโดยไม่รู้สึกเร่งรีบ',
+      visionEn: 'Move big projects forward daily without feeling rushed',
       actionPlanTitle: 'ปิดแจ้งเตือนแล้วลุยงานหลักต่อเนื่อง',
+      actionPlanTitleEn: 'Silence notifications and focus on your core task',
       miniHabitLabel: 'เปิดไฟล์งานและทำแค่ 5 นาทีแรก',
+      miniHabitLabelEn: 'Open your work file and focus for just 5 mins',
       miniHabitTarget: 5,
       dailyTarget: 30,
       totalTarget: 600,
       unit: 'นาที',
+      unitEn: 'mins',
       horizon: 'month',
       frequency: 'custom_weekly',
       daysPerWeek: 5,
@@ -304,13 +320,19 @@ export const SAMPLE_GOALS_BY_DIMENSION: Record<LifeDimension, SampleGoalTemplate
       id: 'sample-finance-save',
       dimension: 'finance',
       title: 'ค่อยๆ เก็บเงินออมสบายใจ เดือนละ 3,000 บาท',
+      titleEn: 'Comfortably save ฿3,000 a month',
       vision: 'มีเงินสำรองอุ่นใจโดยไม่ต้องอดจนอึดอัด',
+      visionEn: 'Build a reassuring safety cushion without feeling restricted',
       actionPlanTitle: 'หยอดกระปุกหรือโอนเงินออมทุกวันละนิด',
+      actionPlanTitleEn: 'Set aside a small savings amount every day',
       miniHabitLabel: 'หยอดเงินออมเบาๆ แค่ 20 บาท',
+      miniHabitLabelEn: 'Put aside ฿20 effortlessly each day',
+      miniChipLabelEn: 'Save a small $1 / ฿20 today',
       miniHabitTarget: 20,
       dailyTarget: 100,
       totalTarget: 3000,
       unit: 'บาท',
+      unitEn: 'THB',
       horizon: 'month',
       frequency: 'daily',
       daysPerWeek: 7,
@@ -320,13 +342,18 @@ export const SAMPLE_GOALS_BY_DIMENSION: Record<LifeDimension, SampleGoalTemplate
       id: 'sample-finance-log',
       dimension: 'finance',
       title: 'จดรายรับ-รายจ่ายให้ครบ 30 วัน',
+      titleEn: 'Log income & expenses for 30 days',
       vision: 'เห็นภาพการใช้เงินชัดเจนและจัดการงบได้ง่ายขึ้น',
+      visionEn: 'See your spending clearly and manage your budget with ease',
       actionPlanTitle: 'จดสรุปค่าใช้จ่ายก่อนนอนวันละ 2 นาที',
+      actionPlanTitleEn: 'Log daily expenses for 2 mins before bed',
       miniHabitLabel: 'จดค่าใช้จ่ายมื้อหลักแค่ 1 รายการ',
+      miniHabitLabelEn: 'Log just 1 main meal expense',
       miniHabitTarget: 1,
       dailyTarget: 1,
       totalTarget: 30,
       unit: 'วัน',
+      unitEn: 'days',
       horizon: 'month',
       frequency: 'daily',
       daysPerWeek: 7,
@@ -336,13 +363,18 @@ export const SAMPLE_GOALS_BY_DIMENSION: Record<LifeDimension, SampleGoalTemplate
       id: 'sample-finance-budget',
       dimension: 'finance',
       title: 'คุมงบประมาณค่าใช้จ่ายไม่เกินเป้า (Budgeting)',
+      titleEn: 'Stay within your spending budget',
       vision: 'ใช้จ่ายอย่างมีสติ เหลือเงินเก็บตามแผนทุกเดือนโดยไม่เครียด',
+      visionEn: 'Spend mindfully and hit your monthly savings plan stress-free',
       actionPlanTitle: 'คุมงบรายวัน/รายสัปดาห์/รายเดือนในหน้าบัญชีรับจ่ายให้ผ่านเกณฑ์',
+      actionPlanTitleEn: 'Keep daily, weekly & monthly spending within your ledger budget',
       miniHabitLabel: 'เช็กยอดใช้จ่ายวันนี้เทียบกับงบที่ตั้งไว้',
+      miniHabitLabelEn: "Check today's spending against budget",
       miniHabitTarget: 1,
       dailyTarget: 1,
       totalTarget: 30,
       unit: 'วันคุมงบอยู่',
+      unitEn: 'days',
       horizon: 'month',
       frequency: 'daily',
       daysPerWeek: 7,
@@ -354,13 +386,18 @@ export const SAMPLE_GOALS_BY_DIMENSION: Record<LifeDimension, SampleGoalTemplate
       id: 'sample-rel-family',
       dimension: 'relationships',
       title: 'ส่งความห่วงใยให้คนสำคัญสม่ำเสมอ',
+      titleEn: 'Check in regularly with loved ones',
       vision: 'รักษาความอบอุ่นกับครอบครัวและเพื่อนสนิทแม้ในวันที่ยุ่ง',
+      visionEn: 'Stay warm and connected with family and close friends even on busy days',
       actionPlanTitle: 'ทักแชทหรือโทรคุยถามสารทุกข์สุกดิบ',
+      actionPlanTitleEn: 'Send a message or call to catch up with someone you care about',
       miniHabitLabel: 'ส่งข้อความสั้นๆ ถามไถ่ 1 คน (2 นาที)',
+      miniHabitLabelEn: 'Send a quick warm message to 1 person (2 mins)',
       miniHabitTarget: 1,
       dailyTarget: 1,
       totalTarget: 12,
       unit: 'ครั้ง',
+      unitEn: 'times',
       horizon: 'month',
       frequency: 'custom_weekly',
       daysPerWeek: 3,
@@ -370,13 +407,18 @@ export const SAMPLE_GOALS_BY_DIMENSION: Record<LifeDimension, SampleGoalTemplate
       id: 'sample-rel-quality',
       dimension: 'relationships',
       title: 'กินข้าวหรือใช้เวลาคุณภาพร่วมกันสัปดาห์ละครั้ง',
+      titleEn: 'Share a meal or quality time once a week',
       vision: 'มีช่วงเวลาดีๆ ที่วางมือถือแล้วคุยกันเต็มที่',
+      visionEn: 'Enjoy screen-free moments together with genuine conversation',
       actionPlanTitle: 'นัดเจอกินข้าวหรือเดินเล่นด้วยกัน',
+      actionPlanTitleEn: 'Plan a shared meal or a relaxed walk together',
       miniHabitLabel: 'นั่งคุยแลกเปลี่ยนเรื่องวันนี้สัก 5 นาที',
+      miniHabitLabelEn: 'Spend 5 screen-free mins chatting about today',
       miniHabitTarget: 1,
       dailyTarget: 1,
       totalTarget: 4,
       unit: 'ครั้ง',
+      unitEn: 'times',
       horizon: 'month',
       frequency: 'weekly_once',
       daysPerWeek: 1,
@@ -388,13 +430,18 @@ export const SAMPLE_GOALS_BY_DIMENSION: Record<LifeDimension, SampleGoalTemplate
       id: 'sample-growth-read',
       dimension: 'growth',
       title: 'อ่านหนังสือเติมความรู้ เดือนละ 150 หน้า',
+      titleEn: 'Read 150 pages a month to grow',
       vision: 'ได้มุมมองใหม่ๆ ทุกวันแบบไม่กดดันตัวเอง',
+      visionEn: 'Discover fresh ideas every day at a calm, enjoyable pace',
       actionPlanTitle: 'อ่านหนังสือสบายๆ ก่อนนอนวันละ 5 หน้า',
+      actionPlanTitleEn: 'Read 5 relaxed pages every evening before sleep',
       miniHabitLabel: 'เปิดหนังสืออ่านแค่ 1 หน้า (2 นาที)',
+      miniHabitLabelEn: 'Open your book and read just 1 page (2 mins)',
       miniHabitTarget: 1,
       dailyTarget: 5,
       totalTarget: 150,
       unit: 'หน้า',
+      unitEn: 'pages',
       horizon: 'month',
       frequency: 'daily',
       daysPerWeek: 7,
@@ -404,13 +451,18 @@ export const SAMPLE_GOALS_BY_DIMENSION: Record<LifeDimension, SampleGoalTemplate
       id: 'sample-growth-lang',
       dimension: 'growth',
       title: 'ฝึกภาษาหรือทักษะใหม่วันละ 10 นาที',
+      titleEn: 'Practice a language or new skill 10 mins/day',
       vision: 'เก่งขึ้นทีละนิดอย่างเป็นธรรมชาติในทุกๆ เดือน',
+      visionEn: 'Improve naturally little by little every single month',
       actionPlanTitle: 'ทบทวนคำศัพท์หรือดูคลิปความรู้สั้นๆ',
+      actionPlanTitleEn: 'Review vocabulary or watch a short learning clip',
       miniHabitLabel: 'ท่องศัพท์หรือฟังคลิปสั้นๆ แค่ 3 นาที',
+      miniHabitLabelEn: 'Review words or listen to a 3-min clip',
       miniHabitTarget: 3,
       dailyTarget: 10,
       totalTarget: 300,
       unit: 'นาที',
+      unitEn: 'mins',
       horizon: 'month',
       frequency: 'daily',
       daysPerWeek: 7,
@@ -422,13 +474,18 @@ export const SAMPLE_GOALS_BY_DIMENSION: Record<LifeDimension, SampleGoalTemplate
       id: 'sample-physical-water',
       dimension: 'physical',
       title: 'ดื่มน้ำให้สดชื่นครบวันละ 8 แก้ว',
+      titleEn: 'Stay hydrated with 8 glasses of water daily',
       vision: 'ร่างกายสดชื่น ผิวดี ไม่ปวดหัวง่ายระหว่างวัน',
+      visionEn: 'Feel refreshed, glowing, and energized throughout the day',
       actionPlanTitle: 'จิบน้ำสะอาดหลังตื่นนอนและระหว่างทำงานให้ครบ 8 แก้ว',
+      actionPlanTitleEn: 'Sip clean water after waking up and throughout the day (8 glasses)',
       miniHabitLabel: 'ดื่มน้ำเปล่าทันทีหลังตื่นนอน 1 แก้ว',
+      miniHabitLabelEn: 'Drink 1 glass of water right after waking up',
       miniHabitTarget: 2,
       dailyTarget: 8,
       totalTarget: 240,
       unit: 'แก้ว',
+      unitEn: 'glasses',
       horizon: 'month',
       frequency: 'daily',
       daysPerWeek: 7,
@@ -438,13 +495,18 @@ export const SAMPLE_GOALS_BY_DIMENSION: Record<LifeDimension, SampleGoalTemplate
       id: 'sample-physical-stretch',
       dimension: 'physical',
       title: 'ยืดเส้นยืดสายหรือเดินเบาๆ วันละ 15 นาที',
+      titleEn: 'Stretch or take a gentle 15-min walk daily',
       vision: 'คลายเมื่อยบ่าไหล่และหลับสบายขึ้นทุกคืน',
+      visionEn: 'Release shoulder tension and sleep deeper every night',
       actionPlanTitle: 'ยืดเหยียดร่างกายหรือเดินเล่นช่วงเย็น',
+      actionPlanTitleEn: 'Stretch your body or take a light evening walk',
       miniHabitLabel: 'ยืดเหยียดคอบ่าไหล่เบาๆ แค่ 3 นาที',
+      miniHabitLabelEn: 'Do a gentle 3-min neck & shoulder stretch',
       miniHabitTarget: 3,
       dailyTarget: 15,
       totalTarget: 450,
       unit: 'นาที',
+      unitEn: 'mins',
       horizon: 'month',
       frequency: 'daily',
       daysPerWeek: 7,
@@ -454,13 +516,18 @@ export const SAMPLE_GOALS_BY_DIMENSION: Record<LifeDimension, SampleGoalTemplate
       id: 'sample-physical-steps',
       dimension: 'physical',
       title: 'เดินขยับร่างกายวันละ 6,000 ก้าว',
+      titleEn: 'Move your body with 6,000 steps a day',
       vision: 'ร่างกายกระฉับกระเฉง ระบบเผาผลาญดีขึ้นทุกวัน',
+      visionEn: 'Keep your body active and boost daily energy naturally',
       actionPlanTitle: 'เดินเล่นหลังมื้ออาหารหรือเดินขึ้นบันไดสะสมระหว่างวัน',
+      actionPlanTitleEn: 'Take a stroll after meals or take the stairs during the day',
       miniHabitLabel: 'ลุกเดินเบาๆ รอบบ้านหรือที่ทำงาน 500 ก้าว',
+      miniHabitLabelEn: 'Take a light 500-step walk around home or work',
       miniHabitTarget: 500,
       dailyTarget: 6000,
       totalTarget: 180000,
       unit: 'ก้าว',
+      unitEn: 'steps',
       horizon: 'month',
       frequency: 'daily',
       daysPerWeek: 7,
@@ -472,13 +539,18 @@ export const SAMPLE_GOALS_BY_DIMENSION: Record<LifeDimension, SampleGoalTemplate
       id: 'sample-mental-breathe',
       dimension: 'mental',
       title: 'พักใจหายใจลึกๆ วันละ 5 นาที',
+      titleEn: 'Unwind with 5 mins of deep breathing daily',
       vision: 'วางความกังวลลงได้ไวขึ้นและใจเบาขึ้นในทุกวัน',
+      visionEn: 'Release tension faster and feel lighter in mind each day',
       actionPlanTitle: 'นั่งพักหลับตาหายใจเข้า-ออกช้าๆ ก่อนนอน',
+      actionPlanTitleEn: 'Sit calmly and take slow deep breaths before bed',
       miniHabitLabel: 'หายใจเข้า-ออกลึกๆ ช้าๆ 2 นาที',
+      miniHabitLabelEn: 'Take slow, deep breaths for 2 mins',
       miniHabitTarget: 2,
       dailyTarget: 5,
       totalTarget: 150,
       unit: 'นาที',
+      unitEn: 'mins',
       horizon: 'month',
       frequency: 'daily',
       daysPerWeek: 7,
@@ -488,13 +560,18 @@ export const SAMPLE_GOALS_BY_DIMENSION: Record<LifeDimension, SampleGoalTemplate
       id: 'sample-mental-gratitude',
       dimension: 'mental',
       title: 'จดเรื่องดีๆ ที่ขอบคุณวันนี้ 30 วัน',
+      titleEn: 'Write 1 gratitude note a day for 30 days',
       vision: 'มองเห็นเรื่องน่ารักเล็กๆ รอบตัวและใจดีกับตัวเองมากขึ้น',
+      visionEn: 'Notice lovely little moments around you and be kinder to yourself',
       actionPlanTitle: 'จดสิ่งเล็กๆ ที่ทำให้ยิ้มได้วันละ 1 ข้อ',
+      actionPlanTitleEn: 'Jot down 1 small thing that made you smile today',
       miniHabitLabel: 'นึกถึงเรื่องดีๆ 1 อย่างก่อนหลับตา',
+      miniHabitLabelEn: 'Think of 1 good moment before closing your eyes',
       miniHabitTarget: 1,
       dailyTarget: 1,
       totalTarget: 30,
       unit: 'เรื่อง',
+      unitEn: 'entries',
       horizon: 'month',
       frequency: 'daily',
       daysPerWeek: 7,
@@ -728,10 +805,6 @@ export const CAT_ROOM_SHOP_ITEMS: CatRoomShopItem[] = [
 ];
 
 export interface FamilySampleGoalTemplate extends SampleGoalTemplate {
-  titleEn: string;
-  actionPlanTitleEn: string;
-  miniHabitLabelEn: string;
-  unitEn: string;
   emoji: string;
 }
 
@@ -743,6 +816,7 @@ export const FAMILY_SAMPLE_GOALS: FamilySampleGoalTemplate[] = [
     title: 'ออกกำลังกายด้วยกัน 30 นาที',
     titleEn: 'Work out together 30 mins',
     vision: 'ชวนกันขยับร่างกายให้แข็งแรง สดชื่น และมีเวลาสนุกด้วยกันทุกสัปดาห์',
+    visionEn: 'Stay active, refreshed, and have fun moving together every week',
     actionPlanTitle: 'ออกกำลังกายหรือเดินเร็วด้วยกันครั้งละ 30 นาที',
     actionPlanTitleEn: 'Exercise or brisk walk together for 30 mins',
     miniHabitLabel: 'ยืดเส้นหรือเดินเล่นด้วยกันเบาๆ 10 นาที',
@@ -764,6 +838,7 @@ export const FAMILY_SAMPLE_GOALS: FamilySampleGoalTemplate[] = [
     title: 'เก็บเงินเที่ยวต่างประเทศ 50,000 บาท',
     titleEn: 'Save ฿50,000 for Overseas Trip',
     vision: 'ช่วยกันหยอดกระปุกทีละนิดเพื่อทริปพักผ่อนในฝันของบ้านเรา',
+    visionEn: 'Save up together little by little for our dream family getaway',
     actionPlanTitle: 'ช่วยกันออมเงินเข้ากองกลางทริปเที่ยว',
     actionPlanTitleEn: 'Pool savings together into our trip fund',
     miniHabitLabel: 'หยอดเงินออมร่วมกันคนละ 200 บาท',
@@ -785,6 +860,7 @@ export const FAMILY_SAMPLE_GOALS: FamilySampleGoalTemplate[] = [
     title: 'ช่วยกันทำงานบ้าน 15 นาที',
     titleEn: 'Tidy up home together 15 mins',
     vision: 'แบ่งเบาภาระกันคนละไม้คนละมือ ให้บ้านน่าอยู่และมีเวลาพักผ่อนมากขึ้น',
+    visionEn: 'Share home chores together for a cozy home and more rest time',
     actionPlanTitle: 'เก็บกวาด ล้างจาน หรือจัดบ้านด้วยกันวันละ 15 นาที',
     actionPlanTitleEn: 'Tidy up, do dishes, or organize home for 15 mins',
     miniHabitLabel: 'ช่วยกันเก็บของให้เข้าที่ 5 นาที',
@@ -806,6 +882,7 @@ export const FAMILY_SAMPLE_GOALS: FamilySampleGoalTemplate[] = [
     title: 'ทำกับข้าวกินเองที่บ้าน 12 มื้อ',
     titleEn: 'Cook homemade meals together (12 meals)',
     vision: 'ได้ใช้เวลาอบอุ่นในครัว ประหยัดค่าใช้จ่าย และดูแลสุขภาพไปพร้อมกัน',
+    visionEn: 'Enjoy warm kitchen time, save money, and eat healthier together',
     actionPlanTitle: 'ช่วยกันทำอาหารกินเองที่บ้านสัปดาห์ละ 3 มื้อ',
     actionPlanTitleEn: 'Cook & enjoy 3 homemade meals per week',
     miniHabitLabel: 'ทำเมนูง่ายๆ กินด้วยกัน 1 มื้อ',
@@ -827,6 +904,7 @@ export const FAMILY_SAMPLE_GOALS: FamilySampleGoalTemplate[] = [
     title: 'เดินเล่นพักสมองคุยกัน 20 นาที',
     titleEn: 'Evening walk & chat together 20 mins',
     vision: 'วางหน้าจอลงแล้วรับลมเย็นๆ ฟังเรื่องราวของกันและกันในแต่ละวัน',
+    visionEn: 'Unplug from screens and listen to each other’s stories in the cool breeze',
     actionPlanTitle: 'ออกไปเดินเล่นหรือนั่งคุยผ่อนคลายด้วยกัน 20 นาที',
     actionPlanTitleEn: 'Unplug for a relaxing 20-min walk & chat',
     miniHabitLabel: 'นั่งคุยถามสารทุกข์สุกดิบ 5 นาที',
@@ -848,6 +926,7 @@ export const FAMILY_SAMPLE_GOALS: FamilySampleGoalTemplate[] = [
     title: 'อ่านหนังสือหรือแชร์ไอเดียด้วยกัน 15 นาที',
     titleEn: 'Read or share ideas together 15 mins',
     vision: 'เติมความรู้และแรงบันดาลใจใหม่ๆ ให้เติบโตไปพร้อมกัน',
+    visionEn: 'Fuel curiosity and fresh inspiration to grow together',
     actionPlanTitle: 'อ่านหนังสือแล้วเล่าสิ่งที่น่าสนใจให้กันฟัง 15 นาที',
     actionPlanTitleEn: 'Read & share one interesting takeaway for 15 mins',
     miniHabitLabel: 'แชร์เรื่องดีๆ ที่ได้เรียนรู้วันนี้ 5 นาที',
@@ -1002,9 +1081,13 @@ export interface GoalCoachPrompt {
   kind: GoalCoachPromptKind;
   goal: Goal;
   titleTh: string;
+  titleEn: string;
   messageTh: string;
+  messageEn: string;
   primaryLabelTh: string;
+  primaryLabelEn: string;
   secondaryLabelTh: string;
+  secondaryLabelEn: string;
   miniAmount: number;
 }
 
@@ -1054,15 +1137,21 @@ export function getGoalCoachPrompt(
       s.daysSinceLast >= 2
     ) {
       const miniAmount = getGoalMiniAmount(s.goal);
-      const miniText =
+      const miniTextTh =
         s.goal.miniHabitLabel || `${miniAmount.toLocaleString('th-TH')} ${s.goal.unit}`;
+      const miniTextEn =
+        s.goal.miniHabitLabel || `${miniAmount.toLocaleString('en-US')} ${s.goal.unit}`;
       return {
         kind: 'recovery',
         goal: s.goal,
         titleTh: 'พี่สาวแวะมาถามไถ่เบาๆ',
-        messageTh: `ช่วงนี้ยุ่งหรือเหนื่อยอยู่หรือเปล่า? ไม่เป็นไรเลยนะ ถ้า "${s.goal.actionPlanTitle || s.goal.title}" มันหนักไป วันนี้ลดเหลือแค่ ${miniText} หรือจะพักก่อนก็ได้ พรุ่งนี้ค่อยมาเริ่มกันใหม่นะ`,
+        titleEn: 'A gentle check-in from Saturday Sister',
+        messageTh: `ช่วงนี้ยุ่งหรือเหนื่อยอยู่หรือเปล่า? ไม่เป็นไรเลยนะ ถ้า "${s.goal.actionPlanTitle || s.goal.title}" มันหนักไป วันนี้ลดเหลือแค่ ${miniTextTh} หรือจะพักก่อนก็ได้ พรุ่งนี้ค่อยมาเริ่มกันใหม่นะ`,
+        messageEn: `Feeling busy or tired lately? That's completely okay. If "${s.goal.actionPlanTitle || s.goal.title}" feels heavy today, scale it down to just ${miniTextEn}, or take a rest day and start fresh tomorrow.`,
         primaryLabelTh: `โอเค เอาแค่ ${miniAmount.toLocaleString('th-TH')} ${s.goal.unit} พอ`,
+        primaryLabelEn: `Okay, just ${miniAmount.toLocaleString('en-US')} ${s.goal.unit} today`,
         secondaryLabelTh: 'วันนี้ขอพักก่อนนะ',
+        secondaryLabelEn: 'Take a rest day today',
         miniAmount,
       };
     }
@@ -1080,9 +1169,13 @@ export function getGoalCoachPrompt(
         kind: 'smart_21d',
         goal: s.goal,
         titleTh: 'นิสัยนี้เริ่มอยู่ตัวแล้วนะ',
+        titleEn: 'This habit is becoming second nature',
         messageTh: `นิสัย "${s.goal.title}" เริ่มอยู่ตัวแล้วเนอะ (${s.activeDays} วันแล้ว) ตอนนี้อยากลองปักหมุดเป้าหมายใหญ่ขึ้นอีกนิดไหม? จะได้เห็นชัดขึ้นว่าเรากำลังเดินไปทางไหนกัน`,
+        messageEn: `Your "${s.goal.title}" habit is really taking root (${s.activeDays} active days!). Ready to set a bigger long-term milestone so you can see how far you're growing?`,
         primaryLabelTh: 'ลองตั้งเป้าหมายดู',
+        primaryLabelEn: 'Set a bigger milestone',
         secondaryLabelTh: 'ไว้ก่อนนะ ยังไม่รีบ',
+        secondaryLabelEn: 'Not now, no rush',
         miniAmount: getGoalMiniAmount(s.goal),
       };
     }
@@ -1099,9 +1192,13 @@ export function getGoalCoachPrompt(
         kind: 'scale_7d',
         goal: s.goal,
         titleTh: 'ครบสัปดาห์แล้ว เก่งมากเลย',
+        titleEn: 'One full week — well done!',
         messageTh: `ทำ "${s.goal.actionPlanTitle || s.goal.title}" มาครบสัปดาห์แล้วนะ เริ่มชินมือหรือยัง? ถ้าไหว ลองขยับเพิ่มขึ้นอีกนิดไหม หรือจะเอาเท่านี้ก่อนก็ได้นะ เอาที่สบายใจเลย`,
+        messageEn: `You've kept up "${s.goal.actionPlanTitle || s.goal.title}" for a week! Feeling comfortable? You can nudge the target up slightly, or keep it right where it feels good.`,
         primaryLabelTh: 'ลองขยับเพิ่มอีกนิด',
+        primaryLabelEn: 'Nudge target up slightly',
         secondaryLabelTh: 'เอาเท่านี้ก่อน กำลังสบาย',
+        secondaryLabelEn: 'Keep current pace',
         miniAmount: getGoalMiniAmount(s.goal),
       };
     }
@@ -1275,7 +1372,13 @@ export const TAG_EN_LABELS: Record<string, string> = {
   'มื้อเย็น': 'Dinner',
   'ของว่าง': 'Snack',
   'บันทึกประจำวัน': 'Daily',
+  'บันทึกเสียง': 'Voice Note',
+  'ไพ่ทาโรต์': 'Tarot',
   'ติดตามต่อ': 'Follow-up',
+  'แผนสัปดาห์': 'Weekly Plan',
+  'บันทึกก่อนนอน': 'Bedtime Note',
+  'สุดสัปดาห์': 'Weekend',
+  'ทั่วไป': 'General',
 };
 
 export function getTagLabel(tag: string, lang: AppLanguage): string {
@@ -1332,6 +1435,38 @@ export const EXPENSE_CATEGORIES: ExpenseCategoryOption[] = [
   { id: 'ความบันเทิง', labelTh: 'พักผ่อน / ความบันเทิง', labelEn: 'Leisure', emoji: '🌿' },
   { id: 'ค่าใช้จ่ายทั่วไป', labelTh: 'ค่าใช้จ่ายทั่วไป', labelEn: 'General', emoji: '💳' },
 ];
+
+export const INCOME_CATEGORY_EN_LABELS: Record<string, string> = {
+  'เงินเดือน / รายได้หลัก': 'Salary / Main Income',
+  'รายได้เสริม / ฟรีแลนซ์': 'Side Income / Freelance',
+  'ดอกเบี้ย / ปันผล': 'Interest / Dividends',
+  'โบนัส / ของขวัญ': 'Bonus / Gift',
+  'รายรับอื่นๆ': 'Other Income',
+  'รายรับ': 'Income',
+  'ออมเงิน': 'Savings',
+  'เงินออม': 'Savings',
+  'ค่าใช้จ่ายประจำวัน': 'Daily Expense',
+  'ดูแลน้องแมว': 'Cat Care',
+};
+
+export function getFinanceCategoryLabel(category: string, lang: AppLanguage): string {
+  if (lang !== 'en') return category;
+  const exp = EXPENSE_CATEGORIES.find((c) => c.id === category || c.labelTh === category);
+  if (exp) return exp.labelEn;
+  return INCOME_CATEGORY_EN_LABELS[category] || category;
+}
+
+export function formatSleepQualityLabel(quality: string | undefined, lang: AppLanguage): string {
+  if (!quality) return '';
+  if (lang !== 'en') return quality;
+  const map: Record<string, string> = {
+    'ดีมาก': 'Great',
+    'ดี': 'Good',
+    'ปานกลาง': 'Fair',
+    'พักผ่อนน้อย': 'Low Rest',
+  };
+  return map[quality.trim()] || quality;
+}
 
 export function inferDefaultExpenseCategory(params: {
   type?: string;

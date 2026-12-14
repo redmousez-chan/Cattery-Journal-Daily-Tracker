@@ -46,6 +46,7 @@ import {
   formatGoalActionLabel,
   formatLocalDateKey,
   formatPeriodRangeLabel,
+  formatSleepQualityLabel,
   getAllActivityItems,
   getGentleReminderMessage,
   getThaiFullDate,
@@ -447,18 +448,25 @@ const MOOD_OPTIONS: { score: 1 | 2 | 3 | 4 | 5; label: string }[] = [
 ];
 
 const BASE_WEEKEND_GUIDES = [
-  { label: 'ซักผ้า / พับผ้า', folder: 'บ้านและกิจวัตร', topic: 'บ้าน' },
-  { label: 'ทำความสะอาดและจัดโต๊ะทำงาน', folder: 'บ้านและกิจวัตร', topic: 'บ้าน' },
-  { label: 'จ่ายตลาด / เตรียมอาหารสัปดาห์หน้า', folder: 'บ้านและกิจวัตร', topic: 'มื้ออาหาร' },
-  { label: 'ทบทวนเป้าหมายและแผนสัปดาห์หน้า', folder: 'หน้าหลัก', topic: 'แผนสัปดาห์' },
-  { label: 'พักผ่อนเติมพลังและดูแลตัวเอง', folder: 'สุขภาพ', topic: 'สุขภาพ' },
+  { labelTh: 'ซักผ้า / พับผ้า', labelEn: 'Do laundry & fold clothes', folder: 'บ้านและกิจวัตร', topic: 'บ้าน' },
+  { labelTh: 'ทำความสะอาดและจัดโต๊ะทำงาน', labelEn: 'Clean up & organize workspace', folder: 'บ้านและกิจวัตร', topic: 'บ้าน' },
+  { labelTh: 'จ่ายตลาด / เตรียมอาหารสัปดาห์หน้า', labelEn: 'Grocery run / meal prep for next week', folder: 'บ้านและกิจวัตร', topic: 'มื้ออาหาร' },
+  { labelTh: 'ทบทวนเป้าหมายและแผนสัปดาห์หน้า', labelEn: 'Review goals & plan next week', folder: 'หน้าหลัก', topic: 'แผนสัปดาห์' },
+  { labelTh: 'พักผ่อนเติมพลังและดูแลตัวเอง', labelEn: 'Rest, recharge & self-care', folder: 'สุขภาพ', topic: 'สุขภาพ' },
 ];
 
-const BASE_ROUTINE_PRESETS = [
+const BASE_ROUTINE_PRESETS_TH = [
   'ดื่มน้ำ 1 แก้วใหญ่หลังตื่นนอน',
   'ยืดเหยียดร่างกาย 10 นาทีตอนเช้า',
   'ทบทวน 3 สิ่งสำคัญที่อยากทำวันนี้',
   'เช็กยอดออมเงินและงบประมาณประจำวัน',
+];
+
+const BASE_ROUTINE_PRESETS_EN = [
+  'Drink 1 full glass of water right after waking up',
+  'Do a gentle 10-minute morning stretch',
+  "Review today's top 3 priorities",
+  "Check today's savings and daily budget",
 ];
 
 const WAKE_FEELING_OPTIONS: {
@@ -1160,8 +1168,14 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
     activeGoals.some((g) => /ความดัน|mmhg|\bbp\b/i.test(`${g.title} ${g.actionPlanTitle || ''}`));
 
   const personalRoutinePresets = [
-    ...BASE_ROUTINE_PRESETS,
-    ...(usesBloodPressure ? ['วัดความดันตอนเช้า แล้วมาบันทึกในโน้ต'] : []),
+    ...(isEn ? BASE_ROUTINE_PRESETS_EN : BASE_ROUTINE_PRESETS_TH),
+    ...(usesBloodPressure
+      ? [
+          isEn
+            ? 'Check morning blood pressure and log in journal'
+            : 'วัดความดันตอนเช้า แล้วมาบันทึกในโน้ต',
+        ]
+      : []),
   ];
 
   const todayLoggedContents = new Set(todayEntries.map((e) => e.content.trim()));
@@ -1198,38 +1212,75 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
   const topGoalAction = unloggedActiveGoals[0]
     ? formatGoalActionLabel(unloggedActiveGoals[0], language)
     : undefined;
-  const middayGuides: Record<'idea' | 'expense' | 'meal' | 'task', string[]> = {
-    idea: [
-      hasWorkGoal ? 'ไอเดียต่อยอดงานที่กำลังทำอยู่' : 'ไอเดียเล็กๆ ที่อยากลองทำสัปดาห์นี้',
-      'สิ่งที่ได้เรียนรู้ใหม่วันนี้',
-      'บันทึกสั้นๆ กันลืมช่วงบ่าย',
-    ].filter((c) => !todayLoggedContents.has(c.trim())),
-    expense: [
-      'ค่าอาหารกลางวันและเครื่องดื่ม',
-      'ค่าเดินทางวันนี้',
-      hasBudgetActive ? 'ค่าใช้จ่ายจิปาถะ (เช็กให้ไม่เกินงบ)' : 'ค่าของใช้จำเป็นเข้าบ้าน',
-    ],
-    meal: ['มื้อเที่ยงเน้นโปรตีนและผัก', 'ข้าวกล่องทำเอง + ผลไม้', 'ดื่มน้ำเติมพลังช่วงบ่าย'].filter(
-      (c) => !todayLoggedContents.has(c.trim())
-    ),
-    task: [
-      ...(topGoalAction ? [`ทำเป้าหมาย: ${topGoalAction}`] : []),
-      'เคลียร์งานสำคัญให้จบก่อนเย็น',
-      'พักสายตาและยืดเส้นยืดสาย 5 นาที',
-      ...(usesBloodPressure ? ['วัดความดันช่วงบ่ายและจดบันทึก'] : []),
-    ]
-      .filter((c) => !todayLoggedContents.has(c.trim()))
-      .slice(0, 3),
-  };
+  const middayGuides: Record<'idea' | 'expense' | 'meal' | 'task', string[]> = isEn
+    ? {
+        idea: [
+          hasWorkGoal ? 'Idea to move my current project forward' : 'A small idea I want to try this week',
+          'Something new I learned today',
+          'Quick afternoon memo so I will not forget',
+        ].filter((c) => !todayLoggedContents.has(c.trim())),
+        expense: [
+          'Lunch & drinks',
+          "Today's commute / transport",
+          hasBudgetActive ? 'Miscellaneous spending (within budget)' : 'Household essentials',
+        ],
+        meal: [
+          'Balanced protein & veggie lunch',
+          'Homemade lunchbox + fruit',
+          'Afternoon hydration & light snack',
+        ].filter((c) => !todayLoggedContents.has(c.trim())),
+        task: [
+          ...(topGoalAction ? [`Goal step: ${topGoalAction}`] : []),
+          'Wrap up top priority task before evening',
+          'Take a 5-min eye rest & stretch break',
+          ...(usesBloodPressure ? ['Log afternoon blood pressure reading'] : []),
+        ]
+          .filter((c) => !todayLoggedContents.has(c.trim()))
+          .slice(0, 3),
+      }
+    : {
+        idea: [
+          hasWorkGoal ? 'ไอเดียต่อยอดงานที่กำลังทำอยู่' : 'ไอเดียเล็กๆ ที่อยากลองทำสัปดาห์นี้',
+          'สิ่งที่ได้เรียนรู้ใหม่วันนี้',
+          'บันทึกสั้นๆ กันลืมช่วงบ่าย',
+        ].filter((c) => !todayLoggedContents.has(c.trim())),
+        expense: [
+          'ค่าอาหารกลางวันและเครื่องดื่ม',
+          'ค่าเดินทางวันนี้',
+          hasBudgetActive ? 'ค่าใช้จ่ายจิปาถะ (เช็กให้ไม่เกินงบ)' : 'ค่าของใช้จำเป็นเข้าบ้าน',
+        ],
+        meal: ['มื้อเที่ยงเน้นโปรตีนและผัก', 'ข้าวกล่องทำเอง + ผลไม้', 'ดื่มน้ำเติมพลังช่วงบ่าย'].filter(
+          (c) => !todayLoggedContents.has(c.trim())
+        ),
+        task: [
+          ...(topGoalAction ? [`ทำเป้าหมาย: ${topGoalAction}`] : []),
+          'เคลียร์งานสำคัญให้จบก่อนเย็น',
+          'พักสายตาและยืดเส้นยืดสาย 5 นาที',
+          ...(usesBloodPressure ? ['วัดความดันช่วงบ่ายและจดบันทึก'] : []),
+        ]
+          .filter((c) => !todayLoggedContents.has(c.trim()))
+          .slice(0, 3),
+      };
 
-  const eveningGuides = [
-    ...(hasBudgetActive ? ['สรุปยอดรายจ่ายวันนี้เทียบกับงบที่ตั้งไว้'] : []),
-    ...(topGoalAction ? [`เตรียมความพร้อมสำหรับ "${topGoalAction}" พรุ่งนี้`] : []),
-    dayOfWeek === 5
-      ? 'วางแพลนพักผ่อนและงานบ้านวันเสาร์-อาทิตย์'
-      : 'เตรียมของใช้และแผนงานสำคัญสำหรับพรุ่งนี้',
-    hasFinanceGoal ? 'โอนเงินออมตามเป้าหมายประจำวัน' : 'ยืดเหยียดผ่อนคลายก่อนนอน 10 นาที',
-  ]
+  const eveningGuides = (
+    isEn
+      ? [
+          ...(hasBudgetActive ? ["Review today's spending against budget"] : []),
+          ...(topGoalAction ? [`Prepare for "${topGoalAction}" tomorrow`] : []),
+          dayOfWeek === 5
+            ? 'Plan weekend rest & light home chores'
+            : "Prepare tomorrow's essentials & top tasks",
+          hasFinanceGoal ? 'Transfer daily savings goal amount' : 'Do a calming 10-min bedtime stretch',
+        ]
+      : [
+          ...(hasBudgetActive ? ['สรุปยอดรายจ่ายวันนี้เทียบกับงบที่ตั้งไว้'] : []),
+          ...(topGoalAction ? [`เตรียมความพร้อมสำหรับ "${topGoalAction}" พรุ่งนี้`] : []),
+          dayOfWeek === 5
+            ? 'วางแพลนพักผ่อนและงานบ้านวันเสาร์-อาทิตย์'
+            : 'เตรียมของใช้และแผนงานสำคัญสำหรับพรุ่งนี้',
+          hasFinanceGoal ? 'โอนเงินออมตามเป้าหมายประจำวัน' : 'ยืดเหยียดผ่อนคลายก่อนนอน 10 นาที',
+        ]
+  )
     .filter(
       (c) =>
         !completedCards.includes(`evening-guide-${c}`) &&
@@ -1239,12 +1290,32 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
     .slice(0, 3);
 
   const weekendGuides = [
-    ...BASE_WEEKEND_GUIDES,
+    ...BASE_WEEKEND_GUIDES.map((g) => ({
+      label: isEn ? g.labelEn : g.labelTh,
+      folder: g.folder,
+      topic: g.topic,
+    })),
     ...(hasBudgetActive || hasFinanceGoal
-      ? [{ label: 'สรุปงบประมาณและรายรับ-รายจ่ายประจำสัปดาห์', folder: 'การเงิน', topic: 'การเงิน' }]
+      ? [
+          {
+            label: isEn
+              ? 'Review weekly budget & income/expenses'
+              : 'สรุปงบประมาณและรายรับ-รายจ่ายประจำสัปดาห์',
+            folder: 'การเงิน',
+            topic: 'การเงิน',
+          },
+        ]
       : []),
     ...(usesBloodPressure
-      ? [{ label: 'วัดความดันและเช็กสุขภาพประจำสัปดาห์', folder: 'สุขภาพ', topic: 'สุขภาพ' }]
+      ? [
+          {
+            label: isEn
+              ? 'Weekly blood pressure & health check-in'
+              : 'วัดความดันและเช็กสุขภาพประจำสัปดาห์',
+            folder: 'สุขภาพ',
+            topic: 'สุขภาพ',
+          },
+        ]
       : []),
   ];
 
@@ -1261,7 +1332,7 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
       className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4"
       role="dialog"
       aria-modal="true"
-      aria-label="ผู้ช่วยประจำวันตามช่วงเวลา"
+      aria-label={isEn ? 'Daily Time-of-Day Assistant' : 'ผู้ช่วยประจำวันตามช่วงเวลา'}
     >
       <div className="w-full max-w-2xl bg-white dark:bg-[#17211C] rounded-t-3xl sm:rounded-3xl border border-black/8 dark:border-white/10 max-h-[92vh] overflow-y-auto overscroll-y-contain">
         <div className="sm:hidden w-10 h-1.5 bg-black/15 dark:bg-white/20 rounded-full mx-auto mt-3" />
@@ -2383,9 +2454,11 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
           {/* MORNING (04:00 - 11:59) */}
           {period === 'morning' && (() => {
             const sleepHrs = todayLog.sleepHours ?? 7.2;
-            const sleepQualityLabel =
+            const sleepQualityLabel = formatSleepQualityLabel(
               todayLog.sleepQuality ||
-              (sleepHrs >= 7.5 ? 'ดีมาก' : sleepHrs >= 6.5 ? 'ดี' : sleepHrs >= 6 ? 'ปานกลาง' : 'พักผ่อนน้อย');
+                (sleepHrs >= 7.5 ? 'ดีมาก' : sleepHrs >= 6.5 ? 'ดี' : sleepHrs >= 6 ? 'ปานกลาง' : 'พักผ่อนน้อย'),
+              language
+            );
             const sleepBadgeStyle =
               sleepHrs < 6
                 ? 'bg-rose-100 text-rose-700 dark:bg-rose-900/35 dark:text-rose-200 border-rose-200/80 dark:border-rose-500/30'
@@ -2420,7 +2493,7 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
               });
 
               setSleepEditing(false);
-              const detail = `${parsedHrs} ${isEn ? 'hrs' : 'ชม.'} (${nextQuality})`;
+              const detail = `${parsedHrs} ${isEn ? 'hrs' : 'ชม.'} (${formatSleepQualityLabel(nextQuality, language)})`;
               showSaved(
                 isEn
                   ? `Saved sleep duration (${detail})!`
@@ -3013,7 +3086,11 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
                       onChange={(e) => setHealthNoteInput(e.target.value)}
                       placeholder={
                         usesBloodPressure
-                          ? 'เช่น ความดัน 118/76 mmHg หรือกิจวัตรเช้า...'
+                          ? isEn
+                            ? 'e.g. BP 118/76 mmHg or morning routine...'
+                            : 'เช่น ความดัน 118/76 mmHg หรือกิจวัตรเช้า...'
+                          : isEn
+                          ? 'e.g. Drank water, first goal of the day...'
                           : 'เช่น ดื่มน้ำแล้ว, เป้าหมายแรกของวัน...'
                       }
                       className="flex-1 min-h-[40px] rounded-xl border border-[#E5D4C1] dark:border-white/15 bg-[#FAF5EC] dark:bg-[#101714] px-3 text-xs"
@@ -3024,7 +3101,11 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
                         const fallbackLabel =
                           routineReminders[0] ||
                           (topGoalAction
-                            ? `เริ่มต้นวันด้วย: ${topGoalAction}`
+                            ? isEn
+                              ? `Started the day with: ${topGoalAction}`
+                              : `เริ่มต้นวันด้วย: ${topGoalAction}`
+                            : isEn
+                            ? 'Morning routine check-in completed'
                             : 'เช็กอินกิจวัตรเช้าเรียบร้อยแล้ว');
                         const content = healthNoteInput.trim() || fallbackLabel;
                         onAddBuJoEntry({
@@ -3262,10 +3343,14 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
                                   >
                                     <div className="min-w-0 flex-1">
                                       <div className="text-xs font-semibold text-[#1A2620] dark:text-[#EDF2EE] leading-snug">
-                                        {tpl.title}
+                                        {isEn ? tpl.titleEn || tpl.title : tpl.title}
                                       </div>
                                       <div className="text-[11px] text-[#5E6B63] dark:text-[#98A69D] mt-0.5 truncate">
-                                        {tpl.dailyTarget.toLocaleString(isEn ? 'en-US' : 'th-TH')} {tpl.unit} · {tpl.miniHabitLabel}
+                                        {tpl.dailyTarget.toLocaleString(isEn ? 'en-US' : 'th-TH')}{' '}
+                                        {isEn ? tpl.unitEn || tpl.unit : tpl.unit} ·{' '}
+                                        {isEn
+                                          ? tpl.miniHabitLabelEn || tpl.miniHabitLabel
+                                          : tpl.miniHabitLabel}
                                       </div>
                                     </div>
                                     {onCreateSuggestedGoal && (() => {
@@ -3528,7 +3613,7 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
                             }`}
                           >
                             <span aria-hidden="true">{m.emoji}</span>
-                            <span className="truncate">{m.labelTh}</span>
+                            <span className="truncate">{isEn ? m.labelEn : m.labelTh}</span>
                           </button>
                         );
                       })}
@@ -3544,7 +3629,15 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
                         step="any"
                         value={expenseAmount}
                         onChange={(e) => setExpenseAmount(e.target.value)}
-                        placeholder={middayMode === 'expense' ? 'จำนวนเงิน (บาท) เช่น 120' : 'ราคา (บาท · ไม่บังคับ)'}
+                        placeholder={
+                          middayMode === 'expense'
+                            ? isEn
+                              ? 'Amount (THB), e.g. 120'
+                              : 'จำนวนเงิน (บาท) เช่น 120'
+                            : isEn
+                            ? 'Price (THB · optional)'
+                            : 'ราคา (บาท · ไม่บังคับ)'
+                        }
                         className="w-full min-h-[40px] rounded-xl border border-[#E5D4C1] dark:border-white/15 bg-[#FAF5EC] dark:bg-[#101714] px-3 text-sm font-mono-num"
                       />
                       <select
@@ -3554,7 +3647,7 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
                       >
                         {EXPENSE_CATEGORIES.map((c) => (
                           <option key={c.id} value={c.id}>
-                            {c.emoji} {c.labelTh}
+                            {c.emoji} {isEn ? c.labelEn : c.labelTh}
                           </option>
                         ))}
                       </select>
@@ -3581,9 +3674,15 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
                     onChange={(e) => setMiddayText(e.target.value)}
                     placeholder={
                       middayMode === 'meal'
-                        ? 'ชื่อเมนู เช่น ข้าวมันไก่, กาแฟดำ...'
+                        ? isEn
+                          ? 'Dish or drink, e.g. Chicken rice, iced coffee...'
+                          : 'ชื่อเมนู เช่น ข้าวมันไก่, กาแฟดำ...'
                         : middayMode === 'expense'
-                        ? 'รายละเอียดค่าใช้จ่าย...'
+                        ? isEn
+                          ? 'Expense details...'
+                          : 'รายละเอียดค่าใช้จ่าย...'
+                        : isEn
+                        ? 'Type a quick note...'
                         : 'พิมพ์บันทึกสั้นๆ...'
                     }
                     className="w-full rounded-xl border border-[#E5D4C1] dark:border-white/15 bg-[#FAF5EC] dark:bg-[#101714] p-3 text-sm"
@@ -3809,7 +3908,11 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
                       type="text"
                       value={followUpText}
                       onChange={(e) => setFollowUpText(e.target.value)}
-                      placeholder="เช่น ติดตามอีเมลพรุ่งนี้เช้า..."
+                      placeholder={
+                        isEn
+                          ? 'e.g. Follow up on email tomorrow morning...'
+                          : 'เช่น ติดตามอีเมลพรุ่งนี้เช้า...'
+                      }
                       className="flex-1 min-w-0 min-h-[42px] rounded-xl border border-[#E5D4C1] dark:border-white/15 bg-[#FAF5EC] dark:bg-[#101714] px-3 text-sm"
                     />
                     <button
@@ -4693,7 +4796,7 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
                           }
                         >
                           <span aria-hidden="true">{act.emoji}</span>
-                          <span>{act.labelTh}</span>
+                          <span>{isEn ? act.labelEn || act.labelTh : act.labelTh}</span>
                         </button>
                       );
                     })}

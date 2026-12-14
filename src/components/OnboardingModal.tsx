@@ -229,7 +229,8 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
   const [periodicFreq, setPeriodicFreq] = useState<FamilyGoalFrequency>('daily');
   const [periodTarget, setPeriodTarget] = useState<number>(1);
   const [totalTarget, setTotalTarget] = useState<number>(30);
-  const [unit, setUnit] = useState('ครั้ง');
+  const [unit, setUnit] = useState(() => (language === 'en' ? 'times' : 'ครั้ง'));
+  const [selectedTemplateId, setSelectedTemplateId] = useState<string | null>(null);
   const [reminderDisabled, setReminderDisabled] = useState<boolean>(false);
   const [reminderPeriods, setReminderPeriods] = useState<GoalReminderPeriod[]>(['evening']);
   const [useExactReminderTime, setUseExactReminderTime] = useState<boolean>(false);
@@ -339,14 +340,25 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
           ? DIMENSION_MAP[dim].defaultCatCoat
           : pickDiverseCatCoat(dim, existingCoatsRef.current)
       );
-      setVision(firstSample?.vision || '');
+      setVision(isEn ? firstSample?.visionEn || firstSample?.vision || '' : firstSample?.vision || '');
       setHorizon(firstSample?.horizon || 'month');
-      setTitle(firstSample?.title || '');
+      setTitle(isEn ? firstSample?.titleEn || firstSample?.title || '' : firstSample?.title || '');
+      setSelectedTemplateId(firstSample?.id || null);
       setTargetDate(getDefaultTargetDate(30));
       setActionPlanTitle(
-        initialTemplate ? firstSample?.actionPlanTitle || '' : firstSample?.miniHabitLabel || ''
+        initialTemplate
+          ? isEn
+            ? firstSample?.actionPlanTitleEn || firstSample?.actionPlanTitle || ''
+            : firstSample?.actionPlanTitle || ''
+          : isEn
+          ? firstSample?.miniHabitLabelEn || firstSample?.miniHabitLabel || ''
+          : firstSample?.miniHabitLabel || ''
       );
-      setMiniHabitLabel(firstSample?.miniHabitLabel || '');
+      setMiniHabitLabel(
+        isEn
+          ? firstSample?.miniHabitLabelEn || firstSample?.miniHabitLabel || ''
+          : firstSample?.miniHabitLabel || ''
+      );
       setMiniHabitTarget(firstSample?.miniHabitTarget || 1);
       if (firstSample) {
         const setup = inferTemplateTrackingSetup(firstSample, initialTemplate ? 'full' : 'mini');
@@ -360,7 +372,11 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
         setPeriodTarget(1);
         setTotalTarget(30);
       }
-      setUnit(firstSample?.unit || 'ครั้ง');
+      setUnit(
+        isEn
+          ? firstSample?.unitEn || firstSample?.unit || 'times'
+          : firstSample?.unit || 'ครั้ง'
+      );
       const suggestedTime = firstSample?.suggestedReminderTime || '20:00';
       const inferredPeriod = inferReminderPeriodFromTime(suggestedTime) || 'evening';
       setReminderDisabled(false);
@@ -379,9 +395,11 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
       const inferredSampleMetric = firstSample
         ? inferHealthConnectMetricForGoal({
             dimension: firstSample.dimension,
-            title: firstSample.title,
-            unit: firstSample.unit,
-            actionPlanTitle: firstSample.actionPlanTitle,
+            title: isEn ? firstSample.titleEn || firstSample.title : firstSample.title,
+            unit: isEn ? firstSample.unitEn || firstSample.unit : firstSample.unit,
+            actionPlanTitle: isEn
+              ? firstSample.actionPlanTitleEn || firstSample.actionPlanTitle
+              : firstSample.actionPlanTitle,
           })
         : null;
       setHealthConnectAutoSync(Boolean(inferredSampleMetric));
@@ -464,7 +482,14 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
   const isEditing = Boolean(editingGoal);
 
   const applySampleTemplate = (tpl: SampleGoalTemplate, mode: 'mini' | 'full' = startMode) => {
+    const locTitle = isEn ? tpl.titleEn || tpl.title : tpl.title;
+    const locVision = isEn ? tpl.visionEn || tpl.vision : tpl.vision;
+    const locUnit = isEn ? tpl.unitEn || tpl.unit : tpl.unit;
+    const locMini = isEn ? tpl.miniHabitLabelEn || tpl.miniHabitLabel : tpl.miniHabitLabel;
+    const locAction = isEn ? tpl.actionPlanTitleEn || tpl.actionPlanTitle : tpl.actionPlanTitle;
+
     setIsCustomGoal(false);
+    setSelectedTemplateId(tpl.id);
     setDimension(tpl.dimension);
     if (!isEditing) {
       const isFirstEver = isFirstTime || existingCoatsRef.current.length === 0;
@@ -474,11 +499,11 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
           : pickDiverseCatCoat(tpl.dimension, existingCoatsRef.current)
       );
     }
-    setTitle(tpl.title);
-    setVision(tpl.vision);
+    setTitle(locTitle);
+    setVision(locVision);
     setHorizon(tpl.horizon);
-    setUnit(tpl.unit);
-    setMiniHabitLabel(tpl.miniHabitLabel);
+    setUnit(locUnit);
+    setMiniHabitLabel(locMini);
     setMiniHabitTarget(tpl.miniHabitTarget);
     setReminderTime(tpl.suggestedReminderTime);
     setTargetDate(getDefaultTargetDate(30));
@@ -491,17 +516,17 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
 
     const inferredMetric = inferHealthConnectMetricForGoal({
       dimension: tpl.dimension,
-      title: tpl.title,
-      unit: tpl.unit,
-      actionPlanTitle: tpl.actionPlanTitle,
+      title: locTitle,
+      unit: locUnit,
+      actionPlanTitle: locAction,
     });
     setHealthConnectAutoSync(Boolean(inferredMetric));
     if (inferredMetric) setHealthConnectMetric(inferredMetric);
 
     if (mode === 'mini') {
-      setActionPlanTitle(tpl.miniHabitLabel);
+      setActionPlanTitle(locMini);
     } else {
-      setActionPlanTitle(tpl.actionPlanTitle);
+      setActionPlanTitle(locAction);
     }
   };
 
@@ -549,8 +574,11 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
   };
 
   const handleSelectCustomGoal = () => {
-    const matchedSample = samplesForDim.some((s) => s.title === title);
+    const matchedSample = samplesForDim.some(
+      (s) => s.id === selectedTemplateId || s.title === title || s.titleEn === title
+    );
     setIsCustomGoal(true);
+    setSelectedTemplateId(null);
     if (matchedSample || !isCustomGoal) {
       setTitle('');
       setVision('');
@@ -585,7 +613,9 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
 
   const handleModeSwitch = (nextMode: 'mini' | 'full') => {
     setStartMode(nextMode);
-    const matched = samplesForDim.find((s) => s.title === title);
+    const matched = samplesForDim.find(
+      (s) => s.id === selectedTemplateId || s.title === title || s.titleEn === title
+    );
     if (matched) {
       applySampleTemplate(matched, nextMode);
     } else if (trackingMode === 'cumulative') {
@@ -768,16 +798,16 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
           <div className="flex-1 flex items-center gap-3 min-w-0">
             <img
               src={SISTER_AVATAR_URL}
-              alt="พี่สาวผู้ช่วย Saturday Sister"
+              alt={isEn ? 'Saturday Sister Assistant' : 'พี่สาวผู้ช่วย Saturday Sister'}
               className="w-10 h-10 rounded-full object-cover border border-black/10 shrink-0"
             />
             <div className="flex-1 min-w-0">
-              <div className="text-xs text-[#5E6B63] dark:text-[#98A69D] truncate">
+              <div className="text-xs text-[#5E6B63] dark:text-[#98A69D] leading-snug">
                 {isEn
-                  ? `Step ${step} of 3 · ${isEditing ? 'Adjust at your own pace' : 'Let’s start gently together'}`
-                  : `ขั้นตอนที่ ${step} จาก 3 · ${isEditing ? 'ปรับเป้าหมายให้พอดีกับตัวเอง' : 'ค่อยๆ เริ่มไปด้วยกันนะ'}`}
+                  ? `Step ${step} of 3 • ${isEditing ? 'Adjust at your own pace' : "Let's start gently"}`
+                  : `ขั้นตอนที่ ${step} จาก 3 • ${isEditing ? 'ปรับเป้าหมายให้พอดีกับตัวเอง' : 'ค่อยๆ เริ่มไปด้วยกันนะ'}`}
               </div>
-              <h2 id="onboarding-title" className="text-base font-semibold truncate">
+              <h2 id="onboarding-title" className="text-base font-semibold leading-snug">
                 {isEditing
                   ? isEn
                     ? 'Edit Goal'
@@ -1148,17 +1178,18 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                 <div className="space-y-2">
                   {samplesForDim.map((tpl) => {
                     const famTpl = tpl as Partial<FamilySampleGoalTemplate>;
-                    const displayTitle =
-                      isEn && famTpl.titleEn ? famTpl.titleEn : tpl.title;
-                    const displayMini =
-                      isEn && famTpl.miniHabitLabelEn
-                        ? famTpl.miniHabitLabelEn
-                        : tpl.miniHabitLabel;
-                    const displayAction =
-                      isEn && famTpl.actionPlanTitleEn
-                        ? famTpl.actionPlanTitleEn
-                        : tpl.actionPlanTitle;
-                    const selected = !isCustomGoal && title === tpl.title;
+                    const displayTitle = isEn ? tpl.titleEn || tpl.title : tpl.title;
+                    const displayMini = isEn
+                      ? tpl.miniHabitLabelEn || tpl.miniHabitLabel
+                      : tpl.miniHabitLabel;
+                    const displayAction = isEn
+                      ? tpl.actionPlanTitleEn || tpl.actionPlanTitle
+                      : tpl.actionPlanTitle;
+                    const selected =
+                      !isCustomGoal &&
+                      (selectedTemplateId === tpl.id ||
+                        title === tpl.title ||
+                        title === tpl.titleEn);
                     return (
                       <button
                         key={tpl.id}
@@ -1306,22 +1337,41 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                     : 'เลือกสิ่งที่ทำไหววันนี้ (หรือพิมพ์ปรับเองด้านล่าง):'}
                 </span>
                 <div className="flex flex-wrap gap-1.5">
-                  {samplesForDim.map((tpl) => (
-                    <button
-                      key={tpl.id}
-                      type="button"
-                      onClick={() => applySampleTemplate(tpl, startMode)}
-                      className={`min-h-[34px] px-3 rounded-xl text-xs border transition-colors ${
-                        !isCustomGoal &&
-                        actionPlanTitle ===
-                          (startMode === 'mini' ? tpl.miniHabitLabel : tpl.actionPlanTitle)
-                          ? 'bg-[#2F6B4F] text-white border-[#2F6B4F]'
-                          : 'bg-[#FAF8F4] dark:bg-white/5 border-black/10 dark:border-white/12'
-                      }`}
-                    >
-                      {startMode === 'mini' ? tpl.miniHabitLabel : tpl.actionPlanTitle}
-                    </button>
-                  ))}
+                  {samplesForDim.map((tpl) => {
+                    const chipLabel =
+                      startMode === 'mini'
+                        ? isEn
+                          ? tpl.miniChipLabelEn || tpl.miniHabitLabelEn || tpl.miniHabitLabel
+                          : tpl.miniHabitLabel
+                        : isEn
+                        ? tpl.actionPlanTitleEn || tpl.actionPlanTitle
+                        : tpl.actionPlanTitle;
+                    const expectedAction =
+                      startMode === 'mini'
+                        ? isEn
+                          ? tpl.miniHabitLabelEn || tpl.miniHabitLabel
+                          : tpl.miniHabitLabel
+                        : isEn
+                        ? tpl.actionPlanTitleEn || tpl.actionPlanTitle
+                        : tpl.actionPlanTitle;
+                    const isChipActive =
+                      !isCustomGoal &&
+                      (selectedTemplateId === tpl.id || actionPlanTitle === expectedAction);
+                    return (
+                      <button
+                        key={tpl.id}
+                        type="button"
+                        onClick={() => applySampleTemplate(tpl, startMode)}
+                        className={`min-h-[34px] px-3 py-1.5 rounded-xl text-xs text-left leading-snug border transition-colors ${
+                          isChipActive
+                            ? 'bg-[#2F6B4F] text-white border-[#2F6B4F]'
+                            : 'bg-[#FAF8F4] dark:bg-white/5 border-black/10 dark:border-white/12'
+                        }`}
+                      >
+                        {chipLabel}
+                      </button>
+                    );
+                  })}
                   <button
                     type="button"
                     onClick={handleSelectCustomGoal}

@@ -25,6 +25,7 @@ import {
 import {
   ACCENT_THEMES,
   MOOD_META,
+  formatSleepQualityLabel,
   formatSubEmotionLabel,
   getAllActivityItems,
   getThaiFullDate,
@@ -1911,7 +1912,9 @@ export const DailyDiaryView: React.FC<DailyDiaryViewProps> = ({
                 : `${dayLog.googleFitSteps.toLocaleString(numLocale)} ก้าว`
             );
           }
-          if (dayLog.sleepQuality) bits.push(dayLog.sleepQuality);
+          if (dayLog.sleepQuality) {
+            bits.push(formatSleepQualityLabel(dayLog.sleepQuality, language));
+          }
           const wake = getWakeFeelingLabel(dayLog.wakeFeeling, isEn);
           if (wake) bits.push(wake);
           ctx.fillText(bits.join(' · '), innerX, sy);
@@ -2963,7 +2966,9 @@ export const DailyDiaryView: React.FC<DailyDiaryViewProps> = ({
 
           {(dayLog.sleepQuality || wakeLabel) && (
             <div className="text-xs text-[#544E78] dark:text-[#B9B3DF] flex flex-wrap items-center gap-1.5">
-              {dayLog.sleepQuality && <span>{dayLog.sleepQuality}</span>}
+              {dayLog.sleepQuality && (
+                <span>{formatSleepQualityLabel(dayLog.sleepQuality, language)}</span>
+              )}
               {dayLog.sleepQuality && wakeLabel && <span aria-hidden="true">·</span>}
               {wakeLabel && <span>{wakeLabel}</span>}
             </div>
