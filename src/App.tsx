@@ -8,6 +8,7 @@ import {
   Check,
   CheckCircle2,
   Clock,
+  FolderPlus,
   Heart,
   LayoutGrid,
   Lock,
@@ -100,6 +101,10 @@ import {
 } from './services/healthConnectService';
 import { syncScheduledPhoneNotifications } from './services/nativeNotifications';
 import { DashboardView, type PlannerLaunchTarget } from './components/DashboardView';
+import {
+  CreateDatabaseModal,
+  saveDatabaseViewModePref,
+} from './components/NotionNotesWorkspace';
 import {
   HistoryInsightsModal,
   type InsightsTopicId,
@@ -404,6 +409,7 @@ export default function App() {
     contextBadge?: string;
   }>({ type: 'note' });
   const [voiceNoteOpen, setVoiceNoteOpen] = useState(false);
+  const [createDbModalOpen, setCreateDbModalOpen] = useState(false);
   const [fabOpen, setFabOpen] = useState(false);
   const [assistantOpen, setAssistantOpen] = useState(false);
   const [assistantPeriod, setAssistantPeriod] = useState<TimePeriod>(() =>
@@ -2597,6 +2603,7 @@ export default function App() {
     privacyOpen,
     activeNotification,
     activeGoalReminder,
+    createDbModalOpen,
     fabOpen,
     customizeMode,
     activeTab,
@@ -2626,6 +2633,7 @@ export default function App() {
     privacyOpen,
     activeNotification,
     activeGoalReminder,
+    createDbModalOpen,
     fabOpen,
     customizeMode,
     activeTab,
@@ -2657,6 +2665,7 @@ export default function App() {
     if (s.globalSearchOpen) { setGlobalSearchOpen(false); return true; }
     if (s.historyInsightsOpen) { setHistoryInsightsOpen(false); return true; }
     if (s.voiceNoteOpen) { setVoiceNoteOpen(false); return true; }
+    if (s.createDbModalOpen) { setCreateDbModalOpen(false); return true; }
     if (s.quickNoteOpen) { setQuickNoteOpen(false); return true; }
     if (s.quickTxOpen) { setQuickTxOpen(false); return true; }
     if (s.moodModalOpen) { setMoodModalOpen(false); return true; }
@@ -4134,7 +4143,21 @@ export default function App() {
                 </button>
               );
             })()}
-            {/* 5. บันทึกด้วยเสียง */}
+            {/* 5. สร้างคลังข้อมูลใหม่ */}
+            <button
+              type="button"
+              onClick={() => {
+                setFabOpen(false);
+                setCreateDbModalOpen(true);
+              }}
+              className="w-full min-h-[46px] px-3.5 rounded-2xl bg-white dark:bg-[#17211C] border border-black/10 dark:border-white/15 shadow-xl text-xs sm:text-sm font-medium text-[#1A2620] dark:text-[#E8ECE9] flex items-center gap-3 hover:border-[#2F6B4F] active:scale-[0.98] transition-all whitespace-nowrap"
+            >
+              <span className="w-7 h-7 rounded-xl bg-indigo-500/12 text-indigo-600 dark:text-indigo-300 flex items-center justify-center shrink-0">
+                <FolderPlus className="w-4 h-4" />
+              </span>
+              <span className="truncate">{isEn ? 'New Database' : 'สร้างคลังข้อมูล'}</span>
+            </button>
+            {/* 6. บันทึกด้วยเสียง */}
             <button
               type="button"
               onClick={() => {
@@ -4420,6 +4443,28 @@ export default function App() {
           showActionToast(
             isEn ? 'Goal updated' : 'อัปเดตเป้าหมายเรียบร้อยแล้ว'
           );
+        }}
+      />
+
+      <CreateDatabaseModal
+        isOpen={createDbModalOpen}
+        language={state.language}
+        onClose={() => setCreateDbModalOpen(false)}
+        onCreate={({ name, config }) => {
+          addCustomFolder(name);
+          updateFolderDatabase(name, config);
+          saveDatabaseViewModePref(name, config.viewMode);
+          setCreateDbModalOpen(false);
+          showActionToast(
+            isEn ? `Created "${name}" database` : `สร้างคลัง "${name}" เรียบร้อยแล้ว`
+          );
+          setPlannerLaunchTarget({ horizon: 'notes', folder: name });
+          handleSetActiveTab('planner');
+          if (typeof window !== 'undefined') {
+            window.requestAnimationFrame(() => {
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+            });
+          }
         }}
       />
 

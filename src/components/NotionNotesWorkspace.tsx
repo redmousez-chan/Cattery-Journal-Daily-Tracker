@@ -66,6 +66,7 @@ interface NotionNotesWorkspaceProps {
   language?: AppLanguage;
   initialQuery?: string;
   initialFolder?: string;
+  initialFolderNonce?: number;
   todoList?: TodoItem[];
   onAddTodoItem?: (item: {
     title: string;
@@ -164,6 +165,11 @@ function saveViewModePrefs(prefs: Record<string, DatabaseViewMode>): void {
   } catch {
     // Ignore storage quota or private mode errors
   }
+}
+
+export function saveDatabaseViewModePref(folderName: string, mode: DatabaseViewMode): void {
+  const current = loadSavedViewModePrefs();
+  saveViewModePrefs({ ...current, [folderName]: mode });
 }
 
 interface DatabaseTemplatePreset {
@@ -302,6 +308,140 @@ const DATABASE_TEMPLATES: DatabaseTemplatePreset[] = [
     ],
   },
 ];
+
+export interface CreateDatabaseModalProps {
+  isOpen: boolean;
+  language?: AppLanguage;
+  onClose: () => void;
+  onCreate: (payload: { name: string; config: FolderDatabaseConfig }) => void;
+}
+
+export const CreateDatabaseModal: React.FC<CreateDatabaseModalProps> = ({
+  isOpen,
+  language = 'th',
+  onClose,
+  onCreate,
+}) => {
+  const isEn = language === 'en';
+  const [templateId, setTemplateId] = useState<DatabaseTemplateId>('collection');
+  const [dbName, setDbName] = useState('');
+
+  useEffect(() => {
+    if (isOpen) {
+      setTemplateId('collection');
+      setDbName('');
+    }
+  }, [isOpen]);
+
+  if (!isOpen) return null;
+
+  const defaultFolderNames = new Set(
+    DATABASE_TEMPLATES.flatMap((t) => [t.defaultFolderTh, t.defaultFolderEn])
+  );
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    const preset = DATABASE_TEMPLATES.find((t) => t.id === templateId) || DATABASE_TEMPLATES[0];
+    const cleanName = dbName.trim() || (isEn ? preset.defaultFolderEn : preset.defaultFolderTh);
+    if (!cleanName) return;
+    onCreate({
+      name: cleanName,
+      config: {
+        templateId: preset.id,
+        viewMode: preset.defaultViewMode,
+        icon: preset.emoji,
+        fields: preset.fields.map((f) => ({ ...f })),
+      },
+    });
+    setDbName('');
+  };
+
+  return (
+    <div
+      className="fixed inset-0 z-50 bg-black/45 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4"
+      role="dialog"
+      aria-modal="true"
+      aria-label={isEn ? 'Create Custom Database' : 'สร้างคลังข้อมูลใหม่'}
+      onClick={onClose}
+    >
+      <form
+        onSubmit={handleSubmit}
+        onClick={(e) => e.stopPropagation()}
+        className="w-full max-w-lg bg-white dark:bg-[#17211C] rounded-t-3xl sm:rounded-3xl p-5 sm:p-6 border border-black/10 dark:border-white/10 shadow-xl space-y-4 max-h-[90vh] overflow-y-auto"
+      >
+        <div className="w-10 h-1 rounded-full bg-black/15 dark:bg-white/20 mx-auto sm:hidden" />
+        <div className="flex items-center justify-between gap-2">
+          <h3 className="text-base font-semibold">
+            {isEn ? 'Create Custom Database' : 'สร้างคลังข้อมูลใหม่'}
+          </h3>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label={isEn ? 'Close' : 'ปิด'}
+            className="w-9 h-9 rounded-xl flex items-center justify-center hover:bg-black/5 dark:hover:bg-white/10"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          {DATABASE_TEMPLATES.map((tpl) => {
+            const active = templateId === tpl.id;
+            return (
+              <button
+                key={tpl.id}
+                type="button"
+                onClick={() => {
+                  setTemplateId(tpl.id);
+                  if (!dbName.trim() || defaultFolderNames.has(dbName.trim())) {
+                    setDbName(isEn ? tpl.defaultFolderEn : tpl.defaultFolderTh);
+                  }
+                }}
+                className={`p-3.5 rounded-2xl border text-left space-y-1 transition-all ${
+                  active
+                    ? 'border-[#2F6B4F] bg-[#2F6B4F]/10 ring-1 ring-[#2F6B4F]/30'
+                    : 'border-black/10 dark:border-white/12 bg-[#FAF8F4] dark:bg-white/5 hover:border-[#2F6B4F]/50'
+                }`}
+              >
+                <div className="text-sm font-semibold flex items-center gap-1.5">
+                  <span>{tpl.emoji}</span>
+                  <span>{isEn ? tpl.titleEn : tpl.titleTh}</span>
+                </div>
+                <p className="text-[11px] text-[#5E6B63] dark:text-[#98A69D] leading-snug">
+                  {isEn ? tpl.descEn : tpl.descTh}
+                </p>
+              </button>
+            );
+          })}
+        </div>
+
+        <div>
+          <label className="block text-xs font-medium text-[#5E6B63] dark:text-[#98A69D] mb-1">
+            {isEn ? 'Database Name' : 'ตั้งชื่อคลังข้อมูล'}
+          </label>
+          <input
+            type="text"
+            value={dbName}
+            onChange={(e) => setDbName(e.target.value)}
+            placeholder={
+              isEn
+                ? 'e.g. My Collectibles, Books & Series, Cafes...'
+                : 'เช่น คอลเลกชันของสะสม, รีวิวหนังสือ & ซีรีส์, คาเฟ่โปรด...'
+            }
+            className="w-full min-h-[44px] rounded-xl border border-black/12 dark:border-white/15 bg-[#FAF8F4] dark:bg-[#101714] px-3.5 text-sm"
+          />
+        </div>
+
+        <button
+          type="submit"
+          className="w-full min-h-[46px] rounded-xl bg-[#2F6B4F] text-white text-sm font-semibold hover:bg-[#25573F]"
+        >
+          {isEn ? 'Create Database' : 'สร้างคลังข้อมูลนี้'}
+        </button>
+      </form>
+    </div>
+  );
+};
 
 const FIELD_TYPE_META: Record<
   DatabaseFieldType,
@@ -854,6 +994,7 @@ export const NotionNotesWorkspace: React.FC<NotionNotesWorkspaceProps> = ({
   language = 'th',
   initialQuery,
   initialFolder,
+  initialFolderNonce,
   todoList = [],
   onAddTodoItem,
   onToggleTodoItem,
@@ -971,10 +1112,6 @@ export const NotionNotesWorkspace: React.FC<NotionNotesWorkspaceProps> = ({
     showAddItemSheet,
   ]);
 
-  // Create Database state
-  const [newDbTemplateId, setNewDbTemplateId] = useState<DatabaseTemplateId>('collection');
-  const [newDbName, setNewDbName] = useState('');
-
   // Add Custom Property state
   const [newFieldName, setNewFieldName] = useState('');
   const [newFieldType, setNewFieldType] = useState<DatabaseFieldType>('text');
@@ -1016,10 +1153,11 @@ export const NotionNotesWorkspace: React.FC<NotionNotesWorkspaceProps> = ({
 
   useEffect(() => {
     if (!initialFolder) return;
+    setSavedViewModes(loadSavedViewModePrefs());
     if (initialFolder === 'To-Do List') setActiveDb(VIRTUAL_TODO);
     else if (initialFolder === 'รายการซื้อของ') setActiveDb(VIRTUAL_SHOPPING);
     else if (folders.includes(initialFolder)) setActiveDb(initialFolder);
-  }, [initialFolder, folders]);
+  }, [initialFolder, initialFolderNonce, folders]);
 
   const isVirtualTodo = activeDb === VIRTUAL_TODO;
   const isVirtualShopping = activeDb === VIRTUAL_SHOPPING;
@@ -1169,25 +1307,21 @@ export const NotionNotesWorkspace: React.FC<NotionNotesWorkspaceProps> = ({
     return counts;
   }, [entries]);
 
-  const handleCreateDatabase = (e: React.FormEvent) => {
-    e.preventDefault();
-    const preset = DATABASE_TEMPLATES.find((t) => t.id === newDbTemplateId) || DATABASE_TEMPLATES[0];
-    const cleanName = newDbName.trim() || (isEn ? preset.defaultFolderEn : preset.defaultFolderTh);
-    if (!cleanName) return;
+  const handleCreateDatabasePayload = ({
+    name: cleanName,
+    config,
+  }: {
+    name: string;
+    config: FolderDatabaseConfig;
+  }) => {
     onAddFolder(cleanName);
-    onUpdateFolderDatabase?.(cleanName, {
-      templateId: preset.id,
-      viewMode: preset.defaultViewMode,
-      icon: preset.emoji,
-      fields: preset.fields.map((f) => ({ ...f })),
-    });
+    onUpdateFolderDatabase?.(cleanName, config);
     setSavedViewModes((prev) => {
-      const next = { ...prev, [cleanName]: preset.defaultViewMode };
+      const next = { ...prev, [cleanName]: config.viewMode };
       saveViewModePrefs(next);
       return next;
     });
     setActiveDb(cleanName);
-    setNewDbName('');
     setShowCreateDbSheet(false);
     onActionToast?.(
       isEn ? `Created "${cleanName}" database` : `สร้างคลัง "${cleanName}" เรียบร้อยแล้ว`
@@ -3251,90 +3385,12 @@ export const NotionNotesWorkspace: React.FC<NotionNotesWorkspaceProps> = ({
       )}
 
       {/* Bottom Sheet 2: Create New Database From Templates */}
-      {showCreateDbSheet && (
-        <div
-          className="fixed inset-0 z-50 bg-black/45 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4"
-          role="dialog"
-          aria-modal="true"
-          onClick={() => setShowCreateDbSheet(false)}
-        >
-          <form
-            onSubmit={handleCreateDatabase}
-            onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-lg bg-white dark:bg-[#17211C] rounded-t-3xl sm:rounded-3xl p-5 sm:p-6 border border-black/10 dark:border-white/10 shadow-xl space-y-4 max-h-[90vh] overflow-y-auto"
-          >
-            <div className="w-10 h-1 rounded-full bg-black/15 dark:bg-white/20 mx-auto sm:hidden" />
-            <div className="flex items-center justify-between gap-2">
-              <h3 className="text-base font-semibold">
-                {isEn ? 'Create Custom Database' : 'สร้างฐานข้อมูลใหม่จากเทมเพลต'}
-              </h3>
-              <button
-                type="button"
-                onClick={() => setShowCreateDbSheet(false)}
-                aria-label={isEn ? 'Close' : 'ปิด'}
-                className="w-9 h-9 rounded-xl flex items-center justify-center hover:bg-black/5 dark:hover:bg-white/10"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-              {DATABASE_TEMPLATES.map((tpl) => {
-                const active = newDbTemplateId === tpl.id;
-                return (
-                  <button
-                    key={tpl.id}
-                    type="button"
-                    onClick={() => {
-                      setNewDbTemplateId(tpl.id);
-                      if (!newDbName.trim()) {
-                        setNewDbName(isEn ? tpl.defaultFolderEn : tpl.defaultFolderTh);
-                      }
-                    }}
-                    className={`p-3.5 rounded-2xl border text-left space-y-1 transition-all ${
-                      active
-                        ? 'border-[#2F6B4F] bg-[#2F6B4F]/10 ring-1 ring-[#2F6B4F]/30'
-                        : 'border-black/10 dark:border-white/12 bg-[#FAF8F4] dark:bg-white/5 hover:border-[#2F6B4F]/50'
-                    }`}
-                  >
-                    <div className="text-sm font-semibold flex items-center gap-1.5">
-                      <span>{tpl.emoji}</span>
-                      <span>{isEn ? tpl.titleEn : tpl.titleTh}</span>
-                    </div>
-                    <p className="text-[11px] text-[#5E6B63] dark:text-[#98A69D] leading-snug">
-                      {isEn ? tpl.descEn : tpl.descTh}
-                    </p>
-                  </button>
-                );
-              })}
-            </div>
-
-            <div>
-              <label className="block text-xs font-medium text-[#5E6B63] dark:text-[#98A69D] mb-1">
-                {isEn ? 'Database Name' : 'ตั้งชื่อคลังข้อมูล'}
-              </label>
-              <input
-                type="text"
-                value={newDbName}
-                onChange={(e) => setNewDbName(e.target.value)}
-                placeholder={
-                  isEn
-                    ? 'e.g. My Collectibles, Books & Series, Cafes...'
-                    : 'เช่น คอลเลกชันของสะสม, รีวิวหนังสือ & ซีรีส์, คาเฟ่โปรด...'
-                }
-                className="w-full min-h-[44px] rounded-xl border border-black/12 dark:border-white/15 bg-[#FAF8F4] dark:bg-[#101714] px-3.5 text-sm"
-              />
-            </div>
-
-            <button
-              type="submit"
-              className="w-full min-h-[46px] rounded-xl bg-[#2F6B4F] text-white text-sm font-semibold hover:bg-[#25573F]"
-            >
-              {isEn ? 'Create Database' : 'สร้างคลังข้อมูลนี้'}
-            </button>
-          </form>
-        </div>
-      )}
+      <CreateDatabaseModal
+        isOpen={showCreateDbSheet}
+        language={language}
+        onClose={() => setShowCreateDbSheet(false)}
+        onCreate={handleCreateDatabasePayload}
+      />
 
       {/* Bottom Sheet 3: Custom Properties Manager (+ เพิ่มคุณสมบัติ) */}
       {showPropsSheet && isFolderDb && onUpdateFolderDatabase && (

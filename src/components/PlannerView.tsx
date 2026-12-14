@@ -428,6 +428,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
   const prevLogicalTodayRef = useRef<string>(initialLogicalToday);
   const [notesInitialQuery, setNotesInitialQuery] = useState('');
   const [notesInitialFolder, setNotesInitialFolder] = useState<string | undefined>(undefined);
+  const [notesInitialFolderNonce, setNotesInitialFolderNonce] = useState(0);
   const [editingEntry, setEditingEntry] = useState<BuJoEntry | null>(null);
   const [showCompletedTasks, setShowCompletedTasks] = useState(false);
   const [reschedulePendingId, setReschedulePendingId] = useState<string | null>(null);
@@ -486,6 +487,9 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
     }
     setNotesInitialQuery(launchTarget.searchQuery || '');
     setNotesInitialFolder(launchTarget.folder);
+    if (launchTarget.folder) {
+      setNotesInitialFolderNonce((n) => n + 1);
+    }
     onConsumeLaunchTarget?.();
   }, [launchTarget, onConsumeLaunchTarget]);
 
@@ -2448,6 +2452,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
             language={state.language}
             initialQuery={notesInitialQuery}
             initialFolder={notesInitialFolder}
+            initialFolderNonce={notesInitialFolderNonce}
             todoList={state.todoList || []}
             onAddTodoItem={onAddTodoItem}
             onUpdateTodoItem={onUpdateTodoItem}
