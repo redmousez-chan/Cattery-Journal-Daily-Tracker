@@ -70,6 +70,7 @@ interface OnboardingModalProps {
   defaultFamilyShared?: boolean;
   existingCatNames?: string[];
   existingCatCoats?: CatCoat[];
+  bindToCat?: { id: string; name: string; coat: CatCoat; dimension: LifeDimension } | null;
   onSyncBudgetFromGoal?: (patch: Partial<BudgetSettings>) => void;
   onClose: () => void;
   onSaveGoal: (
@@ -198,6 +199,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
   defaultFamilyShared = false,
   existingCatNames = [],
   existingCatCoats = [],
+  bindToCat = null,
   onSyncBudgetFromGoal,
   onClose,
   onSaveGoal,
@@ -319,7 +321,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
       setHealthConnectMetric(inferredEditMetric || 'steps');
     } else {
       const isFirstEver = isFirstTime || existingCoatsRef.current.length === 0;
-      const dim = initialTemplate?.dimension || initialDimension || 'physical';
+      const dim = bindToCat?.dimension || initialTemplate?.dimension || initialDimension || 'physical';
       const firstSample = initialTemplate || SAMPLE_GOALS_BY_DIMENSION[dim][0];
       setStep(initialTemplate ? 2 : 1);
       setIsFamilyShared(Boolean(defaultFamilyShared));
@@ -331,7 +333,9 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
       setIsCustomGoal(false);
       setDimension(dim);
       setCatCoat(
-        isFirstEver
+        bindToCat?.coat
+          ? bindToCat.coat
+          : isFirstEver
           ? DIMENSION_MAP[dim].defaultCatCoat
           : pickDiverseCatCoat(dim, existingCoatsRef.current)
       );
@@ -364,7 +368,9 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
       setUseExactReminderTime(false);
       setReminderTime(suggestedTime);
       setCatName(
-        isFirstEver
+        bindToCat?.name
+          ? bindToCat.name
+          : isFirstEver
           ? isEn
             ? 'Kaitun'
             : 'ไข่ตุ๋น'
@@ -381,7 +387,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
       setHealthConnectAutoSync(Boolean(inferredSampleMetric));
       setHealthConnectMetric(inferredSampleMetric || 'steps');
     }
-  }, [isOpen, initialDimension, initialTemplate, editingGoal, editingCatName, defaultFamilyShared, language, isFirstTime, isEn]);
+  }, [isOpen, initialDimension, initialTemplate, editingGoal, editingCatName, defaultFamilyShared, language, isFirstTime, isEn, bindToCat]);
 
   const samplesForDim = useMemo(() => {
     if (isFamilyShared) {

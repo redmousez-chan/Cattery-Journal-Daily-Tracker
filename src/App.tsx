@@ -268,6 +268,7 @@ export default function App() {
     resetCatteryConfig,
     setPlannerDefaultView,
     addGoal,
+    bindGoalToCat,
     updateGoal,
     deleteGoal,
     logGoalProgress,
@@ -388,6 +389,7 @@ export default function App() {
   const [onboardingDim, setOnboardingDim] = useState<LifeDimension | undefined>(undefined);
   const [onboardingTemplate, setOnboardingTemplate] = useState<SampleGoalTemplate | null>(null);
   const [onboardingDefaultFamily, setOnboardingDefaultFamily] = useState(false);
+  const [onboardingBindCatId, setOnboardingBindCatId] = useState<string | null>(null);
   const [goalsScopeView, setGoalsScopeView] = useState<'personal' | 'family' | 'all'>('personal');
   const [familyParkCelebration, setFamilyParkCelebration] =
     useState<FamilyParkCelebration | null>(null);
@@ -3209,7 +3211,8 @@ export default function App() {
   const openOnboarding = (
     dimension?: LifeDimension,
     forceFamily?: boolean,
-    template?: SampleGoalTemplate | null
+    template?: SampleGoalTemplate | null,
+    bindCatId?: string
   ) => {
     const isFamilyTarget = Boolean(
       forceFamily || (activeTab === 'goals' && goalsScopeView === 'family')
@@ -3225,12 +3228,14 @@ export default function App() {
     setOnboardingDim(dimension);
     setOnboardingTemplate(template || null);
     setOnboardingDefaultFamily(isFamilyTarget);
+    setOnboardingBindCatId(bindCatId || null);
     setOnboardingOpen(true);
   };
 
   const openEditGoal = (goal: Goal) => {
     setEditingGoal(goal);
     setOnboardingTemplate(null);
+    setOnboardingBindCatId(null);
     setOnboardingDim(goal.dimension);
     setOnboardingOpen(true);
   };
@@ -3746,6 +3751,7 @@ export default function App() {
             onEditGoal={openEditGoal}
             onNavigateGoals={navigateToSpecificGoal}
             onOpenOnboarding={openOnboarding}
+            onBindGoalToCat={bindGoalToCat}
             onShareCat={(cat) => setSharePayload({ mode: 'cat', cat })}
             onMoveCatPosition={moveCatPosition}
             onResetCatPositions={resetCatPositions}
@@ -4289,6 +4295,14 @@ export default function App() {
         defaultFamilyShared={onboardingDefaultFamily}
         existingCatNames={existingCatNames}
         existingCatCoats={existingCatCoats}
+        bindToCat={
+          onboardingBindCatId
+            ? (() => {
+                const c = state.cats.find((x) => x.id === onboardingBindCatId);
+                return c ? { id: c.id, name: c.name, coat: c.coat, dimension: c.dimension } : null;
+              })()
+            : null
+        }
         isPro={isPro}
         onRequestPro={openProPaywall}
         onSyncBudgetFromGoal={updateBudgetSettings}
@@ -4296,6 +4310,7 @@ export default function App() {
           setOnboardingOpen(false);
           setOnboardingTemplate(null);
           setOnboardingDefaultFamily(false);
+          setOnboardingBindCatId(null);
           setEditingGoal(null);
         }}
         onSaveGoal={(g) => {
@@ -4361,7 +4376,11 @@ export default function App() {
               isEn ? 'Added to your Family Goals & Cat Park!' : 'บันทึกเข้าแท็บเป้าหมายร่วมครอบครัวเรียบร้อยแล้ว!'
             );
           } else {
-            addGoal(g);
+            addGoal({
+              ...g,
+              ...(onboardingBindCatId ? { bindToCatId: onboardingBindCatId } : {}),
+            });
+            setOnboardingBindCatId(null);
             if (g.healthConnectAutoSync) {
               window.setTimeout(() => syncHealthConnectGoalsNow(todayKey), 60);
             }

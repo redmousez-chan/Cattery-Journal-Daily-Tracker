@@ -13,7 +13,7 @@ import {
   getCatCareStatus,
   getCatPlumpness,
   getCatStageInfo,
-  getGoalProgressPercent,
+  getEffectiveCatGoalProgressPercent,
   isCatChubby,
 } from '../data/dimensions';
 import {
@@ -324,13 +324,6 @@ export const CatLivingRoom: React.FC<CatLivingRoomProps> = ({
 }) => {
   const isEn = language === 'en';
   const todayKey = getLogicalTodayKey();
-  const goalProgressById = useMemo(() => {
-    const map = new Map<string, number>();
-    for (const g of goals) {
-      map.set(g.id, getGoalProgressPercent(g));
-    }
-    return map;
-  }, [goals]);
   const [isCelebratingAll, setIsCelebratingAll] = useState(false);
   const [activeHeartCatId, setActiveHeartCatId] = useState<string | null>(null);
   const [showAllNameTags, setShowAllNameTags] = useState(false);
@@ -859,11 +852,7 @@ export const CatLivingRoom: React.FC<CatLivingRoomProps> = ({
 
         const catHeightPercent = resolveCatHeightPercent(activePose);
         const catBodyScore = getCatBodyScore(cat);
-        const catGoalProgress = cat.isSecret
-          ? undefined
-          : goalProgressById.has(cat.goalId)
-          ? goalProgressById.get(cat.goalId)
-          : cat.hallOfFameFinalPct;
+        const catGoalProgress = getEffectiveCatGoalProgressPercent(cat, goals, cats);
 
         const moodVisualBadge = visualMoodIcons
           ? isCelebratingAll || isHeartBurstCat

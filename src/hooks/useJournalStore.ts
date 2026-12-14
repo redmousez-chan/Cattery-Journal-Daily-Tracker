@@ -38,11 +38,13 @@ import {
   getIsoWeekKey,
   inferAutoTags,
   inferDefaultExpenseCategory,
+  isGoalAlreadyCompleted,
   normalizeDashboardWidgets,
   normalizeTimePeriodSchedule,
   pickDiverseCatCoat,
   pickUniqueCatName,
   resolveCatCoatForDimension,
+  resolveValidLinkedGoalForCat,
 } from '../data/dimensions';
 import { getItemDedicatedScene } from '../data/githubAssets';
 import {
@@ -366,6 +368,29 @@ function migrateState(rawInput: Partial<AppState> | null | undefined): AppState 
         );
       }
     }
+
+    // Strict 1-Goal-1-Cat & Stage-1 Kitten Integrity:
+    // Unbind any active Stage 1 (ระยะ 1/4, xp < 100) cat from old 100%-completed goals
+    // or goals already owned by another cat so newly adopted cats always start at 0% (วัยลูกแมว)
+    // without inheriting 100% Adult stage / automatic crown.
+    const snapshotBeforeSanitize = migratedCats;
+    migratedCats = migratedCats.map((c) => {
+      if (c.isSecret || c.inHallOfFame || c.archivedRetired) return c;
+      const validGoal = resolveValidLinkedGoalForCat(c, migratedGoals, snapshotBeforeSanitize);
+      if (!validGoal) {
+        return {
+          ...c,
+          goalId: '',
+          goalTitle: '',
+          hallOfFameFinalPct: undefined,
+        };
+      }
+      return {
+        ...c,
+        goalTitle: validGoal.title,
+        hallOfFameFinalPct: undefined,
+      };
+    });
 
     const normalizedCustomDayStart = normalizeCustomDayStart(
       isPlainObject(parsed.customDayStart)
@@ -1227,6 +1252,9 @@ function applySmartAutoLink(
     nextCats = nextCats.map((c) => {
       if (c.goalId !== goal.id) return c;
       if (!c.unlocked) {
+        if (isGoalAlreadyCompleted(goal)) {
+          return c;
+        }
         if (!canUnlockMoreStarterCats(nextCats)) {
           return c;
         }
@@ -1587,9 +1615,14 @@ export function useJournalStore() {
   }, []);
 
   const addGoal = useCallback(
-    (goal: Omit<Goal, 'id' | 'createdAt' | 'currentProgress'> & { catName?: string }) => {
+    (
+      goal: Omit<Goal, 'id' | 'createdAt' | 'currentProgress'> & {
+        catName?: string;
+        bindToCatId?: string;
+      }
+    ) => {
       const today = getLogicalTodayKey();
-      const { catName, ...goalFields } = goal;
+      const { catName, bindToCatId, ...goalFields } = goal;
       const goalId = `goal-${Date.now()}`;
       const newGoal: Goal = {
         ...goalFields,
@@ -1608,6 +1641,55 @@ export function useJournalStore() {
           goalFields.dimension,
           isVeryFirstGoal ? DIMENSION_MAP[goalFields.dimension].defaultCatCoat : goalFields.catCoat
         );
+
+        // If creating a new 0% goal for an existing unlinked cat (explicit bindToCatId or same-breed waiting cat),
+        // bind directly to that cat instead of duplicating it.
+        const explicitTargetCat = bindToCatId
+          ? prev.cats.find(
+              (c) =>
+                c.id === bindToCatId &&
+                !c.isSecret &&
+                !c.inHallOfFame &&
+                !c.archivedRetired &&
+                !resolveValidLinkedGoalForCat(c, prev.goals, prev.cats)
+            )
+          : undefined;
+        const matchingUnlinkedCat =
+          explicitTargetCat ||
+          prev.cats.find(
+            (c) =>
+              !c.isSecret &&
+              c.unlocked &&
+              !c.inHallOfFame &&
+              !c.archivedRetired &&
+              c.coat === resolvedCoat &&
+              !resolveValidLinkedGoalForCat(c, prev.goals, prev.cats)
+          );
+
+        if (matchingUnlinkedCat) {
+          const boundCoat = matchingUnlinkedCat.coat;
+          const finalGoal: Goal = { ...newGoal, catCoat: boundCoat };
+          const nextCats = prev.cats.map((c) =>
+            c.id === matchingUnlinkedCat.id
+              ? {
+                  ...c,
+                  name: catName?.trim() || c.name,
+                  goalId,
+                  goalTitle: goalFields.title,
+                  hallOfFameFinalPct: undefined,
+                }
+              : c
+          );
+          return {
+            ...prev,
+            hasCompletedFirstGoal: true,
+            goals: [...prev.goals, finalGoal],
+            cats: nextCats,
+            foodUnits: nextCats.reduce((sum, c) => sum + (c.foodUnits || 0), 0),
+            points: prev.points + 15,
+          };
+        }
+
         const resolvedName =
           catName?.trim() ||
           (isVeryFirstGoal
@@ -1651,6 +1733,44 @@ export function useJournalStore() {
     },
     []
   );
+
+  /**
+   * Binds an unlinked companion cat to an unfinished (<100%) goal that currently has no other cat caring for it.
+   * Strictly refuses 100%-completed goals and goals already owned by another cat.
+   */
+  const bindGoalToCat = useCallback((catId: string, goalId: string): boolean => {
+    let bound = false;
+    setState((prev) => {
+      const targetCat = prev.cats.find(
+        (c) => c.id === catId && !c.isSecret && !c.inHallOfFame && !c.archivedRetired
+      );
+      const targetGoal = prev.goals.find((g) => g.id === goalId);
+      if (!targetCat || !targetGoal) return prev;
+      if (isGoalAlreadyCompleted(targetGoal)) return prev;
+      const alreadyOwned = prev.cats.some(
+        (c) => !c.isSecret && c.id !== catId && c.goalId === goalId
+      );
+      if (alreadyOwned) return prev;
+      bound = true;
+      return {
+        ...prev,
+        goals: prev.goals.map((g) =>
+          g.id === goalId ? { ...g, catCoat: targetCat.coat } : g
+        ),
+        cats: prev.cats.map((c) =>
+          c.id === catId
+            ? {
+                ...c,
+                goalId: targetGoal.id,
+                goalTitle: targetGoal.title,
+                hallOfFameFinalPct: undefined,
+              }
+            : c
+        ),
+      };
+    });
+    return bound;
+  }, []);
 
   const updateGoal = useCallback(
     (
@@ -1823,6 +1943,9 @@ export function useJournalStore() {
         if (amount <= 0) return c;
 
         if (!c.unlocked) {
+          if (isGoalAlreadyCompleted(goal)) {
+            return c;
+          }
           if (!canUnlockMoreStarterCats(prev.cats)) {
             return c;
           }
@@ -4387,6 +4510,9 @@ export function useJournalStore() {
       nextCats = nextCats.map((c) => {
         if (c.goalId !== goal.id) return c;
         if (!c.unlocked) {
+          if (isGoalAlreadyCompleted(goal)) {
+            return c;
+          }
           if (!canUnlockMoreStarterCats(nextCats)) {
             return c;
           }
@@ -5370,6 +5496,7 @@ export function useJournalStore() {
     resetCatteryConfig,
     setPlannerDefaultView,
     addGoal,
+    bindGoalToCat,
     updateGoal,
     deleteGoal,
     logGoalProgress,

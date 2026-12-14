@@ -40,13 +40,18 @@ import {
   formatSubEmotionLabel,
   getAllActivityItems,
   getCanonicalCatDimension,
+  getCatAgeStageFromProgress,
+  getCatBodyCondition,
+  getCatBodyScore,
   getCatCoatMeta,
   getCatStageInfo,
+  getEffectiveCatGoalProgressPercent,
   getJournalCategoryGroup,
   inferAutoTags,
   inferDefaultExpenseCategory,
   normalizeDashboardWidgets,
   normalizeTimePeriodSchedule,
+  resolveValidLinkedGoalForCat,
   sortGoalsByPriorityAndDimension,
 } from '../data/dimensions';
 import { SATURDAY_SISTER_CARDS } from '../data/tarotDeckData';
@@ -3436,17 +3441,17 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         if (dashboardCatModal.kind === 'personal') {
           const cat = state.cats.find((c) => c.id === dashboardCatModal.catId);
           if (!cat) return null;
-          const linkedGoal = state.goals.find((g) => g.id === cat.goalId);
+          const linkedGoal = resolveValidLinkedGoalForCat(cat, state.goals, state.cats);
           const coatMeta = getCatCoatMeta(cat.coat);
           const stageInfo = getCatStageInfo(cat.xp);
           const dimMeta = DIMENSION_MAP[getCanonicalCatDimension(cat)];
           const periodStatus = linkedGoal
             ? getGoalPeriodStatus(linkedGoal, state.dailyLogs, todayKey)
             : null;
-          const goalPct =
-            linkedGoal && linkedGoal.totalTarget > 0
-              ? Math.min(100, Math.round((linkedGoal.currentProgress / linkedGoal.totalTarget) * 100))
-              : 0;
+          const goalPct = getEffectiveCatGoalProgressPercent(cat, state.goals, state.cats) ?? 0;
+          const modalAgeStage = getCatAgeStageFromProgress(goalPct);
+          const modalBodyScore = getCatBodyScore(cat);
+          const modalBodyCond = getCatBodyCondition(cat);
 
           return (
             <div
@@ -3504,14 +3509,18 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                       coat={cat.coat}
                       stage={stageInfo.stage}
                       locked={!cat.unlocked}
-                      thin={cat.fullness < 35}
+                      bodyScore={modalBodyScore}
+                      progressPercent={cat.unlocked && !cat.isSecret ? goalPct : undefined}
+                      fullness={cat.fullness}
+                      thin={modalBodyCond === 'slim' || cat.fullness < 35}
                       variantSeed={cat.id}
                       fillHeight
                     />
                   </div>
                   {cat.unlocked && (
                     <div className="text-xs font-medium text-[#5E6B63] dark:text-[#98A69D]">
-                      {isEn ? stageInfo.labelEn : stageInfo.labelTh}
+                      {isEn ? modalAgeStage.labelEn : modalAgeStage.labelTh} ({goalPct}%)
+                      {modalAgeStage.hasCrown ? ' 👑' : ''}
                     </div>
                   )}
                 </div>

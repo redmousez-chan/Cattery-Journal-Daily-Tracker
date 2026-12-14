@@ -2757,6 +2757,115 @@ export function getCatAgeStageFromProgress(progressPercent = 0): CatAgeStageInfo
   };
 }
 
+/** True when a goal has already reached 100% progress or been concluded/archived. */
+export function isGoalAlreadyCompleted(
+  goal?: Pick<Goal, 'currentProgress' | 'totalTarget' | 'trackingEnded' | 'completedAt' | 'completionOutcome'> | null
+): boolean {
+  if (!goal) return false;
+  if (goal.trackingEnded || goal.completedAt || goal.completionOutcome) return true;
+  return getGoalProgressPercent(goal) >= 100;
+}
+
+/**
+ * True when an active non-secret cat is still in Stage 1 (ระยะ 1/4, xp < 100).
+ * Newly unlocked Stage 1 kittens must never inherit an old 100%-completed goal.
+ */
+export function isNewlyAdoptedStageOneCat(cat?: CompanionCat | null): boolean {
+  if (!cat || cat.isSecret || cat.inHallOfFame || cat.archivedRetired) return false;
+  return getCatStageFromXp(cat.xp) === 1;
+}
+
+/**
+ * Resolves the valid linked Goal for a companion cat, enforcing:
+ * 1) No active Stage 1 cat (ระยะ 1/4) may be bound to an already-100%-completed goal.
+ * 2) Strict 1 Goal = 1 Cat ownership (no second cat may share a goal already cared for by another cat).
+ */
+export function resolveValidLinkedGoalForCat(
+  cat: CompanionCat | null | undefined,
+  goals: Goal[],
+  allCats?: CompanionCat[]
+): Goal | undefined {
+  if (!cat || cat.isSecret) return undefined;
+  const trimmedGoalId = typeof cat.goalId === 'string' ? cat.goalId.trim() : '';
+  if (!trimmedGoalId) return undefined;
+
+  const matched = goals.find((g) => g.id === trimmedGoalId);
+  if (!matched) return undefined;
+
+  // Newly unlocked Stage 1 active cats cannot inherit an already-100%-completed goal
+  if (isNewlyAdoptedStageOneCat(cat) && isGoalAlreadyCompleted(matched)) {
+    return undefined;
+  }
+
+  // Enforce 1 Goal = 1 Cat (canonical owner keeps the goal; newer/lower-XP duplicates do not)
+  if (allCats && allCats.length > 1) {
+    const owners = allCats.filter((other) => !other.isSecret && other.goalId === matched.id);
+    if (owners.length > 1) {
+      const canonicalOwner = [...owners].sort((a, b) => {
+        if (Boolean(a.inHallOfFame) !== Boolean(b.inHallOfFame)) return a.inHallOfFame ? -1 : 1;
+        if (b.xp !== a.xp) return b.xp - a.xp;
+        const aTime = a.createdAt || '';
+        const bTime = b.createdAt || '';
+        if (aTime !== bTime) return aTime.localeCompare(bTime);
+        return 0;
+      })[0];
+      if (canonicalOwner && canonicalOwner.id !== cat.id) {
+        return undefined;
+      }
+    }
+  }
+
+  return matched;
+}
+
+/**
+ * Returns the canonical goal progress percentage (0..100) that determines a cat's age stage & sprite scale.
+ * - Secret cats return `undefined`.
+ * - Hall of Fame / retired cats keep their final completion percentage.
+ * - Unlinked active cats (or newly adopted Stage 1 cats unbound from old 100% goals) ALWAYS return `0` (วัยลูกแมว).
+ */
+export function getEffectiveCatGoalProgressPercent(
+  cat: CompanionCat | null | undefined,
+  goals: Goal[],
+  allCats?: CompanionCat[]
+): number | undefined {
+  if (!cat || cat.isSecret) return undefined;
+  if (cat.inHallOfFame || cat.archivedRetired) {
+    if (typeof cat.hallOfFameFinalPct === 'number' && Number.isFinite(cat.hallOfFameFinalPct)) {
+      return Math.min(100, Math.max(0, Math.round(cat.hallOfFameFinalPct)));
+    }
+    const hofGoal = cat.goalId ? goals.find((g) => g.id === cat.goalId) : undefined;
+    return hofGoal ? getGoalProgressPercent(hofGoal) : 100;
+  }
+  const validGoal = resolveValidLinkedGoalForCat(cat, goals, allCats);
+  if (!validGoal) return 0;
+  return getGoalProgressPercent(validGoal);
+}
+
+/**
+ * Returns unfinished (< 100% & not ended/completed) goals that currently have NO companion cat caring for them.
+ * Sorted with 0% brand-new goals first, then newest createdAt.
+ */
+export function getAvailableUnassignedGoalsForCat(
+  goals: Goal[],
+  allCats: CompanionCat[],
+  excludeCatId?: string
+): Goal[] {
+  const claimedGoalIds = new Set(
+    allCats
+      .filter((c) => !c.isSecret && c.id !== excludeCatId && typeof c.goalId === 'string' && c.goalId.trim())
+      .map((c) => c.goalId.trim())
+  );
+  return goals
+    .filter((g) => !isGoalAlreadyCompleted(g) && !claimedGoalIds.has(g.id))
+    .sort((a, b) => {
+      const aZero = getGoalProgressPercent(a) === 0 ? 0 : 1;
+      const bZero = getGoalProgressPercent(b) === 0 ? 0 : 1;
+      if (aZero !== bZero) return aZero - bZero;
+      return (b.createdAt || '').localeCompare(a.createdAt || '');
+    });
+}
+
 export function getCatBodyScore(cat: CompanionCat): number {
   if (cat.isSecret) return DEFAULT_CAT_BODY_SCORE;
   if (typeof cat.bodyScore === 'number' && Number.isFinite(cat.bodyScore)) {

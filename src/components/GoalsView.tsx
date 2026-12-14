@@ -32,8 +32,9 @@ import {
   getCatBodyScore,
   getCatCoatMeta,
   getCatStageInfo,
+  getEffectiveCatGoalProgressPercent,
   getGentleSisterCheckinFeedback,
-  getGoalProgressPercent,
+  resolveValidLinkedGoalForCat,
   sortGoalsByPriorityAndDimension,
 } from '../data/dimensions';
 import { getLogicalTodayKey } from '../utils/logicalDate';
@@ -1631,17 +1632,14 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
         if (goalCatModal.kind === 'personal') {
           const cat = cats.find((c) => c.id === goalCatModal.catId);
           if (!cat) return null;
-          const linkedGoal = goals.find((g) => g.id === cat.goalId);
+          const linkedGoal = resolveValidLinkedGoalForCat(cat, goals, cats);
           const coatMeta = getCatCoatMeta(cat.coat);
           const stageInfo = getCatStageInfo(cat.xp);
           const dimMeta = DIMENSION_MAP[getCanonicalCatDimension(cat)];
           const periodStatus = linkedGoal
             ? getGoalPeriodStatus(linkedGoal, dailyLogs, todayKey)
             : null;
-          const goalPct =
-            linkedGoal && linkedGoal.totalTarget > 0
-              ? Math.min(100, Math.round((linkedGoal.currentProgress / linkedGoal.totalTarget) * 100))
-              : 0;
+          const goalPct = getEffectiveCatGoalProgressPercent(cat, goals, cats) ?? 0;
 
           return (
             <div
@@ -1695,7 +1693,7 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
 
                 <div className="rounded-2xl bg-[#FAF8F4] dark:bg-[#101814] border border-black/6 dark:border-white/8 p-4 flex flex-col items-center justify-center gap-2">
                   {(() => {
-                    const modalGoalPct = getGoalProgressPercent(linkedGoal);
+                    const modalGoalPct = goalPct;
                     const modalAgeStage = getCatAgeStageFromProgress(modalGoalPct);
                     const modalBodyScore = getCatBodyScore(cat);
                     const modalBodyCond = getCatBodyCondition(cat);
