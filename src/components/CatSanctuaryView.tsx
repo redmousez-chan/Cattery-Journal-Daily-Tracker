@@ -1572,15 +1572,18 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
       },
     ];
 
+    const activeRoomForBadge: CatSanctuaryScene | undefined =
+      currentZone && currentZone !== 'resting' ? currentZone : assignedRoom;
+
     return (
-      <div className="rounded-2xl bg-[#FAF8F4] dark:bg-white/[0.04] border border-black/8 dark:border-white/10 p-2.5 space-y-1.5">
+      <div className="rounded-2xl bg-[#FAF8F4] dark:bg-white/[0.04] border border-black/8 dark:border-white/10 p-2.5 space-y-2">
         <div className="flex items-center justify-between gap-2 text-[11px]">
-          <span className="font-semibold text-[#1A2620] dark:text-[#EDF2EE] inline-flex items-center gap-1">
+          <span className="font-semibold text-[#1A2620] dark:text-[#EDF2EE] inline-flex items-center gap-1 whitespace-nowrap shrink-0">
             <span aria-hidden="true">🏠</span>
             <span>{isEn ? 'Home Room' : 'ห้องประจำของน้อง'}</span>
           </span>
           <span
-            className={`text-[10px] font-medium px-2 py-0.5 rounded-lg ${
+            className={`text-[11px] font-medium px-2 py-0.5 rounded-lg whitespace-nowrap truncate ${
               isRestingNow
                 ? 'bg-amber-100/80 dark:bg-amber-950/50 text-amber-800 dark:text-amber-200'
                 : 'bg-[#2F6B4F]/10 text-[#2F6B4F] dark:text-[#7AC49D]'
@@ -1588,48 +1591,51 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
           >
             {isRestingNow
               ? isEn
-                ? '💤 Resting · Tap a room to call out'
-                : '💤 พักชั่วคราว · เลือกห้องเพื่อเรียกออก'
-              : currentZone
+                ? '💤 Resting · Tap a room'
+                : '💤 พักชั่วคราว · เลือกห้อง'
+              : activeRoomForBadge
               ? isEn
-                ? `In ${getSceneLabel(currentZone)}`
-                : `เดินเล่นใน${getSceneLabel(currentZone)}`
+                ? `In ${getSceneLabel(activeRoomForBadge)}`
+                : `เดินเล่นใน${getSceneLabel(activeRoomForBadge)}`
               : isEn
               ? 'Auto-rotated'
               : 'หมุนเวียนอัตโนมัติ'}
           </span>
         </div>
-        <div className="grid grid-cols-2 gap-1.5">
+        <div className="grid grid-cols-4 gap-1.5">
           {roomOptions.map((opt) => {
             const isSelectedRoom = assignedRoom === opt.id && !isRestingNow;
             const isPinnedHome = cat.preferredScene === opt.id;
+            const isActiveBtn = isSelectedRoom || isPinnedHome;
             return (
               <button
                 key={opt.id}
                 type="button"
                 onClick={() => handleAssignCatToRoom(cat, opt.id)}
+                aria-label={opt.label}
                 title={
                   opt.unlocked
                     ? isEn
                       ? `Move ${cat.name} to ${opt.label}`
                       : `ย้าย ${cat.name} ไปที่${opt.label}`
                     : isEn
-                    ? 'Unlock with Cattery Pro'
-                    : 'ปลดล็อกด้วย Cattery Pro'
+                    ? `${opt.label} (Unlock with Cattery Pro)`
+                    : `${opt.label} (ปลดล็อกด้วย Cattery Pro)`
                 }
-                className={`min-h-[36px] px-2.5 py-1.5 rounded-xl border text-xs font-semibold inline-flex items-center justify-center gap-1.5 whitespace-nowrap transition-all cursor-pointer ${
-                  isSelectedRoom || isPinnedHome
+                className={`relative min-h-[38px] px-2 py-1.5 rounded-xl border inline-flex items-center justify-center transition-all cursor-pointer ${
+                  isActiveBtn
                     ? 'bg-[var(--accent)] text-white border-[var(--accent)] shadow-2xs'
                     : opt.unlocked
                     ? 'bg-white dark:bg-[#17211C] border-black/10 dark:border-white/15 text-[#1A2620] dark:text-[#EDF2EE] hover:border-[var(--accent)]'
-                    : 'bg-black/[0.03] dark:bg-white/[0.02] border-dashed border-black/10 dark:border-white/10 text-[#7A8780] opacity-65'
+                    : 'bg-black/[0.03] dark:bg-white/[0.02] border-dashed border-black/10 dark:border-white/10 text-[#7A8780] opacity-70'
                 }`}
               >
-                <span aria-hidden="true" className="text-xs leading-none shrink-0">
+                <span aria-hidden="true" className="text-base leading-none">
                   {opt.emoji}
                 </span>
-                <span className="whitespace-nowrap">{opt.label}</span>
-                {!opt.unlocked && <Lock className="w-3 h-3 shrink-0" />}
+                {!opt.unlocked && (
+                  <Lock className="w-2.5 h-2.5 absolute top-1 right-1 opacity-80" />
+                )}
               </button>
             );
           })}
@@ -5413,8 +5419,6 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
               )}
             </div>
 
-            {renderCatHomeRoomSelector(activeCat)}
-
             {/* Compact Status Bars (Fullness + Happiness + Level) & Special Skill Banner for Secret Cats */}
             <div
               aria-label={isEn ? 'Cat Health Scales' : 'สเกลแสดงสถานะแมว'}
@@ -5487,9 +5491,14 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                         {activeCatBodyLabel}
                       </span>
                     </span>
-                    <span className="font-mono-num text-[11px] font-bold text-[#5E6B63] dark:text-[#98A69D]">
-                      {activeCatBodyScore}/100 · {isEn ? activeCatAgeStage.labelEn : activeCatAgeStage.labelTh} ({activeCatGoalPct}%)
-                      {activeCatAgeStage.hasCrown ? ' 👑' : ''}
+                    <span className="text-[11px] font-bold text-[#5E6B63] dark:text-[#98A69D] inline-flex items-baseline gap-1 whitespace-nowrap">
+                      <span className="font-mono-num">{activeCatBodyScore}/100</span>
+                      <span aria-hidden="true">·</span>
+                      <span>
+                        {isEn ? activeCatAgeStage.labelEn : activeCatAgeStage.labelTh} (
+                        <span className="font-mono-num">{activeCatGoalPct}%</span>)
+                        {activeCatAgeStage.hasCrown ? ' 👑' : ''}
+                      </span>
                     </span>
                   </div>
                   <div className="relative h-2 rounded-full bg-black/8 dark:bg-white/10 overflow-hidden">
@@ -5520,15 +5529,25 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
               {activeCat.isSecret && activeBondingInfo ? (
                 <div className="rounded-xl bg-[#FAF8F4] dark:bg-white/[0.04] border border-black/6 dark:border-white/8 px-3 py-2 space-y-1.5">
                   <div className="flex items-center justify-between gap-2 text-xs">
-                    <span className="font-semibold text-[#1A2620] dark:text-white whitespace-nowrap">
+                    <span className="font-semibold text-[#1A2620] dark:text-white min-w-0 truncate">
                       {isEn
                         ? `Bonding Lv.${activeBondingInfo.level}`
                         : `ความสนิท Lv.${activeBondingInfo.level}`}
                     </span>
-                    <span className="font-mono-num font-semibold text-amber-700 dark:text-amber-300 whitespace-nowrap shrink-0">
-                      {activeBondingInfo.level >= 10
-                        ? `${activeCat.bondingXp ?? 0} ${isEn ? 'Bond (Max)' : 'แต้ม (สูงสุด)'}`
-                        : `${activeBondingInfo.currentInLevel}/${activeBondingInfo.neededForNext} ${isEn ? 'Bond' : 'แต้ม'}`}
+                    <span className="inline-flex items-baseline gap-1 text-xs font-semibold text-amber-700 dark:text-amber-300 whitespace-nowrap shrink-0">
+                      {activeBondingInfo.level >= 10 ? (
+                        <>
+                          <span className="font-mono-num">{activeCat.bondingXp ?? 0}</span>
+                          <span>{isEn ? 'Bond (Max)' : 'แต้ม (สูงสุด)'}</span>
+                        </>
+                      ) : (
+                        <>
+                          <span className="font-mono-num">
+                            {activeBondingInfo.currentInLevel}/{activeBondingInfo.neededForNext}
+                          </span>
+                          <span>{isEn ? 'Bond' : 'แต้ม'}</span>
+                        </>
+                      )}
                     </span>
                   </div>
                   <div className="h-2 rounded-full bg-black/8 dark:bg-white/10 overflow-hidden">
@@ -5541,15 +5560,25 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
               ) : (
                 <div className="rounded-xl bg-[#FAF8F4] dark:bg-white/[0.04] border border-black/6 dark:border-white/8 px-3 py-2 space-y-1.5">
                   <div className="flex items-center justify-between gap-2 text-xs">
-                    <span className="font-semibold text-[#1A2620] dark:text-white whitespace-nowrap">
+                    <span className="font-semibold text-[#1A2620] dark:text-white min-w-0 truncate">
                       {isEn
                         ? `Stage ${stageInfo.stage}/4 · Bond`
                         : `ระยะ ${stageInfo.stage}/4 · แต้มความผูกพัน`}
                     </span>
-                    <span className="font-mono-num font-semibold text-[#2F6B4F] dark:text-[#7AC49D] whitespace-nowrap shrink-0">
-                      {stageInfo.nextXp
-                        ? `${activeCat.xp}/${stageInfo.nextXp} ${isEn ? 'Bond' : 'แต้ม'}`
-                        : `${activeCat.xp} ${isEn ? 'Bond (Max)' : 'แต้ม (สูงสุด)'}`}
+                    <span className="inline-flex items-baseline gap-1 text-xs font-semibold text-[#2F6B4F] dark:text-[#7AC49D] whitespace-nowrap shrink-0">
+                      {stageInfo.nextXp ? (
+                        <>
+                          <span className="font-mono-num">
+                            {activeCat.xp}/{stageInfo.nextXp}
+                          </span>
+                          <span>{isEn ? 'Bond' : 'แต้ม'}</span>
+                        </>
+                      ) : (
+                        <>
+                          <span className="font-mono-num">{activeCat.xp}</span>
+                          <span>{isEn ? 'Bond (Max)' : 'แต้ม (สูงสุด)'}</span>
+                        </>
+                      )}
                     </span>
                   </div>
                   <div className="h-2 rounded-full bg-black/8 dark:bg-white/10 overflow-hidden">
@@ -5727,6 +5756,9 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                 )}
               </div>
             ) : null}
+
+            {/* Home Room Selector placed cleanly at the bottom of the Cat Detail Modal */}
+            {renderCatHomeRoomSelector(activeCat)}
           </section>
           )}
               </div>
