@@ -254,16 +254,16 @@ export const AppLockScreen: React.FC<AppLockScreenProps> = ({
                   type="button"
                   disabled={verifyingBiometric}
                   onClick={() => void handleBiometricUnlock()}
-                  className="w-full min-h-[48px] px-5 rounded-2xl border border-[#2F6B4F]/35 bg-[#2F6B4F]/8 hover:bg-[#2F6B4F]/14 text-[#2F6B4F] dark:text-[#7AC49D] text-sm font-semibold flex items-center justify-center gap-2 whitespace-nowrap transition-colors disabled:opacity-60 cursor-pointer"
+                  className="w-full min-h-[48px] px-4 rounded-2xl border border-[#2F6B4F]/35 bg-[#2F6B4F]/8 hover:bg-[#2F6B4F]/14 text-[#2F6B4F] dark:text-[#7AC49D] text-sm font-semibold flex items-center justify-center gap-2 whitespace-nowrap transition-colors disabled:opacity-60 cursor-pointer"
                 >
-                  <Fingerprint className="w-4.5 h-4.5 shrink-0" />
+                  <Fingerprint className="w-4 h-4 shrink-0" />
                   <span className="whitespace-nowrap">
                     {verifyingBiometric
                       ? isEn
-                        ? 'Waiting for verification...'
-                        : 'กำลังรอการสแกนจากอุปกรณ์...'
+                        ? 'Verifying...'
+                        : 'กำลังรอการสแกน...'
                       : isEn
-                      ? 'Unlock with Fingerprint / Face'
+                      ? 'Unlock with Biometrics'
                       : 'ปลดล็อกด้วยลายนิ้วมือ / ใบหน้า'}
                   </span>
                 </button>
@@ -278,16 +278,16 @@ export const AppLockScreen: React.FC<AppLockScreenProps> = ({
                 type="button"
                 disabled={verifyingBiometric || checkingEnv}
                 onClick={() => void handleBiometricUnlock()}
-                className="w-full min-h-[52px] px-5 rounded-2xl bg-[#2F6B4F] text-white text-sm font-medium hover:bg-[#25573F] transition-colors flex items-center justify-center gap-2 whitespace-nowrap disabled:opacity-60 cursor-pointer"
+                className="w-full min-h-[50px] px-4 rounded-2xl bg-[#2F6B4F] text-white text-sm font-medium hover:bg-[#25573F] transition-colors flex items-center justify-center gap-2 whitespace-nowrap disabled:opacity-60 cursor-pointer"
               >
-                <Fingerprint className="w-5 h-5 shrink-0" />
+                <Fingerprint className="w-4 h-4 shrink-0" />
                 <span className="whitespace-nowrap">
                   {verifyingBiometric
                     ? isEn
-                      ? 'Waiting for verification...'
-                      : 'กำลังรอการสแกนจากอุปกรณ์...'
+                      ? 'Verifying...'
+                      : 'กำลังรอการสแกน...'
                     : isEn
-                    ? 'Unlock with Fingerprint / Face'
+                    ? 'Unlock with Biometrics'
                     : 'ปลดล็อกด้วยลายนิ้วมือ / ใบหน้า'}
                 </span>
               </button>
