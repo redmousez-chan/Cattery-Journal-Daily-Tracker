@@ -1458,6 +1458,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               <CatLivingRoom
                 embedded
                 cats={ownedCurrentCats}
+                goals={state.goals}
                 isPro={isPro}
                 onRequestPro={onRequestPro}
                 selectedCatId={focusedMiniCat?.id || ''}
@@ -3199,6 +3200,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                         celebrateAllTick={heroCelebrateTick}
                         heartBurst={heroHeartBurst}
                         cats={ownedCurrentCats}
+                        goals={state.goals}
                         isPro={isPro}
                         onRequestPro={onRequestPro}
                         selectedCatId={focusedMiniCat?.id || ''}

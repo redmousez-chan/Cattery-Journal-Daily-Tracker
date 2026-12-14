@@ -46,8 +46,11 @@ import {
 import {
   buildDemoAppState,
   clearDemoModeBackup,
+  clearDemoStorageCache,
   isDemoModeStored,
   readRealBackupSnapshot,
+  readUntouchedRealStorageState,
+  saveDemoStateToStorage,
   saveRealBackupSnapshot,
   setDemoModeStored,
 } from './data/demoSeedData';
@@ -276,6 +279,7 @@ export default function App() {
     togglePlaceCatParkItem,
     feedCat,
     petCat,
+    playWithCat,
     awardCatTaskXp,
     renameCat,
     moveCatPosition,
@@ -630,13 +634,16 @@ export default function App() {
       saveRealBackupSnapshot(cur);
     }
     suppressFishToastUntilRef.current = Date.now() + 1800;
+    // Force reset ONLY demo_* cache keys so the latest 30-day demo roster loads immediately
+    clearDemoStorageCache();
+    clearDemoMilestoneState();
     isDemoModeRef.current = true;
     setIsDemoMode(true);
     setDemoModeStored(true);
-    clearDemoMilestoneState();
     skipNextAutoPushRef.current = true;
     setCloudPendingOfflineSync(false);
     const demoState = buildDemoAppState(cur, cur.language);
+    saveDemoStateToStorage(demoState);
     restoreState(demoState);
     showActionToast(
       cur.language === 'en'
@@ -650,16 +657,19 @@ export default function App() {
 
   const handleExitDemoMode = useCallback(() => {
     const cur = latestStateRef.current;
-    const backup = readRealBackupSnapshot();
+    // Prefer untouched real user storage first, then fall back to saved real backup snapshot
+    const realState = readUntouchedRealStorageState() || readRealBackupSnapshot();
+    clearDemoStorageCache();
     clearDemoModeBackup();
     clearDemoMilestoneState();
     suppressFishToastUntilRef.current = Date.now() + 1800;
     isDemoModeRef.current = false;
     setIsDemoMode(false);
+    setDemoModeStored(false);
     skipNextAutoPushRef.current = true;
-    if (backup) {
+    if (realState) {
       restoreState({
-        ...backup,
+        ...realState,
         language: cur.language,
         fontSize: cur.fontSize,
         theme: cur.theme,
@@ -683,7 +693,9 @@ export default function App() {
       if (isDemoModeRef.current) {
         suppressFishToastUntilRef.current = Date.now() + 1800;
         skipNextAutoPushRef.current = true;
+        clearDemoStorageCache();
         const rebuiltDemo = buildDemoAppState(latestStateRef.current, lang);
+        saveDemoStateToStorage(rebuiltDemo);
         restoreState(rebuiltDemo);
         return;
       }
@@ -3724,6 +3736,7 @@ export default function App() {
             onResetLayout={resetCatteryConfig}
             onFeedCat={feedCat}
             onPetCat={petCat}
+            onPlayWithCat={playWithCat}
             onRenameCat={renameCat}
             onChallengeGoalUpgrade={(goalId) => challengeGoalUpgrade(goalId)}
             onDismissChubbyChallenge={dismissChubbyChallenge}

@@ -15,11 +15,13 @@ import {
   CAT_COATS,
   DIMENSION_MAP,
   HORIZON_META,
+  getCatBodyScore,
   getCatCareStatus,
   getCatPlumpness,
   getCatStageInfo,
   getGentleSisterCheckinFeedback,
   getGoalMiniAmount,
+  getGoalProgressPercent,
   isCatChubby,
 } from '../data/dimensions';
 import { getLogicalTodayKey } from '../utils/logicalDate';
@@ -251,6 +253,8 @@ export const GoalDetailModal: React.FC<GoalDetailModalProps> = ({
                     coat={goal.catCoat}
                     stage={stageInfo ? stageInfo.stage : 1}
                     chubby={chubby}
+                    bodyScore={cat ? getCatBodyScore(cat) : undefined}
+                    progressPercent={isCatUnlocked ? getGoalProgressPercent(goal) : undefined}
                     plumpness={cat ? getCatPlumpness(cat, Boolean(care?.isThin)) : 0}
                     thin={care?.isThin}
                     fullness={cat?.fullness}

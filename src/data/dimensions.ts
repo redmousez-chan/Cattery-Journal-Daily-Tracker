@@ -2700,21 +2700,108 @@ export function getCatStageInfo(xp: number): CatStageInfo {
   return CAT_STAGES[stage - 1];
 }
 
+export const DEFAULT_CAT_BODY_SCORE = 50;
+export const CAT_SLIM_BODY_THRESHOLD = 30;
+export const CAT_CHUBBY_BODY_THRESHOLD = 75;
+
+export type CatBodyCondition = 'slim' | 'healthy' | 'chubby';
+export type CatAgeStageId = 'kitten' | 'junior' | 'adult';
+
+export interface CatAgeStageInfo {
+  id: CatAgeStageId;
+  scale: number;
+  labelTh: string;
+  labelEn: string;
+  rangeLabel: string;
+  hasCrown: boolean;
+  progressPercent: number;
+}
+
+export function getGoalProgressPercent(goal?: Pick<Goal, 'currentProgress' | 'totalTarget'> | null): number {
+  if (!goal || !goal.totalTarget || goal.totalTarget <= 0) return 0;
+  return Math.min(100, Math.max(0, Math.round(((goal.currentProgress || 0) / goal.totalTarget) * 100)));
+}
+
+export function getCatAgeStageFromProgress(progressPercent = 0): CatAgeStageInfo {
+  const pct = Math.min(100, Math.max(0, Math.round(Number.isFinite(progressPercent) ? progressPercent : 0)));
+  if (pct <= 33) {
+    return {
+      id: 'kitten',
+      scale: 0.7,
+      labelTh: 'วัยลูกแมว',
+      labelEn: 'Kitten',
+      rangeLabel: '0–33%',
+      hasCrown: false,
+      progressPercent: pct,
+    };
+  }
+  if (pct <= 79) {
+    return {
+      id: 'junior',
+      scale: 0.85,
+      labelTh: 'วัยแมวรุ่น',
+      labelEn: 'Junior Cat',
+      rangeLabel: '34–79%',
+      hasCrown: false,
+      progressPercent: pct,
+    };
+  }
+  return {
+    id: 'adult',
+    scale: 1.0,
+    labelTh: 'วัยแมวโตเต็มวัย',
+    labelEn: 'Adult Cat',
+    rangeLabel: '80–100%',
+    hasCrown: pct >= 100,
+    progressPercent: pct,
+  };
+}
+
+export function getCatBodyScore(cat: CompanionCat): number {
+  if (cat.isSecret) return DEFAULT_CAT_BODY_SCORE;
+  if (typeof cat.bodyScore === 'number' && Number.isFinite(cat.bodyScore)) {
+    return Math.min(100, Math.max(0, Math.round(cat.bodyScore)));
+  }
+  if (cat.fullness <= 25) return 24;
+  if ((cat.overfedScore ?? 0) >= 1 || cat.fullness >= 85) {
+    return Math.min(100, Math.round(78 + (cat.overfedScore ?? 0) * 4));
+  }
+  return DEFAULT_CAT_BODY_SCORE;
+}
+
+export function getCatBodyCondition(cat: CompanionCat): CatBodyCondition {
+  if (!cat.unlocked || cat.isSecret) return 'healthy';
+  const score = getCatBodyScore(cat);
+  if (score < CAT_SLIM_BODY_THRESHOLD) return 'slim';
+  if (score > CAT_CHUBBY_BODY_THRESHOLD) return 'chubby';
+  return 'healthy';
+}
+
+export function getCatBodyConditionLabel(condition: CatBodyCondition, isEn: boolean): string {
+  if (condition === 'slim') return isEn ? 'Thin & Hungry' : 'ผอมโซ';
+  if (condition === 'chubby') return isEn ? 'Chubby' : 'อ้วนกลม';
+  return isEn ? 'Healthy Fit' : 'หุ่นสมส่วน';
+}
+
 export function isCatChubby(cat: CompanionCat): boolean {
-  if (!cat.unlocked || cat.isRunaway) return false;
-  return cat.fullness >= 85 || (cat.overfedScore ?? 0) >= 1;
+  if (!cat.unlocked || cat.isRunaway || cat.isSecret) return false;
+  return getCatBodyScore(cat) > CAT_CHUBBY_BODY_THRESHOLD;
 }
 
 /**
  * Continuous plumpness factor (-0.5 thin .. 0 balanced .. 1.5 very round/chubby)
- * that grows smoothly with fullness & portion-weighted meals eaten.
+ * synced with bodyScore (<30 slim, 30..75 healthy, >75 chubby).
  */
 export function getCatPlumpness(cat: CompanionCat, isThin = false): number {
-  if (!cat.unlocked || cat.isRunaway) return 0;
-  if (isThin) return -0.5;
-  const fullnessComponent = Math.max(0, (cat.fullness - 40) / 60) * 0.55;
-  const overfedComponent = Math.min(0.95, (cat.overfedScore ?? 0) * 0.24);
-  return Math.round(Math.min(1.5, fullnessComponent + overfedComponent) * 100) / 100;
+  if (!cat.unlocked || cat.isRunaway || cat.isSecret) return 0;
+  const score = getCatBodyScore(cat);
+  if (isThin || score < CAT_SLIM_BODY_THRESHOLD) return -0.5;
+  if (score > CAT_CHUBBY_BODY_THRESHOLD) {
+    const excessRatio = (score - CAT_CHUBBY_BODY_THRESHOLD) / (100 - CAT_CHUBBY_BODY_THRESHOLD);
+    return Math.round((0.8 + excessRatio * 0.7) * 100) / 100;
+  }
+  const healthyRatio = (score - CAT_SLIM_BODY_THRESHOLD) / (CAT_CHUBBY_BODY_THRESHOLD - CAT_SLIM_BODY_THRESHOLD);
+  return Math.round(healthyRatio * 0.45 * 100) / 100;
 }
 
 export function getCatBodyLabel(
@@ -2722,11 +2809,10 @@ export function getCatBodyLabel(
   isThin: boolean,
   isEn: boolean
 ): string {
-  if (isThin) return isEn ? 'Thin & Hungry' : 'ผอมหิว';
-  if (plumpness >= 1.15) return isEn ? 'Super Plump' : 'กลมตุ้ยสุดๆ';
-  if (plumpness >= 0.72) return isEn ? 'Chubby' : 'อ้วนตุ้ยนุ้ย';
-  if (plumpness >= 0.38) return isEn ? 'Well-Fed' : 'อิ่มแน่นกำลังดี';
-  return isEn ? 'Healthy Fit' : 'สมส่วนแข็งแรง';
+  if (isThin || plumpness < 0) return isEn ? 'Thin & Hungry' : 'ผอมโซ';
+  if (plumpness >= 1.15) return isEn ? 'Super Chubby' : 'อ้วนกลมตุ้ยนุ้ย';
+  if (plumpness >= 0.75) return isEn ? 'Chubby' : 'อ้วนกลม';
+  return isEn ? 'Healthy Fit' : 'หุ่นสมส่วน';
 }
 
 /** Unlock Cozy Bedroom (2nd scene) when user has 6 or more unlocked personal cats */
@@ -2785,7 +2871,11 @@ export function getCatCareStatus(
   const daysSinceCare = Math.max(0, rawDaysSinceCare - restDaysCount);
   const isRunaway = Boolean(cat.isRunaway);
   const isRestDayActive = Boolean(options?.isRestDay || options?.dailyLogs?.[todayKey]?.restDay);
-  const isThin = !isRunaway && !isRestDayActive && (cat.fullness <= 28 || daysSinceCare >= 4);
+  const bodyScore = getCatBodyScore(cat);
+  const isThin =
+    !isRunaway &&
+    !isRestDayActive &&
+    (bodyScore < CAT_SLIM_BODY_THRESHOLD || cat.fullness <= 28 || daysSinceCare >= 4);
   const isWarningBeforeRunaway =
     !isRunaway && !isRestDayActive && (daysSinceCare >= 4 || cat.fullness <= 25);
   const daysUntilRunaway = isRunaway ? 0 : Math.max(1, 7 - daysSinceCare);

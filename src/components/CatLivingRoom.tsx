@@ -9,9 +9,11 @@ import {
   CAT_BEDROOM_UNLOCK_THRESHOLD,
   CAT_GARDEN_UNLOCK_THRESHOLD,
   CAT_STUDY_UNLOCK_THRESHOLD,
+  getCatBodyScore,
   getCatCareStatus,
   getCatPlumpness,
   getCatStageInfo,
+  getGoalProgressPercent,
   isCatChubby,
 } from '../data/dimensions';
 import {
@@ -21,7 +23,7 @@ import {
   getSceneDepthZIndex,
 } from '../data/githubAssets';
 import { getLogicalTodayKey } from '../utils/logicalDate';
-import type { AppLanguage, CatSanctuaryScene, CompanionCat } from '../types/journal';
+import type { AppLanguage, CatSanctuaryScene, CompanionCat, Goal } from '../types/journal';
 import type { ProPaywallReason } from '../services/proEntitlement';
 import { CatSvg, type CatAnimState } from './CatSvg';
 
@@ -30,6 +32,8 @@ export type CatZoneAssignment = CatSanctuaryScene | 'resting';
 
 interface CatLivingRoomProps {
   cats: CompanionCat[];
+  /** Linked goals for computing each cat's age-stage size (0-33% Kitten, 34-79% Junior, 80-100% Adult + Crown) */
+  goals?: Goal[];
   /** Total unlocked personal cats (0–5: Room, 6–11: +Bedroom, 12–17: +Garden, 18+: +Study Room) */
   unlockedCatCount?: number;
   selectedCatId: string;
@@ -140,18 +144,11 @@ function hasCustomPositionInScene(cat: CompanionCat, s: CatSanctuaryScene): bool
   return Boolean(getCatSceneCustomPos(cat, s));
 }
 
-function resolveCatHeightPercent(
-  pose: CatAnimState,
-  isChubby: boolean,
-  fullness: number
-): number {
+function resolveCatHeightPercent(pose: CatAnimState): number {
   if (pose === 'sleeping' || pose === 'sleepingCurled' || pose === 'sleepingBellyUp') {
-    return 22;
-  }
-  if (isChubby || fullness >= 85) {
     return 24;
   }
-  return 26;
+  return 28;
 }
 
 /**
@@ -302,6 +299,7 @@ function buildCappedCatZones(
 
 export const CatLivingRoom: React.FC<CatLivingRoomProps> = ({
   cats,
+  goals = [],
   unlockedCatCount,
   selectedCatId,
   onSelectCat,
@@ -326,6 +324,13 @@ export const CatLivingRoom: React.FC<CatLivingRoomProps> = ({
 }) => {
   const isEn = language === 'en';
   const todayKey = getLogicalTodayKey();
+  const goalProgressById = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const g of goals) {
+      map.set(g.id, getGoalProgressPercent(g));
+    }
+    return map;
+  }, [goals]);
   const [isCelebratingAll, setIsCelebratingAll] = useState(false);
   const [activeHeartCatId, setActiveHeartCatId] = useState<string | null>(null);
   const [showAllNameTags, setShowAllNameTags] = useState(false);
@@ -852,7 +857,13 @@ export const CatLivingRoom: React.FC<CatLivingRoomProps> = ({
             ? spontaneousAction.action
             : pose.activity;
 
-        const catHeightPercent = resolveCatHeightPercent(activePose, chubby, cat.fullness);
+        const catHeightPercent = resolveCatHeightPercent(activePose);
+        const catBodyScore = getCatBodyScore(cat);
+        const catGoalProgress = cat.isSecret
+          ? undefined
+          : goalProgressById.has(cat.goalId)
+          ? goalProgressById.get(cat.goalId)
+          : cat.hallOfFameFinalPct;
 
         const moodVisualBadge = visualMoodIcons
           ? isCelebratingAll || isHeartBurstCat
@@ -980,6 +991,8 @@ export const CatLivingRoom: React.FC<CatLivingRoomProps> = ({
                   stage={stage}
                   animState={activePose}
                   chubby={chubby}
+                  bodyScore={catBodyScore}
+                  progressPercent={catGoalProgress}
                   plumpness={getCatPlumpness(cat, care.isThin)}
                   thin={care.isThin}
                   fullness={cat.fullness}

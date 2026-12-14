@@ -17,6 +17,7 @@ import {
 import type { ProPaywallReason } from '../services/proEntitlement';
 import {
   DIMENSION_MAP,
+  getCatBodyScore,
   getCatStageInfo,
   getGoalMiniAmount,
 } from '../data/dimensions';
@@ -283,6 +284,7 @@ export const UnifiedGoalCard: React.FC<UnifiedGoalCardProps> = (props) => {
         catStage,
         catAnimState,
         catFullness: cat?.fullness,
+        catBodyScore: cat ? getCatBodyScore(cat) : undefined,
         catSeed: cat?.id || goal.id,
         isCatLocked,
         isPeriodComplete: periodStatus.isComplete,
@@ -654,6 +656,8 @@ export const UnifiedGoalCard: React.FC<UnifiedGoalCardProps> = (props) => {
               coat={derived.catCoat}
               stage={derived.catStage}
               animState={derived.catAnimState}
+              bodyScore={'catBodyScore' in derived ? derived.catBodyScore : undefined}
+              progressPercent={derived.isCatLocked ? undefined : derived.totalPct}
               fullness={'catFullness' in derived ? derived.catFullness : undefined}
               locked={derived.isCatLocked}
               variantSeed={derived.catSeed}

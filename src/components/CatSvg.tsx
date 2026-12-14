@@ -1,6 +1,16 @@
-import React, { useId, useState } from 'react';
-import { CAT_COATS, SECRET_CAT_MAP } from '../data/dimensions';
-import { getCatSpriteUrl, type CatSpritePose } from '../data/githubAssets';
+import React, { useEffect, useId, useState } from 'react';
+import {
+  CAT_CHUBBY_BODY_THRESHOLD,
+  CAT_COATS,
+  CAT_SLIM_BODY_THRESHOLD,
+  SECRET_CAT_MAP,
+  getCatAgeStageFromProgress,
+} from '../data/dimensions';
+import {
+  getCatSpriteRemoteFallbackUrl,
+  getCatSpriteUrl,
+  type CatSpritePose,
+} from '../data/githubAssets';
 import type { CatCoat, CatStage, SecretCatId } from '../types/journal';
 
 export type CatAnimState =
@@ -24,7 +34,11 @@ interface CatSvgProps {
   stage?: CatStage;
   animState?: CatAnimState;
   chubby?: boolean;
-  /** Optional direct fullness (0..100) for automatic chubby (>=85) / slim (<=25) sprite selection */
+  /** Body condition score 0..100 (<30 slim sprite, 30..75 normal, >75 chubby sprite) */
+  bodyScore?: number;
+  /** Linked goal progress 0..100 (0-33% Kitten 70%, 34-79% Junior 85%, 80-100% Adult 100% + crown at 100%) */
+  progressPercent?: number;
+  /** Optional direct fullness (0..100) fallback when bodyScore is not passed */
   fullness?: number;
   /** Continuous plumpness (-0.5 thin .. 0 normal .. 1.5 very plump) */
   plumpness?: number;
@@ -42,14 +56,18 @@ interface CatSvgProps {
 
 function resolveCatSpritePose({
   animState,
+  bodyScore,
   fullness,
   chubby,
   thin,
+  isSecret,
 }: {
   animState: CatAnimState;
+  bodyScore?: number;
   fullness?: number;
   chubby?: boolean;
   thin?: boolean;
+  isSecret?: boolean;
 }): CatSpritePose {
   if (
     animState === 'sleeping' ||
@@ -58,6 +76,25 @@ function resolveCatSpritePose({
   ) {
     return 'sleep';
   }
+
+  if (!isSecret) {
+    const isChubbyBody =
+      typeof bodyScore === 'number'
+        ? bodyScore > CAT_CHUBBY_BODY_THRESHOLD
+        : Boolean(chubby) || (typeof fullness === 'number' && fullness >= 85);
+    const isSlimBody =
+      typeof bodyScore === 'number'
+        ? bodyScore < CAT_SLIM_BODY_THRESHOLD
+        : Boolean(thin) || (typeof fullness === 'number' && fullness <= 25) || animState === 'hungry';
+
+    if (isChubbyBody) {
+      return 'chubby';
+    }
+    if (isSlimBody) {
+      return 'slim';
+    }
+  }
+
   if (
     animState === 'happy' ||
     animState === 'eating' ||
@@ -66,12 +103,6 @@ function resolveCatSpritePose({
   ) {
     return 'happy';
   }
-  if ((typeof fullness === 'number' && fullness >= 85) || chubby) {
-    return 'chubby';
-  }
-  if ((typeof fullness === 'number' && fullness <= 25) || thin || animState === 'hungry') {
-    return 'slim';
-  }
   return 'idle';
 }
 
@@ -79,6 +110,8 @@ export const CatSvg: React.FC<CatSvgProps> = ({
   coat,
   animState = 'idle',
   chubby = false,
+  bodyScore,
+  progressPercent,
   fullness,
   thin = false,
   locked = false,
@@ -88,11 +121,25 @@ export const CatSvg: React.FC<CatSvgProps> = ({
   className = '',
 }) => {
   const uid = useId().replace(/:/g, '');
-  const [fallbackToIdle, setFallbackToIdle] = useState(false);
+  // 0 = local sprite for resolved pose, 1 = remote GitHub fallback for same pose, 2 = local idle sprite
+  const [fallbackStep, setFallbackStep] = useState<0 | 1 | 2>(0);
 
   const safeCoat: CatCoat = coat in CAT_COATS ? coat : 'calico';
   const coatMeta = CAT_COATS[safeCoat];
   const secretMeta = secretId ? SECRET_CAT_MAP[secretId] : undefined;
+
+  const targetPose = resolveCatSpritePose({
+    animState,
+    bodyScore,
+    fullness,
+    chubby,
+    thin,
+    isSecret: Boolean(secretId),
+  });
+
+  useEffect(() => {
+    setFallbackStep(0);
+  }, [safeCoat, secretId, targetPose]);
 
   // Mystery silhouette for locked Secret Cats
   if (locked && secretId) {
@@ -244,15 +291,19 @@ export const CatSvg: React.FC<CatSvgProps> = ({
     );
   }
 
-  const pose = fallbackToIdle
-    ? 'idle'
-    : resolveCatSpritePose({ animState, fullness, chubby, thin });
+  const spriteUrl =
+    fallbackStep === 0
+      ? getCatSpriteUrl({ coat: safeCoat, secretId, pose: targetPose })
+      : fallbackStep === 1
+      ? getCatSpriteRemoteFallbackUrl({ coat: safeCoat, secretId, pose: targetPose })
+      : getCatSpriteUrl({ coat: safeCoat, secretId, pose: 'idle' });
 
-  const spriteUrl = getCatSpriteUrl({
-    coat: safeCoat,
-    secretId,
-    pose,
-  });
+  const ageStage =
+    !secretId && typeof progressPercent === 'number'
+      ? getCatAgeStageFromProgress(progressPercent)
+      : null;
+  const ageScale = ageStage ? ageStage.scale : 1;
+  const showCompletionCrown = Boolean(ageStage?.hasCrown);
 
   const motionClass =
     animState === 'eating'
@@ -270,6 +321,7 @@ export const CatSvg: React.FC<CatSvgProps> = ({
       : '';
 
   const altText = secretMeta ? secretMeta.breedTh : coatMeta.breedTh;
+  const crownFontSize = fillHeight ? 'text-sm sm:text-base' : size >= 100 ? 'text-xl' : size >= 60 ? 'text-sm' : 'text-[10px]';
 
   return (
     <div
@@ -278,20 +330,43 @@ export const CatSvg: React.FC<CatSvgProps> = ({
         fillHeight ? 'h-full aspect-square' : ''
       } ${motionClass} ${className}`}
     >
-      <img
-        src={spriteUrl}
-        alt={altText}
-        loading={fillHeight ? 'eager' : 'lazy'}
-        decoding="async"
-        draggable={false}
-        referrerPolicy="no-referrer"
-        onError={() => {
-          if (!fallbackToIdle && pose !== 'idle') {
-            setFallbackToIdle(true);
-          }
-        }}
-        className="w-full h-full object-contain object-bottom pointer-events-none select-none drop-shadow-[0_2px_3px_rgba(0,0,0,0.14)]"
-      />
+      <div
+        style={
+          ageScale !== 1
+            ? {
+                transform: `scale(${ageScale})`,
+                transformOrigin: 'bottom center',
+              }
+            : undefined
+        }
+        className="relative w-full h-full flex items-end justify-center transition-transform duration-300"
+      >
+        {showCompletionCrown && (
+          <span
+            aria-label="เป้าหมายสำเร็จ 100%"
+            title="เป้าหมายสำเร็จ 100% — วัยแมวโตเต็มวัย"
+            className={`pointer-events-none absolute -top-2 left-1/2 -translate-x-1/2 z-20 leading-none drop-shadow-[0_2px_4px_rgba(180,120,0,0.45)] ${crownFontSize}`}
+          >
+            👑
+          </span>
+        )}
+        <img
+          src={spriteUrl}
+          alt={altText}
+          loading={fillHeight ? 'eager' : 'lazy'}
+          decoding="async"
+          draggable={false}
+          referrerPolicy="no-referrer"
+          onError={() => {
+            if (fallbackStep === 0) {
+              setFallbackStep(targetPose === 'idle' ? 1 : 1);
+            } else if (fallbackStep === 1 && targetPose !== 'idle') {
+              setFallbackStep(2);
+            }
+          }}
+          className="w-full h-full object-contain object-bottom pointer-events-none select-none drop-shadow-[0_2px_3px_rgba(0,0,0,0.14)]"
+        />
+      </div>
     </div>
   );
 };

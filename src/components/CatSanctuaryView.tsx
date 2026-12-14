@@ -51,11 +51,15 @@ import {
   SECRET_CAT_MAP,
   getBondingInfo,
   getCanonicalCatDimension,
-  getCatBodyLabel,
+  getCatAgeStageFromProgress,
+  getCatBodyCondition,
+  getCatBodyConditionLabel,
+  getCatBodyScore,
   getCatCareStatus,
   getCatCoatMeta,
   getCatPlumpness,
   getCatStageInfo,
+  getGoalProgressPercent,
   getHallOfFameEligibility,
   isCatChubby,
   pickUniqueCatName,
@@ -143,6 +147,7 @@ interface CatSanctuaryViewProps {
   onResetLayout?: () => void;
   onFeedCat: (catId: string, portion: FeedPortionType) => void;
   onPetCat: (catId: string) => void;
+  onPlayWithCat?: (catId: string) => void;
   onRenameCat: (catId: string, name: string) => void;
   onChallengeGoalUpgrade: (goalId: string) => void;
   onDismissChubbyChallenge: (catId: string) => void;
@@ -217,6 +222,7 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
   language = 'th',
   onFeedCat,
   onPetCat,
+  onPlayWithCat,
   onRenameCat,
   onChallengeGoalUpgrade,
   onDismissChubbyChallenge,
@@ -643,12 +649,18 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
     activeCat && !activeCat.isSecret
       ? getCatPlumpness(activeCat, Boolean(activeCatCare?.isThin))
       : 0;
+  const activeCatBodyScore = activeCat ? getCatBodyScore(activeCat) : 50;
+  const activeCatBodyCondition = activeCat ? getCatBodyCondition(activeCat) : 'healthy';
+  const activeCatGoalPct = activeGoal
+    ? getGoalProgressPercent(activeGoal)
+    : activeCat?.hallOfFameFinalPct ?? 0;
+  const activeCatAgeStage = getCatAgeStageFromProgress(activeCatGoalPct);
   const activeCatBodyLabel = activeCat?.isSecret
     ? isEn
       ? 'Always Cheerful'
       : 'อารมณ์ดีเสมอ'
     : activeCat
-    ? getCatBodyLabel(activeCatPlumpness, Boolean(activeCatCare?.isThin), isEn)
+    ? getCatBodyConditionLabel(activeCatBodyCondition, isEn)
     : '';
   const activeCatFood = activeCat?.foodUnits ?? 0;
   const activeSecretMeta = activeCat?.secretId ? SECRET_CAT_MAP[activeCat.secretId] : null;
@@ -816,6 +828,71 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
         : isEn
         ? `Purr~ ${activeCat.name} loves the pets! (+8 Happiness)`
         : `เมี้ยว~ ${activeCat.name} อารมณ์ดีมาก (+8 ความสุข)`
+    );
+  };
+
+  const handlePlayWithToy = () => {
+    if (!activeCat || !activeCat.unlocked || activeCatCare?.isRunaway) return;
+    const prevScore = getCatBodyScore(activeCat);
+    if (onPlayWithCat) {
+      onPlayWithCat(activeCat.id);
+    } else {
+      onPetCat(activeCat.id);
+    }
+    const nextTick = Date.now();
+    setFeedHeartBurst({ catId: activeCat.id, tick: nextTick });
+    const playSpeech = isEn
+      ? prevScore > 75
+        ? 'Zoomies! So fun burning off those extra treats 🧶'
+        : 'Yay! Playing with toys is the best 🧶'
+      : prevScore > 75
+      ? 'เย้~ วิ่งไล่ไม้ตกแมวสนุกมาก พุงยุบลงเลย! 🧶'
+      : 'เย้~ เล่นของเล่นสนุกจัง! วิ่งออกกำลังกายกัน 🧶';
+    setSpeechBubble({ catId: activeCat.id, text: playSpeech });
+    setCardFeedBubble({ catId: activeCat.id, tick: nextTick, text: playSpeech });
+    if (speechTimerRef.current) window.clearTimeout(speechTimerRef.current);
+    speechTimerRef.current = window.setTimeout(() => {
+      setSpeechBubble((prev) => (prev?.catId === activeCat.id ? null : prev));
+      speechTimerRef.current = null;
+    }, 3200);
+    if (cardBubbleTimerRef.current) window.clearTimeout(cardBubbleTimerRef.current);
+    cardBubbleTimerRef.current = window.setTimeout(() => {
+      setCardFeedBubble((prev) => (prev?.tick === nextTick ? null : prev));
+      cardBubbleTimerRef.current = null;
+    }, 3200);
+
+    const drop = activeCat.isSecret
+      ? 0
+      : prevScore > 75
+      ? 10
+      : prevScore > 40
+      ? Math.min(8, prevScore - 35)
+      : prevScore >= 30
+      ? Math.min(3, prevScore - 30)
+      : 0;
+
+    const msg = activeCat.isSecret
+      ? isEn
+        ? `Sparkle play~ ${activeCat.name} had a blast! (+Bond)`
+        : `เล่นสนุกมาก~ ${activeCat.name} แฮปปี้สุดๆ (+แต้มความผูกพัน)`
+      : drop > 0
+      ? isEn
+        ? `Great exercise! ${activeCat.name} got fitter (-${drop} Body Score · +10 Happiness)`
+        : `ออกกำลังกายสนุกมาก! ${activeCat.name} หุ่นฟิตขึ้น (-${drop} คะแนนรูปร่าง · +10 ความสุข)`
+      : isEn
+      ? `Fun playtime! ${activeCat.name} is super happy (+10 Happiness)`
+      : `เล่นของเล่นสนุกมาก! ${activeCat.name} อารมณ์ดีสุดๆ (+10 ความสุข)`;
+
+    triggerReaction('playing', msg);
+    onActionToast?.(
+      isEn ? `Played with ${activeCat.name} 🧶` : `เล่นของเล่นกับ ${activeCat.name} แล้ว 🧶`,
+      drop > 0
+        ? isEn
+          ? `Body Score -${drop} · Happiness +10`
+          : `คะแนนรูปร่าง -${drop} · ความสุข +10`
+        : isEn
+        ? 'Happiness +10'
+        : 'ความสุข +10'
     );
   };
 
@@ -4099,6 +4176,7 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
 
               <CatLivingRoom
                 cats={activeCats}
+                goals={goals}
                 unlockedCatCount={cats.filter((c) => c.unlocked).length}
                 isPro={isPro}
                 onRequestPro={onRequestPro}
@@ -4237,6 +4315,13 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
               const catBreed = getCatCoatMeta(cat.coat);
               const catChubby = !cat.isSecret && isCatChubby(cat);
               const catPlump = !cat.isSecret ? getCatPlumpness(cat, catCare.isThin) : 0;
+              const catBodyScore = getCatBodyScore(cat);
+              const catLinkedGoal = goals.find((g) => g.id === cat.goalId);
+              const catGoalPct = cat.isSecret
+                ? undefined
+                : catLinkedGoal
+                ? getGoalProgressPercent(catLinkedGoal)
+                : cat.hallOfFameFinalPct;
               const catBond = cat.isSecret ? getBondingInfo(cat.bondingXp ?? 0) : null;
               const isSelected = activeCat?.id === cat.id;
 
@@ -4253,7 +4338,11 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                     )
                   )
                 : 100;
-              const bar2Pct = cat.isSecret ? catBond?.pct ?? 0 : stageXpPct;
+              const bar2Pct = cat.isSecret
+                ? catBond?.pct ?? 0
+                : typeof catGoalPct === 'number'
+                ? catGoalPct
+                : stageXpPct;
 
               const isGoldenSpecial = Boolean(cat.isSecret || cat.secretId);
               let statusBadge: { label: string; cls: string } | null = null;
@@ -4331,6 +4420,8 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                         size={48}
                         animState="idle"
                         chubby={catChubby}
+                        bodyScore={catBodyScore}
+                        progressPercent={catGoalPct}
                         plumpness={catPlump}
                         thin={catCare.isThin}
                         fullness={cat.fullness}
@@ -4386,6 +4477,8 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                           className={`h-full rounded-full transition-all ${
                             isGoldenSpecial
                               ? 'bg-[#D4942A]'
+                              : catBodyScore < 30 || bar1Pct <= 25
+                              ? 'bg-rose-500'
                               : bar1Pct < 45
                               ? 'bg-amber-500'
                               : 'bg-[var(--accent)]'
@@ -4532,6 +4625,8 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                           stage={stageInfo.stage}
                           animState={effectiveAnim}
                           chubby={activeCatChubby}
+                          bodyScore={activeCatBodyScore}
+                          progressPercent={activeCat.isSecret ? undefined : activeCatGoalPct}
                           plumpness={activeCatPlumpness}
                           thin={Boolean(activeCatCare?.isThin)}
                           fullness={activeCat.fullness}
@@ -4610,7 +4705,9 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                             <span aria-hidden="true">·</span>
                             <span className="min-w-0">
                               {activeCat.unlocked
-                                ? `${isEn ? coatMeta.breedEn : coatMeta.breedTh} (${isEn ? stageInfo.labelEn : stageInfo.labelTh})`
+                                ? `${isEn ? coatMeta.breedEn : coatMeta.breedTh} · ${
+                                    isEn ? activeCatAgeStage.labelEn : activeCatAgeStage.labelTh
+                                  }${activeCatAgeStage.hasCrown ? ' 👑' : ''}`
                                 : isEn
                                 ? 'Log 1st progress to reveal'
                                 : 'บันทึกความคืบหน้าครั้งแรกเพื่อปลดล็อก'}
@@ -4802,11 +4899,24 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                         <button
                           type="button"
                           onClick={handlePet}
-                          aria-label={isEn ? `Play with ${activeCat.name}` : `เล่นกับ ${activeCat.name}`}
+                          aria-label={isEn ? `Pet ${activeCat.name}` : `ลูบหัว ${activeCat.name}`}
                           className="min-h-[38px] px-3 rounded-xl bg-[#C44D6D] hover:bg-[#AD3E5C] text-white text-xs font-medium inline-flex items-center gap-1.5 transition-colors whitespace-nowrap"
                         >
                           <Heart className="w-3.5 h-3.5 fill-current shrink-0" />
-                          <span>{isEn ? 'Play' : 'เล่นกับน้อง'}</span>
+                          <span>{isEn ? 'Pet' : 'ลูบหัว'}</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={handlePlayWithToy}
+                          aria-label={isEn ? `Play toy / exercise with ${activeCat.name}` : `เล่นของเล่น / ออกกำลังกายกับ ${activeCat.name}`}
+                          className={`min-h-[38px] px-3 rounded-xl text-xs font-medium inline-flex items-center gap-1.5 transition-colors whitespace-nowrap ${
+                            activeCatChubby
+                              ? 'bg-[#2F6B4F] hover:bg-[#25573F] text-white shadow-xs'
+                              : 'bg-[#EEF6F1] dark:bg-[#1E3328] text-[#2F6B4F] dark:text-[#7AC49D] border border-[#2F6B4F]/25 hover:border-[#2F6B4F]'
+                          }`}
+                        >
+                          <span aria-hidden="true">🧶</span>
+                          <span>{isEn ? 'Play / Exercise' : 'เล่นของเล่น / ออกกำลังกาย'}</span>
                         </button>
                         <button
                           type="button"
@@ -5000,22 +5110,21 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                           {isEn ? CAT_COATS[activeCat.coat].breedEn : CAT_COATS[activeCat.coat].breedTh}
                         </span>
                         {' · '}
-                        <span>
-                          {isEn
-                            ? DIMENSION_MAP[getCanonicalCatDimension(activeCat)].labelEn
-                            : DIMENSION_MAP[getCanonicalCatDimension(activeCat)].labelTh}
+                        <span className="font-medium text-[#2F6B4F] dark:text-[#7AC49D]">
+                          {isEn ? activeCatAgeStage.labelEn : activeCatAgeStage.labelTh}
+                          {activeCatAgeStage.hasCrown ? ' 👑' : ''}
                         </span>
                         {' · '}
                         <span
                           className={`font-medium ${
-                            activeCatCare?.isThin
+                            activeCatBodyCondition === 'slim'
                               ? 'text-rose-600 dark:text-rose-300'
-                              : activeCatPlumpness >= 0.72
+                              : activeCatBodyCondition === 'chubby'
                               ? 'text-[#C26D27]'
                               : 'text-[#1E2A22] dark:text-[#EDF2EE]'
                           }`}
                         >
-                          {activeCatBodyLabel}
+                          {activeCatBodyLabel} ({activeCatBodyScore}/100)
                         </span>
                       </>
                     )}
@@ -5141,6 +5250,8 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                       stage={stageInfo.stage}
                       animState={effectiveAnim}
                       chubby={activeCatChubby}
+                      bodyScore={activeCatBodyScore}
+                      progressPercent={activeCat.isSecret ? undefined : activeCatGoalPct}
                       plumpness={activeCatPlumpness}
                       thin={Boolean(activeCatCare?.isThin)}
                       fullness={activeCat.fullness}
@@ -5234,6 +5345,30 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                       <Heart className="w-4 h-4 fill-current" />
                     </button>
                   </div>
+
+                  {/* Dedicated Play with Toy / Exercise Button (reduces bodyScore when chubby & boosts happiness) */}
+                  <button
+                    type="button"
+                    onClick={handlePlayWithToy}
+                    className={`w-full min-h-[40px] px-3 py-1.5 rounded-xl text-xs font-semibold flex items-center justify-center gap-2 transition-all active:scale-[0.99] cursor-pointer ${
+                      activeCatChubby
+                        ? 'bg-[#2F6B4F] hover:bg-[#25573F] text-white shadow-xs'
+                        : 'bg-white/95 dark:bg-[#17211C]/95 border border-[#2F6B4F]/30 text-[#2F6B4F] dark:text-[#7AC49D] hover:border-[#2F6B4F]'
+                    }`}
+                  >
+                    <span aria-hidden="true" className="text-sm leading-none">
+                      🧶
+                    </span>
+                    <span>
+                      {isEn
+                        ? activeCatChubby
+                          ? 'Play with Toy / Exercise (Slim Down!)'
+                          : 'Play with Toy / Exercise'
+                        : activeCatChubby
+                        ? 'เล่นของเล่น / ออกกำลังกาย (ลดหุ่นให้น้องสมส่วน!)'
+                        : 'เล่นของเล่น / ออกกำลังกาย'}
+                    </span>
+                  </button>
                 </div>
               )}
             </div>
@@ -5293,6 +5428,53 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                   </div>
                 </div>
               </div>
+
+              {/* Row 1.5: Body Condition Score (0..100: <30 Slim, 30..75 Healthy, >75 Chubby) & Age Stage (Goal %) */}
+              {!activeCat.isSecret && (
+                <div className="rounded-xl bg-[#FAF8F4] dark:bg-white/[0.04] border border-black/6 dark:border-white/8 px-3 py-2 space-y-1.5">
+                  <div className="flex flex-wrap items-center justify-between gap-1.5 text-xs">
+                    <span className="font-semibold text-[#1A2620] dark:text-white inline-flex items-center gap-1.5">
+                      <span>{isEn ? 'Body Shape' : 'รูปร่างน้องแมว'}</span>
+                      <span
+                        className={`px-1.5 py-0.5 rounded-md text-[10px] font-bold ${
+                          activeCatBodyCondition === 'slim'
+                            ? 'bg-rose-500/15 text-rose-700 dark:text-rose-300'
+                            : activeCatBodyCondition === 'chubby'
+                            ? 'bg-amber-500/15 text-amber-800 dark:text-amber-300'
+                            : 'bg-[#2F6B4F]/15 text-[#2F6B4F] dark:text-[#7AC49D]'
+                        }`}
+                      >
+                        {activeCatBodyLabel}
+                      </span>
+                    </span>
+                    <span className="font-mono-num text-[11px] font-bold text-[#5E6B63] dark:text-[#98A69D]">
+                      {activeCatBodyScore}/100 · {isEn ? activeCatAgeStage.labelEn : activeCatAgeStage.labelTh} ({activeCatGoalPct}%)
+                      {activeCatAgeStage.hasCrown ? ' 👑' : ''}
+                    </span>
+                  </div>
+                  <div className="relative h-2 rounded-full bg-black/8 dark:bg-white/10 overflow-hidden">
+                    <div
+                      className="absolute inset-y-0 left-[30%] w-[45%] bg-[#2F6B4F]/15 dark:bg-[#7AC49D]/15"
+                      aria-hidden="true"
+                    />
+                    <div
+                      className={`h-full rounded-full transition-all duration-300 ${
+                        activeCatBodyCondition === 'slim'
+                          ? 'bg-rose-500'
+                          : activeCatBodyCondition === 'chubby'
+                          ? 'bg-amber-500'
+                          : 'bg-[#2F6B4F]'
+                      }`}
+                      style={{ width: `${activeCatBodyScore}%` }}
+                    />
+                  </div>
+                  <div className="flex items-center justify-between text-[10px] text-[#5E6B63] dark:text-[#98A69D]">
+                    <span>{isEn ? 'Thin (<30)' : 'ผอมโซ (<30)'}</span>
+                    <span>{isEn ? 'Healthy (30–75)' : 'หุ่นสมส่วน (30–75)'}</span>
+                    <span>{isEn ? 'Chubby (>75)' : 'อ้วนกลม (>75)'}</span>
+                  </div>
+                </div>
+              )}
 
               {/* Row 2: Short Non-Truncating Level / Bonding Bar */}
               {activeCat.isSecret && activeBondingInfo ? (

@@ -17,6 +17,7 @@ import {
   CAT_GARDEN_UNLOCK_THRESHOLD,
   CAT_ROOM_SHOP_MAP,
   CAT_STUDY_UNLOCK_THRESHOLD,
+  DEFAULT_CAT_BODY_SCORE,
   DEFAULT_CATTERY_SECTIONS,
   DEFAULT_DASHBOARD_WIDGETS,
   DEFAULT_GOALS_SECTIONS,
@@ -31,6 +32,7 @@ import {
   detectMealPeriod,
   formatLocalDateKey,
   getBondingInfo,
+  getCatBodyScore,
   getDaysBetweenDateKeys,
   getHallOfFameEligibility,
   getIsoWeekKey,
@@ -43,6 +45,14 @@ import {
   resolveCatCoatForDimension,
 } from '../data/dimensions';
 import { getItemDedicatedScene } from '../data/githubAssets';
+import {
+  DEMO_SEED_VERSION,
+  buildDemoAppState,
+  isDemoModeStored,
+  isDemoStateSnapshot,
+  readDemoStateFromStorage,
+  saveDemoStateToStorage,
+} from '../data/demoSeedData';
 import { clearMemoryTokens, type GoogleFitDailySummary } from '../services/googleWorkspace';
 import {
   HEALTH_DIARY_NOTE_TAG,
@@ -272,6 +282,9 @@ function migrateState(rawInput: Partial<AppState> | null | undefined): AppState 
             : 0,
           unlocked: isUnlocked,
           overfedScore: Number.isFinite(Number(c.overfedScore)) ? Number(c.overfedScore) : 0,
+          bodyScore: Number.isFinite(Number(c.bodyScore))
+            ? Math.max(0, Math.min(100, Math.round(Number(c.bodyScore))))
+            : getCatBodyScore(c as CompanionCat),
         };
       });
 
@@ -323,6 +336,7 @@ function migrateState(rawInput: Partial<AppState> | null | undefined): AppState 
           mealsEaten: idx === 0 ? 0 : 2,
           foodUnits: shouldUnlock ? Math.max(25, perCat) : 0,
           overfedScore: 0,
+          bodyScore: DEFAULT_CAT_BODY_SCORE,
           createdAt: g.createdAt || getLogicalTodayKey(parsed.customDayStart),
         };
       });
@@ -404,6 +418,7 @@ function migrateState(rawInput: Partial<AppState> | null | undefined): AppState 
         unlocked: true,
         fullness: 100,
         happiness: 100,
+        bodyScore: DEFAULT_CAT_BODY_SCORE,
         isRunaway: false,
         bondingXp: c.bondingXp ?? 0,
         bondingLevel: getBondingInfo(c.bondingXp ?? 0).level,
@@ -455,6 +470,7 @@ function migrateState(rawInput: Partial<AppState> | null | undefined): AppState 
     }
 
     let nextFullness = c.fullness;
+    let nextBodyScore = getCatBodyScore(c);
     if (!c.isRunaway && daysToDecay > 0) {
       let decayPerDay = hasPhoenixBuff
         ? Math.max(1, Math.round(baseDecayPerDay * 0.75))
@@ -463,6 +479,11 @@ function migrateState(rawInput: Partial<AppState> | null | undefined): AppState 
         decayPerDay = Math.max(1, Math.round(decayPerDay * 0.8)); // Cozy Homemaker reduces hunger decay by 20%
       }
       nextFullness = Math.max(0, c.fullness - daysToDecay * decayPerDay);
+      const bodyDecayPerDay =
+        nextFullness < 45
+          ? Math.max(5, Math.round(decayPerDay * 0.95))
+          : Math.max(2, Math.round(decayPerDay * 0.5));
+      nextBodyScore = Math.max(10, nextBodyScore - daysToDecay * bodyDecayPerDay);
     }
 
     const shouldRunAway =
@@ -474,6 +495,7 @@ function migrateState(rawInput: Partial<AppState> | null | undefined): AppState 
       return {
         ...c,
         fullness: 0,
+        bodyScore: Math.min(nextBodyScore, 18),
         isRunaway: true,
         runawayAt: c.runawayAt || todayKey,
         lastFullnessDecayDate: todayKey,
@@ -483,6 +505,7 @@ function migrateState(rawInput: Partial<AppState> | null | undefined): AppState 
     return {
       ...c,
       fullness: nextFullness,
+      bodyScore: nextBodyScore,
       lastFullnessDecayDate: daysToDecay > 0 ? todayKey : c.lastFullnessDecayDate,
     };
   });
@@ -813,8 +836,34 @@ function migrateState(rawInput: Partial<AppState> | null | undefined): AppState 
   }
 }
 
+function persistStateByMode(nextState: AppState): void {
+  try {
+    if (isDemoModeStored() || isDemoStateSnapshot(nextState)) {
+      // Strict Data Isolation: Demo Mode NEVER touches real user STORAGE_KEY
+      saveDemoStateToStorage(nextState);
+      return;
+    }
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(nextState));
+  } catch {
+    // Ignore storage quota errors gracefully
+  }
+}
+
 function loadState(): AppState {
   try {
+    if (isDemoModeStored()) {
+      // Strict Data Isolation: In Demo Mode, read strictly from demo_* storage; auto-rebuild if demo seed version updated
+      const cachedDemo = readDemoStateFromStorage();
+      if (cachedDemo && cachedDemo.version === DEMO_SEED_VERSION) {
+        return migrateState(cachedDemo.state);
+      }
+      const initial = createInitialAppState();
+      const storedFont = readStoredFontSize();
+      const baseForDemo = storedFont ? { ...initial, fontSize: storedFont } : initial;
+      const freshDemo = buildDemoAppState(baseForDemo, baseForDemo.language);
+      saveDemoStateToStorage(freshDemo);
+      return migrateState(freshDemo);
+    }
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) {
       const initial = createInitialAppState();
@@ -1330,11 +1379,7 @@ export function useJournalStore() {
   }, [state.customDayStart]);
 
   useEffect(() => {
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-    } catch {
-      // Ignore storage quota errors gracefully
-    }
+    persistStateByMode(state);
   }, [state]);
 
   useEffect(() => {
@@ -1588,6 +1633,7 @@ export function useJournalStore() {
           mealsEaten: 0,
           foodUnits: isVeryFirstGoal ? 25 : 0,
           overfedScore: 0,
+          bodyScore: DEFAULT_CAT_BODY_SCORE,
           createdAt: today,
         };
         const nextCats = [...prev.cats, newCat];
@@ -1928,6 +1974,19 @@ export function useJournalStore() {
         meal: 1.0,
         feast: 1.8,
       };
+      const bodyGainMap: Record<FeedPortionType, number> = {
+        snack: 5,
+        treat: 9,
+        meal: 14,
+        feast: 22,
+      };
+      const currentBodyScore = getCatBodyScore(cat);
+      const extraOverfeedBonus = cat.fullness >= 80 ? 3 : 0;
+      const thinRecoveryBonus = currentBodyScore < 30 ? 4 : 0;
+      const nextBodyScore = Math.min(
+        100,
+        currentBodyScore + bodyGainMap[portionType] + extraOverfeedBonus + thinRecoveryBonus
+      );
       const plumpGain =
         cat.fullness >= 68 || nextFullness >= 82
           ? portionWeightMap[portionType]
@@ -1947,6 +2006,7 @@ export function useJournalStore() {
               mealsEaten: c.mealsEaten + 1,
               foodUnits: Math.max(0, (c.foodUnits || 0) - portion.cost),
               overfedScore: nextOverfedScore,
+              bodyScore: nextBodyScore,
               challengeDismissedAt: alreadyFull ? undefined : c.challengeDismissedAt,
               isRunaway: false,
               runawayWarningDismissedAt: undefined,
@@ -2263,6 +2323,67 @@ export function useJournalStore() {
       return withSecretUnlockCheck(nextState);
     });
   }, [withSecretUnlockCheck]);
+
+  const playWithCat = useCallback(
+    (catId: string) => {
+      setState((prev) => {
+        const today = getLogicalTodayKey(prev.customDayStart);
+        const shadowMult = hasSecretBuff(prev.cats, 'secret_shadow') ? 1.15 : 1;
+        const harmonyMult = hasSecretBuff(prev.cats, 'secret_harmony') ? 1.05 : 1;
+        const happyGain = Math.round(10 * shadowMult);
+        const xpGain = Math.max(3, Math.round(3 * harmonyMult));
+        const bondGain = Math.round(8 * shadowMult);
+
+        const nextState: AppState = {
+          ...prev,
+          totalCatPets: (prev.totalCatPets ?? 0) + 1,
+          points: prev.points + 3,
+          cats: prev.cats.map((c) => {
+            if (c.id !== catId || !c.unlocked || c.isRunaway) return c;
+            if (c.isSecret) {
+              const nextBondXp = (c.bondingXp ?? 0) + bondGain;
+              return {
+                ...c,
+                fullness: 100,
+                happiness: 100,
+                bodyScore: DEFAULT_CAT_BODY_SCORE,
+                bondingXp: nextBondXp,
+                bondingLevel: getBondingInfo(nextBondXp).level,
+                lastPlayedAt: today,
+              };
+            }
+            const currentScore = getCatBodyScore(c);
+            let nextBodyScore = currentScore;
+            if (currentScore > 75) {
+              nextBodyScore = Math.max(35, currentScore - 10);
+            } else if (currentScore > 40) {
+              nextBodyScore = Math.max(35, currentScore - 8);
+            } else if (currentScore >= 30) {
+              nextBodyScore = Math.max(30, currentScore - 3);
+            }
+            const nextOverfed = Math.max(
+              0,
+              Math.round(((c.overfedScore || 0) - 0.8) * 100) / 100
+            );
+            const nextFullness =
+              c.fullness > 32 ? Math.max(28, c.fullness - 4) : c.fullness;
+
+            return {
+              ...c,
+              happiness: Math.min(100, c.happiness + happyGain),
+              xp: c.xp + xpGain,
+              fullness: nextFullness,
+              bodyScore: nextBodyScore,
+              overfedScore: nextOverfed,
+              lastPlayedAt: today,
+            };
+          }),
+        };
+        return withSecretUnlockCheck(nextState);
+      });
+    },
+    [withSecretUnlockCheck]
+  );
 
   const renameCat = useCallback((catId: string, name: string) => {
     const clean = name.trim();
@@ -2754,11 +2875,7 @@ export function useJournalStore() {
               : prev.customTags,
         };
 
-        try {
-          localStorage.setItem(STORAGE_KEY, JSON.stringify(nextState));
-        } catch {
-          // ignore quota errors
-        }
+        persistStateByMode(nextState);
 
         return nextState;
       });
@@ -3321,11 +3438,7 @@ export function useJournalStore() {
         ...prev,
         privacy: mergedPrivacy,
       };
-      try {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(nextState));
-      } catch {
-        // ignore storage quota errors
-      }
+      persistStateByMode(nextState);
       return nextState;
     });
   }, []);
@@ -4962,6 +5075,7 @@ export function useJournalStore() {
           mealsEaten: payload.fedFirstMeal ? 1 : 0,
           foodUnits: remainingFood,
           overfedScore: 0,
+          bodyScore: payload.fedFirstMeal ? 56 : DEFAULT_CAT_BODY_SCORE,
           createdAt: targetDate,
         };
 
@@ -5261,6 +5375,7 @@ export function useJournalStore() {
     logGoalProgress,
     feedCat,
     petCat,
+    playWithCat,
     awardCatTaskXp,
     renameCat,
     moveCatPosition,

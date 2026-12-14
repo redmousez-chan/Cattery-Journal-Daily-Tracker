@@ -132,6 +132,8 @@ export interface CompanionCat {
   mealsEaten: number;
   foodUnits: number; // Goal-specific food bank earned strictly from this cat's goal
   overfedScore?: number; // Increments when fed while already full (triggers chubby state + challenge prompt)
+  bodyScore?: number; // 0..100 body condition score (default 50: <30 slim, 30..75 healthy, >75 chubby)
+  lastPlayedAt?: string; // YYYY-MM-DD last date user played/exercised with this cat
   challengeDismissedAt?: string; // YYYY-MM-DD snooze for chubby goal-upgrade prompt
   lastFedAt?: string;
   lastProgressAt?: string; // YYYY-MM-DD last time linked goal received progress

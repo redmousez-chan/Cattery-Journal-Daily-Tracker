@@ -284,6 +284,19 @@ export function getCatSpriteUrl(options: {
   if (spec.poseUrls) {
     return spec.poseUrls[pose] || spec.poseUrls.idle;
   }
+  return `/${spec.folder}/${spec.fileId}-${pose}.png`;
+}
+
+export function getCatSpriteRemoteFallbackUrl(options: {
+  coat: CatCoat;
+  secretId?: SecretCatId;
+  pose?: CatSpritePose;
+}): string {
+  const pose: CatSpritePose = options.pose || 'idle';
+  const spec =
+    (options.secretId && SECRET_CAT_SPRITE_MAP[options.secretId]) ||
+    CAT_COAT_SPRITE_MAP[options.coat] ||
+    CAT_COAT_SPRITE_MAP.calico;
   return `${GITHUB_ASSET_BASE_URL}/${spec.folder}/${spec.fileId}-${pose}.png`;
 }
 

@@ -22,6 +22,10 @@ import type {
 
 export const DEMO_MODE_ACTIVE_KEY = 'cattery_demo_mode_active_v1';
 export const DEMO_BACKUP_STATE_KEY = 'cattery_demo_real_backup_v1';
+export const DEMO_STATE_STORAGE_KEY = 'demo_app_state_v1';
+export const DEMO_SEED_VERSION_KEY = 'demo_seed_version_v1';
+export const DEMO_SEED_VERSION = '2026-12-14-v3';
+const REAL_USER_STORAGE_KEY = 'bloomnote_journal_state_v1';
 
 export function isDemoModeStored(): boolean {
   try {
@@ -43,8 +47,83 @@ export function setDemoModeStored(active: boolean): void {
   }
 }
 
+export function isDemoStateSnapshot(state: Partial<AppState> | null | undefined): boolean {
+  if (!state || typeof state !== 'object') return false;
+  const hasDemoCat =
+    Array.isArray(state.cats) &&
+    state.cats.some((c) => typeof c?.id === 'string' && c.id.startsWith('demo-cat-'));
+  const hasDemoGoal =
+    Array.isArray(state.goals) &&
+    state.goals.some((g) => typeof g?.id === 'string' && g.id.startsWith('demo-goal-'));
+  return hasDemoCat || hasDemoGoal;
+}
+
+/**
+ * Clears ONLY isolated demo_* cache keys in localStorage.
+ * NEVER touches real user storage (bloomnote_journal_state_v1) or cloud sync data.
+ */
+export function clearDemoStorageCache(): void {
+  try {
+    localStorage.removeItem(DEMO_STATE_STORAGE_KEY);
+    localStorage.removeItem(DEMO_SEED_VERSION_KEY);
+    const keysToRemove: string[] = [];
+    for (let i = 0; i < localStorage.length; i += 1) {
+      const k = localStorage.key(i);
+      if (k && k.startsWith('demo_')) {
+        keysToRemove.push(k);
+      }
+    }
+    keysToRemove.forEach((k) => {
+      try {
+        localStorage.removeItem(k);
+      } catch {
+        // ignore individual removal errors
+      }
+    });
+  } catch {
+    // ignore storage errors
+  }
+}
+
+export function saveDemoStateToStorage(state: AppState): void {
+  try {
+    localStorage.setItem(DEMO_STATE_STORAGE_KEY, JSON.stringify(state));
+    localStorage.setItem(DEMO_SEED_VERSION_KEY, DEMO_SEED_VERSION);
+  } catch {
+    // ignore storage quota errors
+  }
+}
+
+export function readDemoStateFromStorage(): {
+  state: Partial<AppState>;
+  version: string | null;
+} | null {
+  try {
+    const raw = localStorage.getItem(DEMO_STATE_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<AppState>;
+    const version = localStorage.getItem(DEMO_SEED_VERSION_KEY);
+    return { state: parsed, version };
+  } catch {
+    return null;
+  }
+}
+
+export function readUntouchedRealStorageState(): AppState | null {
+  try {
+    const raw = localStorage.getItem(REAL_USER_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as AppState;
+    if (isDemoStateSnapshot(parsed)) return null;
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
 export function saveRealBackupSnapshot(state: AppState): void {
   try {
+    if (isDemoStateSnapshot(state)) return;
     // Only write real backup if none exists yet so toggling language inside Demo Mode never overwrites real data
     if (!localStorage.getItem(DEMO_BACKUP_STATE_KEY)) {
       localStorage.setItem(DEMO_BACKUP_STATE_KEY, JSON.stringify(state));
@@ -58,7 +137,9 @@ export function readRealBackupSnapshot(): AppState | null {
   try {
     const raw = localStorage.getItem(DEMO_BACKUP_STATE_KEY);
     if (!raw) return null;
-    return JSON.parse(raw) as AppState;
+    const parsed = JSON.parse(raw) as AppState;
+    if (isDemoStateSnapshot(parsed)) return null;
+    return parsed;
   } catch {
     return null;
   }
@@ -90,8 +171,6 @@ const BP_READINGS: Array<{ sys: number; dia: number; pulse: number }> = [
   { sys: 114, dia: 74, pulse: 65 },
   { sys: 121, dia: 80, pulse: 73 },
 ];
-
-const DEMO_SCENES: CatSanctuaryScene[] = ['room', 'bedroom', 'garden', 'study'];
 
 const DEMO_MOOD_SCORES: Array<3 | 4 | 5> = [5, 4, 5, 4, 3, 5, 4, 5, 4, 5];
 
@@ -150,59 +229,256 @@ export function buildDemoAppState(baseState: AppState, language: AppLanguage): A
   const targetFutureKey = dateOffsetKey(todayDate, 60);
   const nowIso = new Date().toISOString();
 
-  // 1. Core Demo Goals (mix of in-progress & 100% completed across all 6 life dimensions)
+  // 1. Complete Demo Goals (1 Goal = 1 Cat Breed across all 18 breeds: 14 Active + 4 Hall-of-Fame)
+  //    Active Regular (14) + Secret (9) = 23 Active Cats ("น้องแมวของฉัน (23)")
+  //    - Cats 1–4  (โอเลี้ยง, โมจิ, ถุงทอง, กะทิ):     Kitten Lv.1 · 20% (6/30 วัน)  · fullness 55% · bodyScore 50
+  //    - Cats 5–8  (ขนมผิง, ปุยฝ้าย, นมสด, เฉาก๊วย):  Junior Lv.2-3 · 60% (18/30 วัน) · fullness 65% · bodyScore 55
+  //    - Cats 9–11 (ปังปิ้ง, บัวลอย, ทับทิม):          Hungry/Slim Lv.2 · 43-45% (13/30 วัน) · fullness 20% · bodyScore 20 -> หิว (3)
+  //    - Cats 12–14 (เต้าหู้, หมอก, น้ำตาล):           Adult/Chubby Lv.4 · 93-95% (28/30 วัน) · fullness 100% · bodyScore 90 -> อ้วน (3)
   const coreGoals: Goal[] = [
+    // === GROUP 1: Cats 1–4 (Kitten Lv.1 · 20% · 6/30 วัน · Fullness 55% · BodyScore 50) ===
+    {
+      id: 'demo-goal-work',
+      title: isEn ? 'Morning deep work focus (30 days)' : 'โฟกัสงานสำคัญช่วงเช้า 30 วัน',
+      vision: isEn ? 'Finish top priorities before noon' : 'เคลียร์งานสำคัญให้จบไวไม่ค้างคา',
+      dimension: 'work',
+      horizon: 'month',
+      targetDate: targetFutureKey,
+      actionPlanTitle: isEn ? 'Complete 1 deep work session daily' : 'โฟกัสงานหลักแบบไม่จับมือถือวันละ 1 รอบ',
+      unit: isEn ? 'days' : 'วัน',
+      totalTarget: 30,
+      currentProgress: 6, // 20% -> Kitten Lv.1 (โอเลี้ยง)
+      trackingMode: 'periodic',
+      periodTarget: 1,
+      frequency: 'daily',
+      dailyTarget: 1,
+      catCoat: 'tuxedo',
+      rewardUnitLabel: isEn ? '1 focus day for 100 cat food' : 'โฟกัสครบ 1 วัน รับอาหารแมว 100 หน่วย',
+      reminderTime: '09:00',
+      reminderPeriods: ['morning'],
+      createdAt: dateOffsetKey(todayDate, -7),
+    },
+    {
+      id: 'demo-goal-ai-course',
+      title: isEn ? 'Practice new work skills (30 days)' : 'อัปสกิลงาน & เครื่องมือใหม่ 30 วัน',
+      vision: isEn ? 'Stay sharp and confident at work' : 'เรียนรู้เครื่องมือใหม่ให้ทำงานไวและสนุกขึ้น',
+      dimension: 'work',
+      horizon: 'month',
+      targetDate: targetFutureKey,
+      actionPlanTitle: isEn ? 'Watch 1 short lesson & take notes' : 'ดูบทเรียนสั้นๆ 1 บทและสรุปโน้ต',
+      unit: isEn ? 'days' : 'วัน',
+      totalTarget: 30,
+      currentProgress: 6, // 20% -> Kitten Lv.1 (โมจิ)
+      trackingMode: 'cumulative',
+      frequency: 'daily',
+      dailyTarget: 1,
+      catCoat: 'scottish_fold',
+      rewardUnitLabel: isEn ? '1 lesson/day for 100 cat food' : 'เรียนครบ 1 วัน รับอาหารแมว 100 หน่วย',
+      reminderTime: '18:30',
+      reminderPeriods: ['evening'],
+      createdAt: dateOffsetKey(todayDate, -7),
+    },
+    {
+      id: 'demo-goal-savings',
+      title: isEn ? 'Daily emergency savings (30 days)' : 'ออมเงินสำรองทุกวัน 30 วัน',
+      vision: isEn ? 'Build peace of mind with steady savings' : 'สร้างเกราะป้องกันทางการเงินอย่างอุ่นใจ',
+      dimension: 'finance',
+      horizon: 'month',
+      targetDate: targetFutureKey,
+      actionPlanTitle: isEn ? 'Set aside daily savings' : 'แบ่งเก็บออมเงินทุกวันอย่างสม่ำเสมอ',
+      unit: isEn ? 'days' : 'วัน',
+      totalTarget: 30,
+      currentProgress: 6, // 20% -> Kitten Lv.1 (ถุงทอง)
+      trackingMode: 'cumulative',
+      frequency: 'daily',
+      dailyTarget: 1,
+      catCoat: 'siamese',
+      rewardUnitLabel: isEn ? 'Save daily to feed your Siamese kitten' : 'ออมสม่ำเสมอเพื่อเลี้ยงลูกแมววิเชียรมาศ',
+      reminderTime: '20:00',
+      reminderPeriods: ['evening'],
+      createdAt: dateOffsetKey(todayDate, -7),
+    },
+    {
+      id: 'demo-goal-travel-fund',
+      title: isEn ? 'Save for Japan cozy trip (30 days)' : 'หยอดกระปุกทริปเที่ยวญี่ปุ่น 30 วัน',
+      vision: isEn ? 'Reward yourself with a dream getaway' : 'สะสมเงินทริปในฝันทีละนิดอย่างมีความสุข',
+      dimension: 'finance',
+      horizon: 'month',
+      targetDate: targetFutureKey,
+      actionPlanTitle: isEn ? 'Drop spare change into travel jar' : 'หยอดกระปุกทริปท่องเที่ยววันละ 1 ครั้ง',
+      unit: isEn ? 'days' : 'วัน',
+      totalTarget: 30,
+      currentProgress: 6, // 20% -> Kitten Lv.1 (กะทิ)
+      trackingMode: 'cumulative',
+      frequency: 'daily',
+      dailyTarget: 1,
+      catCoat: 'white_cream',
+      rewardUnitLabel: isEn ? 'Each day feeds Khao Manee kitten' : 'ออมแต่ละวันเพื่อเลี้ยงน้องกะทิ',
+      reminderTime: '20:30',
+      reminderPeriods: ['evening'],
+      createdAt: dateOffsetKey(todayDate, -7),
+    },
+
+    // === GROUP 2: Cats 5–8 (Junior Lv.2–3 · 60% · 18/30 วัน · Fullness 65% · BodyScore 55) ===
+    {
+      id: 'demo-goal-family',
+      title: isEn ? 'Quality family & friends check-in (30 days)' : 'โทรคุยหรือทานข้าวกับครอบครัว 30 วัน',
+      vision: isEn ? 'Nurture warm bonds with loved ones' : 'รักษาสายใยอบอุ่นกับคนที่เรารักเสมอ',
+      dimension: 'relationships',
+      horizon: 'month',
+      targetDate: targetFutureKey,
+      actionPlanTitle: isEn ? 'Call or share a cozy meal together' : 'ทักทายหรือใช้เวลาร่วมกันอย่างตั้งใจ',
+      unit: isEn ? 'days' : 'วัน',
+      totalTarget: 30,
+      currentProgress: 18, // 60% -> Junior Lv.2 (ขนมผิง)
+      trackingMode: 'periodic',
+      periodTarget: 1,
+      frequency: 'daily',
+      dailyTarget: 1,
+      catCoat: 'calico',
+      rewardUnitLabel: isEn ? '1 check-in/day for 100 cat food' : 'ทักทายครอบครัว 1 วัน รับอาหารแมว 100 หน่วย',
+      reminderTime: '19:00',
+      reminderPeriods: ['evening', 'weekend'],
+      createdAt: dateOffsetKey(todayDate, -20),
+    },
+    {
+      id: 'demo-goal-friend-walk',
+      title: isEn ? 'Share warm moments with friends (30 days)' : 'แบ่งปันเรื่องดีๆ กับเพื่อนสนิท 30 วัน',
+      vision: isEn ? 'Keep joyful friendships alive' : 'เติมพลังบวกจากการได้พูดคุยกับเพื่อนดีๆ',
+      dimension: 'relationships',
+      horizon: 'month',
+      targetDate: targetFutureKey,
+      actionPlanTitle: isEn ? 'Chat or walk with a friend' : 'คุยเล่นหรือนัดเจอกันอย่างอบอุ่น',
+      unit: isEn ? 'days' : 'วัน',
+      totalTarget: 30,
+      currentProgress: 18, // 60% -> Junior Lv.2 (ปุยฝ้าย)
+      trackingMode: 'cumulative',
+      frequency: 'daily',
+      dailyTarget: 1,
+      catCoat: 'ragdoll',
+      rewardUnitLabel: isEn ? 'Each check-in feeds fluffy Ragdoll' : 'เติมความสุขให้ทั้งเราและน้องปุยฝ้าย',
+      reminderTime: '18:00',
+      reminderPeriods: ['evening'],
+      createdAt: dateOffsetKey(todayDate, -20),
+    },
+    {
+      id: 'demo-goal-kind-note',
+      title: isEn ? 'Send a kind message daily (30 days)' : 'ส่งข้อความให้กำลังใจคนใกล้ตัว 30 วัน',
+      vision: isEn ? 'Spread small daily kindness' : 'ส่งต่อคำพูดดีๆ ให้คนรอบข้างอุ่นใจ',
+      dimension: 'relationships',
+      horizon: 'month',
+      targetDate: targetFutureKey,
+      actionPlanTitle: isEn ? 'Text someone you appreciate' : 'ทักแชทส่งคำขอบคุณหรือกำลังใจสั้นๆ',
+      unit: isEn ? 'days' : 'วัน',
+      totalTarget: 30,
+      currentProgress: 18, // 60% -> Junior Lv.3 (นมสด)
+      trackingMode: 'cumulative',
+      frequency: 'daily',
+      dailyTarget: 1,
+      catCoat: 'birman',
+      rewardUnitLabel: isEn ? '1 warm message for 100 cat food' : 'ส่งกำลังใจ 1 วัน รับอาหารแมว 100 หน่วย',
+      reminderTime: '12:30',
+      reminderPeriods: ['midday'],
+      createdAt: dateOffsetKey(todayDate, -20),
+    },
+    {
+      id: 'demo-goal-read',
+      title: isEn ? 'Read 15 mins daily (30 days)' : 'อ่านหนังสือวันละ 15 นาที (30 วัน)',
+      vision: isEn ? 'Learn something inspiring every evening' : 'เติมความรู้และพักสายตาจากหน้าจอก่อนนอน',
+      dimension: 'growth',
+      horizon: 'month',
+      targetDate: targetFutureKey,
+      actionPlanTitle: isEn ? 'Read 15 mins before bed' : 'อ่านหนังสือ 15 นาทีก่อนเข้านอน',
+      unit: isEn ? 'days' : 'วัน',
+      totalTarget: 30,
+      currentProgress: 18, // 60% -> Junior Lv.3 (เฉาก๊วย)
+      trackingMode: 'periodic',
+      periodTarget: 1,
+      frequency: 'daily',
+      dailyTarget: 1,
+      catCoat: 'bombay',
+      rewardUnitLabel: isEn ? 'Read 15 mins/day for 100 cat food' : 'อ่านครบ 1 วัน รับอาหารแมว 100 หน่วย',
+      reminderTime: '21:00',
+      reminderPeriods: ['night'],
+      miniHabitLabel: isEn ? 'Read 5 mins' : 'อ่านหนังสือ 5 นาที',
+      miniHabitTarget: 1,
+      createdAt: dateOffsetKey(todayDate, -20),
+    },
+
+    // === GROUP 3: Cats 9–11 (Hungry / Slim Lv.2 · ~45% · 13/30 วัน · Fullness 20% · BodyScore 20) ===
+    {
+      id: 'demo-goal-english',
+      title: isEn ? 'Practice English 15 mins (30 days)' : 'ฝึกภาษาอังกฤษวันละ 15 นาที (30 วัน)',
+      vision: isEn ? 'Communicate naturally and confidently' : 'ฟังพูดภาษาอังกฤษได้คล่องขึ้นทีละนิด',
+      dimension: 'growth',
+      horizon: 'month',
+      targetDate: targetFutureKey,
+      actionPlanTitle: isEn ? 'Listen to 1 podcast or practice 5 phrases' : 'ฟังพอดแคสต์สั้นๆ หรือฝึกพูด 5 ประโยค',
+      unit: isEn ? 'days' : 'วัน',
+      totalTarget: 30,
+      currentProgress: 13, // 43% (~45% · 13/30 วัน) -> Lv.2 Slim (ปังปิ้ง)
+      trackingMode: 'cumulative',
+      frequency: 'daily',
+      dailyTarget: 1,
+      catCoat: 'bengal',
+      rewardUnitLabel: isEn ? '15 mins practice for 100 cat food' : 'ฝึกครบ 1 วัน รับอาหารแมว 100 หน่วย',
+      reminderTime: '19:30',
+      reminderPeriods: ['evening'],
+      createdAt: dateOffsetKey(todayDate, -18),
+    },
     {
       id: 'demo-goal-water',
-      title: isEn ? 'Drink 8 glasses of water' : 'ดื่มน้ำสะอาดวันละ 8 แก้ว',
+      title: isEn ? 'Drink 8 glasses of water (30 days)' : 'ดื่มน้ำสะอาดวันละ 8 แก้ว (30 วัน)',
       vision: isEn ? 'Stay hydrated and energized every day' : 'เติมความสดชื่นให้ร่างกายทุกวัน',
       dimension: 'physical',
-      horizon: 'day',
+      horizon: 'month',
       targetDate: targetFutureKey,
-      actionPlanTitle: isEn ? 'Drink 1 glass of clean water' : 'ดื่มน้ำสะอาด 1 แก้ว',
-      unit: isEn ? 'glasses' : 'แก้ว',
-      totalTarget: 240,
-      currentProgress: 214,
+      actionPlanTitle: isEn ? 'Reach 8 glasses of clean water today' : 'ดื่มน้ำสะอาดครบ 8 แก้ววันนี้',
+      unit: isEn ? 'days' : 'วัน',
+      totalTarget: 30,
+      currentProgress: 13, // 43% (~45% · 13/30 วัน) -> Lv.2 Slim (บัวลอย)
       trackingMode: 'periodic',
-      periodTarget: 8,
+      periodTarget: 1,
       frequency: 'daily',
-      dailyTarget: 8,
+      dailyTarget: 1,
       catCoat: 'cow_cat',
       rewardUnitLabel: isEn ? 'Drink 8 glasses/day for 100 cat food' : 'ดื่มครบ 8 แก้ว/วัน รับอาหารแมว 100 หน่วย',
       reminderTime: '10:00',
       reminderPeriods: ['morning', 'midday', 'evening'],
       miniHabitLabel: isEn ? 'Drink 1 glass of clean water' : 'ดื่มน้ำสะอาด 1 แก้ว',
       miniHabitTarget: 1,
-      createdAt: created30Key,
+      createdAt: dateOffsetKey(todayDate, -18),
     },
     {
       id: 'demo-goal-steps',
-      title: isEn ? 'Walk 8,000 steps daily' : 'เดินวันละ 8,000 ก้าว',
+      title: isEn ? 'Walk 8,000 steps daily (30 days)' : 'เดินวันละ 8,000 ก้าว (30 วัน)',
       vision: isEn ? 'Keep heart & joints strong every day' : 'หัวใจแข็งแรงและขยับร่างกายสม่ำเสมอ',
       dimension: 'physical',
-      horizon: 'day',
+      horizon: 'month',
       targetDate: targetFutureKey,
-      actionPlanTitle: isEn ? 'Take a brisk 15-min walk' : 'เดินเร็ว 15 นาทีรอบบ้านหรือสวน',
-      unit: isEn ? 'steps' : 'ก้าว',
-      totalTarget: 240000,
-      currentProgress: 256400,
+      actionPlanTitle: isEn ? 'Hit 8,000 brisk steps today' : 'เดินครบ 8,000 ก้าววันนี้',
+      unit: isEn ? 'days' : 'วัน',
+      totalTarget: 30,
+      currentProgress: 13, // 43% (~45% · 13/30 วัน) -> Lv.2 Slim (ทับทิม)
       trackingMode: 'periodic',
-      periodTarget: 8000,
+      periodTarget: 1,
       frequency: 'daily',
-      dailyTarget: 8000,
+      dailyTarget: 1,
       catCoat: 'abyssinian',
       rewardUnitLabel: isEn ? 'Walk 8,000 steps/day for 100 cat food' : 'เดินครบ 8,000 ก้าว/วัน รับอาหารแมว 100 หน่วย',
       reminderTime: '17:30',
       reminderPeriods: ['evening'],
       miniHabitLabel: isEn ? 'Walk 1,000 light steps' : 'เดินเบาๆ 1,000 ก้าว',
-      miniHabitTarget: 1000,
+      miniHabitTarget: 1,
       healthConnectAutoSync: true,
       healthConnectMetric: 'steps',
-      createdAt: created30Key,
+      createdAt: dateOffsetKey(todayDate, -18),
     },
+
+    // === GROUP 4: Cats 12–14 (Adult / Chubby Lv.4 · ~95% · 28/30 วัน · Fullness 100% · BodyScore 90) ===
     {
       id: 'demo-goal-sugarfree',
-      title: isEn ? 'No sugary snacks' : 'งดของหวานและชานม',
+      title: isEn ? 'No sugary snacks (30 days)' : 'งดของหวานและชานม 30 วัน',
       vision: isEn ? 'Stable energy and balanced blood sugar' : 'ลดน้ำตาลเพื่อสุขภาพระยะยาวและหุ่นสดใส',
       dimension: 'physical',
       horizon: 'month',
@@ -210,7 +486,7 @@ export function buildDemoAppState(baseState: AppState, language: AppLanguage): A
       actionPlanTitle: isEn ? 'Choose unsweetened tea or fruit instead' : 'เลือกดื่มน้ำเปล่าหรือชาไม่หวานแทนขนม',
       unit: isEn ? 'days' : 'วัน',
       totalTarget: 30,
-      currentProgress: 26,
+      currentProgress: 28, // 93% (~95% · 28/30 วัน) -> Adult Lv.4 Chubby (เต้าหู้)
       trackingMode: 'periodic',
       periodTarget: 1,
       frequency: 'daily',
@@ -225,113 +501,48 @@ export function buildDemoAppState(baseState: AppState, language: AppLanguage): A
       createdAt: created30Key,
     },
     {
-      id: 'demo-goal-read',
-      title: isEn ? 'Read 15 mins' : 'อ่านหนังสือวันละ 15 นาที',
-      vision: isEn ? 'Learn something inspiring every evening' : 'เติมความรู้และพักสายตาจากหน้าจอก่อนนอน',
-      dimension: 'growth',
-      horizon: 'day',
-      targetDate: targetFutureKey,
-      actionPlanTitle: isEn ? 'Read 15 mins before bed' : 'อ่านหนังสือ 15 นาทีก่อนเข้านอน',
-      unit: isEn ? 'mins' : 'นาที',
-      totalTarget: 450,
-      currentProgress: 385,
-      trackingMode: 'periodic',
-      periodTarget: 15,
-      frequency: 'daily',
-      dailyTarget: 15,
-      catCoat: 'bombay',
-      rewardUnitLabel: isEn ? 'Read 15 mins/day for 100 cat food' : 'อ่านครบ 15 นาที/วัน รับอาหารแมว 100 หน่วย',
-      reminderTime: '21:00',
-      reminderPeriods: ['night'],
-      miniHabitLabel: isEn ? 'Read 5 mins' : 'อ่านหนังสือ 5 นาที',
-      miniHabitTarget: 5,
-      createdAt: created30Key,
-    },
-    {
-      id: 'demo-goal-savings',
-      title: isEn ? 'Monthly emergency savings' : 'ออมเงินสำรองรายเดือน',
-      vision: isEn ? 'Build peace of mind with steady savings' : 'สร้างเกราะป้องกันทางการเงินอย่างอุ่นใจ',
-      dimension: 'finance',
-      horizon: 'month',
-      targetDate: targetFutureKey,
-      actionPlanTitle: isEn ? 'Set aside daily savings' : 'แบ่งเก็บออมเงินทุกสัปดาห์',
-      unit: isEn ? 'USD' : 'บาท',
-      totalTarget: isEn ? 1500 : 15000,
-      currentProgress: isEn ? 1250 : 12500,
-      trackingMode: 'cumulative',
-      frequency: 'daily',
-      dailyTarget: isEn ? 50 : 500,
-      catCoat: 'siamese',
-      rewardUnitLabel: isEn ? 'Save steadily to feed your Siamese cat' : 'ออมเงินสม่ำเสมอเพื่อเลี้ยงน้องวิเชียรมาศ',
-      reminderTime: '20:00',
-      reminderPeriods: ['evening'],
-      createdAt: created30Key,
-    },
-    {
-      id: 'demo-goal-work',
-      title: isEn ? 'Morning deep work focus' : 'โฟกัสงานสำคัญช่วงเช้า',
-      vision: isEn ? 'Finish top priorities before noon' : 'เคลียร์งานสำคัญให้จบไวไม่ค้างคา',
-      dimension: 'work',
-      horizon: 'day',
-      targetDate: targetFutureKey,
-      actionPlanTitle: isEn ? 'Complete 60 mins distraction-free work' : 'โฟกัสงานหลักแบบไม่จับมือถือ 60 นาที',
-      unit: isEn ? 'mins' : 'นาที',
-      totalTarget: 1800,
-      currentProgress: 1800,
-      trackingMode: 'periodic',
-      periodTarget: 60,
-      frequency: 'daily',
-      dailyTarget: 60,
-      catCoat: 'tuxedo',
-      rewardUnitLabel: isEn ? '60 mins focus for 100 cat food' : 'โฟกัสครบ 60 นาที รับอาหารแมว 100 หน่วย',
-      reminderTime: '09:00',
-      reminderPeriods: ['morning'],
-      createdAt: created30Key,
-    },
-    {
       id: 'demo-goal-meditate',
-      title: isEn ? 'Evening mindful meditation' : 'นั่งสมาธิผ่อนคลายก่อนนอน',
+      title: isEn ? 'Evening mindful meditation (30 days)' : 'นั่งสมาธิผ่อนคลายก่อนนอน 30 วัน',
       vision: isEn ? 'Calm mind and restorative deep sleep' : 'ใจสงบ ผ่อนคลายความเครียด และหลับสบาย',
       dimension: 'mental',
-      horizon: 'day',
+      horizon: 'month',
       targetDate: targetFutureKey,
       actionPlanTitle: isEn ? '10 mins gentle breathing meditation' : 'ฝึกหายใจผ่อนคลาย 10 นาทีก่อนนอน',
-      unit: isEn ? 'mins' : 'นาที',
-      totalTarget: 300,
-      currentProgress: 300,
+      unit: isEn ? 'days' : 'วัน',
+      totalTarget: 30,
+      currentProgress: 28, // 93% (~95% · 28/30 วัน) -> Adult Lv.4 Chubby (หมอก)
       trackingMode: 'periodic',
-      periodTarget: 10,
+      periodTarget: 1,
       frequency: 'daily',
-      dailyTarget: 10,
+      dailyTarget: 1,
       catCoat: 'grey_blue',
-      rewardUnitLabel: isEn ? '10 mins meditation for 100 cat food' : 'ทำสมาธิครบ 10 นาที รับอาหารแมว 100 หน่วย',
+      rewardUnitLabel: isEn ? '10 mins meditation for 100 cat food' : 'ทำสมาธิครบ 1 วัน รับอาหารแมว 100 หน่วย',
       reminderTime: '21:30',
       reminderPeriods: ['night'],
       createdAt: created30Key,
     },
     {
-      id: 'demo-goal-family',
-      title: isEn ? 'Quality family & friends check-in' : 'โทรคุยหรือทานข้าวกับครอบครัว',
-      vision: isEn ? 'Nurture warm bonds with loved ones' : 'รักษาสายใยอบอุ่นกับคนที่เรารักเสมอ',
-      dimension: 'relationships',
-      horizon: 'week',
+      id: 'demo-goal-mood-journal',
+      title: isEn ? '5-min bedtime feeling journal (30 days)' : 'จดความรู้สึกก่อนนอน 5 นาที (30 วัน)',
+      vision: isEn ? 'Release stress before sleep' : 'วางเรื่องหนักใจลงในสมุดก่อนหลับสบาย',
+      dimension: 'mental',
+      horizon: 'month',
       targetDate: targetFutureKey,
-      actionPlanTitle: isEn ? 'Call or share a cozy meal together' : 'ทักทายหรือใช้เวลาร่วมกันอย่างตั้งใจ',
-      unit: isEn ? 'times' : 'ครั้ง',
-      totalTarget: 12,
-      currentProgress: 10,
-      trackingMode: 'periodic',
-      periodTarget: 3,
-      frequency: 'custom_weekly',
-      daysPerWeek: 3,
+      actionPlanTitle: isEn ? 'Write 3 short reflection lines' : 'เขียนบันทึกใจสั้นๆ 3 บรรทัด',
+      unit: isEn ? 'days' : 'วัน',
+      totalTarget: 30,
+      currentProgress: 28, // 93% (~95% · 28/30 วัน) -> Adult Lv.4 Chubby (น้ำตาล)
+      trackingMode: 'cumulative',
+      frequency: 'daily',
       dailyTarget: 1,
-      catCoat: 'calico',
-      rewardUnitLabel: isEn ? '3 check-ins/week for 100 cat food' : 'ครบ 3 ครั้ง/สัปดาห์ รับอาหารแมว 100 หน่วย',
-      reminderTime: '19:00',
-      reminderPeriods: ['evening', 'weekend'],
+      catCoat: 'tortoiseshell',
+      rewardUnitLabel: isEn ? '1 evening reflection for 100 cat food' : 'จดบันทึกใจ 1 วัน รับอาหารแมว 100 หน่วย',
+      reminderTime: '22:00',
+      reminderPeriods: ['night'],
       createdAt: created30Key,
     },
-    // 4 Completed 100% Hall-of-Fame Goals (unlocks goal-complete-3 & hof-3 milestones!)
+
+    // === 4 Completed 100% Hall-of-Fame Goals (unlocks goal-complete-3 & hof-3 milestones; leaves 14 active regular + 9 secret = 23!) ===
     {
       id: 'demo-goal-hof-work',
       title: isEn ? 'Q1 Project Launch Sprint' : 'ปิดโปรเจกต์สำคัญไตรมาสแรกสำเร็จ',
@@ -414,7 +625,255 @@ export function buildDemoAppState(baseState: AppState, language: AppLanguage): A
     },
   ];
 
-  // 2. Unlock ALL 18 regular cat breeds + ALL 8 secret cats (high level, 100% fullness & happiness!)
+  // 2. Per-breed Demo Cat Profiles (100% synced with coreGoals!)
+  //    Active Regular (14) + Secret (9) = 23 Active Cats ("น้องแมวของฉัน (23)")
+  //    - Cats 1–4  (โอเลี้ยง, โมจิ, ถุงทอง, กะทิ):     Lv.1 (xp 45)  · 6/30 (20%)  · fullness 55%  · bodyScore 50 (Healthy Kitten)
+  //    - Cats 5–8  (ขนมผิง, ปุยฝ้าย, นมสด, เฉาก๊วย):  Lv.2-3        · 18/30 (60%) · fullness 65%  · bodyScore 55 (Healthy Junior)
+  //    - Cats 9–11 (ปังปิ้ง, บัวลอย, ทับทิม):          Lv.2 (xp 145) · 13/30 (43%) · fullness 20%  · bodyScore 20 (Slim -> หิว (3))
+  //    - Cats 12–14 (เต้าหู้, หมอก, น้ำตาล):           Lv.4 (xp 560) · 28/30 (93%) · fullness 100% · bodyScore 90 (Chubby -> อ้วน (3))
+  interface DemoCatProfile {
+    xp: number;
+    bodyScore: number;
+    fullness: number;
+    happiness: number;
+    overfedScore: number;
+    mealsEaten: number;
+    foodUnits: number;
+    daysSinceFed: number;
+    scene: CatSanctuaryScene;
+    roomPos?: { xPercent: number; bottomPx: number; bottomPercent: number };
+  }
+
+  const DEMO_CAT_PROFILES: Record<CatCoat, DemoCatProfile> = {
+    // --- Group 1: Cats 1–4 (Kitten Lv.1 · 6/30 วัน = 20% · fullness 55% · bodyScore 50) ---
+    tuxedo: {
+      // 1. โอเลี้ยง — Kitten Lv.1 · 20% · Healthy (Living Room showcase)
+      xp: 45,
+      bodyScore: 50,
+      fullness: 55,
+      happiness: 84,
+      overfedScore: 0,
+      mealsEaten: 3,
+      foodUnits: 75,
+      daysSinceFed: 0,
+      scene: 'room',
+      roomPos: { xPercent: 15, bottomPx: 18, bottomPercent: 6 },
+    },
+    scottish_fold: {
+      // 2. โมจิ — Kitten Lv.1 · 20% · Healthy (Living Room showcase)
+      xp: 45,
+      bodyScore: 50,
+      fullness: 55,
+      happiness: 86,
+      overfedScore: 0,
+      mealsEaten: 3,
+      foodUnits: 75,
+      daysSinceFed: 0,
+      scene: 'room',
+      roomPos: { xPercent: 30, bottomPx: 39, bottomPercent: 13 },
+    },
+    siamese: {
+      // 3. ถุงทอง — Kitten Lv.1 · 20% · Healthy
+      xp: 45,
+      bodyScore: 50,
+      fullness: 55,
+      happiness: 85,
+      overfedScore: 0,
+      mealsEaten: 3,
+      foodUnits: 75,
+      daysSinceFed: 0,
+      scene: 'bedroom',
+    },
+    white_cream: {
+      // 4. กะทิ — Kitten Lv.1 · 20% · Healthy
+      xp: 45,
+      bodyScore: 50,
+      fullness: 55,
+      happiness: 85,
+      overfedScore: 0,
+      mealsEaten: 3,
+      foodUnits: 75,
+      daysSinceFed: 0,
+      scene: 'bedroom',
+    },
+
+    // --- Group 2: Cats 5–8 (Junior Lv.2–3 · 18/30 วัน = 60% · fullness 65% · bodyScore 55) ---
+    calico: {
+      // 5. ขนมผิง — Junior Lv.2 · 60% · Healthy (Living Room showcase)
+      xp: 180,
+      bodyScore: 55,
+      fullness: 65,
+      happiness: 88,
+      overfedScore: 0,
+      mealsEaten: 10,
+      foodUnits: 110,
+      daysSinceFed: 0,
+      scene: 'room',
+      roomPos: { xPercent: 45, bottomPx: 15, bottomPercent: 5 },
+    },
+    ragdoll: {
+      // 6. ปุยฝ้าย — Junior Lv.2 · 60% · Healthy
+      xp: 210,
+      bodyScore: 55,
+      fullness: 65,
+      happiness: 89,
+      overfedScore: 0,
+      mealsEaten: 11,
+      foodUnits: 110,
+      daysSinceFed: 0,
+      scene: 'bedroom',
+    },
+    birman: {
+      // 7. นมสด — Junior Lv.3 · 60% · Healthy
+      xp: 310,
+      bodyScore: 55,
+      fullness: 65,
+      happiness: 90,
+      overfedScore: 0,
+      mealsEaten: 13,
+      foodUnits: 115,
+      daysSinceFed: 0,
+      scene: 'garden',
+    },
+    bombay: {
+      // 8. เฉาก๊วย — Junior Lv.3 · 60% · Healthy (Living Room showcase)
+      xp: 360,
+      bodyScore: 55,
+      fullness: 65,
+      happiness: 90,
+      overfedScore: 0,
+      mealsEaten: 14,
+      foodUnits: 115,
+      daysSinceFed: 0,
+      scene: 'room',
+      roomPos: { xPercent: 60, bottomPx: 36, bottomPercent: 12 },
+    },
+
+    // --- Group 3: Cats 9–11 (Hungry / Slim Lv.2 · 13/30 วัน ~45% · fullness 20% · bodyScore 20 -> หิว (3)) ---
+    bengal: {
+      // 9. ปังปิ้ง — Slim Lv.2 · 13/30 · Hungry (Living Room showcase)
+      xp: 145,
+      bodyScore: 20,
+      fullness: 20,
+      happiness: 64,
+      overfedScore: 0,
+      mealsEaten: 7,
+      foodUnits: 120,
+      daysSinceFed: 2,
+      scene: 'room',
+      roomPos: { xPercent: 74, bottomPx: 18, bottomPercent: 6 },
+    },
+    cow_cat: {
+      // 10. บัวลอย — Slim Lv.2 · 13/30 · Hungry
+      xp: 145,
+      bodyScore: 20,
+      fullness: 20,
+      happiness: 64,
+      overfedScore: 0,
+      mealsEaten: 7,
+      foodUnits: 120,
+      daysSinceFed: 2,
+      scene: 'garden',
+    },
+    abyssinian: {
+      // 11. ทับทิม — Slim Lv.2 · 13/30 · Hungry
+      xp: 145,
+      bodyScore: 20,
+      fullness: 20,
+      happiness: 64,
+      overfedScore: 0,
+      mealsEaten: 7,
+      foodUnits: 120,
+      daysSinceFed: 2,
+      scene: 'study',
+    },
+
+    // --- Group 4: Cats 12–14 (Adult / Chubby Lv.4 · 28/30 วัน ~95% · fullness 100% · bodyScore 90 -> อ้วน (3)) ---
+    turkish_angora: {
+      // 12. เต้าหู้ — Adult Lv.4 · 28/30 · Chubby (Living Room showcase)
+      xp: 560,
+      bodyScore: 90,
+      fullness: 100,
+      happiness: 98,
+      overfedScore: 2.2,
+      mealsEaten: 26,
+      foodUnits: 165,
+      daysSinceFed: 0,
+      scene: 'room',
+      roomPos: { xPercent: 87, bottomPx: 36, bottomPercent: 12 },
+    },
+    grey_blue: {
+      // 13. หมอก — Adult Lv.4 · 28/30 · Chubby
+      xp: 560,
+      bodyScore: 90,
+      fullness: 100,
+      happiness: 98,
+      overfedScore: 2.2,
+      mealsEaten: 26,
+      foodUnits: 165,
+      daysSinceFed: 0,
+      scene: 'garden',
+    },
+    tortoiseshell: {
+      // 14. น้ำตาล — Adult Lv.4 · 28/30 · Chubby
+      xp: 560,
+      bodyScore: 90,
+      fullness: 100,
+      happiness: 98,
+      overfedScore: 2.2,
+      mealsEaten: 26,
+      foodUnits: 165,
+      daysSinceFed: 0,
+      scene: 'study',
+    },
+
+    // --- 4 Hall-of-Fame Graduated Adult Cats (100% Completed) ---
+    brown_tabby: {
+      xp: 620,
+      bodyScore: 55,
+      fullness: 75,
+      happiness: 96,
+      overfedScore: 0,
+      mealsEaten: 25,
+      foodUnits: 120,
+      daysSinceFed: 0,
+      scene: 'study',
+    },
+    ginger: {
+      xp: 610,
+      bodyScore: 55,
+      fullness: 75,
+      happiness: 96,
+      overfedScore: 0,
+      mealsEaten: 24,
+      foodUnits: 120,
+      daysSinceFed: 0,
+      scene: 'garden',
+    },
+    russian_blue: {
+      xp: 600,
+      bodyScore: 52,
+      fullness: 72,
+      happiness: 95,
+      overfedScore: 0,
+      mealsEaten: 23,
+      foodUnits: 115,
+      daysSinceFed: 0,
+      scene: 'study',
+    },
+    havana_brown: {
+      xp: 590,
+      bodyScore: 54,
+      fullness: 70,
+      happiness: 95,
+      overfedScore: 0,
+      mealsEaten: 22,
+      foodUnits: 110,
+      daysSinceFed: 0,
+      scene: 'bedroom',
+    },
+  };
+
   const coatGoalMap = new Map<CatCoat, Goal>();
   for (const g of coreGoals) {
     coatGoalMap.set(g.catCoat, g);
@@ -423,39 +882,43 @@ export function buildDemoAppState(baseState: AppState, language: AppLanguage): A
   const allCoatKeys = Object.keys(CAT_COATS) as CatCoat[];
   const regularCats: CompanionCat[] = allCoatKeys.map((coatKey, idx) => {
     const meta = CAT_COATS[coatKey];
-    const linkedGoal = coatGoalMap.get(coatKey);
+    const linkedGoal = coatGoalMap.get(coatKey)!;
+    const profile = DEMO_CAT_PROFILES[coatKey];
     const isHof = Boolean(linkedGoal?.completionOutcome === 'hall_of_fame');
-    const scene = DEMO_SCENES[idx % DEMO_SCENES.length];
-    const defaultGoalTitle = isEn
-      ? `${meta.nameEn}'s Mastery Goal`
-      : `เป้าหมายประจำตัวของ${meta.defaultNameTh}`;
+    const fedDateKey =
+      profile.daysSinceFed > 0 ? dateOffsetKey(todayDate, -profile.daysSinceFed) : todayKey;
 
     return {
       id: `demo-cat-${coatKey}`,
       name: isEn ? meta.defaultNameEn : meta.defaultNameTh,
       coat: coatKey,
       dimension: meta.dimension,
-      goalId: linkedGoal?.id || `demo-mastery-${coatKey}`,
-      goalTitle: linkedGoal?.title || defaultGoalTitle,
+      goalId: linkedGoal.id,
+      goalTitle: linkedGoal.title,
       unlocked: true,
-      unlockedAt: dateOffsetKey(todayDate, -Math.max(5, 30 - idx)),
-      xp: 560 + (idx % 5) * 85, // Stage 4 Champion
-      fullness: 100,
-      happiness: 100,
-      mealsEaten: 18 + (idx % 12),
-      foodUnits: 140,
-      lastFedAt: todayKey,
-      lastProgressAt: todayKey,
+      unlockedAt: dateOffsetKey(todayDate, -Math.max(4, 30 - idx)),
+      xp: profile.xp,
+      fullness: profile.fullness,
+      happiness: profile.happiness,
+      bodyScore: profile.bodyScore,
+      overfedScore: profile.overfedScore,
+      mealsEaten: profile.mealsEaten,
+      foodUnits: profile.foodUnits,
+      lastFedAt: fedDateKey,
+      lastProgressAt: fedDateKey,
       lastFullnessDecayDate: todayKey,
       inHallOfFame: isHof,
-      hallOfFameAt: isHof ? linkedGoal?.completedAt || dateOffsetKey(todayDate, -3) : undefined,
-      hallOfFameGoalTitle: isHof ? linkedGoal?.title : undefined,
+      hallOfFameAt: isHof ? linkedGoal.completedAt || dateOffsetKey(todayDate, -3) : undefined,
+      hallOfFameGoalTitle: isHof ? linkedGoal.title : undefined,
       hallOfFameFinalPct: isHof ? 100 : undefined,
-      preferredScene: scene,
-      createdAt: created30Key,
+      preferredScene: profile.scene,
+      roomPos: profile.roomPos,
+      createdAt: linkedGoal.createdAt || created30Key,
     };
   });
 
+  // Secret cats live in Bedroom, Garden & Study so Living Room stays cleanly focused on the 6 showcase cats!
+  const secretRoomCycle: CatSanctuaryScene[] = ['bedroom', 'garden', 'study'];
   const secretCats: CompanionCat[] = SECRET_CATS.map((sc, idx) => ({
     id: `demo-${sc.id}`,
     name: isEn ? sc.nameEn : sc.nameTh,
@@ -468,6 +931,7 @@ export function buildDemoAppState(baseState: AppState, language: AppLanguage): A
     xp: 720 + idx * 35,
     fullness: 100,
     happiness: 100,
+    bodyScore: 50,
     mealsEaten: 24 + idx * 3,
     foodUnits: 180,
     lastFedAt: todayKey,
@@ -477,7 +941,7 @@ export function buildDemoAppState(baseState: AppState, language: AppLanguage): A
     secretId: sc.id,
     bondingXp: 480 + idx * 40,
     bondingLevel: 8 + (idx % 3),
-    preferredScene: DEMO_SCENES[(idx + 1) % DEMO_SCENES.length],
+    preferredScene: secretRoomCycle[idx % secretRoomCycle.length],
     createdAt: created30Key,
   }));
 
@@ -560,8 +1024,8 @@ export function buildDemoAppState(baseState: AppState, language: AppLanguage): A
     dailyLogs[dk] = {
       date: dk,
       goalProgress: {
-        'demo-goal-water': 8,
-        'demo-goal-steps': 8200,
+        'demo-goal-water': 1,
+        'demo-goal-steps': 1,
       },
       moodScore: DEMO_MOOD_SCORES[daysAgo % DEMO_MOOD_SCORES.length],
       moodTags: [],
@@ -581,26 +1045,27 @@ export function buildDemoAppState(baseState: AppState, language: AppLanguage): A
     const sleepQuality = sleepQualities[daysAgo % sleepQualities.length];
     const workoutMins = 20 + ((daysAgo * 7) % 30);
     const waterGlasses = daysAgo === 0 ? 6 : 6 + (daysAgo % 4); // today 6/8 so user can test +1 button!
-    const sugarFreeDone = daysAgo % 7 !== 4 ? 1 : 0;
-    const readMins = daysAgo === 0 ? 10 : 15;
+    const sugarFreeDone = daysAgo >= 2 && daysAgo % 2 === 0 ? 1 : 0;
     const moodScore = DEMO_MOOD_SCORES[daysAgo % DEMO_MOOD_SCORES.length];
     const subPool = DEMO_SUB_EMOTIONS[moodScore];
     const subEmotions = subPool[daysAgo % subPool.length];
     const activities = DEMO_ACTIVITIES[daysAgo % DEMO_ACTIVITIES.length];
     const isNoSpend = daysAgo > 0 && daysAgo % 3 === 1;
 
-    // Daily Tracker Log
+    // Daily Tracker Log (values match unit: 'วัน' / dailyTarget: 1; hungry cats 9–11 have 0 on daysAgo < 2)
     dailyLogs[dk] = {
       date: dk,
       goalProgress: {
-        'demo-goal-water': waterGlasses,
-        'demo-goal-steps': steps,
-        'demo-goal-sugarfree': sugarFreeDone,
-        'demo-goal-read': readMins,
-        'demo-goal-work': 60,
-        'demo-goal-meditate': 10,
-        ...(daysAgo % 2 === 0 ? { 'demo-goal-family': 1 } : {}),
-        ...(daysAgo % 5 === 0 ? { 'demo-goal-savings': isEn ? 200 : 2000 } : {}),
+        'demo-goal-water': 1,
+        'demo-goal-steps': 1,
+        'demo-goal-read': 1,
+        'demo-goal-work': 1,
+        'demo-goal-savings': 1,
+        ...(daysAgo < 6 ? { 'demo-goal-stretch': 1, 'demo-goal-sleep': 1, 'demo-goal-journal': 1, 'demo-goal-vocab': 1 } : {}),
+        ...(daysAgo < 18 ? { 'demo-goal-clean': 1, 'demo-goal-budget': 1, 'demo-goal-vitamins': 1 } : {}),
+        ...(daysAgo >= 2 && sugarFreeDone ? { 'demo-goal-sugarfree': 1 } : {}),
+        ...(daysAgo >= 2 && daysAgo % 2 === 0 ? { 'demo-goal-meditate': 1 } : {}),
+        ...(daysAgo >= 2 && daysAgo % 2 === 0 ? { 'demo-goal-family': 1 } : {}),
       },
       moodScore,
       moodTags: [tagHealth],
@@ -810,7 +1275,7 @@ export function buildDemoAppState(baseState: AppState, language: AppLanguage): A
     userName: baseState.userName || (isEn ? 'Demo User' : 'ผู้ทดลองใช้งาน'),
     goals: coreGoals,
     cats: allDemoCats,
-    foodUnits: 680,
+    foodUnits: allDemoCats.reduce((sum, c) => sum + (c.foodUnits || 0), 0),
     sharedTreats: 320,
     totalCatPets: 135,
     points: 2450,
