@@ -677,12 +677,34 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
     [state.transactions, selectedDate]
   );
 
-  const dayExpenseTotal = useMemo(
-    () =>
-      dayTransactions
-        .filter((t) => t.type === 'expense')
-        .reduce((sum, t) => sum + t.amount, 0),
+  const dayExpenseTransactions = useMemo(
+    () => dayTransactions.filter((t) => t.type === 'expense'),
     [dayTransactions]
+  );
+
+  const dayIncomeTransactions = useMemo(
+    () => dayTransactions.filter((t) => t.type === 'income'),
+    [dayTransactions]
+  );
+
+  const daySavingTransactions = useMemo(
+    () => dayTransactions.filter((t) => t.type === 'saving'),
+    [dayTransactions]
+  );
+
+  const dayExpenseTotal = useMemo(
+    () => dayExpenseTransactions.reduce((sum, t) => sum + t.amount, 0),
+    [dayExpenseTransactions]
+  );
+
+  const dayIncomeTotal = useMemo(
+    () => dayIncomeTransactions.reduce((sum, t) => sum + t.amount, 0),
+    [dayIncomeTransactions]
+  );
+
+  const daySavingTotal = useMemo(
+    () => daySavingTransactions.reduce((sum, t) => sum + t.amount, 0),
+    [daySavingTransactions]
   );
 
   // Priority-ordered Daily View partitions:
@@ -868,11 +890,13 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
     }
 
     if (mode === 'expense') {
-      // Auto-parse amount from text like "กาแฟ 85" or "120 ข้าวมันไก่"
-      const match = raw.match(/(\d+(?:[.,]\d+)?)/);
-      const parsedAmount = match ? Number(match[1].replace(',', '.')) : 0;
-      const cleanedLabel = match ? raw.replace(match[0], '').replace(/บาท|฿/g, '').trim() : raw;
-      if (parsedAmount > 0) {
+      // Auto-parse amount from text like "กาแฟ 85", "ค่าห้อง 1,250", or "120 ข้าวมันไก่"
+      const match = raw.match(/(\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?)/);
+      const parsedAmount = match ? Number(match[1].replace(/,/g, '')) : 0;
+      const cleanedLabel = match
+        ? raw.replace(match[0], '').replace(/บาท|บ\.|thb|฿/gi, '').trim()
+        : raw;
+      if (Number.isFinite(parsedAmount) && parsedAmount > 0) {
         const cat = inferDefaultExpenseCategory({ type: 'note', content: cleanedLabel || raw });
         onAddTransaction({
           date: selectedDate,
@@ -900,11 +924,27 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
 
     const bType: BuJoEntryType = mode === 'task' ? 'task' : 'note';
     const topic = mode === 'task' ? 'งาน' : 'บันทึก';
+    // If user explicitly writes currency in quick note (e.g. "กาแฟ 85 บาท" or "฿90 กาแฟ"), sync it into transactions too
+    const explicitCurrencyMatch =
+      mode === 'note'
+        ? raw.match(/(?:฿\s*(\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?)|(\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?)\s*(?:บาท|บ\.|thb|฿))/i)
+        : null;
+    const detectedCurrencyAmount = explicitCurrencyMatch
+      ? Number((explicitCurrencyMatch[1] || explicitCurrencyMatch[2] || '').replace(/,/g, ''))
+      : 0;
+    const validNoteExpense =
+      Number.isFinite(detectedCurrencyAmount) && detectedCurrencyAmount > 0
+        ? detectedCurrencyAmount
+        : undefined;
+    const resolvedExpenseCat = validNoteExpense
+      ? inferDefaultExpenseCategory({ type: bType, folder: 'หน้าหลัก', topic, content: raw })
+      : undefined;
     const autoTags = inferAutoTags({
       type: bType,
       topic,
       folder: 'หน้าหลัก',
       content: raw,
+      expenseAmount: validNoteExpense,
     });
     onAddBuJoEntry({
       date: selectedDate,
@@ -913,12 +953,18 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
       topic,
       folder: 'หน้าหลัก',
       tags: autoTags,
+      expenseAmount: validNoteExpense,
+      expenseCategory: resolvedExpenseCat,
     });
     onActionToast?.(
       mode === 'task'
         ? isEn
           ? 'Task added'
           : 'เพิ่มงานวันนี้แล้ว'
+        : validNoteExpense
+        ? isEn
+          ? `Note & expense (-฿${validNoteExpense.toLocaleString('en-US')}) saved`
+          : `บันทึกและลงรายจ่าย -฿${validNoteExpense.toLocaleString('th-TH')} แล้ว`
         : isEn
         ? 'Note saved'
         : 'บันทึกเรียบร้อยแล้ว',
@@ -1497,7 +1543,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                 <button
                   type="button"
                   onClick={() => setHorizon('finance')}
-                  className="hidden sm:inline-flex items-center gap-1 min-h-[34px] px-2.5 rounded-xl bg-[#FCF5FA] dark:bg-[#221720] border border-[#E4C2DA]/70 dark:border-[#A86296]/30 text-[11px] font-mono-num font-semibold text-[#8E4A7D] dark:text-[#DFA0CE] whitespace-nowrap shrink-0"
+                  className="inline-flex items-center gap-1 min-h-[34px] px-2.5 rounded-xl bg-[#FCF5FA] dark:bg-[#221720] border border-[#E4C2DA]/70 dark:border-[#A86296]/30 text-[11px] font-mono-num font-semibold text-[#8E4A7D] dark:text-[#DFA0CE] whitespace-nowrap shrink-0"
                 >
                   <Wallet className="w-3 h-3 shrink-0" />
                   <span>
@@ -3191,15 +3237,15 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
             </section>
             )}
 
-            {/* PRIORITY 3: บันทึกวันนี้ จัดกลุ่มตามหมวดหมู่ (Color-Coded Grouped Journal) */}
+            {/* PRIORITY 3: บันทึกวันนี้ จัดกลุ่มตามหมวดหมู่ (Color-Coded Grouped Journal + Daily Finance) */}
             {isSectionVisible('dailyNotes') && (
             <section style={{ order: getSectionOrder('dailyNotes') }} className="space-y-3.5">
               <div className="flex flex-wrap items-center justify-between gap-2 px-1">
                 <h2 className="text-sm sm:text-base font-semibold">
                   {isEn ? "3. Today's Journal by Category" : '3. บันทึกวันนี้ (แยกตามหมวดหมู่)'}
                 </h2>
-                {groupedDailyNotes.length > 0 && (
-                  <div className="flex items-center gap-2 text-xs">
+                {(groupedDailyNotes.length > 0 || dayTransactions.length > 0) && (
+                  <div className="flex flex-wrap items-center gap-2 text-xs">
                     <button
                       type="button"
                       onClick={() => jumpToComposerWithType('meal', 'lunch')}
@@ -3217,12 +3263,22 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                     >
                       + 🌙 {isEn ? 'Dream' : 'ความฝัน'}
                     </button>
+                    <span className="text-black/20 dark:text-white/20" aria-hidden="true">
+                      ·
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setHorizon('finance')}
+                      className="text-[#8E4A7D] dark:text-[#DFA0CE] font-medium hover:underline whitespace-nowrap"
+                    >
+                      + 💸 {isEn ? 'Finance' : 'รายรับ-จ่าย'}
+                    </button>
                   </div>
                 )}
               </div>
 
-              {groupedDailyNotes.length === 0 ? (
-                <div className="grid grid-cols-3 gap-1.5 sm:gap-2">
+              {groupedDailyNotes.length === 0 && dayTransactions.length === 0 ? (
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 sm:gap-2">
                   <button
                     type="button"
                     onClick={() => jumpToComposerWithType('meal', 'breakfast')}
@@ -3244,9 +3300,170 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                   >
                     <span>+ {isEn ? 'Idea' : 'ไอเดีย'}</span>
                   </button>
+                  <button
+                    type="button"
+                    onClick={() => setHorizon('finance')}
+                    className="min-h-[40px] px-2 sm:px-3 rounded-xl bg-[#FCF5FA] dark:bg-[#221720] border border-[#E4C2DA]/80 hover:border-[#C284B2] text-xs font-semibold text-[#8E4A7D] dark:text-[#DFA0CE] inline-flex items-center justify-center gap-1 whitespace-nowrap transition-colors cursor-pointer"
+                  >
+                    <span>+ {isEn ? 'Finance' : 'รายรับ-จ่าย'}</span>
+                  </button>
                 </div>
               ) : (
                 <div className="space-y-3.5">
+                  {/* Daily Finance Cards: Income, Expenses & Savings synced live from state.transactions */}
+                  {dayIncomeTransactions.length > 0 && (
+                    <div className="rounded-3xl border p-4 sm:p-5 space-y-2.5 bg-[#F2FAF6] dark:bg-[#13211B] border-[#BFE0CE]/80 dark:border-[#2F6B4F]/45">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <h3 className="text-sm font-semibold flex items-center gap-1.5 text-[#1F5A3F] dark:text-[#86D3AB]">
+                          <span aria-hidden="true">💚</span>
+                          <span>{isEn ? 'Income' : 'รายรับ'}</span>
+                          <span className="text-xs font-mono-num font-bold">
+                            (+฿
+                            {state.privacy.hideFinancialAmounts
+                              ? '•••'
+                              : dayIncomeTotal.toLocaleString(isEn ? 'en-US' : 'th-TH')}
+                            )
+                          </span>
+                        </h3>
+                        <button
+                          type="button"
+                          onClick={() => setHorizon('finance')}
+                          className="text-xs font-medium text-[#1F5A3F] dark:text-[#86D3AB] hover:underline whitespace-nowrap"
+                        >
+                          {dayIncomeTransactions.length} {isEn ? 'items · Finance →' : 'รายการ · ดูการเงิน →'}
+                        </button>
+                      </div>
+
+                      <div className="divide-y divide-black/6 dark:divide-white/8">
+                        {dayIncomeTransactions.map((tx) => (
+                          <button
+                            key={tx.id}
+                            type="button"
+                            onClick={() => setHorizon('finance')}
+                            className="w-full py-2.5 first:pt-1 last:pb-0.5 flex items-center justify-between gap-3 text-left hover:opacity-85 transition-opacity"
+                          >
+                            <div className="min-w-0 flex-1 space-y-0.5">
+                              <div className="text-sm font-medium text-[#1A2620] dark:text-[#EDF2EE] break-words">
+                                {tx.note || tx.category}
+                              </div>
+                              <div className="text-xs text-[#4C6458] dark:text-[#98B4A6] break-words">
+                                {tx.category}
+                              </div>
+                            </div>
+                            <span className="text-sm font-mono-num font-bold text-[#1F5A3F] dark:text-[#86D3AB] whitespace-nowrap shrink-0">
+                              +฿
+                              {state.privacy.hideFinancialAmounts
+                                ? '•••'
+                                : tx.amount.toLocaleString(isEn ? 'en-US' : 'th-TH')}
+                            </span>
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  {dayExpenseTransactions.length > 0 && (
+                    <div className="rounded-3xl border p-4 sm:p-5 space-y-2.5 bg-[#FCF5FA] dark:bg-[#221720] border-[#E4C2DA]/80 dark:border-[#A86296]/40">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <h3 className="text-sm font-semibold flex items-center gap-1.5 text-[#8E4A7D] dark:text-[#DFA0CE]">
+                          <span aria-hidden="true">💸</span>
+                          <span>{isEn ? 'Expenses' : 'รายจ่าย'}</span>
+                          <span className="text-xs font-mono-num font-bold">
+                            (-฿
+                            {state.privacy.hideFinancialAmounts
+                              ? '•••'
+                              : dayExpenseTotal.toLocaleString(isEn ? 'en-US' : 'th-TH')}
+                            )
+                          </span>
+                        </h3>
+                        <button
+                          type="button"
+                          onClick={() => setHorizon('finance')}
+                          className="text-xs font-medium text-[#8E4A7D] dark:text-[#DFA0CE] hover:underline whitespace-nowrap"
+                        >
+                          {dayExpenseTransactions.length} {isEn ? 'items · Finance →' : 'รายการ · ดูการเงิน →'}
+                        </button>
+                      </div>
+
+                      <div className="divide-y divide-black/6 dark:divide-white/8">
+                        {dayExpenseTransactions.map((tx) => (
+                          <button
+                            key={tx.id}
+                            type="button"
+                            onClick={() => setHorizon('finance')}
+                            className="w-full py-2.5 first:pt-1 last:pb-0.5 flex items-center justify-between gap-3 text-left hover:opacity-85 transition-opacity"
+                          >
+                            <div className="min-w-0 flex-1 space-y-0.5">
+                              <div className="text-sm font-medium text-[#1A2620] dark:text-[#EDF2EE] break-words">
+                                {tx.note || tx.category}
+                              </div>
+                              <div className="text-xs text-[#6E5468] dark:text-[#B89BB0] break-words">
+                                {tx.category}
+                              </div>
+                            </div>
+                            <span className="text-sm font-mono-num font-bold text-[#8E4A7D] dark:text-[#DFA0CE] whitespace-nowrap shrink-0">
+                              -฿
+                              {state.privacy.hideFinancialAmounts
+                                ? '•••'
+                                : tx.amount.toLocaleString(isEn ? 'en-US' : 'th-TH')}
+                            </span>
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  {daySavingTransactions.length > 0 && (
+                    <div className="rounded-3xl border p-4 sm:p-5 space-y-2.5 bg-[#FFFBF0] dark:bg-[#231E12] border-[#EAD89D]/80 dark:border-[#C79B32]/40">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <h3 className="text-sm font-semibold flex items-center gap-1.5 text-[#8C5E0B] dark:text-[#EDCA72]">
+                          <span aria-hidden="true">🐷</span>
+                          <span>{isEn ? 'Savings' : 'เงินออม'}</span>
+                          <span className="text-xs font-mono-num font-bold">
+                            (+฿
+                            {state.privacy.hideFinancialAmounts
+                              ? '•••'
+                              : daySavingTotal.toLocaleString(isEn ? 'en-US' : 'th-TH')}
+                            )
+                          </span>
+                        </h3>
+                        <button
+                          type="button"
+                          onClick={() => setHorizon('finance')}
+                          className="text-xs font-medium text-[#8C5E0B] dark:text-[#EDCA72] hover:underline whitespace-nowrap"
+                        >
+                          {daySavingTransactions.length} {isEn ? 'items · Finance →' : 'รายการ · ดูการเงิน →'}
+                        </button>
+                      </div>
+
+                      <div className="divide-y divide-black/6 dark:divide-white/8">
+                        {daySavingTransactions.map((tx) => (
+                          <button
+                            key={tx.id}
+                            type="button"
+                            onClick={() => setHorizon('finance')}
+                            className="w-full py-2.5 first:pt-1 last:pb-0.5 flex items-center justify-between gap-3 text-left hover:opacity-85 transition-opacity"
+                          >
+                            <div className="min-w-0 flex-1 space-y-0.5">
+                              <div className="text-sm font-medium text-[#1A2620] dark:text-[#EDF2EE] break-words">
+                                {tx.note || tx.category}
+                              </div>
+                              <div className="text-xs text-[#73613A] dark:text-[#BBA77A] break-words">
+                                {tx.category}
+                              </div>
+                            </div>
+                            <span className="text-sm font-mono-num font-bold text-[#8C5E0B] dark:text-[#EDCA72] whitespace-nowrap shrink-0">
+                              +฿
+                              {state.privacy.hideFinancialAmounts
+                                ? '•••'
+                                : tx.amount.toLocaleString(isEn ? 'en-US' : 'th-TH')}
+                            </span>
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
                   {groupedDailyNotes.map(({ groupId, theme, items }) => (
                     <div
                       key={groupId}

@@ -33,6 +33,7 @@ import {
 import {
   AUSPICIOUS_COLORS_BY_DAY,
   DIMENSION_MAP,
+  JOURNAL_CATEGORY_THEMES,
   MOOD_META,
   SUB_EMOTION_GROUPS,
   formatLocalDateKey,
@@ -41,6 +42,7 @@ import {
   getCanonicalCatDimension,
   getCatCoatMeta,
   getCatStageInfo,
+  getJournalCategoryGroup,
   inferAutoTags,
   inferDefaultExpenseCategory,
   normalizeDashboardWidgets,
@@ -316,21 +318,29 @@ function getNextMondayKey(base: Date): string {
 function parseSmartExpenseInput(raw: string): { note: string; amount: number } | null {
   const trimmed = raw.trim();
   if (!trimmed) return null;
-  // Support "กาแฟ 85", "กาแฟ 85.50 บาท", or "85 กาแฟ"
-  const trailingMatch = trimmed.match(/^(.+?)\s+(\d+(?:[.,]\d+)?)\s*(?:บาท|บ\.|thb|฿)?$/i);
+  // Support "กาแฟ 85", "ค่าห้อง 1,250", "กาแฟ 85.50 บาท", or "85 กาแฟ"
+  const numPattern = '(\\d{1,3}(?:,\\d{3})+(?:\\.\\d+)?|\\d+(?:\\.\\d+)?)';
+  const trailingMatch = trimmed.match(new RegExp(`^(.+?)\\s+${numPattern}\\s*(?:บาท|บ\\.|thb|฿)?$`, 'i'));
   if (trailingMatch) {
-    const amount = Number(trailingMatch[2].replace(',', '.'));
-    if (amount > 0) return { note: trailingMatch[1].trim(), amount };
+    const amount = Number(trailingMatch[2].replace(/,/g, ''));
+    if (Number.isFinite(amount) && amount > 0) return { note: trailingMatch[1].trim(), amount };
   }
-  const leadingMatch = trimmed.match(/^(?:฿)?(\d+(?:[.,]\d+)?)\s*(?:บาท|บ\.|thb)?\s+(.+)$/i);
+  const leadingMatch = trimmed.match(new RegExp(`^(?:฿)?${numPattern}\\s*(?:บาท|บ\\.|thb)?\\s+(.+)$`, 'i'));
   if (leadingMatch) {
-    const amount = Number(leadingMatch[1].replace(',', '.'));
-    if (amount > 0) return { note: leadingMatch[2].trim(), amount };
+    const amount = Number(leadingMatch[1].replace(/,/g, ''));
+    if (Number.isFinite(amount) && amount > 0) return { note: leadingMatch[2].trim(), amount };
   }
-  const onlyNumber = Number(trimmed.replace(/[^\d.]/g, ''));
-  if (!Number.isNaN(onlyNumber) && onlyNumber > 0) {
-    const noteText = trimmed.replace(/[\d.,฿]+/g, '').trim() || 'ค่าใช้จ่ายทั่วไป';
-    return { note: noteText, amount: onlyNumber };
+  const onlyNumberMatch = trimmed.match(new RegExp(numPattern));
+  if (onlyNumberMatch) {
+    const onlyNumber = Number(onlyNumberMatch[1].replace(/,/g, ''));
+    if (Number.isFinite(onlyNumber) && onlyNumber > 0) {
+      const noteText =
+        trimmed
+          .replace(onlyNumberMatch[0], '')
+          .replace(/บาท|บ\.|thb|฿/gi, '')
+          .trim() || 'ค่าใช้จ่ายทั่วไป';
+      return { note: noteText, amount: onlyNumber };
+    }
   }
   return null;
 }
@@ -604,13 +614,45 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
 
   const top3Tasks = openTasksToday.slice(0, 3);
 
-  // Today's total expense for 3-Second Finance tab
+  // Today's Journal entries (matches "3. บันทึกวันนี้" in Planner Timeline in real time)
+  const todayJournalEntries = useMemo(
+    () =>
+      state.bujoEntries.filter(
+        (e) =>
+          e.date === todayKey &&
+          e.type !== 'task' &&
+          e.type !== 'priority' &&
+          e.type !== 'event' &&
+          e.status !== 'canceled'
+      ),
+    [state.bujoEntries, todayKey]
+  );
+
+  // Today's transactions & totals for Home Quick Finance summary
+  const todayTransactions = useMemo(
+    () => state.transactions.filter((tx) => tx.date === todayKey),
+    [state.transactions, todayKey]
+  );
+
   const todayExpenseTotal = useMemo(
     () =>
-      state.transactions
-        .filter((tx) => tx.date === todayKey && tx.type === 'expense')
+      todayTransactions
+        .filter((tx) => tx.type === 'expense')
         .reduce((sum, tx) => sum + tx.amount, 0),
-    [state.transactions, todayKey]
+    [todayTransactions]
+  );
+
+  const todayIncomeTotal = useMemo(
+    () =>
+      todayTransactions
+        .filter((tx) => tx.type === 'income')
+        .reduce((sum, tx) => sum + tx.amount, 0),
+    [todayTransactions]
+  );
+
+  const recentTodayTransactions = useMemo(
+    () => todayTransactions.slice(0, 2),
+    [todayTransactions]
   );
 
   // Latest mood score (today or most recent logged day)
@@ -1821,6 +1863,145 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         }
 
         // ------------------------------------------------------------------
+        // 1.5 TODAY'S JOURNAL: บันทึกวันนี้ (Real-time sync with Planner "3. บันทึกวันนี้")
+        // ------------------------------------------------------------------
+        if (widget.id === 'todayJournal') {
+          const previewEntries = todayJournalEntries.slice(0, 3);
+          const remainingCount = Math.max(0, todayJournalEntries.length - previewEntries.length);
+          const shortCategoryLabels: Record<string, { th: string; en: string }> = {
+            meal: { th: 'มื้ออาหาร', en: 'Meal' },
+            dream: { th: 'บันทึกความฝัน', en: 'Dream' },
+            idea: { th: 'ไอเดีย', en: 'Idea' },
+            health: { th: 'สุขภาพ', en: 'Health' },
+            finance: { th: 'การเงิน', en: 'Finance' },
+            work: { th: 'งาน', en: 'Work' },
+            general: { th: 'บันทึกทั่วไป', en: 'General Note' },
+          };
+
+          const handleOpenQuickJournalNote = () => {
+            if (onOpenQuickNote) {
+              onOpenQuickNote();
+            } else {
+              onOpenPlannerTarget({ horizon: 'day', date: todayKey });
+            }
+          };
+
+          return renderCardWrapper(
+            widget.id,
+            idx,
+            widget.visible,
+            <section className="rounded-3xl bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 p-4 sm:p-5 space-y-3 shadow-2xs">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2 min-w-0">
+                  <span className="w-8 h-8 rounded-xl bg-[var(--accent-soft)] text-[var(--accent)] dark:text-[var(--accent-dark-text)] flex items-center justify-center shrink-0">
+                    <BookOpen className="w-4 h-4" />
+                  </span>
+                  <h2 className="text-sm sm:text-base font-bold text-[#1A2620] dark:text-white leading-snug">
+                    {isEn
+                      ? `Today's Journal (${todayJournalEntries.length})`
+                      : `บันทึกวันนี้ (${todayJournalEntries.length} รายการ)`}
+                  </h2>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => onOpenPlannerTarget({ horizon: 'day', date: todayKey })}
+                  className="text-xs font-semibold text-[var(--accent)] dark:text-[var(--accent-dark-text)] hover:underline whitespace-nowrap shrink-0"
+                >
+                  {isEn ? 'View Journal →' : 'ดูสมุดบันทึก →'}
+                </button>
+              </div>
+
+              {previewEntries.length === 0 ? (
+                <div className="rounded-2xl bg-[#FAF8F4] dark:bg-white/[0.03] border border-dashed border-black/12 dark:border-white/12 px-3.5 py-3 flex flex-wrap items-center justify-between gap-2.5">
+                  <p className="text-xs text-[#5E6B63] dark:text-[#98A69D] leading-relaxed flex-1 min-w-[180px]">
+                    {isEn
+                      ? 'No journal notes yet today — jot a quick thought, meal, or dream.'
+                      : 'วันนี้ยังไม่มีบันทึก ลองจดเรื่องราว มื้ออาหาร หรือความฝันสั้นๆ เก็บไว้ได้เลย'}
+                  </p>
+                  <button
+                    type="button"
+                    onClick={handleOpenQuickJournalNote}
+                    className="min-h-[36px] px-3.5 rounded-xl bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
+                  >
+                    <Plus className="w-3.5 h-3.5 shrink-0" />
+                    <span>{isEn ? 'Add Note' : 'จดบันทึก'}</span>
+                  </button>
+                </div>
+              ) : (
+                <div className="space-y-2">
+                  <div className="rounded-2xl bg-[#FAF8F4]/90 dark:bg-white/[0.03] border border-black/6 dark:border-white/8 divide-y divide-black/6 dark:divide-white/8 overflow-hidden">
+                    {previewEntries.map((entry) => {
+                      const groupId = getJournalCategoryGroup(entry);
+                      const theme = JOURNAL_CATEGORY_THEMES[groupId];
+                      const shortCat = shortCategoryLabels[groupId] || {
+                        th: theme.labelTh,
+                        en: theme.labelEn,
+                      };
+                      const cleanedContent = entry.content.trim();
+
+                      return (
+                        <button
+                          key={entry.id}
+                          type="button"
+                          onClick={() => onOpenPlannerTarget({ horizon: 'day', date: todayKey })}
+                          className="w-full px-3 py-2.5 flex items-start justify-between gap-2.5 text-left hover:bg-black/[0.025] dark:hover:bg-white/[0.04] transition-colors"
+                        >
+                          <div className="min-w-0 flex-1 flex items-start gap-2">
+                            <span className="text-base leading-snug shrink-0" aria-hidden="true">
+                              {theme.emoji}
+                            </span>
+                            <div className="min-w-0 flex-1 text-xs sm:text-[13px] leading-relaxed text-[#1A2620] dark:text-[#EDF2EE] line-clamp-2 break-words">
+                              <span className={`font-semibold ${theme.badgeTextClass}`}>
+                                {isEn ? shortCat.en : shortCat.th}:
+                              </span>{' '}
+                              <span>{cleanedContent}</span>
+                            </div>
+                          </div>
+                          {entry.expenseAmount && entry.expenseAmount > 0 && (
+                            <span className="text-[11px] font-mono-num font-bold text-[#8E4A7D] dark:text-[#DFA0CE] whitespace-nowrap shrink-0 mt-0.5">
+                              -฿
+                              {state.privacy.hideFinancialAmounts
+                                ? '•••'
+                                : entry.expenseAmount.toLocaleString(locale)}
+                            </span>
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  <div className="flex items-center justify-between gap-2 pt-0.5">
+                    {remainingCount > 0 ? (
+                      <button
+                        type="button"
+                        onClick={() => onOpenPlannerTarget({ horizon: 'day', date: todayKey })}
+                        className="text-[11px] font-medium text-[#5E6B63] dark:text-[#98A69D] hover:text-[var(--accent)] hover:underline"
+                      >
+                        {isEn
+                          ? `+${remainingCount} more in journal`
+                          : `และอีก ${remainingCount} รายการในสมุดบันทึก`}
+                      </button>
+                    ) : (
+                      <span className="text-[11px] text-[#5E6B63] dark:text-[#98A69D]">
+                        {isEn ? 'Synced live with Daily Journal' : 'ซิงก์อัตโนมัติกับหน้าสมุดบันทึก'}
+                      </span>
+                    )}
+                    <button
+                      type="button"
+                      onClick={handleOpenQuickJournalNote}
+                      className="min-h-[30px] px-2.5 rounded-lg border border-black/10 dark:border-white/15 bg-white dark:bg-white/5 hover:border-[var(--accent)] text-[11px] font-semibold text-[#1A2620] dark:text-[#EDF2EE] inline-flex items-center gap-1 whitespace-nowrap shrink-0 transition-colors"
+                    >
+                      <Plus className="w-3 h-3 text-[var(--accent)] dark:text-[var(--accent-dark-text)]" />
+                      <span>{isEn ? 'Add Note' : 'จดบันทึก'}</span>
+                    </button>
+                  </div>
+                </div>
+              )}
+            </section>
+          );
+        }
+
+        // ------------------------------------------------------------------
         // 2. TODAY'S FOCUS: โฟกัส 3 งานสำคัญวันนี้ (+10 แต้มความผูกพัน & เลื่อนวันได้)
         // ------------------------------------------------------------------
         if (widget.id === 'todayFocus') {
@@ -2616,15 +2797,17 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 {checkinTab === 'finance' ? (
                   <button
                     type="button"
-                    onClick={() => onOpenPlannerTarget({ horizon: 'finance' })}
+                    onClick={() => onOpenPlannerTarget({ horizon: 'finance', date: todayKey })}
                     className="inline-flex items-center gap-1.5 text-xs text-[#5E6B63] dark:text-[#98A69D] hover:text-[#2F6B4F]"
                   >
                     <Wallet className="w-3.5 h-3.5 text-[#8E4A7D] dark:text-[#DFA0CE]" />
-                    <span>{isEn ? 'Today:' : 'ใช้จ่ายวันนี้'}</span>
-                    <strong className="font-mono-num text-sm text-[#1A2620] dark:text-white">
+                    <span>{isEn ? "Today's Expense:" : 'รายจ่ายวันนี้:'}</span>
+                    <strong className="font-mono-num text-sm text-[#8E4A7D] dark:text-[#DFA0CE]">
                       {state.privacy.hideFinancialAmounts
                         ? '฿••••'
-                        : `฿${todayExpenseTotal.toLocaleString(locale)}`}
+                        : todayExpenseTotal > 0
+                        ? `-฿${todayExpenseTotal.toLocaleString(locale)}`
+                        : '฿0'}
                     </strong>
                   </button>
                 ) : (
@@ -2852,6 +3035,82 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                   )}
                 </form>
               )}
+
+              {/* Live Today's Finance Summary Bar + Latest 1-2 Transactions (Links directly to Finance tab) */}
+              <div className="pt-2.5 border-t border-black/6 dark:border-white/8 space-y-2">
+                <button
+                  type="button"
+                  onClick={() => onOpenPlannerTarget({ horizon: 'finance', date: todayKey })}
+                  className="w-full flex items-center justify-between gap-2 text-left group"
+                >
+                  <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs min-w-0">
+                    <span className="inline-flex items-center gap-1.5 font-medium text-[#5E6B63] dark:text-[#98A69D]">
+                      <Wallet className="w-3.5 h-3.5 text-[#8E4A7D] dark:text-[#DFA0CE] shrink-0" />
+                      <span>{isEn ? "Today's Expense:" : 'รายจ่ายวันนี้:'}</span>
+                    </span>
+                    <strong className="font-mono-num text-xs sm:text-sm text-[#8E4A7D] dark:text-[#DFA0CE] whitespace-nowrap">
+                      {state.privacy.hideFinancialAmounts
+                        ? '฿••••'
+                        : todayExpenseTotal > 0
+                        ? `-฿${todayExpenseTotal.toLocaleString(locale)}`
+                        : '฿0'}
+                    </strong>
+                    {todayIncomeTotal > 0 && (
+                      <span className="font-mono-num text-[11px] font-semibold text-[#1F5A3F] dark:text-[#86D3AB] whitespace-nowrap">
+                        · {isEn ? 'In' : 'รับ'} +฿
+                        {state.privacy.hideFinancialAmounts
+                          ? '•••'
+                          : todayIncomeTotal.toLocaleString(locale)}
+                      </span>
+                    )}
+                  </div>
+                  <span className="text-[11px] font-semibold text-[#2F6B4F] dark:text-[#7AC49D] group-hover:underline inline-flex items-center gap-0.5 whitespace-nowrap shrink-0">
+                    <span>{isEn ? 'Finance' : 'หน้าการเงิน'}</span>
+                    <ChevronRight className="w-3.5 h-3.5" />
+                  </span>
+                </button>
+
+                {recentTodayTransactions.length > 0 && (
+                  <div className="rounded-2xl bg-[#FAF8F4]/90 dark:bg-white/[0.03] border border-black/6 dark:border-white/8 divide-y divide-black/6 dark:divide-white/8 overflow-hidden">
+                    {recentTodayTransactions.map((tx) => {
+                      const isIncome = tx.type === 'income';
+                      const isSaving = tx.type === 'saving';
+                      const amountPrefix = isIncome || isSaving ? '+฿' : '-฿';
+                      const amountColor = isIncome
+                        ? 'text-[#1F5A3F] dark:text-[#86D3AB]'
+                        : isSaving
+                        ? 'text-[#8C5E0B] dark:text-[#EDCA72]'
+                        : 'text-[#8E4A7D] dark:text-[#DFA0CE]';
+
+                      return (
+                        <button
+                          key={tx.id}
+                          type="button"
+                          onClick={() => onOpenPlannerTarget({ horizon: 'finance', date: todayKey })}
+                          className="w-full px-3 py-2 flex items-center justify-between gap-2.5 text-left hover:bg-black/[0.025] dark:hover:bg-white/[0.04] transition-colors"
+                        >
+                          <div className="min-w-0 flex-1 flex items-center gap-1.5 text-xs">
+                            <span className="font-medium text-[#1A2620] dark:text-[#EDF2EE] truncate">
+                              {tx.note || tx.category}
+                            </span>
+                            <span className="text-[11px] text-[#5E6B63] dark:text-[#98A69D] truncate shrink-0">
+                              · {tx.category}
+                            </span>
+                          </div>
+                          <span
+                            className={`text-xs font-mono-num font-bold whitespace-nowrap shrink-0 ${amountColor}`}
+                          >
+                            {amountPrefix}
+                            {state.privacy.hideFinancialAmounts
+                              ? '•••'
+                              : tx.amount.toLocaleString(locale)}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
             </section>
           );
         }

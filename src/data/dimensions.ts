@@ -1698,10 +1698,11 @@ export const ACCENT_THEMES: AccentThemeMeta[] = [
 ];
 
 // Calm Home Screen Hierarchy:
-// 1. Daily Sister -> 2. Today's Focus -> 3. Today's Goals (Personal + Family Co-op)
-// -> 4 & 5. Cat Sanctuary & Daily Tarot/Crystal -> 6. Mood & Quick Finance -> 7. Health Connect
+// 1. Daily Sister -> 2. Today's Journal -> 3. Today's Focus -> 4. Today's Goals (Personal + Family Co-op)
+// -> 5. Cat Sanctuary & Daily Tarot/Crystal -> 6. Mood & Quick Finance -> 7. Health Connect
 export const DEFAULT_DASHBOARD_WIDGETS: DashboardWidgetConfig[] = [
   { id: 'heroAssistant', visible: true },
+  { id: 'todayJournal', visible: true },
   { id: 'todayFocus', visible: true },
   { id: 'quickHabits', visible: true },
   { id: 'catteryMini', visible: true },
@@ -1709,6 +1710,7 @@ export const DEFAULT_DASHBOARD_WIDGETS: DashboardWidgetConfig[] = [
   { id: 'healthConnect', visible: true },
 ];
 
+const LEGACY_DEFAULT_ORDER_V3 = 'heroAssistant,todayFocus,quickHabits,catteryMini,quickCheckin,healthConnect';
 const LEGACY_DEFAULT_ORDER_V2 = 'heroAssistant,quickHabits,todayFocus,catteryMini,quickCheckin,healthConnect';
 const LEGACY_DEFAULT_ORDER_V1 = 'catteryMini,heroAssistant,quickHabits,todayFocus,healthConnect,quickCheckin';
 const LEGACY_DEFAULT_ORDER_V0 = 'catteryMini,heroAssistant,quickHabits,todayFocus,quickCheckin';
@@ -1734,7 +1736,8 @@ export function normalizeDashboardWidgets(
   const existingSig = existing.map((w) => w.id).join(',');
   if (
     existing.every((w) => w.visible) &&
-    (existingSig === LEGACY_DEFAULT_ORDER_V2 ||
+    (existingSig === LEGACY_DEFAULT_ORDER_V3 ||
+      existingSig === LEGACY_DEFAULT_ORDER_V2 ||
       existingSig === LEGACY_DEFAULT_ORDER_V1 ||
       existingSig === LEGACY_DEFAULT_ORDER_V0)
   ) {
@@ -1743,6 +1746,13 @@ export function normalizeDashboardWidgets(
   const result = [...existing];
   for (const def of DEFAULT_DASHBOARD_WIDGETS) {
     if (!seen.has(def.id)) {
+      if (def.id === 'todayJournal') {
+        const heroIdx = result.findIndex((w) => w.id === 'heroAssistant');
+        if (heroIdx >= 0) {
+          result.splice(heroIdx + 1, 0, { ...def });
+          continue;
+        }
+      }
       result.push({ ...def });
     }
   }

@@ -3024,7 +3024,7 @@ export function useJournalStore() {
     (tx: Omit<FinanceTransaction, 'id'>) => {
       const newTx: FinanceTransaction = {
         ...tx,
-        id: `tx-${Date.now()}`,
+        id: `tx-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
       };
       setState((prev) => {
         let updatedGoals = prev.goals;

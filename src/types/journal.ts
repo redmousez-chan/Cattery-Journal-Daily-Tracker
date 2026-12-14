@@ -376,6 +376,7 @@ export interface TimePeriodSchedule {
 
 export type DashboardWidgetId =
   | 'heroAssistant'
+  | 'todayJournal'
   | 'todayFocus'
   | 'healthConnect'
   | 'quickHabits'
