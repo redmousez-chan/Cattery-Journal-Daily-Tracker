@@ -1428,7 +1428,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           </section>
 
           {/* 3. Healing Cat Living Room Corner */}
-          <section className="rounded-3xl bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 p-4 sm:p-5 space-y-3.5">
+          <section className="rounded-3xl bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 p-4 sm:p-5 space-y-3.5 overflow-hidden">
             <div className="flex flex-wrap sm:flex-nowrap items-start justify-between gap-2">
               <div className="flex-1 min-w-[180px]">
                 <h3 className="text-sm sm:text-base font-semibold break-words">
@@ -1455,9 +1455,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               </button>
             </div>
 
-            <div className="relative">
+            <div className="relative w-full max-w-full overflow-hidden rounded-xl">
               {miniCatReaction && (
-                <div className="pointer-events-none absolute top-3 right-3 z-20 px-3 py-1.5 rounded-xl bg-white/95 dark:bg-[#17211C]/95 border border-[#C4557A]/35 text-xs font-medium text-[#A83E62] dark:text-[#F29CB9] shadow-sm">
+                <div className="pointer-events-none absolute top-2.5 left-2.5 z-20 px-3 py-1.5 rounded-xl bg-white/95 dark:bg-[#17211C]/95 border border-[#C4557A]/35 text-xs font-medium text-[#A83E62] dark:text-[#F29CB9] shadow-sm">
                   {miniCatReaction}
                 </div>
               )}
@@ -2773,14 +2773,19 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             widget.id,
             idx,
             widget.visible,
-            <section className="rounded-3xl bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 p-4 sm:p-5 space-y-3.5">
+            <section className="rounded-3xl bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 p-4 sm:p-5 space-y-3.5 overflow-hidden">
               {/* Top Row: Segmented Tabs + Today's Expense Total on Finance Tab */}
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="inline-flex items-center p-1 rounded-2xl bg-[#FAF8F4] dark:bg-white/5 border border-black/6 dark:border-white/10">
+                <div
+                  data-checkin-tab-bar="true"
+                  data-no-elderly-wrap="true"
+                  className="inline-flex items-center p-1 max-w-full rounded-2xl bg-[#FAF8F4] dark:bg-white/5 border border-black/6 dark:border-white/10"
+                >
                   <button
                     type="button"
+                    data-senior-keep-size="true"
                     onClick={() => setCheckinTab('mood')}
-                    className={`min-h-[36px] px-3.5 rounded-xl text-xs font-semibold transition-colors whitespace-nowrap ${
+                    className={`min-h-[36px] px-2 sm:px-3.5 rounded-xl text-sm font-semibold transition-colors whitespace-nowrap ${
                       checkinTab === 'mood'
                         ? 'bg-white dark:bg-[#17211C] text-[#1A2620] dark:text-white shadow-sm'
                         : 'text-[#5E6B63] dark:text-[#98A69D]'
@@ -2790,8 +2795,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                   </button>
                   <button
                     type="button"
+                    data-senior-keep-size="true"
                     onClick={() => setCheckinTab('finance')}
-                    className={`min-h-[36px] px-3.5 rounded-xl text-xs font-semibold transition-colors whitespace-nowrap ${
+                    className={`min-h-[36px] px-2 sm:px-3.5 rounded-xl text-sm font-semibold transition-colors whitespace-nowrap ${
                       checkinTab === 'finance'
                         ? 'bg-white dark:bg-[#17211C] text-[#1A2620] dark:text-white shadow-sm'
                         : 'text-[#5E6B63] dark:text-[#98A69D]'
@@ -3149,8 +3155,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             <div className="space-y-3">
               <div className="grid grid-cols-1 md:grid-cols-12 gap-3.5 items-stretch">
                 {/* Left Paired Card (7 cols): Companion Cat Sanctuary Status */}
-                <section className="md:col-span-7 rounded-3xl bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 p-4 flex flex-col justify-between gap-3 shadow-2xs">
-                  <div className="space-y-3">
+                <section className="md:col-span-7 min-w-0 overflow-hidden rounded-3xl bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 p-4 flex flex-col justify-between gap-3 shadow-2xs">
+                  <div className="space-y-3 min-w-0 w-full">
                     <div className="flex items-center justify-between gap-2 px-0.5">
                       <div className="flex items-center gap-1.5 min-w-0">
                         <h2 className="text-sm sm:text-base font-semibold text-[#1A2620] dark:text-[#EDF2EE]">
@@ -3193,9 +3199,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                       />
                     )}
 
-                    <div className="relative">
+                    <div className="relative w-full max-w-full overflow-hidden rounded-xl">
                       {miniCatReaction && (
-                        <div className="pointer-events-none absolute top-3 right-3 z-20 px-3 py-1.5 rounded-xl bg-white/95 dark:bg-[#17211C]/95 border border-[var(--accent-border)] text-xs font-medium text-[var(--accent)] dark:text-[var(--accent-dark-text)] shadow-sm">
+                        <div className="pointer-events-none absolute top-2.5 left-2.5 z-20 px-3 py-1.5 rounded-xl bg-white/95 dark:bg-[#17211C]/95 border border-[var(--accent-border)] text-xs font-medium text-[var(--accent)] dark:text-[var(--accent-dark-text)] shadow-sm">
                           {miniCatReaction}
                         </div>
                       )}

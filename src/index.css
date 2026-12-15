@@ -1255,10 +1255,31 @@
   gap: 0.6rem !important;
 }
 
-/* Preserve Cat Living Room illustration prominently (min-height: 220px) */
-:root:is([data-ui-mode="senior"], [data-font-size="xxlarge"]) [data-senior-cat-room="true"] {
-  min-height: 220px !important;
-  width: 100%;
+/* Keep Cat Living Room 16:9 illustration strictly within card bounds across all screen widths */
+:root:is([data-ui-mode="senior"], [data-font-size="xxlarge"], [data-font-scale="elderly"]) [data-senior-cat-room="true"] {
+  width: 100% !important;
+  max-width: 100% !important;
+  min-width: 0 !important;
+  min-height: 0 !important;
+}
+
+/* Home Quick Check-in segmented tabs ("อารมณ์ตอนนี้" / "จดเงินด่วน"): keep labels crisp on 1 line */
+:root:is([data-ui-mode="senior"], [data-font-size="xxlarge"], [data-font-scale="elderly"]) [data-checkin-tab-bar="true"] {
+  display: inline-flex !important;
+  flex-wrap: nowrap !important;
+  max-width: 100% !important;
+  gap: 0.25rem !important;
+}
+
+:root:is([data-ui-mode="senior"], [data-font-size="xxlarge"], [data-font-scale="elderly"]) [data-checkin-tab-bar="true"] > button {
+  font-size: 14.5px !important;
+  padding-inline: 0.5rem !important;
+  padding-block: 0.4rem !important;
+  min-height: 44px !important;
+  white-space: nowrap !important;
+  word-break: keep-all !important;
+  flex: 0 1 auto !important;
+  min-width: 0 !important;
 }
 
 /* Full-width 1-column cards in Dashboard & Cat Sanctuary so text never crushes art */

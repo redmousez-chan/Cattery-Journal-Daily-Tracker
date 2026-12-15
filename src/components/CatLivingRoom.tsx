@@ -756,8 +756,8 @@ export const CatLivingRoom: React.FC<CatLivingRoomProps> = ({
         swipeStartRef.current = null;
       }}
       data-senior-cat-room="true"
-      className={`relative isolate z-0 w-full aspect-video select-none ${
-        embedded ? 'rounded-2xl' : 'rounded-3xl'
+      className={`relative isolate z-0 w-full max-w-full min-w-0 aspect-[16/9] select-none ${
+        embedded ? 'rounded-xl' : 'rounded-3xl'
       } overflow-hidden border border-black/8 dark:border-white/10 ${
         isGarden
           ? 'bg-[#E9F5E8] dark:bg-[#13211B]'
@@ -776,7 +776,7 @@ export const CatLivingRoom: React.FC<CatLivingRoomProps> = ({
         decoding="async"
         draggable={false}
         referrerPolicy="no-referrer"
-        className="absolute inset-0 w-full h-full object-cover object-center pointer-events-none select-none z-0"
+        className="absolute inset-0 w-full max-w-full h-full object-cover object-center pointer-events-none select-none z-0"
       />
 
       {/* Floor-Aligned Fixed-Slot PNG Decor Items (1 item = 1 dedicated scene, % height scaling) */}
@@ -1224,8 +1224,8 @@ export const CatLivingRoom: React.FC<CatLivingRoomProps> = ({
               : 'แสดงป้ายชื่อแมว'
           }
           className={`absolute ${
-            embedded ? 'top-2 left-2' : 'bottom-2 right-2'
-          } z-45 w-[28px] h-[28px] rounded-lg backdrop-blur-sm border shadow-2xs flex items-center justify-center transition-colors cursor-pointer ${
+            embedded ? 'top-2.5 right-2.5 z-10' : 'top-3 right-3 z-20'
+          } w-[28px] h-[28px] rounded-lg backdrop-blur-sm border shadow-2xs flex items-center justify-center transition-colors cursor-pointer ${
             showAllNameTags
               ? 'bg-[var(--accent)]/90 text-white border-[var(--accent)]'
               : 'bg-white/75 dark:bg-[#17211C]/75 border-black/10 dark:border-white/15 text-[#5E6B63] dark:text-[#C5D1CA] hover:bg-white/90 hover:text-[#1A2620] dark:hover:text-white'

@@ -1219,7 +1219,7 @@ export const DailyDiaryView: React.FC<DailyDiaryViewProps> = ({
         mCtx.font = '400 19px "IBM Plex Sans Thai", sans-serif';
         const lines = splitWrappedLines(
           mCtx,
-          isEn ? tarotCard.generalEn : tarotCard.t,
+          isEn ? tarotCard.generalEn : tarotCard.generalTh,
           contentW,
           3
         );
@@ -1884,7 +1884,7 @@ export const DailyDiaryView: React.FC<DailyDiaryViewProps> = ({
         ctx.font = '400 19px "IBM Plex Sans Thai", sans-serif';
         const lines = splitWrappedLines(
           ctx,
-          isEn ? tarotCard.generalEn : tarotCard.t,
+          isEn ? tarotCard.generalEn : tarotCard.generalTh,
           contentW,
           3
         );
@@ -2921,7 +2921,7 @@ export const DailyDiaryView: React.FC<DailyDiaryViewProps> = ({
             <span className="truncate">{tarotCard.n}</span>
           </div>
           <p className="text-xs text-[#4C3D5C] dark:text-[#CFC4DC] leading-relaxed line-clamp-3">
-            {isEn ? tarotCard.generalEn : tarotCard.t}
+            {isEn ? tarotCard.generalEn : tarotCard.generalTh}
           </p>
           {!isMagazine && (
             <DoodleStars
