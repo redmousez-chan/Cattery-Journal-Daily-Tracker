@@ -453,18 +453,18 @@ export const ShareAchievementModal: React.FC<ShareAchievementModalProps> = ({
               type="button"
               disabled={busy}
               onClick={handleDownloadPng}
-              className="min-h-[46px] px-4 rounded-2xl bg-[#2F6B4F] text-white text-sm font-medium hover:bg-[#25573F] flex items-center justify-center gap-2 disabled:opacity-60"
+              className="min-h-[46px] px-4 rounded-2xl bg-[#2F6B4F] text-white text-sm font-medium hover:bg-[#25573F] flex items-center justify-center gap-2 whitespace-nowrap disabled:opacity-60"
             >
-              <Download className="w-4 h-4" />
-              <span>{language === 'en' ? 'Download PNG Card' : 'ดาวน์โหลดรูปภาพ PNG'}</span>
+              <Download className="w-4 h-4 shrink-0" />
+              <span>{language === 'en' ? 'Download PNG' : 'ดาวน์โหลดรูป PNG'}</span>
             </button>
             <button
               type="button"
               disabled={busy}
               onClick={handleNativeShare}
-              className="min-h-[46px] px-4 rounded-2xl border border-black/12 dark:border-white/15 text-sm font-medium hover:bg-black/5 dark:hover:bg-white/5 flex items-center justify-center gap-2"
+              className="min-h-[46px] px-4 rounded-2xl border border-black/12 dark:border-white/15 text-sm font-medium hover:bg-black/5 dark:hover:bg-white/5 flex items-center justify-center gap-2 whitespace-nowrap"
             >
-              <Share2 className="w-4 h-4" />
+              <Share2 className="w-4 h-4 shrink-0" />
               <span>{language === 'en' ? 'Share Now' : 'แชร์ไปยังแอปอื่น'}</span>
             </button>
           </div>
@@ -472,17 +472,17 @@ export const ShareAchievementModal: React.FC<ShareAchievementModalProps> = ({
           <button
             type="button"
             onClick={handleCopyText}
-            className="w-full min-h-[42px] px-4 rounded-xl bg-[#FAF8F4] dark:bg-white/5 border border-black/8 dark:border-white/10 text-xs font-medium flex items-center justify-center gap-1.5"
+            className="w-full min-h-[42px] px-4 rounded-xl bg-[#FAF8F4] dark:bg-white/5 border border-black/8 dark:border-white/10 text-sm font-medium flex items-center justify-center gap-2 whitespace-nowrap"
           >
-            {copied ? <Check className="w-3.5 h-3.5 text-[#2F6B4F]" /> : <Copy className="w-3.5 h-3.5" />}
+            {copied ? <Check className="w-4 h-4 shrink-0 text-[#2F6B4F]" /> : <Copy className="w-4 h-4 shrink-0" />}
             <span>
               {copied
                 ? language === 'en'
                   ? 'Copied!'
-                  : 'คัดลอกข้อความความสำเร็จแล้ว'
+                  : 'คัดลอกข้อความแล้ว'
                 : language === 'en'
-                ? 'Copy Achievement Text'
-                : 'คัดลอกข้อความสรุปความสำเร็จ'}
+                ? 'Copy Summary Text'
+                : 'คัดลอกข้อความสรุป'}
             </span>
           </button>
         </div>

@@ -428,19 +428,19 @@ export const QuickNoteModal: React.FC<QuickNoteModalProps> = ({
           placeholder={
             type === 'event'
               ? isEn
-                ? 'Appointment title (e.g., Dentist checkup, Team meeting)...'
-                : 'ระบุชื่อนัดหมาย เช่น นัดหมอฟัน, ประชุมทีม, นัดทานข้าว...'
+                ? 'e.g. Dentist, Team Sync...'
+                : 'เช่น นัดหมอฟัน, ประชุมทีม...'
               : type === 'meal'
               ? isEn
-                ? 'Dish name (e.g., Pad Kra Pao, Iced Latte)...'
-                : 'พิมพ์ชื่อเมนูอาหาร เช่น ข้าวผัดกะเพราไข่ดาว, ลาเต้เย็น...'
+                ? 'e.g. Pad Kra Pao, Iced Latte...'
+                : 'เช่น กะเพราไข่ดาว, ลาเต้เย็น...'
               : type === 'dream'
               ? isEn
-                ? 'Write what you dreamed last night...'
-                : 'เล่าความฝันเมื่อคืนก่อนลืม...'
+                ? 'Write down your dream...'
+                : 'เล่าความฝันเมื่อคืน...'
               : isEn
-              ? 'Write a note, diary entry, or task...'
-              : 'พิมพ์บันทึก ไดอารี่ ความคิด หรือสิ่งที่ต้องทำ...'
+              ? 'Write a note or task...'
+              : 'พิมพ์บันทึก หรือสิ่งที่ต้องทำ...'
           }
           className="w-full rounded-2xl border border-black/12 dark:border-white/15 bg-[#FAF8F4] dark:bg-[#101714] px-3.5 py-2.5 text-sm leading-relaxed focus:outline-none focus:ring-2 focus:ring-[#2F6B4F]"
         />

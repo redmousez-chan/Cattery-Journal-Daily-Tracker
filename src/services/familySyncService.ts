@@ -8,6 +8,7 @@ import {
   FAMILY_INVITES_COLLECTION,
   FAMILY_ROOMS_COLLECTION,
   FAMILY_SECRET_CAT_IDS,
+  cleanupUserCloudFamilyRoomsOnReset,
   createCloudFamilyRoom,
   findUserCloudFamilyRoom,
   generateInviteCode,
@@ -44,6 +45,7 @@ export {
   FAMILY_INVITES_COLLECTION,
   FAMILY_ROOMS_COLLECTION,
   FAMILY_SECRET_CAT_IDS,
+  cleanupUserCloudFamilyRoomsOnReset,
   createCloudFamilyRoom,
   findUserCloudFamilyRoom,
   generateInviteCode,
@@ -77,6 +79,14 @@ export function getOrCreateGuestUserId(): string {
     return fresh;
   } catch {
     return `guest_${Date.now().toString(36)}`;
+  }
+}
+
+export function clearGuestUserId(): void {
+  try {
+    localStorage.removeItem(GUEST_UID_STORAGE_KEY);
+  } catch {
+    // ignore storage errors
   }
 }
 

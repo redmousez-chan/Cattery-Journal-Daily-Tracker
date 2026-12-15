@@ -439,12 +439,12 @@ interface TimeAssistantModalProps {
   isDemoMode?: boolean;
 }
 
-const MOOD_OPTIONS: { score: 1 | 2 | 3 | 4 | 5; label: string }[] = [
-  { score: 5, label: 'เบิกบาน อิ่มใจ' },
-  { score: 4, label: 'สบายใจ ราบรื่น' },
-  { score: 3, label: 'เฉยๆ เรียบง่าย' },
-  { score: 2, label: 'เหนื่อยล้า นิดหน่อย' },
-  { score: 1, label: 'เครียด ต้องการพัก' },
+const MOOD_OPTIONS: { score: 1 | 2 | 3 | 4 | 5; labelTh: string; labelEn: string }[] = [
+  { score: 5, labelTh: 'เบิกบาน อิ่มใจ', labelEn: 'Joyful & Fulfilled' },
+  { score: 4, labelTh: 'สบายใจ ราบรื่น', labelEn: 'Calm & Smooth' },
+  { score: 3, labelTh: 'เฉยๆ เรียบง่าย', labelEn: 'Neutral & Steady' },
+  { score: 2, labelTh: 'เหนื่อยล้า นิดหน่อย', labelEn: 'A Little Tired' },
+  { score: 1, labelTh: 'เครียด ต้องการพัก', labelEn: 'Stressed, Need Rest' },
 ];
 
 const BASE_WEEKEND_GUIDES = [
@@ -1945,8 +1945,8 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
                     onChange={(e) => setQuickDailyNoteText(e.target.value)}
                     placeholder={
                       isEn
-                        ? 'Write anything light or gentle on your mind today...'
-                        : 'พิมพ์ระบาย หรือบันทึกเรื่องราวเบาๆ ในวันพักผ่อนได้เลย...'
+                        ? 'Write a light note for today...'
+                        : 'พิมพ์เรื่องราวเบาๆ ในวันพักผ่อน...'
                     }
                     className="w-full rounded-xl border border-[#E5D4C1] dark:border-white/15 bg-[#FAF5EC] dark:bg-[#101714] p-3 text-sm focus:outline-none focus:border-[var(--accent)]"
                   />
@@ -2410,8 +2410,8 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
                     onChange={(e) => setPmsNote(e.target.value)}
                     placeholder={
                       isEn
-                        ? 'Optional note (e.g. craving warm tea, mild cramps)...'
-                        : 'จดเพิ่มเติมสั้นๆ เช่น อยากดื่มน้ำอุ่น รู้สึกง่วงง่าย...'
+                        ? 'Optional note (e.g. warm tea)...'
+                        : 'จดเพิ่มสั้นๆ เช่น อยากดื่มน้ำอุ่น...'
                     }
                     className="w-full min-h-[38px] rounded-xl border border-black/10 dark:border-white/15 bg-white dark:bg-[#101714] px-3 text-xs text-[#1A2620] dark:text-white focus:outline-none focus:border-[#C4557A]"
                   />
@@ -2488,7 +2488,7 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
               onUpdateDailyLog({
                 sleepHours: parsedHrs,
                 sleepQuality: nextQuality,
-                sleepSource: 'บันทึกจากนาฬิกา/กรอกเอง',
+                sleepSource: isEn ? 'Watch / Manual' : 'บันทึกจากนาฬิกา/กรอกเอง',
                 wakeFeeling,
               });
 
@@ -2525,8 +2525,10 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
                   sleepHours: finalHrs,
                   sleepQuality: nextQuality,
                   sleepSource: sleepEditing
-                    ? 'บันทึกจากนาฬิกา/กรอกเอง'
-                    : todayLog.sleepSource || 'บันทึกการนอนตอนเช้า',
+                    ? isEn
+                      ? 'Watch / Manual'
+                      : 'บันทึกจากนาฬิกา/กรอกเอง'
+                    : todayLog.sleepSource || (isEn ? 'Morning Sleep Log' : 'บันทึกการนอนตอนเช้า'),
                   wakeFeeling,
                   dreamTags: selectedDreamTags,
                 });
@@ -2998,9 +3000,7 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
                     value={quickDailyNoteText}
                     onChange={(e) => setQuickDailyNoteText(e.target.value)}
                     placeholder={
-                      isEn
-                        ? 'Jot down a quick daily note, thought, or memo...'
-                        : 'พิมพ์บันทึกประจำวัน เรื่องราว หรือโน้ตสั้นๆ ของวันนี้...'
+                      isEn ? 'Write a quick daily note...' : 'พิมพ์บันทึกสั้นๆ ของวันนี้...'
                     }
                     className="w-full rounded-xl border border-[#E5D4C1] dark:border-white/15 bg-[#FAF5EC] dark:bg-[#101714] p-3 text-sm focus:outline-none focus:border-[var(--accent)]"
                   />
@@ -3036,9 +3036,7 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
                         value={dreamText}
                         onChange={(e) => setDreamText(e.target.value)}
                         placeholder={
-                          isEn
-                            ? 'Jot down your dream before it fades...'
-                            : 'เมื่อคืนฝันถึงอะไรไหม? พิมพ์จดสั้นๆ ตรงนี้...'
+                          isEn ? 'Write down your dream...' : 'เมื่อคืนฝันถึงอะไร? จดสั้นๆ...'
                         }
                         className="w-full rounded-xl border border-[#E5D4C1] dark:border-white/15 bg-[#FAF5EC] dark:bg-[#101714] px-3 py-2 text-sm focus:outline-none focus:border-[var(--accent)]"
                       />
@@ -3087,11 +3085,11 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
                       placeholder={
                         usesBloodPressure
                           ? isEn
-                            ? 'e.g. BP 118/76 mmHg or morning routine...'
-                            : 'เช่น ความดัน 118/76 mmHg หรือกิจวัตรเช้า...'
+                            ? 'e.g. BP 118/76 or routine...'
+                            : 'เช่น ความดัน 118/76, กิจวัตรเช้า...'
                           : isEn
-                          ? 'e.g. Drank water, first goal of the day...'
-                          : 'เช่น ดื่มน้ำแล้ว, เป้าหมายแรกของวัน...'
+                          ? 'e.g. Drank water, morning walk...'
+                          : 'เช่น ดื่มน้ำแล้ว, เป้าหมายเช้า...'
                       }
                       className="flex-1 min-h-[40px] rounded-xl border border-[#E5D4C1] dark:border-white/15 bg-[#FAF5EC] dark:bg-[#101714] px-3 text-xs"
                     />
@@ -3423,9 +3421,7 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
                               }
                             }}
                             placeholder={
-                              isEn
-                                ? 'Type an extra focus priority for today...'
-                                : 'พิมพ์สิ่งที่ตั้งใจโฟกัสเพิ่มเติมเองได้...'
+                              isEn ? 'Add a focus priority...' : 'พิมพ์สิ่งที่อยากโฟกัสเพิ่ม...'
                             }
                             className="flex-1 min-w-0 min-h-[40px] rounded-xl border border-black/12 dark:border-white/15 bg-white dark:bg-[#101714] px-3 text-xs text-[#1A2620] dark:text-white focus:outline-none focus:border-[#2F6B4F]"
                           />
@@ -3574,9 +3570,7 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
                     value={quickDailyNoteText}
                     onChange={(e) => setQuickDailyNoteText(e.target.value)}
                     placeholder={
-                      isEn
-                        ? 'Jot down a quick daily note, thought, or memo...'
-                        : 'พิมพ์บันทึกประจำวัน เรื่องราว หรือโน้ตสั้นๆ ของวันนี้...'
+                      isEn ? 'Write a quick daily note...' : 'พิมพ์บันทึกสั้นๆ ของวันนี้...'
                     }
                     className="w-full rounded-xl border border-[#E5D4C1] dark:border-white/15 bg-[#FAF5EC] dark:bg-[#101714] p-3 text-sm focus:outline-none focus:border-[var(--accent)]"
                   />
@@ -3675,8 +3669,8 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
                     placeholder={
                       middayMode === 'meal'
                         ? isEn
-                          ? 'Dish or drink, e.g. Chicken rice, iced coffee...'
-                          : 'ชื่อเมนู เช่น ข้าวมันไก่, กาแฟดำ...'
+                          ? 'e.g. Chicken rice, iced coffee...'
+                          : 'เช่น ข้าวมันไก่, กาแฟดำ...'
                         : middayMode === 'expense'
                         ? isEn
                           ? 'Expense details...'
@@ -3783,9 +3777,7 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
                     value={quickDailyNoteText}
                     onChange={(e) => setQuickDailyNoteText(e.target.value)}
                     placeholder={
-                      isEn
-                        ? 'Jot down a quick daily note, thought, or memo...'
-                        : 'พิมพ์บันทึกประจำวัน เรื่องราว หรือโน้ตสั้นๆ ของวันนี้...'
+                      isEn ? 'Write a quick daily note...' : 'พิมพ์บันทึกสั้นๆ ของวันนี้...'
                     }
                     className="w-full rounded-xl border border-[#E5D4C1] dark:border-white/15 bg-[#FAF5EC] dark:bg-[#101714] p-3 text-sm focus:outline-none focus:border-[var(--accent)]"
                   />
@@ -3909,9 +3901,7 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
                       value={followUpText}
                       onChange={(e) => setFollowUpText(e.target.value)}
                       placeholder={
-                        isEn
-                          ? 'e.g. Follow up on email tomorrow morning...'
-                          : 'เช่น ติดตามอีเมลพรุ่งนี้เช้า...'
+                        isEn ? 'e.g. Follow up email tomorrow...' : 'เช่น ติดตามอีเมลพรุ่งนี้เช้า...'
                       }
                       className="flex-1 min-w-0 min-h-[42px] rounded-xl border border-[#E5D4C1] dark:border-white/15 bg-[#FAF5EC] dark:bg-[#101714] px-3 text-sm"
                     />
@@ -4522,9 +4512,7 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
                     value={quickDailyNoteText}
                     onChange={(e) => setQuickDailyNoteText(e.target.value)}
                     placeholder={
-                      isEn
-                        ? 'Jot down a quick daily note, thought, or memo...'
-                        : 'พิมพ์บันทึกประจำวัน เรื่องราว หรือโน้ตสั้นๆ ของวันนี้...'
+                      isEn ? 'Write a quick daily note...' : 'พิมพ์บันทึกสั้นๆ ของวันนี้...'
                     }
                     className="w-full rounded-xl border border-[#E5D4C1] dark:border-white/15 bg-[#FAF5EC] dark:bg-[#101714] p-3 text-sm focus:outline-none focus:border-[var(--accent)]"
                   />
@@ -4761,7 +4749,7 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
                       type="text"
                       value={moodReason}
                       onChange={(e) => setMoodReason(e.target.value)}
-                      placeholder={isEn ? 'Short note on why...' : 'บันทึกสั้นๆ ว่าทำไมถึงรู้สึกแบบนี้...'}
+                      placeholder={isEn ? 'Short note on why...' : 'บันทึกสั้นๆ ว่าเพราะอะไร...'}
                       className="w-full min-h-[40px] rounded-xl border border-[#E5D4C1] dark:border-white/15 bg-[#FAF5EC] dark:bg-[#101714] px-3 text-xs"
                     />
                   )}
@@ -4953,9 +4941,7 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
                     value={quickDailyNoteText}
                     onChange={(e) => setQuickDailyNoteText(e.target.value)}
                     placeholder={
-                      isEn
-                        ? 'Jot down a quick daily note, thought, or memo...'
-                        : 'พิมพ์บันทึกประจำวัน เรื่องราว หรือโน้ตสั้นๆ ของวันนี้...'
+                      isEn ? 'Write a quick daily note...' : 'พิมพ์บันทึกสั้นๆ ของวันนี้...'
                     }
                     className="w-full rounded-xl border border-[#E5D4C1] dark:border-white/15 bg-[#FAF5EC] dark:bg-[#101714] p-3 text-sm focus:outline-none focus:border-[var(--accent)]"
                   />

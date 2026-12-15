@@ -512,37 +512,142 @@ export async function mutateCloudFamilyRoom(
 
 export async function leaveCloudFamilyRoom(
   room: FamilyRoom,
-  uid: string
+  uid: string,
+  options?: { removeUserSharedGoals?: boolean }
 ): Promise<void> {
-  if (!db) return;
+  if (!db || !room?.roomId || !uid) return;
   const roomPath = `${FAMILY_ROOMS_COLLECTION}/${room.roomId}`;
   const isOwner = room.ownerId === uid;
+  const remainingMemberIds = (room.memberIds || []).filter((id) => id !== uid);
 
-  if (isOwner && room.memberIds.length <= 1) {
+  if (isOwner && remainingMemberIds.length === 0) {
     // Last member & owner: delete room and invite cleanly
     try {
       await deleteDoc(doc(db, FAMILY_ROOMS_COLLECTION, room.roomId));
     } catch (error) {
       handleFirestoreError(error, OperationType.DELETE, roomPath);
     }
-    try {
-      await deleteDoc(doc(db, FAMILY_INVITES_COLLECTION, room.inviteCode));
-    } catch {
-      // ignore if already removed
+    if (room.inviteCode) {
+      try {
+        await deleteDoc(doc(db, FAMILY_INVITES_COLLECTION, room.inviteCode));
+      } catch {
+        // ignore if already removed
+      }
     }
     return;
   }
 
-  const nextMembers = { ...room.members };
-  delete nextMembers[uid];
+  // Ensure Firestore rules invariant (memberIds.size() >= 1 && members.size() >= 1)
+  if (remainingMemberIds.length === 0) {
+    return;
+  }
+
+  const nextMembers: Record<string, FamilyMemberProfile> = {};
+  for (const [memberKey, profile] of Object.entries(room.members || {})) {
+    if (memberKey !== uid) {
+      nextMembers[memberKey] = profile;
+    }
+  }
+  if (Object.keys(nextMembers).length === 0) {
+    return;
+  }
+
+  const updatePayload: Record<string, unknown> = {
+    memberIds: arrayRemove(uid),
+    members: stripUndefinedDeep(nextMembers),
+    updatedAt: serverTimestamp(),
+  };
+
+  if (options?.removeUserSharedGoals) {
+    const removedGoalIds = new Set<string>();
+    const nextSharedGoals: FamilySharedGoal[] = [];
+    for (const goal of room.sharedGoals || []) {
+      if (goal.createdByUid === uid) {
+        removedGoalIds.add(goal.id);
+        continue;
+      }
+      const nextContributions = { ...(goal.contributions || {}) };
+      delete nextContributions[uid];
+      let nextMemberPeriodContributions = goal.memberPeriodContributions;
+      if (nextMemberPeriodContributions) {
+        const cleanedPeriods: Record<string, Record<string, number>> = {};
+        for (const [periodKey, contribMap] of Object.entries(nextMemberPeriodContributions)) {
+          const nextMap = { ...contribMap };
+          delete nextMap[uid];
+          cleanedPeriods[periodKey] = nextMap;
+        }
+        nextMemberPeriodContributions = cleanedPeriods;
+      }
+      nextSharedGoals.push({
+        ...goal,
+        contributions: nextContributions,
+        ...(nextMemberPeriodContributions
+          ? { memberPeriodContributions: nextMemberPeriodContributions }
+          : {}),
+      });
+    }
+
+    const nextCheers = (room.cheers || []).filter((c) => c.fromUid !== uid);
+    updatePayload.sharedGoals = stripUndefinedDeep(nextSharedGoals.slice(0, 100));
+    updatePayload.cheers = stripUndefinedDeep(nextCheers.slice(0, 50));
+
+    if (room.coopStats) {
+      const nextCare = { ...(room.coopStats.sharedCatCare || {}) };
+      removedGoalIds.forEach((gid) => {
+        delete nextCare[`goal:${gid}`];
+      });
+      updatePayload.coopStats = stripUndefinedDeep({
+        ...room.coopStats,
+        sharedCatCare: nextCare,
+      });
+    }
+  }
+
   try {
-    await updateDoc(doc(db, FAMILY_ROOMS_COLLECTION, room.roomId), {
-      memberIds: arrayRemove(uid),
-      members: stripUndefinedDeep(nextMembers),
-      updatedAt: serverTimestamp(),
-    });
+    await updateDoc(doc(db, FAMILY_ROOMS_COLLECTION, room.roomId), updatePayload);
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, roomPath);
+  }
+}
+
+/**
+ * Removes the user and any shared park cats/goals they created from every Cloud Family Room
+ * they belong to on Firestore (or deletes the room + invite if they were the sole owner/member).
+ * Used during Reset All Data / Delete Account Data so Shared Park starts completely clean (0 cats).
+ */
+export async function cleanupUserCloudFamilyRoomsOnReset(
+  user: CloudUserProfile,
+  currentRoom?: FamilyRoom | null
+): Promise<void> {
+  if (!db || !user?.uid) return;
+  const roomsById = new Map<string, FamilyRoom>();
+  if (currentRoom?.roomId) {
+    roomsById.set(currentRoom.roomId, currentRoom);
+  }
+
+  try {
+    const q = query(
+      collection(db, FAMILY_ROOMS_COLLECTION),
+      where('memberIds', 'array-contains', user.uid)
+    );
+    const snap = await getDocs(q);
+    snap.docs.forEach((d) => {
+      const hydrated = hydrateRoomDoc(d.data() as Record<string, unknown>);
+      const id = hydrated.roomId || d.id;
+      if (id) {
+        roomsById.set(id, { ...hydrated, roomId: id });
+      }
+    });
+  } catch {
+    // Best effort: still attempt cleanup on currentRoom if available
+  }
+
+  for (const room of roomsById.values()) {
+    try {
+      await leaveCloudFamilyRoom(room, user.uid, { removeUserSharedGoals: true });
+    } catch {
+      // Ignore individual room errors during reset so local wipe always completes
+    }
   }
 }
 

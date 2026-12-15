@@ -3812,6 +3812,13 @@ export function createEmptyAppState(options?: {
     budgetSettings: {
       enabled: false,
     },
+    familyRoomId: undefined,
+    familyInviteCode: undefined,
+    localFamilyRoom: null,
+    guestUserId: undefined,
+    cloudSyncEnabled: false,
+    cloudAccountEmail: undefined,
+    lastCloudSyncAt: undefined,
     timePeriodSchedule: { ...DEFAULT_TIME_PERIOD_SCHEDULE },
     customDayStart: { ...DEFAULT_CUSTOM_DAY_START },
   };

@@ -3837,13 +3837,45 @@ export function useJournalStore() {
     clearMemoryTokens();
     clearStoredAppPin();
     try {
-      localStorage.removeItem(STORAGE_KEY);
-      localStorage.removeItem('bloomnote_fired_notifications_v1');
-      localStorage.removeItem('cattery_muted_notifs_v1');
-      localStorage.removeItem('cattery_language_chosen_v1');
-      localStorage.removeItem('cattery_sister_cleared_v1');
+      const PRESERVED_ENTITLEMENT_KEYS = new Set([
+        'cattery_pro_entitlement_v1',
+        'cattery_pro_receipt_v1',
+        'cattery_dev_mode_unlocked_v1',
+        'cattery_dev_pro_access_v1',
+      ]);
+      const keysToRemove: string[] = [];
+      for (let i = 0; i < localStorage.length; i += 1) {
+        const key = localStorage.key(i);
+        if (!key || PRESERVED_ENTITLEMENT_KEYS.has(key)) continue;
+        if (
+          key === STORAGE_KEY ||
+          key.startsWith(`${STORAGE_KEY}_`) ||
+          key.startsWith('cattery_') ||
+          key.startsWith('bloomnote_') ||
+          key.startsWith('calm-bujo') ||
+          key.startsWith('demo_') ||
+          key.startsWith('diary_') ||
+          key.startsWith('google_calendar_') ||
+          key === 'hasSelectedInitialFontSize' ||
+          /family|community|shared_?cats|park_?cats|tarot|sister|period|mood_hide/i.test(key)
+        ) {
+          keysToRemove.push(key);
+        }
+      }
+      keysToRemove.forEach((k) => {
+        try {
+          localStorage.removeItem(k);
+        } catch {
+          // ignore per-key removal errors
+        }
+      });
     } catch {
-      // ignore storage errors
+      // ignore localStorage errors
+    }
+    try {
+      sessionStorage.clear();
+    } catch {
+      // ignore sessionStorage errors
     }
     setState((prev) => {
       const empty = createEmptyAppState({

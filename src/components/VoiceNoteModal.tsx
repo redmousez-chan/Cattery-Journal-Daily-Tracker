@@ -1297,11 +1297,11 @@ export const VoiceNoteModal: React.FC<VoiceNoteModalProps> = ({
             placeholder={
               voiceMode === 'auto'
                 ? isEn
-                  ? 'Speak or type multiple things at once, e.g. "Bought cat litter 250 baht and need to call mom tomorrow"...'
-                  : 'พูดหรือพิมพ์หลายเรื่องพร้อมกันได้เลย เช่น "ซื้อทรายแมว 250 บาท แล้วอย่าลืมโทรหาแม่พรุ่งนี้"...'
+                  ? 'Speak or type notes, tasks, expenses...'
+                  : 'พูดหรือพิมพ์บันทึก งาน รายจ่าย...'
                 : isEn
-                ? 'Your spoken words will appear here...'
-                : 'ข้อความที่คุณพูดจะปรากฏตรงนี้ สามารถพิมพ์แต่งเพิ่มได้ก่อนบันทึก...'
+                ? 'Your spoken words appear here...'
+                : 'ข้อความที่พูดจะปรากฏตรงนี้...'
             }
             className="w-full rounded-2xl border border-black/12 dark:border-white/15 bg-[#FAF8F4] dark:bg-[#101714] px-3.5 py-2.5 text-sm leading-relaxed focus:outline-none focus:ring-2 focus:ring-[#2F6B4F]"
           />
@@ -1542,25 +1542,25 @@ export const VoiceNoteModal: React.FC<VoiceNoteModalProps> = ({
         <button
           type="submit"
           disabled={!combinedText.trim() || isTranscribing}
-          className="w-full min-h-[44px] rounded-2xl bg-[#2F6B4F] text-white text-sm font-semibold flex items-center justify-center gap-1.5 hover:bg-[#25573F] active:scale-[0.99] disabled:opacity-45 transition-all"
+          className="w-full min-h-[44px] px-4 rounded-2xl bg-[#2F6B4F] text-white text-sm font-semibold flex items-center justify-center gap-2 whitespace-nowrap hover:bg-[#25573F] active:scale-[0.99] disabled:opacity-45 transition-all"
         >
           {isTranscribing ? (
-            <Loader2 className="w-4 h-4 animate-spin" />
+            <Loader2 className="w-4 h-4 shrink-0 animate-spin" />
           ) : (
-            <Check className="w-4 h-4" />
+            <Check className="w-4 h-4 shrink-0" />
           )}
           <span>
             {isTranscribing
               ? isEn
-                ? 'Refining transcript with Gemini AI...'
-                : 'กำลังถอดความเสียงด้วย Gemini AI...'
+                ? 'Transcribing audio...'
+                : 'กำลังถอดความเสียง...'
               : voiceMode === 'auto' && autoParsedItems.length > 1
               ? isEn
-                ? `Auto-Save ${autoParsedItems.length} Categorized Items`
-                : `บันทึกแยกหมวดอัตโนมัติ (${autoParsedItems.length} รายการ)`
+                ? `Save ${autoParsedItems.length} Items`
+                : `บันทึกแยกหมวด (${autoParsedItems.length} รายการ)`
               : isEn
-              ? 'Save to Today’s Journal'
-              : 'บันทึกลงสมุดบันทึกวันนี้'}
+              ? 'Save to Journal'
+              : 'บันทึกลงสมุดวันนี้'}
           </span>
         </button>
       </form>

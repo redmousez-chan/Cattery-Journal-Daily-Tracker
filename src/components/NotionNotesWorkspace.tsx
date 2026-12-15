@@ -425,8 +425,8 @@ export const CreateDatabaseModal: React.FC<CreateDatabaseModalProps> = ({
             onChange={(e) => setDbName(e.target.value)}
             placeholder={
               isEn
-                ? 'e.g. My Collectibles, Books & Series, Cafes...'
-                : 'เช่น คอลเลกชันของสะสม, รีวิวหนังสือ & ซีรีส์, คาเฟ่โปรด...'
+                ? 'e.g. Books, Recipes, Cafes...'
+                : 'เช่น หนังสือ, สูตรอาหาร, คาเฟ่...'
             }
             className="w-full min-h-[44px] rounded-xl border border-black/12 dark:border-white/15 bg-[#FAF8F4] dark:bg-[#101714] px-3.5 text-sm"
           />
@@ -3102,7 +3102,7 @@ export const NotionNotesWorkspace: React.FC<NotionNotesWorkspaceProps> = ({
                   autoFocus
                   value={shopName}
                   onChange={(e) => setShopName(e.target.value)}
-                  placeholder={isEn ? 'Item to buy...' : 'ชื่อของที่ต้องซื้อ เช่น ทรายแมว, ไข่ไก่...'}
+                  placeholder={isEn ? 'e.g. Cat litter, eggs...' : 'เช่น ทรายแมว, ไข่ไก่...'}
                   className="w-full min-h-[44px] rounded-xl border border-black/12 dark:border-white/15 bg-[#FAF8F4] dark:bg-[#101714] px-3.5 text-sm"
                 />
                 <div className="flex flex-wrap gap-1.5">
@@ -3470,7 +3470,7 @@ export const NotionNotesWorkspace: React.FC<NotionNotesWorkspaceProps> = ({
                   type="text"
                   value={newFieldName}
                   onChange={(e) => setNewFieldName(e.target.value)}
-                  placeholder={isEn ? 'Field name (e.g. Rating)' : 'ชื่อช่อง เช่น ราคา, สถานะ, คะแนน'}
+                  placeholder={isEn ? 'e.g. Price, Status, Rating' : 'เช่น ราคา, สถานะ, คะแนน'}
                   className="min-h-[42px] rounded-xl border border-black/12 dark:border-white/15 bg-[#FAF8F4] dark:bg-[#101714] px-3 text-xs"
                 />
                 <select
@@ -3492,7 +3492,7 @@ export const NotionNotesWorkspace: React.FC<NotionNotesWorkspaceProps> = ({
                   type="text"
                   value={newFieldOptionsText}
                   onChange={(e) => setNewFieldOptionsText(e.target.value)}
-                  placeholder={isEn ? 'Options separated by commas' : 'ตัวเลือกคั่นด้วยลูกน้ำ เช่น รออ่าน, จบแล้ว'}
+                  placeholder={isEn ? 'e.g. To Read, Finished' : 'คั่นด้วยจุลภาค เช่น รออ่าน, จบแล้ว'}
                   className="w-full min-h-[40px] rounded-xl border border-black/12 dark:border-white/15 bg-[#FAF8F4] dark:bg-[#101714] px-3 text-xs"
                 />
               )}
@@ -3502,7 +3502,7 @@ export const NotionNotesWorkspace: React.FC<NotionNotesWorkspaceProps> = ({
                   type="text"
                   value={newFieldUnit}
                   onChange={(e) => setNewFieldUnit(e.target.value)}
-                  placeholder={isEn ? 'Optional unit (e.g. ฿, pages)' : 'หน่วย (ไม่บังคับ) เช่น ฿, หน้า, ตอน'}
+                  placeholder={isEn ? 'Unit (e.g. ฿, pages)' : 'หน่วย เช่น ฿, หน้า, ตอน'}
                   className="w-full min-h-[40px] rounded-xl border border-black/12 dark:border-white/15 bg-[#FAF8F4] dark:bg-[#101714] px-3 text-xs"
                 />
               )}

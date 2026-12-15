@@ -74,6 +74,7 @@ import {
 } from './services/googleWorkspace';
 import {
   GOOGLE_WEB_CLIENT_ID,
+  deleteUserCloudSnapshot,
   formatFirebaseAuthError,
   isCapacitorNativePlatform,
   pullJournalFromCloud,
@@ -165,6 +166,8 @@ import {
   applySharedFamilyCatCare,
   applySharedFamilyGoalCatCare,
   buildSharedCoopGoal,
+  cleanupUserCloudFamilyRoomsOnReset,
+  clearGuestUserId,
   createCloudFamilyRoom,
   createLocalFallbackRoom,
   findUserCloudFamilyRoom,
@@ -499,6 +502,8 @@ export default function App() {
   const cloudSyncBusyRef = useRef(false);
   const skipNextAutoPushRef = useRef(false);
   const lastSyncedSignatureRef = useRef<string | null>(null);
+  const [cloudFamilyRoom, setCloudFamilyRoom] = useState<FamilyRoom | null>(null);
+  const lastMemberSyncSigRef = useRef<string>('');
   const latestStateRef = useRef(state);
   latestStateRef.current = state;
   const [globalSearchOpen, setGlobalSearchOpen] = useState(false);
@@ -548,11 +553,29 @@ export default function App() {
     []
   );
 
+  const skipFamilyAutoDiscoverRef = useRef(false);
+
   const handleResetAllData = useCallback(() => {
+    const userToClean = cloudUser;
+    const roomToClean = cloudFamilyRoom;
+
+    // Prevent stale Firestore room auto-rediscovery and cloud snapshot auto-push during/after reset
+    skipFamilyAutoDiscoverRef.current = true;
+    skipNextAutoPushRef.current = true;
+    lastSyncedSignatureRef.current = null;
+    lastMemberSyncSigRef.current = '';
+    setCloudPendingOfflineSync(false);
+    setCloudFamilyRoom(null);
+
+    clearDemoStorageCache();
     clearDemoModeBackup();
+    clearDemoMilestoneState();
+    clearGuestUserId();
     isDemoModeRef.current = false;
     setIsDemoMode(false);
+    setDemoModeStored(false);
     resetAllData();
+
     try {
       localStorage.removeItem(LANGUAGE_CHOSEN_KEY);
       localStorage.removeItem(HAS_SELECTED_INITIAL_FONT_KEY);
@@ -560,14 +583,31 @@ export default function App() {
     } catch {
       // ignore storage errors
     }
+
+    // Remove this user's shared park cats/goals, disconnect from any Firestore family room,
+    // and delete the user's cloud snapshot so Shared Park stays completely empty (0 cats).
+    if (userToClean) {
+      void Promise.allSettled([
+        cleanupUserCloudFamilyRoomsOnReset(userToClean, roomToClean),
+        deleteUserCloudSnapshot(userToClean),
+      ]);
+    }
+
     setPrivacyOpen(false);
     setCustomizeMode(false);
+    setFocusedCatId(null);
+    setFocusedGoalId(null);
+    setSelectedGoalDetailId(null);
+    setPlannerLaunchTarget(null);
+    setActiveNotification(null);
+    setActiveGoalReminder(null);
+    setToastMessage(null);
     setActiveTab('dashboard');
     setInitialFontModalOpen(false);
     setOnboardingSessionMode('first_time');
     setOnboardingStartStage('language');
     setOnboardingModalOpen(true);
-  }, [resetAllData]);
+  }, [cloudFamilyRoom, cloudUser, resetAllData]);
 
   const handleSetActiveTab = useCallback((tab: MainTab) => {
     setActiveTab((prev) => {
@@ -826,8 +866,6 @@ export default function App() {
   // =========================================================================
   // FAMILY & COUPLE CO-OP SPACE (LIVE FIRESTORE + LOCAL HOUSEHOLD MODE)
   // =========================================================================
-  const [cloudFamilyRoom, setCloudFamilyRoom] = useState<FamilyRoom | null>(null);
-  const lastMemberSyncSigRef = useRef<string>('');
 
   const activeFamilyRoom: FamilyRoom | null = cloudUser
     ? cloudFamilyRoom || state.localFamilyRoom || null
@@ -893,11 +931,11 @@ export default function App() {
       setCloudFamilyRoom(null);
       return;
     }
-    if (state.familyRoomId) return;
+    if (state.familyRoomId || skipFamilyAutoDiscoverRef.current) return;
     let cancelled = false;
     findUserCloudFamilyRoom(cloudUser)
       .then((found) => {
-        if (cancelled || !found) return;
+        if (cancelled || !found || skipFamilyAutoDiscoverRef.current) return;
         setCloudFamilyRoom(found);
         setFamilyRoomLink(found.roomId, found.inviteCode);
       })
@@ -911,7 +949,10 @@ export default function App() {
 
   // Live Firestore subscription for joined Cloud Family Room
   useEffect(() => {
-    if (!cloudUser || !state.familyRoomId) return;
+    if (!cloudUser || !state.familyRoomId) {
+      setCloudFamilyRoom(null);
+      return;
+    }
     const unsub = subscribeCloudFamilyRoom(
       state.familyRoomId,
       (remoteRoom) => {
@@ -988,6 +1029,7 @@ export default function App() {
   const handleCreateFamilyRoom = useCallback(
     async (roomName: string, useCloud: boolean) => {
       const ownerProfile = buildCurrentMemberProfile('owner');
+      skipFamilyAutoDiscoverRef.current = false;
       if (useCloud && cloudUser) {
         const created = await createCloudFamilyRoom(cloudUser, roomName, ownerProfile);
         setCloudFamilyRoom(created);
@@ -1056,6 +1098,7 @@ export default function App() {
         setCloudSyncMeta({ cloudSyncEnabled: true, cloudAccountEmail: user.email });
       }
       const memberProfile = buildCurrentMemberProfile('member');
+      skipFamilyAutoDiscoverRef.current = false;
       const joined = await joinCloudFamilyRoomByCode(user, inviteCode, memberProfile);
       setCloudFamilyRoom(joined);
       setFamilyRoomLink(joined.roomId, joined.inviteCode);
@@ -1072,6 +1115,7 @@ export default function App() {
   );
 
   const handleLeaveFamilyRoom = useCallback(async () => {
+    skipFamilyAutoDiscoverRef.current = true;
     if (isFamilyCloudMode && cloudFamilyRoom && cloudUser) {
       await leaveCloudFamilyRoom(cloudFamilyRoom, cloudUser.uid);
       setCloudFamilyRoom(null);
@@ -1151,7 +1195,7 @@ export default function App() {
       const contributorName =
         activeFamilyRoom.members?.[contributorUid]?.displayName ||
         state.userName ||
-        'สมาชิกบ้าน';
+        (state.language === 'en' ? 'Family Member' : 'สมาชิกบ้าน');
       const todayKey = getLogicalTodayKey(state.customDayStart);
       const existingUnlockedCoats: CatCoat[] = [
         ...state.cats.filter((c) => c.unlocked && !c.isSecret).map((c) => c.coat),
@@ -1287,7 +1331,7 @@ export default function App() {
         input.fromName ||
         activeFamilyRoom.members?.[senderUid]?.displayName ||
         state.userName ||
-        'สมาชิกบ้าน';
+        (state.language === 'en' ? 'Family Member' : 'สมาชิกบ้าน');
       const { nextRoom } = applyFamilyCheer(activeFamilyRoom, {
         fromUid: senderUid,
         fromName: senderName,
@@ -1332,7 +1376,7 @@ export default function App() {
       const authorName =
         activeFamilyRoom.members?.[effectiveFamilyUid]?.displayName ||
         state.userName ||
-        'สมาชิกบ้าน';
+        (state.language === 'en' ? 'Family Member' : 'สมาชิกบ้าน');
       const newEvent: FamilyCalendarItem = {
         id: `fcal_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 5)}`,
         title: item.title.trim().slice(0, 100),
@@ -1382,7 +1426,7 @@ export default function App() {
       const authorName =
         activeFamilyRoom.members?.[effectiveFamilyUid]?.displayName ||
         state.userName ||
-        'สมาชิกบ้าน';
+        (state.language === 'en' ? 'Family Member' : 'สมาชิกบ้าน');
       const newItem: FamilyHouseListItem = {
         id: `fhouse_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 5)}`,
         title: item.title.trim().slice(0, 100),
@@ -1441,7 +1485,7 @@ export default function App() {
       const memberName =
         activeFamilyRoom.members?.[effectiveFamilyUid]?.displayName ||
         state.userName ||
-        'สมาชิกบ้าน';
+        (state.language === 'en' ? 'Family Member' : 'สมาชิกบ้าน');
       const matchedCat = state.cats.find((c) => c.secretId === secretId && c.unlocked);
       if (action === 'treat') {
         if ((state.sharedTreats ?? 0) <= 0) {
@@ -1513,7 +1557,7 @@ export default function App() {
       const memberName =
         activeFamilyRoom.members?.[effectiveFamilyUid]?.displayName ||
         state.userName ||
-        'สมาชิกบ้าน';
+        (state.language === 'en' ? 'Family Member' : 'สมาชิกบ้าน');
       const { nextRoom, xpGain, happinessGain, levelAfter, leveledUp } =
         applySharedFamilyGoalCatCare(activeFamilyRoom, goalId, action, memberName);
 
@@ -1840,6 +1884,7 @@ export default function App() {
 
   const finalizeCloudSignIn = useCallback(
     async (profile: CloudUserProfile, options?: { fromOnboarding?: boolean }) => {
+      skipFamilyAutoDiscoverRef.current = false;
       setCloudUser(profile);
       if (isDemoModeRef.current) {
         showActionToast(
@@ -3996,11 +4041,11 @@ export default function App() {
                 isEn ? 'Muted alerts for today' : 'ปิดการแจ้งเตือนทั้งหมดสำหรับวันนี้แล้ว'
               )
             }
-            className="w-full min-h-[32px] rounded-xl text-[11px] font-medium text-[#5E6B63] dark:text-[#98A69D] hover:bg-black/5 dark:hover:bg-white/5 inline-flex items-center justify-center gap-1.5"
+            className="w-full min-h-[34px] px-4 rounded-xl text-xs font-medium text-[#5E6B63] dark:text-[#98A69D] hover:bg-black/5 dark:hover:bg-white/5 flex items-center justify-center gap-2 whitespace-nowrap"
           >
-            <BellOff className="w-3.5 h-3.5" />
+            <BellOff className="w-3.5 h-3.5 shrink-0" />
             <span>
-              {isEn ? 'Do not show alerts again today' : 'ไม่ต้องแจ้งเตือนอีกสำหรับวันนี้'}
+              {isEn ? 'Mute alerts today' : 'ปิดแจ้งเตือนสำหรับวันนี้'}
             </span>
           </button>
         </div>

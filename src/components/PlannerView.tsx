@@ -3614,7 +3614,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                                       >
                                         <img
                                           src={src}
-                                          alt={`รูปแนบ ${idx + 1}`}
+                                          alt={isEn ? `Attachment ${idx + 1}` : `รูปแนบ ${idx + 1}`}
                                           className="w-full h-full object-cover"
                                         />
                                       </button>
@@ -4516,8 +4516,8 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                 onChange={(e) => setQuickAddText(e.target.value)}
                 placeholder={
                   isEn
-                    ? 'What would you like to schedule or record?'
-                    : 'พิมพ์งาน นัดหมาย หรือบันทึกสำหรับวันนี้...'
+                    ? 'Add task, event, or note...'
+                    : 'พิมพ์งาน นัดหมาย หรือบันทึก...'
                 }
                 className="w-full rounded-2xl border border-black/12 dark:border-white/15 bg-[#FAF8F4] dark:bg-[#101714] p-3 text-sm"
               />
@@ -4878,7 +4878,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                   value={editCalDesc}
                   disabled={editCalSaving}
                   onChange={(e) => setEditCalDesc(e.target.value)}
-                  placeholder={isEn ? 'Optional notes or meeting link...' : 'รายละเอียด สถานที่ หรือโน้ตเพิ่มเติม...'}
+                  placeholder={isEn ? 'Details or meeting link...' : 'รายละเอียด หรือสถานที่...'}
                   className="w-full px-3.5 py-2.5 rounded-xl border border-black/12 dark:border-white/15 bg-[#FAF8F4] dark:bg-[#101814] text-sm resize-none"
                 />
               </div>

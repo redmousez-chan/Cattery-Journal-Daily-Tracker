@@ -1751,30 +1751,33 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
       {sanctuaryScope === 'family' ? (
         <section className="space-y-4">
           {!familyRoom ? (
-            <div className="rounded-3xl bg-gradient-to-b from-[#E5F4EC] via-[#F7FBF8] to-white dark:from-[#162720] dark:via-[#17211C] dark:to-[#131B17] border border-[#2F6B4F]/25 p-6 text-center space-y-3">
-              <div className="flex justify-center -space-x-2">
-                <CatSvg coat="white_cream" secretId="secret_harmony_twins" size={64} animState="happy" />
-                <CatSvg coat="calico" secretId="secret_cozy_homemaker" size={60} animState="idle" />
-                <CatSvg coat="ginger" secretId="secret_active_buddy" size={60} animState="idle" />
+            <div className="space-y-3.5">
+              <div className="rounded-3xl bg-gradient-to-b from-[#E5F4EC] via-[#F7FBF8] to-white dark:from-[#162720] dark:via-[#17211C] dark:to-[#131B17] border border-[#2F6B4F]/25 p-6 text-center space-y-3">
+                <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/90 dark:bg-[#17211C]/90 border border-black/8 dark:border-white/10 text-xs font-semibold text-[#2F6B4F] dark:text-[#7AC49D]">
+                  <span aria-hidden="true">🐾</span>
+                  <span>
+                    {isEn ? 'Shared Park Cats (0)' : 'น้องแมวในสวนส่วนกลาง (0)'}
+                  </span>
+                </div>
+                <h2 className="text-base font-bold">
+                  {isEn ? 'No cats in the shared park yet 🌳' : 'ยังไม่มีน้องแมวในสวนส่วนกลาง 🌳'}
+                </h2>
+                <p className="text-xs sm:text-sm text-[#5E6B63] dark:text-[#98A69D] max-w-md mx-auto leading-relaxed">
+                  {isEn
+                    ? 'Create or join a Family Home to welcome your first shared cats into the park and unlock 3 Family Secret Cats together.'
+                    : 'สร้างหรือเข้าร่วมบ้านครอบครัวเพื่อพาน้องแมวของทุกคนมาเดินเล่นในสวนส่วนกลางด้วยกัน พร้อมปลดล็อกแมวซีเคร็ตสายพันธุ์ครอบครัว 3 ตัว'}
+                </p>
+                {onOpenFamilyManage && (
+                  <button
+                    type="button"
+                    onClick={onOpenFamilyManage}
+                    className="min-h-[42px] px-4 rounded-xl bg-[#2F6B4F] hover:bg-[#25573F] text-white text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5"
+                  >
+                    <Settings className="w-4 h-4" />
+                    <span>{isEn ? 'Set Up Family Home' : 'จัดการบ้านครอบครัว'}</span>
+                  </button>
+                )}
               </div>
-              <h2 className="text-base font-bold">
-                {isEn ? 'Open Your Family Cat Park 🌳' : 'เปิดสวนแมวส่วนกลางของครอบครัว 🌳'}
-              </h2>
-              <p className="text-xs sm:text-sm text-[#5E6B63] dark:text-[#98A69D] max-w-md mx-auto leading-relaxed">
-                {isEn
-                  ? 'Create or join a Family Home to watch everyone’s cats play in the outdoor park and unlock 3 Family Secret Cats together.'
-                  : 'สร้างหรือเข้าร่วมบ้านครอบครัวเพื่อพาน้องแมวของทุกคนมาเดินเล่นในสวนสาธารณะด้วยกัน พร้อมปลดล็อกแมวซีเคร็ตสายพันธุ์ครอบครัว 3 ตัว'}
-              </p>
-              {onOpenFamilyManage && (
-                <button
-                  type="button"
-                  onClick={onOpenFamilyManage}
-                  className="min-h-[42px] px-4 rounded-xl bg-[#2F6B4F] hover:bg-[#25573F] text-white text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5"
-                >
-                  <Settings className="w-4 h-4" />
-                  <span>{isEn ? 'Set Up Family Home' : 'จัดการบ้านครอบครัว'}</span>
-                </button>
-              )}
             </div>
           ) : (
             <>
@@ -2144,20 +2147,28 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                 </div>
               </div>
 
-              {/* Shared Park Cats Card List (cleanly displays names, owners & levels below the park scene) */}
-              {allParkCats.length > 0 && (
-                <div className="rounded-3xl bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 p-3.5 sm:p-4 space-y-2.5 shadow-2xs">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <h3 className="text-xs sm:text-sm font-bold text-[#1A2620] dark:text-[#EDF2EE]">
-                      🐾{' '}
-                      {isEn
-                        ? `Shared Park Cats (${allParkCats.length})`
-                        : `น้องแมวในสวนส่วนกลาง (${allParkCats.length})`}
-                    </h3>
+              {/* Shared Park Cats Card List (cleanly displays count (0+) and names, owners & levels below the park scene) */}
+              <div className="rounded-3xl bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 p-3.5 sm:p-4 space-y-2.5 shadow-2xs">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h3 className="text-xs sm:text-sm font-bold text-[#1A2620] dark:text-[#EDF2EE]">
+                    🐾{' '}
+                    {isEn
+                      ? `Shared Park Cats (${allParkCats.length})`
+                      : `น้องแมวในสวนส่วนกลาง (${allParkCats.length})`}
+                  </h3>
+                  {allParkCats.length > 0 && (
                     <span className="text-[11px] text-[#5E6B63] dark:text-[#98A69D]">
                       {isEn ? 'Tap a cat to care & view details' : 'แตะที่การ์ดเพื่อดูรายละเอียดและดูแลน้อง'}
                     </span>
-                  </div>
+                  )}
+                </div>
+                {allParkCats.length === 0 ? (
+                  <p className="text-xs text-[#5E6B63] dark:text-[#98A69D] py-3 text-center">
+                    {isEn
+                      ? 'No cats in the shared park yet — create a shared family goal above to welcome your first cat.'
+                      : 'ยังไม่มีน้องแมวในสวนส่วนกลาง — สร้างเป้าหมายร่วมกับครอบครัวด้านบนเพื่อรับน้องแมวตัวแรกเข้ามาเล่นได้เลย'}
+                  </p>
+                ) : (
                   <div
                     data-senior-grid-2="true"
                     className="grid grid-cols-3 gap-2 sm:gap-2.5"
@@ -2248,8 +2259,8 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                       );
                     })}
                   </div>
-                </div>
-              )}
+                )}
+              </div>
 
               {/* Compact Catdex Link beneath the Public Cat Park (keeps the park clean & uncluttered) */}
               <button
@@ -5074,10 +5085,10 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
               <button
                 type="button"
                 onClick={() => onNavigateGoals(activeCat.goalId)}
-                className="w-full min-h-[44px] rounded-2xl bg-[#2F6B4F] text-white text-sm font-medium hover:bg-[#25573F] transition-colors flex items-center justify-center gap-2"
+                className="w-full min-h-[44px] px-4 rounded-2xl bg-[#2F6B4F] text-white text-sm font-medium hover:bg-[#25573F] transition-colors flex items-center justify-center gap-2 whitespace-nowrap"
               >
-                <Target className="w-4 h-4" />
-                <span>{isEn ? 'Log First Progress to Reveal' : 'ไปบันทึกความคืบหน้าเพื่อเปิดตัวน้องแมว'}</span>
+                <Target className="w-4 h-4 shrink-0" />
+                <span>{isEn ? 'Log Progress to Reveal Cat' : 'บันทึกเพื่อเปิดตัวน้องแมว'}</span>
               </button>
             </div>
           </section>

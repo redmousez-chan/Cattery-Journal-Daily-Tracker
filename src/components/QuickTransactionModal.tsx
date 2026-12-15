@@ -242,14 +242,14 @@ export const QuickTransactionModal: React.FC<QuickTransactionModalProps> = ({
               placeholder={
                 txType === 'expense'
                   ? isEn
-                    ? 'e.g. Iced coffee, lunch, BTS fare'
-                    : 'เช่น กาแฟเย็น, ข้าวกลางวัน, ค่ารถไฟฟ้า'
+                    ? 'e.g. Coffee, lunch, transit'
+                    : 'เช่น กาแฟ, ข้าวกลางวัน, ค่ารถ'
                   : txType === 'income'
                   ? isEn
-                    ? 'e.g. Monthly salary, freelance project'
-                    : 'เช่น เงินเดือน, ค่าจ้างงานเสริม'
+                    ? 'e.g. Salary, freelance'
+                    : 'เช่น เงินเดือน, งานเสริม'
                   : isEn
-                  ? 'e.g. Emergency fund, travel savings'
+                  ? 'e.g. Emergency, travel fund'
                   : 'เช่น เงินออมฉุกเฉิน, ออมเที่ยว'
               }
               className="w-full min-h-[44px] px-3.5 rounded-2xl border border-black/12 dark:border-white/15 bg-white dark:bg-[#101714] text-sm focus:outline-none focus:ring-2 focus:ring-[#2F6B4F]"

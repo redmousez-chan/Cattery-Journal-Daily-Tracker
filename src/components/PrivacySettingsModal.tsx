@@ -449,7 +449,13 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
     }, 2500);
   };
   const [settingsFamilyName, setSettingsFamilyName] = useState(
-    state.userName ? `บ้านแมวของ${state.userName}` : 'บ้านแมวของเรา'
+    state.language === 'en'
+      ? state.userName
+        ? `${state.userName}'s Cat Home`
+        : 'Our Cat Home'
+      : state.userName
+      ? `บ้านแมวของ${state.userName}`
+      : 'บ้านแมวของเรา'
   );
   const [editingRoomName, setEditingRoomName] = useState(false);
   const [roomNameDraft, setRoomNameDraft] = useState('');
@@ -3886,7 +3892,7 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                           value={newFolderName}
                           onChange={(e) => setNewFolderName(e.target.value)}
                           placeholder={
-                            isEn ? 'New folder name (e.g. Books)...' : 'ชื่อโฟลเดอร์ใหม่ เช่น ชื่อหนังสือ, สูตรอาหาร...'
+                            isEn ? 'e.g. Books, Recipes...' : 'เช่น หนังสือ, สูตรอาหาร...'
                           }
                           className="flex-1 min-w-0 min-h-[42px] rounded-xl border border-black/12 dark:border-white/15 bg-[#FAF8F4] dark:bg-[#101714] px-3.5 text-xs sm:text-sm"
                         />
@@ -4256,7 +4262,7 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                                 type="button"
                                 disabled={driveBusy}
                                 onClick={handleSignInGoogleDrive}
-                                className="w-full min-h-[46px] px-4 rounded-xl bg-white dark:bg-[#101714] border border-black/15 dark:border-white/20 hover:bg-[#FAF8F4] dark:hover:bg-white/5 text-[#1A2620] dark:text-white text-xs sm:text-sm font-medium shadow-xs flex items-center justify-center gap-2.5 disabled:opacity-55 transition-colors"
+                                className="w-full min-h-[46px] px-4 rounded-xl bg-white dark:bg-[#101714] border border-black/15 dark:border-white/20 hover:bg-[#FAF8F4] dark:hover:bg-white/5 text-[#1A2620] dark:text-white text-sm font-medium shadow-xs flex items-center justify-center gap-2 whitespace-nowrap disabled:opacity-55 transition-colors"
                               >
                                 <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
                                   <path
@@ -4279,11 +4285,11 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                                 <span>
                                   {driveBusy
                                     ? isEn
-                                      ? 'Signing in with Google...'
+                                      ? 'Signing in...'
                                       : 'กำลังเชื่อมต่อ Google...'
                                     : isEn
-                                    ? 'Sign in with Google to use Drive Backup'
-                                    : 'Sign in with Google (เชื่อมต่อ Google Drive)'}
+                                    ? 'Sign in with Google Drive'
+                                    : 'เชื่อมต่อ Google Drive'}
                                 </span>
                               </button>
                             )}
@@ -4294,7 +4300,7 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                                 type="button"
                                 disabled={driveBusy}
                                 onClick={handlePrepareDriveUpload}
-                                className="min-h-[44px] px-4 rounded-xl bg-[#2F6B4F] hover:bg-[#25573F] text-white text-xs sm:text-sm font-medium flex items-center justify-center gap-2 disabled:opacity-55 transition-colors"
+                                className="min-h-[44px] px-4 rounded-xl bg-[#2F6B4F] hover:bg-[#25573F] text-white text-sm font-medium flex items-center justify-center gap-2 whitespace-nowrap disabled:opacity-55 transition-colors"
                               >
                                 <CloudUpload className="w-4 h-4 shrink-0" />
                                 <span>
@@ -4303,19 +4309,19 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                                       ? 'Working...'
                                       : 'กำลังดำเนินการ...'
                                     : isEn
-                                    ? 'Back Up to Google Drive'
-                                    : 'สำรองขึ้น Google Drive'}
+                                    ? 'Back Up to Drive'
+                                    : 'สำรองขึ้น Drive'}
                                 </span>
                               </button>
                               <button
                                 type="button"
                                 disabled={driveBusy}
                                 onClick={handlePrepareDriveRestore}
-                                className="min-h-[44px] px-4 rounded-xl border border-[#2F6B4F]/40 bg-[#2F6B4F]/8 hover:bg-[#2F6B4F]/15 text-[#2F6B4F] dark:text-[#7AC49D] text-xs sm:text-sm font-medium flex items-center justify-center gap-2 disabled:opacity-55 transition-colors"
+                                className="min-h-[44px] px-4 rounded-xl border border-[#2F6B4F]/40 bg-[#2F6B4F]/8 hover:bg-[#2F6B4F]/15 text-[#2F6B4F] dark:text-[#7AC49D] text-sm font-medium flex items-center justify-center gap-2 whitespace-nowrap disabled:opacity-55 transition-colors"
                               >
                                 <CloudDownload className="w-4 h-4 shrink-0" />
                                 <span>
-                                  {isEn ? 'Restore from Google Drive' : 'กู้คืนจาก Google Drive'}
+                                  {isEn ? 'Restore from Drive' : 'กู้คืนจาก Drive'}
                                 </span>
                               </button>
                             </div>
@@ -4373,7 +4379,7 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                         <button
                           type="button"
                           onClick={handleUnifiedLocalBackupSave}
-                          className="min-h-[44px] px-3.5 rounded-xl bg-[#2F6B4F] hover:bg-[#25573F] text-white text-xs sm:text-sm font-medium flex items-center justify-center gap-2 transition-colors"
+                          className="min-h-[44px] px-4 rounded-xl bg-[#2F6B4F] hover:bg-[#25573F] text-white text-sm font-medium flex items-center justify-center gap-2 whitespace-nowrap transition-colors"
                         >
                           {backupPass.trim().length > 0 ? (
                             <Lock className="w-4 h-4 shrink-0" />
@@ -4381,15 +4387,13 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                             <Share2 className="w-4 h-4 shrink-0" />
                           )}
                           <span>
-                            {isEn
-                              ? 'Save / Share Backup (.json)'
-                              : 'บันทึก / แชร์ไฟล์สำรอง (.json)'}
+                            {isEn ? 'Save Backup (.json)' : 'บันทึกไฟล์สำรอง (.json)'}
                           </span>
                         </button>
-                        <label className="min-h-[44px] px-3.5 rounded-xl border border-black/15 dark:border-white/15 hover:border-[#2F6B4F] bg-white dark:bg-[#101714] text-[#1A2620] dark:text-white text-xs sm:text-sm font-medium flex items-center justify-center gap-2 cursor-pointer transition-colors">
+                        <label className="min-h-[44px] px-4 rounded-xl border border-black/15 dark:border-white/15 hover:border-[#2F6B4F] bg-white dark:bg-[#101714] text-[#1A2620] dark:text-white text-sm font-medium flex items-center justify-center gap-2 whitespace-nowrap cursor-pointer transition-colors">
                           <Upload className="w-4 h-4 text-[#2F6B4F] dark:text-[#7AC49D] shrink-0" />
                           <span>
-                            {isEn ? 'Restore from File (.json)' : 'กู้คืนจากไฟล์ (.json)'}
+                            {isEn ? 'Restore File (.json)' : 'กู้คืนจากไฟล์ (.json)'}
                           </span>
                           <input
                             type="file"
@@ -4483,7 +4487,7 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                         type="button"
                         disabled={syncBusy}
                         onClick={() => void handleSyncGoogleCalendarOnly()}
-                        className={`w-full min-h-[44px] px-4 rounded-xl text-xs sm:text-sm font-medium flex items-center justify-center gap-2 disabled:opacity-60 transition-colors ${
+                        className={`w-full min-h-[44px] px-4 rounded-xl text-sm font-medium flex items-center justify-center gap-2 whitespace-nowrap disabled:opacity-60 transition-colors ${
                           !isPro
                             ? 'bg-[#FFF6E6] dark:bg-[#2B2314] border border-[#D99B38]/45 text-[#9A6012] dark:text-[#F0B45A] hover:bg-[#FCEFD2] dark:hover:bg-[#352B19]'
                             : 'bg-[#2F6B4F] text-white hover:bg-[#25573F]'
@@ -4492,20 +4496,20 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                         {!isPro ? (
                           <Lock className="w-4 h-4 shrink-0" />
                         ) : (
-                          <RefreshCw className={`w-4 h-4 ${syncBusy ? 'animate-spin' : ''}`} />
+                          <RefreshCw className={`w-4 h-4 shrink-0 ${syncBusy ? 'animate-spin' : ''}`} />
                         )}
                         <span>
                           {!isPro
                             ? isEn
-                              ? 'Unlock Google Calendar & Email Sync (Pro)'
-                              : 'ปลดล็อกซิงก์ Google Calendar & อีเมล (Pro)'
+                              ? 'Google Calendar Sync (Pro)'
+                              : 'ซิงก์ Google Calendar (Pro)'
                             : syncBusy
                             ? isEn
-                              ? 'Syncing Google Calendar...'
-                              : 'กำลังดึงนัดหมายจาก Google Calendar...'
+                              ? 'Syncing Calendar...'
+                              : 'กำลังซิงก์ปฏิทิน...'
                             : isEn
-                            ? 'Sync Google Calendar Now (Today & This Week)'
-                            : 'ซิงก์ Google Calendar ตอนนี้ (วันนี้ & สัปดาห์นี้)'}
+                            ? 'Sync Google Calendar'
+                            : 'ซิงก์ Google Calendar'}
                         </span>
                       </button>
 
@@ -5123,22 +5127,18 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                               <button
                                 type="button"
                                 onClick={() => onRequestPro?.('sync')}
-                                className="w-full min-h-[44px] px-4 py-2 rounded-xl border border-[#D99B38]/45 bg-[#FFF9EC] dark:bg-[#2B2314] text-[#9A6012] dark:text-[#F0B45A] text-xs sm:text-sm font-semibold flex items-center justify-center gap-2 cursor-pointer transition-colors text-center"
+                                className="w-full min-h-[44px] px-4 rounded-xl border border-[#D99B38]/45 bg-[#FFF9EC] dark:bg-[#2B2314] text-[#9A6012] dark:text-[#F0B45A] text-sm font-semibold flex items-center justify-center gap-2 whitespace-nowrap cursor-pointer transition-colors"
                               >
                                 <Lock className="w-4 h-4 shrink-0" />
-                                <span className="break-words">
-                                  {isEn
-                                    ? 'Import Health Export File (Pro)'
-                                    : 'นำเข้าไฟล์สุขภาพ (.zip / .json / .csv) · Pro'}
+                                <span>
+                                  {isEn ? 'Import Health File (Pro)' : 'นำเข้าไฟล์สุขภาพ (Pro)'}
                                 </span>
                               </button>
                             ) : (
-                              <label className="w-full min-h-[44px] px-4 py-2 rounded-xl border border-[#2F6B4F]/35 bg-white dark:bg-[#17211C] hover:bg-[#2F6B4F]/8 text-[#2F6B4F] dark:text-[#7AC49D] text-xs sm:text-sm font-medium flex items-center justify-center gap-2 cursor-pointer transition-colors text-center">
+                              <label className="w-full min-h-[44px] px-4 rounded-xl border border-[#2F6B4F]/35 bg-white dark:bg-[#17211C] hover:bg-[#2F6B4F]/8 text-[#2F6B4F] dark:text-[#7AC49D] text-sm font-medium flex items-center justify-center gap-2 whitespace-nowrap cursor-pointer transition-colors">
                                 <Upload className="w-4 h-4 shrink-0" />
-                                <span className="break-words">
-                                  {isEn
-                                    ? 'Import Health File (.zip / .json / .csv)'
-                                    : 'นำเข้าไฟล์สุขภาพ / นาฬิกา (.zip / .json / .csv)'}
+                                <span>
+                                  {isEn ? 'Import Health File' : 'นำเข้าไฟล์สุขภาพ'}
                                 </span>
                                 <input
                                   type="file"
@@ -5257,33 +5257,33 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                             type="button"
                             disabled={bleBusy}
                             onClick={handleBluetoothHealthSync}
-                            className={`w-full min-h-[42px] px-3.5 rounded-xl border text-xs font-medium flex items-center justify-center gap-2 disabled:opacity-50 transition-colors ${
+                            className={`w-full min-h-[44px] px-4 rounded-xl border text-sm font-medium flex items-center justify-center gap-2 whitespace-nowrap disabled:opacity-50 transition-colors ${
                               !isPro
                                 ? 'border-[#D99B38]/45 bg-[#FFF9EC] dark:bg-[#2B2314] text-[#9A6012] dark:text-[#F0B45A] font-semibold'
                                 : 'border-black/12 dark:border-white/15 hover:border-[#2F6B4F]'
                             }`}
                           >
                             {!isPro ? (
-                              <Lock className="w-3.5 h-3.5 shrink-0" />
+                              <Lock className="w-4 h-4 shrink-0" />
                             ) : (
-                              <HeartPulse className="w-3.5 h-3.5 text-[#2F6B4F] dark:text-[#7AC49D] shrink-0" />
+                              <HeartPulse className="w-4 h-4 text-[#2F6B4F] dark:text-[#7AC49D] shrink-0" />
                             )}
-                            <span className="truncate">
+                            <span>
                               {!isPro
                                 ? isEn
-                                  ? 'Connect Bluetooth Watch (Pro)'
-                                  : 'เชื่อมต่อนาฬิกา Bluetooth (Pro)'
+                                  ? 'Bluetooth Watch (Pro)'
+                                  : 'นาฬิกา Bluetooth (Pro)'
                                 : bleBusy
                                 ? isEn
-                                  ? 'Scanning Bluetooth...'
+                                  ? 'Scanning Watch...'
                                   : 'กำลังค้นหานาฬิกา...'
                                 : isWebBluetoothSupported()
                                 ? isEn
-                                  ? 'Connect Bluetooth Watch (Heart Rate)'
-                                  : 'เชื่อมต่อนาฬิกา Bluetooth (วัดชีพจร)'
+                                  ? 'Connect Bluetooth Watch'
+                                  : 'เชื่อมนาฬิกา Bluetooth'
                                 : isEn
-                                ? 'Bluetooth Watch Info (Chrome only)'
-                                : 'เชื่อมต่อนาฬิกา Bluetooth (รองรับบน Chrome)'}
+                                ? 'Bluetooth Watch (Chrome)'
+                                : 'นาฬิกา Bluetooth (Chrome)'}
                             </span>
                           </button>
                         </div>
@@ -5832,31 +5832,31 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                       type="button"
                       disabled={updatingApp}
                       onClick={handleForceRefreshApp}
-                      className="w-full min-h-[38px] px-3 rounded-xl border border-black/10 dark:border-white/15 text-xs font-medium hover:border-[#2F6B4F] flex items-center justify-center gap-1.5"
+                      className="w-full min-h-[42px] px-4 rounded-xl border border-black/10 dark:border-white/15 text-sm font-medium hover:border-[#2F6B4F] flex items-center justify-center gap-2 whitespace-nowrap"
                     >
                       <RefreshCw
-                        className={`w-3.5 h-3.5 text-[#2F6B4F] dark:text-[#7AC49D] ${
+                        className={`w-4 h-4 shrink-0 text-[#2F6B4F] dark:text-[#7AC49D] ${
                           updatingApp ? 'animate-spin' : ''
                         }`}
                       />
                       <span>
                         {updatingApp
                           ? isEn
-                            ? 'Refreshing latest version...'
-                            : 'กำลังอัปเดตเวอร์ชันล่าสุด...'
+                            ? 'Updating app...'
+                            : 'กำลังอัปเดตแอป...'
                           : isEn
-                          ? 'Check for Updates & Clear Cache'
-                          : 'เช็กอัปเดตเวอร์ชันล่าสุด / ล้างแคช'}
+                          ? 'Check Updates & Clear Cache'
+                          : 'เช็กอัปเดต / ล้างแคช'}
                       </span>
                     </button>
                     <button
                       type="button"
                       onClick={() => setShowPrivacyPolicyModal(true)}
-                      className="w-full min-h-[38px] px-3 rounded-xl border border-[#2F6B4F]/25 bg-white dark:bg-[#17211C] text-xs font-semibold text-[#2F6B4F] dark:text-[#7AC49D] hover:border-[#2F6B4F] flex items-center justify-center gap-1.5 transition-colors"
+                      className="w-full min-h-[42px] px-4 rounded-xl border border-[#2F6B4F]/25 bg-white dark:bg-[#17211C] text-sm font-semibold text-[#2F6B4F] dark:text-[#7AC49D] hover:border-[#2F6B4F] flex items-center justify-center gap-2 whitespace-nowrap transition-colors"
                     >
-                      <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
+                      <ShieldCheck className="w-4 h-4 shrink-0" />
                       <span>
-                        {isEn ? 'Read Privacy Policy' : 'อ่านนโยบายความเป็นส่วนตัว'}
+                        {isEn ? 'Privacy Policy' : 'นโยบายความเป็นส่วนตัว'}
                       </span>
                     </button>
                   </div>
@@ -6449,7 +6449,7 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                               setSettingsFamilyBusy(true);
                               try {
                                 await onCreateFamilyRoom(
-                                  settingsFamilyName.trim() || 'บ้านแมวของเรา',
+                                  settingsFamilyName.trim() || (isEn ? 'Our Cat Home' : 'บ้านแมวของเรา'),
                                   Boolean(cloudUser)
                                 );
                                 notify(

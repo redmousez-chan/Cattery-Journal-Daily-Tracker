@@ -12,6 +12,7 @@ import {
   type User,
 } from 'firebase/auth';
 import {
+  deleteDoc,
   doc,
   getDoc,
   getDocFromServer,
@@ -897,6 +898,20 @@ export async function pullJournalFromCloud(
   }
 
   return null;
+}
+
+export async function deleteUserCloudSnapshot(user: CloudUserProfile): Promise<void> {
+  if (!db || !user?.uid) return;
+  try {
+    await deleteDoc(doc(db, CLOUD_SYNC_COLLECTION, user.uid));
+  } catch {
+    // Ignore if document does not exist or offline
+  }
+  try {
+    await deleteDoc(doc(db, LEGACY_CLOUD_SYNC_COLLECTION, user.uid));
+  } catch {
+    // Ignore if legacy collection does not exist or has no document
+  }
 }
 
 export function subscribeCloudSnapshot(
