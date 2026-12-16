@@ -2252,15 +2252,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                     <CheckSquare className="w-5 h-5" strokeWidth={2.1} />
                   </span>
                   <div className="min-w-0 flex-1">
-                    <h2 className="text-[19px] sm:text-[21px] font-bold text-[#1A1A1A] dark:text-white leading-snug group-hover:text-[var(--accent)] transition-colors">
-                      {isEn ? (
-                        "To-Do & Today's Schedule"
-                      ) : (
-                        <>
-                          <span>To-Do &amp; </span>
-                          <span className="whitespace-nowrap">นัดหมายวันนี้</span>
-                        </>
-                      )}
+                    <h2 className="text-[19px] sm:text-[21px] font-bold text-[#1A1A1A] dark:text-white leading-snug group-hover:text-[var(--accent)] transition-colors whitespace-nowrap">
+                      {isEn ? 'Schedule & To-Do' : 'นัดหมาย & To-Do'}
                     </h2>
                     {todayScheduleSummary.tier === 'upcoming_3h' && (
                       <div className="text-[14px] font-semibold text-[#C26D27] dark:text-[#F0B47A] leading-snug">
@@ -2294,9 +2287,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                   className="w-full rounded-2xl bg-[#FAF8F4] dark:bg-[#111915] border border-black/6 dark:border-white/8 hover:border-[var(--accent)] px-4 py-3.5 flex items-center justify-between gap-3 text-left transition-colors group"
                 >
                   <span className="text-[16px] font-medium text-[#4B5A52] dark:text-[#B3C1B8] leading-snug break-words">
-                    {isEn
-                      ? 'No appointments or pending items left today'
-                      : 'วันนี้ไม่มีนัดหมายหรือรายการค้างแล้ว'}
+                    {isEn ? 'No pending items' : 'ไม่มีรายการค้าง'}
                   </span>
                   <ChevronRight className="w-5 h-5 text-[#5E6B63] dark:text-[#98A69D] shrink-0 group-hover:translate-x-0.5 transition-transform" />
                 </button>
@@ -2465,22 +2456,17 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                       <h2 className="text-[19px] sm:text-[21px] font-bold text-[#1A1A1A] dark:text-white leading-snug break-words group-hover:text-[var(--accent)] transition-colors">
                         {hasAnyGoals
                           ? isEn
-                            ? `Today's Goals: ${totalCompletedCount}/${totalGoalsCount} done`
-                            : `เป้าหมายวันนี้: ทำแล้ว ${totalCompletedCount}/${totalGoalsCount} รายการ`
+                            ? `Today's Goals (${totalCompletedCount}/${totalGoalsCount})`
+                            : `เป้าหมายวันนี้ (${totalCompletedCount}/${totalGoalsCount})`
                           : isEn
                           ? "Today's Goals"
                           : 'เป้าหมายวันนี้'}
                       </h2>
-                      {hasAnyGoals && (
-                        <div className="text-[14px] font-medium text-[#5E6B63] dark:text-[#A4B3AA] leading-snug">
-                          {isEn
-                            ? `${progressPercent}% complete · Tap to view all`
-                            : `คืบหน้า ${progressPercent}% · แตะเพื่อดูรายการทั้งหมด`}
-                        </div>
-                      )}
+                      <div className="text-[14px] font-semibold text-[var(--accent)] dark:text-[var(--accent-dark-text)] leading-snug">
+                        {isEn ? 'View all ›' : 'ดูทั้งหมด ›'}
+                      </div>
                     </div>
                   </div>
-                  <ChevronRight className="w-5 h-5 text-[var(--accent)] dark:text-[var(--accent-dark-text)] shrink-0 mt-2 group-hover:translate-x-0.5 transition-transform" />
                 </div>
 
                 {hasAnyGoals && (
@@ -3226,9 +3212,10 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                         </div>
                       </div>
 
-                      <div className="flex items-center justify-end gap-1 text-[14px] font-semibold text-[var(--accent)] dark:text-[var(--accent-dark-text)] pt-1">
-                        <span>{isEn ? 'Tap for full reading' : 'แตะเพื่ออ่านคำทำนายเต็ม'}</span>
-                        <ChevronRight className="w-4 h-4 shrink-0 group-hover:translate-x-0.5 transition-transform" />
+                      <div className="flex items-center justify-end text-[14px] font-semibold text-[var(--accent)] dark:text-[var(--accent-dark-text)] pt-1">
+                        <span className="whitespace-nowrap">
+                          {isEn ? 'Read full reading ›' : 'อ่านคำทำนายเต็ม ›'}
+                        </span>
                       </div>
                     </button>
                   )}

@@ -643,6 +643,82 @@ export default function App() {
     [scrollToTopImmediate]
   );
 
+  const openPlannerTarget = useCallback(
+    (target: PlannerLaunchTarget, defaultReturnTab: 'dashboard' | 'more' = 'dashboard') => {
+      const periodEnabled = state.periodSettings?.enabled !== false;
+      let resolvedDirect: DirectFeatureHeaderConfig | null = target.directView || null;
+
+      if (!resolvedDirect) {
+        if (target.horizon === 'finance') {
+          resolvedDirect = {
+            id: 'finance',
+            titleTh: 'การเงิน & รายงาน',
+            titleEn: 'Finance & Reports',
+            emoji: '💰',
+            returnTab: defaultReturnTab,
+          };
+        } else if (target.horizon === 'mood' || target.horizon === 'period') {
+          resolvedDirect = {
+            id: 'mood',
+            titleTh: periodEnabled ? 'อารมณ์ & รอบเดือน' : 'อารมณ์ประจำวัน',
+            titleEn: periodEnabled ? 'Mood & Cycle' : 'Daily Mood',
+            emoji: '😊',
+            returnTab: defaultReturnTab,
+          };
+        } else if (target.diaryMode) {
+          resolvedDirect = {
+            id: 'diary',
+            titleTh: 'สมุดไดอารี่',
+            titleEn: 'Daily Diary',
+            emoji: '📖',
+            returnTab: defaultReturnTab,
+          };
+        } else if (target.horizon === 'notes' && target.folder) {
+          if (target.folder === 'shopping' || target.folder === 'ช้อปปิ้งลิสต์') {
+            resolvedDirect = {
+              id: 'shopping',
+              titleTh: 'ช้อปปิ้งลิสต์',
+              titleEn: 'Shopping List',
+              emoji: '🛒',
+              returnTab: defaultReturnTab,
+            };
+          } else if (target.folder === 'todo' || target.folder === 'To-Do List') {
+            resolvedDirect = {
+              id: 'todo',
+              titleTh: 'To-Do List',
+              titleEn: 'To-Do List',
+              emoji: '✅',
+              returnTab: defaultReturnTab,
+            };
+          } else if (target.folder === 'collection' || target.folder === 'คลังของสะสม') {
+            resolvedDirect = {
+              id: 'collection',
+              titleTh: 'คลังของสะสม',
+              titleEn: 'Collections',
+              emoji: '🗂️',
+              returnTab: defaultReturnTab,
+            };
+          } else {
+            resolvedDirect = {
+              id: 'collection',
+              titleTh: target.folder,
+              titleEn: target.folder,
+              emoji: '🗂️',
+              returnTab: defaultReturnTab,
+            };
+          }
+        }
+      }
+
+      setPlannerDirectView(resolvedDirect);
+      setPlannerLaunchTarget(
+        resolvedDirect ? { ...target, directView: resolvedDirect } : target
+      );
+      handleSetActiveTab('planner', { preserveDirectView: Boolean(resolvedDirect) });
+    },
+    [state.periodSettings?.enabled, handleSetActiveTab]
+  );
+
   const handleFocusCat = useCallback(
     (catId: string) => {
       setCustomizeMode(false);
@@ -2496,15 +2572,17 @@ export default function App() {
               setHistoryInsightsOpen(false);
               setAssistantOpen(false);
               setPlannerSelectedDate(dateKey);
-              setPlannerLaunchTarget({ horizon: 'day', date: dateKey, diaryMode: true });
-              handleSetActiveTab('planner');
+              openPlannerTarget(
+                { horizon: 'day', date: dateKey, diaryMode: true },
+                activeTab === 'more' ? 'more' : 'dashboard'
+              );
             },
           }
         );
       }
       return res;
     },
-    [saveHealthSummaryToDiary, showActionToast, handleSetActiveTab]
+    [saveHealthSummaryToDiary, showActionToast, openPlannerTarget, activeTab]
   );
 
   // Auto-sync Health Connect on Android APK launch & app resume when user enabled native connection
@@ -3587,11 +3665,7 @@ export default function App() {
             onNavigateGoal={(goalId) => navigateToSpecificGoal(goalId)}
             onOpenTarotDirect={() => setTarotModalOpen(true)}
             onFocusCat={handleFocusCat}
-            onOpenPlannerTarget={(target) => {
-              setPlannerDirectView(target.directView || null);
-              setPlannerLaunchTarget(target);
-              handleSetActiveTab('planner', { preserveDirectView: Boolean(target.directView) });
-            }}
+            onOpenPlannerTarget={(target) => openPlannerTarget(target, 'dashboard')}
             onOpenVoiceNote={() => setVoiceNoteOpen(true)}
             onOpenQuickNote={() => {
               setQuickNoteContext({ type: 'note', date: todayKey });
@@ -3870,96 +3944,23 @@ export default function App() {
             <MoreHubView
               language={state.language}
               onOpenSearch={() => setGlobalSearchOpen(true)}
-              onOpenDiary={() => {
-                const direct: DirectFeatureHeaderConfig = {
-                  id: 'diary',
-                  titleTh: 'สมุดไดอารี่',
-                  titleEn: 'Daily Diary',
-                  emoji: '📖',
-                  returnTab: 'more',
-                };
-                setPlannerDirectView(direct);
-                setPlannerLaunchTarget({
-                  horizon: 'day',
-                  date: todayKey,
-                  diaryMode: true,
-                  directView: direct,
-                });
-                handleSetActiveTab('planner', { preserveDirectView: true });
-              }}
-              onOpenShoppingList={() => {
-                const direct: DirectFeatureHeaderConfig = {
-                  id: 'shopping',
-                  titleTh: 'ช้อปปิ้งลิสต์',
-                  titleEn: 'Shopping List',
-                  emoji: '🛒',
-                  returnTab: 'more',
-                };
-                setPlannerDirectView(direct);
-                setPlannerLaunchTarget({
-                  horizon: 'notes',
-                  folder: 'shopping',
-                  directView: direct,
-                });
-                handleSetActiveTab('planner', { preserveDirectView: true });
-              }}
-              onOpenTodoList={() => {
-                const direct: DirectFeatureHeaderConfig = {
-                  id: 'todo',
-                  titleTh: 'To-Do List',
-                  titleEn: 'To-Do List',
-                  emoji: '✅',
-                  returnTab: 'more',
-                };
-                setPlannerDirectView(direct);
-                setPlannerLaunchTarget({
-                  horizon: 'notes',
-                  folder: 'todo',
-                  directView: direct,
-                });
-                handleSetActiveTab('planner', { preserveDirectView: true });
-              }}
-              onOpenCollections={() => {
-                const direct: DirectFeatureHeaderConfig = {
-                  id: 'collection',
-                  titleTh: 'คลังของสะสม',
-                  titleEn: 'Collections',
-                  emoji: '🗂️',
-                  returnTab: 'more',
-                };
-                setPlannerDirectView(direct);
-                setPlannerLaunchTarget({
-                  horizon: 'notes',
-                  folder: 'collection',
-                  directView: direct,
-                });
-                handleSetActiveTab('planner', { preserveDirectView: true });
-              }}
-              onOpenFinance={() => {
-                const direct: DirectFeatureHeaderConfig = {
-                  id: 'finance',
-                  titleTh: 'การเงิน & รายงาน',
-                  titleEn: 'Finance & Reports',
-                  emoji: '💰',
-                  returnTab: 'more',
-                };
-                setPlannerDirectView(direct);
-                setPlannerLaunchTarget({ horizon: 'finance', directView: direct });
-                handleSetActiveTab('planner', { preserveDirectView: true });
-              }}
-              onOpenMood={() => {
-                const periodOn = state.periodSettings?.enabled !== false;
-                const direct: DirectFeatureHeaderConfig = {
-                  id: 'mood',
-                  titleTh: periodOn ? 'อารมณ์ & รอบเดือน' : 'อารมณ์ประจำวัน',
-                  titleEn: periodOn ? 'Mood & Cycle' : 'Daily Mood',
-                  emoji: '😊',
-                  returnTab: 'more',
-                };
-                setPlannerDirectView(direct);
-                setPlannerLaunchTarget({ horizon: 'mood', directView: direct });
-                handleSetActiveTab('planner', { preserveDirectView: true });
-              }}
+              onOpenDiary={() =>
+                openPlannerTarget(
+                  { horizon: 'day', date: todayKey, diaryMode: true },
+                  'more'
+                )
+              }
+              onOpenShoppingList={() =>
+                openPlannerTarget({ horizon: 'notes', folder: 'shopping' }, 'more')
+              }
+              onOpenTodoList={() =>
+                openPlannerTarget({ horizon: 'notes', folder: 'todo' }, 'more')
+              }
+              onOpenCollections={() =>
+                openPlannerTarget({ horizon: 'notes', folder: 'collection' }, 'more')
+              }
+              onOpenFinance={() => openPlannerTarget({ horizon: 'finance' }, 'more')}
+              onOpenMood={() => openPlannerTarget({ horizon: 'mood' }, 'more')}
               onOpenHealth={() => openHistoryInsights('activity')}
               onOpenTarot={() => setTarotModalOpen(true)}
               onOpenLuckyColors={() => openTimeAssistant(undefined, 'colors')}
@@ -4217,7 +4218,7 @@ export default function App() {
           {[
             { id: 'dashboard', label: t.navDashboard, icon: Home },
             { id: 'goals', label: t.navGoals, icon: Target },
-            { id: 'planner', label: t.navPlanner, icon: BookOpen },
+            { id: 'planner', label: isEn ? t.navPlanner : 'บันทึก', icon: BookOpen },
             { id: 'garden', label: t.navCats, icon: Cat },
             { id: 'more', label: t.navMore, icon: LayoutGrid },
           ].map((item) => {
@@ -4663,13 +4664,10 @@ export default function App() {
           showActionToast(
             isEn ? `Created "${name}" database` : `สร้างคลัง "${name}" เรียบร้อยแล้ว`
           );
-          setPlannerLaunchTarget({ horizon: 'notes', folder: name });
-          handleSetActiveTab('planner');
-          if (typeof window !== 'undefined') {
-            window.requestAnimationFrame(() => {
-              window.scrollTo({ top: 0, behavior: 'smooth' });
-            });
-          }
+          openPlannerTarget(
+            { horizon: 'notes', folder: name },
+            activeTab === 'more' ? 'more' : 'dashboard'
+          );
         }}
       />
 
@@ -4772,11 +4770,13 @@ export default function App() {
               label: isEn ? 'View in Journal' : 'ดูในสมุดบันทึก',
               onClick: () => {
                 setPlannerSelectedDate(targetDate);
-                setPlannerLaunchTarget({
-                  horizon: entries.length === 0 && transactions.length > 0 ? 'finance' : 'day',
-                  date: targetDate,
-                });
-                handleSetActiveTab('planner');
+                openPlannerTarget(
+                  {
+                    horizon: entries.length === 0 && transactions.length > 0 ? 'finance' : 'day',
+                    date: targetDate,
+                  },
+                  activeTab === 'more' ? 'more' : 'dashboard'
+                );
               },
             }
           );
@@ -4814,8 +4814,10 @@ export default function App() {
         }}
         onOpenFullLedger={() => {
           setQuickTxOpen(false);
-          setPlannerLaunchTarget({ horizon: 'finance' });
-          handleSetActiveTab('planner');
+          openPlannerTarget(
+            { horizon: 'finance' },
+            activeTab === 'more' ? 'more' : 'dashboard'
+          );
         }}
       />
 
@@ -4880,8 +4882,11 @@ export default function App() {
           setQuickNoteOpen(true);
         }}
         onOpenPeriodTracker={() => {
-          setPlannerLaunchTarget({ horizon: 'mood' });
-          handleSetActiveTab('planner');
+          setAssistantOpen(false);
+          openPlannerTarget(
+            { horizon: 'mood' },
+            activeTab === 'more' ? 'more' : 'dashboard'
+          );
         }}
         onQuickLogPeriodToday={() => {
           addPeriodCycle({
@@ -5085,8 +5090,11 @@ export default function App() {
         onAddPeriodCycle={addPeriodCycle}
         onUpdatePeriodCycle={updatePeriodCycle}
         onOpenFullMoodPage={() => {
-          setPlannerLaunchTarget({ horizon: 'mood' });
-          handleSetActiveTab('planner');
+          setMoodModalOpen(false);
+          openPlannerTarget(
+            { horizon: 'mood' },
+            activeTab === 'more' ? 'more' : 'dashboard'
+          );
         }}
         onAddCustomActivity={addCustomActivity}
         onDeleteCustomActivity={deleteCustomActivity}
@@ -5172,11 +5180,9 @@ export default function App() {
         onSelectGoalDetail={(goal) => setSelectedGoalDetailId(goal.id)}
         onOpenSettings={() => setPrivacyOpen(true)}
         onNavigateTab={handleSetActiveTab}
-        onOpenPlannerTarget={(target) => {
-          setPlannerDirectView(target.directView || null);
-          setPlannerLaunchTarget(target);
-          handleSetActiveTab('planner', { preserveDirectView: Boolean(target.directView) });
-        }}
+        onOpenPlannerTarget={(target) =>
+          openPlannerTarget(target, activeTab === 'more' ? 'more' : 'dashboard')
+        }
       />
 
       {/* Secret Cat Special Unlock Celebration Modal */}

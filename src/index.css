@@ -1069,13 +1069,24 @@
   height: auto;
 }
 
-:root[data-font-scale="elderly"] header > div {
+:root[data-font-scale="elderly"] header > div:not([data-settings-header-row="true"]) {
   height: auto;
   min-height: 54px;
   flex-wrap: wrap;
   row-gap: 6px;
   padding-top: 4px;
   padding-bottom: 4px;
+}
+
+/* Settings & sub-page modal header stays strictly on 1 top row (← + Title + ✕) */
+:root[data-font-scale="elderly"] [data-settings-header-row="true"],
+:root:is([data-ui-mode="senior"], [data-font-size="xxlarge"]) [data-settings-header-row="true"] {
+  display: flex !important;
+  flex-wrap: nowrap !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  height: auto !important;
+  min-height: 56px !important;
 }
 
 :root[data-font-scale="elderly"] header .font-display {
@@ -1309,8 +1320,8 @@
   overflow: visible !important;
 }
 
-/* Convert 3-4 button tab bars into a spacious 2-column grid with full labels */
-:root:is([data-ui-mode="senior"], [data-font-size="xxlarge"]) main [role="tablist"],
+/* Convert 3-4 button tab bars into a spacious 2-column grid with full labels (unless explicitly pinned to 3 cols) */
+:root:is([data-ui-mode="senior"], [data-font-size="xxlarge"]) main [role="tablist"]:not([data-senior-tab-grid="3"]),
 :root:is([data-ui-mode="senior"], [data-font-size="xxlarge"]) main [data-senior-tab-grid="2"],
 :root:is([data-ui-mode="senior"], [data-font-size="xxlarge"]) [role="dialog"] [data-senior-tab-grid="2"] {
   display: grid !important;
@@ -1319,7 +1330,7 @@
   width: 100% !important;
 }
 
-:root:is([data-ui-mode="senior"], [data-font-size="xxlarge"]) main [role="tablist"] > button,
+:root:is([data-ui-mode="senior"], [data-font-size="xxlarge"]) main [role="tablist"]:not([data-senior-tab-grid="3"]) > button,
 :root:is([data-ui-mode="senior"], [data-font-size="xxlarge"]) main [data-senior-tab-grid="2"] > button,
 :root:is([data-ui-mode="senior"], [data-font-size="xxlarge"]) [role="dialog"] [data-senior-tab-grid="2"] > button {
   min-height: 54px !important;
@@ -1330,6 +1341,52 @@
   text-align: center;
   justify-content: center;
   line-height: 1.3;
+}
+
+/* Goals 3-tab bar ("เป้าหมาย / กราฟสมดุล / รางวัล"): always stays 1 clean 3-column row */
+:root:is([data-ui-mode="senior"], [data-font-size="xxlarge"]) [data-senior-tab-grid="3"] {
+  display: grid !important;
+  grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+  gap: 0.35rem !important;
+  width: 100% !important;
+}
+
+:root:is([data-ui-mode="senior"], [data-font-size="xxlarge"]) [data-senior-tab-grid="3"] > button {
+  min-height: 56px !important;
+  min-width: 0 !important;
+  padding: 8px 4px !important;
+  font-size: 15.5px !important;
+  line-height: 1.25 !important;
+  white-space: nowrap !important;
+  word-break: keep-all !important;
+  text-align: center !important;
+  justify-content: center !important;
+}
+
+/* Goals scope switcher ("ส่วนตัว / ครอบครัว / รวม"): balanced single line without splitting ส่วนตัว */
+:root:is([data-ui-mode="senior"], [data-font-size="xxlarge"]) [data-senior-scope-row="true"] {
+  display: flex !important;
+  flex-wrap: nowrap !important;
+  width: 100% !important;
+  gap: 0.25rem !important;
+}
+
+:root:is([data-ui-mode="senior"], [data-font-size="xxlarge"]) [data-senior-scope-row="true"] > button {
+  min-height: 44px !important;
+  padding: 6px 6px !important;
+  font-size: 15.5px !important;
+  line-height: 1.25 !important;
+  white-space: nowrap !important;
+  word-break: keep-all !important;
+}
+
+/* Goals filter pair ("ทุกช่วงเวลา" + "ทุกมิติ"): single crisp line side by side */
+:root:is([data-ui-mode="senior"], [data-font-size="xxlarge"]) [data-senior-filter-row="true"] > div button {
+  min-height: 48px !important;
+  padding-inline: 10px !important;
+  font-size: 16px !important;
+  white-space: nowrap !important;
+  word-break: keep-all !important;
 }
 
 /* Expand 5-column mood grids to roomy 2-column cards so labels never squeeze */
@@ -1745,60 +1802,60 @@
   line-height: 1.35 !important;
 }
 
+/* Settings Layout Management orderable rows (Dashboard / Goals / Journal):
+   full-width title on top, ↑ ↓ Eye actions cleanly aligned bottom-right in Senior Mode */
+:root:is([data-ui-mode="senior"], [data-font-size="xxlarge"]) [data-senior-order-row="true"] {
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: stretch !important;
+  gap: 0.65rem !important;
+  padding: 0.85rem 1rem !important;
+}
+
+:root:is([data-ui-mode="senior"], [data-font-size="xxlarge"]) [data-senior-order-title="true"] {
+  width: 100% !important;
+  min-width: 0 !important;
+}
+
+:root:is([data-ui-mode="senior"], [data-font-size="xxlarge"]) [data-senior-order-actions="true"] {
+  display: flex !important;
+  flex-wrap: nowrap !important;
+  align-items: center !important;
+  justify-content: flex-end !important;
+  align-self: flex-end !important;
+  gap: 0.45rem !important;
+}
+
+:root:is([data-ui-mode="senior"], [data-font-size="xxlarge"]) [data-senior-order-actions="true"] > button {
+  min-width: 42px !important;
+  min-height: 42px !important;
+  padding: 0 !important;
+}
+
+/* Health Connect 3-metric summary card: spacious 1-col horizontal rows in Senior Mode */
+:root:is([data-ui-mode="senior"], [data-font-size="xxlarge"]) [data-senior-health-stats="true"] > div {
+  display: flex !important;
+  flex-direction: row !important;
+  flex-wrap: nowrap !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 0.75rem !important;
+  padding: 0.75rem 1rem !important;
+  text-align: left !important;
+}
+
+:root:is([data-ui-mode="senior"], [data-font-size="xxlarge"]) [data-senior-health-stats="true"] > div > div:last-child {
+  margin-top: 0 !important;
+  text-align: right !important;
+}
+
 :root:is([data-ui-mode="senior"], [data-font-size="xxlarge"]) [data-senior-reminder-card="true"] {
   display: flex !important;
   flex-direction: column !important;
   align-items: stretch !important;
-  gap: 0.7rem !important;
+  gap: 0.75rem !important;
   width: 100% !important;
   padding: 1rem !important;
-}
-
-:root:is([data-ui-mode="senior"], [data-font-size="xxlarge"]) [data-senior-reminder-top="true"] {
-  display: grid !important;
-  grid-template-columns: auto minmax(0, 1fr) auto !important;
-  grid-template-rows: auto auto !important;
-  gap: 0.45rem 0.6rem !important;
-  align-items: center !important;
-  width: 100% !important;
-}
-
-:root:is([data-ui-mode="senior"], [data-font-size="xxlarge"]) [data-senior-reminder-left="true"],
-:root:is([data-ui-mode="senior"], [data-font-size="xxlarge"]) [data-senior-reminder-text="true"] {
-  display: contents !important;
-}
-
-:root:is([data-ui-mode="senior"], [data-font-size="xxlarge"]) [data-senior-reminder-emoji="true"] {
-  grid-column: 1;
-  grid-row: 1;
-  font-size: 22px !important;
-  margin-top: 0 !important;
-}
-
-:root:is([data-ui-mode="senior"], [data-font-size="xxlarge"]) [data-senior-reminder-title="true"] {
-  grid-column: 2;
-  grid-row: 1;
-  font-size: 18px !important;
-  font-weight: 700 !important;
-  line-height: 1.35 !important;
-  width: 100% !important;
-}
-
-:root:is([data-ui-mode="senior"], [data-font-size="xxlarge"]) [data-senior-reminder-switch="true"] {
-  grid-column: 3;
-  grid-row: 1;
-  justify-self: end !important;
-  margin-top: 0 !important;
-}
-
-:root:is([data-ui-mode="senior"], [data-font-size="xxlarge"]) [data-senior-reminder-desc="true"] {
-  grid-column: 1 / -1;
-  grid-row: 2;
-  font-size: 16px !important;
-  line-height: 1.5 !important;
-  width: 100% !important;
-  white-space: normal !important;
-  word-break: break-word !important;
 }
 
 :root:is([data-ui-mode="senior"], [data-font-size="xxlarge"]) [data-senior-reminder-time="true"] {

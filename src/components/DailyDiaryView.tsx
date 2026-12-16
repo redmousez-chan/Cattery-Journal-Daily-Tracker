@@ -1,4 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { Capacitor } from '@capacitor/core';
+import { Directory, Filesystem } from '@capacitor/filesystem';
+import { Share } from '@capacitor/share';
 import {
   Activity,
   BookHeart,
@@ -2438,6 +2441,18 @@ export const DailyDiaryView: React.FC<DailyDiaryViewProps> = ({
     );
   };
 
+  const blobToBase64Data = (blob: Blob): Promise<string> =>
+    new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onloadend = () => {
+        const result = typeof reader.result === 'string' ? reader.result : '';
+        const commaIdx = result.indexOf(',');
+        resolve(commaIdx >= 0 ? result.slice(commaIdx + 1) : result);
+      };
+      reader.onerror = () => reject(reader.error || new Error('Failed to read image blob'));
+      reader.readAsDataURL(blob);
+    });
+
   const handleDownloadDiaryImage = async () => {
     setExportBusy(true);
     try {
@@ -2448,15 +2463,63 @@ export const DailyDiaryView: React.FC<DailyDiaryViewProps> = ({
         );
         return;
       }
+
+      const fileName = `cattery-scrapbook-${selectedDate}.png`;
+
+      if (Capacitor.isNativePlatform()) {
+        const base64Data = await blobToBase64Data(blob);
+        let savedPath = '';
+
+        try {
+          try {
+            await Filesystem.requestPermissions();
+          } catch {
+            // Android 13+ scoped storage may not require legacy storage permission
+          }
+          await Filesystem.writeFile({
+            path: `Pictures/CatteryJournal/${fileName}`,
+            data: base64Data,
+            directory: Directory.ExternalStorage,
+            recursive: true,
+          });
+          savedPath = `Pictures/CatteryJournal/${fileName}`;
+        } catch {
+          await Filesystem.writeFile({
+            path: `CatteryJournal/${fileName}`,
+            data: base64Data,
+            directory: Directory.Documents,
+            recursive: true,
+          });
+          savedPath = `Documents/CatteryJournal/${fileName}`;
+        }
+
+        onActionToast?.(
+          isEn ? 'Diary image saved!' : 'บันทึกรูปภาพไดอารี่เรียบร้อยแล้ว!',
+          isEn
+            ? `Saved to Pictures / Downloads (${savedPath})`
+            : 'บันทึกรูปภาพไว้ที่โฟลเดอร์ Pictures / Downloads ของเครื่องแล้ว'
+        );
+        return;
+      }
+
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `cattery-scrapbook-${selectedDate}.png`;
+      a.download = fileName;
       a.click();
       URL.revokeObjectURL(url);
       onActionToast?.(
-        isEn ? 'Scrapbook image saved!' : 'บันทึกรูปภาพไดอารี่เรียบร้อยแล้ว!',
-        `cattery-scrapbook-${selectedDate}.png`
+        isEn ? 'Diary image saved!' : 'บันทึกรูปภาพไดอารี่เรียบร้อยแล้ว!',
+        isEn
+          ? 'Saved to your device Pictures / Downloads folder'
+          : 'บันทึกรูปภาพไว้ที่โฟลเดอร์ Pictures / Downloads ของเครื่องแล้ว'
+      );
+    } catch {
+      onActionToast?.(
+        isEn ? 'Could not save image' : 'ไม่สามารถบันทึกรูปภาพได้ในขณะนี้',
+        isEn
+          ? 'Please check storage permission and try again.'
+          : 'กรุณาตรวจสอบสิทธิ์การจัดเก็บข้อมูลแล้วลองใหม่อีกครั้ง'
       );
     } finally {
       setExportBusy(false);
@@ -2467,33 +2530,83 @@ export const DailyDiaryView: React.FC<DailyDiaryViewProps> = ({
     setExportBusy(true);
     try {
       const blob = await renderDiaryPngBlob();
-      if (!blob) return;
-      const file = new File([blob], `cattery-scrapbook-${selectedDate}.png`, {
+      if (!blob) {
+        onActionToast?.(
+          isEn ? 'Could not generate diary image' : 'ไม่สามารถสร้างภาพไดอารี่ได้ในขณะนี้'
+        );
+        return;
+      }
+
+      const fileName = `cattery-scrapbook-${selectedDate}.png`;
+      const shareTitle = isEn
+        ? `Scrapbook Diary · ${selectedDate}`
+        : `ไดอารี่ประจำวัน · ${selectedDate}`;
+      const shareText = isEn
+        ? `My daily scrapbook from Cattery Journal (${selectedDate})`
+        : `หน้าไดอารี่ประจำวันจาก Cattery Journal (${selectedDate})`;
+
+      if (Capacitor.isNativePlatform()) {
+        const base64Data = await blobToBase64Data(blob);
+        const cachePath = `share/${fileName}`;
+        const writeRes = await Filesystem.writeFile({
+          path: cachePath,
+          data: base64Data,
+          directory: Directory.Cache,
+          recursive: true,
+        });
+        let fileUri = writeRes.uri;
+        try {
+          const uriRes = await Filesystem.getUri({
+            path: cachePath,
+            directory: Directory.Cache,
+          });
+          if (uriRes?.uri) fileUri = uriRes.uri;
+        } catch {
+          // fall back to writeRes.uri
+        }
+
+        await Share.share({
+          title: shareTitle,
+          text: shareText,
+          files: [fileUri],
+          dialogTitle: isEn ? 'Share Diary Image' : 'แชร์ภาพไดอารี่',
+        });
+        onActionToast?.(isEn ? 'Scrapbook shared!' : 'แชร์ภาพไดอารี่เรียบร้อยแล้ว');
+        return;
+      }
+
+      const file = new File([blob], fileName, {
         type: 'image/png',
       });
       if (navigator.share && navigator.canShare && navigator.canShare({ files: [file] })) {
         await navigator.share({
-          title: isEn ? `Scrapbook Diary · ${selectedDate}` : `ไดอารี่ประจำวัน · ${selectedDate}`,
-          text: isEn
-            ? `My daily scrapbook from Cattery Journal (${selectedDate})`
-            : `หน้าไดอารี่ประจำวันจาก Cattery Journal (${selectedDate})`,
+          title: shareTitle,
+          text: shareText,
           files: [file],
         });
         onActionToast?.(isEn ? 'Scrapbook shared!' : 'แชร์ภาพไดอารี่เรียบร้อยแล้ว');
         return;
       }
+
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `cattery-scrapbook-${selectedDate}.png`;
+      a.download = fileName;
       a.click();
       URL.revokeObjectURL(url);
       onActionToast?.(
         isEn ? 'Saved PNG (ready to share!)' : 'บันทึกเป็นไฟล์ PNG แล้ว (พร้อมส่งแชร์ต่อได้ทันที)',
-        `cattery-scrapbook-${selectedDate}.png`
+        isEn
+          ? 'Saved to your device Pictures / Downloads folder'
+          : 'บันทึกรูปภาพไว้ที่โฟลเดอร์ Pictures / Downloads ของเครื่องแล้ว'
       );
-    } catch {
-      // User cancelled share sheet
+    } catch (err) {
+      const msg = err instanceof Error ? err.message.toLowerCase() : '';
+      if (!msg.includes('cancel') && !msg.includes('dismiss') && !msg.includes('abort')) {
+        onActionToast?.(
+          isEn ? 'Could not open share menu' : 'ไม่สามารถเปิดหน้าต่างแชร์ภาพได้ในขณะนี้'
+        );
+      }
     } finally {
       setExportBusy(false);
     }

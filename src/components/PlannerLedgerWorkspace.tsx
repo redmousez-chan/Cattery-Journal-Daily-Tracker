@@ -623,50 +623,50 @@ export const PlannerLedgerWorkspace: React.FC<PlannerLedgerWorkspaceProps> = ({
   return (
     <div className="space-y-5">
       {/* Top Mode Switcher: Calm Overview vs Deep Analytics & Reports */}
-      <div className="flex flex-wrap items-center justify-between gap-2.5">
-        <div className="inline-flex p-1 rounded-2xl bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 text-xs">
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5">
+        <div className="grid grid-cols-2 w-full sm:w-auto gap-1 p-1 rounded-2xl bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10">
           <button
             type="button"
             onClick={() => setActiveView('overview')}
-            className={`min-h-[38px] px-3.5 rounded-xl font-semibold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap ${
+            className={`min-h-[44px] px-3 rounded-xl text-[14px] sm:text-[15px] font-bold inline-flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap ${
               activeView === 'overview'
                 ? 'bg-[#1A2620] text-white dark:bg-[#EDF2EE] dark:text-[#101714]'
                 : 'text-[#5E6B63] dark:text-[#98A69D] hover:text-[#1A2620] dark:hover:text-[#EDF2EE]'
             }`}
           >
-            <Wallet className="w-3.5 h-3.5 shrink-0" />
-            <span>{isEn ? 'Overview' : 'ภาพรวมการเงิน'}</span>
+            <Wallet className="w-4 h-4 shrink-0" />
+            <span>{isEn ? 'Overview' : 'ภาพรวม'}</span>
           </button>
           <button
             type="button"
             onClick={() => setActiveView('analytics')}
-            className={`min-h-[38px] px-3.5 rounded-xl font-semibold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap ${
+            className={`min-h-[44px] px-3 rounded-xl text-[14px] sm:text-[15px] font-bold inline-flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap ${
               activeView === 'analytics'
                 ? 'bg-[#1A2620] text-white dark:bg-[#EDF2EE] dark:text-[#101714]'
                 : 'text-[#5E6B63] dark:text-[#98A69D] hover:text-[#1A2620] dark:hover:text-[#EDF2EE]'
             }`}
           >
-            <BarChart3 className="w-3.5 h-3.5 shrink-0" />
-            <span>{isEn ? 'Charts & Reports' : 'กราฟ & รายงานเชิงลึก'}</span>
+            <BarChart3 className="w-4 h-4 shrink-0" />
+            <span>{isEn ? 'Charts & Reports' : 'กราฟ & รายงาน'}</span>
           </button>
         </div>
 
         {/* Clean Month Stepper */}
-        <div className="inline-flex items-center gap-1 bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 rounded-xl px-1.5 py-1">
+        <div className="flex items-center justify-between sm:justify-center gap-1 bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 rounded-xl px-1.5 py-1 w-full sm:w-auto">
           <button
             type="button"
             onClick={() => shiftMonth(-1)}
             aria-label={isEn ? 'Previous month' : 'เดือนก่อนหน้า'}
-            className="w-8 h-8 rounded-lg flex items-center justify-center hover:bg-black/5 dark:hover:bg-white/10"
+            className="w-9 h-9 rounded-lg flex items-center justify-center hover:bg-black/5 dark:hover:bg-white/10 shrink-0"
           >
             <ChevronLeft className="w-4 h-4" />
           </button>
-          <span className="text-xs font-semibold px-2 whitespace-nowrap">{monthLabel}</span>
+          <span className="text-[14px] font-semibold px-2 whitespace-nowrap">{monthLabel}</span>
           <button
             type="button"
             onClick={() => shiftMonth(1)}
             aria-label={isEn ? 'Next month' : 'เดือนถัดไป'}
-            className="w-8 h-8 rounded-lg flex items-center justify-center hover:bg-black/5 dark:hover:bg-white/10"
+            className="w-9 h-9 rounded-lg flex items-center justify-center hover:bg-black/5 dark:hover:bg-white/10 shrink-0"
           >
             <ChevronRight className="w-4 h-4" />
           </button>
@@ -1037,19 +1037,16 @@ export const PlannerLedgerWorkspace: React.FC<PlannerLedgerWorkspaceProps> = ({
           {/* 3. Optional Spending Budget Control (Preserved 100%, moved cleanly out of Overview) */}
           {onUpdateBudgetSettings && (
             <section className="rounded-3xl border border-[#7B4FA3]/25 bg-[#FBF8FE] dark:bg-[#1B1622] p-4 sm:p-5 space-y-3">
-              <div
-                data-senior-stack="true"
-                className="flex flex-wrap items-center justify-between gap-2"
-              >
-                <div className="flex items-start gap-2 flex-1 min-w-0">
-                  <SlidersHorizontal className="w-4 h-4 text-[#7B4FA3] dark:text-[#C59EF0] shrink-0 mt-0.5" />
+              <div className="space-y-3">
+                <div className="flex items-start gap-2.5 w-full min-w-0">
+                  <SlidersHorizontal className="w-5 h-5 text-[#7B4FA3] dark:text-[#C59EF0] shrink-0 mt-0.5" />
                   <div className="min-w-0 flex-1">
-                    <div className="text-sm font-semibold break-words">
+                    <div className="text-[15px] sm:text-base font-bold leading-snug text-[#1A2620] dark:text-[#EDF2EE] break-words">
                       {isEn
                         ? 'Spending Budget Control (Optional)'
                         : 'งบประมาณควบคุมค่าใช้จ่าย (Budgeting)'}
                     </div>
-                    <p className="text-[11px] text-[#5E6B63] dark:text-[#98A69D] break-words">
+                    <p className="text-[13px] text-[#5E6B63] dark:text-[#98A69D] leading-snug break-words mt-0.5">
                       {budgetEnabled
                         ? isEn
                           ? 'Live tracking against your monthly, weekly, and daily budgets'
@@ -1061,7 +1058,7 @@ export const PlannerLedgerWorkspace: React.FC<PlannerLedgerWorkspaceProps> = ({
                   </div>
                 </div>
 
-                <div className="flex items-center gap-2 shrink-0">
+                <div className="flex flex-wrap items-center gap-2">
                   {budgetEnabled && (
                     <button
                       type="button"
@@ -1077,7 +1074,7 @@ export const PlannerLedgerWorkspace: React.FC<PlannerLedgerWorkspaceProps> = ({
                         );
                         setEditingBudget((v) => !v);
                       }}
-                      className="min-h-[34px] px-3 rounded-xl border border-black/10 dark:border-white/15 bg-white dark:bg-[#17211C] text-xs font-medium hover:border-[#7B4FA3] whitespace-nowrap shrink-0"
+                      className="min-h-[40px] px-3.5 rounded-xl border border-black/10 dark:border-white/15 bg-white dark:bg-[#17211C] text-[14px] font-semibold hover:border-[#7B4FA3] whitespace-nowrap shrink-0"
                     >
                       {editingBudget
                         ? isEn
@@ -1105,7 +1102,7 @@ export const PlannerLedgerWorkspace: React.FC<PlannerLedgerWorkspaceProps> = ({
                       });
                       if (next) setEditingBudget(true);
                     }}
-                    className={`min-h-[34px] px-3 rounded-xl text-xs font-semibold whitespace-nowrap shrink-0 transition-colors ${
+                    className={`min-h-[40px] px-3.5 rounded-xl text-[14px] font-semibold whitespace-nowrap shrink-0 transition-colors ${
                       budgetEnabled
                         ? 'bg-[#7B4FA3] text-white hover:bg-[#673F8C]'
                         : 'border border-[#7B4FA3]/40 text-[#7B4FA3] dark:text-[#C59EF0] bg-white dark:bg-[#17211C]'

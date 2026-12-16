@@ -4070,29 +4070,29 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
                   </span>
                 </div>
                 <div className="grid grid-cols-3 gap-2">
-                  <div className="rounded-xl bg-[#FAF5EC] dark:bg-white/5 px-2.5 py-2">
-                    <div className="text-[10px] text-[#7A5E48] dark:text-[#C8B7A6]">
-                      {isEn ? 'Tasks Done' : 'งานที่เสร็จ'}
+                  <div className="rounded-xl bg-[#FAF5EC] dark:bg-white/5 px-2.5 py-2 min-w-0">
+                    <div className="text-[10px] text-[#7A5E48] dark:text-[#C8B7A6] whitespace-nowrap">
+                      {isEn ? 'Done' : 'งานเสร็จ'}
                     </div>
-                    <div className="text-xs sm:text-sm font-bold font-mono-num text-[#4A3525] dark:text-[#F4ECE4] mt-0.5">
+                    <div className="text-xs sm:text-sm font-bold font-mono-num text-[#4A3525] dark:text-[#F4ECE4] mt-0.5 whitespace-nowrap">
                       {todayCompletedTasksCount} {isEn ? '' : 'งาน'}
                     </div>
                   </div>
-                  <div className="rounded-xl bg-[#FAF5EC] dark:bg-white/5 px-2.5 py-2">
-                    <div className="text-[10px] text-[#7A5E48] dark:text-[#C8B7A6]">
-                      {isEn ? 'Goals Tended' : 'เป้าหมายวันนี้'}
+                  <div className="rounded-xl bg-[#FAF5EC] dark:bg-white/5 px-2.5 py-2 min-w-0">
+                    <div className="text-[10px] text-[#7A5E48] dark:text-[#C8B7A6] whitespace-nowrap">
+                      {isEn ? 'Goals' : 'เป้าหมาย'}
                     </div>
-                    <div className="text-xs sm:text-sm font-bold font-mono-num text-[#4A3525] dark:text-[#F4ECE4] mt-0.5">
+                    <div className="text-xs sm:text-sm font-bold font-mono-num text-[#4A3525] dark:text-[#F4ECE4] mt-0.5 whitespace-nowrap">
                       {completedGoalsTodayCount}/{activeGoals.length}
                     </div>
                   </div>
                   <button
                     type="button"
                     onClick={() => toggleQuickPanel('night-mood')}
-                    className="rounded-xl bg-[#FAF5EC] dark:bg-white/5 hover:border-[var(--accent)] border border-transparent px-2.5 py-2 text-left transition-colors"
+                    className="rounded-xl bg-[#FAF5EC] dark:bg-white/5 hover:border-[var(--accent)] border border-transparent px-2.5 py-2 text-left transition-colors min-w-0"
                   >
-                    <div className="text-[10px] text-[#7A5E48] dark:text-[#C8B7A6]">
-                      {isEn ? "Today's Mood" : 'อารมณ์วันนี้'}
+                    <div className="text-[10px] text-[#7A5E48] dark:text-[#C8B7A6] whitespace-nowrap">
+                      {isEn ? 'Mood' : 'อารมณ์'}
                     </div>
                     <div className="text-xs font-bold text-[#4A3525] dark:text-[#F4ECE4] mt-0.5 truncate">
                       {todayLog.moodScore
@@ -4211,10 +4211,10 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
                       )}
                     </div>
 
-                    {/* Consolidated Metrics: Today's Steps + Workout Minutes */}
-                    <div className="grid grid-cols-2 gap-2" data-senior-grid-2="true">
-                      <div className="rounded-xl bg-[#FAF5EC] dark:bg-white/5 border border-[#E5D4C1]/70 dark:border-white/10 p-2.5 space-y-1">
-                        <div className="flex items-center gap-1.5 text-[11px] text-[#7A5E48] dark:text-[#C8B7A6]">
+                    {/* Consolidated Metrics: Today's Steps + Workout Minutes (Full-width 1-col in Senior Mode) */}
+                    <div className="grid grid-cols-2 gap-2" data-senior-single-col="true">
+                      <div className="rounded-xl bg-[#FAF5EC] dark:bg-white/5 border border-[#E5D4C1]/70 dark:border-white/10 p-3 space-y-1.5">
+                        <div className="flex items-center gap-1.5 text-[11px] text-[#7A5E48] dark:text-[#C8B7A6] whitespace-nowrap">
                           <Footprints className="w-3.5 h-3.5 text-[var(--accent)] shrink-0" />
                           <span>{isEn ? 'Steps' : 'ก้าวเดินวันนี้'}</span>
                         </div>
@@ -4234,8 +4234,8 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
                         </div>
                       </div>
 
-                      <div className="rounded-xl bg-[#FAF5EC] dark:bg-white/5 border border-[#E5D4C1]/70 dark:border-white/10 p-2.5 space-y-1">
-                        <div className="flex items-center gap-1.5 text-[11px] text-[#7A5E48] dark:text-[#C8B7A6]">
+                      <div className="rounded-xl bg-[#FAF5EC] dark:bg-white/5 border border-[#E5D4C1]/70 dark:border-white/10 p-3 space-y-1.5">
+                        <div className="flex items-center gap-1.5 text-[11px] text-[#7A5E48] dark:text-[#C8B7A6] whitespace-nowrap">
                           <span aria-hidden="true">🏃</span>
                           <span>{isEn ? 'Workouts' : 'ออกกำลังกาย'}</span>
                         </div>

@@ -2178,13 +2178,14 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
     onToggle: () => void;
   }) => (
     <div
-      className={`p-2.5 sm:p-3 rounded-2xl border flex items-center justify-between gap-2.5 transition-opacity ${
+      data-senior-order-row="true"
+      className={`p-3 rounded-2xl border flex items-center justify-between gap-2.5 transition-opacity ${
         visible
           ? 'bg-[#FAF8F4] dark:bg-white/5 border-black/10 dark:border-white/12'
           : 'bg-black/[0.02] dark:bg-white/[0.02] border-black/6 dark:border-white/8 opacity-60'
       }`}
     >
-      <div className="min-w-0 flex-1">
+      <div data-senior-order-title="true" className="min-w-0 flex-1">
         <div className="text-xs sm:text-sm font-semibold leading-snug break-words">
           <span className="font-mono-num text-[#5E6B63] dark:text-[#98A69D] mr-1">
             {index + 1}.
@@ -2198,29 +2199,36 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
         )}
       </div>
 
-      <div className="flex items-center gap-1 shrink-0">
+      <div
+        data-senior-order-actions="true"
+        data-no-elderly-wrap="true"
+        className="flex items-center gap-1.5 shrink-0"
+      >
         <button
           type="button"
+          data-elderly-compact="true"
           disabled={index === 0}
           onClick={onMoveUp}
           aria-label={isEn ? 'Move up' : 'เลื่อนขึ้น'}
           title={isEn ? 'Move up' : 'เลื่อนขึ้น'}
-          className="min-h-[36px] min-w-[36px] rounded-xl border border-black/10 dark:border-white/15 flex items-center justify-center disabled:opacity-30 hover:border-[#2F6B4F]"
+          className="min-h-[38px] min-w-[38px] rounded-xl border border-black/10 dark:border-white/15 bg-white dark:bg-[#17211C] flex items-center justify-center disabled:opacity-30 hover:border-[#2F6B4F]"
         >
-          <ArrowUp className="w-3.5 h-3.5" />
+          <ArrowUp className="w-4 h-4" />
         </button>
         <button
           type="button"
+          data-elderly-compact="true"
           disabled={index === total - 1}
           onClick={onMoveDown}
           aria-label={isEn ? 'Move down' : 'เลื่อนลง'}
           title={isEn ? 'Move down' : 'เลื่อนลง'}
-          className="min-h-[36px] min-w-[36px] rounded-xl border border-black/10 dark:border-white/15 flex items-center justify-center disabled:opacity-30 hover:border-[#2F6B4F]"
+          className="min-h-[38px] min-w-[38px] rounded-xl border border-black/10 dark:border-white/15 bg-white dark:bg-[#17211C] flex items-center justify-center disabled:opacity-30 hover:border-[#2F6B4F]"
         >
-          <ArrowDown className="w-3.5 h-3.5" />
+          <ArrowDown className="w-4 h-4" />
         </button>
         <button
           type="button"
+          data-elderly-compact="true"
           onClick={onToggle}
           aria-label={
             visible
@@ -2240,10 +2248,10 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
               ? 'Hidden (tap to show)'
               : 'ซ่อนอยู่ (แตะเพื่อแสดง)'
           }
-          className={`min-h-[36px] min-w-[36px] rounded-xl flex items-center justify-center transition-colors ${
+          className={`min-h-[38px] min-w-[38px] rounded-xl flex items-center justify-center transition-colors ${
             visible
               ? 'bg-[#2F6B4F] text-white hover:bg-[#25573F]'
-              : 'border border-black/12 dark:border-white/15 text-[#5E6B63] dark:text-[#98A69D] hover:border-[#2F6B4F]'
+              : 'border border-black/12 dark:border-white/15 bg-white dark:bg-[#17211C] text-[#5E6B63] dark:text-[#98A69D] hover:border-[#2F6B4F]'
           }`}
         >
           {visible ? <Eye className="w-4 h-4" /> : <EyeOff className="w-4 h-4" />}
@@ -2260,12 +2268,20 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
       aria-modal="true"
       aria-label={t.settingsTitle}
     >
-      {/* Full-Screen Sticky Header */}
+      {/* Full-Screen Sticky Header (Single-row ← + Title + ✕ even in Senior Mode) */}
       <header className="shrink-0 pt-safe-modal-header bg-white/95 dark:bg-[#141D18]/95 backdrop-blur-md border-b border-black/8 dark:border-white/10">
-        <div className="max-w-5xl mx-auto px-3 sm:px-6 h-14 sm:h-16 flex items-center justify-between gap-3">
-          <div className="flex items-center gap-2 min-w-0">
+        <div
+          data-no-elderly-wrap="true"
+          data-settings-header-row="true"
+          className="max-w-5xl mx-auto px-2.5 sm:px-6 min-h-[56px] sm:min-h-[64px] py-2 flex flex-nowrap items-center justify-between gap-2"
+        >
+          <div
+            data-no-elderly-wrap="true"
+            className="flex flex-nowrap items-center gap-2 min-w-0 flex-1"
+          >
             <button
               type="button"
+              data-elderly-compact="true"
               onClick={() => {
                 if (mobileSectionOpen) {
                   setMobileSectionOpen(false);
@@ -2282,12 +2298,15 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                   ? 'Back to app'
                   : 'กลับหน้าหลัก'
               }
-              className="min-h-[42px] min-w-[42px] rounded-xl flex items-center justify-center hover:bg-black/5 dark:hover:bg-white/10 shrink-0"
+              className="w-10 h-10 rounded-xl flex items-center justify-center hover:bg-black/5 dark:hover:bg-white/10 shrink-0"
             >
               <ArrowLeft className="w-5 h-5" />
             </button>
             <ShieldCheck className="w-5 h-5 text-[#2F6B4F] dark:text-[#7AC49D] shrink-0" />
-            <h2 className="text-base sm:text-lg font-semibold truncate">
+            <h2
+              data-senior-keep-size="true"
+              className="text-[17px] sm:text-lg font-bold leading-snug min-w-0 flex-1 break-words"
+            >
               <span className="md:hidden">
                 {mobileSectionOpen ? activeMenuMeta.label : t.settingsTitle}
               </span>
@@ -2296,9 +2315,10 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
           </div>
           <button
             type="button"
+            data-elderly-compact="true"
             onClick={onClose}
             aria-label={isEn ? 'Close settings' : 'ปิดการตั้งค่า'}
-            className="min-h-[42px] min-w-[42px] rounded-xl flex items-center justify-center hover:bg-black/5 dark:hover:bg-white/10 shrink-0"
+            className="w-10 h-10 rounded-xl flex items-center justify-center hover:bg-black/5 dark:hover:bg-white/10 shrink-0"
           >
             <X className="w-5 h-5" />
           </button>
@@ -2326,16 +2346,20 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                 <button
                   key={item.id}
                   type="button"
+                  data-no-elderly-wrap="true"
                   onClick={() => handleSelectMenu(item.id)}
-                  className={`w-full min-h-[58px] px-3.5 py-3 rounded-2xl border text-left flex items-center justify-between gap-3 transition-colors shrink-0 ${
+                  className={`w-full min-h-[60px] px-3.5 py-3 rounded-2xl border text-left flex flex-nowrap items-center justify-between gap-2.5 transition-colors shrink-0 ${
                     active
                       ? 'md:bg-[#2F6B4F] md:text-white md:border-[#2F6B4F] bg-white dark:bg-[#17211C] border-[#2F6B4F]/45 shadow-sm'
                       : 'bg-white dark:bg-[#17211C] border-black/8 dark:border-white/10 hover:border-[#2F6B4F]/50'
                   }`}
                 >
-                  <div className="flex items-center gap-3 min-w-0 flex-1">
+                  <div
+                    data-no-elderly-wrap="true"
+                    className="flex flex-nowrap items-start gap-3 min-w-0 flex-1"
+                  >
                     <div
-                      className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
+                      className={`w-9 h-9 mt-0.5 rounded-xl flex items-center justify-center shrink-0 ${
                         active
                           ? 'md:bg-white/20 md:text-white bg-[#2F6B4F]/12 text-[#2F6B4F] dark:text-[#7AC49D]'
                           : 'bg-[#FAF8F4] dark:bg-white/6 text-[#2F6B4F] dark:text-[#7AC49D]'
@@ -2343,12 +2367,26 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                     >
                       <Icon className="w-4 h-4" />
                     </div>
-                    <div className="min-w-0 flex-1">
-                      <div className="text-sm font-semibold leading-snug truncate">
-                        {item.label}
+                    <div className="min-w-0 flex-1 space-y-0.5">
+                      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                        <span className="text-sm font-semibold leading-snug break-words">
+                          {item.label}
+                        </span>
+                        {item.badge && (
+                          <span
+                            data-senior-keep-size="true"
+                            className={`text-[12px] font-mono-num font-semibold px-2 py-0.5 rounded-full whitespace-nowrap shrink-0 ${
+                              active
+                                ? 'md:bg-white/20 md:text-white bg-[#2F6B4F]/15 text-[#2F6B4F] dark:text-[#7AC49D]'
+                                : 'bg-[#2F6B4F]/12 text-[#2F6B4F] dark:text-[#7AC49D]'
+                            }`}
+                          >
+                            {item.badge}
+                          </span>
+                        )}
                       </div>
                       <div
-                        className={`text-[11px] leading-snug truncate mt-0.5 ${
+                        className={`text-[11px] leading-snug break-words ${
                           active
                             ? 'md:text-white/80 text-[#5E6B63] dark:text-[#98A69D]'
                             : 'text-[#5E6B63] dark:text-[#98A69D]'
@@ -2358,24 +2396,11 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                       </div>
                     </div>
                   </div>
-                  <div className="flex items-center gap-1.5 shrink-0">
-                    {item.badge && (
-                      <span
-                        className={`text-[11px] font-mono-num font-semibold px-2 py-0.5 rounded-full ${
-                          active
-                            ? 'md:bg-white/20 md:text-white bg-[#2F6B4F]/15 text-[#2F6B4F] dark:text-[#7AC49D]'
-                            : 'bg-[#2F6B4F]/12 text-[#2F6B4F] dark:text-[#7AC49D]'
-                        }`}
-                      >
-                        {item.badge}
-                      </span>
-                    )}
-                    <ChevronRight
-                      className={`w-4 h-4 md:hidden ${
-                        active ? 'text-[#2F6B4F] dark:text-[#7AC49D]' : 'text-[#5E6B63]'
-                      }`}
-                    />
-                  </div>
+                  <ChevronRight
+                    className={`w-4 h-4 md:hidden shrink-0 ${
+                      active ? 'text-[#2F6B4F] dark:text-[#7AC49D]' : 'text-[#5E6B63]'
+                    }`}
+                  />
                 </button>
               );
             })}
@@ -2475,7 +2500,10 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                       <Globe className="w-4 h-4 text-[#2F6B4F] dark:text-[#7AC49D]" />
                       <span>{isEn ? 'App Language' : 'ภาษาของแอป (Language)'}</span>
                     </div>
-                    <div className="grid grid-cols-2 gap-2.5">
+                    <div
+                      data-senior-single-col="true"
+                      className="grid grid-cols-2 gap-2.5"
+                    >
                       {[
                         { id: 'th' as AppLanguage, label: 'ภาษาไทย (TH)', sub: 'ค่าเริ่มต้น' },
                         { id: 'en' as AppLanguage, label: 'English (EN)', sub: 'International' },
@@ -2485,16 +2513,19 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                           <button
                             key={opt.id}
                             type="button"
+                            data-no-elderly-wrap="true"
                             onClick={() => onSetLanguage(opt.id)}
-                            className={`min-h-[48px] px-3.5 sm:px-4 py-2 rounded-2xl border text-left flex items-center justify-between gap-2 transition-colors ${
+                            className={`w-full min-h-[52px] px-3.5 sm:px-4 py-2.5 rounded-2xl border text-left flex flex-nowrap items-center justify-between gap-2 transition-colors ${
                               active
                                 ? 'border-[#2F6B4F] bg-[#2F6B4F]/10'
                                 : 'border-black/10 dark:border-white/15 bg-[#FAF8F4] dark:bg-white/5'
                             }`}
                           >
                             <div className="min-w-0 flex-1">
-                              <div className="text-sm font-semibold break-words leading-snug">{opt.label}</div>
-                              <div className="text-[11px] text-[#5E6B63] dark:text-[#98A69D] break-words">
+                              <div className="text-sm font-semibold leading-snug whitespace-nowrap">
+                                {opt.label}
+                              </div>
+                              <div className="text-[11px] text-[#5E6B63] dark:text-[#98A69D] leading-snug whitespace-nowrap">
                                 {opt.sub}
                               </div>
                             </div>
@@ -2507,14 +2538,14 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
 
                   <hr className="border-black/8 dark:border-white/10" />
 
-                  {/* Font Size Setting (Unified 6-card full-width 3-line stack, fixed px, no separate preview box) */}
+                  {/* Font Size Setting (2 Options: Standard vs Extra Large) */}
                   <div className="space-y-2.5">
-                    <div className="flex items-center justify-between gap-2">
-                      <div className="flex items-center gap-2 text-sm font-medium flex-1 min-w-0">
+                    <div className="space-y-1">
+                      <div className="flex items-center gap-2 text-sm font-semibold">
                         <Type className="w-4 h-4 text-[#2F6B4F] dark:text-[#7AC49D] shrink-0" />
                         <span className="break-words">{isEn ? 'Text Size' : 'ขนาดตัวอักษร'}</span>
                       </div>
-                      <span className="text-xs font-mono-num text-[#5E6B63] dark:text-[#98A69D] shrink-0">
+                      <div className="inline-flex items-center text-xs font-mono-num font-semibold px-2.5 py-0.5 rounded-full bg-[#2F6B4F]/10 text-[#2F6B4F] dark:text-[#7AC49D]">
                         {currentFontSize === 'elderly'
                           ? isEn
                             ? 'Extra Large • 22px'
@@ -2522,7 +2553,7 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                           : isEn
                           ? 'Standard • 18px'
                           : 'ขนาดปกติ • 18px'}
-                      </span>
+                      </div>
                     </div>
 
                     <div className="grid grid-cols-1 gap-[8px]">
@@ -2620,13 +2651,13 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
 
                   <hr className="border-black/8 dark:border-white/10" />
 
-                  {/* Light / Dark Switch */}
-                  <div className="flex flex-wrap items-center justify-between gap-3">
-                    <div className="min-w-0 flex-1">
-                      <div className="text-sm font-medium">
+                  {/* Light / Dark Switch (Full-width description + button below) */}
+                  <div className="space-y-3">
+                    <div className="w-full space-y-1">
+                      <div className="text-sm font-semibold break-words">
                         {isEn ? 'Light / Dark Appearance' : 'โหมดแสงสว่าง / กลางคืน'}
                       </div>
-                      <div className="text-xs text-[#5E6B63] dark:text-[#98A69D]">
+                      <div className="text-xs text-[#5E6B63] dark:text-[#98A69D] leading-relaxed break-words">
                         {isEn
                           ? 'Switch between crisp daylight and comfortable night journaling.'
                           : 'โหมดกลางคืนช่วยถนอมสายตาเวลาจดบันทึกก่อนนอน'}
@@ -2635,16 +2666,16 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                     <button
                       type="button"
                       onClick={onToggleTheme}
-                      className="min-h-[44px] px-4 rounded-xl border border-black/12 dark:border-white/15 text-sm font-medium flex items-center gap-2 shrink-0"
+                      className="w-full min-h-[48px] px-4 rounded-xl border border-black/12 dark:border-white/15 bg-[#FAF8F4] dark:bg-white/5 hover:border-[#2F6B4F] text-sm font-semibold flex items-center justify-center gap-2 transition-colors"
                     >
                       {state.theme === 'dark' ? (
                         <>
-                          <Sun className="w-4 h-4" />
+                          <Sun className="w-4 h-4 shrink-0 text-amber-400" />
                           <span>{isEn ? 'Light Mode' : 'โหมดสว่าง'}</span>
                         </>
                       ) : (
                         <>
-                          <Moon className="w-4 h-4" />
+                          <Moon className="w-4 h-4 shrink-0 text-[#2F6B4F] dark:text-[#7AC49D]" />
                           <span>{isEn ? 'Dark Mode' : 'โหมดมืด'}</span>
                         </>
                       )}
@@ -2986,9 +3017,9 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
 
                     return (
                       <div className="space-y-3">
-                        <div className="flex items-start justify-between gap-2.5">
-                          <div className="flex-1 min-w-0">
-                            <div className="text-sm font-medium flex items-center gap-1.5">
+                        <div className="space-y-2.5">
+                          <div className="w-full min-w-0">
+                            <div className="text-sm font-semibold flex items-center gap-1.5">
                               <Clock className="w-4 h-4 text-[#2F6B4F] dark:text-[#7AC49D] shrink-0" />
                               <span className="break-words">
                                 {isEn
@@ -3000,27 +3031,29 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                               {summaryText}
                             </div>
                           </div>
-                          <button
-                            type="button"
-                            aria-expanded={showGreetingSchedule}
-                            onClick={() => setShowGreetingSchedule((prev) => !prev)}
-                            className="min-h-[36px] px-3 rounded-xl border border-black/12 dark:border-white/15 bg-[#FAF8F4] dark:bg-white/[0.04] text-xs font-medium text-[#1A2620] dark:text-[#EDF2EE] hover:border-[#2F6B4F] hover:text-[#2F6B4F] dark:hover:text-[#7AC49D] inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors cursor-pointer"
-                          >
-                            <span>
-                              {showGreetingSchedule
-                                ? isEn
-                                  ? 'Hide'
-                                  : 'ซ่อน'
-                                : isEn
-                                ? 'Edit Times'
-                                : 'แก้ไขเวลา'}
-                            </span>
-                            <ChevronDown
-                              className={`w-3.5 h-3.5 shrink-0 transition-transform ${
-                                showGreetingSchedule ? 'rotate-180' : ''
-                              }`}
-                            />
-                          </button>
+                          <div>
+                            <button
+                              type="button"
+                              aria-expanded={showGreetingSchedule}
+                              onClick={() => setShowGreetingSchedule((prev) => !prev)}
+                              className="min-h-[40px] px-3.5 rounded-xl border border-black/12 dark:border-white/15 bg-[#FAF8F4] dark:bg-white/[0.04] text-xs font-semibold text-[#1A2620] dark:text-[#EDF2EE] hover:border-[#2F6B4F] hover:text-[#2F6B4F] dark:hover:text-[#7AC49D] inline-flex items-center gap-1.5 whitespace-nowrap transition-colors cursor-pointer"
+                            >
+                              <span>
+                                {showGreetingSchedule
+                                  ? isEn
+                                    ? 'Hide'
+                                    : 'ซ่อน'
+                                  : isEn
+                                  ? 'Edit Times'
+                                  : 'แก้ไขเวลา'}
+                              </span>
+                              <ChevronDown
+                                className={`w-3.5 h-3.5 shrink-0 transition-transform ${
+                                  showGreetingSchedule ? 'rotate-180' : ''
+                                }`}
+                              />
+                            </button>
+                          </div>
                         </div>
 
                         {showGreetingSchedule && (
@@ -3320,58 +3353,43 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                                 data-senior-reminder-card="true"
                                 className="rounded-xl bg-white dark:bg-[#17211C] border border-black/6 dark:border-white/8 p-3 space-y-2.5"
                               >
-                                {/* Top Row: Icon + Full-Width Title & Description + Toggle Switch */}
-                                <div
-                                  data-senior-reminder-top="true"
-                                  data-no-elderly-wrap="true"
-                                  className="flex items-start justify-between gap-3 w-full"
-                                >
+                                {/* Top Row: Emoji Icon + Toggle Switch on top-right; Full-Width Title & Description below */}
+                                <div className="space-y-2 w-full">
                                   <div
-                                    data-senior-reminder-left="true"
-                                    className="flex items-start gap-2.5 flex-1 min-w-0"
+                                    data-no-elderly-wrap="true"
+                                    className="flex flex-nowrap items-center justify-between gap-2 w-full"
                                   >
                                     <span
-                                      data-senior-reminder-emoji="true"
-                                      className="text-base leading-none mt-0.5 shrink-0"
+                                      className="w-9 h-9 rounded-xl bg-[#FAF8F4] dark:bg-white/6 flex items-center justify-center text-lg leading-none shrink-0"
                                       aria-hidden="true"
                                     >
                                       {row.emoji}
                                     </span>
-                                    <div
-                                      data-senior-reminder-text="true"
-                                      className="flex-1 min-w-0 w-full space-y-0.5"
+                                    <button
+                                      type="button"
+                                      role="switch"
+                                      aria-checked={row.enabled}
+                                      aria-label={row.title}
+                                      onClick={() => row.onToggle(!row.enabled)}
+                                      className={`relative inline-flex h-7 w-12 shrink-0 cursor-pointer items-center rounded-full transition-colors ${
+                                        row.enabled ? 'bg-[#2F6B4F]' : 'bg-black/15 dark:bg-white/20'
+                                      }`}
                                     >
-                                      <div
-                                        data-senior-reminder-title="true"
-                                        className="text-xs font-semibold text-[#1A2620] dark:text-white w-full break-words leading-snug"
-                                      >
-                                        {row.title}
-                                      </div>
-                                      <div
-                                        data-senior-reminder-desc="true"
-                                        className="text-[11px] text-[#5E6B63] dark:text-[#98A69D] w-full break-words leading-relaxed"
-                                      >
-                                        {row.desc}
-                                      </div>
+                                      <span
+                                        className={`inline-block h-5 w-5 transform rounded-full bg-white shadow-xs transition-transform ${
+                                          row.enabled ? 'translate-x-6' : 'translate-x-1'
+                                        }`}
+                                      />
+                                    </button>
+                                  </div>
+                                  <div className="w-full space-y-0.5">
+                                    <div className="text-sm font-semibold text-[#1A2620] dark:text-white w-full break-words leading-snug">
+                                      {row.title}
+                                    </div>
+                                    <div className="text-xs text-[#5E6B63] dark:text-[#98A69D] w-full break-words leading-relaxed">
+                                      {row.desc}
                                     </div>
                                   </div>
-                                  <button
-                                    type="button"
-                                    role="switch"
-                                    aria-checked={row.enabled}
-                                    aria-label={row.title}
-                                    data-senior-reminder-switch="true"
-                                    onClick={() => row.onToggle(!row.enabled)}
-                                    className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full transition-colors mt-0.5 ${
-                                      row.enabled ? 'bg-[#2F6B4F]' : 'bg-black/15 dark:bg-white/20'
-                                    }`}
-                                  >
-                                    <span
-                                      className={`inline-block h-4 w-4 transform rounded-full bg-white shadow-xs transition-transform ${
-                                        row.enabled ? 'translate-x-6' : 'translate-x-1'
-                                      }`}
-                                    />
-                                  </button>
                                 </div>
 
                                 {/* Bottom Row: Dedicated Time Picker Bar */}
@@ -4352,11 +4370,11 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                       <div className="space-y-1.5">
                         <label
                           htmlFor="local-backup-passphrase"
-                          className="block text-[11px] font-medium text-[#5E6B63] dark:text-[#98A69D]"
+                          className="block text-[11px] font-medium text-[#5E6B63] dark:text-[#98A69D] leading-relaxed"
                         >
                           {isEn
-                            ? 'Encryption Passphrase (Optional — leave blank for unencrypted backup)'
-                            : 'รหัสผ่านเข้ารหัสไฟล์ (ไม่บังคับ — เว้นว่างหากไม่ต้องการเข้ารหัส)'}
+                            ? 'Backup Passphrase (Optional — leave blank for unencrypted backup)'
+                            : 'ตั้งรหัสผ่านสำรองไฟล์ (ไม่บังคับ — เว้นว่างได้หากไม่ต้องการเข้ารหัส)'}
                         </label>
                         <input
                           id="local-backup-passphrase"
@@ -4365,8 +4383,8 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                           onChange={(e) => setBackupPass(e.target.value)}
                           placeholder={
                             isEn
-                              ? 'Set backup passphrase (optional)'
-                              : 'ตั้งรหัสผ่านสำรองไฟล์ (ไม่บังคับ)'
+                              ? 'Backup passphrase'
+                              : 'ตั้งรหัสผ่านไฟล์สำรอง'
                           }
                           className="w-full min-h-[44px] rounded-xl border border-black/12 dark:border-white/15 bg-white dark:bg-[#101714] px-3.5 text-xs sm:text-sm text-[#1A2620] dark:text-white placeholder:text-[#536159] dark:placeholder:text-[#A6B4AB]"
                         />
@@ -5074,32 +5092,36 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                                 </span>
                               </div>
 
-                              <div className="grid grid-cols-3 gap-2">
-                                <div className="rounded-xl bg-[#FAF8F4] dark:bg-white/5 border border-black/6 dark:border-white/8 p-2 text-center">
-                                  <div className="text-[10px] text-[#5E6B63] dark:text-[#98A69D]">
+                              <div
+                                data-senior-single-col="true"
+                                data-senior-health-stats="true"
+                                className="grid grid-cols-3 gap-2"
+                              >
+                                <div className="rounded-xl bg-[#FAF8F4] dark:bg-white/5 border border-black/6 dark:border-white/8 p-2.5 text-center">
+                                  <div className="text-[11px] text-[#5E6B63] dark:text-[#98A69D] whitespace-nowrap">
                                     👟 {isEn ? 'Steps' : 'ก้าวเดิน'}
                                   </div>
-                                  <div className="text-xs sm:text-sm font-bold font-mono-num text-[#1A2620] dark:text-white mt-0.5">
+                                  <div className="text-xs sm:text-sm font-bold font-mono-num text-[#1A2620] dark:text-white mt-0.5 whitespace-nowrap">
                                     {latestHealthRec.steps !== undefined
                                       ? latestHealthRec.steps.toLocaleString(isEn ? 'en-US' : 'th-TH')
                                       : '—'}
                                   </div>
                                 </div>
-                                <div className="rounded-xl bg-[#FAF8F4] dark:bg-white/5 border border-black/6 dark:border-white/8 p-2 text-center">
-                                  <div className="text-[10px] text-[#5E6B63] dark:text-[#98A69D]">
+                                <div className="rounded-xl bg-[#FAF8F4] dark:bg-white/5 border border-black/6 dark:border-white/8 p-2.5 text-center">
+                                  <div className="text-[11px] text-[#5E6B63] dark:text-[#98A69D] whitespace-nowrap">
                                     😴 {isEn ? 'Sleep' : 'การนอน'}
                                   </div>
-                                  <div className="text-xs sm:text-sm font-bold font-mono-num text-[#1A2620] dark:text-white mt-0.5">
+                                  <div className="text-xs sm:text-sm font-bold font-mono-num text-[#1A2620] dark:text-white mt-0.5 whitespace-nowrap">
                                     {latestHealthRec.sleepHours !== undefined
                                       ? `${latestHealthRec.sleepHours} ${isEn ? 'h' : 'ชม.'}`
                                       : '—'}
                                   </div>
                                 </div>
-                                <div className="rounded-xl bg-[#FAF8F4] dark:bg-white/5 border border-black/6 dark:border-white/8 p-2 text-center">
-                                  <div className="text-[10px] text-[#5E6B63] dark:text-[#98A69D]">
+                                <div className="rounded-xl bg-[#FAF8F4] dark:bg-white/5 border border-black/6 dark:border-white/8 p-2.5 text-center">
+                                  <div className="text-[11px] text-[#5E6B63] dark:text-[#98A69D] whitespace-nowrap">
                                     🏃 {isEn ? 'Workout' : 'ออกกำลังกาย'}
                                   </div>
-                                  <div className="text-xs sm:text-sm font-bold font-mono-num text-[#1A2620] dark:text-white mt-0.5">
+                                  <div className="text-xs sm:text-sm font-bold font-mono-num text-[#1A2620] dark:text-white mt-0.5 whitespace-nowrap">
                                     {latestHealthRec.workoutMinutes !== undefined
                                       ? `${latestHealthRec.workoutMinutes} ${isEn ? 'm' : 'น.'}`
                                       : '—'}
@@ -5428,67 +5450,77 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                   {/* PRIMARY: 4-Digit App PIN Lock (Pure React State + localStorage cattery_app_pin + Firestore appPin) */}
                   <div className="space-y-4">
                     <div className="rounded-2xl bg-[#FAF8F4] dark:bg-white/[0.04] border border-[#2F6B4F]/30 p-4 space-y-3.5">
-                      <div className="flex items-start justify-between gap-3">
-                        <div className="flex-1 min-w-0 space-y-0.5">
+                      <div className="space-y-2.5 w-full">
+                        <div
+                          data-no-elderly-wrap="true"
+                          className="flex flex-nowrap items-center justify-between gap-2 w-full"
+                        >
+                          <div className="w-9 h-9 rounded-xl bg-[#2F6B4F]/12 text-[#2F6B4F] dark:text-[#7AC49D] flex items-center justify-center shrink-0">
+                            <KeyRound className="w-4 h-4" />
+                          </div>
+                          {/* Pure React Toggle Switch: ON shows inline 4-digit input right here (no nested modal), OFF disables PIN */}
+                          <button
+                            type="button"
+                            role="switch"
+                            aria-checked={safePrivacy.pinEnabled || showInlinePinEditor}
+                            aria-label={
+                              safePrivacy.pinEnabled
+                                ? isEn
+                                  ? 'Disable 4-digit App PIN Lock'
+                                  : 'ปิดล็อกแอปด้วยรหัส PIN 4 หลัก'
+                                : isEn
+                                ? 'Enable 4-digit App PIN Lock'
+                                : 'เปิดล็อกแอปด้วยรหัส PIN 4 หลัก'
+                            }
+                            onClick={() => {
+                              if (safePrivacy.pinEnabled) {
+                                handleDisablePin();
+                              } else if (showInlinePinEditor) {
+                                setShowInlinePinEditor(false);
+                                setPinInput('');
+                                setPinError('');
+                              } else {
+                                setPinInput('');
+                                setPinError('');
+                                setShowInlinePinEditor(true);
+                              }
+                            }}
+                            className={`relative inline-flex h-7 w-12 shrink-0 items-center rounded-full transition-colors focus:outline-none focus:ring-2 focus:ring-[#2F6B4F]/40 ${
+                              safePrivacy.pinEnabled || showInlinePinEditor
+                                ? 'bg-[#2F6B4F]'
+                                : 'bg-black/20 dark:bg-white/20'
+                            }`}
+                          >
+                            <span
+                              className={`inline-block h-5 w-5 transform rounded-full bg-white shadow-sm transition-transform ${
+                                safePrivacy.pinEnabled || showInlinePinEditor
+                                  ? 'translate-x-6'
+                                  : 'translate-x-1'
+                              }`}
+                            />
+                          </button>
+                        </div>
+
+                        <div className="w-full space-y-1">
                           <div className="text-sm font-semibold flex flex-wrap items-center gap-2 text-[#1A2620] dark:text-white">
-                            <KeyRound className="w-4 h-4 text-[#2F6B4F] dark:text-[#7AC49D] shrink-0" />
                             <span className="break-words">
                               {isEn
                                 ? 'App Lock with 4-Digit PIN'
                                 : 'ล็อกแอปด้วยรหัส PIN 4 หลัก'}
                             </span>
-                            <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-[#2F6B4F]/15 text-[#2F6B4F] dark:text-[#7AC49D] shrink-0">
+                            <span
+                              data-senior-keep-size="true"
+                              className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-[#2F6B4F]/15 text-[#2F6B4F] dark:text-[#7AC49D] shrink-0 whitespace-nowrap"
+                            >
                               {isEn ? 'Primary · Recommended' : 'ระบบหลัก · แนะนำ'}
                             </span>
                           </div>
-                          <p className="text-xs text-[#5E6B63] dark:text-[#98A69D] leading-relaxed break-words">
+                          <p className="text-xs text-[#5E6B63] dark:text-[#98A69D] leading-relaxed break-words w-full">
                             {isEn
                               ? 'Simple and reliable on all phones, tablets, and PWAs. Stored locally and synced directly to your cloud account.'
                               : 'ใช้งานได้จริงทั้งบนมือถือ แท็บเล็ต และ PWA โดยไม่พึ่งพาระบบสแกนนิ้วของเบราว์เซอร์ บันทึกในเครื่องและซิงก์บัญชีคลาวด์ทันที'}
                           </p>
                         </div>
-
-                        {/* Pure React Toggle Switch: ON shows inline 4-digit input right here (no nested modal), OFF disables PIN */}
-                        <button
-                          type="button"
-                          role="switch"
-                          aria-checked={safePrivacy.pinEnabled || showInlinePinEditor}
-                          aria-label={
-                            safePrivacy.pinEnabled
-                              ? isEn
-                                ? 'Disable 4-digit App PIN Lock'
-                                : 'ปิดล็อกแอปด้วยรหัส PIN 4 หลัก'
-                              : isEn
-                              ? 'Enable 4-digit App PIN Lock'
-                              : 'เปิดล็อกแอปด้วยรหัส PIN 4 หลัก'
-                          }
-                          onClick={() => {
-                            if (safePrivacy.pinEnabled) {
-                              handleDisablePin();
-                            } else if (showInlinePinEditor) {
-                              setShowInlinePinEditor(false);
-                              setPinInput('');
-                              setPinError('');
-                            } else {
-                              setPinInput('');
-                              setPinError('');
-                              setShowInlinePinEditor(true);
-                            }
-                          }}
-                          className={`relative inline-flex h-7 w-12 shrink-0 items-center rounded-full transition-colors focus:outline-none focus:ring-2 focus:ring-[#2F6B4F]/40 ${
-                            safePrivacy.pinEnabled || showInlinePinEditor
-                              ? 'bg-[#2F6B4F]'
-                              : 'bg-black/20 dark:bg-white/20'
-                          }`}
-                        >
-                          <span
-                            className={`inline-block h-5 w-5 transform rounded-full bg-white shadow-sm transition-transform ${
-                              safePrivacy.pinEnabled || showInlinePinEditor
-                                ? 'translate-x-6'
-                                : 'translate-x-1'
-                            }`}
-                          />
-                        </button>
                       </div>
 
                       {showInlinePinEditor ? (
@@ -5582,65 +5614,76 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
 
                     {/* OPTIONAL COMPANION: Device Biometric Unlock alongside PIN */}
                     <div className="rounded-2xl bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 p-4 space-y-3">
-                      <div className="flex items-start justify-between gap-3">
-                        <div className="flex-1 min-w-0 space-y-0.5">
-                          <div className="text-sm font-medium flex flex-wrap items-center gap-2">
-                            <ScanFace className="w-4 h-4 text-[#2F6B4F] dark:text-[#7AC49D] shrink-0" />
+                      <div className="space-y-2.5 w-full">
+                        <div
+                          data-no-elderly-wrap="true"
+                          className="flex flex-nowrap items-center justify-between gap-2 w-full"
+                        >
+                          <div className="w-9 h-9 rounded-xl bg-[#2F6B4F]/12 text-[#2F6B4F] dark:text-[#7AC49D] flex items-center justify-center shrink-0">
+                            <ScanFace className="w-4 h-4" />
+                          </div>
+                          {biometricSupported === true && (
+                            <button
+                              type="button"
+                              role="switch"
+                              aria-checked={Boolean(safePrivacy.biometricEnabled)}
+                              aria-label={
+                                isEn
+                                  ? 'Toggle Fingerprint / Face ID unlock'
+                                  : 'เปิดหรือปิดการสแกนลายนิ้วมือ / ใบหน้า'
+                              }
+                              disabled={biometricBusy}
+                              onClick={() => {
+                                if (safePrivacy.biometricEnabled) {
+                                  setBiometricErrorMsg('');
+                                  onUpdatePrivacy({
+                                    biometricEnabled: false,
+                                    biometricCredentialId: undefined,
+                                  });
+                                  notify(
+                                    isEn
+                                      ? 'Biometric unlock disabled.'
+                                      : 'ปิดตัวเลือกสแกนลายนิ้วมือ / ใบหน้าแล้ว'
+                                  );
+                                } else {
+                                  void handleEnableDeviceBiometric();
+                                }
+                              }}
+                              className={`relative inline-flex h-7 w-12 shrink-0 items-center rounded-full transition-colors disabled:opacity-60 ${
+                                safePrivacy.biometricEnabled
+                                  ? 'bg-[#2F6B4F]'
+                                  : 'bg-black/15 dark:bg-white/20'
+                              }`}
+                            >
+                              <span
+                                className={`inline-block h-5 w-5 transform rounded-full bg-white shadow transition-transform ${
+                                  safePrivacy.biometricEnabled ? 'translate-x-6' : 'translate-x-1'
+                                }`}
+                              />
+                            </button>
+                          )}
+                        </div>
+
+                        <div className="w-full space-y-1">
+                          <div className="text-sm font-semibold flex flex-wrap items-center gap-2 text-[#1A2620] dark:text-white">
                             <span className="break-words">
                               {isEn
                                 ? 'Fingerprint / Face ID (Companion Option)'
                                 : 'สแกนลายนิ้วมือ / ใบหน้า (ตัวเลือกเสริมคู่กับ PIN)'}
                             </span>
-                            <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-black/6 dark:bg-white/10 text-[#5E6B63] dark:text-[#98A69D] shrink-0">
+                            <span
+                              data-senior-keep-size="true"
+                              className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-black/6 dark:bg-white/10 text-[#5E6B63] dark:text-[#98A69D] shrink-0 whitespace-nowrap"
+                            >
                               {isEn ? 'Optional' : 'เสริมคู่กับ PIN'}
                             </span>
                           </div>
-                          <p className="text-xs text-[#5E6B63] dark:text-[#98A69D] leading-relaxed break-words">
+                          <p className="text-xs text-[#5E6B63] dark:text-[#98A69D] leading-relaxed break-words w-full">
                             {isEn
                               ? 'Adds a quick Fingerprint / Face ID button below the PIN numpad on supported devices. You can always type your 4-digit PIN if biometric scan fails.'
                               : 'เพิ่มปุ่มปลดล็อกด้วยลายนิ้วมือ / ใบหน้า ไว้ด้านล่างแป้นตัวเลข PIN เฉพาะเครื่องที่รองรับ หากสแกนไม่ผ่านยังสามารถพิมพ์รหัส PIN 4 หลักเข้าแอปได้ทันที'}
                           </p>
                         </div>
-                        {biometricSupported === true && (
-                          <button
-                            type="button"
-                            role="switch"
-                            aria-checked={Boolean(safePrivacy.biometricEnabled)}
-                            aria-label={
-                              isEn
-                                ? 'Toggle Fingerprint / Face ID unlock'
-                                : 'เปิดหรือปิดการสแกนลายนิ้วมือ / ใบหน้า'
-                            }
-                            disabled={biometricBusy}
-                            onClick={() => {
-                              if (safePrivacy.biometricEnabled) {
-                                setBiometricErrorMsg('');
-                                onUpdatePrivacy({
-                                  biometricEnabled: false,
-                                  biometricCredentialId: undefined,
-                                });
-                                notify(
-                                  isEn
-                                    ? 'Biometric unlock disabled.'
-                                    : 'ปิดตัวเลือกสแกนลายนิ้วมือ / ใบหน้าแล้ว'
-                                );
-                              } else {
-                                void handleEnableDeviceBiometric();
-                              }
-                            }}
-                            className={`relative inline-flex h-7 w-12 shrink-0 items-center rounded-full transition-colors disabled:opacity-60 ${
-                              safePrivacy.biometricEnabled
-                                ? 'bg-[#2F6B4F]'
-                                : 'bg-black/15 dark:bg-white/20'
-                            }`}
-                          >
-                            <span
-                              className={`inline-block h-5 w-5 transform rounded-full bg-white shadow transition-transform ${
-                                safePrivacy.biometricEnabled ? 'translate-x-6' : 'translate-x-1'
-                              }`}
-                            />
-                          </button>
-                        )}
                       </div>
 
                       {biometricErrorMsg && (
@@ -5793,37 +5836,43 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                 <div className="space-y-5 bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 rounded-3xl p-4 sm:p-6">
                   {/* Credits & Version Card */}
                   <div className="p-4 rounded-2xl bg-[#FAF8F4] dark:bg-white/5 border border-black/8 dark:border-white/10 space-y-3">
-                    <div className="flex items-center gap-3.5">
-                      <img
-                        src={SISTER_AVATAR_URL}
-                        alt="Saturday Sister"
-                        className="w-14 h-14 rounded-2xl object-cover border border-black/10 dark:border-white/15 shrink-0"
-                      />
-                      <div className="min-w-0 flex-1">
-                        <div className="text-[11px] font-semibold text-[#2F6B4F] dark:text-[#7AC49D] flex items-center gap-1">
-                          <Heart className="w-3 h-3 fill-current" />
-                          <span>{isEn ? 'Credits' : 'เครดิตผู้จัดทำ'}</span>
+                    <div className="space-y-2.5 w-full">
+                      <div
+                        data-no-elderly-wrap="true"
+                        className="flex flex-nowrap items-center gap-3 w-full"
+                      >
+                        <img
+                          src={SISTER_AVATAR_URL}
+                          alt="Saturday Sister"
+                          data-senior-lock-media="true"
+                          className="w-14 h-14 rounded-2xl object-cover border border-black/10 dark:border-white/15 shrink-0"
+                        />
+                        <div className="min-w-0 flex-1 space-y-0.5">
+                          <div className="text-[12px] font-semibold text-[#2F6B4F] dark:text-[#7AC49D] flex items-center gap-1">
+                            <Heart className="w-3.5 h-3.5 fill-current shrink-0" />
+                            <span>{isEn ? 'Credits' : 'เครดิตผู้จัดทำ'}</span>
+                          </div>
+                          <div className="text-sm font-semibold leading-snug text-[#1A2620] dark:text-white">
+                            {isEn ? 'Created by' : 'จัดทำโดย'}{' '}
+                            <a
+                              href="https://www.facebook.com/share/1CWLhVCZ7Q/"
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-flex items-center gap-1 text-[#2F6B4F] dark:text-[#7AC49D] underline decoration-[#2F6B4F]/40 underline-offset-2 hover:decoration-[#2F6B4F] transition-colors whitespace-nowrap"
+                            >
+                              <span>Saturday Sister</span>
+                              <ExternalLink className="w-3.5 h-3.5 shrink-0" />
+                            </a>
+                          </div>
                         </div>
-                        <div className="text-sm font-semibold mt-0.5 flex flex-wrap items-center gap-1">
-                          <span>{isEn ? 'Created by' : 'จัดทำโดย'}</span>
-                          <a
-                            href="https://www.facebook.com/share/1CWLhVCZ7Q/"
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="inline-flex items-center gap-1 text-[#2F6B4F] dark:text-[#7AC49D] underline decoration-[#2F6B4F]/40 underline-offset-2 hover:decoration-[#2F6B4F] transition-colors"
-                          >
-                            <span>Saturday Sister</span>
-                            <ExternalLink className="w-3.5 h-3.5 shrink-0" />
-                          </a>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => handleVersionBadgeTap(false)}
-                          className="text-left text-xs text-[#5E6B63] dark:text-[#98A69D] mt-0.5 select-none hover:text-[#2F6B4F] transition-colors"
-                        >
-                          Cattery Journal - Daily Trackers · v{APP_VERSION}
-                        </button>
                       </div>
+                      <button
+                        type="button"
+                        onClick={() => handleVersionBadgeTap(false)}
+                        className="w-full text-left text-xs text-[#5E6B63] dark:text-[#98A69D] select-none hover:text-[#2F6B4F] transition-colors leading-snug break-words"
+                      >
+                        Cattery Journal - Daily Trackers · v{APP_VERSION}
+                      </button>
                     </div>
                     <button
                       type="button"
@@ -6151,8 +6200,8 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                   {familyRoom ? (
                     <div className="space-y-4">
                       <div className="rounded-2xl bg-[#FAF8F4] dark:bg-white/[0.04] border border-black/8 dark:border-white/10 p-4 space-y-3">
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                          <div className="min-w-0 flex-1">
+                        <div className="space-y-2.5 w-full">
+                          <div className="w-full min-w-0">
                             {editingRoomName && onRenameFamilyRoom ? (
                               <form
                                 onSubmit={async (e) => {
@@ -6194,54 +6243,64 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                                 </button>
                               </form>
                             ) : (
-                              <div className="text-sm font-bold flex flex-wrap items-center gap-2">
-                                <span className="break-words">🏡 {familyRoom.roomName}</span>
-                                {onRenameFamilyRoom && (
-                                  <button
-                                    type="button"
-                                    onClick={() => {
-                                      setRoomNameDraft(familyRoom.roomName || '');
-                                      setEditingRoomName(true);
-                                    }}
-                                    aria-label={isEn ? 'Edit family home name' : 'แก้ไขชื่อบ้านครอบครัว'}
-                                    title={isEn ? 'Edit home name' : 'แก้ไขชื่อบ้าน'}
-                                    className="w-7 h-7 rounded-lg border border-black/10 dark:border-white/15 bg-white dark:bg-[#101714] text-[#5E6B63] dark:text-[#98A69D] hover:text-[#2F6B4F] hover:border-[#2F6B4F] inline-flex items-center justify-center transition-colors shrink-0"
-                                  >
-                                    <PenLine className="w-3.5 h-3.5" />
-                                  </button>
-                                )}
-                                <span className="text-[11px] font-medium px-2 py-0.5 rounded-lg bg-[#2F6B4F]/12 text-[#2F6B4F] dark:text-[#7AC49D]">
-                                  {isFamilyCloudMode
-                                    ? isEn
-                                      ? 'Live Cloud Sync'
-                                      : 'ซิงก์เรียลไทม์'
-                                    : isEn
-                                    ? 'Local Mode'
-                                    : 'โหมดในเครื่อง'}
-                                </span>
+                              <div className="w-full text-base font-bold leading-snug break-words text-[#1A2620] dark:text-white">
+                                🏡 {familyRoom.roomName}
                               </div>
                             )}
-                            <div className="text-xs text-[#5E6B63] dark:text-[#98A69D] mt-0.5">
+                            <div className="text-xs text-[#5E6B63] dark:text-[#98A69D] mt-0.5 leading-snug">
                               {Object.keys(familyRoom.members || {}).length}{' '}
                               {isEn ? 'members' : 'สมาชิก'} · {familyRoom.sharedGoals.length}{' '}
                               {isEn ? 'shared goals' : 'เป้าหมายร่วมกัน'}
                             </div>
                           </div>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              navigator.clipboard?.writeText(familyRoom.inviteCode).catch(() => {});
-                              notify(
-                                isEn
-                                  ? `Copied room code ${familyRoom.inviteCode}`
-                                  : `คัดลอกรหัสบ้าน ${familyRoom.inviteCode} แล้ว`
-                              );
-                            }}
-                            className="min-h-[38px] px-3 rounded-xl bg-white dark:bg-[#101714] border border-black/10 dark:border-white/15 hover:border-[#2F6B4F] text-xs font-mono-num font-semibold inline-flex items-center gap-1.5"
-                          >
-                            <span>{familyRoom.inviteCode}</span>
-                            <Copy className="w-3.5 h-3.5 text-[#2F6B4F] dark:text-[#7AC49D]" />
-                          </button>
+
+                          {/* Dedicated Row 2: Edit Name Button + Sync Badge + Invite Code */}
+                          <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                            {!editingRoomName && onRenameFamilyRoom && (
+                              <button
+                                type="button"
+                                data-elderly-compact="true"
+                                onClick={() => {
+                                  setRoomNameDraft(familyRoom.roomName || '');
+                                  setEditingRoomName(true);
+                                }}
+                                aria-label={isEn ? 'Edit family home name' : 'แก้ไขชื่อบ้านครอบครัว'}
+                                title={isEn ? 'Edit home name' : 'แก้ไขชื่อบ้าน'}
+                                className="min-h-[38px] px-2.5 rounded-xl border border-black/10 dark:border-white/15 bg-white dark:bg-[#101714] text-[#5E6B63] dark:text-[#98A69D] hover:text-[#2F6B4F] hover:border-[#2F6B4F] inline-flex items-center justify-center gap-1.5 text-xs font-semibold transition-colors whitespace-nowrap shrink-0"
+                              >
+                                <PenLine className="w-3.5 h-3.5 shrink-0" />
+                                <span>{isEn ? 'Edit' : 'แก้ไข'}</span>
+                              </button>
+                            )}
+                            <span
+                              data-senior-keep-size="true"
+                              className="inline-flex items-center min-h-[34px] text-[13px] font-semibold px-2.5 py-1 rounded-xl bg-[#2F6B4F]/12 text-[#2F6B4F] dark:text-[#7AC49D] whitespace-nowrap shrink-0"
+                            >
+                              {isFamilyCloudMode
+                                ? isEn
+                                  ? 'Live Cloud Sync'
+                                  : 'ซิงก์เรียลไทม์'
+                                : isEn
+                                ? 'Local Mode'
+                                : 'โหมดในเครื่อง'}
+                            </span>
+                            <button
+                              type="button"
+                              data-elderly-compact="true"
+                              onClick={() => {
+                                navigator.clipboard?.writeText(familyRoom.inviteCode).catch(() => {});
+                                notify(
+                                  isEn
+                                    ? `Copied room code ${familyRoom.inviteCode}`
+                                    : `คัดลอกรหัสบ้าน ${familyRoom.inviteCode} แล้ว`
+                                );
+                              }}
+                              className="min-h-[38px] px-3 rounded-xl bg-white dark:bg-[#101714] border border-black/10 dark:border-white/15 hover:border-[#2F6B4F] text-xs font-mono-num font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
+                            >
+                              <span>{familyRoom.inviteCode}</span>
+                              <Copy className="w-3.5 h-3.5 text-[#2F6B4F] dark:text-[#7AC49D] shrink-0" />
+                            </button>
+                          </div>
                         </div>
 
                         {/* Household Members List */}

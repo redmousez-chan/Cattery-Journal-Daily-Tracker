@@ -3043,10 +3043,10 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                                 )}
                               </div>
 
-                              {/* Short 1-line breed name (hidden as Mystery Cat until unlocked) */}
+                              {/* Full readable breed name (hidden as Mystery Cat until unlocked) */}
                               <div className="w-full space-y-0.5">
                                 <div
-                                  className={`text-[11px] font-semibold truncate ${
+                                  className={`text-[12px] font-semibold leading-snug break-words ${
                                     isBreedUnlocked
                                       ? 'text-[#1A2620] dark:text-[#EDF2EE]'
                                       : 'text-stone-600 dark:text-stone-400'
@@ -3068,7 +3068,7 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                                     {isEn ? coatMeta.breedTh : coatMeta.breedEn}
                                   </div>
                                 )}
-                                <div className="flex items-center justify-center gap-1 text-[10px] font-medium text-[#5E6B63] dark:text-[#98A69D]">
+                                <div className="flex items-center justify-center gap-1 text-[11px] font-medium text-[#5E6B63] dark:text-[#98A69D] leading-snug">
                                   <span
                                     className="w-1.5 h-1.5 rounded-full shrink-0"
                                     style={{
@@ -3077,7 +3077,7 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                                         : '#9CA3AF',
                                     }}
                                   />
-                                  <span className="truncate">
+                                  <span className="break-words">
                                     {unlockedPersonal.length > 0
                                       ? isEn
                                         ? `Unlocked · ${unlockedPersonal.length}`
@@ -3221,10 +3221,10 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                               )}
                             </div>
 
-                            {/* Short 1-line title + tiny progress bar or unlocked level */}
+                            {/* Full readable title + tiny progress bar or unlocked level */}
                             <div className="w-full space-y-1">
                               <div
-                                className={`text-[11px] font-semibold truncate ${
+                                className={`text-[12px] font-semibold leading-snug break-words ${
                                   isUnlocked
                                     ? 'text-[#1A2620] dark:text-[#EDF2EE]'
                                     : 'text-stone-700 dark:text-stone-300'
@@ -4006,9 +4006,9 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                       key={cat.id}
                       className="rounded-2xl bg-[#FAF8F4] dark:bg-white/5 border border-black/8 dark:border-white/10 p-3 flex items-center justify-between gap-3"
                     >
-                      <div className="min-w-0">
-                        <div className="text-xs font-semibold truncate">{cat.name}</div>
-                        <div className="text-[11px] text-[#5E6B63] dark:text-[#98A69D] truncate">
+                      <div className="min-w-0 flex-1">
+                        <div className="text-xs font-semibold leading-snug break-words">{cat.name}</div>
+                        <div className="text-[11px] text-[#5E6B63] dark:text-[#98A69D] leading-snug break-words">
                           {linkedGoal?.title || cat.goalTitle} ·{' '}
                           <span className="font-mono-num">{cat.hallOfFameFinalPct ?? 0}%</span>
                         </div>
@@ -4473,10 +4473,10 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                     )}
                   </div>
 
-                  {/* Name + Breed */}
-                  <div className="text-center min-w-0">
+                  {/* Name + Breed (full wrapping without ellipsis truncation) */}
+                  <div className="text-center min-w-0 space-y-0.5">
                     <div
-                      className={`text-[11px] sm:text-xs font-bold line-clamp-1 break-words leading-snug ${
+                      className={`text-[12px] sm:text-[13px] font-bold break-words leading-snug ${
                         isGoldenSpecial && cat.unlocked
                           ? 'text-[#6A450A] dark:text-[#FCE1A0]'
                           : 'text-[#4A3525] dark:text-[#F4ECE4]'
@@ -4489,7 +4489,7 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                         : 'แมวปริศนา'}
                     </div>
                     <div
-                      className={`text-[10px] sm:text-[10px] line-clamp-1 ${
+                      className={`text-[11px] leading-snug break-words ${
                         isGoldenSpecial && cat.unlocked
                           ? 'text-[#9A6819] dark:text-[#E2BC6D] font-medium'
                           : 'text-[#8A705B] dark:text-[#B8A595]'

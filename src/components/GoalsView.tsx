@@ -365,8 +365,8 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
         ? HORIZON_META[horizonFilter].shortEn
         : HORIZON_META[horizonFilter].shortTh
       : isEn
-      ? `All Horizons (${activeGoals.length})`
-      : `ทุกระยะเวลา (${activeGoals.length})`;
+      ? 'All Horizons'
+      : 'ทุกช่วงเวลา';
 
     return (
       <div
@@ -389,7 +389,9 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
             }
             className="flex-1 min-w-0 min-h-[42px] px-2.5 sm:px-3 flex items-center justify-between gap-1.5 text-xs font-medium whitespace-nowrap cursor-pointer"
           >
-            <span className="truncate whitespace-nowrap">{selectedLabel}</span>
+            <span data-senior-allow-truncate="true" className="truncate whitespace-nowrap">
+              {selectedLabel}
+            </span>
             <ChevronDown
               className={`w-3.5 h-3.5 shrink-0 opacity-75 transition-transform ${
                 isMenuOpen ? 'rotate-180' : ''
@@ -403,8 +405,8 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
                 setHorizonFilter('all');
                 setOpenFilterMenu(null);
               }}
-              aria-label={isEn ? 'Reset horizon filter' : 'ล้างตัวกรองระยะเวลา'}
-              title={isEn ? 'All Horizons' : 'ทุกระยะเวลา'}
+              aria-label={isEn ? 'Reset horizon filter' : 'ล้างตัวกรองช่วงเวลา'}
+              title={isEn ? 'All Horizons' : 'ทุกช่วงเวลา'}
               className="w-8 min-h-[42px] shrink-0 flex items-center justify-center border-l border-white/20 dark:border-black/15 hover:bg-black/10 dark:hover:bg-black/10 rounded-r-xl cursor-pointer"
             >
               <X className="w-3.5 h-3.5" />
@@ -415,7 +417,7 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
         {isMenuOpen && (
           <div
             role="listbox"
-            aria-label={isEn ? 'Filter by horizon' : 'ตัวกรองระยะเวลา'}
+            aria-label={isEn ? 'Filter by horizon' : 'ตัวกรองช่วงเวลา'}
             className="absolute left-0 top-full mt-1.5 z-40 min-w-full w-48 sm:w-52 rounded-2xl bg-white dark:bg-[#1B2620] border border-black/10 dark:border-white/15 shadow-xl p-1.5 space-y-0.5"
           >
             <button
@@ -433,9 +435,18 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
               }`}
             >
               <span className="truncate whitespace-nowrap">
-                {isEn ? `All Horizons (${activeGoals.length})` : `ทุกระยะเวลา (${activeGoals.length})`}
+                {isEn ? 'All Horizons' : 'ทุกช่วงเวลา'}
               </span>
-              {horizonFilter === 'all' && <Check className="w-3.5 h-3.5 shrink-0" />}
+              <span className="inline-flex items-center gap-1.5 shrink-0">
+                <span
+                  className={`text-[11px] font-mono-num tabular-nums ${
+                    horizonFilter === 'all' ? 'opacity-85' : 'text-[#5E6B63] dark:text-[#98A69D]'
+                  }`}
+                >
+                  {activeGoals.length}
+                </span>
+                {horizonFilter === 'all' && <Check className="w-3.5 h-3.5 shrink-0" />}
+              </span>
             </button>
 
             {(['life', 'year', 'month', 'week', 'day'] as GoalHorizon[]).map((h) => {
@@ -511,7 +522,9 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
             }
             className="flex-1 min-w-0 min-h-[42px] px-2.5 sm:px-3 flex items-center justify-between gap-1.5 text-xs font-medium whitespace-nowrap cursor-pointer"
           >
-            <span className="truncate whitespace-nowrap">{selectedLabel}</span>
+            <span data-senior-allow-truncate="true" className="truncate whitespace-nowrap">
+              {selectedLabel}
+            </span>
             <ChevronDown
               className={`w-3.5 h-3.5 shrink-0 opacity-75 transition-transform ${
                 isMenuOpen ? 'rotate-180' : ''
@@ -1069,34 +1082,35 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
             <div className="w-full sm:w-auto">
               <div
                 role="group"
+                data-senior-scope-row="true"
                 aria-label={isEn ? 'Personal or Family view' : 'สลับมุมมองส่วนตัวและครอบครัว'}
-                className="w-full sm:w-auto inline-flex flex-nowrap items-center gap-1 p-1 rounded-xl bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10"
+                className="w-full sm:w-auto flex flex-nowrap items-center gap-1 p-1 rounded-xl bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10"
               >
                 <button
                   type="button"
                   onClick={() => changeScopeView('personal')}
-                  className={`flex-1 sm:flex-none min-h-[34px] px-2.5 sm:px-3 rounded-lg text-xs font-semibold inline-flex items-center justify-center gap-1 whitespace-nowrap transition-colors cursor-pointer ${
+                  className={`flex-[1.05] sm:flex-none min-w-0 min-h-[38px] px-2 sm:px-3 rounded-lg text-xs font-semibold inline-flex items-center justify-center gap-1 whitespace-nowrap transition-colors cursor-pointer ${
                     scopeView === 'personal'
                       ? 'bg-[var(--accent)] text-white'
                       : 'text-[#5E6B63] dark:text-[#98A69D] hover:text-[#1A2620] dark:hover:text-white'
                   }`}
                 >
-                  <span aria-hidden="true">👤</span>
-                  <span>{isEn ? 'Personal' : 'ส่วนตัว'}</span>
+                  <span aria-hidden="true" className="shrink-0">👤</span>
+                  <span className="whitespace-nowrap">{isEn ? 'Personal' : 'ส่วนตัว'}</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => changeScopeView('family')}
-                  className={`flex-1 sm:flex-none min-h-[34px] px-2.5 sm:px-3 rounded-lg text-xs font-semibold inline-flex items-center justify-center gap-1 whitespace-nowrap transition-colors cursor-pointer ${
+                  className={`flex-[1.25] sm:flex-none min-w-0 min-h-[38px] px-2 sm:px-3 rounded-lg text-xs font-semibold inline-flex items-center justify-center gap-1 whitespace-nowrap transition-colors cursor-pointer ${
                     scopeView === 'family'
                       ? 'bg-amber-600 text-white'
                       : 'text-[#5E6B63] dark:text-[#98A69D] hover:text-[#1A2620] dark:hover:text-white'
                   }`}
                 >
-                  <span aria-hidden="true">🏠</span>
-                  <span>{isEn ? 'Family' : 'ครอบครัว'}</span>
+                  <span aria-hidden="true" className="shrink-0">🏠</span>
+                  <span className="whitespace-nowrap">{isEn ? 'Family' : 'ครอบครัว'}</span>
                   {familyRoom && familyRoom.sharedGoals.length > 0 && (
-                    <span className="font-mono-num text-[10px] opacity-90">
+                    <span className="font-mono-num text-[10px] opacity-90 whitespace-nowrap shrink-0">
                       ({familyRoom.sharedGoals.length})
                     </span>
                   )}
@@ -1104,13 +1118,13 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
                 <button
                   type="button"
                   onClick={() => changeScopeView('all')}
-                  className={`flex-1 sm:flex-none min-h-[34px] px-2.5 sm:px-3 rounded-lg text-xs font-semibold inline-flex items-center justify-center whitespace-nowrap transition-colors cursor-pointer ${
+                  className={`flex-[0.75] sm:flex-none min-w-0 min-h-[38px] px-2 sm:px-3 rounded-lg text-xs font-semibold inline-flex items-center justify-center whitespace-nowrap transition-colors cursor-pointer ${
                     scopeView === 'all'
                       ? 'bg-[var(--accent)] text-white'
                       : 'text-[#5E6B63] dark:text-[#98A69D] hover:text-[#1A2620] dark:hover:text-white'
                   }`}
                 >
-                  <span>{isEn ? 'All' : 'รวม'}</span>
+                  <span className="whitespace-nowrap">{isEn ? 'All' : 'รวม'}</span>
                 </button>
               </div>
             </div>
@@ -1120,6 +1134,7 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
         {state && scopeView !== 'family' && (
           <div
             role="tablist"
+            data-senior-tab-grid="3"
             aria-label={isEn ? 'Goals sections' : 'มุมมองหน้าเป้าหมาย'}
             className="w-full lg:w-auto max-w-full grid grid-cols-3 gap-1.5 p-1.5 rounded-2xl bg-[#FFFDF9] dark:bg-[#1E1A17] border border-[#E5D4C1] dark:border-white/10 shrink-0"
           >
@@ -1151,14 +1166,14 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
                   role="tab"
                   aria-selected={active}
                   onClick={() => setSubTab(tab.id)}
-                  className={`justify-center min-h-[52px] sm:min-h-[46px] px-2.5 sm:px-3.5 rounded-xl text-[14px] font-semibold inline-flex flex-col sm:flex-row items-center gap-1 sm:gap-2 whitespace-nowrap transition-colors ${
+                  className={`justify-center min-w-0 min-h-[52px] sm:min-h-[46px] px-1.5 sm:px-3.5 rounded-xl text-[14px] font-semibold inline-flex flex-col sm:flex-row items-center gap-1 sm:gap-2 whitespace-nowrap transition-colors ${
                     active
                       ? 'bg-[var(--accent)] text-white shadow-xs'
                       : 'text-[#5C4433] dark:text-[#D5C3B3] hover:text-[#1A2620] dark:hover:text-white'
                   }`}
                 >
                   <Icon className="w-5 h-5 shrink-0" strokeWidth={2} />
-                  <span>{tab.label}</span>
+                  <span className="whitespace-nowrap">{tab.label}</span>
                 </button>
               );
             })}
@@ -1587,6 +1602,7 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
                     return (
                       <div
                         key="combinedFilterRow"
+                        data-senior-filter-row="true"
                         className="grid grid-cols-2 gap-2 items-center"
                       >
                         {renderHorizonDropdown()}
