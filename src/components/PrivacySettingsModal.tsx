@@ -6,6 +6,7 @@ import { PrivacyPolicyPage } from './PrivacyPolicyPage';
 import {
   FONT_CHOICE_OPTIONS,
   applyRootFontSizeToDocument,
+  normalizeAppFontSize,
 } from './FirstTimeFontSizeModal';
 import {
   ArrowDown,
@@ -2153,7 +2154,7 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
       (safePrivacy.pinEnabled && safePrivacy.appPin)
   );
 
-  const currentFontSize: AppFontSize = state.fontSize || 'normal';
+  const currentFontSize: 'normal' | 'elderly' = normalizeAppFontSize(state.fontSize);
   const currentPlannerDefaultView: PlannerDefaultView = state.plannerDefaultView || 'day';
 
   // Reusable compact layout row with Eye-icon-only toggle so report names have full horizontal space
@@ -2514,17 +2515,13 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                         <span className="break-words">{isEn ? 'Text Size' : 'ขนาดตัวอักษร'}</span>
                       </div>
                       <span className="text-xs font-mono-num text-[#5E6B63] dark:text-[#98A69D] shrink-0">
-                        {currentFontSize === 'small'
-                          ? '88% • 14px'
-                          : currentFontSize === 'normal'
-                          ? '100% • 16px'
-                          : currentFontSize === 'large'
-                          ? '109% • 17.5px'
-                          : currentFontSize === 'xlarge'
-                          ? '119% • 19px'
-                          : currentFontSize === 'xxlarge'
-                          ? '131% • 21px'
-                          : 'Senior Mode • 22px'}
+                        {currentFontSize === 'elderly'
+                          ? isEn
+                            ? 'Extra Large • 22px'
+                            : 'ขนาดใหญ่พิเศษ • 22px'
+                          : isEn
+                          ? 'Standard • 18px'
+                          : 'ขนาดปกติ • 18px'}
                       </span>
                     </div>
 

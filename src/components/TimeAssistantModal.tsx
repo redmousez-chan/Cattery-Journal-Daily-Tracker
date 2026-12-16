@@ -113,6 +113,7 @@ import type {
 import {
   getGoalPeriodStatus,
   getSmartGoalStep,
+  isDailySingleCheckDoneToday,
   shouldRemindGoal,
 } from '../utils/goalPeriod';
 
@@ -1601,8 +1602,19 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
               adaptiveTone.reason === 'low-mood' &&
               Boolean(onToggleRestDay);
 
+            const isDueGoalLockedDoneToday = Boolean(
+              dueGoalNudge &&
+                (dueGoalPeriodStatus?.isComplete ||
+                  isDailySingleCheckDoneToday(dueGoalNudge, effectiveDailyLogs, todayKey))
+            );
+
             const handleCompleteGoalNudge = () => {
               if (!dueGoalNudge || !onLogGoalProgress) return;
+              if (isDueGoalLockedDoneToday) {
+                markCardCompleted(`goal-nudge-${dueGoalNudge.id}`);
+                showSaved(isEn ? 'Completed today ✓' : 'บันทึกวันนี้แล้ว ✓');
+                return;
+              }
               onLogGoalProgress(dueGoalNudge.id, stepIncrement);
               markCardCompleted(`goal-nudge-${dueGoalNudge.id}`);
               const detail = `+${stepIncrement} ${dueGoalNudge.unit} · ${dueGoalNudge.title}`;
@@ -1782,19 +1794,24 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
                     </div>
 
                     <div className="flex items-center gap-2 shrink-0 sm:pl-2">
-                      {onLogGoalProgress && (
-                        <button
-                          type="button"
-                          onClick={handleCompleteGoalNudge}
-                          className="min-h-[38px] flex-1 sm:flex-initial px-3.5 rounded-xl bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white text-xs font-semibold inline-flex items-center justify-center gap-1 whitespace-nowrap shadow-2xs transition-colors"
-                        >
-                          <span>
-                            {isEn
-                              ? `Done (+${stepIncrementFormatted}${nudgeUnitSuffix}) ✓`
-                              : `ทำแล้ว (+${stepIncrementFormatted}${nudgeUnitSuffix}) ✓`}
+                      {onLogGoalProgress &&
+                        (isDueGoalLockedDoneToday ? (
+                          <span className="min-h-[38px] flex-1 sm:flex-initial px-3.5 rounded-xl bg-[#2F6B4F]/15 text-[#2F6B4F] dark:text-[#7AC49D] text-xs font-semibold inline-flex items-center justify-center whitespace-nowrap">
+                            {isEn ? 'Completed today ✓' : 'บันทึกวันนี้แล้ว ✓'}
                           </span>
-                        </button>
-                      )}
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={handleCompleteGoalNudge}
+                            className="min-h-[38px] flex-1 sm:flex-initial px-3.5 rounded-xl bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white text-xs font-semibold inline-flex items-center justify-center gap-1 whitespace-nowrap shadow-2xs transition-colors"
+                          >
+                            <span>
+                              {isEn
+                                ? `Done (+${stepIncrementFormatted}${nudgeUnitSuffix}) ✓`
+                                : `ทำแล้ว (+${stepIncrementFormatted}${nudgeUnitSuffix}) ✓`}
+                            </span>
+                          </button>
+                        ))}
                       <button
                         type="button"
                         onClick={() => markCardCompleted(`goal-nudge-${dueGoalNudge.id}`)}

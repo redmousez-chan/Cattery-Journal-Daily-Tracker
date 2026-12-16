@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   Activity,
   ArrowDown,
+  ArrowLeft,
   ArrowUp,
   Bell,
   BellOff,
@@ -38,7 +39,7 @@ import { PlannerMoodWorkspace } from './PlannerMoodWorkspace';
 import { DailyDiaryView } from './DailyDiaryView';
 import { SubEmotionPicker } from './SubEmotionPicker';
 import { UnifiedSwipeCard } from './UnifiedSwipeCard';
-import type { PlannerLaunchTarget } from './DashboardView';
+import type { DirectFeatureHeaderConfig, PlannerLaunchTarget } from './DashboardView';
 import type { ProPaywallReason } from '../services/proEntitlement';
 import { compressImageFiles } from '../utils/imageAttachment';
 import {
@@ -77,7 +78,11 @@ import {
   updateGoogleCalendarEvent,
 } from '../services/googleWorkspace';
 import { TimePickerInput } from './TimePickerInput';
-import { DONE_WATERMARK_URL, getGoalPeriodStatus } from '../utils/goalPeriod';
+import {
+  DONE_WATERMARK_URL,
+  getGoalPeriodStatus,
+  isDailySingleCheckDoneToday,
+} from '../utils/goalPeriod';
 import {
   HEALTH_DIARY_NOTE_TAG,
   formatSleepHoursReadable,
@@ -109,6 +114,8 @@ interface PlannerViewProps {
   state: AppState;
   launchTarget?: PlannerLaunchTarget | null;
   onConsumeLaunchTarget?: () => void;
+  directView?: DirectFeatureHeaderConfig | null;
+  onExitDirectView?: () => void;
   onAddBuJoEntry: (entry: Omit<BuJoEntry, 'id' | 'createdAt' | 'status'>) => void;
   onUpdateBuJoEntry: (
     id: string,
@@ -340,6 +347,8 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
   state,
   launchTarget,
   onConsumeLaunchTarget,
+  directView = null,
+  onExitDirectView,
   onAddBuJoEntry,
   onUpdateBuJoEntry,
   onAddCustomFolder,
@@ -492,6 +501,19 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
     }
     onConsumeLaunchTarget?.();
   }, [launchTarget, onConsumeLaunchTarget]);
+
+  // Always start sub-feature views cleanly from the very top of the screen
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    window.scrollTo({ top: 0, left: 0, behavior: 'auto' });
+    if (document.documentElement) document.documentElement.scrollTop = 0;
+    if (document.body) document.body.scrollTop = 0;
+    window.requestAnimationFrame(() => {
+      window.scrollTo({ top: 0, left: 0, behavior: 'auto' });
+      if (document.documentElement) document.documentElement.scrollTop = 0;
+      if (document.body) document.body.scrollTop = 0;
+    });
+  }, [horizon, directView?.id, dayDisplayMode, notesInitialFolder, notesInitialFolderNonce]);
 
   const orderedGoals = useMemo(
     () => sortGoalsByPriorityAndDimension(state.goals),
@@ -1396,14 +1418,76 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
         </section>
       )}
 
-      {/* Clean 2-Tier Journal Navigation Header */}
-      <section className="bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 rounded-3xl p-3.5 sm:p-4 space-y-3">
-        {/* Tier 1: Compact Title + 4 Primary Tabs */}
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2.5 min-w-0">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <div className="w-9 h-9 rounded-2xl bg-[#2F6B4F]/12 text-[#2F6B4F] dark:text-[#7AC49D] flex items-center justify-center shrink-0">
-              <BookOpen className="w-4 h-4" />
+      {/* Direct Feature Clean Header vs Standard 2-Tier Journal Navigation Header */}
+      {directView ? (
+        <section className="bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 rounded-3xl p-3 sm:p-4 space-y-2.5 shadow-xs">
+          <div className="flex flex-wrap items-center justify-between gap-2.5 min-w-0">
+            <div className="flex items-center gap-2.5 min-w-0 flex-1">
+              <button
+                type="button"
+                onClick={() => onExitDirectView?.()}
+                className="min-h-[44px] px-3.5 rounded-xl bg-[#FAF8F4] dark:bg-white/6 border border-black/10 dark:border-white/12 hover:border-[#2F6B4F] text-[#1A2620] dark:text-[#EDF2EE] text-[15px] font-bold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                <ArrowLeft className="w-4 h-4 shrink-0" />
+                <span>{isEn ? 'Back' : 'ย้อนกลับ'}</span>
+              </button>
+              <div className="min-w-0 flex-1 flex items-center gap-2">
+                <span className="text-xl sm:text-2xl leading-none shrink-0" aria-hidden="true">
+                  {directView.emoji}
+                </span>
+                <h1 className="text-lg sm:text-xl font-bold leading-snug text-[#1A2620] dark:text-[#EDF2EE] break-words">
+                  {isEn ? directView.titleEn : directView.titleTh}
+                </h1>
+              </div>
             </div>
+
+            {selectedDate !== todayKey && isTimelineTab && (
+              <button
+                type="button"
+                onClick={() => {
+                  setSelectedDate(todayKey);
+                  selectTimelineHorizon('day');
+                }}
+                className="min-h-[40px] px-3 rounded-xl border border-[#2F6B4F]/35 text-[#2F6B4F] dark:text-[#7AC49D] text-[14px] font-bold hover:bg-[#2F6B4F]/10 whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                {isEn ? 'Today' : 'กลับวันนี้'}
+              </button>
+            )}
+          </div>
+
+          {directView.id === 'calendar' && (
+            <div className="flex items-center gap-1.5 pt-2 border-t border-black/6 dark:border-white/8">
+              {(
+                [
+                  { id: 'day', labelTh: 'รายวัน', labelEn: 'Day' },
+                  { id: 'week', labelTh: 'รายสัปดาห์', labelEn: 'Week' },
+                  { id: 'month', labelTh: 'รายเดือน', labelEn: 'Month' },
+                ] as const
+              ).map((opt) => (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => selectTimelineHorizon(opt.id)}
+                  className={`flex-1 min-h-[40px] px-3 rounded-xl text-[14px] font-bold transition-colors whitespace-nowrap cursor-pointer ${
+                    horizon === opt.id
+                      ? 'bg-[#2F6B4F] text-white shadow-xs'
+                      : 'bg-[#FAF8F4] dark:bg-white/5 text-[#3F4D46] dark:text-[#C5D1CA] hover:bg-black/5 dark:hover:bg-white/10'
+                  }`}
+                >
+                  {isEn ? opt.labelEn : opt.labelTh}
+                </button>
+              ))}
+            </div>
+          )}
+        </section>
+      ) : (
+        <section className="bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 rounded-3xl p-3.5 sm:p-4 space-y-3">
+          {/* Tier 1: Compact Title + 4 Primary Tabs */}
+          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2.5 min-w-0">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <div className="w-9 h-9 rounded-2xl bg-[#2F6B4F]/12 text-[#2F6B4F] dark:text-[#7AC49D] flex items-center justify-center shrink-0">
+                <BookOpen className="w-4 h-4" />
+              </div>
             <div className="min-w-0 flex-1">
               <h1 className="text-base sm:text-lg font-semibold leading-snug break-words">
                 {isEn ? 'Journal' : 'สมุดบันทึก'}
@@ -1417,18 +1501,18 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
           <div
             data-tour="planner-tabs"
             data-senior-tab-grid="2"
-            className="grid grid-cols-2 sm:flex sm:flex-wrap lg:flex-nowrap items-center gap-1 p-1 rounded-2xl bg-[#FAF8F4] dark:bg-white/5 border border-black/8 dark:border-white/10 w-full lg:w-auto max-w-full shrink-0"
+            className="grid grid-cols-2 sm:grid-cols-4 items-center gap-1.5 p-1.5 rounded-2xl bg-[#FAF8F4] dark:bg-white/5 border border-black/8 dark:border-white/10 w-full lg:w-auto max-w-full shrink-0"
           >
             <button
               type="button"
               onClick={() => setHorizon(lastTimelineHorizon)}
-              className={`min-h-[38px] px-2 sm:px-3 rounded-xl text-[11px] sm:text-xs font-semibold flex items-center justify-center gap-1 transition-colors whitespace-nowrap sm:flex-1 lg:flex-none ${
+              className={`min-h-[46px] px-3 rounded-xl text-[14px] font-semibold flex items-center justify-center gap-2 transition-colors whitespace-nowrap ${
                 isTimelineTab
                   ? 'bg-[#2F6B4F] text-white shadow-xs'
-                  : 'text-[#4B5851] dark:text-[#B9C5BE] hover:text-[#1A2620] dark:hover:text-white'
+                  : 'text-[#3F4D46] dark:text-[#C5D1CA] hover:text-[#1A2620] dark:hover:text-white'
               }`}
             >
-              <CalendarDays className="w-3.5 h-3.5 shrink-0" />
+              <CalendarDays className="w-5 h-5 shrink-0" strokeWidth={2} />
               <span>{isEn ? 'Timeline' : 'ไทม์ไลน์'}</span>
             </button>
 
@@ -1438,48 +1522,40 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                 setNotesInitialFolder(undefined);
                 setHorizon('notes');
               }}
-              className={`min-h-[38px] px-2 sm:px-3 rounded-xl text-[11px] sm:text-xs font-semibold flex items-center justify-center gap-1 transition-colors whitespace-nowrap sm:flex-1 lg:flex-none ${
+              className={`min-h-[46px] px-3 rounded-xl text-[14px] font-semibold flex items-center justify-center gap-2 transition-colors whitespace-nowrap ${
                 horizon === 'notes'
                   ? 'bg-[#2F6B4F] text-white shadow-xs'
-                  : 'text-[#4B5851] dark:text-[#B9C5BE] hover:text-[#1A2620] dark:hover:text-white'
+                  : 'text-[#3F4D46] dark:text-[#C5D1CA] hover:text-[#1A2620] dark:hover:text-white'
               }`}
             >
-              <Database className="w-3.5 h-3.5 shrink-0" />
-              <span>{isEn ? 'Database' : 'คลังข้อมูล'}</span>
+              <Database className="w-5 h-5 shrink-0" strokeWidth={2} />
+              <span>{isEn ? 'Vault' : 'คลังข้อมูล'}</span>
             </button>
 
             <button
               type="button"
               onClick={() => setHorizon('finance')}
-              className={`min-h-[38px] px-2 sm:px-3 rounded-xl text-[11px] sm:text-xs font-semibold flex items-center justify-center gap-1 transition-colors whitespace-nowrap sm:flex-1 lg:flex-none ${
+              className={`min-h-[46px] px-3 rounded-xl text-[14px] font-semibold flex items-center justify-center gap-2 transition-colors whitespace-nowrap ${
                 horizon === 'finance'
                   ? 'bg-[#8E4A7D] text-white shadow-xs'
-                  : 'text-[#4B5851] dark:text-[#B9C5BE] hover:text-[#1A2620] dark:hover:text-white'
+                  : 'text-[#3F4D46] dark:text-[#C5D1CA] hover:text-[#1A2620] dark:hover:text-white'
               }`}
             >
-              <Wallet className="w-3.5 h-3.5 shrink-0" />
+              <Wallet className="w-5 h-5 shrink-0" strokeWidth={2} />
               <span>{isEn ? 'Finance' : 'การเงิน'}</span>
             </button>
 
             <button
               type="button"
               onClick={() => setHorizon('mood')}
-              className={`min-h-[38px] px-1.5 sm:px-3 rounded-xl text-[11px] sm:text-xs font-semibold flex items-center justify-center gap-1 transition-colors whitespace-nowrap sm:flex-1 lg:flex-none ${
+              className={`min-h-[46px] px-3 rounded-xl text-[14px] font-semibold flex items-center justify-center gap-2 transition-colors whitespace-nowrap ${
                 horizon === 'mood'
                   ? 'bg-[#C26D27] text-white shadow-xs'
-                  : 'text-[#4B5851] dark:text-[#B9C5BE] hover:text-[#1A2620] dark:hover:text-white'
+                  : 'text-[#3F4D46] dark:text-[#C5D1CA] hover:text-[#1A2620] dark:hover:text-white'
               }`}
             >
-              <Smile className="w-3.5 h-3.5 shrink-0" />
-              <span>
-                {periodEnabled
-                  ? isEn
-                    ? 'Mood & Cycle'
-                    : 'อารมณ์ & รอบเดือน'
-                  : isEn
-                  ? 'Mood'
-                  : 'อารมณ์'}
-              </span>
+              <Smile className="w-5 h-5 shrink-0" strokeWidth={2} />
+              <span>{isEn ? 'Mood' : 'อารมณ์'}</span>
             </button>
           </div>
         </div>
@@ -1601,6 +1677,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
           </div>
         )}
       </section>
+      )}
 
       {syncMessage && (
         <div className="p-3.5 rounded-2xl bg-[#2F6B4F]/10 text-[#2F6B4F] dark:text-[#7AC49D] text-sm font-medium">
@@ -2296,7 +2373,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
       {/* SMART JOURNAL ARCHIVE / TO-DO / SHOPPING WORKSPACE */}
       {horizon === 'notes' && (
         <div className="space-y-4">
-          {familyRoom && shareFamilyCalList && (
+          {familyRoom && shareFamilyCalList && (!directView || directView.id === 'shopping') && (
             <section className="rounded-3xl bg-gradient-to-br from-[#FFFBF2] via-white to-[#F4FAF6] dark:from-[#221D13]/90 dark:via-[#17211C] dark:to-[#15221B] border-2 border-amber-400/45 p-4 space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2 min-w-0">
@@ -2443,6 +2520,12 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
           )}
 
           <NotionNotesWorkspace
+            directFeatureMode={Boolean(
+              directView &&
+                (directView.id === 'shopping' ||
+                  directView.id === 'todo' ||
+                  directView.id === 'collection')
+            )}
             entries={state.bujoEntries}
             folders={state.customFolders}
             availableTags={state.customTags || DEFAULT_JOURNAL_TAGS}
@@ -3697,17 +3780,34 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                   </div>
 
               {activeOrderedGoals.length > 0 && (() => {
+                const isGoalDoneForDate = (g: (typeof activeOrderedGoals)[number]) =>
+                  getGoalPeriodStatus(g, state.dailyLogs, selectedDate).isComplete ||
+                  isDailySingleCheckDoneToday(g, state.dailyLogs, selectedDate);
                 const incompletePlannerGoals = activeOrderedGoals.filter(
-                  (g) => !getGoalPeriodStatus(g, state.dailyLogs, selectedDate).isComplete
+                  (g) => !isGoalDoneForDate(g)
                 );
-                const completedPlannerGoals = activeOrderedGoals.filter(
-                  (g) => getGoalPeriodStatus(g, state.dailyLogs, selectedDate).isComplete
+                const completedPlannerGoals = activeOrderedGoals.filter((g) =>
+                  isGoalDoneForDate(g)
                 );
 
                 const renderPlannerGoalRow = (g: (typeof activeOrderedGoals)[number], isDone: boolean) => {
                   const ps = getGoalPeriodStatus(g, state.dailyLogs, selectedDate);
+                  const isLockedDoneForDate = isDailySingleCheckDoneToday(
+                    g,
+                    state.dailyLogs,
+                    selectedDate
+                  );
                   const val = ps.periodLogged;
                   const pct = ps.progressPct;
+                  const rawInput = customGoalInputs[g.id] || '';
+                  const parsedNum = Number(rawInput);
+                  const canSubmitPlanner =
+                    Boolean(rawInput.trim()) &&
+                    Number.isFinite(parsedNum) &&
+                    parsedNum !== 0 &&
+                    !(isLockedDoneForDate && parsedNum > 0);
+                  const canUndoPlanner = ps.todayLogged > 0 || g.currentProgress > 0;
+
                   return (
                     <div
                       key={g.id}
@@ -3738,11 +3838,15 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                               {val.toLocaleString(isEn ? 'en-US' : 'th-TH')} /{' '}
                               {ps.periodTarget.toLocaleString(isEn ? 'en-US' : 'th-TH')} {g.unit} ({pct}%)
                             </span>
-                            {isDone && (
+                            {isLockedDoneForDate ? (
+                              <span className="font-sans font-semibold text-[#2F6B4F] dark:text-[#7AC49D]">
+                                · {isEn ? 'Completed today ✓' : 'บันทึกวันนี้แล้ว ✓'}
+                              </span>
+                            ) : isDone ? (
                               <span className="font-sans font-semibold text-[#2F6B4F] dark:text-[#7AC49D]">
                                 · ✓ {isEn ? ps.doneLabelEn : ps.doneLabelTh}
                               </span>
-                            )}
+                            ) : null}
                           </div>
                         </div>
                       </div>
@@ -3756,15 +3860,29 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                         onSubmit={(e) => {
                           e.preventDefault();
                           const num = Number(customGoalInputs[g.id]);
-                          if (!num || num <= 0) return;
+                          if (!Number.isFinite(num) || num === 0) return;
+                          if (num > 0 && isLockedDoneForDate) {
+                            onActionToast?.(
+                              isEn ? 'Completed today ✓' : 'บันทึกวันนี้แล้ว ✓',
+                              g.actionPlanTitle || g.title
+                            );
+                            return;
+                          }
+                          if (num < 0 && !canUndoPlanner) return;
                           onLogGoalProgress(g.id, num, selectedDate);
-                          const nextVal = val + num;
+                          const nextVal = Math.max(0, val + num);
                           const nextPct = Math.min(
                             100,
                             Math.round((nextVal / Math.max(1, ps.periodTarget)) * 100)
                           );
                           onActionToast?.(
-                            isEn ? `Logged +${num} ${g.unit}` : `บันทึก +${num} ${g.unit} แล้ว`,
+                            num < 0
+                              ? isEn
+                                ? `Adjusted ${num} ${g.unit}`
+                                : `ปรับลด ${num} ${g.unit} แล้ว`
+                              : isEn
+                              ? `Logged +${num} ${g.unit}`
+                              : `บันทึก +${num} ${g.unit} แล้ว`,
                             `${g.actionPlanTitle} · ${nextVal.toLocaleString(
                               isEn ? 'en-US' : 'th-TH'
                             )}/${ps.periodTarget.toLocaleString(isEn ? 'en-US' : 'th-TH')} (${nextPct}%)`
@@ -3773,11 +3891,27 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                         }}
                         className="relative z-10 flex items-center gap-1.5"
                       >
+                        <button
+                          type="button"
+                          disabled={!canUndoPlanner}
+                          onClick={() => {
+                            if (!canUndoPlanner) return;
+                            onLogGoalProgress(g.id, -1, selectedDate);
+                            onActionToast?.(
+                              isEn ? `Adjusted -1 ${g.unit}` : `ปรับลด -1 ${g.unit} แล้ว`,
+                              g.actionPlanTitle || g.title
+                            );
+                          }}
+                          aria-label={isEn ? 'Undo (-1)' : 'ลดยอด 1 (-1)'}
+                          title={isEn ? 'Undo (-1)' : 'ลดยอด 1 กรณีกดผิด (-1)'}
+                          className="h-9 px-2.5 rounded-lg border border-black/10 dark:border-white/15 bg-white dark:bg-[#101714] hover:bg-rose-50 dark:hover:bg-rose-500/15 hover:border-rose-300 text-[#5E6B63] dark:text-[#BAC7BF] hover:text-rose-700 dark:hover:text-rose-300 disabled:opacity-40 text-xs font-mono-num font-bold shrink-0 transition-colors"
+                        >
+                          -1
+                        </button>
                         <input
                           type="number"
-                          min={0.1}
                           step="any"
-                          value={customGoalInputs[g.id] || ''}
+                          value={rawInput}
                           onChange={(e) =>
                             setCustomGoalInputs((prev) => ({
                               ...prev,
@@ -3785,19 +3919,24 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                             }))
                           }
                           placeholder={
-                            isDone
+                            isLockedDoneForDate
                               ? isEn
-                                ? `Log extra (${g.unit})`
-                                : `กรอกเพิ่มได้ (${g.unit})`
+                                ? 'Enter -1 to undo'
+                                : 'กรอก -1 เพื่อลดยอด'
+                              : isDone
+                              ? isEn
+                                ? `Log extra or -1 (${g.unit})`
+                                : `กรอกเพิ่มหรือ -1 (${g.unit})`
                               : isEn
-                              ? `Enter ${g.unit}`
-                              : `กรอก${g.unit} เช่น 25`
+                              ? `Enter ${g.unit} (or -1)`
+                              : `กรอก${g.unit} เช่น 1 หรือ -1`
                           }
                           className="flex-1 min-w-0 h-9 rounded-lg border border-black/10 dark:border-white/15 bg-white dark:bg-[#101714] px-2.5 text-xs font-mono-num"
                         />
                         <button
                           type="submit"
-                          className="h-9 px-3 rounded-lg bg-[#2F6B4F] text-white text-xs font-medium shrink-0 hover:bg-[#25573F]"
+                          disabled={!canSubmitPlanner}
+                          className="h-9 px-3 rounded-lg bg-[#2F6B4F] text-white text-xs font-medium shrink-0 hover:bg-[#25573F] disabled:opacity-45"
                         >
                           {isEn ? 'Save' : 'บันทึก'}
                         </button>

@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  BarChart3,
   BellOff,
   BellRing,
   BookOpen,
@@ -10,6 +9,7 @@ import {
   Clock,
   FolderPlus,
   Heart,
+  Home,
   LayoutGrid,
   Lock,
   Mic,
@@ -18,7 +18,6 @@ import {
   Search,
   Settings,
   Share2,
-  SlidersHorizontal,
   Sparkles,
   Target,
   Wallet,
@@ -61,6 +60,7 @@ import { computeMilestones } from './utils/milestones';
 import {
   getGoalPeriodStatus,
   getSmartGoalStep,
+  isDailySingleCheckDoneToday,
   shouldRemindGoal,
 } from './utils/goalPeriod';
 import { detectAdaptiveEmotionalTone } from './utils/sisterPsychology';
@@ -101,7 +101,11 @@ import {
   type NativeHealthConnectSyncResult,
 } from './services/healthConnectService';
 import { syncScheduledPhoneNotifications } from './services/nativeNotifications';
-import { DashboardView, type PlannerLaunchTarget } from './components/DashboardView';
+import {
+  DashboardView,
+  type DirectFeatureHeaderConfig,
+  type PlannerLaunchTarget,
+} from './components/DashboardView';
 import {
   CreateDatabaseModal,
   saveDatabaseViewModePref,
@@ -116,6 +120,7 @@ import {
   CatSanctuaryView,
   type FamilyParkCelebration,
 } from './components/CatSanctuaryView';
+import { MoreHubView } from './components/MoreHubView';
 import { OnboardingModal } from './components/OnboardingModal';
 import { FirstTimeFontSizeModal } from './components/FirstTimeFontSizeModal';
 import {
@@ -193,7 +198,7 @@ import type {
   SecretCatId,
 } from './types/journal';
 
-type MainTab = 'dashboard' | 'goals' | 'planner' | 'garden';
+type MainTab = 'dashboard' | 'goals' | 'planner' | 'garden' | 'more';
 
 const NOTIFIED_STORAGE_KEY = 'bloomnote_fired_notifications_v1';
 const MUTED_NOTIFS_STORAGE_KEY = 'cattery_muted_notifs_v1';
@@ -443,15 +448,15 @@ export default function App() {
     useState<FamilySharedGoal | null>(null);
   const [completionGoalId, setCompletionGoalId] = useState<string | null>(null);
   const [plannerLaunchTarget, setPlannerLaunchTarget] = useState<PlannerLaunchTarget | null>(null);
+  const [plannerDirectView, setPlannerDirectView] = useState<DirectFeatureHeaderConfig | null>(
+    null
+  );
+  const [catteryLaunchTab, setCatteryLaunchTab] = useState<
+    'active' | 'overview' | 'hallOfFame' | 'catdex' | null
+  >(null);
   const [plannerSelectedDate, setPlannerSelectedDate] = useState<string>(() =>
     getLogicalTodayKey(state.customDayStart)
   );
-  const tabScrollPositionsRef = useRef<Record<MainTab, number>>({
-    dashboard: 0,
-    goals: 0,
-    planner: 0,
-    garden: 0,
-  });
   const [onboardingSessionMode, setOnboardingSessionMode] =
     useState<OnboardingSessionMode>('first_time');
   const [onboardingStartStage, setOnboardingStartStage] = useState<OnboardingStartStage>(() => {
@@ -599,6 +604,7 @@ export default function App() {
     setFocusedGoalId(null);
     setSelectedGoalDetailId(null);
     setPlannerLaunchTarget(null);
+    setPlannerDirectView(null);
     setActiveNotification(null);
     setActiveGoalReminder(null);
     setToastMessage(null);
@@ -609,38 +615,60 @@ export default function App() {
     setOnboardingModalOpen(true);
   }, [cloudFamilyRoom, cloudUser, resetAllData]);
 
-  const handleSetActiveTab = useCallback((tab: MainTab) => {
-    setActiveTab((prev) => {
-      if (typeof window !== 'undefined') {
-        tabScrollPositionsRef.current[prev] = window.scrollY;
-      }
-      if (prev !== tab && typeof window !== 'undefined') {
-        const targetY = tabScrollPositionsRef.current[tab] ?? 0;
-        window.requestAnimationFrame(() => {
-          window.scrollTo({ top: targetY, behavior: 'auto' });
-        });
-      }
-      return tab;
+  const scrollToTopImmediate = useCallback(() => {
+    if (typeof window === 'undefined') return;
+    window.scrollTo({ top: 0, left: 0, behavior: 'auto' });
+    if (document.documentElement) document.documentElement.scrollTop = 0;
+    if (document.body) document.body.scrollTop = 0;
+    window.requestAnimationFrame(() => {
+      window.scrollTo({ top: 0, left: 0, behavior: 'auto' });
+      if (document.documentElement) document.documentElement.scrollTop = 0;
+      if (document.body) document.body.scrollTop = 0;
     });
-    setCustomizeMode(false);
   }, []);
 
-  const handleFocusCat = useCallback((catId: string) => {
-    setCustomizeMode(false);
-    setAssistantOpen(false);
-    setMoodModalOpen(false);
-    setOnboardingModalOpen(false);
-    setFocusedCatId(catId);
-    setActiveTab('garden');
-  }, []);
+  useEffect(() => {
+    scrollToTopImmediate();
+  }, [activeTab, plannerDirectView, scrollToTopImmediate]);
 
-  const navigateToSpecificGoal = useCallback((goalId?: string) => {
-    setCustomizeMode(false);
-    setActiveTab('goals');
-    if (goalId) {
-      setFocusedGoalId(goalId);
-    }
-  }, []);
+  const handleSetActiveTab = useCallback(
+    (tab: MainTab, opts?: { preserveDirectView?: boolean }) => {
+      if (!opts?.preserveDirectView) {
+        setPlannerDirectView(null);
+      }
+      setActiveTab(tab);
+      setCustomizeMode(false);
+      scrollToTopImmediate();
+    },
+    [scrollToTopImmediate]
+  );
+
+  const handleFocusCat = useCallback(
+    (catId: string) => {
+      setCustomizeMode(false);
+      setPlannerDirectView(null);
+      setAssistantOpen(false);
+      setMoodModalOpen(false);
+      setOnboardingModalOpen(false);
+      setFocusedCatId(catId);
+      setActiveTab('garden');
+      scrollToTopImmediate();
+    },
+    [scrollToTopImmediate]
+  );
+
+  const navigateToSpecificGoal = useCallback(
+    (goalId?: string) => {
+      setCustomizeMode(false);
+      setPlannerDirectView(null);
+      setActiveTab('goals');
+      if (goalId) {
+        setFocusedGoalId(goalId);
+      }
+      scrollToTopImmediate();
+    },
+    [scrollToTopImmediate]
+  );
 
   // Unified Global Toast Notification (single-slot override, monotonic unique key, optional quick-jump action)
   const [toastMessage, setToastMessage] = useState<{
@@ -794,6 +822,20 @@ export default function App() {
     setMutedTodayIds(loadMutedNotifsForDate(logicalDayKey));
     setActiveGoalReminder(null);
   }, [logicalDayKey, state.autoRolloverDate]);
+
+  // Immediately clear any open Sister goal reminder if that goal is completed via Sleep/Health Connect or manual check-in
+  useEffect(() => {
+    if (!activeGoalReminder) return;
+    const latestGoal = state.goals.find((g) => g.id === activeGoalReminder.goal.id);
+    if (!latestGoal || latestGoal.trackingEnded) {
+      setActiveGoalReminder(null);
+      return;
+    }
+    const status = getGoalPeriodStatus(latestGoal, state.dailyLogs, logicalDayKey);
+    if (status.isComplete || isDailySingleCheckDoneToday(latestGoal, state.dailyLogs, logicalDayKey)) {
+      setActiveGoalReminder(null);
+    }
+  }, [activeGoalReminder, state.goals, state.dailyLogs, logicalDayKey]);
 
   const muteNotificationForToday = useCallback(
     (token: string, toastTitle?: string) => {
@@ -2001,7 +2043,7 @@ export default function App() {
           const rawMsg =
             err instanceof Error ? err.message : String(err || 'Google Sign-In failed');
           const formatted = formatFirebaseAuthError(err, state.language === 'en');
-          const baseMessage = rawMsg || formatted.detail;
+          const baseMessage = formatted.detail || rawMsg;
           const diagMessage = baseMessage.includes(GOOGLE_WEB_CLIENT_ID)
             ? baseMessage
             : `${baseMessage}\nwebClientId: ${GOOGLE_WEB_CLIENT_ID}`;
@@ -3366,7 +3408,7 @@ export default function App() {
   }
 
   return (
-    <div className="min-h-screen w-full max-w-full overflow-x-clip bg-[#FAF8F4] dark:bg-[#101714] text-[#1A2620] dark:text-[#EDF2EE] flex flex-col">
+    <div className="min-h-screen w-full max-w-full overflow-x-clip bg-[#FAF8F4] dark:bg-[#101714] text-[#1A1A1A] dark:text-[#EDF2EE] flex flex-col">
       <AppSplashScreen language={state.language} ready={cloudAuthReady} />
       {/* Top Navigation Bar (Today's Command Center contract) */}
       <header className="sticky top-0 z-30 min-h-[56px] md:min-h-[64px] pb-1.5 pt-safe-header w-full bg-white/92 dark:bg-[#101714]/92 backdrop-blur-md border-b border-black/8 dark:border-white/10">
@@ -3385,16 +3427,17 @@ export default function App() {
             </span>
           </button>
 
-          {/* Center (Desktop/Tablet): Clean 4-tab navigation */}
+          {/* Center (Desktop/Tablet): Clean 5-tab navigation */}
           <nav
             aria-label={state.language === 'en' ? 'Main menu' : 'เมนูหลัก'}
-            className="hidden md:flex items-center gap-3 lg:gap-5 xl:gap-6 text-xs lg:text-sm font-medium text-[#5E6B63] dark:text-[#98A69D] min-w-0"
+            className="hidden md:flex items-center gap-4 lg:gap-6 text-sm font-semibold text-[#5E6B63] dark:text-[#98A69D] min-w-0"
           >
             {[
               { id: 'dashboard', label: t.navDashboard },
               { id: 'goals', label: t.navGoals },
               { id: 'planner', label: t.navPlanner },
               { id: 'garden', label: t.navCats },
+              { id: 'more', label: t.navMore },
             ].map((item) => {
               const active = activeTab === item.id;
               return (
@@ -3402,7 +3445,7 @@ export default function App() {
                   key={item.id}
                   type="button"
                   onClick={() => handleSetActiveTab(item.id as MainTab)}
-                  className={`whitespace-nowrap shrink-0 py-1 border-b-2 transition-colors ${
+                  className={`whitespace-nowrap shrink-0 py-1.5 border-b-2 transition-colors ${
                     active
                       ? 'text-[#1A2620] dark:text-white border-[#2F6B4F]'
                       : 'border-transparent hover:text-[#1A2620] dark:hover:text-white'
@@ -3414,48 +3457,17 @@ export default function App() {
             })}
           </nav>
 
-          {/* Right: History & Insights + Quick Search + Customize + Settings */}
-          <div className="shrink-0 flex items-center gap-1 sm:gap-1.5">
-            <button
-              type="button"
-              onClick={() => openHistoryInsights(undefined)}
-              aria-label={isEn ? 'History & Insights' : 'สถิติและข้อมูลย้อนหลัง'}
-              title={isEn ? 'History & Insights' : 'สถิติ'}
-              className="min-h-[34px] sm:min-h-[38px] px-1.5 sm:px-2.5 lg:px-3 lg:min-h-[42px] rounded-xl border border-[#2F6B4F]/25 bg-[#F2FAF5] dark:bg-[#14241C] text-[#2F6B4F] dark:text-[#7AC49D] hover:border-[#2F6B4F] text-[11px] sm:text-xs font-semibold transition-colors flex items-center justify-center gap-1 shrink-0 whitespace-nowrap"
-            >
-              <BarChart3 className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
-              <span>{isEn ? 'Stats' : 'สถิติ'}</span>
-            </button>
+          {/* Right: Clean Top Header Actions (Search + Settings only, Icon + Concise Label for 40+) */}
+          <div className="shrink-0 flex items-center gap-1.5 sm:gap-2">
             <button
               type="button"
               onClick={() => setGlobalSearchOpen(true)}
-              aria-label={isEn ? 'Search notes, goals, and cards' : 'ค้นหาโน้ต เป้าหมาย หรือการ์ด'}
+              aria-label={isEn ? 'Search' : 'ค้นหา'}
               title={isEn ? 'Search' : 'ค้นหา'}
-              className="min-h-[34px] min-w-[34px] sm:min-h-[38px] sm:min-w-[38px] lg:min-h-[42px] lg:min-w-[42px] rounded-xl border border-black/10 dark:border-white/15 bg-white dark:bg-[#17211C] text-[#5E6B63] dark:text-[#98A69D] hover:border-[#2F6B4F] hover:text-[#2F6B4F] transition-colors flex items-center justify-center shrink-0"
+              className="min-h-[42px] px-2.5 sm:px-3.5 rounded-xl border border-black/10 dark:border-white/15 bg-white dark:bg-[#17211C] text-[#1A2620] dark:text-[#EDF2EE] hover:border-[#2F6B4F] hover:text-[#2F6B4F] dark:hover:text-[#7AC49D] text-[14px] font-semibold transition-colors inline-flex items-center justify-center gap-1.5 shrink-0 whitespace-nowrap"
             >
-              <Search className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
-            </button>
-            <button
-              type="button"
-              onClick={() => setCustomizeMode((v) => !v)}
-              aria-label={isEn ? 'Customize current screen' : 'แก้ไขหน้าจอปัจจุบัน'}
-              title={isEn ? 'Customize Screen' : 'แก้ไขหน้าจอ'}
-              className={`min-h-[34px] min-w-[34px] sm:min-h-[38px] px-2 sm:px-2.5 lg:px-3 lg:min-h-[42px] rounded-xl border text-xs font-medium transition-colors flex items-center justify-center gap-1.5 shrink-0 ${
-                customizeMode
-                  ? 'bg-[#2F6B4F] text-white border-[#2F6B4F]'
-                  : 'border-black/10 dark:border-white/15 bg-white dark:bg-[#17211C] text-[#1A2620] dark:text-white hover:border-[#2F6B4F]'
-              }`}
-            >
-              <SlidersHorizontal className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
-              <span className="hidden lg:inline whitespace-nowrap">
-                {customizeMode
-                  ? isEn
-                    ? 'Done'
-                    : 'เสร็จสิ้น'
-                  : isEn
-                  ? 'Customize'
-                  : 'แก้ไขหน้าจอ'}
-              </span>
+              <Search className="w-4 h-4 sm:w-[18px] sm:h-[18px] shrink-0" strokeWidth={2} />
+              <span>{isEn ? 'Search' : 'ค้นหา'}</span>
             </button>
             <button
               type="button"
@@ -3463,11 +3475,12 @@ export default function App() {
                 setPrivacyInitialTab(undefined);
                 setPrivacyOpen(true);
               }}
-              aria-label={isEn ? 'Open Settings' : 'ตั้งค่าแอป'}
-              title={t.navSettings}
-              className="min-h-[34px] min-w-[34px] sm:min-h-[38px] sm:min-w-[38px] lg:min-h-[42px] lg:min-w-[42px] rounded-xl border border-black/10 dark:border-white/15 bg-white dark:bg-[#17211C] text-[#1A2620] dark:text-white hover:border-[#2F6B4F] hover:text-[#2F6B4F] transition-colors flex items-center justify-center shrink-0"
+              aria-label={isEn ? 'Open Settings' : 'ตั้งค่า'}
+              title={t.navPrivacyShort}
+              className="min-h-[42px] px-2.5 sm:px-3.5 rounded-xl border border-black/10 dark:border-white/15 bg-white dark:bg-[#17211C] text-[#1A2620] dark:text-[#EDF2EE] hover:border-[#2F6B4F] hover:text-[#2F6B4F] dark:hover:text-[#7AC49D] text-[14px] font-semibold transition-colors inline-flex items-center justify-center gap-1.5 shrink-0 whitespace-nowrap"
             >
-              <Settings className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+              <Settings className="w-4 h-4 sm:w-[18px] sm:h-[18px] shrink-0" strokeWidth={2} />
+              <span>{t.navPrivacyShort}</span>
             </button>
           </div>
         </div>
@@ -3501,8 +3514,8 @@ export default function App() {
 
       {/* Main Content Container (generous bottom clearance so floating + FAB & mobile nav never cover the last item) */}
       <main className="flex-1 w-full max-w-6xl mx-auto px-3 sm:px-6 pt-4 sm:pt-5 pb-40 md:pb-28 overflow-x-clip">
-        {/* Single Consolidated Welcome Card on secondary tabs (Home, Goals & Cattery stay alert-banner free) */}
-        {activeTab !== 'garden' && activeTab !== 'dashboard' && activeTab !== 'goals' && allAlertedCats.length > 0 && (() => {
+        {/* Single Consolidated Welcome Card on secondary tabs (Home, Goals, Cattery, More & Direct Views stay alert-banner free) */}
+        {!plannerDirectView && activeTab !== 'garden' && activeTab !== 'dashboard' && activeTab !== 'goals' && activeTab !== 'more' && allAlertedCats.length > 0 && (() => {
           const leadCat = allAlertedCats[0].cat;
           const othersCount = allAlertedCats.length - 1;
           return (
@@ -3510,11 +3523,11 @@ export default function App() {
               role="status"
               className="mb-4 rounded-2xl bg-[#FFFDF9] dark:bg-[#1E1A17] border border-[var(--accent-border)] px-4 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-xs"
             >
-              <div className="flex items-center gap-3 min-w-0 flex-1">
-                <span className="w-9 h-9 rounded-full bg-[var(--accent-soft)] text-[var(--accent)] dark:text-[var(--accent-dark-text)] flex items-center justify-center shrink-0 text-base" aria-hidden="true">
+              <div className="flex items-start gap-3 min-w-0 flex-1">
+                <span className="w-9 h-9 rounded-full bg-[var(--accent-soft)] text-[var(--accent)] dark:text-[var(--accent-dark-text)] flex items-center justify-center shrink-0 text-base mt-0.5" aria-hidden="true">
                   🐾
                 </span>
-                <p className="text-xs sm:text-sm font-medium text-[#1A2620] dark:text-[#EDF2EE] leading-snug line-clamp-2 break-words">
+                <p className="text-xs sm:text-sm font-medium text-[#1A2620] dark:text-[#EDF2EE] leading-relaxed break-words">
                   {isEn
                     ? othersCount > 0
                       ? `Welcome back! ${leadCat.name} and ${othersCount} friend${othersCount > 1 ? 's' : ''} missed you so much.`
@@ -3571,10 +3584,13 @@ export default function App() {
             onMoveWidget={moveDashboardWidget}
             onOpenOnboarding={openOnboarding}
             onNavigateTab={handleSetActiveTab}
+            onNavigateGoal={(goalId) => navigateToSpecificGoal(goalId)}
+            onOpenTarotDirect={() => setTarotModalOpen(true)}
             onFocusCat={handleFocusCat}
             onOpenPlannerTarget={(target) => {
+              setPlannerDirectView(target.directView || null);
               setPlannerLaunchTarget(target);
-              handleSetActiveTab('planner');
+              handleSetActiveTab('planner', { preserveDirectView: Boolean(target.directView) });
             }}
             onOpenVoiceNote={() => setVoiceNoteOpen(true)}
             onOpenQuickNote={() => {
@@ -3722,6 +3738,12 @@ export default function App() {
             onResetLayout={resetPlannerConfig}
             launchTarget={plannerLaunchTarget}
             onConsumeLaunchTarget={() => setPlannerLaunchTarget(null)}
+            directView={plannerDirectView}
+            onExitDirectView={() => {
+              const backTab = plannerDirectView?.returnTab || 'dashboard';
+              setPlannerDirectView(null);
+              handleSetActiveTab(backTab);
+            }}
             onAddBuJoEntry={addBuJoEntry}
             onUpdateBuJoEntry={updateBuJoEntry}
             onRescheduleBuJoEntry={rescheduleBuJoEntry}
@@ -3835,9 +3857,132 @@ export default function App() {
             onCareFamilyGoalCat={handleCareFamilyGoalCat}
             onUpdateFamilyGoalCat={handleUpdateFamilyGoalCat}
             onOpenFamilyGoalOnboarding={() => openOnboarding(undefined, true)}
+            launchTab={catteryLaunchTab}
+            onConsumeLaunchTab={() => setCatteryLaunchTab(null)}
             isPro={isPro}
             onRequestPro={openProPaywall}
           />
+          </ErrorBoundary>
+        )}
+
+        {activeTab === 'more' && (
+          <ErrorBoundary variant="section" language={state.language} sectionLabel={isEn ? 'More (All Features)' : 'เพิ่มเติม (เมนูทั้งหมด)'}>
+            <MoreHubView
+              language={state.language}
+              onOpenSearch={() => setGlobalSearchOpen(true)}
+              onOpenDiary={() => {
+                const direct: DirectFeatureHeaderConfig = {
+                  id: 'diary',
+                  titleTh: 'สมุดไดอารี่',
+                  titleEn: 'Daily Diary',
+                  emoji: '📖',
+                  returnTab: 'more',
+                };
+                setPlannerDirectView(direct);
+                setPlannerLaunchTarget({
+                  horizon: 'day',
+                  date: todayKey,
+                  diaryMode: true,
+                  directView: direct,
+                });
+                handleSetActiveTab('planner', { preserveDirectView: true });
+              }}
+              onOpenShoppingList={() => {
+                const direct: DirectFeatureHeaderConfig = {
+                  id: 'shopping',
+                  titleTh: 'ช้อปปิ้งลิสต์',
+                  titleEn: 'Shopping List',
+                  emoji: '🛒',
+                  returnTab: 'more',
+                };
+                setPlannerDirectView(direct);
+                setPlannerLaunchTarget({
+                  horizon: 'notes',
+                  folder: 'shopping',
+                  directView: direct,
+                });
+                handleSetActiveTab('planner', { preserveDirectView: true });
+              }}
+              onOpenTodoList={() => {
+                const direct: DirectFeatureHeaderConfig = {
+                  id: 'todo',
+                  titleTh: 'To-Do List',
+                  titleEn: 'To-Do List',
+                  emoji: '✅',
+                  returnTab: 'more',
+                };
+                setPlannerDirectView(direct);
+                setPlannerLaunchTarget({
+                  horizon: 'notes',
+                  folder: 'todo',
+                  directView: direct,
+                });
+                handleSetActiveTab('planner', { preserveDirectView: true });
+              }}
+              onOpenCollections={() => {
+                const direct: DirectFeatureHeaderConfig = {
+                  id: 'collection',
+                  titleTh: 'คลังของสะสม',
+                  titleEn: 'Collections',
+                  emoji: '🗂️',
+                  returnTab: 'more',
+                };
+                setPlannerDirectView(direct);
+                setPlannerLaunchTarget({
+                  horizon: 'notes',
+                  folder: 'collection',
+                  directView: direct,
+                });
+                handleSetActiveTab('planner', { preserveDirectView: true });
+              }}
+              onOpenFinance={() => {
+                const direct: DirectFeatureHeaderConfig = {
+                  id: 'finance',
+                  titleTh: 'การเงิน & รายงาน',
+                  titleEn: 'Finance & Reports',
+                  emoji: '💰',
+                  returnTab: 'more',
+                };
+                setPlannerDirectView(direct);
+                setPlannerLaunchTarget({ horizon: 'finance', directView: direct });
+                handleSetActiveTab('planner', { preserveDirectView: true });
+              }}
+              onOpenMood={() => {
+                const periodOn = state.periodSettings?.enabled !== false;
+                const direct: DirectFeatureHeaderConfig = {
+                  id: 'mood',
+                  titleTh: periodOn ? 'อารมณ์ & รอบเดือน' : 'อารมณ์ประจำวัน',
+                  titleEn: periodOn ? 'Mood & Cycle' : 'Daily Mood',
+                  emoji: '😊',
+                  returnTab: 'more',
+                };
+                setPlannerDirectView(direct);
+                setPlannerLaunchTarget({ horizon: 'mood', directView: direct });
+                handleSetActiveTab('planner', { preserveDirectView: true });
+              }}
+              onOpenHealth={() => openHistoryInsights('activity')}
+              onOpenTarot={() => setTarotModalOpen(true)}
+              onOpenLuckyColors={() => openTimeAssistant(undefined, 'colors')}
+              onOpenSister={() => openTimeAssistant()}
+              onOpenGoals={() => handleSetActiveTab('goals')}
+              onOpenStats={() => openHistoryInsights('all')}
+              onOpenCatHouse={() => {
+                setCatteryLaunchTab('active');
+                handleSetActiveTab('garden');
+              }}
+              onOpenCatBreeds={() => {
+                setCatteryLaunchTab('catdex');
+                handleSetActiveTab('garden');
+              }}
+              onOpenSettings={() => {
+                setPrivacyInitialTab(undefined);
+                setPrivacyOpen(true);
+              }}
+              onCustomizeHome={() => {
+                handleSetActiveTab('dashboard');
+                setCustomizeMode(true);
+              }}
+            />
           </ErrorBoundary>
         )}
       </main>
@@ -3927,8 +4072,13 @@ export default function App() {
             </p>
             <div className="flex flex-wrap items-center gap-2">
               {(() => {
-                const targetGoal = activeGoalReminder.goal;
+                const targetGoal =
+                  state.goals.find((g) => g.id === activeGoalReminder.goal.id) ||
+                  activeGoalReminder.goal;
                 const pStatus = getGoalPeriodStatus(targetGoal, state.dailyLogs, todayKey);
+                const isAlreadyDoneToday =
+                  pStatus.isComplete ||
+                  isDailySingleCheckDoneToday(targetGoal, state.dailyLogs, todayKey);
                 const gTarget =
                   pStatus.trackingMode === 'cumulative'
                     ? Math.max(1, pStatus.todayTarget)
@@ -3940,6 +4090,13 @@ export default function App() {
                   isWaterGoal && !/ml|มล/i.test(targetGoal.unit || '')
                     ? 1
                     : getSmartGoalStep(targetGoal.unit, gTarget);
+                if (isAlreadyDoneToday) {
+                  return (
+                    <span className="flex-1 min-h-[36px] px-3 rounded-xl bg-[#2F6B4F]/15 text-[#2F6B4F] dark:text-[#7AC49D] text-xs font-semibold inline-flex items-center justify-center whitespace-nowrap">
+                      {isEn ? 'Completed today ✓' : 'บันทึกวันนี้แล้ว ✓'}
+                    </span>
+                  );
+                }
                 return (
                   <button
                     type="button"
@@ -4051,17 +4208,18 @@ export default function App() {
         </div>
       )}
 
-      {/* Mobile Fixed Bottom Thumb-Zone Navigation Bar (4 primary tabs) */}
+      {/* Mobile Fixed Bottom Thumb-Zone Navigation Bar (5 primary tabs including More Hub) */}
       <nav
         aria-label={state.language === 'en' ? 'Mobile navigation' : 'แถบนำทางมือถือ'}
         className="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-white/95 dark:bg-[#101714]/95 backdrop-blur-md border-t border-black/8 dark:border-white/10 pb-safe"
       >
-        <div className="grid grid-cols-4 h-[58px] items-center">
+        <div className="grid grid-cols-5 h-[64px] items-center px-0.5">
           {[
-            { id: 'dashboard', label: t.navDashboard, icon: LayoutGrid },
+            { id: 'dashboard', label: t.navDashboard, icon: Home },
             { id: 'goals', label: t.navGoals, icon: Target },
             { id: 'planner', label: t.navPlanner, icon: BookOpen },
             { id: 'garden', label: t.navCats, icon: Cat },
+            { id: 'more', label: t.navMore, icon: LayoutGrid },
           ].map((item) => {
             const Icon = item.icon;
             const active = activeTab === item.id;
@@ -4070,14 +4228,16 @@ export default function App() {
                 key={item.id}
                 type="button"
                 onClick={() => handleSetActiveTab(item.id as MainTab)}
-                className={`min-h-[44px] min-w-0 px-0.5 flex flex-col items-center justify-center gap-0.5 transition-colors ${
+                className={`min-h-[52px] min-w-0 px-0.5 flex flex-col items-center justify-center gap-1 transition-colors ${
                   active
                     ? 'text-[#2F6B4F] dark:text-[#7AC49D]'
                     : 'text-[#5E6B63] dark:text-[#98A69D]'
                 }`}
               >
-                <Icon className="w-5 h-5 shrink-0" strokeWidth={active ? 2.2 : 1.75} />
-                <span className="text-[10px] font-medium max-w-full truncate">{item.label}</span>
+                <Icon className="w-6 h-6 shrink-0" strokeWidth={active ? 2.25 : 1.85} />
+                <span className="text-[12px] sm:text-[13px] font-semibold leading-tight whitespace-nowrap">
+                  {item.label}
+                </span>
               </button>
             );
           })}
@@ -5011,10 +5171,11 @@ export default function App() {
         onOpenMoodModal={() => setMoodModalOpen(true)}
         onSelectGoalDetail={(goal) => setSelectedGoalDetailId(goal.id)}
         onOpenSettings={() => setPrivacyOpen(true)}
-        onNavigateTab={setActiveTab}
+        onNavigateTab={handleSetActiveTab}
         onOpenPlannerTarget={(target) => {
+          setPlannerDirectView(target.directView || null);
           setPlannerLaunchTarget(target);
-          setActiveTab('planner');
+          handleSetActiveTab('planner', { preserveDirectView: Boolean(target.directView) });
         }}
       />
 

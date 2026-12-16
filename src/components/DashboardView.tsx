@@ -3,10 +3,12 @@ import {
   Activity,
   ArrowDown,
   ArrowUp,
+  BarChart3,
   BookOpen,
   CalendarDays,
   Check,
   CheckCircle2,
+  CheckSquare,
   ChevronDown,
   ChevronRight,
   ChevronUp,
@@ -18,8 +20,10 @@ import {
   Gem,
   Heart,
   HelpCircle,
+  LayoutGrid,
   Leaf,
   Lock,
+  MessageCircleHeart,
   Mic,
   PenLine,
   Plus,
@@ -27,6 +31,7 @@ import {
   Send,
   Smile,
   Sparkles,
+  Target,
   Wallet,
   X,
 } from 'lucide-react';
@@ -57,6 +62,7 @@ import {
 } from '../data/dimensions';
 import { SATURDAY_SISTER_CARDS } from '../data/tarotDeckData';
 import { getCrystalForTarotCard } from '../data/tarotCrystalPairing';
+import { getTarotBackSvg, getTarotCardSvg } from '../data/saturdaySisterArt';
 import { getSisterAvatarUrl } from '../data/githubAssets';
 import {
   getLogicalTodayDate,
@@ -96,6 +102,9 @@ import {
 import { buildHomeSisterTeaser } from '../utils/sisterMessageEngine';
 import { UnifiedSwipeCard } from './UnifiedSwipeCard';
 import { UnifiedGoalCard } from './UnifiedGoalCard';
+import { HomeGoalQuickModal, type HomeGoalModalTarget } from './HomeGoalQuickModal';
+import { TodayGoalsDeck, type TodayGoalDeckItem } from './TodayGoalsDeck';
+import { normalizeAppFontSize } from './FirstTimeFontSizeModal';
 import {
   HEALTH_DIARY_NOTE_TAG,
   formatSleepHoursReadable,
@@ -108,12 +117,21 @@ import type { InsightsTopicId } from './HistoryInsightsModal';
 
 export type DashboardPeriod = 'day' | 'week' | 'month' | 'year';
 
+export interface DirectFeatureHeaderConfig {
+  id: 'finance' | 'mood' | 'diary' | 'shopping' | 'todo' | 'collection' | 'calendar';
+  titleTh: string;
+  titleEn: string;
+  emoji: string;
+  returnTab: 'dashboard' | 'more';
+}
+
 export interface PlannerLaunchTarget {
   horizon?: 'day' | 'week' | 'month' | 'year' | 'notes' | 'finance' | 'mood' | 'period';
   date?: string;
   searchQuery?: string;
   folder?: string;
   diaryMode?: boolean;
+  directView?: DirectFeatureHeaderConfig;
 }
 
 interface DashboardViewProps {
@@ -151,7 +169,9 @@ interface DashboardViewProps {
   onToggleWidget: (id: DashboardWidgetId) => void;
   onMoveWidget: (id: DashboardWidgetId, direction: 'up' | 'down') => void;
   onOpenOnboarding: (dimension?: LifeDimension) => void;
-  onNavigateTab: (tab: 'dashboard' | 'goals' | 'planner' | 'garden') => void;
+  onNavigateTab: (tab: 'dashboard' | 'goals' | 'planner' | 'garden' | 'more') => void;
+  onNavigateGoal?: (goalId: string) => void;
+  onOpenTarotDirect?: () => void;
   onFocusCat?: (catId: string) => void;
   onOpenPlannerTarget: (target: PlannerLaunchTarget) => void;
   onActionToast?: (title: string, detail?: string) => void;
@@ -360,6 +380,19 @@ function getOneTapHabitStep(goal: Goal, periodTarget?: number): number {
   return getSmartGoalStep(goal.unit, effectiveTarget);
 }
 
+function parseClockTimeToMinutes(raw?: string | null): number | null {
+  if (!raw) return null;
+  const trimmed = raw.trim();
+  const m = trimmed.match(/^(\d{1,2})[:.](\d{2})/);
+  if (!m) return null;
+  const hh = Number(m[1]);
+  const mm = Number(m[2]);
+  if (!Number.isFinite(hh) || !Number.isFinite(mm) || hh < 0 || hh > 23 || mm < 0 || mm > 59) {
+    return null;
+  }
+  return hh * 60 + mm;
+}
+
 const QUICK_MOOD_ACTIVITIES = [
   { id: 'act-work', labelTh: 'งาน', labelEn: 'Work', emoji: '💻' },
   { id: 'act-relax', labelTh: 'พักผ่อน', labelEn: 'Rest', emoji: '🛋️' },
@@ -393,6 +426,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   onMoveWidget,
   onOpenOnboarding,
   onNavigateTab,
+  onNavigateGoal,
+  onOpenTarotDirect,
+  onFocusCat,
   onOpenPlannerTarget,
   onActionToast,
   familyRoom = null,
@@ -416,7 +452,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   onRefreshWeather,
 }) => {
   const isEn = state.language === 'en';
-  const isSeniorMode = state.fontSize === 'elderly';
+  const isSeniorMode = normalizeAppFontSize(state.fontSize) === 'elderly';
   const locale = isEn ? 'en-US' : 'th-TH';
   const [avatarFailed, setAvatarFailed] = useState(false);
   const [mindfulOffset, setMindfulOffset] = useState(0);
@@ -479,6 +515,13 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     | { kind: 'family'; goalId: string }
     | null
   >(null);
+  const [modalCatReaction, setModalCatReaction] = useState<{
+    catId: string;
+    kind: 'pet' | 'feed' | 'info';
+    message: string;
+    tick: number;
+  } | null>(null);
+  const [homeGoalModalTarget, setHomeGoalModalTarget] = useState<HomeGoalModalTarget | null>(null);
 
   // Rest Day low-stimulus Quick Actions & Exit Confirmation states
   const [showExtraRestTools, setShowExtraRestTools] = useState(false);
@@ -602,23 +645,143 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
 
   const completedGoalsToday = completedHabitsList.length;
 
-  // Top 3 open tasks for today (priority first, then tasks)
-  const openTasksToday = useMemo(() => {
-    return state.bujoEntries
+  // 3-Tier Priority Summary for Today's To-Do & Appointments Card
+  // Tier 1: Today's appointments, reminders, or timed tasks coming up within the next 3 hours (max 2)
+  // Tier 2: Remaining pending appointments / tasks / To-Do items for today (max 2)
+  // Tier 3: Empty state ("วันนี้ไม่มีนัดหมายหรือรายการค้างแล้ว")
+  const todayScheduleSummary = useMemo(() => {
+    type ScheduleItem = {
+      id: string;
+      title: string;
+      kind: 'event' | 'todo' | 'task';
+      timeLabel?: string;
+      minutesFromMidnight: number | null;
+      priorityRank: number; // lower = higher priority
+      minutesUntil: number | null;
+    };
+
+    const nowMins = nowDate.getHours() * 60 + nowDate.getMinutes();
+    const allItems: ScheduleItem[] = [];
+    const seenKeys = new Set<string>();
+
+    const pushUnique = (item: ScheduleItem) => {
+      const dedupeKey = `${item.kind}:${item.title.trim().toLowerCase()}:${item.timeLabel || ''}`;
+      if (seenKeys.has(dedupeKey)) return;
+      seenKeys.add(dedupeKey);
+      allItems.push(item);
+    };
+
+    // 1. Calendar events today
+    (state.calendarEvents || [])
+      .filter((ev) => ev.date === todayKey && ev.title?.trim())
+      .forEach((ev) => {
+        const mins = parseClockTimeToMinutes(ev.startTime);
+        pushUnique({
+          id: `cal-${ev.id}`,
+          title: ev.title.trim(),
+          kind: 'event',
+          timeLabel: mins !== null ? ev.startTime.slice(0, 5) : undefined,
+          minutesFromMidnight: mins,
+          priorityRank: 1,
+          minutesUntil: mins !== null ? mins - nowMins : null,
+        });
+      });
+
+    // 2. Family shared calendar events today
+    (familyRoom?.sharedCalendarItems || [])
+      .filter((ev) => ev.date === todayKey && ev.title?.trim())
+      .forEach((ev) => {
+        const mins = parseClockTimeToMinutes(ev.time);
+        pushUnique({
+          id: `famcal-${ev.id}`,
+          title: ev.title.trim(),
+          kind: 'event',
+          timeLabel: mins !== null && ev.time ? ev.time.slice(0, 5) : undefined,
+          minutesFromMidnight: mins,
+          priorityRank: 1,
+          minutesUntil: mins !== null ? mins - nowMins : null,
+        });
+      });
+
+    // 3. Today's open BuJo tasks, priorities, events & reminders
+    state.bujoEntries
       .filter(
         (e) =>
           e.date === todayKey &&
-          (e.type === 'task' || e.type === 'priority') &&
-          e.status === 'open'
+          e.status === 'open' &&
+          (e.type === 'event' || e.type === 'priority' || e.type === 'task' || e.reminderEnabled)
       )
-      .sort((a, b) => {
-        if (a.type === 'priority' && b.type !== 'priority') return -1;
-        if (b.type === 'priority' && a.type !== 'priority') return 1;
-        return 0;
+      .forEach((e) => {
+        const rawTime = e.reminderTime || e.time;
+        const mins = parseClockTimeToMinutes(rawTime);
+        const kind: ScheduleItem['kind'] =
+          e.type === 'event' || e.reminderEnabled ? 'event' : 'task';
+        pushUnique({
+          id: `bujo-${e.id}`,
+          title: e.content.trim(),
+          kind,
+          timeLabel: mins !== null && rawTime ? rawTime.slice(0, 5) : undefined,
+          minutesFromMidnight: mins,
+          priorityRank: e.type === 'priority' ? 0 : kind === 'event' ? 1 : 2,
+          minutesUntil: mins !== null ? mins - nowMins : null,
+        });
       });
-  }, [state.bujoEntries, todayKey]);
 
-  const top3Tasks = openTasksToday.slice(0, 3);
+    // 4. Open To-Do list items due today or undated
+    (state.todoList || [])
+      .filter((t) => !t.done && (!t.dueDate || t.dueDate <= todayKey) && t.title?.trim())
+      .forEach((t) => {
+        pushUnique({
+          id: `todo-${t.id}`,
+          title: t.title.trim(),
+          kind: 'todo',
+          timeLabel: undefined,
+          minutesFromMidnight: null,
+          priorityRank: t.priority === 'high' ? 0 : t.priority === 'medium' ? 2 : 3,
+          minutesUntil: null,
+        });
+      });
+
+    // Tier 1: Upcoming within the next 3 hours (0..180 mins from now)
+    const upcoming3h = allItems
+      .filter((it) => it.minutesUntil !== null && it.minutesUntil >= 0 && it.minutesUntil <= 180)
+      .sort((a, b) => (a.minutesUntil ?? 999) - (b.minutesUntil ?? 999));
+
+    if (upcoming3h.length > 0) {
+      return {
+        tier: 'upcoming_3h' as const,
+        items: upcoming3h.slice(0, 2),
+        totalPendingCount: allItems.length,
+      };
+    }
+
+    // Tier 2: Pending appointments / tasks / To-Do items today (prefer upcoming later today, then high-priority/events/todos)
+    const remainingPending = [...allItems].sort((a, b) => {
+      const aFuture = a.minutesUntil !== null && a.minutesUntil >= 0 ? 0 : 1;
+      const bFuture = b.minutesUntil !== null && b.minutesUntil >= 0 ? 0 : 1;
+      if (aFuture !== bFuture) return aFuture - bFuture;
+      if (aFuture === 0 && a.minutesUntil !== null && b.minutesUntil !== null) {
+        return a.minutesUntil - b.minutesUntil;
+      }
+      if (a.priorityRank !== b.priorityRank) return a.priorityRank - b.priorityRank;
+      return 0;
+    });
+
+    if (remainingPending.length > 0) {
+      return {
+        tier: 'pending_today' as const,
+        items: remainingPending.slice(0, 2),
+        totalPendingCount: remainingPending.length,
+      };
+    }
+
+    // Tier 3: Nothing remaining today
+    return {
+      tier: 'empty' as const,
+      items: [] as ScheduleItem[],
+      totalPendingCount: 0,
+    };
+  }, [state.calendarEvents, state.bujoEntries, state.todoList, familyRoom?.sharedCalendarItems, todayKey, nowDate]);
 
   // Today's Journal entries (matches "3. บันทึกวันนี้" in Planner Timeline in real time)
   const todayJournalEntries = useMemo(
@@ -1714,56 +1877,75 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             idx,
             widget.visible,
             <section className="rounded-3xl bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 p-4 sm:p-5 space-y-3.5 shadow-2xs">
-              {/* Row 1: Daily Sister Header (full title, zero truncation) + Rest Day Toggle */}
-              <div className="flex items-center justify-between gap-2">
+              {/* Row 1: Locked-Large Daily Sister Portrait (Top-Left) + Rest Day Button (Top-Right) */}
+              <div className="space-y-2.5">
+                <div className="flex items-center justify-between gap-3">
+                  <button
+                    type="button"
+                    data-elderly-compact="true"
+                    onClick={() => !customizeMode && onOpenTimeAssistant()}
+                    className="shrink-0 group focus:outline-none"
+                    aria-label={isEn ? 'Talk to Daily Sister' : 'เปิดหน้าพี่สาวประจำวัน'}
+                  >
+                    {!avatarFailed ? (
+                      <img
+                        src={getSisterAvatarUrl({
+                          isRestDay: isRestDayToday,
+                          moodScore: latestMoodScore,
+                          isCelebrating:
+                            adaptiveTone.tone === 'momentum' ||
+                            (latestMoodScore !== undefined && latestMoodScore >= 4),
+                          pose: isComfortMood ? 'comfort' : undefined,
+                        })}
+                        alt={isEn ? 'Daily Sister' : 'พี่สาวประจำวัน'}
+                        referrerPolicy="no-referrer"
+                        onError={() => setAvatarFailed(true)}
+                        data-senior-lock-media="true"
+                        className={`w-16 h-16 sm:w-[72px] sm:h-[72px] rounded-2xl object-cover border-2 shadow-2xs transition-transform group-hover:scale-[1.03] shrink-0 ${
+                          isComfortMood
+                            ? 'border-amber-400/60'
+                            : 'border-[var(--accent-border)]'
+                        }`}
+                      />
+                    ) : (
+                      <div
+                        data-senior-lock-media="true"
+                        className="w-16 h-16 sm:w-[72px] sm:h-[72px] rounded-2xl bg-[var(--accent-soft)] text-[var(--accent)] dark:text-[var(--accent-dark-text)] flex items-center justify-center font-semibold text-3xl shrink-0"
+                      >
+                        🌿
+                      </div>
+                    )}
+                  </button>
+
+                  {onToggleRestDay && !customizeMode && (
+                    <button
+                      type="button"
+                      onClick={() => onToggleRestDay(true)}
+                      aria-label={isEn ? 'Activate Rest Day Mode' : 'เปิดโหมดวันนี้ขอพักใจ'}
+                      className="min-h-[44px] px-3.5 rounded-2xl bg-[#EEF7F1] dark:bg-[#13221A] border border-[var(--accent-border)] text-[15px] font-semibold text-[var(--accent)] dark:text-[var(--accent-dark-text)] hover:bg-[var(--accent-soft)] transition-colors inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 active:scale-[0.98]"
+                    >
+                      <Leaf className="w-4 h-4 shrink-0" />
+                      <span>{isEn ? 'Rest Day' : 'ขอพักใจ'}</span>
+                    </button>
+                  )}
+                </div>
+
+                {/* Full-Width Card Title (Zero Mid-Word Wrapping in Both Standard & Senior Modes) */}
                 <button
                   type="button"
                   onClick={() => !customizeMode && onOpenTimeAssistant()}
-                  className="flex items-center gap-2.5 min-w-0 flex-1 text-left group focus:outline-none"
+                  className="w-full text-left focus:outline-none space-y-0.5"
                 >
-                  {!avatarFailed ? (
-                    <img
-                      src={getSisterAvatarUrl({
-                        isRestDay: isRestDayToday,
-                        moodScore: latestMoodScore,
-                        isCelebrating:
-                          adaptiveTone.tone === 'momentum' ||
-                          (latestMoodScore !== undefined && latestMoodScore >= 4),
-                        pose: isComfortMood ? 'comfort' : undefined,
-                      })}
-                      alt={isEn ? 'Daily Sister' : 'พี่สาวประจำวัน'}
-                      referrerPolicy="no-referrer"
-                      onError={() => setAvatarFailed(true)}
-                      className={`w-10 h-10 sm:w-11 sm:h-11 rounded-2xl object-cover border-2 shadow-2xs transition-transform group-hover:scale-[1.03] shrink-0 ${
-                        isComfortMood
-                          ? 'border-amber-400/60'
-                          : 'border-[var(--accent-border)]'
-                      }`}
-                    />
-                  ) : (
-                    <div className="w-10 h-10 sm:w-11 sm:h-11 rounded-2xl bg-[var(--accent-soft)] text-[var(--accent)] dark:text-[var(--accent-dark-text)] flex items-center justify-center font-semibold text-base shrink-0">
-                      🌿
-                    </div>
-                  )}
-                  <span className="text-[14px] sm:text-base font-bold text-[#1A2620] dark:text-white leading-snug break-words">
+                  <h2 className="w-full text-[22px] font-bold text-[#1A1A1A] dark:text-white leading-snug break-keep">
                     {isEn ? 'Daily Sister' : 'พี่สาวประจำวัน'}
-                  </span>
+                  </h2>
+                  <p className="w-full text-[15px] font-medium text-[#5E6B63] dark:text-[#A4B3AA] leading-snug">
+                    {isEn ? 'Warm daily companion' : 'ผู้ช่วยดูแลใจและเป้าหมาย'}
+                  </p>
                 </button>
-
-                {onToggleRestDay && !customizeMode && (
-                  <button
-                    type="button"
-                    onClick={() => onToggleRestDay(true)}
-                    aria-label={isEn ? 'Activate Rest Day Mode' : 'เปิดโหมดวันนี้ขอพักใจ'}
-                    className="min-h-[40px] px-2.5 sm:px-3.5 rounded-2xl bg-[#EEF7F1] dark:bg-[#13221A] border border-[var(--accent-border)] text-xs font-semibold text-[var(--accent)] dark:text-[var(--accent-dark-text)] hover:bg-[var(--accent-soft)] transition-colors inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 active:scale-[0.98]"
-                  >
-                    <Leaf className="w-3.5 h-3.5 shrink-0" />
-                    <span>{isEn ? 'Rest Day' : 'วันนี้ขอพักใจ'}</span>
-                  </button>
-                )}
               </div>
 
-              {/* Row 1.5: Live Weather & Area Strip (real GPS/Open-Meteo only, zero mock fallback) */}
+              {/* Row 1.5: Full Live Weather Strip (Zero Truncation / Zero ...) */}
               {(() => {
                 const rawW = todayLog.weatherSnapshot;
                 const liveW =
@@ -1777,24 +1959,24 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                     ? rawW
                     : null;
                 return (
-                  <div className="px-3 py-2 rounded-2xl bg-sky-50/70 dark:bg-sky-950/25 border border-sky-200/70 dark:border-sky-500/20 flex items-center justify-between gap-2 text-xs">
-                    <div className="flex items-start sm:items-center gap-2 min-w-0 flex-1">
-                      <CloudSun className="w-4 h-4 text-sky-600 dark:text-sky-300 shrink-0 mt-0.5 sm:mt-0" />
+                  <div className="px-3.5 py-2.5 rounded-2xl bg-sky-50/75 dark:bg-sky-950/25 border border-sky-200/70 dark:border-sky-500/20 flex items-start justify-between gap-2 text-[15px]">
+                    <div className="flex items-start gap-2.5 min-w-0 flex-1">
+                      <CloudSun className="w-5 h-5 text-sky-600 dark:text-sky-300 shrink-0 mt-0.5" />
                       {liveW ? (
-                        <div className="min-w-0 flex-1 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 leading-snug">
-                          <span className="font-mono-num font-bold text-[#1A2620] dark:text-[#EDF2EE] whitespace-nowrap">
+                        <div className="min-w-0 flex-1 leading-relaxed text-[#1A1A1A] dark:text-[#EDF2EE] break-words">
+                          <span className="font-mono-num font-bold whitespace-nowrap">
                             {liveW.temperatureC}°C
                           </span>
-                          <span className="text-black/30 dark:text-white/30" aria-hidden="true">·</span>
-                          <span className="font-medium text-[#1A2620] dark:text-[#EDF2EE] whitespace-nowrap">
+                          <span className="mx-1.5 text-black/30 dark:text-white/30" aria-hidden="true">·</span>
+                          <span className="font-semibold">
                             {formatWeatherConditionDisplay(liveW, isEn)}
-                          </span>
-                          <span className="text-[#4E5E55] dark:text-[#A4B3AA] break-words">
+                          </span>{' '}
+                          <span className="text-[#4E5E55] dark:text-[#A4B3AA]">
                             ({formatWeatherLocationDisplay(liveW, isEn)})
                           </span>
                         </div>
                       ) : (
-                        <span className="text-[#5E6B63] dark:text-[#98A69D] leading-snug break-words">
+                        <span className="text-[#5E6B63] dark:text-[#98A69D] leading-relaxed">
                           {isEn ? 'Updating weather...' : 'กำลังอัปเดตสภาพอากาศ...'}
                         </span>
                       )}
@@ -1809,27 +1991,41 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                         data-elderly-compact="true"
                         className="p-1.5 rounded-lg hover:bg-black/5 dark:hover:bg-white/10 text-sky-700 dark:text-sky-300 shrink-0 disabled:opacity-50 transition-colors"
                       >
-                        <RefreshCw className={`w-3.5 h-3.5 ${weatherLoading ? 'animate-spin' : ''}`} />
+                        <RefreshCw className={`w-4 h-4 ${weatherLoading ? 'animate-spin' : ''}`} />
                       </button>
                     )}
                   </div>
                 );
               })()}
 
-              {/* Row 2: Concise 1–2 line teaser box (distinct from full Daily Sister modal) */}
+              {/* Row 2: Full Sister Greeting Box (Zero line-clamp / Zero ...) */}
               <button
                 type="button"
                 onClick={() => !customizeMode && onOpenTimeAssistant()}
-                className="w-full rounded-2xl bg-[#FAF8F4] dark:bg-[#111915] border border-black/6 dark:border-white/8 hover:border-[var(--accent-border)] px-3.5 py-3 text-left transition-colors focus:outline-none"
+                className="w-full rounded-2xl bg-[#FAF8F4] dark:bg-[#111915] border border-black/6 dark:border-white/8 hover:border-[var(--accent-border)] px-4 py-3.5 text-left transition-colors focus:outline-none"
               >
-                <p className="text-sm sm:text-[15px] font-medium text-[#1A2620] dark:text-[#EDF2EE] leading-relaxed break-words">
+                <p className="text-[16px] sm:text-[17px] font-medium text-[#1A1A1A] dark:text-[#EDF2EE] leading-relaxed break-words">
                   {homeSisterTeaser}
                 </p>
               </button>
 
-              {/* Row 3: Paired Quick-Capture Buttons (concise labels, zero mobile clipping) */}
+              {/* Row 3: Paired Primary Buttons (Side-by-side in Standard, Auto-Stacked Vertical in Senior Mode) */}
               {!customizeMode && (
-                <div className="grid grid-cols-2 gap-2.5">
+                <div
+                  data-senior-stack-buttons="true"
+                  className={`grid gap-2.5 sm:gap-3 ${isSeniorMode ? 'grid-cols-1' : 'grid-cols-2'}`}
+                >
+                  <button
+                    type="button"
+                    onClick={() => onOpenTimeAssistant()}
+                    className={`${
+                      isSeniorMode ? 'min-h-[58px]' : 'min-h-[54px]'
+                    } px-3 rounded-2xl bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white text-[15px] sm:text-[16px] font-bold transition-colors inline-flex items-center justify-center gap-1.5 sm:gap-2 whitespace-nowrap shadow-2xs active:scale-[0.99] cursor-pointer`}
+                  >
+                    <MessageCircleHeart className="w-4.5 h-4.5 sm:w-5 sm:h-5 shrink-0" strokeWidth={2.2} />
+                    <span className="whitespace-nowrap">{isEn ? 'Talk to Sister' : 'คุยกับพี่สาว'}</span>
+                  </button>
+
                   <button
                     type="button"
                     onClick={() => {
@@ -1840,28 +2036,11 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                       }
                     }}
                     className={`${
-                      isSeniorMode ? 'min-h-[54px] text-sm' : 'min-h-[48px] text-[13px] sm:text-sm'
-                    } px-3 rounded-2xl bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white font-semibold transition-colors inline-flex items-center justify-center gap-2 shadow-2xs whitespace-nowrap active:scale-[0.99]`}
+                      isSeniorMode ? 'min-h-[58px]' : 'min-h-[54px]'
+                    } px-3 rounded-2xl bg-[#FAF8F4] dark:bg-[#111915] border border-black/12 dark:border-white/15 hover:border-[var(--accent)] text-[#1A1A1A] dark:text-[#EDF2EE] text-[15px] sm:text-[16px] font-bold transition-colors inline-flex items-center justify-center gap-1.5 sm:gap-2 whitespace-nowrap active:scale-[0.99] cursor-pointer`}
                   >
-                    <Mic className="w-4 h-4 shrink-0" />
-                    <span>{isEn ? 'Voice Note' : 'บันทึกเสียง'}</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => {
-                      if (onOpenQuickNote) {
-                        onOpenQuickNote();
-                      } else {
-                        onOpenPlannerTarget({ horizon: 'notes', date: todayKey });
-                      }
-                    }}
-                    className={`${
-                      isSeniorMode ? 'min-h-[54px] text-sm' : 'min-h-[48px] text-[13px] sm:text-sm'
-                    } px-3 rounded-2xl bg-[#FAF8F4] dark:bg-[#111915] border border-black/10 dark:border-white/15 hover:border-[var(--accent)] text-[#1A2620] dark:text-[#EDF2EE] font-semibold transition-colors inline-flex items-center justify-center gap-2 whitespace-nowrap active:scale-[0.99]`}
-                  >
-                    <PenLine className="w-4 h-4 text-[var(--accent)] dark:text-[var(--accent-dark-text)] shrink-0" />
-                    <span>{isEn ? 'Quick Note' : 'จดบันทึก'}</span>
+                    <Mic className="w-4.5 h-4.5 sm:w-5 sm:h-5 text-[var(--accent)] dark:text-[var(--accent-dark-text)] shrink-0" strokeWidth={2.2} />
+                    <span className="whitespace-nowrap">{isEn ? 'Voice Note' : 'บันทึกเสียง'}</span>
                   </button>
                 </div>
               )}
@@ -1903,7 +2082,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                   <span className="w-8 h-8 rounded-xl bg-[var(--accent-soft)] text-[var(--accent)] dark:text-[var(--accent-dark-text)] flex items-center justify-center shrink-0">
                     <BookOpen className="w-4 h-4" />
                   </span>
-                  <h2 className="text-sm sm:text-base font-bold text-[#1A2620] dark:text-white leading-snug">
+                  <h2 className="text-[20px] sm:text-[22px] font-bold text-[#1A1A1A] dark:text-white leading-snug">
                     {isEn
                       ? `Today's Journal (${todayJournalEntries.length})`
                       : `บันทึกวันนี้ (${todayJournalEntries.length} รายการ)`}
@@ -2009,223 +2188,176 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         }
 
         // ------------------------------------------------------------------
-        // 2. TODAY'S FOCUS: โฟกัส 3 งานสำคัญวันนี้ (+10 แต้มความผูกพัน & เลื่อนวันได้)
+        // 2. TODAY'S TO-DO & APPOINTMENTS CARD (3-Tier Priority At-a-Glance)
+        //    Tier 1: Upcoming within 3 hrs (max 2)
+        //    Tier 2: Pending today (max 2)
+        //    Tier 3: Calm empty message ("วันนี้ไม่มีนัดหมายหรือรายการค้างแล้ว")
         // ------------------------------------------------------------------
         if (widget.id === 'todayFocus') {
+          const openTodoDirect = () =>
+            onOpenPlannerTarget({
+              horizon: 'notes',
+              folder: 'todo',
+              date: todayKey,
+              directView: {
+                id: 'todo',
+                titleTh: 'To-Do List',
+                titleEn: 'To-Do List',
+                emoji: '✅',
+                returnTab: 'dashboard',
+              },
+            });
+
+          const openCalendarDirect = () =>
+            onOpenPlannerTarget({
+              horizon: 'day',
+              date: todayKey,
+              diaryMode: false,
+              directView: {
+                id: 'calendar',
+                titleTh: 'ปฏิทิน & นัดหมาย',
+                titleEn: 'Calendar & Schedule',
+                emoji: '📅',
+                returnTab: 'dashboard',
+              },
+            });
+
+          const defaultCardAction =
+            todayScheduleSummary.tier === 'upcoming_3h' ||
+            todayScheduleSummary.items[0]?.kind === 'event'
+              ? openCalendarDirect
+              : openTodoDirect;
+
+          const formatCountdown = (mins: number) => {
+            if (mins <= 1) return isEn ? 'Now' : 'ถึงเวลาแล้ว';
+            if (mins < 60) return isEn ? `in ${mins}m` : `อีก ${mins} นาที`;
+            const hrs = Math.floor(mins / 60);
+            const rem = mins % 60;
+            if (rem === 0) return isEn ? `in ${hrs}h` : `อีก ${hrs} ชม.`;
+            return isEn ? `in ${hrs}h ${rem}m` : `อีก ${hrs} ชม. ${rem} น.`;
+          };
+
           return renderCardWrapper(
             widget.id,
             idx,
             widget.visible,
-            <section className="relative rounded-3xl bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 p-4 sm:p-5 space-y-3">
-              {/* Floating +10 Bond Points Cat Reward Micro-Animation */}
-              {xpPopId && (
-                <div
-                  key={xpPopId}
-                  className="pointer-events-none absolute top-3 right-4 z-10 px-3 py-1 rounded-xl bg-[#2F6B4F] text-white text-xs font-semibold shadow-md animate-bounce"
+            <section className="rounded-3xl bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 p-4 sm:p-5 space-y-3 shadow-2xs">
+              <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-2">
+                <button
+                  type="button"
+                  onClick={defaultCardAction}
+                  className="flex items-center gap-2.5 min-w-[215px] flex-1 text-left group cursor-pointer"
                 >
-                  {isEn ? '+10 Bond 🐾' : '+10 แต้มความผูกพัน 🐾'}{' '}
-                  {primaryCat ? `→ ${primaryCat.name}` : ''}
-                </div>
-              )}
+                  <span className="w-10 h-10 rounded-2xl bg-emerald-500/12 text-[#2F6B4F] dark:text-[#7AC49D] flex items-center justify-center shrink-0">
+                    <CheckSquare className="w-5 h-5" strokeWidth={2.1} />
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <h2 className="text-[19px] sm:text-[21px] font-bold text-[#1A1A1A] dark:text-white leading-snug group-hover:text-[var(--accent)] transition-colors">
+                      {isEn ? (
+                        "To-Do & Today's Schedule"
+                      ) : (
+                        <>
+                          <span>To-Do &amp; </span>
+                          <span className="whitespace-nowrap">นัดหมายวันนี้</span>
+                        </>
+                      )}
+                    </h2>
+                    {todayScheduleSummary.tier === 'upcoming_3h' && (
+                      <div className="text-[14px] font-semibold text-[#C26D27] dark:text-[#F0B47A] leading-snug">
+                        {isEn ? 'Coming up within 3 hours' : 'กำลังจะถึงภายใน 3 ชั่วโมงข้างหน้า'}
+                      </div>
+                    )}
+                    {todayScheduleSummary.tier === 'pending_today' && (
+                      <div className="text-[14px] font-medium text-[#5E6B63] dark:text-[#A4B3AA] leading-snug">
+                        {isEn
+                          ? `${todayScheduleSummary.totalPendingCount} pending today`
+                          : `รายการค้างวันนี้ ${todayScheduleSummary.totalPendingCount} รายการ`}
+                      </div>
+                    )}
+                  </div>
+                </button>
 
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex-1 min-w-[140px]">
-                  <h2 className="text-sm sm:text-base font-semibold break-words">
-                    {isEn ? "Today's Top 3 Focus" : 'โฟกัส 3 งานสำคัญวันนี้'}
-                  </h2>
-                </div>
-                <div className="flex items-center gap-2 shrink-0">
-                  <button
-                    type="button"
-                    onClick={() => setAddingTaskOpen((v) => !v)}
-                    className="min-h-[34px] px-2.5 rounded-xl bg-[#2F6B4F]/10 text-[#2F6B4F] dark:text-[#7AC49D] text-xs font-semibold inline-flex items-center gap-1 hover:bg-[#2F6B4F]/18 transition-colors whitespace-nowrap shrink-0"
-                  >
-                    <Plus className="w-3.5 h-3.5 shrink-0" />
-                    <span>{isEn ? 'Add' : 'เพิ่มงาน'}</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => onOpenPlannerTarget({ horizon: 'day', date: todayKey })}
-                    className="min-h-[34px] px-2 text-xs font-medium text-[#5E6B63] dark:text-[#98A69D] hover:text-[#2F6B4F] whitespace-nowrap"
-                  >
-                    {isEn ? 'See all →' : 'ดูทั้งหมด →'}
-                  </button>
-                </div>
+                <button
+                  type="button"
+                  onClick={openCalendarDirect}
+                  className="min-h-[40px] px-3 rounded-xl bg-[#FAF8F4] dark:bg-[#111915] border border-black/10 dark:border-white/12 hover:border-[var(--accent)] text-[14px] font-semibold text-[#1A1A1A] dark:text-[#EDF2EE] inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors cursor-pointer"
+                >
+                  <CalendarDays className="w-4 h-4 text-[var(--accent)] dark:text-[var(--accent-dark-text)] shrink-0" />
+                  <span className="whitespace-nowrap">{isEn ? 'Calendar' : 'ปฏิทิน'}</span>
+                </button>
               </div>
 
-              {addingTaskOpen && (
-                <form onSubmit={handleQuickAddFocusTask} className="flex items-center gap-2">
-                  <input
-                    type="text"
-                    autoFocus
-                    value={newTaskTitle}
-                    onChange={(e) => setNewTaskTitle(e.target.value)}
-                    placeholder={
-                      isEn ? 'Type a focus task for today...' : 'พิมพ์งานสำคัญที่อยากทำให้เสร็จวันนี้...'
-                    }
-                    className="flex-1 min-w-0 min-h-[42px] rounded-xl border border-black/12 dark:border-white/15 bg-[#FAF8F4] dark:bg-[#101714] px-3 text-sm"
-                  />
-                  <button
-                    type="submit"
-                    className="min-h-[42px] px-3.5 rounded-xl bg-[#2F6B4F] text-white text-xs font-semibold shrink-0"
-                  >
-                    {isEn ? 'Save' : 'เพิ่ม'}
-                  </button>
-                </form>
-              )}
-
-              {top3Tasks.length === 0 ? (
-                <div className="py-3 text-center text-xs sm:text-sm text-[#5E6B63] dark:text-[#98A69D]">
-                  {isEn
-                    ? 'All caught up! Add up to 3 priority tasks or enjoy your calm day.'
-                    : 'ยอดเยี่ยมมาก! เคลียร์งานสำคัญวันนี้ครบแล้ว แตะ "+ เพิ่มงาน" หากมีรายการเพิ่มเติม'}
-                </div>
+              {todayScheduleSummary.tier === 'empty' ? (
+                <button
+                  type="button"
+                  onClick={openTodoDirect}
+                  className="w-full rounded-2xl bg-[#FAF8F4] dark:bg-[#111915] border border-black/6 dark:border-white/8 hover:border-[var(--accent)] px-4 py-3.5 flex items-center justify-between gap-3 text-left transition-colors group"
+                >
+                  <span className="text-[16px] font-medium text-[#4B5A52] dark:text-[#B3C1B8] leading-snug break-words">
+                    {isEn
+                      ? 'No appointments or pending items left today'
+                      : 'วันนี้ไม่มีนัดหมายหรือรายการค้างแล้ว'}
+                  </span>
+                  <ChevronRight className="w-5 h-5 text-[#5E6B63] dark:text-[#98A69D] shrink-0 group-hover:translate-x-0.5 transition-transform" />
+                </button>
               ) : (
-                <div className="space-y-1.5">
-                  <div className="space-y-1.5">
-                    {top3Tasks.map((task) => {
-                      const isPriority = task.type === 'priority';
-                      const isRescheduling = rescheduleTaskId === task.id;
-                      return (
-                        <div key={task.id} className="space-y-2">
-                          <UnifiedSwipeCard
-                            disabled={customizeMode}
-                            roundedClass="rounded-xl"
-                            language={state.language}
-                            animateExit
-                            snoozeLabel={isEn ? 'Tomorrow ➡️' : 'เลื่อนไปพรุ่งนี้ ➡️'}
-                            completeLabel={
-                              isEn ? '⬅️ Done (+10 Bond)' : '⬅️ ทำเสร็จแล้ว (+10 แต้ม)'
-                            }
-                            onSnoozeTomorrow={() => {
-                              onRescheduleTask(task.id, tomorrowKey);
-                              setRescheduleTaskId(null);
-                              onActionToast?.(
-                                isEn ? 'Moved to tomorrow' : 'เลื่อนไปวันพรุ่งนี้แล้ว',
-                                task.content
-                              );
-                            }}
-                            onComplete={() => handleCompleteFocusTask(task)}
-                          >
-                            <div className="flex items-center gap-2.5 py-1 px-1 bg-white dark:bg-[#17211C]">
-                              <button
-                                type="button"
-                                onClick={() => handleCompleteFocusTask(task)}
-                                aria-label={isEn ? `Complete ${task.content}` : `ติ๊กเสร็จ ${task.content}`}
-                                className={`w-6 h-6 rounded-lg border-2 flex items-center justify-center shrink-0 transition-colors ${
-                                  isPriority
-                                    ? 'border-[#C44D6D] text-[#C44D6D] hover:bg-[#C44D6D] hover:text-white'
-                                    : 'border-[#2F6B4F]/60 text-[#2F6B4F] hover:bg-[#2F6B4F] hover:text-white'
-                                }`}
-                              >
-                                <Check className="w-3.5 h-3.5 opacity-40 hover:opacity-100" />
-                              </button>
-                              <div className="min-w-0 flex-1">
-                                <div className="text-sm font-medium leading-snug break-words">
-                                  {task.content}
-                                </div>
-                                {(task.time || task.migratedFromDate) && (
-                                  <div className="text-[11px] text-[#5E6B63] dark:text-[#98A69D] font-mono-num">
-                                    {task.time ? `${task.time}` : ''}
-                                    {task.migratedFromDate
-                                      ? `${task.time ? ' · ' : ''}${isEn ? 'From' : 'ยกยอดจาก'} ${task.migratedFromDate}`
-                                      : ''}
-                                  </div>
-                                )}
-                              </div>
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  if (isRescheduling) {
-                                    setRescheduleTaskId(null);
-                                  } else {
-                                    setRescheduleTaskId(task.id);
-                                    setCustomRescheduleDate(tomorrowKey);
-                                  }
-                                }}
-                                title={isEn ? 'Move to another day' : 'เลื่อนไปแสดงวันหลัง'}
-                                aria-label={isEn ? 'Reschedule task' : 'เลื่อนวันทำงาน'}
-                                className="min-h-[36px] min-w-[36px] rounded-xl text-[#5E6B63] dark:text-[#98A69D] hover:text-[#2F6B4F] hover:bg-black/5 dark:hover:bg-white/10 flex items-center justify-center shrink-0"
-                              >
-                                <CalendarDays className="w-4 h-4" />
-                              </button>
-                            </div>
-                          </UnifiedSwipeCard>
-
-                        {isRescheduling && (
-                          <div className="pl-8 flex flex-wrap items-center gap-1.5 text-xs">
-                            <button
-                              type="button"
-                              onClick={() => {
-                                onRescheduleTask(task.id, tomorrowKey);
-                                setRescheduleTaskId(null);
-                                onActionToast?.(
-                                  isEn ? 'Moved to tomorrow' : 'เลื่อนไปวันพรุ่งนี้แล้ว',
-                                  task.content
-                                );
-                              }}
-                              className="min-h-[32px] px-2.5 rounded-lg bg-[#FAF8F4] dark:bg-white/5 border border-black/10 dark:border-white/12 hover:border-[#2F6B4F]"
-                            >
-                              {isEn ? 'Tomorrow' : 'พรุ่งนี้'}
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                onRescheduleTask(task.id, nextMondayKey);
-                                setRescheduleTaskId(null);
-                                onActionToast?.(
-                                  isEn ? 'Moved to next Monday' : 'เลื่อนไปวันจันทร์หน้าแล้ว',
-                                  task.content
-                                );
-                              }}
-                              className="min-h-[32px] px-2.5 rounded-lg bg-[#2F6B4F]/10 text-[#2F6B4F] dark:text-[#7AC49D] font-medium"
-                            >
-                              {isEn ? 'Next Mon' : 'วันจันทร์หน้า'}
-                            </button>
-                            <input
-                              type="date"
-                              value={customRescheduleDate}
-                              min={tomorrowKey}
-                              onChange={(e) => setCustomRescheduleDate(e.target.value)}
-                              className="h-[32px] px-2 rounded-lg border border-black/12 dark:border-white/15 bg-white dark:bg-[#101714] font-mono-num text-[11px]"
-                            />
-                            <button
-                              type="button"
-                              onClick={() => {
-                                if (!customRescheduleDate) return;
-                                onRescheduleTask(task.id, customRescheduleDate);
-                                setRescheduleTaskId(null);
-                                onActionToast?.(
-                                  isEn ? `Moved to ${customRescheduleDate}` : `เลื่อนไปวันที่ ${customRescheduleDate} แล้ว`,
-                                  task.content
-                                );
-                              }}
-                              className="min-h-[32px] px-2.5 rounded-lg bg-[#1A2620] text-white dark:bg-[#EDF2EE] dark:text-[#101714] font-medium"
-                            >
-                              {isEn ? 'Move' : 'ย้าย'}
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => setRescheduleTaskId(null)}
-                              aria-label={isEn ? 'Cancel' : 'ปิด'}
-                              className="p-1 text-[#5E6B63]"
-                            >
-                              <X className="w-3.5 h-3.5" />
-                            </button>
+                <div className="space-y-2">
+                  {todayScheduleSummary.items.map((item) => {
+                    const isEvent = item.kind === 'event';
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        onClick={isEvent ? openCalendarDirect : openTodoDirect}
+                        className="w-full rounded-2xl bg-[#FAF8F4] dark:bg-[#111915] border border-black/8 dark:border-white/10 hover:border-[var(--accent)] px-3.5 py-3 flex items-center justify-between gap-3 text-left transition-colors group"
+                      >
+                        <div className="min-w-0 flex-1 space-y-0.5">
+                          <div className="text-[16px] font-bold text-[#1A1A1A] dark:text-[#EDF2EE] leading-snug break-words">
+                            {item.title}
                           </div>
-                        )}
+                          <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[14px] font-semibold text-[#5E6B63] dark:text-[#A4B3AA]">
+                            <span>
+                              {isEvent
+                                ? isEn
+                                  ? 'Appointment'
+                                  : 'นัดหมาย'
+                                : 'To-Do'}
+                            </span>
+                            {item.timeLabel && (
+                              <>
+                                <span aria-hidden="true">·</span>
+                                <span className="font-mono-num tabular-nums text-[#2F6B4F] dark:text-[#7AC49D]">
+                                  {item.timeLabel} {isEn ? '' : 'น.'}
+                                </span>
+                              </>
+                            )}
+                            {todayScheduleSummary.tier === 'upcoming_3h' &&
+                              item.minutesUntil !== null && (
+                                <>
+                                  <span aria-hidden="true">·</span>
+                                  <span className="text-[#C26D27] dark:text-[#F0B47A]">
+                                    {formatCountdown(item.minutesUntil)}
+                                  </span>
+                                </>
+                              )}
+                          </div>
                         </div>
-                      );
-                    })}
-                  </div>
-                </div>
-              )}
+                        <ChevronRight className="w-5 h-5 text-[var(--accent)] dark:text-[var(--accent-dark-text)] shrink-0 group-hover:translate-x-0.5 transition-transform" />
+                      </button>
+                    );
+                  })}
 
-              {openTasksToday.length > 3 && (
-                <div className="text-[11px] text-[#5E6B63] dark:text-[#98A69D] pt-1">
-                  {isEn
-                    ? `+ ${openTasksToday.length - 3} more tasks in Journal`
-                    : `และอีก ${openTasksToday.length - 3} รายการในสมุดบันทึก`}
+                  {todayScheduleSummary.totalPendingCount > todayScheduleSummary.items.length && (
+                    <button
+                      type="button"
+                      onClick={openTodoDirect}
+                      className="w-full text-right text-[14px] font-semibold text-[var(--accent)] dark:text-[var(--accent-dark-text)] hover:underline pt-0.5 px-1"
+                    >
+                      {isEn
+                        ? `View all ${todayScheduleSummary.totalPendingCount} items →`
+                        : `ดูทั้งหมด ${todayScheduleSummary.totalPendingCount} รายการ →`}
+                    </button>
+                  )}
                 </div>
               )}
             </section>
@@ -2233,9 +2365,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         }
 
         // ------------------------------------------------------------------
-        // 3. MIDDLE ZONE (TODAY'S GOALS): เป้าหมายวันนี้
-        //    แสดงเป้าหมายส่วนตัว 3 รายการแรก + เป้าหมายร่วมครอบครัว 1 รายการแรก
-        //    และพับเป้าหมายที่เหลือทั้งหมดไว้ในปุ่ม "ดูเป้าหมายที่เหลือ (+X ข้อ) ▾"
+        // 3. MIDDLE ZONE (TODAY'S GOALS): การ์ดสไลด์วนคิว (Circular Swipeable Card Deck)
+        //    แสดงสรุป "เป้าหมายวันนี้: ทำแล้ว X/Y รายการ" + หลอดความคืบหน้า
+        //    และแสดงเป้าหมายที่ยังค้างอยู่ของวันนี้ทีละ 1 การ์ดเด่นๆ (เห็นขอบการ์ดถัดไปทางขวา)
         // ------------------------------------------------------------------
         if (widget.id === 'quickHabits') {
           const allFamilyGoals = familyRoom?.sharedGoals || [];
@@ -2246,97 +2378,132 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             return false;
           };
 
-          const snoozedFamilyGoals = allFamilyGoals.filter(
-            (g) =>
-              !isFamilyGoalDoneForToday(g) &&
-              isFamilyGoalSnoozedForToday(
-                g,
-                state.dailyLogs,
-                todayKey,
-                state.snoozedGoalsUntil
-              )
-          );
           const completedFamilyGoals = allFamilyGoals.filter((g) =>
             isFamilyGoalDoneForToday(g)
           );
           const pendingFamilyGoals = allFamilyGoals.filter(
             (g) =>
               !isFamilyGoalDoneForToday(g) &&
-              !isFamilyGoalSnoozedForToday(
-                g,
-                state.dailyLogs,
-                todayKey,
-                state.snoozedGoalsUntil
-              )
+              !isFamilyGoalSnoozedForToday(g, state.dailyLogs, todayKey, state.snoozedGoalsUntil)
           );
-
-          const markFamilyGoalLogged = (
-            fg: FamilyRoom['sharedGoals'][number],
-            delta: number
-          ) => {
-            const famStatus = getFamilyGoalPeriodStatus(fg, todayKey);
-            if (famStatus.periodLogged + delta >= famStatus.periodTarget) {
-              const doneToken = `${fg.id}:${famStatus.periodKey}`;
-              setLocallyDoneFamilyGoalIds((prev) =>
-                prev.includes(doneToken) ? prev : [...prev, doneToken]
-              );
-            }
-            void onLogFamilyGoalProgress?.(fg.id, delta);
-          };
-
-          const visiblePersonalGoals = showRemainingHabits
-            ? pendingHabitsList
-            : pendingHabitsList.slice(0, 3);
-          const visibleFamilyGoals = showRemainingHabits
-            ? pendingFamilyGoals
-            : pendingFamilyGoals.slice(0, 1);
-
-          const extraPersonalCount = Math.max(0, pendingHabitsList.length - 3);
-          const extraFamilyCount = Math.max(0, pendingFamilyGoals.length - 1);
-          const totalRemainingHidden = extraPersonalCount + extraFamilyCount;
-          const totalPendingGoalsCount = pendingHabitsList.length + pendingFamilyGoals.length;
+          const totalGoalsCount = activeGoals.length + allFamilyGoals.length;
           const totalCompletedCount = completedHabitsList.length + completedFamilyGoals.length;
-          const totalSnoozedCount = snoozedHabitsList.length + snoozedFamilyGoals.length;
-          const hasAnyGoals = activeGoals.length > 0 || allFamilyGoals.length > 0;
+          const progressPercent =
+            totalGoalsCount > 0
+              ? Math.min(100, Math.round((totalCompletedCount / totalGoalsCount) * 100))
+              : 0;
+          const hasAnyGoals = totalGoalsCount > 0;
+
+          const deckItems: TodayGoalDeckItem[] = [
+            ...pendingHabitsList.map((goal): TodayGoalDeckItem => {
+              const pStatus = getGoalPeriodStatus(goal, state.dailyLogs, todayKey);
+              const stepAmt = getOneTapHabitStep(goal, pStatus.periodTarget);
+              const linkedCat = state.cats.find((c) => c.goalId === goal.id);
+              const dimMeta = DIMENSION_MAP[goal.dimension];
+              return {
+                key: `personal:${goal.id}`,
+                kind: 'personal',
+                id: goal.id,
+                title: goal.actionPlanTitle || goal.title,
+                unit: goal.unit,
+                logged: pStatus.periodLogged,
+                target: pStatus.periodTarget,
+                stepAmount: stepAmt,
+                isCompleteAfterOneStep: pStatus.periodLogged + stepAmt >= pStatus.periodTarget,
+                catCoat: linkedCat?.coat || dimMeta?.defaultCatCoat,
+                catSecretId: linkedCat?.secretId,
+                catFullness: linkedCat?.fullness ?? 80,
+                catName: linkedCat?.name,
+                dimensionEmoji: '🎯',
+                periodLabel: isEn
+                  ? pStatus.periodLabelEn || 'Today'
+                  : pStatus.periodLabelTh || 'เป้าหมายวันนี้',
+                rawGoal: goal,
+              };
+            }),
+            ...pendingFamilyGoals.map((fg): TodayGoalDeckItem => {
+              const famStatus = getFamilyGoalPeriodStatus(fg, todayKey);
+              const stepAmt = fg.dailyStepHint && fg.dailyStepHint > 0 ? fg.dailyStepHint : 1;
+              const dimMeta = DIMENSION_MAP[fg.dimension];
+              return {
+                key: `family:${fg.id}`,
+                kind: 'family',
+                id: fg.id,
+                title: fg.title,
+                unit: fg.unit,
+                logged: famStatus.periodLogged,
+                target: famStatus.periodTarget,
+                stepAmount: stepAmt,
+                isCompleteAfterOneStep: famStatus.periodLogged + stepAmt >= famStatus.periodTarget,
+                catCoat: fg.catCoat || dimMeta?.defaultCatCoat,
+                catFullness: 85,
+                catName: fg.catName,
+                dimensionEmoji: '🏠',
+                periodLabel: isEn ? 'Family Goal' : 'เป้าหมายครอบครัว',
+                rawFamilyGoal: fg,
+              };
+            }),
+          ];
 
           return renderCardWrapper(
             widget.id,
             idx,
             widget.visible,
-            <section className="space-y-2.5">
-              <div className="flex flex-wrap items-center justify-between gap-2 px-1">
-                <div className="flex items-baseline gap-2 min-w-0">
-                  <h2 className="text-sm sm:text-base font-semibold text-[#1A2620] dark:text-[#EDF2EE]">
-                    {isEn ? "Today's Goals" : 'เป้าหมายวันนี้'}
-                  </h2>
-                  {hasAnyGoals && totalPendingGoalsCount > 0 && (
-                    <span className="text-xs font-mono-num tabular-nums text-[#5E6B63] dark:text-[#98A69D] whitespace-nowrap">
-                      {isEn
-                        ? `${totalPendingGoalsCount} to go`
-                        : `เหลืออีก ${totalPendingGoalsCount} ข้อ`}
+            <section className="rounded-3xl bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 p-4 sm:p-5 space-y-3.5 shadow-2xs">
+              {/* Clickable Progress Summary Header -> Opens Full Goals Page */}
+              <button
+                type="button"
+                onClick={() => onNavigateTab('goals')}
+                className="w-full text-left space-y-2.5 group focus:outline-none cursor-pointer"
+              >
+                <div className="flex items-start justify-between gap-2.5">
+                  <div className="flex items-start gap-2.5 min-w-0 flex-1">
+                    <span className="w-10 h-10 rounded-2xl bg-[var(--accent-soft)] text-[var(--accent)] dark:text-[var(--accent-dark-text)] flex items-center justify-center shrink-0 mt-0.5">
+                      <Target className="w-5 h-5" strokeWidth={2.2} />
                     </span>
-                  )}
+                    <div className="min-w-0 flex-1">
+                      <h2 className="text-[19px] sm:text-[21px] font-bold text-[#1A1A1A] dark:text-white leading-snug break-words group-hover:text-[var(--accent)] transition-colors">
+                        {hasAnyGoals
+                          ? isEn
+                            ? `Today's Goals: ${totalCompletedCount}/${totalGoalsCount} done`
+                            : `เป้าหมายวันนี้: ทำแล้ว ${totalCompletedCount}/${totalGoalsCount} รายการ`
+                          : isEn
+                          ? "Today's Goals"
+                          : 'เป้าหมายวันนี้'}
+                      </h2>
+                      {hasAnyGoals && (
+                        <div className="text-[14px] font-medium text-[#5E6B63] dark:text-[#A4B3AA] leading-snug">
+                          {isEn
+                            ? `${progressPercent}% complete · Tap to view all`
+                            : `คืบหน้า ${progressPercent}% · แตะเพื่อดูรายการทั้งหมด`}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                  <ChevronRight className="w-5 h-5 text-[var(--accent)] dark:text-[var(--accent-dark-text)] shrink-0 mt-2 group-hover:translate-x-0.5 transition-transform" />
                 </div>
-                <button
-                  type="button"
-                  onClick={() => onNavigateTab('goals')}
-                  className="text-xs font-semibold text-[var(--accent)] dark:text-[var(--accent-dark-text)] hover:underline whitespace-nowrap shrink-0"
-                >
-                  {isEn ? 'All goals →' : 'ดูทั้งหมด →'}
-                </button>
-              </div>
 
-              {/* Compact Save Feedback Pill (optional micro confirmation) */}
+                {hasAnyGoals && (
+                  <div className="h-3 w-full rounded-full bg-black/8 dark:bg-white/10 overflow-hidden">
+                    <div
+                      className="h-full rounded-full bg-[var(--accent)] transition-all duration-300"
+                      style={{ width: `${progressPercent}%` }}
+                    />
+                  </div>
+                )}
+              </button>
+
+              {/* Micro Save Feedback Banner */}
               {habitConfirm && (
                 <div
                   key={habitConfirm.id}
                   role="status"
                   aria-live="polite"
-                  className="rounded-2xl bg-[var(--accent-soft)] border border-[var(--accent-border)] px-3.5 py-2 flex items-center justify-between gap-2.5 text-xs"
+                  className="rounded-2xl bg-[var(--accent-soft)] border border-[var(--accent-border)] px-3.5 py-2.5 flex items-center justify-between gap-2.5 text-[14px]"
                 >
                   <div className="flex items-center gap-2 min-w-0 flex-1">
-                    <span aria-hidden="true" className="text-sm shrink-0">❤️</span>
-                    <span className="line-clamp-2 font-medium text-[#1A2620] dark:text-[#EDF2EE]">
+                    <span aria-hidden="true" className="text-base shrink-0">❤️</span>
+                    <span className="font-semibold text-[#1A2620] dark:text-[#EDF2EE] break-words">
                       {habitConfirm.goalTitle} ({habitConfirm.loggedText})
                     </span>
                   </div>
@@ -2346,417 +2513,58 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                     aria-label={isEn ? 'Dismiss' : 'ปิด'}
                     className="p-1 rounded-lg text-[#5E6B63] hover:text-[#1A2620] dark:hover:text-white shrink-0"
                   >
-                    <X className="w-3.5 h-3.5" />
+                    <X className="w-4 h-4" />
                   </button>
                 </div>
               )}
 
+              {/* Circular Swipeable Card Deck for Pending Goals */}
               {!hasAnyGoals ? (
                 <button
                   type="button"
                   onClick={() => onOpenOnboarding()}
-                  className="w-full min-h-[56px] rounded-2xl border border-dashed border-[var(--accent-border)] bg-white dark:bg-[#17211C] text-xs sm:text-sm font-medium text-[var(--accent)] dark:text-[var(--accent-dark-text)] flex items-center justify-center gap-2"
+                  className="w-full min-h-[52px] rounded-2xl border border-dashed border-[var(--accent-border)] bg-[#FAF8F4] dark:bg-[#111915] text-[15px] font-semibold text-[var(--accent)] dark:text-[var(--accent-dark-text)] flex items-center justify-center gap-2"
                 >
                   <Plus className="w-4 h-4 shrink-0" />
-                  <span>{isEn ? 'Create your first daily habit' : 'สร้างเป้าหมายกิจวัตรแรกของคุณ'}</span>
+                  <span>{isEn ? 'Create your first daily goal' : 'สร้างเป้าหมายแรกของคุณ'}</span>
                 </button>
-              ) : totalPendingGoalsCount === 0 ? (
-                <div className="rounded-2xl bg-white dark:bg-[#17211C] border border-[var(--accent-border)] px-4 py-3.5 flex items-center gap-2.5">
+              ) : deckItems.length === 0 ? (
+                <div className="rounded-2xl bg-[#EEF7F1] dark:bg-[#13221A] border border-[var(--accent-border)] px-4 py-3.5 flex items-center gap-2.5">
                   <CheckCircle2 className="w-5 h-5 text-[var(--accent)] dark:text-[var(--accent-dark-text)] shrink-0" />
-                  <span className="text-sm font-semibold text-[#1A2620] dark:text-[#EDF2EE] break-words">
-                    {totalSnoozedCount === 0
-                      ? isEn
-                        ? 'All daily goals done!'
-                        : 'ทำเป้าหมายครบทุกข้อของวันนี้แล้ว 💛'
-                      : isEn
-                      ? "Today's list is clear!"
-                      : 'เคลียร์เป้าหมายหน้าหลักวันนี้เรียบร้อยแล้ว'}
+                  <span className="text-[15px] font-semibold text-[#1A1A1A] dark:text-[#EDF2EE] break-words">
+                    {isEn
+                      ? 'All goals done for today! 💛'
+                      : 'ทำเป้าหมายวันนี้ครบเรียบร้อยแล้ว เก่งมากค่ะ 💛'}
                   </span>
                 </div>
               ) : (
-                <div className="space-y-2">
-                  {/* Personal Goals: First 3 by default */}
-                  {visiblePersonalGoals.map((goal) => {
-                    const linkedCat = state.cats.find((c) => c.goalId === goal.id);
-                    const rowHearts = risingHearts.filter((h) => h.goalId === goal.id);
-                    const isFocusedDim = (todayLog.focusDimensions || []).includes(goal.dimension);
-
-                    return (
-                      <div key={goal.id} className="relative">
-                        {rowHearts.map((h) => (
-                          <span
-                            key={h.id}
-                            aria-hidden="true"
-                            className="habit-heart-rise pointer-events-none absolute left-7 top-2 z-40 text-xl select-none drop-shadow-sm"
-                          >
-                            ❤️
-                          </span>
-                        ))}
-
-                        <UnifiedGoalCard
-                          variant="personal"
-                          mode="dashboard"
-                          goal={goal}
-                          cat={linkedCat}
-                          dailyLogs={state.dailyLogs}
-                          todayKey={todayKey}
-                          language={state.language}
-                          isFocusedDimension={isFocusedDim}
-                          enableSwipe={!customizeMode}
-                          onLogProgress={(_goalId, amount) => handleLogHabitAmount(goal, amount)}
-                          onFocusCat={(catId) => {
-                            if (linkedCat?.unlocked) {
-                              setSelectedMiniCatId(catId);
-                            }
-                            setDashboardCatModal({ kind: 'personal', catId });
-                          }}
-                          onSnoozeToday={
-                            onSnoozeGoalToday
-                              ? (goalId) => {
-                                  onSnoozeGoalToday(goalId);
-                                  onActionToast?.(
-                                    isEn
-                                      ? 'Snoozed until tomorrow ➡️'
-                                      : 'เลื่อนไปทำวันพรุ่งนี้แล้ว ➡️',
-                                    goal.title
-                                  );
-                                }
-                              : undefined
-                          }
-                          onActionToast={onActionToast}
-                          healthData={state.healthData}
-                          isPro={isPro}
-                          onRequestPro={onRequestPro}
-                          onToggleHealthConnectAutoSync={onToggleGoalHealthConnect}
-                          onSyncHealthConnectGoal={
-                            onSyncHealthConnectGoalsNow
-                              ? (goalId) => {
-                                  if (!isPro) {
-                                    onRequestPro?.('sync');
-                                    return;
-                                  }
-                                  const res = onSyncHealthConnectGoalsNow(todayKey, goalId);
-                                  const updatedCount =
-                                    res && typeof res === 'object'
-                                      ? res.updatedGoalTitles.length
-                                      : 0;
-                                  onActionToast?.(
-                                    isEn ? 'Synced from Health Connect' : 'ซิงก์จาก Health Connect แล้ว',
-                                    updatedCount > 0
-                                      ? goal.title
-                                      : isEn
-                                      ? 'Already up to date'
-                                      : 'ยอดตรงกับ Health Connect ล่าสุดแล้ว'
-                                  );
-                                }
-                              : undefined
-                          }
-                        />
-                      </div>
-                    );
-                  })}
-
-                  {/* Family Co-op Goals: First 1 by default inside Today's Goals */}
-                  {familyRoom && visibleFamilyGoals.length > 0 && (
-                    <div className="pt-1 space-y-2">
-                      <div className="flex items-center justify-between gap-2 px-1">
-                        <div className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-amber-800 dark:text-amber-300 min-w-0 flex-1">
-                          <span className="shrink-0">🏠</span>
-                          <span className="break-words">
-                            {isEn
-                              ? `Family Co-op • ${familyRoom.roomName}`
-                              : `เป้าหมายร่วมครอบครัว • ${familyRoom.roomName}`}
-                          </span>
-                        </div>
-                        {onOpenFamilyManage && (
-                          <button
-                            type="button"
-                            onClick={onOpenFamilyManage}
-                            className="text-[11px] text-[#5E6B63] dark:text-[#98A69D] hover:text-[var(--accent)] whitespace-nowrap shrink-0"
-                            title={isEn ? 'Manage Family Home' : 'จัดการบ้านครอบครัว'}
-                            aria-label={isEn ? 'Manage Family Home' : 'จัดการบ้านครอบครัว'}
-                          >
-                            ⚙️
-                          </button>
-                        )}
-                      </div>
-
-                      {visibleFamilyGoals.map((fg) => (
-                        <UnifiedGoalCard
-                          key={fg.id}
-                          variant="family"
-                          mode="dashboard"
-                          familyGoal={fg}
-                          familyRoom={familyRoom}
-                          currentFamilyUid={currentFamilyUid}
-                          currentUserName={currentUserName}
-                          todayKey={todayKey}
-                          language={state.language}
-                          enableSwipe={!customizeMode}
-                          onLogFamilyProgress={
-                            onLogFamilyGoalProgress
-                              ? async (_goalId, delta) => {
-                                  markFamilyGoalLogged(fg, delta);
-                                }
-                              : undefined
-                          }
-                          onSendFamilyCheer={onSendFamilyCheer}
-                          onFocusFamilyPark={() =>
-                            setDashboardCatModal({ kind: 'family', goalId: fg.id })
-                          }
-                          onSnoozeToday={
-                            onSnoozeGoalToday
-                              ? () => {
-                                  onSnoozeGoalToday(`family:${fg.id}`);
-                                  onActionToast?.(
-                                    isEn
-                                      ? 'Snoozed until tomorrow ➡️'
-                                      : 'เลื่อนไปทำวันพรุ่งนี้แล้ว ➡️',
-                                    fg.title
-                                  );
-                                }
-                              : undefined
-                          }
-                          onActionToast={onActionToast}
-                        />
-                      ))}
-                    </div>
-                  )}
-
-                  {/* Unified Remaining Goals Toggle (folds remaining personal >3 + family >1 together) */}
-                  {totalRemainingHidden > 0 && (
-                    <button
-                      type="button"
-                      onClick={() => setShowRemainingHabits((prev) => !prev)}
-                      className="w-full min-h-[42px] px-3.5 rounded-2xl bg-white dark:bg-[#17211C] border border-black/10 dark:border-white/12 hover:border-[var(--accent)] text-xs font-semibold text-[#324039] dark:text-[#D1DDD6] hover:text-[var(--accent)] dark:hover:text-[var(--accent-dark-text)] inline-flex items-center justify-center gap-1.5 transition-colors"
-                    >
-                      <span>
-                        {showRemainingHabits
-                          ? isEn
-                            ? 'Hide remaining goals'
-                            : 'ซ่อนเป้าหมายที่เหลือ'
-                          : isEn
-                          ? `Show remaining goals (+${totalRemainingHidden})`
-                          : `ดูเป้าหมายที่เหลือ (+${totalRemainingHidden} ข้อ)`}
-                      </span>
-                      {showRemainingHabits ? (
-                        <ChevronUp className="w-4 h-4 shrink-0" />
-                      ) : (
-                        <ChevronDown className="w-4 h-4 shrink-0" />
-                      )}
-                    </button>
-                  )}
-                </div>
-              )}
-
-              {/* Auto-Collapsed Bottom Drawer: Completed Today & Snoozed (Personal + Family) */}
-              {(totalCompletedCount > 0 || totalSnoozedCount > 0) && (
-                <div className="rounded-2xl bg-[#F4F8F5] dark:bg-[#13221A]/80 border border-[#2F6B4F]/18 px-3.5 py-2.5 space-y-2.5">
-                  <button
-                    type="button"
-                    onClick={() => setShowClearedHabits((v) => !v)}
-                    className="w-full min-h-[36px] flex items-center justify-between gap-2 text-xs text-[#2F6B4F] dark:text-[#7AC49D]"
-                  >
-                    <span className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-left">
-                      {totalCompletedCount > 0 && (
-                        <span className="inline-flex items-center gap-1.5 font-semibold">
-                          <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
-                          <span>
-                            {isEn
-                              ? `Completed today (${totalCompletedCount})`
-                              : `ทำเสร็จแล้ววันนี้ (${totalCompletedCount})`}
-                          </span>
-                        </span>
-                      )}
-                      {totalSnoozedCount > 0 && (
-                        <span className="inline-flex items-center gap-1 font-medium text-[#8E5316] dark:text-[#F4C488]">
-                          <Clock3 className="w-3.5 h-3.5 shrink-0" />
-                          <span>
-                            {isEn
-                              ? `Saved for tomorrow (${totalSnoozedCount})`
-                              : `เก็บไว้ทำพรุ่งนี้ (${totalSnoozedCount})`}
-                          </span>
-                        </span>
-                      )}
-                    </span>
-                    <span className="inline-flex items-center gap-1 text-[11px] font-medium shrink-0">
-                      <span>{showClearedHabits ? (isEn ? 'Hide' : 'ซ่อน') : (isEn ? 'Show' : 'ดูเพิ่ม')}</span>
-                      <ChevronDown
-                        className={`w-4 h-4 shrink-0 transition-transform ${
-                          showClearedHabits ? 'rotate-180' : ''
-                        }`}
-                      />
-                    </span>
-                  </button>
-
-                  {showClearedHabits && (
-                    <div className="pt-2 border-t border-[#2F6B4F]/15 space-y-2">
-                      {completedHabitsList.map((g) => {
-                        const linkedCat = state.cats.find((c) => c.goalId === g.id);
-                        return (
-                          <UnifiedGoalCard
-                            key={`done-${g.id}`}
-                            variant="personal"
-                            mode="dashboard"
-                            goal={g}
-                            cat={linkedCat}
-                            dailyLogs={state.dailyLogs}
-                            todayKey={todayKey}
-                            language={state.language}
-                            enableSwipe={false}
-                            onLogProgress={(_goalId, amount) => handleLogHabitAmount(g, amount)}
-                            onFocusCat={(catId) => {
-                              if (linkedCat?.unlocked) {
-                                setSelectedMiniCatId(catId);
-                              }
-                              setDashboardCatModal({ kind: 'personal', catId });
-                            }}
-                            onActionToast={onActionToast}
-                            healthData={state.healthData}
-                            isPro={isPro}
-                            onRequestPro={onRequestPro}
-                            onToggleHealthConnectAutoSync={onToggleGoalHealthConnect}
-                            onSyncHealthConnectGoal={
-                              onSyncHealthConnectGoalsNow
-                                ? (goalId) => {
-                                    if (!isPro) {
-                                      onRequestPro?.('sync');
-                                      return;
-                                    }
-                                    onSyncHealthConnectGoalsNow(todayKey, goalId);
-                                    onActionToast?.(
-                                      isEn ? 'Synced from Health Connect' : 'ซิงก์จาก Health Connect แล้ว',
-                                      g.title
-                                    );
-                                  }
-                                : undefined
-                            }
-                          />
+                <TodayGoalsDeck
+                  items={deckItems}
+                  language={state.language}
+                  risingHearts={risingHearts}
+                  onQuickLog={(item) => {
+                    if (item.kind === 'personal' && item.rawGoal) {
+                      handleLogHabitAmount(item.rawGoal, item.stepAmount);
+                    } else if (
+                      item.kind === 'family' &&
+                      item.rawFamilyGoal &&
+                      onLogFamilyGoalProgress
+                    ) {
+                      const fg = item.rawFamilyGoal;
+                      const famStatus = getFamilyGoalPeriodStatus(fg, todayKey);
+                      if (item.isCompleteAfterOneStep) {
+                        const doneKey = `${fg.id}:${famStatus.periodKey}`;
+                        setLocallyDoneFamilyGoalIds((prev) =>
+                          prev.includes(doneKey) ? prev : [...prev, doneKey]
                         );
-                      })}
-
-                      {familyRoom &&
-                        completedFamilyGoals.map((fg) => (
-                          <UnifiedGoalCard
-                            key={`done-fg-${fg.id}`}
-                            variant="family"
-                            mode="dashboard"
-                            familyGoal={fg}
-                            familyRoom={familyRoom}
-                            currentFamilyUid={currentFamilyUid}
-                            currentUserName={currentUserName}
-                            todayKey={todayKey}
-                            language={state.language}
-                            enableSwipe={false}
-                            onLogFamilyProgress={
-                              onLogFamilyGoalProgress
-                                ? async (_goalId, delta) => {
-                                    markFamilyGoalLogged(fg, delta);
-                                  }
-                                : undefined
-                            }
-                            onSendFamilyCheer={onSendFamilyCheer}
-                            onFocusFamilyPark={() =>
-                              setDashboardCatModal({ kind: 'family', goalId: fg.id })
-                            }
-                            onActionToast={onActionToast}
-                          />
-                        ))}
-
-                      {snoozedHabitsList.map((g) => {
-                        const linkedCat = state.cats.find((c) => c.goalId === g.id);
-                        return (
-                          <UnifiedGoalCard
-                            key={`snoozed-${g.id}`}
-                            variant="personal"
-                            mode="dashboard"
-                            goal={g}
-                            cat={linkedCat}
-                            dailyLogs={state.dailyLogs}
-                            todayKey={todayKey}
-                            language={state.language}
-                            isSnoozed
-                            enableSwipe={false}
-                            onLogProgress={(_goalId, amount) => handleLogHabitAmount(g, amount)}
-                            onFocusCat={(catId) => {
-                              if (linkedCat?.unlocked) {
-                                setSelectedMiniCatId(catId);
-                              }
-                              setDashboardCatModal({ kind: 'personal', catId });
-                            }}
-                            onUnsnoozeToday={
-                              onUnsnoozeGoalToday
-                                ? (goalId) => {
-                                    onUnsnoozeGoalToday(goalId);
-                                    onActionToast?.(
-                                      isEn ? 'Restored to today ↩️' : 'ดึงกลับมาทำวันนี้แล้ว ↩️',
-                                      g.title
-                                    );
-                                  }
-                                : undefined
-                            }
-                            onActionToast={onActionToast}
-                            healthData={state.healthData}
-                            isPro={isPro}
-                            onRequestPro={onRequestPro}
-                            onToggleHealthConnectAutoSync={onToggleGoalHealthConnect}
-                            onSyncHealthConnectGoal={
-                              onSyncHealthConnectGoalsNow
-                                ? (goalId) => {
-                                    if (!isPro) {
-                                      onRequestPro?.('sync');
-                                      return;
-                                    }
-                                    onSyncHealthConnectGoalsNow(todayKey, goalId);
-                                    onActionToast?.(
-                                      isEn ? 'Synced from Health Connect' : 'ซิงก์จาก Health Connect แล้ว',
-                                      g.title
-                                    );
-                                  }
-                                : undefined
-                            }
-                          />
-                        );
-                      })}
-
-                      {familyRoom &&
-                        snoozedFamilyGoals.map((fg) => (
-                          <UnifiedGoalCard
-                            key={`snoozed-fg-${fg.id}`}
-                            variant="family"
-                            mode="dashboard"
-                            familyGoal={fg}
-                            familyRoom={familyRoom}
-                            currentFamilyUid={currentFamilyUid}
-                            currentUserName={currentUserName}
-                            todayKey={todayKey}
-                            language={state.language}
-                            isSnoozed
-                            enableSwipe={false}
-                            onLogFamilyProgress={
-                              onLogFamilyGoalProgress
-                                ? async (_goalId, delta) => {
-                                    markFamilyGoalLogged(fg, delta);
-                                  }
-                                : undefined
-                            }
-                            onSendFamilyCheer={onSendFamilyCheer}
-                            onFocusFamilyPark={() =>
-                              setDashboardCatModal({ kind: 'family', goalId: fg.id })
-                            }
-                            onUnsnoozeToday={() => {
-                              onUnsnoozeGoalToday?.(`family:${fg.id}`);
-                              onActionToast?.(
-                                isEn ? 'Restored to today ↩️' : 'ดึงกลับมาทำวันนี้แล้ว ↩️',
-                                fg.title
-                              );
-                            }}
-                            onActionToast={onActionToast}
-                          />
-                        ))}
-                    </div>
-                  )}
-                </div>
+                      }
+                      void onLogFamilyGoalProgress(fg.id, item.stepAmount);
+                    }
+                  }}
+                  onOpenDetail={(item) => {
+                    setHomeGoalModalTarget({ kind: item.kind, goalId: item.id });
+                  }}
+                />
               )}
             </section>
           );
@@ -3157,10 +2965,10 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 {/* Left Paired Card (7 cols): Companion Cat Sanctuary Status */}
                 <section className="md:col-span-7 min-w-0 overflow-hidden rounded-3xl bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 p-4 flex flex-col justify-between gap-3 shadow-2xs">
                   <div className="space-y-3 min-w-0 w-full">
-                    <div className="flex items-center justify-between gap-2 px-0.5">
-                      <div className="flex items-center gap-1.5 min-w-0">
-                        <h2 className="text-sm sm:text-base font-semibold text-[#1A2620] dark:text-[#EDF2EE]">
-                          {isEn ? 'Cat Sanctuary' : 'สถานะบ้านแมว'}
+                    <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1.5 px-0.5">
+                      <div className="flex items-center gap-1.5 sm:gap-2 min-w-0 shrink-0">
+                        <h2 className="text-[20px] sm:text-[22px] font-bold text-[#1A1A1A] dark:text-white leading-tight whitespace-nowrap shrink-0">
+                          {isEn ? 'Cat House' : 'บ้านแมว'}
                         </h2>
                         <button
                           type="button"
@@ -3168,16 +2976,16 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                           aria-expanded={showCatRules}
                           aria-label={isEn ? 'How fish and cat care work' : 'กติกาบ้านแมวและระบบปลา'}
                           title={isEn ? 'How fish & cat care work' : 'กติกาบ้านแมว & รางวัลปลา'}
-                          className={`w-7 h-7 rounded-full inline-flex items-center justify-center transition-colors shrink-0 ${
+                          className={`w-7 h-7 sm:w-8 sm:h-8 rounded-full inline-flex items-center justify-center transition-colors shrink-0 cursor-pointer ${
                             showCatRules
                               ? 'bg-[var(--accent)] text-white'
                               : 'bg-[#FAF8F4] dark:bg-[#111915] border border-black/10 dark:border-white/15 text-[#5E6B63] dark:text-[#98A69D] hover:text-[var(--accent)] hover:border-[var(--accent)]'
                           }`}
                         >
-                          <HelpCircle className="w-3.5 h-3.5" />
+                          <HelpCircle className="w-4 h-4" />
                         </button>
                         {ownedCurrentCats.length > 0 && (
-                          <span className="text-xs font-mono-num tabular-nums text-[#5E6B63] dark:text-[#98A69D] whitespace-nowrap">
+                          <span className="text-[14px] sm:text-[15px] font-mono-num tabular-nums font-semibold text-[#5E6B63] dark:text-[#A4B3AA] whitespace-nowrap shrink-0">
                             {ownedCurrentCats.length} {isEn ? 'cats' : 'ตัว'}
                           </span>
                         )}
@@ -3185,10 +2993,10 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                       <button
                         type="button"
                         onClick={() => onNavigateTab('garden')}
-                        className="min-h-[36px] px-2.5 rounded-xl text-xs font-semibold text-[var(--accent)] dark:text-[var(--accent-dark-text)] inline-flex items-center gap-1 hover:bg-[var(--accent-soft)] whitespace-nowrap shrink-0 transition-colors"
+                        className="min-h-[40px] px-2.5 sm:px-3 rounded-xl text-[14px] sm:text-[15px] font-semibold text-[var(--accent)] dark:text-[var(--accent-dark-text)] inline-flex items-center gap-1 hover:bg-[var(--accent-soft)] whitespace-nowrap shrink-0 transition-colors cursor-pointer"
                       >
-                        <span>{isEn ? 'Cat House' : 'เข้าบ้านแมว'}</span>
-                        <ChevronRight className="w-3.5 h-3.5 shrink-0" />
+                        <span className="whitespace-nowrap">{isEn ? 'Open' : 'เข้าบ้านแมว'}</span>
+                        <ChevronRight className="w-4 h-4 shrink-0" />
                       </button>
                     </div>
 
@@ -3216,7 +3024,14 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                         isPro={isPro}
                         onRequestPro={onRequestPro}
                         selectedCatId={focusedMiniCat?.id || ''}
-                        onSelectCat={(catId) => setSelectedMiniCatId(catId)}
+                        onSelectCat={(catId) => {
+                          setSelectedMiniCatId(catId);
+                          setHeroHeartBurst({ catId, tick: Date.now() });
+                          setModalCatReaction(null);
+                          window.setTimeout(() => {
+                            setDashboardCatModal({ kind: 'personal', catId });
+                          }, 120);
+                        }}
                         pettedCatId={miniPettedCatId}
                         eatingCatId={miniEatingCatId}
                         isRestDay={isRestDayToday}
@@ -3229,29 +3044,32 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                   {/* Clean Single-Row Sanctuary Status & Primary Action */}
                   <div
                     data-senior-action-stack="true"
-                    className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 pt-2 border-t border-black/6 dark:border-white/8"
+                    className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 pt-2.5 border-t border-black/6 dark:border-white/8"
                   >
                     <div className="min-w-0 px-0.5">
                       {focusedMiniCat ? (
-                        <div className="space-y-0.5">
-                          <div className="text-xs font-semibold text-[#1A2620] dark:text-[#EDF2EE] truncate">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setModalCatReaction(null);
+                            setDashboardCatModal({ kind: 'personal', catId: focusedMiniCat.id });
+                          }}
+                          className="text-left space-y-0.5 group cursor-pointer focus-visible:outline-2 focus-visible:outline-[var(--accent)] rounded-xl"
+                        >
+                          <div className="text-[16px] font-bold text-[#1A1A1A] dark:text-[#EDF2EE] group-hover:text-[var(--accent)] transition-colors truncate">
                             {isEn ? focusedMiniCat.name : `น้อง${focusedMiniCat.name}`}
                           </div>
-                          <div className="text-[11px] font-mono-num tabular-nums text-[#5E6B63] dark:text-[#98A69D]">
+                          <div className="text-[14px] font-mono-num tabular-nums text-[#4B5A52] dark:text-[#A4B3AA]">
                             {isEn
-                              ? `Fullness ${Math.round(focusedMiniCat.fullness)}% · Happy ${Math.round(focusedMiniCat.happiness)}%`
+                              ? `Full ${Math.round(focusedMiniCat.fullness)}% · Happy ${Math.round(focusedMiniCat.happiness)}%`
                               : `อิ่ม ${Math.round(focusedMiniCat.fullness)}% · ความสุข ${Math.round(focusedMiniCat.happiness)}%`}
                           </div>
-                        </div>
+                        </button>
                       ) : (
-                        <span className="text-xs text-[#5E6B63] dark:text-[#98A69D] break-words">
-                          {activeCats.length > 0
-                            ? isEn
-                              ? 'Log a goal to welcome your companion cat'
-                              : 'เริ่มบันทึกเป้าหมายแรกเพื่อพาน้องแมวเข้าบ้าน'
-                            : isEn
-                            ? 'Set your first goal to welcome a companion cat'
-                            : 'ตั้งเป้าหมายแรกเพื่อรับน้องแมวเข้าบ้าน'}
+                        <span className="text-[15px] text-[#5E6B63] dark:text-[#98A69D] break-words">
+                          {isEn
+                            ? 'Log a goal to welcome your companion cat'
+                            : 'เริ่มบันทึกเป้าหมายเพื่อพาน้องแมวเข้าบ้าน'}
                         </span>
                       )}
                     </div>
@@ -3259,9 +3077,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                       type="button"
                       data-senior-full-btn="true"
                       onClick={handleMiniCatInteract}
-                      className="min-h-[42px] px-4 rounded-xl bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white text-xs font-semibold transition-colors inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 active:scale-[0.98]"
+                      className="min-h-[46px] px-4 rounded-2xl bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white text-[15px] font-bold transition-colors inline-flex items-center justify-center gap-2 whitespace-nowrap shrink-0 active:scale-[0.98]"
                     >
-                      <Heart className="w-3.5 h-3.5 fill-current shrink-0" />
+                      <Heart className="w-4 h-4 fill-current shrink-0" />
                       <span>
                         {focusedMiniCat
                           ? isEn
@@ -3275,14 +3093,14 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                   </div>
                 </section>
 
-                {/* Right Paired Card (5 cols): Unified Daily Tarot & Paired Healing Crystal + Top-Right Lucky Color Dots */}
-                <section className="md:col-span-5 rounded-3xl bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 p-4 flex flex-col justify-between gap-3 shadow-2xs">
-                  {/* Unified Header: Title + Clickable Weekday & 3 Lucky Color Dots */}
+                {/* Right Paired Card (5 cols): Daily Tarot & Healing Crystal with Locked Large Artwork */}
+                <section className="md:col-span-5 rounded-3xl bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 p-4 sm:p-5 flex flex-col justify-between gap-3.5 shadow-2xs">
+                  {/* Unified Header: 20-22px Bold Title + Clickable Lucky Color Dots */}
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <h3 className="text-sm font-semibold text-[#1A2620] dark:text-[#EDF2EE] inline-flex items-center gap-1.5 min-w-0">
-                      <Sparkles className="w-4 h-4 text-[var(--accent)] dark:text-[var(--accent-dark-text)] shrink-0" />
-                      <span className="leading-snug">
-                        {isEn ? 'Daily Tarot & Crystal' : 'ไพ่ทาโรต์ & หินคู่ใจประจำวัน'}
+                    <h3 className="text-[20px] sm:text-[22px] font-bold text-[#1A1A1A] dark:text-white inline-flex items-center gap-2 min-w-0">
+                      <Sparkles className="w-5 h-5 text-[var(--accent)] dark:text-[var(--accent-dark-text)] shrink-0" />
+                      <span className="leading-tight">
+                        {isEn ? 'Tarot & Crystal' : 'ไพ่ทาโรต์ & หิน'}
                       </span>
                     </h3>
 
@@ -3299,9 +3117,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                           ? 'Tap to see all lucky colors'
                           : 'แตะเพื่อดูรายละเอียดสีมงคลทั้งหมด'
                       }
-                      className="min-h-[34px] px-2.5 rounded-xl bg-[#FAF8F4] dark:bg-[#111915] border border-black/8 dark:border-white/12 hover:border-[var(--accent)] inline-flex items-center gap-2 transition-colors shrink-0"
+                      className="min-h-[38px] px-3 rounded-xl bg-[#FAF8F4] dark:bg-[#111915] border border-black/10 dark:border-white/12 hover:border-[var(--accent)] inline-flex items-center gap-2 transition-colors shrink-0"
                     >
-                      <span className="text-[11px] font-semibold text-[#324039] dark:text-[#D1DDD6] whitespace-nowrap">
+                      <span className="text-[14px] font-semibold text-[#1A1A1A] dark:text-[#D1DDD6] whitespace-nowrap">
                         {isEn ? todayColors.dayNameEn : todayColors.dayNameTh}
                       </span>
                       <span className="inline-flex items-center gap-1" aria-hidden="true">
@@ -3309,7 +3127,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                           <span
                             key={swatch.name}
                             title={isEn ? swatch.nameEn || swatch.name : swatch.name}
-                            className="w-3.5 h-3.5 rounded-full border border-black/15 dark:border-white/25 shadow-2xs"
+                            className="w-4 h-4 rounded-full border border-black/15 dark:border-white/25 shadow-2xs"
                             style={{ backgroundColor: swatch.hex }}
                           />
                         ))}
@@ -3317,131 +3135,236 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                     </button>
                   </div>
 
-                  {/* Main Body: Draw CTA before drawing, OR Card Prediction + Card-Matched Crystal after drawing */}
+                  {/* Compact At-a-Glance Tarot & Crystal Body (Artwork + Card Name + Crystal Name Only, Tap for Full Meaning) */}
                   {!drawnTarotCard || !pairedCrystal ? (
-                    <div className="flex-1 flex flex-col justify-between gap-3 rounded-2xl bg-[#FAF8F4] dark:bg-[#111915] border border-black/6 dark:border-white/10 p-4">
-                      <div className="space-y-2">
-                        <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--accent)] dark:text-[var(--accent-dark-text)]">
-                          <Gem className="w-3.5 h-3.5 shrink-0" />
-                          <span>
-                            {isEn ? 'Gentle guidance for today' : 'รับพลังใจและหินคู่ใจสำหรับวันนี้'}
-                          </span>
+                    <div className="flex-1 flex flex-col justify-between gap-3.5 rounded-2xl bg-[#FAF8F4] dark:bg-[#111915] border border-black/6 dark:border-white/10 p-4">
+                      <div className={`flex ${isSeniorMode ? 'flex-col items-start' : 'items-center'} gap-3.5`}>
+                        <div
+                          aria-hidden="true"
+                          data-senior-lock-media="true"
+                          className="w-[76px] h-[118px] rounded-xl overflow-hidden border border-black/10 dark:border-white/15 shadow-sm shrink-0 [&>svg]:w-full [&>svg]:h-full [&>svg]:block"
+                          dangerouslySetInnerHTML={{ __html: getTarotBackSvg('home-tarot-back') }}
+                        />
+                        <div className="min-w-0 flex-1 space-y-1">
+                          <div className="text-[16px] font-bold text-[#1A1A1A] dark:text-[#EDF2EE] leading-snug">
+                            {isEn ? 'Draw 1 card today' : 'เปิดไพ่รับพลังใจวันนี้'}
+                          </div>
+                          <p className="text-[14px] text-[#5E6B63] dark:text-[#A4B3AA] leading-snug break-words">
+                            {isEn ? 'Tap to reveal your card & crystal' : 'แตะเพื่อเปิดไพ่และหินคู่ใจ'}
+                          </p>
                         </div>
-                        <p className="text-xs sm:text-[13px] text-[#5E6B63] dark:text-[#98A69D] leading-relaxed break-words">
-                          {isEn
-                            ? 'Draw 1 comforting tarot card to receive today’s warm outlook and a healing crystal matched to your card’s energy.'
-                            : 'หยิบไพ่ 1 ใบเพื่ออ่านแนวโน้มวันนี้แบบอบอุ่น พร้อมจับคู่หินเสริมพลังที่ตรงกับพลังงานของหน้าไพ่ใบนี้ค่ะ'}
-                        </p>
                       </div>
 
                       <button
                         type="button"
-                        onClick={() => onOpenTimeAssistant(currentPeriod, 'tarot')}
-                        className="w-full min-h-[46px] px-4 rounded-2xl bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white text-sm font-semibold transition-colors inline-flex items-center justify-center gap-2 shadow-2xs active:scale-[0.99]"
+                        onClick={() =>
+                          onOpenTarotDirect
+                            ? onOpenTarotDirect()
+                            : onOpenTimeAssistant(currentPeriod, 'tarot')
+                        }
+                        className="w-full min-h-[52px] px-4 rounded-2xl bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white text-[16px] font-bold transition-colors inline-flex items-center justify-center gap-2 shadow-2xs active:scale-[0.99]"
                       >
-                        <Sparkles className="w-4 h-4 shrink-0" />
-                        <span>{isEn ? "Draw Today's Healing Tarot" : 'เปิดไพ่ฮีลใจประจำวัน'}</span>
+                        <Sparkles className="w-5 h-5 shrink-0" />
+                        <span>{isEn ? "Draw Today's Tarot" : 'เปิดไพ่ประจำวัน'}</span>
                       </button>
                     </div>
                   ) : (
-                    <div className="flex-1 flex flex-col justify-between gap-2.5">
-                      {/* Drawn Tarot Card + Warm Daily Outlook */}
-                      <button
-                        type="button"
-                        onClick={() => onOpenTimeAssistant(currentPeriod, 'tarot')}
-                        className="w-full text-left rounded-2xl bg-[#FAF8F4] dark:bg-[#111915] border border-black/6 dark:border-white/10 hover:border-[var(--accent)] p-3.5 space-y-1.5 transition-colors group"
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onOpenTarotDirect
+                          ? onOpenTarotDirect()
+                          : onOpenTimeAssistant(currentPeriod, 'tarot')
+                      }
+                      className="flex-1 w-full text-left rounded-2xl bg-[#FAF8F4] dark:bg-[#111915] border border-black/8 dark:border-white/10 hover:border-[var(--accent)] p-4 flex flex-col justify-between gap-3 transition-colors group active:scale-[0.99]"
+                    >
+                      <div
+                        className={`flex ${
+                          isSeniorMode ? 'flex-col items-start' : 'items-center'
+                        } gap-3.5 w-full`}
                       >
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="text-sm sm:text-[15px] font-bold text-[#1A2620] dark:text-[#EDF2EE] break-words">
-                            {drawnTarotCard.n}
-                          </span>
-                          <span className="inline-flex items-center gap-0.5 text-[11px] font-semibold text-[var(--accent)] dark:text-[var(--accent-dark-text)] whitespace-nowrap shrink-0">
-                            <span>{isEn ? 'Full reading' : 'อ่านเพิ่ม'}</span>
-                            <ChevronRight className="w-3.5 h-3.5 group-hover:translate-x-0.5 transition-transform" />
-                          </span>
-                        </div>
-                        <p className="text-xs text-[#324039] dark:text-[#D1DDD6] leading-relaxed break-words">
-                          {isEn ? drawnTarotCard.generalEn : drawnTarotCard.generalTh}
-                        </p>
-                      </button>
+                        <div
+                          aria-hidden="true"
+                          data-senior-lock-media="true"
+                          className="w-[78px] h-[120px] rounded-xl overflow-hidden border border-black/12 dark:border-white/15 shadow-sm shrink-0 [&>svg]:w-full [&>svg]:h-full [&>svg]:block"
+                          dangerouslySetInnerHTML={{
+                            __html: getTarotCardSvg(
+                              drawnTarotCard.id,
+                              drawnTarotCard.n,
+                              `home-tarot-${drawnTarotCard.id}`
+                            ),
+                          }}
+                        />
 
-                      {/* Paired Healing Crystal Matched to Drawn Card's Energy */}
-                      <div className="rounded-2xl bg-[#FAF8F4] dark:bg-[#111915] border border-black/6 dark:border-white/10 p-3 space-y-2">
-                        <div className="flex items-center gap-2.5">
-                          <span
-                            aria-hidden="true"
-                            className="w-8 h-8 rounded-xl shrink-0 border border-black/10 dark:border-white/15 flex items-center justify-center shadow-2xs"
-                            style={{ backgroundColor: `${pairedCrystal.gemHex}24` }}
-                          >
-                            <Gem className="w-4 h-4" style={{ color: pairedCrystal.gemHex }} />
-                          </span>
-                          <div className="min-w-0 flex-1">
-                            <div className="text-[10px] font-semibold text-[#5E6B63] dark:text-[#98A69D]">
-                              {isEn ? 'Healing Crystal for This Card' : 'หินเสริมพลังประจำไพ่ใบนี้'}
+                        <div className="min-w-0 flex-1 space-y-2.5 w-full">
+                          <div className="space-y-0.5">
+                            <div className="text-[13px] font-semibold text-[#5E6B63] dark:text-[#A4B3AA]">
+                              {isEn ? "Today's Card" : 'ไพ่ประจำวัน'}
                             </div>
-                            <div className="text-xs sm:text-[13px] font-bold text-[#1A2620] dark:text-[#EDF2EE] leading-snug break-words">
-                              {isEn
-                                ? pairedCrystal.nameEn
-                                : `${pairedCrystal.nameTh} (${pairedCrystal.nameEn})`}
+                            <div className="text-[18px] font-bold text-[#1A1A1A] dark:text-[#EDF2EE] leading-snug break-words">
+                              {drawnTarotCard.n}
+                            </div>
+                          </div>
+
+                          <div className="flex items-center gap-2.5 pt-2 border-t border-black/6 dark:border-white/8">
+                            <span
+                              aria-hidden="true"
+                              className="w-9 h-9 rounded-xl shrink-0 border border-black/10 dark:border-white/15 flex items-center justify-center"
+                              style={{ backgroundColor: `${pairedCrystal.gemHex}26` }}
+                            >
+                              <Gem className="w-4 h-4" style={{ color: pairedCrystal.gemHex }} />
+                            </span>
+                            <div className="min-w-0 flex-1">
+                              <div className="text-[13px] font-semibold text-[#5E6B63] dark:text-[#A4B3AA]">
+                                {isEn ? 'Lucky Crystal' : 'หินคู่ใจ'}
+                              </div>
+                              <div className="text-[16px] font-bold text-[#1A1A1A] dark:text-[#EDF2EE] leading-snug break-words">
+                                {isEn ? pairedCrystal.nameEn : pairedCrystal.nameTh}
+                              </div>
                             </div>
                           </div>
                         </div>
-
-                        <div className="text-[11px] font-medium text-[var(--accent)] dark:text-[var(--accent-dark-text)] leading-snug">
-                          ✦ {isEn ? pairedCrystal.energyEn : pairedCrystal.energyTh}
-                        </div>
-
-                        <p className="text-[11px] sm:text-xs text-[#5E6B63] dark:text-[#98A69D] leading-relaxed pt-1.5 border-t border-black/6 dark:border-white/8 break-words">
-                          <strong className="font-semibold text-[#1A2620] dark:text-[#EDF2EE]">
-                            {isEn ? 'Sister’s tip: ' : 'พี่สาวแนะนำ: '}
-                          </strong>
-                          {isEn ? pairedCrystal.sisterTipEn : pairedCrystal.sisterTipTh}
-                        </p>
                       </div>
-                    </div>
+
+                      <div className="flex items-center justify-end gap-1 text-[14px] font-semibold text-[var(--accent)] dark:text-[var(--accent-dark-text)] pt-1">
+                        <span>{isEn ? 'Tap for full reading' : 'แตะเพื่ออ่านคำทำนายเต็ม'}</span>
+                        <ChevronRight className="w-4 h-4 shrink-0 group-hover:translate-x-0.5 transition-transform" />
+                      </div>
+                    </button>
                   )}
                 </section>
               </div>
-
-              {/* SINGLE Consolidated Welcome Card (gentle encouragement when any cats missed user) */}
-              {alertedCats.length > 0 && leadAlertCat && !customizeMode && (
-                <section
-                  role="status"
-                  className="rounded-2xl bg-white dark:bg-[#17211C] border border-[var(--accent-border)] px-4 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-2xs"
-                >
-                  <div className="flex items-center gap-3 min-w-0 flex-1">
-                    <span
-                      aria-hidden="true"
-                      className="w-10 h-10 rounded-full bg-[var(--accent-soft)] text-[var(--accent)] dark:text-[var(--accent-dark-text)] flex items-center justify-center text-lg shrink-0"
-                    >
-                      💛
-                    </span>
-                    <p className="text-[13px] sm:text-sm font-medium text-[#1A2620] dark:text-[#EDF2EE] leading-snug line-clamp-2 break-words">
-                      {isEn
-                        ? extraAlertCount > 0
-                          ? `Welcome back! It’s okay — you can always start fresh. ${leadAlertCat.name} and ${extraAlertCount} friend${extraAlertCount > 1 ? 's' : ''} are happy to see you.`
-                          : `Welcome back! It’s okay — you can always start fresh. ${leadAlertCat.name} is happy to see you.`
-                        : extraAlertCount > 0
-                        ? `ไม่เป็นไรนะ เริ่มใหม่ได้เสมอ! น้อง${leadAlertCat.name}และเพื่อนๆ ดีใจที่คุณกลับมาแล้ว แวะทักทายน้องสักนิดไหม?`
-                        : `ไม่เป็นไรนะ เริ่มใหม่ได้เสมอ! น้อง${leadAlertCat.name}ดีใจที่คุณกลับมาแล้ว แวะทักทายน้องสักนิดไหม?`}
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => onWelcomeAllCatsBack?.()}
-                    className="min-h-[44px] px-4 rounded-xl bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white text-xs sm:text-sm font-semibold transition-colors inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 active:scale-[0.98]"
-                  >
-                    <Heart className="w-4 h-4 fill-current shrink-0" />
-                    <span>{isEn ? 'Hug & Welcome Cats' : 'กอดต้อนรับน้องๆ'}</span>
-                  </button>
-                </section>
-              )}
             </div>
           );
         }
 
         return null;
       })}
+
+      {/* Compact Feature Shortcuts Hub (Always sits cleanly at bottom of Home & opens Direct View at top) */}
+      {!customizeMode && !isRestDayToday && (
+        <section className="pt-1">
+          <div className="flex items-center justify-between px-1 mb-2.5">
+            <h3 className="text-[18px] font-bold text-[#1A1A1A] dark:text-white">
+              {isEn ? 'Quick Shortcuts' : 'ศูนย์รวมฟีเจอร์'}
+            </h3>
+            <button
+              type="button"
+              onClick={() => onNavigateTab('more')}
+              className="text-[14px] font-semibold text-[var(--accent)] dark:text-[var(--accent-dark-text)] hover:underline whitespace-nowrap"
+            >
+              {isEn ? 'All menus →' : 'เมนูทั้งหมด →'}
+            </button>
+          </div>
+          <div
+            data-senior-grid-cols="2"
+            className={`grid gap-2.5 ${
+              isSeniorMode ? 'grid-cols-2' : 'grid-cols-3 sm:grid-cols-6'
+            }`}
+          >
+            {[
+              {
+                id: 'diary',
+                label: isEn ? 'Diary' : 'ไดอารี่',
+                icon: <BookOpen className="w-6 h-6" strokeWidth={2} />,
+                tone: 'bg-emerald-500/12 text-[#2F6B4F] dark:text-[#7AC49D]',
+                onClick: () =>
+                  onOpenPlannerTarget({
+                    horizon: 'day',
+                    date: todayKey,
+                    diaryMode: true,
+                    directView: {
+                      id: 'diary',
+                      titleTh: 'สมุดไดอารี่',
+                      titleEn: 'Daily Diary',
+                      emoji: '📖',
+                      returnTab: 'dashboard',
+                    },
+                  }),
+              },
+              {
+                id: 'finance',
+                label: isEn ? 'Finance' : 'การเงิน',
+                icon: <Wallet className="w-6 h-6" strokeWidth={2} />,
+                tone: 'bg-amber-500/14 text-amber-800 dark:text-amber-300',
+                onClick: () =>
+                  onOpenPlannerTarget({
+                    horizon: 'finance',
+                    date: todayKey,
+                    directView: {
+                      id: 'finance',
+                      titleTh: 'การเงิน & รายงาน',
+                      titleEn: 'Finance & Reports',
+                      emoji: '💰',
+                      returnTab: 'dashboard',
+                    },
+                  }),
+              },
+              {
+                id: 'mood',
+                label: isEn ? 'Mood' : 'อารมณ์',
+                icon: <Smile className="w-6 h-6" strokeWidth={2} />,
+                tone: 'bg-rose-500/12 text-rose-700 dark:text-rose-300',
+                onClick: () =>
+                  onOpenPlannerTarget({
+                    horizon: 'mood',
+                    date: todayKey,
+                    directView: {
+                      id: 'mood',
+                      titleTh: 'อารมณ์ & รอบเดือน',
+                      titleEn: 'Mood & Cycle',
+                      emoji: '😊',
+                      returnTab: 'dashboard',
+                    },
+                  }),
+              },
+              {
+                id: 'tarot',
+                label: isEn ? 'Tarot' : 'ไพ่ทาโรต์',
+                icon: <Sparkles className="w-6 h-6" strokeWidth={2} />,
+                tone: 'bg-violet-500/12 text-violet-700 dark:text-violet-300',
+                onClick: () =>
+                  onOpenTarotDirect
+                    ? onOpenTarotDirect()
+                    : onOpenTimeAssistant(currentPeriod, 'tarot'),
+              },
+              {
+                id: 'stats',
+                label: isEn ? 'Insights' : 'สถิติ',
+                icon: <BarChart3 className="w-6 h-6" strokeWidth={2} />,
+                tone: 'bg-sky-500/12 text-sky-700 dark:text-sky-300',
+                onClick: () =>
+                  onOpenHistoryInsights
+                    ? onOpenHistoryInsights()
+                    : onNavigateTab('goals'),
+              },
+              {
+                id: 'more',
+                label: isEn ? 'More' : 'เพิ่มเติม',
+                icon: <LayoutGrid className="w-6 h-6" strokeWidth={2} />,
+                tone: 'bg-black/6 dark:bg-white/10 text-[#1A1A1A] dark:text-white',
+                onClick: () => onNavigateTab('more'),
+              },
+            ].map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                onClick={item.onClick}
+                className="rounded-2xl bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 hover:border-[var(--accent)] px-2 py-3 flex flex-col items-center justify-center gap-2 shadow-2xs transition-colors active:scale-[0.98]"
+              >
+                <span
+                  className={`w-11 h-11 rounded-2xl flex items-center justify-center shrink-0 ${item.tone}`}
+                >
+                  {item.icon}
+                </span>
+                <span className="text-[14px] sm:text-[15px] font-semibold text-[#1A1A1A] dark:text-[#EDF2EE] whitespace-nowrap leading-tight">
+                  {item.label}
+                </span>
+              </button>
+            ))}
+          </div>
+        </section>
+      )}
 
       {/* In-place Cat Detail Modal Overlay (keeps exact Dashboard scroll position on close) */}
       {dashboardCatModal && (() => {
@@ -3460,37 +3383,47 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           const modalBodyScore = getCatBodyScore(cat);
           const modalBodyCond = getCatBodyCondition(cat);
 
+          const catLevel = cat.isSecret ? cat.bondingLevel || 1 : stageInfo.stage;
+          const activeReaction =
+            modalCatReaction && modalCatReaction.catId === cat.id ? modalCatReaction : null;
+          const isReactingPositive =
+            activeReaction?.kind === 'pet' || activeReaction?.kind === 'feed';
+
           return (
             <div
               role="dialog"
               aria-modal="true"
               aria-label={cat.unlocked ? cat.name : isEn ? 'Companion Cat' : 'น้องแมวคู่ใจ'}
-              className="fixed inset-0 z-50 bg-black/55 backdrop-blur-xs flex items-center justify-center p-4"
-              onClick={() => setDashboardCatModal(null)}
+              className="fixed inset-0 z-50 bg-black/55 backdrop-blur-xs flex items-end sm:items-center justify-center p-3 sm:p-4"
+              onClick={() => {
+                setModalCatReaction(null);
+                setDashboardCatModal(null);
+              }}
             >
               <div
-                className="w-full max-w-md max-h-[88vh] overflow-y-auto rounded-3xl bg-white dark:bg-[#17211C] border border-black/10 dark:border-white/15 shadow-2xl p-5 space-y-4"
+                className="w-full max-w-md max-h-[90vh] overflow-y-auto rounded-3xl bg-white dark:bg-[#17211C] border border-black/10 dark:border-white/15 shadow-2xl p-5 space-y-4"
                 onClick={(e) => e.stopPropagation()}
               >
+                {/* Header: Cat Name + Breed + Level Badge + Close X */}
                 <div className="flex items-start justify-between gap-3">
-                  <div className="min-w-0 flex-1">
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <h3 className="text-base font-bold text-[#1A2620] dark:text-[#EDF2EE] break-words">
+                  <div className="min-w-0 flex-1 space-y-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h3 className="text-[22px] sm:text-[24px] font-bold text-[#1A1A1A] dark:text-white leading-snug break-words">
                         {cat.unlocked
-                          ? cat.name
+                          ? isEn
+                            ? cat.name
+                            : `น้อง${cat.name}`
                           : isEn
                           ? 'Mystery Companion Cat'
                           : 'น้องแมวปริศนา (รอเปิดตัว)'}
                       </h3>
                       {cat.unlocked && (
-                        <span className="px-2 py-0.5 rounded-full bg-[var(--accent-soft)] text-[var(--accent)] dark:text-[var(--accent-dark-text)] text-xs font-semibold font-mono-num">
-                          {isEn
-                            ? `Stage ${stageInfo.stage} · ${cat.xp} Bond`
-                            : `ระยะ ${stageInfo.stage} · ${cat.xp} แต้มความผูกพัน`}
+                        <span className="px-2.5 py-0.5 rounded-lg bg-[var(--accent-soft)] text-[var(--accent)] dark:text-[var(--accent-dark-text)] text-[14px] font-bold font-mono-num tabular-nums whitespace-nowrap shrink-0">
+                          Lv.{catLevel}
                         </span>
                       )}
                     </div>
-                    <p className="text-xs text-[#5E6B63] dark:text-[#98A69D] mt-0.5 break-words">
+                    <p className="text-[15px] font-medium text-[#5E6B63] dark:text-[#A4B3AA] leading-snug break-words">
                       {cat.unlocked
                         ? `${isEn ? coatMeta.nameEn : coatMeta.nameTh} · ${
                             isEn ? dimMeta.labelEn : dimMeta.labelTh
@@ -3502,66 +3435,113 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                   </div>
                   <button
                     type="button"
-                    onClick={() => setDashboardCatModal(null)}
-                    aria-label={isEn ? 'Close' : 'ปิด'}
-                    className="w-9 h-9 rounded-xl bg-[#F3F0E9] dark:bg-white/10 text-[#1A2620] dark:text-[#EDF2EE] flex items-center justify-center shrink-0 hover:bg-black/10 dark:hover:bg-white/20 transition-colors"
+                    onClick={() => {
+                      setModalCatReaction(null);
+                      setDashboardCatModal(null);
+                    }}
+                    aria-label={isEn ? 'Close' : 'ปิดหน้าต่าง'}
+                    className="w-11 h-11 rounded-xl bg-[#F3F0E9] dark:bg-white/10 text-[#1A2620] dark:text-[#EDF2EE] flex items-center justify-center shrink-0 hover:bg-black/10 dark:hover:bg-white/20 transition-colors cursor-pointer"
                   >
-                    <X className="w-4 h-4" />
+                    <X className="w-5 h-5" />
                   </button>
                 </div>
 
-                <div className="rounded-2xl bg-[#FAF8F4] dark:bg-[#101814] border border-black/6 dark:border-white/8 p-4 flex flex-col items-center justify-center gap-2">
-                  <div className="w-28 h-28 flex items-center justify-center">
+                {/* Large Cat Artwork Stage with Live Reaction Feedback */}
+                <div className="relative rounded-2xl bg-[#FAF8F4] dark:bg-[#101814] border border-black/6 dark:border-white/8 p-4 flex flex-col items-center justify-center gap-2 overflow-hidden">
+                  {isReactingPositive && activeReaction && (
+                    <div
+                      key={`modal-hearts-${activeReaction.tick}`}
+                      aria-hidden="true"
+                      className="pointer-events-none absolute top-3 right-6 flex items-center gap-1"
+                    >
+                      <span className="cat-heart-burst text-lg">❤️</span>
+                      <span
+                        className="cat-heart-burst text-base -mt-2"
+                        style={{ animationDelay: '120ms' }}
+                      >
+                        💛
+                      </span>
+                    </div>
+                  )}
+                  <div
+                    data-senior-keep-size="true"
+                    className={`w-36 h-36 flex items-center justify-center transition-transform duration-200 ${
+                      isReactingPositive ? 'scale-105 -translate-y-1' : ''
+                    }`}
+                  >
                     <CatSvg
                       coat={cat.coat}
                       stage={stageInfo.stage}
+                      animState={
+                        activeReaction?.kind === 'pet'
+                          ? 'jumping'
+                          : activeReaction?.kind === 'feed'
+                          ? 'eating'
+                          : 'idle'
+                      }
                       locked={!cat.unlocked}
                       bodyScore={modalBodyScore}
                       progressPercent={cat.unlocked && !cat.isSecret ? goalPct : undefined}
                       fullness={cat.fullness}
                       thin={modalBodyCond === 'slim' || cat.fullness < 35}
+                      secretId={cat.secretId}
                       variantSeed={cat.id}
                       fillHeight
                     />
                   </div>
-                  {cat.unlocked && (
-                    <div className="text-xs font-medium text-[#5E6B63] dark:text-[#98A69D]">
-                      {isEn ? modalAgeStage.labelEn : modalAgeStage.labelTh} ({goalPct}%)
-                      {modalAgeStage.hasCrown ? ' 👑' : ''}
+                  {activeReaction ? (
+                    <div
+                      role="status"
+                      aria-live="polite"
+                      className={`text-[14px] font-bold text-center px-3 py-1 rounded-xl ${
+                        activeReaction.kind === 'info'
+                          ? 'bg-amber-500/15 text-amber-900 dark:text-amber-200'
+                          : 'bg-[var(--accent-soft)] text-[var(--accent)] dark:text-[var(--accent-dark-text)]'
+                      }`}
+                    >
+                      {activeReaction.message}
                     </div>
+                  ) : (
+                    cat.unlocked && (
+                      <div className="text-[14px] font-medium text-[#5E6B63] dark:text-[#A4B3AA]">
+                        {isEn ? modalAgeStage.labelEn : modalAgeStage.labelTh} ({goalPct}%)
+                        {modalAgeStage.hasCrown ? ' 👑' : ''}
+                      </div>
+                    )
                   )}
                 </div>
 
+                {/* Fullness (%) & Happiness (%) Status Bars */}
                 {cat.unlocked && (
-                  <div className="grid grid-cols-2 gap-2.5">
-                    <div className="rounded-xl bg-[#FAF8F4] dark:bg-white/5 border border-black/6 dark:border-white/10 p-2.5 space-y-1">
-                      <div className="flex items-center justify-between text-xs">
-                        <span className="text-[#5E6B63] dark:text-[#98A69D]">
+                  <div className="grid grid-cols-2 gap-3">
+                    <div className="rounded-2xl bg-[#FAF8F4] dark:bg-white/5 border border-black/6 dark:border-white/10 p-3 space-y-2">
+                      <div className="flex items-center justify-between gap-1.5">
+                        <span className="text-[15px] font-bold text-[#46564E] dark:text-[#B4C3BA]">
                           {isEn ? 'Fullness' : 'ความอิ่ม'}
                         </span>
-                        <span className="font-mono-num font-semibold text-[#1A2620] dark:text-[#EDF2EE]">
+                        <span className="text-[16px] font-mono-num tabular-nums font-bold text-[#1A1A1A] dark:text-white">
                           {Math.round(cat.fullness)}%
                         </span>
                       </div>
-                      <div className="h-2 rounded-full bg-black/8 dark:bg-white/10 overflow-hidden">
+                      <div className="h-3 rounded-full bg-black/8 dark:bg-white/10 overflow-hidden">
                         <div
-                          className="h-full rounded-full bg-amber-500 transition-all"
+                          className="h-full rounded-full bg-amber-500 transition-all duration-300"
                           style={{ width: `${Math.min(100, Math.max(0, cat.fullness))}%` }}
                         />
                       </div>
                     </div>
-                    <div className="rounded-xl bg-[#FAF8F4] dark:bg-white/5 border border-black/6 dark:border-white/10 p-2.5 space-y-1">
-                      <div className="flex items-center justify-between text-xs">
-                        <span className="text-[#5E6B63] dark:text-[#98A69D]">
+                    <div className="rounded-2xl bg-[#FAF8F4] dark:bg-white/5 border border-black/6 dark:border-white/10 p-3 space-y-2">
+                      <div className="flex items-center justify-between gap-1.5">
+                        <span className="text-[15px] font-bold text-[#46564E] dark:text-[#B4C3BA]">
                           {isEn ? 'Happiness' : 'ความสุข'}
                         </span>
-                        <span className="font-mono-num font-semibold text-[#1A2620] dark:text-[#EDF2EE]">
+                        <span className="text-[16px] font-mono-num tabular-nums font-bold text-[#1A1A1A] dark:text-white">
                           {Math.round(cat.happiness)}%
                         </span>
                       </div>
-                      <div className="h-2 rounded-full bg-black/8 dark:bg-white/10 overflow-hidden">
+                      <div className="h-3 rounded-full bg-black/8 dark:bg-white/10 overflow-hidden">
                         <div
-                          className="h-full rounded-full bg-[#2F6B4F] transition-all"
+                          className="h-full rounded-full bg-[#2F6B4F] transition-all duration-300"
                           style={{ width: `${Math.min(100, Math.max(0, cat.happiness))}%` }}
                         />
                       </div>
@@ -3569,84 +3549,127 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                   </div>
                 )}
 
+                {/* Linked Goal Section */}
                 {linkedGoal && (
-                  <div className="rounded-2xl bg-[#F5F8F6] dark:bg-[#122019] border border-[#2F6B4F]/15 p-3 space-y-1.5">
-                    <div className="text-xs font-semibold text-[#1A2620] dark:text-[#EDF2EE] break-words">
-                      🎯 {linkedGoal.title}
+                  <div className="rounded-2xl bg-[#F5F8F6] dark:bg-[#122019] border border-[#2F6B4F]/15 p-3.5 space-y-2">
+                    <div className="text-[13px] font-semibold text-[#5E6B63] dark:text-[#98A69D]">
+                      🎯 {isEn ? 'Linked Goal' : 'เป้าหมายที่ดูแลอยู่'}
                     </div>
-                    <div className="flex items-center justify-between gap-2 text-xs text-[#5E6B63] dark:text-[#98A69D]">
-                      <span>
+                    <div className="text-[17px] font-bold text-[#1A1A1A] dark:text-[#EDF2EE] leading-snug break-words">
+                      {linkedGoal.actionPlanTitle || linkedGoal.title}
+                    </div>
+                    <div className="flex items-center justify-between gap-2 text-[14px] text-[#5E6B63] dark:text-[#A4B3AA]">
+                      <span className="font-mono-num tabular-nums">
                         {periodStatus
                           ? isEn
-                            ? `This period: ${periodStatus.periodLogged.toLocaleString()}/${periodStatus.periodTarget.toLocaleString()} ${linkedGoal.unit}`
-                            : `รอบนี้: ${periodStatus.periodLogged.toLocaleString()}/${periodStatus.periodTarget.toLocaleString()} ${linkedGoal.unit}`
+                            ? `${periodStatus.periodLogged.toLocaleString()}/${periodStatus.periodTarget.toLocaleString()} ${linkedGoal.unit}`
+                            : `รอบนี้ ${periodStatus.periodLogged.toLocaleString()}/${periodStatus.periodTarget.toLocaleString()} ${linkedGoal.unit}`
                           : ''}
                       </span>
-                      <span className="font-mono-num font-semibold text-[#2F6B4F] dark:text-[#7AC49D]">
+                      <span className="font-mono-num tabular-nums font-bold text-[#2F6B4F] dark:text-[#7AC49D]">
                         {goalPct}%
                       </span>
                     </div>
-                    <div className="h-1.5 rounded-full bg-black/8 dark:bg-white/10 overflow-hidden">
+                    <div className="h-2 rounded-full bg-black/8 dark:bg-white/10 overflow-hidden">
                       <div
-                        className="h-full rounded-full bg-[#2F6B4F] transition-all"
+                        className="h-full rounded-full bg-[#2F6B4F] transition-all duration-300"
                         style={{ width: `${goalPct}%` }}
                       />
                     </div>
                   </div>
                 )}
 
+                {/* Interactive Pet & Feed Buttons + Link to Full Cat House */}
                 {cat.unlocked ? (
-                  <div className="flex flex-wrap items-center gap-2 pt-1">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        onPetCat(cat.id);
-                        onActionToast?.(
-                          isEn ? `Petted ${cat.name} 💛` : `ลูบหัวน้อง${cat.name}แล้ว 💛`,
-                          isEn ? 'Purr~ Feeling happy!' : 'เมี๊ยว~ อารมณ์ดีขึ้นเลย'
-                        );
-                      }}
-                      className="flex-1 min-h-[42px] px-3.5 py-2 rounded-xl bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors"
-                    >
-                      <Heart className="w-3.5 h-3.5 fill-current shrink-0" />
-                      <span>{isEn ? 'Pet Cat' : 'ลูบหัว'}</span>
-                    </button>
-                    {onFeedCatQuick && (
+                  <div className="space-y-2.5 pt-1">
+                    <div className="grid grid-cols-2 gap-2.5">
                       <button
                         type="button"
                         onClick={() => {
-                          const ok = onFeedCatQuick(cat.id);
-                          onActionToast?.(
-                            ok
-                              ? isEn
-                                ? `Fed ${cat.name} 🐟`
-                                : `ป้อนอาหารน้อง${cat.name}แล้ว 🐟`
-                              : isEn
-                              ? 'Not enough cat food'
-                              : 'อาหารแมวไม่พอ',
-                            ok
-                              ? isEn
-                                ? 'Yum! Fullness restored'
-                                : 'อร่อยจัง! น้องอิ่มขึ้นแล้ว'
-                              : isEn
-                              ? 'Log goals to earn more food'
-                              : 'บันทึกเป้าหมายเพื่อรับอาหารแมวเพิ่มนะ'
-                          );
+                          onPetCat(cat.id);
+                          setSelectedMiniCatId(cat.id);
+                          setHeroHeartBurst({ catId: cat.id, tick: Date.now() });
+                          setModalCatReaction({
+                            catId: cat.id,
+                            kind: 'pet',
+                            message: isEn
+                              ? 'Purr~ Happiness increased! 💛'
+                              : 'เมี๊ยว~ อารมณ์ดีขึ้นแล้ว (+ความสุข)',
+                            tick: Date.now(),
+                          });
                         }}
-                        className="flex-1 min-h-[42px] px-3.5 py-2 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 text-amber-800 dark:text-amber-300 border border-amber-500/30 text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors"
+                        className="min-h-[52px] px-3 rounded-2xl bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white text-[16px] font-bold inline-flex items-center justify-center gap-1.5 whitespace-nowrap transition-all active:scale-[0.98] cursor-pointer"
                       >
-                        <Fish className="w-3.5 h-3.5 shrink-0" />
-                        <span>
-                          {isEn ? `Feed (${cat.foodUnits})` : `ป้อนอาหาร (${cat.foodUnits})`}
-                        </span>
+                        <span aria-hidden="true">🤍</span>
+                        <span className="whitespace-nowrap">{isEn ? 'Pet' : 'ลูบหัว'}</span>
                       </button>
-                    )}
+
+                      {onFeedCatQuick && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const ok = onFeedCatQuick(cat.id);
+                            setSelectedMiniCatId(cat.id);
+                            if (ok) {
+                              setHeroHeartBurst({ catId: cat.id, tick: Date.now() });
+                              setModalCatReaction({
+                                catId: cat.id,
+                                kind: 'feed',
+                                message: isEn
+                                  ? 'Yum! Fullness & happiness boosted 🐟'
+                                  : 'งั่มๆ อร่อยจัง! น้องอิ่มขึ้นแล้ว 🐟',
+                                tick: Date.now(),
+                              });
+                            } else {
+                              setModalCatReaction({
+                                catId: cat.id,
+                                kind: 'info',
+                                message:
+                                  cat.fullness >= 95
+                                    ? isEn
+                                      ? 'Already full right now!'
+                                      : 'น้องอิ่มแปล้แล้วค่ะ ลูบหัวแทนได้นะ'
+                                    : isEn
+                                    ? `Need 20 food (have ${cat.foodUnits})`
+                                    : `ขนมแมวไม่พอ (มี ${cat.foodUnits}/20)`,
+                                tick: Date.now(),
+                              });
+                            }
+                          }}
+                          className="min-h-[52px] px-3 rounded-2xl bg-amber-500/15 hover:bg-amber-500/25 text-amber-900 dark:text-amber-200 border border-amber-500/35 text-[16px] font-bold inline-flex items-center justify-center gap-1.5 whitespace-nowrap transition-all active:scale-[0.98] cursor-pointer"
+                        >
+                          <span aria-hidden="true">🐟</span>
+                          <span className="whitespace-nowrap">
+                            {isEn ? 'Feed Snack' : 'ป้อนขนม'}
+                          </span>
+                        </button>
+                      )}
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setModalCatReaction(null);
+                        setDashboardCatModal(null);
+                        if (onFocusCat) {
+                          onFocusCat(cat.id);
+                        } else {
+                          onNavigateTab('garden');
+                        }
+                      }}
+                      className="w-full min-h-[44px] rounded-xl text-[15px] font-bold text-[var(--accent)] dark:text-[var(--accent-dark-text)] hover:bg-[var(--accent-soft)] inline-flex items-center justify-center gap-1 transition-colors cursor-pointer"
+                    >
+                      <span>{isEn ? 'View in Full Cat House →' : 'ดูในบ้านแมวเต็มรูปแบบ →'}</span>
+                    </button>
                   </div>
                 ) : (
                   <button
                     type="button"
-                    onClick={() => setDashboardCatModal(null)}
-                    className="w-full min-h-[42px] px-4 py-2 rounded-xl bg-[#F3F0E9] dark:bg-white/10 text-xs font-semibold text-[#1A2620] dark:text-[#EDF2EE]"
+                    onClick={() => {
+                      setModalCatReaction(null);
+                      setDashboardCatModal(null);
+                    }}
+                    className="w-full min-h-[48px] px-4 py-2 rounded-2xl bg-[#F3F0E9] dark:bg-white/10 text-[16px] font-bold text-[#1A2620] dark:text-[#EDF2EE] cursor-pointer"
                   >
                     {isEn ? 'Got it' : 'เข้าใจแล้ว'}
                   </button>
@@ -3763,6 +3786,97 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           </div>
         );
       })()}
+
+      {/* Floating Modal / Bottom Sheet for Today's Goals on Home */}
+      <HomeGoalQuickModal
+        target={homeGoalModalTarget}
+        goals={state.goals}
+        cats={state.cats}
+        dailyLogs={state.dailyLogs}
+        todayKey={todayKey}
+        language={state.language}
+        snoozedGoalsUntil={state.snoozedGoalsUntil}
+        healthData={state.healthData}
+        isPro={isPro}
+        onRequestPro={onRequestPro}
+        onClose={() => setHomeGoalModalTarget(null)}
+        onLogGoalProgress={(goal, amount) => handleLogHabitAmount(goal, amount)}
+        onSnoozeGoalToday={
+          onSnoozeGoalToday
+            ? (goalId) => {
+                onSnoozeGoalToday(goalId);
+                const g = state.goals.find((item) => item.id === goalId);
+                onActionToast?.(
+                  isEn ? 'Snoozed until tomorrow ➡️' : 'เลื่อนไปทำวันพรุ่งนี้แล้ว ➡️',
+                  g?.title
+                );
+              }
+            : undefined
+        }
+        onUnsnoozeGoalToday={
+          onUnsnoozeGoalToday
+            ? (goalId) => {
+                onUnsnoozeGoalToday(goalId);
+                const g = state.goals.find((item) => item.id === goalId);
+                onActionToast?.(
+                  isEn ? 'Restored to today ↩️' : 'ดึงกลับมาทำวันนี้แล้ว ↩️',
+                  g?.title
+                );
+              }
+            : undefined
+        }
+        onEditGoal={(goalId) => {
+          if (onNavigateGoal) {
+            onNavigateGoal(goalId);
+          } else {
+            onNavigateTab('goals');
+          }
+        }}
+        onFocusCat={(catId) => {
+          const targetCat = state.cats.find((c) => c.id === catId);
+          if (targetCat?.unlocked) {
+            setSelectedMiniCatId(catId);
+          }
+          setDashboardCatModal({ kind: 'personal', catId });
+        }}
+        onToggleHealthConnectAutoSync={onToggleGoalHealthConnect}
+        onSyncHealthConnectGoal={
+          onSyncHealthConnectGoalsNow
+            ? (goalId) => {
+                if (!isPro) {
+                  onRequestPro?.('sync');
+                  return;
+                }
+                const g = state.goals.find((item) => item.id === goalId);
+                const res = onSyncHealthConnectGoalsNow(todayKey, goalId);
+                const updatedCount =
+                  res && typeof res === 'object' ? res.updatedGoalTitles.length : 0;
+                onActionToast?.(
+                  isEn ? 'Synced from Health Connect' : 'ซิงก์จาก Health Connect แล้ว',
+                  updatedCount > 0
+                    ? g?.title
+                    : isEn
+                    ? 'Already up to date'
+                    : 'ยอดตรงกับ Health Connect ล่าสุดแล้ว'
+                );
+              }
+            : undefined
+        }
+        familyRoom={familyRoom}
+        currentFamilyUid={currentFamilyUid}
+        currentUserName={currentUserName}
+        onLogFamilyGoalProgress={
+          onLogFamilyGoalProgress
+            ? (fg, delta) => {
+                void onLogFamilyGoalProgress(fg.id, delta);
+              }
+            : undefined
+        }
+        onSendFamilyCheer={onSendFamilyCheer}
+        onFocusFamilyPark={(goalId) => setDashboardCatModal({ kind: 'family', goalId })}
+        onActionToast={onActionToast}
+      />
+
       {/* Confirm Dialog before exiting Rest Day Mode */}
       {confirmExitRestDayOpen && (
         <div

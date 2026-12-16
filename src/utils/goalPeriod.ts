@@ -59,6 +59,35 @@ export function resolveGoalTrackingMode(goal: Goal): 'cumulative' | 'periodic' {
 }
 
 /**
+ * True when a goal is a daily single-check habit (1 check per day max),
+ * e.g. "เข้านอนก่อน 23:30" (frequency: 'daily', dailyTarget: 1, unit: 'ครั้ง').
+ * Prevents duplicate counting across Sister reminders, Sleep/Health Connect auto-link, and manual +1 taps.
+ */
+export function isDailySingleCheckGoal(goal: Goal): boolean {
+  const freq = goal.frequency || 'daily';
+  if (freq !== 'daily') return false;
+  const trackingMode = resolveGoalTrackingMode(goal);
+  const dailyTarget = Math.max(1, Number(goal.dailyTarget) || 1);
+  if (trackingMode === 'periodic') {
+    const periodTarget = Math.max(1, Number(goal.periodTarget ?? dailyTarget) || 1);
+    return periodTarget <= 1;
+  }
+  return dailyTarget <= 1;
+}
+
+/**
+ * True when a daily single-check goal has already been logged for `dateKey`.
+ */
+export function isDailySingleCheckDoneToday(
+  goal: Goal,
+  dailyLogs: Record<string, DailyTrackerLog>,
+  dateKey: string
+): boolean {
+  if (!isDailySingleCheckGoal(goal)) return false;
+  return (dailyLogs[dateKey]?.goalProgress?.[goal.id] || 0) >= 1;
+}
+
+/**
  * Determine whether a goal tracks completion by Cumulative total, Day, Week (Monday reset),
  * or Month (1st of month reset), sum logged progress across that exact period,
  * and compute completion status and display labels.
@@ -538,6 +567,7 @@ export function shouldRemindGoal(options: {
 
   const status = getGoalPeriodStatus(goal, dailyLogs, todayKey);
   if (status.isComplete) return false;
+  if (isDailySingleCheckDoneToday(goal, dailyLogs, todayKey)) return false;
 
   if (ignorePeriodMatch) return true;
 

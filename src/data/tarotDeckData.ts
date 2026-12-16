@@ -23,7 +23,6 @@ export interface SaturdaySisterCard {
   };
   generalTh: string;
   generalEn: string;
-  enDetail: string;
 }
 
 export const SATURDAY_SISTER_CARDS: SaturdaySisterCard[] = [
@@ -63,8 +62,7 @@ export const SATURDAY_SISTER_CARDS: SaturdaySisterCard[] = [
       "h": "Your energy is brimming today, so simply take extra care to avoid little accidents caused by rushing or carelessness."
     },
     "generalTh": "จุดเริ่มต้นใหม่และการก้าวออกไปอย่างไร้กังวลด้วยความกล้าและศรัทธา แต่อย่าลืมมองทางข้างหน้าด้วยสติ",
-    "generalEn": "A fresh beginning and stepping forward lightheartedly with courage and faith—just remember to watch the road ahead with calm mindfulness.",
-    "enDetail": "Fresh opportunities are opening up, and there is a lovely chance of heading out on a trip or adventure. You will feel excited and joyful trying something brand-new you have never done before—just be mindful not to rush or overlook the details, as carelessness could create avoidable hiccups.|At work today, you will feel energized and excited about launching a new role, a fresh project, or an inspiring business adventure. Keep your heart open to learning and welcoming the opportunities coming your way.|New financial opportunities may appear, or you might be starting an exciting new investment. Take a calm moment to weigh the risks and study the details carefully before making your decision.|Singles: This is a bright sign of a fresh new romance beginning, or crossing paths with someone intriguing who brings lively, refreshing experiences into your world. Couples: This can mark the start of a joyful new chapter in your relationship—deciding to build a life together or setting off on a meaningful new adventure side by side.|Your energy is brimming today, so simply take extra care to avoid little accidents caused by rushing or carelessness."
+    "generalEn": "A fresh beginning and stepping forward lightheartedly with courage and faith—just remember to watch the road ahead with calm mindfulness."
   },
   {
     "id": 1,
@@ -102,8 +100,7 @@ export const SATURDAY_SISTER_CARDS: SaturdaySisterCard[] = [
       "h": "Take gentle care of headaches, migraines, and allergy flare-ups today."
     },
     "generalTh": "พลังแห่งการลงมือทำและเปลี่ยนความคิดให้เป็นจริง คุณมีทรัพยากรและความสามารถครบอยู่ในมือแล้ว",
-    "generalEn": "The power of taking action and turning ideas into reality—every resource and talent you need is already right there in your hands.",
-    "enDetail": "Today is brimming with energy and creative spark. Whatever you put your hands to can succeed—you are truly on a roll, so trust in your own skills and intuition.|This is a wonderful moment to kick off a new project or step into a rewarding challenge. You are full of creative ideas and eager to learn, with tremendous potential to succeed as long as you plan thoughtfully and communicate wisely.|Your finances can improve thanks to your own capable management. Still, spend mindfully and avoid taking unnecessary risks out of overconfidence.|Singles: Your natural charm and self-assurance are glowing right now, effortlessly drawing the right kind of person into your life. Couples: Your relationship deepens with fresh, vibrant energy—a lovely time to build an even stronger, steadier foundation together.|Take gentle care of headaches, migraines, and allergy flare-ups today."
+    "generalEn": "The power of taking action and turning ideas into reality—every resource and talent you need is already right there in your hands."
   },
   {
     "id": 2,
@@ -141,8 +138,7 @@ export const SATURDAY_SISTER_CARDS: SaturdaySisterCard[] = [
       "h": "Prioritize quiet rest and emotional recovery today. Your feelings may be extra tender right now, so watch out for accumulated stress and hormone-related shifts."
     },
     "generalTh": "เสียงของญาณและสัญชาตญาณ ความลับที่ยังซ่อนอยู่ ให้สงบนิ่ง ฟังใจตัวเอง และรอจังหวะที่เหมาะสม",
-    "generalEn": "The quiet voice of wisdom and intuition, and truths still tucked beneath the surface. Pause in stillness, listen to your heart, and wait for the right timing.",
-    "enDetail": "Today you may pick up on a subtle gut feeling you cannot quite explain yet, or sense an uneasy situation where something is being kept quiet. Trust your own intuition, be gentle with shifting moods, and try opening up to talk with others so they can understand your heart more clearly.|Things at work may feel a little uncertain or leave you uneasy, so rely on your intuition to navigate issues and avoid rushing into big decisions. Today you are in your deeply artistic, mood-driven creative flow.|Your finances are moving steadily along—just keep an eye on emotional spending, especially on lovely, aesthetically tempting items.|Singles: You may be quietly admiring someone from afar, navigating a connection that cannot yet be shared openly, or gently waiting for the right moment before starting a new relationship. Couples: Make space for deeper, honest conversation and share the feelings you have been holding inside. If something has made you feel a little hurt or overlooked, talk it through warmly together.|Prioritize quiet rest and emotional recovery today. Your feelings may be extra tender right now, so watch out for accumulated stress and hormone-related shifts."
+    "generalEn": "The quiet voice of wisdom and intuition, and truths still tucked beneath the surface. Pause in stillness, listen to your heart, and wait for the right timing."
   },
   {
     "id": 3,
@@ -180,8 +176,7 @@ export const SATURDAY_SISTER_CARDS: SaturdaySisterCard[] = [
       "h": "Your health feels strong and vibrant. This is a wonderful day to pamper your body, mind, and beauty routine—just smile if you notice your appetite is extra enthusiastic today!"
     },
     "generalTh": "ความอุดมสมบูรณ์ ความรัก และการเลี้ยงดู พลังสร้างสรรค์ที่เติบโตงอกงามพร้อมความอบอุ่นและความสุข",
-    "generalEn": "Abundance, love, and tender nurturing—creative energy blossoming effortlessly alongside warmth and heartfelt joy.",
-    "enDetail": "Today brings comfort to both body and heart, filling you with a generous spirit ready to care for and nurture others. You may also receive warm support from a woman in your life.|Today flows gently and pleasantly, giving you room for creative work or marking a fruitful period where your efforts bloom into rewarding results. You may find yourself stepping into the role of a warm mentor or nurturing guide for your team.|Financial abundance is smiling on you—investments can bring pleasing returns, or income may flow in from multiple streams, helping your finances grow steadily and securely.|Singles: You may encounter a warm, understanding, and steady kind of love—a relationship with real potential to blossom beautifully. It is also a time when your personal charm shines especially brightly. Couples: Your relationship feels rich with love, deep closeness, and genuine happiness. It can even point toward pregnancy, starting a family, or showering one another with extra tender care.|Your health feels strong and vibrant. This is a wonderful day to pamper your body, mind, and beauty routine—just smile if you notice your appetite is extra enthusiastic today!"
+    "generalEn": "Abundance, love, and tender nurturing—creative energy blossoming effortlessly alongside warmth and heartfelt joy."
   },
   {
     "id": 4,
@@ -219,8 +214,7 @@ export const SATURDAY_SISTER_CARDS: SaturdaySisterCard[] = [
       "h": "Be gentle with stress, stiff muscles, backaches, and blood pressure today."
     },
     "generalTh": "อำนาจ ระเบียบ และความมั่นคง วางโครงสร้างให้ชัดเจนและเป็นผู้นำที่เด็ดขาดแต่ยุติธรรม",
-    "generalEn": "Authority, order, and rock-solid stability. Put clear structure in place and lead with decisiveness balanced by fairness.",
-    "enDetail": "Today places real responsibilities in your hands, and everything stays firmly under your steady control. You will solve challenges with clear logic, stepping up as a dependable leader and pillar for others—and you may also encounter matters connected with abroad or international work.|A strong sign for career advancement, stepping into a leadership role, or launching a venture that calls for steady management and authority. Your work life is becoming more structured, solid, and secure.|Your finances stand on firm, reliable ground. You manage money systematically, spend thoughtfully, and may be building investments that reward you over the long run.|Singles: You may meet someone grounded with strong leadership qualities, or receive thoughtful romantic advice from a trusted elder or mentor. Couples: Your relationship is solid and dependable, with one partner taking a protective, guiding lead and caring warmly for the other. Clear boundaries and honest agreements help this bond thrive.|Be gentle with stress, stiff muscles, backaches, and blood pressure today."
+    "generalEn": "Authority, order, and rock-solid stability. Put clear structure in place and lead with decisiveness balanced by fairness."
   },
   {
     "id": 5,
@@ -258,8 +252,7 @@ export const SATURDAY_SISTER_CARDS: SaturdaySisterCard[] = [
       "h": "Overall health is steady and reassuring; if you have an ongoing condition, today could bring a helpful visit with a trusted specialist."
     },
     "generalTh": "ความรู้ ประเพณี และคำสอนที่เชื่อถือได้ เรียนรู้จากผู้รู้และยึดหลักค่านิยมที่ดีงาม",
-    "generalEn": "Wisdom, tradition, and time-tested guidance. Learn with an open heart from trusted teachers and stay anchored in good values.",
-    "enDetail": "Today offers a meaningful chance to learn, grow, and receive kind backing from someone senior or experienced—or you yourself may be the one offering wise guidance and lighting the way for someone else.|You may need to follow established organizational rules closely or receive valuable training from someone seasoned. Opportunities can also arise to mentor others or work alongside educational, spiritual, or large traditional institutions.|Stick with time-tested money habits or seek guidance from an experienced financial advisor. Safe, steady, low-risk investments suit you best right now.|Singles: You may meet someone principled who honors tradition and kindness, or be introduced to a thoughtful match through an elder or family connection. Couples: A grounded relationship rooted in shared values and warm traditions—it may even bring meaningful conversations about marriage or building a family in a classic, committed way.|Overall health is steady and reassuring; if you have an ongoing condition, today could bring a helpful visit with a trusted specialist."
+    "generalEn": "Wisdom, tradition, and time-tested guidance. Learn with an open heart from trusted teachers and stay anchored in good values."
   },
   {
     "id": 6,
@@ -297,8 +290,7 @@ export const SATURDAY_SISTER_CARDS: SaturdaySisterCard[] = [
       "h": "Take extra care around contagious illnesses such as colds, flu, COVID, or intimate health precautions."
     },
     "generalTh": "ความรักและความสัมพันธ์ที่ลึกซึ้ง รวมถึงการเลือกครั้งสำคัญที่ต้องสอดคล้องกับค่านิยมในใจ",
-    "generalEn": "Deep love, genuine connection, and a heartfelt choice that must harmonize with your truest values.",
-    "enDetail": "The day unfolds smoothly and pleasantly, and you connect easily with the people around you. An important choice may arise that leaves you momentarily torn—just take care not to drift along with others' wishes at the expense of staying true to yourself.|You may face a meaningful career choice, enjoy harmonious teamwork with colleagues, or discover a well-matched business partner. Make sure your decisions align with your own personal values.|Finances feel fairly smooth—just keep a gentle check on impulsive spending, and note there may be shared or pooled finances with someone close.|Singles: A glowing sign of meeting a true soulmate or a heartfelt connection with wonderful potential to grow steady and bright. You may soon be choosing the person who truly fits your heart. Couples: A deeply bonded, loving partnership filled with mutual understanding—this can mark an engagement, wedding, or a heartfelt milestone decision about your shared future.|Take extra care around contagious illnesses such as colds, flu, COVID, or intimate health precautions."
+    "generalEn": "Deep love, genuine connection, and a heartfelt choice that must harmonize with your truest values."
   },
   {
     "id": 7,
@@ -348,8 +340,7 @@ export const SATURDAY_SISTER_CARDS: SaturdaySisterCard[] = [
       "h": "Stay careful while traveling, watch out for hot tempers, make sure you get enough rest, and keep an eye on your blood pressure."
     },
     "generalTh": "ชัยชนะจากความมุ่งมั่นและวินัย บังคับแรงที่ขัดแย้งให้ไปทางเดียวกันแล้วพุ่งไปข้างหน้า",
-    "generalEn": "Victory earned through determination and self-discipline—guide opposing forces in the same direction and move boldly ahead.",
-    "enDetail": "Today may bring travel or matters involving vehicles, along with a demanding task that lets you prove your skills and navigate healthy competition. Keep a steady hand on your temper so impatience does not throw you off course.|You may be entrusted with a challenging assignment that lets your talents shine amid competition. Your focus, determination, and firm grip on the reins will carry you through.|Expenses may run high as you look after family obligations or vehicle-related costs. Be mindful not to spend or invest impulsively without checking every detail.|Singles: You feel brave and ready to begin a new romance or pursue someone who has caught your eye wholeheartedly—love moves forward briskly with clear direction. Couples: This is a time to gently realign and understand each other better, letting go of stubborn pride and heated reactions. For some couples, it can also point to a long-distance chapter.|Stay careful while traveling, watch out for hot tempers, make sure you get enough rest, and keep an eye on your blood pressure."
+    "generalEn": "Victory earned through determination and self-discipline—guide opposing forces in the same direction and move boldly ahead."
   },
   {
     "id": 8,
@@ -387,8 +378,7 @@ export const SATURDAY_SISTER_CARDS: SaturdaySisterCard[] = [
       "h": "Your body feels strong and resilient. You are practicing admirable self-discipline with your wellness, such as mindful eating and exercise—just watch out for little pet nips or scratches."
     },
     "generalTh": "พลังที่แท้จริงคือความอ่อนโยน ความอดทน และการควบคุมอารมณ์ด้วยความกรุณา",
-    "generalEn": "True power lives in gentleness, patience, and guiding your emotions with quiet compassion.",
-    "enDetail": "Today you are glowing with inner power and quiet confidence. Challenges may be waiting, yet your skill, wisdom, and steady resilience will bring you through beautifully—whatever you touch shines right now, backed by strong support.|You have remarkable inner poise to handle workplace pressure and steer tricky situations effectively. Today especially favors roles calling for patience, gentle persuasion, and calm on-the-spot problem-solving.|You are managing your finances capably—even with plenty of expenses on your plate, you keep everything well under control.|Singles: Your quiet self-assurance draws people in with genuine warmth. You may meet someone who invites a little patience and gentle understanding as you get closer. Couples: A deeply resilient, steady bond—honoring and listening to your partner brings harmony and keeps everything flowing wonderfully.|Your body feels strong and resilient. You are practicing admirable self-discipline with your wellness, such as mindful eating and exercise—just watch out for little pet nips or scratches."
+    "generalEn": "True power lives in gentleness, patience, and guiding your emotions with quiet compassion."
   },
   {
     "id": 9,
@@ -426,8 +416,7 @@ export const SATURDAY_SISTER_CARDS: SaturdaySisterCard[] = [
       "h": "You may tire more easily today—take gentle care of stiff joints, mild sprains, body aches, or sensitive skin."
     },
     "generalTh": "การถอยมาสงบ ค้นหาตัวเอง และฟังแสงนำทางจากภายใน เวลาแห่งความเงียบและปัญญา",
-    "generalEn": "Stepping back into stillness to rediscover yourself and listen to your inner lantern—a sacred pause for quiet wisdom.",
-    "enDetail": "Today you may feel drawn to quiet time all to yourself—stepping back from social media to reflect softly on life, or simply having a peaceful day where you barely cross paths with anyone.|You may need uninterrupted quiet to analyze a project carefully or work solo with deep concentration. Today is ideal for research, study, mentoring, or thoughtfully reflecting on your career path.|Finances stay calm and steady. You are planning your spending thoughtfully and weighing every single purchase with care before deciding.|Singles: You may be giving your heart gentle space to heal from past love, or discovering what you truly wish for in a partner. Savor this quiet season of understanding yourself deeply. Couples: You or your partner may appreciate a little personal breathing room to reflect on your bond. Respect each other's space tenderly and use this calm time for deeper understanding.|You may tire more easily today—take gentle care of stiff joints, mild sprains, body aches, or sensitive skin."
+    "generalEn": "Stepping back into stillness to rediscover yourself and listen to your inner lantern—a sacred pause for quiet wisdom."
   },
   {
     "id": 10,
@@ -465,8 +454,7 @@ export const SATURDAY_SISTER_CARDS: SaturdaySisterCard[] = [
       "h": "Be mindful of weight fluctuations and seasonal bugs going around."
     },
     "generalTh": "วัฏจักรชีวิตที่หมุนเวียน โชคชะตาพลิกผัน ไม่มีสิ่งใดคงที่ จงปรับตัวและมองหาโอกาสจากการเปลี่ยนแปลง",
-    "generalEn": "Life's ever-turning wheel and shifting tides of fate—nothing stays fixed forever, so adapt gracefully and spot the gift inside every change.",
-    "enDetail": "Today may bring shifts and unexpected turns that hold both exciting opportunities and fresh challenges. The real question is simple: are you ready to welcome the change with an open heart?|A meaningful career shift is turning in your favor—whether a promotion, a new job, or launching a venture that leads to bright opportunities. Prepare steadily and welcome the change openly.|Your financial picture is shifting, bringing the possibility of an unexpected windfall or promising new income. At the same time, manage your money carefully so you stay steady through any ups and downs.|Singles: A wonderful sign! You may meet someone new who brings exciting positive change into your love life, or step into a connection that feels genuinely written by fate. Couples: Your relationship is arriving at a meaningful turning point—perhaps an important step forward like marriage or starting a family, or a shift that reshapes how you grow together.|Be mindful of weight fluctuations and seasonal bugs going around."
+    "generalEn": "Life's ever-turning wheel and shifting tides of fate—nothing stays fixed forever, so adapt gracefully and spot the gift inside every change."
   },
   {
     "id": 11,
@@ -516,8 +504,7 @@ export const SATURDAY_SISTER_CARDS: SaturdaySisterCard[] = [
       "h": "Take gentle care of office syndrome, and consider scheduling a routine health check-up."
     },
     "generalTh": "ความยุติธรรม ความจริง และเหตุผล ผลลัพธ์ย่อมเป็นไปตามการกระทำ ตัดสินใจอย่างตรงไปตรงมา",
-    "generalEn": "Fairness, truth, and clear reasoning—outcomes naturally mirror your actions, so choose honestly and straightforwardly.",
-    "enDetail": "Today calls for clear logic and fairness, putting what is right ahead of impulse or personal bias—and it can also involve legal matters or official paperwork. When you walk in integrity, you have nothing to fear.|Fairness works in your favor at work today—whether through an honest performance review or resolving a workplace disagreement with clarity and balance.|You handle your finances with care and structure—and today might also be a helpful reminder to check if any bills are coming due.|Singles: You may be looking for someone honest, thoughtful, and fair—or making a clear-headed decision about love guided by wisdom rather than fleeting emotion. Couples: A partnership anchored in honesty, fairness, and genuine understanding. Any issues can be resolved reasonably and respectfully, and important relationship decisions—from marriage to parting ways—are made with clear heads.|Take gentle care of office syndrome, and consider scheduling a routine health check-up."
+    "generalEn": "Fairness, truth, and clear reasoning—outcomes naturally mirror your actions, so choose honestly and straightforwardly."
   },
   {
     "id": 12,
@@ -555,8 +542,7 @@ export const SATURDAY_SISTER_CARDS: SaturdaySisterCard[] = [
       "h": "Watch out for headaches, and listen if your body is asking for a real pause to recover—prioritize restful sleep and gentle care for your mind."
     },
     "generalTh": "การหยุดนิ่ง ปล่อยวาง และมองจากมุมใหม่ บางครั้งการรอและการเสียสละนำไปสู่ความเข้าใจ",
-    "generalEn": "Pausing in stillness, letting go, and seeing through a fresh lens—sometimes waiting patiently and releasing control brings the deepest insight.",
-    "enDetail": "Today may feel as though things are moving against the current, with unresolved issues lingering in place. It is a quiet waiting phase that asks for a little more patience—try shifting your perspective to look from a fresh angle, and a new way forward can appear.|You may meet a pause at work or a shift that gently asks you to slow down. Use this breathing room to review your plans and explore fresh approaches—sometimes letting go of something small opens the door to a much larger goal.|Finances feel still or slower than usual right now. Avoid rushing into investments or big financial choices; instead, calmly assess the full picture and wait for the right moment.|Singles: You may not feel quite ready to dive into a new romance yet, or you may need quiet space to reflect on what you truly want from love. Embracing your single season right now can bring precious clarity. Couples: Your relationship may be in a quiet pause for reflection, or asking for a thoughtful compromise to care for your bond. Use this time to understand each other more deeply and look at challenges through fresh eyes.|Watch out for headaches, and listen if your body is asking for a real pause to recover—prioritize restful sleep and gentle care for your mind."
+    "generalEn": "Pausing in stillness, letting go, and seeing through a fresh lens—sometimes waiting patiently and releasing control brings the deepest insight."
   },
   {
     "id": 13,
@@ -594,8 +580,7 @@ export const SATURDAY_SISTER_CARDS: SaturdaySisterCard[] = [
       "h": "Take any serious symptoms promptly to a doctor or hospital; if you have already been recovering from illness, this card can gently signal the end of that difficult spell."
     },
     "generalTh": "การสิ้นสุดเพื่อเริ่มต้นใหม่ ไม่ได้หมายถึงความตายจริง แต่คือการเปลี่ยนแปลงครั้งใหญ่และการปล่อยของเก่า",
-    "generalEn": "An ending that clears space for a new beginning—not literal death, but profound transformation and letting go of what has run its course.",
-    "enDetail": "Walk through today with calm mindfulness so you can meet any tough surprises steadily. You might face unwelcome news or a change you did not ask for—please remember with a gentle heart that in the end, it is simply one difficult day passing by.|A project may wrap up, or you could experience a resignation, a career pivot, or major restructuring at work. Although unsettling at first, this clearing makes way for a far better chapter ahead.|An old financial struggle may finally come to an end, or your income and expenses may go through a significant reset—perhaps reorganizing debt or reshaping how you invest.|Singles: A long chapter of being single may be closing to welcome a meaningful new love, or you are finally releasing outdated hopes to open your heart to something truly healthier. Couples: A profound turning point or closing of an old phase in your relationship—whether parting ways or completely transforming your status—which may be exactly what both hearts need in order to grow.|Take any serious symptoms promptly to a doctor or hospital; if you have already been recovering from illness, this card can gently signal the end of that difficult spell."
+    "generalEn": "An ending that clears space for a new beginning—not literal death, but profound transformation and letting go of what has run its course."
   },
   {
     "id": 14,
@@ -657,8 +642,7 @@ export const SATURDAY_SISTER_CARDS: SaturdaySisterCard[] = [
       "h": "Take gentle care with allergies, colds, COVID, dizziness, or inner-ear balance today."
     },
     "generalTh": "ความสมดุล ความพอดี และการผสานสิ่งต่าง ๆ อย่างอดทน รักษาใจให้สงบและค่อย ๆ ก้าวไปทีละขั้น",
-    "generalEn": "Balance, moderation, and patient blending—keep your heart calm and move forward steadily one gentle step at a time.",
-    "enDetail": "Today invites you to adapt gracefully to changing situations and the people around you, gently experimenting with new ways until you find the rhythm that feels just right for you.|Collaborate harmoniously with those around you, meet challenges with calm patience, and nurture a healthy work-life balance. Today shines for coordination, negotiation, and soothing disagreements.|Aim for comfortable financial balance—neither overspending nor squeezing yourself so tightly that life loses its joy. Seek the sweet spot in both saving and investing.|Singles: Give yourself gentle patience while waiting for the right person, and focus on cultivating inner balance and peace in your own daily life first. Couples: A harmonious, steady partnership built on gentle compromise and genuine empathy—both of you are learning to adjust to one another with patience and grace.|Take gentle care with allergies, colds, COVID, dizziness, or inner-ear balance today."
+    "generalEn": "Balance, moderation, and patient blending—keep your heart calm and move forward steadily one gentle step at a time."
   },
   {
     "id": 15,
@@ -696,8 +680,7 @@ export const SATURDAY_SISTER_CARDS: SaturdaySisterCard[] = [
       "h": "Be kind to your body by steering clear of unhealthy crutches like heavy drinking, smoking, or self-sabotaging habits, and tend gently to mental strain or stress."
     },
     "generalTh": "การถูกผูกมัดด้วยความอยาก ความกลัว หรือพฤติกรรมเดิม ๆ แต่โซ่เหล่านั้นหลุดได้หากเลือกที่จะเป็นอิสระ",
-    "generalEn": "Feeling bound by cravings, fear, or old loops—yet those chains are looser than they look, and you always hold the choice to walk free.",
-    "enDetail": "Today it is extra easy to get pulled in by tempting distractions or impulses. Watch out for overindulging or getting tangled in habits that are hard to step away from once you give in.|You may feel stuck in an unfulfilling job, overly controlled by a boss, or weighed down by a toxic workplace. Stay alert around unethical offers or shortcuts, and let this awareness nudge you toward healthier change.|Be cautious of debt, overspending, gambling, or high-risk schemes. Guard against scams or financial choices driven by greed or instant gratification.|Singles: Watch out for being drawn to someone who brings turmoil, an exhausting on-and-off cycle, or a connection that quietly drains your emotional well-being. Couples: A bond struggling with control, jealousy, infidelity, unhealthy habits, or emotional heaviness—making you feel tied down or short of breathing room.|Be kind to your body by steering clear of unhealthy crutches like heavy drinking, smoking, or self-sabotaging habits, and tend gently to mental strain or stress."
+    "generalEn": "Feeling bound by cravings, fear, or old loops—yet those chains are looser than they look, and you always hold the choice to walk free."
   },
   {
     "id": 16,
@@ -747,8 +730,7 @@ export const SATURDAY_SISTER_CARDS: SaturdaySisterCard[] = [
       "h": "Stay alert for sudden health flares, accidents, surgical needs, emergencies, or electrical hazards—put safety first today."
     },
     "generalTh": "การพังทลายอย่างฉับพลันของสิ่งที่ไม่มั่นคง แม้ช็อกแต่เปิดทางให้ความจริงและการสร้างใหม่ที่แข็งแรงกว่า",
-    "generalEn": "The sudden collapse of what was never truly steady—shocking at first, yet clearing the rubble so truth and a far stronger foundation can rise.",
-    "enDetail": "Today could bring an unexpected jolt, a sudden mishap, or a heated clash. Stay grounded, breathe deeply, and move through the day with extra mindfulness and care.|A sudden shake-up at work—such as restructuring, a project being canceled, or an unexpected job change. While tense in the moment, it clears the ground so you can build an even stronger path forward.|Guard against sudden financial losses, severe budget shocks, or abrupt changes in cash flow—and steer clear of high-risk investments today.|Singles: An unexpected event may shake up your love life, shifting your single status or shattering old beliefs about love so something far more authentic can emerge. Couples: A sudden turning point, heated argument, or decisive break that reshapes the foundation of your relationship—sometimes a chapter must end so both people can finally breathe freely.|Stay alert for sudden health flares, accidents, surgical needs, emergencies, or electrical hazards—put safety first today."
+    "generalEn": "The sudden collapse of what was never truly steady—shocking at first, yet clearing the rubble so truth and a far stronger foundation can rise."
   },
   {
     "id": 17,
@@ -798,8 +780,7 @@ export const SATURDAY_SISTER_CARDS: SaturdaySisterCard[] = [
       "h": "Mind your waist, lower back, and allergies—and if you have been unwell, gentle recovery is on its way."
     },
     "generalTh": "ความหวัง การเยียวยา และแรงบันดาลใจ หลังพายุผ่านไป แสงสว่างและความศรัทธากลับมาอีกครั้ง",
-    "generalEn": "Hope, gentle healing, and quiet inspiration—after the storm passes, clear starlight and faith return to guide your heart.",
-    "enDetail": "Today brings a lighter, carefree breath—a gentle pause to rest as heavy situations begin to soften. Inspiration and creative flow are sparkling warmly around you.|A wonderfully hopeful sign! Fresh optimism returns to your career, ongoing projects head toward success, and new inspiration lights your path—especially lovely for creative work or roles that heal and uplift others.|Your finances are brightening with hopeful new income prospects and smoother, steadier money management ahead.|Singles: You are opening to a sincere, gentle, and peaceful love filled with hope and mutual understanding—your calm glow naturally attracts the right person. Couples: Your relationship enters a serene, steady season of deeper empathy. Past hurts gently heal, and both of you can see a bright future together.|Mind your waist, lower back, and allergies—and if you have been unwell, gentle recovery is on its way."
+    "generalEn": "Hope, gentle healing, and quiet inspiration—after the storm passes, clear starlight and faith return to guide your heart."
   },
   {
     "id": 18,
@@ -837,8 +818,7 @@ export const SATURDAY_SISTER_CARDS: SaturdaySisterCard[] = [
       "h": "Take extra tender care of your mental and physical well-being—including low moods, anxiety, insomnia, mood swings, stress-related stomachaches, urinary issues, or irregular cycles—and do not hesitate to consult a doctor for proper support."
     },
     "generalTh": "ความไม่ชัดเจน ความกลัว และสิ่งที่ซ่อนในใจ อย่าเพิ่งด่วนสรุป เชื่อสัญชาตญาณแต่ตรวจสอบความจริงด้วย",
-    "generalEn": "Uncertainty, hidden fears, and feelings tucked deep inside—hold off on jumping to conclusions, listen to your intuition, and calmly check the facts too.",
-    "enDetail": "Things may feel foggy or unclear today—stay mindful of misunderstandings, gossip, or people who are not fully transparent. Your emotions may feel extra tender, so pause gently to check in with your feelings and soothe your inner worries.|Work may feel hazy or uncertain right now, with rumors or mixed messages floating around. Double-check communication, stay cautious of misleading offers, and take your time if your career direction feels foggy.|Finances feel a bit unpredictable, with unclear income details or risky temptations. Guard against fraud and avoid making money choices driven purely by anxious emotions.|Singles: You may feel unsure of your own heart or uncertain about where someone else truly stands, sensing unspoken layers or ambiguity in a connection. Couples: Unspoken worries, hidden details, or misunderstandings could cloud your closeness—stay alert for dishonesty and invite gentle, honest clarity.|Take extra tender care of your mental and physical well-being—including low moods, anxiety, insomnia, mood swings, stress-related stomachaches, urinary issues, or irregular cycles—and do not hesitate to consult a doctor for proper support."
+    "generalEn": "Uncertainty, hidden fears, and feelings tucked deep inside—hold off on jumping to conclusions, listen to your intuition, and calmly check the facts too."
   },
   {
     "id": 19,
@@ -876,8 +856,7 @@ export const SATURDAY_SISTER_CARDS: SaturdaySisterCard[] = [
       "h": "Both body and mind feel strong, glowing, and full of vitality—and any lingering illness recovers swiftly."
     },
     "generalTh": "ความสุข ความสำเร็จ และพลังชีวิต ทุกอย่างสว่างชัดเจน เปี่ยมด้วยความมั่นใจและความอบอุ่น",
-    "generalEn": "Pure joy, success, and radiant vitality—everything comes into warm, bright clarity filled with confidence and sunshine.",
-    "enDetail": "Today feels radiant and full of life, with circumstances lining up warmly to bring you genuine happiness. Anything that once felt hidden or hazy is stepping clearly into the light.|A truly glowing sign! Career wins, successful projects, a promotion, or launching a thriving new venture are shining ahead—leaving you genuinely proud and happy with what you do.|Finances are rising brightly with steady income, welcome good fortune, or thriving investments, letting you breathe easy with real peace of mind.|Singles: One of the brightest signs of finding genuine, wholehearted love—a pure, joyful bond as your natural radiance draws the right person straight to you. Couples: A warm, sunlit partnership overflowing with understanding, laughter, and closeness—possibly pointing to marriage, children, or building a joyful home as past clouds dissolve.|Both body and mind feel strong, glowing, and full of vitality—and any lingering illness recovers swiftly."
+    "generalEn": "Pure joy, success, and radiant vitality—everything comes into warm, bright clarity filled with confidence and sunshine."
   },
   {
     "id": 20,
@@ -915,8 +894,7 @@ export const SATURDAY_SISTER_CARDS: SaturdaySisterCard[] = [
       "h": "Recovery from illness is underway, or you may receive important check-up results or a clear medical diagnosis that points you toward healing."
     },
     "generalTh": "การตื่นรู้ การทบทวนอดีต และเสียงเรียกให้ลุกขึ้นสู่ชีวิตใหม่ ให้อภัยและตัดสินใจครั้งสำคัญ",
-    "generalEn": "Awakening, reflecting on the past, and hearing the call to rise into a fresh chapter—forgive gently and make your defining choice.",
-    "enDetail": "Today you may receive important news shaped by the choices and efforts of your past. Everything that felt murky or undecided is finally becoming unmistakably clear.|This is a fitting moment for a decisive career move, launching a new venture, receiving a performance evaluation, or pivoting your path—your outcomes directly honor the effort you have sown.|Finances receive thoughtful review and decisive action—perhaps resolving lingering debts or making a long-term investment decision anchored in honesty and responsibility.|Singles: You may meet someone who sparks a profound shift in your love life—even someone who feels like a deeply familiar soulmate—inviting you to choose a bond that helps you grow. Couples: Your relationship enters a defining turning point, whether deciding on marriage, building a family, or healing long-standing issues. Honestly owning past actions clears the road forward together.|Recovery from illness is underway, or you may receive important check-up results or a clear medical diagnosis that points you toward healing."
+    "generalEn": "Awakening, reflecting on the past, and hearing the call to rise into a fresh chapter—forgive gently and make your defining choice."
   },
   {
     "id": 21,
@@ -954,8 +932,7 @@ export const SATURDAY_SISTER_CARDS: SaturdaySisterCard[] = [
       "h": "Both body and mind feel wonderfully strong, balanced, and complete—filled with bright energy and genuine joy in living."
     },
     "generalTh": "ความสำเร็จสมบูรณ์ การปิดวงจรชีวิต และความรู้สึกเต็มอิ่ม พร้อมเริ่มก้าวต่อไปในระดับใหม่",
-    "generalEn": "Wholehearted completion, closing a meaningful life cycle with deep satisfaction, and standing ready to step into a brand-new level.",
-    "enDetail": "Today is a deeply fulfilling, joyful day. Everything you have poured your heart and effort into is coming together in success—this sweet victory and contentment truly belong to you.|The brightest sign of career fulfillment—reaching a major milestone, completing a big project with stellar results, earning top recognition, or seeing a venture you built flourish beautifully.|Finances reach a rewarding peak of abundance, lasting security, or generous investment returns, giving you a wonderful sense of financial freedom.|Singles: You may meet a truly wholehearted match who brings deep happiness and fulfillment—or discover a radiant, complete love within yourself. Couples: A deeply strong, stable, and harmonious bond built on profound understanding and a bright shared future—pointing toward a joyful marriage, a warm family, or reaching your dearest dreams together.|Both body and mind feel wonderfully strong, balanced, and complete—filled with bright energy and genuine joy in living."
+    "generalEn": "Wholehearted completion, closing a meaningful life cycle with deep satisfaction, and standing ready to step into a brand-new level."
   },
   {
     "id": 22,
@@ -993,8 +970,7 @@ export const SATURDAY_SISTER_CARDS: SaturdaySisterCard[] = [
       "h": "Both body and mind feel healthy, refreshed, and lifted by positive energy—caring for yourself with genuine kindness and gentleness, plus enjoying a wonderfully hearty appetite today."
     },
     "generalTh": "จุดเริ่มต้นของความรักและความรู้สึกดี ๆ หัวใจที่เปิดกว้างและอารมณ์ที่เอ่อล้นด้วยความสุข",
-    "generalEn": "The tender beginning of love and heartfelt warmth—an open heart overflowing with genuine joy.",
-    "enDetail": "Today brings heartwarming moments that truly fill your cup—good news, lovely opportunities, sweet connections, thoughtful gifts, or genuine kindness from the people around you that leaves your heart deeply content.|The beginning of an inspiring new project that brings genuine emotional fulfillment, warm teamwork built on empathy, or discovering work that truly resonates with your heart and spirit.|Finances are in good shape, with the possibility of welcome extra income or joyful spending on things that nurture your heart—using money gratefully and sharing generously.|Singles: A wonderful sign! You are opening up to a sincere, pure new love—a connection brimming with warmth and real potential to blossom happily. Couples: Your relationship overflows with fresh affection, deeper understanding, and growing joy—perhaps starting a tender new chapter or refilling one another's hearts with sweetness.|Both body and mind feel healthy, refreshed, and lifted by positive energy—caring for yourself with genuine kindness and gentleness, plus enjoying a wonderfully hearty appetite today."
+    "generalEn": "The tender beginning of love and heartfelt warmth—an open heart overflowing with genuine joy."
   },
   {
     "id": 23,
@@ -1032,8 +1008,7 @@ export const SATURDAY_SISTER_CARDS: SaturdaySisterCard[] = [
       "h": "Body and mind rest in healthy balance—treatments go smoothly with helpful guidance from a trusted professional, or you enjoy caring for your wellness alongside your partner."
     },
     "generalTh": "ความสัมพันธ์ที่เท่าเทียมและเข้าใจกัน การจับคู่ที่ลงตัวทั้งในความรักและมิตรภาพ",
-    "generalEn": "An equal, understanding partnership—a truly harmonious match in both love and friendship.",
-    "enDetail": "Today flows smoothly with warm backing and helpful support from those around you—an ideal day for negotiations, signing agreements, or deepening cherished relationships.|Harmonious collaboration with colleagues, a rewarding business partnership, or building warm trust with clients and partners—working side by side brings real success.|Joint investments, shared budgeting, or spending happily together with someone you love—finances stay balanced and guided by mutual understanding.|Singles: A radiant sign! You are poised to meet someone with whom you share a deep emotional connection, with real potential to grow into a sincere, equal partnership. Couples: Your bond glows with affection, mutual understanding, and gentle harmony—supporting one another wholeheartedly with warm communication and growing even closer.|Body and mind rest in healthy balance—treatments go smoothly with helpful guidance from a trusted professional, or you enjoy caring for your wellness alongside your partner."
+    "generalEn": "An equal, understanding partnership—a truly harmonious match in both love and friendship."
   },
   {
     "id": 24,
@@ -1071,8 +1046,7 @@ export const SATURDAY_SISTER_CARDS: SaturdaySisterCard[] = [
       "h": "Both body and mind feel happy and well—just go gently on overindulging at the table or waking up with a hangover."
     },
     "generalTh": "การเฉลิมฉลองกับเพื่อน มิตรภาพ และความสุขที่ได้แบ่งปันร่วมกัน",
-    "generalEn": "Celebrating with dear friends, warm camaraderie, and joy made even sweeter when shared.",
-    "enDetail": "Today invites you to socialize, join joyful gatherings, attend celebrations, catch up with friends, or enjoy a wonderfully happy occasion.|Celebrating a rewarding team milestone together or working in an upbeat atmosphere full of camaraderie and support—especially great for teamwork, events, and celebratory projects.|Finances feel bright, with possible extra income from a shared effort or joyful spending on gatherings and celebrations.|Singles: You may spark a sweet romance at a social event or through friends—often a warm love that blossoms naturally from genuine friendship and brings lots of laughter. Couples: Your relationship feels lively, playful, and full of shared celebration—perhaps planning a trip, joining a party, or enjoying more cheerful social outings together.|Both body and mind feel happy and well—just go gently on overindulging at the table or waking up with a hangover."
+    "generalEn": "Celebrating with dear friends, warm camaraderie, and joy made even sweeter when shared."
   },
   {
     "id": 25,
@@ -1122,8 +1096,7 @@ export const SATURDAY_SISTER_CARDS: SaturdaySisterCard[] = [
       "h": "You may feel fatigued, low on energy for self-care, or notice stress showing up as stomach discomfort or restless sleep—give yourself restful breaks and calming activities that soothe your mind."
     },
     "generalTh": "ความเบื่อหน่ายหรือครุ่นคิดจนอาจมองข้ามโอกาสตรงหน้า ลองเปิดใจดูอีกครั้ง",
-    "generalEn": "Restlessness or quiet brooding that can hide a lovely gift right in front of you—pause and look again with an open heart.",
-    "enDetail": "Today you may feel a little bored, burned out, low on motivation, or quietly dissatisfied with how things feel—try gently opening your eyes to the quiet blessings you might be overlooking right beside you.|You may feel uninspired by your routine, low on motivation, or unsure where growth lies at work. Pause kindly to ask what is truly causing this heaviness, and stay open to fresh possibilities.|You may feel less energized about chasing extra income or accidentally overlook a solid opportunity—take a calm moment to review both income and spending thoughtfully.|Singles: Feeling restless with being single or tired of dating could cause you to brush past genuinely kind people stepping into your orbit. Couples: Your relationship may feel a bit routine, less sparkling than before, or tinged with quiet emotional distance. Reach out gently, talk honestly, and rekindle little moments of warmth together.|You may feel fatigued, low on energy for self-care, or notice stress showing up as stomach discomfort or restless sleep—give yourself restful breaks and calming activities that soothe your mind."
+    "generalEn": "Restlessness or quiet brooding that can hide a lovely gift right in front of you—pause and look again with an open heart."
   },
   {
     "id": 26,
@@ -1161,8 +1134,7 @@ export const SATURDAY_SISTER_CARDS: SaturdaySisterCard[] = [
       "h": "Health setbacks or dwelling on past symptoms can feel heavy; practice gentle acceptance and focus on the caring wellness steps you can still take today."
     },
     "generalTh": "ความเสียใจกับสิ่งที่สูญเสียไป แต่ยังมีสิ่งดี ๆ เหลืออยู่ ลองหันกลับมามองสิ่งที่ยังอยู่กับคุณ",
-    "generalEn": "Grieving what has been lost—yet precious blessings still stand right beside you. Gently turn around and notice what remains.",
-    "enDetail": "Even if your heart feels anchored in the past today, please remember that bright, tender blessings are still waiting ahead the moment you feel ready to move gently forward.|Disappointment from a stalled project, a missed chance, or lingering regret over a past slip may be clouding your view of fresh career opportunities quietly waiting nearby.|Financial losses, an investment that missed the mark, or spending you wish you could undo may weigh on your mind—try not to let regret keep you from spotting new ways to earn.|Singles: Still mourning a past ending or nursing old romantic hurt may keep your heart guarded, making it hard to notice the quiet worth of someone sincere approaching you. Couples: Tension, disappointment after an argument, or replaying past mistakes can make it hard to move forward—gentle forgiveness helps both hearts heal.|Health setbacks or dwelling on past symptoms can feel heavy; practice gentle acceptance and focus on the caring wellness steps you can still take today."
+    "generalEn": "Grieving what has been lost—yet precious blessings still stand right beside you. Gently turn around and notice what remains."
   },
   {
     "id": 27,
@@ -1224,8 +1196,7 @@ export const SATURDAY_SISTER_CARDS: SaturdaySisterCard[] = [
       "h": "Both body and mind feel well, possibly benefitting from traditional remedies or soothing self-care routines that bring back the carefree comfort of childhood."
     },
     "generalTh": "ความทรงจำดี ๆ ความไร้เดียงสา และน้ำใจจากอดีตที่หวนกลับมา",
-    "generalEn": "Sweet memories, gentle innocence, and heartfelt kindness from the past returning warmly to comfort you.",
-    "enDetail": "Today brings tender moments that stir warm memories from the past, familiar faces, and comforting atmospheres that feel like home.|An opportunity may arrive through an old friend, or you could revisit a familiar workplace—especially lovely for work involving children, education, or heritage, or drawing wisdom from past experiences.|Finances feel reassuring, with possible income from familiar channels or kind help from people you know—or happy spending on vintage treasures, collectibles, and nostalgic joys.|Singles: You may reconnect with a past flame or feel a warm spark with a childhood friend—a gentle, pure love blooming from deep familiarity and ease. Couples: Your bond feels rich with affection, fond shared memories, and deep closeness—reminiscing warmly over past days while creating sweet new memories together.|Both body and mind feel well, possibly benefitting from traditional remedies or soothing self-care routines that bring back the carefree comfort of childhood."
+    "generalEn": "Sweet memories, gentle innocence, and heartfelt kindness from the past returning warmly to comfort you."
   },
   {
     "id": 28,
@@ -1263,8 +1234,7 @@ export const SATURDAY_SISTER_CARDS: SaturdaySisterCard[] = [
       "h": "Uncertainty around your health routine or feeling overwhelmed by too many wellness options can cause confusion—ask a trusted expert to help you pick one clear plan."
     },
     "generalTh": "ตัวเลือกมากมายและจินตนาการ ระวังภาพลวงตา ต้องแยกฝันออกจากความจริงแล้วเลือกสิ่งที่ลงมือทำได้",
-    "generalEn": "Endless choices and vivid daydreams—watch out for illusions, gently separate fantasy from reality, and choose what you can truly build.",
-    "enDetail": "Your imagination is sparkling brilliantly today with big ideas and dreamy possibilities—just watch out for glittering distractions pulling you off what matters most, and be careful not to get carried away online shopping!|You are bursting with ideas yet still need a concrete action plan, or multiple projects are competing for your attention. Stay grounded around offers that sound almost too good to be true.|Several income or investment paths are tempting you, yet the clearest choice is not obvious yet. Research carefully before committing, and pause before splurging on fleeting luxuries.|Singles: You may have more than one admirer or feel torn about your own heart—take time to look past surface charm or romanticized expectations. Couples: Cloudiness, mixed signals, or outside distractions may stir confusion—pause quietly to listen honestly to your own feelings and your partner's.|Uncertainty around your health routine or feeling overwhelmed by too many wellness options can cause confusion—ask a trusted expert to help you pick one clear plan."
+    "generalEn": "Endless choices and vivid daydreams—watch out for illusions, gently separate fantasy from reality, and choose what you can truly build."
   },
   {
     "id": 29,
@@ -1302,8 +1272,7 @@ export const SATURDAY_SISTER_CARDS: SaturdaySisterCard[] = [
       "h": "Making a heartfelt decision to leave unhealthy habits behind for better wellness, or taking a restorative journey to heal both body and mind."
     },
     "generalTh": "การเดินจากสิ่งที่ไม่เติมเต็มใจ แม้ยากแต่เพื่อตามหาความหมายที่ลึกซึ้งกว่า",
-    "generalEn": "Walking away softly from what no longer fulfills your heart—brave even when tender, in search of deeper meaning.",
-    "enDetail": "Today your heart feels quietly ready to move on from a situation or connection that no longer brings you peace or warmth.|You may be contemplating leaving a current role to follow something closer to your passion, or stepping away from an unfulfilling project. Honor your true feelings and seek a path that genuinely nourishes you.|Choosing to leave old spending habits behind in favor of deeper, lasting security—releasing attachment to mere possessions and investing more in meaningful life experiences.|Singles: You may be walking away gently from a mismatch, or taking quiet time before dating again because you are in a valuable season of rediscovering yourself. Couples: One partner may be quietly wondering whether a relationship that looks fine on the outside still nourishes the heart—inviting both of you to reflect honestly on what truly fulfills your lives.|Making a heartfelt decision to leave unhealthy habits behind for better wellness, or taking a restorative journey to heal both body and mind."
+    "generalEn": "Walking away softly from what no longer fulfills your heart—brave even when tender, in search of deeper meaning."
   },
   {
     "id": 30,
@@ -1341,8 +1310,7 @@ export const SATURDAY_SISTER_CARDS: SaturdaySisterCard[] = [
       "h": "Your appetite is extra cheerful today, so savor good meals while keeping a gentle eye on weight balance."
     },
     "generalTh": "ความพึงพอใจ ความปรารถนาที่เป็นจริง และการได้ลิ้มรสความสุขจากสิ่งที่ตั้งใจทำมา",
-    "generalEn": "Heartfelt contentment, wishes coming true, and savoring the sweet joy of everything you have patiently nurtured.",
-    "enDetail": "Today feels breezy and pleasant, where everything flows effortlessly and welcoming opportunities appear for you to consider—just keep a gentle check on indulgent spending and overeating.|Your career wishes are coming together wonderfully—feeling proud of your achievements, stepping toward a dream role, or perhaps receiving welcome news of a promotion or bonus.|Finances look radiant and secure, bringing income you hoped for and rewarding investments that leave you deeply satisfied with where you stand.|Singles: Your heartfelt wish in love is drawing closer—you may meet someone who feels just like the person you pictured, or see a budding connection blossom just as you hoped. Couples: Your bond glows with joy, deep contentment, and warm mutual understanding—both hearts feeling genuinely fulfilled as shared wishes come to life.|Your appetite is extra cheerful today, so savor good meals while keeping a gentle eye on weight balance."
+    "generalEn": "Heartfelt contentment, wishes coming true, and savoring the sweet joy of everything you have patiently nurtured."
   },
   {
     "id": 31,
@@ -1392,8 +1360,7 @@ export const SATURDAY_SISTER_CARDS: SaturdaySisterCard[] = [
       "h": "Both body and mind glow with health and happiness—feeling lively, cared for, and wrapped in love from those around you."
     },
     "generalTh": "ความสุขของครอบครัวและความสัมพันธ์ที่อบอุ่นมั่นคง ชีวิตที่เติมเต็มทางใจ",
-    "generalEn": "Deep family joy, warm lasting bonds, and a heart genuinely filled to the brim.",
-    "enDetail": "Today is another genuinely happy day filled with warm, loving bonds around you—an ideal time for teamwork and shared efforts, as heartfelt support flows easily.|You feel deep satisfaction and happiness in your work, as unified teamwork brings rewarding outcomes and helps you enjoy a sweet harmony between career and home life.|Finances feel wonderfully abundant and secure, giving you real peace of mind and the joy of spending generously on family and loved ones.|Singles: You are welcoming a deeply fulfilling, steady love—the kind of heartfelt bond where you feel like you have truly met your soulmate and can picture a warm home together. Couples: A deeply happy, strong, and harmonious partnership filled with empathy—pointing toward marriage, building a loving home, welcoming children, or reaching cherished family milestones together.|Both body and mind glow with health and happiness—feeling lively, cared for, and wrapped in love from those around you."
+    "generalEn": "Deep family joy, warm lasting bonds, and a heart genuinely filled to the brim."
   },
   {
     "id": 32,
@@ -1431,8 +1398,7 @@ export const SATURDAY_SISTER_CARDS: SaturdaySisterCard[] = [
       "h": "Both body and mind feel well; since your heart is extra sensitive to your surroundings, nurture your emotional peace through soothing, creative activities."
     },
     "generalTh": "ข่าวดีหรือแรงบันดาลใจน่ารัก ๆ ความอ่อนโยน จินตนาการ และการเปิดรับความรู้สึกใหม่",
-    "generalEn": "Sweet news or tender inspiration—softness, vivid imagination, and opening your heart to fresh feelings.",
-    "enDetail": "The way you spread your wings never has to look just like anyone else's.|Launching a fresh creative project, receiving thoughtful advice from someone experienced, or opening your mind to new viewpoints—especially bright for art, design, counseling, or an inspired new venture.|Fresh financial opportunities or kind support from those around you may brighten your day—let creativity guide new income or gentle small investments.|Singles: You might receive a sweet confession, a charming date invitation, or warm interest from someone new—marking the fresh, sincere start of a gentle romance. Couples: Your bond fills with tenderness, affectionate gestures, and renewed romance—perhaps even bringing joyful relationship news such as a heartfelt proposal.|Both body and mind feel well; since your heart is extra sensitive to your surroundings, nurture your emotional peace through soothing, creative activities."
+    "generalEn": "Sweet news or tender inspiration—softness, vivid imagination, and opening your heart to fresh feelings."
   },
   {
     "id": 33,
@@ -1470,14 +1436,13 @@ export const SATURDAY_SISTER_CARDS: SaturdaySisterCard[] = [
       "h": "Both body and mind feel lively and energetic—keep nurturing your spirit through creative, joyful ways to unwind."
     },
     "generalTh": "คนโรแมนติกที่นำข้อเสนอหรือคำชวนมาให้ ทำตามหัวใจได้ แต่อย่าลืมความเป็นจริง",
-    "generalEn": "A tender romantic bringing a heartfelt invitation or offer—follow your heart warmly while keeping one gentle foot on solid ground.",
-    "enDetail": "Warm, friendly, and gentle toward both people and the world around you.|An exciting creative offer or opportunity involving communication and relationship-building may arrive—a wonderful time to pitch fresh ideas or partner with inspiring visionaries.|Finances look promising, with intriguing investment possibilities or offers arriving through warm connections—stay open-hearted while still checking every detail carefully.|Singles: A sparkling sign! Someone genuinely romantic and sincere may step into your life—matching what your heart has wished for and bringing warm happiness. Couples: Romance, tenderness, and loving gestures blossom richly between you—perhaps sweet surprises or thoughtful gifts that draw your hearts even closer.|Both body and mind feel lively and energetic—keep nurturing your spirit through creative, joyful ways to unwind."
+    "generalEn": "A tender romantic bringing a heartfelt invitation or offer—follow your heart warmly while keeping one gentle foot on solid ground."
   },
   {
     "id": 34,
     "n": "Queen of Cups",
-    "s": "ปากบอก“ไม่เป็นไร” แต่ใจอยากให้เธอดูแล",
-    "sEn": "Your lips say 'I'm fine,' while your heart quietly wishes someone would hold and care for you.",
+    "s": "วันนี้หัวใจอาจอ่อนไหวและอยากได้รับการดูแล ลองเปิดใจบอกความรู้สึกอย่างอ่อนโยนกับคนที่ไว้ใจ",
+    "sEn": "Your heart may feel tender and quietly in need of care today—let yourself share how you feel gently with someone you trust.",
     "v": [
       [
         "ต้องลงรายละเอียดอบ่างรอบคอบ อาจต้องให้คำปรึกษากับทีมงาน",
@@ -1509,8 +1474,7 @@ export const SATURDAY_SISTER_CARDS: SaturdaySisterCard[] = [
       "h": "Both body and mind feel calm and balanced, handling emotions gracefully—self-compassion, quiet meditation, or creative art therapy can feel especially healing."
     },
     "generalTh": "ความเมตตา เห็นอกเห็นใจ และสัญชาตญาณอ่อนโยน ดูแลทั้งใจตัวเองและคนรอบข้าง",
-    "generalEn": "Deep compassion, gentle empathy, and quiet intuition—tending warmly to both your own heart and those around you.",
-    "enDetail": "Your lips say 'I'm fine,' while your heart quietly wishes someone would hold and care for you.|You shine in roles calling for empathy, gentle communication, and caring for others—such as counseling, psychology, art, or healing—connecting deeply with both colleagues and clients.|Finances remain steady and secure, with warm spending on emotional joy or helping others kindly—and intuitive investments can turn out nicely.|Singles: You naturally attract someone gentle, empathetic, and deeply understanding, while your own heart stands ready to offer sincere, pure affection. Couples: A deeply warm, secure partnership overflowing with love, empathy, and emotional support—both of you caring tenderly for each other's hearts.|Both body and mind feel calm and balanced, handling emotions gracefully—self-compassion, quiet meditation, or creative art therapy can feel especially healing."
+    "generalEn": "Deep compassion, gentle empathy, and quiet intuition—tending warmly to both your own heart and those around you."
   },
   {
     "id": 35,
@@ -1572,8 +1536,7 @@ export const SATURDAY_SISTER_CARDS: SaturdaySisterCard[] = [
       "h": "Body and mind rest in admirable balance, allowing you to navigate stress and emotions with calm grace."
     },
     "generalTh": "ความสุขุมทางอารมณ์ ใจเย็น มีวุฒิภาวะ เข้าใจความรู้สึกและนำด้วยความเมตตา",
-    "generalEn": "Emotional composure, steady calm, and wise maturity—understanding feelings deeply and leading with quiet kindness.",
-    "enDetail": "Nobody quite realizes just how gracefully you keep your deepest feelings composed.|You step into a composed leadership role requiring emotional intelligence and gentle mediation—ideal for executives, counselors, therapists, or creative leaders.|Finances stand steady and well-managed—you make wise money decisions guided by both calm logic and strong intuition.|Singles: You draw in someone emotionally mature, steady, and comforting to lean on—a gentle connection rich in empathy and kindness. Couples: Your relationship feels deeply loving, understanding, and emotionally anchored, with one partner offering steady wisdom and heartfelt support.|Body and mind rest in admirable balance, allowing you to navigate stress and emotions with calm grace."
+    "generalEn": "Emotional composure, steady calm, and wise maturity—understanding feelings deeply and leading with quiet kindness."
   },
   {
     "id": 36,
@@ -1611,8 +1574,7 @@ export const SATURDAY_SISTER_CARDS: SaturdaySisterCard[] = [
       "h": "Body and mind feel strong and energized—a wonderful day to get moving or launch a fresh wellness routine."
     },
     "generalTh": "ประกายไฟแห่งแรงบันดาลใจ การเริ่มต้นโปรเจกต์ใหม่ด้วยพลังและความกระตือรือร้น",
-    "generalEn": "A bright spark of inspiration—launching a fresh new venture with bold energy and joyful enthusiasm.",
-    "enDetail": "Fresh opportunities are pouring in nonstop!|Kicking off an exciting new project, stepping into an inspiring role, showing your leadership spark, or launching a bold new venture with real potential to flourish.|Promising new ways to earn appear, or you feel energized to invest in something you truly love and build prosperity with your own hands.|Singles: You may meet someone who ignites an instant spark of excitement—a lively romance that begins quickly and radiates bright energy. Couples: Your bond springs back to vibrant life with shared creative inspiration and rekindled passion.|Body and mind feel strong and energized—a wonderful day to get moving or launch a fresh wellness routine."
+    "generalEn": "A bright spark of inspiration—launching a fresh new venture with bold energy and joyful enthusiasm."
   },
   {
     "id": 37,
@@ -1662,8 +1624,7 @@ export const SATURDAY_SISTER_CARDS: SaturdaySisterCard[] = [
       "h": "Planning positive lifestyle upgrades such as starting a new workout routine or taking a restorative trip to recharge your body."
     },
     "generalTh": "การวางแผนและเลือกทิศทาง คุณยืนอยู่ในจุดที่ต้องตัดสินใจก้าวสู่โลกกว้าง",
-    "generalEn": "Thoughtful planning and choosing your horizon—you stand at the threshold ready to step bravely into the wider world.",
-    "enDetail": "Never leave everything waiting in the future, because today is what shapes it.|You are mapping out business growth, exploring new career horizons, or even considering working in a new location—a great time for strategic planning and seeking rewarding collaborations.|Focusing on long-term investment planning, researching fresh financial avenues, and looking at ways to expand your income—study every option calmly before jumping in.|Singles: Weighing your romantic choices thoughtfully, or picturing travel that might introduce you to someone new from afar—seeking a bond that helps you grow. Couples: Planning an exciting future side by side—whether moving in together, traveling, or building a family—supported by open, thoughtful communication.|Planning positive lifestyle upgrades such as starting a new workout routine or taking a restorative trip to recharge your body."
+    "generalEn": "Thoughtful planning and choosing your horizon—you stand at the threshold ready to step bravely into the wider world."
   },
   {
     "id": 38,
@@ -1701,8 +1662,7 @@ export const SATURDAY_SISTER_CARDS: SaturdaySisterCard[] = [
       "h": "Both body and mind feel strong and energized—a refreshing getaway or outdoor activities will lift your well-being even higher."
     },
     "generalTh": "การขยายตัวและการรอผลลัพธ์ แผนที่วางไว้เริ่มเดินหน้า ให้มองไกลไปข้างหน้า",
-    "generalEn": "Expansion and watching your efforts take shape—the plans you set in motion are rolling forward, so lift your gaze toward the bright horizon.",
-    "enDetail": "Expansion and watching your efforts take shape—the plans you set in motion are rolling forward, so lift your gaze toward the bright horizon.|Your business or work is expanding, and current projects are advancing smoothly—perhaps even bringing international opportunities or reaching broader markets in a season of steady growth.|Finances are rising nicely as earlier investments begin to pay off, or unexpected new income channels open up.|Singles: You may meet someone from another place or step into a connection that brings travel and broadens your horizons—seeking love that grows alongside your dreams. Couples: Your relationship is moving forward with steady shared plans for the future—perhaps traveling together or growing your family.|Both body and mind feel strong and energized—a refreshing getaway or outdoor activities will lift your well-being even higher."
+    "generalEn": "Expansion and watching your efforts take shape—the plans you set in motion are rolling forward, so lift your gaze toward the bright horizon."
   },
   {
     "id": 39,
@@ -1752,8 +1712,7 @@ export const SATURDAY_SISTER_CARDS: SaturdaySisterCard[] = [
       "h": "Both body and mind feel wonderfully relaxed and healthy—resting at home or spending cozy time with family restores your energy beautifully."
     },
     "generalTh": "การเฉลิมฉลอง ความมั่นคง และบ้านที่อบอุ่น ผลสำเร็จที่ควรภูมิใจ",
-    "generalEn": "Joyful celebration, warm stability, and a comforting home—a milestone of hard-earned happiness to cherish proudly.",
-    "enDetail": "True happiness isn't owning everything—it is cherishing the quiet beauty of what you already hold.|Celebrating a meaningful team success in a warm, collaborative atmosphere—also especially auspicious for home-based businesses or work building lasting long-term stability.|Finances feel steady and secure, possibly bringing welcome extra income to celebrate or invest in property and lasting comfort.|Singles: A wonderful sign! You may meet a love with true potential for stability and family, or cross paths with someone special at a joyful gathering or celebration. Couples: Your partnership glows with joy, harmony, and security—pointing toward engagement, marriage, building a home, or welcoming children into a warm, lasting chapter.|Both body and mind feel wonderfully relaxed and healthy—resting at home or spending cozy time with family restores your energy beautifully."
+    "generalEn": "Joyful celebration, warm stability, and a comforting home—a milestone of hard-earned happiness to cherish proudly."
   },
   {
     "id": 40,
@@ -1791,8 +1750,7 @@ export const SATURDAY_SISTER_CARDS: SaturdaySisterCard[] = [
       "h": "Health may feel slightly off-balance from high stress and tension—find healthy ways to blow off steam and care kindly for both body and mind."
     },
     "generalTh": "การแข่งขันและความขัดแย้งเล็ก ๆ ความคิดที่ต่างกันซึ่งต้องจัดการให้ลงตัว",
-    "generalEn": "Spirited competition and small frictions—differing viewpoints colliding until you gently guide them into harmony.",
-    "enDetail": "Sometimes getting on the same page takes a few lively squabbles first!|You may run into clashes with colleagues or spirited competition on a project, requiring patient discussion to reach common ground and steady energy to sort through the noise.|Finances meet a few bumpy moments or disagreements over spending—perhaps competing for an opportunity or sorting out shared costs calmly.|Singles: You may notice friction in your friend circle or too many competing voices around your love life stirring unnecessary confusion. Couples: Clashing viewpoints, emotional friction, or petty arguments may surface—inviting gentle effort, patience, and real listening to find peace again.|Health may feel slightly off-balance from high stress and tension—find healthy ways to blow off steam and care kindly for both body and mind."
+    "generalEn": "Spirited competition and small frictions—differing viewpoints colliding until you gently guide them into harmony."
   },
   {
     "id": 41,
@@ -1842,8 +1800,7 @@ export const SATURDAY_SISTER_CARDS: SaturdaySisterCard[] = [
       "h": "Both body and mind glow with vibrant health and energy, letting you feel genuinely proud of how well you care for yourself."
     },
     "generalTh": "ชัยชนะ การยอมรับ และความภาคภูมิใจ ความพยายามของคุณถูกมองเห็น",
-    "generalEn": "Well-earned victory, warm recognition, and heartfelt pride—every quiet effort you poured in is finally being seen and celebrated.",
-    "enDetail": "The finish line never runs to meet us—we are the ones who boldly run toward it.|Shining career success! Your project hits its goal wonderfully, bringing well-earned recognition, praise from leadership, a promotion, or a chance to lead your team proudly.|Finances feel bright and secure, perhaps bringing a bonus or special reward for your dedication—investments flourish and you feel genuinely proud of your progress.|Singles: You are radiating confidence and drawing the right person in—someone who truly admires your journey and brings real joy and pride to your heart. Couples: A joyful bond overflowing with mutual pride and shared celebration—possibly announcing happy news like an engagement, wedding, or a bright milestone together.|Both body and mind glow with vibrant health and energy, letting you feel genuinely proud of how well you care for yourself."
+    "generalEn": "Well-earned victory, warm recognition, and heartfelt pride—every quiet effort you poured in is finally being seen and celebrated."
   },
   {
     "id": 42,
@@ -1881,8 +1838,7 @@ export const SATURDAY_SISTER_CARDS: SaturdaySisterCard[] = [
       "h": "Your body may be fighting off a stubborn symptom or asking for steady determination as you nurse both body and mind back to strength."
     },
     "generalTh": "การปกป้องจุดยืนและความกล้ายืนหยัด แม้จะถูกท้าทายรอบด้าน",
-    "generalEn": "Standing firm in your truth and defending your ground with quiet courage, even when challenges press in from all sides.",
-    "enDetail": "The strongest person in the room is simply the one who refuses to stop trying.|You may face lively competition at work, rivals eyeing your spot, or critiques of your project—calling on you to stand calmly by your ideas and prove your true worth.|Finances face a few tests or competitive pressure, asking you to guard your resources thoughtfully against avoidable risks.|Singles: You may feel like you are competing with others for someone's affection, or working hard to show your sincere value in love. Couples: Your bond may face disagreements or outside hurdles asking you to protect what you share—soften stubborn pride and talk gently to find a way through together.|Your body may be fighting off a stubborn symptom or asking for steady determination as you nurse both body and mind back to strength."
+    "generalEn": "Standing firm in your truth and defending your ground with quiet courage, even when challenges press in from all sides."
   },
   {
     "id": 43,
@@ -1920,8 +1876,7 @@ export const SATURDAY_SISTER_CARDS: SaturdaySisterCard[] = [
       "h": "Body and mind feel lively and resilient, and any recovery from illness moves ahead swiftly."
     },
     "generalTh": "ความรวดเร็ว ข่าวสาร และการเดินหน้าอย่างฉับไว ทุกอย่างเคลื่อนไหวเร็วขึ้น",
-    "generalEn": "Swift momentum, arriving messages, and rapid forward motion—everything is picking up speed in your favor.",
-    "enDetail": "Everything is happening at lightning speed right now!|Work accelerates rapidly with sudden opportunities, welcome project news, or quick business travel—ideal for fast-paced roles, swift decisions, communications, and logistics.|Cash flow moves briskly with quick incoming funds or time-sensitive investment chances—act promptly while still pausing long enough to check the details.|Singles: Love may arrive like a delightful surprise—meeting someone who makes your heart skip a beat as your connection blossoms rapidly. Couples: Your relationship picks up bright momentum with clearer communication, fun trips together, and fresh energy breathing life back into quiet routines.|Body and mind feel lively and resilient, and any recovery from illness moves ahead swiftly."
+    "generalEn": "Swift momentum, arriving messages, and rapid forward motion—everything is picking up speed in your favor."
   },
   {
     "id": 44,
@@ -1959,8 +1914,7 @@ export const SATURDAY_SISTER_CARDS: SaturdaySisterCard[] = [
       "h": "Body and mind may feel weary from carrying so much for so long, yet your spirit to recover stays strong—please prioritize genuine rest and ease up on built-up stress."
     },
     "generalTh": "ความอดทนและความระมัดระวังหลังผ่านมาหลายอย่าง ใกล้ถึงเส้นชัยแล้ว อย่าเพิ่งท้อ",
-    "generalEn": "Quiet resilience and watchful endurance after coming so far—you are almost at the finish line, so please don't lose heart now.",
-    "enDetail": "Strength: fighting through the work. Weakness: the work keeps fighting right back!|You have worked so hard and are nearly at the finish line of an important project, with just one last hurdle left to clear—steady patience and care for your team will carry you home.|Finances ask for patience and careful protection—just a few remaining hurdles to clear before steadier ground arrives.|Singles: Past hurts may naturally make you cautious before opening your heart again, yet deep down you remain willing to welcome the right person when they feel truly safe. Couples: Your relationship has weathered difficult storms and is moving into steadier waters, though small issues still ask for teamwork as you protect your bond together.|Body and mind may feel weary from carrying so much for so long, yet your spirit to recover stays strong—please prioritize genuine rest and ease up on built-up stress."
+    "generalEn": "Quiet resilience and watchful endurance after coming so far—you are almost at the finish line, so please don't lose heart now."
   },
   {
     "id": 45,
@@ -1998,8 +1952,7 @@ export const SATURDAY_SISTER_CARDS: SaturdaySisterCard[] = [
       "h": "Overwork and accumulated stress can take a real toll on body and mind—give yourself permission to pause, stretch, move gently, and truly unwind."
     },
     "generalTh": "ภาระหนักและความรับผิดชอบที่มากเกินไป ถึงเวลาแบ่งงานหรือวางบางอย่างลง",
-    "generalEn": "Heavy burdens and carrying more than your share—it is finally time to share the load or gently set some things down.",
-    "enDetail": "Just because you are strong enough to carry it all does not mean it isn't heavy.|You are carrying far too much on your own shoulders—heavy responsibilities or overflowing assignments leaving you drained. Please consider delegating or setting down tasks that do not belong solely to you.|Heavy bills, debts, or financial obligations may feel suffocating right now—map out a calm plan and look for practical ways to lighten the load.|Singles: You may still be carrying emotional baggage from the past or personal stresses that leave little space to open your heart to someone new. Couples: One partner may be carrying too much of the emotional or practical weight, leaving them exhausted—talk openly and share the load warmly together.|Overwork and accumulated stress can take a real toll on body and mind—give yourself permission to pause, stretch, move gently, and truly unwind."
+    "generalEn": "Heavy burdens and carrying more than your share—it is finally time to share the load or gently set some things down."
   },
   {
     "id": 46,
@@ -2037,8 +1990,7 @@ export const SATURDAY_SISTER_CARDS: SaturdaySisterCard[] = [
       "h": "Both body and mind feel strong and energized, filling you with cheerful motivation to move your body and try fresh healthy habits."
     },
     "generalTh": "ความกระตือรือร้นของผู้เริ่มต้น ไอเดียใหม่ ๆ และการสำรวจความเป็นไปได้",
-    "generalEn": "Beginner's enthusiasm, sparkling fresh ideas, and joyfully exploring brand-new possibilities.",
-    "enDetail": "Setting off to explore the wide, bright world!|Welcome news about a new role, an inspiring project, or a fresh chance to flex your creativity—you feel eager to learn and grow, especially in marketing, exploration, media, or new ventures.|Exciting fresh income ideas, interesting investments, or bright offers spark your curiosity—channel your enthusiasm into smart research before leaping in.|Singles: A cheerful message from someone you admire, or crossing paths with a lively newcomer—starting a fresh romance fueled by curiosity and bright energy. Couples: Playful spark returns to your relationship through trying fun new activities together or planning an exciting getaway.|Both body and mind feel strong and energized, filling you with cheerful motivation to move your body and try fresh healthy habits."
+    "generalEn": "Beginner's enthusiasm, sparkling fresh ideas, and joyfully exploring brand-new possibilities."
   },
   {
     "id": 47,
@@ -2076,8 +2028,7 @@ export const SATURDAY_SISTER_CARDS: SaturdaySisterCard[] = [
       "h": "Body and mind feel vibrant with plenty of stamina for active workouts or energizing wellness upgrades."
     },
     "generalTh": "พลังงานพุ่งแรง ชอบผจญภัย และกล้าตัดสินใจ แต่ระวังความหุนหันพลันแล่น",
-    "generalEn": "Blazing energy, bold adventure, and fearless action—just keep a gentle rein on impatience and haste.",
-    "enDetail": "Focused, determined, and blazing with passion!|An exciting opportunity calling for bold drive, business travel, or launching a high-energy project is arriving—ideal for sales, marketing, entrepreneurship, and travel-oriented work.|Money moves swiftly with quick incoming funds or fast-moving investment options—embrace good chances while still checking the risks calmly.|Singles: You may meet someone magnetic, spirited, and adventure-loving—sparks fly rapidly, just stay mindful of pacing and consistency. Couples: Your bond bursts with adventure, lively new shared hobbies, travel plans, or bold changes that bring vivid color back into your relationship.|Body and mind feel vibrant with plenty of stamina for active workouts or energizing wellness upgrades."
+    "generalEn": "Blazing energy, bold adventure, and fearless action—just keep a gentle rein on impatience and haste."
   },
   {
     "id": 48,
@@ -2115,14 +2066,13 @@ export const SATURDAY_SISTER_CARDS: SaturdaySisterCard[] = [
       "h": "Both body and mind feel wonderful, energized, and well-equipped to handle stress smoothly."
     },
     "generalTh": "ความมั่นใจ เสน่ห์ และความอบอุ่น ผู้นำที่มีพลังบวกและความคิดสร้างสรรค์",
-    "generalEn": "Radiant confidence, magnetic warmth, and sunny charm—a creative leader whose positive glow lifts everyone nearby.",
-    "enDetail": "Shining with unstoppable radiance!|Shining brightly in your career! You drive projects forward effortlessly and inspire everyone around you—wonderful for leadership, entrepreneurship, creative work, PR, or roles where warm charisma leads the way.|Finances stay healthy and steady, powered by your creativity, initiative, and confident focus.|Singles: Your warm, radiant confidence draws in lively, adventurous admirers who are effortlessly charmed by your genuine glow. Couples: A joyful, passionate bond full of laughter and mutual encouragement—inspiring each other to reach shared dreams happily.|Both body and mind feel wonderful, energized, and well-equipped to handle stress smoothly."
+    "generalEn": "Radiant confidence, magnetic warmth, and sunny charm—a creative leader whose positive glow lifts everyone nearby."
   },
   {
     "id": 49,
     "n": "King of Wands",
-    "s": "คนฉลาดอย่างแท้จริงจะมองไปยังอนาคต –ขงเบ้ง-",
-    "sEn": "\"The truly wise always keep their eyes on the future.\" — Zhuge Liang",
+    "s": "มองภาพระยะยาวอย่างมีวิสัยทัศน์ แล้วเดินหน้าลงมือทำตามเป้าหมายด้วยความมั่นใจ",
+    "sEn": "Keep your eyes on the bigger vision ahead and move forward toward your goals with steady confidence.",
     "v": [
       [
         "ปรับตัวเก่ง ฉลาด ความสามารถสูง เอาตัวรอดได้ทุกสถานการณ์",
@@ -2154,8 +2104,7 @@ export const SATURDAY_SISTER_CARDS: SaturdaySisterCard[] = [
       "h": "Body and mind feel strong and energized, managing stress effectively as you stay firmly in charge of your own well-being."
     },
     "generalTh": "ผู้นำที่มีวิสัยทัศน์ กล้าหาญและสร้างแรงบันดาลใจ ลงมือทำเพื่อเป้าหมายใหญ่",
-    "generalEn": "A bold visionary leader—courageous, inspiring, and taking decisive action toward grand goals.",
-    "enDetail": "\"The truly wise always keep their eyes on the future.\" — Zhuge Liang|Remarkable success in leadership or executive roles—inspiring your team with bold vision and moving big projects smoothly forward. Ideal for founders, managers, CEOs, and courageous leaders.|Finances stand impressively strong, backed by bold yet shrewd investment choices that yield rewarding long-term growth.|Singles: You attract someone charismatic, confident, and leadership-minded—or your own radiant leadership energy effortlessly turns heads. Couples: A passionate, dependable bond where one partner inspires the relationship forward—or both stand strong as confident, supportive pillars for one another.|Body and mind feel strong and energized, managing stress effectively as you stay firmly in charge of your own well-being."
+    "generalEn": "A bold visionary leader—courageous, inspiring, and taking decisive action toward grand goals."
   },
   {
     "id": 50,
@@ -2193,8 +2142,7 @@ export const SATURDAY_SISTER_CARDS: SaturdaySisterCard[] = [
       "h": "Both body and mind feel bright and sharp—making clear-headed wellness choices or discovering a sensible, effective path to care for your health."
     },
     "generalTh": "ความคิดที่ชัดเจน ความจริง และความก้าวหน้าทางปัญญา จุดเริ่มต้นของการตัดสินใจที่แม่นยำ",
-    "generalEn": "Mental clarity, honest truth, and a sharp intellectual breakthrough—the fresh starting point for clear, accurate decisions.",
-    "enDetail": "If we never take the first step today, tomorrow's success can never begin.|Kicking off a sharp new project calling for intellect and fresh ideas, gaining a breakthrough insight that leads to success, making a decisive career move, or stepping into an intellectually stimulating role.|Promising new investments calling for sharp analysis, solving a money puzzle through clear thinking, or receiving a transparent, worthwhile financial offer.|Singles: Welcome clarity shines on your love life—or you meet someone with whom you can exchange thoughts openly and honestly, sparking a connection built on intellect and understanding. Couples: Your relationship enters a refreshing phase of clear, honest conversation to resolve lingering matters or make important decisions together for your future.|Both body and mind feel bright and sharp—making clear-headed wellness choices or discovering a sensible, effective path to care for your health."
+    "generalEn": "Mental clarity, honest truth, and a sharp intellectual breakthrough—the fresh starting point for clear, accurate decisions."
   },
   {
     "id": 51,
@@ -2232,8 +2180,7 @@ export const SATURDAY_SISTER_CARDS: SaturdaySisterCard[] = [
       "h": "Weighing two different treatment or wellness options—consult a trusted specialist to help bring calm clarity."
     },
     "generalTh": "ทางเลือกที่ยากและการตัดสินใจไม่ได้ การปิดตาตัวเองเพื่อพักจากความจริง",
-    "generalEn": "A difficult crossroads and quiet hesitation—pausing with closed eyes to catch your breath before facing the truth.",
-    "enDetail": "We seem to be speaking past each other—what language are we even using today?|You stand at an important workplace crossroads—perhaps weighing two equally tempting roles or projects, navigating clashing viewpoints with colleagues, or hesitating to face a tricky issue head-on.|Facing a financial choice between two investments or debt plans that look equally balanced—take calm time to gather every fact before committing.|Singles: Feeling uncertain of your own heart, torn between two admirers, or quietly holding back from opening up to new love. Couples: Facing a tough relationship crossroads—wondering how to compromise or which way to go, perhaps holding back from talking honestly about what truly hurts.|Weighing two different treatment or wellness options—consult a trusted specialist to help bring calm clarity."
+    "generalEn": "A difficult crossroads and quiet hesitation—pausing with closed eyes to catch your breath before facing the truth."
   },
   {
     "id": 52,
@@ -2271,8 +2218,7 @@ export const SATURDAY_SISTER_CARDS: SaturdaySisterCard[] = [
       "h": "Emotional grief and stress can weigh heavily on your body today—please hold your heart gently and make mental and emotional care your top priority."
     },
     "generalTh": "ความเจ็บปวดและอกหัก ความเสียใจที่ต้องผ่านไปเพื่อเยียวยา",
-    "generalEn": "Heartache and honest sorrow—a painful truth you must gently pass through so genuine healing can begin.",
-    "enDetail": "The one who spoke rarely remembers, while the one who heard never quite forgets.|Facing workplace disappointment—such as a stalled project, feeling let down by a colleague, unwelcome job news, or even stepping away from a role.|Navigating a painful financial setback, a disappointing investment, or dishonesty—move extra carefully with every money decision right now.|Singles: Still nursing deep ache from a painful past breakup, or feeling bruised by disappointment in a budding connection. Couples: A tender crisis point marked by sharp arguments, betrayal, or parting ways—a genuinely painful chapter that calls for deep self-compassion.|Emotional grief and stress can weigh heavily on your body today—please hold your heart gently and make mental and emotional care your top priority."
+    "generalEn": "Heartache and honest sorrow—a painful truth you must gently pass through so genuine healing can begin."
   },
   {
     "id": 53,
@@ -2310,8 +2256,7 @@ export const SATURDAY_SISTER_CARDS: SaturdaySisterCard[] = [
       "h": "Your body truly asks for proper rest to recover from illness or accumulated stress—prioritize deep sleep and gentle ways to unwind."
     },
     "generalTh": "การพักผ่อนและฟื้นฟู หยุดพักทั้งกายและใจก่อนกลับมาเข้มแข็งอีกครั้ง",
-    "generalEn": "Deep rest and gentle recovery—pausing both body and mind so you can return refreshed and strong again.",
-    "enDetail": "You have truly reached a moment that calls for real, restorative rest.|You may feel genuinely worn out from work and deeply ready for real rest—stepping back from a heavy project or taking leave to recharge, while quietly reviewing your plans.|Pause big investment choices and unnecessary splurges—take a calm breath to organize your budget gently and give your mind a break from money worries.|Singles: Taking a peaceful break from dating to soothe your heart from past experiences and quietly clarify what you truly wish for in love. Couples: After recent friction, both hearts appreciate calm breathing room to rest, soften, and reflect lovingly on your bond.|Your body truly asks for proper rest to recover from illness or accumulated stress—prioritize deep sleep and gentle ways to unwind."
+    "generalEn": "Deep rest and gentle recovery—pausing both body and mind so you can return refreshed and strong again."
   },
   {
     "id": 54,
@@ -2349,8 +2294,7 @@ export const SATURDAY_SISTER_CARDS: SaturdaySisterCard[] = [
       "h": "Conflict, stress, and feeling defeated can drag your energy down—make deliberate space to release tension and care kindly for your mind."
     },
     "generalTh": "ความขัดแย้ง ชัยชนะที่ไม่คุ้มค่า และบรรยากาศตึงเครียด",
-    "generalEn": "Friction, hollow victories, and lingering tension—pause and ask whether winning the argument is worth losing your peace.",
-    "enDetail": "Today could bring friction or pushback from others—watch out for stubborn pride or ego running so high that it leaves lasting cracks.|Facing unfair competition, escalating office clashes, or feeling undermined by coworkers or rivals—leaving you tempted to walk away feeling drained.|Guard against financial losses from trickery, unfair deals, or impulsive choices made mid-argument—read every contract and agreement with extra care.|Singles: Watch out for someone overly competitive or a connection full of exhausting bickering that steals your peace of mind. Couples: Tense arguments, sharp words, and holding grudges threaten your closeness—softening pride before words wound too deeply protects your bond.|Conflict, stress, and feeling defeated can drag your energy down—make deliberate space to release tension and care kindly for your mind."
+    "generalEn": "Friction, hollow victories, and lingering tension—pause and ask whether winning the argument is worth losing your peace."
   },
   {
     "id": 55,
@@ -2388,8 +2332,7 @@ export const SATURDAY_SISTER_CARDS: SaturdaySisterCard[] = [
       "h": "Your body is steadily recovering, or you are shifting into healthier daily habits—a gentle season of resting and healing your mind from stress."
     },
     "generalTh": "การเปลี่ยนผ่านไปสู่ช่วงที่สงบกว่า ทิ้งปัญหาไว้ข้างหลังและค่อย ๆ เดินต่อ",
-    "generalEn": "Transitioning gently toward calmer waters—leaving heavy storms behind and gliding steadily forward.",
-    "enDetail": "Things may feel a little rough today—giving yourself space to step back, breathe, and regroup before taking action will serve you much better.|Leaving a draining workplace or stressful project behind for calmer shores—perhaps changing jobs, switching teams, or taking a business trip that brings fresh peace and growth.|Finances begin easing out of a tight spot as you find workable solutions for debt and shift steadily toward calmer stability.|Singles: Gently stepping past old heartbreak and opening your heart toward a calmer, steadier love ahead. Couples: Moving past a difficult season together, untangling past friction, and sailing toward deeper peace—perhaps taking a soothing trip to reconnect.|Your body is steadily recovering, or you are shifting into healthier daily habits—a gentle season of resting and healing your mind from stress."
+    "generalEn": "Transitioning gently toward calmer waters—leaving heavy storms behind and gliding steadily forward."
   },
   {
     "id": 56,
@@ -2427,8 +2370,7 @@ export const SATURDAY_SISTER_CARDS: SaturdaySisterCard[] = [
       "h": "Hiding from worries or carrying quiet stress and guilt wears down your health—face what troubles you gently and honestly so you can breathe freely again."
     },
     "generalTh": "กลยุทธ์ ความลับ หรือการหลบเลี่ยง ระวังความไม่ซื่อสัตย์และอย่าหลอกตัวเอง",
-    "generalEn": "Clever strategy, secrecy, or slipping away—stay alert for dishonesty around you, and remember to stay completely honest with yourself too.",
-    "enDetail": "Keep your radar sharp today—a smooth talker or trickster could cross your path.|Stay alert for unfair competition, idea-borrowing, or shady office behavior—guard sensitive details and read contracts closely, and check honestly whether you yourself are dodging any tough duty.|Be extra vigilant with your money against fraud, theft, or unclear transactions—review statements and receipts thoroughly.|Singles: Watch out for someone insincere or trying to charm you for self-interest—take your time getting to know their actions, not just their words. Couples: Hidden truths, dishonesty, infidelity, or secrecy may strain trust—courageous, open conversation is essential to clear the air.|Hiding from worries or carrying quiet stress and guilt wears down your health—face what troubles you gently and honestly so you can breathe freely again."
+    "generalEn": "Clever strategy, secrecy, or slipping away—stay alert for dishonesty around you, and remember to stay completely honest with yourself too."
   },
   {
     "id": 57,
@@ -2466,8 +2408,7 @@ export const SATURDAY_SISTER_CARDS: SaturdaySisterCard[] = [
       "h": "Stress, anxiety, and feeling trapped weigh heavily on body and mind—ease the pressure gently and explore fresh angles for caring for your health."
     },
     "generalTh": "ความรู้สึกติดกับและถูกจำกัด ซึ่งส่วนใหญ่เกิดจากความคิดของตัวเอง ทางออกมีอยู่เสมอ",
-    "generalEn": "Feeling trapped and hemmed in—when most of the bindings live inside anxious thoughts, and a gentle way out is always waiting.",
-    "enDetail": "The only thing we truly have to fear is fear itself.|Feeling stuck in an unfulfilling job yet afraid to pivot, boxed in by self-doubt or workplace pressure—pause gently to check which walls are real and which live only in anxious thoughts.|Feeling hemmed in by debt or limited cash flow—even when choices seem scarce, stepping back calmly often reveals an exit you haven't noticed yet.|Singles: Feeling caught in familiar dating loops or held back by old fears of getting hurt again, keeping you from taking a gentle chance on new love. Couples: Feeling cramped, restricted, or stuck on an unresolved pattern where neither of you feels brave enough to speak openly yet.|Stress, anxiety, and feeling trapped weigh heavily on body and mind—ease the pressure gently and explore fresh angles for caring for your health."
+    "generalEn": "Feeling trapped and hemmed in—when most of the bindings live inside anxious thoughts, and a gentle way out is always waiting."
   },
   {
     "id": 58,
@@ -2505,8 +2446,7 @@ export const SATURDAY_SISTER_CARDS: SaturdaySisterCard[] = [
       "h": "Chronic stress, anxiety, and sleepless nights can take a real toll—please care tenderly for your nervous system and reach out to a doctor or counselor whenever you need extra support."
     },
     "generalTh": "ความกังวลและความวิตกยามค่ำคืน ความคิดที่หนักกว่าความเป็นจริง",
-    "generalEn": "Late-night worry and racing anxious thoughts—remember gently that fears in the dark almost always feel far heavier than daylight reality.",
-    "enDetail": "Out of nowhere, worries pop up and steal your sleep tonight.|Intense workplace anxiety—fearing mistakes, setbacks, or uncertain outcomes—putting heavy pressure on your shoulders and draining your focus.|Deep worry over debts, expenses, or financial security keeping your mind racing late into the night.|Singles: Aching over past romantic regret or feeling deeply anxious about opening your heart again for fear of repeating old pain. Couples: Heavy worry about your shared future, fragile trust, or lingering guilt weighing painfully on your heart.|Chronic stress, anxiety, and sleepless nights can take a real toll—please care tenderly for your nervous system and reach out to a doctor or counselor whenever you need extra support."
+    "generalEn": "Late-night worry and racing anxious thoughts—remember gently that fears in the dark almost always feel far heavier than daylight reality."
   },
   {
     "id": 59,
@@ -2556,8 +2496,7 @@ export const SATURDAY_SISTER_CARDS: SaturdaySisterCard[] = [
       "h": "Physical or emotional exhaustion reaching its peak—please do not carry this alone; seek prompt care from a doctor or trusted professional."
     },
     "generalTh": "จุดจบที่เจ็บปวดแต่เป็นการสิ้นสุดอย่างแท้จริง หลังจากนี้คือรุ่งอรุณใหม่",
-    "generalEn": "A painful rock-bottom ending that truly closes the chapter—because right beyond this darkest point, a gentle new dawn rises.",
-    "enDetail": "Before the morning sky can brighten, it always passes through its darkest hour first.|Facing a painful career ending—a layoff, business closure, or major setback—leaving you feeling drained and out of options as a difficult chapter finally closes.|A severe financial low such as heavy debt or steep loss—marking the toughest point so that from here, rebuilding can gently begin.|Singles: Deep, raw ache from a painful ending or feeling discouraged about love—please give your tender heart time and kindness. Couples: A decisive, heartbreaking conclusion—a breakup or separation that cannot be patched up, bringing deep sorrow yet finally ending prolonged pain.|Physical or emotional exhaustion reaching its peak—please do not carry this alone; seek prompt care from a doctor or trusted professional."
+    "generalEn": "A painful rock-bottom ending that truly closes the chapter—because right beyond this darkest point, a gentle new dawn rises."
   },
   {
     "id": 60,
@@ -2595,8 +2534,7 @@ export const SATURDAY_SISTER_CARDS: SaturdaySisterCard[] = [
       "h": "A bright, alert mind ready to explore fresh health info and try thoughtful new habits to feel even stronger."
     },
     "generalTh": "ความอยากรู้อยากเห็น ช่างสังเกต กระหายความรู้ และพร้อมเรียนรู้ข้อมูลใหม่",
-    "generalEn": "Bright curiosity, keen observation, and an eager mind hungry to learn fresh perspectives and truths.",
-    "enDetail": "Good kids may behave, yet who ever said a spirited little rebel isn't wonderful too?|Launching a clever new project involving research, fresh skills, or sharp thinking—perhaps good news about an interview or a stage to share bold insights. Great for writing, analysis, media, and investigation.|A bright time to study fresh investment ideas or build a smart new budget—let your natural curiosity guide thorough research.|Singles: A lively message from someone intriguing, or meeting a sharp conversationalist who sparks exciting exchanges of ideas. Couples: Lively conversation, swapping viewpoints, and learning new things together—honest talk clears away small misunderstandings smoothly.|A bright, alert mind ready to explore fresh health info and try thoughtful new habits to feel even stronger."
+    "generalEn": "Bright curiosity, keen observation, and an eager mind hungry to learn fresh perspectives and truths."
   },
   {
     "id": 61,
@@ -2634,8 +2572,7 @@ export const SATURDAY_SISTER_CARDS: SaturdaySisterCard[] = [
       "h": "High-octane energy may bring sudden symptoms or quick medical decisions—slow down enough to keep yourself safe."
     },
     "generalTh": "ความรวดเร็ว ตรงไปตรงมา และมุ่งมั่นเต็มที่ ระวังคำพูดแรงและความรีบร้อน",
-    "generalEn": "Swift momentum, direct honesty, and fierce focus—just mind sharp words and rushing ahead too fast.",
-    "enDetail": "Charging straight ahead without a trace of fear!|Stepping into a fast-moving challenge requiring quick decisions, brave idea-pitching, or direct confrontation of a workplace hurdle to propel everything rapidly ahead.|Fast financial shifts or snap money decisions arrive—pair your bold courage with a quick breath to verify the facts.|Singles: Crossing paths with someone bold, direct, and full of electric drive—exciting, just keep an eye on impatience or bluntness. Couples: Direct, fast-paced communication and decisive problem-solving—just soften sharp words so honesty heals rather than stings.|High-octane energy may bring sudden symptoms or quick medical decisions—slow down enough to keep yourself safe."
+    "generalEn": "Swift momentum, direct honesty, and fierce focus—just mind sharp words and rushing ahead too fast."
   },
   {
     "id": 62,
@@ -2673,8 +2610,7 @@ export const SATURDAY_SISTER_CARDS: SaturdaySisterCard[] = [
       "h": "Both body and mind feel clear and composed, managing stress rationally as you take wise ownership of your well-being."
     },
     "generalTh": "ความคิดเฉียบคม ซื่อตรง และเข้าใจความจริง ตัดสินใจด้วยเหตุผลและประสบการณ์",
-    "generalEn": "A razor-sharp mind, honest clarity, and clear boundaries—deciding calmly with wisdom earned through lived experience.",
-    "enDetail": "Leaning on others works only for a moment—for lasting strength, lean on your own capable heart.|Excelling in analytical work, decisive leadership, and crisp, honest communication—ideal for executives, lawyers, researchers, consultants, and sharp problem-solvers.|Finances stand strong and steady thanks to your logical planning, calm analysis, and shrewd investment decisions.|Singles: You naturally attract someone bright, independent, and refreshingly candid—welcoming an equal bond grounded in mutual respect and intelligence. Couples: Clear, honest communication, logical problem-solving, and deep intellectual understanding—making major choices together with calm clarity.|Both body and mind feel clear and composed, managing stress rationally as you take wise ownership of your well-being."
+    "generalEn": "A razor-sharp mind, honest clarity, and clear boundaries—deciding calmly with wisdom earned through lived experience."
   },
   {
     "id": 63,
@@ -2712,8 +2648,7 @@ export const SATURDAY_SISTER_CARDS: SaturdaySisterCard[] = [
       "h": "Strong mental clarity and balanced wellness—handling stress thoughtfully and guiding your health with calm wisdom."
     },
     "generalTh": "เหตุผล ความยุติธรรม และอำนาจทางปัญญา ตัดสินอย่างมีหลักการ",
-    "generalEn": "Clear reason, principled fairness, and intellectual leadership—guiding decisions with calm integrity.",
-    "enDetail": "Clear reason, principled fairness, and intellectual leadership—guiding decisions with calm integrity.|Standing out impressively in senior leadership or analytical roles requiring firm judgment and crisp clarity—ideal for CEOs, legal minds, advisors, scientists, and strategic leaders.|Finances shine with solid security, guided by your objective analysis, disciplined budgeting, and fair, decisive investing.|Singles: Drawing in someone intelligent, reasonable, and capable of deep, meaningful dialogue—offering love rooted in respect and genuine understanding. Couples: A steady, principled bond built on clear communication and fair problem-solving, where one partner serves as a wise, dependable advisor.|Strong mental clarity and balanced wellness—handling stress thoughtfully and guiding your health with calm wisdom."
+    "generalEn": "Clear reason, principled fairness, and intellectual leadership—guiding decisions with calm integrity."
   },
   {
     "id": 64,
@@ -2787,8 +2722,7 @@ export const SATURDAY_SISTER_CARDS: SaturdaySisterCard[] = [
       "h": "Body and mind feel well and motivated to start practical, lasting wellness habits that bring real, tangible results."
     },
     "generalTh": "โอกาสใหม่ด้านการเงินและการงาน เมล็ดพันธุ์แห่งความมั่นคงและความเจริญ",
-    "generalEn": "A bright new opportunity in work and finances—planting the golden seed of lasting security and prosperity.",
-    "enDetail": "Small, steady beginnings growing into real, tangible success.|Receiving a solid new job offer with strong growth potential, launching a thriving business, landing a lucrative project, or spotting a genuinely rewarding investment.|Finances glow with promise—fresh income streams, a bonus or lump sum, or fruitful investments. A golden moment to start saving and building long-term security.|Singles: You may meet someone grounded who brings genuine stability and abundance—a sincere bond aimed at building a solid life together. Couples: Your relationship steps into greater financial comfort—planning a home, property, or family together as your love grows steadily stronger.|Body and mind feel well and motivated to start practical, lasting wellness habits that bring real, tangible results."
+    "generalEn": "A bright new opportunity in work and finances—planting the golden seed of lasting security and prosperity."
   },
   {
     "id": 65,
@@ -2826,8 +2760,7 @@ export const SATURDAY_SISTER_CARDS: SaturdaySisterCard[] = [
       "h": "Wellness calls for steady rhythm right now—juggling work, proper rest, and self-care gracefully through changing routines."
     },
     "generalTh": "การบริหารเวลาและเงินหลายอย่างพร้อมกัน ปรับสมดุลให้ยืดหยุ่น",
-    "generalEn": "Juggling multiple priorities in time and money—stay light on your feet and keep your balance flexible.",
-    "enDetail": "Though right now, 'a thousand' might literally be what's left in the bank account!|Juggling several projects at once, adapting to shifting duties, balancing a main job with a side venture, or finding a sustainable work-life rhythm.|Carefully balancing incoming funds and outgoing bills across multiple priorities—or weighing modest investment options to keep cash flow steady.|Singles: Exploring what kind of connection fits your life while balancing personal routines with keeping your heart open to love. Couples: Adapting and meeting halfway so your bond glides smoothly—honoring both partners' needs while keeping healthy balance between couple time and personal space.|Wellness calls for steady rhythm right now—juggling work, proper rest, and self-care gracefully through changing routines."
+    "generalEn": "Juggling multiple priorities in time and money—stay light on your feet and keep your balance flexible."
   },
   {
     "id": 66,
@@ -2865,8 +2798,7 @@ export const SATURDAY_SISTER_CARDS: SaturdaySisterCard[] = [
       "h": "Healthy and well-organized, caring for your body systematically or gaining smart guidance from a trusted health professional."
     },
     "generalTh": "การทำงานเป็นทีมและฝีมือที่ได้รับการยอมรับ ผลงานเกิดจากความร่วมมือ",
-    "generalEn": "Rewarding teamwork and craftsmanship recognized with pride—truly beautiful results created together.",
-    "enDetail": "Many hands and hearts working smoothly together.|Seamless collaboration! Your project thrives through multi-team effort, or you are building valuable new skills through training—a shining moment to display your craft and learn from experts.|Finances look steady, with rewarding collaborative ventures or team income helping you build lasting security through your genuine skill and dedication.|Singles: You may meet someone ready to build a meaningful, high-quality partnership rooted in learning and uplifting one another. Couples: Growing steadily forward as true teammates—planning a home, family, or shared venture while supporting and learning from each other.|Healthy and well-organized, caring for your body systematically or gaining smart guidance from a trusted health professional."
+    "generalEn": "Rewarding teamwork and craftsmanship recognized with pride—truly beautiful results created together."
   },
   {
     "id": 67,
@@ -2904,8 +2836,7 @@ export const SATURDAY_SISTER_CARDS: SaturdaySisterCard[] = [
       "h": "Stress and tension from gripping everything too tightly can weigh on body and mind—give yourself permission to exhale and soften."
     },
     "generalTh": "การยึดติดกับความมั่นคงและเงินทอง การประหยัดเป็นเรื่องดี แต่อย่ากอดแน่นเกินไป",
-    "generalEn": "Clinging tightly to security and savings—being thrifty is wise, yet loosen your grip enough to let life breathe and flow.",
-    "enDetail": "Rule number two: never forget rule number one!|Holding tightly to familiar roles, hesitating to change, or finding it hard to share control or delegate—pause gently to see if fear of change is keeping you overly guarded.|Saving strictly and guarding every expense closely—wonderful discipline, just make sure fear of risk does not make life feel overly cramped.|Singles: Holding on to past attachments or guarding your heart tightly out of fear, making it tricky to welcome someone new. Couples: Possessiveness, over-control, or holding too tightly can squeeze the joy and breathing room out of love—gentle trust invites warmth back.|Stress and tension from gripping everything too tightly can weigh on body and mind—give yourself permission to exhale and soften."
+    "generalEn": "Clinging tightly to security and savings—being thrifty is wise, yet loosen your grip enough to let life breathe and flow."
   },
   {
     "id": 68,
@@ -2943,8 +2874,7 @@ export const SATURDAY_SISTER_CARDS: SaturdaySisterCard[] = [
       "h": "Stress, worry, and life strain can wear down your immunity—listen to your body and reach out for medical care or comforting support whenever needed."
     },
     "generalTh": "ความลำบากด้านการเงินหรือความรู้สึกโดดเดี่ยว แต่ความช่วยเหลืออยู่ใกล้กว่าที่คิด",
-    "generalEn": "Financial pinch or quiet loneliness—yet warm help and open doors are much closer than they feel right now.",
-    "enDetail": "Love using retail therapy to fix problems… except the problem is having no money left!|Facing job uncertainty, reduced income, or daunting career strain that feels discouraging—please remember it is completely okay to ask for support.|Navigating a genuinely tough financial pinch, heavy bills, or steep losses that feel isolating—reach out warmly rather than carrying the worry alone.|Singles: Feeling lonely, misunderstood, or quietly doubting your worthiness of love—please know you are deeply worthy, and warmer days await. Couples: Weathering tough times or money strain together, or feeling chilly and overlooked—gentle warmth and open care help thaw emotional distance.|Stress, worry, and life strain can wear down your immunity—listen to your body and reach out for medical care or comforting support whenever needed."
+    "generalEn": "Financial pinch or quiet loneliness—yet warm help and open doors are much closer than they feel right now."
   },
   {
     "id": 69,
@@ -2982,8 +2912,7 @@ export const SATURDAY_SISTER_CARDS: SaturdaySisterCard[] = [
       "h": "Body and mind feel well, possibly receiving wonderful medical care or warmly supporting a loved one's health journey."
     },
     "generalTh": "การให้และรับอย่างสมดุล ความเอื้อเฟื้อและความยุติธรรมด้านการเงิน",
-    "generalEn": "Graceful balance between giving and receiving—generosity, kindness, and genuine fairness in wealth and care.",
-    "enDetail": "Never expect to receive generously if your own hands have never learned to give.|Welcome news such as a bonus, raise, or funding for a new project—or stepping into a generous role mentoring, training, and uplifting colleagues and partners.|Finances feel steady and beautifully balanced—giving you room to help others kindly, receive help right when needed, or settle loans and repayments smoothly.|Singles: You may meet someone genuinely kind-hearted and generous, while your own heart stands warmly ready to give in love. Couples: A fair, harmonious rhythm of giving and receiving—helping one another wholeheartedly and planning your shared future equitably.|Body and mind feel well, possibly receiving wonderful medical care or warmly supporting a loved one's health journey."
+    "generalEn": "Graceful balance between giving and receiving—generosity, kindness, and genuine fairness in wealth and care."
   },
   {
     "id": 70,
@@ -3033,14 +2962,13 @@ export const SATURDAY_SISTER_CARDS: SaturdaySisterCard[] = [
       "h": "Checking in on how your wellness routines or treatments are paying off, patiently giving healthy habits time to work and tweaking gently as needed."
     },
     "generalTh": "การรอคอยผลจากการลงแรง ประเมินความคืบหน้าและอดทน",
-    "generalEn": "Patiently awaiting the fruits of your quiet labor—pause to appreciate how far you have come and keep tending steadily.",
-    "enDetail": "I may walk slowly, yet I never take a single step backward.|You have poured real heart and sweat into your work, and now is the moment to pause, assess your harvest, and patiently await well-earned rewards, bonuses, or advancement.|Reviewing returns on your savings and past investments—waiting calmly for larger gains to mature and weighing whether to invest further.|Singles: Reflecting calmly on past chapters and weighing what kind of love truly deserves your heart—there is no rush at all. Couples: Looking warmly at everything you have invested in one another to see how your bond is blooming—perhaps thoughtfully considering marriage or building a home.|Checking in on how your wellness routines or treatments are paying off, patiently giving healthy habits time to work and tweaking gently as needed."
+    "generalEn": "Patiently awaiting the fruits of your quiet labor—pause to appreciate how far you have come and keep tending steadily."
   },
   {
     "id": 71,
     "n": "Eight of Pentacles",
-    "s": "“ไม่สำคัญว่าคุณจะเดินช้าแค่ไหน ตราบใดที่คุณไม่หยุด” — ขงจื๊อ",
-    "sEn": "\"It does not matter how slowly you go, as long as you do not stop.\" — Confucius",
+    "s": "ค่อยๆ ฝึกฝนและใส่ใจในรายละเอียดอย่างสม่ำเสมอ ความเพียรพยายามวันนี้จะพาไปสู่ความชำนาญ",
+    "sEn": "Keep refining your craft step by steady step—consistent dedication today builds lasting mastery.",
     "v": [
       [
         "การทำงานหนัก ความขยันหมั่นเพียร และการใส่ใจในรายละเอียดจะทำให้คุณประสบความสำเร็จ",
@@ -3072,8 +3000,7 @@ export const SATURDAY_SISTER_CARDS: SaturdaySisterCard[] = [
       "h": "Healthy and disciplined, sticking faithfully to consistent wellness habits or workouts that build steady strength and precision."
     },
     "generalTh": "การฝึกฝนและความตั้งใจในงานฝีมือ ความเชี่ยวชาญเกิดจากการทำซ้ำ",
-    "generalEn": "Devoted practice and loving craftsmanship—true mastery blossoms naturally through patient, steady repetition.",
-    "enDetail": "\"It does not matter how slowly you go, as long as you do not stop.\" — Confucius|Pouring heartfelt focus into sharpening your craft or mastering a valuable new skill—your diligence and fine attention to detail bring genuine success. Ideal for workshops, study, and elevating your mastery.|Finances stand reliable and healthy thanks to your own skill and steady work ethic—investing in learning rewards you handsomely in the long run.|Singles: Focusing joyfully on growing into your best self first—or meeting someone sincere, hardworking, and deeply dependable. Couples: Your bond matures and strengthens steadily as both of you put loving effort into growing individually and building a solid shared foundation.|Healthy and disciplined, sticking faithfully to consistent wellness habits or workouts that build steady strength and precision."
+    "generalEn": "Devoted practice and loving craftsmanship—true mastery blossoms naturally through patient, steady repetition."
   },
   {
     "id": 72,
@@ -3135,8 +3062,7 @@ export const SATURDAY_SISTER_CARDS: SaturdaySisterCard[] = [
       "h": "Body and mind glow in radiant wellness—caring lovingly for yourself and enjoying a beautifully balanced life."
     },
     "generalTh": "ความมั่งคั่งและอิสระที่เกิดจากความพยายามของตนเอง ความภูมิใจและความสบาย",
-    "generalEn": "Self-made abundance and peaceful independence—feeling genuinely proud and savoring the cozy comforts you earned.",
-    "enDetail": "Best traits: gorgeous, confident, and never hesitating to treat yourself!|Wonderful career success, real financial comfort, and rewarding independence—whether thriving as a business owner or reaping well-deserved fruits from all your dedicated effort.|Finances shine with abundance and genuine freedom—letting you spend comfortably and savor the rewards of your smart money management.|Singles: Deeply content and glowing in your single life with zero rush—naturally drawing in grounded, accomplished admirers. Couples: A happy, financially secure bond where both partners cherish building a comfortable life together while respecting each other's personal space.|Body and mind glow in radiant wellness—caring lovingly for yourself and enjoying a beautifully balanced life."
+    "generalEn": "Self-made abundance and peaceful independence—feeling genuinely proud and savoring the cozy comforts you earned."
   },
   {
     "id": 73,
@@ -3174,8 +3100,7 @@ export const SATURDAY_SISTER_CARDS: SaturdaySisterCard[] = [
       "h": "Radiant physical and emotional wellness—wrapped in peace, security, and a genuinely rich quality of life."
     },
     "generalTh": "ความมั่งคั่งที่ยั่งยืนและครอบครัว มรดกและความมั่นคงระยะยาว",
-    "generalEn": "Lasting prosperity, warm family roots, and enduring legacy—security built to nourish generations.",
-    "enDetail": "What blessed good fortune—warm support all around, with a lovely chance of a generous lump sum!|Reaching a crowning career milestone with lasting security and generous rewards—perhaps building an enduring business or carrying forward a proud family legacy.|Finances flourish into lasting wealth and complete security—possibly receiving an inheritance or establishing long-term prosperity for yourself and your family.|Singles: You may meet someone who truly shares your dream of building a warm, lasting family—a heartfelt love moving toward marriage, home, and future generations. Couples: A rock-solid, deeply loving partnership centered on building a warm home, planning the future together, and sharing joy across every season of life.|Radiant physical and emotional wellness—wrapped in peace, security, and a genuinely rich quality of life."
+    "generalEn": "Lasting prosperity, warm family roots, and enduring legacy—security built to nourish generations."
   },
   {
     "id": 74,
@@ -3225,8 +3150,7 @@ export const SATURDAY_SISTER_CARDS: SaturdaySisterCard[] = [
       "h": "Feeling well and energized to begin practical wellness upgrades—trying a fresh workout, learning better nutrition, and building lifelong strength."
     },
     "generalTh": "ผู้เริ่มต้นที่ตั้งใจเรียนรู้ เป้าหมายที่เป็นรูปธรรม และโอกาสใหม่ด้านการงานการเงิน",
-    "generalEn": "An earnest learner with practical goals—welcoming tangible new beginnings in work, skill, and finances.",
-    "enDetail": "Fresh new opportunities are arriving for you to explore.|Welcome news of a new job, offer, internship, or hands-on project—you feel eager to study, practice, and grow your craft, ideal for training, skilled trades, or launching a thoughtful small venture.|Bright financial news and a smart moment to start saving, make modest long-term investments, or study personal finance seriously.|Singles: A thoughtful message from someone you admire, or meeting a steady newcomer—a romance that starts gently and unhurriedly yet aims sincerely for solid ground. Couples: Turning warmly toward serious shared plans—saving for a wedding, buying a home, or building a family anchored on lasting stability.|Feeling well and energized to begin practical wellness upgrades—trying a fresh workout, learning better nutrition, and building lifelong strength."
+    "generalEn": "An earnest learner with practical goals—welcoming tangible new beginnings in work, skill, and finances."
   },
   {
     "id": 75,
@@ -3264,8 +3188,7 @@ export const SATURDAY_SISTER_CARDS: SaturdaySisterCard[] = [
       "h": "Strong, resilient health supported by consistent daily discipline—sticking faithfully to routines that deliver lasting vitality."
     },
     "generalTh": "ความขยัน ความรับผิดชอบ และการก้าวทีละก้าวอย่างมั่นคง น่าเชื่อถือและอดทน",
-    "generalEn": "Steady diligence, quiet responsibility, and patient step-by-step progress—dependable, faithful, and built to last.",
-    "enDetail": "Sometimes the biggest risk of all is never daring to take a single step.|Working diligently with steadfast responsibility—your project advances step by dependable step. Tasks calling for patience and meticulous care are building your lasting reputation for excellence.|Finances rest on solid ground built through steady dedication, careful budgeting, reliable investments, and patient long-term wealth creation.|Singles: You may meet someone sincere, reliable, and committed to lasting love—developing gently and steadily into something truly enduring. Couples: A loyal, grounded relationship growing steadily stronger as both partners honor their commitments and build a sturdy foundation for tomorrow.|Strong, resilient health supported by consistent daily discipline—sticking faithfully to routines that deliver lasting vitality."
+    "generalEn": "Steady diligence, quiet responsibility, and patient step-by-step progress—dependable, faithful, and built to last."
   },
   {
     "id": 76,
@@ -3303,14 +3226,13 @@ export const SATURDAY_SISTER_CARDS: SaturdaySisterCard[] = [
       "h": "Radiant, balanced well-being—tending lovingly to your own body while holding plenty of gentle energy to care for others too."
     },
     "generalTh": "ความอบอุ่นผสมความเป็นจริง ดูแลบ้านและเงินทองด้วยความใส่ใจ",
-    "generalEn": "Warm nurturing blended with practical wisdom—caring tenderly for home, loved ones, and finances with generous grace.",
-    "enDetail": "Don't call it spoiling—call it pouring your whole heart (and wallet!) into the people you cherish.|Shining in roles calling for practical care, smart resource management, nurturing people, and creating welcoming spaces—wonderful for managers, homemakers, real estate, investing, and care-centered work.|Finances glow with abundance and security—you manage resources wisely to build cozy prosperity for both yourself and your family.|Singles: You naturally attract someone warm, grounded, and ready to build a loving home, while your own heart offers tender, dependable care. Couples: A deeply comforting, stable bond full of thoughtful care, warmth, and building a cozy home environment together.|Radiant, balanced well-being—tending lovingly to your own body while holding plenty of gentle energy to care for others too."
+    "generalEn": "Warm nurturing blended with practical wisdom—caring tenderly for home, loved ones, and finances with generous grace."
   },
   {
     "id": 77,
     "n": "King of Pentacles",
-    "s": "“ทรงเสี่ย เมียจ่าย” ใกล้ฉัน...",
-    "sEn": "Big-boss aura, happily powered by your favorite partner!",
+    "s": "จัดการเรื่องงานและการเงินอย่างมั่นคงรอบคอบ พร้อมแบ่งปันความอบอุ่นให้คนรอบข้าง",
+    "sEn": "Manage your work and finances with grounded steadiness while sharing warmth and generosity with those around you.",
     "v": [
       [
         "มีความสำเร็จ หยิบจับอะไรก็เป็นเงินเป็นทอง",
@@ -3342,7 +3264,6 @@ export const SATURDAY_SISTER_CARDS: SaturdaySisterCard[] = [
       "h": "Strong, thriving health in both body and mind—supported by deep peace of mind, stability, and an abundant quality of life."
     },
     "generalTh": "ความมั่งคั่งและความสำเร็จทางธุรกิจ มั่นคง น่าเชื่อถือ และใจกว้าง",
-    "generalEn": "Abundance, business mastery, and generous stability—dependable, grounded, and sharing prosperity warmly.",
-    "enDetail": "Big-boss aura, happily powered by your favorite partner!|Impressive leadership success in business, entrepreneurship, investing, or senior finance management—ideal for founders, CEOs, property developers, financial advisors, and builders of lasting prosperity.|Finances stand at a pinnacle of true wealth and stability—managing income, assets, and smart investments so prosperity continues multiplying.|Singles: You attract someone financially grounded, dependable, and ready to nurture a warm family, while your own generous heart creates lasting security in love. Couples: A deeply stable, thriving partnership focused on building lasting prosperity, a cozy family home, and a bright shared future.|Strong, thriving health in both body and mind—supported by deep peace of mind, stability, and an abundant quality of life."
+    "generalEn": "Abundance, business mastery, and generous stability—dependable, grounded, and sharing prosperity warmly."
   }
 ];

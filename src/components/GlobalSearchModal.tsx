@@ -1,5 +1,15 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ChevronRight, Folder, Search, Target, Wallet, X } from 'lucide-react';
+import {
+  CheckSquare,
+  ChevronRight,
+  Folder,
+  Hash,
+  Search,
+  ShoppingCart,
+  Target,
+  Wallet,
+  X,
+} from 'lucide-react';
 import {
   AUSPICIOUS_COLORS_BY_DAY,
   DIMENSION_MAP,
@@ -136,12 +146,21 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
       },
       {
         id: 'card-shopping',
-        title: isEn ? 'Shopping List (Smart Journal)' : 'รายการซื้อของ (Shopping List)',
+        title: isEn ? 'Shopping List' : 'ช้อปปิ้งลิสต์ (Shopping List)',
         subtitle: isEn
           ? 'Track groceries, home essentials, and cat supplies'
           : 'จดรายการของต้องซื้อ ของใช้ในบ้าน และของน้องแมว',
-        keywords: ['ซื้อของ', 'shopping', 'list', 'ของใช้', 'ตลาด', 'ของกิน'],
+        keywords: ['ซื้อของ', 'ช้อปปิ้ง', 'shopping', 'list', 'ของใช้', 'ตลาด', 'ของกิน'],
         action: () => onOpenPlannerTarget({ horizon: 'notes', folder: 'shopping' }),
+      },
+      {
+        id: 'card-collection',
+        title: isEn ? 'Collections' : 'คลังของสะสม (Collections)',
+        subtitle: isEn
+          ? 'Organize books, cafes, reviews, and personal collections'
+          : 'เก็บรายการหนังสือ คาเฟ่ รีวิว และของสะสมส่วนตัว',
+        keywords: ['คลังของสะสม', 'ของสะสม', 'คอลเลกชัน', 'collection', 'หนังสือ', 'คาเฟ่', 'รีวิว'],
+        action: () => onOpenPlannerTarget({ horizon: 'notes', folder: 'collection' }),
       },
       {
         id: 'card-cats',
@@ -252,6 +271,41 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
         )
       : allFolders.slice(0, 8);
 
+    const tagCountMap = new Map<string, number>();
+    for (const entry of state.bujoEntries) {
+      for (const tg of entry.tags || []) {
+        const clean = tg.trim().replace(/^#/, '');
+        if (!clean) continue;
+        tagCountMap.set(clean, (tagCountMap.get(clean) || 0) + 1);
+      }
+    }
+    for (const td of state.todoList || []) {
+      for (const tg of td.tags || []) {
+        const clean = tg.trim().replace(/^#/, '');
+        if (!clean) continue;
+        tagCountMap.set(clean, (tagCountMap.get(clean) || 0) + 1);
+      }
+    }
+    for (const customTag of state.customTags || []) {
+      const clean = customTag.trim().replace(/^#/, '');
+      if (clean && !tagCountMap.has(clean)) {
+        tagCountMap.set(clean, 0);
+      }
+    }
+    const allSavedTags = Array.from(tagCountMap.entries())
+      .map(([tag, count]) => ({ tag, count }))
+      .sort((a, b) => b.count - a.count || a.tag.localeCompare(b.tag, 'th'));
+
+    const matchedTags = q
+      ? allSavedTags.filter(({ tag }) => {
+          const cleanQ = q.replace(/^#/, '');
+          return (
+            tag.toLowerCase().includes(cleanQ) ||
+            getTagLabel(tag, 'en').toLowerCase().includes(cleanQ)
+          );
+        })
+      : allSavedTags.slice(0, 18);
+
     const matchedNotes = [...state.bujoEntries]
       .filter((e) => {
         if (!q) return true;
@@ -274,7 +328,35 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
         if (Boolean(a.pinned) !== Boolean(b.pinned)) return a.pinned ? -1 : 1;
         return b.date.localeCompare(a.date);
       })
-      .slice(0, q ? 8 : 5);
+      .slice(0, q ? 12 : 5);
+
+    const matchedTodos = q
+      ? [...(state.todoList || [])]
+          .filter((td) => {
+            const cleanQ = q.replace(/^#/, '');
+            const tagHit = (td.tags || []).some(
+              (tg) =>
+                tg.toLowerCase().includes(cleanQ) ||
+                getTagLabel(tg, 'en').toLowerCase().includes(cleanQ) ||
+                `#${tg.toLowerCase()}`.includes(q)
+            );
+            return (
+              td.title.toLowerCase().includes(q) ||
+              (td.dueDate || '').includes(q) ||
+              tagHit
+            );
+          })
+          .slice(0, 8)
+      : [];
+
+    const matchedShopping = q
+      ? [...(state.shoppingList || [])]
+          .filter((item) => {
+            const hay = `${item.name} ${item.quantity || ''} ${item.category || ''} ${item.estimatedPrice ?? ''}`.toLowerCase();
+            return hay.includes(q);
+          })
+          .slice(0, 8)
+      : [];
 
     const matchedTransactions = q
       ? [...state.transactions]
@@ -289,11 +371,30 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
             return hay.includes(q);
           })
           .sort((a, b) => b.date.localeCompare(a.date))
-          .slice(0, 6)
+          .slice(0, 8)
       : [];
 
-    return { matchedCards, matchedGoals, matchedFolders, matchedNotes, matchedTransactions };
-  }, [searchQuery, cardShortcuts, orderedGoals, state.customFolders, state.bujoEntries, state.transactions]);
+    return {
+      matchedCards,
+      matchedGoals,
+      matchedFolders,
+      matchedTags,
+      matchedNotes,
+      matchedTodos,
+      matchedShopping,
+      matchedTransactions,
+    };
+  }, [
+    searchQuery,
+    cardShortcuts,
+    orderedGoals,
+    state.customFolders,
+    state.customTags,
+    state.bujoEntries,
+    state.todoList,
+    state.shoppingList,
+    state.transactions,
+  ]);
 
   if (!isOpen) return null;
 
@@ -309,9 +410,9 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
       }}
     >
       <div className="w-full max-w-2xl bg-white dark:bg-[#17211C] border border-black/10 dark:border-white/15 rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-[82vh]">
-        {/* Search Input Header */}
-        <div className="flex items-center gap-2 px-4 py-3 border-b border-black/8 dark:border-white/10">
-          <Search className="w-4 h-4 text-[#2F6B4F] dark:text-[#7AC49D] shrink-0" />
+        {/* Search Input Header (40+ Legible 17px Input) */}
+        <div className="flex items-center gap-2.5 px-4 py-3.5 border-b border-black/8 dark:border-white/10">
+          <Search className="w-5 h-5 text-[#2F6B4F] dark:text-[#7AC49D] shrink-0" />
           <input
             ref={inputRef}
             type="search"
@@ -319,10 +420,10 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder={
               isEn
-                ? 'Search notes, expenses, #tags, folders, goals, or cards...'
-                : 'ค้นหาโน้ต, รายรับ-รายจ่าย, #แท็ก, โฟลเดอร์, เป้าหมาย หรือการ์ด...'
+                ? 'Search diary, notes, #tags, shopping, or expenses...'
+                : 'ค้นหาไดอารี่, โน้ต, #แท็ก, ช้อปปิ้ง, การเงิน...'
             }
-            className="flex-1 min-w-0 bg-transparent text-sm py-1.5 focus:outline-none placeholder:text-[#5E6B63]/80 dark:placeholder:text-[#A6B4AB]"
+            className="flex-1 min-w-0 bg-transparent text-[17px] text-[#1A1A1A] dark:text-white py-1.5 focus:outline-none placeholder:text-[#5E6B63]/80 dark:placeholder:text-[#A6B4AB]"
           />
           {searchQuery && (
             <button
@@ -332,7 +433,7 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
                 inputRef.current?.focus();
               }}
               aria-label={isEn ? 'Clear search' : 'ล้างคำค้นหา'}
-              className="p-1.5 rounded-lg text-[#5E6B63] hover:bg-black/5 dark:hover:bg-white/10"
+              className="w-9 h-9 rounded-xl flex items-center justify-center text-[#5E6B63] hover:bg-black/5 dark:hover:bg-white/10 shrink-0"
             >
               <X className="w-4 h-4" />
             </button>
@@ -341,21 +442,60 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
             type="button"
             onClick={onClose}
             aria-label={isEn ? 'Close search' : 'ปิดหน้าต่างค้นหา'}
-            className="min-h-[34px] px-2.5 rounded-xl border border-black/10 dark:border-white/15 text-xs font-medium text-[#5E6B63] dark:text-[#98A69D] hover:text-[#1A2620] dark:hover:text-white shrink-0"
+            className="min-h-[40px] px-3.5 rounded-xl border border-black/12 dark:border-white/15 text-[15px] font-semibold text-[#1A1A1A] dark:text-[#EDF2EE] hover:border-[#2F6B4F] shrink-0"
           >
             {isEn ? 'Close' : 'ปิด'}
           </button>
         </div>
 
         {/* Results */}
-        <div className="p-4 overflow-y-auto space-y-4">
+        <div className="p-4 overflow-y-auto space-y-5">
+          {/* Saved #Tags Quick Filter Strip */}
+          {searchResults.matchedTags.length > 0 && (
+            <div className="space-y-2">
+              <div className="text-[14px] font-bold text-[#1A1A1A] dark:text-[#EDF2EE] px-1 inline-flex items-center gap-1.5">
+                <Hash className="w-4 h-4 text-[#2F6B4F] dark:text-[#7AC49D]" />
+                <span>{isEn ? 'Saved Tags (#Tag)' : 'แท็กที่เคยบันทึก (#Tag)'}</span>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                {searchResults.matchedTags.map(({ tag, count }) => {
+                  const tagToken = `#${tag}`;
+                  const isActive =
+                    searchQuery.trim().toLowerCase() === tagToken.toLowerCase();
+                  return (
+                    <button
+                      key={tag}
+                      type="button"
+                      onClick={() => {
+                        setSearchQuery(isActive ? '' : tagToken);
+                        inputRef.current?.focus();
+                      }}
+                      className={`min-h-[38px] px-3 rounded-xl text-[14px] font-semibold inline-flex items-center gap-1 border transition-colors ${
+                        isActive
+                          ? 'bg-[#2F6B4F] text-white border-[#2F6B4F]'
+                          : 'bg-[#EEF7F1] dark:bg-[#13241B] text-[#1F563C] dark:text-[#9CD9B8] border-[#2F6B4F]/20 hover:border-[#2F6B4F]'
+                      }`}
+                    >
+                      <span>#{getTagLabel(tag, state.language)}</span>
+                      {count > 0 && (
+                        <span className="text-[12px] font-mono-num opacity-80">
+                          ({count})
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
           {/* Quick Cards & Windows */}
           {searchResults.matchedCards.length > 0 && (
-            <div className="space-y-1.5">
-              <div className="text-[11px] font-semibold text-[#5E6B63] dark:text-[#98A69D] px-1">
-                {isEn ? 'Quick Cards & Windows' : 'หน้าต่างและการ์ดด่วน'}
+            <div className="space-y-2">
+              <div className="text-[14px] font-bold text-[#5E6B63] dark:text-[#A4B3AA] px-1">
+                {isEn ? 'Quick Shortcuts' : 'ทางลัดฟีเจอร์'}
               </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                 {searchResults.matchedCards.map((item) => (
                   <button
                     key={item.id}
@@ -364,11 +504,13 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
                       onClose();
                       item.action();
                     }}
-                    className="flex items-center justify-between gap-2 px-3 py-2.5 rounded-2xl bg-[#FAF8F4] dark:bg-white/5 hover:border-[#2F6B4F] border border-black/6 dark:border-white/8 text-left transition-colors"
+                    className="flex items-center justify-between gap-2 px-3.5 py-3 rounded-2xl bg-[#FAF8F4] dark:bg-white/5 hover:border-[#2F6B4F] border border-black/8 dark:border-white/10 text-left transition-colors"
                   >
                     <div className="min-w-0">
-                      <div className="text-xs font-semibold truncate">{item.title}</div>
-                      <div className="text-[11px] text-[#5E6B63] dark:text-[#98A69D] truncate">
+                      <div className="text-[15px] font-bold text-[#1A1A1A] dark:text-white truncate">
+                        {item.title}
+                      </div>
+                      <div className="text-[13px] text-[#5E6B63] dark:text-[#98A69D] truncate">
                         {item.subtitle}
                       </div>
                     </div>
@@ -447,17 +589,17 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
             </div>
           )}
 
-          {/* Matching Notes */}
-          <div className="space-y-1.5">
+          {/* Matching Notes & Diary Entries */}
+          <div className="space-y-2">
             <div className="flex items-center justify-between px-1">
-              <span className="text-[11px] font-semibold text-[#5E6B63] dark:text-[#98A69D]">
+              <span className="text-[14px] font-bold text-[#1A1A1A] dark:text-[#EDF2EE]">
                 {searchQuery.trim()
                   ? isEn
-                    ? 'Matching Notes'
-                    : 'โน้ตและบันทึกที่ตรงกัน'
+                    ? `Matching Diary & Notes (${searchResults.matchedNotes.length})`
+                    : `ไดอารี่และบันทึกที่ตรงกัน (${searchResults.matchedNotes.length})`
                   : isEn
-                  ? 'Recent Notes'
-                  : 'โน้ตล่าสุดในคลัง'}
+                  ? 'Recent Notes & Diary'
+                  : 'บันทึกล่าสุด'}
               </span>
               <button
                 type="button"
@@ -465,16 +607,16 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
                   onClose();
                   onOpenPlannerTarget({ horizon: 'notes', searchQuery });
                 }}
-                className="text-[11px] font-medium text-[#2F6B4F] dark:text-[#7AC49D] hover:underline"
+                className="text-[14px] font-semibold text-[#2F6B4F] dark:text-[#7AC49D] hover:underline"
               >
-                {isEn ? 'Open all notes →' : 'เปิดคลังโน้ตทั้งหมด →'}
+                {isEn ? 'View all →' : 'ดูทั้งหมด →'}
               </button>
             </div>
             {searchResults.matchedNotes.length === 0 ? (
-              <p className="text-xs text-[#5E6B63] dark:text-[#98A69D] px-2 py-2">
+              <p className="text-[15px] text-[#5E6B63] dark:text-[#98A69D] px-2 py-2">
                 {isEn
                   ? `No notes matching "${searchQuery}"`
-                  : `ไม่พบโน้ตที่ตรงกับ "${searchQuery}"`}
+                  : `ไม่พบบันทึกที่ตรงกับ "${searchQuery}"`}
               </p>
             ) : (
               <div className="divide-y divide-black/6 dark:divide-white/8">
@@ -490,26 +632,152 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
                         folder: entry.folder || 'หน้าหลัก',
                       });
                     }}
-                    className="w-full py-2 px-2 flex items-center justify-between gap-2 hover:bg-[#FAF8F4] dark:hover:bg-white/5 rounded-xl text-left"
+                    className="w-full py-2.5 px-2.5 flex items-center justify-between gap-2 hover:bg-[#FAF8F4] dark:hover:bg-white/5 rounded-xl text-left"
                   >
                     <div className="min-w-0">
-                      <div className="text-xs font-medium truncate">{entry.content}</div>
-                      <div className="text-[11px] text-[#5E6B63] dark:text-[#98A69D] truncate">
+                      <div className="text-[15px] font-semibold text-[#1A1A1A] dark:text-white truncate">
+                        {entry.content}
+                      </div>
+                      <div className="text-[13px] text-[#5E6B63] dark:text-[#98A69D] truncate">
                         {entry.date} · {getFolderLabel(entry.folder || 'หน้าหลัก', state.language)}
                         {entry.tags && entry.tags.length > 0 && (
-                          <span className="text-[#2F6B4F] dark:text-[#7AC49D]">
+                          <span className="text-[#2F6B4F] dark:text-[#7AC49D] font-medium">
                             {' · '}
                             {entry.tags.map((tg) => `#${getTagLabel(tg, state.language)}`).join(' ')}
                           </span>
                         )}
                       </div>
                     </div>
-                    <ChevronRight className="w-3.5 h-3.5 text-[#5E6B63] shrink-0" />
+                    <ChevronRight className="w-4 h-4 text-[#5E6B63] shrink-0" />
                   </button>
                 ))}
               </div>
             )}
           </div>
+
+          {/* Matching Shopping List Items */}
+          {searchResults.matchedShopping.length > 0 && (
+            <div className="space-y-2">
+              <div className="flex items-center justify-between px-1">
+                <span className="text-[14px] font-bold text-amber-800 dark:text-amber-300 inline-flex items-center gap-1.5">
+                  <ShoppingCart className="w-4 h-4" />
+                  <span>
+                    {isEn
+                      ? `Shopping List (${searchResults.matchedShopping.length})`
+                      : `ช้อปปิ้งลิสต์ (${searchResults.matchedShopping.length})`}
+                  </span>
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    onClose();
+                    onOpenPlannerTarget({ horizon: 'notes', folder: 'shopping' });
+                  }}
+                  className="text-[14px] font-semibold text-amber-800 dark:text-amber-300 hover:underline"
+                >
+                  {isEn ? 'Open list →' : 'เปิดช้อปปิ้งลิสต์ →'}
+                </button>
+              </div>
+              <div className="divide-y divide-black/6 dark:divide-white/8">
+                {searchResults.matchedShopping.map((item) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => {
+                      onClose();
+                      onOpenPlannerTarget({ horizon: 'notes', folder: 'shopping' });
+                    }}
+                    className="w-full py-2.5 px-2.5 flex items-center justify-between gap-2 hover:bg-[#FAF8F4] dark:hover:bg-white/5 rounded-xl text-left"
+                  >
+                    <div className="min-w-0">
+                      <div
+                        className={`text-[15px] font-semibold truncate ${
+                          item.checked
+                            ? 'line-through text-[#5E6B63] dark:text-[#98A69D]'
+                            : 'text-[#1A1A1A] dark:text-white'
+                        }`}
+                      >
+                        {item.name}
+                      </div>
+                      {item.quantity && (
+                        <div className="text-[13px] text-[#5E6B63] dark:text-[#98A69D]">
+                          {item.quantity}
+                        </div>
+                      )}
+                    </div>
+                    {typeof item.estimatedPrice === 'number' && item.estimatedPrice > 0 && (
+                      <span className="text-[14px] font-mono-num font-semibold text-amber-800 dark:text-amber-300 shrink-0">
+                        ฿{item.estimatedPrice.toLocaleString(isEn ? 'en-US' : 'th-TH')}
+                      </span>
+                    )}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* Matching To-Do List Items */}
+          {searchResults.matchedTodos.length > 0 && (
+            <div className="space-y-2">
+              <div className="flex items-center justify-between px-1">
+                <span className="text-[14px] font-bold text-[#2F6B4F] dark:text-[#7AC49D] inline-flex items-center gap-1.5">
+                  <CheckSquare className="w-4 h-4" />
+                  <span>
+                    {isEn
+                      ? `To-Do List (${searchResults.matchedTodos.length})`
+                      : `To-Do List (${searchResults.matchedTodos.length})`}
+                  </span>
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    onClose();
+                    onOpenPlannerTarget({ horizon: 'notes', folder: 'todo' });
+                  }}
+                  className="text-[14px] font-semibold text-[#2F6B4F] dark:text-[#7AC49D] hover:underline"
+                >
+                  {isEn ? 'Open To-Do →' : 'เปิด To-Do List →'}
+                </button>
+              </div>
+              <div className="divide-y divide-black/6 dark:divide-white/8">
+                {searchResults.matchedTodos.map((td) => (
+                  <button
+                    key={td.id}
+                    type="button"
+                    onClick={() => {
+                      onClose();
+                      onOpenPlannerTarget({ horizon: 'notes', folder: 'todo' });
+                    }}
+                    className="w-full py-2.5 px-2.5 flex items-center justify-between gap-2 hover:bg-[#FAF8F4] dark:hover:bg-white/5 rounded-xl text-left"
+                  >
+                    <div className="min-w-0">
+                      <div
+                        className={`text-[15px] font-semibold truncate ${
+                          td.done
+                            ? 'line-through text-[#5E6B63] dark:text-[#98A69D]'
+                            : 'text-[#1A1A1A] dark:text-white'
+                        }`}
+                      >
+                        {td.title}
+                      </div>
+                      {(td.dueDate || (td.tags && td.tags.length > 0)) && (
+                        <div className="text-[13px] text-[#5E6B63] dark:text-[#98A69D] truncate">
+                          {td.dueDate || ''}
+                          {td.tags && td.tags.length > 0 && (
+                            <span className="text-[#2F6B4F] dark:text-[#7AC49D]">
+                              {td.dueDate ? ' · ' : ''}
+                              {td.tags.map((tg) => `#${getTagLabel(tg, state.language)}`).join(' ')}
+                            </span>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                    <ChevronRight className="w-4 h-4 text-[#5E6B63] shrink-0" />
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
 
           {/* Matching Income & Expense Transactions */}
           {searchResults.matchedTransactions.length > 0 && (

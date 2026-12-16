@@ -429,6 +429,20 @@ export const CatLivingRoom: React.FC<CatLivingRoomProps> = ({
     catId: string;
     action: CatAnimState;
   } | null>(null);
+  const [tapBounceCatId, setTapBounceCatId] = useState<string | null>(null);
+  const tapBounceTimerRef = useRef<number | null>(null);
+  const tapStartRef = useRef<{
+    catId: string;
+    pointerId: number;
+    x: number;
+    y: number;
+  } | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (tapBounceTimerRef.current) window.clearTimeout(tapBounceTimerRef.current);
+    };
+  }, []);
 
   useEffect(() => {
     const eligible = cats.filter((c) => c.unlocked && !c.isRunaway);
@@ -625,6 +639,12 @@ export const CatLivingRoom: React.FC<CatLivingRoomProps> = ({
 
   const handleCatTap = (cat: CompanionCat) => {
     setTappedCatId((prev) => (prev === cat.id ? null : cat.id));
+    setTapBounceCatId(cat.id);
+    if (tapBounceTimerRef.current) window.clearTimeout(tapBounceTimerRef.current);
+    tapBounceTimerRef.current = window.setTimeout(() => {
+      setTapBounceCatId((prev) => (prev === cat.id ? null : prev));
+      tapBounceTimerRef.current = null;
+    }, 480);
     onSelectCat(cat.id);
   };
 
@@ -646,8 +666,16 @@ export const CatLivingRoom: React.FC<CatLivingRoomProps> = ({
     currentBottomPercent: number
   ) => {
     e.stopPropagation();
-    if (!onMoveCatPosition) return;
     if (e.button !== 0 && e.pointerType === 'mouse') return;
+    if (!onMoveCatPosition) {
+      tapStartRef.current = {
+        catId: cat.id,
+        pointerId: e.pointerId,
+        x: e.clientX,
+        y: e.clientY,
+      };
+      return;
+    }
     e.currentTarget.setPointerCapture(e.pointerId);
     dragMetaRef.current = {
       catId: cat.id,
@@ -684,10 +712,26 @@ export const CatLivingRoom: React.FC<CatLivingRoomProps> = ({
     });
   };
 
+  const handleCatPointerCancel = (e: React.PointerEvent<HTMLDivElement>, cat: CompanionCat) => {
+    if (!onMoveCatPosition) {
+      if (tapStartRef.current?.pointerId === e.pointerId) {
+        tapStartRef.current = null;
+      }
+      return;
+    }
+    handleCatPointerUp(e, cat);
+  };
+
   const handleCatPointerUp = (e: React.PointerEvent<HTMLDivElement>, cat: CompanionCat) => {
     if (!onMoveCatPosition) {
-      e.stopPropagation();
-      handleCatTap(cat);
+      const start = tapStartRef.current;
+      tapStartRef.current = null;
+      if (!start || start.pointerId !== e.pointerId || start.catId !== cat.id) return;
+      const dist = Math.hypot(e.clientX - start.x, e.clientY - start.y);
+      if (dist <= 14) {
+        e.stopPropagation();
+        handleCatTap(cat);
+      }
       return;
     }
     const meta = dragMetaRef.current;
@@ -867,9 +911,10 @@ export const CatLivingRoom: React.FC<CatLivingRoomProps> = ({
           : null;
 
         // Unified Y-depth sorting shared with decor items: lower bottom% (front) => higher z-index
+        const isTapBouncing = tapBounceCatId === cat.id;
         const localZ = isBeingDragged
           ? 40
-          : speechBubble?.catId === cat.id || isHeartBurstCat
+          : speechBubble?.catId === cat.id || isHeartBurstCat || isTapBouncing
           ? 35
           : getSceneDepthZIndex(posBottomPct, { isCat: true });
 
@@ -879,22 +924,30 @@ export const CatLivingRoom: React.FC<CatLivingRoomProps> = ({
             onPointerDown={(e) => handleCatPointerDown(e, cat, posX, posBottomPct)}
             onPointerMove={handleCatPointerMove}
             onPointerUp={(e) => handleCatPointerUp(e, cat)}
-            onPointerCancel={(e) => handleCatPointerUp(e, cat)}
+            onPointerCancel={(e) => handleCatPointerCancel(e, cat)}
             style={{
               left: `${posX}%`,
               bottom: `${posBottomPct}%`,
               height: `${catHeightPercent}%`,
-              transform: `translateX(-50%) ${isBeingDragged ? 'scale(1.08)' : ''}`,
+              transform: `translateX(-50%) ${
+                isBeingDragged
+                  ? 'scale(1.08)'
+                  : isTapBouncing
+                  ? 'translateY(-6px) scale(1.12)'
+                  : ''
+              }`,
               zIndex: localZ,
               touchAction: onMoveCatPosition ? 'none' : 'manipulation',
             }}
             className={`absolute flex items-end justify-center ${
+              !onMoveCatPosition ? 'min-w-[48px] px-2 pt-2 -mx-2' : ''
+            } ${
               onMoveCatPosition
                 ? isBeingDragged
                   ? 'cursor-grabbing'
                   : 'cursor-grab'
                 : 'cursor-pointer'
-            } transition-transform duration-75`}
+            } transition-transform duration-150 ease-out`}
           >
             <div
               className={`h-full flex items-end justify-center ${
@@ -911,6 +964,11 @@ export const CatLivingRoom: React.FC<CatLivingRoomProps> = ({
               <div
                 role="button"
                 tabIndex={0}
+                aria-label={
+                  isEn
+                    ? `${cat.name} — tap to view cat details`
+                    : `น้อง${cat.name} — แตะเพื่อดูข้อมูลน้องแมว`
+                }
                 onKeyDown={(e) => {
                   if (e.key === 'Enter' || e.key === ' ') {
                     e.preventDefault();
@@ -918,26 +976,34 @@ export const CatLivingRoom: React.FC<CatLivingRoomProps> = ({
                   }
                 }}
                 title={`${cat.name} (${
-                  isEn ? 'Drag to move · Tap for details' : 'ลากเพื่อย้าย · แตะเพื่อดูรายละเอียด'
+                  onMoveCatPosition
+                    ? isEn
+                      ? 'Drag to move · Tap for details'
+                      : 'ลากเพื่อย้าย · แตะเพื่อดูรายละเอียด'
+                    : isEn
+                    ? 'Tap for cat details'
+                    : 'แตะเพื่อดูข้อมูลน้องแมว'
                 })`}
                 className={`group relative h-full flex flex-col items-center justify-end focus:outline-none ${
-                  isSelected || isBeingDragged ? 'drop-shadow-md' : ''
-                }`}
+                  !onMoveCatPosition ? 'hover:scale-105 active:scale-95 transition-transform' : ''
+                } ${isSelected || isBeingDragged ? 'drop-shadow-md' : ''}`}
               >
                 {!speechBubble && moodVisualBadge && (
                   <div
                     aria-hidden="true"
                     className={`pointer-events-none absolute -top-5 left-1/2 -translate-x-1/2 z-20 w-5 h-5 sm:w-6 sm:h-6 rounded-full border shadow-xs flex items-center justify-center text-[10px] sm:text-[11px] leading-none ${moodVisualBadge.tone} ${
-                      isCelebratingAll || isHeartBurstCat ? 'cat-heart-burst' : 'cat-mood-icon-float'
+                      isCelebratingAll || isHeartBurstCat || isTapBouncing
+                        ? 'cat-heart-burst'
+                        : 'cat-mood-icon-float'
                     }`}
                   >
                     {moodVisualBadge.icon}
                   </div>
                 )}
 
-                {isHeartBurstCat && (
+                {(isHeartBurstCat || isTapBouncing) && (
                   <div
-                    key={`hearts-${cat.id}-${heartBurst?.tick || 0}`}
+                    key={`hearts-${cat.id}-${heartBurst?.tick || (isTapBouncing ? 'tap' : 0)}`}
                     aria-hidden="true"
                     className="pointer-events-none absolute -top-3 left-1/2 -translate-x-1/2 z-30 flex items-center gap-1"
                   >

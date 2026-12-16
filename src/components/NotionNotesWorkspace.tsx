@@ -67,6 +67,7 @@ interface NotionNotesWorkspaceProps {
   initialQuery?: string;
   initialFolder?: string;
   initialFolderNonce?: number;
+  directFeatureMode?: boolean;
   todoList?: TodoItem[];
   onAddTodoItem?: (item: {
     title: string;
@@ -995,6 +996,7 @@ export const NotionNotesWorkspace: React.FC<NotionNotesWorkspaceProps> = ({
   initialQuery,
   initialFolder,
   initialFolderNonce,
+  directFeatureMode = false,
   todoList = [],
   onAddTodoItem,
   onToggleTodoItem,
@@ -1024,9 +1026,35 @@ export const NotionNotesWorkspace: React.FC<NotionNotesWorkspaceProps> = ({
     return formatLocalDateKey(d);
   }, [todayKey]);
 
+  const resolveCollectionFolder = (
+    list: string[],
+    dbMap: Record<string, FolderDatabaseConfig>
+  ): string | null => {
+    const byTemplate = list.find(
+      (f) => dbMap[f]?.templateId === 'collection' || dbMap[f]?.templateId === 'books_series'
+    );
+    if (byTemplate) return byTemplate;
+    const byName = list.find((f) => {
+      const lower = f.toLowerCase();
+      return (
+        lower.includes('ของสะสม') ||
+        lower.includes('คอลเลกชัน') ||
+        lower.includes('collection')
+      );
+    });
+    return byName || null;
+  };
+
   const [activeDb, setActiveDb] = useState<string>(() => {
-    if (initialFolder === 'To-Do List') return VIRTUAL_TODO;
-    if (initialFolder === 'รายการซื้อของ') return VIRTUAL_SHOPPING;
+    if (initialFolder === 'To-Do List' || initialFolder === 'todo') return VIRTUAL_TODO;
+    if (initialFolder === 'รายการซื้อของ' || initialFolder === 'shopping') return VIRTUAL_SHOPPING;
+    if (
+      initialFolder === 'collection' ||
+      initialFolder === 'collections' ||
+      initialFolder === 'คลังของสะสม'
+    ) {
+      return resolveCollectionFolder(folders, folderDatabases) || 'คลังของสะสม';
+    }
     if (initialFolder && folders.includes(initialFolder)) return initialFolder;
     return VIRTUAL_ALL;
   });
@@ -1154,10 +1182,30 @@ export const NotionNotesWorkspace: React.FC<NotionNotesWorkspaceProps> = ({
   useEffect(() => {
     if (!initialFolder) return;
     setSavedViewModes(loadSavedViewModePrefs());
-    if (initialFolder === 'To-Do List') setActiveDb(VIRTUAL_TODO);
-    else if (initialFolder === 'รายการซื้อของ') setActiveDb(VIRTUAL_SHOPPING);
-    else if (folders.includes(initialFolder)) setActiveDb(initialFolder);
-  }, [initialFolder, initialFolderNonce, folders]);
+    if (initialFolder === 'To-Do List' || initialFolder === 'todo') {
+      setActiveDb(VIRTUAL_TODO);
+    } else if (initialFolder === 'รายการซื้อของ' || initialFolder === 'shopping') {
+      setActiveDb(VIRTUAL_SHOPPING);
+    } else if (
+      initialFolder === 'collection' ||
+      initialFolder === 'collections' ||
+      initialFolder === 'คลังของสะสม'
+    ) {
+      const existingCol = resolveCollectionFolder(folders, folderDatabases);
+      if (existingCol) {
+        setActiveDb(existingCol);
+      } else {
+        const defaultName = 'คลังของสะสม';
+        if (!folders.includes(defaultName)) {
+          onAddFolder?.(defaultName);
+          onUpdateFolderDatabase?.(defaultName, getDefaultFolderConfig(defaultName));
+        }
+        setActiveDb(defaultName);
+      }
+    } else if (folders.includes(initialFolder)) {
+      setActiveDb(initialFolder);
+    }
+  }, [initialFolder, initialFolderNonce, folders, folderDatabases, onAddFolder, onUpdateFolderDatabase]);
 
   const isVirtualTodo = activeDb === VIRTUAL_TODO;
   const isVirtualShopping = activeDb === VIRTUAL_SHOPPING;
@@ -1836,8 +1884,9 @@ export const NotionNotesWorkspace: React.FC<NotionNotesWorkspaceProps> = ({
 
   return (
     <div className="space-y-4">
-      {/* Compact Horizontal Database / Folder Switcher Strip */}
+      {/* Compact Horizontal Database / Folder Switcher Strip (hidden in Direct Feature Mode) */}
       <div className="bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 rounded-3xl p-3.5 space-y-3">
+        {!directFeatureMode && (
         <div className="flex items-center gap-1.5 overflow-x-auto pb-1 scrollbar-thin">
           <button
             type="button"
@@ -1945,11 +1994,14 @@ export const NotionNotesWorkspace: React.FC<NotionNotesWorkspaceProps> = ({
             <span>{isEn ? '+ New Database' : '+ สร้างคลัง / เทมเพลต'}</span>
           </button>
         </div>
+        )}
 
         {/* Database Control Bar: Search + 3-Way View Switcher + Properties + Add CTA */}
         <div
           data-senior-search-bar="true"
-          className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-black/6 dark:border-white/8 min-w-0"
+          className={`flex flex-wrap items-center justify-between gap-2 min-w-0 ${
+            directFeatureMode ? '' : 'pt-2 border-t border-black/6 dark:border-white/8'
+          }`}
         >
           <div
             data-senior-search-group="true"

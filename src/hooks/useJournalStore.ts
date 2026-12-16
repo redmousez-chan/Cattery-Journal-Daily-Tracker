@@ -65,7 +65,11 @@ import {
   mergeLocalHealthFieldsIntoDailyLogs,
 } from '../services/weatherAndHealth';
 import { computeMilestones } from '../utils/milestones';
-import { getGoalPeriodStatus } from '../utils/goalPeriod';
+import {
+  getGoalPeriodStatus,
+  isDailySingleCheckDoneToday,
+  isDailySingleCheckGoal,
+} from '../utils/goalPeriod';
 import { DEFAULT_PERIOD_SETTINGS } from '../utils/periodTracker';
 import {
   findAutoLinkTargets,
@@ -1189,7 +1193,9 @@ function applySmartAutoLink(
     : [];
 
   const matchedGoals = findAutoLinkTargets(prev.goals, category, alreadyLinked).filter(
-    (goal) => !getGoalPeriodStatus(goal, prev.dailyLogs, dateKey).isComplete
+    (goal) =>
+      !getGoalPeriodStatus(goal, prev.dailyLogs, dateKey).isComplete &&
+      !isDailySingleCheckDoneToday(goal, prev.dailyLogs, dateKey)
   );
   if (matchedGoals.length === 0) {
     return { nextState: prev, triggered: [] };
@@ -1840,6 +1846,7 @@ export function useJournalStore() {
   }, []);
 
   const logGoalProgress = useCallback((goalId: string, amount: number, dateKey?: string) => {
+    if (!Number.isFinite(amount) || amount === 0) return;
     setState((prev) => {
       const targetDate = dateKey || getLogicalTodayKey(prev.customDayStart);
       const goal = prev.goals.find((g) => g.id === goalId);
@@ -1853,10 +1860,27 @@ export function useJournalStore() {
         focusDimensions: [],
       };
       const prevDailyVal = existingDayLog.goalProgress[goalId] || 0;
-      const nextDailyVal = Math.max(0, prevDailyVal + amount);
+      const isSingleCheckDaily = isDailySingleCheckGoal(goal);
+
+      // Daily Single-Check Lock: never allow duplicate positive logging on the same day
+      if (amount > 0 && isDailySingleCheckDoneToday(goal, prev.dailyLogs, targetDate)) {
+        return prev;
+      }
+
+      const effectiveAmount =
+        amount > 0 && isSingleCheckDaily
+          ? Math.min(amount, Math.max(0, 1 - prevDailyVal))
+          : amount;
+
+      if (effectiveAmount === 0) return prev;
+      if (effectiveAmount < 0 && prevDailyVal <= 0 && goal.currentProgress <= 0) {
+        return prev;
+      }
+
+      const nextDailyVal = Number(Math.max(0, prevDailyVal + effectiveAmount).toFixed(2));
 
       const nextSnoozedGoalsUntil = { ...(prev.snoozedGoalsUntil || {}) };
-      if (amount > 0) {
+      if (effectiveAmount > 0) {
         delete nextSnoozedGoalsUntil[goalId];
       }
 
@@ -1864,22 +1888,39 @@ export function useJournalStore() {
         g.id === goalId
           ? {
               ...g,
-              currentProgress: Math.max(0, g.currentProgress + amount),
-              ...(amount > 0 ? { coachDismissedDate: targetDate, snoozedUntil: undefined } : {}),
+              currentProgress: Number(Math.max(0, g.currentProgress + effectiveAmount).toFixed(2)),
+              ...(effectiveAmount > 0
+                ? { coachDismissedDate: targetDate, snoozedUntil: undefined }
+                : nextDailyVal <= 0 && g.coachDismissedDate === targetDate
+                ? { coachDismissedDate: undefined }
+                : {}),
             }
           : g
       );
 
       const nextDismissedGoalIds =
-        amount > 0 && Array.isArray(existingDayLog.dismissedGoalIds)
+        effectiveAmount > 0 && Array.isArray(existingDayLog.dismissedGoalIds)
           ? existingDayLog.dismissedGoalIds.filter((id) => id !== goalId)
           : existingDayLog.dismissedGoalIds;
+
+      const prevAutoLinked = Array.isArray(existingDayLog.autoLinkedGoalIds)
+        ? existingDayLog.autoLinkedGoalIds
+        : [];
+      const nextAutoLinkedGoalIds =
+        effectiveAmount > 0 && isSingleCheckDaily && nextDailyVal >= 1
+          ? Array.from(new Set([...prevAutoLinked, goalId]))
+          : effectiveAmount < 0 && nextDailyVal <= 0
+          ? prevAutoLinked.filter((id) => id !== goalId)
+          : existingDayLog.autoLinkedGoalIds;
 
       const provisionalLogs: Record<string, DailyTrackerLog> = {
         ...prev.dailyLogs,
         [targetDate]: {
           ...existingDayLog,
           ...(nextDismissedGoalIds ? { dismissedGoalIds: nextDismissedGoalIds } : {}),
+          ...(nextAutoLinkedGoalIds !== undefined
+            ? { autoLinkedGoalIds: nextAutoLinkedGoalIds }
+            : {}),
           goalProgress: {
             ...existingDayLog.goalProgress,
             [goalId]: nextDailyVal,
@@ -1887,14 +1928,22 @@ export function useJournalStore() {
         },
       };
 
-      const { foodDelta, newAwardedToday, nextWeeklyBonusKeys, xpMult } = computeFoodAward(
-        prev,
-        goal,
-        targetDate,
-        prevDailyVal,
-        nextDailyVal,
-        provisionalLogs
-      );
+      const { foodDelta, newAwardedToday, nextWeeklyBonusKeys, xpMult } =
+        effectiveAmount > 0
+          ? computeFoodAward(
+              prev,
+              goal,
+              targetDate,
+              prevDailyVal,
+              nextDailyVal,
+              provisionalLogs
+            )
+          : {
+              foodDelta: 0,
+              newAwardedToday: existingDayLog.goalFoodAwarded?.[goalId] ?? 0,
+              nextWeeklyBonusKeys: prev.weeklyBonusKeys,
+              xpMult: 1,
+            };
 
       provisionalLogs[targetDate].goalFoodAwarded = {
         ...(existingDayLog.goalFoodAwarded || {}),
@@ -1903,7 +1952,7 @@ export function useJournalStore() {
 
       // Detect No Spending Day goal check-ins automatically for Maneki-Neko
       if (
-        amount > 0 &&
+        effectiveAmount > 0 &&
         /no[\s-]?spend|งดช้อป|ไม่ใช้จ่าย|งดซื้อของ/i.test(`${goal.title} ${goal.actionPlanTitle}`)
       ) {
         provisionalLogs[targetDate].noSpendingDay = true;
@@ -1923,13 +1972,13 @@ export function useJournalStore() {
       let revealedCoatForGoal: CatCoat | null = null;
       const wasUnlockedBefore = prev.cats.some((c) => c.goalId === goalId && c.unlocked);
       const willUnlockNow =
-        amount > 0 && !wasUnlockedBefore && prev.cats.some((c) => c.goalId === goalId);
+        effectiveAmount > 0 && !wasUnlockedBefore && prev.cats.some((c) => c.goalId === goalId);
       const unlockFoodBonus = willUnlockNow ? 30 : 0;
       const unlockPointBonus = willUnlockNow ? 35 : 0;
       const buffedFoodDelta = Math.round(foodDelta * manekiFinanceMult * activeBuddyFoodMult);
       const totalCatFoodAward = buffedFoodDelta + unlockFoodBonus;
       const catSessionXpGain =
-        amount > 0 ? Math.round(12 * xpMult * harmonyMult) : 0;
+        effectiveAmount > 0 ? Math.round(12 * xpMult * harmonyMult) : 0;
 
       const existingUnlockedCoats: CatCoat[] = [
         ...prev.cats.filter((x) => x.unlocked && !x.isSecret).map((x) => x.coat),
@@ -1940,7 +1989,7 @@ export function useJournalStore() {
 
       const updatedCats = prev.cats.map((c) => {
         if (c.goalId !== goalId) return c;
-        if (amount <= 0) return c;
+        if (effectiveAmount <= 0) return c;
 
         if (!c.unlocked) {
           if (isGoalAlreadyCompleted(goal)) {
@@ -2016,9 +2065,9 @@ export function useJournalStore() {
       }
 
       const bonusPoints =
-        (amount > 0 ? Math.round((10 * xpMult + Math.round(buffedFoodDelta / 5)) * phoenixBonus) : 0) +
+        (effectiveAmount > 0 ? Math.round((10 * xpMult + Math.round(buffedFoodDelta / 5)) * phoenixBonus) : 0) +
         unlockPointBonus;
-      const sharedTreatGain = amount > 0 ? Math.round(5 * xpMult * manekiFinanceMult) : 0;
+      const sharedTreatGain = effectiveAmount > 0 ? Math.round(5 * xpMult * manekiFinanceMult) : 0;
       const nextTotalFoodUnits = updatedCats.reduce((sum, c) => sum + (c.foodUnits || 0), 0);
 
       return withSecretUnlockCheck({
@@ -4484,14 +4533,25 @@ export function useJournalStore() {
 
     const creditGoalToTargetValue = (goal: Goal, metricValue: number) => {
       if (!Number.isFinite(metricValue) || metricValue <= 0) return;
+      if (isDailySingleCheckDoneToday(goal, nextDailyLogs, dateKey)) return;
       const dayLog = nextDailyLogs[dateKey];
       const prevLogged = dayLog.goalProgress[goal.id] || 0;
-      const desiredValue = Number(metricValue.toFixed(1));
+      const isSingleCheckDaily = isDailySingleCheckGoal(goal);
+      const desiredValue = isSingleCheckDaily
+        ? Math.min(1, Number(metricValue.toFixed(1)))
+        : Number(metricValue.toFixed(1));
       const delta = Number((desiredValue - prevLogged).toFixed(1));
       if (delta <= 0) return;
 
       delete nextSnoozedGoalsUntil[goal.id];
       const nextVal = Number((prevLogged + delta).toFixed(1));
+      const prevAutoLinked = Array.isArray(dayLog.autoLinkedGoalIds)
+        ? dayLog.autoLinkedGoalIds
+        : [];
+      const nextAutoLinked =
+        isSingleCheckDaily && nextVal >= 1
+          ? Array.from(new Set([...prevAutoLinked, goal.id]))
+          : dayLog.autoLinkedGoalIds;
 
       nextDailyLogs = {
         ...nextDailyLogs,
@@ -4502,6 +4562,7 @@ export function useJournalStore() {
                 dismissedGoalIds: dayLog.dismissedGoalIds.filter((id) => id !== goal.id),
               }
             : {}),
+          ...(nextAutoLinked !== undefined ? { autoLinkedGoalIds: nextAutoLinked } : {}),
           goalProgress: {
             ...dayLog.goalProgress,
             [goal.id]: nextVal,

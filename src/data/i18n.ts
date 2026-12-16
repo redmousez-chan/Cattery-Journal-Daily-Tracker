@@ -5,6 +5,7 @@ export interface Translations {
   navGoals: string;
   navPlanner: string;
   navCats: string;
+  navMore: string;
   navSettings: string;
   navPrivacyShort: string;
   assistantToday: string;
@@ -54,6 +55,7 @@ const TH: Translations = {
   navGoals: 'เป้าหมาย',
   navPlanner: 'สมุดบันทึก',
   navCats: 'บ้านแมว',
+  navMore: 'เพิ่มเติม',
   navSettings: 'ตั้งค่า & ส่วนตัว',
   navPrivacyShort: 'ตั้งค่า',
   assistantToday: 'ผู้ช่วยวันนี้',
@@ -103,6 +105,7 @@ const EN: Translations = {
   navGoals: 'Goals',
   navPlanner: 'Journal',
   navCats: 'Cat Home',
+  navMore: 'More',
   navSettings: 'Settings',
   navPrivacyShort: 'Settings',
   assistantToday: 'Assistant',
@@ -165,10 +168,10 @@ export const WIDGET_LABELS: Record<DashboardWidgetId, { th: string; en: string; 
     descEn: "Shows today's latest journal notes, meals, dreams, and quick entry button",
   },
   todayFocus: {
-    th: 'โฟกัส 3 งานสำคัญวันนี้',
-    en: "Today's Top 3 Focus Tasks",
-    descTh: 'รายการงานด่วนสูงสุด 3 ข้อ ติ๊กเสร็จรับ +10 แต้มความผูกพันให้น้องแมว หรือเลื่อนไปวันหลังได้',
-    descEn: 'Up to 3 priority tasks with +10 Bond Points rewards and easy rescheduling',
+    th: 'To-Do & นัดหมายวันนี้',
+    en: "Today's To-Do & Schedule",
+    descTh: 'สรุปนัดหมายภายใน 3 ชม. ข้างหน้า หรือรายการค้างวันนี้สูงสุด 2 ข้อ แตะเพื่อเปิดหน้า To-Do / ปฏิทิน',
+    descEn: 'Next 3-hour schedule or up to 2 pending items today, tap to open To-Do or Calendar',
   },
   healthConnect: {
     th: 'สรุปสุขภาพ Health Connect',

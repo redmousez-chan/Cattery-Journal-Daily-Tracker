@@ -1313,6 +1313,7 @@ export const FOLDER_EN_LABELS: Record<string, string> = {
   'การเงิน': 'Finance',
   'บ้านและกิจวัตร': 'Home & Routine',
   'คลังไอเดีย': 'Ideas & Learning',
+  'คลังของสะสม': 'Collections',
 };
 
 export function getFolderLabel(folder: string, lang: AppLanguage): string {
@@ -1832,19 +1833,22 @@ export const ACCENT_THEMES: AccentThemeMeta[] = [
   },
 ];
 
-// Calm Home Screen Hierarchy:
-// 1. Daily Sister -> 2. Today's Journal -> 3. Today's Focus -> 4. Today's Goals (Personal + Family Co-op)
-// -> 5. Cat Sanctuary & Daily Tarot/Crystal -> 6. Mood & Quick Finance -> 7. Health Connect
+// Calm 40+ Daily At-a-Glance Home Screen Hierarchy:
+// 1. Daily Sister -> 2. Cat House & Compact Tarot/Crystal -> 3. Today's Goals Summary -> 4. Today's To-Do & Schedule (3-Tier Priority)
+// Extra widgets (todayJournal, quickCheckin, healthConnect) hidden by default (still toggleable in Customize Home).
 export const DEFAULT_DASHBOARD_WIDGETS: DashboardWidgetConfig[] = [
   { id: 'heroAssistant', visible: true },
-  { id: 'todayJournal', visible: true },
-  { id: 'todayFocus', visible: true },
-  { id: 'quickHabits', visible: true },
   { id: 'catteryMini', visible: true },
-  { id: 'quickCheckin', visible: true },
-  { id: 'healthConnect', visible: true },
+  { id: 'quickHabits', visible: true },
+  { id: 'todayFocus', visible: true },
+  { id: 'todayJournal', visible: false },
+  { id: 'quickCheckin', visible: false },
+  { id: 'healthConnect', visible: false },
 ];
 
+const LEGACY_DEFAULT_ORDER_V6 = 'heroAssistant,catteryMini,quickHabits,todayJournal,todayFocus,quickCheckin,healthConnect';
+const LEGACY_DEFAULT_ORDER_V5 = 'heroAssistant,catteryMini,quickHabits,todayJournal,todayFocus,quickCheckin,healthConnect';
+const LEGACY_DEFAULT_ORDER_V4 = 'heroAssistant,todayJournal,todayFocus,quickHabits,catteryMini,quickCheckin,healthConnect';
 const LEGACY_DEFAULT_ORDER_V3 = 'heroAssistant,todayFocus,quickHabits,catteryMini,quickCheckin,healthConnect';
 const LEGACY_DEFAULT_ORDER_V2 = 'heroAssistant,quickHabits,todayFocus,catteryMini,quickCheckin,healthConnect';
 const LEGACY_DEFAULT_ORDER_V1 = 'catteryMini,heroAssistant,quickHabits,todayFocus,healthConnect,quickCheckin';
@@ -1867,27 +1871,29 @@ export function normalizeDashboardWidgets(
   if (existing.length === 0) {
     return DEFAULT_DASHBOARD_WIDGETS.map((w) => ({ ...w }));
   }
-  // Smoothly upgrade untouched legacy default configs to the updated Top -> Middle -> Bottom hierarchy
+  // Smoothly upgrade untouched legacy default configs to the Daily At-a-Glance Home screen
   const existingSig = existing.map((w) => w.id).join(',');
+  const isPriorV6Untouched =
+    existingSig === LEGACY_DEFAULT_ORDER_V6 &&
+    existing
+      .filter((w) => w.visible)
+      .map((w) => w.id)
+      .join(',') === 'heroAssistant,catteryMini,quickHabits';
   if (
-    existing.every((w) => w.visible) &&
-    (existingSig === LEGACY_DEFAULT_ORDER_V3 ||
-      existingSig === LEGACY_DEFAULT_ORDER_V2 ||
-      existingSig === LEGACY_DEFAULT_ORDER_V1 ||
-      existingSig === LEGACY_DEFAULT_ORDER_V0)
+    isPriorV6Untouched ||
+    (existing.every((w) => w.visible) &&
+      (existingSig === LEGACY_DEFAULT_ORDER_V5 ||
+        existingSig === LEGACY_DEFAULT_ORDER_V4 ||
+        existingSig === LEGACY_DEFAULT_ORDER_V3 ||
+        existingSig === LEGACY_DEFAULT_ORDER_V2 ||
+        existingSig === LEGACY_DEFAULT_ORDER_V1 ||
+        existingSig === LEGACY_DEFAULT_ORDER_V0))
   ) {
     return DEFAULT_DASHBOARD_WIDGETS.map((w) => ({ ...w }));
   }
   const result = [...existing];
   for (const def of DEFAULT_DASHBOARD_WIDGETS) {
     if (!seen.has(def.id)) {
-      if (def.id === 'todayJournal') {
-        const heroIdx = result.findIndex((w) => w.id === 'heroAssistant');
-        if (heroIdx >= 0) {
-          result.splice(heroIdx + 1, 0, { ...def });
-          continue;
-        }
-      }
       result.push({ ...def });
     }
   }

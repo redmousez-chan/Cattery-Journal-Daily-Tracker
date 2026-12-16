@@ -4,7 +4,9 @@ import {
   ArrowDown,
   ArrowUp,
   Award,
+  BarChart3,
   BookOpen,
+  Cat,
   Check,
   ChevronDown,
   ChevronLeft,
@@ -193,6 +195,8 @@ interface CatSanctuaryViewProps {
     patch: { catName?: string; catCoat?: CatCoat }
   ) => Promise<void>;
   onOpenFamilyGoalOnboarding?: () => void;
+  launchTab?: 'active' | 'overview' | 'hallOfFame' | 'catdex' | null;
+  onConsumeLaunchTab?: () => void;
   isPro?: boolean;
   onRequestPro?: (reason: ProPaywallReason) => void;
 }
@@ -252,6 +256,8 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
   customDayStart,
   focusedCatId,
   onClearFocusedCat,
+  launchTab,
+  onConsumeLaunchTab,
   sharedTreats = 0,
   catteryConfig,
   customizeMode = false,
@@ -314,7 +320,15 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
     Date.now() - familyParkCelebration.timestamp < 120_000
       ? familyParkCelebration
       : null;
-  const [sanctuaryTab, setSanctuaryTab] = useState<'active' | 'overview' | 'hallOfFame' | 'catdex'>('active');
+  const [sanctuaryTab, setSanctuaryTab] = useState<'active' | 'overview' | 'hallOfFame' | 'catdex'>(
+    launchTab || 'active'
+  );
+
+  useEffect(() => {
+    if (!launchTab) return;
+    setSanctuaryTab(launchTab);
+    onConsumeLaunchTab?.();
+  }, [launchTab, onConsumeLaunchTab]);
   const [catdexFilter, setCatdexFilter] = useState<'all' | 'dimensions' | 'secret'>('all');
   const [selectedCatalogItem, setSelectedCatalogItem] = useState<
     | { kind: 'coat'; coatId: CatCoat }
@@ -2770,62 +2784,62 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
         </section>
       ) : (
         <>
-          {/* Single-Row 4-Button Icon Navigation Bar (horizontal scroll on narrow mobile so Thai labels never truncate) */}
+          {/* Clean 4-Button Sub-Menu Bar: Large Icons + Concise 1-2 Word Labels (40+ Friendly) */}
           <nav
             aria-label={isEn ? 'Cat Sanctuary Views' : 'เมนูหน้าบ้านแมว'}
             data-senior-tab-grid="2"
-            className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5 sm:grid sm:grid-cols-4"
+            className="grid grid-cols-2 sm:grid-cols-4 gap-2"
           >
             <button
               type="button"
               onClick={() => setSanctuaryTab('active')}
-              className={`min-h-[40px] px-2.5 sm:px-3 rounded-xl text-xs font-semibold inline-flex items-center justify-center gap-1 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+              className={`min-h-[48px] px-3 rounded-2xl text-[14px] sm:text-[15px] font-semibold inline-flex items-center justify-center gap-2 transition-colors whitespace-nowrap cursor-pointer ${
                 sanctuaryTab === 'active'
                   ? 'bg-[var(--accent)] text-white shadow-xs'
-                  : 'bg-[#FFFDF9] dark:bg-[#231B16] border border-[#E5D4C1] dark:border-[#3A2E26] text-[#7A5E48] dark:text-[#C8B7A6] hover:border-[var(--accent)]'
+                  : 'bg-[#FFFDF9] dark:bg-[#231B16] border border-[#E5D4C1] dark:border-[#3A2E26] text-[#5C4433] dark:text-[#D5C3B3] hover:border-[var(--accent)]'
               }`}
             >
-              <span aria-hidden="true">🐾</span>
+              <Cat className="w-5 h-5 shrink-0" strokeWidth={2} />
               <span>{isEn ? 'House' : 'บ้านแมว'}</span>
             </button>
 
             <button
               type="button"
               onClick={() => setSanctuaryTab('overview')}
-              className={`min-h-[40px] px-2.5 sm:px-3 rounded-xl text-xs font-semibold inline-flex items-center justify-center gap-1 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+              className={`min-h-[48px] px-3 rounded-2xl text-[14px] sm:text-[15px] font-semibold inline-flex items-center justify-center gap-2 transition-colors whitespace-nowrap cursor-pointer ${
                 sanctuaryTab === 'overview'
                   ? 'bg-[var(--accent)] text-white shadow-xs'
-                  : 'bg-[#FFFDF9] dark:bg-[#231B16] border border-[#E5D4C1] dark:border-[#3A2E26] text-[#7A5E48] dark:text-[#C8B7A6] hover:border-[var(--accent)]'
+                  : 'bg-[#FFFDF9] dark:bg-[#231B16] border border-[#E5D4C1] dark:border-[#3A2E26] text-[#5C4433] dark:text-[#D5C3B3] hover:border-[var(--accent)]'
               }`}
             >
-              <span aria-hidden="true">📊</span>
-              <span>{isEn ? 'Stats' : 'สถิติ'}</span>
+              <BarChart3 className="w-5 h-5 shrink-0" strokeWidth={2} />
+              <span>{isEn ? 'Stats' : 'สถิติแมว'}</span>
             </button>
 
             <button
               type="button"
               onClick={() => setSanctuaryTab('hallOfFame')}
-              className={`min-h-[40px] px-2.5 sm:px-3 rounded-xl text-xs font-semibold inline-flex items-center justify-center gap-1 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+              className={`min-h-[48px] px-3 rounded-2xl text-[14px] sm:text-[15px] font-semibold inline-flex items-center justify-center gap-2 transition-colors whitespace-nowrap cursor-pointer ${
                 sanctuaryTab === 'hallOfFame'
                   ? 'bg-[var(--accent)] text-white shadow-xs'
-                  : 'bg-[#FFFDF9] dark:bg-[#231B16] border border-[#E5D4C1] dark:border-[#3A2E26] text-[#7A5E48] dark:text-[#C8B7A6] hover:border-[var(--accent)]'
+                  : 'bg-[#FFFDF9] dark:bg-[#231B16] border border-[#E5D4C1] dark:border-[#3A2E26] text-[#5C4433] dark:text-[#D5C3B3] hover:border-[var(--accent)]'
               }`}
             >
-              <span aria-hidden="true">🏆</span>
+              <Trophy className="w-5 h-5 shrink-0" strokeWidth={2} />
               <span>{isEn ? 'Awards' : 'รางวัล'}</span>
             </button>
 
             <button
               type="button"
               onClick={() => setSanctuaryTab('catdex')}
-              className={`min-h-[40px] px-2.5 sm:px-3 rounded-xl text-xs font-semibold inline-flex items-center justify-center gap-1 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+              className={`min-h-[48px] px-3 rounded-2xl text-[14px] sm:text-[15px] font-semibold inline-flex items-center justify-center gap-2 transition-colors whitespace-nowrap cursor-pointer ${
                 sanctuaryTab === 'catdex'
                   ? 'bg-[var(--accent)] text-white shadow-xs'
-                  : 'bg-[#FFFDF9] dark:bg-[#231B16] border border-[#E5D4C1] dark:border-[#3A2E26] text-[#7A5E48] dark:text-[#C8B7A6] hover:border-[var(--accent)]'
+                  : 'bg-[#FFFDF9] dark:bg-[#231B16] border border-[#E5D4C1] dark:border-[#3A2E26] text-[#5C4433] dark:text-[#D5C3B3] hover:border-[var(--accent)]'
               }`}
             >
-              <span aria-hidden="true">📖</span>
-              <span>{isEn ? 'Collection' : 'สมุดสะสม'}</span>
+              <BookOpen className="w-5 h-5 shrink-0" strokeWidth={2} />
+              <span>{isEn ? 'Breeds' : 'สายพันธุ์'}</span>
             </button>
           </nav>
 

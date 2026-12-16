@@ -5,6 +5,7 @@ import {
   Bell,
   BellOff,
   Fish,
+  Minus,
   Pencil,
   Share2,
   Sparkles,
@@ -26,7 +27,7 @@ import {
 } from '../data/dimensions';
 import { getLogicalTodayKey } from '../utils/logicalDate';
 import type { AppLanguage, CompanionCat, Goal } from '../types/journal';
-import { formatGoalReminderSummary } from '../utils/goalPeriod';
+import { formatGoalReminderSummary, isDailySingleCheckGoal } from '../utils/goalPeriod';
 import { CatSvg } from './CatSvg';
 
 interface GoalDetailModalProps {
@@ -100,9 +101,40 @@ export const GoalDetailModal: React.FC<GoalDetailModalProps> = ({
   const todayKey = getLogicalTodayKey();
   const isMiniHabitToday = goal.miniHabitModeDate === todayKey;
   const miniAmount = getGoalMiniAmount(goal);
+  const isLockedDoneToday = isDailySingleCheckGoal(goal) && todayLogged >= 1;
 
   const handleLog = (amount: number, usedMini = false) => {
-    if (!amount || amount <= 0) return;
+    if (!Number.isFinite(amount) || amount === 0) return;
+
+    if (amount > 0 && isLockedDoneToday) {
+      const msg = isEn
+        ? 'Completed today ✓ (Use -1 or a negative number to undo)'
+        : 'บันทึกวันนี้แล้ว ✓ (กด -1 หรือกรอกค่าติดลบหากต้องการแก้ไข)';
+      setFeedback(msg);
+      onActionToast?.(isEn ? 'Completed today ✓' : 'บันทึกวันนี้แล้ว ✓', goal.title);
+      setTimeout(() => setFeedback(''), 4000);
+      return;
+    }
+
+    if (amount < 0) {
+      if (todayLogged <= 0 && goal.currentProgress <= 0) return;
+      onLogGoalProgress(goal.id, amount);
+      const nextTotalPct = Math.min(
+        100,
+        Math.round((Math.max(0, goal.currentProgress + amount) / Math.max(1, goal.totalTarget)) * 100)
+      );
+      const detail = `${amount.toLocaleString(locale)} ${goal.unit} → ${nextTotalPct}%`;
+      setFeedback(
+        isEn ? `Adjusted progress (${detail})` : `ปรับลดความคืบหน้าแล้ว (${detail})`
+      );
+      onActionToast?.(
+        isEn ? `Adjusted: ${goal.title}` : `ปรับลดยอด "${goal.title}" แล้ว`,
+        detail
+      );
+      setTimeout(() => setFeedback(''), 4000);
+      return;
+    }
+
     const prevFood =
       Math.min(100, Math.round((todayLogged / Math.max(1, goal.dailyTarget)) * 100)) +
       (todayLogged >= goal.dailyTarget ? 25 : 0);
@@ -141,7 +173,7 @@ export const GoalDetailModal: React.FC<GoalDetailModalProps> = ({
   const handleSubmitCustom = (e: React.FormEvent) => {
     e.preventDefault();
     const val = Number(customAmount);
-    if (!val || val <= 0) return;
+    if (!Number.isFinite(val) || val === 0) return;
     handleLog(val);
     setCustomAmount('');
   };
@@ -376,7 +408,14 @@ export const GoalDetailModal: React.FC<GoalDetailModalProps> = ({
           <div className="rounded-2xl border border-black/10 dark:border-white/12 p-4 space-y-3">
             <div className="flex items-center justify-between gap-2">
               <div className="min-w-0">
-                <div className="text-sm font-semibold">{goal.actionPlanTitle}</div>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="text-sm font-semibold">{goal.actionPlanTitle}</span>
+                  {isLockedDoneToday && (
+                    <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-[#2F6B4F]/15 text-[#2F6B4F] dark:text-[#7AC49D] text-[11px] font-semibold whitespace-nowrap">
+                      {isEn ? 'Completed today ✓' : 'บันทึกวันนี้แล้ว ✓'}
+                    </span>
+                  )}
+                </div>
                 <div className="text-xs font-mono-num text-[#5E6B63] dark:text-[#98A69D]">
                   {isEn ? 'Today: ' : 'วันนี้: '}
                   {todayLogged.toLocaleString(locale)} /{' '}
@@ -395,27 +434,61 @@ export const GoalDetailModal: React.FC<GoalDetailModalProps> = ({
               />
             </div>
 
-            <form onSubmit={handleSubmitCustom} className="flex items-center gap-2 pt-1">
-              <input
-                type="number"
-                min={0.1}
-                step="any"
-                value={customAmount}
-                onChange={(e) => setCustomAmount(e.target.value)}
-                placeholder={
-                  isEn
-                    ? `Type actual number (${goal.unit}) e.g. ${goal.dailyTarget}`
-                    : `กรอกตัวเลขตามจริง (${goal.unit}) เช่น ${goal.dailyTarget}`
-                }
-                className="flex-1 min-w-0 min-h-[44px] rounded-xl border border-black/12 dark:border-white/15 bg-[#FAF8F4] dark:bg-[#101714] px-3 text-xs sm:text-sm font-mono-num"
-              />
-              <button
-                type="submit"
-                className="min-h-[44px] px-4 rounded-xl bg-[#2F6B4F] text-white text-xs sm:text-sm font-medium shrink-0 hover:bg-[#25573F]"
-              >
-                {isEn ? 'Save' : 'บันทึกยอด'}
-              </button>
-            </form>
+            {isLockedDoneToday && (
+              <div className="px-3 py-2 rounded-xl bg-[#2F6B4F]/10 dark:bg-[#2F6B4F]/20 border border-[#2F6B4F]/25 text-xs text-[#23543D] dark:text-[#98D9B6]">
+                {isEn
+                  ? '✓ Completed today — tap -1 or enter a negative number if you need to undo.'
+                  : '✓ บันทึกวันนี้แล้ว — กด -1 หรือกรอกค่าติดลบหากต้องการยกเลิกหรือแก้ไขยอด'}
+              </div>
+            )}
+
+            {(() => {
+              const parsedVal = Number(customAmount);
+              const canSubmit =
+                Boolean(customAmount.trim()) &&
+                Number.isFinite(parsedVal) &&
+                parsedVal !== 0 &&
+                !(isLockedDoneToday && parsedVal > 0);
+              const canUndoOne = todayLogged > 0 || goal.currentProgress > 0;
+              return (
+                <form onSubmit={handleSubmitCustom} className="flex items-center gap-2 pt-1">
+                  <button
+                    type="button"
+                    disabled={!canUndoOne}
+                    onClick={() => handleLog(-1)}
+                    aria-label={isEn ? 'Subtract 1 (undo)' : 'ลดยอด 1 (-1)'}
+                    title={isEn ? 'Undo (-1)' : 'ลดยอด 1 กรณีกดผิด (-1)'}
+                    className="min-h-[44px] px-3 rounded-xl border border-black/12 dark:border-white/15 bg-[#FAF8F4] dark:bg-white/6 hover:bg-rose-50 dark:hover:bg-rose-500/15 hover:border-rose-300 dark:hover:border-rose-500/40 text-[#5E6B63] dark:text-[#BAC7BF] hover:text-rose-700 dark:hover:text-rose-300 disabled:opacity-40 text-xs sm:text-sm font-mono-num font-bold inline-flex items-center gap-0.5 shrink-0 transition-colors"
+                  >
+                    <Minus className="w-3.5 h-3.5 shrink-0" />
+                    <span>1</span>
+                  </button>
+                  <input
+                    type="number"
+                    step="any"
+                    value={customAmount}
+                    onChange={(e) => setCustomAmount(e.target.value)}
+                    placeholder={
+                      isLockedDoneToday
+                        ? isEn
+                          ? 'Type -1 to undo'
+                          : 'กรอก -1 เพื่อลดยอด'
+                        : isEn
+                        ? `Type number (${goal.unit}) e.g. ${goal.dailyTarget} or -1`
+                        : `กรอกตัวเลข (${goal.unit}) เช่น ${goal.dailyTarget} หรือ -1`
+                    }
+                    className="flex-1 min-w-0 min-h-[44px] rounded-xl border border-black/12 dark:border-white/15 bg-[#FAF8F4] dark:bg-[#101714] px-3 text-xs sm:text-sm font-mono-num"
+                  />
+                  <button
+                    type="submit"
+                    disabled={!canSubmit}
+                    className="min-h-[44px] px-4 rounded-xl bg-[#2F6B4F] text-white text-xs sm:text-sm font-medium shrink-0 hover:bg-[#25573F] disabled:opacity-45"
+                  >
+                    {isEn ? 'Save' : 'บันทึกยอด'}
+                  </button>
+                </form>
+              );
+            })()}
 
             {!isMiniHabitToday && todayLogged === 0 && miniAmount < goal.dailyTarget && (
               <button

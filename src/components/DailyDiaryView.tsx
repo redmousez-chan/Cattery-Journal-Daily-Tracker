@@ -1221,7 +1221,7 @@ export const DailyDiaryView: React.FC<DailyDiaryViewProps> = ({
           mCtx,
           isEn ? tarotCard.generalEn : tarotCard.generalTh,
           contentW,
-          3
+          4
         );
         return Math.max(122, 82 + lines.length * 26);
       }
@@ -1886,7 +1886,7 @@ export const DailyDiaryView: React.FC<DailyDiaryViewProps> = ({
           ctx,
           isEn ? tarotCard.generalEn : tarotCard.generalTh,
           contentW,
-          3
+          4
         );
         lines.forEach((ln, idx) => ctx.fillText(ln, innerX, topY + 74 + idx * 26));
       } else if (key === 'sleep') {
@@ -2920,7 +2920,7 @@ export const DailyDiaryView: React.FC<DailyDiaryViewProps> = ({
             <Sparkles className="w-3.5 h-3.5 text-[#7B4FA3] dark:text-[#CFA8F5] shrink-0" />
             <span className="truncate">{tarotCard.n}</span>
           </div>
-          <p className="text-xs text-[#4C3D5C] dark:text-[#CFC4DC] leading-relaxed line-clamp-3">
+          <p className="text-xs text-[#4C3D5C] dark:text-[#CFC4DC] leading-relaxed line-clamp-4">
             {isEn ? tarotCard.generalEn : tarotCard.generalTh}
           </p>
           {!isMagazine && (

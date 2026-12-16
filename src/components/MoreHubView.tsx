@@ -1,0 +1,310 @@
+import React from 'react';
+import {
+  BarChart3,
+  BookMarked,
+  BookOpen,
+  Cat,
+  CheckSquare,
+  FolderKanban,
+  HeartPulse,
+  MessageCircleHeart,
+  Palette,
+  Search,
+  Settings,
+  ShoppingCart,
+  SlidersHorizontal,
+  Smile,
+  Sparkles,
+  Target,
+  Wallet,
+} from 'lucide-react';
+import type { AppLanguage } from '../types/journal';
+
+export interface MoreHubViewProps {
+  language: AppLanguage;
+  onOpenSearch: () => void;
+  onOpenDiary: () => void;
+  onOpenShoppingList: () => void;
+  onOpenTodoList: () => void;
+  onOpenCollections: () => void;
+  onOpenFinance: () => void;
+  onOpenMood: () => void;
+  onOpenHealth: () => void;
+  onOpenTarot: () => void;
+  onOpenLuckyColors: () => void;
+  onOpenSister: () => void;
+  onOpenGoals: () => void;
+  onOpenStats: () => void;
+  onOpenCatHouse: () => void;
+  onOpenCatBreeds: () => void;
+  onOpenSettings: () => void;
+  onCustomizeHome?: () => void;
+}
+
+interface FeatureTile {
+  id: string;
+  labelTh: string;
+  labelEn: string;
+  icon: React.ComponentType<{ className?: string; strokeWidth?: number }>;
+  iconBoxClass: string;
+  onClick: () => void;
+}
+
+interface FeatureSection {
+  id: string;
+  titleTh: string;
+  titleEn: string;
+  items: FeatureTile[];
+}
+
+export const MoreHubView: React.FC<MoreHubViewProps> = ({
+  language,
+  onOpenSearch,
+  onOpenDiary,
+  onOpenShoppingList,
+  onOpenTodoList,
+  onOpenCollections,
+  onOpenFinance,
+  onOpenMood,
+  onOpenHealth,
+  onOpenTarot,
+  onOpenLuckyColors,
+  onOpenSister,
+  onOpenGoals,
+  onOpenStats,
+  onOpenCatHouse,
+  onOpenCatBreeds,
+  onOpenSettings,
+  onCustomizeHome,
+}) => {
+  const isEn = language === 'en';
+
+  const sections: FeatureSection[] = [
+    {
+      id: 'journal-daily',
+      titleTh: 'บันทึก & ลิสต์ประจำวัน',
+      titleEn: 'Journal & Daily Lists',
+      items: [
+        {
+          id: 'diary',
+          labelTh: 'สมุดไดอารี่',
+          labelEn: 'Diary',
+          icon: BookOpen,
+          iconBoxClass:
+            'bg-[#EAF4EE] text-[#2F6B4F] dark:bg-[#193024] dark:text-[#7AC49D]',
+          onClick: onOpenDiary,
+        },
+        {
+          id: 'shopping',
+          labelTh: 'ช้อปปิ้งลิสต์',
+          labelEn: 'Shopping List',
+          icon: ShoppingCart,
+          iconBoxClass:
+            'bg-amber-50 text-amber-700 dark:bg-amber-950/50 dark:text-amber-300',
+          onClick: onOpenShoppingList,
+        },
+        {
+          id: 'todo',
+          labelTh: 'To-Do List',
+          labelEn: 'To-Do List',
+          icon: CheckSquare,
+          iconBoxClass:
+            'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300',
+          onClick: onOpenTodoList,
+        },
+        {
+          id: 'collections',
+          labelTh: 'คลังของสะสม',
+          labelEn: 'Collections',
+          icon: FolderKanban,
+          iconBoxClass:
+            'bg-teal-50 text-teal-700 dark:bg-teal-950/50 dark:text-teal-300',
+          onClick: onOpenCollections,
+        },
+        {
+          id: 'finance',
+          labelTh: 'การเงิน & รายงาน',
+          labelEn: 'Finance',
+          icon: Wallet,
+          iconBoxClass:
+            'bg-[#F7EDF4] text-[#8E4A7D] dark:bg-[#2C1A28] dark:text-[#E2A8D3]',
+          onClick: onOpenFinance,
+        },
+        {
+          id: 'mood',
+          labelTh: 'อารมณ์ & รอบเดือน',
+          labelEn: 'Mood & Cycle',
+          icon: Smile,
+          iconBoxClass:
+            'bg-[#FFF1EA] text-[#C26D27] dark:bg-[#2E1E14] dark:text-[#F0B47A]',
+          onClick: onOpenMood,
+        },
+        {
+          id: 'health',
+          labelTh: 'สุขภาพ',
+          labelEn: 'Health',
+          icon: HeartPulse,
+          iconBoxClass:
+            'bg-rose-50 text-rose-600 dark:bg-rose-950/45 dark:text-rose-300',
+          onClick: onOpenHealth,
+        },
+      ],
+    },
+    {
+      id: 'mind-fortune',
+      titleTh: 'พลังใจ & ดวงประจำวัน',
+      titleEn: 'Mind & Daily Fortune',
+      items: [
+        {
+          id: 'tarot',
+          labelTh: 'ไพ่ทาโรต์ & หินสี',
+          labelEn: 'Tarot & Crystals',
+          icon: Sparkles,
+          iconBoxClass:
+            'bg-indigo-50 text-indigo-700 dark:bg-indigo-950/50 dark:text-indigo-300',
+          onClick: onOpenTarot,
+        },
+        {
+          id: 'lucky-colors',
+          labelTh: 'สีประจำวัน',
+          labelEn: 'Lucky Colors',
+          icon: Palette,
+          iconBoxClass:
+            'bg-amber-50 text-amber-700 dark:bg-amber-950/50 dark:text-amber-300',
+          onClick: onOpenLuckyColors,
+        },
+        {
+          id: 'sister',
+          labelTh: 'คุยกับพี่สาว',
+          labelEn: 'Daily Sister',
+          icon: MessageCircleHeart,
+          iconBoxClass:
+            'bg-[#FFF3E8] text-[#B85D38] dark:bg-[#2F1E18] dark:text-[#F2B397]',
+          onClick: onOpenSister,
+        },
+      ],
+    },
+    {
+      id: 'goals-cattery',
+      titleTh: 'เป้าหมาย & บ้านแมว',
+      titleEn: 'Goals & Cattery',
+      items: [
+        {
+          id: 'goals',
+          labelTh: 'เป้าหมาย',
+          labelEn: 'Goals',
+          icon: Target,
+          iconBoxClass:
+            'bg-[#EAF4EE] text-[#2F6B4F] dark:bg-[#193024] dark:text-[#7AC49D]',
+          onClick: onOpenGoals,
+        },
+        {
+          id: 'stats',
+          labelTh: 'สถิติภาพรวม',
+          labelEn: 'Overview Stats',
+          icon: BarChart3,
+          iconBoxClass:
+            'bg-sky-50 text-sky-700 dark:bg-sky-950/50 dark:text-sky-300',
+          onClick: onOpenStats,
+        },
+        {
+          id: 'cat-house',
+          labelTh: 'บ้านแมว',
+          labelEn: 'Cat House',
+          icon: Cat,
+          iconBoxClass:
+            'bg-[#F9EFE4] text-[#9A5A2B] dark:bg-[#2B1F16] dark:text-[#E8B88A]',
+          onClick: onOpenCatHouse,
+        },
+        {
+          id: 'cat-breeds',
+          labelTh: 'สมุดสายพันธุ์แมว',
+          labelEn: 'Cat Breeds',
+          icon: BookMarked,
+          iconBoxClass:
+            'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300',
+          onClick: onOpenCatBreeds,
+        },
+        {
+          id: 'settings',
+          labelTh: 'ตั้งค่า',
+          labelEn: 'Settings',
+          icon: Settings,
+          iconBoxClass:
+            'bg-stone-100 text-stone-700 dark:bg-white/10 dark:text-stone-200',
+          onClick: onOpenSettings,
+        },
+      ],
+    },
+  ];
+
+  return (
+    <div className="space-y-6 pb-6">
+      {/* Page Title & Customize Home */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h1 className="font-display text-[22px] sm:text-[24px] font-bold tracking-tight text-[#1A1A1A] dark:text-white">
+          {isEn ? 'More (All Features)' : 'เพิ่มเติม (เมนูทั้งหมด)'}
+        </h1>
+
+        {onCustomizeHome && (
+          <button
+            type="button"
+            onClick={onCustomizeHome}
+            className="min-h-[44px] px-3.5 rounded-2xl bg-white dark:bg-[#17211C] border border-black/12 dark:border-white/15 hover:border-[#2F6B4F] text-[15px] font-semibold text-[#1A1A1A] dark:text-[#EDF2EE] inline-flex items-center gap-2 transition-colors whitespace-nowrap shrink-0"
+          >
+            <SlidersHorizontal className="w-4 h-4 text-[#2F6B4F] dark:text-[#7AC49D] shrink-0" />
+            <span>{isEn ? 'Customize Home' : 'จัดหน้าจอ'}</span>
+          </button>
+        )}
+      </div>
+
+      {/* Prominent Top Search Bar for Notes, #Tags, and History */}
+      <button
+        type="button"
+        onClick={onOpenSearch}
+        className="w-full min-h-[58px] px-4 py-3.5 rounded-2xl bg-white dark:bg-[#17211C] border-2 border-[#2F6B4F]/25 dark:border-[#7AC49D]/30 hover:border-[#2F6B4F] dark:hover:border-[#7AC49D] shadow-2xs flex items-center gap-3 text-left transition-all active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2F6B4F]"
+      >
+        <span className="w-10 h-10 rounded-xl bg-[#EAF4EE] dark:bg-[#193024] text-[#2F6B4F] dark:text-[#7AC49D] flex items-center justify-center shrink-0">
+          <Search className="w-5 h-5" strokeWidth={2.2} />
+        </span>
+        <span className="text-[17px] sm:text-[18px] font-semibold text-[#1A1A1A] dark:text-[#EDF2EE] leading-snug break-words">
+          {isEn
+            ? 'Search notes, #tags & past records'
+            : 'ค้นหาบันทึก, แท็ก (#) และข้อมูลย้อนหลัง'}
+        </span>
+      </button>
+
+      {/* Uniform 3-Column Feature Sections */}
+      {sections.map((section) => (
+        <section key={section.id} className="space-y-3">
+          <h2 className="text-[18px] sm:text-[20px] font-bold text-[#1A1A1A] dark:text-white px-0.5">
+            {isEn ? section.titleEn : section.titleTh}
+          </h2>
+
+          <div data-senior-grid-cols="2" className="grid grid-cols-3 gap-2 sm:gap-4">
+            {section.items.map((item) => {
+              const Icon = item.icon;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={item.onClick}
+                  className="group min-h-[124px] sm:min-h-[140px] rounded-2xl bg-white dark:bg-[#17211C] border border-black/10 dark:border-white/12 hover:border-[#2F6B4F] dark:hover:border-[#7AC49D] hover:shadow-sm active:scale-[0.98] px-1.5 py-3.5 sm:px-3.5 sm:py-4 flex flex-col items-center justify-center gap-2.5 text-center transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2F6B4F]"
+                >
+                  <span
+                    className={`w-12 h-12 sm:w-14 sm:h-14 rounded-2xl flex items-center justify-center shrink-0 transition-transform duration-150 group-hover:scale-105 ${item.iconBoxClass}`}
+                  >
+                    <Icon className="w-6 h-6 sm:w-7 sm:h-7" strokeWidth={2} />
+                  </span>
+                  <span className="text-[15.5px] sm:text-[17px] font-bold leading-snug text-[#1A1A1A] dark:text-[#EDF2EE] break-keep">
+                    {isEn ? item.labelEn : item.labelTh}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </section>
+      ))}
+    </div>
+  );
+};

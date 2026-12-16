@@ -350,9 +350,30 @@ export const PlannerLedgerWorkspace: React.FC<PlannerLedgerWorkspaceProps> = ({
 
   const formatCompactMoney = (val: number) => {
     if (hideAmounts) return '••';
-    if (val >= 100000) return `${(val / 1000).toFixed(0)}k`;
-    if (val >= 10000) return `${(val / 1000).toFixed(1)}k`;
-    return val.toLocaleString(isEn ? 'en-US' : 'th-TH');
+    const abs = Math.abs(val);
+    if (abs >= 1_000_000) {
+      const m = abs / 1_000_000;
+      const formatted = m >= 100 ? Math.round(m).toString() : Number(m.toFixed(1)).toString();
+      return `${formatted}M`;
+    }
+    if (abs >= 1_000) {
+      const k = abs / 1_000;
+      const formatted = k >= 100 ? Math.round(k).toString() : Number(k.toFixed(1)).toString();
+      return `${formatted}k`;
+    }
+    return abs.toLocaleString(isEn ? 'en-US' : 'th-TH');
+  };
+
+  const formatShortDate = (dateKey: string, includeYear = false) => {
+    const parts = dateKey.split('-');
+    if (parts.length !== 3) return dateKey;
+    const d = new Date(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2]));
+    if (Number.isNaN(d.getTime())) return dateKey;
+    return d.toLocaleDateString(isEn ? 'en-US' : 'th-TH', {
+      day: 'numeric',
+      month: 'short',
+      ...(includeYear ? { year: '2-digit' } : {}),
+    });
   };
 
   const handleSaveBudgetLimits = (e: React.FormEvent) => {
@@ -527,25 +548,34 @@ export const PlannerLedgerWorkspace: React.FC<PlannerLedgerWorkspaceProps> = ({
       <div
         key={tx.id}
         data-senior-tx-card="true"
-        className="px-3.5 py-3 flex items-center justify-between gap-3 hover:bg-black/[0.015] dark:hover:bg-white/[0.02]"
+        className="px-3.5 py-3 flex items-start justify-between gap-2.5 hover:bg-black/[0.015] dark:hover:bg-white/[0.02]"
       >
         <div data-senior-tx-info="true" className="min-w-0 flex-1">
-          <div data-senior-tx-title="true" className="text-sm font-medium truncate">
+          <div
+            data-senior-tx-title="true"
+            className="text-sm font-medium leading-snug line-clamp-2 break-words"
+          >
             {tx.note}
           </div>
           <div
             data-senior-tx-meta="true"
-            className="text-[11px] text-[#5E6B63] dark:text-[#98A69D] truncate"
+            className="mt-0.5 text-[11px] text-[#5E6B63] dark:text-[#98A69D] flex flex-wrap items-center gap-x-1 gap-y-0.5 leading-snug"
           >
-            {catMeta?.emoji || (isSaving ? '🐷' : isExpense ? '💳' : '💚')}{' '}
-            {isEn
-              ? catMeta?.labelEn || getFinanceCategoryLabel(tx.category, language)
-              : tx.category}
-            {showDateMeta ? ` · ${tx.date}` : ''}
+            <span>
+              {catMeta?.emoji || (isSaving ? '🐷' : isExpense ? '💳' : '💚')}{' '}
+              {isEn
+                ? catMeta?.labelEn || getFinanceCategoryLabel(tx.category, language)
+                : tx.category}
+            </span>
+            {showDateMeta && (
+              <span className="whitespace-nowrap opacity-90">
+                · {formatShortDate(tx.date)}
+              </span>
+            )}
           </div>
         </div>
 
-        <div data-senior-tx-right="true" className="flex items-center gap-1.5 shrink-0">
+        <div data-senior-tx-right="true" className="flex items-center gap-1.5 shrink-0 pt-0.5">
           <span
             data-senior-tx-amount="true"
             className={`text-sm font-mono-num font-semibold whitespace-nowrap ${
@@ -695,34 +725,43 @@ export const PlannerLedgerWorkspace: React.FC<PlannerLedgerWorkspaceProps> = ({
             </div>
 
             {/* Monthly Income / Expense / Savings Compact Strip */}
-            <div className="grid grid-cols-3 gap-2.5 sm:gap-3 pt-4 border-t border-black/6 dark:border-white/8">
-              <div className="rounded-2xl bg-[#F2FAF6] dark:bg-[#13211B] p-3 sm:p-3.5 space-y-1">
-                <div className="flex items-center justify-between text-[11px] sm:text-xs text-[#23563E] dark:text-[#7AC49D]">
-                  <span className="truncate">{isEn ? 'Income' : 'รายรับเดือนนี้'}</span>
+            <div className="grid grid-cols-3 gap-2 sm:gap-3 pt-4 border-t border-black/6 dark:border-white/8">
+              <div
+                title={`+฿${formatMoney(monthlyTotals.income)}`}
+                className="rounded-2xl bg-[#F2FAF6] dark:bg-[#13211B] p-2.5 sm:p-3.5 space-y-1 min-w-0"
+              >
+                <div className="flex items-center justify-between gap-1 text-[11px] sm:text-xs text-[#23563E] dark:text-[#7AC49D]">
+                  <span className="whitespace-nowrap font-medium">{isEn ? 'Income' : 'รายรับ'}</span>
                   <ArrowDownLeft className="w-3.5 h-3.5 shrink-0" />
                 </div>
-                <div className="text-sm sm:text-lg font-semibold font-mono-num text-[#1A4330] dark:text-[#9CE0BC] truncate">
-                  +฿{formatMoney(monthlyTotals.income)}
+                <div className="text-[13px] sm:text-base font-semibold font-mono-num text-[#1A4330] dark:text-[#9CE0BC] whitespace-nowrap">
+                  +฿{formatCompactMoney(monthlyTotals.income)}
                 </div>
               </div>
 
-              <div className="rounded-2xl bg-[#FCF5FA] dark:bg-[#221720] p-3 sm:p-3.5 space-y-1">
-                <div className="flex items-center justify-between text-[11px] sm:text-xs text-[#753464] dark:text-[#DFA0CE]">
-                  <span className="truncate">{isEn ? 'Expenses' : 'รายจ่ายเดือนนี้'}</span>
+              <div
+                title={`-฿${formatMoney(monthlyTotals.expense)}`}
+                className="rounded-2xl bg-[#FCF5FA] dark:bg-[#221720] p-2.5 sm:p-3.5 space-y-1 min-w-0"
+              >
+                <div className="flex items-center justify-between gap-1 text-[11px] sm:text-xs text-[#753464] dark:text-[#DFA0CE]">
+                  <span className="whitespace-nowrap font-medium">{isEn ? 'Expenses' : 'รายจ่าย'}</span>
                   <ArrowUpRight className="w-3.5 h-3.5 shrink-0" />
                 </div>
-                <div className="text-sm sm:text-lg font-semibold font-mono-num text-[#612752] dark:text-[#F0B8E1] truncate">
-                  -฿{formatMoney(monthlyTotals.expense)}
+                <div className="text-[13px] sm:text-base font-semibold font-mono-num text-[#612752] dark:text-[#F0B8E1] whitespace-nowrap">
+                  -฿{formatCompactMoney(monthlyTotals.expense)}
                 </div>
               </div>
 
-              <div className="rounded-2xl bg-[#FFFBF0] dark:bg-[#231E12] p-3 sm:p-3.5 space-y-1">
-                <div className="flex items-center justify-between text-[11px] sm:text-xs text-[#8C5E0B] dark:text-[#EDCA72]">
-                  <span className="truncate">{isEn ? 'Savings' : 'ออมเงิน'}</span>
+              <div
+                title={`฿${formatMoney(monthlyTotals.saving)}`}
+                className="rounded-2xl bg-[#FFFBF0] dark:bg-[#231E12] p-2.5 sm:p-3.5 space-y-1 min-w-0"
+              >
+                <div className="flex items-center justify-between gap-1 text-[11px] sm:text-xs text-[#8C5E0B] dark:text-[#EDCA72]">
+                  <span className="whitespace-nowrap font-medium">{isEn ? 'Savings' : 'ออมเงิน'}</span>
                   <PiggyBank className="w-3.5 h-3.5 shrink-0" />
                 </div>
-                <div className="text-sm sm:text-lg font-semibold font-mono-num text-[#6B4605] dark:text-[#F5DC93] truncate">
-                  ฿{formatMoney(monthlyTotals.saving)}
+                <div className="text-[13px] sm:text-base font-semibold font-mono-num text-[#6B4605] dark:text-[#F5DC93] whitespace-nowrap">
+                  ฿{formatCompactMoney(monthlyTotals.saving)}
                 </div>
               </div>
             </div>
@@ -953,11 +992,18 @@ export const PlannerLedgerWorkspace: React.FC<PlannerLedgerWorkspaceProps> = ({
                   <button
                     key={cell.key}
                     type="button"
+                    title={
+                      hasActivity
+                        ? `${formatShortDate(cell.key)}${
+                            cell.income > 0 ? ` · +฿${formatMoney(cell.income)}` : ''
+                          }${cell.expense > 0 ? ` · -฿${formatMoney(cell.expense)}` : ''}`
+                        : formatShortDate(cell.key)
+                    }
                     onClick={() => {
                       onSelectDate(cell.key);
                       setScope('day');
                     }}
-                    className={`min-h-[54px] rounded-xl p-1 flex flex-col items-center justify-between border text-[10px] transition-all ${
+                    className={`min-h-[54px] min-w-0 rounded-xl px-0.5 py-1 flex flex-col items-center justify-between border text-[10px] transition-all ${
                       isSelected
                         ? 'border-[#1A2620] dark:border-[#EDF2EE] bg-[#FAF8F4] dark:bg-white/10 ring-1 ring-[#1A2620] dark:ring-[#EDF2EE]'
                         : isToday
@@ -972,12 +1018,12 @@ export const PlannerLedgerWorkspace: React.FC<PlannerLedgerWorkspaceProps> = ({
                     </span>
                     <div className="w-full flex flex-col items-center leading-tight font-mono-num">
                       {cell.income > 0 && (
-                        <span className="text-[9px] text-[#2F6B4F] dark:text-[#7AC49D] truncate max-w-full">
+                        <span className="text-[9px] sm:text-[10px] tracking-tight text-[#2F6B4F] dark:text-[#7AC49D] whitespace-nowrap">
                           +{formatCompactMoney(cell.income)}
                         </span>
                       )}
                       {cell.expense > 0 && (
-                        <span className="text-[9px] text-[#8E4A7D] dark:text-[#DFA0CE] truncate max-w-full">
+                        <span className="text-[9px] sm:text-[10px] tracking-tight text-[#8E4A7D] dark:text-[#DFA0CE] whitespace-nowrap">
                           -{formatCompactMoney(cell.expense)}
                         </span>
                       )}
@@ -1383,7 +1429,9 @@ export const PlannerLedgerWorkspace: React.FC<PlannerLedgerWorkspaceProps> = ({
                   return (
                     <div key={dateKey} className="space-y-1.5">
                       <div className="flex items-center justify-between text-xs text-[#5E6B63] dark:text-[#98A69D] px-1">
-                        <span className="font-mono-num font-semibold">{dateKey}</span>
+                        <span className="font-semibold">
+                          {formatShortDate(dateKey, scope === 'all')}
+                        </span>
                         <span className="font-mono-num">
                           {dayInc > 0 && (
                             <span className="text-[#2F6B4F] dark:text-[#7AC49D] mr-2">

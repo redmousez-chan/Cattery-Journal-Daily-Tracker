@@ -4,7 +4,9 @@ import {
   Award,
   Check,
   ChevronDown,
+  ChevronRight,
   Lock,
+  Minus,
   NotebookPen,
   Pencil,
   RefreshCw,
@@ -44,6 +46,7 @@ import {
   getGoalPeriodStatus,
   getGoalSwipeIncrement,
   getSmartGoalStep,
+  isDailySingleCheckDoneToday,
 } from '../utils/goalPeriod';
 import { CatSvg } from './CatSvg';
 import { UnifiedSwipeCard } from './UnifiedSwipeCard';
@@ -119,6 +122,7 @@ export interface UnifiedPersonalGoalCardProps {
   onSyncHealthConnectGoal?: (goalId: string) => void;
   isPro?: boolean;
   onRequestPro?: (reason: ProPaywallReason) => void;
+  onOpenDetailSheet?: () => void;
 }
 
 export interface UnifiedFamilyGoalCardProps {
@@ -144,6 +148,7 @@ export interface UnifiedFamilyGoalCardProps {
   onSnoozeToday?: (familyGoalId: string) => void;
   onUnsnoozeToday?: (familyGoalId: string) => void;
   onActionToast?: (title: string, detail?: string) => void;
+  onOpenDetailSheet?: () => void;
 }
 
 export type UnifiedGoalCardProps =
@@ -411,16 +416,40 @@ export const UnifiedGoalCard: React.FC<UnifiedGoalCardProps> = (props) => {
       .sort((a, b) => b.amount - a.amount);
   }, [props, isEn]);
 
+  const isLockedDoneToday =
+    props.variant === 'personal' &&
+    isDailySingleCheckDoneToday(props.goal, props.dailyLogs, todayKey);
+
   const handleLogAmount = async (amount: number) => {
     const safeVal = Number(amount);
-    if (!Number.isFinite(safeVal) || safeVal <= 0 || busy) return;
+    if (!Number.isFinite(safeVal) || safeVal === 0 || busy) return;
     if (props.variant === 'personal') {
+      if (safeVal > 0 && isLockedDoneToday) {
+        props.onActionToast?.(
+          isEn ? 'Completed today ✓' : 'บันทึกวันนี้แล้ว ✓',
+          isEn
+            ? `${props.goal.title} is already logged today (use -1 to undo)`
+            : `${props.goal.title} บันทึกครบวันนี้แล้ว (กด -1 หากต้องการแก้ไข)`
+        );
+        return;
+      }
+      if (safeVal < 0 && derived.dashLogged <= 0 && derived.totalLogged <= 0) {
+        return;
+      }
       props.onLogProgress(props.goal.id, safeVal);
-      props.onActionToast?.(
-        isEn ? 'Progress saved' : 'บันทึกความคืบหน้าแล้ว',
-        `${props.goal.title} (+${safeVal.toLocaleString(numLocale)} ${props.goal.unit})`
-      );
+      if (safeVal < 0) {
+        props.onActionToast?.(
+          isEn ? 'Progress adjusted' : 'ปรับลดความคืบหน้าแล้ว',
+          `${props.goal.title} (${safeVal.toLocaleString(numLocale)} ${props.goal.unit})`
+        );
+      } else {
+        props.onActionToast?.(
+          isEn ? 'Progress saved' : 'บันทึกความคืบหน้าแล้ว',
+          `${props.goal.title} (+${safeVal.toLocaleString(numLocale)} ${props.goal.unit})`
+        );
+      }
     } else if (props.onLogFamilyProgress) {
+      if (safeVal <= 0) return;
       setBusy(true);
       try {
         await props.onLogFamilyProgress(props.familyGoal.id, safeVal);
@@ -433,7 +462,8 @@ export const UnifiedGoalCard: React.FC<UnifiedGoalCardProps> = (props) => {
   const handleCustomSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const parsed = Number(customAmount);
-    if (!Number.isFinite(parsed) || parsed <= 0) return;
+    if (!Number.isFinite(parsed) || parsed === 0) return;
+    if (props.variant !== 'personal' && parsed <= 0) return;
     await handleLogAmount(parsed);
     setCustomAmount('');
   };
@@ -451,6 +481,7 @@ export const UnifiedGoalCard: React.FC<UnifiedGoalCardProps> = (props) => {
 
   const handleQuickButtonClick = async (e: React.MouseEvent) => {
     e.stopPropagation();
+    if (isLockedDoneToday) return;
     const step =
       derived.dashDone && derived.quickStep <= 1
         ? 1
@@ -508,25 +539,41 @@ export const UnifiedGoalCard: React.FC<UnifiedGoalCardProps> = (props) => {
       <div
         role="button"
         tabIndex={0}
-        aria-expanded={expanded}
-        onClick={() => setExpanded((v) => !v)}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter' || e.key === ' ') {
-            e.preventDefault();
+        aria-expanded={props.onOpenDetailSheet ? undefined : expanded}
+        onClick={() => {
+          if (props.onOpenDetailSheet) {
+            props.onOpenDetailSheet();
+          } else {
             setExpanded((v) => !v);
           }
         }}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            if (props.onOpenDetailSheet) {
+              props.onOpenDetailSheet();
+            } else {
+              setExpanded((v) => !v);
+            }
+          }
+        }}
         data-elderly-goal-row="true"
-        className="w-full px-3 py-2.5 flex items-center gap-2.5 cursor-pointer select-none text-left"
+        className={`w-full ${
+          mode === 'dashboard' ? 'px-3.5 py-3 gap-3' : 'px-3 py-2.5 gap-2.5'
+        } flex items-center cursor-pointer select-none text-left`}
       >
         {/* Left: Circular Check / Quick-Add Button */}
         <button
           type="button"
           data-elderly-goal-plus="true"
-          disabled={busy}
+          disabled={busy || isLockedDoneToday}
           onClick={handleQuickButtonClick}
           aria-label={
-            derived.dashDone
+            isLockedDoneToday
+              ? isEn
+                ? `Completed today: ${derived.title}`
+                : `บันทึกวันนี้แล้ว: ${derived.title}`
+              : derived.dashDone
               ? isEn
                 ? `Add more to ${derived.title}`
                 : `บันทึกเพิ่มให้ ${derived.title}`
@@ -534,15 +581,26 @@ export const UnifiedGoalCard: React.FC<UnifiedGoalCardProps> = (props) => {
               ? `Log ${quickBtnLabel} for ${derived.title}`
               : `บันทึกด่วน ${quickBtnLabel} สำหรับ ${derived.title}`
           }
-          className={`w-10 h-10 rounded-full flex items-center justify-center shrink-0 transition-all active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2F6B4F] ${
-            derived.dashDone
-              ? 'bg-[#2F6B4F] text-white shadow-xs'
+          className={`${
+            mode === 'dashboard' ? 'w-11 h-11' : 'w-10 h-10'
+          } rounded-full flex items-center justify-center shrink-0 transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2F6B4F] ${
+            isLockedDoneToday
+              ? 'bg-[#2F6B4F] text-white shadow-xs cursor-default'
+              : derived.dashDone
+              ? 'bg-[#2F6B4F] text-white shadow-xs active:scale-95'
               : derived.isFamily
-              ? 'bg-white dark:bg-[#1A241E] border-2 border-[#D27D2C] text-[#A85A14] dark:text-[#F0B46E] hover:bg-[#D27D2C] hover:text-white'
-              : 'bg-white dark:bg-[#1A241E] border-2 border-[#2F6B4F]/65 dark:border-[#7AC49D]/70 text-[#2F6B4F] dark:text-[#7AC49D] hover:bg-[#2F6B4F] hover:text-white'
+              ? 'bg-white dark:bg-[#1A241E] border-2 border-[#D27D2C] text-[#A85A14] dark:text-[#F0B46E] hover:bg-[#D27D2C] hover:text-white active:scale-95'
+              : 'bg-white dark:bg-[#1A241E] border-2 border-[#2F6B4F]/65 dark:border-[#7AC49D]/70 text-[#2F6B4F] dark:text-[#7AC49D] hover:bg-[#2F6B4F] hover:text-white active:scale-95'
           }`}
         >
-          {derived.dashDone ? (
+          {isLockedDoneToday ? (
+            <>
+              <Check className="w-4 h-4 stroke-[2.5] shrink-0" />
+              <span className="senior-only-inline font-semibold">
+                {isEn ? 'Completed today ✓' : 'บันทึกวันนี้แล้ว ✓'}
+              </span>
+            </>
+          ) : derived.dashDone ? (
             <>
               <Check className="w-4 h-4 stroke-[2.5] shrink-0" />
               <span className="senior-only-inline font-semibold">
@@ -582,6 +640,11 @@ export const UnifiedGoalCard: React.FC<UnifiedGoalCardProps> = (props) => {
                 ★ {isEn ? 'Focus' : 'โฟกัสวันนี้'}
               </span>
             )}
+            {isLockedDoneToday && !isSnoozed && (
+              <span className="inline-flex items-center px-1.5 py-0.5 rounded-md text-[10px] font-semibold bg-[#2F6B4F]/15 text-[#2F6B4F] dark:text-[#7AC49D] shrink-0 whitespace-nowrap">
+                {isEn ? 'Completed today ✓' : 'บันทึกวันนี้แล้ว ✓'}
+              </span>
+            )}
             {isSnoozed && (
               <span className="inline-flex items-center px-1.5 py-0.5 rounded-md text-[10px] font-medium bg-black/8 dark:bg-white/10 text-[#5E6B63] dark:text-[#98A69D] shrink-0 whitespace-nowrap">
                 {isEn ? 'Tomorrow' : 'เลื่อนไปพรุ่งนี้'}
@@ -589,10 +652,14 @@ export const UnifiedGoalCard: React.FC<UnifiedGoalCardProps> = (props) => {
             )}
             <span
               data-elderly-title="true"
-              className={`text-sm font-semibold leading-snug line-clamp-2 break-words min-w-0 ${
-                derived.dashDone && mode === 'dashboard'
+              className={`${
+                mode === 'dashboard'
+                  ? 'text-[17px] font-bold leading-snug'
+                  : 'text-sm font-semibold leading-snug'
+              } line-clamp-2 break-words min-w-0 ${
+                (derived.dashDone && mode === 'dashboard') || isLockedDoneToday
                   ? 'text-[#1F563C] dark:text-[#9CD9B8]'
-                  : 'text-[#1A2620] dark:text-[#EDF2EE]'
+                  : 'text-[#1A1A1A] dark:text-[#EDF2EE]'
               }`}
             >
               {derived.title}
@@ -601,7 +668,11 @@ export const UnifiedGoalCard: React.FC<UnifiedGoalCardProps> = (props) => {
 
           {/* Progress Numbers + Slim Bar */}
           <div className="flex items-center gap-2">
-            <div className="flex-1 h-1.5 rounded-full bg-black/8 dark:bg-white/10 overflow-hidden min-w-[48px]">
+            <div
+              className={`flex-1 ${
+                mode === 'dashboard' ? 'h-2' : 'h-1.5'
+              } rounded-full bg-black/8 dark:bg-white/10 overflow-hidden min-w-[48px]`}
+            >
               <div
                 style={{ width: `${collapsedBarPct}%` }}
                 className={`h-full rounded-full transition-all duration-300 ${
@@ -610,7 +681,9 @@ export const UnifiedGoalCard: React.FC<UnifiedGoalCardProps> = (props) => {
               />
             </div>
             <span
-              className={`text-[11px] font-mono-num font-semibold whitespace-nowrap shrink-0 ${
+              className={`${
+                mode === 'dashboard' ? 'text-[13px]' : 'text-[11px]'
+              } font-mono-num font-semibold whitespace-nowrap shrink-0 ${
                 collapsedDone
                   ? 'text-[#2F6B4F] dark:text-[#7AC49D]'
                   : 'text-[#4B5A52] dark:text-[#BAC7BF]'
@@ -664,17 +737,24 @@ export const UnifiedGoalCard: React.FC<UnifiedGoalCardProps> = (props) => {
               size={38}
             />
           </button>
-          <ChevronDown
-            className={`w-4 h-4 text-[#6B7A71] dark:text-[#98A69D] transition-transform duration-200 ${
-              expanded ? 'rotate-180' : ''
-            }`}
-            aria-hidden="true"
-          />
+          {props.onOpenDetailSheet ? (
+            <ChevronRight
+              className="w-5 h-5 text-[#6B7A71] dark:text-[#98A69D] shrink-0"
+              aria-hidden="true"
+            />
+          ) : (
+            <ChevronDown
+              className={`w-4 h-4 text-[#6B7A71] dark:text-[#98A69D] transition-transform duration-200 ${
+                expanded ? 'rotate-180' : ''
+              }`}
+              aria-hidden="true"
+            />
+          )}
         </div>
       </div>
 
-      {/* EXPANDED DETAILS PANEL */}
-      {expanded && (
+      {/* EXPANDED DETAILS PANEL (Skipped when onOpenDetailSheet floating modal is used) */}
+      {!props.onOpenDetailSheet && expanded && (
         <div
           onClick={(e) => e.stopPropagation()}
           className="px-3.5 pb-3.5 pt-2.5 border-t border-black/8 dark:border-white/10 space-y-3"
@@ -847,31 +927,76 @@ export const UnifiedGoalCard: React.FC<UnifiedGoalCardProps> = (props) => {
             </div>
           )}
 
-          {/* Custom Numeric Progress Input + Save Button */}
-          <form onSubmit={handleCustomSubmit} className="flex items-center gap-2">
-            <input
-              type="number"
-              min="0.1"
-              step="any"
-              inputMode="decimal"
-              value={customAmount}
-              onChange={(e) => setCustomAmount(e.target.value)}
-              placeholder={
-                isEn
-                  ? `Enter ${derived.unit} (e.g. ${derived.quickStep})`
-                  : `ระบุจำนวน (${derived.unit}) เช่น ${derived.quickStep}`
-              }
-              aria-label={isEn ? 'Custom progress amount' : 'ระบุจำนวนความคืบหน้า'}
-              className="flex-1 min-w-0 min-h-[40px] rounded-xl border border-black/12 dark:border-white/15 bg-white dark:bg-[#101714] px-3 text-xs font-mono-num text-[#1A2620] dark:text-white focus:outline-none focus:border-[#2F6B4F]"
-            />
-            <button
-              type="submit"
-              disabled={busy || !customAmount.trim() || Number(customAmount) <= 0}
-              className="min-h-[40px] px-4 rounded-xl bg-[#2F6B4F] hover:bg-[#25573F] disabled:opacity-45 text-white text-xs font-semibold whitespace-nowrap shrink-0 transition-colors"
-            >
-              {isEn ? 'Save' : 'บันทึก'}
-            </button>
-          </form>
+          {/* Daily Single-Check Completed Notice */}
+          {isLockedDoneToday && (
+            <div className="px-3 py-2 rounded-xl bg-[#2F6B4F]/10 dark:bg-[#2F6B4F]/20 border border-[#2F6B4F]/25 text-[11px] font-medium text-[#23543D] dark:text-[#98D9B6]">
+              {isEn
+                ? '✓ Completed today — use -1 or a negative value to undo if needed'
+                : '✓ บันทึกวันนี้แล้ว — กด -1 หรือกรอกค่าติดลบได้หากต้องการแก้ไข'}
+            </div>
+          )}
+
+          {/* Custom Numeric Progress Input + (-1) Undo + Save Button */}
+          {(() => {
+            const parsedCustom = Number(customAmount);
+            const canSubmitCustom =
+              Boolean(customAmount.trim()) &&
+              Number.isFinite(parsedCustom) &&
+              parsedCustom !== 0 &&
+              (props.variant === 'personal'
+                ? !(isLockedDoneToday && parsedCustom > 0)
+                : parsedCustom > 0);
+            const canUndoOne =
+              props.variant === 'personal' &&
+              (derived.dashLogged > 0 || derived.totalLogged > 0);
+
+            return (
+              <form onSubmit={handleCustomSubmit} className="flex items-center gap-2">
+                {props.variant === 'personal' && (
+                  <button
+                    type="button"
+                    disabled={busy || !canUndoOne}
+                    onClick={() => void handleLogAmount(-1)}
+                    aria-label={isEn ? 'Undo (-1)' : 'ลดยอด 1 (-1)'}
+                    title={isEn ? 'Subtract 1 (undo)' : 'ลดยอด 1 กรณีกดผิด (-1)'}
+                    className="min-h-[40px] px-3 rounded-xl border border-black/12 dark:border-white/15 bg-[#FAF8F4] dark:bg-white/6 hover:bg-rose-50 dark:hover:bg-rose-500/15 hover:border-rose-300 dark:hover:border-rose-500/40 text-[#5E6B63] dark:text-[#BAC7BF] hover:text-rose-700 dark:hover:text-rose-300 disabled:opacity-40 text-xs font-mono-num font-bold inline-flex items-center gap-0.5 whitespace-nowrap shrink-0 transition-colors"
+                  >
+                    <Minus className="w-3 h-3 shrink-0" />
+                    <span>1</span>
+                  </button>
+                )}
+                <input
+                  type="number"
+                  min={props.variant === 'personal' ? undefined : '0.1'}
+                  step="any"
+                  value={customAmount}
+                  onChange={(e) => setCustomAmount(e.target.value)}
+                  placeholder={
+                    isLockedDoneToday
+                      ? isEn
+                        ? 'Enter -1 to undo'
+                        : 'กรอก -1 เพื่อลดยอด'
+                      : props.variant === 'personal'
+                      ? isEn
+                        ? `Enter ${derived.unit} (e.g. ${derived.quickStep} or -1)`
+                        : `ระบุ (${derived.unit}) เช่น ${derived.quickStep} หรือ -1`
+                      : isEn
+                      ? `Enter ${derived.unit} (e.g. ${derived.quickStep})`
+                      : `ระบุจำนวน (${derived.unit}) เช่น ${derived.quickStep}`
+                  }
+                  aria-label={isEn ? 'Custom progress amount' : 'ระบุจำนวนความคืบหน้า'}
+                  className="flex-1 min-w-0 min-h-[40px] rounded-xl border border-black/12 dark:border-white/15 bg-white dark:bg-[#101714] px-3 text-xs font-mono-num text-[#1A2620] dark:text-white focus:outline-none focus:border-[#2F6B4F]"
+                />
+                <button
+                  type="submit"
+                  disabled={busy || !canSubmitCustom}
+                  className="min-h-[40px] px-4 rounded-xl bg-[#2F6B4F] hover:bg-[#25573F] disabled:opacity-45 text-white text-xs font-semibold whitespace-nowrap shrink-0 transition-colors"
+                >
+                  {isEn ? 'Save' : 'บันทึก'}
+                </button>
+              </form>
+            );
+          })()}
 
           {/* Family Cheer Quick Bar */}
           {derived.isFamily && cheerOpen && (
@@ -1083,7 +1208,7 @@ export const UnifiedGoalCard: React.FC<UnifiedGoalCardProps> = (props) => {
     </div>
   );
 
-  const canSwipe = enableSwipe && !expanded && !isSnoozed && !derived.dashDone;
+  const canSwipe = enableSwipe && !expanded && !isSnoozed && !derived.dashDone && !isLockedDoneToday;
 
   if (!canSwipe) {
     return cardContent;

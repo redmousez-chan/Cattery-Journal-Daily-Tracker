@@ -3,9 +3,9 @@
 
 @layer base {
   :root {
-    --font-sans: "IBM Plex Sans Thai", -apple-system, BlinkMacSystemFont, sans-serif;
-    --font-display: "Fraunces", "IBM Plex Sans Thai", Georgia, serif;
-    --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+    --font-sans: "Nunito", "Sarabun", -apple-system, BlinkMacSystemFont, sans-serif;
+    --font-display: "Fraunces", "Nunito", "Sarabun", Georgia, serif;
+    --font-mono: "Nunito", "Sarabun", ui-monospace, SFMono-Regular, monospace;
     --accent: #2F6B4F;
     --accent-hover: #25573F;
     --accent-dark-text: #7AC49D;
@@ -53,7 +53,7 @@
 
   html {
     font-family: var(--font-sans);
-    font-size: 16px;
+    font-size: 18px;
     scroll-behavior: smooth;
     width: 100%;
     max-width: 100%;
@@ -61,41 +61,35 @@
     -webkit-text-size-adjust: 100%;
   }
 
-  :root[data-font-size="small"] {
-    font-size: 14px;
-  }
-
-  :root[data-font-size="normal"] {
-    font-size: 16px;
-  }
-
-  :root[data-font-size="large"] {
-    font-size: 17.5px;
-  }
-
+  :root[data-font-size="small"],
+  :root[data-font-size="normal"],
+  :root[data-font-size="large"],
   :root[data-font-size="xlarge"] {
-    font-size: 19px;
+    font-size: 18px;
   }
 
-  :root[data-font-size="xxlarge"] {
-    font-size: 21px;
-  }
-
-  :root[data-font-size="elderly"] {
-    font-size: 22px;
-  }
-
+  :root[data-font-size="xxlarge"],
+  :root[data-font-size="elderly"],
   :root[data-ui-mode="senior"] {
-    font-size: 22px;
+    font-size: 20px;
   }
 
   body,
   #root {
     font-family: var(--font-sans);
+    font-weight: 500;
+    letter-spacing: 0.01em;
+    line-height: 1.6;
     width: 100%;
     max-width: 100%;
     overflow-x: clip;
     overflow-wrap: break-word;
+  }
+
+  h1,
+  h2,
+  h3 {
+    font-weight: 700;
   }
 
   /* Prevent large/xlarge text from causing buttons, cards, or tabs to overflow horizontally */
@@ -1162,35 +1156,124 @@
   display: block;
 }
 
-/* Uniform readable typography: lift all hardcoded small text sizes to 16px-18px */
+/* True +20–25% readable typography scale across ALL text tiers (without bloating padding) */
 :root[data-ui-mode="senior"] main .text-\[9px\]:not([data-senior-keep-size]),
 :root[data-ui-mode="senior"] main .text-\[10px\]:not([data-senior-keep-size]),
 :root[data-ui-mode="senior"] main .text-\[10\.5px\]:not([data-senior-keep-size]),
-:root[data-ui-mode="senior"] [role="dialog"] .text-\[9px\]:not([data-senior-keep-size]),
-:root[data-ui-mode="senior"] [role="dialog"] .text-\[10px\]:not([data-senior-keep-size]),
-:root[data-ui-mode="senior"] [role="dialog"] .text-\[10\.5px\]:not([data-senior-keep-size]) {
-  font-size: 16px !important;
-  line-height: 1.45;
-}
-
 :root[data-ui-mode="senior"] main .text-\[11px\]:not([data-senior-keep-size]),
-:root[data-ui-mode="senior"] [role="dialog"] .text-\[11px\]:not([data-senior-keep-size]) {
-  font-size: 16.5px !important;
-  line-height: 1.45;
-}
-
 :root[data-ui-mode="senior"] main .text-\[12px\]:not([data-senior-keep-size]),
 :root[data-ui-mode="senior"] main .text-xs:not([data-senior-keep-size]),
+:root[data-ui-mode="senior"] [role="dialog"] .text-\[9px\]:not([data-senior-keep-size]),
+:root[data-ui-mode="senior"] [role="dialog"] .text-\[10px\]:not([data-senior-keep-size]),
+:root[data-ui-mode="senior"] [role="dialog"] .text-\[10\.5px\]:not([data-senior-keep-size]),
+:root[data-ui-mode="senior"] [role="dialog"] .text-\[11px\]:not([data-senior-keep-size]),
 :root[data-ui-mode="senior"] [role="dialog"] .text-\[12px\]:not([data-senior-keep-size]),
 :root[data-ui-mode="senior"] [role="dialog"] .text-xs:not([data-senior-keep-size]) {
   font-size: 17.5px !important;
-  line-height: 1.48;
+  line-height: 1.5;
 }
 
 :root[data-ui-mode="senior"] main .text-\[13px\]:not([data-senior-keep-size]),
 :root[data-ui-mode="senior"] [role="dialog"] .text-\[13px\]:not([data-senior-keep-size]) {
-  font-size: 18px !important;
+  font-size: 18.5px !important;
   line-height: 1.5;
+}
+
+:root[data-ui-mode="senior"] main .text-\[14px\]:not([data-senior-keep-size]),
+:root[data-ui-mode="senior"] main .text-sm:not([data-senior-keep-size]),
+:root[data-ui-mode="senior"] [role="dialog"] .text-\[14px\]:not([data-senior-keep-size]),
+:root[data-ui-mode="senior"] [role="dialog"] .text-sm:not([data-senior-keep-size]) {
+  font-size: 19px !important;
+  line-height: 1.55;
+}
+
+:root[data-ui-mode="senior"] main .text-\[15px\]:not([data-senior-keep-size]),
+:root[data-ui-mode="senior"] main .text-\[15\.5px\]:not([data-senior-keep-size]),
+:root[data-ui-mode="senior"] [role="dialog"] .text-\[15px\]:not([data-senior-keep-size]),
+:root[data-ui-mode="senior"] [role="dialog"] .text-\[15\.5px\]:not([data-senior-keep-size]) {
+  font-size: 20px !important;
+  line-height: 1.55;
+}
+
+:root[data-ui-mode="senior"] main .text-\[16px\]:not([data-senior-keep-size]),
+:root[data-ui-mode="senior"] main .text-base:not([data-senior-keep-size]),
+:root[data-ui-mode="senior"] [role="dialog"] .text-\[16px\]:not([data-senior-keep-size]),
+:root[data-ui-mode="senior"] [role="dialog"] .text-base:not([data-senior-keep-size]) {
+  font-size: 21px !important;
+  line-height: 1.55;
+}
+
+:root[data-ui-mode="senior"] main .text-\[17px\]:not([data-senior-keep-size]),
+:root[data-ui-mode="senior"] [role="dialog"] .text-\[17px\]:not([data-senior-keep-size]) {
+  font-size: 22px !important;
+  line-height: 1.5;
+}
+
+:root[data-ui-mode="senior"] main .text-\[18px\]:not([data-senior-keep-size]),
+:root[data-ui-mode="senior"] main .text-lg:not([data-senior-keep-size]),
+:root[data-ui-mode="senior"] [role="dialog"] .text-\[18px\]:not([data-senior-keep-size]),
+:root[data-ui-mode="senior"] [role="dialog"] .text-lg:not([data-senior-keep-size]) {
+  font-size: 22.5px !important;
+  line-height: 1.45;
+}
+
+:root[data-ui-mode="senior"] main .text-\[20px\]:not([data-senior-keep-size]),
+:root[data-ui-mode="senior"] main .text-xl:not([data-senior-keep-size]),
+:root[data-ui-mode="senior"] [role="dialog"] .text-\[20px\]:not([data-senior-keep-size]),
+:root[data-ui-mode="senior"] [role="dialog"] .text-xl:not([data-senior-keep-size]) {
+  font-size: 24.5px !important;
+  line-height: 1.4;
+}
+
+:root[data-ui-mode="senior"] main .text-\[22px\]:not([data-senior-keep-size]),
+:root[data-ui-mode="senior"] main .text-2xl:not([data-senior-keep-size]),
+:root[data-ui-mode="senior"] [role="dialog"] .text-\[22px\]:not([data-senior-keep-size]),
+:root[data-ui-mode="senior"] [role="dialog"] .text-2xl:not([data-senior-keep-size]) {
+  font-size: 26px !important;
+  line-height: 1.35;
+}
+
+:root[data-ui-mode="senior"] main .text-\[24px\]:not([data-senior-keep-size]),
+:root[data-ui-mode="senior"] [role="dialog"] .text-\[24px\]:not([data-senior-keep-size]) {
+  font-size: 28px !important;
+  line-height: 1.3;
+}
+
+/* Lock primary imagery (Daily Sister portrait, Cat House, Tarot artwork) so Senior Mode never shrinks visuals */
+:root[data-ui-mode="senior"] [data-senior-lock-media="true"] {
+  flex-shrink: 0 !important;
+}
+
+/* Stack paired horizontal buttons into full-width vertical rows in Senior Mode */
+:root[data-ui-mode="senior"] [data-senior-stack-buttons="true"] {
+  display: grid !important;
+  grid-template-columns: minmax(0, 1fr) !important;
+  gap: 0.75rem !important;
+}
+
+:root[data-ui-mode="senior"] [data-senior-stack-buttons="true"] > button {
+  width: 100% !important;
+  white-space: normal !important;
+  min-height: 58px !important;
+}
+
+/* Reduce 3-column icon grids (More Hub, Home Quick Shortcuts) to roomy 2 columns in Senior Mode */
+:root[data-ui-mode="senior"] [data-senior-grid-cols="2"] {
+  display: grid !important;
+  grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  gap: 0.75rem !important;
+}
+
+:root[data-ui-mode="senior"] [data-senior-grid-cols="2"] > button {
+  min-height: 136px !important;
+  padding: 16px 12px !important;
+  white-space: normal !important;
+}
+
+:root[data-ui-mode="senior"] [data-senior-grid-cols="2"] > button span {
+  white-space: normal !important;
+  overflow: visible !important;
+  text-overflow: clip !important;
 }
 
 /* ============================================================================

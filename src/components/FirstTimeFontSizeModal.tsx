@@ -22,26 +22,29 @@ export interface FontChoiceOption {
   isElderly?: boolean;
 }
 
+export function normalizeAppFontSize(size?: AppFontSize): 'normal' | 'elderly' {
+  if (size === 'elderly' || size === 'xxlarge') return 'elderly';
+  return 'normal';
+}
+
 export const FONT_SIZE_ROOT_PX: Record<AppFontSize, number> = {
-  small: 14,
-  normal: 16,
-  large: 17.5,
-  xlarge: 19,
-  xxlarge: 21,
-  elderly: 22,
+  small: 18,
+  normal: 18,
+  large: 18,
+  xlarge: 18,
+  xxlarge: 20,
+  elderly: 20,
 };
 
 export function applyRootFontSizeToDocument(size: AppFontSize): void {
   if (typeof document === 'undefined') return;
   const root = document.documentElement;
-  const px = FONT_SIZE_ROOT_PX[size] ?? 16;
-  root.dataset.fontSize = size;
+  const normalized = normalizeAppFontSize(size);
+  const px = normalized === 'elderly' ? 20 : 18;
+  root.dataset.fontSize = normalized;
   root.style.fontSize = `${px}px`;
-  if (size === 'elderly') {
+  if (normalized === 'elderly') {
     root.dataset.uiMode = 'senior';
-    root.dataset.fontScale = 'elderly';
-  } else if (size === 'xxlarge') {
-    delete root.dataset.uiMode;
     root.dataset.fontScale = 'elderly';
   } else {
     delete root.dataset.uiMode;
@@ -51,71 +54,30 @@ export function applyRootFontSizeToDocument(size: AppFontSize): void {
 
 export const FONT_CHOICE_OPTIONS: FontChoiceOption[] = [
   {
-    id: 'small',
-    labelTh: 'เล็ก',
-    labelEn: 'Small',
-    subTh: 'กะทัดรัด เห็นข้อมูลต่อหน้าได้มากขึ้น',
-    subEn: 'Compact size to view more content per screen',
-    previewRootPx: 14,
-    badgeTh: '88% • 14px',
-    badgeEn: '88% • 14px',
-  },
-  {
     id: 'normal',
-    labelTh: 'ปกติ',
-    labelEn: 'Normal',
-    subTh: 'มาตรฐานสมดุล อ่านง่ายพอดีตา',
-    subEn: 'Balanced everyday reading size',
-    previewRootPx: 16,
-    badgeTh: '100% • 16px',
-    badgeEn: '100% • 16px',
-  },
-  {
-    id: 'large',
-    labelTh: 'ใหญ่',
-    labelEn: 'Large',
-    subTh: 'ขยายตัวหนังสือใหญ่ขึ้น อ่านสบายตา',
-    subEn: 'Larger, comfortable everyday reading',
-    previewRootPx: 17.5,
-    badgeTh: '109% • 17.5px',
-    badgeEn: '109% • 17.5px',
-  },
-  {
-    id: 'xlarge',
-    labelTh: 'ใหญ่มาก',
-    labelEn: 'Very Large',
-    subTh: 'ตัวอักษรคมชัดพิเศษ คงหน้าจอแบบปกติ',
-    subEn: 'Extra-clear text while keeping standard layout',
-    previewRootPx: 19,
-    badgeTh: '119% • 19px',
-    badgeEn: '119% • 19px',
-  },
-  {
-    id: 'xxlarge',
-    labelTh: 'ใหญ่พิเศษ (XL)',
-    labelEn: 'Extra Large (XL)',
-    subTh: 'ตัวอักษรใหญ่ชัด พร้อมปุ่มกดที่ใหญ่ขึ้น',
-    subEn: 'Extra-large text with larger tap targets',
-    previewRootPx: 21,
-    badgeTh: '131% • 21px',
-    badgeEn: '131% • 21px',
-    isElderly: true,
+    labelTh: 'ขนาดปกติ (Standard)',
+    labelEn: 'Standard Size',
+    subTh: 'ค่าเริ่มต้นของฟอนต์ Sarabun อ่านสบายตาและสมดุลทุกหน้าจอ',
+    subEn: 'Balanced Sarabun typography for comfortable everyday reading',
+    previewRootPx: 18,
+    badgeTh: 'ค่าเริ่มต้น • 18px',
+    badgeEn: 'Default • 18px',
   },
   {
     id: 'elderly',
-    labelTh: 'โหมดผู้สูงอายุ (หน้าจอดูง่าย)',
-    labelEn: 'Senior Mode (Easy View)',
-    subTh: 'ฟอนต์ใหญ่สม่ำเสมอ ไม่ตัดคำ (…) ปุ่มเมนู 2 คอลัมน์ และปุ่มใหญ่กดง่าย',
-    subEn: 'Uniform 22px base text, zero truncation, 2-col tabs & large buttons',
+    labelTh: 'ขนาดใหญ่พิเศษ (สำหรับผู้สูงอายุ)',
+    labelEn: 'Extra Large (Senior Mode)',
+    subTh: 'ขยายตัวอักษรจริงขึ้น 20–25% เรียงปุ่มซ้อนอ่านง่าย คงขนาดรูปภาพชัดเจน และไม่ตัดคำ (…)',
+    subEn: 'Scales all text up 20–25%, stacks paired buttons, keeps images large & zero truncation',
     previewRootPx: 22,
-    badgeTh: 'Senior Mode • 22px',
-    badgeEn: 'Senior Mode • 22px',
+    badgeTh: 'ผู้สูงอายุ • 22px (+22%)',
+    badgeEn: 'Senior • 22px (+22%)',
     isElderly: true,
   },
 ];
 
 export function getPreviewPxForFontSize(size: AppFontSize): number {
-  return FONT_SIZE_ROOT_PX[size] ?? 16;
+  return normalizeAppFontSize(size) === 'elderly' ? 22 : 18;
 }
 
 export const FirstTimeFontSizeModal: React.FC<FirstTimeFontSizeModalProps> = ({
@@ -126,15 +88,13 @@ export const FirstTimeFontSizeModal: React.FC<FirstTimeFontSizeModalProps> = ({
   onConfirm,
 }) => {
   const isEn = language === 'en';
-  const [selected, setSelected] = useState<AppFontSize>(() =>
-    FONT_CHOICE_OPTIONS.some((o) => o.id === currentFontSize) ? currentFontSize : 'normal'
+  const [selected, setSelected] = useState<'normal' | 'elderly'>(() =>
+    normalizeAppFontSize(currentFontSize)
   );
 
   useEffect(() => {
     if (isOpen) {
-      const next = FONT_CHOICE_OPTIONS.some((o) => o.id === currentFontSize)
-        ? currentFontSize
-        : 'normal';
+      const next = normalizeAppFontSize(currentFontSize);
       setSelected(next);
       applyRootFontSizeToDocument(next);
     }
@@ -143,9 +103,10 @@ export const FirstTimeFontSizeModal: React.FC<FirstTimeFontSizeModalProps> = ({
   if (!isOpen) return null;
 
   const handleChoose = (size: AppFontSize) => {
-    applyRootFontSizeToDocument(size);
-    setSelected(size);
-    onSelectPreview(size);
+    const normalized = normalizeAppFontSize(size);
+    applyRootFontSizeToDocument(normalized);
+    setSelected(normalized);
+    onSelectPreview(normalized);
   };
 
   return (

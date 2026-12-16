@@ -1121,23 +1121,23 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
           <div
             role="tablist"
             aria-label={isEn ? 'Goals sections' : 'มุมมองหน้าเป้าหมาย'}
-            className="w-full lg:w-auto max-w-full flex items-center gap-1 overflow-x-auto no-scrollbar sm:grid sm:grid-cols-3 p-1 rounded-2xl bg-[#FFFDF9] dark:bg-[#1E1A17] border border-[#E5D4C1] dark:border-white/10 shrink-0"
+            className="w-full lg:w-auto max-w-full grid grid-cols-3 gap-1.5 p-1.5 rounded-2xl bg-[#FFFDF9] dark:bg-[#1E1A17] border border-[#E5D4C1] dark:border-white/10 shrink-0"
           >
             {(
               [
                 {
                   id: 'goals' as const,
-                  label: isEn ? 'My Goals' : 'เป้าหมาย',
+                  label: isEn ? 'Goals' : 'เป้าหมาย',
                   icon: Target,
                 },
                 {
                   id: 'insights' as const,
-                  label: isEn ? 'Charts' : 'กราฟ & สมดุล',
+                  label: isEn ? 'Charts' : 'กราฟสมดุล',
                   icon: BarChart3,
                 },
                 {
                   id: 'milestones' as const,
-                  label: isEn ? 'Badges' : 'เหรียญรางวัล',
+                  label: isEn ? 'Badges' : 'รางวัล',
                   icon: Award,
                 },
               ] as const
@@ -1151,13 +1151,13 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
                   role="tab"
                   aria-selected={active}
                   onClick={() => setSubTab(tab.id)}
-                  className={`flex-1 sm:flex-none justify-center min-h-[36px] px-2.5 sm:px-3 rounded-xl text-xs font-semibold inline-flex items-center gap-1 whitespace-nowrap shrink-0 transition-colors ${
+                  className={`justify-center min-h-[52px] sm:min-h-[46px] px-2.5 sm:px-3.5 rounded-xl text-[14px] font-semibold inline-flex flex-col sm:flex-row items-center gap-1 sm:gap-2 whitespace-nowrap transition-colors ${
                     active
-                      ? 'bg-[var(--accent)] text-white'
-                      : 'text-[#7A5E48] dark:text-[#C8B7A6] hover:text-[#4A3525] dark:hover:text-white'
+                      ? 'bg-[var(--accent)] text-white shadow-xs'
+                      : 'text-[#5C4433] dark:text-[#D5C3B3] hover:text-[#1A2620] dark:hover:text-white'
                   }`}
                 >
-                  <Icon className="w-3.5 h-3.5 shrink-0" />
+                  <Icon className="w-5 h-5 shrink-0" strokeWidth={2} />
                   <span>{tab.label}</span>
                 </button>
               );
