@@ -97,10 +97,10 @@ import {
 } from '../services/firebaseCloudSync';
 import {
   clearStoredAppPin,
-  isValidFourDigitPin,
-  readStoredAppPin,
+  isValidPinHash,
+  readStoredAppPinHash,
   sanitizeFourDigitPin,
-  writeStoredAppPin,
+  saveStoredAppPin,
 } from '../services/appPinStorage';
 import { getT, WIDGET_LABELS } from '../data/i18n';
 import {
@@ -562,12 +562,12 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
   const todayKey = getLogicalTodayKey(state?.customDayStart);
   const googleOAuthReady = isGoogleOAuthClientConfigured();
   const missingGoogleClientMsg = getMissingGoogleClientIdMessage(isEn);
-  const resolvedAppPin = isValidFourDigitPin(state?.privacy?.appPin)
-    ? state.privacy.appPin
-    : readStoredAppPin();
+  const resolvedPinHash = isValidPinHash(state?.privacy?.pinHash)
+    ? state.privacy.pinHash
+    : readStoredAppPinHash();
   const safePrivacy = {
-    pinEnabled: Boolean(state?.privacy?.pinEnabled && resolvedAppPin.length === 4),
-    appPin: resolvedAppPin || undefined,
+    pinEnabled: Boolean(state?.privacy?.pinEnabled && isValidPinHash(resolvedPinHash)),
+    pinHash: resolvedPinHash || undefined,
     biometricEnabled: Boolean(state?.privacy?.biometricEnabled),
     biometricCredentialId:
       typeof state?.privacy?.biometricCredentialId === 'string'
@@ -1677,7 +1677,7 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
     }
   };
 
-  const handleSaveInlinePin = () => {
+  const handleSaveInlinePin = async () => {
     try {
       const cleanPin = sanitizeFourDigitPin(pinInput);
       if (cleanPin.length !== 4) {
@@ -1689,12 +1689,12 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
         return;
       }
       setPinError('');
-      writeStoredAppPin(cleanPin);
-      onUpdatePrivacy({ pinEnabled: true, appPin: cleanPin, pinHash: undefined });
+      const pinHash = await saveStoredAppPin(cleanPin);
+      onUpdatePrivacy({ pinEnabled: true, appPin: undefined, pinHash });
       setShowInlinePinEditor(false);
       setPinInput('');
       if (cloudUser) {
-        void saveAppPinToFirestore(cloudUser, cleanPin).catch(() => {});
+        void saveAppPinToFirestore(cloudUser, '').catch(() => {});
         if (onSyncCloudNow) {
           window.setTimeout(() => {
             void Promise.resolve(onSyncCloudNow()).catch(() => {});
@@ -1702,8 +1702,8 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
         }
       }
       const msg = isEn
-        ? '4-digit App PIN saved and enabled.'
-        : 'บันทึกรหัส PIN 4 หลักและเปิดใช้งานล็อกแอปเรียบร้อยแล้ว';
+        ? '4-digit App PIN saved as a SHA-256 hash on this device.'
+        : 'บันทึกรหัส PIN 4 หลักแบบเข้ารหัส SHA-256 ในเครื่องนี้เรียบร้อยแล้ว';
       notify(msg);
       onActionToast?.(
         isEn ? 'App PIN Lock Enabled' : 'ตั้งรหัส PIN 4 หลักสำเร็จ',
@@ -1883,7 +1883,8 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
   };
 
   const handleExportEncrypted = async () => {
-    if (backupPass.length < 4) {
+    const cleanPass = backupPass.trim();
+    if (cleanPass.length < 4) {
       notify(
         isEn
           ? 'Please enter an encryption password of at least 4 characters.'
@@ -1891,17 +1892,30 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
       );
       return;
     }
-    const encrypted = await encryptBackupPayload(
-      JSON.stringify(buildSanitizedBackupPayload()),
-      backupPass
-    );
-    const blob = new Blob([encrypted], { type: 'application/json' });
-    triggerDownload(blob, `cattery-journal-encrypted-backup-${getLogicalTodayKey(state.customDayStart)}.json`);
-    notify(
-      isEn
-        ? 'Exported AES-GCM encrypted backup file.'
-        : 'ส่งออกไฟล์สำรองข้อมูลแบบเข้ารหัส AES-GCM แล้ว'
-    );
+    try {
+      const encrypted = await encryptBackupPayload(
+        JSON.stringify(buildSanitizedBackupPayload()),
+        cleanPass
+      );
+      const blob = new Blob([encrypted], { type: 'application/json;charset=utf-8' });
+      triggerDownload(
+        blob,
+        `cattery-journal-encrypted-backup-${getLogicalTodayKey(state.customDayStart)}.json`
+      );
+      notify(
+        isEn
+          ? 'Exported AES-GCM encrypted backup file (unique salt & IV).'
+          : 'ส่งออกไฟล์สำรองข้อมูลแบบเข้ารหัส AES-GCM แล้ว (สุ่ม salt และ iv ใหม่ทุกครั้ง)'
+      );
+    } catch (err: any) {
+      notify(
+        typeof err?.message === 'string' && err.message.trim()
+          ? err.message
+          : isEn
+          ? 'Could not encrypt backup file in this browser context.'
+          : 'ไม่สามารถเข้ารหัสไฟล์สำรองได้ในโหมดเบราว์เซอร์นี้ (ต้องใช้งานผ่าน HTTPS)'
+      );
+    }
   };
 
   const handleImportBackup = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -1910,20 +1924,45 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
     try {
       const content = await file.text();
       const rawJson = JSON.parse(content);
-      if (rawJson && typeof rawJson === 'object' && Array.isArray(rawJson.goals)) {
+      const isEncryptedEnvelope = Boolean(
+        rawJson &&
+          typeof rawJson === 'object' &&
+          !Array.isArray(rawJson) &&
+          rawJson.v === 1 &&
+          rawJson.alg === 'AES-GCM' &&
+          typeof rawJson.salt === 'string' &&
+          typeof rawJson.iv === 'string' &&
+          typeof rawJson.data === 'string'
+      );
+
+      if (!isEncryptedEnvelope && rawJson && typeof rawJson === 'object' && Array.isArray(rawJson.goals)) {
         setDriveConfirmDialog({ mode: 'restore', payload: rawJson as AppState });
         return;
       }
-      if (backupPass.length < 4) {
+
+      if (!isEncryptedEnvelope) {
         notify(
           isEn
-            ? 'This backup is encrypted. Please enter your password above first.'
-            : 'ไฟล์นี้ถูกเข้ารหัส กรุณาใส่รหัสผ่านด้านบนก่อนนำเข้า'
+            ? 'Invalid backup file format.'
+            : 'รูปแบบไฟล์สำรองข้อมูลไม่ถูกต้อง'
         );
         return;
       }
-      const plain = await decryptBackupPayload(content, backupPass);
+
+      const cleanPass = backupPass.trim();
+      if (cleanPass.length < 4) {
+        notify(
+          isEn
+            ? 'This backup is AES-GCM encrypted. Please enter your password above first.'
+            : 'ไฟล์นี้ถูกเข้ารหัส AES-GCM กรุณากรอกรหัสผ่านด้านบนก่อนกู้คืน'
+        );
+        return;
+      }
+      const plain = await decryptBackupPayload(content, cleanPass);
       const parsed = JSON.parse(plain) as AppState;
+      if (!parsed || typeof parsed !== 'object' || !Array.isArray(parsed.goals)) {
+        throw new Error('Invalid decrypted backup payload');
+      }
       setDriveConfirmDialog({ mode: 'restore', payload: parsed });
     } catch {
       notify(
@@ -2210,7 +2249,7 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
 
   const hasAnyLock = Boolean(
     (safePrivacy.biometricEnabled && safePrivacy.biometricCredentialId) ||
-      (safePrivacy.pinEnabled && safePrivacy.appPin)
+      (safePrivacy.pinEnabled && safePrivacy.pinHash)
   );
 
   const currentFontSize: 'normal' | 'elderly' = normalizeAppFontSize(state.fontSize);
@@ -5596,8 +5635,8 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                           </div>
                           <p className="text-xs text-[#5E6B63] dark:text-[#98A69D] leading-relaxed break-words w-full">
                             {isEn
-                              ? 'Simple and reliable on all phones, tablets, and PWAs. Stored locally and synced directly to your cloud account.'
-                              : 'ใช้งานได้จริงทั้งบนมือถือ แท็บเล็ต และ PWA โดยไม่พึ่งพาระบบสแกนนิ้วของเบราว์เซอร์ บันทึกในเครื่องและซิงก์บัญชีคลาวด์ทันที'}
+                              ? 'Stored strictly on this device as a salted SHA-256 hash (never plaintext). Automatically locks for 60 seconds after 5 consecutive wrong attempts.'
+                              : 'เก็บรหัสในเครื่องนี้เท่านั้นในรูปแบบค่าแฮช SHA-256 (ไม่เก็บตัวเลขตรงๆ) และล็อกชั่วคราว 60 วินาทีอัตโนมัติเมื่อกรอกผิดเกิน 5 ครั้ง'}
                           </p>
                         </div>
                       </div>
@@ -5631,7 +5670,7 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                             <button
                               type="button"
                               disabled={pinInput.length !== 4}
-                              onClick={handleSaveInlinePin}
+                              onClick={() => void handleSaveInlinePin()}
                               className="min-h-[44px] px-5 rounded-xl bg-[#2F6B4F] hover:bg-[#25573F] disabled:opacity-50 text-white text-xs sm:text-sm font-semibold flex items-center gap-1.5 transition-colors"
                             >
                               <Check className="w-4 h-4 shrink-0" />

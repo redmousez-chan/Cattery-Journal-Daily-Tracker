@@ -159,6 +159,7 @@ export async function decryptBackupPayload(encryptedJson: string, passphrase: st
   if (
     !parsed ||
     parsed.v !== 1 ||
+    parsed.alg !== 'AES-GCM' ||
     typeof parsed.salt !== 'string' ||
     typeof parsed.iv !== 'string' ||
     typeof parsed.data !== 'string'
@@ -176,6 +177,9 @@ export async function decryptBackupPayload(encryptedJson: string, passphrase: st
   const salt = fromBase64(parsed.salt);
   const iv = fromBase64(parsed.iv);
   const cipherBytes = fromBase64(parsed.data);
+  if (salt.length < 16 || iv.length !== 12 || cipherBytes.length < 16) {
+    throw new Error('พารามิเตอร์เข้ารหัส AES-GCM ในไฟล์สำรองไม่ถูกต้อง');
+  }
   const key = await deriveAesKey(passphrase, salt);
   try {
     const plainBuffer = await subtle.decrypt(

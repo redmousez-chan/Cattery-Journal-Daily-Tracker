@@ -1721,10 +1721,20 @@ const scopeIds = (svgContent: string, uid: string) =>
     .replace(/url\(#bg\)/g, `url(#bg-${uid})`)
     .replace(/url\(#ht\)/g, `url(#ht-${uid})`);
 
+function escapeSvgText(value: string): string {
+  return value
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
 export function getTarotCardSvg(cardIndex: number, cardName: string, uid = `c${cardIndex}`): string {
   const safeUid = uid.replace(/[^a-zA-Z0-9_-]/g, '');
+  const safeCardName = escapeSvgText(String(cardName || ''));
   const artwork = scopeIds(fixAttrs(art(cardIndex)), safeUid);
-  const fontSize = cardName.length > 17 ? 18 : 22;
+  const fontSize = safeCardName.length > 17 ? 18 : 22;
 
   return `<svg viewBox="0 0 300 480" xmlns="http://www.w3.org/2000/svg">
     <defs>
@@ -1745,7 +1755,7 @@ export function getTarotCardSvg(cardIndex: number, cardName: string, uid = `c${c
     <text x="150" y="424" text-anchor="middle" font-size="11.5" fill="#7D6A58" font-family="Fraunces, Georgia, serif" letter-spacing="1.5">${
       cardIndex < 22 ? ROMAN_NAMES[cardIndex] : 'ARCANA'
     }</text>
-    <text x="150" y="452" text-anchor="middle" font-size="${fontSize}" font-weight="600" fill="#1A2620" font-family="Fraunces, IBM Plex Sans Thai, serif">${cardName}</text>
+    <text x="150" y="452" text-anchor="middle" font-size="${fontSize}" font-weight="600" fill="#1A2620" font-family="Fraunces, IBM Plex Sans Thai, serif">${safeCardName}</text>
   </svg>`;
 }
 

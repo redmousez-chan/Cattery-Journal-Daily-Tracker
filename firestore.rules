@@ -80,7 +80,7 @@ service cloud.firestore {
         && data.userName.size() <= 100
         && data.deviceLabel is string
         && data.deviceLabel.size() <= 120
-        && (!('appPin' in data) || (data.appPin is string && data.appPin.size() <= 4 && data.appPin.matches('^(|[0-9]{4})$')))
+        && (!('appPin' in data) || (data.appPin is string && data.appPin == ''))
         && isValidSyncStats(data.stats)
         && data.snapshot is map
         && data.snapshot.size() <= 100
@@ -350,7 +350,8 @@ service cloud.firestore {
     match /familyRooms/{roomId} {
       allow get: if isVerifiedUser()
         && isValidId(roomId)
-        && request.auth.uid in existing().memberIds;
+        && request.auth.uid in existing().memberIds
+        && (!('status' in existing().members[request.auth.uid]) || existing().members[request.auth.uid].status == 'approved');
 
       allow list: if isVerifiedUser()
         && request.auth.uid in resource.data.memberIds;
@@ -362,6 +363,7 @@ service cloud.firestore {
         && incoming().memberIds.size() == 1
         && request.auth.uid in incoming().memberIds
         && incoming().members.keys().hasOnly([request.auth.uid])
+        && (!('status' in incoming().members[request.auth.uid]) || incoming().members[request.auth.uid].status == 'approved')
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time;
 
@@ -399,6 +401,7 @@ service cloud.firestore {
           (
             request.auth.uid in existing().memberIds
             && existing().ownerId != request.auth.uid
+            && (!('status' in existing().members[request.auth.uid]) || existing().members[request.auth.uid].status == 'approved')
             && incoming().roomName == existing().roomName
             && incoming().memberIds == existing().memberIds
             && incoming().members.keys().hasOnly(existing().members.keys())
@@ -407,6 +410,7 @@ service cloud.firestore {
             && incoming().members[request.auth.uid] is map
             && incoming().members[request.auth.uid].uid == request.auth.uid
             && incoming().members[request.auth.uid].role == existing().members[request.auth.uid].role
+            && (!('status' in incoming().members[request.auth.uid]) || incoming().members[request.auth.uid].status == 'approved')
             && incoming().diff(existing()).affectedKeys().hasOnly([
               'members',
               'sharedGoals',

@@ -3,9 +3,11 @@ import { applyRootFontSizeToDocument } from '../components/FirstTimeFontSizeModa
 import { isRecurringEntry } from '../utils/recurrence';
 import {
   clearStoredAppPin,
+  hashAppPinSync,
   isValidFourDigitPin,
-  readStoredAppPin,
-  writeStoredAppPin,
+  isValidPinHash,
+  readStoredAppPinHash,
+  writeStoredAppPinHash,
 } from '../services/appPinStorage';
 import {
   canUnlockMoreStarterCats,
@@ -723,17 +725,28 @@ function migrateState(rawInput: Partial<AppState> | null | undefined): AppState 
       ? parsed.shoppingList.filter((item: unknown): item is ShoppingItem => isPlainObject(item))
       : initial.shoppingList,
     privacy: (() => {
-      const localPin = readStoredAppPin();
-      const rawPin = isValidFourDigitPin((rawPrivacy as any).appPin)
+      const localPinHash = readStoredAppPinHash();
+      const rawHash = isValidPinHash((rawPrivacy as any).pinHash)
+        ? String((rawPrivacy as any).pinHash)
+        : '';
+      const legacyPlainPin = isValidFourDigitPin((rawPrivacy as any).appPin)
         ? String((rawPrivacy as any).appPin)
-        : localPin;
+        : '';
+      let effectivePinHash = rawHash || localPinHash;
+      if (!effectivePinHash && legacyPlainPin) {
+        effectivePinHash = hashAppPinSync(legacyPlainPin);
+      }
       const pinEnabled = Boolean(
-        ((rawPrivacy as any).pinEnabled ?? Boolean(rawPin)) && rawPin
+        ((rawPrivacy as any).pinEnabled ?? Boolean(effectivePinHash)) && effectivePinHash
       );
+      if (pinEnabled && effectivePinHash) {
+        writeStoredAppPinHash(effectivePinHash);
+      }
       return {
         ...initial.privacy,
         ...rawPrivacy,
-        appPin: pinEnabled ? rawPin : undefined,
+        appPin: undefined,
+        pinHash: pinEnabled ? effectivePinHash : undefined,
         pinEnabled,
         biometricEnabled: Boolean(
           (rawPrivacy as any).biometricEnabled && (rawPrivacy as any).biometricCredentialId
@@ -3653,8 +3666,8 @@ export function useJournalStore() {
       const prevPriv: Partial<AppState['privacy']> = prev?.privacy || {};
       const safePrevPrivacy: AppState['privacy'] = {
         pinEnabled: Boolean(prevPriv.pinEnabled),
-        appPin: prevPriv.appPin,
-        pinHash: prevPriv.pinHash,
+        appPin: undefined,
+        pinHash: isValidPinHash(prevPriv.pinHash) ? prevPriv.pinHash : undefined,
         biometricEnabled: Boolean(prevPriv.biometricEnabled),
         biometricCredentialId: prevPriv.biometricCredentialId,
         hideFinancialAmounts: Boolean(prevPriv.hideFinancialAmounts),
@@ -3663,13 +3676,21 @@ export function useJournalStore() {
       const mergedPrivacy: AppState['privacy'] = {
         ...safePrevPrivacy,
         ...patch,
+        appPin: undefined,
       };
-      if ('pinEnabled' in patch || 'appPin' in patch) {
-        if (mergedPrivacy.pinEnabled && isValidFourDigitPin(mergedPrivacy.appPin)) {
-          writeStoredAppPin(mergedPrivacy.appPin);
+      if ('pinEnabled' in patch || 'pinHash' in patch || 'appPin' in patch) {
+        let nextPinHash = isValidPinHash(mergedPrivacy.pinHash) ? mergedPrivacy.pinHash : '';
+        if (!nextPinHash && isValidFourDigitPin(patch.appPin)) {
+          nextPinHash = hashAppPinSync(patch.appPin);
+        }
+        if (mergedPrivacy.pinEnabled && isValidPinHash(nextPinHash)) {
+          mergedPrivacy.pinHash = nextPinHash;
+          mergedPrivacy.appPin = undefined;
+          writeStoredAppPinHash(nextPinHash);
         } else {
           mergedPrivacy.pinEnabled = false;
           mergedPrivacy.appPin = undefined;
+          mergedPrivacy.pinHash = undefined;
           clearStoredAppPin();
         }
       }
@@ -3916,16 +3937,25 @@ export function useJournalStore() {
       setState((prev) => {
         const migrated = migrateState(nextState);
         const migratedPriv: Partial<AppState['privacy']> = migrated?.privacy || {};
-        const incomingPin = isValidFourDigitPin(migratedPriv.appPin) ? migratedPriv.appPin : '';
-        const localExistingPin = isValidFourDigitPin(prev?.privacy?.appPin)
-          ? prev.privacy.appPin
-          : readStoredAppPin();
-        // Keep device-local PIN intact when restoring a cloud/backup snapshot that strips PIN for security
-        const resolvedPin = incomingPin || localExistingPin;
-        const pinEnabled = Boolean(resolvedPin && (incomingPin ? migratedPriv.pinEnabled : prev?.privacy?.pinEnabled ?? true));
-        if (pinEnabled && resolvedPin) {
-          writeStoredAppPin(resolvedPin);
-        } else if (!localExistingPin) {
+        const incomingPinHash = isValidPinHash(migratedPriv.pinHash)
+          ? migratedPriv.pinHash
+          : isValidFourDigitPin(migratedPriv.appPin)
+          ? hashAppPinSync(migratedPriv.appPin)
+          : '';
+        const localExistingPinHash = isValidPinHash(prev?.privacy?.pinHash)
+          ? prev.privacy.pinHash
+          : readStoredAppPinHash();
+        // Keep device-local hashed PIN intact when restoring a cloud/backup snapshot that strips PIN for security
+        const resolvedPinHash = localExistingPinHash || incomingPinHash;
+        const pinEnabled = Boolean(
+          resolvedPinHash &&
+            (localExistingPinHash
+              ? prev?.privacy?.pinEnabled ?? true
+              : migratedPriv.pinEnabled ?? true)
+        );
+        if (pinEnabled && resolvedPinHash) {
+          writeStoredAppPinHash(resolvedPinHash);
+        } else if (!localExistingPinHash) {
           clearStoredAppPin();
         }
         // Preserve device-local Health Connect records (both healthData and raw dailyLogs telemetry) & WebAuthn biometrics
@@ -3935,8 +3965,8 @@ export function useJournalStore() {
           healthData: nextState?.healthData ? migrated.healthData : prev.healthData,
           privacy: {
             pinEnabled,
-            appPin: pinEnabled ? resolvedPin : undefined,
-            pinHash: migratedPriv.pinHash,
+            appPin: undefined,
+            pinHash: pinEnabled ? resolvedPinHash : undefined,
             hideFinancialAmounts: Boolean(migratedPriv.hideFinancialAmounts),
             localOnlyMode: migratedPriv.localOnlyMode ?? true,
             biometricEnabled: Boolean(prev?.privacy?.biometricEnabled),

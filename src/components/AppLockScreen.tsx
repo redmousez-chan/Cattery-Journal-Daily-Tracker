@@ -6,9 +6,19 @@ import {
   Fingerprint,
   ScanFace,
   Unlock,
+  Clock,
 } from 'lucide-react';
 import { Capacitor } from '@capacitor/core';
-import { isValidFourDigitPin, readStoredAppPin } from '../services/appPinStorage';
+import {
+  MAX_PIN_FAILED_ATTEMPTS,
+  isValidPinHash,
+  readPinRateLimitState,
+  readStoredAppPinHash,
+  recordPinFailedAttempt,
+  resetPinRateLimit,
+  verifyAppPin,
+  type PinRateLimitState,
+} from '../services/appPinStorage';
 import {
   NATIVE_BIOMETRIC_CREDENTIAL_ID,
   getBiometricEnvironmentStatus,
@@ -22,13 +32,14 @@ export interface AppLockScreenProps {
   biometricEnabled?: boolean;
   biometricCredentialId?: string;
   pinEnabled?: boolean;
-  expectedPin?: string;
+  expectedPinHash?: string;
   onUnlock: () => void;
   onBypassBiometric?: () => void;
 }
 
 /**
- * Standalone full-screen App Lock view (4-digit PIN Numpad + optional companion Biometrics).
+ * Standalone full-screen App Lock view (4-digit SHA-256 PIN Numpad + 5-attempt/60s rate limit
+ * + optional companion Biometrics).
  * Strictly calls all React Hooks unconditionally at the top of the component.
  */
 export const AppLockScreen: React.FC<AppLockScreenProps> = ({
@@ -36,26 +47,44 @@ export const AppLockScreen: React.FC<AppLockScreenProps> = ({
   biometricEnabled = false,
   biometricCredentialId,
   pinEnabled = false,
-  expectedPin,
+  expectedPinHash,
   onUnlock,
   onBypassBiometric,
 }) => {
   const isEn = language === 'en';
   const isNativePlatform = Capacitor.isNativePlatform();
-  const resolvedExpectedPin = isValidFourDigitPin(expectedPin)
-    ? expectedPin
-    : readStoredAppPin();
+  const resolvedExpectedPinHash = isValidPinHash(expectedPinHash)
+    ? expectedPinHash
+    : readStoredAppPinHash();
   const effectiveCredentialId =
     biometricCredentialId || (isNativePlatform ? NATIVE_BIOMETRIC_CREDENTIAL_ID : '');
   const hasBiometric = Boolean(biometricEnabled && effectiveCredentialId);
-  const hasPin = Boolean(pinEnabled && resolvedExpectedPin.length === 4);
+  const hasPin = Boolean(pinEnabled && isValidPinHash(resolvedExpectedPinHash));
 
   const [pin, setPin] = useState('');
   const [error, setError] = useState('');
+  const [verifyingPin, setVerifyingPin] = useState(false);
+  const [rateLimit, setRateLimit] = useState<PinRateLimitState>(() => readPinRateLimitState());
   const [verifyingBiometric, setVerifyingBiometric] = useState(false);
   const [checkingEnv, setCheckingEnv] = useState(hasBiometric);
   const [biometricSupported, setBiometricSupported] = useState<boolean>(false);
   const [biometricFailed, setBiometricFailed] = useState(false);
+
+  // Live 60-second lockout countdown ticker (persisted in localStorage so reloads cannot bypass)
+  useEffect(() => {
+    if (!rateLimit.isLocked) return;
+    const timerId = window.setInterval(() => {
+      const next = readPinRateLimitState(Date.now());
+      setRateLimit(next);
+      if (!next.isLocked) {
+        setError('');
+        setPin('');
+      }
+    }, 500);
+    return () => {
+      window.clearInterval(timerId);
+    };
+  }, [rateLimit.isLocked]);
 
   // Check native BiometricAuth.checkBiometry() or WebAuthn availability on mount
   useEffect(() => {
@@ -103,6 +132,7 @@ export const AppLockScreen: React.FC<AppLockScreenProps> = ({
     try {
       const ok = await verifyDeviceBiometric(effectiveCredentialId);
       if (ok) {
+        resetPinRateLimit();
         onUnlock();
       } else {
         setBiometricFailed(true);
@@ -132,45 +162,98 @@ export const AppLockScreen: React.FC<AppLockScreenProps> = ({
     }
   }, [effectiveCredentialId, verifyingBiometric, hasPin, isEn, onUnlock]);
 
-  const handleDigit = (digit: string) => {
-    if (!resolvedExpectedPin || pin.length >= 4) return;
-    const next = pin + digit;
-    setPin(next);
-    setError('');
-
-    if (next.length === 4) {
-      if (next === resolvedExpectedPin) {
-        onUnlock();
+  const handleDigit = useCallback(
+    async (digit: string) => {
+      const latestLimit = readPinRateLimitState(Date.now());
+      if (latestLimit.isLocked) {
+        setRateLimit(latestLimit);
         return;
       }
-      setError(
-        isEn
-          ? 'Incorrect 4-digit PIN. Please try again.'
-          : 'รหัส PIN 4 หลักไม่ถูกต้อง กรุณาลองใหม่'
-      );
-      window.setTimeout(() => {
-        setPin('');
-      }, 360);
-    }
-  };
+      if (!resolvedExpectedPinHash || verifyingPin || pin.length >= 4) return;
+
+      const next = pin + digit;
+      setPin(next);
+      setError('');
+
+      if (next.length === 4) {
+        setVerifyingPin(true);
+        try {
+          const matched = await verifyAppPin(next, resolvedExpectedPinHash);
+          if (matched) {
+            resetPinRateLimit();
+            setRateLimit(readPinRateLimitState(Date.now()));
+            onUnlock();
+            return;
+          }
+
+          const updatedLimit = recordPinFailedAttempt(Date.now());
+          setRateLimit(updatedLimit);
+
+          if (updatedLimit.isLocked) {
+            setError(
+              isEn
+                ? `Too many failed attempts (${MAX_PIN_FAILED_ATTEMPTS}/${MAX_PIN_FAILED_ATTEMPTS}). Locked for ${updatedLimit.remainingLockSeconds}s.`
+                : `กรอกรหัสผิดครบ ${MAX_PIN_FAILED_ATTEMPTS} ครั้ง ระบบล็อกชั่วคราว กรุณารออีก ${updatedLimit.remainingLockSeconds} วินาที`
+            );
+          } else {
+            setError(
+              isEn
+                ? `Incorrect 4-digit PIN. ${updatedLimit.remainingAttempts} attempt(s) remaining.`
+                : `รหัส PIN 4 หลักไม่ถูกต้อง (เหลือโอกาสอีก ${updatedLimit.remainingAttempts} ครั้ง)`
+            );
+          }
+          window.setTimeout(() => {
+            setPin('');
+          }, 340);
+        } finally {
+          setVerifyingPin(false);
+        }
+      }
+    },
+    [resolvedExpectedPinHash, verifyingPin, pin, onUnlock, isEn]
+  );
 
   const handleTemporaryBypass = () => {
     onBypassBiometric?.();
     onUnlock();
   };
 
+  const isLockedOut = rateLimit.isLocked;
+
   return (
     <div className="min-h-screen bg-[#FAF8F4] dark:bg-[#101714] text-[#1A2620] dark:text-[#EDF2EE] flex flex-col items-center justify-center p-5 sm:p-6 pt-safe-modal">
       <div className="w-full max-w-sm bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 rounded-3xl p-6 sm:p-8 text-center shadow-sm">
-        <div className="w-14 h-14 mx-auto rounded-2xl bg-[#2F6B4F]/10 text-[#2F6B4F] dark:text-[#7AC49D] flex items-center justify-center mb-4">
-          {hasPin ? <Lock className="w-6 h-6" /> : <ScanFace className="w-7 h-7" />}
+        <div
+          className={`w-14 h-14 mx-auto rounded-2xl flex items-center justify-center mb-4 ${
+            isLockedOut
+              ? 'bg-rose-500/12 text-rose-600 dark:text-rose-400'
+              : 'bg-[#2F6B4F]/10 text-[#2F6B4F] dark:text-[#7AC49D]'
+          }`}
+        >
+          {isLockedOut ? (
+            <Clock className="w-6 h-6" />
+          ) : hasPin ? (
+            <Lock className="w-6 h-6" />
+          ) : (
+            <ScanFace className="w-7 h-7" />
+          )}
         </div>
 
         <h1 className="text-lg sm:text-xl font-semibold mb-1.5 leading-snug text-balance">
-          {isEn ? 'Personal Journal Locked' : 'สมุดบันทึกส่วนตัวถูกล็อกอยู่'}
+          {isLockedOut
+            ? isEn
+              ? 'PIN Input Temporarily Locked'
+              : 'ล็อกการกรอกรหัสชั่วคราว'
+            : isEn
+            ? 'Personal Journal Locked'
+            : 'สมุดบันทึกส่วนตัวถูกล็อกอยู่'}
         </h1>
         <p className="text-sm text-[#5E6B63] dark:text-[#98A69D] mb-5 leading-relaxed text-balance max-w-[280px] mx-auto">
-          {hasPin
+          {isLockedOut
+            ? isEn
+              ? `Too many incorrect attempts. Please wait ${rateLimit.remainingLockSeconds}s before trying again.`
+              : `กรอกรหัสผิดติดต่อกัน ${MAX_PIN_FAILED_ATTEMPTS} ครั้ง กรุณารออีก ${rateLimit.remainingLockSeconds} วินาที`
+            : hasPin
             ? isEn
               ? 'Enter your 4-digit PIN to access your journal'
               : 'กรุณากรอกรหัส PIN 4 หลักเพื่อเข้าใช้งาน'
@@ -183,10 +266,30 @@ export const AppLockScreen: React.FC<AppLockScreenProps> = ({
             : 'ปลดล็อกด้วยลายนิ้วมือหรือใบหน้าเพื่อเข้าใช้งาน'}
         </p>
 
-        {error && (
-          <p className="text-xs text-rose-600 dark:text-rose-400 bg-rose-500/8 border border-rose-500/20 rounded-xl px-3 py-2 mb-4 leading-relaxed text-balance">
-            {error}
-          </p>
+        {isLockedOut ? (
+          <div
+            role="alert"
+            aria-live="polite"
+            className="rounded-2xl bg-rose-500/10 border border-rose-500/25 px-4 py-3.5 mb-5 text-rose-700 dark:text-rose-300 space-y-1"
+          >
+            <div className="text-2xl font-mono-num font-bold leading-none">
+              {rateLimit.remainingLockSeconds}s
+            </div>
+            <div className="text-xs leading-relaxed">
+              {isEn
+                ? 'Please wait until the countdown ends'
+                : 'ระบบจะปลดล็อกให้กรอกรหัสใหม่เมื่อครบเวลา'}
+            </div>
+          </div>
+        ) : (
+          error && (
+            <p
+              role="alert"
+              className="text-xs text-rose-600 dark:text-rose-400 bg-rose-500/8 border border-rose-500/20 rounded-xl px-3 py-2 mb-4 leading-relaxed text-balance"
+            >
+              {error}
+            </p>
+          )
         )}
 
         {hasPin ? (
@@ -197,7 +300,9 @@ export const AppLockScreen: React.FC<AppLockScreenProps> = ({
                 <div
                   key={idx}
                   className={`w-4 h-4 rounded-full transition-all duration-150 ${
-                    idx < pin.length
+                    isLockedOut
+                      ? 'bg-rose-400/35'
+                      : idx < pin.length
                       ? 'bg-[#2F6B4F] dark:bg-[#7AC49D] scale-110'
                       : 'bg-black/12 dark:bg-white/15'
                   }`}
@@ -211,37 +316,41 @@ export const AppLockScreen: React.FC<AppLockScreenProps> = ({
                 <button
                   key={d}
                   type="button"
-                  onClick={() => handleDigit(d)}
-                  className="h-15 sm:h-16 min-w-[64px] rounded-2xl bg-[#FAF8F4] dark:bg-white/[0.06] border border-black/6 dark:border-white/8 hover:bg-[#2F6B4F]/10 active:bg-[#2F6B4F]/20 text-2xl font-mono-num font-semibold transition-all active:scale-95 select-none"
+                  disabled={isLockedOut || verifyingPin}
+                  onClick={() => void handleDigit(d)}
+                  className="h-15 sm:h-16 min-w-[64px] rounded-2xl bg-[#FAF8F4] dark:bg-white/[0.06] border border-black/6 dark:border-white/8 hover:bg-[#2F6B4F]/10 active:bg-[#2F6B4F]/20 text-2xl font-mono-num font-semibold transition-all active:scale-95 select-none disabled:opacity-40 disabled:pointer-events-none"
                 >
                   {d}
                 </button>
               ))}
               <button
                 type="button"
+                disabled={isLockedOut || verifyingPin}
                 onClick={() => {
                   setPin('');
                   setError('');
                 }}
-                className="h-15 sm:h-16 rounded-2xl text-xs sm:text-sm font-medium text-[#5E6B63] dark:text-[#98A69D] hover:bg-black/5 dark:hover:bg-white/5 active:scale-95 transition-all"
+                className="h-15 sm:h-16 rounded-2xl text-xs sm:text-sm font-medium text-[#5E6B63] dark:text-[#98A69D] hover:bg-black/5 dark:hover:bg-white/5 active:scale-95 transition-all disabled:opacity-40 disabled:pointer-events-none"
               >
                 {isEn ? 'Clear' : 'ล้าง'}
               </button>
               <button
                 type="button"
-                onClick={() => handleDigit('0')}
-                className="h-15 sm:h-16 rounded-2xl bg-[#FAF8F4] dark:bg-white/[0.06] border border-black/6 dark:border-white/8 hover:bg-[#2F6B4F]/10 active:bg-[#2F6B4F]/20 text-2xl font-mono-num font-semibold transition-all active:scale-95 select-none"
+                disabled={isLockedOut || verifyingPin}
+                onClick={() => void handleDigit('0')}
+                className="h-15 sm:h-16 rounded-2xl bg-[#FAF8F4] dark:bg-white/[0.06] border border-black/6 dark:border-white/8 hover:bg-[#2F6B4F]/10 active:bg-[#2F6B4F]/20 text-2xl font-mono-num font-semibold transition-all active:scale-95 select-none disabled:opacity-40 disabled:pointer-events-none"
               >
                 0
               </button>
               <button
                 type="button"
+                disabled={isLockedOut || verifyingPin}
                 onClick={() => {
                   setPin((p) => p.slice(0, -1));
                   setError('');
                 }}
                 aria-label={isEn ? 'Delete digit' : 'ลบรหัส'}
-                className="h-15 sm:h-16 rounded-2xl flex items-center justify-center text-[#5E6B63] dark:text-[#98A69D] hover:bg-black/5 dark:hover:bg-white/5 active:scale-95 transition-all"
+                className="h-15 sm:h-16 rounded-2xl flex items-center justify-center text-[#5E6B63] dark:text-[#98A69D] hover:bg-black/5 dark:hover:bg-white/5 active:scale-95 transition-all disabled:opacity-40 disabled:pointer-events-none"
               >
                 <Delete className="w-6 h-6" />
               </button>
@@ -316,8 +425,8 @@ export const AppLockScreen: React.FC<AppLockScreenProps> = ({
           <ShieldCheck className="w-3.5 h-3.5 text-[#2F6B4F] dark:text-[#7AC49D] shrink-0 mt-0.5" />
           <span>
             {isEn
-              ? 'Lock personal journal with a 4-digit PIN'
-              : 'ล็อกสมุดบันทึกส่วนตัวด้วยรหัส PIN 4 หลัก'}
+              ? 'Protected by SHA-256 PIN lock & 5-attempt lockout'
+              : 'ปกป้องด้วยรหัส PIN แบบเข้ารหัส SHA-256 และล็อกอัตโนมัติเมื่อกรอกผิด 5 ครั้ง'}
           </span>
         </div>
       </div>

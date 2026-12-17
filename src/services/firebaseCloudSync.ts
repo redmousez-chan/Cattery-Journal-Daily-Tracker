@@ -29,9 +29,10 @@ import {
 import firebaseConfig from '../../firebase-applet-config.json';
 import type { AppState } from '../types/journal';
 import {
+  hashAppPinSync,
   isValidFourDigitPin,
-  readStoredAppPin,
-  writeStoredAppPin,
+  readStoredAppPinHash,
+  writeStoredAppPinHash,
 } from './appPinStorage';
 import { stripRawHealthFieldsFromDailyLogs } from './weatherAndHealth';
 
@@ -818,16 +819,19 @@ function parseCloudSnapshotDoc(
     const rawStats =
       data.stats && typeof data.stats === 'object' ? (data.stats as Record<string, unknown>) : {};
     const snapshotObj = data.snapshot as AppState;
-    const localPin = readStoredAppPin();
+    const localPinHash = readStoredAppPinHash();
     const legacyRemotePin = isValidFourDigitPin(data.appPin)
       ? data.appPin
       : isValidFourDigitPin(snapshotObj?.privacy?.appPin)
       ? snapshotObj.privacy.appPin
       : '';
-    // Keep device-local PIN if already configured; fall back to legacy remote PIN only on migration
-    const effectivePin = localPin || legacyRemotePin;
-    if (!localPin && legacyRemotePin) {
-      writeStoredAppPin(legacyRemotePin);
+    // Keep device-local hashed PIN if already configured; transparently migrate any legacy remote plaintext PIN to salted SHA-256
+    let effectivePinHash = localPinHash;
+    if (!effectivePinHash && legacyRemotePin) {
+      effectivePinHash = hashAppPinSync(legacyRemotePin);
+      if (effectivePinHash) {
+        writeStoredAppPinHash(effectivePinHash);
+      }
     }
 
     const basePriv: Partial<AppState['privacy']> = snapshotObj?.privacy || {};
@@ -839,8 +843,9 @@ function parseCloudSnapshotDoc(
       dailyLogs: stripRawHealthFieldsFromDailyLogs(snapshotWithoutHealth.dailyLogs),
       privacy: {
         ...basePriv,
-        appPin: effectivePin || undefined,
-        pinEnabled: Boolean(effectivePin),
+        appPin: undefined,
+        pinHash: effectivePinHash || undefined,
+        pinEnabled: Boolean(effectivePinHash),
         biometricEnabled: Boolean(basePriv.biometricEnabled),
         hideFinancialAmounts: Boolean(basePriv.hideFinancialAmounts),
         localOnlyMode: basePriv.localOnlyMode ?? true,
@@ -852,7 +857,7 @@ function parseCloudSnapshotDoc(
       schemaVersion: Number.isFinite(Number(data.schemaVersion)) ? Number(data.schemaVersion) : 1,
       userName: String(data.userName || ''),
       deviceLabel: String(data.deviceLabel || ''),
-      appPin: effectivePin || undefined,
+      appPin: undefined,
       stats: {
         goalsCount: Number.isFinite(Number(rawStats.goalsCount)) ? Number(rawStats.goalsCount) : 0,
         entriesCount: Number.isFinite(Number(rawStats.entriesCount))
