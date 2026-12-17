@@ -3,6 +3,7 @@ import {
   BarChart3,
   BookMarked,
   BookOpen,
+  CalendarClock,
   Cat,
   CheckSquare,
   FolderKanban,
@@ -26,6 +27,7 @@ export interface MoreHubViewProps {
   onOpenDiary: () => void;
   onOpenShoppingList: () => void;
   onOpenTodoList: () => void;
+  onOpenAppointments: () => void;
   onOpenCollections: () => void;
   onOpenFinance: () => void;
   onOpenMood: () => void;
@@ -63,6 +65,7 @@ export const MoreHubView: React.FC<MoreHubViewProps> = ({
   onOpenDiary,
   onOpenShoppingList,
   onOpenTodoList,
+  onOpenAppointments,
   onOpenCollections,
   onOpenFinance,
   onOpenMood,
@@ -111,6 +114,15 @@ export const MoreHubView: React.FC<MoreHubViewProps> = ({
           iconBoxClass:
             'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300',
           onClick: onOpenTodoList,
+        },
+        {
+          id: 'appointments',
+          labelTh: 'นัดหมาย',
+          labelEn: 'Appointments',
+          icon: CalendarClock,
+          iconBoxClass:
+            'bg-sky-50 text-sky-700 dark:bg-sky-950/50 dark:text-sky-300',
+          onClick: onOpenAppointments,
         },
         {
           id: 'collections',
@@ -281,7 +293,7 @@ export const MoreHubView: React.FC<MoreHubViewProps> = ({
             {isEn ? section.titleEn : section.titleTh}
           </h2>
 
-          <div data-senior-grid-cols="2" className="grid grid-cols-3 gap-1.5 sm:gap-4">
+          <div data-senior-grid-cols="2" className="grid grid-cols-3 gap-1.5 sm:gap-3.5">
             {section.items.map((item) => {
               const Icon = item.icon;
               const labelText = isEn ? item.labelEn : item.labelTh;
@@ -291,7 +303,7 @@ export const MoreHubView: React.FC<MoreHubViewProps> = ({
                   key={item.id}
                   type="button"
                   onClick={item.onClick}
-                  className="group min-h-[124px] sm:min-h-[140px] min-w-0 rounded-2xl bg-white dark:bg-[#17211C] border border-black/10 dark:border-white/12 hover:border-[#2F6B4F] dark:hover:border-[#7AC49D] hover:shadow-sm active:scale-[0.98] px-1 py-3.5 sm:px-3.5 sm:py-4 flex flex-col items-center justify-center gap-2.5 text-center transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2F6B4F]"
+                  className="group min-h-[120px] sm:min-h-[138px] min-w-0 rounded-2xl bg-white dark:bg-[#17211C] border border-black/10 dark:border-white/12 hover:border-[#2F6B4F] dark:hover:border-[#7AC49D] hover:shadow-sm active:scale-[0.98] px-1 py-3 sm:px-2.5 sm:py-4 flex flex-col items-center justify-center gap-2 text-center transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2F6B4F]"
                 >
                   <span
                     className={`w-12 h-12 sm:w-14 sm:h-14 rounded-2xl flex items-center justify-center shrink-0 transition-transform duration-150 group-hover:scale-105 ${item.iconBoxClass}`}
@@ -299,7 +311,9 @@ export const MoreHubView: React.FC<MoreHubViewProps> = ({
                     <Icon className="w-6 h-6 sm:w-7 sm:h-7" strokeWidth={2} />
                   </span>
                   <span
-                    className={`text-[13.5px] min-[390px]:text-[14.5px] sm:text-[17px] font-bold leading-snug tracking-tight text-[#1A1A1A] dark:text-[#EDF2EE] max-w-full ${
+                    data-more-tile-label="true"
+                    data-more-single-word={isSingleWord ? 'true' : 'false'}
+                    className={`text-[13px] min-[390px]:text-[14px] sm:text-[16.5px] font-bold leading-snug tracking-tight text-[#1A1A1A] dark:text-[#EDF2EE] max-w-full ${
                       isSingleWord ? 'whitespace-nowrap' : 'break-keep'
                     }`}
                   >

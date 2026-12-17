@@ -1,8 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   ArrowRight,
-  Bell,
-  BellOff,
   Check,
   Folder,
   Hash,
@@ -25,8 +23,19 @@ import {
   type MealPeriodId,
 } from '../data/dimensions';
 import { compressImageFiles } from '../utils/imageAttachment';
+import { addDaysYmd, getWeekdayOfYmd } from '../utils/recurrence';
 import { TimePickerInput } from './TimePickerInput';
-import type { AppLanguage, BuJoEntry, BuJoEntryType } from '../types/journal';
+import {
+  ReminderRecurrencePanel,
+  type ReminderRecurrenceValue,
+} from './ReminderRecurrencePanel';
+import type {
+  AppLanguage,
+  BuJoEntry,
+  BuJoEntryType,
+  BuJoRecurrenceEndType,
+  BuJoRecurrenceFreq,
+} from '../types/journal';
 
 interface EntryEditModalProps {
   entry: BuJoEntry | null;
@@ -53,6 +62,12 @@ interface EntryEditModalProps {
         | 'reminderEnabled'
         | 'reminderDate'
         | 'reminderTime'
+        | 'remindBeforeMinutes'
+        | 'recurrenceFreq'
+        | 'recurrenceWeekdays'
+        | 'recurrenceEndType'
+        | 'recurrenceCount'
+        | 'recurrenceUntil'
         | 'dimension'
         | 'mealPeriod'
         | 'expenseAmount'
@@ -99,8 +114,13 @@ export const EntryEditModal: React.FC<EntryEditModalProps> = ({
   const [expenseAmount, setExpenseAmount] = useState('');
   const [expenseCategory, setExpenseCategory] = useState('ค่าใช้จ่ายทั่วไป');
   const [reminderEnabled, setReminderEnabled] = useState(false);
-  const [reminderDate, setReminderDate] = useState('');
-  const [reminderTime, setReminderTime] = useState('09:00');
+  const [reminderTime, setReminderTime] = useState('08:00');
+  const [remindBeforeMinutes, setRemindBeforeMinutes] = useState<number>(0);
+  const [recurrenceFreq, setRecurrenceFreq] = useState<BuJoRecurrenceFreq>('none');
+  const [recurrenceWeekdays, setRecurrenceWeekdays] = useState<number[]>([]);
+  const [recurrenceEndType, setRecurrenceEndType] = useState<BuJoRecurrenceEndType>('never');
+  const [recurrenceCount, setRecurrenceCount] = useState<number>(7);
+  const [recurrenceUntil, setRecurrenceUntil] = useState<string>('');
   const [images, setImages] = useState<string[]>([]);
 
   useEffect(() => {
@@ -109,7 +129,7 @@ export const EntryEditModal: React.FC<EntryEditModalProps> = ({
     setType(entry.type);
     setFolder(entry.folder || 'หน้าหลัก');
     setDate(entry.date);
-    setEventTime(entry.time || '09:00');
+    setEventTime(entry.time || entry.reminderTime || '09:00');
     setPinned(Boolean(entry.pinned));
     setTags(entry.tags || []);
     setNewTag('');
@@ -127,8 +147,17 @@ export const EntryEditModal: React.FC<EntryEditModalProps> = ({
         })
     );
     setReminderEnabled(Boolean(entry.reminderEnabled));
-    setReminderDate(entry.reminderDate || entry.date);
-    setReminderTime(entry.reminderTime || entry.time || '09:00');
+    setReminderTime(entry.reminderTime || entry.time || '08:00');
+    setRemindBeforeMinutes(entry.remindBeforeMinutes ?? 0);
+    setRecurrenceFreq(entry.recurrenceFreq || 'none');
+    setRecurrenceWeekdays(
+      entry.recurrenceWeekdays && entry.recurrenceWeekdays.length > 0
+        ? entry.recurrenceWeekdays
+        : [getWeekdayOfYmd(entry.date)]
+    );
+    setRecurrenceEndType(entry.recurrenceEndType || 'never');
+    setRecurrenceCount(entry.recurrenceCount && entry.recurrenceCount > 0 ? entry.recurrenceCount : 7);
+    setRecurrenceUntil(entry.recurrenceUntil || addDaysYmd(entry.date, 7));
     setImages(entry.images || []);
   }, [entry]);
 
@@ -186,11 +215,15 @@ export const EntryEditModal: React.FC<EntryEditModalProps> = ({
       )
     );
 
+    const resolvedDate = date || entry.date;
+    const isRepeating = reminderEnabled && recurrenceFreq !== 'none';
+    const resolvedTime = reminderTime || (type === 'event' ? eventTime : '08:00');
+
     onSave(entry.id, {
       content: trimmed || entry.content,
       type,
-      date: date || entry.date,
-      time: type === 'event' ? eventTime || undefined : entry.time,
+      date: resolvedDate,
+      time: type === 'event' ? eventTime || resolvedTime : reminderEnabled ? resolvedTime : entry.time,
       folder,
       topic: type === 'event' ? 'นัดหมาย' : folder,
       dimension: inferDimensionFromFolder(folder),
@@ -201,10 +234,52 @@ export const EntryEditModal: React.FC<EntryEditModalProps> = ({
       expenseAmount: validExpense,
       expenseCategory: validExpense ? expenseCategory : undefined,
       reminderEnabled,
-      reminderDate: reminderEnabled ? reminderDate || date || entry.date : undefined,
-      reminderTime: reminderEnabled ? reminderTime || '09:00' : undefined,
+      reminderDate: reminderEnabled ? resolvedDate : undefined,
+      reminderTime: reminderEnabled ? resolvedTime : undefined,
+      remindBeforeMinutes: reminderEnabled ? remindBeforeMinutes : undefined,
+      recurrenceFreq: isRepeating ? recurrenceFreq : undefined,
+      recurrenceWeekdays:
+        isRepeating && recurrenceFreq === 'weekly'
+          ? recurrenceWeekdays.length > 0
+            ? recurrenceWeekdays
+            : [getWeekdayOfYmd(resolvedDate)]
+          : undefined,
+      recurrenceEndType: isRepeating ? recurrenceEndType : undefined,
+      recurrenceCount:
+        isRepeating && recurrenceEndType === 'count'
+          ? Math.max(1, Math.min(365, Math.floor(recurrenceCount || 7)))
+          : undefined,
+      recurrenceUntil:
+        isRepeating && recurrenceEndType === 'until'
+          ? recurrenceUntil || addDaysYmd(resolvedDate, 7)
+          : undefined,
     });
     onClose();
+  };
+
+  const reminderPanelValue: ReminderRecurrenceValue = {
+    reminderEnabled,
+    reminderTime,
+    remindBeforeMinutes,
+    recurrenceFreq,
+    recurrenceWeekdays,
+    recurrenceEndType,
+    recurrenceCount,
+    recurrenceUntil,
+  };
+
+  const handleReminderPanelChange = (next: ReminderRecurrenceValue) => {
+    setReminderEnabled(next.reminderEnabled);
+    setReminderTime(next.reminderTime);
+    setRemindBeforeMinutes(next.remindBeforeMinutes);
+    setRecurrenceFreq(next.recurrenceFreq);
+    setRecurrenceWeekdays(next.recurrenceWeekdays);
+    setRecurrenceEndType(next.recurrenceEndType);
+    setRecurrenceCount(next.recurrenceCount);
+    setRecurrenceUntil(next.recurrenceUntil);
+    if (type === 'event' && next.reminderTime) {
+      setEventTime(next.reminderTime);
+    }
   };
 
   return (
@@ -299,7 +374,10 @@ export const EntryEditModal: React.FC<EntryEditModalProps> = ({
         />
 
         {/* Folder + Date row */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
+        <div
+          data-senior-single-col="true"
+          className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs"
+        >
           <label className="space-y-1">
             <span className="flex items-center gap-1 text-[#5E6B63] dark:text-[#98A69D] font-medium">
               <Folder className="w-3.5 h-3.5" />
@@ -308,7 +386,7 @@ export const EntryEditModal: React.FC<EntryEditModalProps> = ({
             <select
               value={folder}
               onChange={(e) => setFolder(e.target.value)}
-              className="w-full min-h-[40px] rounded-xl border border-black/10 dark:border-white/15 bg-white dark:bg-[#101714] px-3 text-xs"
+              className="w-full min-h-[42px] rounded-xl border border-black/10 dark:border-white/15 bg-white dark:bg-[#101714] px-3 text-xs"
             >
               {folders.map((f) => (
                 <option key={f} value={f}>
@@ -338,26 +416,37 @@ export const EntryEditModal: React.FC<EntryEditModalProps> = ({
               type="date"
               value={date}
               onChange={(e) => setDate(e.target.value)}
-              className="w-full min-h-[40px] rounded-xl border border-black/10 dark:border-white/15 bg-white dark:bg-[#101714] px-3 text-xs font-mono-num"
+              className="w-full min-h-[42px] rounded-xl border border-black/10 dark:border-white/15 bg-white dark:bg-[#101714] px-3 text-xs font-mono-num"
             />
           </label>
         </div>
 
-        {/* Dedicated Event Time row when editing an Event (separate from Advance Reminder) */}
-        {type === 'event' && (
-          <div className="rounded-2xl bg-[#F3F8F5] dark:bg-[#14231B] border border-[#2F6B4F]/25 p-3 flex items-center justify-between gap-3 text-xs">
-            <span className="font-semibold text-[#2F6B4F] dark:text-[#7AC49D]">
+        {/* Dedicated Event Time row when editing an Event (when Reminder panel is off) */}
+        {type === 'event' && !reminderEnabled && (
+          <div className="rounded-2xl bg-[#F3F8F5] dark:bg-[#14231B] border border-[#2F6B4F]/25 p-3 space-y-1.5 text-xs">
+            <span className="block font-semibold text-[#2F6B4F] dark:text-[#7AC49D]">
               {isEn ? 'Event Time' : 'เวลานัดหมาย'}
             </span>
             <TimePickerInput
               value={eventTime}
               language={language}
-              onChange={(val) => setEventTime(val)}
+              onChange={(val) => {
+                setEventTime(val);
+                if (val) setReminderTime(val);
+              }}
               ariaLabel={isEn ? 'Event time' : 'เวลานัดหมาย'}
-              className="w-32 min-h-[36px] rounded-xl border border-[#2F6B4F]/30 bg-white dark:bg-[#101714] px-2.5 font-mono-num text-[#1A2620] dark:text-white"
+              className="w-full min-h-[42px] rounded-xl border border-[#2F6B4F]/30 bg-white dark:bg-[#101714] px-3 font-mono-num text-[#1A2620] dark:text-white"
             />
           </div>
         )}
+
+        {/* Reminder & Recurrence Panel — placed directly after Entry Date */}
+        <ReminderRecurrencePanel
+          value={reminderPanelValue}
+          baseDate={date || entry.date}
+          language={language}
+          onChange={handleReminderPanelChange}
+        />
 
         {/* Optional Expense link */}
         <div className="rounded-2xl bg-[#FAF8F4] dark:bg-white/5 border border-black/8 dark:border-white/10 p-3 space-y-2">
@@ -448,22 +537,9 @@ export const EntryEditModal: React.FC<EntryEditModalProps> = ({
           </div>
         </div>
 
-        {/* Reminder + Pin + Photo Row */}
+        {/* Pin + Photo Row */}
         <div className="rounded-2xl bg-[#FAF8F4] dark:bg-white/5 border border-black/8 dark:border-white/10 p-3 space-y-2.5">
           <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={() => setReminderEnabled((v) => !v)}
-              className={`min-h-[36px] px-3 rounded-xl text-xs font-medium border flex items-center gap-1.5 ${
-                reminderEnabled
-                  ? 'bg-[#2F6B4F] text-white border-[#2F6B4F]'
-                  : 'bg-white dark:bg-[#17211C] border-black/10 dark:border-white/12 text-[#5E6B63]'
-              }`}
-            >
-              {reminderEnabled ? <Bell className="w-3.5 h-3.5" /> : <BellOff className="w-3.5 h-3.5" />}
-              <span>{reminderEnabled ? (isEn ? 'Reminder On' : 'เปิดแจ้งเตือน') : isEn ? 'No Reminder' : 'ปิดแจ้งเตือน'}</span>
-            </button>
-
             <button
               type="button"
               onClick={() => setPinned((v) => !v)}
@@ -494,25 +570,6 @@ export const EntryEditModal: React.FC<EntryEditModalProps> = ({
               />
             </label>
           </div>
-
-          {reminderEnabled && (
-            <div className="flex items-center gap-2 text-xs">
-              <input
-                type="date"
-                value={reminderDate}
-                onChange={(e) => setReminderDate(e.target.value)}
-                aria-label={isEn ? 'Reminder date' : 'วันที่แจ้งเตือน'}
-                className="flex-1 h-9 rounded-xl border border-[#2F6B4F]/35 bg-white dark:bg-[#101714] px-2.5 font-mono-num"
-              />
-              <TimePickerInput
-                value={reminderTime}
-                language={language}
-                onChange={(val) => setReminderTime(val)}
-                ariaLabel={isEn ? 'Reminder time' : 'เวลาแจ้งเตือน'}
-                className="w-28 h-9 rounded-xl border border-[#2F6B4F]/35 bg-white dark:bg-[#101714] px-2.5 font-mono-num"
-              />
-            </div>
-          )}
 
           {images.length > 0 && (
             <div className="flex flex-wrap gap-2 pt-1">

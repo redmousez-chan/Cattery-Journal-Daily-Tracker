@@ -63,6 +63,7 @@ import {
 import { SATURDAY_SISTER_CARDS } from '../data/tarotDeckData';
 import { getCrystalForTarotCard } from '../data/tarotCrystalPairing';
 import { getTarotBackSvg, getTarotCardSvg } from '../data/saturdaySisterArt';
+import { doesEntryOccurOnDate, isEntryDoneOnDate } from '../utils/recurrence';
 import { getSisterAvatarUrl } from '../data/githubAssets';
 import {
   getLogicalTodayDate,
@@ -118,7 +119,15 @@ import type { InsightsTopicId } from './HistoryInsightsModal';
 export type DashboardPeriod = 'day' | 'week' | 'month' | 'year';
 
 export interface DirectFeatureHeaderConfig {
-  id: 'finance' | 'mood' | 'diary' | 'shopping' | 'todo' | 'collection' | 'calendar';
+  id:
+    | 'finance'
+    | 'mood'
+    | 'diary'
+    | 'shopping'
+    | 'todo'
+    | 'collection'
+    | 'calendar'
+    | 'appointments';
   titleTh: string;
   titleEn: string;
   emoji: string;
@@ -126,7 +135,16 @@ export interface DirectFeatureHeaderConfig {
 }
 
 export interface PlannerLaunchTarget {
-  horizon?: 'day' | 'week' | 'month' | 'year' | 'notes' | 'finance' | 'mood' | 'period';
+  horizon?:
+    | 'day'
+    | 'week'
+    | 'month'
+    | 'year'
+    | 'notes'
+    | 'finance'
+    | 'mood'
+    | 'period'
+    | 'appointments';
   date?: string;
   searchQuery?: string;
   folder?: string;
@@ -703,12 +721,14 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         });
       });
 
-    // 3. Today's open BuJo tasks, priorities, events & reminders
+    // 3. Today's open BuJo tasks, priorities, events & reminders (including recurring routines!)
     state.bujoEntries
       .filter(
         (e) =>
-          e.date === todayKey &&
-          e.status === 'open' &&
+          doesEntryOccurOnDate(e, todayKey) &&
+          !isEntryDoneOnDate(e, todayKey) &&
+          e.status !== 'canceled' &&
+          e.status !== 'migrated' &&
           (e.type === 'event' || e.type === 'priority' || e.type === 'task' || e.reminderEnabled)
       )
       .forEach((e) => {

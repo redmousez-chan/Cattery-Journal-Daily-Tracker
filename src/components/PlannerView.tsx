@@ -37,11 +37,24 @@ import { EntryEditModal } from './EntryEditModal';
 import { PlannerLedgerWorkspace } from './PlannerLedgerWorkspace';
 import { PlannerMoodWorkspace } from './PlannerMoodWorkspace';
 import { DailyDiaryView } from './DailyDiaryView';
+import { AppointmentsView } from './AppointmentsView';
 import { SubEmotionPicker } from './SubEmotionPicker';
 import { UnifiedSwipeCard } from './UnifiedSwipeCard';
+import {
+  ReminderRecurrencePanel,
+  type ReminderRecurrenceValue,
+} from './ReminderRecurrencePanel';
 import type { DirectFeatureHeaderConfig, PlannerLaunchTarget } from './DashboardView';
 import type { ProPaywallReason } from '../services/proEntitlement';
 import { compressImageFiles } from '../utils/imageAttachment';
+import {
+  addDaysYmd,
+  doesEntryOccurOnDate,
+  formatRecurrenceBadge,
+  formatRemindBeforeLabel,
+  getWeekdayOfYmd,
+  isEntryDoneOnDate,
+} from '../utils/recurrence';
 import {
   ACTIVITY_CATEGORY_LIST,
   ACTIVITY_CATEGORY_META,
@@ -94,6 +107,8 @@ import type {
   BudgetSettings,
   BuJoEntry,
   BuJoEntryType,
+  BuJoRecurrenceEndType,
+  BuJoRecurrenceFreq,
   CalendarEventItem,
   DailyTrackerLog,
   FamilyHouseListItem,
@@ -136,6 +151,12 @@ interface PlannerViewProps {
         | 'reminderEnabled'
         | 'reminderDate'
         | 'reminderTime'
+        | 'remindBeforeMinutes'
+        | 'recurrenceFreq'
+        | 'recurrenceWeekdays'
+        | 'recurrenceEndType'
+        | 'recurrenceCount'
+        | 'recurrenceUntil'
         | 'dimension'
         | 'mealPeriod'
         | 'expenseAmount'
@@ -151,7 +172,8 @@ interface PlannerViewProps {
   onUpdateBuJoStatus: (
     id: string,
     status: 'open' | 'done' | 'migrated' | 'canceled',
-    migrateToDate?: string
+    migrateToDate?: string,
+    occurrenceDate?: string
   ) => void;
   onRescheduleBuJoEntry?: (id: string, targetDate: string, reminderTime?: string) => void;
   onDeleteBuJoEntry: (id: string) => void;
@@ -237,11 +259,20 @@ interface PlannerViewProps {
     summaryText?: string;
   };
   onOpenQuickNote?: (dateKey: string) => void;
+  onOpenAddAppointment?: () => void;
   isPro?: boolean;
   onRequestPro?: (reason: ProPaywallReason) => void;
 }
 
-type HorizonView = 'day' | 'week' | 'month' | 'year' | 'notes' | 'finance' | 'mood';
+type HorizonView =
+  | 'day'
+  | 'week'
+  | 'month'
+  | 'year'
+  | 'notes'
+  | 'finance'
+  | 'mood'
+  | 'appointments';
 
 const BUJO_TYPES: {
   id: BuJoEntryType;
@@ -402,6 +433,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
   onSelectDate: onControlledSelectDate,
   onSaveHealthToDiary,
   onOpenQuickNote,
+  onOpenAddAppointment,
   isPro = true,
   onRequestPro,
 }) => {
@@ -414,6 +446,10 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
   const [famHouseKind, setFamHouseKind] = useState<FamilyHouseListItem['kind']>('shopping');
   const periodEnabled = state.periodSettings?.enabled !== false;
   const [horizon, setHorizon] = useState<HorizonView>(() => {
+    if (launchTarget?.horizon) {
+      return launchTarget.horizon === 'period' ? 'mood' : launchTarget.horizon;
+    }
+    if (directView?.id === 'appointments') return 'appointments';
     const def = state.plannerDefaultView || 'day';
     if (def === 'period') return 'mood';
     return def;
@@ -542,10 +578,21 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
   const [entryTags, setEntryTags] = useState<string[]>([]);
   const [entryNewTag, setEntryNewTag] = useState('');
   const [entryOptionsOpen, setEntryOptionsOpen] = useState(false);
-  const [entryTime, setEntryTime] = useState('09:00');
+  const [entryTime, setEntryTime] = useState('08:00');
   const [entryReminderOn, setEntryReminderOn] = useState(false);
   const [entryReminderDate, setEntryReminderDate] = useState(() =>
     getLogicalTodayKey(state.customDayStart)
+  );
+  const [entryRemindBeforeMinutes, setEntryRemindBeforeMinutes] = useState<number>(0);
+  const [entryRecurrenceFreq, setEntryRecurrenceFreq] = useState<BuJoRecurrenceFreq>('none');
+  const [entryRecurrenceWeekdays, setEntryRecurrenceWeekdays] = useState<number[]>(() => [
+    getWeekdayOfYmd(getLogicalTodayKey(state.customDayStart)),
+  ]);
+  const [entryRecurrenceEndType, setEntryRecurrenceEndType] =
+    useState<BuJoRecurrenceEndType>('never');
+  const [entryRecurrenceCount, setEntryRecurrenceCount] = useState<number>(7);
+  const [entryRecurrenceUntil, setEntryRecurrenceUntil] = useState<string>(() =>
+    addDaysYmd(getLogicalTodayKey(state.customDayStart), 7)
   );
   const [entryImages, setEntryImages] = useState<string[]>([]);
   const [previewImage, setPreviewImage] = useState<string | null>(null);
@@ -682,7 +729,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
   }, [selectedDateObj]);
 
   const dayEntries = useMemo(
-    () => state.bujoEntries.filter((e) => e.date === selectedDate),
+    () => state.bujoEntries.filter((e) => doesEntryOccurOnDate(e, selectedDate)),
     [state.bujoEntries, selectedDate]
   );
 
@@ -738,17 +785,26 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
   const pendingTaskEntries = useMemo(
     () =>
       dayEntries
-        .filter((e) => (e.type === 'task' || e.type === 'priority') && e.status === 'open')
+        .filter(
+          (e) =>
+            (e.type === 'task' || e.type === 'priority') &&
+            e.status !== 'canceled' &&
+            e.status !== 'migrated' &&
+            !isEntryDoneOnDate(e, selectedDate)
+        )
         .sort((a, b) => Number(b.type === 'priority') - Number(a.type === 'priority')),
-    [dayEntries]
+    [dayEntries, selectedDate]
   );
 
   const completedTaskEntries = useMemo(
     () =>
       dayEntries.filter(
-        (e) => (e.type === 'task' || e.type === 'priority') && e.status === 'done'
+        (e) =>
+          (e.type === 'task' || e.type === 'priority') &&
+          e.status !== 'canceled' &&
+          isEntryDoneOnDate(e, selectedDate)
       ),
-    [dayEntries]
+    [dayEntries, selectedDate]
   );
 
   const dayTodos = useMemo(() => {
@@ -1028,8 +1084,11 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
         })
       : undefined;
 
+    const isRepeating = entryReminderOn && entryRecurrenceFreq !== 'none';
+    const baseDateForEntry = entryReminderDate || selectedDate;
+
     onAddBuJoEntry({
-      date: selectedDate,
+      date: baseDateForEntry,
       type: entryType,
       content: finalContent,
       topic:
@@ -1046,17 +1105,34 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
       mealPeriod: entryType === 'meal' ? entryMealPeriod : undefined,
       expenseAmount: validExpense,
       expenseCategory: resolvedExpenseCat,
-      time: entryReminderOn ? entryTime || '09:00' : undefined,
+      time: entryReminderOn ? entryTime || '08:00' : undefined,
       images: entryImages.length > 0 ? entryImages : undefined,
       reminderEnabled: entryReminderOn,
-      reminderDate: entryReminderOn ? entryReminderDate || selectedDate : undefined,
-      reminderTime: entryReminderOn ? entryTime || '09:00' : undefined,
+      reminderDate: entryReminderOn ? baseDateForEntry : undefined,
+      reminderTime: entryReminderOn ? entryTime || '08:00' : undefined,
+      remindBeforeMinutes: entryReminderOn ? entryRemindBeforeMinutes : undefined,
+      recurrenceFreq: isRepeating ? entryRecurrenceFreq : undefined,
+      recurrenceWeekdays:
+        isRepeating && entryRecurrenceFreq === 'weekly'
+          ? entryRecurrenceWeekdays.length > 0
+            ? entryRecurrenceWeekdays
+            : [getWeekdayOfYmd(baseDateForEntry)]
+          : undefined,
+      recurrenceEndType: isRepeating ? entryRecurrenceEndType : undefined,
+      recurrenceCount:
+        isRepeating && entryRecurrenceEndType === 'count'
+          ? Math.max(1, Math.min(365, Math.floor(entryRecurrenceCount || 7)))
+          : undefined,
+      recurrenceUntil:
+        isRepeating && entryRecurrenceEndType === 'until'
+          ? entryRecurrenceUntil || addDaysYmd(baseDateForEntry, 7)
+          : undefined,
     });
 
     if (entryType === 'event' && entryContent.trim()) {
       onAddLocalCalendarEvent({
         title: entryContent.trim(),
-        date: selectedDate,
+        date: baseDateForEntry,
         startTime: entryReminderOn && entryTime ? entryTime : isEn ? 'All day' : 'ทั้งวัน',
         source: 'local',
       });
@@ -1077,9 +1153,15 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
     setEntryTags([]);
     setEntryNewTag('');
     setEntryExpenseAmount('');
-    setEntryTime('09:00');
+    setEntryTime('08:00');
     setEntryReminderOn(false);
     setEntryReminderDate(selectedDate);
+    setEntryRemindBeforeMinutes(0);
+    setEntryRecurrenceFreq('none');
+    setEntryRecurrenceWeekdays([getWeekdayOfYmd(selectedDate)]);
+    setEntryRecurrenceEndType('never');
+    setEntryRecurrenceCount(7);
+    setEntryRecurrenceUntil(addDaysYmd(selectedDate, 7));
     setEntryImages([]);
     setShowDetailedComposer(false);
   };
@@ -1431,7 +1513,10 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                 <ArrowLeft className="w-4 h-4 shrink-0" />
                 <span>{isEn ? 'Back' : 'ย้อนกลับ'}</span>
               </button>
-              <div className="min-w-0 flex-1 flex items-center gap-2">
+              <div
+                data-no-elderly-wrap="true"
+                className="min-w-0 flex-1 flex items-center gap-2"
+              >
                 <span className="text-xl sm:text-2xl leading-none shrink-0" aria-hidden="true">
                   {directView.emoji}
                 </span>
@@ -1440,6 +1525,17 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                 </h1>
               </div>
             </div>
+
+            {directView.id === 'appointments' && onOpenAddAppointment && (
+              <button
+                type="button"
+                onClick={onOpenAddAppointment}
+                className="min-h-[44px] px-4 rounded-xl bg-[#2F6B4F] hover:bg-[#25573F] text-white text-[14px] font-bold inline-flex items-center justify-center gap-1.5 shadow-xs transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                <Plus className="w-4 h-4 shrink-0" />
+                <span>{isEn ? 'Add Appointment' : 'เพิ่มนัดหมาย'}</span>
+              </button>
+            )}
 
             {selectedDate !== todayKey && isTimelineTab && (
               <button
@@ -1769,14 +1865,16 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-7 gap-3">
             {weekDates.map((wd) => {
-              const entries = state.bujoEntries.filter((e) => e.date === wd.key);
+              const entries = state.bujoEntries.filter((e) => doesEntryOccurOnDate(e, wd.key));
               const events = state.calendarEvents.filter((e) => e.date === wd.key);
               const eventEntries = entries.filter((e) => e.type === 'event');
               const taskEntries = entries
                 .filter((e) => e.type === 'priority' || e.type === 'task')
                 .sort((a, b) => {
+                  const aDone = isEntryDoneOnDate(a, wd.key);
+                  const bDone = isEntryDoneOnDate(b, wd.key);
                   // Open tasks & priorities first
-                  if ((a.status === 'done') !== (b.status === 'done')) return a.status === 'done' ? 1 : -1;
+                  if (aDone !== bDone) return aDone ? 1 : -1;
                   if ((a.type === 'priority') !== (b.type === 'priority')) return a.type === 'priority' ? -1 : 1;
                   return 0;
                 });
@@ -1855,6 +1953,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                     {/* 2. Tasks & Priority Items (Actionable Highlight Strip with Unified Swipe) */}
                     {taskEntries.map((en) => {
                       const isPriority = en.type === 'priority';
+                      const doneOnDay = isEntryDoneOnDate(en, wd.key);
                       const nextDayKey = (() => {
                         const d = new Date(`${wd.key}T00:00:00`);
                         d.setDate(d.getDate() + 1);
@@ -1863,7 +1962,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                       const rowEl = (
                         <div
                           className={`px-2 py-1 rounded-r-lg border-l-2 truncate font-medium ${
-                            en.status === 'done'
+                            doneOnDay
                               ? 'border-black/15 dark:border-white/15 bg-black/[0.03] dark:bg-white/[0.04] text-[#5E6B63] dark:text-[#98A69D] line-through opacity-65'
                               : isPriority
                               ? 'border-[#C44D6D] bg-[#FFF3F6] dark:bg-[#29171E] text-[#9E2B4B] dark:text-[#F29BB2]'
@@ -1871,11 +1970,11 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                           }`}
                           title={en.content}
                         >
-                          {en.status === 'done' ? '✓ ' : isPriority ? '★ ' : '• '}
+                          {doneOnDay ? '✓ ' : isPriority ? '★ ' : '• '}
                           {en.content}
                         </div>
                       );
-                      if (en.status === 'done') {
+                      if (doneOnDay) {
                         return <React.Fragment key={en.id}>{rowEl}</React.Fragment>;
                       }
                       return (
@@ -1897,7 +1996,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                             );
                           }}
                           onComplete={() => {
-                            onUpdateBuJoStatus(en.id, 'done');
+                            onUpdateBuJoStatus(en.id, 'done', undefined, wd.key);
                             onActionToast?.(
                               isEn ? 'Task completed!' : 'ทำเสร็จแล้ว!',
                               en.content
@@ -2002,7 +2101,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
             <div className="grid grid-cols-7 gap-1.5">
               {monthCells.map((cell, idx) => {
                 if (!cell) return <div key={`empty-${idx}`} />;
-                const cellEntries = state.bujoEntries.filter((e) => e.date === cell);
+                const cellEntries = state.bujoEntries.filter((e) => doesEntryOccurOnDate(e, cell));
                 const familyCellEventsCount =
                   familyRoom && shareFamilyCalList
                     ? (familyRoom.sharedCalendarItems || []).filter((e) => e.date === cell).length
@@ -2607,6 +2706,20 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
         />
       )}
 
+      {/* APPOINTMENTS & RECURRING REMINDERS DIRECT WORKSPACE */}
+      {horizon === 'appointments' && (
+        <AppointmentsView
+          entries={state.bujoEntries}
+          todayKey={todayKey}
+          language={state.language}
+          onEditEntry={(entry) => setEditingEntry(entry)}
+          onToggleDone={(entry, occDateKey, nextDone) => {
+            onUpdateBuJoStatus(entry.id, nextDone ? 'done' : 'open', undefined, occDateKey);
+          }}
+          onOpenAddAppointment={onOpenAddAppointment}
+        />
+      )}
+
       {/* ================================================================= */}
       {/* DAILY WORKSPACE: List Mode OR Cute Scrapbook Diary Mode           */}
       {/* ================================================================= */}
@@ -2759,7 +2872,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                             );
                           }}
                           onComplete={() => {
-                            onUpdateBuJoStatus(entry.id, 'done');
+                            onUpdateBuJoStatus(entry.id, 'done', undefined, selectedDate);
                             onActionToast?.(
                               isEn ? 'Task completed!' : 'ทำเสร็จแล้ว!',
                               entry.content
@@ -2769,7 +2882,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                         <div className="flex items-start gap-2 bg-[#F4F8FB] dark:bg-[#141E25] py-0.5">
                           <button
                             type="button"
-                            onClick={() => onUpdateBuJoStatus(entry.id, 'done')}
+                            onClick={() => onUpdateBuJoStatus(entry.id, 'done', undefined, selectedDate)}
                             className="flex-1 min-w-0 text-left flex items-start gap-3 min-h-[44px] group"
                           >
                             <span
@@ -2797,7 +2910,18 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                                   <>
                                     <span aria-hidden="true">·</span>
                                     <span className="font-mono-num text-[#1F7A7A] dark:text-[#7CD0CE]">
-                                      🔔 {entry.reminderTime || '09:00'}
+                                      🔔 {entry.reminderTime || '08:00'}
+                                      {entry.remindBeforeMinutes && entry.remindBeforeMinutes > 0
+                                        ? ` (${formatRemindBeforeLabel(entry.remindBeforeMinutes, state.language, true)})`
+                                        : ''}
+                                    </span>
+                                  </>
+                                )}
+                                {formatRecurrenceBadge(entry, state.language) && (
+                                  <>
+                                    <span aria-hidden="true">·</span>
+                                    <span className="text-[#2F6B4F] dark:text-[#7AC49D] font-medium">
+                                      🔁 {formatRecurrenceBadge(entry, state.language)}
                                     </span>
                                   </>
                                 )}
@@ -3012,7 +3136,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                         >
                           <button
                             type="button"
-                            onClick={() => onUpdateBuJoStatus(entry.id, 'open')}
+                            onClick={() => onUpdateBuJoStatus(entry.id, 'open', undefined, selectedDate)}
                             className="w-full text-left flex items-center gap-2.5 py-1.5 text-sm line-through opacity-55"
                           >
                             <span className="w-5 h-5 rounded-md bg-[#2F6B4F] text-white flex items-center justify-center text-[11px] shrink-0">
@@ -3198,7 +3322,10 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                     </div>
                   ))}
 
-                  {reminderEntries.map((entry) => (
+                  {reminderEntries.map((entry) => {
+                    const doneOnSelectedDate = isEntryDoneOnDate(entry, selectedDate);
+                    const recBadge = formatRecurrenceBadge(entry, state.language);
+                    return (
                     <LongPressCard
                       key={`rem-${entry.id}`}
                       onLongPress={() => setEditingEntry(entry)}
@@ -3207,7 +3334,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                       <UnifiedSwipeCard
                         language={state.language}
                         roundedClass="rounded-xl"
-                        disabled={entry.status === 'done'}
+                        disabled={doneOnSelectedDate}
                         snoozeLabel={isEn ? 'Tomorrow ➡️' : 'เลื่อนไปพรุ่งนี้ ➡️'}
                         completeLabel={isEn ? '⬅️ Done' : '⬅️ ทำเสร็จแล้ว'}
                         onSnoozeTomorrow={() => {
@@ -3222,7 +3349,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                           );
                         }}
                         onComplete={() => {
-                          onUpdateBuJoStatus(entry.id, 'done');
+                          onUpdateBuJoStatus(entry.id, 'done', undefined, selectedDate);
                           onActionToast?.(
                             isEn ? 'Marked as done!' : 'ทำเสร็จแล้ว!',
                             entry.content
@@ -3236,17 +3363,27 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                           <div className="min-w-0 flex-1">
                             <div
                               className={`text-sm leading-snug ${
-                                entry.status === 'done' ? 'line-through opacity-55' : 'font-medium'
+                                doneOnSelectedDate ? 'line-through opacity-55' : 'font-medium'
                               }`}
                             >
                               {entry.content}
                             </div>
-                            <div className="text-xs text-[#5E6B63] dark:text-[#98A69D] mt-0.5 flex flex-wrap items-center gap-x-1.5">
+                            <div className="text-xs text-[#5E6B63] dark:text-[#98A69D] mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
                               <span>{getFolderLabel(entry.folder || entry.topic, state.language)}</span>
-                              {entry.reminderDate && entry.reminderDate !== selectedDate && (
+                              {entry.remindBeforeMinutes && entry.remindBeforeMinutes > 0 && (
                                 <>
                                   <span aria-hidden="true">·</span>
-                                  <span className="font-mono-num">{entry.reminderDate}</span>
+                                  <span className="text-[#175B57] dark:text-[#7CD0CE]">
+                                    ⏰ {formatRemindBeforeLabel(entry.remindBeforeMinutes, state.language, true)}
+                                  </span>
+                                </>
+                              )}
+                              {recBadge && (
+                                <>
+                                  <span aria-hidden="true">·</span>
+                                  <span className="text-[#2F6B4F] dark:text-[#7AC49D] font-medium">
+                                    🔁 {recBadge}
+                                  </span>
                                 </>
                               )}
                               {entry.tags && entry.tags.length > 0 && (
@@ -3265,7 +3402,8 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                         </div>
                       </UnifiedSwipeCard>
                     </LongPressCard>
-                  ))}
+                    );
+                  })}
                 </div>
               )}
             </section>
@@ -4450,48 +4588,47 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
               </button>
             </div>
 
+            {/* Entry Date + Reminder & Recurrence Panel */}
             {entryReminderOn && (
-              <div className="flex flex-wrap items-center gap-2 p-3 rounded-2xl bg-[#FAF8F4] dark:bg-white/5 border border-black/8 dark:border-white/10 text-xs">
-                <span className="text-[#5E6B63] dark:text-[#98A69D]">
-                  {isEn ? 'Alert on:' : 'แจ้งเตือนวันที่:'}
-                </span>
-                <input
-                  type="date"
-                  value={entryReminderDate}
-                  onChange={(e) => setEntryReminderDate(e.target.value)}
-                  className="min-h-[36px] rounded-xl border border-black/10 dark:border-white/15 bg-white dark:bg-[#101714] px-2.5 text-xs font-mono-num"
+              <div className="w-full space-y-2.5">
+                <label className="block w-full space-y-1 text-xs">
+                  <span className="text-[#5E6B63] dark:text-[#98A69D] font-medium">
+                    {isEn ? 'Start / Entry Date' : 'วันที่เริ่มต้น / วันที่ของบันทึก'}
+                  </span>
+                  <input
+                    type="date"
+                    value={entryReminderDate}
+                    onChange={(e) => setEntryReminderDate(e.target.value)}
+                    className="w-full min-h-[42px] rounded-xl border border-black/10 dark:border-white/15 bg-[#FAF8F4] dark:bg-[#101714] px-3 text-xs font-mono-num"
+                  />
+                </label>
+                <ReminderRecurrencePanel
+                  value={
+                    {
+                      reminderEnabled: entryReminderOn,
+                      reminderTime: entryTime,
+                      remindBeforeMinutes: entryRemindBeforeMinutes,
+                      recurrenceFreq: entryRecurrenceFreq,
+                      recurrenceWeekdays: entryRecurrenceWeekdays,
+                      recurrenceEndType: entryRecurrenceEndType,
+                      recurrenceCount: entryRecurrenceCount,
+                      recurrenceUntil: entryRecurrenceUntil,
+                    } as ReminderRecurrenceValue
+                  }
+                  baseDate={entryReminderDate || selectedDate}
+                  language={state.language}
+                  showToggleHeader={false}
+                  onChange={(next) => {
+                    setEntryReminderOn(next.reminderEnabled);
+                    setEntryTime(next.reminderTime);
+                    setEntryRemindBeforeMinutes(next.remindBeforeMinutes);
+                    setEntryRecurrenceFreq(next.recurrenceFreq);
+                    setEntryRecurrenceWeekdays(next.recurrenceWeekdays);
+                    setEntryRecurrenceEndType(next.recurrenceEndType);
+                    setEntryRecurrenceCount(next.recurrenceCount);
+                    setEntryRecurrenceUntil(next.recurrenceUntil);
+                  }}
                 />
-                <div className="inline-flex items-center gap-1">
-                  <select
-                    aria-label={isEn ? 'Hour' : 'ชั่วโมง'}
-                    value={(entryTime || '09:00').split(':')[0] || '09'}
-                    onChange={(e) =>
-                      setEntryTime(`${e.target.value}:${(entryTime || '09:00').split(':')[1] || '00'}`)
-                    }
-                    className="min-h-[36px] rounded-xl border border-black/10 dark:border-white/15 bg-white dark:bg-[#101714] px-2 text-xs font-mono-num"
-                  >
-                    {Array.from({ length: 24 }, (_, h) => String(h).padStart(2, '0')).map((hh) => (
-                      <option key={hh} value={hh}>
-                        {hh}
-                      </option>
-                    ))}
-                  </select>
-                  <span className="text-xs font-mono-num">:</span>
-                  <select
-                    aria-label={isEn ? 'Minute' : 'นาที'}
-                    value={(entryTime || '09:00').split(':')[1] || '00'}
-                    onChange={(e) =>
-                      setEntryTime(`${(entryTime || '09:00').split(':')[0] || '09'}:${e.target.value}`)
-                    }
-                    className="min-h-[36px] rounded-xl border border-black/10 dark:border-white/15 bg-white dark:bg-[#101714] px-2 text-xs font-mono-num"
-                  >
-                    {['00', '15', '30', '45'].map((mm) => (
-                      <option key={mm} value={mm}>
-                        {mm}
-                      </option>
-                    ))}
-                  </select>
-                </div>
               </div>
             )}
 

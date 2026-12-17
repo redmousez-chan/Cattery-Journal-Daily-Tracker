@@ -13,8 +13,19 @@ import {
 } from '../data/dimensions';
 import { getLogicalTodayKey } from '../utils/logicalDate';
 import { compressImageFiles } from '../utils/imageAttachment';
+import { addDaysYmd, getWeekdayOfYmd } from '../utils/recurrence';
 import { TimePickerInput } from './TimePickerInput';
-import type { AppLanguage, BuJoEntry, BuJoEntryType } from '../types/journal';
+import {
+  ReminderRecurrencePanel,
+  type ReminderRecurrenceValue,
+} from './ReminderRecurrencePanel';
+import type {
+  AppLanguage,
+  BuJoEntry,
+  BuJoEntryType,
+  BuJoRecurrenceEndType,
+  BuJoRecurrenceFreq,
+} from '../types/journal';
 
 interface QuickNoteModalProps {
   isOpen: boolean;
@@ -53,24 +64,6 @@ function formatThaiSlashDate(ymd: string): string {
   return `${d.padStart(2, '0')}/${m.padStart(2, '0')}/${y}`;
 }
 
-/** Compute local reminder date & time offset by N minutes before an event (zero UTC shift) */
-function computeOffsetDateTime(
-  ymd: string,
-  hhmm: string,
-  minutesBefore: number
-): { date: string; time: string } {
-  const [y, m, d] = ymd.split('-').map(Number);
-  const [hh, mm] = (hhmm || '09:00').split(':').map(Number);
-  const dt = new Date(y, (m || 1) - 1, d || 1, hh || 0, mm || 0, 0, 0);
-  dt.setMinutes(dt.getMinutes() - minutesBefore);
-  const resY = dt.getFullYear();
-  const resM = String(dt.getMonth() + 1).padStart(2, '0');
-  const resD = String(dt.getDate()).padStart(2, '0');
-  const resH = String(dt.getHours()).padStart(2, '0');
-  const resMin = String(dt.getMinutes()).padStart(2, '0');
-  return { date: `${resY}-${resM}-${resD}`, time: `${resH}:${resMin}` };
-}
-
 export const QuickNoteModal: React.FC<QuickNoteModalProps> = ({
   isOpen,
   initialType = 'note',
@@ -104,8 +97,13 @@ export const QuickNoteModal: React.FC<QuickNoteModalProps> = ({
   const [eventDate, setEventDate] = useState(todayKey);
   const [eventTime, setEventTime] = useState('09:00');
   const [reminderEnabled, setReminderEnabled] = useState(initialReminderEnabled);
-  const [reminderDate, setReminderDate] = useState(todayKey);
-  const [reminderTime, setReminderTime] = useState('09:00');
+  const [reminderTime, setReminderTime] = useState('08:00');
+  const [remindBeforeMinutes, setRemindBeforeMinutes] = useState<number>(0);
+  const [recurrenceFreq, setRecurrenceFreq] = useState<BuJoRecurrenceFreq>('none');
+  const [recurrenceWeekdays, setRecurrenceWeekdays] = useState<number[]>([getWeekdayOfYmd(todayKey)]);
+  const [recurrenceEndType, setRecurrenceEndType] = useState<BuJoRecurrenceEndType>('never');
+  const [recurrenceCount, setRecurrenceCount] = useState<number>(7);
+  const [recurrenceUntil, setRecurrenceUntil] = useState<string>(addDaysYmd(todayKey, 7));
 
   const isSavingRef = React.useRef(false);
 
@@ -119,8 +117,13 @@ export const QuickNoteModal: React.FC<QuickNoteModalProps> = ({
       setEventDate(currentDayKey);
       setEventTime('09:00');
       setReminderEnabled(Boolean(initialReminderEnabled));
-      setReminderDate(currentDayKey);
-      setReminderTime('09:00');
+      setReminderTime(initialType === 'event' ? '09:00' : '08:00');
+      setRemindBeforeMinutes(0);
+      setRecurrenceFreq('none');
+      setRecurrenceWeekdays([getWeekdayOfYmd(currentDayKey)]);
+      setRecurrenceEndType('never');
+      setRecurrenceCount(7);
+      setRecurrenceUntil(addDaysYmd(currentDayKey, 7));
       setContent(initialContent || '');
       setShowExpenseFields(initialType === 'meal');
       setShowNewTagInput(false);
@@ -238,11 +241,13 @@ export const QuickNoteModal: React.FC<QuickNoteModalProps> = ({
     const amtNum = Number(expenseAmount);
     const validExpense = !Number.isNaN(amtNum) && amtNum > 0 ? amtNum : undefined;
     const defaultDateKey = initialDate || todayKey;
-    const savedDateKey = type === 'event' ? eventDate || defaultDateKey : defaultDateKey;
+    const savedDateKey = eventDate || defaultDateKey;
+    const isRepeating = reminderEnabled && recurrenceFreq !== 'none';
+    const resolvedReminderTime = reminderTime || eventTime || '08:00';
 
     onSave({
       date: savedDateKey,
-      time: type === 'event' ? eventTime || undefined : undefined,
+      time: type === 'event' ? eventTime || resolvedReminderTime : reminderEnabled ? resolvedReminderTime : undefined,
       type,
       content: finalContent,
       topic:
@@ -263,8 +268,25 @@ export const QuickNoteModal: React.FC<QuickNoteModalProps> = ({
       expenseCategory: validExpense ? expenseCategory : undefined,
       images: images.length > 0 ? images : undefined,
       reminderEnabled,
-      reminderDate: reminderEnabled ? reminderDate || savedDateKey : undefined,
-      reminderTime: reminderEnabled ? reminderTime || eventTime || '09:00' : undefined,
+      reminderDate: reminderEnabled ? savedDateKey : undefined,
+      reminderTime: reminderEnabled ? resolvedReminderTime : undefined,
+      remindBeforeMinutes: reminderEnabled ? remindBeforeMinutes : undefined,
+      recurrenceFreq: isRepeating ? recurrenceFreq : undefined,
+      recurrenceWeekdays:
+        isRepeating && recurrenceFreq === 'weekly'
+          ? recurrenceWeekdays.length > 0
+            ? recurrenceWeekdays
+            : [getWeekdayOfYmd(savedDateKey)]
+          : undefined,
+      recurrenceEndType: isRepeating ? recurrenceEndType : undefined,
+      recurrenceCount:
+        isRepeating && recurrenceEndType === 'count'
+          ? Math.max(1, Math.min(365, Math.floor(recurrenceCount || 7)))
+          : undefined,
+      recurrenceUntil:
+        isRepeating && recurrenceEndType === 'until'
+          ? recurrenceUntil || addDaysYmd(savedDateKey, 7)
+          : undefined,
     });
 
     setContent('');
@@ -277,9 +299,39 @@ export const QuickNoteModal: React.FC<QuickNoteModalProps> = ({
     setEventDate(todayKey);
     setEventTime('09:00');
     setReminderEnabled(false);
-    setReminderDate(todayKey);
-    setReminderTime('09:00');
+    setReminderTime('08:00');
+    setRemindBeforeMinutes(0);
+    setRecurrenceFreq('none');
+    setRecurrenceWeekdays([getWeekdayOfYmd(todayKey)]);
+    setRecurrenceEndType('never');
+    setRecurrenceCount(7);
+    setRecurrenceUntil(addDaysYmd(todayKey, 7));
     onClose();
+  };
+
+  const reminderPanelValue: ReminderRecurrenceValue = {
+    reminderEnabled,
+    reminderTime,
+    remindBeforeMinutes,
+    recurrenceFreq,
+    recurrenceWeekdays,
+    recurrenceEndType,
+    recurrenceCount,
+    recurrenceUntil,
+  };
+
+  const handleReminderPanelChange = (next: ReminderRecurrenceValue) => {
+    setReminderEnabled(next.reminderEnabled);
+    setReminderTime(next.reminderTime);
+    setRemindBeforeMinutes(next.remindBeforeMinutes);
+    setRecurrenceFreq(next.recurrenceFreq);
+    setRecurrenceWeekdays(next.recurrenceWeekdays);
+    setRecurrenceEndType(next.recurrenceEndType);
+    setRecurrenceCount(next.recurrenceCount);
+    setRecurrenceUntil(next.recurrenceUntil);
+    if (type === 'event' && next.reminderTime) {
+      setEventTime(next.reminderTime);
+    }
   };
 
   return (
@@ -362,7 +414,7 @@ export const QuickNoteModal: React.FC<QuickNoteModalProps> = ({
           </div>
         )}
 
-        {/* Dedicated Event Date (DD/MM/YYYY) & Event Time Section — clearly separated from Reminder */}
+        {/* Dedicated Event Date (DD/MM/YYYY) & Event Time Section */}
         {type === 'event' && (
           <div className="rounded-2xl bg-[#F3F8F5] dark:bg-[#14231B] border border-[#2F6B4F]/25 p-3 space-y-2.5">
             <div className="flex items-center justify-between gap-2">
@@ -374,7 +426,10 @@ export const QuickNoteModal: React.FC<QuickNoteModalProps> = ({
                 {formatThaiSlashDate(eventDate)} · {eventTime || '09:00'}
               </span>
             </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+            <div
+              data-senior-single-col="true"
+              className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs"
+            >
               <label className="space-y-1">
                 <span className="text-[11px] font-medium text-[#5E6B63] dark:text-[#98A69D] flex items-center justify-between">
                   <span>{isEn ? 'Event Date' : 'วันที่นัดหมาย'}</span>
@@ -389,12 +444,9 @@ export const QuickNoteModal: React.FC<QuickNoteModalProps> = ({
                     const nextVal = e.target.value;
                     if (!nextVal) return;
                     setEventDate(nextVal);
-                    if (!reminderEnabled) {
-                      setReminderDate(nextVal);
-                    }
                   }}
                   aria-label={isEn ? 'Event date' : 'วันที่นัดหมาย'}
-                  className="w-full min-h-[38px] rounded-xl border border-[#2F6B4F]/30 bg-white dark:bg-[#101714] px-2.5 font-mono-num text-[#1A2620] dark:text-white"
+                  className="w-full min-h-[42px] rounded-xl border border-[#2F6B4F]/30 bg-white dark:bg-[#101714] px-2.5 font-mono-num text-[#1A2620] dark:text-white"
                 />
               </label>
               <label className="space-y-1">
@@ -407,12 +459,12 @@ export const QuickNoteModal: React.FC<QuickNoteModalProps> = ({
                   language={language}
                   onChange={(nextTime) => {
                     setEventTime(nextTime);
-                    if (!reminderEnabled && nextTime) {
+                    if (nextTime) {
                       setReminderTime(nextTime);
                     }
                   }}
                   ariaLabel={isEn ? 'Event time' : 'เวลานัดหมาย'}
-                  className="w-full min-h-[38px] rounded-xl border border-[#2F6B4F]/30 bg-white dark:bg-[#101714] px-2.5 font-mono-num text-[#1A2620] dark:text-white"
+                  className="w-full min-h-[42px] rounded-xl border border-[#2F6B4F]/30 bg-white dark:bg-[#101714] px-2.5 font-mono-num text-[#1A2620] dark:text-white"
                 />
               </label>
             </div>
@@ -489,9 +541,7 @@ export const QuickNoteModal: React.FC<QuickNoteModalProps> = ({
               setReminderEnabled((prev) => {
                 const next = !prev;
                 if (next && type === 'event') {
-                  const pre = computeOffsetDateTime(eventDate || todayKey, eventTime || '09:00', 30);
-                  setReminderDate(pre.date);
-                  setReminderTime(pre.time);
+                  setReminderTime(eventTime || '09:00');
                 }
                 return next;
               });
@@ -509,17 +559,47 @@ export const QuickNoteModal: React.FC<QuickNoteModalProps> = ({
             )}
             <span>
               {reminderEnabled
-                ? `${isEn ? 'Alert' : 'แจ้งเตือนล่วงหน้า'} ${reminderTime}`
-                : type === 'event'
-                ? isEn
-                  ? '+ Advance Reminder'
-                  : '+ แจ้งเตือนล่วงหน้า'
+                ? `${isEn ? 'Alert' : 'แจ้งเตือน'} ${reminderTime}`
                 : isEn
-                ? 'Reminder'
-                : 'แจ้งเตือน'}
+                ? '+ Reminder & Repeat'
+                : '+ แจ้งเตือน & ทำซ้ำ'}
             </span>
           </button>
         </div>
+
+        {/* Entry Date (for non-event entries) + Reminder & Recurrence Panel right below */}
+        {type !== 'event' && (
+          <label className="block w-full space-y-1 text-xs">
+            <span className="text-[#5E6B63] dark:text-[#98A69D] font-medium flex items-center justify-between gap-2">
+              <span className="flex items-center gap-1">
+                <CalendarDays className="w-3.5 h-3.5 shrink-0" />
+                <span>{isEn ? 'Entry Date' : 'วันที่ของบันทึก'}</span>
+              </span>
+              <span className="font-mono-num text-[#2F6B4F] dark:text-[#7AC49D]">
+                {formatThaiSlashDate(eventDate)}
+              </span>
+            </span>
+            <input
+              type="date"
+              value={eventDate}
+              onChange={(e) => {
+                if (e.target.value) setEventDate(e.target.value);
+              }}
+              aria-label={isEn ? 'Entry date' : 'วันที่ของบันทึก'}
+              className="w-full min-h-[42px] rounded-xl border border-black/10 dark:border-white/15 bg-[#FAF8F4] dark:bg-[#101714] px-3 text-xs font-mono-num text-[#1A2620] dark:text-white"
+            />
+          </label>
+        )}
+
+        {reminderEnabled && (
+          <ReminderRecurrencePanel
+            value={reminderPanelValue}
+            baseDate={eventDate || todayKey}
+            language={language}
+            onChange={handleReminderPanelChange}
+            showToggleHeader={false}
+          />
+        )}
 
         {/* Expense Inputs (Expanded when toggled OR when Meal tab is active) */}
         {isExpenseVisible && (
@@ -597,59 +677,6 @@ export const QuickNoteModal: React.FC<QuickNoteModalProps> = ({
           </div>
         )}
 
-        {/* Reminder Date/Time Inputs (clearly labeled as Advance Reminder, separate from Event Date/Time) */}
-        {reminderEnabled && (
-          <div className="rounded-2xl bg-[#FAF8F4] dark:bg-white/5 border border-black/8 dark:border-white/10 p-2.5 space-y-2 text-xs">
-            <div className="flex items-center justify-between gap-2">
-              <span className="font-medium text-[#5E6B63] dark:text-[#98A69D] flex items-center gap-1">
-                <Bell className="w-3.5 h-3.5 text-[#2F6B4F] dark:text-[#7AC49D]" />
-                <span>{isEn ? 'Advance Reminder' : 'ตั้งเวลาแจ้งเตือนล่วงหน้า'}</span>
-              </span>
-              <span className="font-mono-num text-[11px] text-[#2F6B4F] dark:text-[#7AC49D] font-semibold">
-                {formatThaiSlashDate(reminderDate)} · {reminderTime}
-              </span>
-            </div>
-            {type === 'event' && (
-              <div className="flex flex-wrap items-center gap-1.5">
-                {[
-                  { mins: 0, th: 'ตรงเวลานัด', en: 'At event time' },
-                  { mins: 15, th: 'ก่อน 15 นาที', en: '15m before' },
-                  { mins: 30, th: 'ก่อน 30 นาที', en: '30m before' },
-                  { mins: 60, th: 'ก่อน 1 ชม.', en: '1h before' },
-                ].map((opt) => (
-                  <button
-                    key={opt.mins}
-                    type="button"
-                    onClick={() => {
-                      const res = computeOffsetDateTime(eventDate || todayKey, eventTime || '09:00', opt.mins);
-                      setReminderDate(res.date);
-                      setReminderTime(res.time);
-                    }}
-                    className="min-h-[28px] px-2.5 rounded-lg bg-white dark:bg-[#101714] border border-black/10 dark:border-white/12 text-[11px] font-medium hover:border-[#2F6B4F] whitespace-nowrap"
-                  >
-                    {isEn ? opt.en : opt.th}
-                  </button>
-                ))}
-              </div>
-            )}
-            <div className="flex items-center gap-2">
-              <input
-                type="date"
-                value={reminderDate}
-                onChange={(e) => setReminderDate(e.target.value)}
-                aria-label={isEn ? 'Reminder date' : 'วันที่แจ้งเตือน'}
-                className="flex-1 h-8 rounded-lg border border-black/12 dark:border-white/15 bg-white dark:bg-[#101714] px-2 font-mono-num"
-              />
-              <TimePickerInput
-                value={reminderTime}
-                language={language}
-                onChange={(nextTime) => setReminderTime(nextTime)}
-                ariaLabel={isEn ? 'Reminder time' : 'เวลาแจ้งเตือน'}
-                className="w-28 h-8 rounded-lg border border-black/12 dark:border-white/15 bg-white dark:bg-[#101714] px-2 font-mono-num"
-              />
-            </div>
-          </div>
-        )}
 
         {/* Compact Inline Folder Picker */}
         <div className="flex items-center gap-2.5">

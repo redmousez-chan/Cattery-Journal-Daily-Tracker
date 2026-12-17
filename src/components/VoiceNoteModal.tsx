@@ -9,11 +9,22 @@ import {
 import { getLogicalTodayKey } from '../utils/logicalDate';
 import {
   SMART_VOICE_CATEGORY_META,
+  WORK_VOICE_REGEX,
   mapSmartCategoryToBuJoMeta,
   parseSmartVoiceTranscript,
   type ParsedVoiceItem,
   type SmartVoiceCategory,
 } from '../utils/smartVoiceParser';
+import {
+  addDaysYmd,
+  formatRecurrenceBadge,
+  formatRemindBeforeLabel,
+  getWeekdayOfYmd,
+} from '../utils/recurrence';
+import {
+  ReminderRecurrencePanel,
+  type ReminderRecurrenceValue,
+} from './ReminderRecurrencePanel';
 import {
   GOOGLE_SPEECH_UNAVAILABLE_EN,
   GOOGLE_SPEECH_UNAVAILABLE_TH,
@@ -38,6 +49,8 @@ import type {
   AppLanguage,
   BuJoEntry,
   BuJoEntryType,
+  BuJoRecurrenceEndType,
+  BuJoRecurrenceFreq,
   FinanceTransaction,
 } from '../types/journal';
 
@@ -145,6 +158,10 @@ export const VoiceNoteModal: React.FC<VoiceNoteModalProps> = ({
   const [categoryOverrides, setCategoryOverrides] = useState<Record<string, SmartVoiceCategory>>({});
   const [removedIds, setRemovedIds] = useState<string[]>([]);
   const [tagOverrides, setTagOverrides] = useState<Record<string, string[]>>({});
+  const [scheduleOverrides, setScheduleOverrides] = useState<
+    Record<string, ReminderRecurrenceValue & { reminderDate?: string }>
+  >({});
+  const [editingScheduleItemId, setEditingScheduleItemId] = useState<string | null>(null);
   const [addingTagItemId, setAddingTagItemId] = useState<string | null>(null);
   const [newTagDraft, setNewTagDraft] = useState('');
   const [manualTagOverrides, setManualTagOverrides] = useState<string[] | null>(null);
@@ -209,6 +226,8 @@ export const VoiceNoteModal: React.FC<VoiceNoteModalProps> = ({
       setCategoryOverrides({});
       setRemovedIds([]);
       setTagOverrides({});
+      setScheduleOverrides({});
+      setEditingScheduleItemId(null);
       setAddingTagItemId(null);
       setNewTagDraft('');
       setManualTagOverrides(null);
@@ -285,17 +304,82 @@ export const VoiceNoteModal: React.FC<VoiceNoteModalProps> = ({
       });
   }, [voiceMode, combinedText, language, removedIds, categoryOverrides]);
 
+  const todayKey = getLogicalTodayKey();
+
+  const getEffectiveScheduleForItem = useCallback(
+    (item: ParsedVoiceItem): ReminderRecurrenceValue & { reminderDate: string } => {
+      const ov = scheduleOverrides[item.id];
+      const fallbackDate = item.reminderDate || todayKey;
+      if (ov) {
+        return {
+          ...ov,
+          reminderDate: ov.reminderDate || fallbackDate,
+        };
+      }
+      const hasAutoRecurrence = Boolean(
+        item.recurrenceFreq && item.recurrenceFreq !== 'none'
+      );
+      const hasAutoReminder = Boolean(
+        item.reminderTime || item.reminderDate || hasAutoRecurrence
+      );
+      const freq: BuJoRecurrenceFreq = item.recurrenceFreq || 'none';
+      const endType: BuJoRecurrenceEndType = item.recurrenceEndType || 'never';
+      return {
+        reminderEnabled: hasAutoReminder,
+        reminderDate: fallbackDate,
+        reminderTime: item.reminderTime || '08:00',
+        remindBeforeMinutes: item.remindBeforeMinutes ?? 0,
+        recurrenceFreq: freq,
+        recurrenceWeekdays:
+          item.recurrenceWeekdays && item.recurrenceWeekdays.length > 0
+            ? item.recurrenceWeekdays
+            : [getWeekdayOfYmd(fallbackDate)],
+        recurrenceEndType: endType,
+        recurrenceCount:
+          item.recurrenceCount && item.recurrenceCount > 0 ? item.recurrenceCount : 7,
+        recurrenceUntil: item.recurrenceUntil || addDaysYmd(fallbackDate, 7),
+      };
+    },
+    [scheduleOverrides, todayKey]
+  );
+
   const computeAutoTagsForItem = (item: ParsedVoiceItem): string[] => {
-    const meta = mapSmartCategoryToBuJoMeta(item.category);
+    const meta = mapSmartCategoryToBuJoMeta(item.category, item.content);
     const validAmount = item.amount && item.amount > 0 ? item.amount : undefined;
+    const schedule = getEffectiveScheduleForItem(item);
+    const isAppointment =
+      /(?:นัดหมาย|นัดหมอ|นัดคุย|นัดกิน|นัดเจอ|นัดประชุม|ประชุม|หาหมอ|พบหมอ|หมอฟัน|สัมภาษณ์|วันเกิด|meeting|appointment|dentist|interview)/i.test(
+        item.content
+      );
+    const isPureReminder = item.category === 'event' && !isAppointment;
+
     const inferred = inferAutoTags({
-      type: meta.type,
-      topic: meta.topic,
+      type: isPureReminder ? 'note' : meta.type,
+      topic: isPureReminder && meta.topic === 'แจ้งเตือน' ? 'ทั่วไป' : meta.topic,
       folder: meta.folder,
       content: item.content,
       expenseAmount: validAmount,
     });
-    const topicTags = inferred.filter((t) => t !== 'บันทึกเสียง');
+
+    const tagSet = new Set(inferred.filter((t) => t !== 'บันทึกเสียง'));
+    if (
+      schedule.reminderEnabled ||
+      item.category === 'event' ||
+      /แจ้งเตือน|เตือนให้|ฝากเตือน|ช่วยเตือน|ตั้งเตือน|remind/i.test(item.content)
+    ) {
+      tagSet.add('แจ้งเตือน');
+    }
+
+    // Never attach #งาน or #ต้องทำ unnecessarily on non-work reminders (e.g. taking medicine)
+    if (item.category === 'event' && !WORK_VOICE_REGEX.test(item.content)) {
+      tagSet.delete('งาน');
+      tagSet.delete('ต้องทำ');
+    }
+    if (isPureReminder) {
+      tagSet.delete('นัดหมาย');
+    }
+
+    const topicTags = Array.from(tagSet);
     return topicTags.length > 0 ? topicTags : ['บันทึกเสียง'];
   };
 
@@ -938,7 +1022,7 @@ export const VoiceNoteModal: React.FC<VoiceNoteModalProps> = ({
           return;
         }
 
-        const meta = mapSmartCategoryToBuJoMeta(item.category);
+        const meta = mapSmartCategoryToBuJoMeta(item.category, item.content);
         const validAmount =
           item.amount && item.amount > 0 ? item.amount : undefined;
         const resolvedExpenseCat = validAmount
@@ -956,8 +1040,15 @@ export const VoiceNoteModal: React.FC<VoiceNoteModalProps> = ({
           new Set(effectiveTags.length > 0 ? effectiveTags : ['บันทึกเสียง'])
         );
 
+        const schedule = getEffectiveScheduleForItem(item);
+        const hasReminder = schedule.reminderEnabled;
+        const isRepeating = hasReminder && schedule.recurrenceFreq !== 'none';
+        const resolvedDate = schedule.reminderDate || item.reminderDate || todayKey;
+        const resolvedTime = schedule.reminderTime || item.reminderTime || '08:00';
+
         entries.push({
-          date: item.reminderDate || todayKey,
+          date: resolvedDate,
+          time: hasReminder ? resolvedTime : undefined,
           type: meta.type,
           content: item.content,
           topic: meta.topic,
@@ -966,9 +1057,26 @@ export const VoiceNoteModal: React.FC<VoiceNoteModalProps> = ({
           dimension: meta.dimension,
           expenseAmount: validAmount,
           expenseCategory: resolvedExpenseCat,
-          reminderEnabled: Boolean(item.reminderTime || item.reminderDate),
-          reminderDate: item.reminderDate || (item.reminderTime ? todayKey : undefined),
-          reminderTime: item.reminderTime,
+          reminderEnabled: hasReminder,
+          reminderDate: hasReminder ? resolvedDate : undefined,
+          reminderTime: hasReminder ? resolvedTime : undefined,
+          remindBeforeMinutes: hasReminder ? schedule.remindBeforeMinutes : undefined,
+          recurrenceFreq: isRepeating ? schedule.recurrenceFreq : undefined,
+          recurrenceWeekdays:
+            isRepeating && schedule.recurrenceFreq === 'weekly'
+              ? schedule.recurrenceWeekdays.length > 0
+                ? schedule.recurrenceWeekdays
+                : [getWeekdayOfYmd(resolvedDate)]
+              : undefined,
+          recurrenceEndType: isRepeating ? schedule.recurrenceEndType : undefined,
+          recurrenceCount:
+            isRepeating && schedule.recurrenceEndType === 'count'
+              ? Math.max(1, Math.min(365, Math.floor(schedule.recurrenceCount || 7)))
+              : undefined,
+          recurrenceUntil:
+            isRepeating && schedule.recurrenceEndType === 'until'
+              ? schedule.recurrenceUntil || addDaysYmd(resolvedDate, 7)
+              : undefined,
         });
       });
 
@@ -1012,6 +1120,8 @@ export const VoiceNoteModal: React.FC<VoiceNoteModalProps> = ({
     setCategoryOverrides({});
     setRemovedIds([]);
     setTagOverrides({});
+    setScheduleOverrides({});
+    setEditingScheduleItemId(null);
     setAddingTagItemId(null);
     setNewTagDraft('');
     setManualTagOverrides(null);
@@ -1037,20 +1147,23 @@ export const VoiceNoteModal: React.FC<VoiceNoteModalProps> = ({
         <div className="sm:hidden w-10 h-1.5 bg-black/15 dark:bg-white/20 rounded-full mx-auto -mt-0.5" />
 
         {/* Header */}
-        <div className="flex items-center justify-between gap-2">
+        <div
+          data-no-elderly-wrap="true"
+          className="flex flex-nowrap items-center justify-between gap-2"
+        >
           <div className="flex-1 flex items-center gap-2.5 min-w-0">
             <div className="w-9 h-9 rounded-2xl bg-[#2F6B4F]/12 text-[#2F6B4F] dark:text-[#7AC49D] flex items-center justify-center shrink-0">
               <Mic className="w-4 h-4" />
             </div>
             <div className="flex-1 min-w-0">
-              <h2 id="voice-note-title" className="text-base font-semibold text-[#1A2620] dark:text-white truncate">
+              <h2 id="voice-note-title" className="text-base font-semibold text-[#1A2620] dark:text-white leading-snug">
                 {isEn ? 'Voice-to-Log' : 'บันทึกด้วยเสียง'}
               </h2>
-              <p className="text-[11px] text-[#5E6B63] dark:text-[#98A69D] truncate">
+              <p className="text-[11px] text-[#5E6B63] dark:text-[#98A69D] leading-snug">
                 {voiceMode === 'auto'
                   ? isEn
-                    ? 'Speak multiple topics — AI auto-sorts into categories'
-                    : 'พูดรวมหลายเรื่องได้เลย ระบบจะแยกหมวดให้อัตโนมัติ'
+                    ? 'Speak multiple topics — AI auto-sorts & sets reminders'
+                    : 'พูดรวมหลายเรื่องได้เลย ระบบจะแยกหมวดและตั้งเตือนให้อัตโนมัติ'
                   : isEn
                   ? 'Speak naturally — converts to text instantly'
                   : 'พูดได้เลย ระบบจะแปลงเสียงเป็นข้อความลงสมุดบันทึกทันที'}
@@ -1059,25 +1172,26 @@ export const VoiceNoteModal: React.FC<VoiceNoteModalProps> = ({
           </div>
           <button
             type="button"
+            data-elderly-compact="true"
             onClick={() => {
               stopActiveEngines();
               onClose();
             }}
             aria-label={isEn ? 'Close' : 'ปิดหน้าต่าง'}
-            className="min-h-[36px] min-w-[36px] rounded-xl flex items-center justify-center hover:bg-black/5 dark:hover:bg-white/10 shrink-0"
+            className="min-h-[38px] min-w-[38px] rounded-xl flex items-center justify-center hover:bg-black/5 dark:hover:bg-white/10 shrink-0"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
-        {/* Non-Truncated 1-Row Type Tabs (Default: Auto AI) */}
-        <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+        {/* Wrapping Type Tabs (Default: Auto AI) — wraps cleanly without clipping right edge in 22px Senior Mode */}
+        <div className="flex flex-wrap items-center gap-1.5 pb-0.5">
           {VOICE_MODES.map((opt) => (
             <button
               key={opt.id}
               type="button"
               onClick={() => setVoiceMode(opt.id)}
-              className={`min-h-[36px] px-3 rounded-xl text-xs font-medium border whitespace-nowrap shrink-0 flex items-center gap-1 transition-colors ${
+              className={`min-h-[38px] px-3 rounded-xl text-xs font-medium border whitespace-nowrap flex items-center gap-1 transition-colors ${
                 voiceMode === opt.id
                   ? 'bg-[#2F6B4F] text-white border-[#2F6B4F] shadow-xs'
                   : 'bg-[#FAF8F4] dark:bg-white/5 border-black/8 dark:border-white/10 text-[#324039] dark:text-[#C5D1CA] hover:border-[#2F6B4F]/50'
@@ -1251,6 +1365,9 @@ export const VoiceNoteModal: React.FC<VoiceNoteModalProps> = ({
                   setTranscriptionBadge(null);
                   setCategoryOverrides({});
                   setRemovedIds([]);
+                  setScheduleOverrides({});
+                  setEditingScheduleItemId(null);
+                  setTagOverrides({});
                 }}
                 className="inline-flex items-center gap-1 text-[11px] hover:text-rose-600"
               >
@@ -1324,18 +1441,47 @@ export const VoiceNoteModal: React.FC<VoiceNoteModalProps> = ({
               </span>
             </div>
 
-            <div className="space-y-2 max-h-52 overflow-y-auto pr-0.5">
+            <div className="space-y-2.5">
               {autoParsedItems.map((item) => {
                 const meta = SMART_VOICE_CATEGORY_META[item.category];
                 const itemTags = getEffectiveTagsForItem(item);
                 const isAddingTag = addingTagItemId === item.id;
+                const schedule = getEffectiveScheduleForItem(item);
+                const recBadge = schedule.reminderEnabled
+                  ? formatRecurrenceBadge(schedule, language)
+                  : null;
+                const isEditingSchedule = editingScheduleItemId === item.id;
+                const tomorrowKey = addDaysYmd(todayKey, 1);
 
                 return (
                   <div
                     key={item.id}
-                    className="rounded-xl bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 px-2.5 py-2 text-xs space-y-1.5"
+                    className="rounded-xl bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 p-3 text-xs space-y-2"
                   >
-                    <div className="flex items-start gap-2">
+                    {/* Row 1: Full-width parsed text (+ compact remove button when multiple items) */}
+                    <div
+                      data-no-elderly-wrap="true"
+                      className="flex flex-nowrap items-start justify-between gap-2"
+                    >
+                      <p className="flex-1 min-w-0 text-sm font-medium text-[#1A2620] dark:text-[#E8ECE9] break-words leading-relaxed">
+                        {item.content}
+                      </p>
+
+                      {autoParsedItems.length > 1 && (
+                        <button
+                          type="button"
+                          data-elderly-compact="true"
+                          onClick={() => setRemovedIds((prev) => [...prev, item.id])}
+                          aria-label={isEn ? 'Remove item' : 'ลบรายการนี้'}
+                          className="w-7 h-7 rounded-lg flex items-center justify-center text-[#5E6B63] hover:text-rose-600 hover:bg-black/5 dark:hover:bg-white/10 shrink-0"
+                        >
+                          <X className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                    </div>
+
+                    {/* Row 2: Dedicated full-width Category Dropdown below text (never squeezes text in 22px Senior Mode) */}
+                    <div className="w-full">
                       <select
                         value={item.category}
                         onChange={(e) =>
@@ -1345,7 +1491,7 @@ export const VoiceNoteModal: React.FC<VoiceNoteModalProps> = ({
                           }))
                         }
                         aria-label={isEn ? 'Change item category' : 'เปลี่ยนหมวดรายการ'}
-                        className={`h-7 px-1.5 rounded-lg border text-[11px] font-medium shrink-0 cursor-pointer ${meta.badgeClass}`}
+                        className={`w-full min-h-[38px] px-3 rounded-xl border text-xs font-semibold cursor-pointer ${meta.badgeClass}`}
                       >
                         {OVERRIDE_CATEGORIES.map((cat) => {
                           const cm = SMART_VOICE_CATEGORY_META[cat];
@@ -1356,44 +1502,161 @@ export const VoiceNoteModal: React.FC<VoiceNoteModalProps> = ({
                           );
                         })}
                       </select>
+                    </div>
 
-                      <div className="flex-1 min-w-0">
-                        <p className="text-[#1A2620] dark:text-[#E8ECE9] break-words leading-snug">
-                          {item.content}
-                        </p>
-                        {(item.amount || item.reminderTime || item.reminderDate) && (
-                          <div className="flex flex-wrap items-center gap-2 text-[10px] text-[#5E6B63] dark:text-[#98A69D] mt-0.5">
-                            {item.amount && (
-                              <span className="font-mono-num font-semibold text-[#2F6B4F] dark:text-[#7AC49D]">
-                                {item.category === 'income' ? '+' : ''}฿
-                                {item.amount.toLocaleString(isEn ? 'en-US' : 'th-TH')}
+                    {/* Row 3: Interactive Amount, Date, Time & Recurrence Badges (Tap time/repeat to edit inline!) */}
+                    {item.category !== 'income' ? (
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {item.amount && (
+                          <span className="inline-flex items-center min-h-[30px] px-2.5 rounded-lg bg-[#2F6B4F]/10 text-[#2F6B4F] dark:text-[#7AC49D] font-mono-num font-semibold text-xs">
+                            ฿{item.amount.toLocaleString(isEn ? 'en-US' : 'th-TH')}
+                          </span>
+                        )}
+
+                        {schedule.reminderEnabled && schedule.reminderDate !== todayKey && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setEditingScheduleItemId(isEditingSchedule ? null : item.id)
+                            }
+                            className="inline-flex items-center gap-1 min-h-[32px] px-2.5 rounded-lg bg-sky-500/10 border border-sky-500/25 text-sky-800 dark:text-sky-200 text-xs font-medium"
+                          >
+                            <span>
+                              📅{' '}
+                              {schedule.reminderDate === tomorrowKey
+                                ? isEn
+                                  ? 'Tomorrow'
+                                  : 'พรุ่งนี้'
+                                : schedule.reminderDate.split('-').reverse().join('/')}
+                            </span>
+                          </button>
+                        )}
+
+                        {schedule.reminderEnabled ? (
+                          <>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setEditingScheduleItemId(isEditingSchedule ? null : item.id)
+                              }
+                              className={`inline-flex items-center gap-1 min-h-[32px] px-2.5 rounded-lg border text-xs font-semibold transition-colors ${
+                                isEditingSchedule
+                                  ? 'bg-[#2F6B4F] text-white border-[#2F6B4F]'
+                                  : 'bg-[#EAF5EE] dark:bg-[#173024] border-[#2F6B4F]/35 text-[#1F543A] dark:text-[#86D3A8]'
+                              }`}
+                            >
+                              <span className="font-mono-num">
+                                ⏰ {schedule.reminderTime}
+                                {isEn ? '' : ' น.'}
                               </span>
-                            )}
-                            {item.reminderDate && (
-                              <span>{isEn ? 'Tomorrow' : 'พรุ่งนี้'}</span>
-                            )}
-                            {item.reminderTime && (
-                              <span className="font-mono-num">⏰ {item.reminderTime}</span>
-                            )}
-                          </div>
+                              {schedule.remindBeforeMinutes > 0 && (
+                                <span className="opacity-85">
+                                  ({formatRemindBeforeLabel(schedule.remindBeforeMinutes, language, true)})
+                                </span>
+                              )}
+                            </button>
+
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setEditingScheduleItemId(isEditingSchedule ? null : item.id)
+                              }
+                              className={`inline-flex items-center gap-1 min-h-[32px] px-2.5 rounded-lg border text-xs font-semibold transition-colors ${
+                                recBadge
+                                  ? 'bg-amber-500/12 border-amber-500/35 text-amber-900 dark:text-amber-200'
+                                  : 'bg-[#FAF8F4] dark:bg-white/5 border-dashed border-black/20 dark:border-white/20 text-[#5E6B63] dark:text-[#98A69D]'
+                              }`}
+                            >
+                              <span>
+                                {recBadge
+                                  ? `🔁 ${recBadge}`
+                                  : isEn
+                                  ? '+ Repeat'
+                                  : '+ ตั้งทำซ้ำ'}
+                              </span>
+                            </button>
+                          </>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setScheduleOverrides((prev) => ({
+                                ...prev,
+                                [item.id]: {
+                                  ...schedule,
+                                  reminderEnabled: true,
+                                },
+                              }));
+                              setEditingScheduleItemId(item.id);
+                            }}
+                            className="inline-flex items-center gap-1 min-h-[32px] px-2.5 rounded-lg border border-dashed border-[#2F6B4F]/40 bg-[#FAF8F4] dark:bg-white/5 text-[#2F6B4F] dark:text-[#7AC49D] text-xs font-medium"
+                          >
+                            <span>{isEn ? '⏰ + Set reminder / repeat' : '⏰ + ตั้งเวลาเตือน / ทำซ้ำ'}</span>
+                          </button>
                         )}
                       </div>
+                    ) : (
+                      item.amount && (
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="inline-flex items-center min-h-[30px] px-2.5 rounded-lg bg-emerald-500/12 text-emerald-700 dark:text-emerald-300 font-mono-num font-semibold text-xs">
+                            +฿{item.amount.toLocaleString(isEn ? 'en-US' : 'th-TH')}
+                          </span>
+                        </div>
+                      )
+                    )}
 
-                      {autoParsedItems.length > 1 && (
+                    {/* Inline Reminder & Recurrence Editor when user taps time/repeat chip */}
+                    {isEditingSchedule && item.category !== 'income' && (
+                      <div className="w-full space-y-2.5 pt-1">
+                        <label className="block w-full space-y-1 text-xs">
+                          <span className="text-[#5E6B63] dark:text-[#98A69D] font-medium">
+                            {isEn ? 'Start / Reminder Date' : 'วันที่เริ่มต้น / วันที่แจ้งเตือน'}
+                          </span>
+                          <input
+                            type="date"
+                            value={schedule.reminderDate}
+                            onChange={(e) => {
+                              if (!e.target.value) return;
+                              setScheduleOverrides((prev) => ({
+                                ...prev,
+                                [item.id]: {
+                                  ...schedule,
+                                  reminderDate: e.target.value,
+                                },
+                              }));
+                            }}
+                            className="w-full min-h-[42px] rounded-xl border border-[#2F6B4F]/30 bg-[#FAF8F4] dark:bg-[#101714] px-3 text-xs font-mono-num"
+                          />
+                        </label>
+
+                        <ReminderRecurrencePanel
+                          value={schedule}
+                          baseDate={schedule.reminderDate}
+                          language={language}
+                          onChange={(next) => {
+                            setScheduleOverrides((prev) => ({
+                              ...prev,
+                              [item.id]: {
+                                ...next,
+                                reminderDate: schedule.reminderDate,
+                              },
+                            }));
+                          }}
+                        />
+
                         <button
                           type="button"
-                          onClick={() => setRemovedIds((prev) => [...prev, item.id])}
-                          aria-label={isEn ? 'Remove item' : 'ลบรายการนี้'}
-                          className="w-6 h-6 rounded-lg flex items-center justify-center text-[#5E6B63] hover:text-rose-600 hover:bg-black/5 dark:hover:bg-white/10 shrink-0"
+                          onClick={() => setEditingScheduleItemId(null)}
+                          className="w-full min-h-[40px] rounded-xl bg-[#2F6B4F]/12 text-[#2F6B4F] dark:text-[#7AC49D] font-semibold text-xs border border-[#2F6B4F]/30"
                         >
-                          <X className="w-3 h-3" />
+                          {isEn ? 'Done editing schedule' : '✓ ตกลง (พับแผงตั้งเวลา)'}
                         </button>
-                      )}
-                    </div>
+                      </div>
+                    )}
 
                     {/* Auto-Inferred Editable #Tags Row */}
                     {item.category !== 'income' && (
-                      <div className="flex flex-wrap items-center gap-1 pt-0.5 border-t border-black/5 dark:border-white/8">
+                      <div className="flex flex-wrap items-center gap-1.5 pt-1.5 border-t border-black/5 dark:border-white/8">
                         <Hash className="w-3 h-3 text-[#2F6B4F] dark:text-[#7AC49D] shrink-0" />
                         {itemTags.map((tg) => (
                           <span

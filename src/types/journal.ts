@@ -164,6 +164,9 @@ export type CatSanctuaryScene = 'room' | 'bedroom' | 'garden' | 'study';
 
 export type BuJoEntryType = 'task' | 'event' | 'note' | 'idea' | 'dream' | 'meal' | 'priority';
 export type BuJoStatus = 'open' | 'done' | 'migrated' | 'canceled';
+export type BuJoRecurrenceFreq = 'none' | 'daily' | 'weekly' | 'monthly';
+export type BuJoRecurrenceEndType = 'never' | 'count' | 'until';
+export type BuJoRemindBeforeMinutes = 0 | 10 | 30 | 60 | 1440;
 
 export interface BuJoEntry {
   id: string;
@@ -183,6 +186,13 @@ export interface BuJoEntry {
   reminderEnabled?: boolean;
   reminderDate?: string; // YYYY-MM-DD (when notification should fire; defaults to entry.date)
   reminderTime?: string; // HH:mm
+  remindBeforeMinutes?: number; // 0 | 10 | 30 | 60 | 1440 (advance alert minutes before reminderTime)
+  recurrenceFreq?: BuJoRecurrenceFreq; // 'none' | 'daily' | 'weekly' | 'monthly'
+  recurrenceWeekdays?: number[]; // 0=Sun..6=Sat when recurrenceFreq === 'weekly'
+  recurrenceEndType?: BuJoRecurrenceEndType; // 'never' | 'count' | 'until'
+  recurrenceCount?: number; // Number of occurrences/days when recurrenceEndType === 'count'
+  recurrenceUntil?: string; // Inclusive YYYY-MM-DD end date when recurrenceEndType === 'until'
+  completedDates?: string[]; // YYYY-MM-DD dates completed for recurring entries
   mealPeriod?: 'breakfast' | 'lunch' | 'dinner' | 'snack';
   expenseAmount?: number; // Linked daily expense amount (auto-recorded to transactions)
   expenseCategory?: string; // Linked expense category
@@ -494,12 +504,14 @@ export interface FamilyPrivacySettings {
 }
 
 export type FamilyMemberRole = 'owner' | 'member';
+export type FamilyMemberApprovalStatus = 'pending' | 'approved';
 
 export interface FamilyMemberProfile {
   uid: string;
   displayName: string;
   avatarEmoji: string;
   role: FamilyMemberRole;
+  status?: FamilyMemberApprovalStatus;
   joinedAt: string;
   isDemoMember?: boolean;
   todayMoodScore?: 1 | 2 | 3 | 4 | 5;
@@ -510,6 +522,26 @@ export interface FamilyMemberProfile {
   favoriteCatCoat?: CatCoat;
   privacy: FamilyPrivacySettings;
   lastActiveAt: string;
+}
+
+export interface FamilyJoinRequest {
+  uid: string;
+  roomId: string;
+  inviteCode: string;
+  roomName: string;
+  displayName: string;
+  avatarEmoji: string;
+  status: 'pending';
+  profile: FamilyMemberProfile;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface PendingFamilyJoinState {
+  roomId: string;
+  inviteCode: string;
+  roomName: string;
+  requestedAt: string;
 }
 
 export interface FamilyGoalContribution {
@@ -684,6 +716,7 @@ export interface AppState {
   hasCompletedWelcomeOnboarding?: boolean;
   familyRoomId?: string;
   familyInviteCode?: string;
+  pendingFamilyJoin?: PendingFamilyJoinState | null;
   familyPrivacy?: FamilyPrivacySettings;
   familyAvatarEmoji?: string;
   localFamilyRoom?: FamilyRoom | null;

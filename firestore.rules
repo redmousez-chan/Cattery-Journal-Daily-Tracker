@@ -91,7 +91,7 @@ service cloud.firestore {
     function isValidFamilyInvite(data, inviteCode) {
       return data is map
         && data.keys().hasAll(['inviteCode', 'roomId', 'roomName', 'ownerId', 'createdAt'])
-        && data.keys().hasOnly(['inviteCode', 'roomId', 'roomName', 'ownerId', 'createdAt'])
+        && data.keys().hasOnly(['inviteCode', 'roomId', 'roomName', 'ownerId', 'memberCount', 'createdAt'])
         && isValidInviteCode(data.inviteCode)
         && data.inviteCode == inviteCode
         && isValidId(data.roomId)
@@ -99,7 +99,67 @@ service cloud.firestore {
         && data.roomName.size() >= 1
         && data.roomName.size() <= 80
         && isValidId(data.ownerId)
+        && (!('memberCount' in data) || (data.memberCount is int && data.memberCount >= 1 && data.memberCount <= 7))
         && data.createdAt is timestamp;
+    }
+
+    function isValidFamilyJoinRequest(data, roomId, requesterUid) {
+      return data is map
+        && data.keys().hasAll([
+          'uid',
+          'roomId',
+          'inviteCode',
+          'roomName',
+          'displayName',
+          'avatarEmoji',
+          'status',
+          'profile',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid',
+          'roomId',
+          'inviteCode',
+          'roomName',
+          'displayName',
+          'avatarEmoji',
+          'status',
+          'profile',
+          'createdAt',
+          'updatedAt'
+        ])
+        && isValidId(data.uid)
+        && data.uid == requesterUid
+        && data.uid == request.auth.uid
+        && isValidId(data.roomId)
+        && data.roomId == roomId
+        && isValidInviteCode(data.inviteCode)
+        && data.roomName is string
+        && data.roomName.size() >= 1
+        && data.roomName.size() <= 80
+        && data.displayName is string
+        && data.displayName.size() >= 1
+        && data.displayName.size() <= 60
+        && data.avatarEmoji is string
+        && data.avatarEmoji.size() >= 1
+        && data.avatarEmoji.size() <= 16
+        && data.status is string
+        && data.status == 'pending'
+        && data.profile is map
+        && data.profile.size() >= 1
+        && data.profile.size() <= 20
+        && data.profile.uid is string
+        && data.profile.uid == requesterUid
+        && data.profile.role is string
+        && data.profile.role == 'member'
+        && data.profile.status is string
+        && data.profile.status == 'pending'
+        && data.profile.displayName is string
+        && data.profile.displayName.size() >= 1
+        && data.profile.displayName.size() <= 60
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
     }
 
     function isValidFamilyRoom(data, roomId) {
@@ -148,10 +208,13 @@ service cloud.firestore {
         && isValidId(data.ownerId)
         && data.memberIds is list
         && data.memberIds.size() >= 1
-        && data.memberIds.size() <= 12
+        && data.memberIds.size() <= 7
+        && data.memberIds[0] is string
         && data.members is map
         && data.members.size() >= 1
-        && data.members.size() <= 12
+        && data.members.size() <= 7
+        && data.memberIds.size() == data.members.size()
+        && data.members.keys().hasAll(data.memberIds)
         && data.sharedGoals is list
         && data.sharedGoals.size() <= 100
         && data.cheers is list
@@ -253,16 +316,37 @@ service cloud.firestore {
         && isValidInviteCode(inviteCode)
         && isValidFamilyInvite(incoming(), inviteCode)
         && incoming().ownerId == request.auth.uid
-        && incoming().createdAt == request.time;
+        && (!('memberCount' in incoming()) || incoming().memberCount == 1)
+        && incoming().createdAt == request.time
+        && exists(/databases/$(database)/documents/familyRooms/$(incoming().roomId))
+        && get(/databases/$(database)/documents/familyRooms/$(incoming().roomId)).data.ownerId == request.auth.uid
+        && get(/databases/$(database)/documents/familyRooms/$(incoming().roomId)).data.inviteCode == inviteCode;
 
-      allow update: if false;
+      allow update: if isVerifiedUser()
+        && isValidInviteCode(inviteCode)
+        && isValidFamilyInvite(incoming(), inviteCode)
+        && incoming().inviteCode == existing().inviteCode
+        && incoming().roomId == existing().roomId
+        && incoming().roomName == existing().roomName
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['memberCount'])
+        && 'memberCount' in incoming()
+        && (
+          // Action: Host or departing approved member atomically syncs approved memberCount with FamilyRoom
+          (
+            existing().ownerId == request.auth.uid
+            || request.auth.uid in get(/databases/$(database)/documents/familyRooms/$(existing().roomId)).data.memberIds
+          )
+          && incoming().memberCount == getAfter(/databases/$(database)/documents/familyRooms/$(existing().roomId)).data.memberIds.size()
+        );
 
       allow delete: if isVerifiedUser()
         && isValidInviteCode(inviteCode)
         && existing().ownerId == request.auth.uid;
     }
 
-    // Collection: /familyRooms/{roomId} — Member-isolated Family & Couple Co-op Space
+    // Collection: /familyRooms/{roomId} — Approved-member-only Family & Couple Co-op Space (max 7 members)
     match /familyRooms/{roomId} {
       allow get: if isVerifiedUser()
         && isValidId(roomId)
@@ -290,9 +374,10 @@ service cloud.firestore {
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
         && (
-          // Action A: Existing member updates shared room state (goals, cheers, own status, or leaving)
+          // Action A (Host / Owner): Rename room, approve/remove members (max 7), or update shared state
           (
-            request.auth.uid in existing().memberIds
+            existing().ownerId == request.auth.uid
+            && request.auth.uid in existing().memberIds
             && incoming().diff(existing()).affectedKeys().hasOnly([
               'roomName',
               'memberIds',
@@ -308,24 +393,51 @@ service cloud.firestore {
               'coopStats',
               'updatedAt'
             ])
-            && (
-              incoming().roomName == existing().roomName
-              || existing().ownerId == request.auth.uid
-            )
           )
           ||
-          // Action B: Verified user joins room using valid invite code (can only add self)
+          // Action B (Approved Non-Owner Member): Update shared co-op state & own profile only (role & uid locked)
           (
-            !(request.auth.uid in existing().memberIds)
-            && request.auth.uid in incoming().memberIds
-            && incoming().memberIds.size() == existing().memberIds.size() + 1
-            && incoming().memberIds.hasAll(existing().memberIds)
-            && incoming().members.keys().hasAll(existing().members.keys())
-            && incoming().members.size() == existing().members.size() + 1
-            && request.auth.uid in incoming().members
+            request.auth.uid in existing().memberIds
+            && existing().ownerId != request.auth.uid
+            && incoming().roomName == existing().roomName
+            && incoming().memberIds == existing().memberIds
+            && incoming().members.keys().hasOnly(existing().members.keys())
+            && incoming().members.size() == existing().members.size()
+            && incoming().members.diff(existing().members).affectedKeys().hasOnly([request.auth.uid])
+            && incoming().members[request.auth.uid] is map
+            && incoming().members[request.auth.uid].uid == request.auth.uid
+            && incoming().members[request.auth.uid].role == existing().members[request.auth.uid].role
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'members',
+              'sharedGoals',
+              'cheers',
+              'unlockedFamilySecretCats',
+              'totalCoopCheckIns',
+              'totalCheersSent',
+              'completedGoalsCount',
+              'sharedCalendarItems',
+              'sharedHouseList',
+              'coopStats',
+              'updatedAt'
+            ])
+          )
+          ||
+          // Action C (Approved Non-Owner Member): Leave room voluntarily (removes ONLY self)
+          (
+            request.auth.uid in existing().memberIds
+            && existing().ownerId != request.auth.uid
+            && !(request.auth.uid in incoming().memberIds)
+            && incoming().memberIds.size() == existing().memberIds.size() - 1
+            && existing().memberIds.hasAll(incoming().memberIds)
+            && !(request.auth.uid in incoming().members)
+            && incoming().members.size() == existing().members.size() - 1
+            && existing().members.keys().hasAll(incoming().members.keys())
             && incoming().diff(existing()).affectedKeys().hasOnly([
               'memberIds',
               'members',
+              'sharedGoals',
+              'cheers',
+              'coopStats',
               'updatedAt'
             ])
           )
@@ -334,6 +446,45 @@ service cloud.firestore {
       allow delete: if isVerifiedUser()
         && isValidId(roomId)
         && existing().ownerId == request.auth.uid;
+
+      // Subcollection: /familyRooms/{roomId}/joinRequests/{requesterUid} — Host Approval Queue
+      match /joinRequests/{requesterUid} {
+        allow get: if isVerifiedUser()
+          && isValidId(roomId)
+          && isValidId(requesterUid)
+          && (
+            request.auth.uid == requesterUid
+            || get(/databases/$(database)/documents/familyRooms/$(roomId)).data.ownerId == request.auth.uid
+          );
+
+        allow list: if isVerifiedUser()
+          && isValidId(roomId)
+          && get(/databases/$(database)/documents/familyRooms/$(roomId)).data.ownerId == request.auth.uid;
+
+        allow create: if isVerifiedUser()
+          && isValidId(roomId)
+          && isValidId(requesterUid)
+          && request.auth.uid == requesterUid
+          && isValidFamilyJoinRequest(incoming(), roomId, requesterUid)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && exists(/databases/$(database)/documents/familyInvites/$(incoming().inviteCode))
+          && get(/databases/$(database)/documents/familyInvites/$(incoming().inviteCode)).data.roomId == roomId
+          && get(/databases/$(database)/documents/familyInvites/$(incoming().inviteCode)).data.ownerId != request.auth.uid
+          && exists(/databases/$(database)/documents/familyRooms/$(roomId))
+          && !(request.auth.uid in get(/databases/$(database)/documents/familyRooms/$(roomId)).data.memberIds)
+          && get(/databases/$(database)/documents/familyRooms/$(roomId)).data.memberIds.size() < 7;
+
+        allow update: if false;
+
+        allow delete: if isVerifiedUser()
+          && isValidId(roomId)
+          && isValidId(requesterUid)
+          && (
+            request.auth.uid == requesterUid
+            || get(/databases/$(database)/documents/familyRooms/$(roomId)).data.ownerId == request.auth.uid
+          );
+      }
     }
   }
 }

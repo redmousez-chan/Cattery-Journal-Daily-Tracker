@@ -10,6 +10,11 @@ import type {
   Goal,
   PwaReminderSettings,
 } from '../types/journal';
+import {
+  formatRecurrenceBadge,
+  formatRemindBeforeLabel,
+  getUpcomingNotificationOccurrences,
+} from '../utils/recurrence';
 
 export type PhoneNotificationPermission = 'granted' | 'denied' | 'prompt' | 'unsupported';
 
@@ -235,32 +240,32 @@ export async function syncScheduledPhoneNotifications(
       });
     });
 
-    // 5. Upcoming Note Reminders (next 14 days, up to 20)
+    // 5. Upcoming Note Reminders (supports advance remind-before & daily/weekly/monthly recurrence, next 14 days, up to 40 alerts)
     const nowMs = Date.now();
-    const horizonMs = nowMs + 14 * 24 * 60 * 60 * 1000;
     const upcomingNotes = bujoEntries
-      .filter((e) => e.reminderEnabled && e.status !== 'done' && e.status !== 'canceled')
-      .map((e) => {
-        const targetDate = e.reminderDate || e.date;
-        const targetTime = e.reminderTime || e.time || '09:00';
-        const { hour, minute } = parseHourMinute(targetTime, 9, 0);
-        const dt = new Date(
-          `${targetDate}T${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}:00`
-        );
-        return { entry: e, at: dt };
-      })
-      .filter((item) => Number.isFinite(item.at.getTime()) && item.at.getTime() > nowMs + 15_000 && item.at.getTime() <= horizonMs)
-      .sort((a, b) => a.at.getTime() - b.at.getTime())
-      .slice(0, 20);
+      .flatMap((e) => getUpcomingNotificationOccurrences(e, nowMs, 14, 14))
+      .sort((a, b) => a.fireAt.getTime() - b.fireAt.getTime())
+      .slice(0, 40);
 
-    upcomingNotes.forEach(({ entry, at }, idx) => {
+    upcomingNotes.forEach(({ entry, fireAt, scheduledTime, remindBeforeMinutes }, idx) => {
+      const recBadge = formatRecurrenceBadge(entry, language);
+      const title =
+        remindBeforeMinutes > 0
+          ? isEn
+            ? `⏰ ${formatRemindBeforeLabel(remindBeforeMinutes, language, true)} (${scheduledTime})`
+            : `⏰ เตือน${formatRemindBeforeLabel(remindBeforeMinutes, language, true)} (${scheduledTime} น.)`
+          : isEn
+          ? `⏰ Scheduled Reminder (${scheduledTime})`
+          : `⏰ ถึงเวลาแจ้งเตือน (${scheduledTime} น.)`;
+      const body = recBadge ? `${entry.content} (${recBadge})` : entry.content;
+
       notifications.push({
         id: ID_NOTE_REMINDER_BASE + idx,
-        title: isEn ? '⏰ Scheduled Note Reminder' : '⏰ ถึงเวลาโน้ตแจ้งเตือน',
-        body: entry.content,
+        title,
+        body,
         channelId,
         schedule: {
-          at,
+          at: fireAt,
           allowWhileIdle: true,
         },
       });

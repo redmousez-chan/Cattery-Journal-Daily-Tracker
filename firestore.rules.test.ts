@@ -154,3 +154,108 @@ export const DIRTY_DOZEN_PAYLOADS: SecurityTestCase[] = [
     expected: 'PERMISSION_DENIED',
   },
 ];
+
+export const FAMILY_SPACE_SECURITY_PAYLOADS: SecurityTestCase[] = [
+  {
+    id: 13,
+    name: 'Pending requester reads FamilyRoom before Host approval',
+    actor: { uid: 'user_charlie', emailVerified: true },
+    operation: 'get',
+    path: '/familyRooms/fam_room_1',
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    id: 14,
+    name: 'Attacker creates spoofed invite pointing to another user room',
+    actor: { uid: 'user_mallory', emailVerified: true },
+    operation: 'create',
+    path: '/familyInvites/FAKE99',
+    payload: {
+      inviteCode: 'FAKE99',
+      roomId: 'fam_room_1',
+      roomName: 'Spoofed Home',
+      ownerId: 'user_mallory',
+      memberCount: 1,
+    },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    id: 15,
+    name: 'Requester submits joinRequest when FamilyRoom already has 7/7 members',
+    actor: { uid: 'user_8th', emailVerified: true },
+    operation: 'create',
+    path: '/familyRooms/fam_full_7/joinRequests/user_8th',
+    payload: {
+      uid: 'user_8th',
+      roomId: 'fam_full_7',
+      inviteCode: 'FULL77',
+      roomName: 'Full House',
+      displayName: 'Eighth Member',
+      avatarEmoji: '🐱',
+      status: 'pending',
+      profile: {
+        uid: 'user_8th',
+        role: 'member',
+        status: 'pending',
+        displayName: 'Eighth Member',
+      },
+    },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    id: 16,
+    name: 'Requester spoofs owner role inside joinRequest.profile payload',
+    actor: { uid: 'user_charlie', emailVerified: true },
+    operation: 'create',
+    path: '/familyRooms/fam_room_1/joinRequests/user_charlie',
+    payload: {
+      uid: 'user_charlie',
+      roomId: 'fam_room_1',
+      inviteCode: 'CAT7K9',
+      roomName: 'Cozy Home',
+      displayName: 'Charlie',
+      avatarEmoji: '🦊',
+      status: 'pending',
+      profile: {
+        uid: 'user_charlie',
+        role: 'owner',
+        status: 'approved',
+        displayName: 'Charlie',
+      },
+    },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    id: 17,
+    name: 'Host attempts to approve an 8th member exceeding max 7 cap',
+    actor: { uid: 'user_alice', emailVerified: true },
+    operation: 'update',
+    path: '/familyRooms/fam_full_7',
+    payload: {
+      memberIds: ['u1', 'u2', 'u3', 'u4', 'u5', 'u6', 'u7', 'u8'],
+    },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    id: 18,
+    name: 'Non-owner member attempts to escalate own role to owner in members map',
+    actor: { uid: 'user_bob', emailVerified: true },
+    operation: 'update',
+    path: '/familyRooms/fam_room_1',
+    payload: {
+      members: {
+        user_bob: { uid: 'user_bob', role: 'owner', displayName: 'Bob' },
+      },
+    },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    id: 19,
+    name: 'Non-host attempts to list pending joinRequests subcollection',
+    actor: { uid: 'user_bob', emailVerified: true },
+    operation: 'list',
+    path: '/familyRooms/fam_room_1/joinRequests',
+    expected: 'PERMISSION_DENIED',
+  },
+];
+

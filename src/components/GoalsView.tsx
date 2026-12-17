@@ -1330,9 +1330,16 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
                       {familyRoom.inviteCode}
                     </span>
                   </div>
-                  <p className="text-xs text-[#5E6B63] dark:text-[#98A69D] mt-0.5">
-                    {Object.keys(familyRoom.members || {}).length}{' '}
-                    {isEn ? 'members' : 'สมาชิกในบ้าน'} · {familyRoom.sharedGoals.length}{' '}
+                  <p className="text-xs text-[#5E6B63] dark:text-[#98A69D] mt-0.5 leading-snug">
+                    <span className="font-mono-num font-semibold whitespace-nowrap">
+                      {
+                        Object.values(familyRoom.members || {}).filter(
+                          (m) => m.status !== 'pending'
+                        ).length
+                      }
+                      /7 {isEn ? 'members' : 'คน'}
+                    </span>{' '}
+                    · {familyRoom.sharedGoals.length}{' '}
                     {isEn ? 'shared goals' : 'เป้าหมายร่วมกัน'}
                   </p>
                 </div>

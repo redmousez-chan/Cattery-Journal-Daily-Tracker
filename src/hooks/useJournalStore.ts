@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { applyRootFontSizeToDocument } from '../components/FirstTimeFontSizeModal';
+import { isRecurringEntry } from '../utils/recurrence';
 import {
   clearStoredAppPin,
   isValidFourDigitPin,
@@ -2862,15 +2863,24 @@ export function useJournalStore() {
           })
         : undefined;
 
-      const cleanedTags = inferAutoTags({
-        type: entry.type,
-        topic: entry.topic,
-        folder: folderName,
-        content: entry.content,
-        mealPeriod: detectedMealPeriod,
-        existingTags: entry.tags,
-        expenseAmount: validExpenseAmount,
-      });
+      const explicitTags = Array.isArray(entry.tags)
+        ? Array.from(
+            new Set(entry.tags.map((t) => t.trim().replace(/^#+/, '')).filter(Boolean))
+          )
+        : [];
+
+      const cleanedTags =
+        explicitTags.length > 0
+          ? explicitTags
+          : inferAutoTags({
+              type: entry.type,
+              topic: entry.topic,
+              folder: folderName,
+              content: entry.content,
+              mealPeriod: detectedMealPeriod,
+              existingTags: entry.tags,
+              expenseAmount: validExpenseAmount,
+            });
 
       const newEntry: BuJoEntry = {
         ...entry,
@@ -2883,6 +2893,33 @@ export function useJournalStore() {
           ? entry.reminderDate || entry.date
           : undefined,
         reminderTime: entry.reminderEnabled ? entry.reminderTime : undefined,
+        remindBeforeMinutes: entry.reminderEnabled ? entry.remindBeforeMinutes : undefined,
+        recurrenceFreq:
+          entry.reminderEnabled && entry.recurrenceFreq && entry.recurrenceFreq !== 'none'
+            ? entry.recurrenceFreq
+            : undefined,
+        recurrenceWeekdays:
+          entry.reminderEnabled && entry.recurrenceFreq === 'weekly'
+            ? entry.recurrenceWeekdays
+            : undefined,
+        recurrenceEndType:
+          entry.reminderEnabled && entry.recurrenceFreq && entry.recurrenceFreq !== 'none'
+            ? entry.recurrenceEndType
+            : undefined,
+        recurrenceCount:
+          entry.reminderEnabled &&
+          entry.recurrenceFreq &&
+          entry.recurrenceFreq !== 'none' &&
+          entry.recurrenceEndType === 'count'
+            ? entry.recurrenceCount
+            : undefined,
+        recurrenceUntil:
+          entry.reminderEnabled &&
+          entry.recurrenceFreq &&
+          entry.recurrenceFreq !== 'none' &&
+          entry.recurrenceEndType === 'until'
+            ? entry.recurrenceUntil
+            : undefined,
         time: entry.reminderEnabled ? entry.time || entry.reminderTime : entry.time,
         id: `bujo-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
         status: 'open',
@@ -2990,6 +3027,13 @@ export function useJournalStore() {
           | 'reminderEnabled'
           | 'reminderDate'
           | 'reminderTime'
+          | 'remindBeforeMinutes'
+          | 'recurrenceFreq'
+          | 'recurrenceWeekdays'
+          | 'recurrenceEndType'
+          | 'recurrenceCount'
+          | 'recurrenceUntil'
+          | 'completedDates'
           | 'dimension'
           | 'mealPeriod'
           | 'expenseAmount'
@@ -3133,63 +3177,86 @@ export function useJournalStore() {
     });
   }, []);
 
-  const updateBuJoStatus = useCallback((id: string, status: BuJoStatus, migrateToDate?: string) => {
-    setState((prev) => {
-      const target = prev.bujoEntries.find((e) => e.id === id);
-      if (!target) return prev;
+  const updateBuJoStatus = useCallback(
+    (id: string, status: BuJoStatus, migrateToDate?: string, occurrenceDate?: string) => {
+      setState((prev) => {
+        const target = prev.bujoEntries.find((e) => e.id === id);
+        if (!target) return prev;
 
-      let nextEntries = prev.bujoEntries.map((e) =>
-        e.id === id ? { ...e, status } : e
-      );
+        const recurring = isRecurringEntry(target);
+        const occKey = occurrenceDate || formatLocalDateKey();
 
-      if (status === 'migrated' && migrateToDate) {
-        nextEntries = [
-          {
-            ...target,
-            id: `bujo-mig-${Date.now()}`,
-            date: migrateToDate,
-            status: 'open',
-            createdAt: formatLocalDateKey(),
-          },
-          ...nextEntries,
-        ];
-      }
+        let nextEntries: BuJoEntry[];
+        let isNewlyDone = false;
 
-      const isNewlyDone = target.status !== 'done' && status === 'done';
-      const deltaPts = isNewlyDone ? 10 : 0;
-
-      let nextCats = prev.cats;
-      if (isNewlyDone && prev.cats.length > 0) {
-        const eligibleCats = prev.cats.filter((c) => !c.inHallOfFame && !c.archivedRetired);
-        const targetCat =
-          (target.dimension
-            ? eligibleCats.find((c) => c.dimension === target.dimension && c.unlocked) ||
-              eligibleCats.find((c) => c.dimension === target.dimension)
-            : undefined) ||
-          eligibleCats.find((c) => c.unlocked) ||
-          eligibleCats[0];
-
-        if (targetCat) {
-          nextCats = prev.cats.map((c) =>
-            c.id === targetCat.id
-              ? {
-                  ...c,
-                  xp: c.xp + 10,
-                  happiness: Math.min(100, c.happiness + 3),
-                }
-              : c
+        if (recurring && (status === 'done' || status === 'open')) {
+          const prevDates = Array.isArray(target.completedDates) ? target.completedDates : [];
+          const alreadyDoneOnOcc = prevDates.includes(occKey);
+          const nextDates =
+            status === 'done'
+              ? alreadyDoneOnOcc
+                ? prevDates
+                : [...prevDates, occKey]
+              : prevDates.filter((d) => d !== occKey);
+          isNewlyDone = status === 'done' && !alreadyDoneOnOcc;
+          nextEntries = prev.bujoEntries.map((e) =>
+            e.id === id ? { ...e, status: 'open', completedDates: nextDates } : e
           );
+        } else {
+          nextEntries = prev.bujoEntries.map((e) =>
+            e.id === id ? { ...e, status } : e
+          );
+          if (status === 'migrated' && migrateToDate) {
+            nextEntries = [
+              {
+                ...target,
+                id: `bujo-mig-${Date.now()}`,
+                date: migrateToDate,
+                status: 'open',
+                createdAt: formatLocalDateKey(),
+              },
+              ...nextEntries,
+            ];
+          }
+          isNewlyDone = target.status !== 'done' && status === 'done';
         }
-      }
 
-      return {
-        ...prev,
-        bujoEntries: nextEntries,
-        cats: nextCats,
-        points: prev.points + deltaPts,
-      };
-    });
-  }, []);
+        const deltaPts = isNewlyDone ? 10 : 0;
+
+        let nextCats = prev.cats;
+        if (isNewlyDone && prev.cats.length > 0) {
+          const eligibleCats = prev.cats.filter((c) => !c.inHallOfFame && !c.archivedRetired);
+          const targetCat =
+            (target.dimension
+              ? eligibleCats.find((c) => c.dimension === target.dimension && c.unlocked) ||
+                eligibleCats.find((c) => c.dimension === target.dimension)
+              : undefined) ||
+            eligibleCats.find((c) => c.unlocked) ||
+            eligibleCats[0];
+
+          if (targetCat) {
+            nextCats = prev.cats.map((c) =>
+              c.id === targetCat.id
+                ? {
+                    ...c,
+                    xp: c.xp + 10,
+                    happiness: Math.min(100, c.happiness + 3),
+                  }
+                : c
+            );
+          }
+        }
+
+        return {
+          ...prev,
+          bujoEntries: nextEntries,
+          cats: nextCats,
+          points: prev.points + deltaPts,
+        };
+      });
+    },
+    []
+  );
 
   const rescheduleBuJoEntry = useCallback(
     (id: string, targetDate: string, reminderTime?: string) => {
@@ -5405,8 +5472,19 @@ export function useJournalStore() {
       ...prev,
       familyRoomId: roomId,
       familyInviteCode: inviteCode,
+      ...(roomId ? { pendingFamilyJoin: null } : {}),
     }));
   }, []);
+
+  const setPendingFamilyJoin = useCallback(
+    (pending: AppState['pendingFamilyJoin']) => {
+      setState((prev) => ({
+        ...prev,
+        pendingFamilyJoin: pending ?? null,
+      }));
+    },
+    []
+  );
 
   const setLocalFamilyRoom = useCallback(
     (updater: FamilyRoom | null | ((prev: FamilyRoom | null) => FamilyRoom | null)) => {
@@ -5682,6 +5760,7 @@ export function useJournalStore() {
     spendSharedTreats,
     setFamilyAvatarEmoji,
     setFamilyRoomLink,
+    setPendingFamilyJoin,
     setLocalFamilyRoom,
     linkGoalToFamily,
     unlockFamilySecretCats,

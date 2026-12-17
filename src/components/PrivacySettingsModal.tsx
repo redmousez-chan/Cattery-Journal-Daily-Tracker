@@ -163,11 +163,13 @@ import type {
   DailyTrackerLog,
   DashboardWidgetId,
   EmailAccountRole,
+  FamilyJoinRequest,
   FamilyPrivacySettings,
   FamilyRoom,
   GoalsSectionId,
   HealthConnectData,
   HealthDailyRecord,
+  PendingFamilyJoinState,
   PeriodTrackerSettings,
   PlannerDefaultView,
   PlannerSectionId,
@@ -177,6 +179,9 @@ import type {
 import {
   DEFAULT_FAMILY_PRIVACY,
   FAMILY_AVATAR_OPTIONS,
+  MAX_FAMILY_MEMBERS,
+  getApprovedFamilyMemberCount,
+  getApprovedFamilyMembers,
   normalizeInviteCode,
 } from '../services/familySyncService';
 import {
@@ -285,6 +290,8 @@ interface PrivacySettingsModalProps {
   familyRoom?: FamilyRoom | null;
   isFamilyCloudMode?: boolean;
   currentFamilyUid?: string;
+  myPendingFamilyJoin?: PendingFamilyJoinState | null;
+  pendingFamilyJoinRequests?: FamilyJoinRequest[];
   onUpdateUserName?: (name: string) => void;
   onChangeFamilyAvatar?: (emoji: string) => void;
   onAddLocalMember?: (name: string, emoji: string) => void;
@@ -292,6 +299,10 @@ interface PrivacySettingsModalProps {
   onCreateFamilyRoom?: (roomName: string, useCloud: boolean) => Promise<void>;
   onRenameFamilyRoom?: (roomName: string) => Promise<void>;
   onJoinFamilyRoom?: (inviteCode: string) => Promise<void>;
+  onCancelPendingFamilyJoin?: () => Promise<void>;
+  onApproveFamilyJoinRequest?: (request: FamilyJoinRequest) => Promise<void>;
+  onRejectFamilyJoinRequest?: (request: FamilyJoinRequest) => Promise<void>;
+  onRemoveFamilyMember?: (memberUid: string) => Promise<void>;
   onLeaveFamilyRoom?: () => Promise<void>;
   isPro?: boolean;
   onRequestPro?: (reason: ProPaywallReason) => void;
@@ -396,6 +407,8 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
   familyRoom = null,
   isFamilyCloudMode = false,
   currentFamilyUid = '',
+  myPendingFamilyJoin = null,
+  pendingFamilyJoinRequests = [],
   onUpdateUserName,
   onChangeFamilyAvatar,
   onAddLocalMember,
@@ -403,6 +416,10 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
   onCreateFamilyRoom,
   onRenameFamilyRoom,
   onJoinFamilyRoom,
+  onCancelPendingFamilyJoin,
+  onApproveFamilyJoinRequest,
+  onRejectFamilyJoinRequest,
+  onRemoveFamilyMember,
   onLeaveFamilyRoom,
   isPro = true,
   onRequestPro,
@@ -463,6 +480,8 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
   const [settingsDisplayName, setSettingsDisplayName] = useState(state.userName || '');
   const [settingsFamilyCode, setSettingsFamilyCode] = useState('');
   const [settingsFamilyBusy, setSettingsFamilyBusy] = useState(false);
+  const [familyJoinError, setFamilyJoinError] = useState('');
+  const [confirmRemoveMemberUid, setConfirmRemoveMemberUid] = useState<string | null>(null);
   const [newLocalMemberName, setNewLocalMemberName] = useState('');
   const [newLocalMemberEmoji, setNewLocalMemberEmoji] = useState('🦊');
   const isOnline = useOnlineStatus();
@@ -663,12 +682,29 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
     setTimeout(() => setStatusMsg(''), 5500);
   };
 
+  const approvedFamilyMembers = useMemo(
+    () => getApprovedFamilyMembers(familyRoom),
+    [familyRoom]
+  );
+  const approvedFamilyMemberCount = useMemo(
+    () => getApprovedFamilyMemberCount(familyRoom),
+    [familyRoom]
+  );
+  const isFamilyRoomFull = approvedFamilyMemberCount >= MAX_FAMILY_MEMBERS;
+  const isFamilyHost = Boolean(familyRoom && familyRoom.ownerId === currentFamilyUid);
+  const familyQuotaLabel = isEn
+    ? `${approvedFamilyMemberCount}/${MAX_FAMILY_MEMBERS}`
+    : `${approvedFamilyMemberCount}/${MAX_FAMILY_MEMBERS} คน`;
+
   const menuItems: {
     id: SettingsTab;
     label: string;
     desc: string;
     icon: React.ComponentType<{ className?: string }>;
     badge?: string;
+    alertBadge?: boolean;
+    secondaryBadge?: string;
+    secondaryAlertBadge?: boolean;
   }[] = [
     {
       id: 'general',
@@ -707,7 +743,28 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
       label: isEn ? 'Family Space' : 'พื้นที่ครอบครัว',
       desc: isEn ? 'Family room, invite code, sharing & co-op cats' : 'บ้านครอบครัว รหัสเชิญ แชร์ข้อมูล และแมวครอบครัว',
       icon: Users,
-      badge: familyRoom ? `${Object.keys(familyRoom.members || {}).length} คน` : undefined,
+      badge:
+        isFamilyHost && pendingFamilyJoinRequests.length > 0
+          ? isEn
+            ? `Pending ${pendingFamilyJoinRequests.length}`
+            : `รออนุมัติ ${pendingFamilyJoinRequests.length}`
+          : !familyRoom && myPendingFamilyJoin
+          ? isEn
+            ? 'Pending'
+            : 'รออนุมัติ'
+          : familyRoom
+          ? familyQuotaLabel
+          : undefined,
+      alertBadge: Boolean(
+        (isFamilyHost && pendingFamilyJoinRequests.length > 0) ||
+          (!familyRoom && myPendingFamilyJoin) ||
+          (familyRoom && isFamilyRoomFull)
+      ),
+      secondaryBadge:
+        familyRoom && isFamilyHost && pendingFamilyJoinRequests.length > 0
+          ? familyQuotaLabel
+          : undefined,
+      secondaryAlertBadge: Boolean(familyRoom && isFamilyRoomFull),
     },
     {
       id: 'sync',
@@ -2376,12 +2433,32 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                           <span
                             data-senior-keep-size="true"
                             className={`text-[12px] font-mono-num font-semibold px-2 py-0.5 rounded-full whitespace-nowrap shrink-0 ${
-                              active
+                              'alertBadge' in item && item.alertBadge
+                                ? active
+                                  ? 'md:bg-amber-300 md:text-amber-950 bg-amber-500/18 text-amber-800 dark:text-amber-200 border border-amber-500/35'
+                                  : 'bg-amber-500/15 text-amber-800 dark:bg-amber-400/20 dark:text-amber-200 border border-amber-500/35'
+                                : active
                                 ? 'md:bg-white/20 md:text-white bg-[#2F6B4F]/15 text-[#2F6B4F] dark:text-[#7AC49D]'
                                 : 'bg-[#2F6B4F]/12 text-[#2F6B4F] dark:text-[#7AC49D]'
                             }`}
                           >
                             {item.badge}
+                          </span>
+                        )}
+                        {item.secondaryBadge && (
+                          <span
+                            data-senior-keep-size="true"
+                            className={`text-[12px] font-mono-num font-semibold px-2 py-0.5 rounded-full whitespace-nowrap shrink-0 ${
+                              item.secondaryAlertBadge
+                                ? active
+                                  ? 'md:bg-amber-300 md:text-amber-950 bg-amber-500/18 text-amber-800 dark:text-amber-200 border border-amber-500/35'
+                                  : 'bg-amber-500/15 text-amber-800 dark:bg-amber-400/20 dark:text-amber-200 border border-amber-500/35'
+                                : active
+                                ? 'md:bg-white/20 md:text-white bg-[#2F6B4F]/15 text-[#2F6B4F] dark:text-[#7AC49D]'
+                                : 'bg-[#2F6B4F]/12 text-[#2F6B4F] dark:text-[#7AC49D]'
+                            }`}
+                          >
+                            {item.secondaryBadge}
                           </span>
                         )}
                       </div>
@@ -6247,9 +6324,12 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                                 🏡 {familyRoom.roomName}
                               </div>
                             )}
-                            <div className="text-xs text-[#5E6B63] dark:text-[#98A69D] mt-0.5 leading-snug">
-                              {Object.keys(familyRoom.members || {}).length}{' '}
-                              {isEn ? 'members' : 'สมาชิก'} · {familyRoom.sharedGoals.length}{' '}
+                            <div className="text-xs text-[#5E6B63] dark:text-[#98A69D] mt-0.5 leading-snug break-words">
+                              <span className="font-mono-num font-semibold whitespace-nowrap">
+                                {approvedFamilyMemberCount}/{MAX_FAMILY_MEMBERS}{' '}
+                                {isEn ? 'members' : 'คน'}
+                              </span>{' '}
+                              · {familyRoom.sharedGoals.length}{' '}
                               {isEn ? 'shared goals' : 'เป้าหมายร่วมกัน'}
                             </div>
                           </div>
@@ -6303,14 +6383,170 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                           </div>
                         </div>
 
+                        {/* Host-Only Pending Join Requests Queue (shown above Home Members only when requests exist) */}
+                        {isFamilyHost && pendingFamilyJoinRequests.length > 0 && (
+                          <div className="pt-2.5 border-t border-amber-500/25 space-y-2.5">
+                            <div className="flex flex-wrap items-center justify-between gap-2 w-full">
+                              <div className="text-xs sm:text-sm font-bold text-amber-800 dark:text-amber-300 flex items-center gap-1.5">
+                                <Clock className="w-4 h-4 shrink-0" />
+                                <span>
+                                  {isEn
+                                    ? 'Pending Requests'
+                                    : 'คำขอเข้าร่วมที่รออนุมัติ'}
+                                </span>
+                              </div>
+                              <span
+                                data-senior-keep-size="true"
+                                className="px-2.5 py-0.5 rounded-full text-[12px] font-bold bg-amber-500/18 text-amber-800 dark:text-amber-200 border border-amber-500/35 whitespace-nowrap shrink-0"
+                              >
+                                {isEn
+                                  ? `Pending ${pendingFamilyJoinRequests.length}`
+                                  : `รออนุมัติ ${pendingFamilyJoinRequests.length}`}
+                              </span>
+                            </div>
+
+                            {isFamilyRoomFull && (
+                              <div
+                                role="status"
+                                className="w-full rounded-2xl bg-amber-500/12 dark:bg-amber-500/15 border border-amber-500/35 px-3.5 py-2.5 text-xs sm:text-sm text-amber-900 dark:text-amber-200 leading-relaxed break-words"
+                              >
+                                <span className="font-bold">
+                                  {isEn
+                                    ? `Home is full (${MAX_FAMILY_MEMBERS}/${MAX_FAMILY_MEMBERS} members)`
+                                    : `สมาชิกครบ ${MAX_FAMILY_MEMBERS}/${MAX_FAMILY_MEMBERS} คนแล้ว`}
+                                </span>{' '}
+                                —{' '}
+                                {isEn
+                                  ? 'Remove an existing member first to approve a new request, or decline below.'
+                                  : 'ลบสมาชิกเก่าออกก่อนจึงจะกดอนุมัติคนใหม่ได้ (ยังกดปฏิเสธได้ตามปกติ)'}
+                              </div>
+                            )}
+
+                            <div className="space-y-2.5">
+                              {pendingFamilyJoinRequests.map((req) => (
+                                <div
+                                  key={req.uid}
+                                  className="rounded-2xl bg-white dark:bg-[#101714] border border-amber-500/30 p-3.5 space-y-3"
+                                >
+                                  {/* Row 1: Full-width requester avatar + nickname (never squeezed in 22px Senior Mode) */}
+                                  <div
+                                    data-no-elderly-wrap="true"
+                                    className="flex items-center gap-2.5 w-full min-w-0"
+                                  >
+                                    <span className="w-10 h-10 rounded-xl bg-amber-500/12 border border-amber-500/25 text-xl flex items-center justify-center shrink-0">
+                                      {req.avatarEmoji || '🐱'}
+                                    </span>
+                                    <div className="min-w-0 flex-1">
+                                      <div className="text-sm sm:text-base font-bold text-[#1A2620] dark:text-[#EDF2EE] leading-snug break-words">
+                                        {req.displayName}
+                                      </div>
+                                      <div className="text-[11px] text-[#5E6B63] dark:text-[#98A69D] leading-snug">
+                                        {isEn
+                                          ? 'Wants to join your family home'
+                                          : 'ขอเข้าร่วมบ้านครอบครัวของคุณ'}
+                                      </div>
+                                    </div>
+                                  </div>
+
+                                  {isFamilyRoomFull && (
+                                    <div className="w-full text-xs font-semibold text-amber-800 dark:text-amber-300 leading-snug break-words">
+                                      {isEn
+                                        ? `Member limit reached (${MAX_FAMILY_MEMBERS}/${MAX_FAMILY_MEMBERS})`
+                                        : `สมาชิกครบ ${MAX_FAMILY_MEMBERS}/${MAX_FAMILY_MEMBERS} คนแล้ว`}
+                                    </div>
+                                  )}
+
+                                  {/* Row 2: Side-by-side Approve & Reject buttons (grid-cols-2) */}
+                                  <div className="grid grid-cols-2 gap-2 w-full">
+                                    <button
+                                      type="button"
+                                      disabled={
+                                        settingsFamilyBusy ||
+                                        isFamilyRoomFull ||
+                                        !onApproveFamilyJoinRequest
+                                      }
+                                      onClick={async () => {
+                                        if (!onApproveFamilyJoinRequest || isFamilyRoomFull) return;
+                                        setSettingsFamilyBusy(true);
+                                        try {
+                                          await onApproveFamilyJoinRequest(req);
+                                          notify(
+                                            isEn
+                                              ? `Approved ${req.displayName}!`
+                                              : `อนุมัติ "${req.displayName}" เข้าบ้านแล้ว`
+                                          );
+                                        } catch (err) {
+                                          notify(
+                                            err instanceof Error ? err.message : String(err)
+                                          );
+                                        } finally {
+                                          setSettingsFamilyBusy(false);
+                                        }
+                                      }}
+                                      className="min-h-[44px] px-3 py-2 rounded-xl bg-[#2F6B4F] hover:bg-[#25573F] text-white text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-1.5 whitespace-nowrap disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer"
+                                    >
+                                      <span>✓</span>
+                                      <span>{isEn ? 'Approve' : 'อนุมัติ'}</span>
+                                    </button>
+                                    <button
+                                      type="button"
+                                      disabled={settingsFamilyBusy || !onRejectFamilyJoinRequest}
+                                      onClick={async () => {
+                                        if (!onRejectFamilyJoinRequest) return;
+                                        setSettingsFamilyBusy(true);
+                                        try {
+                                          await onRejectFamilyJoinRequest(req);
+                                          notify(
+                                            isEn
+                                              ? `Declined ${req.displayName}`
+                                              : `ปฏิเสธคำขอของ "${req.displayName}" แล้ว`
+                                          );
+                                        } catch (err) {
+                                          notify(
+                                            err instanceof Error ? err.message : String(err)
+                                          );
+                                        } finally {
+                                          setSettingsFamilyBusy(false);
+                                        }
+                                      }}
+                                      className="min-h-[44px] px-3 py-2 rounded-xl border border-rose-500/35 bg-rose-500/8 hover:bg-rose-500/15 text-rose-600 dark:text-rose-400 text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-1.5 whitespace-nowrap disabled:opacity-50 transition-colors cursor-pointer"
+                                    >
+                                      <span>✕</span>
+                                      <span>{isEn ? 'Reject' : 'ปฏิเสธ'}</span>
+                                    </button>
+                                  </div>
+                                </div>
+                              ))}
+                            </div>
+                          </div>
+                        )}
+
                         {/* Household Members List */}
                         <div className="pt-2 border-t border-black/8 dark:border-white/10 space-y-2.5">
-                          <div className="text-xs font-semibold text-[#5E6B63] dark:text-[#98A69D]">
-                            {isEn ? 'Home Members' : 'รายชื่อสมาชิกในบ้าน'}
+                          <div className="flex flex-wrap items-center justify-between gap-2 w-full">
+                            <div className="text-xs sm:text-sm font-semibold text-[#5E6B63] dark:text-[#98A69D] leading-snug">
+                              {isEn ? 'Home Members' : 'รายชื่อสมาชิกในบ้าน'}
+                            </div>
+                            <span
+                              data-senior-keep-size="true"
+                              className={`px-2.5 py-0.5 rounded-full text-[12px] font-mono-num font-bold whitespace-nowrap shrink-0 border ${
+                                isFamilyRoomFull
+                                  ? 'bg-amber-500/15 text-amber-800 dark:text-amber-200 border-amber-500/35'
+                                  : 'bg-[#2F6B4F]/12 text-[#2F6B4F] dark:text-[#7AC49D] border-[#2F6B4F]/25'
+                              }`}
+                            >
+                              {approvedFamilyMemberCount}/{MAX_FAMILY_MEMBERS}{' '}
+                              {isEn ? 'members' : 'คน'}
+                            </span>
                           </div>
+
                           <div className="flex flex-wrap gap-2">
-                            {Object.values(familyRoom.members || {}).map((mem) => {
+                            {approvedFamilyMembers.map((mem) => {
                               const isSelf = mem.uid === currentFamilyUid;
+                              const isRoomOwner = mem.uid === familyRoom.ownerId;
+                              const canHostRemove =
+                                isFamilyHost && !isRoomOwner && Boolean(onRemoveFamilyMember);
+                              const isConfirmingRemove = confirmRemoveMemberUid === mem.uid;
                               const moodEmoji =
                                 mem.privacy?.shareMood && mem.todayMoodScore
                                   ? ['', '🌧️', '🥺', '😌', '😊', '🥰'][mem.todayMoodScore]
@@ -6318,57 +6554,123 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                               return (
                                 <div
                                   key={mem.uid}
-                                  className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-white dark:bg-[#101714] border border-black/8 dark:border-white/10 text-xs"
+                                  className="inline-flex flex-wrap items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-white dark:bg-[#101714] border border-black/8 dark:border-white/10 text-xs max-w-full"
                                 >
                                   <span>{mem.avatarEmoji || '🐱'}</span>
-                                  <span className="font-medium">{mem.displayName}</span>
+                                  <span className="font-medium break-words">{mem.displayName}</span>
+                                  {isRoomOwner && (
+                                    <span className="text-[10px] px-1.5 py-0.5 rounded-md bg-amber-500/15 text-amber-800 dark:text-amber-300 font-semibold whitespace-nowrap">
+                                      {isEn ? 'Host' : 'เจ้าของบ้าน'}
+                                    </span>
+                                  )}
                                   {isSelf && (
-                                    <span className="text-[10px] px-1.5 py-0.5 rounded-md bg-[#2F6B4F]/12 text-[#2F6B4F] dark:text-[#7AC49D]">
+                                    <span className="text-[10px] px-1.5 py-0.5 rounded-md bg-[#2F6B4F]/12 text-[#2F6B4F] dark:text-[#7AC49D] whitespace-nowrap">
                                       {isEn ? 'You' : 'คุณ'}
                                     </span>
                                   )}
                                   {moodEmoji && <span title="Mood">{moodEmoji}</span>}
+                                  {canHostRemove && !isConfirmingRemove && (
+                                    <button
+                                      type="button"
+                                      data-elderly-compact="true"
+                                      disabled={settingsFamilyBusy}
+                                      onClick={() => setConfirmRemoveMemberUid(mem.uid)}
+                                      aria-label={
+                                        isEn
+                                          ? `Remove ${mem.displayName}`
+                                          : `ลบ ${mem.displayName} ออกจากบ้าน`
+                                      }
+                                      className="ml-0.5 px-2 py-0.5 rounded-lg border border-rose-500/30 text-rose-600 dark:text-rose-400 hover:bg-rose-500/10 text-[11px] font-semibold whitespace-nowrap cursor-pointer"
+                                    >
+                                      ✕ {isEn ? 'Remove' : 'ลบออก'}
+                                    </button>
+                                  )}
+                                  {canHostRemove && isConfirmingRemove && (
+                                    <span className="inline-flex items-center gap-1 ml-0.5">
+                                      <button
+                                        type="button"
+                                        data-elderly-compact="true"
+                                        disabled={settingsFamilyBusy}
+                                        onClick={async () => {
+                                          if (!onRemoveFamilyMember) return;
+                                          setSettingsFamilyBusy(true);
+                                          try {
+                                            await onRemoveFamilyMember(mem.uid);
+                                            setConfirmRemoveMemberUid(null);
+                                          } catch (err) {
+                                            notify(
+                                              err instanceof Error ? err.message : String(err)
+                                            );
+                                          } finally {
+                                            setSettingsFamilyBusy(false);
+                                          }
+                                        }}
+                                        className="px-2 py-0.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-[11px] font-bold whitespace-nowrap cursor-pointer disabled:opacity-50"
+                                      >
+                                        {isEn ? 'Confirm' : 'ยืนยันลบ'}
+                                      </button>
+                                      <button
+                                        type="button"
+                                        data-elderly-compact="true"
+                                        onClick={() => setConfirmRemoveMemberUid(null)}
+                                        className="px-2 py-0.5 rounded-lg border border-black/15 dark:border-white/20 text-[11px] whitespace-nowrap cursor-pointer"
+                                      >
+                                        {isEn ? 'Cancel' : 'ยกเลิก'}
+                                      </button>
+                                    </span>
+                                  )}
                                 </div>
                               );
                             })}
                           </div>
 
                           {!isFamilyCloudMode && onAddLocalMember && (
-                            <div className="flex flex-wrap items-center gap-1.5 pt-1">
-                              <select
-                                value={newLocalMemberEmoji}
-                                onChange={(e) => setNewLocalMemberEmoji(e.target.value)}
-                                aria-label="Member Avatar"
-                                className="min-h-[36px] px-2 rounded-xl bg-white dark:bg-[#101714] border border-black/10 dark:border-white/15 text-sm"
-                              >
-                                {FAMILY_AVATAR_OPTIONS.map((em) => (
-                                  <option key={em} value={em}>
-                                    {em}
-                                  </option>
-                                ))}
-                              </select>
-                              <input
-                                type="text"
-                                maxLength={40}
-                                value={newLocalMemberName}
-                                onChange={(e) => setNewLocalMemberName(e.target.value)}
-                                placeholder={isEn ? 'Add partner / family member...' : 'เพิ่มชื่อคนรักหรือคนในบ้าน...'}
-                                className="flex-1 min-w-[140px] min-h-[36px] px-3 rounded-xl bg-white dark:bg-[#101714] border border-black/10 dark:border-white/15 text-xs outline-none focus:border-[#2F6B4F]"
-                              />
-                              <button
-                                type="button"
-                                disabled={!newLocalMemberName.trim()}
-                                onClick={() => {
-                                  const cleaned = newLocalMemberName.trim();
-                                  if (!cleaned) return;
-                                  onAddLocalMember(cleaned, newLocalMemberEmoji);
-                                  setNewLocalMemberName('');
-                                  notify(isEn ? `Added ${cleaned}` : `เพิ่ม "${cleaned}" เข้าบ้านแล้ว`);
-                                }}
-                                className="min-h-[36px] px-3 rounded-xl bg-[#2F6B4F] text-white text-xs font-medium disabled:opacity-45"
-                              >
-                                + {isEn ? 'Add' : 'เพิ่มสมาชิก'}
-                              </button>
+                            <div className="space-y-2 pt-1">
+                              {isFamilyRoomFull && (
+                                <div className="w-full rounded-xl bg-amber-500/12 border border-amber-500/30 px-3 py-2 text-xs font-semibold text-amber-800 dark:text-amber-200 leading-relaxed break-words">
+                                  {isEn
+                                    ? `Home is full (${MAX_FAMILY_MEMBERS}/${MAX_FAMILY_MEMBERS} members). Remove an existing member to add someone new.`
+                                    : `สมาชิกครบ ${MAX_FAMILY_MEMBERS}/${MAX_FAMILY_MEMBERS} คนแล้ว ลบสมาชิกเก่าออกก่อนจึงจะเพิ่มคนใหม่ได้`}
+                                </div>
+                              )}
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                <select
+                                  value={newLocalMemberEmoji}
+                                  disabled={isFamilyRoomFull}
+                                  onChange={(e) => setNewLocalMemberEmoji(e.target.value)}
+                                  aria-label="Member Avatar"
+                                  className="min-h-[36px] px-2 rounded-xl bg-white dark:bg-[#101714] border border-black/10 dark:border-white/15 text-sm disabled:opacity-45"
+                                >
+                                  {FAMILY_AVATAR_OPTIONS.map((em) => (
+                                    <option key={em} value={em}>
+                                      {em}
+                                    </option>
+                                  ))}
+                                </select>
+                                <input
+                                  type="text"
+                                  maxLength={40}
+                                  disabled={isFamilyRoomFull}
+                                  value={newLocalMemberName}
+                                  onChange={(e) => setNewLocalMemberName(e.target.value)}
+                                  placeholder={isEn ? 'Add partner / family member...' : 'เพิ่มชื่อคนรักหรือคนในบ้าน...'}
+                                  className="flex-1 min-w-[140px] min-h-[36px] px-3 rounded-xl bg-white dark:bg-[#101714] border border-black/10 dark:border-white/15 text-xs outline-none focus:border-[#2F6B4F] disabled:opacity-45"
+                                />
+                                <button
+                                  type="button"
+                                  disabled={isFamilyRoomFull || !newLocalMemberName.trim()}
+                                  onClick={() => {
+                                    const cleaned = newLocalMemberName.trim();
+                                    if (!cleaned || isFamilyRoomFull) return;
+                                    onAddLocalMember(cleaned, newLocalMemberEmoji);
+                                    setNewLocalMemberName('');
+                                    notify(isEn ? `Added ${cleaned}` : `เพิ่ม "${cleaned}" เข้าบ้านแล้ว`);
+                                  }}
+                                  className="min-h-[36px] px-3 rounded-xl bg-[#2F6B4F] text-white text-xs font-medium disabled:opacity-45"
+                                >
+                                  + {isEn ? 'Add' : 'เพิ่มสมาชิก'}
+                                </button>
+                              </div>
                             </div>
                           )}
                         </div>
@@ -6482,6 +6784,54 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                         </div>
                       )}
                     </div>
+                  ) : myPendingFamilyJoin ? (
+                    /* Requester Pending Status Card — Zero room/member/goal data exposed until Host approves */
+                    <div className="rounded-2xl bg-amber-500/10 dark:bg-amber-500/12 border border-amber-500/30 p-4 sm:p-5 space-y-3.5">
+                      <div
+                        data-no-elderly-wrap="true"
+                        className="flex items-start gap-3 w-full min-w-0"
+                      >
+                        <div className="w-11 h-11 rounded-2xl bg-amber-500/18 text-amber-700 dark:text-amber-300 flex items-center justify-center shrink-0">
+                          <Clock className="w-5 h-5" />
+                        </div>
+                        <div className="min-w-0 flex-1 space-y-1">
+                          <div className="text-base font-bold text-[#1A2620] dark:text-white leading-snug break-words">
+                            {isEn
+                              ? 'Request Sent · Waiting for Host Approval'
+                              : 'ส่งคำขอแล้ว รอเจ้าของบ้านอนุมัติ'}
+                          </div>
+                          <div className="text-xs sm:text-sm text-[#4A5850] dark:text-[#C5D1CA] leading-relaxed break-words">
+                            {isEn
+                              ? `Home: "${myPendingFamilyJoin.roomName}" (${myPendingFamilyJoin.inviteCode}). Members, shared goals, and home details stay private until the host approves your request.`
+                              : `บ้าน: "${myPendingFamilyJoin.roomName}" (รหัส ${myPendingFamilyJoin.inviteCode}) · ข้อมูลสมาชิกและเป้าหมายร่วมกันจะแสดงเมื่อเจ้าของบ้านกดอนุมัติแล้วเท่านั้น`}
+                          </div>
+                        </div>
+                      </div>
+
+                      {onCancelPendingFamilyJoin && (
+                        <button
+                          type="button"
+                          disabled={settingsFamilyBusy}
+                          onClick={async () => {
+                            setSettingsFamilyBusy(true);
+                            try {
+                              await onCancelPendingFamilyJoin();
+                              notify(
+                                isEn ? 'Join request canceled.' : 'ยกเลิกคำขอเข้าร่วมบ้านแล้ว'
+                              );
+                            } catch (err) {
+                              notify(err instanceof Error ? err.message : String(err));
+                            } finally {
+                              setSettingsFamilyBusy(false);
+                            }
+                          }}
+                          className="w-full min-h-[46px] px-4 py-2.5 rounded-xl border border-rose-500/35 bg-white dark:bg-[#101714] hover:bg-rose-500/10 text-rose-600 dark:text-rose-400 text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-2 disabled:opacity-50 transition-colors cursor-pointer"
+                        >
+                          <span>✕</span>
+                          <span>{isEn ? 'Cancel Request' : 'ยกเลิกคำขอ'}</span>
+                        </button>
+                      )}
+                    </div>
                   ) : (
                     <div className="space-y-4">
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -6531,38 +6881,49 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
 
                         <div className="rounded-2xl bg-[#FAF8F4] dark:bg-white/[0.04] border border-black/8 dark:border-white/10 p-4 space-y-2.5">
                           <div className="text-xs font-semibold flex items-center gap-1.5">
-                            <KeyRound className="w-3.5 h-3.5 text-amber-600" />
-                            <span>{isEn ? 'Join with Room Code' : 'เข้าร่วมด้วยรหัส 6 หลัก'}</span>
+                            <KeyRound className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+                            <span>{isEn ? 'Request to Join (6-digit Code)' : 'ขอเข้าร่วมด้วยรหัส 6 หลัก'}</span>
                           </div>
                           <input
                             type="text"
                             maxLength={12}
                             value={settingsFamilyCode}
-                            onChange={(e) => setSettingsFamilyCode(normalizeInviteCode(e.target.value))}
+                            onChange={(e) => {
+                              setSettingsFamilyCode(normalizeInviteCode(e.target.value));
+                              if (familyJoinError) setFamilyJoinError('');
+                            }}
                             placeholder="CAT7K9"
                             className="w-full min-h-[40px] px-3 rounded-xl bg-white dark:bg-[#101714] border border-black/10 dark:border-white/15 text-xs font-mono-num uppercase tracking-wider outline-none focus:border-[#2F6B4F]"
                           />
+                          {familyJoinError && (
+                            <div
+                              role="alert"
+                              className="w-full rounded-xl bg-rose-500/10 border border-rose-500/30 px-3 py-2 text-xs sm:text-sm font-semibold text-rose-700 dark:text-rose-300 leading-relaxed break-words"
+                            >
+                              {familyJoinError}
+                            </div>
+                          )}
                           <button
                             type="button"
                             disabled={settingsFamilyBusy || settingsFamilyCode.length < 6 || !onJoinFamilyRoom}
                             onClick={async () => {
                               if (!onJoinFamilyRoom) return;
+                              setFamilyJoinError('');
                               setSettingsFamilyBusy(true);
                               try {
                                 await onJoinFamilyRoom(settingsFamilyCode);
                                 setSettingsFamilyCode('');
-                                notify(
-                                  isEn ? 'Joined family home!' : 'เข้าร่วมบ้านครอบครัวเรียบร้อยแล้ว!'
-                                );
                               } catch (err) {
-                                notify(err instanceof Error ? err.message : String(err));
+                                const msg = err instanceof Error ? err.message : String(err);
+                                setFamilyJoinError(msg);
+                                notify(msg);
                               } finally {
                                 setSettingsFamilyBusy(false);
                               }
                             }}
                             className="w-full min-h-[40px] rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold disabled:opacity-50"
                           >
-                            {isEn ? 'Join Home' : 'เข้าร่วมบ้านครอบครัว'}
+                            {isEn ? 'Request to Join' : 'ขอเข้าร่วมบ้าน'}
                           </button>
                         </div>
                       </div>

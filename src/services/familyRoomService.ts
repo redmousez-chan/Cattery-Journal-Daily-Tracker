@@ -6,12 +6,14 @@ import {
   doc,
   getDoc,
   getDocs,
+  limit,
   onSnapshot,
   query,
   serverTimestamp,
   setDoc,
   updateDoc,
   where,
+  writeBatch,
   type Timestamp,
   type Unsubscribe,
 } from 'firebase/firestore';
@@ -24,16 +26,31 @@ import {
 import type {
   CatCoat,
   FamilyCheerMessage,
+  FamilyJoinRequest,
   FamilyMemberProfile,
   FamilyPrivacySettings,
   FamilyRoom,
   FamilySharedGoal,
   LifeDimension,
+  PendingFamilyJoinState,
   SecretCatId,
 } from '../types/journal';
 
 export const FAMILY_ROOMS_COLLECTION = 'familyRooms';
 export const FAMILY_INVITES_COLLECTION = 'familyInvites';
+export const FAMILY_JOIN_REQUESTS_SUBCOLLECTION = 'joinRequests';
+export const MAX_FAMILY_MEMBERS = 7;
+
+export function getApprovedFamilyMembers(room: FamilyRoom | null | undefined): FamilyMemberProfile[] {
+  if (!room) return [];
+  return Object.values(room.members || {}).filter((m) => m && m.status !== 'pending');
+}
+
+export function getApprovedFamilyMemberCount(room: FamilyRoom | null | undefined): number {
+  if (!room) return 0;
+  const approvedList = getApprovedFamilyMembers(room);
+  return approvedList.length > 0 ? approvedList.length : (room.memberIds || []).length;
+}
 
 export const DEFAULT_FAMILY_PRIVACY: FamilyPrivacySettings = {
   shareMood: true,
@@ -123,8 +140,9 @@ function sanitizeMemberProfile(profile: FamilyMemberProfile): FamilyMemberProfil
   const clean: FamilyMemberProfile = {
     uid: String(profile.uid || '').slice(0, 128),
     displayName: String(profile.displayName || 'สมาชิกบ้านแมว').trim().slice(0, 60) || 'สมาชิกบ้านแมว',
-    avatarEmoji: String(profile.avatarEmoji || '🐱').slice(0, 8),
+    avatarEmoji: String(profile.avatarEmoji || '🐱').slice(0, 16) || '🐱',
     role: profile.role === 'owner' ? 'owner' : 'member',
+    status: profile.status === 'pending' ? 'pending' : 'approved',
     joinedAt: profile.joinedAt || new Date().toISOString(),
     privacy,
     lastActiveAt: profile.lastActiveAt || new Date().toISOString(),
@@ -299,6 +317,7 @@ export async function createCloudFamilyRoom(
       roomId,
       roomName: cleanName,
       ownerId: user.uid,
+      memberCount: 1,
       createdAt: serverTimestamp(),
     });
   } catch (error) {
@@ -326,11 +345,55 @@ export async function createCloudFamilyRoom(
   };
 }
 
-export async function joinCloudFamilyRoomByCode(
+function hydrateJoinRequestDoc(
+  data: Record<string, unknown>,
+  fallbackRoomId: string,
+  fallbackUid: string
+): FamilyJoinRequest {
+  const safe = data && typeof data === 'object' && !Array.isArray(data) ? data : {};
+  const rawProfile =
+    safe.profile && typeof safe.profile === 'object' && !Array.isArray(safe.profile)
+      ? (safe.profile as FamilyMemberProfile)
+      : ({
+          uid: String(safe.uid || fallbackUid),
+          displayName: String(safe.displayName || 'สมาชิกบ้านแมว'),
+          avatarEmoji: String(safe.avatarEmoji || '🐱'),
+          role: 'member',
+          status: 'pending',
+          joinedAt: extractIsoTimestamp(safe.createdAt),
+          privacy: { ...DEFAULT_FAMILY_PRIVACY },
+          lastActiveAt: extractIsoTimestamp(safe.updatedAt),
+        } as FamilyMemberProfile);
+
+  return {
+    uid: String(safe.uid || fallbackUid),
+    roomId: String(safe.roomId || fallbackRoomId),
+    inviteCode: String(safe.inviteCode || ''),
+    roomName: String(safe.roomName || 'บ้านครอบครัวของเรา'),
+    displayName: String(safe.displayName || rawProfile.displayName || 'สมาชิกบ้านแมว'),
+    avatarEmoji: String(safe.avatarEmoji || rawProfile.avatarEmoji || '🐱'),
+    status: 'pending',
+    profile: rawProfile,
+    createdAt: extractIsoTimestamp(safe.createdAt),
+    updatedAt: extractIsoTimestamp(safe.updatedAt),
+  };
+}
+
+export type RequestJoinFamilyResult =
+  | { outcome: 'already_member'; room: FamilyRoom }
+  | { outcome: 'pending'; pending: PendingFamilyJoinState };
+
+/**
+ * Host Approval Join Flow:
+ * Validates the 6-character invite code and submits a pending join request under
+ * /familyRooms/{roomId}/joinRequests/{uid} without granting read/write access to the room.
+ * If the user is already an approved member/owner of that room, reconnects them directly.
+ */
+export async function requestJoinCloudFamilyRoomByCode(
   user: CloudUserProfile,
   rawInviteCode: string,
   memberProfile: FamilyMemberProfile
-): Promise<FamilyRoom> {
+): Promise<RequestJoinFamilyResult> {
   if (!db) {
     throw new Error('Firebase Firestore is not configured.');
   }
@@ -341,12 +404,21 @@ export async function joinCloudFamilyRoomByCode(
 
   const invitePath = `${FAMILY_INVITES_COLLECTION}/${code}`;
   let roomId = '';
+  let roomName = 'บ้านครอบครัวของเรา';
+  let ownerId = '';
+  let inviteMemberCount: number | null = null;
   try {
     const inviteSnap = await getDoc(doc(db, FAMILY_INVITES_COLLECTION, code));
     if (!inviteSnap.exists()) {
       throw new Error('ไม่พบบ้านครอบครัวจากรหัสนี้ กรุณาตรวจสอบรหัสอีกครั้ง');
     }
-    roomId = String(inviteSnap.data()?.roomId || '');
+    const invData = inviteSnap.data() || {};
+    roomId = String(invData.roomId || '');
+    roomName = String(invData.roomName || 'บ้านครอบครัวของเรา').slice(0, 80);
+    ownerId = String(invData.ownerId || '');
+    if (typeof invData.memberCount === 'number' && Number.isFinite(invData.memberCount)) {
+      inviteMemberCount = Math.floor(invData.memberCount);
+    }
   } catch (error) {
     if (error instanceof Error && error.message.includes('ไม่พบบ้านครอบครัว')) {
       throw error;
@@ -358,37 +430,347 @@ export async function joinCloudFamilyRoomByCode(
     throw new Error('รหัสเชิญไม่สมบูรณ์');
   }
 
-  const roomPath = `${FAMILY_ROOMS_COLLECTION}/${roomId}`;
+  // If the user is already the Host or an already-approved member of this house, reconnect cleanly
   const roomRef = doc(db, FAMILY_ROOMS_COLLECTION, roomId);
+  try {
+    const existingRoomSnap = await getDoc(roomRef);
+    if (existingRoomSnap.exists()) {
+      const hydrated = hydrateRoomDoc(existingRoomSnap.data() as Record<string, unknown>);
+      if (hydrated.ownerId === user.uid || hydrated.memberIds.includes(user.uid)) {
+        return { outcome: 'already_member', room: hydrated };
+      }
+    }
+  } catch {
+    // Expected PERMISSION_DENIED for non-members (zero-trust isolation) — proceed to check quota & submit pending request
+  }
+
+  if (ownerId && ownerId === user.uid) {
+    throw new Error('คุณเป็นเจ้าของบ้านหลังนี้อยู่แล้ว');
+  }
+
+  if (inviteMemberCount !== null && inviteMemberCount >= MAX_FAMILY_MEMBERS) {
+    throw new Error('บ้านนี้มีสมาชิกครบ 7 คนแล้ว ไม่สามารถเข้าร่วมเพิ่มได้');
+  }
+
+  const nowIso = new Date().toISOString();
   const sanitizedMember = sanitizeMemberProfile({
     ...memberProfile,
     uid: user.uid,
     role: 'member',
-    joinedAt: new Date().toISOString(),
-    lastActiveAt: new Date().toISOString(),
+    status: 'pending',
+    joinedAt: nowIso,
+    lastActiveAt: nowIso,
   });
 
-  // Add self via updateDoc (allowed by Action B even before reading the room)
+  const requestPath = `${FAMILY_ROOMS_COLLECTION}/${roomId}/${FAMILY_JOIN_REQUESTS_SUBCOLLECTION}/${user.uid}`;
+  const requestRef = doc(
+    db,
+    FAMILY_ROOMS_COLLECTION,
+    roomId,
+    FAMILY_JOIN_REQUESTS_SUBCOLLECTION,
+    user.uid
+  );
+
+  // If a prior request doc exists from this user, return pending cleanly
   try {
-    await updateDoc(roomRef, {
-      memberIds: arrayUnion(user.uid),
-      [`members.${user.uid}`]: stripUndefinedDeep(sanitizedMember),
+    const existingReq = await getDoc(requestRef);
+    if (existingReq.exists()) {
+      return {
+        outcome: 'pending',
+        pending: {
+          roomId,
+          inviteCode: code,
+          roomName,
+          requestedAt: extractIsoTimestamp(existingReq.data()?.createdAt),
+        },
+      };
+    }
+  } catch {
+    // Ignore if unreadable/missing
+  }
+
+  try {
+    await setDoc(requestRef, {
+      uid: user.uid,
+      roomId,
+      inviteCode: code,
+      roomName,
+      displayName: sanitizedMember.displayName,
+      avatarEmoji: sanitizedMember.avatarEmoji,
+      status: 'pending',
+      profile: stripUndefinedDeep(sanitizedMember),
+      createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
     });
   } catch (error) {
-    // If user is already in room, Action A still allows updating own member profile
+    const errCode =
+      error && typeof error === 'object' && 'code' in error
+        ? String((error as { code?: unknown }).code)
+        : '';
+    if (errCode === 'permission-denied' || errCode.includes('permission-denied')) {
+      throw new Error('บ้านนี้มีสมาชิกครบ 7 คนแล้ว ไม่สามารถเข้าร่วมเพิ่มได้');
+    }
+    handleFirestoreError(error, OperationType.CREATE, requestPath);
+  }
+
+  return {
+    outcome: 'pending',
+    pending: {
+      roomId,
+      inviteCode: code,
+      roomName,
+      requestedAt: nowIso,
+    },
+  };
+}
+
+export async function joinCloudFamilyRoomByCode(
+  user: CloudUserProfile,
+  rawInviteCode: string,
+  memberProfile: FamilyMemberProfile
+): Promise<FamilyRoom> {
+  const res = await requestJoinCloudFamilyRoomByCode(user, rawInviteCode, memberProfile);
+  if (res.outcome === 'already_member') {
+    return res.room;
+  }
+  throw new Error('ส่งคำขอเข้าร่วมแล้ว รอเจ้าของบ้านอนุมัติ');
+}
+
+export async function cancelCloudFamilyJoinRequest(
+  roomId: string,
+  uid: string
+): Promise<void> {
+  if (!db || !roomId || !uid) return;
+  const requestPath = `${FAMILY_ROOMS_COLLECTION}/${roomId}/${FAMILY_JOIN_REQUESTS_SUBCOLLECTION}/${uid}`;
+  try {
+    await deleteDoc(
+      doc(db, FAMILY_ROOMS_COLLECTION, roomId, FAMILY_JOIN_REQUESTS_SUBCOLLECTION, uid)
+    );
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, requestPath);
+  }
+}
+
+export async function getCloudFamilyRoomIfMember(roomId: string): Promise<FamilyRoom | null> {
+  if (!db || !roomId) return null;
+  try {
+    const snap = await getDoc(doc(db, FAMILY_ROOMS_COLLECTION, roomId));
+    if (!snap.exists()) return null;
+    return hydrateRoomDoc(snap.data() as Record<string, unknown>);
+  } catch {
+    return null;
+  }
+}
+
+export function subscribeMyPendingFamilyJoinRequest(
+  roomId: string,
+  uid: string,
+  onStatusChange: (req: FamilyJoinRequest | null) => void,
+  onError?: (err: Error) => void
+): Unsubscribe {
+  if (!db || !roomId || !uid) return () => {};
+  const requestPath = `${FAMILY_ROOMS_COLLECTION}/${roomId}/${FAMILY_JOIN_REQUESTS_SUBCOLLECTION}/${uid}`;
+  const reqRef = doc(
+    db,
+    FAMILY_ROOMS_COLLECTION,
+    roomId,
+    FAMILY_JOIN_REQUESTS_SUBCOLLECTION,
+    uid
+  );
+  return onSnapshot(
+    reqRef,
+    (snap) => {
+      if (!snap.exists()) {
+        onStatusChange(null);
+        return;
+      }
+      onStatusChange(
+        hydrateJoinRequestDoc(snap.data() as Record<string, unknown>, roomId, uid)
+      );
+    },
+    (error) => {
+      try {
+        handleFirestoreError(error, OperationType.GET, requestPath);
+      } catch (wrapped) {
+        onError?.(wrapped instanceof Error ? wrapped : new Error(String(wrapped)));
+      }
+    }
+  );
+}
+
+export function subscribeCloudFamilyJoinRequests(
+  roomId: string,
+  onUpdate: (requests: FamilyJoinRequest[]) => void,
+  onError?: (err: Error) => void
+): Unsubscribe {
+  if (!db || !roomId) return () => {};
+  const path = `${FAMILY_ROOMS_COLLECTION}/${roomId}/${FAMILY_JOIN_REQUESTS_SUBCOLLECTION}`;
+  const q = query(
+    collection(db, FAMILY_ROOMS_COLLECTION, roomId, FAMILY_JOIN_REQUESTS_SUBCOLLECTION),
+    limit(25)
+  );
+  return onSnapshot(
+    q,
+    (snap) => {
+      const items = snap.docs
+        .map((d) =>
+          hydrateJoinRequestDoc(d.data() as Record<string, unknown>, roomId, d.id)
+        )
+        .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+      onUpdate(items);
+    },
+    (error) => {
+      try {
+        handleFirestoreError(error, OperationType.LIST, path);
+      } catch (wrapped) {
+        onError?.(wrapped instanceof Error ? wrapped : new Error(String(wrapped)));
+      }
+    }
+  );
+}
+
+export async function approveCloudFamilyJoinRequest(
+  room: FamilyRoom,
+  request: FamilyJoinRequest
+): Promise<FamilyMemberProfile> {
+  if (!db || !room?.roomId || !request?.uid) {
+    throw new Error('Firebase Firestore is not configured.');
+  }
+  const currentCount = getApprovedFamilyMemberCount(room);
+  const alreadyMember = (room.memberIds || []).includes(request.uid);
+  if (!alreadyMember && currentCount >= MAX_FAMILY_MEMBERS) {
+    throw new Error('สมาชิกครบ 7/7 คนแล้ว ลบสมาชิกเก่าออกก่อนจึงจะอนุมัติคนใหม่ได้');
+  }
+
+  const nowIso = new Date().toISOString();
+  const approvedProfile = sanitizeMemberProfile({
+    ...(request.profile || ({} as FamilyMemberProfile)),
+    uid: request.uid,
+    displayName: request.displayName || request.profile?.displayName || 'สมาชิกบ้านแมว',
+    avatarEmoji: request.avatarEmoji || request.profile?.avatarEmoji || '🐱',
+    role: 'member',
+    status: 'approved',
+    joinedAt: nowIso,
+    lastActiveAt: nowIso,
+    privacy: request.profile?.privacy || { ...DEFAULT_FAMILY_PRIVACY },
+  });
+
+  const roomRef = doc(db, FAMILY_ROOMS_COLLECTION, room.roomId);
+  const reqRef = doc(
+    db,
+    FAMILY_ROOMS_COLLECTION,
+    room.roomId,
+    FAMILY_JOIN_REQUESTS_SUBCOLLECTION,
+    request.uid
+  );
+  const roomPath = `${FAMILY_ROOMS_COLLECTION}/${room.roomId}`;
+  const nextMemberCount = alreadyMember
+    ? Math.min(MAX_FAMILY_MEMBERS, (room.memberIds || []).length)
+    : Math.min(MAX_FAMILY_MEMBERS, (room.memberIds || []).length + 1);
+
+  let inviteRefToSync: ReturnType<typeof doc> | null = null;
+  if (room.inviteCode) {
+    try {
+      const candidateRef = doc(db, FAMILY_INVITES_COLLECTION, room.inviteCode);
+      const invSnap = await getDoc(candidateRef);
+      if (invSnap.exists()) {
+        inviteRefToSync = candidateRef;
+      }
+    } catch {
+      // Proceed without invite sync if invite lookup fails
+    }
+  }
+
+  const batch = writeBatch(db);
+  batch.update(roomRef, {
+    memberIds: arrayUnion(request.uid),
+    [`members.${request.uid}`]: stripUndefinedDeep(approvedProfile),
+    updatedAt: serverTimestamp(),
+  });
+  batch.delete(reqRef);
+  if (inviteRefToSync) {
+    batch.update(inviteRefToSync, { memberCount: nextMemberCount });
+  }
+
+  try {
+    await batch.commit();
+  } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, roomPath);
   }
 
-  // Now user is in memberIds, so we can fetch the full room cleanly
-  try {
-    const roomSnap = await getDoc(roomRef);
-    if (!roomSnap.exists()) {
-      throw new Error('ไม่พบข้อมูลห้องครอบครัว');
+  return approvedProfile;
+}
+
+export async function removeCloudFamilyMember(
+  room: FamilyRoom,
+  targetUid: string
+): Promise<void> {
+  if (!db || !room?.roomId || !targetUid) return;
+  if (targetUid === room.ownerId) {
+    throw new Error('ไม่สามารถลบเจ้าของบ้านออกจากรายชื่อสมาชิกได้');
+  }
+  const remainingMemberIds = (room.memberIds || []).filter((id) => id !== targetUid);
+  if (remainingMemberIds.length === 0) return;
+
+  const nextMembers: Record<string, FamilyMemberProfile> = {};
+  for (const [memberKey, profile] of Object.entries(room.members || {})) {
+    if (memberKey !== targetUid) {
+      nextMembers[memberKey] = profile;
     }
-    return hydrateRoomDoc(roomSnap.data() as Record<string, unknown>);
+  }
+  if (Object.keys(nextMembers).length === 0) return;
+
+  const roomPath = `${FAMILY_ROOMS_COLLECTION}/${room.roomId}`;
+  const roomRef = doc(db, FAMILY_ROOMS_COLLECTION, room.roomId);
+
+  let inviteRefToSync: ReturnType<typeof doc> | null = null;
+  if (room.inviteCode) {
+    try {
+      const candidateRef = doc(db, FAMILY_INVITES_COLLECTION, room.inviteCode);
+      const invSnap = await getDoc(candidateRef);
+      if (invSnap.exists()) {
+        inviteRefToSync = candidateRef;
+      }
+    } catch {
+      // Proceed without invite sync if invite lookup fails
+    }
+  }
+
+  const batch = writeBatch(db);
+  batch.update(roomRef, {
+    memberIds: arrayRemove(targetUid),
+    members: stripUndefinedDeep(nextMembers),
+    updatedAt: serverTimestamp(),
+  });
+  if (inviteRefToSync) {
+    batch.update(inviteRefToSync, { memberCount: remainingMemberIds.length });
+  }
+
+  try {
+    await batch.commit();
   } catch (error) {
-    handleFirestoreError(error, OperationType.GET, roomPath);
+    handleFirestoreError(error, OperationType.UPDATE, roomPath);
+  }
+}
+
+export async function rejectCloudFamilyJoinRequest(
+  roomId: string,
+  requesterUid: string
+): Promise<void> {
+  if (!db || !roomId || !requesterUid) return;
+  const reqPath = `${FAMILY_ROOMS_COLLECTION}/${roomId}/${FAMILY_JOIN_REQUESTS_SUBCOLLECTION}/${requesterUid}`;
+  try {
+    await deleteDoc(
+      doc(
+        db,
+        FAMILY_ROOMS_COLLECTION,
+        roomId,
+        FAMILY_JOIN_REQUESTS_SUBCOLLECTION,
+        requesterUid
+      )
+    );
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, reqPath);
   }
 }
 
@@ -603,8 +985,26 @@ export async function leaveCloudFamilyRoom(
     }
   }
 
+  let inviteRefToSync: ReturnType<typeof doc> | null = null;
+  if (room.inviteCode) {
+    try {
+      const candidateRef = doc(db, FAMILY_INVITES_COLLECTION, room.inviteCode);
+      const invSnap = await getDoc(candidateRef);
+      if (invSnap.exists()) {
+        inviteRefToSync = candidateRef;
+      }
+    } catch {
+      // Proceed without invite sync if invite lookup fails
+    }
+  }
+
   try {
-    await updateDoc(doc(db, FAMILY_ROOMS_COLLECTION, room.roomId), updatePayload);
+    const batch = writeBatch(db);
+    batch.update(doc(db, FAMILY_ROOMS_COLLECTION, room.roomId), updatePayload);
+    if (inviteRefToSync) {
+      batch.update(inviteRefToSync, { memberCount: remainingMemberIds.length });
+    }
+    await batch.commit();
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, roomPath);
   }

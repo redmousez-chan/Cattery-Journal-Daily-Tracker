@@ -96,7 +96,7 @@
         },
         "memberIds": {
           "type": "array",
-          "description": "List of Firebase Auth UIDs belonging to this family room (max 12)."
+          "description": "List of approved Firebase Auth UIDs belonging to this family room (max 7, including Host)."
         },
         "members": {
           "type": "object",
@@ -198,6 +198,10 @@
           "maxLength": 128,
           "pattern": "^[a-zA-Z0-9_\\-]+$"
         },
+        "memberCount": {
+          "type": "number",
+          "description": "Current approved member count (1..7, including Host) atomically synced on room membership changes so requesters can be notified if the home is full without reading FamilyRoom."
+        },
         "createdAt": {
           "type": "string",
           "format": "date-time",
@@ -210,6 +214,83 @@
         "roomName",
         "ownerId",
         "createdAt"
+      ]
+    },
+    "FamilyJoinRequest": {
+      "title": "FamilyJoinRequest",
+      "description": "Pending join request created by a verified user with a valid 6-character invite code, awaiting Host approval before access to the FamilyRoom is granted.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID of the requester; must match document ID and request.auth.uid.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "roomId": {
+          "type": "string",
+          "description": "Target FamilyRoom document ID matching the parent path and invite lookup.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "inviteCode": {
+          "type": "string",
+          "description": "Valid 6-12 character uppercase invite code verified against /familyInvites/{inviteCode}.",
+          "minLength": 6,
+          "maxLength": 12,
+          "pattern": "^[A-Z0-9]+$"
+        },
+        "roomName": {
+          "type": "string",
+          "description": "Display name of the target family home copied from the invite record.",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Requester nickname displayed to the Host in the Pending Requests list.",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "avatarEmoji": {
+          "type": "string",
+          "description": "Requester avatar emoji displayed alongside their nickname.",
+          "minLength": 1,
+          "maxLength": 16
+        },
+        "status": {
+          "type": "string",
+          "enum": ["pending"],
+          "description": "Always 'pending' while awaiting Host approval; document is removed upon approval, rejection, or cancellation."
+        },
+        "profile": {
+          "type": "object",
+          "description": "Sanitized FamilyMemberProfile payload promoted into FamilyRoom.members upon Host approval."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the join request was submitted."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp matching createdAt on creation."
+        }
+      },
+      "required": [
+        "uid",
+        "roomId",
+        "inviteCode",
+        "roomName",
+        "displayName",
+        "avatarEmoji",
+        "status",
+        "profile",
+        "createdAt",
+        "updatedAt"
       ]
     }
   },
@@ -230,13 +311,19 @@
       "schema": {
         "$ref": "#/entities/FamilyRoom"
       },
-      "description": "Member-isolated Family & Couple Co-op Space document for shared goals, opted-in moods, and family secret cats."
+      "description": "Member-isolated Family & Couple Co-op Space document for approved members only (shared goals, opted-in moods, and family secret cats)."
+    },
+    "/familyRooms/{roomId}/joinRequests/{requesterUid}": {
+      "schema": {
+        "$ref": "#/entities/FamilyJoinRequest"
+      },
+      "description": "Host-approval join requests subcollection. Pending requesters can create, read, and cancel only their own request without reading any FamilyRoom data; only the room Host can list, approve, or reject requests."
     },
     "/familyInvites/{inviteCode}": {
       "schema": {
         "$ref": "#/entities/FamilyInvite"
       },
-      "description": "Non-listable exact-match invite code lookup table for joining a FamilyRoom."
+      "description": "Non-listable exact-match invite code lookup table for requesting to join a FamilyRoom."
     }
   }
 }

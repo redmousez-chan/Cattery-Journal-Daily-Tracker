@@ -102,6 +102,13 @@ import {
 } from './services/healthConnectService';
 import { syncScheduledPhoneNotifications } from './services/nativeNotifications';
 import {
+  doesEntryOccurOnDate,
+  findDueEntryNotification,
+  formatRecurrenceBadge,
+  formatRemindBeforeLabel,
+  isRecurringEntry,
+} from './utils/recurrence';
+import {
   DashboardView,
   type DirectFeatureHeaderConfig,
   type PlannerLaunchTarget,
@@ -166,21 +173,30 @@ import { ErrorBoundary } from './components/ErrorBoundary';
 import {
   DEFAULT_FAMILY_PRIVACY,
   FAMILY_PARK_TREAT_COST,
+  MAX_FAMILY_MEMBERS,
   applyCoopGoalCheckIn,
   applyFamilyCheer,
   applySharedFamilyCatCare,
   applySharedFamilyGoalCatCare,
+  approveCloudFamilyJoinRequest,
   buildSharedCoopGoal,
+  cancelCloudFamilyJoinRequest,
   cleanupUserCloudFamilyRoomsOnReset,
   clearGuestUserId,
   createCloudFamilyRoom,
   createLocalFallbackRoom,
   findUserCloudFamilyRoom,
+  getApprovedFamilyMemberCount,
+  getCloudFamilyRoomIfMember,
   getOrCreateGuestUserId,
-  joinCloudFamilyRoomByCode,
   leaveCloudFamilyRoom,
   persistCloudRoomExtras,
+  rejectCloudFamilyJoinRequest,
+  removeCloudFamilyMember,
+  requestJoinCloudFamilyRoomByCode,
+  subscribeCloudFamilyJoinRequests,
   subscribeCloudFamilyRoom,
+  subscribeMyPendingFamilyJoinRequest,
   syncCloudMemberProfile,
 } from './services/familySyncService';
 import type {
@@ -190,6 +206,7 @@ import type {
   CatCoat,
   FamilyCalendarItem,
   FamilyHouseListItem,
+  FamilyJoinRequest,
   FamilyMemberProfile,
   FamilyRoom,
   FamilySharedGoal,
@@ -371,6 +388,7 @@ export default function App() {
     updateFamilyPrivacy,
     setFamilyAvatarEmoji,
     setFamilyRoomLink,
+    setPendingFamilyJoin,
     setLocalFamilyRoom,
     unlockFamilySecretCats,
     syncProGiftCat,
@@ -508,6 +526,8 @@ export default function App() {
   const skipNextAutoPushRef = useRef(false);
   const lastSyncedSignatureRef = useRef<string | null>(null);
   const [cloudFamilyRoom, setCloudFamilyRoom] = useState<FamilyRoom | null>(null);
+  const [pendingFamilyJoinRequests, setPendingFamilyJoinRequests] = useState<FamilyJoinRequest[]>([]);
+  const selfCancelingFamilyRequestRef = useRef(false);
   const lastMemberSyncSigRef = useRef<string>('');
   const latestStateRef = useRef(state);
   latestStateRef.current = state;
@@ -663,6 +683,14 @@ export default function App() {
             titleTh: periodEnabled ? 'อารมณ์ & รอบเดือน' : 'อารมณ์ประจำวัน',
             titleEn: periodEnabled ? 'Mood & Cycle' : 'Daily Mood',
             emoji: '😊',
+            returnTab: defaultReturnTab,
+          };
+        } else if (target.horizon === 'appointments') {
+          resolvedDirect = {
+            id: 'appointments',
+            titleTh: 'นัดหมาย & แจ้งเตือน',
+            titleEn: 'Appointments & Reminders',
+            emoji: '📅',
             returnTab: defaultReturnTab,
           };
         } else if (target.diaryMode) {
@@ -883,6 +911,7 @@ export default function App() {
 
   // Live scheduled note notifications & gentle older-sister goal reminders + persistent daily mute
   const [activeNotification, setActiveNotification] = useState<BuJoEntry | null>(null);
+  const [activeNotificationOccDate, setActiveNotificationOccDate] = useState<string | null>(null);
   const [activeGoalReminder, setActiveGoalReminder] = useState<{
     goal: Goal;
     message: string;
@@ -1083,6 +1112,84 @@ export default function App() {
     return () => unsub();
   }, [cloudUser, state.familyRoomId]);
 
+  // Live Firestore subscription for Host's Pending Join Requests queue
+  useEffect(() => {
+    if (!cloudUser || !cloudFamilyRoom || cloudFamilyRoom.ownerId !== cloudUser.uid) {
+      setPendingFamilyJoinRequests([]);
+      return;
+    }
+    const unsub = subscribeCloudFamilyJoinRequests(
+      cloudFamilyRoom.roomId,
+      (requests) => {
+        setPendingFamilyJoinRequests(requests);
+      },
+      () => {
+        // Ignore transient offline errors
+      }
+    );
+    return () => unsub();
+  }, [cloudUser, cloudFamilyRoom?.roomId, cloudFamilyRoom?.ownerId]);
+
+  // Live Firestore subscription for Requester's own Pending Join Request
+  useEffect(() => {
+    const pending = state.pendingFamilyJoin;
+    if (!cloudUser || !pending?.roomId || cloudFamilyRoom) {
+      return;
+    }
+    let active = true;
+    const unsub = subscribeMyPendingFamilyJoinRequest(
+      pending.roomId,
+      cloudUser.uid,
+      (reqDoc) => {
+        if (!active || reqDoc) return;
+        // Request doc disappeared: either canceled by self, approved by Host, or rejected by Host
+        if (selfCancelingFamilyRequestRef.current) {
+          selfCancelingFamilyRequestRef.current = false;
+          return;
+        }
+        void getCloudFamilyRoomIfMember(pending.roomId).then((approvedRoom) => {
+          if (!active) return;
+          if (approvedRoom && approvedRoom.memberIds.includes(cloudUser.uid)) {
+            setCloudFamilyRoom(approvedRoom);
+            setFamilyRoomLink(approvedRoom.roomId, approvedRoom.inviteCode);
+            setPendingFamilyJoin(null);
+            showActionToast(
+              state.language === 'en'
+                ? `Welcome to "${approvedRoom.roomName}"!`
+                : `เจ้าของบ้านอนุมัติแล้ว! ยินดีต้อนรับสู่ "${approvedRoom.roomName}"`,
+              state.language === 'en'
+                ? 'Your join request was approved by the host.'
+                : 'คุณเข้าสู่พื้นที่ครอบครัวเรียบร้อยแล้ว'
+            );
+          } else {
+            setPendingFamilyJoin(null);
+            showActionToast(
+              state.language === 'en'
+                ? 'Join request was declined'
+                : 'คำขอเข้าร่วมบ้านไม่ได้รับการอนุมัติ',
+              pending.roomName
+            );
+          }
+        });
+      },
+      () => {
+        // Ignore transient offline errors
+      }
+    );
+    return () => {
+      active = false;
+      unsub();
+    };
+  }, [
+    cloudUser,
+    cloudFamilyRoom,
+    state.pendingFamilyJoin,
+    state.language,
+    setFamilyRoomLink,
+    setPendingFamilyJoin,
+    showActionToast,
+  ]);
+
   // Auto-unlock any Family Secret Cats earned by the household into user's Cat Sanctuary
   useEffect(() => {
     const unlockedIds = activeFamilyRoom?.unlockedFamilySecretCats;
@@ -1217,19 +1324,102 @@ export default function App() {
       }
       const memberProfile = buildCurrentMemberProfile('member');
       skipFamilyAutoDiscoverRef.current = false;
-      const joined = await joinCloudFamilyRoomByCode(user, inviteCode, memberProfile);
-      setCloudFamilyRoom(joined);
-      setFamilyRoomLink(joined.roomId, joined.inviteCode);
+      const result = await requestJoinCloudFamilyRoomByCode(user, inviteCode, memberProfile);
+      if (result.outcome === 'already_member') {
+        setCloudFamilyRoom(result.room);
+        setFamilyRoomLink(result.room.roomId, result.room.inviteCode);
+        setPendingFamilyJoin(null);
+        showActionToast(
+          state.language === 'en'
+            ? `Welcome back to "${result.room.roomName}"!`
+            : `ยินดีต้อนรับกลับสู่ "${result.room.roomName}"!`,
+          state.language === 'en'
+            ? 'Your shared goals and family cats are now synced'
+            : 'เชื่อมต่อบ้านครอบครัวของคุณเรียบร้อยแล้ว'
+        );
+      } else {
+        selfCancelingFamilyRequestRef.current = false;
+        setPendingFamilyJoin(result.pending);
+        showActionToast(
+          state.language === 'en'
+            ? 'Join request sent'
+            : 'ส่งคำขอแล้ว รอเจ้าของบ้านอนุมัติ',
+          state.language === 'en'
+            ? `Waiting for the host of "${result.pending.roomName}" to approve.`
+            : `รอเจ้าของบ้าน "${result.pending.roomName}" กดยืนยันการเข้าร่วม`
+        );
+      }
+    },
+    [
+      buildCurrentMemberProfile,
+      cloudUser,
+      setCloudSyncMeta,
+      setFamilyRoomLink,
+      setPendingFamilyJoin,
+      showActionToast,
+      state.language,
+    ]
+  );
+
+  const handleCancelPendingFamilyJoin = useCallback(async () => {
+    const pending = state.pendingFamilyJoin;
+    selfCancelingFamilyRequestRef.current = true;
+    try {
+      if (cloudUser && pending?.roomId) {
+        await cancelCloudFamilyJoinRequest(pending.roomId, cloudUser.uid);
+      }
+    } finally {
+      setPendingFamilyJoin(null);
+    }
+    showActionToast(
+      state.language === 'en' ? 'Join request canceled' : 'ยกเลิกคำขอเข้าร่วมบ้านแล้ว'
+    );
+  }, [cloudUser, setPendingFamilyJoin, showActionToast, state.language, state.pendingFamilyJoin]);
+
+  const handleApproveFamilyJoinRequest = useCallback(
+    async (req: FamilyJoinRequest) => {
+      if (!cloudFamilyRoom || !cloudUser || cloudFamilyRoom.ownerId !== cloudUser.uid) return;
+      const approvedProfile = await approveCloudFamilyJoinRequest(cloudFamilyRoom, req);
+      const nowIso = new Date().toISOString();
+      setCloudFamilyRoom((prev) => {
+        if (!prev || prev.roomId !== cloudFamilyRoom.roomId) return prev;
+        const nextIds = prev.memberIds.includes(req.uid)
+          ? prev.memberIds
+          : [...prev.memberIds, req.uid];
+        return {
+          ...prev,
+          memberIds: nextIds,
+          members: {
+            ...(prev.members || {}),
+            [req.uid]: approvedProfile,
+          },
+          updatedAt: nowIso,
+        };
+      });
+      setPendingFamilyJoinRequests((prev) => prev.filter((item) => item.uid !== req.uid));
       showActionToast(
         state.language === 'en'
-          ? `Welcome to "${joined.roomName}"!`
-          : `ยินดีต้อนรับสู่ "${joined.roomName}"!`,
+          ? `Approved ${approvedProfile.displayName}`
+          : `อนุมัติ "${approvedProfile.displayName}" เข้าบ้านแล้ว`,
         state.language === 'en'
-          ? 'Your shared goals and family cats are now synced'
-          : 'พร้อมช่วยกันทำเป้าหมายและปลดล็อกแมวครอบครัวไปด้วยกันแล้ว'
+          ? 'They are now listed in Home Members.'
+          : 'ย้ายเข้าสู่รายชื่อสมาชิกในบ้านเรียบร้อยแล้ว'
       );
     },
-    [buildCurrentMemberProfile, cloudUser, setCloudSyncMeta, setFamilyRoomLink, showActionToast, state.language]
+    [cloudFamilyRoom, cloudUser, showActionToast, state.language]
+  );
+
+  const handleRejectFamilyJoinRequest = useCallback(
+    async (req: FamilyJoinRequest) => {
+      if (!cloudFamilyRoom || !cloudUser || cloudFamilyRoom.ownerId !== cloudUser.uid) return;
+      await rejectCloudFamilyJoinRequest(cloudFamilyRoom.roomId, req.uid);
+      setPendingFamilyJoinRequests((prev) => prev.filter((item) => item.uid !== req.uid));
+      showActionToast(
+        state.language === 'en' ? 'Join request declined' : 'ปฏิเสธคำขอเข้าร่วมแล้ว',
+        req.displayName
+      );
+    },
+    [cloudFamilyRoom, cloudUser, showActionToast, state.language]
   );
 
   const handleLeaveFamilyRoom = useCallback(async () => {
@@ -1237,6 +1427,7 @@ export default function App() {
     if (isFamilyCloudMode && cloudFamilyRoom && cloudUser) {
       await leaveCloudFamilyRoom(cloudFamilyRoom, cloudUser.uid);
       setCloudFamilyRoom(null);
+      setPendingFamilyJoinRequests([]);
       setFamilyRoomLink(undefined, undefined);
     } else {
       setLocalFamilyRoom(null);
@@ -1273,8 +1464,68 @@ export default function App() {
     ]
   );
 
+  const handleRemoveFamilyMember = useCallback(
+    async (targetUid: string) => {
+      if (!activeFamilyRoom || !targetUid || targetUid === activeFamilyRoom.ownerId) return;
+      const targetName =
+        activeFamilyRoom.members?.[targetUid]?.displayName ||
+        (state.language === 'en' ? 'Member' : 'สมาชิก');
+      const nowIso = new Date().toISOString();
+
+      if (isFamilyCloudMode && cloudFamilyRoom && cloudUser) {
+        if (cloudFamilyRoom.ownerId !== cloudUser.uid) return;
+        await removeCloudFamilyMember(cloudFamilyRoom, targetUid);
+        setCloudFamilyRoom((prev) => {
+          if (!prev || prev.roomId !== cloudFamilyRoom.roomId) return prev;
+          const nextMembers = { ...(prev.members || {}) };
+          delete nextMembers[targetUid];
+          return {
+            ...prev,
+            memberIds: (prev.memberIds || []).filter((id) => id !== targetUid),
+            members: nextMembers,
+            updatedAt: nowIso,
+          };
+        });
+      } else {
+        setLocalFamilyRoom((prev) => {
+          if (!prev) return prev;
+          const nextMembers = { ...(prev.members || {}) };
+          delete nextMembers[targetUid];
+          return {
+            ...prev,
+            memberIds: (prev.memberIds || []).filter((id) => id !== targetUid),
+            members: nextMembers,
+            updatedAt: nowIso,
+          };
+        });
+      }
+      showActionToast(
+        state.language === 'en'
+          ? `Removed ${targetName} from home`
+          : `ลบ "${targetName}" ออกจากบ้านแล้ว`
+      );
+    },
+    [
+      activeFamilyRoom,
+      cloudFamilyRoom,
+      cloudUser,
+      isFamilyCloudMode,
+      setLocalFamilyRoom,
+      showActionToast,
+      state.language,
+    ]
+  );
+
   const handleAddLocalFamilyMember = useCallback(
     (name: string, emoji: string) => {
+      if (activeFamilyRoom && getApprovedFamilyMemberCount(activeFamilyRoom) >= MAX_FAMILY_MEMBERS) {
+        showActionToast(
+          state.language === 'en'
+            ? `Home is full (${MAX_FAMILY_MEMBERS}/${MAX_FAMILY_MEMBERS})`
+            : `สมาชิกครบ ${MAX_FAMILY_MEMBERS}/${MAX_FAMILY_MEMBERS} คนแล้ว`
+        );
+        return;
+      }
       const nowIso = new Date().toISOString();
       const memberUid = `local_mem_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 5)}`;
       const newMember: FamilyMemberProfile = {
@@ -1282,6 +1533,7 @@ export default function App() {
         displayName: name.trim().slice(0, 60),
         avatarEmoji: emoji || '🦊',
         role: 'member',
+        status: 'approved',
         joinedAt: nowIso,
         todayDate: getLogicalTodayKey(state.customDayStart),
         todayMoodScore: 4,
@@ -1289,21 +1541,20 @@ export default function App() {
         privacy: { ...DEFAULT_FAMILY_PRIVACY },
         lastActiveAt: nowIso,
       };
-      setLocalFamilyRoom((prev) =>
-        prev
-          ? {
-              ...prev,
-              memberIds: [...prev.memberIds, memberUid],
-              members: { ...prev.members, [memberUid]: newMember },
-              updatedAt: nowIso,
-            }
-          : prev
-      );
+      setLocalFamilyRoom((prev) => {
+        if (!prev || getApprovedFamilyMemberCount(prev) >= MAX_FAMILY_MEMBERS) return prev;
+        return {
+          ...prev,
+          memberIds: [...prev.memberIds, memberUid],
+          members: { ...prev.members, [memberUid]: newMember },
+          updatedAt: nowIso,
+        };
+      });
       showActionToast(
         state.language === 'en' ? `Added ${name} to your home` : `เพิ่ม "${name}" เข้าบ้านเรียบร้อยแล้ว`
       );
     },
-    [setLocalFamilyRoom, showActionToast, state.customDayStart, state.language]
+    [activeFamilyRoom, setLocalFamilyRoom, showActionToast, state.customDayStart, state.language]
   );
 
   const handleLogFamilyGoalProgress = useCallback(
@@ -2957,31 +3208,23 @@ export default function App() {
       const todayMutes = loadMutedNotifsForDate(currentDayKey);
       if (todayMutes.includes(MUTE_ALL_TODAY_TOKEN)) return;
 
-      const sevenDaysAgoMs = now.getTime() - 7 * 86400000;
+      let dueMatch: ReturnType<typeof findDueEntryNotification> = null;
+      for (const entry of state.bujoEntries) {
+        if (!entry.reminderEnabled) continue;
+        if (todayMutes.includes(`note_${entry.id}`)) continue;
+        const match = findDueEntryNotification(entry, now, currentDayKey, firedMap[entry.id]);
+        if (match) {
+          dueMatch = match;
+          break;
+        }
+      }
 
-      const dueEntry = state.bujoEntries.find((entry) => {
-        if (!entry.reminderEnabled) return false;
-        if (entry.status === 'done' || entry.status === 'canceled') return false;
-        if (todayMutes.includes(`note_${entry.id}`)) return false;
-
-        const targetDate = entry.reminderDate || entry.date;
-        const targetTime = entry.reminderTime || entry.time || '09:00';
-        const signature = `${targetDate}T${targetTime}`;
-
-        if (firedMap[entry.id] === signature) return false;
-
-        const dueMs = new Date(`${targetDate}T${targetTime}:00`).getTime();
-        if (Number.isNaN(dueMs)) return false;
-
-        return dueMs <= now.getTime() && dueMs >= sevenDaysAgoMs;
-      });
-
-      if (dueEntry) {
-        const targetDate = dueEntry.reminderDate || dueEntry.date;
-        const targetTime = dueEntry.reminderTime || dueEntry.time || '09:00';
-        const signature = `${targetDate}T${targetTime}`;
+      if (dueMatch) {
+        const { entry: dueEntry, occurrenceDateKey, signature, scheduledTime, remindBeforeMinutes } =
+          dueMatch;
 
         setActiveNotification(dueEntry);
+        setActiveNotificationOccDate(occurrenceDateKey);
         playGentleAlertChime();
         const nextFired = { ...firedMap, [dueEntry.id]: signature };
         setFiredMap(nextFired);
@@ -2993,8 +3236,12 @@ export default function App() {
 
         if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
           try {
+            const beforeLabel =
+              remindBeforeMinutes > 0
+                ? ` · ${formatRemindBeforeLabel(remindBeforeMinutes, state.language, true)}`
+                : '';
             new Notification('Cattery Journal - Daily Trackers', {
-              body: `${dueEntry.content} (${targetDate} ${targetTime})`,
+              body: `${dueEntry.content} (${occurrenceDateKey} ${scheduledTime}${beforeLabel})`,
             });
           } catch {
             // ignore notification API errors in sandboxed iframes
@@ -3234,7 +3481,7 @@ export default function App() {
     focusDimensions: [],
   };
   const isRestDayToday = Boolean(todayLog.restDay);
-  const todayEntries = state.bujoEntries.filter((e) => e.date === todayKey);
+  const todayEntries = state.bujoEntries.filter((e) => doesEntryOccurOnDate(e, todayKey));
   const todayTransactionsCount = state.transactions.filter((tx) => tx.date === todayKey).length;
 
   // Auto-sync today's latest Health Connect step count into active step goals (e.g. "เดินวันละ 8,000 ก้าว")
@@ -3432,6 +3679,23 @@ export default function App() {
   };
 
   const handleSnoozeNotification = (entry: BuJoEntry) => {
+    const occDate = activeNotificationOccDate || todayKey;
+    if (isRecurringEntry(entry)) {
+      // Keep the recurring schedule intact; simply re-alert in 15 minutes
+      setActiveNotification(null);
+      setActiveNotificationOccDate(null);
+      showActionToast(
+        isEn ? 'Snoozed 15 minutes' : 'เลื่อนการแจ้งเตือนออกไป 15 นาทีแล้ว',
+        entry.content
+      );
+      window.setTimeout(() => {
+        setActiveNotification(entry);
+        setActiveNotificationOccDate(occDate);
+        playGentleAlertChime();
+      }, 15 * 60000);
+      return;
+    }
+
     const snoozeDate = new Date(Date.now() + 15 * 60000);
     const nextDate = formatLocalDateKey(snoozeDate);
     const nextTime = `${String(snoozeDate.getHours()).padStart(2, '0')}:${String(
@@ -3441,8 +3705,10 @@ export default function App() {
       reminderEnabled: true,
       reminderDate: nextDate,
       reminderTime: nextTime,
+      remindBeforeMinutes: 0,
     });
     setActiveNotification(null);
+    setActiveNotificationOccDate(null);
   };
 
   const handleAssistantNavigateAfterSave = (dest: AssistantSaveDest) => {
@@ -3869,6 +4135,17 @@ export default function App() {
               setQuickNoteContext({ type: 'note', date: dateKey });
               setQuickNoteOpen(true);
             }}
+            onOpenAddAppointment={() => {
+              setQuickNoteContext({
+                type: 'event',
+                date: todayKey,
+                reminderEnabled: true,
+                contextBadge: isEn
+                  ? '📅 New Appointment & Reminder'
+                  : '📅 เพิ่มนัดหมาย & แจ้งเตือน',
+              });
+              setQuickNoteOpen(true);
+            }}
             isPro={isPro}
             onRequestPro={openProPaywall}
           />
@@ -3955,6 +4232,9 @@ export default function App() {
               }
               onOpenTodoList={() =>
                 openPlannerTarget({ horizon: 'notes', folder: 'todo' }, 'more')
+              }
+              onOpenAppointments={() =>
+                openPlannerTarget({ horizon: 'appointments' }, 'more')
               }
               onOpenCollections={() =>
                 openPlannerTarget({ horizon: 'notes', folder: 'collection' }, 'more')
@@ -4147,9 +4427,15 @@ export default function App() {
               </div>
               <div className="flex-1 min-w-0">
                 <div className="text-[11px] font-semibold text-[#2F6B4F] dark:text-[#7AC49D] break-words">
-                  {state.language === 'en' ? 'Scheduled note reminder · ' : 'ถึงกำหนดแจ้งเตือนบันทึก · '}
-                  {activeNotification.reminderDate || activeNotification.date}{' '}
-                  {activeNotification.reminderTime || '09:00'}
+                  {state.language === 'en' ? 'Scheduled reminder · ' : 'ถึงกำหนดแจ้งเตือน · '}
+                  {activeNotificationOccDate || activeNotification.reminderDate || activeNotification.date}{' '}
+                  {activeNotification.reminderTime || '08:00'}
+                  {activeNotification.remindBeforeMinutes && activeNotification.remindBeforeMinutes > 0
+                    ? ` (${formatRemindBeforeLabel(activeNotification.remindBeforeMinutes, state.language, true)})`
+                    : ''}
+                  {formatRecurrenceBadge(activeNotification, state.language)
+                    ? ` · 🔁 ${formatRecurrenceBadge(activeNotification, state.language)}`
+                    : ''}
                 </div>
                 <p className="text-sm font-medium mt-0.5 leading-snug break-words">
                   {activeNotification.content}
@@ -4161,6 +4447,7 @@ export default function App() {
               onClick={() => {
                 muteNotificationForToday(`note_${activeNotification.id}`);
                 setActiveNotification(null);
+                setActiveNotificationOccDate(null);
               }}
               aria-label={state.language === 'en' ? "Dismiss today's reminder" : 'ปิดการแจ้งเตือนวันนี้'}
               className="p-1.5 rounded-lg text-[#5E6B63] hover:bg-black/5 dark:hover:bg-white/10 shrink-0"
@@ -4173,8 +4460,14 @@ export default function App() {
             <button
               type="button"
               onClick={() => {
-                updateBuJoStatus(activeNotification.id, 'done');
+                updateBuJoStatus(
+                  activeNotification.id,
+                  'done',
+                  undefined,
+                  activeNotificationOccDate || todayKey
+                );
                 setActiveNotification(null);
+                setActiveNotificationOccDate(null);
               }}
               className="flex-1 min-h-[38px] px-3 rounded-xl bg-[#2F6B4F] text-white text-xs font-medium flex items-center justify-center gap-1 whitespace-nowrap"
             >
@@ -5009,6 +5302,12 @@ export default function App() {
         familyRoom={activeFamilyRoom}
         isFamilyCloudMode={isFamilyCloudMode}
         currentFamilyUid={effectiveFamilyUid}
+        myPendingFamilyJoin={!activeFamilyRoom ? (state.pendingFamilyJoin ?? null) : null}
+        pendingFamilyJoinRequests={
+          activeFamilyRoom && activeFamilyRoom.ownerId === effectiveFamilyUid
+            ? pendingFamilyJoinRequests
+            : []
+        }
         onUpdateUserName={updateUserName}
         onChangeFamilyAvatar={setFamilyAvatarEmoji}
         onUpdateFamilyPrivacy={updateFamilyPrivacy}
@@ -5016,6 +5315,10 @@ export default function App() {
         onCreateFamilyRoom={handleCreateFamilyRoom}
         onRenameFamilyRoom={handleRenameFamilyRoom}
         onJoinFamilyRoom={handleJoinFamilyRoom}
+        onCancelPendingFamilyJoin={handleCancelPendingFamilyJoin}
+        onApproveFamilyJoinRequest={handleApproveFamilyJoinRequest}
+        onRejectFamilyJoinRequest={handleRejectFamilyJoinRequest}
+        onRemoveFamilyMember={handleRemoveFamilyMember}
         onLeaveFamilyRoom={handleLeaveFamilyRoom}
         isPro={isPro}
         onRequestPro={openProPaywall}
