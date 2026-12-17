@@ -675,6 +675,16 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
     [state?.emailAccounts, activeEmailTab]
   );
 
+  const approvedFamilyMembers = useMemo(
+    () => getApprovedFamilyMembers(familyRoom),
+    [familyRoom]
+  );
+
+  const approvedFamilyMemberCount = useMemo(
+    () => getApprovedFamilyMemberCount(familyRoom),
+    [familyRoom]
+  );
+
   if (!isOpen) return null;
 
   const notify = (msg: string) => {
@@ -682,14 +692,6 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
     setTimeout(() => setStatusMsg(''), 5500);
   };
 
-  const approvedFamilyMembers = useMemo(
-    () => getApprovedFamilyMembers(familyRoom),
-    [familyRoom]
-  );
-  const approvedFamilyMemberCount = useMemo(
-    () => getApprovedFamilyMemberCount(familyRoom),
-    [familyRoom]
-  );
   const isFamilyRoomFull = approvedFamilyMemberCount >= MAX_FAMILY_MEMBERS;
   const isFamilyHost = Boolean(familyRoom && familyRoom.ownerId === currentFamilyUid);
   const familyQuotaLabel = isEn
