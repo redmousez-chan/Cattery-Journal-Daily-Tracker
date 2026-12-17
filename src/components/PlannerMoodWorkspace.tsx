@@ -34,6 +34,11 @@ import { getSisterAvatarUrl } from '../data/githubAssets';
 import { SubEmotionPicker } from './SubEmotionPicker';
 import { getLogicalTodayKey } from '../utils/logicalDate';
 import {
+  PAGE_TIPS_RESET_EVENT,
+  hasSeenPageTip,
+  markPageTipSeen,
+} from '../utils/pageTips';
+import {
   DEFAULT_PERIOD_SETTINGS,
   PERIOD_FLOW_META,
   PERIOD_SYMPTOM_OPTIONS,
@@ -158,8 +163,20 @@ export const PlannerMoodWorkspace: React.FC<PlannerMoodWorkspaceProps> = ({
   const [periodSettingsOpen, setPeriodSettingsOpen] = useState(false);
   const [periodHistoryOpen, setPeriodHistoryOpen] = useState(false);
   const [selectedFlow, setSelectedFlow] = useState<PeriodFlowLevel>('medium');
-  const [setupBannerDismissed, setSetupBannerDismissed] = useState(false);
+  const [setupBannerDismissed, setSetupBannerDismissed] = useState<boolean>(() =>
+    hasSeenPageTip('mood')
+  );
   const [alertDragX, setAlertDragX] = useState(0);
+
+  useEffect(() => {
+    const handleTipsReset = () => {
+      setSetupBannerDismissed(hasSeenPageTip('mood'));
+      setAlertDragX(0);
+      setAlertDragging(false);
+    };
+    window.addEventListener(PAGE_TIPS_RESET_EVENT, handleTipsReset);
+    return () => window.removeEventListener(PAGE_TIPS_RESET_EVENT, handleTipsReset);
+  }, []);
   const [alertDragging, setAlertDragging] = useState(false);
   const alertPointerRef = useRef<{
     pointerId: number;
@@ -441,7 +458,7 @@ export const PlannerMoodWorkspace: React.FC<PlannerMoodWorkspaceProps> = ({
         tone: periodAlert.accentTone,
       };
     }
-    if (!periodSummary.hasData && !setupBannerDismissed) {
+    if (!setupBannerDismissed) {
       return {
         kind: 'setup' as const,
         title: isEn
@@ -458,7 +475,6 @@ export const PlannerMoodWorkspace: React.FC<PlannerMoodWorkspaceProps> = ({
     showPeriodVisuals,
     periodAlert,
     periodSettings?.assistantDismissedDate,
-    periodSummary.hasData,
     setupBannerDismissed,
     isEn,
     todayKey,
@@ -468,6 +484,7 @@ export const PlannerMoodWorkspace: React.FC<PlannerMoodWorkspaceProps> = ({
     setAlertDragX(0);
     setAlertDragging(false);
     if (sisterCycleMessage?.kind === 'setup') {
+      markPageTipSeen('mood');
       setSetupBannerDismissed(true);
       return;
     }
@@ -585,10 +602,13 @@ export const PlannerMoodWorkspace: React.FC<PlannerMoodWorkspaceProps> = ({
               className="w-11 h-11 rounded-2xl object-cover border border-black/10 shrink-0"
             />
             <div className="min-w-0 flex-1 space-y-1">
-              <div className="flex items-start justify-between gap-2">
-                <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 min-w-0">
+              <div
+                data-no-elderly-wrap="true"
+                className="flex items-start justify-between gap-2 min-w-0"
+              >
+                <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 min-w-0 flex-1">
                   <span
-                    className={`text-xs sm:text-sm font-semibold ${
+                    className={`text-xs sm:text-sm font-semibold leading-snug whitespace-normal break-words ${
                       sisterCycleMessage.tone === 'purple'
                         ? 'text-[#6A4596] dark:text-[#CBAEF2]'
                         : 'text-[#A83E62] dark:text-[#F29CB9]'
@@ -596,7 +616,7 @@ export const PlannerMoodWorkspace: React.FC<PlannerMoodWorkspaceProps> = ({
                   >
                     {sisterCycleMessage.title}
                   </span>
-                  {periodSummary.hasData && (
+                  {periodSummary.hasData && sisterCycleMessage.kind === 'alert' && (
                     <span className="text-[11px] font-mono-num text-[#5E6B63] dark:text-[#98A69D]">
                       · {getCyclePhaseLabel(periodSummary.currentPhase, isEn)}
                     </span>
@@ -606,17 +626,29 @@ export const PlannerMoodWorkspace: React.FC<PlannerMoodWorkspaceProps> = ({
                   type="button"
                   onClick={handleDismissCycleBanner}
                   aria-label={isEn ? 'Dismiss reminder' : 'ปิดการแจ้งเตือน'}
-                  title={isEn ? 'Dismiss for today' : 'ปิดสำหรับวันนี้'}
-                  className="min-h-[36px] min-w-[36px] -mt-1 -mr-1 rounded-xl flex items-center justify-center text-[#5E6B63] dark:text-[#98A69D] hover:bg-black/8 dark:hover:bg-white/10 shrink-0"
+                  title={
+                    sisterCycleMessage.kind === 'setup'
+                      ? isEn
+                        ? 'Dismiss tip'
+                        : 'ปิดคำแนะนำนี้'
+                      : isEn
+                      ? 'Dismiss for today'
+                      : 'ปิดสำหรับวันนี้'
+                  }
+                  className="min-h-[40px] min-w-[40px] -mt-1.5 -mr-1.5 rounded-xl flex items-center justify-center text-[#5E6B63] dark:text-[#98A69D] hover:bg-black/8 dark:hover:bg-white/10 shrink-0 cursor-pointer"
                 >
                   <X className="w-4 h-4" />
                 </button>
               </div>
-              <p className="text-xs sm:text-sm text-[#324039] dark:text-[#D5DFD8] leading-relaxed">
+              <p className="text-xs sm:text-sm text-[#324039] dark:text-[#D5DFD8] leading-relaxed whitespace-normal break-words">
                 {sisterCycleMessage.body}
               </p>
-              <div className="text-[10px] text-[#5E6B63]/80 dark:text-[#98A69D]/80 pt-0.5">
-                {isEn
+              <div className="text-[11px] text-[#5E6B63]/80 dark:text-[#98A69D]/80 pt-0.5 leading-snug whitespace-normal break-words">
+                {sisterCycleMessage.kind === 'setup'
+                  ? isEn
+                    ? 'Swipe left/right or tap ✕ to hide'
+                    : 'ปัดซ้าย-ขวา หรือแตะ ✕ เพื่อปิดคำแนะนำนี้'
+                  : isEn
                   ? 'Swipe left/right or tap ✕ to dismiss'
                   : 'ปัดซ้าย-ขวา หรือแตะ ✕ เพื่อปิดการแจ้งเตือน'}
               </div>
@@ -627,13 +659,19 @@ export const PlannerMoodWorkspace: React.FC<PlannerMoodWorkspaceProps> = ({
 
       {/* Header with Top-Right Privacy Toggle (Eye Icon) + 2 Clear Side-by-Side Log Buttons */}
       <section className="bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 rounded-3xl p-4 sm:p-5 space-y-4">
-        <div className="flex items-start justify-between gap-3">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <div className="w-10 h-10 rounded-2xl bg-[#FFF8F1] dark:bg-[#231B15] border border-[#E6C5A4]/75 dark:border-[#C26D27]/30 text-[#C26D27] dark:text-[#F0AF75] flex items-center justify-center shrink-0">
+        <div
+          data-senior-stack="true"
+          className="flex items-start justify-between gap-3"
+        >
+          <div
+            data-no-elderly-wrap="true"
+            className="flex items-start gap-2.5 min-w-0 flex-1"
+          >
+            <div className="w-10 h-10 rounded-2xl bg-[#FFF8F1] dark:bg-[#231B15] border border-[#E6C5A4]/75 dark:border-[#C26D27]/30 text-[#C26D27] dark:text-[#F0AF75] flex items-center justify-center shrink-0 mt-0.5">
               <Smile className="w-5 h-5" />
             </div>
-            <div className="min-w-0">
-              <h2 className="text-base font-semibold truncate">
+            <div className="min-w-0 flex-1 space-y-0.5">
+              <h2 className="text-base font-semibold whitespace-normal break-words leading-snug">
                 {periodEnabled && !hidePeriodPrivacy
                   ? isEn
                     ? 'Mood & Cycle'
@@ -642,14 +680,17 @@ export const PlannerMoodWorkspace: React.FC<PlannerMoodWorkspaceProps> = ({
                   ? 'Daily Mood'
                   : 'บันทึกอารมณ์ประจำวัน'}
               </h2>
-              <p className="text-xs text-[#5E6B63] dark:text-[#98A69D] truncate">
+              <p className="text-xs text-[#5E6B63] dark:text-[#98A69D] whitespace-normal break-words leading-snug">
                 {getThaiFullDate(selectedDateObj, language)}
               </p>
             </div>
           </div>
 
-          <div className="flex items-center gap-1.5 shrink-0">
-            <div className="inline-flex items-center gap-1">
+          <div
+            data-no-elderly-wrap="true"
+            className="flex items-center justify-between sm:justify-end gap-2 shrink-0"
+          >
+            <div data-no-elderly-wrap="true" className="inline-flex items-center gap-1">
               <button
                 type="button"
                 onClick={() => shiftDate(-1)}
@@ -1100,18 +1141,20 @@ export const PlannerMoodWorkspace: React.FC<PlannerMoodWorkspaceProps> = ({
         {/* Right Column: Monthly Mood Summary & Happy Activities */}
         <div className="lg:col-span-5 space-y-5">
           <section className="bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 rounded-3xl p-4 sm:p-5 space-y-4">
-            <div className="flex items-center justify-between gap-2">
-              <h3 className="text-sm font-semibold flex items-center gap-1.5">
-                <Heart className="w-4 h-4 text-[#C44D6D]" />
-                <span>{isEn ? 'Monthly Mood Summary' : 'สรุปอารมณ์ประจำเดือน'}</span>
+            <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
+              <h3 className="text-sm font-semibold flex items-center gap-1.5 min-w-0">
+                <Heart className="w-4 h-4 text-[#C44D6D] shrink-0" />
+                <span className="whitespace-normal break-words leading-snug">
+                  {isEn ? 'Monthly Mood Summary' : 'สรุปอารมณ์ประจำเดือน'}
+                </span>
               </h3>
-              <span className="text-xs font-mono-num text-[#5E6B63] dark:text-[#98A69D]">
+              <span className="text-xs font-mono-num text-[#5E6B63] dark:text-[#98A69D] whitespace-nowrap">
                 {monthStats.loggedDays} {isEn ? 'days' : 'วัน'}
                 {monthStats.avgScore !== null && ` · ${monthStats.avgScore.toFixed(1)}/5`}
               </span>
             </div>
 
-            <div className="space-y-2">
+            <div className="space-y-2.5">
               {([5, 4, 3, 2, 1] as const).map((score) => {
                 const meta = MOOD_META[score];
                 const count = monthStats.counts[score];
@@ -1120,11 +1163,15 @@ export const PlannerMoodWorkspace: React.FC<PlannerMoodWorkspaceProps> = ({
                     ? Math.round((count / monthStats.loggedDays) * 100)
                     : 0;
                 return (
-                  <div key={score} className="flex items-center gap-2 text-xs">
-                    <span className="w-20 shrink-0 truncate">
+                  <div
+                    key={score}
+                    data-no-elderly-wrap="true"
+                    className="flex items-center gap-2.5 text-xs"
+                  >
+                    <span className="min-w-[7.25rem] sm:min-w-[7.5rem] shrink-0 whitespace-nowrap leading-snug">
                       {meta.emoji} {isEn ? meta.shortEn : meta.shortTh}
                     </span>
-                    <div className="flex-1 h-2 rounded-full bg-black/6 dark:bg-white/10 overflow-hidden">
+                    <div className="flex-1 min-w-[44px] h-2 rounded-full bg-black/6 dark:bg-white/10 overflow-hidden">
                       <div
                         className="h-full rounded-full transition-all"
                         style={{
@@ -1133,7 +1180,7 @@ export const PlannerMoodWorkspace: React.FC<PlannerMoodWorkspaceProps> = ({
                         }}
                       />
                     </div>
-                    <span className="w-10 text-right font-mono-num text-[#5E6B63] dark:text-[#98A69D]">
+                    <span className="w-8 shrink-0 text-right font-mono-num text-[#5E6B63] dark:text-[#98A69D]">
                       {count}
                     </span>
                   </div>

@@ -769,12 +769,15 @@ export const PlannerLedgerWorkspace: React.FC<PlannerLedgerWorkspaceProps> = ({
 
           {/* Recent Transactions (Latest 8 items only — clean & uncluttered) */}
           <section className="bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 rounded-3xl p-4 sm:p-5 space-y-3.5">
-            <div className="flex items-center justify-between gap-2">
-              <div>
-                <h3 className="text-sm sm:text-base font-semibold">
+            <div
+              data-senior-stack="true"
+              className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5"
+            >
+              <div className="min-w-0 flex-1 space-y-0.5">
+                <h3 className="text-sm sm:text-base font-semibold whitespace-normal break-words leading-snug">
                   {isEn ? 'Recent Transactions' : 'รายการล่าสุด'}
                 </h3>
-                <p className="text-xs text-[#5E6B63] dark:text-[#98A69D]">
+                <p className="text-xs text-[#5E6B63] dark:text-[#98A69D] whitespace-normal break-words leading-relaxed">
                   {monthlyTransactions.length > 0
                     ? isEn
                       ? `Showing latest ${recentOverviewTransactions.length} of ${monthlyTransactions.length} entries this month`
@@ -787,9 +790,9 @@ export const PlannerLedgerWorkspace: React.FC<PlannerLedgerWorkspaceProps> = ({
               <button
                 type="button"
                 onClick={() => setActiveView('analytics')}
-                className="min-h-[36px] px-3 rounded-xl border border-black/10 dark:border-white/15 bg-[#FAF8F4] dark:bg-white/5 text-xs font-semibold text-[#1A2620] dark:text-[#EDF2EE] hover:border-[#2F6B4F] inline-flex items-center gap-1.5 transition-colors shrink-0 whitespace-nowrap"
+                className="w-full sm:w-auto min-h-[40px] px-3.5 py-2 rounded-xl border border-black/10 dark:border-white/15 bg-[#FAF8F4] dark:bg-white/5 text-xs font-semibold text-[#1A2620] dark:text-[#EDF2EE] hover:border-[#2F6B4F] inline-flex items-center justify-center gap-1.5 transition-colors shrink-0 whitespace-nowrap"
               >
-                <BarChart3 className="w-3.5 h-3.5 text-[#2F6B4F] dark:text-[#7AC49D]" />
+                <BarChart3 className="w-3.5 h-3.5 text-[#2F6B4F] dark:text-[#7AC49D] shrink-0" />
                 <span>{isEn ? 'Charts & Reports' : 'ดูกราฟ & รายงาน'}</span>
               </button>
             </div>

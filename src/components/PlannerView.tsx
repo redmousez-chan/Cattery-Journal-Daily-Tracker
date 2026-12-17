@@ -40,6 +40,7 @@ import { DailyDiaryView } from './DailyDiaryView';
 import { AppointmentsView } from './AppointmentsView';
 import { SubEmotionPicker } from './SubEmotionPicker';
 import { UnifiedSwipeCard } from './UnifiedSwipeCard';
+import { PageTipBanner } from './PageTipBanner';
 import {
   ReminderRecurrencePanel,
   type ReminderRecurrenceValue,
@@ -1503,8 +1504,14 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
       {/* Direct Feature Clean Header vs Standard 2-Tier Journal Navigation Header */}
       {directView ? (
         <section className="bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 rounded-3xl p-3 sm:p-4 space-y-2.5 shadow-xs">
-          <div className="flex flex-wrap items-center justify-between gap-2.5 min-w-0">
-            <div className="flex items-center gap-2.5 min-w-0 flex-1">
+          <div
+            data-no-elderly-wrap="true"
+            className="flex items-center justify-between gap-2.5 min-w-0"
+          >
+            <div
+              data-no-elderly-wrap="true"
+              className="flex items-center gap-2.5 min-w-0 flex-1"
+            >
               <button
                 type="button"
                 onClick={() => onExitDirectView?.()}
@@ -1520,22 +1527,17 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                 <span className="text-xl sm:text-2xl leading-none shrink-0" aria-hidden="true">
                   {directView.emoji}
                 </span>
-                <h1 className="text-lg sm:text-xl font-bold leading-snug text-[#1A2620] dark:text-[#EDF2EE] break-words">
+                <h1
+                  className={`text-lg sm:text-xl font-bold leading-snug text-[#1A2620] dark:text-[#EDF2EE] ${
+                    directView.id === 'shopping' || directView.id === 'appointments'
+                      ? 'whitespace-nowrap'
+                      : 'whitespace-normal break-words'
+                  }`}
+                >
                   {isEn ? directView.titleEn : directView.titleTh}
                 </h1>
               </div>
             </div>
-
-            {directView.id === 'appointments' && onOpenAddAppointment && (
-              <button
-                type="button"
-                onClick={onOpenAddAppointment}
-                className="min-h-[44px] px-4 rounded-xl bg-[#2F6B4F] hover:bg-[#25573F] text-white text-[14px] font-bold inline-flex items-center justify-center gap-1.5 shadow-xs transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-              >
-                <Plus className="w-4 h-4 shrink-0" />
-                <span>{isEn ? 'Add Appointment' : 'เพิ่มนัดหมาย'}</span>
-              </button>
-            )}
 
             {selectedDate !== todayKey && isTimelineTab && (
               <button
@@ -1550,6 +1552,19 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
               </button>
             )}
           </div>
+
+          {directView.id === 'appointments' && onOpenAddAppointment && (
+            <div className="pt-1">
+              <button
+                type="button"
+                onClick={onOpenAddAppointment}
+                className="w-full sm:w-auto min-h-[46px] px-4 py-2.5 rounded-xl bg-[#2F6B4F] hover:bg-[#25573F] text-white text-[15px] font-bold flex items-center justify-center gap-2 shadow-xs transition-colors whitespace-normal text-center cursor-pointer"
+              >
+                <Plus className="w-4 h-4 shrink-0" />
+                <span>{isEn ? 'Add Appointment' : 'เพิ่มนัดหมาย'}</span>
+              </button>
+            </div>
+          )}
 
           {directView.id === 'calendar' && (
             <div className="flex items-center gap-1.5 pt-2 border-t border-black/6 dark:border-white/8">
@@ -2472,26 +2487,30 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
       {/* SMART JOURNAL ARCHIVE / TO-DO / SHOPPING WORKSPACE */}
       {horizon === 'notes' && (
         <div className="space-y-4">
+          {directView?.id === 'shopping' && (
+            <PageTipBanner tipId="shopping" language={state.language} />
+          )}
           {familyRoom && shareFamilyCalList && (!directView || directView.id === 'shopping') && (
             <section className="rounded-3xl bg-gradient-to-br from-[#FFFBF2] via-white to-[#F4FAF6] dark:from-[#221D13]/90 dark:via-[#17211C] dark:to-[#15221B] border-2 border-amber-400/45 p-4 space-y-3">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-2 min-w-0">
+              <div
+                data-senior-stack="true"
+                className="flex flex-wrap items-center justify-between gap-2"
+              >
+                <div className="flex flex-wrap items-center gap-2 min-w-0 flex-1">
                   <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-500/15 text-amber-800 dark:text-amber-300 text-[11px] font-bold shrink-0">
                     🏠 {isEn ? 'Shared' : 'ส่วนกลาง'}
                   </span>
-                  <h3 className="text-sm font-bold truncate">
-                    {isEn
-                      ? `House Shopping & Meals · ${familyRoom.roomName}`
-                      : `ลิสต์ของใช้ & มื้ออาหารในบ้าน · ${familyRoom.roomName}`}
+                  <h3 className="text-sm font-bold whitespace-normal break-words leading-snug">
+                    {isEn ? 'Shopping & Meals' : 'ของใช้ & มื้ออาหาร'}
                   </h3>
                 </div>
                 {onOpenFamilyManage && (
                   <button
                     type="button"
                     onClick={onOpenFamilyManage}
-                    className="min-h-[30px] px-2.5 rounded-xl bg-white/90 dark:bg-[#101714] border border-black/10 dark:border-white/12 text-[11px] font-medium inline-flex items-center gap-1 hover:border-[#2F6B4F] whitespace-nowrap shrink-0"
+                    className="min-h-[34px] px-3 rounded-xl bg-white/90 dark:bg-[#101714] border border-black/10 dark:border-white/12 text-[11px] font-medium inline-flex items-center justify-center gap-1 hover:border-[#2F6B4F] whitespace-nowrap shrink-0"
                   >
-                    <Settings className="w-3 h-3" />
+                    <Settings className="w-3 h-3 shrink-0" />
                     <span>{isEn ? 'Manage Home' : 'จัดการบ้านครอบครัว'}</span>
                   </button>
                 )}
@@ -2569,15 +2588,17 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                   {(familyRoom.sharedHouseList || []).map((item) => (
                     <div
                       key={item.id}
-                      className="rounded-xl bg-white/90 dark:bg-[#101714]/80 border border-amber-400/30 px-2.5 py-2 flex items-center justify-between gap-2"
+                      data-no-elderly-wrap="true"
+                      className="rounded-xl bg-white/90 dark:bg-[#101714]/80 border border-amber-400/30 px-2.5 py-2.5 flex items-start justify-between gap-2"
                     >
                       <button
                         type="button"
+                        data-no-elderly-wrap="true"
                         onClick={() => onToggleFamilyHouseItem && void onToggleFamilyHouseItem(item.id)}
-                        className="flex items-center gap-2 min-w-0 flex-1 text-left"
+                        className="flex items-start gap-2 min-w-0 flex-1 text-left"
                       >
                         <span
-                          className={`w-5 h-5 rounded-md border flex items-center justify-center shrink-0 text-[11px] ${
+                          className={`w-5 h-5 mt-0.5 rounded-md border flex items-center justify-center shrink-0 text-[11px] ${
                             item.checked
                               ? 'bg-[#2F6B4F] border-[#2F6B4F] text-white'
                               : 'border-amber-500/50 bg-amber-500/5'
@@ -2585,11 +2606,11 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                         >
                           {item.checked ? '✓' : ''}
                         </span>
-                        <span className="text-xs shrink-0">
+                        <span className="text-xs shrink-0 mt-0.5">
                           {item.kind === 'meal' ? '🍽️' : '🛒'}
                         </span>
                         <span
-                          className={`text-xs sm:text-sm truncate ${
+                          className={`flex-1 min-w-0 text-xs sm:text-sm whitespace-normal break-words leading-snug ${
                             item.checked ? 'line-through opacity-55' : 'font-medium'
                           }`}
                         >
@@ -2667,22 +2688,25 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
 
       {/* INCOME & EXPENSE LEDGER WORKSPACE */}
       {horizon === 'finance' && (
-        <PlannerLedgerWorkspace
-          transactions={state.transactions}
-          goals={state.goals}
-          budgetSettings={state.budgetSettings}
-          selectedDate={selectedDate}
-          hideAmounts={state.privacy.hideFinancialAmounts}
-          language={state.language}
-          onSelectDate={setSelectedDate}
-          onAddTransaction={onAddTransaction}
-          onUpdateTransaction={onUpdateTransaction}
-          onDeleteTransaction={onDeleteTransaction}
-          onUpdateBudgetSettings={onUpdateBudgetSettings}
-          onCreateBudgetGoal={onCreateBudgetGoal}
-          onActionToast={onActionToast}
-          isPro={isPro}
-        />
+        <div className="space-y-4">
+          <PageTipBanner tipId="finance" language={state.language} />
+          <PlannerLedgerWorkspace
+            transactions={state.transactions}
+            goals={state.goals}
+            budgetSettings={state.budgetSettings}
+            selectedDate={selectedDate}
+            hideAmounts={state.privacy.hideFinancialAmounts}
+            language={state.language}
+            onSelectDate={setSelectedDate}
+            onAddTransaction={onAddTransaction}
+            onUpdateTransaction={onUpdateTransaction}
+            onDeleteTransaction={onDeleteTransaction}
+            onUpdateBudgetSettings={onUpdateBudgetSettings}
+            onCreateBudgetGoal={onCreateBudgetGoal}
+            onActionToast={onActionToast}
+            isPro={isPro}
+          />
+        </div>
       )}
 
       {/* UNIFIED MOOD & PERIOD TRACKER WORKSPACE */}
@@ -2708,16 +2732,19 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
 
       {/* APPOINTMENTS & RECURRING REMINDERS DIRECT WORKSPACE */}
       {horizon === 'appointments' && (
-        <AppointmentsView
-          entries={state.bujoEntries}
-          todayKey={todayKey}
-          language={state.language}
-          onEditEntry={(entry) => setEditingEntry(entry)}
-          onToggleDone={(entry, occDateKey, nextDone) => {
-            onUpdateBuJoStatus(entry.id, nextDone ? 'done' : 'open', undefined, occDateKey);
-          }}
-          onOpenAddAppointment={onOpenAddAppointment}
-        />
+        <div className="space-y-4">
+          <PageTipBanner tipId="appointments" language={state.language} />
+          <AppointmentsView
+            entries={state.bujoEntries}
+            todayKey={todayKey}
+            language={state.language}
+            onEditEntry={(entry) => setEditingEntry(entry)}
+            onToggleDone={(entry, occDateKey, nextDone) => {
+              onUpdateBuJoStatus(entry.id, nextDone ? 'done' : 'open', undefined, occDateKey);
+            }}
+            onOpenAddAppointment={onOpenAddAppointment}
+          />
+        </div>
       )}
 
       {/* ================================================================= */}
@@ -2725,6 +2752,9 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
       {/* ================================================================= */}
       {horizon === 'day' && (
         <div className="space-y-4">
+          {(!directView || directView.id === 'diary') && (
+            <PageTipBanner tipId="journal" language={state.language} />
+          )}
           {dayDisplayMode === 'diary' ? (
             <DailyDiaryView
               selectedDate={selectedDate}

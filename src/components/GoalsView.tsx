@@ -53,6 +53,7 @@ import type {
   LifeDimension,
 } from '../types/journal';
 import { CatSvg } from './CatSvg';
+import { PageTipBanner } from './PageTipBanner';
 import { WeeklyInsightsModule } from './WeeklyInsightsModule';
 import { MilestonesSection } from './MilestonesSection';
 import {
@@ -1071,6 +1072,9 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
 
   return (
     <div className="space-y-3.5 sm:space-y-4 pb-24">
+      {/* First-Time Contextual Tip Banner (Goals) */}
+      {!customizeMode && <PageTipBanner tipId="goals" language={language} />}
+
       {/* Header + Segmented View Switcher (Goals / Weekly & Radar Analytics / Milestones) */}
       <div
         data-tour="goals-section"

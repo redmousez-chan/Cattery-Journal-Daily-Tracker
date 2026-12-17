@@ -39,6 +39,7 @@ import {
 import { getLogicalTodayKey } from '../utils/logicalDate';
 import { compressImageFiles } from '../utils/imageAttachment';
 import { EntryEditModal } from './EntryEditModal';
+import { PageTipBanner } from './PageTipBanner';
 import type {
   AppLanguage,
   BuJoEntry,
@@ -2419,7 +2420,11 @@ export const NotionNotesWorkspace: React.FC<NotionNotesWorkspaceProps> = ({
           </div>
         )
       ) : isVirtualShopping ? (
-        filteredShopping.length === 0 ? (
+        <div className="space-y-4">
+          {!directFeatureMode && (
+            <PageTipBanner tipId="shopping" language={language} />
+          )}
+          {filteredShopping.length === 0 ? (
           <div className="bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 rounded-3xl p-8 text-center space-y-2">
             <p className="text-sm font-medium">
               {isEn ? 'Your shopping checklist is empty' : 'ยังไม่มีรายการซื้อของ'}
@@ -2502,17 +2507,19 @@ export const NotionNotesWorkspace: React.FC<NotionNotesWorkspaceProps> = ({
               return (
                 <div
                   key={item.id}
-                  className={`px-4 py-3 flex items-center justify-between gap-3 hover:bg-black/[0.015] dark:hover:bg-white/[0.02] ${
+                  data-no-elderly-wrap="true"
+                  className={`px-4 py-3 flex items-start justify-between gap-3 hover:bg-black/[0.015] dark:hover:bg-white/[0.02] ${
                     item.checked ? 'opacity-60' : ''
                   }`}
                 >
                   <button
                     type="button"
+                    data-no-elderly-wrap="true"
                     onClick={() => onToggleShoppingItem?.(item.id)}
-                    className="flex items-center gap-3 min-w-0 flex-1 text-left"
+                    className="flex items-start gap-3 min-w-0 flex-1 text-left"
                   >
                     <span
-                      className={`w-5 h-5 rounded-md border flex items-center justify-center shrink-0 ${
+                      className={`w-5 h-5 mt-0.5 rounded-md border flex items-center justify-center shrink-0 ${
                         item.checked
                           ? 'bg-[#2F6B4F] border-[#2F6B4F] text-white'
                           : 'border-black/20 dark:border-white/25'
@@ -2520,12 +2527,16 @@ export const NotionNotesWorkspace: React.FC<NotionNotesWorkspaceProps> = ({
                     >
                       {item.checked && <Check className="w-3 h-3" />}
                     </span>
-                    <div className="min-w-0">
-                      <div className={`text-sm font-medium truncate ${item.checked ? 'line-through' : ''}`}>
+                    <div className="min-w-0 flex-1">
+                      <div
+                        className={`text-sm font-medium whitespace-normal break-words leading-snug ${
+                          item.checked ? 'line-through' : ''
+                        }`}
+                      >
                         {item.name}
                         {item.quantity ? ` (${item.quantity})` : ''}
                       </div>
-                      <div className="text-[11px] text-[#5E6B63] dark:text-[#98A69D]">
+                      <div className="text-[11px] text-[#5E6B63] dark:text-[#98A69D] mt-0.5">
                         {cat.emoji} {isEn ? cat.labelEn : cat.labelTh}
                       </div>
                     </div>
@@ -2551,7 +2562,8 @@ export const NotionNotesWorkspace: React.FC<NotionNotesWorkspaceProps> = ({
               );
             })}
           </div>
-        )
+          )}
+        </div>
       ) : filteredEntries.length === 0 && matchedTransactions.length === 0 ? (
         <div className="bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 rounded-3xl p-8 text-center space-y-2.5">
           <div className="w-11 h-11 rounded-2xl bg-[#FAF8F4] dark:bg-white/5 mx-auto flex items-center justify-center text-lg">

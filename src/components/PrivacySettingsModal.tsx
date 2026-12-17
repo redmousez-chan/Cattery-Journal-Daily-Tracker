@@ -8,6 +8,7 @@ import {
   applyRootFontSizeToDocument,
   normalizeAppFontSize,
 } from './FirstTimeFontSizeModal';
+import { resetAllPageTips } from '../utils/pageTips';
 import {
   ArrowDown,
   ArrowLeft,
@@ -285,6 +286,7 @@ interface PrivacySettingsModalProps {
   onLockNow: () => void;
   onOpenTutorial?: () => void;
   onOpenFirstTimeOnboarding?: (stage?: 'language' | 'font' | 'tour' | 'goal') => void;
+  onOpenPageTipsWalkthrough?: () => void;
   onActionToast?: (title: string, detail?: string) => void;
   initialTab?: SettingsTab;
   familyRoom?: FamilyRoom | null;
@@ -402,6 +404,7 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
   onLockNow,
   onOpenTutorial,
   onOpenFirstTimeOnboarding,
+  onOpenPageTipsWalkthrough,
   onActionToast,
   initialTab,
   familyRoom = null,
@@ -2858,38 +2861,84 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                     })()}
                   </div>
 
-                  {/* Quick Replay Onboarding Guide in General Settings */}
-                  {(onOpenFirstTimeOnboarding || onOpenTutorial) && (
+                  {/* Quick Page-by-Page Guide, Reset Page Tips & Onboarding Replay in General Settings */}
+                  {(onOpenPageTipsWalkthrough || onOpenFirstTimeOnboarding || onOpenTutorial) && (
                     <>
                       <hr className="border-black/8 dark:border-white/10" />
                       <div className="space-y-2.5">
                         <div>
                           <div className="text-sm font-semibold flex items-center gap-1.5">
-                            <HelpCircle className="w-4 h-4 text-[#2F6B4F] dark:text-[#7AC49D]" />
-                            <span>
-                              {isEn ? 'App Guide & Onboarding' : 'วิธีใช้งานและแนะนำแอป'}
+                            <HelpCircle className="w-4 h-4 text-[#2F6B4F] dark:text-[#7AC49D] shrink-0" />
+                            <span className="whitespace-normal break-words leading-snug">
+                              {isEn ? 'App Guide & Page Tips' : 'แนะนำการใช้งาน & คำแนะนำประจำหน้า'}
                             </span>
                           </div>
-                          <div className="text-xs text-[#5E6B63] dark:text-[#98A69D] mt-0.5 leading-relaxed">
+                          <div className="text-xs text-[#5E6B63] dark:text-[#98A69D] mt-0.5 leading-relaxed whitespace-normal break-words">
                             {isEn
-                              ? 'Re-open the welcome onboarding screen anytime without affecting your saved data.'
-                              : 'เปิดหน้าจอแนะนำการใช้งานครั้งแรกซ้ำได้ทุกเมื่อ โดยไม่กระทบข้อมูลที่บันทึกไว้'}
+                              ? 'Review each page step-by-step with Big Sister or reset first-time tip banners anytime.'
+                              : 'ทบทวนวิธีใช้งานทีละหน้าแบบกดถัดไป หรือรีเซ็ตให้การ์ดพี่สาวกลับมาแสดงครั้งแรกใหม่ได้ทุกเมื่อ'}
                           </div>
                         </div>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            onClose();
-                            if (onOpenFirstTimeOnboarding) {
-                              onOpenFirstTimeOnboarding('tour');
-                            } else {
-                              onOpenTutorial?.();
-                            }
-                          }}
-                          className="w-full min-h-[44px] px-4 py-2.5 rounded-xl bg-[#2F6B4F]/10 hover:bg-[#2F6B4F]/15 dark:bg-[#7AC49D]/15 dark:hover:bg-[#7AC49D]/20 text-[#2F6B4F] dark:text-[#7AC49D] border border-[#2F6B4F]/25 dark:border-[#7AC49D]/30 text-xs sm:text-sm font-semibold text-center leading-snug transition-colors"
-                        >
-                          {isEn ? 'View Guide / Replay Onboarding' : 'ดูวิธีใช้งาน / แนะนำแอปอีกครั้ง'}
-                        </button>
+
+                        <div className="space-y-2">
+                          {onOpenPageTipsWalkthrough && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                onClose();
+                                onOpenPageTipsWalkthrough();
+                              }}
+                              className="w-full min-h-[46px] px-4 py-2.5 rounded-xl bg-[#2F6B4F] hover:bg-[#25573F] text-white text-xs sm:text-sm font-semibold text-center leading-snug whitespace-normal break-words transition-colors inline-flex items-center justify-center gap-2 cursor-pointer"
+                            >
+                              <BookOpen className="w-4 h-4 shrink-0" />
+                              <span>
+                                {isEn
+                                  ? 'Page-by-Page Walkthrough'
+                                  : 'แนะนำการใช้งาน (ทีละหน้า)'}
+                              </span>
+                            </button>
+                          )}
+
+                          <button
+                            type="button"
+                            onClick={() => {
+                              resetAllPageTips();
+                              onActionToast?.(
+                                isEn
+                                  ? 'All page tips reset'
+                                  : 'รีเซ็ตคำแนะนำทั้งหมดแล้ว',
+                                isEn
+                                  ? 'First-time Big Sister tip cards will appear again when you visit each page.'
+                                  : 'การ์ดคำแนะนำของพี่สาวจะกลับมาแสดงอีกครั้งเมื่อเข้าแต่ละหน้า'
+                              );
+                            }}
+                            className="w-full min-h-[44px] px-4 py-2.5 rounded-xl bg-[#FAF8F4] hover:bg-black/5 dark:bg-white/6 dark:hover:bg-white/10 text-[#1A2620] dark:text-[#EDF2EE] border border-black/12 dark:border-white/15 text-xs sm:text-sm font-semibold text-center leading-snug whitespace-normal break-words transition-colors inline-flex items-center justify-center gap-2 cursor-pointer"
+                          >
+                            <RotateCcw className="w-4 h-4 text-[#2F6B4F] dark:text-[#7AC49D] shrink-0" />
+                            <span>
+                              {isEn ? 'Reset All Page Tips' : 'รีเซ็ตคำแนะนำทั้งหมด'}
+                            </span>
+                          </button>
+
+                          {(onOpenFirstTimeOnboarding || onOpenTutorial) && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                onClose();
+                                if (onOpenFirstTimeOnboarding) {
+                                  onOpenFirstTimeOnboarding('tour');
+                                } else {
+                                  onOpenTutorial?.();
+                                }
+                              }}
+                              className="w-full min-h-[44px] px-4 py-2.5 rounded-xl bg-[#2F6B4F]/10 hover:bg-[#2F6B4F]/15 dark:bg-[#7AC49D]/15 dark:hover:bg-[#7AC49D]/20 text-[#2F6B4F] dark:text-[#7AC49D] border border-[#2F6B4F]/25 dark:border-[#7AC49D]/30 text-xs sm:text-sm font-semibold text-center leading-snug whitespace-normal break-words transition-colors cursor-pointer"
+                            >
+                              {isEn
+                                ? 'Replay Welcome Screen (3 Steps)'
+                                : 'ดูหน้าต้อนรับครั้งแรก (3 ขั้นตอน)'}
+                            </button>
+                          )}
+                        </div>
                       </div>
                     </>
                   )}
@@ -6025,42 +6074,85 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                     </button>
                   </div>
 
-                  {/* App Guide & First-Time Onboarding */}
-                  {(onOpenFirstTimeOnboarding || onOpenTutorial) && (
+                  {/* App Guide, Interactive Walkthrough & Reset Page Tips */}
+                  {(onOpenPageTipsWalkthrough || onOpenFirstTimeOnboarding || onOpenTutorial) && (
                     <>
                       <hr className="border-black/8 dark:border-white/10" />
                       <div className="space-y-3">
                         <div>
                           <div className="text-sm font-semibold flex items-center gap-1.5">
-                            <HelpCircle className="w-4 h-4 text-[#2F6B4F] dark:text-[#7AC49D]" />
-                            <span>
+                            <HelpCircle className="w-4 h-4 text-[#2F6B4F] dark:text-[#7AC49D] shrink-0" />
+                            <span className="whitespace-normal break-words leading-snug">
                               {isEn
-                                ? 'Welcome Onboarding Guide (3 Quick Steps)'
-                                : 'หน้าต้อนรับและแนะนำการใช้งาน (3 ขั้นตอนสั้นๆ)'}
+                                ? 'App Guide & Page-by-Page Tips'
+                                : 'แนะนำการใช้งาน & คำแนะนำประจำหน้า'}
                             </span>
                           </div>
-                          <div className="text-xs text-[#5E6B63] dark:text-[#98A69D] mt-0.5 leading-relaxed">
+                          <div className="text-xs text-[#5E6B63] dark:text-[#98A69D] mt-0.5 leading-relaxed whitespace-normal break-words">
                             {isEn
-                              ? 'Replay the short 3-step intro anytime without affecting your saved data.'
-                              : 'เปิดดูหน้าต้อนรับ 3 ขั้นตอนสั้นๆ ซ้ำได้ทุกเมื่อ โดยไม่กระทบข้อมูลเดิมในบัญชีของคุณ'}
+                              ? 'Walk through every screen step-by-step or reset first-time Big Sister tips without affecting your saved data.'
+                              : 'เปิดดูคำแนะนำการใช้งานทีละหน้า หรือรีเซ็ตการ์ดพี่สาวให้กลับมาแสดงใหม่ โดยไม่กระทบข้อมูลเดิมของคุณ'}
                           </div>
                         </div>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            onClose();
-                            if (onOpenFirstTimeOnboarding) {
-                              onOpenFirstTimeOnboarding('tour');
-                            } else {
-                              onOpenTutorial?.();
-                            }
-                          }}
-                          className="w-full min-h-[44px] px-4 py-2.5 rounded-xl bg-[#2F6B4F] hover:bg-[#25573F] text-white text-xs sm:text-sm font-semibold text-center leading-snug transition-colors"
-                        >
-                          {isEn
-                            ? 'View Guide / Replay Onboarding'
-                            : 'ดูวิธีใช้งาน / แนะนำแอปอีกครั้ง'}
-                        </button>
+                        <div className="space-y-2">
+                          {onOpenPageTipsWalkthrough && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                onClose();
+                                onOpenPageTipsWalkthrough();
+                              }}
+                              className="w-full min-h-[46px] px-4 py-2.5 rounded-xl bg-[#2F6B4F] hover:bg-[#25573F] text-white text-xs sm:text-sm font-semibold text-center leading-snug whitespace-normal break-words transition-colors inline-flex items-center justify-center gap-2 cursor-pointer"
+                            >
+                              <BookOpen className="w-4 h-4 shrink-0" />
+                              <span>
+                                {isEn
+                                  ? 'Open Page-by-Page Guide'
+                                  : 'แนะนำการใช้งาน (ทีละหน้า)'}
+                              </span>
+                            </button>
+                          )}
+
+                          <button
+                            type="button"
+                            onClick={() => {
+                              resetAllPageTips();
+                              onActionToast?.(
+                                isEn
+                                  ? 'All page tips reset'
+                                  : 'รีเซ็ตคำแนะนำทั้งหมดแล้ว',
+                                isEn
+                                  ? 'First-time Big Sister tip cards will appear again when you visit each page.'
+                                  : 'การ์ดคำแนะนำของพี่สาวจะกลับมาแสดงอีกครั้งเมื่อเข้าแต่ละหน้า'
+                              );
+                            }}
+                            className="w-full min-h-[44px] px-4 py-2.5 rounded-xl bg-[#FAF8F4] hover:bg-black/5 dark:bg-white/6 dark:hover:bg-white/10 text-[#1A2620] dark:text-[#EDF2EE] border border-black/12 dark:border-white/15 text-xs sm:text-sm font-semibold text-center leading-snug whitespace-normal break-words transition-colors inline-flex items-center justify-center gap-2 cursor-pointer"
+                          >
+                            <RotateCcw className="w-4 h-4 text-[#2F6B4F] dark:text-[#7AC49D] shrink-0" />
+                            <span>
+                              {isEn ? 'Reset All Page Tips' : 'รีเซ็ตคำแนะนำทั้งหมด'}
+                            </span>
+                          </button>
+
+                          {(onOpenFirstTimeOnboarding || onOpenTutorial) && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                onClose();
+                                if (onOpenFirstTimeOnboarding) {
+                                  onOpenFirstTimeOnboarding('tour');
+                                } else {
+                                  onOpenTutorial?.();
+                                }
+                              }}
+                              className="w-full min-h-[44px] px-4 py-2.5 rounded-xl bg-[#2F6B4F]/10 hover:bg-[#2F6B4F]/15 dark:bg-[#7AC49D]/15 dark:hover:bg-[#7AC49D]/20 text-[#2F6B4F] dark:text-[#7AC49D] border border-[#2F6B4F]/25 dark:border-[#7AC49D]/30 text-xs sm:text-sm font-semibold text-center leading-snug whitespace-normal break-words transition-colors cursor-pointer"
+                            >
+                              {isEn
+                                ? 'Replay Welcome Screen (3 Steps)'
+                                : 'ดูหน้าต้อนรับครั้งแรก (3 ขั้นตอน)'}
+                            </button>
+                          )}
+                        </div>
                       </div>
                     </>
                   )}

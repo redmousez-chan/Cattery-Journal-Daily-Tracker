@@ -143,6 +143,7 @@ import {
   type OnboardingSessionMode,
   type OnboardingStartStage,
 } from './components/FirstTimeOnboardingModal';
+import { PageTipsWalkthroughModal } from './components/PageTipsWalkthroughModal';
 import {
   TimeAssistantModal,
   detectCurrentTimePeriod,
@@ -496,6 +497,7 @@ export default function App() {
     }
   });
   const [initialFontModalOpen, setInitialFontModalOpen] = useState<boolean>(false);
+  const [pageTipsWalkthroughOpen, setPageTipsWalkthroughOpen] = useState<boolean>(false);
   const [googleFitSyncBusy, setGoogleFitSyncBusy] = useState(false);
   const googleFitSyncBusyRef = useRef(false);
   const [nativeHealthSyncBusy, setNativeHealthSyncBusy] = useState(false);
@@ -688,8 +690,8 @@ export default function App() {
         } else if (target.horizon === 'appointments') {
           resolvedDirect = {
             id: 'appointments',
-            titleTh: 'นัดหมาย & แจ้งเตือน',
-            titleEn: 'Appointments & Reminders',
+            titleTh: 'นัดหมาย',
+            titleEn: 'Appointments',
             emoji: '📅',
             returnTab: defaultReturnTab,
           };
@@ -705,8 +707,8 @@ export default function App() {
           if (target.folder === 'shopping' || target.folder === 'ช้อปปิ้งลิสต์') {
             resolvedDirect = {
               id: 'shopping',
-              titleTh: 'ช้อปปิ้งลิสต์',
-              titleEn: 'Shopping List',
+              titleTh: 'ช้อปปิ้ง',
+              titleEn: 'Shopping',
               emoji: '🛒',
               returnTab: defaultReturnTab,
             };
@@ -4259,6 +4261,7 @@ export default function App() {
                 setPrivacyInitialTab(undefined);
                 setPrivacyOpen(true);
               }}
+              onOpenPageTipsGuide={() => setPageTipsWalkthroughOpen(true)}
               onCustomizeHome={() => {
                 handleSetActiveTab('dashboard');
                 setCustomizeMode(true);
@@ -5299,6 +5302,7 @@ export default function App() {
         onLockNow={() => setIsUnlocked(false)}
         onOpenTutorial={() => openOnboardingGuide('tour', 'replay')}
         onOpenFirstTimeOnboarding={(stage) => openOnboardingGuide(stage || 'tour', 'replay')}
+        onOpenPageTipsWalkthrough={() => setPageTipsWalkthroughOpen(true)}
         familyRoom={activeFamilyRoom}
         isFamilyCloudMode={isFamilyCloudMode}
         currentFamilyUid={effectiveFamilyUid}
@@ -5326,6 +5330,20 @@ export default function App() {
         devModeUnlocked={devModeUnlocked}
         onUnlockDevMode={handleUnlockDevMode}
         onDisableDevMode={handleDisableDevMode}
+      />
+
+      <PageTipsWalkthroughModal
+        isOpen={pageTipsWalkthroughOpen}
+        onClose={() => setPageTipsWalkthroughOpen(false)}
+        language={state.language}
+        onResetTipsDone={() =>
+          showActionToast(
+            isEn ? 'All page tips reset' : 'รีเซ็ตคำแนะนำทั้งหมดแล้ว',
+            isEn
+              ? 'Big Sister tip cards will appear again on your next visit to each page.'
+              : 'การ์ดคำแนะนำของพี่สาวจะกลับมาแสดงอีกครั้งเมื่อเข้าแต่ละหน้า'
+          )
+        }
       />
 
       <ShareAchievementModal

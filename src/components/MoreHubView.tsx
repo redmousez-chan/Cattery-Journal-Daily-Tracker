@@ -8,6 +8,7 @@ import {
   CheckSquare,
   FolderKanban,
   HeartPulse,
+  HelpCircle,
   MessageCircleHeart,
   Palette,
   Search,
@@ -19,6 +20,7 @@ import {
   Target,
   Wallet,
 } from 'lucide-react';
+import { PageTipBanner } from './PageTipBanner';
 import type { AppLanguage } from '../types/journal';
 
 export interface MoreHubViewProps {
@@ -40,6 +42,7 @@ export interface MoreHubViewProps {
   onOpenCatHouse: () => void;
   onOpenCatBreeds: () => void;
   onOpenSettings: () => void;
+  onOpenPageTipsGuide?: () => void;
   onCustomizeHome?: () => void;
 }
 
@@ -78,6 +81,7 @@ export const MoreHubView: React.FC<MoreHubViewProps> = ({
   onOpenCatHouse,
   onOpenCatBreeds,
   onOpenSettings,
+  onOpenPageTipsGuide,
   onCustomizeHome,
 }) => {
   const isEn = language === 'en';
@@ -230,7 +234,7 @@ export const MoreHubView: React.FC<MoreHubViewProps> = ({
         },
         {
           id: 'cat-breeds',
-          labelTh: 'สมุดสายพันธุ์แมว',
+          labelTh: 'สายพันธุ์แมว',
           labelEn: 'Cat Breeds',
           icon: BookMarked,
           iconBoxClass:
@@ -246,6 +250,19 @@ export const MoreHubView: React.FC<MoreHubViewProps> = ({
             'bg-stone-100 text-stone-700 dark:bg-white/10 dark:text-stone-200',
           onClick: onOpenSettings,
         },
+        ...(onOpenPageTipsGuide
+          ? [
+              {
+                id: 'page-tips-guide',
+                labelTh: 'แนะนำการใช้งาน',
+                labelEn: 'App Guide',
+                icon: HelpCircle,
+                iconBoxClass:
+                  'bg-[#EAF4EE] text-[#2F6B4F] dark:bg-[#193024] dark:text-[#7AC49D]',
+                onClick: onOpenPageTipsGuide,
+              },
+            ]
+          : []),
       ],
     },
   ];
@@ -269,6 +286,9 @@ export const MoreHubView: React.FC<MoreHubViewProps> = ({
           </button>
         )}
       </div>
+
+      {/* First-Time Contextual Tip Banner (More) */}
+      <PageTipBanner tipId="more" language={language} />
 
       {/* Prominent Top Search Bar for Notes, #Tags, and History */}
       <button
@@ -297,13 +317,13 @@ export const MoreHubView: React.FC<MoreHubViewProps> = ({
             {section.items.map((item) => {
               const Icon = item.icon;
               const labelText = isEn ? item.labelEn : item.labelTh;
-              const isSingleWord = !labelText.includes(' ');
+              const isSingleWord = !labelText.includes(' ') && labelText.length <= 13;
               return (
                 <button
                   key={item.id}
                   type="button"
                   onClick={item.onClick}
-                  className="group min-h-[120px] sm:min-h-[138px] min-w-0 rounded-2xl bg-white dark:bg-[#17211C] border border-black/10 dark:border-white/12 hover:border-[#2F6B4F] dark:hover:border-[#7AC49D] hover:shadow-sm active:scale-[0.98] px-1 py-3 sm:px-2.5 sm:py-4 flex flex-col items-center justify-center gap-2 text-center transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2F6B4F]"
+                  className="group min-h-[120px] sm:min-h-[138px] min-w-0 rounded-2xl bg-white dark:bg-[#17211C] border border-black/10 dark:border-white/12 hover:border-[#2F6B4F] dark:hover:border-[#7AC49D] hover:shadow-sm active:scale-[0.98] px-1.5 py-3 sm:px-2.5 sm:py-4 flex flex-col items-center justify-center gap-2 text-center transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2F6B4F]"
                 >
                   <span
                     className={`w-12 h-12 sm:w-14 sm:h-14 rounded-2xl flex items-center justify-center shrink-0 transition-transform duration-150 group-hover:scale-105 ${item.iconBoxClass}`}
@@ -314,7 +334,7 @@ export const MoreHubView: React.FC<MoreHubViewProps> = ({
                     data-more-tile-label="true"
                     data-more-single-word={isSingleWord ? 'true' : 'false'}
                     className={`text-[13px] min-[390px]:text-[14px] sm:text-[16.5px] font-bold leading-snug tracking-tight text-[#1A1A1A] dark:text-[#EDF2EE] max-w-full ${
-                      isSingleWord ? 'whitespace-nowrap' : 'break-keep'
+                      isSingleWord ? 'whitespace-nowrap' : 'whitespace-normal break-words'
                     }`}
                   >
                     {labelText}

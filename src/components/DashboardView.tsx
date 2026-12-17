@@ -63,6 +63,7 @@ import {
 import { SATURDAY_SISTER_CARDS } from '../data/tarotDeckData';
 import { getCrystalForTarotCard } from '../data/tarotCrystalPairing';
 import { getTarotBackSvg, getTarotCardSvg } from '../data/saturdaySisterArt';
+import { PageTipBanner } from './PageTipBanner';
 import { doesEntryOccurOnDate, isEntryDoneOnDate } from '../utils/recurrence';
 import { getSisterAvatarUrl } from '../data/githubAssets';
 import {
@@ -1237,6 +1238,11 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
 
   return (
     <div className="space-y-4 max-w-4xl mx-auto">
+      {/* First-Time Contextual Tip Banner (Home) */}
+      {!customizeMode && !isRestDayToday && (
+        <PageTipBanner tipId="home" language={state.language} />
+      )}
+
       {/* Customization Mode Active Banner */}
       {customizeMode && (
         <div className="rounded-2xl bg-[#2F6B4F] text-white px-4 py-3 flex flex-wrap sm:flex-nowrap items-center justify-between gap-3 shadow-sm">
