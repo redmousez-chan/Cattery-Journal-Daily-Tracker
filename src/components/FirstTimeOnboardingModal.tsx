@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   ArrowLeft,
   ArrowRight,
@@ -20,6 +20,7 @@ import {
 import { getSisterAvatarUrl } from '../data/githubAssets';
 import { getLogicalTodayDate } from '../utils/logicalDate';
 import { CatSvg } from './CatSvg';
+import { normalizeAppFontSize } from './FirstTimeFontSizeModal';
 import type { CloudUserProfile } from '../services/firebaseCloudSync';
 import type {
   AppFontSize,
@@ -385,6 +386,7 @@ interface FirstTimeOnboardingModalProps {
 export const FirstTimeOnboardingModal: React.FC<FirstTimeOnboardingModalProps> = ({
   isOpen,
   language,
+  fontSize = 'normal',
   sessionMode = 'first_time',
   hasExistingGoals = false,
   initialUserName = '',
@@ -398,6 +400,7 @@ export const FirstTimeOnboardingModal: React.FC<FirstTimeOnboardingModalProps> =
   onSkip,
 }) => {
   const isEn = language === 'en';
+  const isSeniorMode = normalizeAppFontSize(fontSize) === 'elderly';
   const isReplayMode = sessionMode === 'replay';
   const isDryRunDemo = isReplayMode && hasExistingGoals;
 
@@ -409,6 +412,7 @@ export const FirstTimeOnboardingModal: React.FC<FirstTimeOnboardingModalProps> =
   const [lockedCoat, setLockedCoat] = useState<CatCoat | null>(null);
   const [catNameInput, setCatNameInput] = useState('');
   const [avatarFailed, setAvatarFailed] = useState(false);
+  const scrollContainerRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -420,6 +424,11 @@ export const FirstTimeOnboardingModal: React.FC<FirstTimeOnboardingModalProps> =
     setLockedCoat(null);
     setCatNameInput('');
   }, [isOpen, initialUserName]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    scrollContainerRef.current?.scrollTo({ top: 0 });
+  }, [step, isOpen]);
 
   if (!isOpen) return null;
 
@@ -546,13 +555,20 @@ export const FirstTimeOnboardingModal: React.FC<FirstTimeOnboardingModalProps> =
       role="dialog"
       aria-modal="true"
       aria-label={isEn ? 'Welcome to Cattery Journal' : 'ยินดีต้อนรับสู่ Cattery Journal'}
-      className="fixed inset-0 z-[80] flex items-center justify-center p-4 bg-[#101714]/60 backdrop-blur-xs overflow-y-auto"
+      className="fixed inset-0 z-[80] flex items-center justify-center p-3 sm:p-4 bg-[#101714]/60 backdrop-blur-xs"
     >
-      <div className="relative w-full max-w-md rounded-3xl bg-[#FAF8F4] dark:bg-[#17211C] border border-black/10 dark:border-white/12 shadow-2xl overflow-hidden my-auto">
-        {/* Top Bar: 3-Step Progress + Language Switch + Always-Visible Skip */}
-        <div className="flex items-center justify-between gap-3 px-5 pt-4 pb-2">
-          <div className="flex items-center gap-2">
-            <div className="flex items-center gap-1.5" aria-label={`Step ${step} of 3`}>
+      <div className="relative w-full max-w-md max-h-[90dvh] flex flex-col rounded-3xl bg-[#FAF8F4] dark:bg-[#17211C] border border-black/10 dark:border-white/12 shadow-2xl">
+        {/* Sticky Top Header (shrink-0): 3-Step Progress + Language Switch + Always-Visible Skip */}
+        <div
+          data-no-elderly-wrap="true"
+          className="shrink-0 flex items-center justify-between gap-2 px-4 pt-3.5 pb-2.5 border-b border-black/6 dark:border-white/8 rounded-t-3xl bg-[#FAF8F4] dark:bg-[#17211C]"
+        >
+          <div data-no-elderly-wrap="true" className="flex items-center gap-2 shrink-0">
+            <div
+              data-no-elderly-wrap="true"
+              className="flex items-center gap-1.5"
+              aria-label={`Step ${step} of 3`}
+            >
               {[1, 2, 3].map((idx) => (
                 <span
                   key={idx}
@@ -571,10 +587,11 @@ export const FirstTimeOnboardingModal: React.FC<FirstTimeOnboardingModalProps> =
             </span>
           </div>
 
-          <div className="flex items-center gap-1.5">
+          <div data-no-elderly-wrap="true" className="flex items-center gap-1.5 shrink-0">
             {onSelectLanguage && (
               <button
                 type="button"
+                data-elderly-compact="true"
                 onClick={() => onSelectLanguage(isEn ? 'th' : 'en')}
                 className="min-h-[36px] px-2.5 rounded-xl bg-white/80 dark:bg-white/5 border border-black/8 dark:border-white/12 text-[11px] font-semibold text-[#5E6B63] dark:text-[#C5D1CA] hover:border-[var(--accent)] transition-colors whitespace-nowrap shrink-0"
               >
@@ -583,6 +600,7 @@ export const FirstTimeOnboardingModal: React.FC<FirstTimeOnboardingModalProps> =
             )}
             <button
               type="button"
+              data-elderly-compact="true"
               onClick={handleSkipAll}
               className="min-h-[36px] px-3 rounded-xl text-xs font-semibold text-[#5E6B63] dark:text-[#98A69D] hover:text-[#1A2620] dark:hover:text-white hover:bg-black/5 dark:hover:bg-white/8 transition-colors whitespace-nowrap shrink-0"
             >
@@ -591,12 +609,15 @@ export const FirstTimeOnboardingModal: React.FC<FirstTimeOnboardingModalProps> =
           </div>
         </div>
 
-        {/* Main Step Body */}
-        <div className="px-5 pb-6 pt-2">
+        {/* Scrollable Middle Body (flex-1 overflow-y-auto overscroll-contain min-h-0) */}
+        <div
+          ref={scrollContainerRef}
+          className="flex-1 overflow-y-auto overscroll-contain min-h-0 px-4 py-3"
+        >
           {/* STEP 1/3: Meet Daily Sister + Nickname */}
           {step === 1 && (
-            <div className="space-y-5 text-center">
-              <div className="flex flex-col items-center gap-3 pt-1">
+            <div className={`${isSeniorMode ? 'space-y-3.5' : 'space-y-4'} text-center`}>
+              <div className="flex flex-col items-center gap-2.5 pt-0.5">
                 <div className="relative">
                   {!avatarFailed ? (
                     <img
@@ -604,10 +625,16 @@ export const FirstTimeOnboardingModal: React.FC<FirstTimeOnboardingModalProps> =
                       alt={isEn ? 'Daily Sister' : 'พี่สาวประจำวัน'}
                       referrerPolicy="no-referrer"
                       onError={() => setAvatarFailed(true)}
-                      className="w-24 h-24 rounded-3xl object-cover border-4 border-white dark:border-[#1E2B24] shadow-md"
+                      className={`${
+                        isSeniorMode ? 'w-20 h-20' : 'w-24 h-24'
+                      } rounded-3xl object-cover border-4 border-white dark:border-[#1E2B24] shadow-md`}
                     />
                   ) : (
-                    <div className="w-24 h-24 rounded-3xl bg-[var(--accent-soft)] text-[var(--accent)] flex items-center justify-center text-3xl border-4 border-white dark:border-[#1E2B24] shadow-md">
+                    <div
+                      className={`${
+                        isSeniorMode ? 'w-20 h-20' : 'w-24 h-24'
+                      } rounded-3xl bg-[var(--accent-soft)] text-[var(--accent)] flex items-center justify-center text-3xl border-4 border-white dark:border-[#1E2B24] shadow-md`}
+                    >
                       🌿
                     </div>
                   )}
@@ -619,7 +646,7 @@ export const FirstTimeOnboardingModal: React.FC<FirstTimeOnboardingModalProps> =
                   </span>
                 </div>
 
-                <div className="space-y-1.5">
+                <div className="space-y-1">
                   <div className="text-xs font-semibold text-[var(--accent)] dark:text-[var(--accent-dark-text)]">
                     {isEn ? 'Daily Sister' : 'พี่สาวประจำวัน'}
                   </div>
@@ -659,40 +686,26 @@ export const FirstTimeOnboardingModal: React.FC<FirstTimeOnboardingModalProps> =
                 />
               </div>
 
-              <div className="space-y-2.5 pt-1">
+              {!cloudUser && !isReplayMode && onSignInCloud && (
                 <button
                   type="button"
-                  onClick={() => {
-                    handleSaveNicknameIfProvided();
-                    setStep(2);
-                  }}
-                  className="w-full min-h-[48px] px-5 rounded-2xl bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white text-sm font-semibold inline-flex items-center justify-center gap-2 shadow-sm transition-colors active:scale-[0.99]"
+                  disabled={cloudSyncBusy}
+                  onClick={() => void onSignInCloud()}
+                  className="w-full min-h-[42px] px-3 py-2 text-xs font-medium text-[#5E6B63] dark:text-[#98A69D] hover:text-[var(--accent)] dark:hover:text-[var(--accent-dark-text)] transition-colors disabled:opacity-50 whitespace-normal text-center leading-snug"
                 >
-                  <span>{isEn ? 'Next' : 'ถัดไป'}</span>
-                  <ArrowRight className="w-4 h-4 shrink-0" />
+                  {isEn
+                    ? 'Already have a backup? Sign in with Google'
+                    : 'เคยใช้งานแล้ว? เข้าสู่ระบบด้วย Google เพื่อกู้ข้อมูลเดิม'}
                 </button>
-
-                {!cloudUser && !isReplayMode && onSignInCloud && (
-                  <button
-                    type="button"
-                    disabled={cloudSyncBusy}
-                    onClick={() => void onSignInCloud()}
-                    className="w-full min-h-[40px] text-xs font-medium text-[#5E6B63] dark:text-[#98A69D] hover:text-[var(--accent)] dark:hover:text-[var(--accent-dark-text)] transition-colors disabled:opacity-50"
-                  >
-                    {isEn
-                      ? 'Already have a backup? Sign in with Google'
-                      : 'เคยใช้งานแล้ว? เข้าสู่ระบบด้วย Google เพื่อกู้ข้อมูลเดิม'}
-                  </button>
-                )}
-              </div>
+              )}
             </div>
           )}
 
           {/* STEP 2/3: Set Your First Goal (Zero Cat Breed Spoilers!) */}
           {step === 2 && (
-            <div className="space-y-4">
+            <div className="space-y-3.5">
               <div className="text-center space-y-1">
-                <h2 className="text-lg font-bold text-[#1A2620] dark:text-white text-balance">
+                <h2 className="text-lg font-bold text-[#1A2620] dark:text-white text-balance leading-snug">
                   {isEn ? 'Set your very first goal' : 'ตั้งเป้าหมายแรกของคุณ'}
                 </h2>
                 <p className="text-xs sm:text-sm text-[#5E6B63] dark:text-[#98A69D] leading-relaxed">
@@ -702,12 +715,12 @@ export const FirstTimeOnboardingModal: React.FC<FirstTimeOnboardingModalProps> =
                 </p>
               </div>
 
-              {/* 6 Life Dimension Selector (2 rows x 3 cols) */}
+              {/* 6 Life Dimension Selector (grid-cols-2 in Senior 22px Mode, grid-cols-3 in normal mode) */}
               <div className="space-y-1.5">
                 <div className="text-xs font-semibold text-[#1A2620] dark:text-[#EDF2EE]">
                   {isEn ? '1. Pick a life area' : '1. เลือกมิติชีวิตที่อยากเริ่มต้น'}
                 </div>
-                <div className="grid grid-cols-3 gap-2">
+                <div className={`grid ${isSeniorMode ? 'grid-cols-2' : 'grid-cols-3'} gap-2`}>
                   {ONBOARDING_DIMENSIONS.map((dim) => {
                     const isSelected = selectedDimension === dim.id;
                     const Icon = dim.Icon;
@@ -716,7 +729,7 @@ export const FirstTimeOnboardingModal: React.FC<FirstTimeOnboardingModalProps> =
                         key={dim.id}
                         type="button"
                         onClick={() => handleSelectDimension(dim.id)}
-                        className={`min-h-[52px] px-2 py-2 rounded-2xl border text-center flex flex-col items-center justify-center gap-1 transition-all active:scale-[0.98] ${
+                        className={`min-h-[52px] px-2.5 py-2 rounded-2xl border text-center flex flex-col items-center justify-center gap-1 transition-all active:scale-[0.98] ${
                           isSelected
                             ? 'bg-[#EEF7F1] dark:bg-[#13251B] border-[var(--accent)] text-[#1A2620] dark:text-white shadow-2xs'
                             : 'bg-white dark:bg-[#101714] border-black/8 dark:border-white/10 text-[#5E6B63] dark:text-[#A5B4AC] hover:border-[var(--accent-border)]'
@@ -729,7 +742,7 @@ export const FirstTimeOnboardingModal: React.FC<FirstTimeOnboardingModalProps> =
                               : 'text-[#5E6B63] dark:text-[#8E9E95]'
                           }`}
                         />
-                        <span className="text-[11px] sm:text-xs font-semibold leading-tight whitespace-nowrap truncate max-w-full">
+                        <span className="text-xs font-semibold leading-snug whitespace-normal break-words text-center w-full">
                           {isEn ? dim.labelEn : dim.labelTh}
                         </span>
                       </button>
@@ -769,7 +782,7 @@ export const FirstTimeOnboardingModal: React.FC<FirstTimeOnboardingModalProps> =
                   <div className="text-[11px] font-medium text-[#5E6B63] dark:text-[#98A69D]">
                     {isEn ? 'Or tap a quick idea:' : 'หรือแตะเลือกจากไอเดียแนะนำ:'}
                   </div>
-                  <div className="flex flex-col gap-1.5">
+                  <div className="flex flex-col gap-2">
                     {activeDimOption.chips.map((chip) => {
                       const chipLabel = isEn ? chip.titleEn : chip.titleTh;
                       const isActive =
@@ -778,15 +791,18 @@ export const FirstTimeOnboardingModal: React.FC<FirstTimeOnboardingModalProps> =
                         <button
                           key={chip.id}
                           type="button"
+                          data-no-elderly-wrap="true"
                           onClick={() => handlePickQuickChip(chip)}
-                          className={`w-full min-h-[40px] px-3 py-2 rounded-xl border text-left text-xs font-medium transition-all active:scale-[0.99] flex items-center justify-between gap-2 ${
+                          className={`w-full min-h-[44px] px-3 py-2.5 rounded-xl border text-left text-xs font-medium transition-all active:scale-[0.99] flex items-center justify-between gap-2.5 ${
                             isActive
                               ? 'bg-[#EEF7F1] dark:bg-[#13251B] border-[var(--accent)] text-[#1A2620] dark:text-white font-semibold'
                               : 'bg-[#FAF8F4] dark:bg-[#17211C] border-black/8 dark:border-white/10 text-[#324039] dark:text-[#D1DDD6] hover:border-[var(--accent-border)]'
                           }`}
                         >
-                          <span className="truncate">{chipLabel}</span>
-                          <span className="text-[11px] text-[var(--accent)] dark:text-[var(--accent-dark-text)] shrink-0">
+                          <span className="flex-1 min-w-0 whitespace-normal break-words leading-snug text-left">
+                            {chipLabel}
+                          </span>
+                          <span className="text-[11px] font-semibold text-[var(--accent)] dark:text-[var(--accent-dark-text)] shrink-0 whitespace-nowrap px-2 py-0.5 rounded-lg bg-[var(--accent)]/10">
                             {isActive ? (isEn ? 'Selected' : 'เลือกแล้ว') : (isEn ? 'Use' : 'เลือก')}
                           </span>
                         </button>
@@ -795,32 +811,12 @@ export const FirstTimeOnboardingModal: React.FC<FirstTimeOnboardingModalProps> =
                   </div>
                 </div>
               </div>
-
-              <div className="flex items-center gap-2.5 pt-1">
-                <button
-                  type="button"
-                  onClick={() => setStep(1)}
-                  className="min-h-[48px] px-4 rounded-2xl bg-white dark:bg-[#101714] border border-black/10 dark:border-white/15 text-xs font-semibold text-[#5E6B63] dark:text-[#C5D1CA] inline-flex items-center justify-center gap-1 shrink-0"
-                >
-                  <ArrowLeft className="w-4 h-4" />
-                  <span>{isEn ? 'Back' : 'กลับ'}</span>
-                </button>
-                <button
-                  type="button"
-                  disabled={!trimmedGoalTitle}
-                  onClick={handleProceedToReveal}
-                  className="flex-1 min-h-[48px] px-5 rounded-2xl bg-[var(--accent)] hover:bg-[var(--accent-hover)] disabled:opacity-45 disabled:pointer-events-none text-white text-sm font-semibold inline-flex items-center justify-center gap-2 shadow-sm transition-all active:scale-[0.99]"
-                >
-                  <span>{isEn ? 'Next' : 'ถัดไป'}</span>
-                  <ArrowRight className="w-4 h-4 shrink-0" />
-                </button>
-              </div>
             </div>
           )}
 
           {/* STEP 3/3: Surprise Companion Cat Reveal Matched to Goal Dimension + Welcome Fish */}
           {step === 3 && (
-            <div className="space-y-4 text-center">
+            <div className="space-y-2.5 text-center">
               <div className="inline-flex items-center justify-center gap-1.5 text-xs font-semibold text-[var(--accent)] dark:text-[var(--accent-dark-text)]">
                 <Sparkles className="w-3.5 h-3.5 shrink-0" />
                 <span>
@@ -828,12 +824,16 @@ export const FirstTimeOnboardingModal: React.FC<FirstTimeOnboardingModalProps> =
                 </span>
               </div>
 
-              {/* Warm Reveal Card */}
-              <div className="rounded-3xl bg-white dark:bg-[#101714] border border-[var(--accent-border)] p-5 space-y-3.5 shadow-sm">
-                <div className="mx-auto w-28 h-28 rounded-3xl bujo-dots bg-[#EEF7F1] dark:bg-[#13251B] border border-[var(--accent-border)] flex items-center justify-center">
+              {/* Compact Warm Reveal Card */}
+              <div className="rounded-3xl bg-white dark:bg-[#101714] border border-[var(--accent-border)] p-3.5 sm:p-4 space-y-2.5 shadow-sm">
+                <div
+                  className={`mx-auto ${
+                    isSeniorMode ? 'w-22 h-22' : 'w-24 h-24'
+                  } rounded-3xl bujo-dots bg-[#EEF7F1] dark:bg-[#13251B] border border-[var(--accent-border)] flex items-center justify-center`}
+                >
                   <CatSvg
                     coat={matchedCoat}
-                    size={104}
+                    size={isSeniorMode ? 84 : 92}
                     animState="happy"
                   />
                 </div>
@@ -845,12 +845,12 @@ export const FirstTimeOnboardingModal: React.FC<FirstTimeOnboardingModalProps> =
 
                 <h2 className="text-base sm:text-lg font-bold text-[#1A2620] dark:text-white leading-snug text-balance">
                   {isEn
-                    ? `${displayCatWithPrefix} walked in to take special care of your goal '${trimmedGoalTitle}'!`
-                    : `${displayCatWithPrefix} เดินเข้ามาหาคุณเพื่อช่วยดูแลเป้าหมาย '${trimmedGoalTitle}' โดยเฉพาะ!`}
+                    ? `${displayCatWithPrefix} walked in to care for your goal '${trimmedGoalTitle}'!`
+                    : `${displayCatWithPrefix} เดินเข้ามาดูแลเป้าหมาย '${trimmedGoalTitle}' โดยเฉพาะ!`}
                 </h2>
 
                 {/* Editable Cat Name Input */}
-                <div className="text-left space-y-1.5 pt-1">
+                <div className="text-left space-y-1 pt-0.5">
                   <label
                     htmlFor="onboarding-cat-name-input"
                     className="flex items-center gap-1.5 text-xs font-semibold text-[#5E6B63] dark:text-[#A5B4AC]"
@@ -872,9 +872,9 @@ export const FirstTimeOnboardingModal: React.FC<FirstTimeOnboardingModalProps> =
                 </div>
 
                 {/* Welcome Gift Line */}
-                <div className="pt-2 border-t border-black/6 dark:border-white/8 flex items-center justify-center gap-2 text-xs font-semibold text-[var(--accent)] dark:text-[var(--accent-dark-text)]">
+                <div className="pt-2 border-t border-black/6 dark:border-white/8 flex items-center justify-center gap-1.5 text-xs font-semibold text-[var(--accent)] dark:text-[var(--accent-dark-text)]">
                   <Fish className="w-4 h-4 shrink-0" />
-                  <span>
+                  <span className="whitespace-normal text-center leading-snug">
                     {isEn
                       ? 'Includes +10 Welcome Fish 🐟 ready in your Cat House'
                       : 'รับปลาต้อนรับ +10 ตัว 🐟 พร้อมป้อนน้องในบ้านแมวทันที'}
@@ -882,26 +882,71 @@ export const FirstTimeOnboardingModal: React.FC<FirstTimeOnboardingModalProps> =
                 </div>
               </div>
 
-              <div className="space-y-2.5">
-                <button
-                  type="button"
-                  onClick={handleConfirmAdoptAndEnter}
-                  className="w-full min-h-[50px] px-5 rounded-2xl bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white text-sm font-semibold inline-flex items-center justify-center gap-2 shadow-sm transition-colors active:scale-[0.99]"
-                >
-                  <span>
-                    {isEn
-                      ? 'Adopt & Claim +10 Fish 🐟'
-                      : 'รับน้องเข้าบ้าน & รับปลาต้อนรับ +10 ตัว 🐟'}
-                  </span>
-                  <ArrowRight className="w-4 h-4 shrink-0" />
-                </button>
+              {isDryRunDemo && (
+                <div className="text-center text-[11px] text-[#5E6B63] dark:text-[#98A69D]">
+                  {isEn ? 'Preview mode' : 'โหมดดูตัวอย่างซ้ำ'}
+                </div>
+              )}
+            </div>
+          )}
+        </div>
 
-                {isDryRunDemo && (
-                  <div className="text-center text-[11px] text-[#5E6B63] dark:text-[#98A69D]">
-                    {isEn ? 'Preview mode' : 'โหมดดูตัวอย่างซ้ำ'}
-                  </div>
-                )}
-              </div>
+        {/* Sticky Bottom Footer (shrink-0): Always-visible navigation & primary action */}
+        <div className="shrink-0 px-4 py-3 border-t border-black/8 dark:border-white/10 rounded-b-3xl bg-[#FAF8F4] dark:bg-[#17211C]">
+          {step === 1 && (
+            <button
+              type="button"
+              onClick={() => {
+                handleSaveNicknameIfProvided();
+                setStep(2);
+              }}
+              className="w-full min-h-[48px] px-4 py-2.5 rounded-2xl bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white text-sm font-semibold flex flex-wrap items-center justify-center gap-2 whitespace-normal text-center leading-snug shadow-sm transition-colors active:scale-[0.99]"
+            >
+              <span>{isEn ? 'Next' : 'ถัดไป'}</span>
+              <ArrowRight className="w-4 h-4 shrink-0" />
+            </button>
+          )}
+
+          {step === 2 && (
+            <div data-no-elderly-wrap="true" className="flex items-center gap-2.5">
+              <button
+                type="button"
+                onClick={() => setStep(1)}
+                className="min-h-[48px] px-3.5 py-2.5 rounded-2xl bg-white dark:bg-[#101714] border border-black/10 dark:border-white/15 text-xs font-semibold text-[#5E6B63] dark:text-[#C5D1CA] inline-flex items-center justify-center gap-1 shrink-0 whitespace-nowrap"
+              >
+                <ArrowLeft className="w-4 h-4 shrink-0" />
+                <span>{isEn ? 'Back' : 'กลับ'}</span>
+              </button>
+              <button
+                type="button"
+                disabled={!trimmedGoalTitle}
+                onClick={handleProceedToReveal}
+                className="flex-1 min-w-0 min-h-[48px] px-4 py-2.5 rounded-2xl bg-[var(--accent)] hover:bg-[var(--accent-hover)] disabled:opacity-45 disabled:pointer-events-none text-white text-sm font-semibold flex flex-wrap items-center justify-center gap-2 whitespace-normal text-center leading-snug shadow-sm transition-all active:scale-[0.99]"
+              >
+                <span>{isEn ? 'Next' : 'ถัดไป'}</span>
+                <ArrowRight className="w-4 h-4 shrink-0" />
+              </button>
+            </div>
+          )}
+
+          {step === 3 && (
+            <div data-no-elderly-wrap="true" className="flex items-center gap-2.5">
+              <button
+                type="button"
+                onClick={() => setStep(2)}
+                className="min-h-[48px] px-3.5 py-2.5 rounded-2xl bg-white dark:bg-[#101714] border border-black/10 dark:border-white/15 text-xs font-semibold text-[#5E6B63] dark:text-[#C5D1CA] inline-flex items-center justify-center gap-1 shrink-0 whitespace-nowrap"
+              >
+                <ArrowLeft className="w-4 h-4 shrink-0" />
+                <span>{isEn ? 'Back' : 'กลับ'}</span>
+              </button>
+              <button
+                type="button"
+                onClick={handleConfirmAdoptAndEnter}
+                className="flex-1 min-w-0 min-h-[48px] px-4 py-2.5 rounded-2xl bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white text-sm font-semibold flex flex-wrap items-center justify-center gap-2 whitespace-normal text-center leading-snug shadow-sm transition-colors active:scale-[0.99]"
+              >
+                <span>{isEn ? 'Start Using (+10 🐟)' : 'เริ่มใช้งาน (+10 🐟)'}</span>
+                <ArrowRight className="w-4 h-4 shrink-0" />
+              </button>
             </div>
           )}
         </div>

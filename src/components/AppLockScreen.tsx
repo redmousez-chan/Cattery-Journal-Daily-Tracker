@@ -242,13 +242,13 @@ export const AppLockScreen: React.FC<AppLockScreenProps> = ({
         <h1 className="text-lg sm:text-xl font-semibold mb-1.5 leading-snug text-balance">
           {isLockedOut
             ? isEn
-              ? 'PIN Input Temporarily Locked'
-              : 'ล็อกการกรอกรหัสชั่วคราว'
+              ? 'PIN Temporarily Locked'
+              : 'ล็อกชั่วคราว'
             : isEn
-            ? 'Personal Journal Locked'
-            : 'สมุดบันทึกส่วนตัวถูกล็อกอยู่'}
+            ? 'Journal Locked'
+            : 'สมุดบันทึกถูกล็อก'}
         </h1>
-        <p className="text-sm text-[#5E6B63] dark:text-[#98A69D] mb-5 leading-relaxed text-balance max-w-[280px] mx-auto">
+        <p className="text-sm text-[#5E6B63] dark:text-[#98A69D] mb-5 leading-relaxed text-balance">
           {isLockedOut
             ? isEn
               ? `Too many incorrect attempts. Please wait ${rateLimit.remainingLockSeconds}s before trying again.`
@@ -363,17 +363,17 @@ export const AppLockScreen: React.FC<AppLockScreenProps> = ({
                   type="button"
                   disabled={verifyingBiometric}
                   onClick={() => void handleBiometricUnlock()}
-                  className="w-full min-h-[48px] px-4 rounded-2xl border border-[#2F6B4F]/35 bg-[#2F6B4F]/8 hover:bg-[#2F6B4F]/14 text-[#2F6B4F] dark:text-[#7AC49D] text-sm font-semibold flex items-center justify-center gap-2 whitespace-nowrap transition-colors disabled:opacity-60 cursor-pointer"
+                  className="w-full min-h-[50px] px-4 py-3 rounded-2xl border border-[#2F6B4F]/35 bg-[#2F6B4F]/8 hover:bg-[#2F6B4F]/14 text-[#2F6B4F] dark:text-[#7AC49D] text-sm font-semibold flex flex-wrap items-center justify-center gap-2 whitespace-normal text-center leading-snug transition-colors disabled:opacity-60 cursor-pointer"
                 >
                   <Fingerprint className="w-4 h-4 shrink-0" />
-                  <span className="whitespace-nowrap">
+                  <span className="whitespace-normal break-words">
                     {verifyingBiometric
                       ? isEn
                         ? 'Verifying...'
-                        : 'กำลังรอการสแกน...'
+                        : 'กำลังสแกน...'
                       : isEn
-                      ? 'Unlock with Biometrics'
-                      : 'ปลดล็อกด้วยลายนิ้วมือ / ใบหน้า'}
+                      ? 'Biometric Unlock'
+                      : 'สแกนปลดล็อก'}
                   </span>
                 </button>
               </div>
@@ -387,17 +387,17 @@ export const AppLockScreen: React.FC<AppLockScreenProps> = ({
                 type="button"
                 disabled={verifyingBiometric || checkingEnv}
                 onClick={() => void handleBiometricUnlock()}
-                className="w-full min-h-[50px] px-4 rounded-2xl bg-[#2F6B4F] text-white text-sm font-medium hover:bg-[#25573F] transition-colors flex items-center justify-center gap-2 whitespace-nowrap disabled:opacity-60 cursor-pointer"
+                className="w-full min-h-[50px] px-4 py-3 rounded-2xl bg-[#2F6B4F] text-white text-sm font-medium hover:bg-[#25573F] transition-colors flex flex-wrap items-center justify-center gap-2 whitespace-normal text-center leading-snug disabled:opacity-60 cursor-pointer"
               >
                 <Fingerprint className="w-4 h-4 shrink-0" />
-                <span className="whitespace-nowrap">
+                <span className="whitespace-normal break-words">
                   {verifyingBiometric
                     ? isEn
                       ? 'Verifying...'
-                      : 'กำลังรอการสแกน...'
+                      : 'กำลังสแกน...'
                     : isEn
-                    ? 'Unlock with Biometrics'
-                    : 'ปลดล็อกด้วยลายนิ้วมือ / ใบหน้า'}
+                    ? 'Biometric Unlock'
+                    : 'สแกนปลดล็อก'}
                 </span>
               </button>
             )}
@@ -406,22 +406,20 @@ export const AppLockScreen: React.FC<AppLockScreenProps> = ({
               <button
                 type="button"
                 onClick={handleTemporaryBypass}
-                className="w-full min-h-[44px] px-4 py-2.5 rounded-xl border border-black/12 dark:border-white/15 text-[#5E6B63] dark:text-[#98A69D] hover:text-[#1A2620] dark:hover:text-white text-xs font-medium flex items-center justify-center transition-colors cursor-pointer"
+                className="w-full min-h-[46px] px-4 py-3 rounded-xl border border-black/12 dark:border-white/15 text-[#5E6B63] dark:text-[#98A69D] hover:text-[#1A2620] dark:hover:text-white text-xs font-medium flex flex-wrap items-center justify-center gap-1.5 whitespace-normal text-center leading-snug transition-colors cursor-pointer"
               >
-                <span className="inline-flex items-start justify-center gap-1.5 max-w-[260px] mx-auto leading-relaxed text-balance">
-                  <Unlock className="w-3.5 h-3.5 shrink-0 mt-0.5" />
-                  <span>
-                    {isEn
-                      ? 'Skip Lock Temporarily (Set 4-digit PIN in Settings)'
-                      : 'ข้ามการล็อกชั่วคราว (ตั้ง PIN 4 หลักในหน้าตั้งค่า)'}
-                  </span>
+                <Unlock className="w-3.5 h-3.5 shrink-0" />
+                <span className="whitespace-normal break-words">
+                  {isEn
+                    ? 'Skip Temporarily (Set PIN in Settings)'
+                    : 'ข้ามชั่วคราว (ตั้ง PIN ในตั้งค่า)'}
                 </span>
               </button>
             )}
           </div>
         )}
 
-        <div className="mt-5 max-w-[260px] mx-auto flex items-start justify-center gap-1.5 text-xs leading-relaxed text-balance text-[#5E6B63] dark:text-[#98A69D]">
+        <div className="mt-5 flex items-start justify-center gap-1.5 text-xs leading-relaxed text-balance text-[#5E6B63] dark:text-[#98A69D]">
           <ShieldCheck className="w-3.5 h-3.5 text-[#2F6B4F] dark:text-[#7AC49D] shrink-0 mt-0.5" />
           <span>
             {isEn
