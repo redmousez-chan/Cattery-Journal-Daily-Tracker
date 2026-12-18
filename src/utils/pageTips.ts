@@ -4,10 +4,13 @@ export type PageTipId =
   | 'home'
   | 'goals'
   | 'journal'
+  | 'cat_room'
   | 'appointments'
   | 'shopping'
   | 'finance'
   | 'mood'
+  | 'collection'
+  | 'todo'
   | 'more';
 
 export type PageTipTone = 'warm' | 'sage' | 'amber' | 'rose' | 'indigo' | 'teal';
@@ -79,9 +82,25 @@ export const PAGE_TIPS_LIST: readonly PageTipDefinition[] = [
     tone: 'warm',
   },
   {
+    id: 'cat_room',
+    storageKey: 'seen_tip_cat_room',
+    order: 4,
+    emoji: '🐱',
+    pageNameTh: 'บ้านแมว',
+    pageNameEn: 'Cat Room',
+    titleTh: 'พี่สาวแนะนำบ้านแมว',
+    titleEn: 'Welcome to Cat Room',
+    bodyTh:
+      'ลูบหัวและป้อนขนมให้น้องแมวที่มาอยู่เป็นเพื่อนได้ทุกวัน พอทำเป้าหมายเสร็จก็จะได้รับปลาเพิ่มมาดูแลน้องและปลดล็อกห้องใหม่ ๆ ด้วยนะ',
+    bodyEn:
+      'Pet and feed your companion cats every day. Completing goals earns extra fish to care for them and unlock cozy new rooms!',
+    pose: 'happy',
+    tone: 'warm',
+  },
+  {
     id: 'appointments',
     storageKey: 'seen_tip_appointments',
-    order: 4,
+    order: 5,
     emoji: '⏰',
     pageNameTh: 'นัดหมาย / แจ้งเตือน',
     pageNameEn: 'Appointments & Reminders',
@@ -97,7 +116,7 @@ export const PAGE_TIPS_LIST: readonly PageTipDefinition[] = [
   {
     id: 'shopping',
     storageKey: 'seen_tip_shopping',
-    order: 5,
+    order: 6,
     emoji: '🛒',
     pageNameTh: 'ช้อปปิ้ง',
     pageNameEn: 'Shopping',
@@ -113,7 +132,7 @@ export const PAGE_TIPS_LIST: readonly PageTipDefinition[] = [
   {
     id: 'finance',
     storageKey: 'seen_tip_finance',
-    order: 6,
+    order: 7,
     emoji: '💰',
     pageNameTh: 'การเงิน & รายงาน',
     pageNameEn: 'Finance & Reports',
@@ -129,7 +148,7 @@ export const PAGE_TIPS_LIST: readonly PageTipDefinition[] = [
   {
     id: 'mood',
     storageKey: 'seen_tip_mood',
-    order: 7,
+    order: 8,
     emoji: '🌸',
     pageNameTh: 'อารมณ์ & รอบเดือน',
     pageNameEn: 'Mood & Cycle',
@@ -143,9 +162,41 @@ export const PAGE_TIPS_LIST: readonly PageTipDefinition[] = [
     tone: 'rose',
   },
   {
+    id: 'collection',
+    storageKey: 'seen_tip_collection',
+    order: 9,
+    emoji: '🗂️',
+    pageNameTh: 'คลังของสะสม',
+    pageNameEn: 'Collections',
+    titleTh: 'พี่สาวแนะนำคลังของสะสม',
+    titleEn: 'Your Collections & Reviews',
+    bodyTh:
+      'รวมของสะสม รีวิวหนังสือ/หนัง หรือสิ่งของที่คุณชอบ พร้อมเพิ่มลิงก์อ้างอิง สถานะ และคะแนนความประทับใจไว้ดูย้อนหลังได้ง่ายๆ',
+    bodyEn:
+      'Keep your favorite collectibles, book/movie reviews, reference links, statuses, and ratings organized for easy revisiting.',
+    pose: 'idle',
+    tone: 'indigo',
+  },
+  {
+    id: 'todo',
+    storageKey: 'seen_tip_todo',
+    order: 10,
+    emoji: '✅',
+    pageNameTh: 'To-Do List',
+    pageNameEn: 'To-Do List',
+    titleTh: 'พี่สาวแนะนำ To-Do List',
+    titleEn: 'Prioritized To-Do List',
+    bodyTh:
+      'จดสิ่งที่ต้องทำแบบเรียงลำดับ แตะเช็กเมื่อเสร็จ หรือสลับมุมมองแบบการ์ด/รายการได้ตามถนัด',
+    bodyEn:
+      'Jot down prioritized tasks, tap to check them off as you finish, and switch between card or list view anytime.',
+    pose: 'happy',
+    tone: 'sage',
+  },
+  {
     id: 'more',
     storageKey: 'seen_tip_more',
-    order: 8,
+    order: 11,
     emoji: '✨',
     pageNameTh: 'เพิ่มเติม',
     pageNameEn: 'More',

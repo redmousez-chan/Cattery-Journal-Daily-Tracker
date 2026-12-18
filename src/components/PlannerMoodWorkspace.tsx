@@ -34,11 +34,6 @@ import { getSisterAvatarUrl } from '../data/githubAssets';
 import { SubEmotionPicker } from './SubEmotionPicker';
 import { getLogicalTodayKey } from '../utils/logicalDate';
 import {
-  PAGE_TIPS_RESET_EVENT,
-  hasSeenPageTip,
-  markPageTipSeen,
-} from '../utils/pageTips';
-import {
   DEFAULT_PERIOD_SETTINGS,
   PERIOD_FLOW_META,
   PERIOD_SYMPTOM_OPTIONS,
@@ -163,20 +158,7 @@ export const PlannerMoodWorkspace: React.FC<PlannerMoodWorkspaceProps> = ({
   const [periodSettingsOpen, setPeriodSettingsOpen] = useState(false);
   const [periodHistoryOpen, setPeriodHistoryOpen] = useState(false);
   const [selectedFlow, setSelectedFlow] = useState<PeriodFlowLevel>('medium');
-  const [setupBannerDismissed, setSetupBannerDismissed] = useState<boolean>(() =>
-    hasSeenPageTip('mood')
-  );
   const [alertDragX, setAlertDragX] = useState(0);
-
-  useEffect(() => {
-    const handleTipsReset = () => {
-      setSetupBannerDismissed(hasSeenPageTip('mood'));
-      setAlertDragX(0);
-      setAlertDragging(false);
-    };
-    window.addEventListener(PAGE_TIPS_RESET_EVENT, handleTipsReset);
-    return () => window.removeEventListener(PAGE_TIPS_RESET_EVENT, handleTipsReset);
-  }, []);
   const [alertDragging, setAlertDragging] = useState(false);
   const alertPointerRef = useRef<{
     pointerId: number;
@@ -447,7 +429,7 @@ export const PlannerMoodWorkspace: React.FC<PlannerMoodWorkspaceProps> = ({
     setShowPeriodSheet(false);
   };
 
-  // Show top alert ONLY on strict reminder days or initial setup — and hide completely in Privacy Mode
+  // Show top alert ONLY on strict reminder days — first-time setup tip is rendered at the top of PlannerView via PageTipBanner('mood')
   const sisterCycleMessage = useMemo(() => {
     if (!showPeriodVisuals) return null;
     if (periodAlert && periodSettings?.assistantDismissedDate !== todayKey) {
@@ -458,24 +440,11 @@ export const PlannerMoodWorkspace: React.FC<PlannerMoodWorkspaceProps> = ({
         tone: periodAlert.accentTone,
       };
     }
-    if (!setupBannerDismissed) {
-      return {
-        kind: 'setup' as const,
-        title: isEn
-          ? 'Track your cycle alongside your mood'
-          : 'พี่สาวช่วยดูแลทั้งอารมณ์และรอบเดือนให้ในหน้าเดียว',
-        body: isEn
-          ? 'Log your latest period start date to calculate cycle predictions and receive concise 5/3/1-day and ovulation reminders.'
-          : 'ลองกด "+ บันทึกรอบเดือน / อาการ" เพื่อบันทึกวันแรกของรอบเดือนล่าสุด พี่สาวจะช่วยคำนวณวันตกไข่และเตือนล่วงหน้าให้แบบพอดีๆ',
-        tone: 'rose' as const,
-      };
-    }
     return null;
   }, [
     showPeriodVisuals,
     periodAlert,
     periodSettings?.assistantDismissedDate,
-    setupBannerDismissed,
     isEn,
     todayKey,
   ]);
@@ -483,11 +452,6 @@ export const PlannerMoodWorkspace: React.FC<PlannerMoodWorkspaceProps> = ({
   const handleDismissCycleBanner = () => {
     setAlertDragX(0);
     setAlertDragging(false);
-    if (sisterCycleMessage?.kind === 'setup') {
-      markPageTipSeen('mood');
-      setSetupBannerDismissed(true);
-      return;
-    }
     onUpdatePeriodSettings?.({ assistantDismissedDate: todayKey });
     onActionToast?.(
       isEn ? 'Reminder dismissed for today' : 'ปิดการแจ้งเตือนสำหรับวันนี้แล้ว'
@@ -626,15 +590,7 @@ export const PlannerMoodWorkspace: React.FC<PlannerMoodWorkspaceProps> = ({
                   type="button"
                   onClick={handleDismissCycleBanner}
                   aria-label={isEn ? 'Dismiss reminder' : 'ปิดการแจ้งเตือน'}
-                  title={
-                    sisterCycleMessage.kind === 'setup'
-                      ? isEn
-                        ? 'Dismiss tip'
-                        : 'ปิดคำแนะนำนี้'
-                      : isEn
-                      ? 'Dismiss for today'
-                      : 'ปิดสำหรับวันนี้'
-                  }
+                  title={isEn ? 'Dismiss for today' : 'ปิดสำหรับวันนี้'}
                   className="min-h-[40px] min-w-[40px] -mt-1.5 -mr-1.5 rounded-xl flex items-center justify-center text-[#5E6B63] dark:text-[#98A69D] hover:bg-black/8 dark:hover:bg-white/10 shrink-0 cursor-pointer"
                 >
                   <X className="w-4 h-4" />
@@ -644,11 +600,7 @@ export const PlannerMoodWorkspace: React.FC<PlannerMoodWorkspaceProps> = ({
                 {sisterCycleMessage.body}
               </p>
               <div className="text-[11px] text-[#5E6B63]/80 dark:text-[#98A69D]/80 pt-0.5 leading-snug whitespace-normal break-words">
-                {sisterCycleMessage.kind === 'setup'
-                  ? isEn
-                    ? 'Swipe left/right or tap ✕ to hide'
-                    : 'ปัดซ้าย-ขวา หรือแตะ ✕ เพื่อปิดคำแนะนำนี้'
-                  : isEn
+                {isEn
                   ? 'Swipe left/right or tap ✕ to dismiss'
                   : 'ปัดซ้าย-ขวา หรือแตะ ✕ เพื่อปิดการแจ้งเตือน'}
               </div>

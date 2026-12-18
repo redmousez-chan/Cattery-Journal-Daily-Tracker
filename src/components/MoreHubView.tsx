@@ -269,6 +269,9 @@ export const MoreHubView: React.FC<MoreHubViewProps> = ({
 
   return (
     <div className="space-y-6 pb-6">
+      {/* First-Time Contextual Tip Banner (More) */}
+      <PageTipBanner tipId="more" language={language} />
+
       {/* Page Title & Customize Home */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="font-display text-[22px] sm:text-[24px] font-bold tracking-tight text-[#1A1A1A] dark:text-white">
@@ -286,9 +289,6 @@ export const MoreHubView: React.FC<MoreHubViewProps> = ({
           </button>
         )}
       </div>
-
-      {/* First-Time Contextual Tip Banner (More) */}
-      <PageTipBanner tipId="more" language={language} />
 
       {/* Prominent Top Search Bar for Notes, #Tags, and History */}
       <button

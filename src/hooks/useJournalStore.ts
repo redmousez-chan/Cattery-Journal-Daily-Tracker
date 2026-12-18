@@ -3730,6 +3730,7 @@ export function useJournalStore() {
       quantity?: string;
       estimatedPrice?: number;
       category?: ShoppingCategory;
+      scope?: 'personal' | 'family';
       logExpenseNow?: boolean;
       expenseCategory?: string;
     }) => {
@@ -3747,6 +3748,7 @@ export function useJournalStore() {
         quantity: item.quantity?.trim() || undefined,
         estimatedPrice: validPrice,
         category: item.category || 'home',
+        scope: item.scope || 'personal',
         checked: shouldLogNow,
         expenseSynced: shouldLogNow,
         createdAt: today,
@@ -3822,7 +3824,9 @@ export function useJournalStore() {
   const updateShoppingItem = useCallback(
     (
       itemId: string,
-      patch: Partial<Pick<ShoppingItem, 'name' | 'quantity' | 'estimatedPrice' | 'category'>>
+      patch: Partial<
+        Pick<ShoppingItem, 'name' | 'quantity' | 'estimatedPrice' | 'category' | 'scope'>
+      >
     ) => {
       setState((prev) => ({
         ...prev,

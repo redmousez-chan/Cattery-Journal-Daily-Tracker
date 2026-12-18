@@ -41,6 +41,7 @@ import { AppointmentsView } from './AppointmentsView';
 import { SubEmotionPicker } from './SubEmotionPicker';
 import { UnifiedSwipeCard } from './UnifiedSwipeCard';
 import { PageTipBanner } from './PageTipBanner';
+import type { PageTipId } from '../utils/pageTips';
 import {
   ReminderRecurrencePanel,
   type ReminderRecurrenceValue,
@@ -122,6 +123,7 @@ import type {
   PlannerSectionId,
   ShoppingCategory,
   ShoppingItem,
+  ShoppingScope,
   TodoItem,
   TodoPriority,
 } from '../types/journal';
@@ -216,12 +218,13 @@ interface PlannerViewProps {
     quantity?: string;
     estimatedPrice?: number;
     category?: ShoppingCategory;
+    scope?: ShoppingScope;
     logExpenseNow?: boolean;
     expenseCategory?: string;
   }) => void;
   onUpdateShoppingItem?: (
     itemId: string,
-    patch: Partial<Pick<ShoppingItem, 'name' | 'quantity' | 'estimatedPrice' | 'category'>>
+    patch: Partial<Pick<ShoppingItem, 'name' | 'quantity' | 'estimatedPrice' | 'category' | 'scope'>>
   ) => void;
   onToggleShoppingItem?: (id: string) => void;
   onDeleteShoppingItem?: (id: string) => void;
@@ -475,6 +478,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
   const [notesInitialQuery, setNotesInitialQuery] = useState('');
   const [notesInitialFolder, setNotesInitialFolder] = useState<string | undefined>(undefined);
   const [notesInitialFolderNonce, setNotesInitialFolderNonce] = useState(0);
+  const [activeNotesTipId, setActiveNotesTipId] = useState<PageTipId | null>(null);
   const [editingEntry, setEditingEntry] = useState<BuJoEntry | null>(null);
   const [showCompletedTasks, setShowCompletedTasks] = useState(false);
   const [reschedulePendingId, setReschedulePendingId] = useState<string | null>(null);
@@ -1399,8 +1403,25 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
     ? state.plannerConfig
     : DEFAULT_PLANNER_SECTIONS;
 
+  const topPageTipId: PageTipId | null = (() => {
+    if (horizon === 'appointments' || directView?.id === 'appointments') return 'appointments';
+    if (horizon === 'finance' || directView?.id === 'finance') return 'finance';
+    if (horizon === 'mood' || directView?.id === 'mood') return 'mood';
+    if (horizon === 'notes') {
+      if (directView?.id === 'shopping') return 'shopping';
+      if (directView?.id === 'todo') return 'todo';
+      if (directView?.id === 'collection') return 'collection';
+      return activeNotesTipId;
+    }
+    if (horizon === 'day' && (!directView || directView.id === 'diary')) return 'journal';
+    return null;
+  })();
+
   return (
     <div className="space-y-4">
+      {!customizeMode && topPageTipId && (
+        <PageTipBanner tipId={topPageTipId} language={state.language} />
+      )}
       {customizeMode && (
         <section
           aria-label={isEn ? 'Customize Journal Layout' : 'แก้ไขหน้าจอสมุดบันทึก'}
@@ -2487,9 +2508,6 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
       {/* SMART JOURNAL ARCHIVE / TO-DO / SHOPPING WORKSPACE */}
       {horizon === 'notes' && (
         <div className="space-y-4">
-          {directView?.id === 'shopping' && (
-            <PageTipBanner tipId="shopping" language={state.language} />
-          )}
           {familyRoom && shareFamilyCalList && (!directView || directView.id === 'shopping') && (
             <section className="rounded-3xl bg-gradient-to-br from-[#FFFBF2] via-white to-[#F4FAF6] dark:from-[#221D13]/90 dark:via-[#17211C] dark:to-[#15221B] border-2 border-amber-400/45 p-4 space-y-3">
               <div
@@ -2681,6 +2699,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
               setSelectedDate(dateKey);
               selectTimelineHorizon('day');
             }}
+            onActiveTipChange={setActiveNotesTipId}
             onActionToast={onActionToast}
           />
         </div>
@@ -2689,7 +2708,6 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
       {/* INCOME & EXPENSE LEDGER WORKSPACE */}
       {horizon === 'finance' && (
         <div className="space-y-4">
-          <PageTipBanner tipId="finance" language={state.language} />
           <PlannerLedgerWorkspace
             transactions={state.transactions}
             goals={state.goals}
@@ -2733,7 +2751,6 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
       {/* APPOINTMENTS & RECURRING REMINDERS DIRECT WORKSPACE */}
       {horizon === 'appointments' && (
         <div className="space-y-4">
-          <PageTipBanner tipId="appointments" language={state.language} />
           <AppointmentsView
             entries={state.bujoEntries}
             todayKey={todayKey}
@@ -2752,9 +2769,6 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
       {/* ================================================================= */}
       {horizon === 'day' && (
         <div className="space-y-4">
-          {(!directView || directView.id === 'diary') && (
-            <PageTipBanner tipId="journal" language={state.language} />
-          )}
           {dayDisplayMode === 'diary' ? (
             <DailyDiaryView
               selectedDate={selectedDate}

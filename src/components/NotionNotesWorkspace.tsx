@@ -39,7 +39,7 @@ import {
 import { getLogicalTodayKey } from '../utils/logicalDate';
 import { compressImageFiles } from '../utils/imageAttachment';
 import { EntryEditModal } from './EntryEditModal';
-import { PageTipBanner } from './PageTipBanner';
+import type { PageTipId } from '../utils/pageTips';
 import type {
   AppLanguage,
   BuJoEntry,
@@ -52,6 +52,7 @@ import type {
   FolderDatabaseConfig,
   ShoppingCategory,
   ShoppingItem,
+  ShoppingScope,
   TodoItem,
   TodoPriority,
 } from '../types/journal';
@@ -89,12 +90,13 @@ interface NotionNotesWorkspaceProps {
     quantity?: string;
     estimatedPrice?: number;
     category?: ShoppingCategory;
+    scope?: ShoppingScope;
     logExpenseNow?: boolean;
     expenseCategory?: string;
   }) => void;
   onUpdateShoppingItem?: (
     itemId: string,
-    patch: Partial<Pick<ShoppingItem, 'name' | 'quantity' | 'estimatedPrice' | 'category'>>
+    patch: Partial<Pick<ShoppingItem, 'name' | 'quantity' | 'estimatedPrice' | 'category' | 'scope'>>
   ) => void;
   onToggleShoppingItem?: (id: string) => void;
   onDeleteShoppingItem?: (id: string) => void;
@@ -137,6 +139,7 @@ interface NotionNotesWorkspaceProps {
   onAddTag?: (tagName: string) => void;
   onDeleteEntry: (id: string) => void;
   onJumpToDate: (dateKey: string) => void;
+  onActiveTipChange?: (tipId: PageTipId | null) => void;
   onActionToast?: (title: string, detail?: string) => void;
 }
 
@@ -1023,6 +1026,7 @@ export const NotionNotesWorkspace: React.FC<NotionNotesWorkspaceProps> = ({
   onAddTag,
   onDeleteEntry,
   onJumpToDate,
+  onActiveTipChange,
   onActionToast,
 }) => {
   const isEn = language === 'en';
@@ -1180,7 +1184,9 @@ export const NotionNotesWorkspace: React.FC<NotionNotesWorkspaceProps> = ({
   const [shopQty, setShopQty] = useState('');
   const [shopPrice, setShopPrice] = useState('');
   const [shopCat, setShopCat] = useState<ShoppingCategory>('home');
+  const [shopScope, setShopScope] = useState<ShoppingScope>('personal');
   const [shopLogExpense, setShopLogExpense] = useState(false);
+  const [shoppingScopeFilter, setShoppingScopeFilter] = useState<'all' | ShoppingScope>('all');
 
   useEffect(() => {
     if (initialQuery !== undefined) setSearchQuery(initialQuery);
@@ -1262,10 +1268,41 @@ export const NotionNotesWorkspace: React.FC<NotionNotesWorkspaceProps> = ({
     }
   };
 
-  // Reset pagination whenever database, tag, or search changes
+  // Notify parent (PlannerView) which sub-page tip should render at the very top under the Header
+  useEffect(() => {
+    if (!onActiveTipChange) return;
+    if (isVirtualShopping) {
+      onActiveTipChange('shopping');
+    } else if (isVirtualTodo) {
+      onActiveTipChange('todo');
+    } else if (
+      isFolderDb &&
+      (isCollectionTemplate(activeFolderConfig.templateId) ||
+        activeDb === 'คลังของสะสม' ||
+        activeDb.includes('ของสะสม') ||
+        activeDb.includes('คอลเลกชัน') ||
+        activeDb.toLowerCase().includes('collection'))
+    ) {
+      onActiveTipChange('collection');
+    } else {
+      onActiveTipChange(null);
+    }
+    return () => {
+      onActiveTipChange(null);
+    };
+  }, [
+    onActiveTipChange,
+    isVirtualShopping,
+    isVirtualTodo,
+    isFolderDb,
+    activeFolderConfig.templateId,
+    activeDb,
+  ]);
+
+  // Reset pagination whenever database, tag, search, or shopping scope filter changes
   useEffect(() => {
     setCurrentPage(1);
-  }, [activeDb, selectedTag, searchQuery]);
+  }, [activeDb, selectedTag, searchQuery, shoppingScopeFilter]);
 
   // Live tag counts derived directly from current entries (updates immediately after any tag edit)
   const liveTagList = useMemo(() => {
@@ -1318,10 +1355,29 @@ export const NotionNotesWorkspace: React.FC<NotionNotesWorkspaceProps> = ({
     return todoList.filter((t) => (!q ? true : t.title.toLowerCase().includes(q)));
   }, [todoList, searchQuery]);
 
+  const shoppingScopeCounts = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    let all = 0;
+    let personal = 0;
+    let family = 0;
+    for (const s of shoppingList) {
+      if (q && !s.name.toLowerCase().includes(q)) continue;
+      all += 1;
+      if (s.scope === 'family') family += 1;
+      else personal += 1;
+    }
+    return { all, personal, family };
+  }, [shoppingList, searchQuery]);
+
   const filteredShopping = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    return shoppingList.filter((s) => (!q ? true : s.name.toLowerCase().includes(q)));
-  }, [shoppingList, searchQuery]);
+    return shoppingList.filter((s) => {
+      if (q && !s.name.toLowerCase().includes(q)) return false;
+      const itemScope: ShoppingScope = s.scope === 'family' ? 'family' : 'personal';
+      if (shoppingScopeFilter !== 'all' && itemScope !== shoppingScopeFilter) return false;
+      return true;
+    });
+  }, [shoppingList, searchQuery, shoppingScopeFilter]);
 
   // Search income/expense finance transactions alongside journal notes
   const matchedTransactions = useMemo(() => {
@@ -1431,6 +1487,7 @@ export const NotionNotesWorkspace: React.FC<NotionNotesWorkspaceProps> = ({
     setItemExpense('');
     setItemImages([]);
     setItemCustomProps({});
+    setShopScope(shoppingScopeFilter === 'family' ? 'family' : 'personal');
     setShowAddItemSheet(true);
   };
 
@@ -1517,6 +1574,7 @@ export const NotionNotesWorkspace: React.FC<NotionNotesWorkspaceProps> = ({
         quantity: shopQty.trim() || undefined,
         estimatedPrice: !Number.isNaN(numPrice) && numPrice > 0 ? numPrice : undefined,
         category: shopCat,
+        scope: shopScope,
         logExpenseNow: shopLogExpense && numPrice > 0,
         expenseCategory:
           shopCat === 'food'
@@ -1528,6 +1586,7 @@ export const NotionNotesWorkspace: React.FC<NotionNotesWorkspaceProps> = ({
       setShopName('');
       setShopQty('');
       setShopPrice('');
+      setShopScope(shoppingScopeFilter === 'family' ? 'family' : 'personal');
       setShopLogExpense(false);
       setShowAddItemSheet(false);
       onActionToast?.(isEn ? 'Added to Shopping List' : 'เพิ่มรายการซื้อของแล้ว');
@@ -2421,147 +2480,248 @@ export const NotionNotesWorkspace: React.FC<NotionNotesWorkspaceProps> = ({
         )
       ) : isVirtualShopping ? (
         <div className="space-y-4">
-          {!directFeatureMode && (
-            <PageTipBanner tipId="shopping" language={language} />
-          )}
-          {filteredShopping.length === 0 ? (
-          <div className="bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 rounded-3xl p-8 text-center space-y-2">
-            <p className="text-sm font-medium">
-              {isEn ? 'Your shopping checklist is empty' : 'ยังไม่มีรายการซื้อของ'}
-            </p>
-            <button
-              type="button"
-              onClick={() => setShowAddItemSheet(true)}
-              className="min-h-[38px] px-4 rounded-xl bg-[#2F6B4F] text-white text-xs font-semibold inline-flex items-center gap-1.5"
-            >
-              <Plus className="w-3.5 h-3.5" />
-              <span>{isEn ? 'Add Item' : 'เพิ่มรายการซื้อของ'}</span>
-            </button>
-          </div>
-        ) : (
+          {/* Personal vs Shared Household Scope Filter Tabs */}
           <div
-            className={
-              activeViewMode === 'gallery'
-                ? 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3'
-                : 'bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 rounded-3xl divide-y divide-black/6 dark:divide-white/8 overflow-hidden'
-            }
+            role="tablist"
+            aria-label={isEn ? 'Filter shopping list by scope' : 'กรองรายการซื้อของตามประเภท'}
+            className="flex flex-wrap items-center gap-1.5 bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 rounded-2xl p-1.5"
           >
-            {paginatedShopping.map((item) => {
-              const cat = SHOPPING_CATEGORY_META[item.category] || SHOPPING_CATEGORY_META.other;
-              if (activeViewMode === 'gallery') {
+            {(
+              [
+                {
+                  id: 'all' as const,
+                  label: isEn ? 'All' : 'ทั้งหมด',
+                  count: shoppingScopeCounts.all,
+                  activeClass: 'bg-[#2F6B4F] text-white shadow-xs',
+                },
+                {
+                  id: 'personal' as const,
+                  label: isEn ? '👤 Personal' : '👤 ส่วนตัว',
+                  count: shoppingScopeCounts.personal,
+                  activeClass: 'bg-[#2F6B4F] text-white shadow-xs',
+                },
+                {
+                  id: 'family' as const,
+                  label: isEn ? '🏠 Shared' : '🏠 ส่วนกลาง',
+                  count: shoppingScopeCounts.family,
+                  activeClass: 'bg-amber-500 text-white shadow-xs',
+                },
+              ]
+            ).map((tab) => {
+              const active = shoppingScopeFilter === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  onClick={() => setShoppingScopeFilter(tab.id)}
+                  className={`flex-1 min-w-[96px] min-h-[38px] px-3 py-1.5 rounded-xl text-xs font-semibold inline-flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors ${
+                    active
+                      ? tab.activeClass
+                      : 'text-[#5E6B63] dark:text-[#98A69D] hover:bg-black/5 dark:hover:bg-white/5'
+                  }`}
+                >
+                  <span>{tab.label}</span>
+                  <span
+                    className={`px-1.5 py-0.5 rounded-md text-[10px] font-mono-num ${
+                      active
+                        ? 'bg-white/20 text-white'
+                        : 'bg-black/6 dark:bg-white/10 text-[#5E6B63] dark:text-[#A4B3AA]'
+                    }`}
+                  >
+                    {tab.count}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+
+          {filteredShopping.length === 0 ? (
+            <div className="bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 rounded-3xl p-8 text-center space-y-2.5">
+              <p className="text-sm font-medium">
+                {shoppingScopeFilter === 'personal'
+                  ? isEn
+                    ? 'No personal shopping items yet'
+                    : 'ยังไม่มีรายการซื้อของส่วนตัว'
+                  : shoppingScopeFilter === 'family'
+                  ? isEn
+                    ? 'No shared household shopping items yet'
+                    : 'ยังไม่มีรายการซื้อของส่วนกลาง (บ้าน)'
+                  : isEn
+                  ? 'Your shopping checklist is empty'
+                  : 'ยังไม่มีรายการซื้อของ'}
+              </p>
+              <button
+                type="button"
+                onClick={openAddItemSheet}
+                className="min-h-[38px] px-4 rounded-xl bg-[#2F6B4F] text-white text-xs font-semibold inline-flex items-center gap-1.5"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>{isEn ? 'Add Item' : 'เพิ่มรายการซื้อของ'}</span>
+              </button>
+            </div>
+          ) : (
+            <div
+              className={
+                activeViewMode === 'gallery'
+                  ? 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3'
+                  : 'bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 rounded-3xl divide-y divide-black/6 dark:divide-white/8 overflow-hidden'
+              }
+            >
+              {paginatedShopping.map((item) => {
+                const cat = SHOPPING_CATEGORY_META[item.category] || SHOPPING_CATEGORY_META.other;
+                const itemScope: ShoppingScope = item.scope === 'family' ? 'family' : 'personal';
+                const scopeBadgeLabel =
+                  itemScope === 'family'
+                    ? isEn
+                      ? '🏠 Household'
+                      : '🏠 ของใช้ในบ้าน'
+                    : isEn
+                    ? '👤 Personal'
+                    : '👤 ส่วนตัว';
+                const scopeBadgeClass =
+                  itemScope === 'family'
+                    ? 'bg-amber-500/14 text-amber-800 dark:text-amber-300 border border-amber-500/25'
+                    : 'bg-[#2F6B4F]/10 text-[#2F6B4F] dark:text-[#86CFA9] border border-[#2F6B4F]/20';
+                const showCategorySeparately = !(
+                  itemScope === 'family' && item.category === 'home'
+                );
+
+                if (activeViewMode === 'gallery') {
+                  return (
+                    <div
+                      key={item.id}
+                      className={`rounded-2xl bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 p-4 flex flex-col justify-between gap-3 ${
+                        item.checked ? 'opacity-60' : ''
+                      }`}
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <button
+                          type="button"
+                          onClick={() => onToggleShoppingItem?.(item.id)}
+                          className="flex items-start gap-2.5 text-left min-w-0 flex-1"
+                        >
+                          <span
+                            className={`mt-0.5 w-5 h-5 rounded-md border flex items-center justify-center shrink-0 ${
+                              item.checked
+                                ? 'bg-[#2F6B4F] border-[#2F6B4F] text-white'
+                                : 'border-black/20 dark:border-white/25'
+                            }`}
+                          >
+                            {item.checked && <Check className="w-3 h-3" />}
+                          </span>
+                          <span
+                            className={`text-sm font-medium whitespace-normal break-words leading-snug ${
+                              item.checked ? 'line-through' : ''
+                            }`}
+                          >
+                            {item.name}
+                          </span>
+                        </button>
+                        {onDeleteShoppingItem && (
+                          <button
+                            type="button"
+                            onClick={() => onDeleteShoppingItem(item.id)}
+                            aria-label={isEn ? 'Delete' : 'ลบ'}
+                            className="p-1.5 rounded-lg text-[#5E6B63] hover:text-rose-600"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+                      </div>
+                      <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                        <span
+                          className={`px-2 py-0.5 rounded-lg font-medium whitespace-nowrap ${scopeBadgeClass}`}
+                        >
+                          {scopeBadgeLabel}
+                        </span>
+                        {showCategorySeparately && (
+                          <span className="px-2 py-0.5 rounded-lg bg-[#FAF8F4] dark:bg-white/5 whitespace-nowrap">
+                            {cat.emoji} {isEn ? cat.labelEn : cat.labelTh}
+                          </span>
+                        )}
+                        {item.quantity && (
+                          <span className="px-2 py-0.5 rounded-lg bg-black/5 dark:bg-white/8">
+                            {item.quantity}
+                          </span>
+                        )}
+                        {item.estimatedPrice && (
+                          <span className="px-2 py-0.5 rounded-lg bg-[#F4EEF6] dark:bg-[#241926] text-[#7D416E] dark:text-[#DF9FD0] font-mono-num font-medium">
+                            ฿{item.estimatedPrice.toLocaleString(isEn ? 'en-US' : 'th-TH')}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  );
+                }
                 return (
                   <div
                     key={item.id}
-                    className={`rounded-2xl bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 p-4 flex flex-col justify-between gap-3 ${
+                    data-no-elderly-wrap="true"
+                    className={`px-4 py-3 flex items-start justify-between gap-3 hover:bg-black/[0.015] dark:hover:bg-white/[0.02] ${
                       item.checked ? 'opacity-60' : ''
                     }`}
                   >
-                    <div className="flex items-start justify-between gap-2">
-                      <button
-                        type="button"
-                        onClick={() => onToggleShoppingItem?.(item.id)}
-                        className="flex items-start gap-2.5 text-left min-w-0 flex-1"
+                    <button
+                      type="button"
+                      data-no-elderly-wrap="true"
+                      onClick={() => onToggleShoppingItem?.(item.id)}
+                      className="flex items-start gap-3 min-w-0 flex-1 text-left"
+                    >
+                      <span
+                        className={`w-5 h-5 mt-0.5 rounded-md border flex items-center justify-center shrink-0 ${
+                          item.checked
+                            ? 'bg-[#2F6B4F] border-[#2F6B4F] text-white'
+                            : 'border-black/20 dark:border-white/25'
+                        }`}
                       >
-                        <span
-                          className={`mt-0.5 w-5 h-5 rounded-md border flex items-center justify-center shrink-0 ${
-                            item.checked
-                              ? 'bg-[#2F6B4F] border-[#2F6B4F] text-white'
-                              : 'border-black/20 dark:border-white/25'
+                        {item.checked && <Check className="w-3 h-3" />}
+                      </span>
+                      <div className="min-w-0 flex-1">
+                        <div
+                          className={`text-sm font-medium whitespace-normal break-words leading-snug ${
+                            item.checked ? 'line-through' : ''
                           }`}
                         >
-                          {item.checked && <Check className="w-3 h-3" />}
-                        </span>
-                        <span className={`text-sm font-medium ${item.checked ? 'line-through' : ''}`}>
                           {item.name}
+                          {item.quantity ? ` (${item.quantity})` : ''}
+                        </div>
+                        <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-[#5E6B63] dark:text-[#98A69D] mt-1">
+                          <span
+                            className={`px-2 py-0.5 rounded-md font-medium whitespace-nowrap ${scopeBadgeClass}`}
+                          >
+                            {scopeBadgeLabel}
+                          </span>
+                          {showCategorySeparately && (
+                            <span className="whitespace-nowrap">
+                              {cat.emoji} {isEn ? cat.labelEn : cat.labelTh}
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                    </button>
+                    <div className="flex items-center gap-2 shrink-0">
+                      {item.estimatedPrice && (
+                        <span className="text-xs font-mono-num font-semibold text-[#7D416E] dark:text-[#DF9FD0]">
+                          ฿{item.estimatedPrice.toLocaleString(isEn ? 'en-US' : 'th-TH')}
                         </span>
-                      </button>
+                      )}
                       {onDeleteShoppingItem && (
                         <button
                           type="button"
                           onClick={() => onDeleteShoppingItem(item.id)}
                           aria-label={isEn ? 'Delete' : 'ลบ'}
-                          className="p-1.5 rounded-lg text-[#5E6B63] hover:text-rose-600"
+                          className="min-h-[34px] min-w-[34px] rounded-xl flex items-center justify-center text-[#5E6B63] hover:text-rose-600 hover:bg-rose-500/10"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
                         </button>
                       )}
                     </div>
-                    <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
-                      <span className="px-2 py-0.5 rounded-lg bg-[#FAF8F4] dark:bg-white/5">
-                        {cat.emoji} {isEn ? cat.labelEn : cat.labelTh}
-                      </span>
-                      {item.quantity && (
-                        <span className="px-2 py-0.5 rounded-lg bg-black/5 dark:bg-white/8">
-                          {item.quantity}
-                        </span>
-                      )}
-                      {item.estimatedPrice && (
-                        <span className="px-2 py-0.5 rounded-lg bg-[#F4EEF6] dark:bg-[#241926] text-[#7D416E] dark:text-[#DF9FD0] font-mono-num font-medium">
-                          ฿{item.estimatedPrice.toLocaleString(isEn ? 'en-US' : 'th-TH')}
-                        </span>
-                      )}
-                    </div>
                   </div>
                 );
-              }
-              return (
-                <div
-                  key={item.id}
-                  data-no-elderly-wrap="true"
-                  className={`px-4 py-3 flex items-start justify-between gap-3 hover:bg-black/[0.015] dark:hover:bg-white/[0.02] ${
-                    item.checked ? 'opacity-60' : ''
-                  }`}
-                >
-                  <button
-                    type="button"
-                    data-no-elderly-wrap="true"
-                    onClick={() => onToggleShoppingItem?.(item.id)}
-                    className="flex items-start gap-3 min-w-0 flex-1 text-left"
-                  >
-                    <span
-                      className={`w-5 h-5 mt-0.5 rounded-md border flex items-center justify-center shrink-0 ${
-                        item.checked
-                          ? 'bg-[#2F6B4F] border-[#2F6B4F] text-white'
-                          : 'border-black/20 dark:border-white/25'
-                      }`}
-                    >
-                      {item.checked && <Check className="w-3 h-3" />}
-                    </span>
-                    <div className="min-w-0 flex-1">
-                      <div
-                        className={`text-sm font-medium whitespace-normal break-words leading-snug ${
-                          item.checked ? 'line-through' : ''
-                        }`}
-                      >
-                        {item.name}
-                        {item.quantity ? ` (${item.quantity})` : ''}
-                      </div>
-                      <div className="text-[11px] text-[#5E6B63] dark:text-[#98A69D] mt-0.5">
-                        {cat.emoji} {isEn ? cat.labelEn : cat.labelTh}
-                      </div>
-                    </div>
-                  </button>
-                  <div className="flex items-center gap-2 shrink-0">
-                    {item.estimatedPrice && (
-                      <span className="text-xs font-mono-num font-semibold text-[#7D416E] dark:text-[#DF9FD0]">
-                        ฿{item.estimatedPrice.toLocaleString(isEn ? 'en-US' : 'th-TH')}
-                      </span>
-                    )}
-                    {onDeleteShoppingItem && (
-                      <button
-                        type="button"
-                        onClick={() => onDeleteShoppingItem(item.id)}
-                        aria-label={isEn ? 'Delete' : 'ลบ'}
-                        className="min-h-[34px] min-w-[34px] rounded-xl flex items-center justify-center text-[#5E6B63] hover:text-rose-600 hover:bg-rose-500/10"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
-                    )}
-                  </div>
-                </div>
-              );
-            })}
-          </div>
+              })}
+            </div>
           )}
         </div>
       ) : filteredEntries.length === 0 && matchedTransactions.length === 0 ? (
@@ -3175,6 +3335,38 @@ export const NotionNotesWorkspace: React.FC<NotionNotesWorkspaceProps> = ({
                   placeholder={isEn ? 'e.g. Cat litter, eggs...' : 'เช่น ทรายแมว, ไข่ไก่...'}
                   className="w-full min-h-[44px] rounded-xl border border-black/12 dark:border-white/15 bg-[#FAF8F4] dark:bg-[#101714] px-3.5 text-sm"
                 />
+                {/* Personal vs Shared Household Scope Selector */}
+                <div className="space-y-1.5">
+                  <div className="text-[11px] font-medium text-[#5E6B63] dark:text-[#98A69D]">
+                    {isEn ? 'Shopping Type' : 'ประเภทการซื้อ'}
+                  </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setShopScope('personal')}
+                      aria-pressed={shopScope === 'personal'}
+                      className={`min-h-[42px] px-3 py-2 rounded-xl border text-xs font-semibold flex items-center justify-center gap-1.5 whitespace-normal text-center leading-snug transition-colors ${
+                        shopScope === 'personal'
+                          ? 'bg-[#2F6B4F] border-[#2F6B4F] text-white shadow-xs'
+                          : 'bg-[#FAF8F4] dark:bg-[#101714] border-black/10 dark:border-white/15 text-[#1A2620] dark:text-[#EDF2EE] hover:border-[#2F6B4F]/50'
+                      }`}
+                    >
+                      <span>👤 {isEn ? 'Personal' : 'ส่วนตัว'}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setShopScope('family')}
+                      aria-pressed={shopScope === 'family'}
+                      className={`min-h-[42px] px-3 py-2 rounded-xl border text-xs font-semibold flex items-center justify-center gap-1.5 whitespace-normal text-center leading-snug transition-colors ${
+                        shopScope === 'family'
+                          ? 'bg-amber-500 border-amber-500 text-white shadow-xs'
+                          : 'bg-[#FAF8F4] dark:bg-[#101714] border-black/10 dark:border-white/15 text-[#1A2620] dark:text-[#EDF2EE] hover:border-amber-500/60'
+                      }`}
+                    >
+                      <span>🏠 {isEn ? 'Shared (Home)' : 'ส่วนกลาง (บ้าน)'}</span>
+                    </button>
+                  </div>
+                </div>
                 <div className="flex flex-wrap gap-1.5">
                   {(FREQUENT_SHOPPING_GUIDES[shopCat] || []).slice(0, 6).map((g) => {
                     const label = isEn ? g.nameEn : g.nameTh;

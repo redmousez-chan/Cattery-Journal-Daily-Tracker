@@ -463,6 +463,7 @@ export interface PeriodTrackerSettings {
 }
 
 export type ShoppingCategory = 'home' | 'food' | 'cat' | 'other';
+export type ShoppingScope = 'personal' | 'family';
 
 export interface ShoppingItem {
   id: string;
@@ -470,6 +471,7 @@ export interface ShoppingItem {
   quantity?: string;
   estimatedPrice?: number;
   category: ShoppingCategory;
+  scope?: ShoppingScope;
   checked: boolean;
   expenseSynced?: boolean;
   createdAt: string;

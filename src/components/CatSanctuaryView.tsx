@@ -78,6 +78,7 @@ import {
   getSceneDepthZIndex,
 } from '../data/githubAssets';
 import { getT } from '../data/i18n';
+import { PageTipBanner } from './PageTipBanner';
 import {
   FREE_MAX_GOALS,
   FREE_MAX_STARTER_CATS,
@@ -1730,6 +1731,9 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
 
   return (
     <div className="space-y-3.5">
+      {/* First-Time Contextual Tip Banner (Cat Room) */}
+      {!customizeMode && <PageTipBanner tipId="cat_room" language={language} />}
+
       {/* Topmost 2-Button Mode Switcher (Personal House | Family Park) */}
       <div
         role="group"
