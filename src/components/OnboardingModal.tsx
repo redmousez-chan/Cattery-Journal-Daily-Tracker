@@ -72,6 +72,8 @@ interface OnboardingModalProps {
   defaultFamilyShared?: boolean;
   existingCatNames?: string[];
   existingCatCoats?: CatCoat[];
+  existingGoals?: Goal[];
+  existingFamilyGoals?: { id: string; title: string }[];
   bindToCat?: { id: string; name: string; coat: CatCoat; dimension: LifeDimension } | null;
   onSyncBudgetFromGoal?: (patch: Partial<BudgetSettings>) => void;
   onClose: () => void;
@@ -122,28 +124,35 @@ const PERIODIC_FREQUENCY_OPTIONS: {
   },
 ];
 
+const normalizeGoalTitleForDupCheck = (raw: string | undefined | null): string =>
+  (raw || '').trim().toLowerCase().replace(/\s+/g, ' ');
+
 function inferTemplateTrackingSetup(
   tpl: SampleGoalTemplate,
-  mode: 'mini' | 'full'
+  mode: 'mini' | 'full' = 'full'
 ): {
   trackingMode: GoalTrackingMode;
   periodicFreq: FamilyGoalFrequency;
   periodTarget: number;
   totalTarget: number;
 } {
+  const mainDaily = Math.max(1, tpl.dailyTarget || Math.ceil(tpl.totalTarget / 30));
   const isMoneyCumulative =
     (tpl.unit === 'บาท' || tpl.unit === 'THB' || tpl.unit === '฿') && tpl.totalTarget >= 1000;
   if (isMoneyCumulative) {
-    const targetVal = mode === 'mini' ? Math.max(500, Math.round(tpl.totalTarget * 0.35)) : tpl.totalTarget;
+    const targetVal =
+      mode === 'mini' ? Math.max(500, Math.round(tpl.totalTarget * 0.35)) : tpl.totalTarget;
     return {
       trackingMode: 'cumulative',
       periodicFreq: 'daily',
-      periodTarget: Math.max(1, tpl.miniHabitTarget || 100),
+      periodTarget:
+        mode === 'mini' ? Math.max(1, tpl.miniHabitTarget || 100) : Math.max(1, tpl.dailyTarget || 100),
       totalTarget: targetVal,
     };
   }
   if (tpl.frequency === 'monthly') {
-    const pTarget = mode === 'mini' ? Math.max(1, tpl.miniHabitTarget) : Math.max(1, Math.round(tpl.totalTarget));
+    const pTarget =
+      mode === 'mini' ? Math.max(1, tpl.miniHabitTarget) : Math.max(1, Math.round(tpl.totalTarget));
     return {
       trackingMode: 'periodic',
       periodicFreq: 'monthly',
@@ -154,31 +163,26 @@ function inferTemplateTrackingSetup(
   if (tpl.frequency === 'weekly_once' || tpl.frequency === 'custom_weekly') {
     const pTarget =
       tpl.frequency === 'custom_weekly'
-        ? Math.max(1, tpl.daysPerWeek * (mode === 'mini' ? tpl.miniHabitTarget : Math.max(1, Math.round(tpl.totalTarget / Math.max(1, tpl.daysPerWeek * 4)))))
+        ? Math.max(
+            1,
+            tpl.daysPerWeek *
+              (mode === 'mini'
+                ? Math.max(1, tpl.miniHabitTarget)
+                : Math.max(1, tpl.dailyTarget || Math.round(tpl.totalTarget / Math.max(1, tpl.daysPerWeek * 4))))
+          )
         : mode === 'mini'
         ? Math.max(1, tpl.miniHabitTarget)
-        : Math.max(1, Math.ceil(tpl.totalTarget / 4));
+        : Math.max(1, tpl.dailyTarget || Math.ceil(tpl.totalTarget / 4));
     return {
       trackingMode: 'periodic',
       periodicFreq: 'weekly',
       periodTarget: pTarget,
-      totalTarget: pTarget * 4,
+      totalTarget: mode === 'full' && tpl.totalTarget > 0 ? tpl.totalTarget : pTarget * 4,
     };
   }
-  // Hydration / water goal always defaults to 8 glasses/day (or template dailyTarget) so users can adjust +/- conveniently
-  if (tpl.id === 'sample-physical-water' || tpl.unit === 'แก้ว' || tpl.unit === 'glasses') {
-    const waterDaily = Math.max(1, tpl.dailyTarget || 8);
-    return {
-      trackingMode: 'periodic',
-      periodicFreq: 'daily',
-      periodTarget: waterDaily,
-      totalTarget: waterDaily * 30,
-    };
-  }
-  const dailyVal =
-    mode === 'mini'
-      ? Math.max(1, tpl.miniHabitTarget)
-      : Math.max(1, Math.ceil(tpl.totalTarget / 30));
+  // Daily periodic goals (e.g., 10 mins/day, 8 glasses/day, 6,000 steps/day)
+  // Always use the main dailyTarget unless the user explicitly switches to Gentle Start in Advanced options
+  const dailyVal = mode === 'mini' ? Math.max(1, tpl.miniHabitTarget) : mainDaily;
   return {
     trackingMode: 'periodic',
     periodicFreq: 'daily',
@@ -302,6 +306,8 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
   defaultFamilyShared = false,
   existingCatNames = [],
   existingCatCoats = [],
+  existingGoals = [],
+  existingFamilyGoals = [],
   bindToCat = null,
   onSyncBudgetFromGoal,
   onClose,
@@ -318,7 +324,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
   const [selectedNegPresetId, setSelectedNegPresetId] = useState<string>(NEGATIVE_HABIT_PRESETS[0].id);
   const [habitTrigger, setHabitTrigger] = useState('');
   const [habitReplacement, setHabitReplacement] = useState('');
-  const [startMode, setStartMode] = useState<'mini' | 'full'>('mini');
+  const [startMode, setStartMode] = useState<'mini' | 'full'>('full');
   const [isCustomGoal, setIsCustomGoal] = useState(false);
   const [vision, setVision] = useState('');
   const [dimension, setDimension] = useState<LifeDimension>(initialDimension || 'physical');
@@ -358,8 +364,38 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
   const hasSubmittedRef = useRef(false);
   const existingNamesRef = useRef(existingCatNames);
   const existingCoatsRef = useRef(existingCatCoats);
+  const existingGoalsRef = useRef(existingGoals);
+  const existingFamilyGoalsRef = useRef(existingFamilyGoals);
   existingNamesRef.current = existingCatNames;
   existingCoatsRef.current = existingCatCoats;
+  existingGoalsRef.current = existingGoals;
+  existingFamilyGoalsRef.current = existingFamilyGoals;
+
+  const existingGoalTitleSet = useMemo(() => {
+    const set = new Set<string>();
+    const list = isFamilyShared
+      ? existingFamilyGoals
+      : existingGoals.filter((g) => !g.trackingEnded && g.id !== editingGoal?.id);
+    list.forEach((g) => {
+      const norm = normalizeGoalTitleForDupCheck(g.title);
+      if (norm) set.add(norm);
+    });
+    return set;
+  }, [existingGoals, existingFamilyGoals, isFamilyShared, editingGoal?.id]);
+
+  const isSampleAlreadyAdded = (tpl: SampleGoalTemplate): boolean => {
+    if (editingGoal) return false;
+    const thNorm = normalizeGoalTitleForDupCheck(tpl.title);
+    const enNorm = normalizeGoalTitleForDupCheck(tpl.titleEn);
+    return (Boolean(thNorm) && existingGoalTitleSet.has(thNorm)) || (Boolean(enNorm) && existingGoalTitleSet.has(enNorm));
+  };
+
+  const isNegPresetAlreadyAdded = (preset: NegativeHabitPreset): boolean => {
+    if (editingGoal) return false;
+    const thNorm = normalizeGoalTitleForDupCheck(preset.titleTh);
+    const enNorm = normalizeGoalTitleForDupCheck(preset.titleEn);
+    return (Boolean(thNorm) && existingGoalTitleSet.has(thNorm)) || (Boolean(enNorm) && existingGoalTitleSet.has(enNorm));
+  };
 
   // Reset cleanly whenever opening for a new goal OR populate when editing an existing goal
   useEffect(() => {
@@ -428,15 +464,36 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
     } else {
       const isFirstEver = isFirstTime || existingCoatsRef.current.length === 0;
       const dim = bindToCat?.dimension || initialTemplate?.dimension || initialDimension || 'physical';
-      const firstSample = initialTemplate || SAMPLE_GOALS_BY_DIMENSION[dim][0];
+      const activeDupSet = new Set<string>();
+      const sourceList = defaultFamilyShared
+        ? existingFamilyGoalsRef.current
+        : existingGoalsRef.current.filter((g) => !g.trackingEnded);
+      sourceList.forEach((g) => {
+        const norm = normalizeGoalTitleForDupCheck(g.title);
+        if (norm) activeDupSet.add(norm);
+      });
+      const dimSamples = defaultFamilyShared
+        ? [
+            ...FAMILY_SAMPLE_GOALS.filter((g) => g.dimension === dim),
+            ...FAMILY_SAMPLE_GOALS.filter((g) => g.dimension !== dim),
+          ].slice(0, 4)
+        : SAMPLE_GOALS_BY_DIMENSION[dim] || [];
+      const firstAvailableSample =
+        initialTemplate ||
+        dimSamples.find(
+          (s) =>
+            !activeDupSet.has(normalizeGoalTitleForDupCheck(s.title)) &&
+            !activeDupSet.has(normalizeGoalTitleForDupCheck(s.titleEn))
+        ) ||
+        null;
       setStep(initialTemplate ? 2 : 1);
       setIsFamilyShared(Boolean(defaultFamilyShared));
       setHabitMode('positive');
       setSelectedNegPresetId(NEGATIVE_HABIT_PRESETS[0].id);
       setHabitTrigger('');
       setHabitReplacement('');
-      setStartMode(initialTemplate ? 'full' : 'mini');
-      setIsCustomGoal(false);
+      setStartMode('full');
+      setIsCustomGoal(!firstAvailableSample);
       setDimension(dim);
       setCatCoat(
         bindToCat?.coat
@@ -445,28 +502,40 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
           ? DIMENSION_MAP[dim].defaultCatCoat
           : pickDiverseCatCoat(dim, existingCoatsRef.current)
       );
-      setVision(isEn ? firstSample?.visionEn || firstSample?.vision || '' : firstSample?.vision || '');
-      setHorizon(firstSample?.horizon || 'month');
-      setTitle(isEn ? firstSample?.titleEn || firstSample?.title || '' : firstSample?.title || '');
-      setSelectedTemplateId(firstSample?.id || null);
+      setVision(
+        firstAvailableSample
+          ? isEn
+            ? firstAvailableSample.visionEn || firstAvailableSample.vision || ''
+            : firstAvailableSample.vision || ''
+          : ''
+      );
+      setHorizon(firstAvailableSample?.horizon || 'month');
+      setTitle(
+        firstAvailableSample
+          ? isEn
+            ? firstAvailableSample.titleEn || firstAvailableSample.title || ''
+            : firstAvailableSample.title || ''
+          : ''
+      );
+      setSelectedTemplateId(firstAvailableSample?.id || null);
       setTargetDate(getDefaultTargetDate(30));
       setActionPlanTitle(
-        initialTemplate
+        firstAvailableSample
           ? isEn
-            ? firstSample?.actionPlanTitleEn || firstSample?.actionPlanTitle || ''
-            : firstSample?.actionPlanTitle || ''
-          : isEn
-          ? firstSample?.miniHabitLabelEn || firstSample?.miniHabitLabel || ''
-          : firstSample?.miniHabitLabel || ''
+            ? firstAvailableSample.miniHabitLabelEn || firstAvailableSample.miniHabitLabel || ''
+            : firstAvailableSample.miniHabitLabel || ''
+          : ''
       );
       setMiniHabitLabel(
-        isEn
-          ? firstSample?.miniHabitLabelEn || firstSample?.miniHabitLabel || ''
-          : firstSample?.miniHabitLabel || ''
+        firstAvailableSample
+          ? isEn
+            ? firstAvailableSample.miniHabitLabelEn || firstAvailableSample.miniHabitLabel || ''
+            : firstAvailableSample.miniHabitLabel || ''
+          : ''
       );
-      setMiniHabitTarget(firstSample?.miniHabitTarget || 1);
-      if (firstSample) {
-        const setup = inferTemplateTrackingSetup(firstSample, initialTemplate ? 'full' : 'mini');
+      setMiniHabitTarget(firstAvailableSample?.miniHabitTarget || 1);
+      if (firstAvailableSample) {
+        const setup = inferTemplateTrackingSetup(firstAvailableSample, 'full');
         setTrackingMode(setup.trackingMode);
         setPeriodicFreq(setup.periodicFreq);
         setPeriodTarget(setup.periodTarget);
@@ -478,11 +547,15 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
         setTotalTarget(30);
       }
       setUnit(
-        isEn
-          ? firstSample?.unitEn || firstSample?.unit || 'times'
-          : firstSample?.unit || 'ครั้ง'
+        firstAvailableSample
+          ? isEn
+            ? firstAvailableSample.unitEn || firstAvailableSample.unit || 'times'
+            : firstAvailableSample.unit || 'ครั้ง'
+          : isEn
+          ? 'times'
+          : 'ครั้ง'
       );
-      const suggestedTime = firstSample?.suggestedReminderTime || '20:00';
+      const suggestedTime = firstAvailableSample?.suggestedReminderTime || '20:00';
       const inferredPeriod = inferReminderPeriodFromTime(suggestedTime) || 'evening';
       setReminderDisabled(false);
       setReminderPeriods([inferredPeriod]);
@@ -497,14 +570,18 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
             : 'ไข่ตุ๋น'
           : pickUniqueCatName(existingNamesRef.current, language)
       );
-      const inferredSampleMetric = firstSample
+      const inferredSampleMetric = firstAvailableSample
         ? inferHealthConnectMetricForGoal({
-            dimension: firstSample.dimension,
-            title: isEn ? firstSample.titleEn || firstSample.title : firstSample.title,
-            unit: isEn ? firstSample.unitEn || firstSample.unit : firstSample.unit,
+            dimension: firstAvailableSample.dimension,
+            title: isEn
+              ? firstAvailableSample.titleEn || firstAvailableSample.title
+              : firstAvailableSample.title,
+            unit: isEn
+              ? firstAvailableSample.unitEn || firstAvailableSample.unit
+              : firstAvailableSample.unit,
             actionPlanTitle: isEn
-              ? firstSample.actionPlanTitleEn || firstSample.actionPlanTitle
-              : firstSample.actionPlanTitle,
+              ? firstAvailableSample.actionPlanTitleEn || firstAvailableSample.actionPlanTitle
+              : firstAvailableSample.actionPlanTitle,
           })
         : null;
       setHealthConnectAutoSync(Boolean(inferredSampleMetric));
@@ -586,7 +663,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
 
   const isEditing = Boolean(editingGoal);
 
-  const applySampleTemplate = (tpl: SampleGoalTemplate, mode: 'mini' | 'full' = startMode) => {
+  const applySampleTemplate = (tpl: SampleGoalTemplate, mode: 'mini' | 'full' = 'full') => {
     const locTitle = isEn ? tpl.titleEn || tpl.title : tpl.title;
     const locVision = isEn ? tpl.visionEn || tpl.vision : tpl.vision;
     const locUnit = isEn ? tpl.unitEn || tpl.unit : tpl.unit;
@@ -594,6 +671,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
     const locAction = isEn ? tpl.actionPlanTitleEn || tpl.actionPlanTitle : tpl.actionPlanTitle;
 
     setIsCustomGoal(false);
+    setStartMode(mode);
     setSelectedTemplateId(tpl.id);
     setDimension(tpl.dimension);
     if (!isEditing) {
@@ -628,11 +706,8 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
     setHealthConnectAutoSync(Boolean(inferredMetric));
     if (inferredMetric) setHealthConnectMetric(inferredMetric);
 
-    if (mode === 'mini') {
-      setActionPlanTitle(locMini);
-    } else {
-      setActionPlanTitle(locAction);
-    }
+    // Keep starter tip / hint in the optional tip box without overwriting the main target numbers
+    setActionPlanTitle(locMini || locAction);
   };
 
   const applyNegativePreset = (preset: NegativeHabitPreset) => {
@@ -668,13 +743,23 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
   const handleSwitchHabitMode = (nextMode: 'positive' | 'negative') => {
     setHabitMode(nextMode);
     if (nextMode === 'negative') {
-      const preset =
-        NEGATIVE_HABIT_PRESETS.find((p) => p.id === selectedNegPresetId) ||
-        NEGATIVE_HABIT_PRESETS[0];
-      applyNegativePreset(preset);
+      const firstAvailNeg =
+        NEGATIVE_HABIT_PRESETS.find((p) => p.id === selectedNegPresetId && !isNegPresetAlreadyAdded(p)) ||
+        NEGATIVE_HABIT_PRESETS.find((p) => !isNegPresetAlreadyAdded(p));
+      if (firstAvailNeg) {
+        applyNegativePreset(firstAvailNeg);
+      } else {
+        setIsCustomGoal(true);
+        setTitle('');
+      }
     } else {
-      const firstSample = SAMPLE_GOALS_BY_DIMENSION[dimension][0];
-      if (firstSample) applySampleTemplate(firstSample, startMode);
+      const list = SAMPLE_GOALS_BY_DIMENSION[dimension] || [];
+      const firstAvail = list.find((s) => !isSampleAlreadyAdded(s));
+      if (firstAvail) {
+        applySampleTemplate(firstAvail, 'full');
+      } else {
+        handleSelectCustomGoal();
+      }
     }
   };
 
@@ -710,9 +795,19 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
       );
     }
     if (!isEditing && !isCustomGoal) {
-      const firstSample = SAMPLE_GOALS_BY_DIMENSION[dim][0];
-      if (firstSample) {
-        applySampleTemplate(firstSample, startMode);
+      const dimList = isFamilyShared
+        ? [
+            ...FAMILY_SAMPLE_GOALS.filter((g) => g.dimension === dim),
+            ...FAMILY_SAMPLE_GOALS.filter((g) => g.dimension !== dim),
+          ].slice(0, 4)
+        : SAMPLE_GOALS_BY_DIMENSION[dim] || [];
+      const firstAvail = dimList.find((s) => !isSampleAlreadyAdded(s));
+      if (firstAvail) {
+        applySampleTemplate(firstAvail, 'full');
+      } else {
+        setIsCustomGoal(true);
+        setSelectedTemplateId(null);
+        setTitle('');
       }
     }
   };
@@ -1088,22 +1183,36 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                         </label>
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                           {NEGATIVE_HABIT_PRESETS.map((preset) => {
-                            const active = !isCustomGoal && selectedNegPresetId === preset.id;
+                            const alreadyExists = isNegPresetAlreadyAdded(preset);
+                            const active = !alreadyExists && !isCustomGoal && selectedNegPresetId === preset.id;
                             return (
                               <button
                                 key={preset.id}
                                 type="button"
-                                onClick={() => applyNegativePreset(preset)}
-                                className={`min-h-[46px] px-3 py-2 rounded-2xl border text-left flex items-center gap-2 transition-colors ${
-                                  active
-                                    ? 'bg-amber-600/12 border-amber-600 text-[#1A2620] dark:text-white'
-                                    : 'bg-[#FAF8F4] dark:bg-white/5 border-black/8 dark:border-white/10 hover:border-amber-500/50'
+                                disabled={alreadyExists}
+                                onClick={() => {
+                                  if (alreadyExists) return;
+                                  applyNegativePreset(preset);
+                                }}
+                                className={`min-h-[46px] px-3 py-2 rounded-2xl border text-left flex items-center justify-between gap-2 transition-colors ${
+                                  alreadyExists
+                                    ? 'bg-black/[0.03] dark:bg-white/[0.03] border-black/8 dark:border-white/10 opacity-55 cursor-not-allowed'
+                                    : active
+                                    ? 'bg-amber-600/12 border-amber-600 text-[#1A2620] dark:text-white cursor-pointer'
+                                    : 'bg-[#FAF8F4] dark:bg-white/5 border-black/8 dark:border-white/10 hover:border-amber-500/50 cursor-pointer'
                                 }`}
                               >
-                                <span className="text-base shrink-0">{preset.emoji}</span>
-                                <span className="text-xs font-medium leading-snug">
-                                  {isEn ? preset.titleEn : preset.titleTh}
+                                <span className="flex items-center gap-2 min-w-0">
+                                  <span className="text-base shrink-0">{preset.emoji}</span>
+                                  <span className="text-xs font-medium leading-snug break-words">
+                                    {isEn ? preset.titleEn : preset.titleTh}
+                                  </span>
                                 </span>
+                                {alreadyExists && (
+                                  <span className="px-2 py-0.5 rounded-md bg-black/8 dark:bg-white/10 text-[10px] font-semibold text-[#5E6B63] dark:text-[#A4B3AA] whitespace-nowrap shrink-0">
+                                    {isEn ? 'Already added' : 'มีเป้าหมายนี้แล้ว'}
+                                  </span>
+                                )}
                               </button>
                             );
                           })}
@@ -1296,10 +1405,9 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                     const displayMini = isEn
                       ? tpl.miniHabitLabelEn || tpl.miniHabitLabel
                       : tpl.miniHabitLabel;
-                    const displayAction = isEn
-                      ? tpl.actionPlanTitleEn || tpl.actionPlanTitle
-                      : tpl.actionPlanTitle;
+                    const alreadyExists = isSampleAlreadyAdded(tpl);
                     const selected =
+                      !alreadyExists &&
                       !isCustomGoal &&
                       (selectedTemplateId === tpl.id ||
                         title === tpl.title ||
@@ -1308,18 +1416,22 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                       <button
                         key={tpl.id}
                         type="button"
+                        disabled={alreadyExists}
                         onClick={() => {
+                          if (alreadyExists) return;
                           if (isFamilyShared && tpl.dimension !== dimension) {
                             setDimension(tpl.dimension);
                           }
-                          applySampleTemplate(tpl, isFamilyShared ? 'full' : startMode);
+                          applySampleTemplate(tpl, 'full');
                         }}
                         className={`w-full text-left p-3.5 rounded-2xl border transition-colors ${
-                          selected
+                          alreadyExists
+                            ? 'bg-black/[0.03] dark:bg-white/[0.03] border-black/8 dark:border-white/10 opacity-55 cursor-not-allowed'
+                            : selected
                             ? isFamilyShared
-                              ? 'bg-amber-500/12 border-amber-500'
-                              : 'bg-[#2F6B4F]/10 border-[#2F6B4F]'
-                            : 'bg-[#FAF8F4] dark:bg-white/5 border-black/8 dark:border-white/10 hover:border-[#2F6B4F]/50'
+                              ? 'bg-amber-500/12 border-amber-500 cursor-pointer'
+                              : 'bg-[#2F6B4F]/10 border-[#2F6B4F] cursor-pointer'
+                            : 'bg-[#FAF8F4] dark:bg-white/5 border-black/8 dark:border-white/10 hover:border-[#2F6B4F]/50 cursor-pointer'
                         }`}
                       >
                         <div className="flex items-start justify-between gap-2">
@@ -1327,8 +1439,14 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                             {famTpl.emoji && <span aria-hidden="true">{famTpl.emoji}</span>}
                             <span>{displayTitle}</span>
                           </div>
-                          {selected && (
-                            <Check className="w-4 h-4 text-[#2F6B4F] dark:text-[#7AC49D] shrink-0 mt-0.5" />
+                          {alreadyExists ? (
+                            <span className="px-2 py-0.5 rounded-md bg-black/8 dark:bg-white/12 text-[11px] font-semibold text-[#5E6B63] dark:text-[#A4B3AA] whitespace-nowrap shrink-0">
+                              {isEn ? 'Already added' : 'มีเป้าหมายนี้แล้ว'}
+                            </span>
+                          ) : (
+                            selected && (
+                              <Check className="w-4 h-4 text-[#2F6B4F] dark:text-[#7AC49D] shrink-0 mt-0.5" />
+                            )
                           )}
                         </div>
                         <div className="text-xs text-[#5E6B63] dark:text-[#98A69D] mt-1 leading-relaxed whitespace-normal break-words">
@@ -1747,19 +1865,27 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                         <div className="flex flex-wrap gap-1.5">
                           {samplesForDim.map((tpl) => {
                             const chipLabel = isEn ? tpl.titleEn || tpl.title : tpl.title;
-                            const isChipActive = !isCustomGoal && selectedTemplateId === tpl.id;
+                            const alreadyExists = isSampleAlreadyAdded(tpl);
+                            const isChipActive = !alreadyExists && !isCustomGoal && selectedTemplateId === tpl.id;
                             return (
                               <button
                                 key={tpl.id}
                                 type="button"
-                                onClick={() => applySampleTemplate(tpl, startMode)}
-                                className={`min-h-[36px] px-3 py-1.5 rounded-xl text-xs text-left leading-snug whitespace-normal break-words border transition-colors cursor-pointer ${
-                                  isChipActive
-                                    ? 'bg-[#2F6B4F] text-white border-[#2F6B4F]'
-                                    : 'bg-white dark:bg-[#101714] border-black/10 dark:border-white/12'
+                                disabled={alreadyExists}
+                                onClick={() => {
+                                  if (alreadyExists) return;
+                                  applySampleTemplate(tpl, 'full');
+                                }}
+                                className={`min-h-[36px] px-3 py-1.5 rounded-xl text-xs text-left leading-snug whitespace-normal break-words border transition-colors ${
+                                  alreadyExists
+                                    ? 'bg-black/[0.03] dark:bg-white/[0.03] border-black/8 dark:border-white/10 opacity-50 cursor-not-allowed'
+                                    : isChipActive
+                                    ? 'bg-[#2F6B4F] text-white border-[#2F6B4F] cursor-pointer'
+                                    : 'bg-white dark:bg-[#101714] border-black/10 dark:border-white/12 cursor-pointer'
                                 }`}
                               >
                                 {chipLabel}
+                                {alreadyExists ? (isEn ? ' (Added)' : ' (มีแล้ว)') : ''}
                               </button>
                             );
                           })}

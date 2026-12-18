@@ -723,4 +723,5 @@ export interface AppState {
   familyAvatarEmoji?: string;
   localFamilyRoom?: FamilyRoom | null;
   snoozedGoalsUntil?: Record<string, string>; // goalId or `family:${id}` -> YYYY-MM-DD (logical tomorrow)
+  pendingUnlockCatIds?: string[]; // Queue of newly unlocked cat IDs waiting for the Gift Box Reveal Modal
 }

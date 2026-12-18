@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { applyRootFontSizeToDocument } from '../components/FirstTimeFontSizeModal';
 import { isRecurringEntry } from '../utils/recurrence';
 import {
@@ -1187,6 +1187,23 @@ function evaluateSecretCatUnlocks(nextState: AppState): {
   };
 }
 
+function appendPendingUnlockCatIds(
+  existing: string[] | undefined,
+  newlyUnlockedIds: string[]
+): string[] | undefined {
+  if (newlyUnlockedIds.length === 0) return existing;
+  const base = Array.isArray(existing) ? existing : [];
+  const seen = new Set(base);
+  const next = [...base];
+  for (const id of newlyUnlockedIds) {
+    if (id && !seen.has(id)) {
+      seen.add(id);
+      next.push(id);
+    }
+  }
+  return next;
+}
+
 function applySmartAutoLink(
   prev: AppState,
   dateKey: string,
@@ -1233,6 +1250,7 @@ function applySmartAutoLink(
   let nextWeeklyBonusKeys = prev.weeklyBonusKeys;
   let nextPoints = prev.points;
   const triggered: AutoLinkNotification[] = [];
+  const newlyUnlockedCatIds: string[] = [];
 
   for (const goal of matchedGoals) {
     const dayLog = nextDailyLogs[dateKey];
@@ -1293,6 +1311,7 @@ function applySmartAutoLink(
                 prev.language
               )
             : c.name;
+        newlyUnlockedCatIds.push(c.id);
         return {
           ...c,
           coat: freshCoat,
@@ -1358,6 +1377,7 @@ function applySmartAutoLink(
       weeklyBonusKeys: nextWeeklyBonusKeys,
       points: nextPoints,
       snoozedGoalsUntil: nextSnoozedGoalsUntil,
+      pendingUnlockCatIds: appendPendingUnlockCatIds(prev.pendingUnlockCatIds, newlyUnlockedCatIds),
     },
     triggered,
   };
@@ -1365,15 +1385,36 @@ function applySmartAutoLink(
 
 export function useJournalStore() {
   const [state, setState] = useState<AppState>(loadState);
-  const [recentlyUnlockedCat, setRecentlyUnlockedCat] = useState<CompanionCat | null>(null);
   const [recentlyUnlockedSecretCat, setRecentlyUnlockedSecretCat] = useState<CompanionCat | null>(
     null
   );
   const [recentlyReturnedCat, setRecentlyReturnedCat] = useState<CompanionCat | null>(null);
   const [lastAutoLinkEvent, setLastAutoLinkEvent] = useState<AutoLinkNotification | null>(null);
 
+  const recentlyUnlockedCat = useMemo<CompanionCat | null>(() => {
+    const queue = state.pendingUnlockCatIds;
+    if (!Array.isArray(queue) || queue.length === 0) return null;
+    for (const id of queue) {
+      const found = state.cats.find((c) => c.id === id && c.unlocked);
+      if (found) return found;
+    }
+    return null;
+  }, [state.pendingUnlockCatIds, state.cats]);
+
   const dismissUnlockedCat = useCallback(() => {
-    setRecentlyUnlockedCat(null);
+    setState((prev) => {
+      const queue = prev.pendingUnlockCatIds;
+      if (!Array.isArray(queue) || queue.length === 0) return prev;
+      const firstMatchIdx = queue.findIndex((id) =>
+        prev.cats.some((c) => c.id === id && c.unlocked)
+      );
+      const remaining =
+        firstMatchIdx >= 0 ? queue.slice(firstMatchIdx + 1) : [];
+      return {
+        ...prev,
+        pendingUnlockCatIds: remaining.length > 0 ? remaining : undefined,
+      };
+    });
   }, []);
 
   const dismissUnlockedSecretCat = useCallback(() => {
@@ -1981,7 +2022,7 @@ export function useJournalStore() {
         goal.dimension === 'finance' && hasSecretBuff(prev.cats, 'secret_maneki') ? 1.1 : 1;
       const activeBuddyFoodMult = hasSecretBuff(prev.cats, 'secret_active_buddy') ? 1.1 : 1;
 
-      let unlockedCatToReveal: CompanionCat | null = null;
+      const unlockedCatIds: string[] = [];
       let returnedCatToCelebrate: CompanionCat | null = null;
       let revealedCoatForGoal: CatCoat | null = null;
       const wasUnlockedBefore = prev.cats.some((c) => c.goalId === goalId && c.unlocked);
@@ -2033,7 +2074,7 @@ export function useJournalStore() {
             xp: c.xp + Math.round(25 * xpMult * harmonyMult),
             foodUnits: (c.foodUnits || 0) + totalCatFoodAward,
           };
-          unlockedCatToReveal = revealed;
+          unlockedCatIds.push(revealed.id);
           return revealed;
         }
 
@@ -2072,9 +2113,7 @@ export function useJournalStore() {
           )
         : updatedGoals;
 
-      if (unlockedCatToReveal) {
-        setTimeout(() => setRecentlyUnlockedCat(unlockedCatToReveal), 0);
-      } else if (returnedCatToCelebrate) {
+      if (unlockedCatIds.length === 0 && returnedCatToCelebrate) {
         setTimeout(() => setRecentlyReturnedCat(returnedCatToCelebrate), 0);
       }
 
@@ -2094,6 +2133,10 @@ export function useJournalStore() {
         points: prev.points + bonusPoints,
         dailyLogs: provisionalLogs,
         snoozedGoalsUntil: nextSnoozedGoalsUntil,
+        pendingUnlockCatIds: appendPendingUnlockCatIds(
+          prev.pendingUnlockCatIds,
+          unlockedCatIds
+        ),
       });
     });
   }, [withSecretUnlockCheck]);
@@ -3090,7 +3133,7 @@ export function useJournalStore() {
             }
           : null;
 
-        const nextState: AppState = {
+        let nextState: AppState = {
           ...prev,
           bujoEntries: prev.bujoEntries.map((e) => (e.id === id ? { ...e, ...nextPatch } : e)),
           transactions: autoTx ? [autoTx, ...prev.transactions] : prev.transactions,
@@ -3104,12 +3147,22 @@ export function useJournalStore() {
               : prev.customTags,
         };
 
-        persistStateByMode(nextState);
+        if (autoTx) {
+          const finLink = applySmartAutoLink(nextState, autoTx.date, 'finance_log');
+          nextState = finLink.nextState;
+          if (finLink.triggered.length > 0) {
+            const latest = finLink.triggered[0];
+            setTimeout(() => setLastAutoLinkEvent(latest), 0);
+          }
+        }
 
-        return nextState;
+        const finalNextState = withSecretUnlockCheck(nextState);
+        persistStateByMode(finalNextState);
+
+        return finalNextState;
       });
     },
-    []
+    [withSecretUnlockCheck]
   );
 
   const addCustomFolder = useCallback((folderName: string) => {
@@ -3405,6 +3458,7 @@ export function useJournalStore() {
         let updatedCats = prev.cats;
         let unlockFoodBonus = 0;
         let unlockPointBonus = 0;
+        const txUnlockedCatIds: string[] = [];
 
         if (tx.type === 'saving' && tx.linkedGoalId) {
           const linkedGoal = prev.goals.find((g) => g.id === tx.linkedGoalId);
@@ -3465,7 +3519,6 @@ export function useJournalStore() {
               [linkedGoal.id]: res.newAwardedToday,
             };
 
-            let revealedCat: CompanionCat | null = null;
             let returnedSavingCat: CompanionCat | null = null;
             let revealedSavingCoat: CatCoat | null = null;
             const willUnlockNow = prev.cats.some(
@@ -3506,7 +3559,7 @@ export function useJournalStore() {
                   xp: c.xp + 25,
                   foodUnits: (c.foodUnits || 0) + totalCatFoodAward,
                 };
-                revealedCat = unlockedCat;
+                txUnlockedCatIds.push(unlockedCat.id);
                 return unlockedCat;
               }
               if (c.isRunaway) {
@@ -3542,9 +3595,6 @@ export function useJournalStore() {
             if (returnedSavingCat) {
               setTimeout(() => setRecentlyReturnedCat(returnedSavingCat), 0);
             }
-            if (revealedCat) {
-              setTimeout(() => setRecentlyUnlockedCat(revealedCat), 0);
-            }
           }
         }
 
@@ -3566,6 +3616,10 @@ export function useJournalStore() {
             prev.points +
             Math.round((5 + Math.round(foodDelta / 5)) * manekiMult) +
             unlockPointBonus,
+          pendingUnlockCatIds: appendPendingUnlockCatIds(
+            prev.pendingUnlockCatIds,
+            txUnlockedCatIds
+          ),
         };
 
         // Smart Auto-Link: recording expense or income auto-checks finance-tracking goals (max 1x/day)
@@ -4384,6 +4438,7 @@ export function useJournalStore() {
         let nextPoints = prev.points;
         const nextSnoozedGoalsUntil = { ...(prev.snoozedGoalsUntil || {}) };
         const updatedGoalTitles: string[] = [];
+        const fitUnlockedCatIds: string[] = [];
 
         const applyDeltaToGoal = (goal: Goal, delta: number) => {
           if (delta <= 0) return;
@@ -4468,8 +4523,7 @@ export function useJournalStore() {
               : g
           );
           if (fitRevealedCat) {
-            const toShow = fitRevealedCat;
-            setTimeout(() => setRecentlyUnlockedCat(toShow), 0);
+            fitUnlockedCatIds.push((fitRevealedCat as CompanionCat).id);
           }
           nextPoints += 10;
           updatedGoalTitles.push(goal.title);
@@ -4529,6 +4583,10 @@ export function useJournalStore() {
           points: nextPoints,
           dailyLogs: nextDailyLogs,
           snoozedGoalsUntil: nextSnoozedGoalsUntil,
+          pendingUnlockCatIds: appendPendingUnlockCatIds(
+            prev.pendingUnlockCatIds,
+            fitUnlockedCatIds
+          ),
           lastGoogleFitSyncAt: summary.syncedAt,
           healthData: {
             ...prevHealth,
@@ -4625,6 +4683,7 @@ export function useJournalStore() {
     const nextSnoozedGoalsUntil = { ...(prev.snoozedGoalsUntil || {}) };
     const updatedGoalTitles: string[] = [];
     const completedGoalTitles: string[] = [];
+    const hcUnlockedCatIds: string[] = [];
 
     const harmonyMult =
       (hasSecretBuff(prev.cats, 'secret_crystal') ? 1.1 : 1) *
@@ -4769,8 +4828,7 @@ export function useJournalStore() {
       );
 
       if (hcRevealedCat) {
-        const toShow = hcRevealedCat;
-        setTimeout(() => setRecentlyUnlockedCat(toShow), 0);
+        hcUnlockedCatIds.push((hcRevealedCat as CompanionCat).id);
       }
 
       const earnedNow = justCompletedToday ? 35 : 15;
@@ -4865,6 +4923,10 @@ export function useJournalStore() {
       points: nextPoints,
       dailyLogs: nextDailyLogs,
       snoozedGoalsUntil: nextSnoozedGoalsUntil,
+      pendingUnlockCatIds: appendPendingUnlockCatIds(
+        prev.pendingUnlockCatIds,
+        hcUnlockedCatIds
+      ),
     };
 
     return { nextState, updatedGoalTitles, completedGoalTitles, coinsEarned, foodEarned, xpEarned };

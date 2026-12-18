@@ -765,6 +765,7 @@ export default function App() {
   const toastSeqRef = useRef(0);
   const prevTotalFishRef = useRef<number | null>(null);
   const suppressFishToastUntilRef = useRef<number>(0);
+  const [revealFishBonus, setRevealFishBonus] = useState<number>(0);
   const autoSyncedStepSigRef = useRef<string>('');
 
   const showActionToast = useCallback(
@@ -978,6 +979,13 @@ export default function App() {
   // Pipe Smart Auto-Link notifications into the single unified toast (overwrites prior toast & resets 2.8s timer, zero stacking)
   useEffect(() => {
     if (!lastAutoLinkEvent) return;
+    const hasPendingCatReveal =
+      Boolean(recentlyUnlockedCat || recentlyUnlockedSecretCat) ||
+      Boolean(state.pendingUnlockCatIds && state.pendingUnlockCatIds.length > 0);
+    if (hasPendingCatReveal) {
+      dismissAutoLinkEvent();
+      return;
+    }
     const isEnLang = state.language === 'en';
     showActionToast(
       isEnLang
@@ -987,7 +995,15 @@ export default function App() {
       'autolink'
     );
     dismissAutoLinkEvent();
-  }, [lastAutoLinkEvent, dismissAutoLinkEvent, showActionToast, state.language]);
+  }, [
+    lastAutoLinkEvent,
+    dismissAutoLinkEvent,
+    showActionToast,
+    state.language,
+    recentlyUnlockedCat,
+    recentlyUnlockedSecretCat,
+    state.pendingUnlockCatIds,
+  ]);
 
   // =========================================================================
   // FAMILY & COUPLE CO-OP SPACE (LIVE FIRESTORE + LOCAL HOUSEHOLD MODE)
@@ -3494,6 +3510,13 @@ export default function App() {
   ]);
 
   // Phase 2: Clear Fish Reward Toast with instant shortcut to feed cats whenever self-care earns fish
+  // Suppress floating fish toast while a Cat Reveal Modal is open (or queued), and fold the fish reward inside the modal instead.
+  const isCatRevealActive = Boolean(
+    recentlyUnlockedCat ||
+      recentlyUnlockedSecretCat ||
+      recentlyRevealedFamilyGoal ||
+      (state.pendingUnlockCatIds && state.pendingUnlockCatIds.length > 0)
+  );
   const totalFishStock = (state.foodUnits || 0) + (state.sharedTreats || 0);
   useEffect(() => {
     if (prevTotalFishRef.current === null) {
@@ -3504,6 +3527,13 @@ export default function App() {
     prevTotalFishRef.current = totalFishStock;
 
     if (delta <= 0 || delta > 200) return;
+
+    if (isCatRevealActive) {
+      setRevealFishBonus((prev) => prev + delta);
+      setToastMessage((cur) => (cur?.variant === 'autolink' ? null : cur));
+      return;
+    }
+
     if (Date.now() < suppressFishToastUntilRef.current) return;
 
     showActionToast(
@@ -3519,7 +3549,7 @@ export default function App() {
         onClick: () => handleSetActiveTab('garden'),
       }
     );
-  }, [totalFishStock, isEn, showActionToast, handleSetActiveTab]);
+  }, [totalFishStock, isCatRevealActive, isEn, showActionToast, handleSetActiveTab]);
 
   const handleToggleRestDay = (enabled?: boolean) => {
     const nextEnabled = typeof enabled === 'boolean' ? enabled : !isRestDayToday;
@@ -4254,8 +4284,8 @@ export default function App() {
         )}
       </main>
 
-      {/* Unified Global Toast Notification (Auto-dismiss in 2.85s with smooth fade-out, tap anywhere to dismiss) */}
-      {toastMessage && (
+      {/* Unified Global Toast Notification (Auto-dismiss in 2.85s with smooth fade-out, tap anywhere to dismiss; hidden while Cat Reveal Modal is open) */}
+      {toastMessage && !isCatRevealActive && (
         <div
           key={toastMessage.id}
           role="status"
@@ -4810,6 +4840,8 @@ export default function App() {
         defaultFamilyShared={onboardingDefaultFamily}
         existingCatNames={existingCatNames}
         existingCatCoats={existingCatCoats}
+        existingGoals={state.goals.filter((g) => !g.trackingEnded)}
+        existingFamilyGoals={activeFamilyRoom?.sharedGoals || []}
         bindToCat={
           onboardingBindCatId
             ? (() => {
@@ -5600,16 +5632,26 @@ export default function App() {
           };
           return (
             <NewCatRevealModal
+              key={revealTarget.id}
               cat={revealTarget}
               language={state.language}
-              onClose={dismissUnlockedCat}
+              fishBonus={revealFishBonus > 0 ? revealFishBonus : undefined}
+              onClose={() => {
+                setRevealFishBonus(0);
+                suppressFishToastUntilRef.current = Date.now() + 600;
+                dismissUnlockedCat();
+              }}
               onShare={() => {
                 const unlocked = recentlyUnlockedCat;
+                setRevealFishBonus(0);
+                suppressFishToastUntilRef.current = Date.now() + 600;
                 dismissUnlockedCat();
                 setSharePayload({ mode: 'cat', cat: unlocked });
               }}
               onGoFeed={() => {
                 const unlockedId = recentlyUnlockedCat.id;
+                setRevealFishBonus(0);
+                suppressFishToastUntilRef.current = Date.now() + 600;
                 dismissUnlockedCat();
                 handleFocusCat(unlockedId);
               }}
@@ -5630,11 +5672,19 @@ export default function App() {
           };
           return (
             <NewCatRevealModal
+              key={`family-${revealTarget.id}`}
               cat={revealTarget}
               language={state.language}
-              onClose={() => setRecentlyRevealedFamilyGoal(null)}
+              fishBonus={revealFishBonus > 0 ? revealFishBonus : undefined}
+              onClose={() => {
+                setRevealFishBonus(0);
+                suppressFishToastUntilRef.current = Date.now() + 600;
+                setRecentlyRevealedFamilyGoal(null);
+              }}
               onGoFeed={() => {
                 const revealedGoalId = recentlyRevealedFamilyGoal.id;
+                setRevealFishBonus(0);
+                suppressFishToastUntilRef.current = Date.now() + 600;
                 setRecentlyRevealedFamilyGoal(null);
                 handleFocusCat(`family-goal:${revealedGoalId}`);
               }}

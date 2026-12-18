@@ -20,6 +20,7 @@ export interface NewCatRevealTarget {
 interface NewCatRevealModalProps {
   cat: NewCatRevealTarget | null;
   language?: AppLanguage;
+  fishBonus?: number;
   onClose: () => void;
   onGoFeed: () => void;
   onShare?: () => void;
@@ -28,6 +29,7 @@ interface NewCatRevealModalProps {
 export const NewCatRevealModal: React.FC<NewCatRevealModalProps> = ({
   cat,
   language = 'th',
+  fishBonus,
   onClose,
   onGoFeed,
   onShare,
@@ -259,15 +261,39 @@ export const NewCatRevealModal: React.FC<NewCatRevealModalProps> = ({
               {isEn ? coatMeta.taglineEn : coatMeta.taglineTh}
             </div>
 
-            <p className="text-xs text-[#C26D27] dark:text-[#F0B46C] font-medium">
-              {cat.isFamilyPark
-                ? isEn
-                  ? 'Arrived in your Public Family Cat Park! Go say hi & give treats.'
-                  : 'เข้ามาวิ่งเล่นในสวนแมวส่วนกลางแล้วค่ะ ไปทักทายและให้ขนมกันนะคะ'
-                : isEn
-                ? 'Welcome bonus: +30 cat food & +35 pts'
-                : 'รับอาหารต้อนรับ +30 หน่วย และ +35 แต้ม'}
-            </p>
+            {cat.isFamilyPark ? (
+              <div className="space-y-1.5">
+                {typeof fishBonus === 'number' && fishBonus > 0 && (
+                  <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-500/14 border border-amber-500/25 text-xs font-bold text-[#A55A18] dark:text-[#F4C47C]">
+                    <span aria-hidden="true">🐟</span>
+                    <span>
+                      {isEn
+                        ? `+Earned ${fishBonus} fish`
+                        : `+ได้รับปลา ${fishBonus} ตัว`}
+                    </span>
+                  </div>
+                )}
+                <p className="text-xs text-[#C26D27] dark:text-[#F0B46C] font-medium">
+                  {isEn
+                    ? 'Arrived in your Public Family Cat Park! Go say hi & give treats.'
+                    : 'เข้ามาวิ่งเล่นในสวนแมวส่วนกลางแล้วค่ะ ไปทักทายและให้ขนมกันนะคะ'}
+                </p>
+              </div>
+            ) : (
+              <div className="flex flex-wrap items-center justify-center gap-1.5 pt-0.5">
+                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-500/14 border border-amber-500/25 text-xs font-bold text-[#A55A18] dark:text-[#F4C47C]">
+                  <span aria-hidden="true">🐟</span>
+                  <span>
+                    {isEn
+                      ? `+Earned ${typeof fishBonus === 'number' && fishBonus > 0 ? fishBonus : 30} fish`
+                      : `+ได้รับปลา ${typeof fishBonus === 'number' && fishBonus > 0 ? fishBonus : 30} ตัว`}
+                  </span>
+                </span>
+                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#2F6B4F]/12 text-[#2F6B4F] dark:text-[#7AC49D] text-xs font-semibold">
+                  {isEn ? '+35 pts' : '+35 แต้ม'}
+                </span>
+              </div>
+            )}
           </div>
         )}
 
