@@ -1956,19 +1956,61 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                   )}
                 </div>
 
-                {/* Full-Width Card Title (Zero Mid-Word Wrapping in Both Standard & Senior Modes) */}
-                <button
-                  type="button"
-                  onClick={() => !customizeMode && onOpenTimeAssistant()}
-                  className="w-full text-left focus:outline-none space-y-0.5"
-                >
-                  <h2 className="w-full text-[22px] font-bold text-[#1A1A1A] dark:text-white leading-snug break-keep">
-                    {isEn ? 'Daily Sister' : 'พี่สาวประจำวัน'}
-                  </h2>
-                  <p className="w-full text-[15px] font-medium text-[#5E6B63] dark:text-[#A4B3AA] leading-snug">
-                    {isEn ? 'Warm daily companion' : 'ผู้ช่วยดูแลใจและเป้าหมาย'}
-                  </p>
-                </button>
+                {/* Clear Current Date + Full-Width Card Title (Zero Mid-Word Wrapping in Standard & Senior Modes) */}
+                {(() => {
+                  const todayDateObj = getLogicalTodayDate(state.customDayStart);
+                  const thaiWeekdays = [
+                    'วันอาทิตย์',
+                    'วันจันทร์',
+                    'วันอังคาร',
+                    'วันพุธ',
+                    'วันพฤหัสบดี',
+                    'วันศุกร์',
+                    'วันเสาร์',
+                  ];
+                  const thaiShortMonths = [
+                    'ม.ค.',
+                    'ก.พ.',
+                    'มี.ค.',
+                    'เม.ย.',
+                    'พ.ค.',
+                    'มิ.ย.',
+                    'ก.ค.',
+                    'ส.ค.',
+                    'ก.ย.',
+                    'ต.ค.',
+                    'พ.ย.',
+                    'ธ.ค.',
+                  ];
+                  const heroTodayDateLabel = isEn
+                    ? todayDateObj.toLocaleDateString('en-US', {
+                        weekday: 'long',
+                        month: 'short',
+                        day: 'numeric',
+                      })
+                    : `${thaiWeekdays[todayDateObj.getDay()]}ที่ ${todayDateObj.getDate()} ${
+                        thaiShortMonths[todayDateObj.getMonth()]
+                      }`;
+
+                  return (
+                    <button
+                      type="button"
+                      onClick={() => !customizeMode && onOpenTimeAssistant()}
+                      className="w-full text-left focus:outline-none space-y-1"
+                    >
+                      <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-[#FAF8F4] dark:bg-white/8 border border-black/8 dark:border-white/10 text-[14px] sm:text-[15px] font-bold text-[#1A2620] dark:text-[#EDF2EE]">
+                        <CalendarDays className="w-4 h-4 text-[var(--accent)] dark:text-[var(--accent-dark-text)] shrink-0" />
+                        <span>{heroTodayDateLabel}</span>
+                      </div>
+                      <h2 className="w-full text-[22px] font-bold text-[#1A1A1A] dark:text-white leading-snug break-keep">
+                        {isEn ? 'Daily Sister' : 'พี่สาวประจำวัน'}
+                      </h2>
+                      <p className="w-full text-[15px] font-medium text-[#5E6B63] dark:text-[#A4B3AA] leading-snug">
+                        {isEn ? 'Warm daily companion' : 'ผู้ช่วยดูแลใจและเป้าหมาย'}
+                      </p>
+                    </button>
+                  );
+                })()}
               </div>
 
               {/* Row 1.5: Full Live Weather Strip (Zero Truncation / Zero ...) */}

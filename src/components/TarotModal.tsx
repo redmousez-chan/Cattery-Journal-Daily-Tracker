@@ -47,16 +47,23 @@ export const TarotModal: React.FC<TarotModalProps> = ({
       >
         <div className="sm:hidden w-10 h-1.5 bg-black/15 dark:bg-white/20 rounded-full mx-auto mt-3" />
 
-        <div className="px-5 pt-4 pb-3 border-b border-black/8 dark:border-white/10 flex items-center justify-between gap-3">
-          <div className="flex-1 flex items-center gap-2.5 min-w-0">
+        <div
+          data-no-elderly-wrap="true"
+          className="px-5 pt-4 pb-3 border-b border-black/8 dark:border-white/10 flex items-center justify-between gap-3 min-w-0"
+        >
+          <div
+            data-no-elderly-wrap="true"
+            className="flex-1 flex items-center gap-2.5 min-w-0"
+          >
             <div className="w-9 h-9 rounded-2xl bg-[#2F6B4F]/12 text-[#2F6B4F] dark:text-[#7AC49D] flex items-center justify-center shrink-0">
               <Sparkles className="w-4 h-4" />
             </div>
             <div className="flex-1 min-w-0">
-              <h2 id="tarot-modal-title" className="text-base font-semibold truncate">
-                {isEn
-                  ? 'Daily Tarot · Saturday Sister 78-Card Deck'
-                  : 'ไพ่ทาโรต์ประจำวัน · Saturday Sister 78 ใบ'}
+              <h2
+                id="tarot-modal-title"
+                className="text-base font-semibold leading-snug whitespace-normal break-words"
+              >
+                {isEn ? 'Daily Tarot' : 'ไพ่ทาโรต์ประจำวัน'}
               </h2>
               <p className="text-xs text-[#5E6B63] dark:text-[#98A69D] truncate">
                 {getThaiFullDate(getLogicalTodayDate(), language)}

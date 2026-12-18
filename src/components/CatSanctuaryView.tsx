@@ -2832,14 +2832,14 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
             <button
               type="button"
               onClick={() => setSanctuaryTab('catdex')}
-              className={`min-h-[48px] px-3 rounded-2xl text-[14px] sm:text-[15px] font-semibold inline-flex items-center justify-center gap-2 transition-colors whitespace-nowrap cursor-pointer ${
+              className={`min-h-[48px] px-3 rounded-2xl text-[14px] sm:text-[15px] font-semibold inline-flex items-center justify-center gap-2 transition-colors whitespace-normal sm:whitespace-nowrap text-center leading-tight cursor-pointer ${
                 sanctuaryTab === 'catdex'
                   ? 'bg-[var(--accent)] text-white shadow-xs'
                   : 'bg-[#FFFDF9] dark:bg-[#231B16] border border-[#E5D4C1] dark:border-[#3A2E26] text-[#5C4433] dark:text-[#D5C3B3] hover:border-[var(--accent)]'
               }`}
             >
               <BookOpen className="w-5 h-5 shrink-0" strokeWidth={2} />
-              <span>{isEn ? 'Breeds' : 'สายพันธุ์'}</span>
+              <span>{isEn ? 'Cat Breeds' : 'สายพันธุ์แมว'}</span>
             </button>
           </nav>
 

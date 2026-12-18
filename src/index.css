@@ -4,6 +4,7 @@
 @layer base {
   :root {
     --font-sans: "Nunito", "Sarabun", -apple-system, BlinkMacSystemFont, sans-serif;
+    --font-brand: "Plus Jakarta Sans", "Nunito", "Sarabun", -apple-system, BlinkMacSystemFont, sans-serif;
     --font-display: "Fraunces", "Nunito", "Sarabun", Georgia, serif;
     --font-mono: "Nunito", "Sarabun", ui-monospace, SFMono-Regular, monospace;
     --accent: #2F6B4F;
@@ -11,6 +12,10 @@
     --accent-dark-text: #7AC49D;
     --accent-soft: rgba(47, 107, 79, 0.12);
     --accent-border: rgba(47, 107, 79, 0.35);
+  }
+
+  .font-brand {
+    font-family: var(--font-brand);
   }
 
   :root[data-accent="ocean"] {

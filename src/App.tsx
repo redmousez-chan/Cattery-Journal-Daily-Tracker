@@ -245,32 +245,6 @@ function loadMutedNotifsForDate(dateKey: string): string[] {
   }
 }
 
-function formatShortHeaderDate(date: Date, isEn: boolean): string {
-  if (isEn) {
-    return date.toLocaleDateString('en-US', {
-      weekday: 'short',
-      day: 'numeric',
-      month: 'short',
-    });
-  }
-  const days = ['อา.', 'จ.', 'อ.', 'พ.', 'พฤ.', 'ศ.', 'ส.'];
-  const months = [
-    'ม.ค.',
-    'ก.พ.',
-    'มี.ค.',
-    'เม.ย.',
-    'พ.ค.',
-    'มิ.ย.',
-    'ก.ค.',
-    'ส.ค.',
-    'ก.ย.',
-    'ต.ค.',
-    'พ.ย.',
-    'ธ.ค.',
-  ];
-  return `${days[date.getDay()]} ${date.getDate()} ${months[date.getMonth()]}`;
-}
-
 export default function App() {
   const {
     state,
@@ -708,8 +682,8 @@ export default function App() {
           if (target.folder === 'shopping' || target.folder === 'ช้อปปิ้งลิสต์') {
             resolvedDirect = {
               id: 'shopping',
-              titleTh: 'ช้อปปิ้ง',
-              titleEn: 'Shopping',
+              titleTh: 'ช้อปปิ้งลิสต์',
+              titleEn: 'Shopping List',
               emoji: '🛒',
               returnTab: defaultReturnTab,
             };
@@ -3475,10 +3449,6 @@ export default function App() {
   const isAppLocked = Boolean((hasBiometricLock || hasPinLock) && !isUnlocked);
 
   const todayKey = getLogicalTodayKey(state.customDayStart);
-  const shortHeaderDate = formatShortHeaderDate(
-    getLogicalTodayDate(state.customDayStart),
-    isEn
-  );
   const allAlertsMutedToday = mutedTodayIds.includes(MUTE_ALL_TODAY_TOKEN);
   const todayLog = state.dailyLogs[todayKey] || {
     date: todayKey,
@@ -3763,17 +3733,17 @@ export default function App() {
       {/* Top Navigation Bar (Today's Command Center contract) */}
       <header className="sticky top-0 z-30 min-h-[56px] md:min-h-[64px] pb-1.5 pt-safe-header w-full bg-white/92 dark:bg-[#101714]/92 backdrop-blur-md border-b border-black/8 dark:border-white/10">
         <div className="max-w-6xl mx-auto min-h-[44px] md:min-h-[52px] px-2.5 sm:px-5 lg:px-6 flex items-center justify-between gap-1.5 sm:gap-2 md:gap-3 lg:gap-6">
-          {/* Left: App Brand Name + Short Current Date (always full Cattery Journal, never clipped on 360px) */}
+          {/* Left: Clean 2-Line Sans-Serif App Brand (Cattery Journal / Daily Tracker) */}
           <button
             type="button"
             onClick={() => handleSetActiveTab('dashboard')}
-            className="flex flex-col xl:flex-row xl:items-baseline xl:gap-2 shrink-0 text-left"
+            className="flex flex-col items-start justify-center shrink-0 text-left py-0.5"
           >
-            <span className="font-display text-[14px] sm:text-base lg:text-lg font-bold tracking-tight leading-tight whitespace-nowrap text-[#1A2620] dark:text-white">
+            <span className="font-brand text-[16px] sm:text-[18px] font-extrabold tracking-tight leading-tight whitespace-nowrap text-[#1A2620] dark:text-white">
               Cattery Journal
             </span>
-            <span className="text-[10.5px] sm:text-[11px] font-medium text-[#5E6B63] dark:text-[#98A69D] font-mono-num leading-tight whitespace-nowrap">
-              {shortHeaderDate}
+            <span className="font-brand text-[11px] sm:text-[12px] font-semibold tracking-wide leading-tight whitespace-nowrap text-[#6A7870] dark:text-[#98A69D]">
+              Daily Tracker
             </span>
           </button>
 
@@ -3807,30 +3777,30 @@ export default function App() {
             })}
           </nav>
 
-          {/* Right: Clean Top Header Actions (Search + Settings only, Icon + Concise Label for 40+) */}
-          <div className="shrink-0 flex items-center gap-1.5 sm:gap-2">
+          {/* Right: Clean Circular Icon Buttons (Search + Settings) */}
+          <div className="shrink-0 flex items-center gap-2">
             <button
               type="button"
+              data-elderly-compact="true"
               onClick={() => setGlobalSearchOpen(true)}
               aria-label={isEn ? 'Search' : 'ค้นหา'}
               title={isEn ? 'Search' : 'ค้นหา'}
-              className="min-h-[42px] px-2.5 sm:px-3.5 rounded-xl border border-black/10 dark:border-white/15 bg-white dark:bg-[#17211C] text-[#1A2620] dark:text-[#EDF2EE] hover:border-[#2F6B4F] hover:text-[#2F6B4F] dark:hover:text-[#7AC49D] text-[14px] font-semibold transition-colors inline-flex items-center justify-center gap-1.5 shrink-0 whitespace-nowrap"
+              className="w-10 h-10 sm:w-11 sm:h-11 rounded-full border border-black/10 dark:border-white/15 bg-white dark:bg-[#17211C] text-[#1A2620] dark:text-[#EDF2EE] hover:border-[#2F6B4F] hover:text-[#2F6B4F] dark:hover:text-[#7AC49D] transition-colors inline-flex items-center justify-center shrink-0 cursor-pointer"
             >
-              <Search className="w-4 h-4 sm:w-[18px] sm:h-[18px] shrink-0" strokeWidth={2} />
-              <span>{isEn ? 'Search' : 'ค้นหา'}</span>
+              <Search className="w-5 h-5 shrink-0" strokeWidth={2} />
             </button>
             <button
               type="button"
+              data-elderly-compact="true"
               onClick={() => {
                 setPrivacyInitialTab(undefined);
                 setPrivacyOpen(true);
               }}
-              aria-label={isEn ? 'Open Settings' : 'ตั้งค่า'}
-              title={t.navPrivacyShort}
-              className="min-h-[42px] px-2.5 sm:px-3.5 rounded-xl border border-black/10 dark:border-white/15 bg-white dark:bg-[#17211C] text-[#1A2620] dark:text-[#EDF2EE] hover:border-[#2F6B4F] hover:text-[#2F6B4F] dark:hover:text-[#7AC49D] text-[14px] font-semibold transition-colors inline-flex items-center justify-center gap-1.5 shrink-0 whitespace-nowrap"
+              aria-label={isEn ? 'Settings' : 'ตั้งค่า'}
+              title={isEn ? 'Settings' : 'ตั้งค่า'}
+              className="w-10 h-10 sm:w-11 sm:h-11 rounded-full border border-black/10 dark:border-white/15 bg-white dark:bg-[#17211C] text-[#1A2620] dark:text-[#EDF2EE] hover:border-[#2F6B4F] hover:text-[#2F6B4F] dark:hover:text-[#7AC49D] transition-colors inline-flex items-center justify-center shrink-0 cursor-pointer"
             >
-              <Settings className="w-4 h-4 sm:w-[18px] sm:h-[18px] shrink-0" strokeWidth={2} />
-              <span>{t.navPrivacyShort}</span>
+              <Settings className="w-5 h-5 shrink-0" strokeWidth={2} />
             </button>
           </div>
         </div>
@@ -4518,7 +4488,7 @@ export default function App() {
           {[
             { id: 'dashboard', label: t.navDashboard, icon: Home },
             { id: 'goals', label: t.navGoals, icon: Target },
-            { id: 'planner', label: isEn ? t.navPlanner : 'บันทึก', icon: BookOpen },
+            { id: 'planner', label: isEn ? t.navPlanner : 'ไดอารี่', icon: BookOpen },
             { id: 'garden', label: t.navCats, icon: Cat },
             { id: 'more', label: t.navMore, icon: LayoutGrid },
           ].map((item) => {

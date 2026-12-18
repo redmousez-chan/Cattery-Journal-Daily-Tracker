@@ -216,10 +216,11 @@ export const PageTipBanner: React.FC<PageTipBannerProps> = ({
             {isEn ? tip.bodyEn : tip.bodyTh}
           </p>
 
-          <div className="text-[11px] text-[#5E6B63]/85 dark:text-[#98A69D]/85 pt-0.5 leading-snug whitespace-normal break-words">
-            {isEn
-              ? 'Swipe left/right or tap ✕ to hide'
-              : 'ปัดซ้าย-ขวา หรือแตะ ✕ เพื่อปิดคำแนะนำนี้'}
+          <div
+            data-senior-keep-size="true"
+            className="text-[11px] leading-tight text-[#5E6B63] dark:text-[#98A69D] opacity-60 pt-0.5 whitespace-nowrap"
+          >
+            {isEn ? 'Swipe or tap × to dismiss' : 'ปัดหรือแตะ × เพื่อปิด'}
           </div>
         </div>
       </section>

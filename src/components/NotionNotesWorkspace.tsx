@@ -1891,13 +1891,11 @@ export const NotionNotesWorkspace: React.FC<NotionNotesWorkspaceProps> = ({
       ? 'All Notes & Records'
       : 'บันทึกทั้งหมด'
     : isVirtualTodo
-    ? isEn
-      ? 'To-Do Tracker'
-      : 'สิ่งที่ต้องทำ (To-Do)'
+    ? 'To-Do List'
     : isVirtualShopping
     ? isEn
-      ? 'Shopping Checklist'
-      : 'เช็กลิสต์ซื้อของ'
+      ? 'Shopping List'
+      : 'ช้อปปิ้งลิสต์'
     : getFolderLabel(activeDb, language);
 
   const activeFields = useMemo(
@@ -1978,7 +1976,7 @@ export const NotionNotesWorkspace: React.FC<NotionNotesWorkspaceProps> = ({
             }`}
           >
             <CheckSquare className="w-3.5 h-3.5" />
-            <span>{isEn ? 'To-Do' : 'สิ่งที่ต้องทำ'}</span>
+            <span>To-Do List</span>
             <span className="font-mono-num opacity-75">
               ({todoList.filter((t) => !t.done).length})
             </span>
@@ -1994,7 +1992,7 @@ export const NotionNotesWorkspace: React.FC<NotionNotesWorkspaceProps> = ({
             }`}
           >
             <ShoppingCart className="w-3.5 h-3.5" />
-            <span>{isEn ? 'Shopping' : 'เช็กลิสต์ซื้อของ'}</span>
+            <span>{isEn ? 'Shopping List' : 'ช้อปปิ้งลิสต์'}</span>
             <span className="font-mono-num opacity-75">
               ({shoppingList.filter((s) => !s.checked).length})
             </span>
@@ -3262,12 +3260,23 @@ export const NotionNotesWorkspace: React.FC<NotionNotesWorkspaceProps> = ({
             className="w-full max-w-lg bg-white dark:bg-[#17211C] rounded-t-3xl sm:rounded-3xl p-5 sm:p-6 border border-black/10 dark:border-white/10 shadow-xl space-y-4 max-h-[90vh] overflow-y-auto"
           >
             <div className="w-10 h-1 rounded-full bg-black/15 dark:bg-white/20 mx-auto sm:hidden" />
-            <div className="flex items-center justify-between gap-2">
-              <h3 className="text-base font-semibold">
+            <div
+              data-no-elderly-wrap="true"
+              className="flex items-center justify-between gap-2 min-w-0"
+            >
+              <h3 className="text-base font-semibold min-w-0 flex-1 leading-snug whitespace-normal break-words">
                 {editingTargetEntry
                   ? isEn
                     ? 'Edit Collection / Review'
                     : 'แก้ไขรายการคอลเลกชัน & รีวิว'
+                  : isVirtualShopping
+                  ? isEn
+                    ? 'Add Shopping List'
+                    : 'เพิ่มช้อปปิ้งลิสต์'
+                  : isVirtualTodo
+                  ? isEn
+                    ? 'Add To-Do List'
+                    : 'เพิ่ม To-Do List'
                   : isEn
                   ? `Add to ${activeDbTitle}`
                   : `เพิ่มรายการใหม่ · ${activeDbTitle}`}
@@ -3279,7 +3288,7 @@ export const NotionNotesWorkspace: React.FC<NotionNotesWorkspaceProps> = ({
                   setEditingItemEntryId(null);
                 }}
                 aria-label={isEn ? 'Close' : 'ปิด'}
-                className="w-9 h-9 rounded-xl flex items-center justify-center hover:bg-black/5 dark:hover:bg-white/10"
+                className="min-h-[40px] min-w-[40px] rounded-xl flex items-center justify-center hover:bg-black/5 dark:hover:bg-white/10 shrink-0"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -3295,15 +3304,15 @@ export const NotionNotesWorkspace: React.FC<NotionNotesWorkspaceProps> = ({
                   placeholder={isEn ? 'What needs to be done?' : 'พิมพ์สิ่งที่ต้องทำ...'}
                   className="w-full min-h-[44px] rounded-xl border border-black/12 dark:border-white/15 bg-[#FAF8F4] dark:bg-[#101714] px-3.5 text-sm"
                 />
-                <div className="grid grid-cols-2 gap-2.5">
-                  <div>
-                    <label className="block text-[11px] text-[#5E6B63] dark:text-[#98A69D] mb-1">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div className="min-w-0">
+                    <label className="block text-xs font-medium text-[#5E6B63] dark:text-[#98A69D] mb-1">
                       {isEn ? 'Priority' : 'ความสำคัญ'}
                     </label>
                     <select
                       value={todoPriority}
                       onChange={(e) => setTodoPriority(e.target.value as TodoPriority)}
-                      className="w-full min-h-[42px] rounded-xl border border-black/12 dark:border-white/15 bg-white dark:bg-[#101714] px-3 text-xs"
+                      className="w-full min-w-0 min-h-[44px] rounded-xl border border-black/12 dark:border-white/15 bg-white dark:bg-[#101714] px-3 text-sm"
                     >
                       {(['high', 'medium', 'low'] as const).map((p) => (
                         <option key={p} value={p}>
@@ -3312,15 +3321,15 @@ export const NotionNotesWorkspace: React.FC<NotionNotesWorkspaceProps> = ({
                       ))}
                     </select>
                   </div>
-                  <div>
-                    <label className="block text-[11px] text-[#5E6B63] dark:text-[#98A69D] mb-1">
+                  <div className="min-w-0">
+                    <label className="block text-xs font-medium text-[#5E6B63] dark:text-[#98A69D] mb-1">
                       {isEn ? 'Due Date' : 'กำหนดส่ง'}
                     </label>
                     <input
                       type="date"
                       value={todoDueDate}
                       onChange={(e) => setTodoDueDate(e.target.value)}
-                      className="w-full min-h-[42px] rounded-xl border border-black/12 dark:border-white/15 bg-[#FAF8F4] dark:bg-[#101714] px-3 text-xs font-mono-num"
+                      className="w-full min-w-0 min-h-[44px] rounded-xl border border-black/12 dark:border-white/15 bg-[#FAF8F4] dark:bg-[#101714] px-3 text-sm font-mono-num"
                     />
                   </div>
                 </div>

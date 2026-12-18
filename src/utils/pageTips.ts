@@ -11,6 +11,7 @@ export type PageTipId =
   | 'mood'
   | 'collection'
   | 'todo'
+  | 'tarot_daily'
   | 'more';
 
 export type PageTipTone = 'warm' | 'sage' | 'amber' | 'rose' | 'indigo' | 'teal';
@@ -70,10 +71,10 @@ export const PAGE_TIPS_LIST: readonly PageTipDefinition[] = [
     storageKey: 'seen_tip_journal',
     order: 3,
     emoji: '📓',
-    pageNameTh: 'สมุดบันทึก',
-    pageNameEn: 'Journal',
-    titleTh: 'พี่สาวแนะนำสมุดบันทึก',
-    titleEn: 'Your Cozy Journal',
+    pageNameTh: 'สมุดไดอารี่',
+    pageNameEn: 'Diary',
+    titleTh: 'พี่สาวแนะนำสมุดไดอารี่',
+    titleEn: 'Your Cozy Diary',
     bodyTh:
       'พื้นที่ปลอดภัยสำหรับจดเรื่องราว อัดเสียงให้ AI ช่วยแยกหมวด หรือแชร์สรุปไดอารี่เป็นภาพสวยๆ ลงโซเชียลได้',
     bodyEn:
@@ -118,9 +119,9 @@ export const PAGE_TIPS_LIST: readonly PageTipDefinition[] = [
     storageKey: 'seen_tip_shopping',
     order: 6,
     emoji: '🛒',
-    pageNameTh: 'ช้อปปิ้ง',
-    pageNameEn: 'Shopping',
-    titleTh: 'พี่สาวแนะนำหน้าช้อปปิ้ง',
+    pageNameTh: 'ช้อปปิ้งลิสต์',
+    pageNameEn: 'Shopping List',
+    titleTh: 'พี่สาวแนะนำช้อปปิ้งลิสต์',
     titleEn: 'Personal & Family Shopping Lists',
     bodyTh:
       'จดของที่ต้องซื้อและมื้ออาหาร แยกได้ทั้งของส่วนตัวและของส่วนกลางสำหรับบ้านครอบครัว ไม่ต้องกลัวซื้อของซ้ำ',
@@ -194,9 +195,23 @@ export const PAGE_TIPS_LIST: readonly PageTipDefinition[] = [
     tone: 'sage',
   },
   {
+    id: 'tarot_daily',
+    storageKey: 'seen_tip_tarot_daily',
+    order: 11,
+    emoji: '🔮',
+    pageNameTh: 'ไพ่ทาโรต์ประจำวัน',
+    pageNameEn: 'Daily Tarot',
+    titleTh: 'Saturday Sister · สำรับ 78 ใบ',
+    titleEn: 'Saturday Sister · 78-Card Deck',
+    bodyTh: 'คำทำนายอ่านง่ายๆ เป็นกำลังใจและแนวทางวางแผนวันนี้',
+    bodyEn: 'Warm, clear daily guidance for planning your day',
+    pose: 'idle',
+    tone: 'indigo',
+  },
+  {
     id: 'more',
     storageKey: 'seen_tip_more',
-    order: 11,
+    order: 12,
     emoji: '✨',
     pageNameTh: 'เพิ่มเติม',
     pageNameEn: 'More',

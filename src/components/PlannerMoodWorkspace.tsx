@@ -599,10 +599,11 @@ export const PlannerMoodWorkspace: React.FC<PlannerMoodWorkspaceProps> = ({
               <p className="text-xs sm:text-sm text-[#324039] dark:text-[#D5DFD8] leading-relaxed whitespace-normal break-words">
                 {sisterCycleMessage.body}
               </p>
-              <div className="text-[11px] text-[#5E6B63]/80 dark:text-[#98A69D]/80 pt-0.5 leading-snug whitespace-normal break-words">
-                {isEn
-                  ? 'Swipe left/right or tap ✕ to dismiss'
-                  : 'ปัดซ้าย-ขวา หรือแตะ ✕ เพื่อปิดการแจ้งเตือน'}
+              <div
+                data-senior-keep-size="true"
+                className="text-[11px] leading-tight text-[#5E6B63] dark:text-[#98A69D] opacity-60 pt-0.5 whitespace-nowrap"
+              >
+                {isEn ? 'Swipe or tap × to dismiss' : 'ปัดหรือแตะ × เพื่อปิด'}
               </div>
             </div>
           </section>

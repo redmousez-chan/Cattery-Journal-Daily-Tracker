@@ -1550,7 +1550,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                 </span>
                 <h1
                   className={`text-lg sm:text-xl font-bold leading-snug text-[#1A2620] dark:text-[#EDF2EE] ${
-                    directView.id === 'shopping' || directView.id === 'appointments'
+                    directView.id === 'appointments'
                       ? 'whitespace-nowrap'
                       : 'whitespace-normal break-words'
                   }`}
@@ -1622,7 +1622,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
               </div>
             <div className="min-w-0 flex-1">
               <h1 className="text-base sm:text-lg font-semibold leading-snug break-words">
-                {isEn ? 'Journal' : 'สมุดบันทึก'}
+                {isEn ? 'Diary' : 'สมุดไดอารี่'}
               </h1>
               <div className="text-[11px] text-[#5E6B63] dark:text-[#98A69D] leading-snug break-words">
                 {getThaiFullDate(selectedDateObj, state.language)}

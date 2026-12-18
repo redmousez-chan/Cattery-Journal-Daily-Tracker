@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Briefcase, Check, Gem, Heart, Leaf, Lock, PenLine, Sparkles, Wallet } from 'lucide-react';
-import { SISTER_AVATAR_URL } from '../data/dimensions';
+import { PageTipBanner } from './PageTipBanner';
 import { SATURDAY_SISTER_CARDS } from '../data/tarotDeckData';
 import { getCrystalForTarotCard } from '../data/tarotCrystalPairing';
 import {
@@ -148,29 +148,8 @@ export const SaturdaySisterTarot: React.FC<SaturdaySisterTarotProps> = ({
 
   return (
     <div className="space-y-4">
-      {/* Header harmonized with Cattery Journal */}
-      <div className="flex flex-wrap sm:flex-nowrap items-center justify-between gap-3 bg-[#FAF8F4] dark:bg-white/5 border border-black/8 dark:border-white/10 rounded-2xl p-3.5">
-        <div className="flex-1 flex items-center gap-3 min-w-[190px]">
-          <img
-            src={SISTER_AVATAR_URL}
-            alt="Saturday Sister"
-            className="w-12 h-12 shrink-0 rounded-xl object-cover border border-black/10 dark:border-white/15"
-          />
-          <div className="flex-1 min-w-0">
-            <div className="text-[11px] font-medium text-[#2F6B4F] dark:text-[#7AC49D] truncate">
-              {lang === 'en' ? 'Saturday Sister · 78-Card Deck' : 'Saturday Sister · สำรับ 78 ใบ'}
-            </div>
-            <h3 className="text-base font-semibold truncate">
-              {lang === 'th' ? 'ไพ่ทาโรต์ประจำวัน' : 'Daily Tarot Reading'}
-            </h3>
-            <p className="text-xs text-[#5E6B63] dark:text-[#98A69D] break-words leading-snug">
-              {lang === 'th'
-                ? 'คำทำนายอ่านง่ายๆ เป็นกำลังใจและแนวทางวางแผนวันนี้'
-                : 'Warm, clear daily guidance for planning your day'}
-            </p>
-          </div>
-        </div>
-      </div>
+      {/* Dismissible First-Time Sister Intro Card (persisted via seen_tip_tarot_daily & linked to Reset All Tips) */}
+      <PageTipBanner tipId="tarot_daily" language={lang} />
 
       {/* 78-Card Fan Picker View */}
       {isPicking || !selectedCard ? (
