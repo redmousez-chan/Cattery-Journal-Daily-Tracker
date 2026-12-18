@@ -1591,13 +1591,13 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
 
     return (
       <div className="rounded-2xl bg-[#FAF8F4] dark:bg-white/[0.04] border border-black/8 dark:border-white/10 p-2.5 space-y-2">
-        <div className="flex items-center justify-between gap-2 text-[11px]">
+        <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-[11px]">
           <span className="font-semibold text-[#1A2620] dark:text-[#EDF2EE] inline-flex items-center gap-1 whitespace-nowrap shrink-0">
             <span aria-hidden="true">🏠</span>
             <span>{isEn ? 'Home Room' : 'ห้องประจำของน้อง'}</span>
           </span>
           <span
-            className={`text-[11px] font-medium px-2 py-0.5 rounded-lg whitespace-nowrap truncate ${
+            className={`text-[11px] font-medium px-2 py-0.5 rounded-lg whitespace-normal break-words leading-snug ${
               isRestingNow
                 ? 'bg-amber-100/80 dark:bg-amber-950/50 text-amber-800 dark:text-amber-200'
                 : 'bg-[#2F6B4F]/10 text-[#2F6B4F] dark:text-[#7AC49D]'
@@ -2477,19 +2477,17 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                         <div className="rounded-2xl bujo-dots bg-[#FAF6EC] dark:bg-[#111915] border border-dashed border-black/15 dark:border-white/15 py-6 flex flex-col items-center justify-center gap-2">
                           <CatSvg coat={coatMeta.id} locked size={116} />
                           <div className="text-sm font-bold text-[#1A2620] dark:text-white">
-                            {isEn ? 'Mystery Cat (Pending Reveal)' : 'น้องแมวปริศนา (รอเปิดตัว)'}
+                            {isEn ? 'Mystery Cat' : 'น้องแมวปริศนา'}
                           </div>
                           <div className="text-xs text-[#5E6B63] dark:text-[#98A69D]">
-                            {isEn
-                              ? `${dimMeta.labelEn} · Mystery Breed`
-                              : `มิติ${dimMeta.labelTh} · สายพันธุ์ปริศนา`}
+                            {isEn ? dimMeta.labelEn : `มิติ${dimMeta.labelTh}`}
                           </div>
                         </div>
 
                         <p className="text-xs text-[#5E6B63] dark:text-[#98A69D] leading-relaxed">
                           {isEn
-                            ? `Log the first progress on "${goal.title}" to unbox & reveal this family cat!`
-                            : `บันทึกความคืบหน้าของเป้าหมาย "${goal.title}" เป็นครั้งแรก เพื่อเปิดกล่องเปิดตัวน้องแมวกันเถอะ ✨`}
+                            ? `Log your first progress on "${goal.title}" to welcome this family cat ✨`
+                            : `บันทึกความคืบหน้าครั้งแรกของเป้าหมาย "${goal.title}" เพื่อรับน้องแมวเข้าบ้าน ✨`}
                         </p>
 
                         <button
@@ -2498,12 +2496,10 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                             setSelectedFamilyGoalId(null);
                             onNavigateGoals();
                           }}
-                          className="w-full min-h-[44px] rounded-2xl bg-[#2F6B4F] hover:bg-[#25573F] text-white text-sm font-semibold transition-colors inline-flex items-center justify-center gap-2"
+                          className="w-full min-h-[44px] px-3 sm:px-4 rounded-2xl bg-[#2F6B4F] hover:bg-[#25573F] text-white text-sm font-semibold transition-colors inline-flex items-center justify-center gap-1.5 whitespace-nowrap"
                         >
-                          <Target className="w-4 h-4" />
-                          <span>
-                            {isEn ? 'Log First Progress to Reveal' : 'ไปบันทึกครั้งแรกเพื่อเปิดตัวน้องแมว'}
-                          </span>
+                          <Target className="w-4 h-4 shrink-0" />
+                          <span>{isEn ? 'Log to Unlock →' : 'บันทึกเพื่อปลดล็อก →'}</span>
                         </button>
                       </div>
                     </div>
@@ -4166,7 +4162,8 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
         if (!sec.visible) return null;
 
         if (sec.id === 'roomScene') {
-          const presentCatsCount = activeCats.filter((c) => c.unlocked && !c.isRunaway).length;
+          const unlockedRoomCats = activeCats.filter((c) => c.unlocked);
+          const presentCatsCount = unlockedRoomCats.filter((c) => !c.isRunaway).length;
           return (
             <div
               key="roomScene"
@@ -4223,7 +4220,7 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
               </div>
 
               <CatLivingRoom
-                cats={activeCats}
+                cats={unlockedRoomCats}
                 goals={goals}
                 unlockedCatCount={cats.filter((c) => c.unlocked).length}
                 isPro={isPro}
@@ -4265,7 +4262,7 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                 <span aria-hidden="true">🤍</span>
                 <span>{isEn ? 'Pet / Feed All Cats' : 'ลูบหัว / ป้อนขนมทั้งหมด'}</span>
                 <span className="px-2 py-0.5 rounded-lg bg-white/20 text-xs font-mono-num font-bold">
-                  {presentCatsCount}/{activeCats.length}
+                  {presentCatsCount}/{presentCatsCount}
                 </span>
               </button>
             </div>
@@ -4353,7 +4350,7 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
           </div>
 
           {/* Compact 3-Column Cat Grid (Initially shows first 2 rows / 6 cats, expandable) */}
-          <div data-senior-grid-2="true" className="grid grid-cols-3 gap-2 sm:gap-2.5">
+          <div data-senior-grid-2="true" className="grid grid-cols-3 items-stretch gap-2 sm:gap-2.5">
             {(showAllCatsInGrid ? displayCats : displayCats.slice(0, 6)).map((cat) => {
               const catCare = getCatCareStatus(cat, todayKey, {
                 isRestDay: isTodayRestDay,
@@ -4428,7 +4425,7 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                     setReactionText('');
                     setCatDetailModalOpen(true);
                   }}
-                  className={`relative text-left rounded-2xl border p-2 sm:p-2.5 transition-all active:scale-[0.98] cursor-pointer space-y-1.5 min-w-0 ${
+                  className={`relative h-full flex flex-col text-left rounded-2xl border p-2 sm:p-2.5 transition-all active:scale-[0.98] cursor-pointer gap-1.5 min-w-0 ${
                     isGoldenSpecial && cat.unlocked
                       ? isSelected
                         ? 'bg-gradient-to-br from-[#FFF9E6] via-[#FFF2CC] to-[#FCE5A6] dark:from-[#2F2513] dark:via-[#261E10] dark:to-[#1E170C] border-[#C9912A] ring-1 ring-[#D9A441] shadow-xs'
@@ -4509,10 +4506,10 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                     </div>
                   </div>
 
-                  {/* Compact Fullness + Level Bars */}
-                  <div className="space-y-1 pt-0.5">
-                    <div className="flex items-center gap-1">
-                      <span className="text-[10px] sm:text-[10px] text-[#8A705B] dark:text-[#B8A595] shrink-0">
+                  {/* Compact Fullness + Level Bars pinned to bottom for uniform alignment */}
+                  <div className="mt-auto w-full space-y-1 pt-1">
+                    <div data-no-elderly-wrap="true" className="flex items-center gap-1">
+                      <span className="text-[10px] sm:text-[10px] text-[#8A705B] dark:text-[#B8A595] shrink-0 whitespace-nowrap">
                         {cat.isSecret ? (isEn ? 'Mood' : 'สุข') : isEn ? 'Full' : 'อิ่ม'}
                       </span>
                       <div className="flex-1 h-1.5 rounded-full bg-black/8 dark:bg-white/10 overflow-hidden">
@@ -4530,8 +4527,8 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                         />
                       </div>
                     </div>
-                    <div className="flex items-center gap-1">
-                      <span className="text-[10px] sm:text-[10px] text-[#8A705B] dark:text-[#B8A595] shrink-0 font-mono-num">
+                    <div data-no-elderly-wrap="true" className="flex items-center gap-1">
+                      <span className="text-[10px] sm:text-[10px] text-[#8A705B] dark:text-[#B8A595] shrink-0 font-mono-num whitespace-nowrap">
                         {cat.isSecret
                           ? `Lv.${catBond?.level ?? 1}`
                           : `Lv.${catStage.stage}`}
@@ -4688,8 +4685,8 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                             {activeCat.unlocked
                               ? activeCat.name
                               : isEn
-                              ? 'Mystery Cat (Pending Reveal)'
-                              : 'น้องแมวปริศนา (รอเปิดตัว)'}
+                              ? 'Mystery Cat'
+                              : 'น้องแมวปริศนา'}
                           </h2>
                           {activeCat.unlocked && (
                             <span
@@ -4960,7 +4957,7 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                         <button
                           type="button"
                           onClick={handlePlayWithToy}
-                          aria-label={isEn ? `Play toy / exercise with ${activeCat.name}` : `เล่นของเล่น / ออกกำลังกายกับ ${activeCat.name}`}
+                          aria-label={isEn ? `Play toy with ${activeCat.name}` : `เล่นของเล่นกับ ${activeCat.name}`}
                           className={`min-h-[38px] px-3 rounded-xl text-xs font-medium inline-flex items-center gap-1.5 transition-colors whitespace-nowrap ${
                             activeCatChubby
                               ? 'bg-[#2F6B4F] hover:bg-[#25573F] text-white shadow-xs'
@@ -4968,7 +4965,7 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                           }`}
                         >
                           <span aria-hidden="true">🧶</span>
-                          <span>{isEn ? 'Play / Exercise' : 'เล่นของเล่น / ออกกำลังกาย'}</span>
+                          <span>{isEn ? 'Play Toy' : 'เล่นของเล่น'}</span>
                         </button>
                         <button
                           type="button"
@@ -5052,15 +5049,15 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
               <div className="flex-1 min-w-[160px]">
                 <div className="text-xs text-[#5E6B63] dark:text-[#98A69D] break-words">
                   {isEn
-                    ? `${DIMENSION_MAP[getCanonicalCatDimension(activeCat)].labelEn} · Mystery Breed`
-                    : `มิติ${DIMENSION_MAP[getCanonicalCatDimension(activeCat)].labelTh} · สายพันธุ์ปริศนา`}
+                    ? DIMENSION_MAP[getCanonicalCatDimension(activeCat)].labelEn
+                    : `มิติ${DIMENSION_MAP[getCanonicalCatDimension(activeCat)].labelTh}`}
                 </div>
                 <h2 className="text-xl font-semibold mt-0.5 break-words">
-                  {isEn ? 'Mystery Cat (Pending Reveal)' : 'น้องแมวปริศนา (รอเปิดตัว)'}
+                  {isEn ? 'Mystery Cat' : 'น้องแมวปริศนา'}
                 </h2>
               </div>
               <span className="text-xs font-medium text-[#C26D27] whitespace-nowrap shrink-0">
-                {isEn ? 'Pending reveal (?)' : 'รอเปิดตัว (?)'}
+                {isEn ? 'Pending reveal' : 'รอเปิดตัว'}
               </span>
             </div>
 
@@ -5075,8 +5072,8 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
               <CatSvg coat={activeCat.coat} stage={1} locked size={152} />
               <p className="text-xs text-[#5E6B63] dark:text-[#98A69D] max-w-sm leading-relaxed">
                 {isEn
-                  ? 'Log your first progress on this goal to unbox & reveal this mystery cat and receive +30 exclusive cat food!'
-                  : 'ลงมือทำและบันทึกความคืบหน้าครั้งแรกในเป้าหมายนี้ เพื่อเปิดกล่องเปิดตัวน้องแมวและรับอาหารเฉพาะตัว +30 หน่วย ✨'}
+                  ? 'Log your first progress to welcome this cat and receive +30 treats ✨'
+                  : 'บันทึกความคืบหน้าครั้งแรก เพื่อรับน้องแมวและอาหาร +30 ชิ้น ✨'}
               </p>
             </div>
 
@@ -5099,10 +5096,10 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
               <button
                 type="button"
                 onClick={() => onNavigateGoals(activeCat.goalId)}
-                className="w-full min-h-[44px] px-4 rounded-2xl bg-[#2F6B4F] text-white text-sm font-medium hover:bg-[#25573F] transition-colors flex items-center justify-center gap-2 whitespace-nowrap"
+                className="w-full min-h-[44px] px-3 sm:px-4 rounded-2xl bg-[#2F6B4F] text-white text-sm font-medium hover:bg-[#25573F] transition-colors flex items-center justify-center gap-1.5 whitespace-nowrap"
               >
                 <Target className="w-4 h-4 shrink-0" />
-                <span>{isEn ? 'Log Progress to Reveal Cat' : 'บันทึกเพื่อเปิดตัวน้องแมว'}</span>
+                <span>{isEn ? 'Log to Unlock →' : 'บันทึกเพื่อปลดล็อก →'}</span>
               </button>
             </div>
           </section>
@@ -5417,27 +5414,27 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                     </button>
                   </div>
 
-                  {/* Dedicated Play with Toy / Exercise Button (reduces bodyScore when chubby & boosts happiness) */}
+                  {/* Dedicated Play with Toy Button (reduces bodyScore when chubby & boosts happiness) */}
                   <button
                     type="button"
                     onClick={handlePlayWithToy}
-                    className={`w-full min-h-[40px] px-3 py-1.5 rounded-xl text-xs font-semibold flex items-center justify-center gap-2 transition-all active:scale-[0.99] cursor-pointer ${
+                    className={`w-full min-h-[42px] px-3 py-1.5 rounded-xl text-xs font-semibold flex items-center justify-center gap-2 transition-all active:scale-[0.99] cursor-pointer whitespace-nowrap ${
                       activeCatChubby
                         ? 'bg-[#2F6B4F] hover:bg-[#25573F] text-white shadow-xs'
                         : 'bg-white/95 dark:bg-[#17211C]/95 border border-[#2F6B4F]/30 text-[#2F6B4F] dark:text-[#7AC49D] hover:border-[#2F6B4F]'
                     }`}
                   >
-                    <span aria-hidden="true" className="text-sm leading-none">
+                    <span aria-hidden="true" className="text-sm leading-none shrink-0">
                       🧶
                     </span>
                     <span>
                       {isEn
                         ? activeCatChubby
-                          ? 'Play with Toy / Exercise (Slim Down!)'
-                          : 'Play with Toy / Exercise'
+                          ? 'Play Toy (Slim Down!)'
+                          : 'Play Toy'
                         : activeCatChubby
-                        ? 'เล่นของเล่น / ออกกำลังกาย (ลดหุ่นให้น้องสมส่วน!)'
-                        : 'เล่นของเล่น / ออกกำลังกาย'}
+                        ? 'เล่นของเล่น (ลดหุ่น!)'
+                        : 'เล่นของเล่น'}
                     </span>
                   </button>
                 </div>
@@ -5542,10 +5539,10 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                       style={{ width: `${activeCatBodyScore}%` }}
                     />
                   </div>
-                  <div className="flex items-center justify-between text-[10px] text-[#5E6B63] dark:text-[#98A69D]">
-                    <span>{isEn ? 'Thin (<30)' : 'ผอมโซ (<30)'}</span>
-                    <span>{isEn ? 'Healthy (30–75)' : 'หุ่นสมส่วน (30–75)'}</span>
-                    <span>{isEn ? 'Chubby (>75)' : 'อ้วนกลม (>75)'}</span>
+                  <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-[10px] text-[#5E6B63] dark:text-[#98A69D]">
+                    <span className="whitespace-nowrap">{isEn ? 'Thin (<30)' : 'ผอมโซ (<30)'}</span>
+                    <span className="whitespace-nowrap">{isEn ? 'Fit (30–75)' : 'สมส่วน (30–75)'}</span>
+                    <span className="whitespace-nowrap">{isEn ? 'Chubby (>75)' : 'อ้วนกลม (>75)'}</span>
                   </div>
                 </div>
               )}
@@ -5553,8 +5550,8 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
               {/* Row 2: Short Non-Truncating Level / Bonding Bar */}
               {activeCat.isSecret && activeBondingInfo ? (
                 <div className="rounded-xl bg-[#FAF8F4] dark:bg-white/[0.04] border border-black/6 dark:border-white/8 px-3 py-2 space-y-1.5">
-                  <div className="flex items-center justify-between gap-2 text-xs">
-                    <span className="font-semibold text-[#1A2620] dark:text-white min-w-0 truncate">
+                  <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-xs">
+                    <span className="font-semibold text-[#1A2620] dark:text-white whitespace-nowrap">
                       {isEn
                         ? `Bonding Lv.${activeBondingInfo.level}`
                         : `ความสนิท Lv.${activeBondingInfo.level}`}
@@ -5563,14 +5560,14 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                       {activeBondingInfo.level >= 10 ? (
                         <>
                           <span className="font-mono-num">{activeCat.bondingXp ?? 0}</span>
-                          <span>{isEn ? 'Bond (Max)' : 'แต้ม (สูงสุด)'}</span>
+                          <span>{isEn ? 'pts (Max)' : 'แต้ม (สูงสุด)'}</span>
                         </>
                       ) : (
                         <>
                           <span className="font-mono-num">
                             {activeBondingInfo.currentInLevel}/{activeBondingInfo.neededForNext}
                           </span>
-                          <span>{isEn ? 'Bond' : 'แต้ม'}</span>
+                          <span>{isEn ? 'pts' : 'แต้ม'}</span>
                         </>
                       )}
                     </span>
@@ -5584,26 +5581,26 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                 </div>
               ) : (
                 <div className="rounded-xl bg-[#FAF8F4] dark:bg-white/[0.04] border border-black/6 dark:border-white/8 px-3 py-2 space-y-1.5">
-                  <div className="flex items-center justify-between gap-2 text-xs">
-                    <span className="font-semibold text-[#1A2620] dark:text-white min-w-0 truncate">
-                      {isEn
-                        ? `Stage ${stageInfo.stage}/4 · Bond`
-                        : `ระยะ ${stageInfo.stage}/4 · แต้มความผูกพัน`}
-                    </span>
-                    <span className="inline-flex items-baseline gap-1 text-xs font-semibold text-[#2F6B4F] dark:text-[#7AC49D] whitespace-nowrap shrink-0">
-                      {stageInfo.nextXp ? (
-                        <>
-                          <span className="font-mono-num">
-                            {activeCat.xp}/{stageInfo.nextXp}
-                          </span>
-                          <span>{isEn ? 'Bond' : 'แต้ม'}</span>
-                        </>
-                      ) : (
-                        <>
-                          <span className="font-mono-num">{activeCat.xp}</span>
-                          <span>{isEn ? 'Bond (Max)' : 'แต้ม (สูงสุด)'}</span>
-                        </>
-                      )}
+                  <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-xs">
+                    <span className="font-semibold text-[#1A2620] dark:text-white whitespace-normal break-words leading-snug">
+                      <span>{isEn ? `Stage ${stageInfo.stage}/4` : `ระยะ ${stageInfo.stage}/4`}</span>
+                      <span aria-hidden="true" className="mx-1.5 text-[#5E6B63] dark:text-[#98A69D]">
+                        ·
+                      </span>
+                      <span className="font-mono-num text-[#2F6B4F] dark:text-[#7AC49D]">
+                        {stageInfo.nextXp
+                          ? `${activeCat.xp}/${stageInfo.nextXp}`
+                          : activeCat.xp}
+                      </span>{' '}
+                      <span className="text-[#2F6B4F] dark:text-[#7AC49D]">
+                        {stageInfo.nextXp
+                          ? isEn
+                            ? 'pts'
+                            : 'แต้ม'
+                          : isEn
+                          ? 'pts (Max)'
+                          : 'แต้ม (สูงสุด)'}
+                      </span>
                     </span>
                   </div>
                   <div className="h-2 rounded-full bg-black/8 dark:bg-white/10 overflow-hidden">

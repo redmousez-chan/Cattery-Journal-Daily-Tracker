@@ -64,6 +64,7 @@ import {
   shouldRemindGoal,
 } from './utils/goalPeriod';
 import { detectAdaptiveEmotionalTone } from './utils/sisterPsychology';
+import { ENABLE_GOOGLE_FIT_UI } from './utils/featureFlags';
 import {
   connectGoogleFitAccount,
   fetchGoogleFitDailySummary,
@@ -2511,6 +2512,9 @@ export default function App() {
 
   const handleSyncGoogleFit = useCallback(
     async (forceConnect = false, silent = false) => {
+      if (!ENABLE_GOOGLE_FIT_UI) {
+        return;
+      }
       if (!isPro) {
         return;
       }
@@ -2629,7 +2633,7 @@ export default function App() {
 
   // Periodic background Google Fit sync every 30 minutes when enabled & token is active in memory
   useEffect(() => {
-    if (!isPro || !state.googleFitEnabled) return;
+    if (!ENABLE_GOOGLE_FIT_UI || !isPro || !state.googleFitEnabled) return;
     if (getAnyActiveWorkspaceToken()) {
       void handleSyncGoogleFit(false, true);
     }
@@ -5194,10 +5198,12 @@ export default function App() {
           dismissPeriodAlertToday();
         }}
         onDismissPeriodAlert={dismissPeriodAlertToday}
-        googleFitEnabled={isGoogleOAuthClientConfigured() ? state.googleFitEnabled : false}
-        googleFitSyncBusy={googleFitSyncBusy}
+        googleFitEnabled={
+          ENABLE_GOOGLE_FIT_UI && isGoogleOAuthClientConfigured() ? state.googleFitEnabled : false
+        }
+        googleFitSyncBusy={ENABLE_GOOGLE_FIT_UI ? googleFitSyncBusy : false}
         onSyncGoogleFitNow={
-          isGoogleOAuthClientConfigured()
+          ENABLE_GOOGLE_FIT_UI && isGoogleOAuthClientConfigured()
             ? (force) => handleSyncGoogleFit(force, false)
             : undefined
         }

@@ -6,6 +6,8 @@ import {
   Bell,
   BellOff,
   Check,
+  ChevronDown,
+  ChevronRight,
   Clock,
   Lock,
   Minus,
@@ -185,6 +187,107 @@ function inferTemplateTrackingSetup(
   };
 }
 
+/**
+ * Clean user-typed or default unit strings so duplicated slash units
+ * (e.g. "ครั้ง/ครั้ง", "วัน/วัน", "times/times") never appear.
+ */
+function sanitizeGoalUnit(rawUnit: string, isEn: boolean): string {
+  const trimmed = rawUnit.trim().replace(/\s+/g, ' ');
+  if (!trimmed) return isEn ? 'times' : 'ครั้ง';
+  // Collapse exact duplicated slash units like "ครั้ง/ครั้ง" or "วัน/วัน"
+  const dupMatch = trimmed.match(/^(.+?)\s*\/\s*(.+)$/);
+  if (dupMatch) {
+    const left = dupMatch[1].trim();
+    const right = dupMatch[2].trim();
+    if (left.toLowerCase() === right.toLowerCase()) {
+      return left;
+    }
+  }
+  return trimmed;
+}
+
+/**
+ * Format goal target + unit + cycle naturally (e.g. "30 วัน", "8 แก้ว/วัน", "ทุกวัน")
+ * avoiding awkward combinations like "30 ครั้ง/ครั้ง" or "30 วัน/วัน".
+ */
+function formatGoalTargetSummary(params: {
+  amount: number;
+  rawUnit: string;
+  trackingMode: GoalTrackingMode;
+  periodicFreq: FamilyGoalFrequency;
+  isEn: boolean;
+  numLocale: string;
+  style?: 'slash' | 'word';
+}): string {
+  const { amount, rawUnit, trackingMode, periodicFreq, isEn, numLocale, style = 'slash' } = params;
+  const cleanUnit = sanitizeGoalUnit(rawUnit, isEn);
+  const formattedAmt = Math.max(1, Number(amount) || 1).toLocaleString(numLocale);
+
+  if (trackingMode === 'cumulative') {
+    return isEn ? `Total ${formattedAmt} ${cleanUnit}` : `รวม ${formattedAmt} ${cleanUnit}`;
+  }
+
+  // If unit already carries a cycle suffix (e.g. "ครั้ง/วัน", "times/day"), don't duplicate it
+  if (cleanUnit.includes('/')) {
+    return `${formattedAmt} ${cleanUnit}`;
+  }
+
+  const lower = cleanUnit.toLowerCase();
+  const isDayUnit = cleanUnit === 'วัน' || lower === 'day' || lower === 'days';
+  const isNightUnit = cleanUnit === 'คืน' || lower === 'night' || lower === 'nights';
+  const isWeekUnit = cleanUnit === 'สัปดาห์' || lower === 'week' || lower === 'weeks';
+  const isMonthUnit = cleanUnit === 'เดือน' || lower === 'month' || lower === 'months';
+
+  if (periodicFreq === 'daily' && (isDayUnit || isNightUnit)) {
+    if (amount === 1) {
+      return isNightUnit
+        ? isEn
+          ? 'Every night'
+          : 'ทุกคืน'
+        : isEn
+        ? 'Every day'
+        : 'ทุกวัน';
+    }
+    return `${formattedAmt} ${cleanUnit}`;
+  }
+  if (periodicFreq === 'weekly' && isWeekUnit) {
+    return `${formattedAmt} ${cleanUnit}`;
+  }
+  if (periodicFreq === 'monthly' && isMonthUnit) {
+    return `${formattedAmt} ${cleanUnit}`;
+  }
+
+  if (style === 'word') {
+    const freqWord =
+      periodicFreq === 'weekly'
+        ? isEn
+          ? 'per week'
+          : 'ต่อสัปดาห์'
+        : periodicFreq === 'monthly'
+        ? isEn
+          ? 'per month'
+          : 'ต่อเดือน'
+        : isEn
+        ? 'per day'
+        : 'ต่อวัน';
+    return `${formattedAmt} ${cleanUnit} ${freqWord}`;
+  }
+
+  const freqSlash =
+    periodicFreq === 'weekly'
+      ? isEn
+        ? '/week'
+        : '/สัปดาห์'
+      : periodicFreq === 'monthly'
+      ? isEn
+        ? '/month'
+        : '/เดือน'
+      : isEn
+      ? '/day'
+      : '/วัน';
+  return `${formattedAmt} ${cleanUnit}${freqSlash}`;
+}
+
 export const OnboardingModal: React.FC<OnboardingModalProps> = ({
   isOpen,
   language = 'th',
@@ -251,6 +354,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
   const [catName, setCatName] = useState('');
   const [healthConnectAutoSync, setHealthConnectAutoSync] = useState<boolean>(false);
   const [healthConnectMetric, setHealthConnectMetric] = useState<HealthGoalMetric>('steps');
+  const [advancedOpen, setAdvancedOpen] = useState<boolean>(false);
   const hasSubmittedRef = useRef(false);
   const existingNamesRef = useRef(existingCatNames);
   const existingCoatsRef = useRef(existingCatCoats);
@@ -261,6 +365,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
   useEffect(() => {
     if (!isOpen) return;
     hasSubmittedRef.current = false;
+    setAdvancedOpen(false);
     if (editingGoal) {
       setStep(2);
       setIsFamilyShared(Boolean(editingGoal.isFamilyShared || editingGoal.linkedFamilyGoalId));
@@ -597,7 +702,12 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
   const handleDimensionPick = (dim: LifeDimension) => {
     setDimension(dim);
     if (!isEditing) {
-      setCatCoat(pickDiverseCatCoat(dim, existingCoatsRef.current));
+      const isFirstEver = isFirstTime || existingCoatsRef.current.length === 0;
+      setCatCoat(
+        isFirstEver
+          ? DIMENSION_MAP[dim].defaultCatCoat
+          : pickDiverseCatCoat(dim, existingCoatsRef.current)
+      );
     }
     if (!isEditing && !isCustomGoal) {
       const firstSample = SAMPLE_GOALS_BY_DIMENSION[dim][0];
@@ -665,7 +775,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
   const handleSubmit = () => {
     if (hasSubmittedRef.current) return;
     hasSubmittedRef.current = true;
-    const cleanUnit = unit.trim() || (isEn ? 'times' : 'ครั้ง');
+    const cleanUnit = sanitizeGoalUnit(unit, isEn);
     const cleanTitle =
       title.trim() ||
       vision.trim() ||
@@ -684,22 +794,23 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
         ? 'monthly'
         : 'daily';
 
+    const formattedTargetWord = formatGoalTargetSummary({
+      amount: trackingMode === 'cumulative' ? safeCumulativeTotal : safePeriodTarget,
+      rawUnit: cleanUnit,
+      trackingMode,
+      periodicFreq,
+      isEn,
+      numLocale,
+      style: 'word',
+    });
     const freqSentence =
       trackingMode === 'cumulative'
         ? isEn
           ? `Accumulate ${safeCumulativeTotal.toLocaleString('en-US')} ${cleanUnit} in total`
           : `สะสมรวมให้ครบ ${safeCumulativeTotal.toLocaleString('th-TH')} ${cleanUnit}`
         : isEn
-        ? periodicFreq === 'weekly'
-          ? `${safePeriodTarget.toLocaleString('en-US')} ${cleanUnit} per week`
-          : periodicFreq === 'monthly'
-          ? `${safePeriodTarget.toLocaleString('en-US')} ${cleanUnit} per month`
-          : `${safePeriodTarget.toLocaleString('en-US')} ${cleanUnit} per day`
-        : periodicFreq === 'weekly'
-        ? `ทำ ${safePeriodTarget.toLocaleString('th-TH')} ${cleanUnit} ต่อสัปดาห์`
-        : periodicFreq === 'monthly'
-        ? `ทำ ${safePeriodTarget.toLocaleString('th-TH')} ${cleanUnit} ต่อเดือน`
-        : `ทำ ${safePeriodTarget.toLocaleString('th-TH')} ${cleanUnit} ต่อวัน`;
+        ? formattedTargetWord
+        : `ทำ ${formattedTargetWord}`;
 
     const cleanAction = actionPlanTitle.trim() || freqSentence;
     const computedMiniTarget = Math.max(
@@ -881,27 +992,27 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                     <button
                       type="button"
                       onClick={() => setIsFamilyShared(false)}
-                      className={`min-h-[40px] px-2.5 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors ${
+                      className={`min-h-[44px] px-2 py-2 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 text-center leading-snug whitespace-normal break-words transition-colors cursor-pointer ${
                         !isFamilyShared
                           ? 'bg-white dark:bg-[#1E2B24] text-[#1A2620] dark:text-white shadow-sm border border-black/8 dark:border-white/10'
                           : 'text-[#5E6B63] dark:text-[#98A69D]'
                       }`}
                     >
-                      <span>👤</span>
-                      <span className="truncate">{isEn ? 'Personal Goal' : 'เป้าหมายส่วนตัว'}</span>
+                      <span aria-hidden="true" className="shrink-0">👤</span>
+                      <span>{isEn ? 'Personal' : 'ส่วนตัว'}</span>
                     </button>
                     <button
                       type="button"
                       onClick={() => setIsFamilyShared(true)}
-                      className={`min-h-[40px] px-2.5 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors ${
+                      className={`min-h-[44px] px-2 py-2 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 text-center leading-snug whitespace-normal break-words transition-colors cursor-pointer ${
                         isFamilyShared
                           ? 'bg-amber-600 text-white shadow-sm'
                           : 'text-[#5E6B63] dark:text-[#98A69D]'
                       }`}
                     >
-                      <span>🏠</span>
-                      <span className="truncate">
-                        {isEn ? 'Family Co-op Goal' : 'เป้าหมายร่วมกับครอบครัว'}
+                      <span aria-hidden="true" className="shrink-0">🏠</span>
+                      <span>
+                        {isEn ? 'Family Home' : 'ส่วนรวม (บ้าน)'}
                       </span>
                     </button>
                   </div>
@@ -914,7 +1025,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                   <button
                     type="button"
                     onClick={() => handleSwitchHabitMode('positive')}
-                    className={`min-h-[42px] px-3 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors ${
+                    className={`min-h-[44px] px-2.5 py-2 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 text-center leading-snug whitespace-normal break-words transition-colors cursor-pointer ${
                       habitMode === 'positive'
                         ? 'bg-[#2F6B4F] text-white'
                         : 'text-[#5E6B63] dark:text-[#98A69D]'
@@ -926,7 +1037,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                   <button
                     type="button"
                     onClick={() => handleSwitchHabitMode('negative')}
-                    className={`min-h-[42px] px-3 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors ${
+                    className={`min-h-[44px] px-2.5 py-2 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 text-center leading-snug whitespace-normal break-words transition-colors cursor-pointer ${
                       habitMode === 'negative'
                         ? 'bg-amber-600 text-white'
                         : 'text-[#5E6B63] dark:text-[#98A69D]'
@@ -1120,41 +1231,44 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                     <label className="block text-sm font-medium mb-2">
                       {isEn ? 'Choose 1 life area to focus on' : 'เลือก 1 เรื่องที่อยากค่อยๆ ดูแลก่อน'}
                     </label>
-                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
                       {DIMENSIONS.map((d) => {
                         const active = dimension === d.id;
                         return (
-                      <button
-                        key={d.id}
-                        type="button"
-                        onClick={() => handleDimensionPick(d.id)}
-                        className={`min-h-[52px] px-3 py-2.5 rounded-2xl text-left border transition-colors ${
-                          active
-                            ? 'bg-[#2F6B4F] text-white border-[#2F6B4F]'
-                            : 'bg-[#FAF8F4] dark:bg-white/5 border-black/8 dark:border-white/10 hover:border-black/20'
-                        }`}
-                      >
-                        <div className="flex items-center gap-1.5">
-                          <span
-                            className="w-2 h-2 rounded-full shrink-0"
-                            style={{ backgroundColor: active ? '#FFFFFF' : d.accentHex }}
-                          />
-                          <span className="text-sm font-medium truncate">
-                            {isEn ? d.labelEn : d.labelTh}
-                          </span>
-                        </div>
-                        <div
-                          className={`text-[11px] truncate mt-0.5 ${
-                            active ? 'text-white/80' : 'text-[#5E6B63] dark:text-[#98A69D]'
-                          }`}
-                        >
-                          {isEn ? d.descriptionEn : d.descriptionTh}
-                        </div>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
+                          <button
+                            key={d.id}
+                            type="button"
+                            onClick={() => handleDimensionPick(d.id)}
+                            className={`min-h-[56px] min-w-0 px-2.5 sm:px-3 py-2.5 rounded-2xl text-left border transition-colors cursor-pointer ${
+                              active
+                                ? 'bg-[#2F6B4F] text-white border-[#2F6B4F]'
+                                : 'bg-[#FAF8F4] dark:bg-white/5 border-black/8 dark:border-white/10 hover:border-black/20'
+                            }`}
+                          >
+                            <div
+                              data-no-elderly-wrap="true"
+                              className="flex items-start gap-1.5 min-w-0"
+                            >
+                              <span
+                                className="w-2 h-2 rounded-full shrink-0 mt-1.5"
+                                style={{ backgroundColor: active ? '#FFFFFF' : d.accentHex }}
+                              />
+                              <span className="text-sm font-semibold leading-snug whitespace-normal break-words min-w-0 flex-1">
+                                {isEn ? d.labelEn : d.labelTh}
+                              </span>
+                            </div>
+                            <div
+                              className={`text-[11px] leading-snug whitespace-normal break-words mt-0.5 ${
+                                active ? 'text-white/85' : 'text-[#5E6B63] dark:text-[#98A69D]'
+                              }`}
+                            >
+                              {isEn ? d.descriptionEn : d.descriptionTh}
+                            </div>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
 
               {/* Sample Goals & Action Plans for Selected Dimension or Family Co-op */}
               <div className="space-y-2">
@@ -1217,10 +1331,10 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                             <Check className="w-4 h-4 text-[#2F6B4F] dark:text-[#7AC49D] shrink-0 mt-0.5" />
                           )}
                         </div>
-                        <div className="text-xs text-[#5E6B63] dark:text-[#98A69D] mt-1">
+                        <div className="text-xs text-[#5E6B63] dark:text-[#98A69D] mt-1 leading-relaxed whitespace-normal break-words">
                           {isEn
-                            ? `Gentle start: ${displayMini} · Plan: ${displayAction}`
-                            : `เริ่มเบาๆ: ${displayMini} · แผนเต็ม: ${displayAction}`}
+                            ? `Starter tip: ${displayMini}`
+                            : `เคล็ดลับเริ่มต้น: ${displayMini}`}
                         </div>
                       </button>
                     );
@@ -1286,109 +1400,12 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
             </div>
           )}
 
-          {/* STEP 2: Question 2 (Shrink to 2-5 min Mini-Habit OR Customize & Scale Up/Down) */}
+          {/* STEP 2: Focused Primary Goal Title + Target Number/Unit/Frequency + Collapsible Advanced Options */}
           {step === 2 && (
             <div className="space-y-4">
-              <div className="p-4 rounded-2xl bg-[#FAF8F4] dark:bg-white/5 border border-black/6 dark:border-white/10">
-                <p className="text-sm leading-relaxed">
-                  {isEditing
-                    ? isEn
-                      ? '“Scale your target up or down however feels right for you — no pressure.”'
-                      : '“ปรับเพิ่มหรือลดเป้าได้ตามที่สบายใจเลยนะ ไม่ต้องฝืนตัวเองเกินไป”'
-                    : isEn
-                    ? '“How about starting small with something easy for 2–5 minutes a day? Pick what feels doable today.”'
-                    : '“เริ่มจากอะไรเล็กๆ ที่ทำได้สบายๆ วันละ 2–5 นาทีก่อนดีไหม? ลองเลือกสิ่งที่วันนี้ทำไหวดูนะ”'}
-                </p>
-              </div>
-
-              {/* Start Gentle vs Full Goal Toggle */}
-              {!isEditing && (
-                <div className="grid grid-cols-2 gap-2 p-1 rounded-2xl bg-[#FAF8F4] dark:bg-white/5 border border-black/8 dark:border-white/10">
-                  <button
-                    type="button"
-                    onClick={() => handleModeSwitch('mini')}
-                    className={`min-h-[42px] px-3 rounded-xl text-xs font-medium transition-colors ${
-                      startMode === 'mini'
-                        ? 'bg-[#2F6B4F] text-white'
-                        : 'text-[#5E6B63] dark:text-[#98A69D]'
-                    }`}
-                  >
-                    {isEn ? 'Gentle Start (2–5 min/day)' : 'เริ่มเบาๆ (2–5 นาที/วัน)'}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleModeSwitch('full')}
-                    className={`min-h-[42px] px-3 rounded-xl text-xs font-medium transition-colors ${
-                      startMode === 'full'
-                        ? 'bg-[#2F6B4F] text-white'
-                        : 'text-[#5E6B63] dark:text-[#98A69D]'
-                    }`}
-                  >
-                    {isEn ? 'Full SMART Goal' : 'ตั้งเป้าเต็มรูปแบบ (SMART)'}
-                  </button>
-                </div>
-              )}
-
-              {/* Quick 2-5 min Action Plan Chips */}
-              <div className="space-y-1.5">
-                <span className="text-xs text-[#5E6B63] dark:text-[#98A69D]">
-                  {isEn
-                    ? 'Pick a quick preset (or type your own below):'
-                    : 'เลือกสิ่งที่ทำไหววันนี้ (หรือพิมพ์ปรับเองด้านล่าง):'}
-                </span>
-                <div className="flex flex-wrap gap-1.5">
-                  {samplesForDim.map((tpl) => {
-                    const chipLabel =
-                      startMode === 'mini'
-                        ? isEn
-                          ? tpl.miniChipLabelEn || tpl.miniHabitLabelEn || tpl.miniHabitLabel
-                          : tpl.miniHabitLabel
-                        : isEn
-                        ? tpl.actionPlanTitleEn || tpl.actionPlanTitle
-                        : tpl.actionPlanTitle;
-                    const expectedAction =
-                      startMode === 'mini'
-                        ? isEn
-                          ? tpl.miniHabitLabelEn || tpl.miniHabitLabel
-                          : tpl.miniHabitLabel
-                        : isEn
-                        ? tpl.actionPlanTitleEn || tpl.actionPlanTitle
-                        : tpl.actionPlanTitle;
-                    const isChipActive =
-                      !isCustomGoal &&
-                      (selectedTemplateId === tpl.id || actionPlanTitle === expectedAction);
-                    return (
-                      <button
-                        key={tpl.id}
-                        type="button"
-                        onClick={() => applySampleTemplate(tpl, startMode)}
-                        className={`min-h-[34px] px-3 py-1.5 rounded-xl text-xs text-left leading-snug border transition-colors ${
-                          isChipActive
-                            ? 'bg-[#2F6B4F] text-white border-[#2F6B4F]'
-                            : 'bg-[#FAF8F4] dark:bg-white/5 border-black/10 dark:border-white/12'
-                        }`}
-                      >
-                        {chipLabel}
-                      </button>
-                    );
-                  })}
-                  <button
-                    type="button"
-                    onClick={handleSelectCustomGoal}
-                    className={`min-h-[34px] px-3 rounded-xl text-xs border transition-colors inline-flex items-center gap-1 ${
-                      isCustomGoal
-                        ? 'bg-[#2F6B4F] text-white border-[#2F6B4F]'
-                        : 'bg-[#FAF8F4] dark:bg-white/5 border-dashed border-black/20 dark:border-white/20 hover:border-[#2F6B4F]'
-                    }`}
-                  >
-                    <PenLine className="w-3 h-3" />
-                    <span>{isEn ? 'Other (Custom)' : 'อื่นๆ (ตั้งเอง)'}</span>
-                  </button>
-                </div>
-              </div>
-
+              {/* Primary Focus 1: Goal Title */}
               <div>
-                <label className="block text-xs font-medium mb-1 text-[#5E6B63] dark:text-[#98A69D]">
+                <label className="block text-xs font-semibold mb-1.5 text-[#1A2620] dark:text-[#EDF2EE]">
                   {isEn ? 'Goal Title' : 'ชื่อเป้าหมายของคุณ'}
                 </label>
                 <input
@@ -1397,102 +1414,31 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                   onChange={(e) => setTitle(e.target.value)}
                   placeholder={
                     isEn
-                      ? 'e.g. Read a little every evening or drink 8 glasses of water'
-                      : 'เช่น อ่านหนังสือวันละนิด หรือ ดื่มน้ำให้สดชื่นทุกวัน'
+                      ? 'e.g. Stay hydrated with 8 glasses of water daily'
+                      : 'เช่น ดื่มน้ำให้สดชื่นครบวันละ 8 แก้ว'
                   }
-                  className="w-full min-h-[44px] rounded-2xl border border-black/12 dark:border-white/15 bg-white dark:bg-[#101714] px-4 text-sm focus:outline-none focus:ring-2 focus:ring-[#2F6B4F]"
+                  className="w-full min-h-[46px] rounded-2xl border border-black/12 dark:border-white/15 bg-white dark:bg-[#101714] px-4 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-[#2F6B4F]"
                 />
               </div>
 
-              <div>
-                <label className="block text-xs font-medium mb-1 text-[#5E6B63] dark:text-[#98A69D]">
-                  {isEn ? 'Action Plan (Small Daily Step)' : 'Action Plan (สิ่งเล็กๆ ที่จะลงมือทำ)'}
-                </label>
-                <input
-                  type="text"
-                  value={actionPlanTitle}
-                  onChange={(e) => setActionPlanTitle(e.target.value)}
-                  placeholder={isEn ? 'e.g. Read 1 page before sleep' : 'เช่น อ่านหนังสือแค่ 1 หน้าก่อนนอน'}
-                  className="w-full min-h-[44px] rounded-2xl border border-black/12 dark:border-white/15 bg-white dark:bg-[#101714] px-4 text-sm focus:outline-none focus:ring-2 focus:ring-[#2F6B4F]"
-                />
-              </div>
-
-              {/* Dual Goal Tracking Style Selector: Cumulative Total vs Periodic Frequency */}
-              <div className="space-y-2.5">
-                <label className="block text-xs font-semibold text-[#1A2620] dark:text-[#EDF2EE]">
-                  {isEn ? 'Goal Tracking Style' : 'รูปแบบการตั้งเป้า'}
-                </label>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setTrackingMode('cumulative')}
-                    className={`min-h-[66px] p-3 rounded-2xl border text-left transition-all ${
-                      trackingMode === 'cumulative'
-                        ? 'bg-[#2F6B4F] text-white border-[#2F6B4F] shadow-xs'
-                        : 'bg-[#FAF8F4] dark:bg-white/5 border-black/10 dark:border-white/12 hover:border-[#2F6B4F]/50'
-                    }`}
-                  >
-                    <div className="text-xs font-semibold leading-snug">
-                      🎯 {isEn ? 'Cumulative Goal (Total)' : 'เป้าหมายรวม (สะสมยอดทั้งหมด)'}
-                    </div>
-                    <div
-                      className={`text-[11px] mt-0.5 leading-snug ${
-                        trackingMode === 'cumulative'
-                          ? 'text-white/85'
-                          : 'text-[#5E6B63] dark:text-[#98A69D]'
-                      }`}
-                    >
-                      {isEn
-                        ? 'Save ฿50,000, read 300 pages — accumulates until 100%'
-                        : 'สะสมไปเรื่อยๆ จนครบ เช่น เก็บเงิน 50,000 บาท, อ่าน 300 หน้า'}
-                    </div>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => setTrackingMode('periodic')}
-                    className={`min-h-[66px] p-3 rounded-2xl border text-left transition-all ${
-                      trackingMode === 'periodic'
-                        ? 'bg-[#2F6B4F] text-white border-[#2F6B4F] shadow-xs'
-                        : 'bg-[#FAF8F4] dark:bg-white/5 border-black/10 dark:border-white/12 hover:border-[#2F6B4F]/50'
-                    }`}
-                  >
-                    <div className="text-xs font-semibold leading-snug">
-                      🔄 {isEn ? 'Periodic Goal (By Cycle)' : 'เป้าหมายย่อยตามรอบความถี่'}
-                    </div>
-                    <div
-                      className={`text-[11px] mt-0.5 leading-snug ${
-                        trackingMode === 'periodic'
-                          ? 'text-white/85'
-                          : 'text-[#5E6B63] dark:text-[#98A69D]'
-                      }`}
-                    >
-                      {isEn
-                        ? '3 times/week, 8 cups/day, 2 books/month — resets each cycle'
-                        : 'ทำสม่ำเสมอเป็นรอบ เช่น 3 ครั้ง/สัปดาห์, 8 แก้ว/วัน, 2 เล่ม/เดือน'}
-                    </div>
-                  </button>
-                </div>
-              </div>
-
-              {/* Target Number + Unit */}
+              {/* Primary Focus 2: Target Number + Unit */}
               <div className="grid grid-cols-12 gap-2.5">
-                <div className="col-span-7">
-                  <label className="block text-xs font-medium mb-1 text-[#5E6B63] dark:text-[#98A69D]">
+                <div className="col-span-7 min-w-0">
+                  <label className="block text-xs font-semibold mb-1.5 text-[#1A2620] dark:text-[#EDF2EE]">
                     {trackingMode === 'cumulative'
                       ? isEn
                         ? 'Total Target'
                         : 'ตัวเลขเป้าหมายรวม'
                       : isEn
-                      ? 'Target per Cycle'
-                      : 'จำนวนเป้าหมายต่อรอบ'}
+                      ? 'Target Amount'
+                      : 'ตัวเลขเป้าหมาย'}
                   </label>
-                  <div className="flex items-center gap-1.5">
+                  <div data-no-elderly-wrap="true" className="flex items-center gap-1.5">
                     <button
                       type="button"
                       onClick={() => handleAdjustTotal('down')}
                       aria-label={isEn ? 'Decrease target' : 'ลดเป้าหมายลง'}
-                      className="min-h-[44px] min-w-[40px] rounded-xl border border-black/12 dark:border-white/15 bg-[#FAF8F4] dark:bg-white/5 flex items-center justify-center hover:border-[#2F6B4F]"
+                      className="min-h-[46px] min-w-[42px] rounded-xl border border-black/12 dark:border-white/15 bg-[#FAF8F4] dark:bg-white/5 flex items-center justify-center hover:border-[#2F6B4F] shrink-0 cursor-pointer"
                     >
                       <Minus className="w-4 h-4" />
                     </button>
@@ -1505,20 +1451,21 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                         if (trackingMode === 'cumulative') setTotalTarget(val);
                         else setPeriodTarget(val);
                       }}
-                      className="w-full min-w-0 min-h-[44px] rounded-xl border border-black/12 dark:border-white/15 bg-white dark:bg-[#101714] px-3 text-sm font-mono-num text-center"
+                      className="w-full min-w-0 min-h-[46px] rounded-xl border border-black/12 dark:border-white/15 bg-white dark:bg-[#101714] px-2.5 text-base font-bold font-mono-num text-center"
                     />
                     <button
                       type="button"
                       onClick={() => handleAdjustTotal('up')}
                       aria-label={isEn ? 'Increase target' : 'เพิ่มเป้าหมายขึ้น'}
-                      className="min-h-[44px] min-w-[40px] rounded-xl border border-black/12 dark:border-white/15 bg-[#FAF8F4] dark:bg-white/5 flex items-center justify-center hover:border-[#2F6B4F]"
+                      className="min-h-[46px] min-w-[42px] rounded-xl border border-black/12 dark:border-white/15 bg-[#FAF8F4] dark:bg-white/5 flex items-center justify-center hover:border-[#2F6B4F] shrink-0 cursor-pointer"
                     >
                       <Plus className="w-4 h-4" />
                     </button>
                   </div>
                 </div>
-                <div className="col-span-5">
-                  <label className="block text-xs font-medium mb-1 text-[#5E6B63] dark:text-[#98A69D]">
+
+                <div className="col-span-5 min-w-0">
+                  <label className="block text-xs font-semibold mb-1.5 text-[#1A2620] dark:text-[#EDF2EE]">
                     {isEn ? 'Unit' : 'หน่วย'}
                   </label>
                   <input
@@ -1528,22 +1475,22 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                     placeholder={
                       trackingMode === 'cumulative'
                         ? isEn
-                          ? 'THB / pages / km'
-                          : 'บาท / หน้า / กม.'
+                          ? 'THB / pages'
+                          : 'บาท / หน้า'
                         : isEn
-                        ? 'times / cups / min'
-                        : 'ครั้ง / แก้ว / นาที / เล่ม'
+                        ? 'glasses / min'
+                        : 'แก้ว / ครั้ง / นาที'
                     }
-                    className="w-full min-h-[44px] rounded-xl border border-black/12 dark:border-white/15 bg-white dark:bg-[#101714] px-3 text-sm"
+                    className="w-full min-w-0 min-h-[46px] rounded-xl border border-black/12 dark:border-white/15 bg-white dark:bg-[#101714] px-3 text-sm"
                   />
                 </div>
               </div>
 
-              {/* Periodic Cycle Frequency Selector (Only shown for Periodic Mode) */}
+              {/* Primary Focus 3: Cycle Frequency (Periodic Mode) */}
               {trackingMode === 'periodic' && (
                 <div className="space-y-1.5">
-                  <label className="block text-xs font-medium text-[#5E6B63] dark:text-[#98A69D]">
-                    {isEn ? 'Cycle Frequency' : 'รอบความถี่'}
+                  <label className="block text-xs font-semibold text-[#1A2620] dark:text-[#EDF2EE]">
+                    {isEn ? 'Frequency' : 'รอบความถี่'}
                   </label>
                   <div className="grid grid-cols-3 gap-2">
                     {PERIODIC_FREQUENCY_OPTIONS.map((opt) => {
@@ -1553,7 +1500,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                           key={opt.id}
                           type="button"
                           onClick={() => setPeriodicFreq(opt.id)}
-                          className={`min-h-[44px] px-2.5 py-2 rounded-2xl border text-center text-xs font-semibold transition-colors whitespace-nowrap ${
+                          className={`min-h-[44px] px-2 py-2 rounded-2xl border text-center text-xs font-semibold leading-snug whitespace-normal break-words transition-colors cursor-pointer ${
                             active
                               ? 'bg-[#2F6B4F] text-white border-[#2F6B4F] shadow-xs'
                               : 'bg-[#FAF8F4] dark:bg-white/5 border-black/10 dark:border-white/12 hover:border-[#2F6B4F]/50'
@@ -1567,74 +1514,272 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                 </div>
               )}
 
-              {/* Real-time Goal Summary Preview */}
+              {/* Compact Real-time Goal Summary + Subtle Non-Contradictory Starter Tip */}
               {(() => {
-                const cleanUnitPreview = unit.trim() || (isEn ? 'times' : 'ครั้ง');
-                const activeFreqMeta =
-                  PERIODIC_FREQUENCY_OPTIONS.find((o) => o.id === periodicFreq) ||
-                  PERIODIC_FREQUENCY_OPTIONS[0];
                 const safeTotalVal = Math.max(1, Number(totalTarget) || 1);
                 const safePeriodVal = Math.max(1, Number(periodTarget) || 1);
+                const starterTipText = actionPlanTitle.trim() || miniHabitLabel.trim();
+                const step2SummaryLabel = formatGoalTargetSummary({
+                  amount: trackingMode === 'cumulative' ? safeTotalVal : safePeriodVal,
+                  rawUnit: unit,
+                  trackingMode,
+                  periodicFreq,
+                  isEn,
+                  numLocale,
+                  style: 'word',
+                });
                 return (
-                  <div className="rounded-2xl bg-[#EEF6F0] dark:bg-[#14261C] border border-[#2F6B4F]/25 p-3.5 space-y-1">
-                    <div className="text-xs font-semibold text-[#1D543B] dark:text-[#86D1A9] leading-relaxed">
+                  <div className="rounded-2xl bg-[#EEF6F0] dark:bg-[#14261C] border border-[#2F6B4F]/25 p-3.5 space-y-1.5">
+                    <div className="text-xs sm:text-sm font-semibold text-[#1D543B] dark:text-[#86D1A9] leading-relaxed whitespace-normal break-words">
                       {trackingMode === 'cumulative'
                         ? isEn
-                          ? `Summary: Accumulate ${safeTotalVal.toLocaleString(numLocale)} ${cleanUnitPreview} in total (never resets — tracks continuously until 100%).`
-                          : `สรุป: คุณตั้งเป้าสะสมรวมให้ครบ ${safeTotalVal.toLocaleString(numLocale)} ${cleanUnitPreview} (ไม่รีเซ็ตยอด สะสมต่อเนื่องจนครบ 100%)`
+                          ? `Goal: ${step2SummaryLabel}`
+                          : `เป้าหมายหลัก: สะสม${step2SummaryLabel}`
                         : isEn
-                        ? `Summary: You aim for ${safePeriodVal.toLocaleString(numLocale)} ${cleanUnitPreview} ${activeFreqMeta.labelEn.toLowerCase()} (${activeFreqMeta.resetEn}).`
-                        : `สรุป: คุณตั้งเป้าทำ ${safePeriodVal.toLocaleString(numLocale)} ${cleanUnitPreview} ${activeFreqMeta.labelTh} (${activeFreqMeta.resetTh})`}
+                        ? `Goal: ${step2SummaryLabel}`
+                        : `เป้าหมายหลัก: ${step2SummaryLabel}`}
                     </div>
+                    {starterTipText && (
+                      <p className="text-xs text-[#425249] dark:text-[#B9CBC1] leading-relaxed whitespace-normal break-words">
+                        💡 {isEn ? 'Starter tip: ' : 'ตัวช่วยเริ่มต้น: '}
+                        {starterTipText}
+                      </p>
+                    )}
                     {trackingMode === 'periodic' && (periodicFreq === 'weekly' || periodicFreq === 'monthly') && (
-                      <div className="text-[11px] text-[#2F6B4F]/90 dark:text-[#7AC49D]/90">
+                      <div className="text-[11px] text-[#2F6B4F]/90 dark:text-[#7AC49D]/90 leading-snug whitespace-normal break-words">
                         {isEn
                           ? periodicFreq === 'monthly'
-                            ? 'Monthly goals earn higher cat food & Bond Point bonuses per milestone check-in.'
-                            : 'Weekly goals earn higher cat food & Bond Point bonuses per check-in than daily habits.'
+                            ? 'Monthly goals earn extra cat food & Bond Point bonuses per check-in.'
+                            : 'Weekly goals earn higher cat food & Bond Point bonuses per check-in.'
                           : periodicFreq === 'monthly'
-                          ? 'เป้าหมายรายเดือนจะได้รับโบนัสอาหารแมวและแต้มความผูกพันต่อครั้งสูงเป็นพิเศษเมื่อบันทึกความคืบหน้า'
-                          : 'เป้าหมายรายสัปดาห์จะได้รับโบนัสอาหารแมวและแต้มความผูกพันต่อครั้งสูงกว่าเป้าหมายรายวันอย่างสมดุล'}
+                          ? 'เป้าหมายรายเดือนได้รับโบนัสอาหารแมวและแต้มความผูกพันต่อครั้งสูงเป็นพิเศษ'
+                          : 'เป้าหมายรายสัปดาห์ได้รับโบนัสอาหารแมวและแต้มความผูกพันต่อครั้งสูงกว่าเป้าหมายรายวัน'}
                       </div>
                     )}
                   </div>
                 );
               })()}
 
-              {/* Horizon & Target Date */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                <div>
-                  <label className="block text-xs font-medium mb-1 text-[#5E6B63] dark:text-[#98A69D]">
-                    {isEn ? 'Timeframe' : 'ระยะเวลาติดตาม'}
-                  </label>
-                  <div className="flex flex-wrap gap-1">
-                    {(['week', 'month', 'year'] as GoalHorizon[]).map((h) => (
-                      <button
-                        key={h}
-                        type="button"
-                        onClick={() => handleHorizonPick(h)}
-                        className={`min-h-[38px] px-2.5 rounded-xl text-xs font-medium transition-colors ${
-                          horizon === h
-                            ? 'bg-[#1A2620] text-white dark:bg-[#EDF2EE] dark:text-[#101714]'
-                            : 'bg-[#FAF8F4] dark:bg-white/5 border border-black/8 dark:border-white/10'
-                        }`}
-                      >
-                        {isEn ? HORIZON_META[h].shortEn : HORIZON_META[h].shortTh}
-                      </button>
-                    ))}
+              {/* Collapsible Advanced Goal Customization Panel (Collapsed by Default) */}
+              <div className="rounded-2xl border border-black/10 dark:border-white/12 bg-[#FAF8F4] dark:bg-white/[0.04] overflow-hidden">
+                <button
+                  type="button"
+                  onClick={() => setAdvancedOpen((prev) => !prev)}
+                  aria-expanded={advancedOpen}
+                  className="w-full min-h-[48px] px-4 py-3 flex items-center justify-between gap-2 text-left hover:bg-black/[0.03] dark:hover:bg-white/[0.04] transition-colors cursor-pointer"
+                >
+                  <div
+                    data-no-elderly-wrap="true"
+                    className="flex items-center gap-2 min-w-0 flex-1"
+                  >
+                    {advancedOpen ? (
+                      <ChevronDown className="w-4 h-4 text-[#2F6B4F] dark:text-[#7AC49D] shrink-0" />
+                    ) : (
+                      <ChevronRight className="w-4 h-4 text-[#2F6B4F] dark:text-[#7AC49D] shrink-0" />
+                    )}
+                    <span className="text-xs sm:text-sm font-semibold text-[#1A2620] dark:text-[#EDF2EE] leading-snug whitespace-normal break-words">
+                      {isEn ? 'Customize Goal Options' : 'ปรับแต่งเป้าหมายเพิ่มเติม'}
+                    </span>
                   </div>
-                </div>
-                <div>
-                  <label className="block text-xs font-medium mb-1 text-[#5E6B63] dark:text-[#98A69D]">
-                    {isEn ? `Target Date (${daysUntilTarget}d)` : `ถึงวันที่ (${daysUntilTarget} วัน)`}
-                  </label>
-                  <input
-                    type="date"
-                    value={targetDate}
-                    onChange={(e) => setTargetDate(e.target.value)}
-                    className="w-full min-h-[38px] rounded-xl border border-black/12 dark:border-white/15 bg-white dark:bg-[#101714] px-3 text-xs font-mono-num"
-                  />
-                </div>
+                  <span className="text-[11px] text-[#5E6B63] dark:text-[#98A69D] shrink-0 whitespace-nowrap">
+                    {trackingMode === 'cumulative'
+                      ? isEn
+                        ? 'Cumulative'
+                        : 'สะสมยอด'
+                      : isEn
+                      ? HORIZON_META[horizon].shortEn
+                      : HORIZON_META[horizon].shortTh}
+                  </span>
+                </button>
+
+                {advancedOpen && (
+                  <div className="px-4 pb-4 pt-2 border-t border-black/8 dark:border-white/10 space-y-4">
+                    {/* Optional Starter Tip / Action Plan */}
+                    <div>
+                      <label className="block text-xs font-semibold mb-1 text-[#1A2620] dark:text-[#EDF2EE] whitespace-normal break-words">
+                        {isEn
+                          ? 'Starter Tip / Action Hint (Optional)'
+                          : 'ตัวช่วยเริ่มต้น / เคล็ดลับ (ไม่บังคับ)'}
+                      </label>
+                      <input
+                        type="text"
+                        value={actionPlanTitle}
+                        onChange={(e) => setActionPlanTitle(e.target.value)}
+                        placeholder={
+                          isEn
+                            ? 'e.g. Start with your first glass after waking up or keep a bottle nearby'
+                            : 'เช่น เริ่มแก้วแรกหลังตื่นนอน หรือวางขวดน้ำไว้ใกล้ตัว'
+                        }
+                        className="w-full min-h-[44px] rounded-xl border border-black/12 dark:border-white/15 bg-white dark:bg-[#101714] px-3.5 text-sm focus:outline-none focus:ring-2 focus:ring-[#2F6B4F]"
+                      />
+                      <p className="text-[11px] text-[#5E6B63] dark:text-[#98A69D] mt-1 leading-relaxed whitespace-normal break-words">
+                        {isEn
+                          ? 'A gentle reminder or trick to help you start easily without pressuring your main target.'
+                          : 'ข้อความช่วยจำหรือทริคเล็กๆ ให้เริ่มลงมือได้ง่ายขึ้น โดยไม่เปลี่ยนตัวเลขเป้าหมายหลัก'}
+                      </p>
+                    </div>
+
+                    {/* Dual Goal Tracking Style Selector: Cumulative Total vs Periodic Frequency */}
+                    <div className="space-y-2">
+                      <label className="block text-xs font-semibold text-[#1A2620] dark:text-[#EDF2EE]">
+                        {isEn ? 'Goal Tracking Style' : 'รูปแบบการตั้งเป้า'}
+                      </label>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setTrackingMode('periodic')}
+                          className={`min-h-[60px] p-3 rounded-2xl border text-left transition-all cursor-pointer ${
+                            trackingMode === 'periodic'
+                              ? 'bg-[#2F6B4F] text-white border-[#2F6B4F] shadow-xs'
+                              : 'bg-white dark:bg-[#101714] border-black/10 dark:border-white/12 hover:border-[#2F6B4F]/50'
+                          }`}
+                        >
+                          <div className="text-xs font-semibold leading-snug whitespace-normal break-words">
+                            🔄 {isEn ? 'Periodic (By Cycle)' : 'รายรอบตามความถี่'}
+                          </div>
+                          <div
+                            className={`text-[11px] mt-0.5 leading-snug whitespace-normal break-words ${
+                              trackingMode === 'periodic'
+                                ? 'text-white/85'
+                                : 'text-[#5E6B63] dark:text-[#98A69D]'
+                            }`}
+                          >
+                            {isEn
+                              ? '8 glasses/day, 3 times/week — resets each cycle'
+                              : 'เช่น 8 แก้ว/วัน, 3 ครั้ง/สัปดาห์ รีเซ็ตทุกรอบ'}
+                          </div>
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => setTrackingMode('cumulative')}
+                          className={`min-h-[60px] p-3 rounded-2xl border text-left transition-all cursor-pointer ${
+                            trackingMode === 'cumulative'
+                              ? 'bg-[#2F6B4F] text-white border-[#2F6B4F] shadow-xs'
+                              : 'bg-white dark:bg-[#101714] border-black/10 dark:border-white/12 hover:border-[#2F6B4F]/50'
+                          }`}
+                        >
+                          <div className="text-xs font-semibold leading-snug whitespace-normal break-words">
+                            🎯 {isEn ? 'Cumulative (Total)' : 'สะสมยอดรวม'}
+                          </div>
+                          <div
+                            className={`text-[11px] mt-0.5 leading-snug whitespace-normal break-words ${
+                              trackingMode === 'cumulative'
+                                ? 'text-white/85'
+                                : 'text-[#5E6B63] dark:text-[#98A69D]'
+                            }`}
+                          >
+                            {isEn
+                              ? 'Save ฿50,000, read 300 pages until 100%'
+                              : 'สะสมต่อเนื่องจนครบ เช่น เก็บเงิน 50,000 บาท'}
+                          </div>
+                        </button>
+                      </div>
+                    </div>
+
+                    {/* Horizon & Target Date */}
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                      <div>
+                        <label className="block text-xs font-semibold mb-1.5 text-[#1A2620] dark:text-[#EDF2EE]">
+                          {isEn ? 'Tracking Timeframe' : 'ระยะเวลาติดตาม'}
+                        </label>
+                        <div className="flex flex-wrap gap-1.5">
+                          {(['week', 'month', 'year'] as GoalHorizon[]).map((h) => (
+                            <button
+                              key={h}
+                              type="button"
+                              onClick={() => handleHorizonPick(h)}
+                              className={`min-h-[40px] px-3 rounded-xl text-xs font-medium transition-colors cursor-pointer ${
+                                horizon === h
+                                  ? 'bg-[#1A2620] text-white dark:bg-[#EDF2EE] dark:text-[#101714]'
+                                  : 'bg-white dark:bg-[#101714] border border-black/10 dark:border-white/12'
+                              }`}
+                            >
+                              {isEn ? HORIZON_META[h].shortEn : HORIZON_META[h].shortTh}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                      <div>
+                        <label className="block text-xs font-semibold mb-1.5 text-[#1A2620] dark:text-[#EDF2EE]">
+                          {isEn ? `Target Date (${daysUntilTarget}d)` : `ถึงวันที่ (${daysUntilTarget} วัน)`}
+                        </label>
+                        <input
+                          type="date"
+                          value={targetDate}
+                          onChange={(e) => setTargetDate(e.target.value)}
+                          className="w-full min-h-[40px] rounded-xl border border-black/12 dark:border-white/15 bg-white dark:bg-[#101714] px-3 text-xs font-mono-num"
+                        />
+                      </div>
+                    </div>
+
+                    {/* Optional Start Gentle vs Full Goal Scale & Quick Presets */}
+                    {!isEditing && (
+                      <div className="space-y-2.5 pt-2 border-t border-black/6 dark:border-white/8">
+                        <label className="block text-xs font-semibold text-[#1A2620] dark:text-[#EDF2EE]">
+                          {isEn ? 'Pace Level & Quick Presets' : 'ระดับความท้าทาย & ตัวอย่างลัด'}
+                        </label>
+                        <div className="grid grid-cols-2 gap-2 p-1 rounded-xl bg-white dark:bg-[#101714] border border-black/8 dark:border-white/10">
+                          <button
+                            type="button"
+                            onClick={() => handleModeSwitch('mini')}
+                            className={`min-h-[40px] px-2.5 py-1.5 rounded-lg text-xs font-medium text-center leading-snug whitespace-normal break-words transition-colors cursor-pointer ${
+                              startMode === 'mini'
+                                ? 'bg-[#2F6B4F] text-white'
+                                : 'text-[#5E6B63] dark:text-[#98A69D]'
+                            }`}
+                          >
+                            {isEn ? 'Gentle Start' : 'เริ่มเบาๆ'}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleModeSwitch('full')}
+                            className={`min-h-[40px] px-2.5 py-1.5 rounded-lg text-xs font-medium text-center leading-snug whitespace-normal break-words transition-colors cursor-pointer ${
+                              startMode === 'full'
+                                ? 'bg-[#2F6B4F] text-white'
+                                : 'text-[#5E6B63] dark:text-[#98A69D]'
+                            }`}
+                          >
+                            {isEn ? 'Full Target' : 'เป้าเต็มรูปแบบ'}
+                          </button>
+                        </div>
+
+                        <div className="flex flex-wrap gap-1.5">
+                          {samplesForDim.map((tpl) => {
+                            const chipLabel = isEn ? tpl.titleEn || tpl.title : tpl.title;
+                            const isChipActive = !isCustomGoal && selectedTemplateId === tpl.id;
+                            return (
+                              <button
+                                key={tpl.id}
+                                type="button"
+                                onClick={() => applySampleTemplate(tpl, startMode)}
+                                className={`min-h-[36px] px-3 py-1.5 rounded-xl text-xs text-left leading-snug whitespace-normal break-words border transition-colors cursor-pointer ${
+                                  isChipActive
+                                    ? 'bg-[#2F6B4F] text-white border-[#2F6B4F]'
+                                    : 'bg-white dark:bg-[#101714] border-black/10 dark:border-white/12'
+                                }`}
+                              >
+                                {chipLabel}
+                              </button>
+                            );
+                          })}
+                          <button
+                            type="button"
+                            onClick={handleSelectCustomGoal}
+                            className={`min-h-[36px] px-3 py-1.5 rounded-xl text-xs border transition-colors inline-flex items-center gap-1 cursor-pointer ${
+                              isCustomGoal
+                                ? 'bg-[#2F6B4F] text-white border-[#2F6B4F]'
+                                : 'bg-white dark:bg-[#101714] border-dashed border-black/20 dark:border-white/20 hover:border-[#2F6B4F]'
+                            }`}
+                          >
+                            <PenLine className="w-3 h-3 shrink-0" />
+                            <span>{isEn ? 'Custom' : 'ตั้งเอง'}</span>
+                          </button>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                )}
               </div>
             </div>
           )}
@@ -1968,15 +2113,22 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                         <div className="space-y-2 min-w-0 flex-1">
                           <div>
                             {isStarterFirstGoal && (
-                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-500/15 text-[#2F6B4F] dark:text-[#7AC49D] text-[10px] font-bold mb-1">
-                                🐾 {isEn ? 'Unlocks Immediately in Living Room' : 'ปลดล็อกเข้าบ้านทันทีที่สร้างเป้าแรก'}
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-500/15 text-[#2F6B4F] dark:text-[#7AC49D] text-[10px] font-bold mb-1 whitespace-normal leading-snug">
+                                🐾{' '}
+                                {isEn
+                                  ? 'Waiting as Your Companion From Goal #1'
+                                  : 'มารอเป็นเพื่อนตั้งแต่สร้างเป้าหมายแรก'}
                               </span>
                             )}
-                            <h3 className="text-sm font-semibold text-[#1A2620] dark:text-white">
+                            <h3 className="text-sm font-semibold text-[#1A2620] dark:text-white leading-snug whitespace-normal break-words">
                               {isStarterFirstGoal
                                 ? isEn
-                                  ? `Your Companion: ${previewMeta.defaultNameEn}`
-                                  : `น้องแมวคู่ใจตัวแรก: น้อง${previewMeta.defaultNameTh}`
+                                  ? catName.trim()
+                                    ? `Your First Companion: ${catName.trim()}`
+                                    : 'Your First Companion'
+                                  : catName.trim()
+                                  ? `น้องแมวคู่ใจตัวแรก: ${catName.trim()}`
+                                  : 'น้องแมวคู่ใจตัวแรก'
                                 : isEn
                                 ? 'Companion Cat for This Goal'
                                 : 'น้องแมวคู่ใจประจำเป้าหมายนี้'}
@@ -1994,9 +2146,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                               onChange={(e) => setCatName(e.target.value)}
                               maxLength={24}
                               placeholder={
-                                isEn
-                                  ? `Cat nickname (e.g. ${previewMeta.defaultNameEn})`
-                                  : `ชื่อเล่นน้องแมว (เช่น ${previewMeta.defaultNameTh})`
+                                isEn ? 'Enter cat nickname...' : 'ตั้งชื่อเล่นน้องแมว...'
                               }
                               className="flex-1 min-w-0 min-h-[38px] rounded-xl border border-black/12 dark:border-white/15 bg-white dark:bg-[#101714] px-3 text-xs"
                             />
@@ -2079,34 +2229,66 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                 );
               })()}
 
-              <div
-                className={`p-3.5 rounded-2xl border text-sm space-y-1.5 ${
-                  isFamilyShared && !isEditing
-                    ? 'bg-[#FFFBF2] dark:bg-[#221C12] border-2 border-amber-400/55'
-                    : 'bg-[#FAF8F4] dark:bg-white/5 border-black/8 dark:border-white/10'
-                }`}
-              >
-                <div className="flex flex-wrap items-center gap-1.5">
-                  {isFamilyShared && !isEditing && (
-                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-500/20 text-amber-800 dark:text-amber-300 text-[10px] font-bold">
-                      🏠 {isEn ? 'Family Co-op Goal' : 'เป้าหมายร่วมครอบครัว'}
-                    </span>
-                  )}
-                  <div className="font-semibold">
-                    {title ||
-                      (isEn
-                        ? `${DIMENSION_MAP[dimension].labelEn} Goal`
-                        : `เป้าหมายด้าน${DIMENSION_MAP[dimension].labelTh}`)}
+              {(() => {
+                const summaryAmountLabel = formatGoalTargetSummary({
+                  amount:
+                    trackingMode === 'cumulative'
+                      ? breakdown.effectiveTotal
+                      : breakdown.perSession,
+                  rawUnit: unit,
+                  trackingMode,
+                  periodicFreq,
+                  isEn,
+                  numLocale,
+                  style: 'slash',
+                });
+                const selectedPeriodNames = GOAL_REMINDER_PERIOD_OPTIONS.filter((opt) =>
+                  reminderPeriods.includes(opt.id)
+                ).map((opt) => (isEn ? opt.labelEn : opt.labelTh));
+                const reminderSummaryLabel = reminderDisabled
+                  ? isEn
+                    ? 'No reminder'
+                    : 'ไม่แจ้งเตือน'
+                  : useExactReminderTime && reminderTime
+                  ? isEn
+                    ? `Reminder ${reminderTime}`
+                    : `เตือนเบาๆ ${reminderTime} น.`
+                  : selectedPeriodNames.length > 0
+                  ? isEn
+                    ? `Reminder: ${selectedPeriodNames.join(', ')}`
+                    : `เตือนช่วง${selectedPeriodNames.join(', ')}`
+                  : isEn
+                  ? 'No reminder'
+                  : 'ไม่แจ้งเตือน';
+
+                return (
+                  <div
+                    className={`p-3.5 rounded-2xl border text-sm space-y-1.5 ${
+                      isFamilyShared && !isEditing
+                        ? 'bg-[#FFFBF2] dark:bg-[#221C12] border-2 border-amber-400/55'
+                        : 'bg-[#FAF8F4] dark:bg-white/5 border-black/8 dark:border-white/10'
+                    }`}
+                  >
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {isFamilyShared && !isEditing && (
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-500/20 text-amber-800 dark:text-amber-300 text-[10px] font-bold">
+                          🏠 {isEn ? 'Family Co-op Goal' : 'เป้าหมายร่วมครอบครัว'}
+                        </span>
+                      )}
+                      <div className="font-semibold leading-snug whitespace-normal break-words">
+                        {title ||
+                          (isEn
+                            ? `${DIMENSION_MAP[dimension].labelEn} Goal`
+                            : `เป้าหมายด้าน${DIMENSION_MAP[dimension].labelTh}`)}
+                      </div>
+                    </div>
+                    <div className="text-xs text-[#5E6B63] dark:text-[#98A69D] leading-relaxed whitespace-normal break-words">
+                      {isEn ? DIMENSION_MAP[dimension].labelEn : DIMENSION_MAP[dimension].labelTh} ·{' '}
+                      {summaryAmountLabel} · {reminderSummaryLabel}
+                    </div>
                   </div>
-                </div>
-                <div className="text-xs text-[#5E6B63] dark:text-[#98A69D]">
-                  {isEn ? DIMENSION_MAP[dimension].labelEn : DIMENSION_MAP[dimension].labelTh} ·{' '}
-                  {breakdown.perSession.toLocaleString(numLocale)} {unit}
-                  {isEn ? '/session · Reminder ' : '/ครั้ง · เตือนเบาๆ '}
-                  {reminderTime}
-                  {isEn ? '' : ' น.'}
-                </div>
-              </div>
+                );
+              })()}
             </div>
           )}
         </div>

@@ -349,15 +349,16 @@ export const CatLivingRoom: React.FC<CatLivingRoomProps> = ({
     }
   }, [heartBurst]);
 
+  // Only unlocked cats appear inside the Room Scene (never render locked '?' mystery silhouettes)
+  const roomCats = useMemo(() => cats.filter((c) => Boolean(c.unlocked)), [cats]);
+
   // 4-Room Cattery Unlock by Cat Count:
   // Scene 1: Living Room (always unlocked, 1+ cats)
   // Scene 2: Bedroom (6+ unlocked cats)
   // Scene 3: Private Garden (12+ unlocked cats)
   // Scene 4: Study Room (18+ unlocked cats)
   const effectiveUnlockedCount =
-    typeof unlockedCatCount === 'number'
-      ? unlockedCatCount
-      : cats.filter((c) => c.unlocked).length;
+    typeof unlockedCatCount === 'number' ? unlockedCatCount : roomCats.length;
   const bedroomUnlocked = effectiveUnlockedCount >= CAT_BEDROOM_UNLOCK_THRESHOLD;
   const gardenUnlocked = effectiveUnlockedCount >= CAT_GARDEN_UNLOCK_THRESHOLD;
   const studyUnlocked = effectiveUnlockedCount >= CAT_STUDY_UNLOCK_THRESHOLD;
@@ -421,7 +422,7 @@ export const CatLivingRoom: React.FC<CatLivingRoomProps> = ({
 
   // Capped zone assignment (max 6 cats per scene) across all unlocked scenes + 'resting' overflow pool
   const [catZones, setCatZones] = useState<Record<string, CatZoneAssignment>>(() =>
-    buildCappedCatZones(cats, unlockedScenes, {}, { isShuffle: false, preserveExisting: false })
+    buildCappedCatZones(roomCats, unlockedScenes, {}, { isShuffle: false, preserveExisting: false })
   );
   const prevSelectedCatIdRef = useRef<string>(selectedCatId);
   const prevFocusSceneTickRef = useRef<number>(focusSceneRequest?.tick || 0);
@@ -445,7 +446,7 @@ export const CatLivingRoom: React.FC<CatLivingRoomProps> = ({
   }, []);
 
   useEffect(() => {
-    const eligible = cats.filter((c) => c.unlocked && !c.isRunaway);
+    const eligible = roomCats.filter((c) => !c.isRunaway);
     if (eligible.length === 0) return;
     const pool: CatAnimState[] = [
       'jumping',
@@ -471,11 +472,11 @@ export const CatLivingRoom: React.FC<CatLivingRoomProps> = ({
       window.clearInterval(intervalId);
       if (clearTimer) window.clearTimeout(clearTimer);
     };
-  }, [cats]);
+  }, [roomCats]);
 
   const catZoneSyncSignature = useMemo(
     () =>
-      cats
+      roomCats
         .map(
           (c) =>
             `${c.id}:${c.unlocked ? 1 : 0}:${c.isRunaway ? 1 : 0}:${c.preferredScene || ''}:${
@@ -485,13 +486,13 @@ export const CatLivingRoom: React.FC<CatLivingRoomProps> = ({
             }`
         )
         .join('|'),
-    [cats]
+    [roomCats]
   );
 
   useEffect(() => {
     setCatZones((prev) => {
       const hasExisting = Object.keys(prev).length > 0;
-      return buildCappedCatZones(cats, unlockedScenes, prev, {
+      return buildCappedCatZones(roomCats, unlockedScenes, prev, {
         isShuffle: false,
         preserveExisting: hasExisting,
       });
@@ -592,48 +593,47 @@ export const CatLivingRoom: React.FC<CatLivingRoomProps> = ({
     return Math.min(16, Math.max(4, Math.round((pos.bottomPx / 3) * 10) / 10));
   };
 
-  // Strictly enforce at most MAX_CATS_PER_SCENE (6) cats rendered in any scene
+  // Strictly enforce at most MAX_CATS_PER_SCENE (6) unlocked cats rendered in any scene
   const visibleSceneCats = useMemo(
     () =>
-      cats
+      roomCats
         .filter((c) => catZones[c.id] === activeSceneKey)
         .slice(0, MAX_CATS_PER_SCENE),
-    [cats, catZones, activeSceneKey]
+    [roomCats, catZones, activeSceneKey]
   );
 
   const roomCatCount = useMemo(
-    () => Math.min(MAX_CATS_PER_SCENE, cats.filter((c) => catZones[c.id] === 'room').length),
-    [cats, catZones]
+    () => Math.min(MAX_CATS_PER_SCENE, roomCats.filter((c) => catZones[c.id] === 'room').length),
+    [roomCats, catZones]
   );
   const bedroomCatCount = useMemo(
     () =>
       bedroomUnlocked
-        ? Math.min(MAX_CATS_PER_SCENE, cats.filter((c) => catZones[c.id] === 'bedroom').length)
+        ? Math.min(MAX_CATS_PER_SCENE, roomCats.filter((c) => catZones[c.id] === 'bedroom').length)
         : 0,
-    [cats, bedroomUnlocked, catZones]
+    [roomCats, bedroomUnlocked, catZones]
   );
   const gardenCatCount = useMemo(
     () =>
       gardenUnlocked
-        ? Math.min(MAX_CATS_PER_SCENE, cats.filter((c) => catZones[c.id] === 'garden').length)
+        ? Math.min(MAX_CATS_PER_SCENE, roomCats.filter((c) => catZones[c.id] === 'garden').length)
         : 0,
-    [cats, gardenUnlocked, catZones]
+    [roomCats, gardenUnlocked, catZones]
   );
   const studyCatCount = useMemo(
     () =>
       studyUnlocked
-        ? Math.min(MAX_CATS_PER_SCENE, cats.filter((c) => catZones[c.id] === 'study').length)
+        ? Math.min(MAX_CATS_PER_SCENE, roomCats.filter((c) => catZones[c.id] === 'study').length)
         : 0,
-    [cats, studyUnlocked, catZones]
+    [roomCats, studyUnlocked, catZones]
   );
   const restingCatCount = useMemo(
-    () => cats.filter((c) => catZones[c.id] === 'resting').length,
-    [cats, catZones]
+    () => roomCats.filter((c) => catZones[c.id] === 'resting').length,
+    [roomCats, catZones]
   );
 
   const unlockedPresentCats = visibleSceneCats.filter((c) => c.unlocked && !c.isRunaway);
   const runawayCats = visibleSceneCats.filter((c) => c.unlocked && c.isRunaway);
-  const lockedCats = visibleSceneCats.filter((c) => !c.unlocked);
 
   const hasCustomPositions = visibleSceneCats.some((c) => Boolean(getCustomPos(c, activeSceneKey)));
 
@@ -763,7 +763,7 @@ export const CatLivingRoom: React.FC<CatLivingRoomProps> = ({
   const handleRandomizeLayout = () => {
     setPoseShuffleOffset((prev) => prev + 1);
     setCatZones((prev) =>
-      buildCappedCatZones(cats, unlockedScenes, prev, {
+      buildCappedCatZones(roomCats, unlockedScenes, prev, {
         isShuffle: true,
         preserveExisting: false,
       })
@@ -1144,73 +1144,7 @@ export const CatLivingRoom: React.FC<CatLivingRoomProps> = ({
         );
       })}
 
-      {/* Locked Mystery Cats (Draggable + Percentage Height) */}
-      {lockedCats.map((cat, idx) => {
-        const customPos = getCustomPos(cat, activeSceneKey);
-        const isBeingDragged = draggingCat?.catId === cat.id;
-        const posX = isBeingDragged
-          ? draggingCat.xPercent
-          : customPos
-          ? customPos.xPercent
-          : Math.max(12, 88 - idx * 14);
-        const posBottomPct = isBeingDragged
-          ? draggingCat.bottomPercent
-          : customPos
-          ? resolveCustomBottomPercent(customPos)
-          : 6;
-        return (
-          <div
-            key={cat.id}
-            onPointerDown={(e) => handleCatPointerDown(e, cat, posX, posBottomPct)}
-            onPointerMove={handleCatPointerMove}
-            onPointerUp={(e) => handleCatPointerUp(e, cat)}
-            onPointerCancel={(e) => handleCatPointerUp(e, cat)}
-            style={{
-              left: `${posX}%`,
-              bottom: `${posBottomPct}%`,
-              height: '23%',
-              transform: 'translateX(-50%)',
-              zIndex: isBeingDragged ? 40 : getSceneDepthZIndex(posBottomPct, { isCat: true }),
-              touchAction: 'none',
-            }}
-            className={`absolute flex items-end justify-center ${
-              isBeingDragged ? 'cursor-grabbing' : 'cursor-grab'
-            }`}
-          >
-            <div
-              role="button"
-              tabIndex={0}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' || e.key === ' ') {
-                  e.preventDefault();
-                  handleCatTap(cat);
-                }
-              }}
-              title={
-                isEn
-                  ? 'Pending Reveal (?) — Log first goal progress'
-                  : 'รอเปิดตัว (?) — บันทึกความคืบหน้าครั้งแรกเพื่อเฉลย'
-              }
-              className="relative h-full flex flex-col items-center justify-end focus:outline-none opacity-95 hover:opacity-100 transition-transform hover:scale-105"
-            >
-              {speechBubble?.catId === cat.id && (
-                <div
-                  role="status"
-                  className="pointer-events-none absolute -top-9 left-1/2 -translate-x-1/2 z-30 px-2.5 py-1 rounded-xl bg-white/95 dark:bg-[#1D2822]/95 border border-[#2F6B4F]/35 text-[11px] font-medium text-[#1A2620] dark:text-[#EDF2EE] shadow-md whitespace-nowrap"
-                >
-                  {speechBubble.text}
-                </div>
-              )}
-              <CatSvg coat={cat.coat} stage={1} locked fillHeight />
-              {(showAllNameTags || tappedCatId === cat.id) && (
-                <span className="absolute -bottom-3.5 left-1/2 -translate-x-1/2 px-2 py-0.5 rounded-lg text-[10px] font-semibold bg-[#25302B] text-[#F6E6B4] border border-white/15 whitespace-nowrap shadow-xs">
-                  {isEn ? 'Pending (?)' : 'รอเปิดตัว (?)'}
-                </span>
-              )}
-            </div>
-          </div>
-        );
-      })}
+      {/* Locked mystery cats are intentionally omitted from the Room Scene and kept in the My Cats list below */}
 
       {/* Golden "ปิ๊งๆ" Sparkle Effect Overlay when a new toy is bought/placed */}
       {sparklePlacement && (
@@ -1262,7 +1196,7 @@ export const CatLivingRoom: React.FC<CatLivingRoomProps> = ({
       )}
 
       {/* Compact 28x28 Translucent Eye Button to Toggle All Cat Nameplates ON/OFF */}
-      {cats.length > 0 && (
+      {roomCats.length > 0 && (
         <button
           type="button"
           onPointerDown={(e) => e.stopPropagation()}
@@ -1565,7 +1499,7 @@ export const CatLivingRoom: React.FC<CatLivingRoomProps> = ({
       {topControlBar}
       {lockedNoticeBanner}
       {sceneCanvas}
-      {cats.length === 0 && (
+      {roomCats.length === 0 && (
         <p className="text-xs text-[#5E6B63] dark:text-[#98A69D] text-center px-2">
           {isEn
             ? 'No cats in the living room yet. Set your first goal to welcome a companion cat!'

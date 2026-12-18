@@ -91,6 +91,7 @@ import {
 import { PWAInstallButton } from './PWAInstallButton';
 import { useOnlineStatus } from '../hooks/usePWAInstall';
 import { formatRelativeSyncTime } from '../utils/smartAutoLink';
+import { ENABLE_GOOGLE_FIT_UI } from '../utils/featureFlags';
 import {
   isCapacitorNativePlatform,
   saveAppPinToFirestore,
@@ -5011,9 +5012,13 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                             <div className="flex items-center gap-2 text-xs text-[#9A6012] dark:text-[#F0B45A] font-medium">
                               <Lock className="w-4 h-4 shrink-0" />
                               <span>
-                                {isEn
-                                  ? 'Health Connect, Google Fit & Smartwatch sync are Cattery Pro features'
-                                  : 'การเชื่อมต่อ Health Connect, Google Fit และนาฬิกาอัจฉริยะ สำหรับสมาชิก Cattery Pro'}
+                                {ENABLE_GOOGLE_FIT_UI
+                                  ? isEn
+                                    ? 'Health Connect, Google Fit & Smartwatch sync are Cattery Pro features'
+                                    : 'การเชื่อมต่อ Health Connect, Google Fit และนาฬิกาอัจฉริยะ สำหรับสมาชิก Cattery Pro'
+                                  : isEn
+                                  ? 'Health Connect & Smartwatch sync are Cattery Pro features'
+                                  : 'การเชื่อมต่อ Health Connect และนาฬิกาอัจฉริยะ สำหรับสมาชิก Cattery Pro'}
                               </span>
                             </div>
                             <button
@@ -5348,7 +5353,10 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                             {isEn ? 'Secondary / Fallback Options' : 'ตัวเลือกสำรองเพิ่มเติม'}
                           </div>
 
-                          {googleOAuthReady && onSetGoogleFitEnabled && onSyncGoogleFitNow && (
+                          {ENABLE_GOOGLE_FIT_UI &&
+                            googleOAuthReady &&
+                            onSetGoogleFitEnabled &&
+                            onSyncGoogleFitNow && (
                             <div className="rounded-2xl bg-[#FAF8F4] dark:bg-white/[0.03] border border-black/8 dark:border-white/10 p-3 space-y-2.5">
                               <div className="flex items-start justify-between gap-3">
                                 <div className="flex-1 min-w-0 space-y-0.5">
