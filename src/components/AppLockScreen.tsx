@@ -245,8 +245,8 @@ export const AppLockScreen: React.FC<AppLockScreenProps> = ({
               ? 'PIN Temporarily Locked'
               : 'ล็อกชั่วคราว'
             : isEn
-            ? 'Journal Locked'
-            : 'สมุดบันทึกถูกล็อก'}
+            ? 'Diary Locked'
+            : 'สมุดไดอารี่ถูกล็อก'}
         </h1>
         <p className="text-sm text-[#5E6B63] dark:text-[#98A69D] mb-5 leading-relaxed text-balance">
           {isLockedOut

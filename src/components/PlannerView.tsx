@@ -820,6 +820,13 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
       .sort((a, b) => priorityRank[a.priority] - priorityRank[b.priority]);
   }, [state.todoList, selectedDate]);
 
+  const completedDayTodos = useMemo(() => {
+    const list = state.todoList || [];
+    return list.filter(
+      (t) => t.done && (!t.dueDate || t.dueDate === selectedDate || t.createdAt === selectedDate)
+    );
+  }, [state.todoList, selectedDate]);
+
   // 2) Reminders & Scheduled Events (Calendar events + reminder-enabled notes or 'event' type)
   const reminderEntries = useMemo(
     () =>
@@ -1531,29 +1538,33 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
           >
             <div
               data-no-elderly-wrap="true"
-              className="flex items-center gap-2.5 min-w-0 flex-1"
+              className="flex items-center gap-2 min-w-0 flex-1"
             >
               <button
                 type="button"
+                data-direct-header-back="true"
+                data-senior-keep-size="true"
                 onClick={() => onExitDirectView?.()}
-                className="min-h-[44px] px-3.5 rounded-xl bg-[#FAF8F4] dark:bg-white/6 border border-black/10 dark:border-white/12 hover:border-[#2F6B4F] text-[#1A2620] dark:text-[#EDF2EE] text-[15px] font-bold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                className="min-h-[40px] px-2.5 sm:px-3 rounded-xl bg-[#FAF8F4] dark:bg-white/6 border border-black/10 dark:border-white/12 hover:border-[#2F6B4F] text-[#1A2620] dark:text-[#EDF2EE] text-[13.5px] sm:text-[14px] font-bold inline-flex items-center gap-1 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
               >
                 <ArrowLeft className="w-4 h-4 shrink-0" />
                 <span>{isEn ? 'Back' : 'ย้อนกลับ'}</span>
               </button>
               <div
                 data-no-elderly-wrap="true"
-                className="min-w-0 flex-1 flex items-center gap-2"
+                className="min-w-0 flex-1 flex items-center gap-1.5 sm:gap-2"
               >
-                <span className="text-xl sm:text-2xl leading-none shrink-0" aria-hidden="true">
+                <span
+                  data-senior-keep-size="true"
+                  className="text-lg sm:text-xl leading-none shrink-0"
+                  aria-hidden="true"
+                >
                   {directView.emoji}
                 </span>
                 <h1
-                  className={`text-lg sm:text-xl font-bold leading-snug text-[#1A2620] dark:text-[#EDF2EE] ${
-                    directView.id === 'appointments'
-                      ? 'whitespace-nowrap'
-                      : 'whitespace-normal break-words'
-                  }`}
+                  data-direct-header-title="true"
+                  data-senior-keep-size="true"
+                  className="text-[17px] sm:text-xl font-bold leading-snug text-[#1A2620] dark:text-[#EDF2EE] whitespace-nowrap truncate"
                 >
                   {isEn ? directView.titleEn : directView.titleTh}
                 </h1>
@@ -1651,7 +1662,8 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
             <button
               type="button"
               onClick={() => {
-                setNotesInitialFolder(undefined);
+                setNotesInitialFolder('__hub__');
+                setNotesInitialFolderNonce((n) => n + 1);
                 setHorizon('notes');
               }}
               className={`min-h-[46px] px-3 rounded-xl text-[14px] font-semibold flex items-center justify-center gap-2 transition-colors whitespace-nowrap ${
@@ -2660,9 +2672,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
           <NotionNotesWorkspace
             directFeatureMode={Boolean(
               directView &&
-                (directView.id === 'shopping' ||
-                  directView.id === 'todo' ||
-                  directView.id === 'collection')
+                (directView.id === 'shopping' || directView.id === 'todo')
             )}
             entries={state.bujoEntries}
             folders={state.customFolders}
@@ -2753,12 +2763,22 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
         <div className="space-y-4">
           <AppointmentsView
             entries={state.bujoEntries}
+            calendarEvents={state.calendarEvents}
+            familyCalendarItems={familyRoom?.sharedCalendarItems || []}
             todayKey={todayKey}
             language={state.language}
             onEditEntry={(entry) => setEditingEntry(entry)}
             onToggleDone={(entry, occDateKey, nextDone) => {
               onUpdateBuJoStatus(entry.id, nextDone ? 'done' : 'open', undefined, occDateKey);
             }}
+            onDeleteCalendarEvent={onDeleteCalendarEvent}
+            onDeleteFamilyCalendarItem={
+              onDeleteFamilyCalendarItem
+                ? (itemId) => {
+                    void onDeleteFamilyCalendarItem(itemId);
+                  }
+                : undefined
+            }
             onOpenAddAppointment={onOpenAddAppointment}
           />
         </div>
@@ -2864,7 +2884,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
               <div className="space-y-0.5">
                 <div className="flex items-center justify-between gap-2">
                   <h2 className="text-sm sm:text-base font-semibold text-[#1D4461] dark:text-[#8BC0E8] break-words">
-                    {isEn ? '1. Pending Tasks' : '1. งานที่ค้างวันนี้'}
+                    {isEn ? '1. To-Do List & Pending Tasks' : '1. To-Do List & งานที่ค้างวันนี้'}
                   </h2>
                   <span className="text-xs font-mono-num text-[#4A6B82] dark:text-[#8FB0C9] whitespace-nowrap shrink-0">
                     {pendingTotalCount} {isEn ? 'open' : 'รายการ'}
@@ -3151,8 +3171,8 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                 </div>
               )}
 
-              {/* Subtle collapsible Completed Tasks */}
-              {completedTaskEntries.length > 0 && (
+              {/* Subtle collapsible Completed Tasks (includes both BuJo tasks and To-Do List items) */}
+              {(completedTaskEntries.length > 0 || completedDayTodos.length > 0) && (
                 <div className="pt-2 border-t border-[#1D4461]/10 dark:border-white/8">
                   <button
                     type="button"
@@ -3161,8 +3181,8 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                   >
                     <span>
                       {isEn
-                        ? `Completed (${completedTaskEntries.length})`
-                        : `ทำเสร็จแล้ว (${completedTaskEntries.length})`}
+                        ? `Completed (${completedTaskEntries.length + completedDayTodos.length})`
+                        : `ทำเสร็จแล้ว (${completedTaskEntries.length + completedDayTodos.length})`}
                     </span>
                     <ChevronDown
                       className={`w-3.5 h-3.5 transition-transform ${
@@ -3190,6 +3210,19 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                           </button>
                         </LongPressCard>
                       ))}
+                      {completedDayTodos.map((todo) => (
+                        <button
+                          key={`done-todo-${todo.id}`}
+                          type="button"
+                          onClick={() => onToggleTodoItem?.(todo.id)}
+                          className="w-full text-left flex items-center gap-2.5 py-1.5 text-sm line-through opacity-55"
+                        >
+                          <span className="w-5 h-5 rounded-md bg-[#2F6B4F] text-white flex items-center justify-center text-[11px] shrink-0">
+                            ✓
+                          </span>
+                          <span className="truncate">{todo.title}</span>
+                        </button>
+                      ))}
                     </div>
                   )}
                 </div>
@@ -3208,10 +3241,10 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
               <div className="flex items-center justify-between gap-2">
                 <h2 className="flex-1 min-w-0 text-sm sm:text-base font-semibold text-[#175B57] dark:text-[#7CD0CE] leading-snug">
                   {isEn ? (
-                    '2. Reminders & Schedule'
+                    '2. Appointments & Reminders Today'
                   ) : (
                     <>
-                      <span>2. โน้ตแจ้งเตือน &amp; นัดหมาย</span>
+                      <span>2. นัดหมาย &amp; แจ้งเตือน</span>
                       <span className="whitespace-nowrap">วันนี้</span>
                     </>
                   )}

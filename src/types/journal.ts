@@ -196,6 +196,7 @@ export interface BuJoEntry {
   mealPeriod?: 'breakfast' | 'lunch' | 'dinner' | 'snack';
   expenseAmount?: number; // Linked daily expense amount (auto-recorded to transactions)
   expenseCategory?: string; // Linked expense category
+  linkedTransactionId?: string; // Auto-synced FinanceTransaction id
   customProps?: Record<string, string | number | boolean>; // Mini-Notion custom database properties
   createdAt: string;
 }
@@ -474,6 +475,8 @@ export interface ShoppingItem {
   scope?: ShoppingScope;
   checked: boolean;
   expenseSynced?: boolean;
+  linkedTransactionId?: string;
+  familyHouseItemId?: string;
   createdAt: string;
 }
 

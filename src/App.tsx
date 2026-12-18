@@ -67,7 +67,10 @@ import { detectAdaptiveEmotionalTone } from './utils/sisterPsychology';
 import { ENABLE_GOOGLE_FIT_UI } from './utils/featureFlags';
 import {
   connectGoogleFitAccount,
+  downloadBackupFromGoogleDrive,
   fetchGoogleFitDailySummary,
+  findDriveBackupFile,
+  getActiveDriveToken,
   getAnyActiveWorkspaceToken,
   getMissingGoogleClientIdMessage,
   initGoogleWorkspaceAuth,
@@ -697,18 +700,24 @@ export default function App() {
               emoji: '✅',
               returnTab: defaultReturnTab,
             };
-          } else if (target.folder === 'collection' || target.folder === 'คลังของสะสม') {
+          } else if (
+            target.folder === '__hub__' ||
+            target.folder === 'collection' ||
+            target.folder === 'collections' ||
+            target.folder === 'vault' ||
+            target.folder === 'คลังข้อมูล'
+          ) {
             resolvedDirect = {
               id: 'collection',
               titleTh: 'คลังของสะสม',
-              titleEn: 'Collections',
+              titleEn: 'Collections & Vault',
               emoji: '🗂️',
               returnTab: defaultReturnTab,
             };
           } else {
             resolvedDirect = {
               id: 'collection',
-              titleTh: target.folder,
+              titleTh: target.folder === 'คอลเลกชัน & รีวิว' ? 'คลังของสะสม' : target.folder,
               titleEn: target.folder,
               emoji: '🗂️',
               returnTab: defaultReturnTab,
@@ -1819,13 +1828,34 @@ export default function App() {
           prev ? { ...prev, sharedHouseList: nextList, updatedAt: new Date().toISOString() } : prev
         );
       }
+      // Single Source of Truth: mirror shared family shopping item into state.shoppingList (scope: 'family')
+      if (item.kind === 'shopping' && newItem.title) {
+        addShoppingItem({
+          name: newItem.title,
+          category: 'home',
+          scope: 'family',
+          familyHouseItemId: newItem.id,
+        });
+      }
     },
-    [activeFamilyRoom, cloudFamilyRoom, effectiveFamilyUid, isFamilyCloudMode, setLocalFamilyRoom, state.userName]
+    [
+      activeFamilyRoom,
+      cloudFamilyRoom,
+      effectiveFamilyUid,
+      isFamilyCloudMode,
+      setLocalFamilyRoom,
+      state.userName,
+      state.language,
+      addShoppingItem,
+    ]
   );
 
   const handleToggleFamilyHouseItem = useCallback(
     async (itemId: string) => {
       if (!activeFamilyRoom) return;
+      const targetHouseItem = (activeFamilyRoom.sharedHouseList || []).find(
+        (it) => it.id === itemId
+      );
       const nextList = (activeFamilyRoom.sharedHouseList || []).map((it) =>
         it.id === itemId ? { ...it, checked: !it.checked } : it
       );
@@ -1836,13 +1866,34 @@ export default function App() {
           prev ? { ...prev, sharedHouseList: nextList, updatedAt: new Date().toISOString() } : prev
         );
       }
+      if (targetHouseItem?.kind === 'shopping') {
+        const linked = (state.shoppingList || []).find(
+          (s) =>
+            s.familyHouseItemId === itemId ||
+            (s.scope === 'family' &&
+              s.name.trim().toLowerCase() === targetHouseItem.title.trim().toLowerCase())
+        );
+        if (linked && linked.checked === targetHouseItem.checked) {
+          toggleShoppingItem(linked.id);
+        }
+      }
     },
-    [activeFamilyRoom, cloudFamilyRoom, isFamilyCloudMode, setLocalFamilyRoom]
+    [
+      activeFamilyRoom,
+      cloudFamilyRoom,
+      isFamilyCloudMode,
+      setLocalFamilyRoom,
+      state.shoppingList,
+      toggleShoppingItem,
+    ]
   );
 
   const handleDeleteFamilyHouseItem = useCallback(
     async (itemId: string) => {
       if (!activeFamilyRoom) return;
+      const targetHouseItem = (activeFamilyRoom.sharedHouseList || []).find(
+        (it) => it.id === itemId
+      );
       const nextList = (activeFamilyRoom.sharedHouseList || []).filter((it) => it.id !== itemId);
       if (isFamilyCloudMode && cloudFamilyRoom) {
         await persistCloudRoomExtras(cloudFamilyRoom.roomId, { sharedHouseList: nextList });
@@ -1851,9 +1902,165 @@ export default function App() {
           prev ? { ...prev, sharedHouseList: nextList, updatedAt: new Date().toISOString() } : prev
         );
       }
+      if (targetHouseItem?.kind === 'shopping') {
+        const linked = (state.shoppingList || []).find(
+          (s) =>
+            s.familyHouseItemId === itemId ||
+            (s.scope === 'family' &&
+              s.name.trim().toLowerCase() === targetHouseItem.title.trim().toLowerCase())
+        );
+        if (linked) {
+          deleteShoppingItem(linked.id);
+        }
+      }
     },
-    [activeFamilyRoom, cloudFamilyRoom, isFamilyCloudMode, setLocalFamilyRoom]
+    [
+      activeFamilyRoom,
+      cloudFamilyRoom,
+      isFamilyCloudMode,
+      setLocalFamilyRoom,
+      state.shoppingList,
+      deleteShoppingItem,
+    ]
   );
+
+  // Unified Shopping List actions: keep state.shoppingList (scope: 'family') in sync with Family Space sharedHouseList
+  const handleUnifiedAddShoppingItem = useCallback(
+    (item: Parameters<typeof addShoppingItem>[0]) => {
+      let familyHouseItemId = item.familyHouseItemId;
+      if (item.scope === 'family' && activeFamilyRoom && !familyHouseItemId) {
+        const authorName =
+          activeFamilyRoom.members?.[effectiveFamilyUid]?.displayName ||
+          state.userName ||
+          (state.language === 'en' ? 'Family Member' : 'สมาชิกบ้าน');
+        familyHouseItemId = `fhouse_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 5)}`;
+        const newHouseItem: FamilyHouseListItem = {
+          id: familyHouseItemId,
+          title: item.name.trim().slice(0, 100),
+          kind: 'shopping',
+          checked: Boolean(item.logExpenseNow && item.estimatedPrice && item.estimatedPrice > 0),
+          addedByName: authorName,
+          createdAt: new Date().toISOString(),
+        };
+        const nextList = [newHouseItem, ...(activeFamilyRoom.sharedHouseList || [])].slice(0, 80);
+        if (isFamilyCloudMode && cloudFamilyRoom) {
+          void persistCloudRoomExtras(cloudFamilyRoom.roomId, { sharedHouseList: nextList });
+        } else {
+          setLocalFamilyRoom((prev) =>
+            prev ? { ...prev, sharedHouseList: nextList, updatedAt: new Date().toISOString() } : prev
+          );
+        }
+      }
+      return addShoppingItem({ ...item, familyHouseItemId });
+    },
+    [
+      activeFamilyRoom,
+      cloudFamilyRoom,
+      effectiveFamilyUid,
+      isFamilyCloudMode,
+      setLocalFamilyRoom,
+      state.userName,
+      state.language,
+      addShoppingItem,
+    ]
+  );
+
+  const handleUnifiedToggleShoppingItem = useCallback(
+    (itemId: string) => {
+      const target = (state.shoppingList || []).find((s) => s.id === itemId);
+      toggleShoppingItem(itemId);
+      if (target?.scope === 'family' && activeFamilyRoom) {
+        const nextChecked = !target.checked;
+        const houseList = activeFamilyRoom.sharedHouseList || [];
+        const matchedIdx = houseList.findIndex(
+          (it) =>
+            it.kind === 'shopping' &&
+            ((target.familyHouseItemId && it.id === target.familyHouseItemId) ||
+              it.title.trim().toLowerCase() === target.name.trim().toLowerCase())
+        );
+        if (matchedIdx >= 0) {
+          const nextList = houseList.map((it, idx) =>
+            idx === matchedIdx ? { ...it, checked: nextChecked } : it
+          );
+          if (isFamilyCloudMode && cloudFamilyRoom) {
+            void persistCloudRoomExtras(cloudFamilyRoom.roomId, { sharedHouseList: nextList });
+          } else {
+            setLocalFamilyRoom((prev) =>
+              prev ? { ...prev, sharedHouseList: nextList, updatedAt: new Date().toISOString() } : prev
+            );
+          }
+        }
+      }
+    },
+    [
+      state.shoppingList,
+      toggleShoppingItem,
+      activeFamilyRoom,
+      cloudFamilyRoom,
+      isFamilyCloudMode,
+      setLocalFamilyRoom,
+    ]
+  );
+
+  const handleUnifiedDeleteShoppingItem = useCallback(
+    (itemId: string) => {
+      const target = (state.shoppingList || []).find((s) => s.id === itemId);
+      deleteShoppingItem(itemId);
+      if (target?.scope === 'family' && activeFamilyRoom) {
+        const houseList = activeFamilyRoom.sharedHouseList || [];
+        const nextList = houseList.filter(
+          (it) =>
+            !(
+              it.kind === 'shopping' &&
+              ((target.familyHouseItemId && it.id === target.familyHouseItemId) ||
+                it.title.trim().toLowerCase() === target.name.trim().toLowerCase())
+            )
+        );
+        if (nextList.length !== houseList.length) {
+          if (isFamilyCloudMode && cloudFamilyRoom) {
+            void persistCloudRoomExtras(cloudFamilyRoom.roomId, { sharedHouseList: nextList });
+          } else {
+            setLocalFamilyRoom((prev) =>
+              prev ? { ...prev, sharedHouseList: nextList, updatedAt: new Date().toISOString() } : prev
+            );
+          }
+        }
+      }
+    },
+    [
+      state.shoppingList,
+      deleteShoppingItem,
+      activeFamilyRoom,
+      cloudFamilyRoom,
+      isFamilyCloudMode,
+      setLocalFamilyRoom,
+    ]
+  );
+
+  // Mirror any incoming cloud Family Space shopping items into state.shoppingList (scope: 'family')
+  useEffect(() => {
+    const sharedShopping = (cloudFamilyRoom?.sharedHouseList || []).filter(
+      (it) => it.kind === 'shopping' && it.title?.trim()
+    );
+    if (sharedShopping.length === 0) return;
+    sharedShopping.forEach((fItem) => {
+      const exists = (state.shoppingList || []).some(
+        (s) =>
+          s.familyHouseItemId === fItem.id ||
+          (s.scope === 'family' &&
+            s.name.trim().toLowerCase() === fItem.title.trim().toLowerCase())
+      );
+      if (!exists) {
+        addShoppingItem({
+          name: fItem.title.trim(),
+          category: 'home',
+          scope: 'family',
+          checked: Boolean(fItem.checked),
+          familyHouseItemId: fItem.id,
+        });
+      }
+    });
+  }, [cloudFamilyRoom?.sharedHouseList, state.shoppingList, addShoppingItem]);
 
   const handleCareFamilyCat = useCallback(
     async (secretId: SecretCatId, action: 'pet' | 'treat') => {
@@ -2325,6 +2532,58 @@ export default function App() {
             : 'เข้าสู่ระบบและซิงก์ข้อมูลจาก Cloud เรียบร้อยแล้ว',
           profile.email
         );
+      } else if (options?.fromOnboarding) {
+        // Fallback during Onboarding: if Firestore Cloud has no backup yet, check Google Drive directly
+        let restoredFromDrive = false;
+        try {
+          const driveToken = getActiveDriveToken();
+          if (driveToken) {
+            const driveFile = await findDriveBackupFile(driveToken, cur.driveBackupFileId);
+            if (driveFile) {
+              const rawText = await downloadBackupFromGoogleDrive(driveToken, driveFile.id);
+              const parsed = JSON.parse(rawText) as AppState;
+              if (parsed && typeof parsed === 'object' && Array.isArray(parsed.goals)) {
+                restoreState({
+                  ...parsed,
+                  cloudSyncEnabled: true,
+                  cloudAccountEmail: profile.email,
+                  driveBackupFileId: driveFile.id,
+                });
+                try {
+                  localStorage.setItem(LANGUAGE_CHOSEN_KEY, parsed.language || cur.language);
+                  localStorage.setItem(HAS_SELECTED_INITIAL_FONT_KEY, 'true');
+                  localStorage.setItem(ONBOARDING_COMPLETED_KEY, 'true');
+                } catch {
+                  // ignore storage errors
+                }
+                dismissWelcomeOnboarding();
+                markTutorialSeen();
+                setInitialFontModalOpen(false);
+                setOnboardingModalOpen(false);
+                setActiveTab('dashboard');
+                restoredFromDrive = true;
+                showActionToast(
+                  cur.language === 'en'
+                    ? 'Restored backup from Google Drive'
+                    : 'กู้คืนข้อมูลจาก Google Drive เรียบร้อยแล้ว',
+                  profile.email
+                );
+              }
+            }
+          }
+        } catch {
+          // best-effort Drive check during onboarding
+        }
+        if (!restoredFromDrive) {
+          showActionToast(
+            cur.language === 'en'
+              ? 'Signed in with Google (No backup found yet)'
+              : 'เชื่อมต่อ Google แล้ว (ยังไม่พบข้อมูลสำรองเดิม)',
+            cur.language === 'en'
+              ? `Connected ${profile.email}. You can continue setup or restore from Drive in Settings.`
+              : `เชื่อมต่อ ${profile.email} เรียบร้อย ตั้งค่าเริ่มต้นต่อ หรือกู้คืนไฟล์จาก Drive ในหน้าตั้งค่าได้ค่ะ`
+          );
+        }
       } else {
         const mergedState: AppState = {
           ...cur,
@@ -2359,7 +2618,7 @@ export default function App() {
 
   const handleSignInCloud = useCallback(
     async (options?: { fromOnboarding?: boolean }) => {
-      if (!isPro) {
+      if (!isPro && !options?.fromOnboarding) {
         return;
       }
       if (cloudSyncBusyRef.current) return;
@@ -4131,10 +4390,10 @@ export default function App() {
             onDeleteCalendarEvent={deleteCalendarEvent}
             onAddCustomActivity={addCustomActivity}
             onDeleteCustomActivity={deleteCustomActivity}
-            onAddShoppingItem={addShoppingItem}
+            onAddShoppingItem={handleUnifiedAddShoppingItem}
             onUpdateShoppingItem={updateShoppingItem}
-            onToggleShoppingItem={toggleShoppingItem}
-            onDeleteShoppingItem={deleteShoppingItem}
+            onToggleShoppingItem={handleUnifiedToggleShoppingItem}
+            onDeleteShoppingItem={handleUnifiedDeleteShoppingItem}
             onClearCheckedShoppingItems={clearCheckedShoppingItems}
             onAddCustomTag={addCustomTag}
             onAddTodoItem={addTodoItem}
@@ -4264,7 +4523,7 @@ export default function App() {
                 openPlannerTarget({ horizon: 'appointments' }, 'more')
               }
               onOpenCollections={() =>
-                openPlannerTarget({ horizon: 'notes', folder: 'collection' }, 'more')
+                openPlannerTarget({ horizon: 'notes', folder: '__hub__' }, 'more')
               }
               onOpenFinance={() => openPlannerTarget({ horizon: 'finance' }, 'more')}
               onOpenMood={() => openPlannerTarget({ horizon: 'mood' }, 'more')}
@@ -4592,9 +4851,9 @@ export default function App() {
               <span className="w-7 h-7 rounded-xl bg-[#2F6B4F]/12 text-[#2F6B4F] dark:text-[#7AC49D] flex items-center justify-center shrink-0">
                 <NotebookPen className="w-4 h-4" />
               </span>
-              <span className="truncate">{isEn ? 'Write Note / Task' : 'จดบันทึก'}</span>
+              <span className="truncate">{isEn ? 'Write in Diary' : 'จดบันทึก (สมุดไดอารี่)'}</span>
             </button>
-            {/* 2. รายรับ-รายจ่าย */}
+            {/* 2. การเงิน & รายงาน */}
             <button
               type="button"
               onClick={() => {
@@ -4607,9 +4866,9 @@ export default function App() {
               <span className="w-7 h-7 rounded-xl bg-emerald-500/12 text-emerald-600 dark:text-emerald-300 flex items-center justify-center shrink-0">
                 <Wallet className="w-4 h-4" />
               </span>
-              <span className="truncate">{isEn ? 'Income / Expense' : 'รายรับ-รายจ่าย'}</span>
+              <span className="truncate">{isEn ? 'Finance & Reports' : 'การเงิน & รายงาน'}</span>
             </button>
-            {/* 3. อารมณ์ / รอบเดือน */}
+            {/* 3. อารมณ์ & รอบเดือน */}
             <button
               type="button"
               onClick={() => {
@@ -4624,8 +4883,8 @@ export default function App() {
               <span className="truncate">
                 {state.periodSettings?.enabled !== false
                   ? isEn
-                    ? 'Mood / Period'
-                    : 'อารมณ์ / รอบเดือน'
+                    ? 'Mood & Cycle'
+                    : 'อารมณ์ & รอบเดือน'
                   : isEn
                   ? 'Daily Mood'
                   : 'บันทึกอารมณ์'}
@@ -4682,7 +4941,7 @@ export default function App() {
               <span className="w-7 h-7 rounded-xl bg-indigo-500/12 text-indigo-600 dark:text-indigo-300 flex items-center justify-center shrink-0">
                 <FolderPlus className="w-4 h-4" />
               </span>
-              <span className="truncate">{isEn ? 'New Database' : 'สร้างคลังข้อมูล'}</span>
+              <span className="truncate">{isEn ? 'New Vault Folder' : 'สร้างคลังข้อมูลใหม่'}</span>
             </button>
             {/* 6. บันทึกด้วยเสียง */}
             <button
@@ -5029,11 +5288,11 @@ export default function App() {
               : saved.tags && saved.tags.length > 0
               ? saved.tags.map((tg) => `#${tg}`).join(' ')
               : isEn
-              ? `Added to Smart Journal (${displaySlashDate})`
-              : `เพิ่มเข้าไปในสมุดบันทึกวันที่ ${displaySlashDate} แล้ว`,
+              ? `Added to Diary (${displaySlashDate})`
+              : `เพิ่มเข้าไปในสมุดไดอารี่วันที่ ${displaySlashDate} แล้ว`,
             'default',
             {
-              label: isEn ? 'View in Journal' : 'ดูในสมุดบันทึก',
+              label: isEn ? 'View in Diary' : 'ดูในสมุดไดอารี่',
               onClick: () => {
                 const targetDate = entry.date || todayKey;
                 setPlannerSelectedDate(targetDate);
@@ -5058,7 +5317,7 @@ export default function App() {
             entry.content.slice(0, 60),
             'default',
             {
-              label: isEn ? 'View in Journal' : 'ดูในสมุดบันทึก',
+              label: isEn ? 'View in Diary' : 'ดูในสมุดไดอารี่',
               onClick: () => {
                 setPlannerSelectedDate(targetDate);
                 setPlannerLaunchTarget({ horizon: 'day', date: targetDate });
@@ -5090,7 +5349,7 @@ export default function App() {
             breakdown,
             'default',
             {
-              label: isEn ? 'View in Journal' : 'ดูในสมุดบันทึก',
+              label: isEn ? 'View in Diary' : 'ดูในสมุดไดอารี่',
               onClick: () => {
                 setPlannerSelectedDate(targetDate);
                 openPlannerTarget(
@@ -5395,6 +5654,7 @@ export default function App() {
         isPro={isPro}
         onRequestPro={openProPaywall}
         onSaveHealthToDiary={handleSaveHealthSummaryToDiary}
+        onActionToast={showActionToast}
       />
 
       <TarotModal

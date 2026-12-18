@@ -128,39 +128,62 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
       },
       {
         id: 'card-notes-lib',
-        title: isEn ? 'Notes & Folders (Smart Journal)' : 'คลังโน้ต & โฟลเดอร์ (Smart Journal)',
+        title: isEn ? 'Diary' : 'สมุดไดอารี่',
         subtitle: isEn
-          ? 'Search past notes, folders, pins, and reminders'
-          : 'ค้นหาโน้ตย้อนหลัง จัดโฟลเดอร์ ปักหมุด แจ้งเตือน',
-        keywords: ['โน้ต', 'โน้ต', 'โฟลเดอร์', 'สมุด', 'notes', 'folder', 'journal', 'ค้นหา'],
-        action: () => onOpenPlannerTarget({ horizon: 'notes', searchQuery }),
+          ? 'Daily journal, timeline, notes, pins, and past history'
+          : 'บันทึกประจำวัน ไทม์ไลน์ โน้ตย้อนหลัง และแท็กทั้งหมด',
+        keywords: ['ไดอารี่', 'สมุดไดอารี่', 'สมุดบันทึก', 'โน้ต', 'โฟลเดอร์', 'diary', 'notes', 'journal'],
+        action: () => onOpenPlannerTarget({ horizon: 'day' }),
+      },
+      {
+        id: 'card-appointments',
+        title: isEn ? 'Appointments' : 'นัดหมาย',
+        subtitle: isEn
+          ? 'Personal appointments, recurring reminders, calendar & family events'
+          : 'นัดหมายส่วนตัว กิจวัตรเตือนซ้ำ ปฏิทิน และนัดหมายครอบครัว',
+        keywords: ['นัดหมาย', 'แจ้งเตือน', 'ปฏิทิน', 'เตือนซ้ำ', 'appointment', 'reminder', 'calendar'],
+        action: () => onOpenPlannerTarget({ horizon: 'appointments' }),
       },
       {
         id: 'card-todo',
-        title: isEn ? 'To-Do List (Smart Journal)' : 'To-Do List (รายการสิ่งที่ต้องทำ)',
+        title: isEn ? 'To-Do List' : 'To-Do List',
         subtitle: isEn
-          ? 'Manage daily checklists, priorities, and #tags'
-          : 'จัดการเช็กลิสต์สิ่งที่ต้องทำ ระดับความสำคัญ และ #แท็ก',
-        keywords: ['todo', 'to-do', 'to do', 'checklist', 'สิ่งที่ต้องทำ', 'รายการงาน', 'เช็กลิสต์'],
+          ? 'Unified checklist synced with Diary tasks & project folders'
+          : 'เช็กลิสต์สิ่งที่ต้องทำ ซิงก์กับงานค้างวันนี้และโฟลเดอร์โปรเจกต์',
+        keywords: ['todo', 'to-do', 'to do', 'checklist', 'สิ่งที่ต้องทำ', 'งานที่ค้าง', 'โปรเจกต์'],
         action: () => onOpenPlannerTarget({ horizon: 'notes', folder: 'todo' }),
       },
       {
         id: 'card-shopping',
-        title: isEn ? 'Shopping List' : 'ช้อปปิ้งลิสต์ (Shopping List)',
+        title: isEn ? 'Shopping List' : 'ช้อปปิ้งลิสต์',
         subtitle: isEn
-          ? 'Track groceries, home essentials, and cat supplies'
-          : 'จดรายการของต้องซื้อ ของใช้ในบ้าน และของน้องแมว',
-        keywords: ['ซื้อของ', 'ช้อปปิ้ง', 'shopping', 'list', 'ของใช้', 'ตลาด', 'ของกิน'],
+          ? 'Personal & shared household essentials synced with Finance'
+          : 'ของใช้ประจำวัน ส่วนตัว & ส่วนกลางครอบครัว ซิงก์การเงินอัตโนมัติ',
+        keywords: ['ซื้อของ', 'ช้อปปิ้ง', 'ช้อปปิ้งลิสต์', 'shopping', 'list', 'ของใช้', 'ตลาด', 'ของกิน'],
         action: () => onOpenPlannerTarget({ horizon: 'notes', folder: 'shopping' }),
       },
       {
         id: 'card-collection',
-        title: isEn ? 'Collections' : 'คลังของสะสม (Collections)',
+        title: isEn ? 'Collections' : 'คลังของสะสม',
         subtitle: isEn
-          ? 'Organize books, cafes, reviews, and personal collections'
-          : 'เก็บรายการหนังสือ คาเฟ่ รีวิว และของสะสมส่วนตัว',
-        keywords: ['คลังของสะสม', 'ของสะสม', 'คอลเลกชัน', 'collection', 'หนังสือ', 'คาเฟ่', 'รีวิว'],
-        action: () => onOpenPlannerTarget({ horizon: 'notes', folder: 'collection' }),
+          ? 'All Vault folders, collectibles, reviews, and Wishlist'
+          : 'ศูนย์รวมคลังข้อมูลทุกโฟลเดอร์ ของสะสม รีวิว และลิสต์ของอยากได้',
+        keywords: [
+          'คลังข้อมูล',
+          'คลังของสะสม',
+          'ของสะสม',
+          'คอลเลกชัน',
+          'ลิสต์ของอยากได้',
+          'อยากได้',
+          'wishlist',
+          'โฟลเดอร์',
+          'vault',
+          'collection',
+          'หนังสือ',
+          'คาเฟ่',
+          'รีวิว',
+        ],
+        action: () => onOpenPlannerTarget({ horizon: 'notes', folder: '__hub__' }),
       },
       {
         id: 'card-cats',
@@ -194,10 +217,10 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
       },
       {
         id: 'card-finance',
-        title: isEn ? 'Finance & Savings Summary' : 'สรุปการเงิน & บันทึกรายรับ-จ่าย',
+        title: isEn ? 'Finance & Reports' : 'การเงิน & รายงาน',
         subtitle: isEn
-          ? 'Savings, expenses, budget control, and income ledger'
-          : 'ออมเงิน งบประมาณ รายจ่าย และรายรับประจำช่วงเวลา',
+          ? 'Income, expenses, savings, budget & synced shopping/vault expenses'
+          : 'รายรับ-รายจ่าย เงินออม งบประมาณ และรายจ่ายพ่วงที่ซิงก์อัตโนมัติ',
         keywords: ['การเงิน', 'เงิน', 'ออมเงิน', 'งบประมาณ', 'รายจ่าย', 'รายรับ', 'finance', 'money', 'ledger', 'budget'],
         widgetId: 'quickCheckin',
         action: () => onOpenPlannerTarget({ horizon: 'finance' }),
@@ -260,6 +283,7 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
     const allFolders = Array.from(
       new Set([
         ...state.customFolders,
+        ...Object.keys(state.folderDatabases || {}),
         ...state.bujoEntries.map((e) => e.folder || 'หน้าหลัก'),
       ])
     );
@@ -269,7 +293,7 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
             f.toLowerCase().includes(q) ||
             getFolderLabel(f, 'en').toLowerCase().includes(q)
         )
-      : allFolders.slice(0, 8);
+      : allFolders.slice(0, 10);
 
     const tagCountMap = new Map<string, number>();
     for (const entry of state.bujoEntries) {
@@ -316,19 +340,26 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
             getTagLabel(tg, 'en').toLowerCase().includes(cleanQ) ||
             `#${tg.toLowerCase()}`.includes(q)
         );
+        const customPropsHit = Object.values(e.customProps || {}).some((v) =>
+          String(v ?? '').toLowerCase().includes(q)
+        );
+        const folderName = e.folder || 'หน้าหลัก';
         return (
           e.content.toLowerCase().includes(q) ||
           e.topic.toLowerCase().includes(q) ||
-          (e.folder || '').toLowerCase().includes(q) ||
+          folderName.toLowerCase().includes(q) ||
+          getFolderLabel(folderName, 'en').toLowerCase().includes(q) ||
+          (e.expenseCategory || '').toLowerCase().includes(q) ||
           e.date.includes(q) ||
-          tagHit
+          tagHit ||
+          customPropsHit
         );
       })
       .sort((a, b) => {
         if (Boolean(a.pinned) !== Boolean(b.pinned)) return a.pinned ? -1 : 1;
         return b.date.localeCompare(a.date);
       })
-      .slice(0, q ? 12 : 5);
+      .slice(0, q ? 16 : 6);
 
     const matchedTodos = q
       ? [...(state.todoList || [])]
@@ -389,6 +420,7 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
     cardShortcuts,
     orderedGoals,
     state.customFolders,
+    state.folderDatabases,
     state.customTags,
     state.bujoEntries,
     state.todoList,

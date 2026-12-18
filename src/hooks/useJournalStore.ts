@@ -552,29 +552,174 @@ function migrateState(rawInput: Partial<AppState> | null | undefined): AppState 
     Array.isArray(parsed.dashboardConfig) ? parsed.dashboardConfig : undefined
   );
 
+  const normalizeFolderAlias = (name?: string): string | undefined => {
+    if (!name) return name;
+    const trimmed = name.trim();
+    if (!trimmed) return undefined;
+    if (trimmed === 'สุขภาพและความดัน') return 'สุขภาพ';
+    if (trimmed === 'คอลเลกชัน & รีวิว' || trimmed === 'Collection & Reviews') {
+      return 'คลังของสะสม';
+    }
+    return trimmed;
+  };
+
   const rawFolders =
     Array.isArray(parsed.customFolders) && parsed.customFolders.length > 0
       ? parsed.customFolders
       : DEFAULT_NOTION_FOLDERS;
   const normalizedFolders = Array.from(
-    new Set(rawFolders.map((f) => (f === 'สุขภาพและความดัน' ? 'สุขภาพ' : f)))
+    new Set(
+      rawFolders
+        .map((f) => normalizeFolderAlias(typeof f === 'string' ? f : undefined))
+        .filter((f): f is string => Boolean(f))
+    )
   );
+  if (!normalizedFolders.includes('คลังของสะสม')) {
+    const insertIdx = normalizedFolders.indexOf('หน้าหลัก') >= 0 ? 1 : 0;
+    normalizedFolders.splice(insertIdx, 0, 'คลังของสะสม');
+  }
 
+  const rawFolderDatabases = isPlainObject(parsed.folderDatabases)
+    ? (parsed.folderDatabases as Record<string, FolderDatabaseConfig>)
+    : {};
+  const normalizedFolderDatabases: Record<string, FolderDatabaseConfig> = {};
+  Object.entries(rawFolderDatabases).forEach(([rawKey, cfg]) => {
+    if (!isPlainObject(cfg)) return;
+    const targetKey = normalizeFolderAlias(rawKey) || rawKey;
+    const existingCfg = normalizedFolderDatabases[targetKey];
+    if (!existingCfg) {
+      normalizedFolderDatabases[targetKey] = cfg;
+    } else {
+      const mergedFields = [...(existingCfg.fields || [])];
+      const existingIds = new Set(mergedFields.map((f) => f.id));
+      for (const f of cfg.fields || []) {
+        if (!existingIds.has(f.id)) {
+          mergedFields.push(f);
+          existingIds.add(f.id);
+        }
+      }
+      normalizedFolderDatabases[targetKey] = {
+        ...existingCfg,
+        fields: mergedFields,
+      };
+    }
+  });
+
+  const normalizedTransactions: FinanceTransaction[] = Array.isArray(parsed.transactions)
+    ? parsed.transactions.filter((tx: unknown): tx is FinanceTransaction => isPlainObject(tx))
+    : [];
+
+  const claimedTxIds = new Set<string>();
   const rawEntries: BuJoEntry[] = (
     Array.isArray(parsed.bujoEntries) ? parsed.bujoEntries : initial.bujoEntries
   )
     .filter((entry: unknown): entry is BuJoEntry => isPlainObject(entry))
-    .map((entry: BuJoEntry, idx: number) => ({
-      ...entry,
-      id: typeof entry.id === 'string' && entry.id ? entry.id : `bujo-migrated-${idx}`,
-      date: typeof entry.date === 'string' && entry.date ? entry.date : todayKey,
-      content: typeof entry.content === 'string' ? entry.content : '',
-      tags: Array.isArray(entry.tags)
-        ? entry.tags.filter((t): t is string => typeof t === 'string')
-        : [],
-      folder: entry.folder === 'สุขภาพและความดัน' ? 'สุขภาพ' : entry.folder,
-      topic: entry.topic === 'สุขภาพและความดัน' ? 'สุขภาพ' : entry.topic,
-    }));
+    .map((entry: BuJoEntry, idx: number) => {
+      const folder = normalizeFolderAlias(entry.folder);
+      const folderCfg = folder ? normalizedFolderDatabases[folder] : undefined;
+      // Migrate entries inside To-Do template folders from generic 'note' -> 'task' so they sync with To-Do List
+      const normalizedType =
+        entry.type === 'note' && folderCfg?.templateId === 'todo' ? 'task' : entry.type;
+      let linkedTransactionId = entry.linkedTransactionId;
+      if (linkedTransactionId) {
+        claimedTxIds.add(linkedTransactionId);
+      } else if (entry.expenseAmount && entry.expenseAmount > 0) {
+        const entryTitle = (entry.content || '').trim().split('\n')[0]?.trim() || '';
+        const matched = normalizedTransactions.find(
+          (tx) =>
+            !claimedTxIds.has(tx.id) &&
+            tx.type === 'expense' &&
+            tx.date === (entry.date || todayKey) &&
+            tx.amount === entry.expenseAmount &&
+            (tx.note === (entry.content || '').trim() ||
+              (entryTitle && tx.note === entryTitle))
+        );
+        if (matched) {
+          linkedTransactionId = matched.id;
+          claimedTxIds.add(matched.id);
+        }
+      }
+      return {
+        ...entry,
+        type: normalizedType,
+        id: typeof entry.id === 'string' && entry.id ? entry.id : `bujo-migrated-${idx}`,
+        date: typeof entry.date === 'string' && entry.date ? entry.date : todayKey,
+        content: typeof entry.content === 'string' ? entry.content : '',
+        tags: Array.isArray(entry.tags)
+          ? entry.tags.filter((t): t is string => typeof t === 'string')
+          : [],
+        folder,
+        topic: normalizeFolderAlias(entry.topic) || entry.topic,
+        ...(linkedTransactionId ? { linkedTransactionId } : {}),
+      };
+    });
+
+  // Migrate Shopping List: backfill linkedTransactionId + merge legacy localFamilyRoom.sharedHouseList (kind === 'shopping')
+  const baseShoppingList: ShoppingItem[] = (
+    Array.isArray(parsed.shoppingList)
+      ? parsed.shoppingList.filter((item: unknown): item is ShoppingItem => isPlainObject(item))
+      : initial.shoppingList
+  ).map((item) => {
+    let linkedTransactionId = item.linkedTransactionId;
+    if (linkedTransactionId) {
+      claimedTxIds.add(linkedTransactionId);
+    } else if (item.expenseSynced && item.estimatedPrice && item.estimatedPrice > 0) {
+      const expectedNote = item.quantity ? `${item.name} (${item.quantity})` : item.name;
+      const matched = normalizedTransactions.find(
+        (tx) =>
+          !claimedTxIds.has(tx.id) &&
+          tx.type === 'expense' &&
+          tx.amount === item.estimatedPrice &&
+          (tx.note === expectedNote || tx.note === item.name)
+      );
+      if (matched) {
+        linkedTransactionId = matched.id;
+        claimedTxIds.add(matched.id);
+      }
+    }
+    return {
+      ...item,
+      scope: item.scope === 'family' ? 'family' : 'personal',
+      ...(linkedTransactionId ? { linkedTransactionId } : {}),
+    };
+  });
+
+  const legacyFamilyHouseList = isPlainObject(parsed.localFamilyRoom) &&
+    Array.isArray((parsed.localFamilyRoom as any).sharedHouseList)
+    ? ((parsed.localFamilyRoom as any).sharedHouseList as Array<{
+        id?: string;
+        title?: string;
+        kind?: string;
+        checked?: boolean;
+        createdAt?: string;
+      }>)
+    : [];
+
+  const migratedShoppingList: ShoppingItem[] = [...baseShoppingList];
+  for (const fItem of legacyFamilyHouseList) {
+    if (!fItem || fItem.kind !== 'shopping' || !fItem.title?.trim()) continue;
+    const cleanTitle = fItem.title.trim();
+    const alreadyExists = migratedShoppingList.some(
+      (s) =>
+        (fItem.id && s.familyHouseItemId === fItem.id) ||
+        (s.scope === 'family' && s.name.trim().toLowerCase() === cleanTitle.toLowerCase())
+    );
+    if (!alreadyExists) {
+      migratedShoppingList.push({
+        id: `shop-fam-${fItem.id || Math.random().toString(36).slice(2, 8)}`,
+        name: cleanTitle,
+        category: 'home',
+        scope: 'family',
+        checked: Boolean(fItem.checked),
+        expenseSynced: false,
+        familyHouseItemId: fItem.id,
+        createdAt:
+          typeof fItem.createdAt === 'string' && fItem.createdAt.length >= 10
+            ? fItem.createdAt.slice(0, 10)
+            : todayKey,
+      });
+    }
+  }
 
   // Automatic rollover: if user took no action on unfinished tasks from past days, carry them over to today automatically
   // Never force makeup work for tasks scheduled on a Rest Day
@@ -703,9 +848,7 @@ function migrateState(rawInput: Partial<AppState> | null | undefined): AppState 
     cats: normalizedCats,
     dailyLogs: rawDailyLogs,
     bujoEntries: normalizedBujoEntries,
-    transactions: Array.isArray(parsed.transactions)
-      ? parsed.transactions.filter((tx: unknown): tx is FinanceTransaction => isPlainObject(tx))
-      : [],
+    transactions: normalizedTransactions,
     emailAccounts: Array.isArray(parsed.emailAccounts)
       ? parsed.emailAccounts.filter((acc: unknown): acc is ConnectedEmailAccount =>
           isPlainObject(acc)
@@ -721,9 +864,7 @@ function migrateState(rawInput: Partial<AppState> | null | undefined): AppState 
     todoList: Array.isArray(parsed.todoList)
       ? parsed.todoList.filter((item: unknown): item is TodoItem => isPlainObject(item))
       : initial.todoList,
-    shoppingList: Array.isArray(parsed.shoppingList)
-      ? parsed.shoppingList.filter((item: unknown): item is ShoppingItem => isPlainObject(item))
-      : initial.shoppingList,
+    shoppingList: migratedShoppingList,
     privacy: (() => {
       const localPinHash = readStoredAppPinHash();
       const rawHash = isValidPinHash((rawPrivacy as any).pinHash)
@@ -759,9 +900,7 @@ function migrateState(rawInput: Partial<AppState> | null | undefined): AppState 
         ? (parsed.timePeriodSchedule as Partial<TimePeriodSchedule>)
         : undefined
     ),
-    folderDatabases: isPlainObject(parsed.folderDatabases)
-      ? (parsed.folderDatabases as Record<string, FolderDatabaseConfig>)
-      : {},
+    folderDatabases: normalizedFolderDatabases,
     snoozedGoalsUntil: isPlainObject(parsed.snoozedGoalsUntil)
       ? (parsed.snoozedGoalsUntil as Record<string, string>)
       : {},
@@ -2900,7 +3039,13 @@ export function useJournalStore() {
   const addBuJoEntry = useCallback(
     (entry: Omit<BuJoEntry, 'id' | 'createdAt' | 'status'>) => {
       const today = getLogicalTodayKey();
-      const folderName = entry.folder?.trim() || 'หน้าหลัก';
+      const rawFolderName = entry.folder?.trim() || 'หน้าหลัก';
+      const folderName =
+        rawFolderName === 'คอลเลกชัน & รีวิว' || rawFolderName === 'Collection & Reviews'
+          ? 'คลังของสะสม'
+          : rawFolderName === 'สุขภาพและความดัน'
+          ? 'สุขภาพ'
+          : rawFolderName;
       const detectedMealPeriod =
         entry.type === 'meal'
           ? detectMealPeriod(entry.content, entry.mealPeriod)
@@ -2938,12 +3083,17 @@ export function useJournalStore() {
               expenseAmount: validExpenseAmount,
             });
 
+      const linkedTxId = validExpenseAmount
+        ? `tx-note-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`
+        : undefined;
+
       const newEntry: BuJoEntry = {
         ...entry,
         folder: folderName,
         mealPeriod: detectedMealPeriod,
         expenseAmount: validExpenseAmount,
         expenseCategory: resolvedExpenseCategory,
+        linkedTransactionId: linkedTxId,
         tags: cleanedTags.length > 0 ? cleanedTags : undefined,
         reminderDate: entry.reminderEnabled
           ? entry.reminderDate || entry.date
@@ -2983,16 +3133,17 @@ export function useJournalStore() {
       };
 
       setState((prev) => {
-        const autoTx: FinanceTransaction | null = validExpenseAmount
-          ? {
-              id: `tx-note-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
-              date: entry.date || today,
-              type: 'expense',
-              amount: validExpenseAmount,
-              category: resolvedExpenseCategory || 'ค่าใช้จ่ายทั่วไป',
-              note: entry.content,
-            }
-          : null;
+        const autoTx: FinanceTransaction | null =
+          validExpenseAmount && linkedTxId
+            ? {
+                id: linkedTxId,
+                date: entry.date || today,
+                type: 'expense',
+                amount: validExpenseAmount,
+                category: resolvedExpenseCategory || 'ค่าใช้จ่ายทั่วไป',
+                note: entry.content,
+              }
+            : null;
 
         const entryDateKey = entry.date || today;
         const entryHaystack = `${entry.topic || ''} ${folderName} ${entry.content || ''} ${cleanedTags.join(' ')}`;
@@ -3100,13 +3251,23 @@ export function useJournalStore() {
     ) => {
       setState((prev) => {
         const existing = prev.bujoEntries.find((e) => e.id === id);
-        const nextFolder = patch.folder?.trim();
+        const rawNextFolder = patch.folder?.trim();
+        const nextFolder =
+          rawNextFolder === 'คอลเลกชัน & รีวิว' || rawNextFolder === 'Collection & Reviews'
+            ? 'คลังของสะสม'
+            : rawNextFolder === 'สุขภาพและความดัน'
+            ? 'สุขภาพ'
+            : rawNextFolder;
         const cleanedTags = patch.tags
           ? Array.from(new Set(patch.tags.map((t) => t.trim().replace(/^#/, '')).filter(Boolean)))
           : undefined;
-        const nextPatch = cleanedTags !== undefined ? { ...patch, tags: cleanedTags } : patch;
+        const nextPatchBase = {
+          ...patch,
+          ...(nextFolder !== undefined ? { folder: nextFolder } : {}),
+          ...(cleanedTags !== undefined ? { tags: cleanedTags } : {}),
+        };
 
-        // If user newly adds an expense amount while editing an entry that didn't have one before, log it to that day's expenses
+        // Full two-way relation sync for linked expense (create / update / remove in Finance & Reports)
         const prevAmt = existing?.expenseAmount || 0;
         const nextAmt =
           patch.expenseAmount !== undefined
@@ -3114,29 +3275,92 @@ export function useJournalStore() {
               ? patch.expenseAmount
               : 0
             : prevAmt;
-        const shouldAutoLogTx = existing && prevAmt === 0 && nextAmt > 0;
-        const autoTx: FinanceTransaction | null = shouldAutoLogTx
-          ? {
-              id: `tx-edit-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
-              date: patch.date || existing.date || formatLocalDateKey(),
-              type: 'expense',
-              amount: nextAmt,
-              category:
-                patch.expenseCategory ||
-                inferDefaultExpenseCategory({
-                  type: patch.type || existing.type,
-                  folder: nextFolder || existing.folder,
-                  topic: patch.topic || existing.topic,
-                  content: patch.content || existing.content,
-                }),
-              note: patch.content || existing.content,
+
+        let nextTransactions = prev.transactions;
+        let nextLinkedTxId: string | undefined = existing?.linkedTransactionId;
+        let newlyCreatedTxDate: string | null = null;
+
+        if (existing) {
+          const matchedTx =
+            (existing.linkedTransactionId
+              ? prev.transactions.find((tx) => tx.id === existing.linkedTransactionId)
+              : undefined) ||
+            (prevAmt > 0
+              ? prev.transactions.find(
+                  (tx) =>
+                    tx.type === 'expense' &&
+                    tx.date === existing.date &&
+                    tx.amount === prevAmt &&
+                    tx.note === existing.content
+                )
+              : undefined);
+
+          const resolvedDate = patch.date || existing.date || formatLocalDateKey();
+          const resolvedNote = patch.content !== undefined ? patch.content : existing.content;
+          const resolvedCat =
+            patch.expenseCategory ||
+            existing.expenseCategory ||
+            inferDefaultExpenseCategory({
+              type: patch.type || existing.type,
+              folder: nextFolder || existing.folder,
+              topic: patch.topic || existing.topic,
+              content: resolvedNote,
+            });
+
+          if (nextAmt > 0) {
+            if (matchedTx) {
+              nextLinkedTxId = matchedTx.id;
+              nextTransactions = prev.transactions.map((tx) =>
+                tx.id === matchedTx.id
+                  ? {
+                      ...tx,
+                      date: resolvedDate,
+                      amount: nextAmt,
+                      category: resolvedCat,
+                      note: resolvedNote,
+                    }
+                  : tx
+              );
+            } else {
+              const newTxId = `tx-edit-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`;
+              const autoTx: FinanceTransaction = {
+                id: newTxId,
+                date: resolvedDate,
+                type: 'expense',
+                amount: nextAmt,
+                category: resolvedCat,
+                note: resolvedNote,
+              };
+              nextLinkedTxId = newTxId;
+              nextTransactions = [autoTx, ...prev.transactions];
+              newlyCreatedTxDate = resolvedDate;
             }
-          : null;
+          } else if (patch.expenseAmount !== undefined) {
+            // User explicitly cleared the linked expense
+            if (matchedTx) {
+              nextTransactions = prev.transactions.filter((tx) => tx.id !== matchedTx.id);
+            }
+            nextLinkedTxId = undefined;
+          }
+        }
+
+        const nextPatch = {
+          ...nextPatchBase,
+          ...(patch.expenseAmount !== undefined
+            ? {
+                expenseAmount: nextAmt > 0 ? nextAmt : undefined,
+                expenseCategory: nextAmt > 0 ? nextPatchBase.expenseCategory : undefined,
+                linkedTransactionId: nextLinkedTxId,
+              }
+            : nextLinkedTxId !== existing?.linkedTransactionId
+            ? { linkedTransactionId: nextLinkedTxId }
+            : {}),
+        };
 
         let nextState: AppState = {
           ...prev,
           bujoEntries: prev.bujoEntries.map((e) => (e.id === id ? { ...e, ...nextPatch } : e)),
-          transactions: autoTx ? [autoTx, ...prev.transactions] : prev.transactions,
+          transactions: nextTransactions,
           customFolders:
             nextFolder && !prev.customFolders.includes(nextFolder)
               ? [...prev.customFolders, nextFolder]
@@ -3147,8 +3371,8 @@ export function useJournalStore() {
               : prev.customTags,
         };
 
-        if (autoTx) {
-          const finLink = applySmartAutoLink(nextState, autoTx.date, 'finance_log');
+        if (newlyCreatedTxDate) {
+          const finLink = applySmartAutoLink(nextState, newlyCreatedTxDate, 'finance_log');
           nextState = finLink.nextState;
           if (finLink.triggered.length > 0) {
             const latest = finLink.triggered[0];
@@ -3348,10 +3572,17 @@ export function useJournalStore() {
   );
 
   const deleteBuJoEntry = useCallback((id: string) => {
-    setState((prev) => ({
-      ...prev,
-      bujoEntries: prev.bujoEntries.filter((e) => e.id !== id),
-    }));
+    setState((prev) => {
+      const target = prev.bujoEntries.find((e) => e.id === id);
+      const nextTransactions = target?.linkedTransactionId
+        ? prev.transactions.filter((tx) => tx.id !== target.linkedTransactionId)
+        : prev.transactions;
+      return {
+        ...prev,
+        bujoEntries: prev.bujoEntries.filter((e) => e.id !== id),
+        transactions: nextTransactions,
+      };
+    });
   }, []);
 
   const updateDailyLog = useCallback(
@@ -3643,12 +3874,53 @@ export function useJournalStore() {
       id: string,
       patch: Partial<Pick<FinanceTransaction, 'date' | 'type' | 'amount' | 'category' | 'note'>>
     ) => {
-      setState((prev) => ({
-        ...prev,
-        transactions: prev.transactions.map((tx) =>
-          tx.id === id ? { ...tx, ...patch } : tx
-        ),
-      }));
+      setState((prev) => {
+        const prevTx = prev.transactions.find((t) => t.id === id);
+        if (!prevTx) return prev;
+        const nextTx: FinanceTransaction = { ...prevTx, ...patch };
+        const isStillExpense = nextTx.type === 'expense' && nextTx.amount > 0;
+
+        // 2-way reverse sync: update linked Vault / Journal entry card amount & category
+        const nextBujoEntries = prev.bujoEntries.map((entry) => {
+          if (entry.linkedTransactionId !== id) return entry;
+          if (!isStillExpense) {
+            return {
+              ...entry,
+              expenseAmount: undefined,
+              expenseCategory: undefined,
+              linkedTransactionId: undefined,
+            };
+          }
+          return {
+            ...entry,
+            expenseAmount: nextTx.amount,
+            expenseCategory: nextTx.category || entry.expenseCategory,
+          };
+        });
+
+        // 2-way reverse sync: update linked Shopping List item estimated price
+        const nextShoppingList = (prev.shoppingList || []).map((item) => {
+          if (item.linkedTransactionId !== id) return item;
+          if (!isStillExpense) {
+            return {
+              ...item,
+              linkedTransactionId: undefined,
+              expenseSynced: false,
+            };
+          }
+          return {
+            ...item,
+            estimatedPrice: nextTx.amount,
+          };
+        });
+
+        return {
+          ...prev,
+          transactions: prev.transactions.map((tx) => (tx.id === id ? nextTx : tx)),
+          bujoEntries: nextBujoEntries,
+          shoppingList: nextShoppingList,
+        };
+      });
     },
     []
   );
@@ -3657,6 +3929,27 @@ export function useJournalStore() {
     setState((prev) => ({
       ...prev,
       transactions: prev.transactions.filter((tx) => tx.id !== id),
+      // 2-way reverse sync: clear linked expense on Vault/Journal card when deleted from Finance
+      bujoEntries: prev.bujoEntries.map((entry) =>
+        entry.linkedTransactionId === id
+          ? {
+              ...entry,
+              expenseAmount: undefined,
+              expenseCategory: undefined,
+              linkedTransactionId: undefined,
+            }
+          : entry
+      ),
+      // 2-way reverse sync: unlink Shopping item expense flag when deleted from Finance
+      shoppingList: (prev.shoppingList || []).map((item) =>
+        item.linkedTransactionId === id
+          ? {
+              ...item,
+              linkedTransactionId: undefined,
+              expenseSynced: false,
+            }
+          : item
+      ),
     }));
   }, []);
 
@@ -3787,6 +4080,8 @@ export function useJournalStore() {
       scope?: 'personal' | 'family';
       logExpenseNow?: boolean;
       expenseCategory?: string;
+      familyHouseItemId?: string;
+      checked?: boolean;
     }) => {
       const trimmed = item.name.trim();
       if (!trimmed) return null;
@@ -3796,6 +4091,9 @@ export function useJournalStore() {
           : undefined;
       const today = getLogicalTodayKey();
       const shouldLogNow = Boolean(item.logExpenseNow && validPrice);
+      const txId = shouldLogNow
+        ? `tx-shop-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`
+        : undefined;
       const newItem: ShoppingItem = {
         id: `shop-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
         name: trimmed,
@@ -3803,26 +4101,29 @@ export function useJournalStore() {
         estimatedPrice: validPrice,
         category: item.category || 'home',
         scope: item.scope || 'personal',
-        checked: shouldLogNow,
+        checked: typeof item.checked === 'boolean' ? item.checked : shouldLogNow,
         expenseSynced: shouldLogNow,
+        ...(txId ? { linkedTransactionId: txId } : {}),
+        ...(item.familyHouseItemId ? { familyHouseItemId: item.familyHouseItemId } : {}),
         createdAt: today,
       };
       setState((prev) => {
-        const autoTx: FinanceTransaction | null = shouldLogNow && validPrice
-          ? {
-              id: `tx-shop-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
-              date: today,
-              type: 'expense',
-              amount: validPrice,
-              category:
-                item.expenseCategory ||
-                inferDefaultExpenseCategory({
-                  shoppingCategory: item.category || 'home',
-                  content: trimmed,
-                }),
-              note: item.quantity ? `${trimmed} (${item.quantity})` : trimmed,
-            }
-          : null;
+        const autoTx: FinanceTransaction | null =
+          shouldLogNow && validPrice && txId
+            ? {
+                id: txId,
+                date: today,
+                type: 'expense',
+                amount: validPrice,
+                category:
+                  item.expenseCategory ||
+                  inferDefaultExpenseCategory({
+                    shoppingCategory: item.category || 'home',
+                    content: trimmed,
+                  }),
+                note: item.quantity ? `${trimmed} (${item.quantity})` : trimmed,
+              }
+            : null;
         return {
           ...prev,
           shoppingList: [newItem, ...(prev.shoppingList || [])],
@@ -3839,15 +4140,19 @@ export function useJournalStore() {
       const target = (prev.shoppingList || []).find((i) => i.id === itemId);
       if (!target) return prev;
       const nextChecked = !target.checked;
-      const shouldAutoLog =
-        nextChecked &&
-        Boolean(target.estimatedPrice && target.estimatedPrice > 0) &&
-        !target.expenseSynced;
+      let nextTransactions = prev.transactions;
+      let nextLinkedTxId = target.linkedTransactionId;
+      let nextExpenseSynced = target.expenseSynced;
 
-      const autoTx: FinanceTransaction | null =
-        shouldAutoLog && target.estimatedPrice
-          ? {
-              id: `tx-shop-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+      if (nextChecked) {
+        if (target.estimatedPrice && target.estimatedPrice > 0) {
+          const alreadyExists = nextLinkedTxId
+            ? prev.transactions.some((tx) => tx.id === nextLinkedTxId)
+            : false;
+          if (!alreadyExists) {
+            const newTxId = `tx-shop-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`;
+            const autoTx: FinanceTransaction = {
+              id: newTxId,
               date: getLogicalTodayKey(prev.customDayStart),
               type: 'expense',
               amount: target.estimatedPrice,
@@ -3856,8 +4161,20 @@ export function useJournalStore() {
                 content: target.name,
               }),
               note: target.quantity ? `${target.name} (${target.quantity})` : target.name,
-            }
-          : null;
+            };
+            nextTransactions = [autoTx, ...prev.transactions];
+            nextLinkedTxId = newTxId;
+            nextExpenseSynced = true;
+          }
+        }
+      } else {
+        // Unchecking a bought shopping item reverts its linked expense from Finance & Reports
+        if (nextLinkedTxId) {
+          nextTransactions = prev.transactions.filter((tx) => tx.id !== nextLinkedTxId);
+        }
+        nextLinkedTxId = undefined;
+        nextExpenseSynced = false;
+      }
 
       return {
         ...prev,
@@ -3866,11 +4183,12 @@ export function useJournalStore() {
             ? {
                 ...item,
                 checked: nextChecked,
-                expenseSynced: item.expenseSynced || shouldAutoLog,
+                expenseSynced: nextExpenseSynced,
+                linkedTransactionId: nextLinkedTxId,
               }
             : item
         ),
-        transactions: autoTx ? [autoTx, ...prev.transactions] : prev.transactions,
+        transactions: nextTransactions,
       };
     });
   }, []);
@@ -3879,24 +4197,100 @@ export function useJournalStore() {
     (
       itemId: string,
       patch: Partial<
-        Pick<ShoppingItem, 'name' | 'quantity' | 'estimatedPrice' | 'category' | 'scope'>
+        Pick<
+          ShoppingItem,
+          'name' | 'quantity' | 'estimatedPrice' | 'category' | 'scope' | 'familyHouseItemId' | 'checked'
+        >
       >
     ) => {
-      setState((prev) => ({
-        ...prev,
-        shoppingList: (prev.shoppingList || []).map((item) =>
-          item.id === itemId ? { ...item, ...patch } : item
-        ),
-      }));
+      setState((prev) => {
+        const target = (prev.shoppingList || []).find((i) => i.id === itemId);
+        if (!target) return prev;
+        const merged: ShoppingItem = { ...target, ...patch };
+        let nextTransactions = prev.transactions;
+        let nextLinkedTxId = merged.linkedTransactionId;
+        let nextExpenseSynced = merged.expenseSynced;
+
+        const validPrice =
+          merged.estimatedPrice && Number.isFinite(merged.estimatedPrice) && merged.estimatedPrice > 0
+            ? merged.estimatedPrice
+            : undefined;
+        const txNote = merged.quantity ? `${merged.name} (${merged.quantity})` : merged.name;
+        const txCat = inferDefaultExpenseCategory({
+          shoppingCategory: merged.category,
+          content: merged.name,
+        });
+
+        if (merged.checked) {
+          if (validPrice) {
+            const existingTx = nextLinkedTxId
+              ? prev.transactions.find((tx) => tx.id === nextLinkedTxId)
+              : undefined;
+            if (existingTx) {
+              nextTransactions = prev.transactions.map((tx) =>
+                tx.id === existingTx.id
+                  ? { ...tx, amount: validPrice, note: txNote, category: txCat }
+                  : tx
+              );
+              nextExpenseSynced = true;
+            } else {
+              const newTxId = `tx-shop-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`;
+              nextTransactions = [
+                {
+                  id: newTxId,
+                  date: getLogicalTodayKey(prev.customDayStart),
+                  type: 'expense',
+                  amount: validPrice,
+                  category: txCat,
+                  note: txNote,
+                },
+                ...prev.transactions,
+              ];
+              nextLinkedTxId = newTxId;
+              nextExpenseSynced = true;
+            }
+          } else if (nextLinkedTxId) {
+            nextTransactions = prev.transactions.filter((tx) => tx.id !== nextLinkedTxId);
+            nextLinkedTxId = undefined;
+            nextExpenseSynced = false;
+          }
+        } else if (nextLinkedTxId) {
+          nextTransactions = prev.transactions.filter((tx) => tx.id !== nextLinkedTxId);
+          nextLinkedTxId = undefined;
+          nextExpenseSynced = false;
+        }
+
+        return {
+          ...prev,
+          shoppingList: (prev.shoppingList || []).map((item) =>
+            item.id === itemId
+              ? {
+                  ...merged,
+                  estimatedPrice: validPrice,
+                  linkedTransactionId: nextLinkedTxId,
+                  expenseSynced: nextExpenseSynced,
+                }
+              : item
+          ),
+          transactions: nextTransactions,
+        };
+      });
     },
     []
   );
 
   const deleteShoppingItem = useCallback((itemId: string) => {
-    setState((prev) => ({
-      ...prev,
-      shoppingList: (prev.shoppingList || []).filter((item) => item.id !== itemId),
-    }));
+    setState((prev) => {
+      const target = (prev.shoppingList || []).find((item) => item.id === itemId);
+      const nextTransactions = target?.linkedTransactionId
+        ? prev.transactions.filter((tx) => tx.id !== target.linkedTransactionId)
+        : prev.transactions;
+      return {
+        ...prev,
+        shoppingList: (prev.shoppingList || []).filter((item) => item.id !== itemId),
+        transactions: nextTransactions,
+      };
+    });
   }, []);
 
   const clearCheckedShoppingItems = useCallback(() => {

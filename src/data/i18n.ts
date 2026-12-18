@@ -162,10 +162,10 @@ export const WIDGET_LABELS: Record<DashboardWidgetId, { th: string; en: string; 
     descEn: 'Time-of-day greeting with Voice Note, Quick Note, and Rest Day toggle',
   },
   todayJournal: {
-    th: 'บันทึกวันนี้ (Today’s Journal)',
-    en: "Today's Journal",
-    descTh: 'แสดงรายการบันทึก มื้ออาหาร ความฝัน และโน้ตล่าสุดของวันนี้ พร้อมปุ่มจดบันทึกและลิงก์ไปสมุดบันทึก',
-    descEn: "Shows today's latest journal notes, meals, dreams, and quick entry button",
+    th: 'สมุดไดอารี่วันนี้',
+    en: "Today's Diary",
+    descTh: 'แสดงรายการบันทึก มื้ออาหาร ความฝัน และโน้ตล่าสุดของวันนี้ พร้อมปุ่มจดบันทึกและลิงก์ไปสมุดไดอารี่',
+    descEn: "Shows today's latest diary notes, meals, dreams, and quick entry button",
   },
   todayFocus: {
     th: 'To-Do & นัดหมายวันนี้',

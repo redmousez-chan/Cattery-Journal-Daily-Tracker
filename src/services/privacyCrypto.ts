@@ -145,6 +145,24 @@ export async function encryptBackupPayload(jsonString: string, passphrase: strin
   return JSON.stringify(payload, null, 2);
 }
 
+export function isEncryptedBackupPayload(text: string): boolean {
+  try {
+    const raw = JSON.parse(text);
+    return Boolean(
+      raw &&
+        typeof raw === 'object' &&
+        !Array.isArray(raw) &&
+        raw.v === 1 &&
+        raw.alg === 'AES-GCM' &&
+        typeof raw.salt === 'string' &&
+        typeof raw.iv === 'string' &&
+        typeof raw.data === 'string'
+    );
+  } catch {
+    return false;
+  }
+}
+
 export async function decryptBackupPayload(encryptedJson: string, passphrase: string): Promise<string> {
   const subtle = assertSubtleCrypto();
   let parsed: Record<string, unknown> | null = null;

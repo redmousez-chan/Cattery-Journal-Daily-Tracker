@@ -5,6 +5,7 @@ import {
   Folder,
   Hash,
   ImagePlus,
+  MoreHorizontal,
   Pin,
   Plus,
   Trash2,
@@ -76,6 +77,7 @@ interface EntryEditModalProps {
     >
   ) => void;
   onMigrateTomorrow?: (id: string, tomorrowDate: string) => void;
+  onOpenActionsMenu?: (entry: BuJoEntry) => void;
   onDelete: (id: string) => void;
 }
 
@@ -99,9 +101,11 @@ export const EntryEditModal: React.FC<EntryEditModalProps> = ({
   onAddTag,
   onSave,
   onMigrateTomorrow,
+  onOpenActionsMenu,
   onDelete,
 }) => {
   const isEn = language === 'en';
+  const [confirmDelete, setConfirmDelete] = useState(false);
   const [content, setContent] = useState('');
   const [type, setType] = useState<BuJoEntryType>('note');
   const [folder, setFolder] = useState('หน้าหลัก');
@@ -125,6 +129,7 @@ export const EntryEditModal: React.FC<EntryEditModalProps> = ({
 
   useEffect(() => {
     if (!entry) return;
+    setConfirmDelete(false);
     setContent(entry.content);
     setType(entry.type);
     setFolder(entry.folder || 'หน้าหลัก');
@@ -594,42 +599,82 @@ export const EntryEditModal: React.FC<EntryEditModalProps> = ({
         </div>
 
         {/* Primary Save + Secondary Actions */}
-        <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-          <div className="flex items-center gap-1.5">
-            {onMigrateTomorrow && entry.status === 'open' && (
+        {confirmDelete ? (
+          <div className="rounded-2xl border border-rose-500/30 bg-rose-50/70 dark:bg-rose-950/30 p-3 flex flex-wrap items-center justify-between gap-2">
+            <span className="text-xs font-semibold text-rose-700 dark:text-rose-300">
+              {isEn ? 'Confirm delete this item?' : 'ยืนยันการลบรายการนี้ใช่ไหม?'}
+            </span>
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => setConfirmDelete(false)}
+                className="min-h-[36px] px-3 rounded-xl border border-black/12 dark:border-white/15 bg-white dark:bg-[#17211C] text-xs font-medium"
+              >
+                {isEn ? 'Cancel' : 'ยกเลิก'}
+              </button>
               <button
                 type="button"
                 onClick={() => {
-                  onMigrateTomorrow(entry.id, tomorrowKey);
+                  onDelete(entry.id);
+                  setConfirmDelete(false);
                   onClose();
                 }}
-                className="min-h-[42px] px-3 rounded-xl border border-black/12 dark:border-white/15 text-xs font-medium flex items-center gap-1 hover:border-[#2F6B4F]"
+                className="min-h-[36px] px-3 rounded-xl bg-rose-600 text-white text-xs font-semibold hover:bg-rose-700"
               >
-                <ArrowRight className="w-3.5 h-3.5" />
-                <span>{isEn ? 'Tomorrow' : 'ย้ายไปพรุ่งนี้'}</span>
+                {isEn ? 'Delete' : 'ยืนยันลบ'}
               </button>
-            )}
+            </div>
+          </div>
+        ) : (
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+            <div className="flex items-center gap-1.5">
+              {onMigrateTomorrow && entry.status === 'open' && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onMigrateTomorrow(entry.id, tomorrowKey);
+                    onClose();
+                  }}
+                  className="min-h-[42px] px-3 rounded-xl border border-black/12 dark:border-white/15 text-xs font-medium flex items-center gap-1 hover:border-[#2F6B4F]"
+                >
+                  <ArrowRight className="w-3.5 h-3.5" />
+                  <span>{isEn ? 'Tomorrow' : 'ย้ายไปพรุ่งนี้'}</span>
+                </button>
+              )}
+              {onOpenActionsMenu && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const target = entry;
+                    onClose();
+                    onOpenActionsMenu(target);
+                  }}
+                  aria-label={isEn ? 'Move, copy, or delete' : 'ย้าย คัดลอก หรือลบ'}
+                  className="min-h-[42px] px-2.5 rounded-xl border border-black/12 dark:border-white/15 text-xs font-medium flex items-center gap-1 hover:border-[#2F6B4F]"
+                >
+                  <MoreHorizontal className="w-4 h-4" />
+                  <span>{isEn ? 'More' : 'จัดการ'}</span>
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => setConfirmDelete(true)}
+                className="min-h-[42px] px-3 rounded-xl border border-rose-500/30 text-rose-600 dark:text-rose-400 text-xs font-medium flex items-center gap-1 hover:bg-rose-500/10"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                <span>{isEn ? 'Delete' : 'ลบ'}</span>
+              </button>
+            </div>
+
             <button
-              type="button"
-              onClick={() => {
-                onDelete(entry.id);
-                onClose();
-              }}
-              className="min-h-[42px] px-3 rounded-xl border border-rose-500/30 text-rose-600 dark:text-rose-400 text-xs font-medium flex items-center gap-1 hover:bg-rose-500/10"
+              type="submit"
+              className="min-h-[44px] px-5 rounded-2xl bg-[#2F6B4F] text-white text-sm font-medium hover:bg-[#25573F] flex items-center gap-1.5"
             >
-              <Trash2 className="w-3.5 h-3.5" />
-              <span>{isEn ? 'Delete' : 'ลบ'}</span>
+              <Check className="w-4 h-4" />
+              <span>{isEn ? 'Save Changes' : 'บันทึกการแก้ไข'}</span>
             </button>
           </div>
-
-          <button
-            type="submit"
-            className="min-h-[44px] px-5 rounded-2xl bg-[#2F6B4F] text-white text-sm font-medium hover:bg-[#25573F] flex items-center gap-1.5"
-          >
-            <Check className="w-4 h-4" />
-            <span>{isEn ? 'Save Changes' : 'บันทึกการแก้ไข'}</span>
-          </button>
-        </div>
+        )}
       </form>
     </div>
   );

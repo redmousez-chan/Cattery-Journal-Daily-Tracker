@@ -2710,11 +2710,11 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                         /* Goal Progress + Cat Level & Happiness Stats */
                         <div className="space-y-2.5 pt-2 border-t border-black/8 dark:border-white/10">
                           <div className="grid grid-cols-2 gap-2 text-xs">
-                            <div className="rounded-xl bg-[#FAF8F4] dark:bg-white/5 p-2.5 space-y-1">
-                              <div className="flex items-center justify-between text-[11px] text-[#5E6B63] dark:text-[#98A69D]">
-                                <span>✨ {isEn ? 'Level' : 'เลเวล'}</span>
-                                <span className="font-mono-num font-semibold text-[#1A2620] dark:text-white">
-                                  Lv.{stats.level} ({stats.xpInLevel}/{stats.xpPerLevel})
+                            <div className="rounded-xl bg-[#FAF8F4] dark:bg-white/5 p-2.5 space-y-1.5 min-w-0">
+                              <div className="flex items-center justify-between gap-1 text-[11px] text-[#5E6B63] dark:text-[#98A69D]">
+                                <span className="truncate">✨ {isEn ? 'Level' : 'เลเวล'}</span>
+                                <span className="font-mono-num font-bold text-[#1A2620] dark:text-white whitespace-nowrap shrink-0">
+                                  Lv.{stats.level}
                                 </span>
                               </div>
                               <div className="h-1.5 rounded-full bg-black/10 dark:bg-white/10 overflow-hidden">
@@ -2723,12 +2723,15 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                                   style={{ width: `${xpPct}%` }}
                                 />
                               </div>
+                              <div className="text-[10px] font-mono-num text-[#5E6B63] dark:text-[#98A69D] text-right tabular-nums">
+                                {stats.xpInLevel}/{stats.xpPerLevel} XP
+                              </div>
                             </div>
 
-                            <div className="rounded-xl bg-[#FAF8F4] dark:bg-white/5 p-2.5 space-y-1">
-                              <div className="flex items-center justify-between text-[11px] text-[#5E6B63] dark:text-[#98A69D]">
-                                <span>💛 {isEn ? 'Happiness' : 'ความสุข'}</span>
-                                <span className="font-mono-num font-semibold text-[#1A2620] dark:text-white">
+                            <div className="rounded-xl bg-[#FAF8F4] dark:bg-white/5 p-2.5 space-y-1.5 min-w-0">
+                              <div className="flex items-center justify-between gap-1 text-[11px] text-[#5E6B63] dark:text-[#98A69D]">
+                                <span className="truncate">💛 {isEn ? 'Happiness' : 'ความสุข'}</span>
+                                <span className="font-mono-num font-bold text-[#1A2620] dark:text-white whitespace-nowrap shrink-0">
                                   {stats.happiness}%
                                 </span>
                               </div>
@@ -2737,6 +2740,15 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                                   className="h-full rounded-full bg-amber-500 transition-all duration-500"
                                   style={{ width: `${stats.happiness}%` }}
                                 />
+                              </div>
+                              <div className="text-[10px] text-[#5E6B63] dark:text-[#98A69D] text-right">
+                                {stats.happiness >= 80
+                                  ? isEn
+                                    ? 'Very happy'
+                                    : 'อารมณ์ดีมาก'
+                                  : isEn
+                                  ? 'Cheerful'
+                                  : 'สดใส'}
                               </div>
                             </div>
                           </div>
@@ -2760,13 +2772,18 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                           )}
 
                           {onCareFamilyGoalCat && (
-                            <div className="flex items-center gap-2 pt-1">
+                            <div className="grid grid-cols-2 gap-2 pt-1">
                               <button
                                 type="button"
                                 onClick={() => void handleCareSelectedFamilyGoalCat(goal, catName, 'pet')}
-                                className="flex-1 min-h-[42px] px-3 rounded-xl bg-[#FAF8F4] dark:bg-white/5 border border-black/10 dark:border-white/15 hover:border-[#2F6B4F] text-xs font-semibold whitespace-nowrap transition-colors"
+                                className="min-w-0 min-h-[46px] px-2.5 py-2 rounded-xl bg-[#FAF8F4] dark:bg-white/5 border border-black/10 dark:border-white/15 hover:border-[#2F6B4F] text-xs font-semibold inline-flex flex-col items-center justify-center gap-0.5 transition-colors"
                               >
-                                🤍 {isEn ? 'Pet' : 'ลูบหัว'} ({stats.petCount})
+                                <span className="whitespace-nowrap">
+                                  🤍 {isEn ? 'Pet' : 'ลูบหัว'} ({stats.petCount})
+                                </span>
+                                <span className="text-[10px] font-normal text-[#5E6B63] dark:text-[#98A69D] whitespace-nowrap leading-none">
+                                  {isEn ? 'Free · +Bond' : 'ฟรี · เพิ่มความสุข'}
+                                </span>
                               </button>
                               <button
                                 type="button"
@@ -2774,10 +2791,16 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                                 onClick={() =>
                                   void handleCareSelectedFamilyGoalCat(goal, catName, 'treat')
                                 }
-                                className="flex-1 min-h-[42px] px-3 rounded-xl bg-[#2F6B4F] hover:bg-[#25573F] text-white text-xs font-semibold whitespace-nowrap disabled:opacity-45 transition-colors"
+                                className="min-w-0 min-h-[46px] px-2.5 py-2 rounded-xl bg-[#2F6B4F] hover:bg-[#25573F] text-white text-xs font-semibold inline-flex flex-col items-center justify-center gap-0.5 disabled:opacity-45 transition-colors"
                               >
-                                🐟 {isEn ? `Feed (-${FAMILY_PARK_TREAT_COST})` : `ป้อนขนม (-${FAMILY_PARK_TREAT_COST})`}{' '}
-                                ({stats.treatCount})
+                                <span className="whitespace-nowrap">
+                                  🐟 {isEn ? 'Feed' : 'ป้อนขนม'} ({stats.treatCount})
+                                </span>
+                                <span className="text-[10px] font-mono-num font-normal text-white/85 whitespace-nowrap leading-none">
+                                  {isEn
+                                    ? `-${FAMILY_PARK_TREAT_COST} treats`
+                                    : `-${FAMILY_PARK_TREAT_COST} ขนม`}
+                                </span>
                               </button>
                             </div>
                           )}
@@ -2864,6 +2887,7 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
         /* Dedicated Tab 4: Compact 3-Column Catalog Grid (Sticker-Album Catdex + Unified Secret Cats + Detail Modal) */
         <section className="space-y-4">
           {(() => {
+            const regularCats = cats.filter((c) => !c.isSecret);
             const familyCoats = new Set(
               (familyRoom?.sharedGoals || [])
                 .filter((g) => g.currentTotal > 0)
@@ -2871,15 +2895,13 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
             );
             const unlockedBreedCount = ALL_CAT_COATS.filter(
               (coatId) =>
-                cats.some((c) => c.coat === coatId && c.unlocked) ||
+                regularCats.some((c) => c.coat === coatId && c.unlocked) ||
                 familyCoats.has(coatId)
             ).length;
             const unlockedAllSecretsCount = SECRET_CATS.filter((meta) =>
               meta.isFamilyCoop
                 ? unlockedFamilySecretSet.has(meta.id)
-                : meta.isProGift
-                ? isPro || cats.some((c) => c.secretId === meta.id && c.unlocked)
-                : cats.some((c) => c.secretId === meta.id && c.unlocked)
+                : cats.some((c) => c.isSecret && c.secretId === meta.id && c.unlocked)
             ).length;
             const totalCatalogCount = ALL_CAT_COATS.length + SECRET_CATS.length;
             const totalUnlockedCount = unlockedBreedCount + unlockedAllSecretsCount;
@@ -2980,7 +3002,7 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                       {DIMENSIONS.flatMap((dim) =>
                         dim.catCoats.map((coatId) => {
                           const coatMeta = getCatCoatMeta(coatId);
-                          const ownedPersonal = cats.filter((c) => c.coat === coatId);
+                          const ownedPersonal = regularCats.filter((c) => c.coat === coatId);
                           const unlockedPersonal = ownedPersonal.filter((c) => c.unlocked);
                           const hasFamily = familyCoats.has(coatId);
                           const isBreedUnlocked = unlockedPersonal.length > 0 || hasFamily;
@@ -3135,14 +3157,12 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                     <div data-senior-grid-2="true" className="grid grid-cols-3 gap-2.5">
                       {SECRET_CATS.map((meta) => {
                         const ownedPersonalSecret = cats.find(
-                          (c) => c.secretId === meta.id && c.unlocked
+                          (c) => c.isSecret && c.secretId === meta.id && c.unlocked
                         );
                         const isFamilySecret = Boolean(meta.isFamilyCoop);
                         const isProGiftSecret = Boolean(meta.isProGift);
                         const isUnlocked = isFamilySecret
                           ? unlockedFamilySecretSet.has(meta.id)
-                          : isProGiftSecret
-                          ? isPro || Boolean(ownedPersonalSecret)
                           : Boolean(ownedPersonalSecret);
                         const isSecretProLocked = !isPro && !isUnlocked;
                         const prog = getSecretCatProgress(meta.id);
@@ -3299,7 +3319,7 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                   if (selectedCatalogItem.kind === 'coat') {
                     const coatMeta = getCatCoatMeta(selectedCatalogItem.coatId);
                     const dim = DIMENSION_MAP[coatMeta.dimension];
-                    const ownedPersonal = cats.filter((c) => c.coat === coatMeta.id);
+                    const ownedPersonal = regularCats.filter((c) => c.coat === coatMeta.id);
                     const unlockedPersonal = ownedPersonal.filter((c) => c.unlocked);
                     const familyMatches = (familyRoom?.sharedGoals || []).filter(
                       (g) => g.currentTotal > 0 && g.catCoat === coatMeta.id
@@ -3379,8 +3399,8 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                               <p className="text-xs text-[#5E6B63] dark:text-[#98A69D] mt-0.5">
                                 {isUnlocked
                                   ? isEn
-                                    ? `${coatMeta.nameEn} · Unlocked`
-                                    : `${coatMeta.nameTh} · ปลดล็อกแล้ว`
+                                    ? `${coatMeta.breedTh} · Unlocked`
+                                    : `${coatMeta.breedEn} · ปลดล็อกแล้ว`
                                   : isEn
                                   ? `${dim.labelEn} Dimension Companion · Locked`
                                   : `น้องแมวประจำมิติ${dim.labelTh} · ยังไม่เปิดเผยสายพันธุ์`}
@@ -3390,12 +3410,18 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
 
                           {isUnlocked ? (
                             <>
-                              {/* Story / Personality */}
-                              <div className="rounded-2xl bg-[#FAF8F4] dark:bg-white/5 border border-black/8 dark:border-white/10 p-3 space-y-1">
+                              {/* Story / Personality & Coat Appearance */}
+                              <div className="rounded-2xl bg-[#FAF8F4] dark:bg-white/5 border border-black/8 dark:border-white/10 p-3 space-y-1.5">
                                 <div className="text-[11px] font-bold text-[#5E6B63] dark:text-[#98A69D]">
                                   📖 {isEn ? 'Breed Story & Personality' : 'เรื่องราวและนิสัยของสายพันธุ์'}
                                 </div>
                                 <p className="text-xs text-[#1A2620] dark:text-[#EDF2EE] leading-relaxed">
+                                  <span className="font-semibold text-[#2F6B4F] dark:text-[#7AC49D]">
+                                    {isEn ? 'Coat & Traits: ' : 'ลักษณะและสีขน: '}
+                                  </span>
+                                  {isEn ? coatMeta.appearanceEn : coatMeta.appearanceTh}
+                                </p>
+                                <p className="text-xs text-[#4B5A52] dark:text-[#C5D1CA] leading-relaxed">
                                   {isEn ? coatMeta.taglineEn : coatMeta.taglineTh}
                                 </p>
                               </div>
@@ -3543,12 +3569,10 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                   const isFamilySecret = Boolean(meta.isFamilyCoop);
                   const isProGiftSecret = Boolean(meta.isProGift);
                   const ownedPersonalSecret = cats.find(
-                    (c) => c.secretId === meta.id && c.unlocked
+                    (c) => c.isSecret && c.secretId === meta.id && c.unlocked
                   );
                   const isUnlocked = isFamilySecret
                     ? unlockedFamilySecretSet.has(meta.id)
-                    : isProGiftSecret
-                    ? isPro || Boolean(ownedPersonalSecret)
                     : Boolean(ownedPersonalSecret);
                   const prog = getSecretCatProgress(meta.id);
                   const pct = Math.min(100, Math.round((prog.cur / prog.max) * 100));

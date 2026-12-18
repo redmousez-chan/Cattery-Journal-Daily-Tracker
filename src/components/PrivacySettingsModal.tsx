@@ -108,6 +108,7 @@ import { getT, WIDGET_LABELS } from '../data/i18n';
 import {
   decryptBackupPayload,
   encryptBackupPayload,
+  isEncryptedBackupPayload,
 } from '../services/privacyCrypto';
 import {
   getBiometricEnvironmentStatus,
@@ -137,16 +138,20 @@ import {
 } from '../services/healthConnectService';
 import {
   DRIVE_BACKUP_FILENAME,
+  GOOGLE_DRIVE_FILE_SCOPE,
+  clearActiveDriveToken,
   connectGoogleWorkspaceAccount,
   downloadBackupFromGoogleDrive,
   exportEventsToIcs,
   fetchGmailSummary,
   fetchGoogleCalendarEvents,
   findDriveBackupFile,
+  getActiveDriveToken,
   getAnyActiveWorkspaceToken,
   getCurrentGoogleUserEmail,
   getMissingGoogleClientIdMessage,
   getTokenForEmail,
+  isDriveAuthError,
   isGoogleOAuthClientConfigured,
   parseIcsEvents,
   requestGoogleCalendarTokenGIS,
@@ -1979,16 +1984,20 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
     }
   };
 
-  // Ensure Google Drive OAuth token (in-memory only)
-  const ensureDriveToken = async (): Promise<string> => {
-    const existingToken = getAnyActiveWorkspaceToken();
-    if (existingToken) {
-      const email = getCurrentGoogleUserEmail();
-      if (email) setDriveConnectedEmail(email);
-      return existingToken;
+  // Ensure Google Drive OAuth token with explicit drive.file scope (never reuse a Calendar-only token)
+  const ensureDriveToken = async (forceRefresh = false): Promise<string> => {
+    if (!forceRefresh) {
+      const existingDriveToken = getActiveDriveToken();
+      if (existingDriveToken) {
+        const email = getCurrentGoogleUserEmail();
+        if (email) setDriveConnectedEmail(email);
+        return existingDriveToken;
+      }
+    } else {
+      clearActiveDriveToken();
     }
     const connected = await connectGoogleWorkspaceAccount('personal', [
-      'https://www.googleapis.com/auth/drive.file',
+      GOOGLE_DRIVE_FILE_SCOPE,
     ]);
     setDriveConnectedEmail(connected.email);
     return connected.accessToken;
@@ -2010,20 +2019,32 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
     setDriveBusy(true);
     try {
       const connected = await connectGoogleWorkspaceAccount('personal', [
-        'https://www.googleapis.com/auth/drive.file',
+        GOOGLE_DRIVE_FILE_SCOPE,
       ]);
       setDriveConnectedEmail(connected.email);
       const existingFile = await findDriveBackupFile(connected.accessToken, state.driveBackupFileId);
       setDriveRemoteInfo(existingFile);
-      notify(
-        isEn
-          ? `Signed in with Google (${connected.email}). Ready to sync with Google Drive.`
-          : `เข้าสู่ระบบ Google (${connected.email}) เรียบร้อย พร้อมซิงก์กับ Google Drive แล้วค่ะ`
+      const okMsg = isEn
+        ? `Signed in with Google (${connected.email}). Ready to sync with Google Drive.`
+        : `เข้าสู่ระบบ Google (${connected.email}) เรียบร้อย พร้อมซิงก์กับ Google Drive แล้วค่ะ`;
+      notify(okMsg);
+      onActionToast?.(
+        isEn ? 'Google Drive Connected' : 'เชื่อมต่อ Google Drive แล้ว',
+        existingFile
+          ? isEn
+            ? `Found backup file: ${existingFile.name}`
+            : `พบไฟล์สำรองบน Drive: ${existingFile.name}`
+          : connected.email
       );
     } catch (err: any) {
-      notify(
+      console.error('[CatteryDrive] Sign-in failed:', err);
+      const msg =
         err?.message ||
-          (isEn ? 'Google sign-in was cancelled.' : 'ยกเลิกการเชื่อมต่อ Google Drive')
+        (isEn ? 'Google sign-in was cancelled.' : 'ยกเลิกการเชื่อมต่อ Google Drive');
+      notify(msg);
+      onActionToast?.(
+        isEn ? 'Google Drive Sign-In' : 'การเชื่อมต่อ Google Drive',
+        msg
       );
     } finally {
       setDriveBusy(false);
@@ -2035,7 +2056,7 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
       onRequestPro?.('sync');
       return;
     }
-    if (!googleOAuthReady && !getAnyActiveWorkspaceToken() && !isCapacitorNativePlatform()) {
+    if (!googleOAuthReady && !getActiveDriveToken() && !isCapacitorNativePlatform()) {
       notify(missingGoogleClientMsg);
       onActionToast?.(
         isEn ? 'Google Drive (Optional Add-On)' : 'Google Drive (ฟีเจอร์เสริม)',
@@ -2045,17 +2066,32 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
     }
     setDriveBusy(true);
     try {
-      const token = await ensureDriveToken();
-      const existingFile = await findDriveBackupFile(token, state.driveBackupFileId);
+      let token = await ensureDriveToken(false);
+      let existingFile = null;
+      try {
+        existingFile = await findDriveBackupFile(token, state.driveBackupFileId);
+      } catch (lookupErr) {
+        if (isDriveAuthError(lookupErr)) {
+          token = await ensureDriveToken(true);
+          existingFile = await findDriveBackupFile(token, state.driveBackupFileId);
+        } else {
+          throw lookupErr;
+        }
+      }
       setDriveRemoteInfo(existingFile);
       setDriveConfirmDialog({
         mode: 'upload',
         existingModifiedTime: existingFile?.modifiedTime,
       });
     } catch (err: any) {
-      notify(
+      console.error('[CatteryDrive] Prepare upload failed:', err);
+      const msg =
         err?.message ||
-          (isEn ? 'Could not connect to Google Drive.' : 'ไม่สามารถเชื่อมต่อ Google Drive ได้')
+        (isEn ? 'Could not connect to Google Drive.' : 'ไม่สามารถเชื่อมต่อ Google Drive ได้');
+      notify(msg);
+      onActionToast?.(
+        isEn ? 'Google Drive Error' : 'ไม่สามารถเชื่อมต่อ Google Drive ได้',
+        msg
       );
     } finally {
       setDriveBusy(false);
@@ -2066,13 +2102,20 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
     setDriveConfirmDialog(null);
     setDriveBusy(true);
     try {
-      const token = await ensureDriveToken();
+      let token = await ensureDriveToken(false);
       const existingFileId = driveRemoteInfo?.id || state.driveBackupFileId;
-      const result = await uploadBackupToGoogleDrive(
-        token,
-        JSON.stringify(buildSanitizedBackupPayload(), null, 2),
-        existingFileId
-      );
+      const bodyStr = JSON.stringify(buildSanitizedBackupPayload(), null, 2);
+      let result;
+      try {
+        result = await uploadBackupToGoogleDrive(token, bodyStr, existingFileId);
+      } catch (uploadErr) {
+        if (isDriveAuthError(uploadErr)) {
+          token = await ensureDriveToken(true);
+          result = await uploadBackupToGoogleDrive(token, bodyStr, existingFileId);
+        } else {
+          throw uploadErr;
+        }
+      }
       const syncedAt = new Date().toLocaleString(isEn ? 'en-US' : 'th-TH', {
         dateStyle: 'medium',
         timeStyle: 'short',
@@ -2092,9 +2135,14 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
       notify(msg);
       onActionToast?.(isEn ? 'Google Drive Backup Saved' : 'สำรองข้อมูลขึ้น Google Drive แล้ว', syncedAt);
     } catch (err: any) {
-      notify(
+      console.error('[CatteryDrive] Upload failed:', err);
+      const msg =
         err?.message ||
-          (isEn ? 'Failed to upload backup to Google Drive.' : 'อัปโหลดสำรองข้อมูลขึ้น Google Drive ไม่สำเร็จ')
+        (isEn ? 'Failed to upload backup to Google Drive.' : 'อัปโหลดสำรองข้อมูลขึ้น Google Drive ไม่สำเร็จ');
+      notify(msg);
+      onActionToast?.(
+        isEn ? 'Google Drive Upload Failed' : 'อัปโหลดขึ้น Google Drive ไม่สำเร็จ',
+        msg
       );
     } finally {
       setDriveBusy(false);
@@ -2106,7 +2154,7 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
       onRequestPro?.('sync');
       return;
     }
-    if (!googleOAuthReady && !getAnyActiveWorkspaceToken() && !isCapacitorNativePlatform()) {
+    if (!googleOAuthReady && !getActiveDriveToken() && !isCapacitorNativePlatform()) {
       notify(missingGoogleClientMsg);
       onActionToast?.(
         isEn ? 'Google Drive (Optional Add-On)' : 'Google Drive (ฟีเจอร์เสริม)',
@@ -2116,17 +2164,49 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
     }
     setDriveBusy(true);
     try {
-      const token = await ensureDriveToken();
-      const file = await findDriveBackupFile(token, state.driveBackupFileId);
+      let token = await ensureDriveToken(false);
+      let file = null;
+      try {
+        file = await findDriveBackupFile(token, state.driveBackupFileId);
+      } catch (lookupErr) {
+        if (isDriveAuthError(lookupErr)) {
+          token = await ensureDriveToken(true);
+          file = await findDriveBackupFile(token, state.driveBackupFileId);
+        } else {
+          throw lookupErr;
+        }
+      }
       if (!file) {
         throw new Error(
           isEn
-            ? `No backup file (${DRIVE_BACKUP_FILENAME}) found on Google Drive yet.`
-            : `ยังไม่พบไฟล์สำรอง (${DRIVE_BACKUP_FILENAME}) บน Google Drive ของคุณ`
+            ? `No backup file (${DRIVE_BACKUP_FILENAME}) found on Google Drive yet. Please tap "Back Up to Drive" first or check your Google account.`
+            : `ยังไม่พบไฟล์สำรอง (${DRIVE_BACKUP_FILENAME}) ใน Google Drive ของบัญชีนี้ — กรุณากด "สำรองขึ้น Drive" ก่อน หรือตรวจสอบบัญชี Google ที่ใช้ค่ะ`
         );
       }
-      const rawText = await downloadBackupFromGoogleDrive(token, file.id);
-      const payload = JSON.parse(rawText) as AppState;
+      let rawText: string;
+      try {
+        rawText = await downloadBackupFromGoogleDrive(token, file.id);
+      } catch (dlErr) {
+        if (isDriveAuthError(dlErr)) {
+          token = await ensureDriveToken(true);
+          rawText = await downloadBackupFromGoogleDrive(token, file.id);
+        } else {
+          throw dlErr;
+        }
+      }
+      let jsonText = rawText;
+      if (isEncryptedBackupPayload(rawText)) {
+        const cleanPass = backupPass.trim();
+        if (!cleanPass) {
+          throw new Error(
+            isEn
+              ? 'This Google Drive backup is encrypted. Please enter your backup passphrase below first.'
+              : 'ไฟล์สำรองบน Google Drive ถูกเข้ารหัสไว้ กรุณากรอกรหัสผ่านสำรองไฟล์ด้านล่างก่อนกดกู้คืน'
+          );
+        }
+        jsonText = await decryptBackupPayload(rawText, cleanPass);
+      }
+      const payload = JSON.parse(jsonText) as AppState;
       if (!payload || typeof payload !== 'object' || !Array.isArray(payload.goals)) {
         throw new Error(
           isEn
@@ -2141,9 +2221,14 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
         modifiedTime: file.modifiedTime,
       });
     } catch (err: any) {
-      notify(
+      console.error('[CatteryDrive] Restore from Drive failed:', err);
+      const msg =
         err?.message ||
-          (isEn ? 'Could not download backup from Google Drive.' : 'ไม่สามารถดึงไฟล์สำรองจาก Google Drive ได้')
+        (isEn ? 'Could not download backup from Google Drive.' : 'ไม่สามารถดึงไฟล์สำรองจาก Google Drive ได้');
+      notify(msg);
+      onActionToast?.(
+        isEn ? 'Google Drive Restore Failed' : 'กู้คืนจาก Google Drive ไม่สำเร็จ',
+        msg
       );
     } finally {
       setDriveBusy(false);
@@ -4431,7 +4516,7 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                                     : `สำรองล่าสุด: ${state.lastDriveSyncAt}`
                                   : driveRemoteInfo?.modifiedTime
                                   ? isEn
-                                    ? 'Cloud backup found'
+                                    ? 'Drive backup found'
                                     : 'พบไฟล์สำรองบน Drive'
                                   : isEn
                                   ? 'Not backed up yet'

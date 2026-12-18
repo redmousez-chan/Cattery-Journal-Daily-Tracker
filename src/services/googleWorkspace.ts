@@ -21,12 +21,13 @@ import type {
 
 export const GOOGLE_CALENDAR_READONLY_SCOPE = 'https://www.googleapis.com/auth/calendar.readonly';
 export const GOOGLE_CALENDAR_EVENTS_SCOPE = 'https://www.googleapis.com/auth/calendar.events';
+export const GOOGLE_DRIVE_FILE_SCOPE = 'https://www.googleapis.com/auth/drive.file';
 
 export const WORKSPACE_SCOPES = [
   'https://www.googleapis.com/auth/calendar.events',
   'https://www.googleapis.com/auth/calendar.calendarlist.readonly',
   'https://www.googleapis.com/auth/gmail.readonly',
-  'https://www.googleapis.com/auth/drive.file',
+  GOOGLE_DRIVE_FILE_SCOPE,
   'https://www.googleapis.com/auth/fitness.activity.read',
   'https://www.googleapis.com/auth/fitness.sleep.read',
   'https://www.googleapis.com/auth/fitness.heart_rate.read',
@@ -108,6 +109,8 @@ const CALENDAR_TOKEN_STORAGE_KEY = 'cattery_google_calendar_token_v1';
 
 const tokenCacheByEmail = new Map<string, string>();
 let activeAccessToken: string | null = null;
+let activeDriveAccessToken: string | null = null;
+let activeDriveAccessExpiresAt = 0;
 let activeCalendarGisToken: string | null = null;
 let activeCalendarGisExpiresAt = 0;
 let activeCalendarGisHasWriteScope = false;
@@ -523,12 +526,33 @@ export function getAnyActiveWorkspaceToken(): string | null {
   return null;
 }
 
+export function getActiveDriveToken(): string | null {
+  if (activeDriveAccessToken && Date.now() < activeDriveAccessExpiresAt - 30_000) {
+    return activeDriveAccessToken;
+  }
+  return null;
+}
+
+export function clearActiveDriveToken(): void {
+  activeDriveAccessToken = null;
+  activeDriveAccessExpiresAt = 0;
+}
+
+export function isDriveAuthError(err: unknown): boolean {
+  if (!err || typeof err !== 'object') return false;
+  const code = 'code' in err ? String((err as { code?: unknown }).code || '') : '';
+  if (code === 'DRIVE_AUTH_REQUIRED') return true;
+  const msg = err instanceof Error ? err.message : String(err || '');
+  return /401|403|insufficient|สิทธิ์ Google Drive|OAuth/i.test(msg);
+}
+
 export function getCurrentGoogleUserEmail(): string | null {
   return auth?.currentUser?.email || null;
 }
 
 export function clearMemoryTokens() {
   activeAccessToken = null;
+  clearActiveDriveToken();
   clearCachedCalendarToken();
   tokenCacheByEmail.clear();
 }
@@ -572,6 +596,11 @@ export async function connectGoogleWorkspaceAccount(
       const isCalendarScopes =
         nativeScopes.includes(GOOGLE_CALENDAR_READONLY_SCOPE) ||
         nativeScopes.includes(GOOGLE_CALENDAR_EVENTS_SCOPE);
+      const isDriveScopes = nativeScopes.includes(GOOGLE_DRIVE_FILE_SCOPE);
+      if (isDriveScopes) {
+        activeDriveAccessToken = accessToken;
+        activeDriveAccessExpiresAt = Date.now() + 50 * 60 * 1000;
+      }
       if (isCalendarScopes) {
         saveCachedCalendarToken(
           accessToken,
@@ -619,6 +648,8 @@ export async function connectGoogleWorkspaceAccount(
     const displayName = result.user.displayName || email.split('@')[0];
 
     activeAccessToken = credential.accessToken;
+    activeDriveAccessToken = credential.accessToken;
+    activeDriveAccessExpiresAt = Date.now() + 50 * 60 * 1000;
     tokenCacheByEmail.set(email.toLowerCase(), credential.accessToken);
 
     return {
@@ -1094,6 +1125,12 @@ export interface DriveBackupFileMeta {
   size?: string;
 }
 
+function createDriveAuthError(message: string): Error & { code: string } {
+  const err = new Error(message) as Error & { code: string };
+  err.code = 'DRIVE_AUTH_REQUIRED';
+  return err;
+}
+
 export async function findDriveBackupFile(
   accessToken: string,
   preferredFileId?: string
@@ -1114,32 +1151,52 @@ export async function findDriveBackupFile(
             size: meta.size,
           };
         }
+      } else if (checkRes.status === 401 || checkRes.status === 403) {
+        console.warn('[CatteryDrive] preferredFileId check auth error:', checkRes.status);
+        clearActiveDriveToken();
+        throw createDriveAuthError(
+          'ยังไม่ได้รับสิทธิ์ Google Drive (drive.file) หรือสิทธิ์หมดอายุ — กรุณาเชื่อมต่อ Google Drive และกดอนุญาตสิทธิ์ใหม่อีกครั้งค่ะ'
+        );
       }
-    } catch {
+    } catch (err) {
+      if (isDriveAuthError(err)) throw err;
       // fall through to query by name
     }
   }
 
-  const q = encodeURIComponent(
-    `name='${DRIVE_BACKUP_FILENAME}' and trashed=false`
-  );
-  const res = await fetch(
-    `https://www.googleapis.com/drive/v3/files?q=${q}&orderBy=modifiedTime desc&pageSize=5&fields=files(id,name,modifiedTime,size)`,
-    { headers: { Authorization: `Bearer ${accessToken}` } }
-  );
-
-  if (!res.ok) {
-    if (res.status === 401 || res.status === 403) {
-      throw new Error(
-        'ยังไม่ได้รับสิทธิ์ Google Drive — กรุณากดลงชื่อเข้าใช้ Google ใหม่และอนุญาตสิทธิ์เข้าถึงไฟล์ Google Drive ของแอปค่ะ'
-      );
+  const runSearch = async (rawQuery: string): Promise<DriveBackupFileMeta[]> => {
+    const q = encodeURIComponent(rawQuery);
+    const res = await fetch(
+      `https://www.googleapis.com/drive/v3/files?spaces=drive&q=${q}&orderBy=modifiedTime desc&pageSize=10&fields=files(id,name,modifiedTime,size)`,
+      { headers: { Authorization: `Bearer ${accessToken}` } }
+    );
+    if (!res.ok) {
+      const detail = await res.text().catch(() => '');
+      console.error('[CatteryDrive] Search failed', { status: res.status, rawQuery, detail });
+      if (res.status === 401 || res.status === 403) {
+        clearActiveDriveToken();
+        throw createDriveAuthError(
+          'ยังไม่ได้รับสิทธิ์ Google Drive (drive.file) — กรุณากดลงชื่อเข้าใช้ Google ใหม่และอนุญาตสิทธิ์เข้าถึงไฟล์ Google Drive ของแอปค่ะ'
+        );
+      }
+      throw new Error(`ไม่สามารถตรวจสอบไฟล์สำรองบน Google Drive ได้ (HTTP ${res.status})`);
     }
-    throw new Error(`ไม่สามารถตรวจสอบไฟล์สำรองบน Google Drive ได้ (HTTP ${res.status})`);
+    const data = await res.json();
+    return Array.isArray(data.files) ? (data.files as DriveBackupFileMeta[]) : [];
+  };
+
+  // 1) Exact match with DRIVE_BACKUP_FILENAME ('cattery-journal-backup.json')
+  const exactFiles = await runSearch(`name='${DRIVE_BACKUP_FILENAME}' and trashed=false`);
+  if (exactFiles.length > 0) {
+    return exactFiles[0];
   }
 
-  const data = await res.json();
-  const files: DriveBackupFileMeta[] = Array.isArray(data.files) ? data.files : [];
-  return files[0] || null;
+  // 2) Fallback: match any cattery-journal-backup*.json created by the app
+  const fallbackFiles = await runSearch(
+    `name contains 'cattery-journal-backup' and trashed=false`
+  );
+  const jsonMatch = fallbackFiles.find((f) => f.name?.toLowerCase().endsWith('.json'));
+  return jsonMatch || fallbackFiles[0] || null;
 }
 
 export async function uploadBackupToGoogleDrive(
@@ -1184,9 +1241,12 @@ export async function uploadBackupToGoogleDrive(
   });
 
   if (!res.ok) {
+    const detail = await res.text().catch(() => '');
+    console.error('[CatteryDrive] Upload failed', { status: res.status, detail });
     if (res.status === 401 || res.status === 403) {
-      throw new Error(
-        'สิทธิ์ Google Drive หมดอายุหรือยังไม่ได้รับอนุญาต — กรุณากดลงชื่อเข้าใช้ Google ใหม่อีกครั้งค่ะ'
+      clearActiveDriveToken();
+      throw createDriveAuthError(
+        'สิทธิ์ Google Drive (drive.file) หมดอายุหรือยังไม่ได้รับอนุญาต — กรุณากดลงชื่อเข้าใช้ Google ใหม่อีกครั้งค่ะ'
       );
     }
     throw new Error(`อัปโหลดไฟล์สำรองไปยัง Google Drive ไม่สำเร็จ (HTTP ${res.status})`);
@@ -1210,8 +1270,11 @@ export async function downloadBackupFromGoogleDrive(
     { headers: { Authorization: `Bearer ${accessToken}` } }
   );
   if (!res.ok) {
+    const detail = await res.text().catch(() => '');
+    console.error('[CatteryDrive] Download failed', { status: res.status, fileId, detail });
     if (res.status === 401 || res.status === 403) {
-      throw new Error(
+      clearActiveDriveToken();
+      throw createDriveAuthError(
         'สิทธิ์ Google Drive หมดอายุ — กรุณากดลงชื่อเข้าใช้ Google ใหม่ก่อนกู้คืนข้อมูลค่ะ'
       );
     }

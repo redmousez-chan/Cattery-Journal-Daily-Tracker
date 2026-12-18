@@ -1,19 +1,24 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  ArrowLeft,
   Camera,
   Check,
   CheckSquare,
   ChevronLeft,
   ChevronRight,
+  Copy,
   Database,
   Edit3,
   ExternalLink,
   Folder,
+  FolderInput,
   FolderPlus,
+  Hash,
   ImagePlus,
   LayoutGrid,
   Link2,
   List,
+  MoreHorizontal,
   Pin,
   Plus,
   Search,
@@ -35,6 +40,7 @@ import {
   inferAutoTags,
   inferDefaultExpenseCategory,
   inferDimensionFromFolder,
+  normalizeVaultFolderName,
 } from '../data/dimensions';
 import { getLogicalTodayKey } from '../utils/logicalDate';
 import { compressImageFiles } from '../utils/imageAttachment';
@@ -143,11 +149,12 @@ interface NotionNotesWorkspaceProps {
   onActionToast?: (title: string, detail?: string) => void;
 }
 
+const VIRTUAL_HUB = '__HUB__';
 const VIRTUAL_ALL = '__ALL__';
 const VIRTUAL_TODO = '__TODO__';
 const VIRTUAL_SHOPPING = '__SHOPPING__';
 const PAGE_SIZE = 20;
-const CORE_FILTER_FOLDERS = ['งานและโปรเจกต์', 'สุขภาพ', 'การเงิน', 'คลังไอเดีย'];
+const CORE_FILTER_FOLDERS = ['คลังของสะสม', 'งานและโปรเจกต์', 'สุขภาพ', 'การเงิน', 'คลังไอเดีย'];
 const VIEW_PREFS_STORAGE_KEY = 'cattery_db_view_modes_v1';
 
 function loadSavedViewModePrefs(): Record<string, DatabaseViewMode> {
@@ -250,12 +257,12 @@ const DATABASE_TEMPLATES: DatabaseTemplatePreset[] = [
   {
     id: 'collection',
     emoji: '🖼️',
-    titleTh: 'คอลเลกชัน & รีวิว',
-    titleEn: 'Collection & Reviews',
-    descTh: 'เก็บของสะสม หนังสือ ซีรีส์ คาเฟ่ พร้อมรูปปก ลิงก์ สถานะ และดาวรีวิว (การ์ด 2 คอลัมน์)',
-    descEn: 'Collectibles, books, series & cafes with cover photo, link, status & rating (2-col grid)',
-    defaultFolderTh: 'คอลเลกชัน & รีวิว',
-    defaultFolderEn: 'Collection & Reviews',
+    titleTh: 'คลังของสะสม',
+    titleEn: 'Collections',
+    descTh: 'เก็บของสะสม หนังสือ ซีรีส์ คาเฟ่ และของที่อยากได้ พร้อมรูปปก ลิงก์ สถานะ และดาวรีวิว',
+    descEn: 'Collectibles, books, series, cafes & wishlist items with cover photo, link, status & rating',
+    defaultFolderTh: 'คลังของสะสม',
+    defaultFolderEn: 'Collections',
     defaultViewMode: 'gallery',
     fields: COLLECTION_DEFAULT_FIELDS,
   },
@@ -264,8 +271,8 @@ const DATABASE_TEMPLATES: DatabaseTemplatePreset[] = [
     emoji: '📝',
     titleTh: 'บันทึกทั่วไป',
     titleEn: 'General Notes',
-    descTh: 'โน้ต ไอเดีย และความรู้ที่จัดหมวดด้วยแท็กและวันที่',
-    descEn: 'Notes, ideas & knowledge with tags and dates',
+    descTh: 'โน้ต ไอเดีย และความรู้ที่จัดหมวดด้วยแท็กและวันที่ ซิงก์กับสมุดไดอารี่',
+    descEn: 'Notes, ideas & knowledge with tags and dates synced with Diary',
     defaultFolderTh: 'คลังความรู้',
     defaultFolderEn: 'Knowledge Base',
     defaultViewMode: 'list',
@@ -280,31 +287,32 @@ const DATABASE_TEMPLATES: DatabaseTemplatePreset[] = [
   },
   {
     id: 'shopping',
-    emoji: '🛒',
-    titleTh: 'เช็กลิสต์ซื้อของ',
-    titleEn: 'Shopping Checklist',
-    descTh: 'ลิสต์ของที่อยากได้ พร้อมราคาโดยประมาณและร้านค้า',
-    descEn: 'Wishlist & shopping tracker with price and store',
+    emoji: '🎁',
+    titleTh: 'ลิสต์ของอยากได้ (Wishlist)',
+    titleEn: 'Wishlist',
+    descTh: 'แยกจากช้อปปิ้งลิสต์ของใช้ประจำวัน เก็บของที่อยากได้พร้อมราคาเป้าหมายและลิงก์ร้าน',
+    descEn: 'Separate from daily Shopping List — save wishlisted items with target price & store link',
     defaultFolderTh: 'ลิสต์ของอยากได้',
-    defaultFolderEn: 'Wishlist & Shopping',
-    defaultViewMode: 'checklist',
+    defaultFolderEn: 'Wishlist',
+    defaultViewMode: 'gallery',
     fields: [
-      { id: 'price', name: 'ราคา', type: 'number', unit: '฿' },
+      { id: 'price', name: 'ราคาเป้าหมาย', type: 'number', unit: '฿' },
       {
-        id: 'store',
-        name: 'หมวด / ร้าน',
+        id: 'status',
+        name: 'สถานะ',
         type: 'select',
-        options: ['ของใช้', 'อาหาร', 'ของแมว', 'ออนไลน์'],
+        options: ['อยากได้', 'รอตัดสินใจ', 'ซื้อแล้ว'],
       },
+      { id: 'url', name: 'ลิงก์อ้างอิง / ร้านค้า', type: 'url' },
     ],
   },
   {
     id: 'todo',
     emoji: '✅',
-    titleTh: 'สิ่งที่ต้องทำ / โปรเจกต์',
-    titleEn: 'Project & To-Do Tracker',
-    descTh: 'ติ๊กงานที่ต้องทำ พร้อมระดับความสำคัญและกำหนดส่ง',
-    descEn: 'Actionable checklist with priority and due date',
+    titleTh: 'To-Do List / โปรเจกต์',
+    titleEn: 'To-Do List / Projects',
+    descTh: 'ติ๊กงานที่ต้องทำ พร้อมระดับความสำคัญและกำหนดส่ง (ซิงก์กับหน้า To-Do List อัตโนมัติ)',
+    descEn: 'Actionable checklist with priority & due date (auto-synced with To-Do List)',
     defaultFolderTh: 'โปรเจกต์ของฉัน',
     defaultFolderEn: 'My Projects',
     defaultViewMode: 'checklist',
@@ -468,6 +476,19 @@ const FIELD_TYPE_META: Record<
 
 function isCollectionTemplate(templateId?: DatabaseTemplateId): boolean {
   return templateId === 'collection' || templateId === 'books_series';
+}
+
+function getTemplateTypeLabel(templateId: DatabaseTemplateId | undefined, isEn: boolean): string {
+  if (templateId === 'collection' || templateId === 'books_series') {
+    return isEn ? 'Collections' : 'คลังของสะสม';
+  }
+  if (templateId === 'shopping') {
+    return isEn ? 'Wishlist' : 'ลิสต์ของอยากได้';
+  }
+  if (templateId === 'todo') {
+    return isEn ? 'To-Do List / Project' : 'To-Do List / โปรเจกต์';
+  }
+  return isEn ? 'General Notes' : 'บันทึกทั่วไป';
 }
 
 /**
@@ -1037,38 +1058,28 @@ export const NotionNotesWorkspace: React.FC<NotionNotesWorkspaceProps> = ({
     return formatLocalDateKey(d);
   }, [todayKey]);
 
-  const resolveCollectionFolder = (
-    list: string[],
-    dbMap: Record<string, FolderDatabaseConfig>
-  ): string | null => {
-    const byTemplate = list.find(
-      (f) => dbMap[f]?.templateId === 'collection' || dbMap[f]?.templateId === 'books_series'
-    );
-    if (byTemplate) return byTemplate;
-    const byName = list.find((f) => {
-      const lower = f.toLowerCase();
-      return (
-        lower.includes('ของสะสม') ||
-        lower.includes('คอลเลกชัน') ||
-        lower.includes('collection')
-      );
-    });
-    return byName || null;
+  const resolveInitialDb = (folderArg?: string): string => {
+    if (!folderArg) return VIRTUAL_HUB;
+    if (folderArg === 'To-Do List' || folderArg === 'todo') return VIRTUAL_TODO;
+    if (folderArg === 'รายการซื้อของ' || folderArg === 'shopping') return VIRTUAL_SHOPPING;
+    if (
+      folderArg === '__hub__' ||
+      folderArg === VIRTUAL_HUB ||
+      folderArg === 'collection' ||
+      folderArg === 'collections' ||
+      folderArg === 'vault' ||
+      folderArg === 'คลังข้อมูล'
+    ) {
+      return VIRTUAL_HUB;
+    }
+    const normalized = normalizeVaultFolderName(folderArg) || folderArg;
+    if (folders.includes(normalized) || normalized === 'คลังของสะสม') {
+      return normalized;
+    }
+    return VIRTUAL_HUB;
   };
 
-  const [activeDb, setActiveDb] = useState<string>(() => {
-    if (initialFolder === 'To-Do List' || initialFolder === 'todo') return VIRTUAL_TODO;
-    if (initialFolder === 'รายการซื้อของ' || initialFolder === 'shopping') return VIRTUAL_SHOPPING;
-    if (
-      initialFolder === 'collection' ||
-      initialFolder === 'collections' ||
-      initialFolder === 'คลังของสะสม'
-    ) {
-      return resolveCollectionFolder(folders, folderDatabases) || 'คลังของสะสม';
-    }
-    if (initialFolder && folders.includes(initialFolder)) return initialFolder;
-    return VIRTUAL_ALL;
-  });
+  const [activeDb, setActiveDb] = useState<string>(() => resolveInitialDb(initialFolder));
 
   const [searchQuery, setSearchQuery] = useState(initialQuery || '');
   const [selectedTag, setSelectedTag] = useState<string | null>(null);
@@ -1090,6 +1101,15 @@ export const NotionNotesWorkspace: React.FC<NotionNotesWorkspaceProps> = ({
     Record<string, string | number | boolean>
   >({});
 
+  // Quick Item Actions Menu (⋯ -> Move / Copy / Delete with Confirm) & Folder Delete Confirm
+  const [menuEntry, setMenuEntry] = useState<BuJoEntry | null>(null);
+  const [folderPickerAction, setFolderPickerAction] = useState<{
+    mode: 'move' | 'copy';
+    entry: BuJoEntry;
+  } | null>(null);
+  const [confirmDeleteEntry, setConfirmDeleteEntry] = useState<BuJoEntry | null>(null);
+  const [confirmDeleteFolder, setConfirmDeleteFolder] = useState<string | null>(null);
+
   const detailEntry = useMemo(
     () => (detailEntryId ? entries.find((e) => e.id === detailEntryId) || null : null),
     [detailEntryId, entries]
@@ -1098,6 +1118,10 @@ export const NotionNotesWorkspace: React.FC<NotionNotesWorkspaceProps> = ({
   // Support Android System Back Gesture & Escape for Notes bottom sheets & modals
   useEffect(() => {
     if (
+      !confirmDeleteEntry &&
+      !confirmDeleteFolder &&
+      !folderPickerAction &&
+      !menuEntry &&
       !detailEntryId &&
       !editingCustomPropsEntry &&
       !editingEntry &&
@@ -1109,6 +1133,26 @@ export const NotionNotesWorkspace: React.FC<NotionNotesWorkspaceProps> = ({
     }
     const handleCloseTopmost = (e: Event) => {
       if (e.defaultPrevented) return;
+      if (confirmDeleteEntry) {
+        setConfirmDeleteEntry(null);
+        e.preventDefault();
+        return;
+      }
+      if (confirmDeleteFolder) {
+        setConfirmDeleteFolder(null);
+        e.preventDefault();
+        return;
+      }
+      if (folderPickerAction) {
+        setFolderPickerAction(null);
+        e.preventDefault();
+        return;
+      }
+      if (menuEntry) {
+        setMenuEntry(null);
+        e.preventDefault();
+        return;
+      }
       if (editingCustomPropsEntry) {
         setEditingCustomPropsEntry(null);
         e.preventDefault();
@@ -1143,6 +1187,10 @@ export const NotionNotesWorkspace: React.FC<NotionNotesWorkspaceProps> = ({
     window.addEventListener('cattery:close-topmost-modal', handleCloseTopmost);
     return () => window.removeEventListener('cattery:close-topmost-modal', handleCloseTopmost);
   }, [
+    confirmDeleteEntry,
+    confirmDeleteFolder,
+    folderPickerAction,
+    menuEntry,
     detailEntryId,
     editingCustomPropsEntry,
     editingEntry,
@@ -1162,12 +1210,15 @@ export const NotionNotesWorkspace: React.FC<NotionNotesWorkspaceProps> = ({
   const [newFieldUnit, setNewFieldUnit] = useState('');
 
   // Add / Edit Item Sheet state (for Folder Entries & Collection/Reviews)
+  const [itemFolder, setItemFolder] = useState<string>('คลังของสะสม');
   const [itemTitle, setItemTitle] = useState('');
   const [itemNote, setItemNote] = useState('');
   const [itemContent, setItemContent] = useState('');
   const [itemType] = useState<BuJoEntryType>('note');
   const [itemDate, setItemDate] = useState(todayKey);
   const [itemExpense, setItemExpense] = useState('');
+  const [itemTags, setItemTags] = useState<string[]>([]);
+  const [itemNewTag, setItemNewTag] = useState('');
   const [itemImages, setItemImages] = useState<string[]>([]);
   const [isCompressingPhotos, setIsCompressingPhotos] = useState(false);
   const [itemCustomProps, setItemCustomProps] = useState<Record<string, string | number | boolean>>(
@@ -1200,34 +1251,34 @@ export const NotionNotesWorkspace: React.FC<NotionNotesWorkspaceProps> = ({
     } else if (initialFolder === 'รายการซื้อของ' || initialFolder === 'shopping') {
       setActiveDb(VIRTUAL_SHOPPING);
     } else if (
+      initialFolder === '__hub__' ||
+      initialFolder === VIRTUAL_HUB ||
       initialFolder === 'collection' ||
       initialFolder === 'collections' ||
-      initialFolder === 'คลังของสะสม'
+      initialFolder === 'vault' ||
+      initialFolder === 'คลังข้อมูล'
     ) {
-      const existingCol = resolveCollectionFolder(folders, folderDatabases);
-      if (existingCol) {
-        setActiveDb(existingCol);
+      setActiveDb(VIRTUAL_HUB);
+    } else {
+      const normalized = normalizeVaultFolderName(initialFolder) || initialFolder;
+      if (folders.includes(normalized) || normalized === 'คลังของสะสม') {
+        setActiveDb(normalized);
       } else {
-        const defaultName = 'คลังของสะสม';
-        if (!folders.includes(defaultName)) {
-          onAddFolder?.(defaultName);
-          onUpdateFolderDatabase?.(defaultName, getDefaultFolderConfig(defaultName));
-        }
-        setActiveDb(defaultName);
+        setActiveDb(VIRTUAL_HUB);
       }
-    } else if (folders.includes(initialFolder)) {
-      setActiveDb(initialFolder);
     }
-  }, [initialFolder, initialFolderNonce, folders, folderDatabases, onAddFolder, onUpdateFolderDatabase]);
+  }, [initialFolder, initialFolderNonce, folders]);
 
+  const isVirtualHub = activeDb === VIRTUAL_HUB;
   const isVirtualTodo = activeDb === VIRTUAL_TODO;
   const isVirtualShopping = activeDb === VIRTUAL_SHOPPING;
   const isVirtualAll = activeDb === VIRTUAL_ALL;
-  const isFolderDb = !isVirtualTodo && !isVirtualShopping && !isVirtualAll;
+  const isFolderDb = !isVirtualHub && !isVirtualTodo && !isVirtualShopping && !isVirtualAll;
 
   const activeFolderConfig: FolderDatabaseConfig = useMemo(() => {
     if (!isFolderDb) {
-      const defaultVirtualMode: DatabaseViewMode = isVirtualAll ? 'list' : 'checklist';
+      const defaultVirtualMode: DatabaseViewMode =
+        isVirtualAll || isVirtualHub ? 'list' : 'checklist';
       return {
         templateId: isVirtualTodo ? 'todo' : isVirtualShopping ? 'shopping' : 'general',
         viewMode: savedViewModes[activeDb] || defaultVirtualMode,
@@ -1241,6 +1292,7 @@ export const NotionNotesWorkspace: React.FC<NotionNotesWorkspaceProps> = ({
     isVirtualTodo,
     isVirtualShopping,
     isVirtualAll,
+    isVirtualHub,
     folderDatabases,
     savedViewModes,
   ]);
@@ -1254,8 +1306,8 @@ export const NotionNotesWorkspace: React.FC<NotionNotesWorkspaceProps> = ({
         'list'
       );
     }
-    return savedViewModes[activeDb] ?? (isVirtualAll ? 'list' : 'checklist');
-  }, [activeDb, isFolderDb, isVirtualAll, savedViewModes, folderDatabases]);
+    return savedViewModes[activeDb] ?? (isVirtualAll || isVirtualHub ? 'list' : 'checklist');
+  }, [activeDb, isFolderDb, isVirtualAll, isVirtualHub, savedViewModes, folderDatabases]);
 
   const handleSetViewMode = (mode: DatabaseViewMode) => {
     setSavedViewModes((prev) => {
@@ -1276,12 +1328,13 @@ export const NotionNotesWorkspace: React.FC<NotionNotesWorkspaceProps> = ({
     } else if (isVirtualTodo) {
       onActiveTipChange('todo');
     } else if (
-      isFolderDb &&
-      (isCollectionTemplate(activeFolderConfig.templateId) ||
-        activeDb === 'คลังของสะสม' ||
-        activeDb.includes('ของสะสม') ||
-        activeDb.includes('คอลเลกชัน') ||
-        activeDb.toLowerCase().includes('collection'))
+      isVirtualHub ||
+      (isFolderDb &&
+        (isCollectionTemplate(activeFolderConfig.templateId) ||
+          activeDb === 'คลังของสะสม' ||
+          activeDb.includes('ของสะสม') ||
+          activeDb.includes('คอลเลกชัน') ||
+          activeDb.toLowerCase().includes('collection')))
     ) {
       onActiveTipChange('collection');
     } else {
@@ -1292,6 +1345,7 @@ export const NotionNotesWorkspace: React.FC<NotionNotesWorkspaceProps> = ({
     };
   }, [
     onActiveTipChange,
+    isVirtualHub,
     isVirtualShopping,
     isVirtualTodo,
     isFolderDb,
@@ -1308,7 +1362,8 @@ export const NotionNotesWorkspace: React.FC<NotionNotesWorkspaceProps> = ({
   const liveTagList = useMemo(() => {
     const counts = new Map<string, number>();
     entries.forEach((e) => {
-      if (!isVirtualAll && (e.folder || 'หน้าหลัก') !== activeDb) return;
+      const entryFolder = normalizeVaultFolderName(e.folder) || 'หน้าหลัก';
+      if (!isVirtualAll && !isVirtualHub && entryFolder !== activeDb) return;
       (e.tags || []).forEach((raw) => {
         const clean = raw.trim().replace(/^#+/, '');
         if (!clean) return;
@@ -1318,7 +1373,7 @@ export const NotionNotesWorkspace: React.FC<NotionNotesWorkspaceProps> = ({
     return Array.from(counts.entries())
       .map(([tag, count]) => ({ tag, count }))
       .sort((a, b) => b.count - a.count || a.tag.localeCompare(b.tag));
-  }, [entries, activeDb, isVirtualAll]);
+  }, [entries, activeDb, isVirtualAll, isVirtualHub]);
 
   // Clear selectedTag automatically if it no longer exists after editing/removing tags
   useEffect(() => {
@@ -1327,12 +1382,14 @@ export const NotionNotesWorkspace: React.FC<NotionNotesWorkspaceProps> = ({
     }
   }, [selectedTag, liveTagList]);
 
-  // Filtered items per database + tag
+  // Filtered items per database + tag (scans ALL folders when in Hub or All view)
   const filteredEntries = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
+    const cleanQ = q.replace(/^#/, '');
     return entries
       .filter((e) => {
-        if (!isVirtualAll && (e.folder || 'หน้าหลัก') !== activeDb) return false;
+        const entryFolder = normalizeVaultFolderName(e.folder) || 'หน้าหลัก';
+        if (!isVirtualAll && !isVirtualHub && entryFolder !== activeDb) return false;
         if (selectedTag) {
           const normalizedEntryTags = (e.tags || []).map((t) => t.trim().replace(/^#+/, ''));
           if (!normalizedEntryTags.includes(selectedTag)) return false;
@@ -1341,19 +1398,107 @@ export const NotionNotesWorkspace: React.FC<NotionNotesWorkspaceProps> = ({
         const propValues = Object.values(e.customProps || {})
           .map((v) => String(v))
           .join(' ');
-        const hay = `${e.content} ${e.topic || ''} ${e.folder || ''} ${e.date} ${(e.tags || []).join(' ')} ${propValues}`.toLowerCase();
-        return hay.includes(q);
+        const tagText = (e.tags || [])
+          .map((t) => `${t} #${t} ${getTagLabel(t, 'en')}`)
+          .join(' ');
+        const hay = `${e.content} ${e.topic || ''} ${entryFolder} ${getFolderLabel(entryFolder, 'en')} ${e.expenseCategory || ''} ${e.date} ${tagText} ${propValues}`.toLowerCase();
+        return hay.includes(q) || (cleanQ.length > 0 && hay.includes(cleanQ));
       })
       .sort((a, b) => {
         if (Boolean(a.pinned) !== Boolean(b.pinned)) return a.pinned ? -1 : 1;
         return b.date.localeCompare(a.date);
       });
-  }, [entries, activeDb, isVirtualAll, selectedTag, searchQuery]);
+  }, [entries, activeDb, isVirtualAll, isVirtualHub, selectedTag, searchQuery]);
 
-  const filteredTodos = useMemo(() => {
+  // Single Source of Truth for To-Do List: combines state.todoList + actionable tasks from Diary & To-Do Vault folders
+  type UnifiedTodoViewItem =
+    | {
+        source: 'todo';
+        id: string;
+        title: string;
+        done: boolean;
+        priority: TodoPriority;
+        dueDate?: string;
+        sourceLabel?: string;
+        todo: TodoItem;
+      }
+    | {
+        source: 'bujo';
+        id: string;
+        title: string;
+        done: boolean;
+        priority: TodoPriority;
+        dueDate?: string;
+        sourceLabel: string;
+        entry: BuJoEntry;
+      };
+
+  const filteredTodos = useMemo<UnifiedTodoViewItem[]>(() => {
     const q = searchQuery.trim().toLowerCase();
-    return todoList.filter((t) => (!q ? true : t.title.toLowerCase().includes(q)));
-  }, [todoList, searchQuery]);
+    const priorityRank: Record<TodoPriority, number> = { high: 0, medium: 1, low: 2 };
+    const list: UnifiedTodoViewItem[] = [];
+
+    for (const t of todoList) {
+      if (q && !t.title.toLowerCase().includes(q)) continue;
+      list.push({
+        source: 'todo',
+        id: t.id,
+        title: t.title,
+        done: t.done,
+        priority: t.priority || 'medium',
+        dueDate: t.dueDate,
+        todo: t,
+      });
+    }
+
+    for (const e of entries) {
+      if (e.status === 'canceled' || e.status === 'migrated') continue;
+      const folderName = normalizeVaultFolderName(e.folder) || 'หน้าหลัก';
+      const folderCfg = folderDatabases[folderName];
+      const isActionableTask =
+        e.type === 'task' || e.type === 'priority' || folderCfg?.templateId === 'todo';
+      if (!isActionableTask) continue;
+
+      const title = splitEntryTitleAndNote(e.content).title;
+      const sourceLabel =
+        folderName === 'หน้าหลัก'
+          ? isEn
+            ? 'Diary'
+            : 'สมุดไดอารี่'
+          : getFolderLabel(folderName, language);
+      if (q && !`${title} ${sourceLabel} ${e.date}`.toLowerCase().includes(q)) continue;
+
+      const propPriority = String(e.customProps?.priority || '').trim();
+      const priority: TodoPriority =
+        e.type === 'priority' || propPriority === 'สูง' || propPriority.toLowerCase() === 'high'
+          ? 'high'
+          : propPriority === 'ต่ำ' || propPriority.toLowerCase() === 'low'
+          ? 'low'
+          : 'medium';
+      const propDue = typeof e.customProps?.due === 'string' && e.customProps.due.trim()
+        ? e.customProps.due.trim()
+        : e.date;
+
+      list.push({
+        source: 'bujo',
+        id: `bujo-todo-${e.id}`,
+        title,
+        done: e.status === 'done',
+        priority,
+        dueDate: propDue,
+        sourceLabel,
+        entry: e,
+      });
+    }
+
+    return list.sort((a, b) => {
+      if (a.done !== b.done) return a.done ? 1 : -1;
+      if (priorityRank[a.priority] !== priorityRank[b.priority]) {
+        return priorityRank[a.priority] - priorityRank[b.priority];
+      }
+      return (a.dueDate || '9999-99-99').localeCompare(b.dueDate || '9999-99-99');
+    });
+  }, [todoList, entries, folderDatabases, searchQuery, isEn, language]);
 
   const shoppingScopeCounts = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -1401,7 +1546,8 @@ export const NotionNotesWorkspace: React.FC<NotionNotesWorkspaceProps> = ({
   const quickFilterFolders = useMemo(() => {
     const seen = new Set<string>();
     const list: string[] = [];
-    for (const f of [...CORE_FILTER_FOLDERS, ...folders]) {
+    for (const raw of [...CORE_FILTER_FOLDERS, ...folders]) {
+      const f = normalizeVaultFolderName(raw);
       if (!f || seen.has(f)) continue;
       seen.add(f);
       list.push(f);
@@ -1409,13 +1555,41 @@ export const NotionNotesWorkspace: React.FC<NotionNotesWorkspaceProps> = ({
     return list;
   }, [folders]);
 
+  const allHubFolders = useMemo(() => {
+    const seen = new Set<string>();
+    const list: string[] = [];
+    const addFolderName = (raw?: string) => {
+      const f = normalizeVaultFolderName(raw);
+      if (!f || seen.has(f)) return;
+      seen.add(f);
+      list.push(f);
+    };
+    addFolderName('คลังของสะสม');
+    folders.forEach(addFolderName);
+    Object.keys(folderDatabases).forEach(addFolderName);
+    entries.forEach((e) => addFolderName(e.folder));
+    return list;
+  }, [folders, folderDatabases, entries]);
+
   const folderCounts = useMemo(() => {
     const counts: Record<string, number> = {};
     for (const e of entries) {
-      const f = e.folder || 'หน้าหลัก';
+      const f = normalizeVaultFolderName(e.folder) || 'หน้าหลัก';
       counts[f] = (counts[f] || 0) + 1;
     }
     return counts;
+  }, [entries]);
+
+  const folderPreviewImages = useMemo(() => {
+    const previews: Record<string, string> = {};
+    for (const e of entries) {
+      const f = normalizeVaultFolderName(e.folder) || 'หน้าหลัก';
+      if (previews[f]) continue;
+      if (e.images && e.images.length > 0) {
+        previews[f] = e.images[0];
+      }
+    }
+    return previews;
   }, [entries]);
 
   const handleCreateDatabasePayload = ({
@@ -1476,15 +1650,21 @@ export const NotionNotesWorkspace: React.FC<NotionNotesWorkspaceProps> = ({
     });
   };
 
-  const isActiveCollectionMode = isFolderDb && isCollectionTemplate(activeFolderConfig.templateId);
-
   const openAddItemSheet = () => {
+    const defaultFolder = isFolderDb
+      ? activeDb
+      : allHubFolders.includes('คลังของสะสม')
+      ? 'คลังของสะสม'
+      : allHubFolders[0] || 'หน้าหลัก';
     setEditingItemEntryId(null);
+    setItemFolder(defaultFolder);
     setItemTitle('');
     setItemNote('');
     setItemContent('');
     setItemDate(todayKey);
     setItemExpense('');
+    setItemTags(selectedTag ? [selectedTag] : []);
+    setItemNewTag('');
     setItemImages([]);
     setItemCustomProps({});
     setShopScope(shoppingScopeFilter === 'family' ? 'family' : 'personal');
@@ -1492,22 +1672,82 @@ export const NotionNotesWorkspace: React.FC<NotionNotesWorkspaceProps> = ({
   };
 
   const openEditEntrySmart = (entry: BuJoEntry) => {
-    const entryFolder = entry.folder || 'หน้าหลัก';
+    const entryFolder = normalizeVaultFolderName(entry.folder) || 'หน้าหลัก';
     const entryCfg = folderDatabases[entryFolder] || getDefaultFolderConfig(entryFolder);
     if (isCollectionTemplate(entryCfg.templateId)) {
       const { title, note } = splitEntryTitleAndNote(entry.content);
       setEditingItemEntryId(entry.id);
+      setItemFolder(entryFolder);
       setItemTitle(title);
       setItemNote(note);
       setItemContent(entry.content);
       setItemDate(entry.date);
       setItemExpense(entry.expenseAmount ? String(entry.expenseAmount) : '');
+      setItemTags(entry.tags || []);
+      setItemNewTag('');
       setItemImages(entry.images || []);
       setItemCustomProps({ ...(entry.customProps || {}) });
       setShowAddItemSheet(true);
       return;
     }
     setEditingEntry(entry);
+  };
+
+  const handleMoveEntryToFolder = (entry: BuJoEntry, targetFolderRaw: string) => {
+    const targetFolder = normalizeVaultFolderName(targetFolderRaw) || targetFolderRaw;
+    const currentFolder = normalizeVaultFolderName(entry.folder) || 'หน้าหลัก';
+    if (targetFolder === currentFolder) {
+      setFolderPickerAction(null);
+      return;
+    }
+    onUpdateEntry(entry.id, {
+      folder: targetFolder,
+      topic: targetFolder,
+      dimension: inferDimensionFromFolder(targetFolder),
+    });
+    setFolderPickerAction(null);
+    setMenuEntry(null);
+    onActionToast?.(
+      isEn
+        ? `Moved to "${getFolderLabel(targetFolder, language)}"`
+        : `ย้ายไปยังคลัง "${getFolderLabel(targetFolder, language)}" แล้ว`
+    );
+  };
+
+  const handleCopyEntryToFolder = (entry: BuJoEntry, targetFolderRaw: string) => {
+    if (!onAddEntry) return;
+    const targetFolder = normalizeVaultFolderName(targetFolderRaw) || targetFolderRaw;
+    const currentFolder = normalizeVaultFolderName(entry.folder) || 'หน้าหลัก';
+    const copyContent =
+      targetFolder === currentFolder
+        ? (() => {
+            const { title, note } = splitEntryTitleAndNote(entry.content);
+            const suffix = isEn ? ' (Copy)' : ' (สำเนา)';
+            const nextTitle = title.endsWith(suffix) ? title : `${title}${suffix}`;
+            return [nextTitle, note].filter(Boolean).join('\n');
+          })()
+        : entry.content;
+
+    onAddEntry({
+      date: todayKey,
+      type: entry.type,
+      content: copyContent,
+      topic: targetFolder,
+      folder: targetFolder,
+      tags: entry.tags ? [...entry.tags] : undefined,
+      dimension: inferDimensionFromFolder(targetFolder),
+      images: entry.images && entry.images.length > 0 ? [...entry.images] : undefined,
+      expenseAmount: entry.expenseAmount,
+      expenseCategory: entry.expenseCategory,
+      customProps: entry.customProps ? { ...entry.customProps } : undefined,
+    });
+    setFolderPickerAction(null);
+    setMenuEntry(null);
+    onActionToast?.(
+      isEn
+        ? `Copied to "${getFolderLabel(targetFolder, language)}"`
+        : `คัดลอกรายการไปยังคลัง "${getFolderLabel(targetFolder, language)}" แล้ว`
+    );
   };
 
   const handlePickItemImages = async (files: FileList | null) => {
@@ -1532,23 +1772,43 @@ export const NotionNotesWorkspace: React.FC<NotionNotesWorkspaceProps> = ({
   );
 
   const formFolderConfig: FolderDatabaseConfig = useMemo(() => {
-    if (editingTargetEntry) {
-      const f = editingTargetEntry.folder || 'หน้าหลัก';
-      return folderDatabases[f] || getDefaultFolderConfig(f);
-    }
-    return activeFolderConfig;
-  }, [editingTargetEntry, folderDatabases, activeFolderConfig]);
+    const f = normalizeVaultFolderName(itemFolder) || 'หน้าหลัก';
+    return folderDatabases[f] || getDefaultFolderConfig(f);
+  }, [itemFolder, folderDatabases]);
 
-  const isFormCollectionMode = Boolean(
-    editingTargetEntry
-      ? isCollectionTemplate(formFolderConfig.templateId)
-      : isActiveCollectionMode
-  );
+  const isFormCollectionMode = isCollectionTemplate(formFolderConfig.templateId);
 
   const formFields = useMemo(
     () => getEffectiveFolderFields(formFolderConfig),
     [formFolderConfig]
   );
+
+  const handleChangeItemFolderInModal = (nextFolder: string) => {
+    const wasCollection = isFormCollectionMode;
+    const nextCfg = folderDatabases[nextFolder] || getDefaultFolderConfig(nextFolder);
+    const willBeCollection = isCollectionTemplate(nextCfg.templateId);
+    if (wasCollection && !willBeCollection) {
+      const merged = [itemTitle.trim(), itemNote.trim()].filter(Boolean).join('\n');
+      if (merged && !itemContent.trim()) setItemContent(merged);
+    } else if (!wasCollection && willBeCollection) {
+      if (itemContent.trim() && !itemTitle.trim()) {
+        const { title, note } = splitEntryTitleAndNote(itemContent);
+        setItemTitle(title);
+        setItemNote(note);
+      }
+    }
+    setItemFolder(nextFolder);
+  };
+
+  const handleAddItemTag = (raw: string) => {
+    const clean = raw.trim().replace(/^#+/, '');
+    if (!clean) return;
+    if (!itemTags.includes(clean)) {
+      setItemTags((prev) => [...prev, clean]);
+    }
+    onAddTag?.(clean);
+    setItemNewTag('');
+  };
 
   const handleSaveNewItem = (e: React.FormEvent) => {
     e.preventDefault();
@@ -1589,7 +1849,7 @@ export const NotionNotesWorkspace: React.FC<NotionNotesWorkspaceProps> = ({
       setShopScope(shoppingScopeFilter === 'family' ? 'family' : 'personal');
       setShopLogExpense(false);
       setShowAddItemSheet(false);
-      onActionToast?.(isEn ? 'Added to Shopping List' : 'เพิ่มรายการซื้อของแล้ว');
+      onActionToast?.(isEn ? 'Added to Shopping List' : 'เพิ่มช้อปปิ้งลิสต์แล้ว');
       return;
     }
 
@@ -1599,6 +1859,7 @@ export const NotionNotesWorkspace: React.FC<NotionNotesWorkspaceProps> = ({
 
     if (!combinedContent && itemImages.length === 0) return;
 
+    const targetFolder = normalizeVaultFolderName(itemFolder) || 'หน้าหลัก';
     const finalContent =
       combinedContent || (isEn ? 'Untitled collection item' : 'รายการคอลเลกชันใหม่');
     const validAmt = Number(itemExpense) > 0 ? Number(itemExpense) : undefined;
@@ -1611,18 +1872,28 @@ export const NotionNotesWorkspace: React.FC<NotionNotesWorkspaceProps> = ({
       cleanedProps[k] = typeof v === 'string' ? v.trim() : v;
     });
 
+    const pendingNewTag = itemNewTag.trim().replace(/^#+/, '');
+    const explicitTags = Array.from(
+      new Set([...itemTags, ...(pendingNewTag ? [pendingNewTag] : [])])
+    );
+
     if (editingTargetEntry) {
+      const prevFolder = normalizeVaultFolderName(editingTargetEntry.folder) || 'หน้าหลัก';
       onUpdateEntry(editingTargetEntry.id, {
         content: finalContent,
         date: itemDate || editingTargetEntry.date,
+        folder: targetFolder,
+        topic: targetFolder,
+        dimension: inferDimensionFromFolder(targetFolder),
+        tags: explicitTags,
         images: itemImages,
-        expenseAmount: validAmt,
+        expenseAmount: validAmt ?? 0,
         expenseCategory: validAmt
           ? editingTargetEntry.expenseCategory ||
             inferDefaultExpenseCategory({
               type: editingTargetEntry.type,
-              folder: editingTargetEntry.folder,
-              topic: editingTargetEntry.topic,
+              folder: targetFolder,
+              topic: targetFolder,
               content: finalContent,
             })
           : undefined,
@@ -1633,30 +1904,49 @@ export const NotionNotesWorkspace: React.FC<NotionNotesWorkspaceProps> = ({
       setItemNote('');
       setItemContent('');
       setItemExpense('');
+      setItemTags([]);
+      setItemNewTag('');
       setItemImages([]);
       setItemCustomProps({});
       setShowAddItemSheet(false);
-      onActionToast?.(isEn ? 'Updated item' : 'บันทึกการแก้ไขเรียบร้อยแล้ว');
+      onActionToast?.(
+        targetFolder !== prevFolder
+          ? isEn
+            ? `Saved & moved to "${getFolderLabel(targetFolder, language)}"`
+            : `บันทึกและย้ายไปคลัง "${getFolderLabel(targetFolder, language)}" แล้ว`
+          : validAmt
+          ? isEn
+            ? `Updated item & synced ฿${validAmt.toLocaleString('en-US')} to Finance`
+            : `อัปเดตรายการและซิงก์รายจ่าย ฿${validAmt.toLocaleString('th-TH')} ไปหน้าการเงินแล้ว`
+          : isEn
+          ? 'Updated item'
+          : 'บันทึกการแก้ไขเรียบร้อยแล้ว'
+      );
       return;
     }
 
     if (!onAddEntry) return;
-    const targetFolder = isFolderDb ? activeDb : 'หน้าหลัก';
-    const autoTags = inferAutoTags({
-      type: itemType,
-      topic: targetFolder,
-      folder: targetFolder,
-      content: finalContent,
-      expenseAmount: validAmt,
-    });
+    const finalTags =
+      explicitTags.length > 0
+        ? explicitTags
+        : inferAutoTags({
+            type: itemType,
+            topic: targetFolder,
+            folder: targetFolder,
+            content: finalContent,
+            expenseAmount: validAmt,
+          });
 
     onAddEntry({
       date: itemDate || todayKey,
-      type: activeViewMode === 'checklist' ? 'task' : itemType,
+      type:
+        formFolderConfig.templateId === 'todo' || formFolderConfig.viewMode === 'checklist'
+          ? 'task'
+          : itemType,
       content: finalContent,
       topic: targetFolder,
       folder: targetFolder,
-      tags: autoTags,
+      tags: finalTags,
       dimension: inferDimensionFromFolder(targetFolder),
       images: itemImages.length > 0 ? itemImages : undefined,
       expenseAmount: validAmt,
@@ -1675,11 +1965,19 @@ export const NotionNotesWorkspace: React.FC<NotionNotesWorkspaceProps> = ({
     setItemNote('');
     setItemContent('');
     setItemExpense('');
+    setItemTags([]);
+    setItemNewTag('');
     setItemImages([]);
     setItemCustomProps({});
     setShowAddItemSheet(false);
     onActionToast?.(
-      isEn ? `Saved to "${targetFolder}"` : `บันทึกลงคลัง "${getFolderLabel(targetFolder, language)}" แล้ว`
+      validAmt
+        ? isEn
+          ? `Saved to "${getFolderLabel(targetFolder, language)}" & synced ฿${validAmt.toLocaleString('en-US')} to Finance`
+          : `บันทึกลงคลัง "${getFolderLabel(targetFolder, language)}" และซิงก์รายจ่าย ฿${validAmt.toLocaleString('th-TH')} ไปหน้าการเงินแล้ว`
+        : isEn
+        ? `Saved to "${getFolderLabel(targetFolder, language)}"`
+        : `บันทึกลงคลัง "${getFolderLabel(targetFolder, language)}" แล้ว`
     );
   };
 
@@ -1886,10 +2184,14 @@ export const NotionNotesWorkspace: React.FC<NotionNotesWorkspaceProps> = ({
     );
   };
 
-  const activeDbTitle = isVirtualAll
+  const activeDbTitle = isVirtualHub
+    ? isEn
+      ? 'All Folders'
+      : 'คลังข้อมูลทั้งหมด'
+    : isVirtualAll
     ? isEn
       ? 'All Notes & Records'
-      : 'บันทึกทั้งหมด'
+      : 'ทุกรายการรวม'
     : isVirtualTodo
     ? 'To-Do List'
     : isVirtualShopping
@@ -1897,6 +2199,8 @@ export const NotionNotesWorkspace: React.FC<NotionNotesWorkspaceProps> = ({
       ? 'Shopping List'
       : 'ช้อปปิ้งลิสต์'
     : getFolderLabel(activeDb, language);
+
+  const isHubShowingFolders = isVirtualHub && !searchQuery.trim() && !selectedTag;
 
   const activeFields = useMemo(
     () => getEffectiveFolderFields(activeFolderConfig),
@@ -1948,119 +2252,185 @@ export const NotionNotesWorkspace: React.FC<NotionNotesWorkspaceProps> = ({
 
   return (
     <div className="space-y-4">
-      {/* Compact Horizontal Database / Folder Switcher Strip (hidden in Direct Feature Mode) */}
-      <div className="bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 rounded-3xl p-3.5 space-y-3">
+      {/* Unified Notion-Style Hub Header / Folder Navigation */}
+      <div className="bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 rounded-3xl p-3.5 space-y-3 overflow-hidden">
         {!directFeatureMode && (
-        <div className="flex items-center gap-1.5 overflow-x-auto pb-1 scrollbar-thin">
-          <button
-            type="button"
-            onClick={() => setActiveDb(VIRTUAL_ALL)}
-            className={`min-h-[38px] px-3 rounded-xl text-xs font-medium inline-flex items-center gap-1.5 shrink-0 border transition-colors ${
-              isVirtualAll
-                ? 'bg-[#2F6B4F] text-white border-[#2F6B4F]'
-                : 'bg-[#FAF8F4] dark:bg-white/5 border-black/8 dark:border-white/10 hover:border-[#2F6B4F]/50'
-            }`}
-          >
-            <Database className="w-3.5 h-3.5" />
-            <span>{isEn ? 'All' : 'ทั้งหมด'}</span>
-            <span className="font-mono-num opacity-75">({entries.length})</span>
-          </button>
+          isVirtualHub ? (
+            <div className="space-y-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2 min-w-0">
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <span className="text-xl leading-none shrink-0" aria-hidden="true">
+                      🗂️
+                    </span>
+                    <h2 className="text-base sm:text-lg font-bold text-[#1A2620] dark:text-[#EDF2EE] leading-snug whitespace-nowrap truncate">
+                      {isEn ? 'All Folders' : 'คลังข้อมูลทั้งหมด'}
+                    </h2>
+                  </div>
+                  <p className="text-[11px] sm:text-xs text-[#5E6B63] dark:text-[#98A69D] mt-0.5">
+                    {isEn
+                      ? `${allHubFolders.length} folders · ${entries.length} items`
+                      : `${allHubFolders.length} โฟลเดอร์ · ${entries.length} รายการทั้งหมด`}
+                  </p>
+                </div>
 
-          <button
-            type="button"
-            onClick={() => setActiveDb(VIRTUAL_TODO)}
-            className={`min-h-[38px] px-3 rounded-xl text-xs font-medium inline-flex items-center gap-1.5 shrink-0 border transition-colors ${
-              isVirtualTodo
-                ? 'bg-[#2F6B4F] text-white border-[#2F6B4F]'
-                : 'bg-[#FAF8F4] dark:bg-white/5 border-black/8 dark:border-white/10 hover:border-[#2F6B4F]/50'
-            }`}
-          >
-            <CheckSquare className="w-3.5 h-3.5" />
-            <span>To-Do List</span>
-            <span className="font-mono-num opacity-75">
-              ({todoList.filter((t) => !t.done).length})
-            </span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setActiveDb(VIRTUAL_SHOPPING)}
-            className={`min-h-[38px] px-3 rounded-xl text-xs font-medium inline-flex items-center gap-1.5 shrink-0 border transition-colors ${
-              isVirtualShopping
-                ? 'bg-[#2F6B4F] text-white border-[#2F6B4F]'
-                : 'bg-[#FAF8F4] dark:bg-white/5 border-black/8 dark:border-white/10 hover:border-[#2F6B4F]/50'
-            }`}
-          >
-            <ShoppingCart className="w-3.5 h-3.5" />
-            <span>{isEn ? 'Shopping List' : 'ช้อปปิ้งลิสต์'}</span>
-            <span className="font-mono-num opacity-75">
-              ({shoppingList.filter((s) => !s.checked).length})
-            </span>
-          </button>
-
-          {folders.map((folder) => {
-            const active = activeDb === folder;
-            const cfg = folderDatabases[folder];
-            return (
-              <div key={folder} className="inline-flex items-center shrink-0">
                 <button
                   type="button"
-                  onClick={() => setActiveDb(folder)}
-                  className={`min-h-[38px] px-3 text-xs font-medium inline-flex items-center gap-1.5 border transition-colors ${
-                    folder !== 'หน้าหลัก' && onDeleteFolder ? 'rounded-l-xl border-r-0' : 'rounded-xl'
-                  } ${
-                    active
+                  onClick={() => setShowCreateDbSheet(true)}
+                  className="min-h-[40px] px-3.5 rounded-xl bg-[#2F6B4F] hover:bg-[#25573F] text-white text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-1.5 shadow-xs transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                >
+                  <FolderPlus className="w-4 h-4 shrink-0" />
+                  <span>{isEn ? '+ New Folder' : '+ สร้างคลังข้อมูลใหม่'}</span>
+                </button>
+              </div>
+
+              <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 no-scrollbar">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setActiveDb(VIRTUAL_HUB);
+                    setSearchQuery('');
+                    setSelectedTag(null);
+                  }}
+                  className={`min-h-[34px] px-3 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 shrink-0 border transition-colors whitespace-nowrap ${
+                    isHubShowingFolders
                       ? 'bg-[#2F6B4F] text-white border-[#2F6B4F]'
                       : 'bg-[#FAF8F4] dark:bg-white/5 border-black/8 dark:border-white/10 hover:border-[#2F6B4F]/50'
                   }`}
                 >
-                  <span>{cfg?.icon || '📁'}</span>
-                  <span>{getFolderLabel(folder, language)}</span>
-                  <span className="font-mono-num opacity-75">({folderCounts[folder] || 0})</span>
+                  <LayoutGrid className="w-3.5 h-3.5 shrink-0" />
+                  <span>{isEn ? 'Folders' : 'โฟลเดอร์ทั้งหมด'}</span>
+                  <span className="font-mono-num opacity-80">({allHubFolders.length})</span>
                 </button>
-                {folder !== 'หน้าหลัก' && onDeleteFolder && (
+
+                <button
+                  type="button"
+                  onClick={() => setActiveDb(VIRTUAL_ALL)}
+                  className="min-h-[34px] px-3 rounded-xl text-xs font-medium inline-flex items-center gap-1.5 shrink-0 border bg-[#FAF8F4] dark:bg-white/5 border-black/8 dark:border-white/10 hover:border-[#2F6B4F]/50 transition-colors whitespace-nowrap"
+                >
+                  <Database className="w-3.5 h-3.5 shrink-0" />
+                  <span>{isEn ? 'All Items' : 'ทุกรายการรวม'}</span>
+                  <span className="font-mono-num opacity-75">({entries.length})</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setActiveDb(VIRTUAL_TODO)}
+                  className="min-h-[34px] px-3 rounded-xl text-xs font-medium inline-flex items-center gap-1.5 shrink-0 border bg-[#FAF8F4] dark:bg-white/5 border-black/8 dark:border-white/10 hover:border-[#2F6B4F]/50 transition-colors whitespace-nowrap"
+                >
+                  <CheckSquare className="w-3.5 h-3.5 shrink-0" />
+                  <span>To-Do List</span>
+                  <span className="font-mono-num opacity-75">
+                    ({todoList.filter((t) => !t.done).length})
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setActiveDb(VIRTUAL_SHOPPING)}
+                  className="min-h-[34px] px-3 rounded-xl text-xs font-medium inline-flex items-center gap-1.5 shrink-0 border bg-[#FAF8F4] dark:bg-white/5 border-black/8 dark:border-white/10 hover:border-[#2F6B4F]/50 transition-colors whitespace-nowrap"
+                >
+                  <ShoppingCart className="w-3.5 h-3.5 shrink-0" />
+                  <span>{isEn ? 'Shopping List' : 'ช้อปปิ้งลิสต์'}</span>
+                  <span className="font-mono-num opacity-75">
+                    ({shoppingList.filter((s) => !s.checked).length})
+                  </span>
+                </button>
+              </div>
+            </div>
+          ) : (
+            <div className="space-y-2.5">
+              {/* Breadcrumb Bar back to All Folders Hub */}
+              <div className="flex flex-wrap items-center justify-between gap-2 min-w-0">
+                <div className="flex items-center gap-2 min-w-0 flex-1">
                   <button
                     type="button"
                     onClick={() => {
-                      if (activeDb === folder) setActiveDb(VIRTUAL_ALL);
-                      setSavedViewModes((prev) => {
-                        if (!(folder in prev)) return prev;
-                        const next = { ...prev };
-                        delete next[folder];
-                        saveViewModePrefs(next);
-                        return next;
-                      });
-                      onDeleteFolder(folder);
-                      onActionToast?.(
-                        isEn ? `Removed "${folder}"` : `ลบคลัง "${folder}" แล้ว`
-                      );
+                      setSelectedTag(null);
+                      setActiveDb(VIRTUAL_HUB);
                     }}
-                    aria-label={isEn ? `Delete ${folder}` : `ลบโฟลเดอร์ ${folder}`}
-                    className={`min-h-[38px] px-2 rounded-r-xl border text-xs transition-colors ${
-                      active
-                        ? 'bg-[#25573F] text-white/80 hover:text-white border-[#2F6B4F]'
-                        : 'bg-[#FAF8F4] dark:bg-white/5 border-black/8 dark:border-white/10 text-[#5E6B63] hover:text-rose-600'
-                    }`}
+                    className="min-h-[36px] px-2.5 rounded-xl bg-[#FAF8F4] dark:bg-white/6 border border-black/10 dark:border-white/12 hover:border-[#2F6B4F] text-xs font-semibold text-[#1A2620] dark:text-[#EDF2EE] inline-flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer"
                   >
-                    ×
+                    <ArrowLeft className="w-3.5 h-3.5 shrink-0" />
+                    <span>{isEn ? 'All Folders' : 'คลังทั้งหมด'}</span>
                   </button>
+                  <div className="flex items-center gap-1.5 min-w-0 flex-1">
+                    <span className="text-base leading-none shrink-0" aria-hidden="true">
+                      {isFolderDb
+                        ? activeFolderConfig.icon || '📁'
+                        : isVirtualTodo
+                        ? '✅'
+                        : isVirtualShopping
+                        ? '🛒'
+                        : '📋'}
+                    </span>
+                    <span className="text-sm sm:text-base font-bold text-[#1A2620] dark:text-[#EDF2EE] whitespace-nowrap truncate">
+                      {activeDbTitle}
+                    </span>
+                    <span className="text-[11px] font-mono-num text-[#5E6B63] dark:text-[#98A69D] shrink-0">
+                      ({totalCount})
+                    </span>
+                  </div>
+                </div>
+
+                {isFolderDb && (
+                  <span className="px-2 py-0.5 rounded-lg bg-[#2F6B4F]/10 text-[#2F6B4F] dark:text-[#7AC49D] text-[10.5px] font-semibold whitespace-nowrap shrink-0">
+                    {getTemplateTypeLabel(activeFolderConfig.templateId, isEn)}
+                  </span>
                 )}
               </div>
-            );
-          })}
 
-          <button
-            type="button"
-            onClick={() => setShowCreateDbSheet(true)}
-            className="min-h-[38px] px-3 rounded-xl border border-dashed border-[#2F6B4F]/45 text-[#2F6B4F] dark:text-[#7AC49D] text-xs font-semibold inline-flex items-center gap-1 shrink-0 hover:bg-[#2F6B4F]/8"
-          >
-            <FolderPlus className="w-3.5 h-3.5" />
-            <span>{isEn ? '+ New Database' : '+ สร้างคลัง / เทมเพลต'}</span>
-          </button>
-        </div>
+              {/* Compact Horizontal Quick Folder Switcher */}
+              <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 scrollbar-thin">
+                <button
+                  type="button"
+                  onClick={() => setActiveDb(VIRTUAL_ALL)}
+                  className={`min-h-[34px] px-2.5 rounded-xl text-xs font-medium inline-flex items-center gap-1.5 shrink-0 border transition-colors whitespace-nowrap ${
+                    isVirtualAll
+                      ? 'bg-[#2F6B4F] text-white border-[#2F6B4F]'
+                      : 'bg-[#FAF8F4] dark:bg-white/5 border-black/8 dark:border-white/10 hover:border-[#2F6B4F]/50'
+                  }`}
+                >
+                  <Database className="w-3.5 h-3.5 shrink-0" />
+                  <span>{isEn ? 'All' : 'ทั้งหมด'}</span>
+                  <span className="font-mono-num opacity-75">({entries.length})</span>
+                </button>
+
+                {allHubFolders.map((folder) => {
+                  const active = activeDb === folder;
+                  const cfg = folderDatabases[folder] || getDefaultFolderConfig(folder);
+                  return (
+                    <button
+                      key={folder}
+                      type="button"
+                      onClick={() => setActiveDb(folder)}
+                      className={`min-h-[34px] px-2.5 rounded-xl text-xs font-medium inline-flex items-center gap-1.5 shrink-0 border transition-colors whitespace-nowrap ${
+                        active
+                          ? 'bg-[#2F6B4F] text-white border-[#2F6B4F]'
+                          : 'bg-[#FAF8F4] dark:bg-white/5 border-black/8 dark:border-white/10 hover:border-[#2F6B4F]/50'
+                      }`}
+                    >
+                      <span>{cfg.icon || '📁'}</span>
+                      <span className="whitespace-nowrap">{getFolderLabel(folder, language)}</span>
+                      <span className="font-mono-num opacity-75">({folderCounts[folder] || 0})</span>
+                    </button>
+                  );
+                })}
+
+                <button
+                  type="button"
+                  onClick={() => setShowCreateDbSheet(true)}
+                  className="min-h-[34px] px-2.5 rounded-xl border border-dashed border-[#2F6B4F]/45 text-[#2F6B4F] dark:text-[#7AC49D] text-xs font-semibold inline-flex items-center gap-1 shrink-0 hover:bg-[#2F6B4F]/8 whitespace-nowrap"
+                >
+                  <FolderPlus className="w-3.5 h-3.5 shrink-0" />
+                  <span>{isEn ? '+ New' : '+ สร้างคลัง'}</span>
+                </button>
+              </div>
+            </div>
+          )
         )}
 
-        {/* Database Control Bar: Search + 3-Way View Switcher + Properties + Add CTA */}
+        {/* Database Control Bar: Search + View Switcher + Properties + Add CTA */}
         <div
           data-senior-search-bar="true"
           className={`flex flex-wrap items-center justify-between gap-2 min-w-0 ${
@@ -2069,7 +2439,7 @@ export const NotionNotesWorkspace: React.FC<NotionNotesWorkspaceProps> = ({
         >
           <div
             data-senior-search-group="true"
-            className="flex items-center gap-2 flex-1 min-w-[200px]"
+            className="flex items-center gap-2 flex-1 min-w-0 w-full sm:w-auto"
           >
             <div
               data-senior-search-input-wrap="true"
@@ -2081,7 +2451,15 @@ export const NotionNotesWorkspace: React.FC<NotionNotesWorkspaceProps> = ({
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder={
-                  isEn
+                  isVirtualShopping
+                    ? isEn
+                      ? 'Search shopping list...'
+                      : 'ค้นหาช้อปปิ้งลิสต์...'
+                    : isVirtualHub
+                    ? isEn
+                      ? 'Search all folders, items, or #tags...'
+                      : 'ค้นหาทุกโฟลเดอร์, รายการ หรือ #แท็ก...'
+                    : isEn
                     ? 'Search notes, folders, or expenses...'
                     : 'ค้นหาบันทึก, โฟลเดอร์ หรือรายรับ-รายจ่าย...'
                 }
@@ -2100,7 +2478,7 @@ export const NotionNotesWorkspace: React.FC<NotionNotesWorkspaceProps> = ({
             </div>
 
             {/* View Switcher: Gallery (2-Column Grid) vs List (Compact Rows) [+ Checklist for To-Do/Shopping] */}
-            {(() => {
+            {!isHubShowingFolders && (() => {
               const showChecklistOption =
                 isVirtualTodo ||
                 isVirtualShopping ||
@@ -2194,18 +2572,18 @@ export const NotionNotesWorkspace: React.FC<NotionNotesWorkspaceProps> = ({
             })()}
           </div>
 
-          <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 shrink-0">
+          <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 w-full sm:w-auto min-w-0">
             {isFolderDb && onUpdateFolderDatabase && (
               <button
                 type="button"
                 onClick={() => setShowPropsSheet(true)}
-                className="min-h-[38px] px-2.5 sm:px-3 rounded-xl border border-black/12 dark:border-white/15 text-xs font-medium inline-flex items-center gap-1.5 hover:border-[#2F6B4F] whitespace-nowrap"
+                className="flex-1 sm:flex-none min-h-[38px] px-2.5 sm:px-3 rounded-xl border border-black/12 dark:border-white/15 text-xs font-medium inline-flex items-center justify-center gap-1.5 hover:border-[#2F6B4F] whitespace-nowrap max-w-full"
               >
                 <SlidersHorizontal className="w-3.5 h-3.5 text-[#2F6B4F] dark:text-[#7AC49D] shrink-0" />
-                <span>
+                <span className="truncate">
                   {isEn
                     ? `Fields (${activeFields.length})`
-                    : `+ คุณสมบัติ (${activeFields.length})`}
+                    : `คุณสมบัติ (${activeFields.length})`}
                 </span>
               </button>
             )}
@@ -2213,51 +2591,53 @@ export const NotionNotesWorkspace: React.FC<NotionNotesWorkspaceProps> = ({
             <button
               type="button"
               onClick={openAddItemSheet}
-              className="min-h-[38px] px-3 sm:px-3.5 rounded-xl bg-[#2F6B4F] text-white text-xs sm:text-sm font-semibold hover:bg-[#25573F] inline-flex items-center gap-1.5 shadow-xs whitespace-nowrap"
+              className="flex-1 sm:flex-none min-h-[38px] px-3 sm:px-3.5 rounded-xl bg-[#2F6B4F] text-white text-xs sm:text-sm font-semibold hover:bg-[#25573F] inline-flex items-center justify-center gap-1.5 shadow-xs whitespace-nowrap max-w-full"
             >
               <Plus className="w-4 h-4 shrink-0" />
-              <span>{isEn ? 'Add Item' : 'เพิ่มรายการใหม่'}</span>
+              <span className="truncate">{isEn ? 'Add Item' : 'เพิ่มรายการใหม่'}</span>
             </button>
           </div>
         </div>
 
-        {/* Horizontal 1-Tap Folder Filter Pills Directly Below Search Bar */}
-        <div
-          role="group"
-          aria-label={isEn ? 'Filter by folder' : 'กรองตามโฟลเดอร์'}
-          className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5 max-w-full"
-        >
-          <button
-            type="button"
-            onClick={() => setActiveDb(VIRTUAL_ALL)}
-            className={`min-h-[30px] px-2.5 rounded-full text-[11px] font-medium whitespace-nowrap shrink-0 border transition-colors ${
-              isVirtualAll
-                ? 'bg-[#1A2620] text-white border-[#1A2620] dark:bg-[#EDF2EE] dark:text-[#101714] dark:border-[#EDF2EE]'
-                : 'bg-[#FAF8F4] dark:bg-white/5 border-black/8 dark:border-white/10 text-[#4B5851] dark:text-[#B9C5BE] hover:border-[#2F6B4F]'
-            }`}
+        {/* Horizontal 1-Tap Folder Filter Pills Directly Below Search Bar (hidden in Hub & Shopping List) */}
+        {!isVirtualShopping && !isVirtualHub && !isFolderDb && (
+          <div
+            role="group"
+            aria-label={isEn ? 'Filter by folder' : 'กรองตามโฟลเดอร์'}
+            className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5 max-w-full"
           >
-            {isEn ? 'All' : 'ทั้งหมด'} ({entries.length})
-          </button>
-          {quickFilterFolders.map((folder) => {
-            const selected = activeDb === folder;
-            const count = folderCounts[folder] || 0;
-            return (
-              <button
-                key={`pill-${folder}`}
-                type="button"
-                onClick={() => setActiveDb(folder)}
-                className={`min-h-[30px] px-2.5 rounded-full text-[11px] font-medium whitespace-nowrap shrink-0 border transition-colors ${
-                  selected
-                    ? 'bg-[#2F6B4F] text-white border-[#2F6B4F]'
-                    : 'bg-[#FAF8F4] dark:bg-white/5 border-black/8 dark:border-white/10 text-[#4B5851] dark:text-[#B9C5BE] hover:border-[#2F6B4F]'
-                }`}
-              >
-                {getFolderLabel(folder, language)}
-                {count > 0 ? ` (${count})` : ''}
-              </button>
-            );
-          })}
-        </div>
+            <button
+              type="button"
+              onClick={() => setActiveDb(VIRTUAL_ALL)}
+              className={`min-h-[30px] px-2.5 rounded-full text-[11px] font-medium whitespace-nowrap shrink-0 border transition-colors ${
+                isVirtualAll
+                  ? 'bg-[#1A2620] text-white border-[#1A2620] dark:bg-[#EDF2EE] dark:text-[#101714] dark:border-[#EDF2EE]'
+                  : 'bg-[#FAF8F4] dark:bg-white/5 border-black/8 dark:border-white/10 text-[#4B5851] dark:text-[#B9C5BE] hover:border-[#2F6B4F]'
+              }`}
+            >
+              {isEn ? 'All' : 'ทั้งหมด'} ({entries.length})
+            </button>
+            {quickFilterFolders.map((folder) => {
+              const selected = activeDb === folder;
+              const count = folderCounts[folder] || 0;
+              return (
+                <button
+                  key={`pill-${folder}`}
+                  type="button"
+                  onClick={() => setActiveDb(folder)}
+                  className={`min-h-[30px] px-2.5 rounded-full text-[11px] font-medium whitespace-nowrap shrink-0 border transition-colors ${
+                    selected
+                      ? 'bg-[#2F6B4F] text-white border-[#2F6B4F]'
+                      : 'bg-[#FAF8F4] dark:bg-white/5 border-black/8 dark:border-white/10 text-[#4B5851] dark:text-[#B9C5BE] hover:border-[#2F6B4F]'
+                  }`}
+                >
+                  {getFolderLabel(folder, language)}
+                  {count > 0 ? ` (${count})` : ''}
+                </button>
+              );
+            })}
+          </div>
+        )}
 
         {/* Live Tag Filter Bar (derived immediately from current entries) */}
         {!isVirtualTodo && !isVirtualShopping && liveTagList.length > 0 && (
@@ -2348,7 +2728,99 @@ export const NotionNotesWorkspace: React.FC<NotionNotesWorkspaceProps> = ({
       </div>
 
       {/* Main Database Content Canvas (Clean, Full-Space, Zero Inline Forms) */}
-      {isVirtualTodo ? (
+      {isHubShowingFolders ? (
+        /* All Folders Hub View (Notion-style Folder / Database Grid) */
+        <div data-senior-grid-2="true" className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+          {allHubFolders.map((folder) => {
+            const cfg = folderDatabases[folder] || getDefaultFolderConfig(folder);
+            const count = folderCounts[folder] || 0;
+            const previewImg = folderPreviewImages[folder];
+            const folderLabel = getFolderLabel(folder, language);
+            const canDelete =
+              Boolean(onDeleteFolder) && folder !== 'หน้าหลัก' && folder !== 'คลังของสะสม';
+            return (
+              <div
+                key={`hub-folder-${folder}`}
+                role="button"
+                tabIndex={0}
+                onClick={() => {
+                  setSelectedTag(null);
+                  setActiveDb(folder);
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    setSelectedTag(null);
+                    setActiveDb(folder);
+                  }
+                }}
+                className="group cursor-pointer rounded-2xl bg-white dark:bg-[#17211C] border border-black/10 dark:border-white/12 hover:border-[#2F6B4F] dark:hover:border-[#7AC49D] hover:shadow-sm active:scale-[0.99] transition-all p-3.5 flex flex-col justify-between gap-3 min-w-0 focus:outline-none focus:ring-2 focus:ring-[#2F6B4F]/40"
+              >
+                <div className="space-y-2.5 min-w-0">
+                  <div className="flex items-start justify-between gap-2">
+                    {previewImg ? (
+                      <div className="w-11 h-11 rounded-xl overflow-hidden border border-black/10 dark:border-white/15 shrink-0 relative">
+                        <img src={previewImg} alt="" className="w-full h-full object-cover" />
+                        <span className="absolute bottom-0 right-0 px-1 rounded-tl-md bg-black/55 text-[10px] leading-tight">
+                          {cfg.icon || '📁'}
+                        </span>
+                      </div>
+                    ) : (
+                      <div className="w-11 h-11 rounded-xl bg-[#EEF6F1] dark:bg-[#1A2D23] border border-[#2F6B4F]/15 flex items-center justify-center text-xl shrink-0">
+                        {cfg.icon || '📁'}
+                      </div>
+                    )}
+
+                    {canDelete && (
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setConfirmDeleteFolder(folder);
+                        }}
+                        aria-label={isEn ? `Delete ${folderLabel}` : `ลบคลัง ${folderLabel}`}
+                        className="w-7 h-7 rounded-lg flex items-center justify-center text-[#5E6B63] dark:text-[#98A69D] hover:text-rose-600 hover:bg-rose-500/10 transition-colors shrink-0"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                  </div>
+
+                  <div className="space-y-1 min-w-0">
+                    <h3 className="text-sm font-bold text-[#1A2620] dark:text-[#EDF2EE] leading-snug [word-break:keep-all] break-words line-clamp-2">
+                      {folderLabel}
+                    </h3>
+                    <span className="inline-block px-2 py-0.5 rounded-md bg-[#FAF8F4] dark:bg-white/6 border border-black/6 dark:border-white/8 text-[10px] font-medium text-[#5E6B63] dark:text-[#98A69D] max-w-full truncate">
+                      {getTemplateTypeLabel(cfg.templateId, isEn)}
+                    </span>
+                  </div>
+                </div>
+
+                <div className="flex items-center justify-between gap-1 pt-2 border-t border-black/6 dark:border-white/8 text-[11px] text-[#5E6B63] dark:text-[#98A69D]">
+                  <span className="font-mono-num font-semibold">
+                    {count} {isEn ? (count === 1 ? 'item' : 'items') : 'รายการ'}
+                  </span>
+                  <ChevronRight className="w-3.5 h-3.5 text-[#2F6B4F] dark:text-[#7AC49D] group-hover:translate-x-0.5 transition-transform shrink-0" />
+                </div>
+              </div>
+            );
+          })}
+
+          {/* Create New Folder / Database Card */}
+          <button
+            type="button"
+            onClick={() => setShowCreateDbSheet(true)}
+            className="min-h-[144px] rounded-2xl border-2 border-dashed border-[#2F6B4F]/35 dark:border-[#7AC49D]/35 bg-[#FAF8F4]/70 dark:bg-white/[0.02] hover:bg-[#EEF6F1] dark:hover:bg-[#192B22] hover:border-[#2F6B4F] transition-colors p-4 flex flex-col items-center justify-center gap-2 text-center cursor-pointer"
+          >
+            <span className="w-10 h-10 rounded-xl bg-[#2F6B4F]/12 text-[#2F6B4F] dark:text-[#7AC49D] flex items-center justify-center">
+              <FolderPlus className="w-5 h-5" />
+            </span>
+            <span className="text-xs sm:text-sm font-bold text-[#2F6B4F] dark:text-[#7AC49D] leading-snug">
+              {isEn ? '+ Create New Folder' : '+ สร้างคลังข้อมูลใหม่'}
+            </span>
+          </button>
+        </div>
+      ) : isVirtualTodo ? (
         filteredTodos.length === 0 ? (
           <div className="bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 rounded-3xl p-8 text-center space-y-2">
             <p className="text-sm font-medium">
@@ -2373,6 +2845,22 @@ export const NotionNotesWorkspace: React.FC<NotionNotesWorkspaceProps> = ({
           >
             {paginatedTodos.map((item) => {
               const pMeta = TODO_PRIORITY_META[item.priority];
+              const handleToggle = () => {
+                if (item.source === 'todo') {
+                  onToggleTodoItem?.(item.todo.id);
+                } else {
+                  onToggleEntryDone?.(item.entry.id, !item.done);
+                }
+              };
+              const handleDelete = () => {
+                if (item.source === 'todo') {
+                  onDeleteTodoItem?.(item.todo.id);
+                } else {
+                  setConfirmDeleteEntry(item.entry);
+                }
+              };
+              const canDelete = item.source === 'todo' ? Boolean(onDeleteTodoItem) : true;
+
               if (activeViewMode === 'gallery') {
                 return (
                   <div
@@ -2384,7 +2872,7 @@ export const NotionNotesWorkspace: React.FC<NotionNotesWorkspaceProps> = ({
                     <div className="flex items-start justify-between gap-2">
                       <button
                         type="button"
-                        onClick={() => onToggleTodoItem?.(item.id)}
+                        onClick={handleToggle}
                         className="flex items-start gap-2.5 text-left min-w-0 flex-1"
                       >
                         <span
@@ -2396,20 +2884,36 @@ export const NotionNotesWorkspace: React.FC<NotionNotesWorkspaceProps> = ({
                         >
                           {item.done && <Check className="w-3 h-3" />}
                         </span>
-                        <span className={`text-sm font-medium ${item.done ? 'line-through' : ''}`}>
+                        <span
+                          className={`text-sm font-medium whitespace-normal break-words leading-snug ${
+                            item.done ? 'line-through' : ''
+                          }`}
+                        >
                           {item.title}
                         </span>
                       </button>
-                      {onDeleteTodoItem && (
-                        <button
-                          type="button"
-                          onClick={() => onDeleteTodoItem(item.id)}
-                          aria-label={isEn ? 'Delete' : 'ลบ'}
-                          className="p-1.5 rounded-lg text-[#5E6B63] hover:text-rose-600"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
-                      )}
+                      <div className="flex items-center gap-0.5 shrink-0">
+                        {item.source === 'bujo' && (
+                          <button
+                            type="button"
+                            onClick={() => openEditEntrySmart(item.entry)}
+                            aria-label={isEn ? 'Edit' : 'แก้ไข'}
+                            className="p-1.5 rounded-lg text-[#5E6B63] hover:text-[#2F6B4F]"
+                          >
+                            <Edit3 className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+                        {canDelete && (
+                          <button
+                            type="button"
+                            onClick={handleDelete}
+                            aria-label={isEn ? 'Delete' : 'ลบ'}
+                            className="p-1.5 rounded-lg text-[#5E6B63] hover:text-rose-600"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+                      </div>
                     </div>
                     <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
                       <span
@@ -2418,6 +2922,11 @@ export const NotionNotesWorkspace: React.FC<NotionNotesWorkspaceProps> = ({
                         <span className={`w-1.5 h-1.5 rounded-full ${pMeta.dotColor}`} />
                         {isEn ? pMeta.labelEn : pMeta.labelTh}
                       </span>
+                      {item.sourceLabel && (
+                        <span className="px-2 py-0.5 rounded-lg bg-[#2F6B4F]/10 text-[#2F6B4F] dark:text-[#7AC49D] font-medium">
+                          {item.sourceLabel}
+                        </span>
+                      )}
                       {item.dueDate && (
                         <span className="px-2 py-0.5 rounded-lg bg-black/5 dark:bg-white/8 font-mono-num">
                           📅 {item.dueDate}
@@ -2436,7 +2945,7 @@ export const NotionNotesWorkspace: React.FC<NotionNotesWorkspaceProps> = ({
                 >
                   <button
                     type="button"
-                    onClick={() => onToggleTodoItem?.(item.id)}
+                    onClick={handleToggle}
                     className="flex items-center gap-3 min-w-0 flex-1 text-left"
                   >
                     <span
@@ -2457,20 +2966,37 @@ export const NotionNotesWorkspace: React.FC<NotionNotesWorkspaceProps> = ({
                           <span className={`w-1.5 h-1.5 rounded-full ${pMeta.dotColor}`} />
                           {isEn ? pMeta.labelEn : pMeta.labelTh}
                         </span>
+                        {item.sourceLabel && (
+                          <span className="px-1.5 py-0.2 rounded bg-[#2F6B4F]/10 text-[#2F6B4F] dark:text-[#7AC49D] font-medium">
+                            {item.sourceLabel}
+                          </span>
+                        )}
                         {item.dueDate && <span className="font-mono-num">📅 {item.dueDate}</span>}
                       </div>
                     </div>
                   </button>
-                  {onDeleteTodoItem && (
-                    <button
-                      type="button"
-                      onClick={() => onDeleteTodoItem(item.id)}
-                      aria-label={isEn ? 'Delete' : 'ลบ'}
-                      className="min-h-[34px] min-w-[34px] rounded-xl flex items-center justify-center text-[#5E6B63] hover:text-rose-600 hover:bg-rose-500/10"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
-                  )}
+                  <div className="flex items-center gap-1 shrink-0">
+                    {item.source === 'bujo' && (
+                      <button
+                        type="button"
+                        onClick={() => openEditEntrySmart(item.entry)}
+                        aria-label={isEn ? 'Edit' : 'แก้ไข'}
+                        className="min-h-[34px] min-w-[34px] rounded-xl flex items-center justify-center text-[#5E6B63] hover:text-[#2F6B4F] hover:bg-black/5 dark:hover:bg-white/10"
+                      >
+                        <Edit3 className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                    {canDelete && (
+                      <button
+                        type="button"
+                        onClick={handleDelete}
+                        aria-label={isEn ? 'Delete' : 'ลบ'}
+                        className="min-h-[34px] min-w-[34px] rounded-xl flex items-center justify-center text-[#5E6B63] hover:text-rose-600 hover:bg-rose-500/10"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                  </div>
                 </div>
               );
             })}
@@ -2481,8 +3007,10 @@ export const NotionNotesWorkspace: React.FC<NotionNotesWorkspaceProps> = ({
           {/* Personal vs Shared Household Scope Filter Tabs */}
           <div
             role="tablist"
-            aria-label={isEn ? 'Filter shopping list by scope' : 'กรองรายการซื้อของตามประเภท'}
-            className="flex flex-wrap items-center gap-1.5 bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 rounded-2xl p-1.5"
+            data-shopping-scope-tabs="true"
+            data-no-elderly-wrap="true"
+            aria-label={isEn ? 'Filter shopping list by scope' : 'กรองช้อปปิ้งลิสต์ตามประเภท'}
+            className="grid grid-cols-3 gap-1.5 sm:gap-2 bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 rounded-2xl p-1.5"
           >
             {(
               [
@@ -2513,16 +3041,19 @@ export const NotionNotesWorkspace: React.FC<NotionNotesWorkspaceProps> = ({
                   type="button"
                   role="tab"
                   aria-selected={active}
+                  data-senior-keep-size="true"
                   onClick={() => setShoppingScopeFilter(tab.id)}
-                  className={`flex-1 min-w-[96px] min-h-[38px] px-3 py-1.5 rounded-xl text-xs font-semibold inline-flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors ${
+                  className={`w-full min-w-0 min-h-[38px] px-1.5 sm:px-2.5 py-1.5 rounded-xl text-[12px] sm:text-xs font-semibold inline-flex items-center justify-center gap-1 sm:gap-1.5 whitespace-nowrap transition-colors ${
                     active
                       ? tab.activeClass
                       : 'text-[#5E6B63] dark:text-[#98A69D] hover:bg-black/5 dark:hover:bg-white/5'
                   }`}
                 >
-                  <span>{tab.label}</span>
+                  <span className="truncate">{tab.label}</span>
                   <span
-                    className={`px-1.5 py-0.5 rounded-md text-[10px] font-mono-num ${
+                    data-scope-count="true"
+                    data-senior-keep-size="true"
+                    className={`px-1.5 py-0.5 rounded-md text-[10px] font-mono-num shrink-0 ${
                       active
                         ? 'bg-white/20 text-white'
                         : 'bg-black/6 dark:bg-white/10 text-[#5E6B63] dark:text-[#A4B3AA]'
@@ -2540,15 +3071,15 @@ export const NotionNotesWorkspace: React.FC<NotionNotesWorkspaceProps> = ({
               <p className="text-sm font-medium">
                 {shoppingScopeFilter === 'personal'
                   ? isEn
-                    ? 'No personal shopping items yet'
-                    : 'ยังไม่มีรายการซื้อของส่วนตัว'
+                    ? 'No personal shopping list items yet'
+                    : 'ยังไม่มีช้อปปิ้งลิสต์ส่วนตัว'
                   : shoppingScopeFilter === 'family'
                   ? isEn
-                    ? 'No shared household shopping items yet'
-                    : 'ยังไม่มีรายการซื้อของส่วนกลาง (บ้าน)'
+                    ? 'No shared household shopping list items yet'
+                    : 'ยังไม่มีช้อปปิ้งลิสต์ส่วนกลาง (บ้าน)'
                   : isEn
-                  ? 'Your shopping checklist is empty'
-                  : 'ยังไม่มีรายการซื้อของ'}
+                  ? 'No shopping list items yet'
+                  : 'ยังไม่มีช้อปปิ้งลิสต์'}
               </p>
               <button
                 type="button"
@@ -2556,7 +3087,7 @@ export const NotionNotesWorkspace: React.FC<NotionNotesWorkspaceProps> = ({
                 className="min-h-[38px] px-4 rounded-xl bg-[#2F6B4F] text-white text-xs font-semibold inline-flex items-center gap-1.5"
               >
                 <Plus className="w-3.5 h-3.5" />
-                <span>{isEn ? 'Add Item' : 'เพิ่มรายการซื้อของ'}</span>
+                <span>{isEn ? 'Add Shopping List' : 'เพิ่มช้อปปิ้งลิสต์'}</span>
               </button>
             </div>
           ) : (
@@ -2835,27 +3366,46 @@ export const NotionNotesWorkspace: React.FC<NotionNotesWorkspaceProps> = ({
                     </span>
                   )}
 
-                  {/* Subtle Pin Toggle on Top-Right */}
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      onUpdateEntry(entry.id, { pinned: !entry.pinned });
-                    }}
-                    aria-label={entry.pinned ? 'Unpin' : 'Pin'}
-                    className={`absolute top-2 right-2 w-7 h-7 rounded-full backdrop-blur-xs flex items-center justify-center transition-colors ${
-                      entry.pinned
-                        ? 'bg-[#2F6B4F] text-white shadow-xs'
-                        : 'bg-white/80 dark:bg-[#17211C]/80 text-[#5E6B63] dark:text-[#98A69D] opacity-80 hover:opacity-100 hover:text-[#2F6B4F]'
-                    }`}
-                  >
-                    <Pin className="w-3.5 h-3.5" />
-                  </button>
+                  {/* Top-Right Pin & Quick Actions (⋯) */}
+                  <div className="absolute top-2 right-2 flex items-center gap-1">
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onUpdateEntry(entry.id, { pinned: !entry.pinned });
+                      }}
+                      aria-label={entry.pinned ? 'Unpin' : 'Pin'}
+                      className={`w-7 h-7 rounded-full backdrop-blur-xs flex items-center justify-center transition-colors ${
+                        entry.pinned
+                          ? 'bg-[#2F6B4F] text-white shadow-xs'
+                          : 'bg-white/85 dark:bg-[#17211C]/85 text-[#5E6B63] dark:text-[#98A69D] opacity-90 hover:opacity-100 hover:text-[#2F6B4F]'
+                      }`}
+                    >
+                      <Pin className="w-3.5 h-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setMenuEntry(entry);
+                      }}
+                      aria-label={isEn ? 'Item actions' : 'จัดการรายการ (ย้าย คัดลอก ลบ)'}
+                      className="w-7 h-7 rounded-full bg-white/85 dark:bg-[#17211C]/85 backdrop-blur-xs text-[#324039] dark:text-[#D5DFD9] hover:text-[#2F6B4F] flex items-center justify-center transition-colors shadow-2xs"
+                    >
+                      <MoreHorizontal className="w-4 h-4" />
+                    </button>
+                  </div>
                 </div>
 
                 {/* Card Body: Title + Short Note + Optional Status / Stars / Link */}
                 <div className="p-2.5 sm:p-3 flex-1 flex flex-col justify-between gap-2 min-w-0">
                   <div className="space-y-1 min-w-0">
+                    {(isVirtualAll || isVirtualHub) && entry.folder && (
+                      <div className="inline-flex items-center gap-1 text-[10px] font-medium text-[#2F6B4F] dark:text-[#7AC49D] truncate max-w-full">
+                        <span aria-hidden="true">{entryCfg.icon || '📁'}</span>
+                        <span className="truncate">{getFolderLabel(entry.folder, language)}</span>
+                      </div>
+                    )}
                     <h4
                       className={`text-[13px] sm:text-sm font-bold text-[#1A2620] dark:text-[#EDF2EE] leading-snug line-clamp-2 break-words ${
                         isDone ? 'line-through' : ''
@@ -2956,7 +3506,6 @@ export const NotionNotesWorkspace: React.FC<NotionNotesWorkspaceProps> = ({
             );
             const compactDetailLine = [creatorVal, rowNote].filter(Boolean).join(' · ');
             const fallbackIcon = entryCfg.icon || '📝';
-            const isCollectionEntry = isCollectionTemplate(entryCfg.templateId);
 
             return (
               <div
@@ -3048,11 +3597,11 @@ export const NotionNotesWorkspace: React.FC<NotionNotesWorkspaceProps> = ({
                         className="text-[11px] font-mono-num text-[#5E6B63] dark:text-[#98A69D] hover:underline"
                       >
                         {entry.date}
-                        {isVirtualAll && entry.folder
+                        {(isVirtualAll || isVirtualHub) && entry.folder
                           ? ` · ${getFolderLabel(entry.folder, language)}`
                           : ''}
                       </button>
-                      {!isCollectionEntry && entry.tags && entry.tags.length > 0 && (
+                      {entry.tags && entry.tags.length > 0 && (
                         <span className="inline-flex flex-wrap items-center gap-x-1.5 text-[11px] text-[#2F6B4F] dark:text-[#7AC49D]">
                           {entry.tags.map((tg) => (
                             <button
@@ -3070,7 +3619,7 @@ export const NotionNotesWorkspace: React.FC<NotionNotesWorkspaceProps> = ({
                   </div>
                 </div>
 
-                {/* Right: Direct Open Link Button + Quick Actions */}
+                {/* Right: Direct Open Link Button + Quick Actions (⋯ Move / Copy / Delete) */}
                 <div className="flex items-center gap-1 shrink-0">
                   {safeLinkUrl && (
                     <a
@@ -3086,16 +3635,6 @@ export const NotionNotesWorkspace: React.FC<NotionNotesWorkspaceProps> = ({
                       <span className="hidden sm:inline">{isEn ? 'Link' : 'ลิงก์'}</span>
                     </a>
                   )}
-                  {!isCollectionEntry && entryFields.length > 0 && (
-                    <button
-                      type="button"
-                      onClick={() => openCustomPropsEditor(entry)}
-                      title={isEn ? 'Edit properties' : 'แก้คุณสมบัติ'}
-                      className="min-h-[34px] min-w-[34px] rounded-xl flex items-center justify-center text-[#2F6B4F] dark:text-[#7AC49D] hover:bg-[#2F6B4F]/10"
-                    >
-                      <SlidersHorizontal className="w-3.5 h-3.5" />
-                    </button>
-                  )}
                   <button
                     type="button"
                     onClick={() => openEditEntrySmart(entry)}
@@ -3106,14 +3645,11 @@ export const NotionNotesWorkspace: React.FC<NotionNotesWorkspaceProps> = ({
                   </button>
                   <button
                     type="button"
-                    onClick={() => {
-                      onDeleteEntry(entry.id);
-                      onActionToast?.(isEn ? 'Item deleted' : 'ลบรายการแล้ว');
-                    }}
-                    aria-label={isEn ? 'Delete' : 'ลบ'}
-                    className="min-h-[34px] min-w-[34px] rounded-xl flex items-center justify-center text-[#5E6B63] hover:text-rose-600 hover:bg-rose-500/10"
+                    onClick={() => setMenuEntry(entry)}
+                    aria-label={isEn ? 'More actions' : 'ย้าย คัดลอก หรือลบ'}
+                    className="min-h-[34px] min-w-[34px] rounded-xl flex items-center justify-center text-[#5E6B63] hover:text-[#2F6B4F] hover:bg-black/5 dark:hover:bg-white/10"
                   >
-                    <Trash2 className="w-3.5 h-3.5" />
+                    <MoreHorizontal className="w-4 h-4" />
                   </button>
                 </div>
               </div>
@@ -3123,7 +3659,7 @@ export const NotionNotesWorkspace: React.FC<NotionNotesWorkspaceProps> = ({
       )}
 
       {/* Pagination Bar (20 Items Per Page) */}
-      {totalCount > 0 && (
+      {!isHubShowingFolders && totalCount > 0 && (
         <div className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 rounded-2xl bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 text-xs">
           <span className="font-mono-num text-[#5E6B63] dark:text-[#98A69D]">
             {isEn
@@ -3267,8 +3803,8 @@ export const NotionNotesWorkspace: React.FC<NotionNotesWorkspaceProps> = ({
               <h3 className="text-base font-semibold min-w-0 flex-1 leading-snug whitespace-normal break-words">
                 {editingTargetEntry
                   ? isEn
-                    ? 'Edit Collection / Review'
-                    : 'แก้ไขรายการคอลเลกชัน & รีวิว'
+                    ? `Edit Item · ${getFolderLabel(itemFolder, language)}`
+                    : `แก้ไขรายการ · ${getFolderLabel(itemFolder, language)}`
                   : isVirtualShopping
                   ? isEn
                     ? 'Add Shopping List'
@@ -3278,20 +3814,32 @@ export const NotionNotesWorkspace: React.FC<NotionNotesWorkspaceProps> = ({
                     ? 'Add To-Do List'
                     : 'เพิ่ม To-Do List'
                   : isEn
-                  ? `Add to ${activeDbTitle}`
-                  : `เพิ่มรายการใหม่ · ${activeDbTitle}`}
+                  ? `Add to ${getFolderLabel(itemFolder, language)}`
+                  : `เพิ่มรายการใหม่ · ${getFolderLabel(itemFolder, language)}`}
               </h3>
-              <button
-                type="button"
-                onClick={() => {
-                  setShowAddItemSheet(false);
-                  setEditingItemEntryId(null);
-                }}
-                aria-label={isEn ? 'Close' : 'ปิด'}
-                className="min-h-[40px] min-w-[40px] rounded-xl flex items-center justify-center hover:bg-black/5 dark:hover:bg-white/10 shrink-0"
-              >
-                <X className="w-4 h-4" />
-              </button>
+              <div className="flex items-center gap-1 shrink-0">
+                {editingTargetEntry && (
+                  <button
+                    type="button"
+                    onClick={() => setMenuEntry(editingTargetEntry)}
+                    aria-label={isEn ? 'Item actions' : 'ย้าย คัดลอก หรือลบรายการ'}
+                    className="min-h-[40px] min-w-[40px] rounded-xl flex items-center justify-center text-[#5E6B63] hover:text-[#2F6B4F] hover:bg-black/5 dark:hover:bg-white/10 shrink-0"
+                  >
+                    <MoreHorizontal className="w-4 h-4" />
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowAddItemSheet(false);
+                    setEditingItemEntryId(null);
+                  }}
+                  aria-label={isEn ? 'Close' : 'ปิด'}
+                  className="min-h-[40px] min-w-[40px] rounded-xl flex items-center justify-center hover:bg-black/5 dark:hover:bg-white/10 shrink-0"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
             </div>
 
             {isVirtualTodo && !editingTargetEntry ? (
@@ -3442,6 +3990,35 @@ export const NotionNotesWorkspace: React.FC<NotionNotesWorkspaceProps> = ({
               </div>
             ) : (
               <div className="space-y-3.5">
+                {/* Folder / Database Selector Dropdown (Defaults to active folder; allows saving or moving anywhere) */}
+                <div className="space-y-1">
+                  <label className="block text-xs font-semibold text-[#1A2620] dark:text-[#EDF2EE]">
+                    📁 {isEn ? 'Vault / Folder' : 'คลังข้อมูล / โฟลเดอร์'}
+                  </label>
+                  <select
+                    value={itemFolder}
+                    onChange={(e) => handleChangeItemFolderInModal(e.target.value)}
+                    aria-label={isEn ? 'Select folder' : 'เลือกคลังข้อมูลหรือโฟลเดอร์'}
+                    className="w-full min-h-[44px] rounded-xl border border-black/12 dark:border-white/15 bg-white dark:bg-[#101714] px-3 text-sm font-medium text-[#1A2620] dark:text-[#EDF2EE]"
+                  >
+                    {allHubFolders.map((folderName) => {
+                      const cfg = folderDatabases[folderName] || getDefaultFolderConfig(folderName);
+                      return (
+                        <option key={folderName} value={folderName}>
+                          {cfg.icon || '📁'} {getFolderLabel(folderName, language)}
+                        </option>
+                      );
+                    })}
+                  </select>
+                  {editingTargetEntry && (
+                    <p className="text-[11px] text-[#5E6B63] dark:text-[#98A69D]">
+                      {isEn
+                        ? 'Change folder to move this item to another vault when saved.'
+                        : 'เปลี่ยนโฟลเดอร์เพื่อย้ายรายการนี้ไปเก็บในคลังอื่นได้ทันที'}
+                    </p>
+                  )}
+                </div>
+
                 {/* Photo Picker (Cover / Collectible Image with auto-compression 800px, quality 0.75) */}
                 <div className="rounded-2xl bg-[#FAF8F4] dark:bg-white/5 border border-black/8 dark:border-white/10 p-3 space-y-2.5">
                   <div className="flex flex-wrap items-center justify-between gap-2">
@@ -3630,6 +4207,70 @@ export const NotionNotesWorkspace: React.FC<NotionNotesWorkspaceProps> = ({
                       placeholder="0"
                       className="w-full min-h-[40px] rounded-xl border border-black/12 dark:border-white/15 bg-[#FAF8F4] dark:bg-[#101714] px-3 text-xs font-mono-num"
                     />
+                    <p className="mt-1 text-[10px] text-[#5E6B63] dark:text-[#98A69D] leading-snug">
+                      {isEn ? 'Auto-syncs with Finance & Reports' : 'ซิงก์ไปหน้าการเงิน & รายงานอัตโนมัติ'}
+                    </p>
+                  </div>
+                </div>
+
+                {/* #Tags Picker for Cross-Vault Search */}
+                <div className="space-y-2 pt-2 border-t border-black/6 dark:border-white/8">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-medium text-[#5E6B63] dark:text-[#98A69D] inline-flex items-center gap-1">
+                      <Hash className="w-3.5 h-3.5 text-[#2F6B4F] dark:text-[#7AC49D]" />
+                      <span>{isEn ? 'Tags (optional)' : 'แท็ก # (ไม่บังคับ)'}</span>
+                    </span>
+                    {itemTags.length > 0 && (
+                      <span className="text-[11px] font-mono-num text-[#2F6B4F] dark:text-[#7AC49D]">
+                        {itemTags.length} {isEn ? 'selected' : 'แท็ก'}
+                      </span>
+                    )}
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {Array.from(new Set([...availableTags, ...itemTags])).map((tag) => {
+                      const active = itemTags.includes(tag);
+                      return (
+                        <button
+                          key={`modal-tag-${tag}`}
+                          type="button"
+                          onClick={() =>
+                            setItemTags((prev) =>
+                              prev.includes(tag) ? prev.filter((t) => t !== tag) : [...prev, tag]
+                            )
+                          }
+                          className={`min-h-[30px] px-2.5 rounded-full text-[11px] font-medium border transition-colors ${
+                            active
+                              ? 'bg-[#2F6B4F] text-white border-[#2F6B4F]'
+                              : 'bg-[#FAF8F4] dark:bg-white/5 border-black/10 dark:border-white/12 text-[#4B5851] dark:text-[#B9C5BE] hover:border-[#2F6B4F]'
+                          }`}
+                        >
+                          #{getTagLabel(tag, language)}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    <input
+                      type="text"
+                      value={itemNewTag}
+                      onChange={(e) => setItemNewTag(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault();
+                          handleAddItemTag(itemNewTag);
+                        }
+                      }}
+                      placeholder={isEn ? 'Add new #tag...' : 'เพิ่ม #แท็กใหม่...'}
+                      className="flex-1 min-w-0 min-h-[36px] rounded-xl border border-black/12 dark:border-white/15 bg-[#FAF8F4] dark:bg-[#101714] px-3 text-xs"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => handleAddItemTag(itemNewTag)}
+                      disabled={!itemNewTag.trim()}
+                      className="min-h-[36px] px-3 rounded-xl border border-black/12 dark:border-white/15 text-xs font-medium hover:border-[#2F6B4F] disabled:opacity-40 whitespace-nowrap"
+                    >
+                      + {isEn ? 'Add' : 'เพิ่ม'}
+                    </button>
                   </div>
                 </div>
               </div>
@@ -4092,20 +4733,26 @@ export const NotionNotesWorkspace: React.FC<NotionNotesWorkspaceProps> = ({
               </div>
 
               {/* Footer Actions */}
-              <div className="px-5 py-3.5 border-t border-black/6 dark:border-white/8 bg-[#FAF8F4]/70 dark:bg-[#121A16] flex items-center justify-between gap-2 shrink-0">
-                <button
-                  type="button"
-                  onClick={() => {
-                    const idToDelete = detailEntry.id;
-                    setDetailEntryId(null);
-                    onDeleteEntry(idToDelete);
-                    onActionToast?.(isEn ? 'Item deleted' : 'ลบรายการแล้ว');
-                  }}
-                  className="min-h-[40px] px-3 rounded-xl border border-rose-500/30 text-rose-600 dark:text-rose-400 hover:bg-rose-500/10 text-xs font-semibold inline-flex items-center gap-1.5"
-                >
-                  <Trash2 className="w-3.5 h-3.5" />
-                  <span>{isEn ? 'Delete' : 'ลบ'}</span>
-                </button>
+              <div className="px-4 sm:px-5 py-3.5 border-t border-black/6 dark:border-white/8 bg-[#FAF8F4]/70 dark:bg-[#121A16] flex flex-wrap items-center justify-between gap-2 shrink-0">
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setConfirmDeleteEntry(detailEntry)}
+                    className="min-h-[40px] px-3 rounded-xl border border-rose-500/30 text-rose-600 dark:text-rose-400 hover:bg-rose-500/10 text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                    <span>{isEn ? 'Delete' : 'ลบ'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setMenuEntry(detailEntry)}
+                    aria-label={isEn ? 'More actions' : 'ย้ายหรือคัดลอกรายการ'}
+                    className="min-h-[40px] px-3 rounded-xl border border-black/12 dark:border-white/15 text-[#324039] dark:text-[#D5DFD9] hover:border-[#2F6B4F] text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap"
+                  >
+                    <MoreHorizontal className="w-4 h-4" />
+                    <span>{isEn ? 'Manage' : 'จัดการ'}</span>
+                  </button>
+                </div>
 
                 <button
                   type="button"
@@ -4114,7 +4761,7 @@ export const NotionNotesWorkspace: React.FC<NotionNotesWorkspaceProps> = ({
                     setDetailEntryId(null);
                     openEditEntrySmart(target);
                   }}
-                  className="min-h-[40px] px-4 rounded-xl bg-[#2F6B4F] hover:bg-[#25573F] text-white text-xs font-semibold inline-flex items-center gap-1.5"
+                  className="min-h-[40px] px-4 rounded-xl bg-[#2F6B4F] hover:bg-[#25573F] text-white text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap"
                 >
                   <Edit3 className="w-3.5 h-3.5" />
                   <span>{isEn ? 'Edit Item' : 'แก้ไขรายการ'}</span>
@@ -4128,12 +4775,13 @@ export const NotionNotesWorkspace: React.FC<NotionNotesWorkspaceProps> = ({
       {/* Full Entry Edit Modal */}
       <EntryEditModal
         entry={editingEntry}
-        folders={folders}
+        folders={allHubFolders}
         availableTags={availableTags}
         language={language}
         tomorrowKey={tomorrowKey}
         onClose={() => setEditingEntry(null)}
         onAddTag={onAddTag}
+        onOpenActionsMenu={(entry) => setMenuEntry(entry)}
         onSave={(id, patch) => {
           onUpdateEntry(id, patch);
           onActionToast?.(isEn ? 'Entry updated' : 'บันทึกการแก้ไขเรียบร้อยแล้ว');
@@ -4143,6 +4791,355 @@ export const NotionNotesWorkspace: React.FC<NotionNotesWorkspaceProps> = ({
           onActionToast?.(isEn ? 'Entry deleted' : 'ลบรายการแล้ว');
         }}
       />
+
+      {/* Quick Action Sheet (⋯ Move / Copy / Delete) */}
+      {menuEntry && (() => {
+        const menuTitle = splitEntryTitleAndNote(menuEntry.content).title;
+        const menuFolder = normalizeVaultFolderName(menuEntry.folder) || 'หน้าหลัก';
+        const menuCfg = folderDatabases[menuFolder] || getDefaultFolderConfig(menuFolder);
+        return (
+          <div
+            className="fixed inset-0 z-[70] bg-black/50 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4"
+            role="dialog"
+            aria-modal="true"
+            onClick={() => setMenuEntry(null)}
+          >
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="w-full max-w-sm bg-white dark:bg-[#17211C] rounded-t-3xl sm:rounded-3xl p-5 border border-black/10 dark:border-white/12 shadow-2xl space-y-3"
+            >
+              <div className="w-10 h-1 rounded-full bg-black/15 dark:bg-white/20 mx-auto sm:hidden" />
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0 flex-1">
+                  <div className="text-[11px] font-medium text-[#2F6B4F] dark:text-[#7AC49D] inline-flex items-center gap-1">
+                    <span aria-hidden="true">{menuCfg.icon || '📁'}</span>
+                    <span>{getFolderLabel(menuFolder, language)}</span>
+                  </div>
+                  <h4 className="text-sm font-bold text-[#1A2620] dark:text-white line-clamp-2 break-words mt-0.5">
+                    {menuTitle}
+                  </h4>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setMenuEntry(null)}
+                  aria-label={isEn ? 'Close' : 'ปิด'}
+                  className="w-8 h-8 rounded-xl flex items-center justify-center hover:bg-black/5 dark:hover:bg-white/10 shrink-0"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              <div className="space-y-1.5 pt-1">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const target = menuEntry;
+                    setMenuEntry(null);
+                    setDetailEntryId(null);
+                    openEditEntrySmart(target);
+                  }}
+                  className="w-full min-h-[46px] px-3.5 rounded-2xl bg-[#FAF8F4] dark:bg-white/5 hover:bg-[#EAF4EE] dark:hover:bg-[#1E3127] text-left flex items-center gap-3 text-sm font-medium text-[#1A2620] dark:text-[#EDF2EE] transition-colors"
+                >
+                  <Edit3 className="w-4 h-4 text-[#2F6B4F] dark:text-[#7AC49D] shrink-0" />
+                  <span>{isEn ? 'Edit item' : 'แก้ไขรายการ'}</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    const target = menuEntry;
+                    setMenuEntry(null);
+                    setFolderPickerAction({ mode: 'move', entry: target });
+                  }}
+                  className="w-full min-h-[46px] px-3.5 rounded-2xl bg-[#FAF8F4] dark:bg-white/5 hover:bg-[#EAF4EE] dark:hover:bg-[#1E3127] text-left flex items-center gap-3 text-sm font-medium text-[#1A2620] dark:text-[#EDF2EE] transition-colors"
+                >
+                  <FolderInput className="w-4 h-4 text-[#2F6B4F] dark:text-[#7AC49D] shrink-0" />
+                  <div className="min-w-0 flex-1">
+                    <div>{isEn ? 'Move to another vault' : 'ย้ายไปคลังอื่น'}</div>
+                    <div className="text-[11px] font-normal text-[#5E6B63] dark:text-[#98A69D]">
+                      {isEn ? 'Choose destination folder' : 'เลือกโฟลเดอร์ปลายทางที่ต้องการ'}
+                    </div>
+                  </div>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    const target = menuEntry;
+                    setMenuEntry(null);
+                    setFolderPickerAction({ mode: 'copy', entry: target });
+                  }}
+                  className="w-full min-h-[46px] px-3.5 rounded-2xl bg-[#FAF8F4] dark:bg-white/5 hover:bg-[#EAF4EE] dark:hover:bg-[#1E3127] text-left flex items-center gap-3 text-sm font-medium text-[#1A2620] dark:text-[#EDF2EE] transition-colors"
+                >
+                  <Copy className="w-4 h-4 text-[#2F6B4F] dark:text-[#7AC49D] shrink-0" />
+                  <div className="min-w-0 flex-1">
+                    <div>{isEn ? 'Copy item' : 'คัดลอกรายการ'}</div>
+                    <div className="text-[11px] font-normal text-[#5E6B63] dark:text-[#98A69D]">
+                      {isEn ? 'Duplicate in current or another folder' : 'ทำสำเนาไว้คลังเดิม หรือส่งไปคลังอื่น'}
+                    </div>
+                  </div>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    const target = menuEntry;
+                    setMenuEntry(null);
+                    setConfirmDeleteEntry(target);
+                  }}
+                  className="w-full min-h-[46px] px-3.5 rounded-2xl bg-rose-500/8 hover:bg-rose-500/15 text-left flex items-center gap-3 text-sm font-semibold text-rose-600 dark:text-rose-400 transition-colors"
+                >
+                  <Trash2 className="w-4 h-4 shrink-0" />
+                  <span>{isEn ? 'Delete item' : 'ลบรายการ'}</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
+
+      {/* Move / Copy Folder Picker Modal */}
+      {folderPickerAction && (() => {
+        const { mode, entry } = folderPickerAction;
+        const currentFolder = normalizeVaultFolderName(entry.folder) || 'หน้าหลัก';
+        const currentLabel = getFolderLabel(currentFolder, language);
+        const itemTitlePreview = splitEntryTitleAndNote(entry.content).title;
+        return (
+          <div
+            className="fixed inset-0 z-[75] bg-black/55 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4"
+            role="dialog"
+            aria-modal="true"
+            onClick={() => setFolderPickerAction(null)}
+          >
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="w-full max-w-md bg-white dark:bg-[#17211C] rounded-t-3xl sm:rounded-3xl p-5 border border-black/10 dark:border-white/12 shadow-2xl space-y-3.5 max-h-[85vh] flex flex-col"
+            >
+              <div className="w-10 h-1 rounded-full bg-black/15 dark:bg-white/20 mx-auto sm:hidden shrink-0" />
+              <div className="flex items-start justify-between gap-2 shrink-0">
+                <div className="min-w-0 flex-1">
+                  <h4 className="text-base font-bold text-[#1A2620] dark:text-white">
+                    {mode === 'move'
+                      ? isEn
+                        ? 'Move to Another Vault'
+                        : 'ย้ายไปคลังอื่น'
+                      : isEn
+                      ? 'Copy Item'
+                      : 'คัดลอกรายการ'}
+                  </h4>
+                  <p className="text-xs text-[#5E6B63] dark:text-[#98A69D] line-clamp-1 mt-0.5">
+                    {itemTitlePreview}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setFolderPickerAction(null)}
+                  aria-label={isEn ? 'Close' : 'ปิด'}
+                  className="w-8 h-8 rounded-xl flex items-center justify-center hover:bg-black/5 dark:hover:bg-white/10 shrink-0"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              {mode === 'copy' && (
+                <button
+                  type="button"
+                  onClick={() => handleCopyEntryToFolder(entry, currentFolder)}
+                  className="w-full min-h-[46px] px-3.5 py-2.5 rounded-2xl bg-[#2F6B4F] hover:bg-[#25573F] text-white text-xs sm:text-sm font-semibold flex items-center justify-center gap-2 shadow-xs shrink-0"
+                >
+                  <Copy className="w-4 h-4 shrink-0" />
+                  <span className="truncate">
+                    {isEn
+                      ? `Duplicate in "${currentLabel}"`
+                      : `คัดลอกไว้ในคลังเดิม (${currentLabel})`}
+                  </span>
+                </button>
+              )}
+
+              <div className="text-[11px] font-semibold text-[#5E6B63] dark:text-[#98A69D] shrink-0">
+                {mode === 'move'
+                  ? isEn
+                    ? 'Select destination folder:'
+                    : 'เลือกคลังข้อมูลปลายทาง:'
+                  : isEn
+                  ? 'Or copy into another folder:'
+                  : 'หรือคัดลอกไปยังคลังข้อมูลอื่น:'}
+              </div>
+
+              <div className="space-y-1.5 overflow-y-auto pr-0.5 flex-1">
+                {allHubFolders.map((folderName) => {
+                  const cfg = folderDatabases[folderName] || getDefaultFolderConfig(folderName);
+                  const isCurrent = folderName === currentFolder;
+                  const count = folderCounts[folderName] || 0;
+                  const disabled = mode === 'move' && isCurrent;
+                  return (
+                    <button
+                      key={`picker-${folderName}`}
+                      type="button"
+                      disabled={disabled}
+                      onClick={() => {
+                        if (mode === 'move') {
+                          handleMoveEntryToFolder(entry, folderName);
+                        } else {
+                          handleCopyEntryToFolder(entry, folderName);
+                        }
+                      }}
+                      className={`w-full min-h-[48px] px-3 py-2 rounded-2xl border text-left flex items-center justify-between gap-2.5 transition-colors ${
+                        disabled
+                          ? 'bg-black/[0.03] dark:bg-white/[0.03] border-black/6 dark:border-white/8 opacity-55 cursor-not-allowed'
+                          : 'bg-[#FAF8F4] dark:bg-white/5 border-black/8 dark:border-white/10 hover:border-[#2F6B4F] hover:bg-[#EAF4EE]/60 dark:hover:bg-[#1B2D24]'
+                      }`}
+                    >
+                      <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                        <span className="w-9 h-9 rounded-xl bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 flex items-center justify-center text-lg shrink-0">
+                          {cfg.icon || '📁'}
+                        </span>
+                        <div className="min-w-0 flex-1">
+                          <div className="text-sm font-semibold text-[#1A2620] dark:text-[#EDF2EE] truncate">
+                            {getFolderLabel(folderName, language)}
+                          </div>
+                          <div className="text-[11px] text-[#5E6B63] dark:text-[#98A69D] truncate">
+                            {getTemplateTypeLabel(cfg.templateId, isEn)} · {count}{' '}
+                            {isEn ? 'items' : 'รายการ'}
+                          </div>
+                        </div>
+                      </div>
+                      {isCurrent && (
+                        <span className="px-2 py-0.5 rounded-lg bg-[#2F6B4F]/12 text-[#2F6B4F] dark:text-[#7AC49D] text-[10px] font-semibold shrink-0 whitespace-nowrap">
+                          {isEn ? 'Current' : 'คลังปัจจุบัน'}
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+        );
+      })()}
+
+      {/* Delete Entry Confirmation Modal */}
+      {confirmDeleteEntry && (
+        <div
+          className="fixed inset-0 z-[80] bg-black/55 backdrop-blur-xs flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+          onClick={() => setConfirmDeleteEntry(null)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-sm bg-white dark:bg-[#17211C] rounded-3xl p-5 border border-black/10 dark:border-white/12 shadow-2xl space-y-3.5"
+          >
+            <div className="flex items-center gap-2.5 text-rose-600 dark:text-rose-400">
+              <span className="w-9 h-9 rounded-2xl bg-rose-500/12 flex items-center justify-center shrink-0">
+                <Trash2 className="w-4 h-4" />
+              </span>
+              <h4 className="text-base font-bold">
+                {isEn ? 'Confirm Delete Item?' : 'ยืนยันการลบรายการ?'}
+              </h4>
+            </div>
+            <p className="text-sm text-[#324039] dark:text-[#D5DFD9] break-words leading-relaxed">
+              {isEn
+                ? `Are you sure you want to delete "${splitEntryTitleAndNote(confirmDeleteEntry.content).title}"?`
+                : `ต้องการลบรายการ "${splitEntryTitleAndNote(confirmDeleteEntry.content).title}" ใช่ไหม?`}
+            </p>
+            {confirmDeleteEntry.expenseAmount && confirmDeleteEntry.expenseAmount > 0 && (
+              <div className="rounded-xl bg-rose-500/8 border border-rose-500/20 px-3 py-2 text-xs text-rose-700 dark:text-rose-300 leading-relaxed">
+                {isEn
+                  ? `Linked expense (฿${confirmDeleteEntry.expenseAmount.toLocaleString('en-US')}) in Finance & Reports will also be removed.`
+                  : `รายจ่ายพ่วงจำนวน ฿${confirmDeleteEntry.expenseAmount.toLocaleString('th-TH')} ในหน้าการเงิน & รายงานจะถูกลบออกด้วย`}
+              </div>
+            )}
+            <div className="flex items-center justify-end gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => setConfirmDeleteEntry(null)}
+                className="min-h-[40px] px-4 rounded-xl border border-black/12 dark:border-white/15 text-xs font-semibold hover:bg-black/5 dark:hover:bg-white/10"
+              >
+                {isEn ? 'Cancel' : 'ยกเลิก'}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const targetId = confirmDeleteEntry.id;
+                  onDeleteEntry(targetId);
+                  if (detailEntryId === targetId) setDetailEntryId(null);
+                  if (editingEntry?.id === targetId) setEditingEntry(null);
+                  if (editingItemEntryId === targetId) {
+                    setShowAddItemSheet(false);
+                    setEditingItemEntryId(null);
+                  }
+                  setConfirmDeleteEntry(null);
+                  onActionToast?.(isEn ? 'Item deleted' : 'ลบรายการเรียบร้อยแล้ว');
+                }}
+                className="min-h-[40px] px-4 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold"
+              >
+                {isEn ? 'Delete' : 'ยืนยันลบ'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Delete Folder Confirmation Modal */}
+      {confirmDeleteFolder && onDeleteFolder && (
+        <div
+          className="fixed inset-0 z-[80] bg-black/55 backdrop-blur-xs flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+          onClick={() => setConfirmDeleteFolder(null)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-sm bg-white dark:bg-[#17211C] rounded-3xl p-5 border border-black/10 dark:border-white/12 shadow-2xl space-y-3.5"
+          >
+            <div className="flex items-center gap-2.5 text-rose-600 dark:text-rose-400">
+              <span className="w-9 h-9 rounded-2xl bg-rose-500/12 flex items-center justify-center shrink-0">
+                <Trash2 className="w-4 h-4" />
+              </span>
+              <h4 className="text-base font-bold">
+                {isEn ? 'Delete Folder?' : 'ยืนยันการลบคลังข้อมูล?'}
+              </h4>
+            </div>
+            <p className="text-sm text-[#324039] dark:text-[#D5DFD9] break-words leading-relaxed">
+              {isEn
+                ? `Delete folder "${getFolderLabel(confirmDeleteFolder, language)}"? Existing items inside will be safely moved to Main.`
+                : `ต้องการลบโฟลเดอร์ "${getFolderLabel(confirmDeleteFolder, language)}" ใช่ไหม? รายการที่มีอยู่ข้างในจะถูกย้ายไปเก็บไว้ที่โฟลเดอร์หน้าหลักอย่างปลอดภัย`}
+            </p>
+            <div className="flex items-center justify-end gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => setConfirmDeleteFolder(null)}
+                className="min-h-[40px] px-4 rounded-xl border border-black/12 dark:border-white/15 text-xs font-semibold hover:bg-black/5 dark:hover:bg-white/10"
+              >
+                {isEn ? 'Cancel' : 'ยกเลิก'}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const target = confirmDeleteFolder;
+                  onDeleteFolder(target);
+                  if (activeDb === target) setActiveDb(VIRTUAL_HUB);
+                  setSavedViewModes((prev) => {
+                    const next = { ...prev };
+                    delete next[target];
+                    return next;
+                  });
+                  setConfirmDeleteFolder(null);
+                  onActionToast?.(
+                    isEn
+                      ? `Deleted folder "${getFolderLabel(target, language)}"`
+                      : `ลบโฟลเดอร์ "${getFolderLabel(target, language)}" แล้ว`
+                  );
+                }}
+                className="min-h-[40px] px-4 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold"
+              >
+                {isEn ? 'Delete Folder' : 'ยืนยันลบ'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

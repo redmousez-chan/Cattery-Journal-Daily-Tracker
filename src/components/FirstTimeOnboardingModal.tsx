@@ -685,19 +685,6 @@ export const FirstTimeOnboardingModal: React.FC<FirstTimeOnboardingModalProps> =
                   className="w-full min-h-[44px] px-3.5 rounded-xl bg-[#FAF8F4] dark:bg-[#17211C] border border-black/10 dark:border-white/15 text-sm text-[#1A2620] dark:text-white focus:outline-none focus:border-[var(--accent)]"
                 />
               </div>
-
-              {!cloudUser && !isReplayMode && onSignInCloud && (
-                <button
-                  type="button"
-                  disabled={cloudSyncBusy}
-                  onClick={() => void onSignInCloud()}
-                  className="w-full min-h-[42px] px-3 py-2 text-xs font-medium text-[#5E6B63] dark:text-[#98A69D] hover:text-[var(--accent)] dark:hover:text-[var(--accent-dark-text)] transition-colors disabled:opacity-50 whitespace-normal text-center leading-snug"
-                >
-                  {isEn
-                    ? 'Already have a backup? Sign in with Google'
-                    : 'เคยใช้งานแล้ว? เข้าสู่ระบบด้วย Google เพื่อกู้ข้อมูลเดิม'}
-                </button>
-              )}
             </div>
           )}
 
@@ -894,17 +881,36 @@ export const FirstTimeOnboardingModal: React.FC<FirstTimeOnboardingModalProps> =
         {/* Sticky Bottom Footer (shrink-0): Always-visible navigation & primary action */}
         <div className="shrink-0 px-4 py-3 border-t border-black/8 dark:border-white/10 rounded-b-3xl bg-[#FAF8F4] dark:bg-[#17211C]">
           {step === 1 && (
-            <button
-              type="button"
-              onClick={() => {
-                handleSaveNicknameIfProvided();
-                setStep(2);
-              }}
-              className="w-full min-h-[48px] px-4 py-2.5 rounded-2xl bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white text-sm font-semibold flex flex-wrap items-center justify-center gap-2 whitespace-normal text-center leading-snug shadow-sm transition-colors active:scale-[0.99]"
-            >
-              <span>{isEn ? 'Next' : 'ถัดไป'}</span>
-              <ArrowRight className="w-4 h-4 shrink-0" />
-            </button>
+            <div className="space-y-2">
+              <button
+                type="button"
+                onClick={() => {
+                  handleSaveNicknameIfProvided();
+                  setStep(2);
+                }}
+                className="w-full min-h-[48px] px-4 py-2.5 rounded-2xl bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white text-sm font-semibold flex flex-wrap items-center justify-center gap-2 whitespace-normal text-center leading-snug shadow-sm transition-colors active:scale-[0.99]"
+              >
+                <span>{isEn ? 'Next' : 'ถัดไป'}</span>
+                <ArrowRight className="w-4 h-4 shrink-0" />
+              </button>
+
+              {!cloudUser && !isReplayMode && onSignInCloud && (
+                <button
+                  type="button"
+                  disabled={cloudSyncBusy}
+                  onClick={() => void onSignInCloud()}
+                  className="w-full min-h-[38px] px-2 py-1.5 text-xs font-medium text-[#5E6B63] dark:text-[#98A69D] hover:text-[var(--accent)] dark:hover:text-[var(--accent-dark-text)] transition-colors disabled:opacity-50 whitespace-normal text-center leading-snug underline-offset-2 hover:underline"
+                >
+                  {cloudSyncBusy
+                    ? isEn
+                      ? 'Connecting Google & checking backup...'
+                      : 'กำลังเชื่อมต่อ Google และค้นหาข้อมูลเดิม...'
+                    : isEn
+                    ? 'Used before / Pro member? Connect Google to restore your data'
+                    : 'เคยใช้งานแล้ว / สมาชิก Pro? เชื่อมต่อ Google เพื่อดึงข้อมูลเดิม'}
+                </button>
+              )}
+            </div>
           )}
 
           {step === 2 && (

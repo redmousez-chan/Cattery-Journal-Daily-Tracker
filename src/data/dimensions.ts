@@ -1298,6 +1298,7 @@ export function sortGoalsByPriorityAndDimension(goals: Goal[]): Goal[] {
 
 export const DEFAULT_NOTION_FOLDERS = [
   'หน้าหลัก',
+  'คลังของสะสม',
   'งานและโปรเจกต์',
   'สุขภาพ',
   'การเงิน',
@@ -1314,10 +1315,23 @@ export const FOLDER_EN_LABELS: Record<string, string> = {
   'บ้านและกิจวัตร': 'Home & Routine',
   'คลังไอเดีย': 'Ideas & Learning',
   'คลังของสะสม': 'Collections',
+  'คอลเลกชัน & รีวิว': 'Collections',
+  'Collection & Reviews': 'Collections',
 };
 
+export function normalizeVaultFolderName(folder?: string): string | undefined {
+  if (!folder) return folder;
+  const trimmed = folder.trim();
+  if (!trimmed) return undefined;
+  if (trimmed === 'สุขภาพและความดัน') return 'สุขภาพ';
+  if (trimmed === 'คอลเลกชัน & รีวิว' || trimmed === 'Collection & Reviews') {
+    return 'คลังของสะสม';
+  }
+  return trimmed;
+}
+
 export function getFolderLabel(folder: string, lang: AppLanguage): string {
-  const normalized = folder === 'สุขภาพและความดัน' ? 'สุขภาพ' : folder;
+  const normalized = normalizeVaultFolderName(folder) || folder;
   if (lang === 'en') {
     return FOLDER_EN_LABELS[normalized] || normalized;
   }
@@ -2286,6 +2300,8 @@ export interface CatCoatMeta {
   nameEn: string;
   breedTh: string;
   breedEn: string;
+  appearanceTh: string;
+  appearanceEn: string;
   defaultNameTh: string;
   defaultNameEn: string;
   taglineTh: string;
@@ -2303,8 +2319,10 @@ export const CAT_COATS: Record<CatCoat, CatCoatMeta> = {
     dimension: 'work',
     nameTh: 'แมวทักซิโด้',
     nameEn: 'Tuxedo',
-    breedTh: 'ทักซิโด้ (Tuxedo)',
-    breedEn: 'Tuxedo Cat',
+    breedTh: 'ทักซิโด้',
+    breedEn: 'Tuxedo',
+    appearanceTh: 'ขนสีดำ-ขาวคล้ายชุดทักซิโด้ มาดเนี้ยบ',
+    appearanceEn: 'Sleek black-and-white tuxedo coat',
     defaultNameTh: 'โอเลี้ยง',
     defaultNameEn: 'Oreo',
     taglineTh: 'มาดเนี้ยบตั้งใจทำงาน ประจำเป้าหมายด้านงาน',
@@ -2317,10 +2335,12 @@ export const CAT_COATS: Record<CatCoat, CatCoatMeta> = {
   brown_tabby: {
     id: 'brown_tabby',
     dimension: 'work',
-    nameTh: 'แมวลายสลิดน้ำตาล',
+    nameTh: 'แมวลายสลิด',
     nameEn: 'Brown Tabby',
-    breedTh: 'ลายสลิดน้ำตาล (Brown Tabby)',
+    breedTh: 'ลายสลิด',
     breedEn: 'Brown Tabby',
+    appearanceTh: 'ขนลายสลิดสีน้ำตาลอบอุ่น ลายเสือคลาสสิก',
+    appearanceEn: 'Warm brown classic tabby stripes',
     defaultNameTh: 'ชาไทย',
     defaultNameEn: 'Chai',
     taglineTh: 'ขยันสม่ำเสมอ มีวินัย ประจำเป้าหมายด้านงาน',
@@ -2333,10 +2353,12 @@ export const CAT_COATS: Record<CatCoat, CatCoatMeta> = {
   scottish_fold: {
     id: 'scottish_fold',
     dimension: 'work',
-    nameTh: 'แมวสก็อตติชโฟลด์สีเทาเงิน',
+    nameTh: 'แมวสก็อตติชโฟลด์',
     nameEn: 'Scottish Fold',
-    breedTh: 'สก็อตติชโฟลด์สีเทาเงิน (Scottish Fold)',
-    breedEn: 'Silver Scottish Fold',
+    breedTh: 'สก็อตติชโฟลด์',
+    breedEn: 'Scottish Fold',
+    appearanceTh: 'ขนสีเทาเงินหนานุ่ม หูพับกลมน่ารัก',
+    appearanceEn: 'Plush silver-grey coat with signature folded ears',
     defaultNameTh: 'โมจิ',
     defaultNameEn: 'Mochi',
     taglineTh: 'หูพับสุขุม ช่างคิดวางแผน ประจำเป้าหมายด้านงาน',
@@ -2353,8 +2375,10 @@ export const CAT_COATS: Record<CatCoat, CatCoatMeta> = {
     dimension: 'finance',
     nameTh: 'แมววิเชียรมาศ',
     nameEn: 'Siamese',
-    breedTh: 'วิเชียรมาศ (Siamese)',
-    breedEn: 'Royal Siamese',
+    breedTh: 'วิเชียรมาศ',
+    breedEn: 'Siamese',
+    appearanceTh: 'ขนสีครีมแต้มสีน้ำตาลเข้ม 9 จุด ตาสีฟ้าสดใส',
+    appearanceEn: 'Cream coat with dark seal points and sapphire eyes',
     defaultNameTh: 'ถุงทอง',
     defaultNameEn: 'Milo',
     taglineTh: 'แมวมงคลคู่ทรัพย์ ประจำเป้าหมายการเงิน',
@@ -2367,10 +2391,12 @@ export const CAT_COATS: Record<CatCoat, CatCoatMeta> = {
   ginger: {
     id: 'ginger',
     dimension: 'finance',
-    nameTh: 'แมวส้มอ้วนนำโชค',
+    nameTh: 'แมวส้ม',
     nameEn: 'Ginger Cat',
-    breedTh: 'ส้มอ้วนนำโชค (Ginger Cat)',
-    breedEn: 'Lucky Ginger Cat',
+    breedTh: 'แมวส้ม',
+    breedEn: 'Ginger Cat',
+    appearanceTh: 'ขนสีส้มทองอุ่น พุงกลมนำโชค',
+    appearanceEn: 'Warm golden-orange tabby coat with a cozy belly',
     defaultNameTh: 'ไข่ตุ๋น',
     defaultNameEn: 'Marmalade',
     taglineTh: 'แมวส้มพุงอุ่นกวักโชค ประจำเป้าหมายการเงิน',
@@ -2383,10 +2409,12 @@ export const CAT_COATS: Record<CatCoat, CatCoatMeta> = {
   white_cream: {
     id: 'white_cream',
     dimension: 'finance',
-    nameTh: 'แมวขาวมณีตาสองสี',
+    nameTh: 'แมวขาวมณี',
     nameEn: 'Khao Manee',
-    breedTh: 'ขาวมณีตาสองสี (Khao Manee)',
-    breedEn: 'Odd-Eyed Khao Manee',
+    breedTh: 'ขาวมณี',
+    breedEn: 'Khao Manee',
+    appearanceTh: 'ขนสีขาวสะอาด ตาเพชรสองสี (ฟ้า-เหลืองอำพัน)',
+    appearanceEn: 'Pure snow-white coat with odd diamond eyes (blue & amber)',
     defaultNameTh: 'กะทิ',
     defaultNameEn: 'Pearl',
     taglineTh: 'ขาวสะอาดตาเพชรสองสี เรียกโชคลาภด้านการเงิน',
@@ -2403,8 +2431,10 @@ export const CAT_COATS: Record<CatCoat, CatCoatMeta> = {
     dimension: 'relationships',
     nameTh: 'แมวสามสี',
     nameEn: 'Calico',
-    breedTh: 'สามสี (Calico)',
-    breedEn: 'Calico Cat',
+    breedTh: 'แมวสามสี',
+    breedEn: 'Calico',
+    appearanceTh: 'ขนสามสีขาว-ส้ม-ดำ ลวดลายสดใสไม่ซ้ำใคร',
+    appearanceEn: 'Vibrant tri-color white, orange, and black patches',
     defaultNameTh: 'ขนมผิง',
     defaultNameEn: 'Peaches',
     taglineTh: 'สดใสขี้อ้อน สร้างความอบอุ่นให้เป้าหมายความสัมพันธ์',
@@ -2417,10 +2447,12 @@ export const CAT_COATS: Record<CatCoat, CatCoatMeta> = {
   ragdoll: {
     id: 'ragdoll',
     dimension: 'relationships',
-    nameTh: 'แมวแร็กดอลล์ขนฟู',
+    nameTh: 'แมวแร็กดอลล์',
     nameEn: 'Ragdoll',
-    breedTh: 'แร็กดอลล์ขนฟู (Ragdoll)',
-    breedEn: 'Fluffy Ragdoll',
+    breedTh: 'แร็กดอลล์',
+    breedEn: 'Ragdoll',
+    appearanceTh: 'ขนยาวฟูนุ่มสีขาว-เทา ตาสีฟ้าละมุน',
+    appearanceEn: 'Silky fluffy coat with soft blue eyes',
     defaultNameTh: 'ปุยฝ้าย',
     defaultNameEn: 'Cotton',
     taglineTh: 'ขนฟูตาสีฟ้า ขี้อ้อนติดคน ประจำเป้าหมายความสัมพันธ์',
@@ -2433,10 +2465,12 @@ export const CAT_COATS: Record<CatCoat, CatCoatMeta> = {
   birman: {
     id: 'birman',
     dimension: 'relationships',
-    nameTh: 'แมวลายจุดสีครีม',
+    nameTh: 'แมวเบอร์แมน',
     nameEn: 'Birman',
-    breedTh: 'เบอร์แมนลายจุดสีครีม (Birman)',
-    breedEn: 'Cream Point Birman',
+    breedTh: 'เบอร์แมน',
+    breedEn: 'Birman',
+    appearanceTh: 'ขนลายจุดสีครีม-คาราเมล พร้อมถุงเท้าสีขาวสะอาด',
+    appearanceEn: 'Cream-point silky coat with pure white paws',
     defaultNameTh: 'นมสด',
     defaultNameEn: 'Latte',
     taglineTh: 'อ่อนโยนถุงเท้าขาว ประจำเป้าหมายความสัมพันธ์',
@@ -2451,10 +2485,12 @@ export const CAT_COATS: Record<CatCoat, CatCoatMeta> = {
   bombay: {
     id: 'bombay',
     dimension: 'growth',
-    nameTh: 'แมวดำตาสีทอง',
+    nameTh: 'แมวบอมเบย์',
     nameEn: 'Bombay',
-    breedTh: 'บอมเบย์ดำตาสีทอง (Bombay)',
-    breedEn: 'Golden-Eyed Bombay',
+    breedTh: 'บอมเบย์',
+    breedEn: 'Bombay',
+    appearanceTh: 'ขนสีดำเงางามดุจกำมะหยี่ ตาสีทองสุกใส',
+    appearanceEn: 'Glossy jet-black coat with bright golden eyes',
     defaultNameTh: 'เฉาก๊วย',
     defaultNameEn: 'Shadow',
     taglineTh: 'ดำเงางามตาสีทองฉลาดเฉลียว ประจำการพัฒนาตัวเอง',
@@ -2469,8 +2505,10 @@ export const CAT_COATS: Record<CatCoat, CatCoatMeta> = {
     dimension: 'growth',
     nameTh: 'แมวรัสเซียนบลู',
     nameEn: 'Russian Blue',
-    breedTh: 'รัสเซียนบลู (Russian Blue)',
+    breedTh: 'รัสเซียนบลู',
     breedEn: 'Russian Blue',
+    appearanceTh: 'ขนสีเทาเงินเหลือบเงา ตาสีเขียวมรกต',
+    appearanceEn: 'Shimmering silver-blue plush coat with emerald eyes',
     defaultNameTh: 'มัทฉะ',
     defaultNameEn: 'Matcha',
     taglineTh: 'ขนเงินเงาตาสีมรกต ช่างเรียนรู้ ประจำการพัฒนาตัวเอง',
@@ -2483,10 +2521,12 @@ export const CAT_COATS: Record<CatCoat, CatCoatMeta> = {
   bengal: {
     id: 'bengal',
     dimension: 'growth',
-    nameTh: 'แมวลายเสือเบงกอล',
+    nameTh: 'แมวเบงกอล',
     nameEn: 'Bengal',
-    breedTh: 'ลายเสือเบงกอล (Bengal)',
-    breedEn: 'Bengal Cat',
+    breedTh: 'เบงกอล',
+    breedEn: 'Bengal',
+    appearanceTh: 'ขนสีทองลายจุดเสือดาวสง่างาม',
+    appearanceEn: 'Golden spotted leopard-like rosette coat',
     defaultNameTh: 'ปังปิ้ง',
     defaultNameEn: 'Leo',
     taglineTh: 'ลายจุดเสือดาวใฝ่รู้ชอบผจญภัย ประจำการพัฒนาตัวเอง',
@@ -2501,10 +2541,12 @@ export const CAT_COATS: Record<CatCoat, CatCoatMeta> = {
   cow_cat: {
     id: 'cow_cat',
     dimension: 'physical',
-    nameTh: 'แมวลายวัวขาว-ดำ',
+    nameTh: 'แมวลายวัว',
     nameEn: 'Cow Cat',
-    breedTh: 'ลายวัวขาว-ดำ (Cow Cat)',
-    breedEn: 'Cow-Spotted Cat',
+    breedTh: 'แมวลายวัว',
+    breedEn: 'Cow Cat',
+    appearanceTh: 'ขนลายวัวสีขาว-ดำตัดกันชัด ขี้เล่นพลังงานล้น',
+    appearanceEn: 'Playful black-and-white cow-spotted coat',
     defaultNameTh: 'บัวลอย',
     defaultNameEn: 'Boba',
     taglineTh: 'ซุกซนพลังงานล้นเหลือ ชวนขยับตัวด้านสุขภาพกาย',
@@ -2517,10 +2559,12 @@ export const CAT_COATS: Record<CatCoat, CatCoatMeta> = {
   abyssinian: {
     id: 'abyssinian',
     dimension: 'physical',
-    nameTh: 'แมวอะบิสซิเนียนสีน้ำตาลแดง',
+    nameTh: 'แมวอะบิสซิเนียน',
     nameEn: 'Abyssinian',
-    breedTh: 'อะบิสซิเนียนน้ำตาลแดง (Abyssinian)',
-    breedEn: 'Ruddy Abyssinian',
+    breedTh: 'อะบิสซิเนียน',
+    breedEn: 'Abyssinian',
+    appearanceTh: 'ขนสีน้ำตาลแดงเงางาม รูปร่างเพรียวปราดเปรียว',
+    appearanceEn: 'Ruddy reddish-brown ticked coat with an athletic build',
     defaultNameTh: 'ทับทิม',
     defaultNameEn: 'Cinnamon',
     taglineTh: 'ปราดเปรียวว่องไว ประจำเป้าหมายสุขภาพกาย',
@@ -2533,10 +2577,12 @@ export const CAT_COATS: Record<CatCoat, CatCoatMeta> = {
   turkish_angora: {
     id: 'turkish_angora',
     dimension: 'physical',
-    nameTh: 'แมวสีขาวหางฟู',
+    nameTh: 'แมวเตอร์กิชแองโกร่า',
     nameEn: 'Turkish Angora',
-    breedTh: 'เตอร์กิชแองโกร่าขาวหางฟู (Turkish Angora)',
+    breedTh: 'เตอร์กิชแองโกร่า',
     breedEn: 'Turkish Angora',
+    appearanceTh: 'ขนสีขาวนุ่มสลวย หางฟูพลิ้วไหวสง่างาม',
+    appearanceEn: 'Silky pure-white coat with a long fluffy plume tail',
     defaultNameTh: 'เต้าหู้',
     defaultNameEn: 'Tofu',
     taglineTh: 'ขนขาวหางฟูพลิ้วไหว ชอบกระโดดเล่นด้านสุขภาพกาย',
@@ -2551,10 +2597,12 @@ export const CAT_COATS: Record<CatCoat, CatCoatMeta> = {
   grey_blue: {
     id: 'grey_blue',
     dimension: 'mental',
-    nameTh: 'แมวบริติชช็อตแฮร์สีเทา',
+    nameTh: 'แมวบริติชช็อตแฮร์',
     nameEn: 'British Shorthair',
-    breedTh: 'บริติชช็อตแฮร์สีเทา (British Shorthair)',
+    breedTh: 'บริติชช็อตแฮร์',
     breedEn: 'British Shorthair',
+    appearanceTh: 'ขนสีเทาหนานุ่ม แก้มกลมอ่อนโยนน่ากอด',
+    appearanceEn: 'Dense plush blue-grey coat with round chubby cheeks',
     defaultNameTh: 'หมอก',
     defaultNameEn: 'Misty',
     taglineTh: 'แก้มกลมอ่อนโยน สงบใจ ประจำเป้าหมายสุขภาพใจ',
@@ -2567,10 +2615,12 @@ export const CAT_COATS: Record<CatCoat, CatCoatMeta> = {
   havana_brown: {
     id: 'havana_brown',
     dimension: 'mental',
-    nameTh: 'แมวสีช็อกโกแลต',
+    nameTh: 'แมวฮาวานาบราวน์',
     nameEn: 'Havana Brown',
-    breedTh: 'ฮาวานาบราวน์สีช็อกโกแลต (Havana Brown)',
+    breedTh: 'ฮาวานาบราวน์',
     breedEn: 'Havana Brown',
+    appearanceTh: 'ขนสีน้ำตาลช็อกโกแลตเนียนเงา ตาสีเขียวอ่อนโยน',
+    appearanceEn: 'Rich chocolate-brown coat with warm green eyes',
     defaultNameTh: 'โกโก้',
     defaultNameEn: 'Cocoa',
     taglineTh: 'สีช็อกโกแลตอุ่นใจ ตาสีเขียวอ่อนโยน ประจำสุขภาพใจ',
@@ -2585,8 +2635,10 @@ export const CAT_COATS: Record<CatCoat, CatCoatMeta> = {
     dimension: 'mental',
     nameTh: 'แมวลายกระดองเต่า',
     nameEn: 'Tortoiseshell',
-    breedTh: 'ลายกระดองเต่า (Tortoiseshell)',
-    breedEn: 'Tortoiseshell Cat',
+    breedTh: 'ลายกระดองเต่า',
+    breedEn: 'Tortoiseshell',
+    appearanceTh: 'ขนลายกระดองเต่าสีดำ-ส้ม-ทองผสมผสานอย่างมีเอกลักษณ์',
+    appearanceEn: 'Cozy marbled black, amber, and gold tortoiseshell coat',
     defaultNameTh: 'น้ำตาล',
     defaultNameEn: 'Caramel',
     taglineTh: 'ลวดลายเอกลักษณ์อบอุ่นใจ ประจำเป้าหมายสุขภาพใจ',

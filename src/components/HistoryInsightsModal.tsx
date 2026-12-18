@@ -1,4 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { Capacitor } from '@capacitor/core';
+import { Directory, Encoding, Filesystem } from '@capacitor/filesystem';
+import { Share } from '@capacitor/share';
 import {
   Activity,
   BarChart3,
@@ -82,6 +85,7 @@ interface HistoryInsightsModalProps {
     updated: boolean;
     summaryText?: string;
   };
+  onActionToast?: (title: string, detail?: string) => void;
 }
 
 interface ParsedBpReading {
@@ -340,6 +344,7 @@ export const HistoryInsightsModal: React.FC<HistoryInsightsModalProps> = ({
   isPro = true,
   onRequestPro,
   onSaveHealthToDiary,
+  onActionToast,
 }) => {
   const isEn = state.language === 'en';
   const locale = isEn ? 'en-US' : 'th-TH';
@@ -1109,11 +1114,26 @@ export const HistoryInsightsModal: React.FC<HistoryInsightsModalProps> = ({
       pinnedSelection.key === currentSelectionKey
   );
 
+  const getCurrentTopicLabel = (): string => {
+    if (sourceGroup === 'tags') return selectedTag ? getTagLabel(selectedTag, state.language) : (isEn ? 'Tag' : 'แท็ก');
+    if (sourceGroup === 'goals') {
+      const g = (state.goals || []).find((x) => x.id === selectedGoalId);
+      return g?.title || (isEn ? 'Goal' : 'เป้าหมาย');
+    }
+    const found = presetTopics.find((t) => t.id === activePreset);
+    return found ? (isEn ? found.labelEn : found.labelTh) : (isEn ? 'Reports' : 'รายงาน');
+  };
+
   const togglePinCurrent = () => {
     if (!currentSelectionKey) return;
+    const topicLabel = getCurrentTopicLabel();
     if (isCurrentPinned) {
       setPinnedSelection(null);
       savePinnedSelection(null);
+      onActionToast?.(
+        isEn ? 'Unpinned default report' : 'ยกเลิกการปักหมุดหน้าแรกแล้ว',
+        isEn ? 'Reports will open with the default view next time.' : 'ครั้งหน้าที่เปิดหน้ารายงานจะแสดงค่าเริ่มต้น'
+      );
     } else {
       const next: PinnedSelection = {
         group: sourceGroup,
@@ -1122,6 +1142,197 @@ export const HistoryInsightsModal: React.FC<HistoryInsightsModalProps> = ({
       };
       setPinnedSelection(next);
       savePinnedSelection(next);
+      onActionToast?.(
+        isEn ? `⭐ Pinned "${topicLabel}" as default` : `⭐ ปักหมุด "${topicLabel}" เป็นหน้าแรกแล้ว`,
+        isEn
+          ? 'This report will open automatically next time.'
+          : 'ครั้งหน้าที่เปิดหน้ารายงานจะแสดงหัวข้อนี้ให้อัตโนมัติ'
+      );
+    }
+  };
+
+  const handleExportReportCsv = async () => {
+    if (!isPro) {
+      onRequestPro?.('export');
+      return;
+    }
+    try {
+      const txByDate = new Map<string, { income: number; expense: number }>();
+      for (const tx of state.transactions || []) {
+        const cur = txByDate.get(tx.date) || { income: 0, expense: 0 };
+        if (tx.type === 'income') cur.income += tx.amount;
+        else if (tx.type === 'expense') cur.expense += tx.amount;
+        txByDate.set(tx.date, cur);
+      }
+
+      const rows = [
+        [
+          'Date',
+          'Steps',
+          'WorkoutMinutes',
+          'SleepHours',
+          'MoodScore',
+          'Income',
+          'Expense',
+          'EntriesCount',
+        ],
+        ...dateKeys.map((dk) => {
+          const log = state.dailyLogs[dk];
+          const entryCount = (state.bujoEntries || []).filter((e) => e.date === dk).length;
+          const fin = txByDate.get(dk);
+          return [
+            dk,
+            String(log?.googleFitSteps ?? ''),
+            String(log?.workoutMinutes ?? ''),
+            String(log?.sleepHours ?? ''),
+            String(log?.moodScore ?? ''),
+            String(fin?.income ?? 0),
+            String(fin?.expense ?? 0),
+            String(entryCount),
+          ];
+        }),
+      ];
+      const csv = '\uFEFF' + rows.map((r) => r.join(',')).join('\n');
+      const fileName = `cattery-insights-${startKey}-to-${endKey}.csv`;
+
+      if (Capacitor.isNativePlatform()) {
+        const cachePath = `exports/${fileName}`;
+        const writeRes = await Filesystem.writeFile({
+          path: cachePath,
+          data: csv,
+          directory: Directory.Cache,
+          encoding: Encoding.UTF8,
+          recursive: true,
+        });
+        let fileUri = writeRes.uri;
+        try {
+          const uriRes = await Filesystem.getUri({
+            path: cachePath,
+            directory: Directory.Cache,
+          });
+          if (uriRes?.uri) fileUri = uriRes.uri;
+        } catch {
+          // fall back to writeRes.uri
+        }
+        await Share.share({
+          title: isEn ? 'Cattery Journal Insights (CSV)' : 'รายงานสถิติย้อนหลัง (CSV)',
+          text: isEn
+            ? `Report ${startKey} to ${endKey}`
+            : `รายงานสถิติช่วง ${startKey} ถึง ${endKey}`,
+          url: fileUri,
+          dialogTitle: isEn ? 'Save or Share CSV Report' : 'บันทึกหรือแชร์ไฟล์ CSV',
+        });
+        onActionToast?.(
+          isEn ? 'CSV Report Ready' : 'สร้างไฟล์รายงาน CSV แล้ว',
+          fileName
+        );
+        return;
+      }
+
+      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = fileName;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      onActionToast?.(
+        isEn ? 'Downloaded CSV Report' : 'ดาวน์โหลดไฟล์ CSV เรียบร้อยแล้ว',
+        fileName
+      );
+    } catch (err) {
+      console.error('[HistoryInsights] CSV export failed:', err);
+      onActionToast?.(
+        isEn ? 'Could not export CSV' : 'ส่งออกไฟล์ CSV ไม่สำเร็จ',
+        isEn ? 'Please try again.' : 'กรุณาลองใหม่อีกครั้ง'
+      );
+    }
+  };
+
+  const handlePrintOrSharePdfReport = async () => {
+    if (!isPro) {
+      onRequestPro?.('export');
+      return;
+    }
+    const topicTitle = getCurrentTopicLabel();
+    const rangeLabel = `${startKey} – ${endKey} (${dateKeys.length} ${isEn ? 'days' : 'วัน'})`;
+    const totalEntriesInRange = (state.bujoEntries || []).filter(
+      (e) => e.date >= startKey && e.date <= endKey
+    ).length;
+    const totalIncome = (state.transactions || [])
+      .filter((t) => t.type === 'income' && t.date >= startKey && t.date <= endKey)
+      .reduce((s, t) => s + t.amount, 0);
+    const totalExpense = (state.transactions || [])
+      .filter((t) => t.type === 'expense' && t.date >= startKey && t.date <= endKey)
+      .reduce((s, t) => s + t.amount, 0);
+
+    if (Capacitor.isNativePlatform()) {
+      try {
+        const escapeHtml = (str: string) =>
+          str.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+        const tableRows = dateKeys
+          .slice(-60)
+          .map((dk) => {
+            const log = state.dailyLogs[dk];
+            const cnt = (state.bujoEntries || []).filter((e) => e.date === dk).length;
+            return `<tr><td>${escapeHtml(dk)}</td><td>${log?.googleFitSteps ?? '-'}</td><td>${log?.sleepHours ?? '-'}</td><td>${log?.moodScore ?? '-'}</td><td>${cnt}</td></tr>`;
+          })
+          .join('');
+        const htmlDoc = `<!DOCTYPE html><html lang="${isEn ? 'en' : 'th'}"><head><meta charset="utf-8"/><title>Cattery Journal Report</title><style>body{font-family:sans-serif;padding:24px;color:#1a2620;}h1{font-size:20px;margin:0 0 4px;}p{color:#5e6b63;margin:0 0 16px;font-size:13px;}.cards{display:flex;gap:12px;margin-bottom:16px;flex-wrap:wrap;}.card{border:1px solid #d7dfd9;border-radius:10px;padding:10px 14px;min-width:120px;}table{width:100%;border-collapse:collapse;font-size:12px;}th,td{border:1px solid #e2e7e3;padding:6px 8px;text-align:left;}th{background:#f2f6f3;}</style></head><body><h1>Cattery Journal — ${escapeHtml(topicTitle)}</h1><p>${escapeHtml(rangeLabel)}</p><div class="cards"><div class="card"><b>${isEn ? 'Entries' : 'บันทึก'}</b><div>${totalEntriesInRange}</div></div><div class="card"><b>${isEn ? 'Income' : 'รายรับ'}</b><div>฿${Math.round(totalIncome).toLocaleString(locale)}</div></div><div class="card"><b>${isEn ? 'Expense' : 'รายจ่าย'}</b><div>฿${Math.round(totalExpense).toLocaleString(locale)}</div></div></div><table><thead><tr><th>${isEn ? 'Date' : 'วันที่'}</th><th>${isEn ? 'Steps' : 'ก้าวเดิน'}</th><th>${isEn ? 'Sleep (h)' : 'การนอน (ชม.)'}</th><th>${isEn ? 'Mood' : 'อารมณ์'}</th><th>${isEn ? 'Entries' : 'บันทึก'}</th></tr></thead><tbody>${tableRows}</tbody></table></body></html>`;
+        const fileName = `cattery-report-${startKey}-to-${endKey}.html`;
+        const cachePath = `exports/${fileName}`;
+        const writeRes = await Filesystem.writeFile({
+          path: cachePath,
+          data: htmlDoc,
+          directory: Directory.Cache,
+          encoding: Encoding.UTF8,
+          recursive: true,
+        });
+        let fileUri = writeRes.uri;
+        try {
+          const uriRes = await Filesystem.getUri({
+            path: cachePath,
+            directory: Directory.Cache,
+          });
+          if (uriRes?.uri) fileUri = uriRes.uri;
+        } catch {
+          // fall back
+        }
+        await Share.share({
+          title: isEn ? `Cattery Report: ${topicTitle}` : `รายงานสรุป: ${topicTitle}`,
+          text: isEn
+            ? `Cattery Journal Report (${rangeLabel}) · Entries: ${totalEntriesInRange}`
+            : `รายงาน Cattery Journal (${rangeLabel}) · บันทึก ${totalEntriesInRange} รายการ`,
+          url: fileUri,
+          dialogTitle: isEn ? 'Print or Share Report' : 'พิมพ์หรือแชร์รายงาน PDF/HTML',
+        });
+        onActionToast?.(
+          isEn ? 'Report Ready to Print / Share' : 'สร้างรายงานสำหรับพิมพ์ / แชร์แล้ว',
+          isEn ? 'Choose Print or Save as PDF in the share sheet.' : 'เลือกพิมพ์หรือบันทึกเป็น PDF จากเมนูแชร์ได้เลย'
+        );
+      } catch (err) {
+        console.error('[HistoryInsights] Mobile print/share failed:', err);
+        onActionToast?.(
+          isEn ? 'Could not share printable report' : 'ไม่สามารถสร้างรายงานสำหรับพิมพ์ได้',
+          isEn ? 'Please try again.' : 'กรุณาลองใหม่อีกครั้ง'
+        );
+      }
+      return;
+    }
+
+    try {
+      window.print();
+      onActionToast?.(
+        isEn ? 'Print / Save PDF Opened' : 'เปิดหน้าต่างพิมพ์ / บันทึก PDF แล้ว',
+        rangeLabel
+      );
+    } catch {
+      onActionToast?.(
+        isEn ? 'Print not supported in this browser' : 'เบราว์เซอร์นี้ไม่รองรับการพิมพ์โดยตรง',
+        isEn ? 'Try exporting CSV instead.' : 'ลองใช้ปุ่มดาวน์โหลด CSV แทนได้ค่ะ'
+      );
     }
   };
 
@@ -1209,36 +1420,9 @@ export const HistoryInsightsModal: React.FC<HistoryInsightsModalProps> = ({
             <div className="flex items-center gap-1.5 shrink-0">
               <button
                 type="button"
-                onClick={() => {
-                  if (!isPro) {
-                    onRequestPro?.('export');
-                    return;
-                  }
-                  const rows = [
-                    ['Date', 'Steps', 'WorkoutMinutes', 'SleepHours', 'MoodScore', 'EntriesCount'],
-                    ...dateKeys.map((dk) => {
-                      const log = state.dailyLogs[dk];
-                      const entryCount = (state.bujoEntries || []).filter((e) => e.date === dk).length;
-                      return [
-                        dk,
-                        String(log?.googleFitSteps ?? ''),
-                        String(log?.workoutMinutes ?? ''),
-                        String(log?.sleepHours ?? ''),
-                        String(log?.moodScore ?? ''),
-                        String(entryCount),
-                      ];
-                    }),
-                  ];
-                  const csv = '\uFEFF' + rows.map((r) => r.join(',')).join('\n');
-                  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
-                  const url = URL.createObjectURL(blob);
-                  const a = document.createElement('a');
-                  a.href = url;
-                  a.download = `cattery-insights-${startKey}-to-${endKey}.csv`;
-                  a.click();
-                  URL.revokeObjectURL(url);
-                }}
+                onClick={() => void handleExportReportCsv()}
                 title={isEn ? 'Export CSV Report' : 'ส่งออกไฟล์ CSV'}
+                aria-label={isEn ? 'Export CSV Report' : 'ส่งออกไฟล์ CSV'}
                 className="min-h-[38px] px-2.5 rounded-xl border border-black/10 dark:border-white/15 bg-white dark:bg-[#1B2620] text-[#324039] dark:text-[#C5D1CA] hover:border-[#2F6B4F] text-[11px] sm:text-xs font-semibold inline-flex items-center gap-1 whitespace-nowrap transition-colors"
               >
                 {!isPro ? (
@@ -1251,14 +1435,9 @@ export const HistoryInsightsModal: React.FC<HistoryInsightsModalProps> = ({
 
               <button
                 type="button"
-                onClick={() => {
-                  if (!isPro) {
-                    onRequestPro?.('export');
-                    return;
-                  }
-                  window.print();
-                }}
-                title={isEn ? 'Print / Export PDF' : 'พิมพ์ / ส่งออก PDF'}
+                onClick={() => void handlePrintOrSharePdfReport()}
+                title={isEn ? 'Print / Share PDF Report' : 'พิมพ์ / แชร์รายงาน PDF'}
+                aria-label={isEn ? 'Print / Share PDF Report' : 'พิมพ์ / แชร์รายงาน PDF'}
                 className="min-h-[38px] px-2.5 rounded-xl border border-black/10 dark:border-white/15 bg-white dark:bg-[#1B2620] text-[#324039] dark:text-[#C5D1CA] hover:border-[#2F6B4F] text-[11px] sm:text-xs font-semibold inline-flex items-center gap-1 whitespace-nowrap transition-colors"
               >
                 {!isPro ? (
@@ -1282,7 +1461,7 @@ export const HistoryInsightsModal: React.FC<HistoryInsightsModalProps> = ({
                     ? 'Pin this topic as default'
                     : 'ปักหมุดหัวข้อนี้เป็นหน้าแรก'
                 }
-                className={`min-h-[38px] px-2.5 sm:px-3 rounded-xl border text-[11px] sm:text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap transition-colors ${
+                className={`min-h-[38px] px-2.5 sm:px-3 rounded-xl border text-[11px] sm:text-xs font-semibold inline-flex items-center gap-1 whitespace-nowrap transition-colors ${
                   isCurrentPinned
                     ? 'bg-amber-500/14 border-amber-500/45 text-amber-800 dark:text-amber-300'
                     : 'border-black/10 dark:border-white/15 bg-white dark:bg-[#1B2620] text-[#5E6B63] dark:text-[#98A69D] hover:border-amber-500/40'
@@ -1293,14 +1472,14 @@ export const HistoryInsightsModal: React.FC<HistoryInsightsModalProps> = ({
                     isCurrentPinned ? 'fill-amber-500 text-amber-500' : ''
                   }`}
                 />
-                <span className="hidden sm:inline">
+                <span>
                   {isCurrentPinned
                     ? isEn
                       ? 'Pinned'
                       : 'ปักหมุดแล้ว'
                     : isEn
-                    ? 'Pin Default'
-                    : 'ปักหมุดหน้าแรก'}
+                    ? 'Pin'
+                    : 'ปักหมุด'}
                 </span>
               </button>
 
