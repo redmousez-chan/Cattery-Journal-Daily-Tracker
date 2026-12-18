@@ -14,6 +14,7 @@ export interface TodayGoalDeckItem {
   kind: 'personal' | 'family';
   id: string;
   title: string;
+  subtitle?: string;
   unit: string;
   logged: number;
   target: number;
@@ -23,6 +24,7 @@ export interface TodayGoalDeckItem {
   catSecretId?: CompanionCat['secretId'];
   catFullness?: number;
   catName?: string;
+  catLocked?: boolean;
   dimensionEmoji: string;
   periodLabel: string;
   rawGoal?: Goal;
@@ -154,6 +156,9 @@ export const TodayGoalsDeck: React.FC<TodayGoalsDeckProps> = ({
     return isEn ? `${ordinal} of ${total}` : `ข้อที่ ${ordinal} จาก ${total}`;
   }, [activeItem, completingState, isEn, items, orderedItems.length]);
 
+  const latestItemsRef = useRef(items);
+  latestItemsRef.current = items;
+
   const advanceNext = useCallback(() => {
     if (!canRotate || slidePhase !== 'idle') return;
     setIsDragging(false);
@@ -161,16 +166,17 @@ export const TodayGoalsDeck: React.FC<TodayGoalsDeckProps> = ({
     setSlidePhase('sliding-left');
     scheduleTimer(() => {
       setQueueOrder((prev) => {
-        const validKeys = new Set(items.map((i) => i.key));
+        const latest = latestItemsRef.current;
+        const validKeys = new Set(latest.map((i) => i.key));
         const kept = prev.filter((k) => validKeys.has(k));
         const keptSet = new Set(kept);
-        const current = [...kept, ...items.map((i) => i.key).filter((k) => !keptSet.has(k))];
+        const current = [...kept, ...latest.map((i) => i.key).filter((k) => !keptSet.has(k))];
         if (current.length <= 1) return current;
         return [...current.slice(1), current[0]];
       });
       setSlidePhase('idle');
     }, 185);
-  }, [canRotate, items, scheduleTimer, slidePhase]);
+  }, [canRotate, scheduleTimer, slidePhase]);
 
   const advancePrev = useCallback(() => {
     if (!canRotate || slidePhase !== 'idle') return;
@@ -179,16 +185,17 @@ export const TodayGoalsDeck: React.FC<TodayGoalsDeckProps> = ({
     setSlidePhase('sliding-right');
     scheduleTimer(() => {
       setQueueOrder((prev) => {
-        const validKeys = new Set(items.map((i) => i.key));
+        const latest = latestItemsRef.current;
+        const validKeys = new Set(latest.map((i) => i.key));
         const kept = prev.filter((k) => validKeys.has(k));
         const keptSet = new Set(kept);
-        const current = [...kept, ...items.map((i) => i.key).filter((k) => !keptSet.has(k))];
+        const current = [...kept, ...latest.map((i) => i.key).filter((k) => !keptSet.has(k))];
         if (current.length <= 1) return current;
         return [current[current.length - 1], ...current.slice(0, -1)];
       });
       setSlidePhase('idle');
     }, 185);
-  }, [canRotate, items, scheduleTimer, slidePhase]);
+  }, [canRotate, scheduleTimer, slidePhase]);
 
   const handleTapQuickLog = useCallback(
     (item: TodayGoalDeckItem) => {
@@ -376,6 +383,7 @@ export const TodayGoalsDeck: React.FC<TodayGoalsDeckProps> = ({
                   coat={peekItem.catCoat}
                   secretId={peekItem.catSecretId}
                   fullness={peekItem.catFullness ?? 80}
+                  locked={peekItem.catLocked}
                   size={44}
                 />
               ) : (
@@ -444,6 +452,7 @@ export const TodayGoalsDeck: React.FC<TodayGoalsDeckProps> = ({
                     coat={activeItem.catCoat}
                     secretId={activeItem.catSecretId}
                     fullness={activeItem.catFullness ?? 80}
+                    locked={activeItem.catLocked}
                     size={36}
                     className="drop-shadow-2xs"
                   />
@@ -471,11 +480,16 @@ export const TodayGoalsDeck: React.FC<TodayGoalsDeckProps> = ({
                 if (!isCompleting) onOpenDetail(activeItem);
               }
             }}
-            className="w-full text-left cursor-pointer rounded-xl py-1 focus-visible:outline-2 focus-visible:outline-[var(--accent)]"
+            className="w-full text-left cursor-pointer rounded-xl py-1 focus-visible:outline-2 focus-visible:outline-[var(--accent)] space-y-0.5"
           >
             <div className="w-full text-[19px] sm:text-[21px] font-bold text-[#1A1A1A] dark:text-[#EDF2EE] leading-snug break-words">
               {activeItem.title}
             </div>
+            {activeItem.subtitle && (
+              <div className="w-full text-[13px] font-medium text-[#5E6B63] dark:text-[#98A69D] leading-snug break-words">
+                {activeItem.subtitle}
+              </div>
+            )}
           </div>
 
           {/* Row 3 (Bottom): Progress Stats on left · Circular +1 & Next › buttons on bottom-right */}

@@ -633,7 +633,9 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
   };
 
   const handleCareAllCats = () => {
-    const presentCats = activeCats.filter((c) => c.unlocked && !c.isRunaway);
+    const presentCats = activeCats.filter(
+      (c) => Boolean(c.unlocked) && !(c as { isLocked?: boolean }).isLocked && !c.isRunaway
+    );
     if (presentCats.length === 0) {
       onActionToast?.(
         isEn ? 'No cats ready in the room yet' : 'ยังไม่มีน้องแมวในห้องตอนนี้นะ',
@@ -1362,14 +1364,20 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
     return items;
   }, [familyRoom, familyCoopStats.sharedCatCare, unlockedFamilySecretSet, isEn, parkBasePoses]);
 
-  const allParkCatKeysSig = useMemo(
-    () => allParkCats.map((item) => item.key).join('|'),
+  // Filter out locked/pending mystery cats from the Shared Park room scene (they still appear as silhouette cards in the list below)
+  const unlockedParkCats = useMemo(
+    () => allParkCats.filter((item) => !(item.kind === 'goal' && item.isPendingReveal)),
     [allParkCats]
   );
 
-  // Maintain up to MAX_CATS_PER_SCENE (6) active park cats with fresh random selection on session start
+  const unlockedParkCatKeysSig = useMemo(
+    () => unlockedParkCats.map((item) => item.key).join('|'),
+    [unlockedParkCats]
+  );
+
+  // Maintain up to MAX_CATS_PER_SCENE (6) active unlocked park cats with fresh random selection on session start
   useEffect(() => {
-    const keys = allParkCats.map((item) => item.key);
+    const keys = unlockedParkCats.map((item) => item.key);
     if (keys.length === 0) {
       setParkActiveKeys([]);
       return;
@@ -1391,11 +1399,11 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
       return [...kept, ...candidates].slice(0, MAX_CATS_PER_SCENE);
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [allParkCatKeysSig]);
+  }, [unlockedParkCatKeysSig]);
 
   const handleShuffleParkCats = () => {
     setParkPoseOffset((prev) => prev + 1);
-    const keys = allParkCats.map((item) => item.key);
+    const keys = unlockedParkCats.map((item) => item.key);
     if (keys.length <= MAX_CATS_PER_SCENE) {
       const copy = [...keys];
       for (let i = copy.length - 1; i > 0; i--) {
@@ -1427,14 +1435,14 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
   };
 
   const parkCats = useMemo<ParkCatItem[]>(() => {
-    if (allParkCats.length === 0) return [];
-    const byKey = new Map(allParkCats.map((item) => [item.key, item]));
+    if (unlockedParkCats.length === 0) return [];
+    const byKey = new Map(unlockedParkCats.map((item) => [item.key, item]));
     const selected: ParkCatItem[] = [];
     const usedKeys = new Set<string>();
 
-    // Ensure any currently celebrating goal cat is visible in the park
+    // Ensure any currently celebrating unlocked goal cat is visible in the park
     if (activeParkCelebration) {
-      const celebrated = allParkCats.find(
+      const celebrated = unlockedParkCats.find(
         (pc) => pc.kind === 'goal' && pc.goal.title === activeParkCelebration.goalTitle
       );
       if (celebrated) {
@@ -1452,7 +1460,7 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
         usedKeys.add(k);
       }
     }
-    for (const item of allParkCats) {
+    for (const item of unlockedParkCats) {
       if (selected.length >= MAX_CATS_PER_SCENE) break;
       if (usedKeys.has(item.key)) continue;
       selected.push(item);
@@ -1463,9 +1471,9 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
       ...item,
       pose: parkBasePoses[(idx + parkPoseOffset) % parkBasePoses.length],
     }));
-  }, [allParkCats, parkActiveKeys, parkPoseOffset, parkBasePoses, activeParkCelebration]);
+  }, [unlockedParkCats, parkActiveKeys, parkPoseOffset, parkBasePoses, activeParkCelebration]);
 
-  const restingParkCatCount = Math.max(0, allParkCats.length - parkCats.length);
+  const restingParkCatCount = Math.max(0, unlockedParkCats.length - parkCats.length);
 
   const unlockedPersonalCount = useMemo(
     () => cats.filter((c) => c.unlocked).length,
@@ -4166,7 +4174,9 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
         if (!sec.visible) return null;
 
         if (sec.id === 'roomScene') {
-          const unlockedRoomCats = activeCats.filter((c) => c.unlocked);
+          const unlockedRoomCats = activeCats.filter(
+            (c) => Boolean(c.unlocked) && !(c as { isLocked?: boolean }).isLocked
+          );
           const presentCatsCount = unlockedRoomCats.filter((c) => !c.isRunaway).length;
           return (
             <div
@@ -4391,10 +4401,7 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
               const isGoldenSpecial = Boolean(cat.isSecret || cat.secretId);
               let statusBadge: { label: string; cls: string } | null = null;
               if (!cat.unlocked) {
-                statusBadge = {
-                  label: '?',
-                  cls: 'bg-[#FAF5EC] text-[#7A5E48] border-[#E5D4C1] dark:bg-[#2B221C] dark:text-[#C8B7A6] dark:border-[#3A2E26]',
-                };
+                statusBadge = null;
               } else if (isGoldenSpecial) {
                 statusBadge = {
                   label: '👑',
@@ -4450,9 +4457,14 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                   {/* Compact Cat Avatar */}
                   <div className="flex items-center justify-center pt-1">
                     {!cat.unlocked ? (
-                      <div className="w-[46px] h-[46px] rounded-xl bg-[#FAF5EC] dark:bg-[#2B221C] border border-dashed border-[#DFCBB8] dark:border-[#4A3B30] flex items-center justify-center text-lg font-bold text-[var(--accent)] dark:text-[var(--accent-dark-text)]">
-                        ?
-                      </div>
+                      <CatSvg
+                        coat={cat.coat}
+                        stage={1}
+                        locked
+                        size={48}
+                        animState="idle"
+                        secretId={cat.secretId}
+                      />
                     ) : catCare.isRunaway ? (
                       <div className="w-[46px] h-[46px] rounded-xl bg-[var(--accent-soft)] flex items-center justify-center text-xl">
                         🐾

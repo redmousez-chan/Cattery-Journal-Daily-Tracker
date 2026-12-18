@@ -350,7 +350,13 @@ export const CatLivingRoom: React.FC<CatLivingRoomProps> = ({
   }, [heartBurst]);
 
   // Only unlocked cats appear inside the Room Scene (never render locked '?' mystery silhouettes)
-  const roomCats = useMemo(() => cats.filter((c) => Boolean(c.unlocked)), [cats]);
+  const roomCats = useMemo(
+    () =>
+      cats.filter(
+        (c) => Boolean(c.unlocked) && !(c as { isLocked?: boolean }).isLocked
+      ),
+    [cats]
+  );
 
   // 4-Room Cattery Unlock by Cat Count:
   // Scene 1: Living Room (always unlocked, 1+ cats)

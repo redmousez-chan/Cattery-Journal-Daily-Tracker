@@ -611,12 +611,15 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   );
 
   const ownedCurrentCats = useMemo(
-    () => activeCats.filter((c) => c.unlocked && !c.isRunaway),
+    () =>
+      activeCats.filter(
+        (c) => Boolean(c.unlocked) && !(c as { isLocked?: boolean }).isLocked && !c.isRunaway
+      ),
     [activeCats]
   );
 
   const primaryCat = useMemo(
-    () => ownedCurrentCats[0] || activeCats.find((c) => c.unlocked) || activeCats[0],
+    () => ownedCurrentCats[0] || activeCats.find((c) => Boolean(c.unlocked)),
     [ownedCurrentCats, activeCats]
   );
 
@@ -2459,11 +2462,18 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               const stepAmt = getOneTapHabitStep(goal, pStatus.periodTarget);
               const linkedCat = state.cats.find((c) => c.goalId === goal.id);
               const dimMeta = DIMENSION_MAP[goal.dimension];
+              const trimmedTitle = goal.title.trim();
+              const trimmedAction = (goal.actionPlanTitle || '').trim();
+              const isCatLocked = linkedCat
+                ? !linkedCat.unlocked
+                : (goal.currentProgress || 0) <= 0 && pStatus.periodLogged <= 0;
               return {
                 key: `personal:${goal.id}`,
                 kind: 'personal',
                 id: goal.id,
-                title: goal.actionPlanTitle || goal.title,
+                title: trimmedTitle || trimmedAction,
+                subtitle:
+                  trimmedAction && trimmedAction !== trimmedTitle ? trimmedAction : undefined,
                 unit: goal.unit,
                 logged: pStatus.periodLogged,
                 target: pStatus.periodTarget,
@@ -2473,6 +2483,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 catSecretId: linkedCat?.secretId,
                 catFullness: linkedCat?.fullness ?? 80,
                 catName: linkedCat?.name,
+                catLocked: isCatLocked,
                 dimensionEmoji: '🎯',
                 periodLabel: isEn
                   ? pStatus.periodLabelEn || 'Today'
@@ -2484,6 +2495,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               const famStatus = getFamilyGoalPeriodStatus(fg, todayKey);
               const stepAmt = fg.dailyStepHint && fg.dailyStepHint > 0 ? fg.dailyStepHint : 1;
               const dimMeta = DIMENSION_MAP[fg.dimension];
+              const isCatLocked = (fg.currentTotal || 0) <= 0 && famStatus.periodLogged <= 0;
               return {
                 key: `family:${fg.id}`,
                 kind: 'family',
@@ -2497,6 +2509,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 catCoat: fg.catCoat || dimMeta?.defaultCatCoat,
                 catFullness: 85,
                 catName: fg.catName,
+                catLocked: isCatLocked,
                 dimensionEmoji: '🏠',
                 periodLabel: isEn ? 'Family Goal' : 'เป้าหมายครอบครัว',
                 rawFamilyGoal: fg,

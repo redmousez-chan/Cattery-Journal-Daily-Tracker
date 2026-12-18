@@ -118,6 +118,7 @@ import {
   CreateDatabaseModal,
   saveDatabaseViewModePref,
 } from './components/NotionNotesWorkspace';
+import { LuckyColorsModal } from './components/LuckyColorsModal';
 import {
   HistoryInsightsModal,
   type InsightsTopicId,
@@ -428,6 +429,7 @@ export default function App() {
   }, []);
   const [sharePayload, setSharePayload] = useState<SharePayload | null>(null);
   const [tarotModalOpen, setTarotModalOpen] = useState(false);
+  const [luckyColorsModalOpen, setLuckyColorsModalOpen] = useState(false);
   const [moodModalOpen, setMoodModalOpen] = useState(false);
   const [quickTxOpen, setQuickTxOpen] = useState(false);
   const [quickTxContext, setQuickTxContext] = useState<{
@@ -2991,6 +2993,7 @@ export default function App() {
     quickTxOpen,
     moodModalOpen,
     tarotModalOpen,
+    luckyColorsModalOpen,
     assistantOpen,
     onboardingOpen,
     onboardingModalOpen,
@@ -3021,6 +3024,7 @@ export default function App() {
     quickTxOpen,
     moodModalOpen,
     tarotModalOpen,
+    luckyColorsModalOpen,
     assistantOpen,
     onboardingOpen,
     onboardingModalOpen,
@@ -3066,6 +3070,7 @@ export default function App() {
     if (s.quickTxOpen) { setQuickTxOpen(false); return true; }
     if (s.moodModalOpen) { setMoodModalOpen(false); return true; }
     if (s.tarotModalOpen) { setTarotModalOpen(false); return true; }
+    if (s.luckyColorsModalOpen) { setLuckyColorsModalOpen(false); return true; }
     if (s.assistantOpen) { setAssistantOpen(false); return true; }
     if (s.onboardingOpen) {
       setOnboardingOpen(false);
@@ -3647,6 +3652,10 @@ export default function App() {
     period?: TimePeriod,
     morningTab?: 'focus' | 'dream' | 'tarot' | 'colors'
   ) => {
+    if (morningTab === 'colors') {
+      setLuckyColorsModalOpen(true);
+      return;
+    }
     setAssistantPeriod(
       period || detectCurrentTimePeriod(new Date(), state.timePeriodSchedule, state.customDayStart)
     );
@@ -4219,7 +4228,7 @@ export default function App() {
               onOpenMood={() => openPlannerTarget({ horizon: 'mood' }, 'more')}
               onOpenHealth={() => openHistoryInsights('activity')}
               onOpenTarot={() => setTarotModalOpen(true)}
-              onOpenLuckyColors={() => openTimeAssistant(undefined, 'colors')}
+              onOpenLuckyColors={() => setLuckyColorsModalOpen(true)}
               onOpenSister={() => openTimeAssistant()}
               onOpenGoals={() => handleSetActiveTab('goals')}
               onOpenStats={() => openHistoryInsights('all')}
@@ -5375,6 +5384,13 @@ export default function App() {
           );
         }}
         onClose={() => setTarotModalOpen(false)}
+      />
+
+      <LuckyColorsModal
+        isOpen={luckyColorsModalOpen}
+        language={state.language}
+        customDayStart={state.customDayStart}
+        onClose={() => setLuckyColorsModalOpen(false)}
       />
 
       <MoodCheckinModal
