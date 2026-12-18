@@ -423,7 +423,10 @@ export function applyCoopGoalCheckIn(
   justRevealedGoal?: FamilySharedGoal;
   newlyUnlockedCats: SecretCatId[];
 } {
-  const safeDelta = Math.max(0.1, Number(delta) || 0);
+  const safeDelta = Number.isFinite(Number(delta)) ? Number(delta) : 0;
+  if (safeDelta === 0) {
+    return { nextRoom: room, newlyUnlockedCats: [] };
+  }
   const nowIso = new Date().toISOString();
   const todayStr = referenceDateKey || getTodayDateStr();
   const yesterdayStr = getYesterdayDateStr();
@@ -449,7 +452,7 @@ export function applyCoopGoalCheckIn(
       ? pickDiverseCatCoat(goal.dimension, revealedCoatsPool)
       : goal.catCoat;
     const prevContribution = goal.contributions?.[contributorUid]?.amount || 0;
-    const nextAmount = Number((prevContribution + safeDelta).toFixed(2));
+    const nextAmount = Number(Math.max(0, prevContribution + safeDelta).toFixed(2));
     const nextContributions = {
       ...(goal.contributions || {}),
       [contributorUid]: {
@@ -458,7 +461,7 @@ export function applyCoopGoalCheckIn(
         lastUpdatedAt: nowIso,
       },
     };
-    const nextTotal = Number((goal.currentTotal + safeDelta).toFixed(2));
+    const nextTotal = Number(Math.max(0, goal.currentTotal + safeDelta).toFixed(2));
 
     let nextPeriodLogs = goal.periodLogs;
     let nextMemberPeriodContributions = goal.memberPeriodContributions;
@@ -469,7 +472,7 @@ export function applyCoopGoalCheckIn(
       const prevStatus = getFamilyGoalPeriodStatus(goal, todayStr);
       const pKey = getFamilyGoalPeriodKey(goal, todayStr);
       const prevPeriodVal = Number(goal.periodLogs?.[pKey] || 0);
-      const nextPeriodVal = Number((prevPeriodVal + safeDelta).toFixed(2));
+      const nextPeriodVal = Number(Math.max(0, prevPeriodVal + safeDelta).toFixed(2));
       nextPeriodLogs = {
         ...(goal.periodLogs || {}),
         [pKey]: nextPeriodVal,
@@ -479,17 +482,17 @@ export function applyCoopGoalCheckIn(
         ...(goal.memberPeriodContributions || {}),
         [pKey]: {
           ...prevMemberMap,
-          [contributorUid]: Number(((prevMemberMap[contributorUid] || 0) + safeDelta).toFixed(2)),
+          [contributorUid]: Number(Math.max(0, (prevMemberMap[contributorUid] || 0) + safeDelta).toFixed(2)),
         },
       };
-      reachedPeriodNow = !prevStatus.isComplete && nextPeriodVal >= prevStatus.periodTarget;
+      reachedPeriodNow = safeDelta > 0 && !prevStatus.isComplete && nextPeriodVal >= prevStatus.periodTarget;
     } else {
       const prevTodayVal = Number(goal.periodLogs?.[todayStr] || 0);
       nextPeriodLogs = {
         ...(goal.periodLogs || {}),
-        [todayStr]: Number((prevTodayVal + safeDelta).toFixed(2)),
+        [todayStr]: Number(Math.max(0, prevTodayVal + safeDelta).toFixed(2)),
       };
-      reachedNow = !goal.completed && nextTotal >= goal.targetTotal;
+      reachedNow = safeDelta > 0 && !goal.completed && nextTotal >= goal.targetTotal;
     }
 
     const updated: FamilySharedGoal = {
@@ -502,9 +505,14 @@ export function applyCoopGoalCheckIn(
         ? { memberPeriodContributions: nextMemberPeriodContributions }
         : {}),
       contributions: nextContributions,
-      completed: goal.trackingMode === 'periodic' ? false : goal.completed || reachedNow,
-      completedAt: reachedNow ? nowIso : goal.completedAt,
-      snoozedUntil: undefined,
+      completed:
+        goal.trackingMode === 'periodic'
+          ? false
+          : safeDelta < 0
+          ? nextTotal >= goal.targetTotal
+          : goal.completed || reachedNow,
+      completedAt: reachedNow ? nowIso : safeDelta < 0 && nextTotal < goal.targetTotal ? undefined : goal.completedAt,
+      snoozedUntil: safeDelta > 0 ? undefined : goal.snoozedUntil,
     };
     if (wasUnrevealed) {
       justRevealedGoal = updated;
@@ -520,34 +528,39 @@ export function applyCoopGoalCheckIn(
 
   const prevStats = getRoomCoopStats(room);
   let nextStreak = prevStats.streakDays;
-  if (!prevStats.lastActiveDate) {
-    nextStreak = 1;
-  } else if (prevStats.lastActiveDate === todayStr) {
-    nextStreak = Math.max(1, prevStats.streakDays);
-    if (justCompletedGoal || justCompletedPeriod) {
+  if (safeDelta > 0) {
+    if (!prevStats.lastActiveDate) {
+      nextStreak = 1;
+    } else if (prevStats.lastActiveDate === todayStr) {
+      nextStreak = Math.max(1, prevStats.streakDays);
+      if (justCompletedGoal || justCompletedPeriod) {
+        nextStreak = prevStats.streakDays + 1;
+      }
+    } else if (prevStats.lastActiveDate === yesterdayStr) {
       nextStreak = prevStats.streakDays + 1;
+    } else {
+      nextStreak = 1;
     }
-  } else if (prevStats.lastActiveDate === yesterdayStr) {
-    nextStreak = prevStats.streakDays + 1;
-  } else {
-    nextStreak = 1;
   }
 
-  const nextStats: FamilyCoopStats = {
-    ...prevStats,
-    streakDays: nextStreak,
-    lastActiveDate: todayStr,
-    choreCheckIns:
-      prevStats.choreCheckIns + (targetCategory === 'chore' ? 1 : 0),
-    activeCheckIns:
-      prevStats.activeCheckIns + (targetCategory === 'active' ? 1 : 0),
-  };
+  const nextStats: FamilyCoopStats =
+    safeDelta > 0
+      ? {
+          ...prevStats,
+          streakDays: nextStreak,
+          lastActiveDate: todayStr,
+          choreCheckIns:
+            prevStats.choreCheckIns + (targetCategory === 'chore' ? 1 : 0),
+          activeCheckIns:
+            prevStats.activeCheckIns + (targetCategory === 'active' ? 1 : 0),
+        }
+      : prevStats;
 
   const nextCompletedCount =
-    justCompletedGoal || justCompletedPeriod
+    safeDelta > 0 && (justCompletedGoal || justCompletedPeriod)
       ? (room.completedGoalsCount || 0) + 1
       : room.completedGoalsCount || 0;
-  const nextCheckIns = (room.totalCoopCheckIns || 0) + 1;
+  const nextCheckIns = (room.totalCoopCheckIns || 0) + (safeDelta > 0 ? 1 : 0);
 
   const prevUnlocked = new Set<SecretCatId>(room.unlockedFamilySecretCats || []);
   const candidateRoom: FamilyRoom = {
@@ -558,7 +571,8 @@ export function applyCoopGoalCheckIn(
     coopStats: nextStats,
     updatedAt: nowIso,
   };
-  const nextUnlocked = evaluateFamilySecretCatUnlocks(candidateRoom);
+  const nextUnlocked =
+    safeDelta > 0 ? evaluateFamilySecretCatUnlocks(candidateRoom) : Array.from(prevUnlocked);
   const newlyUnlockedCats = nextUnlocked.filter((id) => !prevUnlocked.has(id));
 
   return {

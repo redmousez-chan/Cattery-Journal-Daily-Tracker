@@ -1604,6 +1604,18 @@ export default function App() {
       }
 
       const targetGoal = nextRoom.sharedGoals.find((g) => g.id === goalId);
+      if (delta <= 0) {
+        if (targetGoal && delta < 0) {
+          showActionToast(
+            state.language === 'en'
+              ? `Adjusted family goal ${delta} ${targetGoal.unit}`
+              : `ปรับลดยอดเป้าหมายครอบครัว ${delta} ${targetGoal.unit}`,
+            targetGoal.title
+          );
+        }
+        return;
+      }
+
       const freqMultiplier =
         targetGoal?.trackingMode === 'periodic' && targetGoal.frequency === 'monthly'
           ? 2.2

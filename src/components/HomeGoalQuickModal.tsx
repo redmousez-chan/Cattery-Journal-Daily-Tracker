@@ -5,8 +5,6 @@ import {
   Check,
   Clock3,
   Lock,
-  Minus,
-  Plus,
   RefreshCw,
   RotateCcw,
   Send,
@@ -197,7 +195,6 @@ export const HomeGoalQuickModal: React.FC<HomeGoalQuickModalProps> = ({
         : status.periodLabelTh;
 
     const canDecrease = periodLogged > 0 || totalLogged > 0;
-    const decreaseStep = Math.min(quickStep, Math.max(1, periodLogged > 0 ? periodLogged : totalLogged));
 
     const hcMetric = inferHealthConnectMetricForGoal(goal);
     const latestHcRecord = getLatestHealthRecordForDate(healthData, todayKey).record;
@@ -324,25 +321,28 @@ export const HomeGoalQuickModal: React.FC<HomeGoalQuickModalProps> = ({
             </div>
           </div>
 
-          {/* Large -1 and +1 Buttons */}
-          <div className="grid grid-cols-2 gap-3">
+          {/* Primary +step button (dominant flex-1) with compact subtle -step undo button on left */}
+          <div className="flex items-center gap-2.5">
             <button
               type="button"
               disabled={!canDecrease}
-              onClick={() => onLogGoalProgress(goal, -decreaseStep)}
-              className="min-h-[56px] px-4 rounded-2xl border-2 border-black/12 dark:border-white/15 bg-white dark:bg-[#121A16] hover:bg-[#FAF8F4] dark:hover:bg-white/5 text-[#1A1A1A] dark:text-white text-[18px] font-bold inline-flex items-center justify-center gap-2 transition-colors disabled:opacity-40 disabled:cursor-not-allowed active:scale-[0.98]"
+              onClick={() => onLogGoalProgress(goal, -quickStep)}
+              aria-label={
+                isEn
+                  ? `Decrease by ${quickStep.toLocaleString(numLocale)} ${goal.unit}`
+                  : `ลดจำนวน ${quickStep.toLocaleString(numLocale)} ${goal.unit}`
+              }
+              title={isEn ? 'Undo / decrease' : 'ลดจำนวนกรณีกดเกิน'}
+              className="w-auto shrink-0 min-h-[54px] px-4 rounded-2xl bg-stone-100 hover:bg-stone-200/80 dark:bg-white/8 dark:hover:bg-white/14 text-stone-600 dark:text-stone-300 border border-stone-200 dark:border-white/15 text-[15px] font-mono-num font-semibold inline-flex items-center justify-center transition-colors disabled:opacity-40 disabled:cursor-not-allowed active:scale-[0.98]"
             >
-              <Minus className="w-5 h-5 stroke-[2.5] shrink-0" />
-              <span className="font-mono-num">
-                -{decreaseStep.toLocaleString(numLocale)}
-              </span>
+              -{quickStep.toLocaleString(numLocale)}
             </button>
 
             <button
               type="button"
               disabled={isLockedDoneToday}
               onClick={() => onLogGoalProgress(goal, quickStep)}
-              className={`min-h-[56px] px-4 rounded-2xl text-[18px] font-bold inline-flex items-center justify-center gap-2 transition-colors active:scale-[0.98] ${
+              className={`flex-1 min-h-[54px] px-5 rounded-2xl text-[18px] font-bold inline-flex items-center justify-center gap-2 transition-colors active:scale-[0.98] ${
                 isLockedDoneToday
                   ? 'bg-[#E8F4ED] dark:bg-[#1A3024] text-[#2F6B4F] dark:text-[#7AC49D] border border-[#2F6B4F]/30 cursor-default'
                   : 'bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white shadow-sm'
@@ -354,12 +354,9 @@ export const HomeGoalQuickModal: React.FC<HomeGoalQuickModalProps> = ({
                   <span className="text-[16px]">{isEn ? 'Done today ✓' : 'บันทึกแล้ว ✓'}</span>
                 </>
               ) : (
-                <>
-                  <Plus className="w-5 h-5 stroke-[2.5] shrink-0" />
-                  <span className="font-mono-num">
-                    +{quickStep.toLocaleString(numLocale)}
-                  </span>
-                </>
+                <span className="font-mono-num">
+                  +{quickStep.toLocaleString(numLocale)}
+                </span>
               )}
             </button>
           </div>
@@ -607,26 +604,30 @@ export const HomeGoalQuickModal: React.FC<HomeGoalQuickModalProps> = ({
             </div>
           </div>
 
-          {/* -step / +step */}
+          {/* Compact subtle -step on left + dominant flex-1 +step on right */}
           {onLogFamilyGoalProgress && (
-            <div className="grid grid-cols-2 gap-3">
+            <div className="flex items-center gap-2.5">
               <button
                 type="button"
                 disabled={totalLogged <= 0}
                 onClick={() => onLogFamilyGoalProgress(fg, -step)}
-                className="min-h-[56px] px-4 rounded-2xl border-2 border-black/12 dark:border-white/15 bg-white dark:bg-[#121A16] text-[#1A1A1A] dark:text-white text-[18px] font-bold inline-flex items-center justify-center gap-2 disabled:opacity-40 active:scale-[0.98]"
+                aria-label={
+                  isEn
+                    ? `Decrease by ${step.toLocaleString(numLocale)} ${fg.unit}`
+                    : `ลดจำนวน ${step.toLocaleString(numLocale)} ${fg.unit}`
+                }
+                title={isEn ? 'Undo / decrease' : 'ลดจำนวนกรณีกดเกิน'}
+                className="w-auto shrink-0 min-h-[54px] px-4 rounded-2xl bg-stone-100 hover:bg-stone-200/80 dark:bg-white/8 dark:hover:bg-white/14 text-stone-600 dark:text-stone-300 border border-stone-200 dark:border-white/15 text-[15px] font-mono-num font-semibold inline-flex items-center justify-center transition-colors disabled:opacity-40 disabled:cursor-not-allowed active:scale-[0.98]"
               >
-                <Minus className="w-5 h-5 stroke-[2.5]" />
-                <span className="font-mono-num">-{step.toLocaleString(numLocale)}</span>
+                -{step.toLocaleString(numLocale)}
               </button>
 
               <button
                 type="button"
                 onClick={() => onLogFamilyGoalProgress(fg, step)}
-                className="min-h-[56px] px-4 rounded-2xl bg-amber-600 hover:bg-amber-700 text-white text-[18px] font-bold inline-flex items-center justify-center gap-2 shadow-sm active:scale-[0.98]"
+                className="flex-1 min-h-[54px] px-5 rounded-2xl bg-amber-600 hover:bg-amber-700 text-white text-[18px] font-mono-num font-bold inline-flex items-center justify-center shadow-sm transition-colors active:scale-[0.98]"
               >
-                <Plus className="w-5 h-5 stroke-[2.5]" />
-                <span className="font-mono-num">+{step.toLocaleString(numLocale)}</span>
+                +{step.toLocaleString(numLocale)}
               </button>
             </div>
           )}

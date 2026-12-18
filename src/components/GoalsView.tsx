@@ -326,8 +326,28 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
   }, [activeGoals, horizonFilter, dimensionFilter]);
 
   const handleLogWithFeedback = (goal: Goal, amount: number) => {
-    if (!amount || amount <= 0) return;
+    if (!Number.isFinite(amount) || amount === 0) return;
     const prevToday = todayLog?.goalProgress?.[goal.id] || 0;
+
+    if (amount < 0) {
+      if (prevToday <= 0 && goal.currentProgress <= 0) return;
+      onLogGoalProgress(goal.id, amount);
+      const nextTotalPct = Math.min(
+        100,
+        Math.round((Math.max(0, goal.currentProgress + amount) / Math.max(1, goal.totalTarget)) * 100)
+      );
+      const detail = `${amount.toLocaleString(locale)} ${goal.unit} → ${nextTotalPct}%`;
+      setLogFeedback(
+        isEn ? `Adjusted progress (${detail})` : `ปรับลดความคืบหน้าแล้ว (${detail})`
+      );
+      onActionToast?.(
+        isEn ? `Adjusted: ${goal.title}` : `ปรับลดยอด "${goal.title}" แล้ว`,
+        detail
+      );
+      setTimeout(() => setLogFeedback(''), 4000);
+      return;
+    }
+
     const nextToday = prevToday + amount;
     const target = Math.max(1, goal.dailyTarget);
     const prevFood = Math.min(100, Math.round((prevToday / target) * 100)) + (prevToday >= target ? 25 : 0);

@@ -1003,12 +1003,27 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   };
 
   const handleLogHabitAmount = (goal: Goal, rawAmount: number) => {
-    const amount = Number.isFinite(rawAmount) && rawAmount > 0 ? rawAmount : getOneTapHabitStep(goal);
+    const amount = Number.isFinite(rawAmount) && rawAmount !== 0 ? rawAmount : getOneTapHabitStep(goal);
     const prevToday = todayLog.goalProgress[goal.id] || 0;
-    const nextToday = prevToday + amount;
+    const nextToday = Number(Math.max(0, prevToday + amount).toFixed(2));
     const target = Math.max(1, goal.dailyTarget);
 
-    // Match exact cat food reward calculation from useJournalStore / GoalsView
+    // Negative adjustment (undo / fixing over-entry): subtract directly with ZERO fish/food rewards
+    if (amount < 0) {
+      if (prevToday <= 0 && goal.currentProgress <= 0) return;
+      onLogGoalProgress(goal.id, amount);
+      const adjustedText = `${amount.toLocaleString(locale)} ${goal.unit}`;
+      const totalText = `${nextToday.toLocaleString(locale)}/${target.toLocaleString(locale)} ${goal.unit}`;
+      onActionToast?.(
+        isEn
+          ? `Adjusted "${goal.actionPlanTitle || goal.title}" (${adjustedText})`
+          : `ปรับลดยอด "${goal.actionPlanTitle || goal.title}" (${adjustedText})`,
+        isEn ? `Today: ${totalText}` : `วันนี้: ${totalText}`
+      );
+      return;
+    }
+
+    // Positive progress (amount > 0): calculate rewards & feedback
     const prevFood =
       Math.min(100, Math.round((prevToday / target) * 100)) + (prevToday >= target ? 25 : 0);
     const nextFood =
