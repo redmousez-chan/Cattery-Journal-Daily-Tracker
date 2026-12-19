@@ -426,7 +426,9 @@ export default function App() {
   >(undefined);
   const [privacyOpen, setPrivacyOpen] = useState(false);
   const [privacyInitialTab, setPrivacyInitialTab] = useState<SettingsTab | undefined>(undefined);
+  const [privacyInitialPinSetup, setPrivacyInitialPinSetup] = useState(false);
   const openFamilyManagement = useCallback(() => {
+    setPrivacyInitialPinSetup(false);
     setPrivacyInitialTab('family');
     setPrivacyOpen(true);
   }, []);
@@ -4024,14 +4026,19 @@ export default function App() {
         biometricCredentialId={state?.privacy?.biometricCredentialId}
         pinEnabled={hasPinLock}
         expectedPinHash={resolvedPinHash}
-        onUnlock={() => setIsUnlocked(true)}
-        onBypassBiometric={() => {
-          showActionToast(
-            isEn ? 'Entered app (Biometric skipped)' : 'เข้าแอปเรียบร้อยแล้ว (ข้ามการสแกนชั่วคราว)',
-            isEn
-              ? 'You can set an in-app PIN anytime in Settings > Security.'
-              : 'สามารถตั้งหรือเปลี่ยนเป็นรหัส PIN ในแอปได้ในหน้าตั้งค่าค่ะ'
-          );
+        onUnlock={() => {
+          setIsUnlocked(true);
+          if (!hasPinLock) {
+            setPrivacyInitialTab('data');
+            setPrivacyInitialPinSetup(true);
+            setPrivacyOpen(true);
+            showActionToast(
+              isEn ? 'Set Backup 4-Digit PIN' : 'กรุณาตั้งรหัส PIN สำรองทันที',
+              isEn
+                ? 'Please set a 4-digit PIN to pair with Fingerprint / Face unlock.'
+                : 'เพื่อความปลอดภัย กรุณาตั้งรหัส PIN 4 หลักคู่กับการสแกนลายนิ้วมือ / ใบหน้าค่ะ'
+            );
+          }
         }}
       />
     );
@@ -5524,10 +5531,12 @@ export default function App() {
       <PrivacySettingsModal
         isOpen={privacyOpen}
         initialTab={privacyInitialTab}
+        initialPinSetup={privacyInitialPinSetup}
         state={state}
         onClose={() => {
           setPrivacyOpen(false);
           setPrivacyInitialTab(undefined);
+          setPrivacyInitialPinSetup(false);
         }}
         onToggleTheme={toggleTheme}
         onSetLanguage={handleSetLanguage}

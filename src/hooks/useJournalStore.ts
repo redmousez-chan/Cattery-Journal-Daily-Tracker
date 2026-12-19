@@ -4038,8 +4038,18 @@ export function useJournalStore() {
           mergedPrivacy.pinEnabled = false;
           mergedPrivacy.appPin = undefined;
           mergedPrivacy.pinHash = undefined;
+          mergedPrivacy.biometricEnabled = false;
+          mergedPrivacy.biometricCredentialId = undefined;
           clearStoredAppPin();
         }
+      }
+      // Enforce invariant: biometric lock cannot be enabled unless a valid 4-digit PIN hash exists
+      if (
+        patch.biometricEnabled === true &&
+        !(mergedPrivacy.pinEnabled && isValidPinHash(mergedPrivacy.pinHash))
+      ) {
+        mergedPrivacy.biometricEnabled = false;
+        mergedPrivacy.biometricCredentialId = undefined;
       }
       const nextState: AppState = {
         ...prev,

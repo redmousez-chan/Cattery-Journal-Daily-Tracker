@@ -663,33 +663,13 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
               const overallPct = Math.round((doneCount / Math.max(1, totalCount)) * 100);
               return (
                 <div className="rounded-2xl bg-[#FFFDF9] dark:bg-[#231B16] border border-[#E5D4C1] dark:border-[#3A2E26] px-4 py-3 space-y-2 shadow-2xs">
-                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                    <div className="flex flex-wrap items-center gap-2 min-w-0">
-                      <span className="text-xs sm:text-sm font-bold text-[#4A3525] dark:text-[#F4ECE4]">
-                        {isEn ? 'Overall Progress' : 'ความคืบหน้าภาพรวม'}
-                      </span>
-                      <span className="text-xs font-mono-num font-bold text-[var(--accent)] dark:text-[var(--accent-dark-text)] whitespace-nowrap">
-                        {doneCount}/{totalCount} ({overallPct}%)
-                      </span>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => onOpenOnboarding(dimensionFilter !== 'all' ? dimensionFilter : undefined)}
-                      className="min-h-[34px] px-3 rounded-xl bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white text-xs font-semibold inline-flex items-center justify-center gap-1 whitespace-nowrap self-start sm:self-auto shrink-0 transition-colors"
-                    >
-                      {!isPro &&
-                      goals.filter((g) => !g.completedAt && !g.completionOutcome).length >= FREE_MAX_GOALS ? (
-                        <Lock className="w-3.5 h-3.5 shrink-0" />
-                      ) : (
-                        <Plus className="w-3.5 h-3.5 shrink-0" />
-                      )}
-                      <span>
-                        {isEn ? 'New Goal' : 'เพิ่มเป้า'}
-                        {!isPro
-                          ? ` (${goals.filter((g) => !g.completedAt && !g.completionOutcome).length}/${FREE_MAX_GOALS})`
-                          : ''}
-                      </span>
-                    </button>
+                  <div className="flex items-center justify-between gap-2 min-w-0">
+                    <span className="text-xs sm:text-sm font-bold text-[#4A3525] dark:text-[#F4ECE4] min-w-0">
+                      {isEn ? 'Overall Progress' : 'ความคืบหน้าภาพรวม'}
+                    </span>
+                    <span className="text-xs font-mono-num font-bold text-[var(--accent)] dark:text-[var(--accent-dark-text)] whitespace-nowrap shrink-0">
+                      {doneCount}/{totalCount} ({overallPct}%)
+                    </span>
                   </div>
                   <div className="h-2 rounded-full bg-[#EFE5D8] dark:bg-white/10 overflow-hidden">
                     <div
@@ -707,25 +687,33 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
                 <h3 className="text-sm font-semibold text-[#4A3525] dark:text-[#F4ECE4]">
                   {isEn ? 'No goals in this filter yet' : 'ยังไม่มีเป้าหมายในหมวดที่เลือก'}
                 </h3>
-                <button
-                  type="button"
-                  onClick={() => onOpenOnboarding(dimensionFilter !== 'all' ? dimensionFilter : undefined)}
-                  className="min-h-[40px] px-4 rounded-xl bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap"
-                >
-                  {!isPro &&
-                  goals.filter((g) => !g.completedAt && !g.completionOutcome).length >= FREE_MAX_GOALS ? (
-                    <Lock className="w-3.5 h-3.5 shrink-0" />
-                  ) : (
-                    <Plus className="w-3.5 h-3.5 shrink-0" />
-                  )}
-                  <span>
-                    {isEn ? 'Create Goal' : 'สร้างเป้าหมายใหม่'}
-                    {!isPro &&
-                    goals.filter((g) => !g.completedAt && !g.completionOutcome).length >= FREE_MAX_GOALS
-                      ? ` (${FREE_MAX_GOALS}/${FREE_MAX_GOALS} · Pro)`
-                      : ''}
-                  </span>
-                </button>
+                {(() => {
+                  const activeGoalCount = goals.filter(
+                    (g) => !g.completedAt && !g.completionOutcome
+                  ).length;
+                  const atFreeCap = !isPro && activeGoalCount >= FREE_MAX_GOALS;
+                  return (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onOpenOnboarding(dimensionFilter !== 'all' ? dimensionFilter : undefined)
+                      }
+                      className="min-h-[40px] px-4 rounded-xl bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap"
+                    >
+                      {atFreeCap ? (
+                        <Lock className="w-3.5 h-3.5 shrink-0" />
+                      ) : (
+                        <Plus className="w-3.5 h-3.5 shrink-0" />
+                      )}
+                      <span>
+                        {isEn ? 'Create Goal' : 'สร้างเป้าหมายใหม่'}
+                        {!isPro
+                          ? ` (${activeGoalCount}/${FREE_MAX_GOALS}${atFreeCap ? ' · Pro' : ''})`
+                          : ''}
+                      </span>
+                    </button>
+                  );
+                })()}
               </div>
             ) : (() => {
               const completedInPeriodGoals = filteredGoals.filter(
@@ -1061,7 +1049,9 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
         </section>
         );
 
-      case 'addGoalCta':
+      case 'addGoalCta': {
+        const activeGoalCount = goals.filter((g) => !g.completedAt && !g.completionOutcome).length;
+        const atFreeCap = !isPro && activeGoalCount >= FREE_MAX_GOALS;
         return (
           <div key="addGoalCta" className="flex justify-center pt-1">
             <button
@@ -1071,22 +1061,21 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
               }
               className="w-full sm:w-auto min-h-[46px] px-6 rounded-2xl bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white text-sm font-semibold inline-flex items-center justify-center gap-2 shadow-2xs transition-colors whitespace-nowrap"
             >
-              {!isPro &&
-              goals.filter((g) => !g.completedAt && !g.completionOutcome).length >= FREE_MAX_GOALS ? (
+              {atFreeCap ? (
                 <Lock className="w-4 h-4 shrink-0" />
               ) : (
                 <Plus className="w-4 h-4 shrink-0" />
               )}
               <span>
                 {t.goalsCreateBtn}
-                {!isPro &&
-                goals.filter((g) => !g.completedAt && !g.completionOutcome).length >= FREE_MAX_GOALS
-                  ? ` (${FREE_MAX_GOALS}/${FREE_MAX_GOALS} · Pro)`
+                {!isPro
+                  ? ` (${activeGoalCount}/${FREE_MAX_GOALS}${atFreeCap ? ' · Pro' : ''})`
                   : ''}
               </span>
             </button>
           </div>
         );
+      }
     }
   };
 

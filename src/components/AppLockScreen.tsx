@@ -5,8 +5,8 @@ import {
   ShieldCheck,
   Fingerprint,
   ScanFace,
-  Unlock,
   Clock,
+  KeyRound,
 } from 'lucide-react';
 import { Capacitor } from '@capacitor/core';
 import {
@@ -34,13 +34,12 @@ export interface AppLockScreenProps {
   pinEnabled?: boolean;
   expectedPinHash?: string;
   onUnlock: () => void;
-  onBypassBiometric?: () => void;
 }
 
 /**
- * Standalone full-screen App Lock view (4-digit SHA-256 PIN Numpad + 5-attempt/60s rate limit
- * + optional companion Biometrics).
- * Strictly calls all React Hooks unconditionally at the top of the component.
+ * Standalone full-screen App Lock view (Biometric verification + 4-digit SHA-256 PIN Numpad
+ * with 5-attempt/60s rate limiting). Strictly fail-closed: never provides any unauthenticated
+ * bypass or skip button.
  */
 export const AppLockScreen: React.FC<AppLockScreenProps> = ({
   language = 'th',
@@ -49,7 +48,6 @@ export const AppLockScreen: React.FC<AppLockScreenProps> = ({
   pinEnabled = false,
   expectedPinHash,
   onUnlock,
-  onBypassBiometric,
 }) => {
   const isEn = language === 'en';
   const isNativePlatform = Capacitor.isNativePlatform();
@@ -68,7 +66,11 @@ export const AppLockScreen: React.FC<AppLockScreenProps> = ({
   const [verifyingBiometric, setVerifyingBiometric] = useState(false);
   const [checkingEnv, setCheckingEnv] = useState(hasBiometric);
   const [biometricSupported, setBiometricSupported] = useState<boolean>(false);
-  const [biometricFailed, setBiometricFailed] = useState(false);
+  // When both Biometric and PIN exist, default to Biometric screen with secondary "Unlock with PIN" button.
+  // Users can freely toggle between Biometric and PIN numpad; when Biometric is unavailable, fall back to PIN.
+  const [preferredMethod, setPreferredMethod] = useState<'biometric' | 'pin'>(() =>
+    hasBiometric ? 'biometric' : 'pin'
+  );
 
   // Live 60-second lockout countdown ticker (persisted in localStorage so reloads cannot bypass)
   useEffect(() => {
@@ -86,11 +88,12 @@ export const AppLockScreen: React.FC<AppLockScreenProps> = ({
     };
   }, [rateLimit.isLocked]);
 
-  // Check native BiometricAuth.checkBiometry() or WebAuthn availability on mount
+  // Check native BiometricAuth.checkBiometry() or WebAuthn availability on mount (strictly fail-closed)
   useEffect(() => {
     if (!hasBiometric) {
       setCheckingEnv(false);
       setBiometricSupported(false);
+      setPreferredMethod('pin');
       return;
     }
 
@@ -100,21 +103,18 @@ export const AppLockScreen: React.FC<AppLockScreenProps> = ({
         const status = await getBiometricEnvironmentStatus();
         if (cancelled) return;
 
-        setBiometricSupported(Boolean(status?.supported));
+        const supported = Boolean(status?.supported);
+        setBiometricSupported(supported);
         setCheckingEnv(false);
-
-        // If ONLY biometric is enabled (no PIN) and device/browser doesn't support biometrics, never trap user
-        if (!status?.supported && !hasPin) {
-          onBypassBiometric?.();
-          onUnlock();
+        if (!supported && hasPin) {
+          setPreferredMethod('pin');
         }
       } catch {
         if (cancelled) return;
         setBiometricSupported(false);
         setCheckingEnv(false);
-        if (!hasPin) {
-          onBypassBiometric?.();
-          onUnlock();
+        if (hasPin) {
+          setPreferredMethod('pin');
         }
       }
     };
@@ -123,7 +123,7 @@ export const AppLockScreen: React.FC<AppLockScreenProps> = ({
     return () => {
       cancelled = true;
     };
-  }, [hasBiometric, hasPin, onBypassBiometric, onUnlock]);
+  }, [hasBiometric, hasPin]);
 
   const handleBiometricUnlock = useCallback(async () => {
     if (!effectiveCredentialId || verifyingBiometric) return;
@@ -135,27 +135,25 @@ export const AppLockScreen: React.FC<AppLockScreenProps> = ({
         resetPinRateLimit();
         onUnlock();
       } else {
-        setBiometricFailed(true);
         setError(
           hasPin
             ? isEn
-              ? 'Biometric verification failed. Enter your 4-digit PIN above.'
-              : 'สแกนลายนิ้วมือ / ใบหน้าไม่สำเร็จ กรุณากรอกรหัส PIN 4 หลักด้านบนได้เลย'
+              ? 'Biometric verification failed. Try again or unlock with your 4-digit PIN.'
+              : 'สแกนลายนิ้วมือ / ใบหน้าไม่สำเร็จ กรุณาลองใหม่หรือปลดล็อกด้วยรหัส PIN 4 หลัก'
             : isEn
-            ? 'Device verification failed. Please tap Skip Lock Temporarily.'
-            : 'ไม่สามารถยืนยันตัวตนด้วยอุปกรณ์ได้ กรุณากดข้ามการล็อกชั่วคราว'
+            ? 'Biometric verification failed. Please try scanning again.'
+            : 'ไม่สามารถยืนยันตัวตนด้วยลายนิ้วมือ / ใบหน้าได้ กรุณาลองสแกนใหม่อีกครั้ง'
         );
       }
     } catch {
-      setBiometricFailed(true);
       setError(
         hasPin
           ? isEn
-            ? 'Verification canceled — enter your 4-digit PIN above to unlock.'
-            : 'ยกเลิกหรือสแกนไม่ผ่าน — สามารถพิมพ์รหัส PIN 4 หลักด้านบนเพื่อเข้าแอปได้ทันที'
+            ? 'Biometric verification was canceled. Try again or unlock with your 4-digit PIN.'
+            : 'ยกเลิกหรือสแกนไม่ผ่าน กรุณาลองใหม่หรือเลือกปลดล็อกด้วยรหัส PIN 4 หลัก'
           : isEn
-          ? 'Device verification failed. Please tap Skip Lock Temporarily.'
-          : 'ไม่สามารถยืนยันตัวตนด้วยอุปกรณ์ได้ กรุณากดข้ามการล็อกชั่วคราว'
+          ? 'Biometric verification was canceled or failed. Please try scanning again.'
+          : 'ยกเลิกหรือสแกนไม่ผ่าน กรุณาลองสแกนใหม่อีกครั้งเพื่อยืนยันตัวตน'
       );
     } finally {
       setVerifyingBiometric(false);
@@ -213,26 +211,22 @@ export const AppLockScreen: React.FC<AppLockScreenProps> = ({
     [resolvedExpectedPinHash, verifyingPin, pin, onUnlock, isEn]
   );
 
-  const handleTemporaryBypass = () => {
-    onBypassBiometric?.();
-    onUnlock();
-  };
-
   const isLockedOut = rateLimit.isLocked;
+  const showingPinPad = hasPin && (preferredMethod === 'pin' || !hasBiometric || (!checkingEnv && !biometricSupported));
 
   return (
     <div className="min-h-screen bg-[#FAF8F4] dark:bg-[#101714] text-[#1A2620] dark:text-[#EDF2EE] flex flex-col items-center justify-center p-5 sm:p-6 pt-safe-modal">
       <div className="w-full max-w-sm bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 rounded-3xl p-6 sm:p-8 text-center shadow-sm">
         <div
           className={`w-14 h-14 mx-auto rounded-2xl flex items-center justify-center mb-4 ${
-            isLockedOut
+            isLockedOut && showingPinPad
               ? 'bg-rose-500/12 text-rose-600 dark:text-rose-400'
               : 'bg-[#2F6B4F]/10 text-[#2F6B4F] dark:text-[#7AC49D]'
           }`}
         >
-          {isLockedOut ? (
+          {isLockedOut && showingPinPad ? (
             <Clock className="w-6 h-6" />
-          ) : hasPin ? (
+          ) : showingPinPad ? (
             <Lock className="w-6 h-6" />
           ) : (
             <ScanFace className="w-7 h-7" />
@@ -240,33 +234,33 @@ export const AppLockScreen: React.FC<AppLockScreenProps> = ({
         </div>
 
         <h1 className="text-lg sm:text-xl font-semibold mb-1.5 leading-snug text-balance">
-          {isLockedOut
+          {isLockedOut && showingPinPad
             ? isEn
               ? 'PIN Temporarily Locked'
               : 'ล็อกชั่วคราว'
             : isEn
-            ? 'Diary Locked'
-            : 'สมุดไดอารี่ถูกล็อก'}
+            ? 'App Locked'
+            : 'แอปถูกล็อก'}
         </h1>
-        <p className="text-sm text-[#5E6B63] dark:text-[#98A69D] mb-5 leading-relaxed text-balance">
-          {isLockedOut
+        <p className="text-sm text-[#5E6B63] dark:text-[#98A69D] mb-6 leading-relaxed text-balance">
+          {isLockedOut && showingPinPad
             ? isEn
               ? `Too many incorrect attempts. Please wait ${rateLimit.remainingLockSeconds}s before trying again.`
               : `กรอกรหัสผิดติดต่อกัน ${MAX_PIN_FAILED_ATTEMPTS} ครั้ง กรุณารออีก ${rateLimit.remainingLockSeconds} วินาที`
-            : hasPin
+            : showingPinPad
             ? isEn
-              ? 'Enter your 4-digit PIN to access your journal'
+              ? 'Enter your 4-digit PIN to access the app'
               : 'กรุณากรอกรหัส PIN 4 หลักเพื่อเข้าใช้งาน'
             : checkingEnv
             ? isEn
               ? 'Checking device biometric sensor...'
               : 'กำลังตรวจสอบระบบสแกนของอุปกรณ์...'
             : isEn
-            ? 'Unlock with fingerprint or face to access your journal'
-            : 'ปลดล็อกด้วยลายนิ้วมือหรือใบหน้าเพื่อเข้าใช้งาน'}
+            ? 'Verify with fingerprint or face to unlock the app'
+            : 'ยืนยันตัวตนด้วยลายนิ้วมือหรือใบหน้าเพื่อเข้าใช้งาน'}
         </p>
 
-        {isLockedOut ? (
+        {isLockedOut && showingPinPad ? (
           <div
             role="alert"
             aria-live="polite"
@@ -285,14 +279,14 @@ export const AppLockScreen: React.FC<AppLockScreenProps> = ({
           error && (
             <p
               role="alert"
-              className="text-xs text-rose-600 dark:text-rose-400 bg-rose-500/8 border border-rose-500/20 rounded-xl px-3 py-2 mb-4 leading-relaxed text-balance"
+              className="text-xs text-rose-600 dark:text-rose-400 bg-rose-500/8 border border-rose-500/20 rounded-xl px-3.5 py-2.5 mb-5 leading-relaxed text-balance"
             >
               {error}
             </p>
           )
         )}
 
-        {hasPin ? (
+        {showingPinPad ? (
           <>
             {/* 4-Digit PIN Indicator Dots */}
             <div className="flex items-center justify-center gap-4 mb-6 h-8" aria-label="PIN input status">
@@ -316,6 +310,7 @@ export const AppLockScreen: React.FC<AppLockScreenProps> = ({
                 <button
                   key={d}
                   type="button"
+                  data-elderly-compact="true"
                   disabled={isLockedOut || verifyingPin}
                   onClick={() => void handleDigit(d)}
                   className="h-15 sm:h-16 min-w-[64px] rounded-2xl bg-[#FAF8F4] dark:bg-white/[0.06] border border-black/6 dark:border-white/8 hover:bg-[#2F6B4F]/10 active:bg-[#2F6B4F]/20 text-2xl font-mono-num font-semibold transition-all active:scale-95 select-none disabled:opacity-40 disabled:pointer-events-none"
@@ -325,6 +320,7 @@ export const AppLockScreen: React.FC<AppLockScreenProps> = ({
               ))}
               <button
                 type="button"
+                data-elderly-compact="true"
                 disabled={isLockedOut || verifyingPin}
                 onClick={() => {
                   setPin('');
@@ -336,6 +332,7 @@ export const AppLockScreen: React.FC<AppLockScreenProps> = ({
               </button>
               <button
                 type="button"
+                data-elderly-compact="true"
                 disabled={isLockedOut || verifyingPin}
                 onClick={() => void handleDigit('0')}
                 className="h-15 sm:h-16 rounded-2xl bg-[#FAF8F4] dark:bg-white/[0.06] border border-black/6 dark:border-white/8 hover:bg-[#2F6B4F]/10 active:bg-[#2F6B4F]/20 text-2xl font-mono-num font-semibold transition-all active:scale-95 select-none disabled:opacity-40 disabled:pointer-events-none"
@@ -344,6 +341,7 @@ export const AppLockScreen: React.FC<AppLockScreenProps> = ({
               </button>
               <button
                 type="button"
+                data-elderly-compact="true"
                 disabled={isLockedOut || verifyingPin}
                 onClick={() => {
                   setPin((p) => p.slice(0, -1));
@@ -356,17 +354,18 @@ export const AppLockScreen: React.FC<AppLockScreenProps> = ({
               </button>
             </div>
 
-            {/* Optional Companion Biometric Button (shown below Numpad ONLY when device & browser support it) */}
+            {/* Companion Biometric Button below Numpad when supported */}
             {hasBiometric && biometricSupported && (
               <div className="pt-1">
                 <button
                   type="button"
+                  data-no-elderly-wrap="true"
                   disabled={verifyingBiometric}
                   onClick={() => void handleBiometricUnlock()}
-                  className="w-full min-h-[50px] px-4 py-3 rounded-2xl border border-[#2F6B4F]/35 bg-[#2F6B4F]/8 hover:bg-[#2F6B4F]/14 text-[#2F6B4F] dark:text-[#7AC49D] text-sm font-semibold flex flex-wrap items-center justify-center gap-2 whitespace-normal text-center leading-snug transition-colors disabled:opacity-60 cursor-pointer"
+                  className="w-full min-h-[50px] px-5 py-3 rounded-2xl border border-[#2F6B4F]/35 bg-[#2F6B4F]/8 hover:bg-[#2F6B4F]/14 text-[#2F6B4F] dark:text-[#7AC49D] text-sm font-semibold inline-flex items-center justify-center gap-2.5 text-center leading-snug transition-colors disabled:opacity-60 cursor-pointer"
                 >
-                  <Fingerprint className="w-4 h-4 shrink-0" />
-                  <span className="whitespace-normal break-words">
+                  <Fingerprint className="w-5 h-5 shrink-0" />
+                  <span className="leading-snug">
                     {verifyingBiometric
                       ? isEn
                         ? 'Verifying...'
@@ -380,51 +379,71 @@ export const AppLockScreen: React.FC<AppLockScreenProps> = ({
             )}
           </>
         ) : (
-          /* Fallback when legacy biometric-only lock is active without PIN */
+          /* Primary Biometric Unlock View (with secondary "Unlock with PIN" if PIN exists; ZERO skip/bypass) */
           <div className="space-y-3">
-            {biometricSupported && (
-              <button
-                type="button"
-                disabled={verifyingBiometric || checkingEnv}
-                onClick={() => void handleBiometricUnlock()}
-                className="w-full min-h-[50px] px-4 py-3 rounded-2xl bg-[#2F6B4F] text-white text-sm font-medium hover:bg-[#25573F] transition-colors flex flex-wrap items-center justify-center gap-2 whitespace-normal text-center leading-snug disabled:opacity-60 cursor-pointer"
+            {!checkingEnv && !biometricSupported && (
+              <div
+                role="alert"
+                className="rounded-2xl bg-amber-500/10 border border-amber-500/25 px-4 py-3 text-xs text-amber-800 dark:text-amber-200 leading-relaxed text-balance"
               >
-                <Fingerprint className="w-4 h-4 shrink-0" />
-                <span className="whitespace-normal break-words">
-                  {verifyingBiometric
-                    ? isEn
-                      ? 'Verifying...'
-                      : 'กำลังสแกน...'
-                    : isEn
-                    ? 'Biometric Unlock'
-                    : 'สแกนปลดล็อก'}
-                </span>
-              </button>
+                {isEn
+                  ? 'Biometric sensor is currently unavailable on this browser or device. Please verify using your enrolled biometric device.'
+                  : 'ไม่พบเซ็นเซอร์สแกนลายนิ้วมือ / ใบหน้าในเบราว์เซอร์หรืออุปกรณ์นี้ กรุณาตรวจสอบการตั้งค่าอุปกรณ์แล้วลองสแกนใหม่อีกครั้ง'}
+              </div>
             )}
 
-            {(!biometricSupported || biometricFailed || !checkingEnv) && (
+            <button
+              type="button"
+              data-no-elderly-wrap="true"
+              disabled={verifyingBiometric || checkingEnv}
+              onClick={() => void handleBiometricUnlock()}
+              className="w-full min-h-[52px] px-5 py-3.5 rounded-2xl bg-[#2F6B4F] hover:bg-[#25573F] text-white text-sm font-semibold inline-flex items-center justify-center gap-2.5 shadow-xs text-center leading-snug transition-colors disabled:opacity-60 cursor-pointer"
+            >
+              <Fingerprint className="w-5 h-5 shrink-0" />
+              <span className="leading-snug">
+                {checkingEnv
+                  ? isEn
+                    ? 'Checking sensor...'
+                    : 'กำลังตรวจสอบเซ็นเซอร์...'
+                  : verifyingBiometric
+                  ? isEn
+                    ? 'Verifying...'
+                    : 'กำลังสแกน...'
+                  : isEn
+                  ? 'Biometric Unlock'
+                  : 'สแกนปลดล็อก'}
+              </span>
+            </button>
+
+            {hasPin && (
               <button
                 type="button"
-                onClick={handleTemporaryBypass}
-                className="w-full min-h-[46px] px-4 py-3 rounded-xl border border-black/12 dark:border-white/15 text-[#5E6B63] dark:text-[#98A69D] hover:text-[#1A2620] dark:hover:text-white text-xs font-medium flex flex-wrap items-center justify-center gap-1.5 whitespace-normal text-center leading-snug transition-colors cursor-pointer"
+                data-no-elderly-wrap="true"
+                onClick={() => {
+                  setError('');
+                  setPreferredMethod('pin');
+                }}
+                className="w-full min-h-[48px] px-5 py-3 rounded-2xl border border-black/12 dark:border-white/15 bg-[#FAF8F4] dark:bg-white/[0.04] hover:bg-black/5 dark:hover:bg-white/10 text-[#1A2620] dark:text-[#EDF2EE] text-sm font-medium inline-flex items-center justify-center gap-2.5 text-center leading-snug transition-colors cursor-pointer"
               >
-                <Unlock className="w-3.5 h-3.5 shrink-0" />
-                <span className="whitespace-normal break-words">
-                  {isEn
-                    ? 'Skip Temporarily (Set PIN in Settings)'
-                    : 'ข้ามชั่วคราว (ตั้ง PIN ในตั้งค่า)'}
+                <KeyRound className="w-4 h-4 shrink-0 text-[#2F6B4F] dark:text-[#7AC49D]" />
+                <span className="leading-snug">
+                  {isEn ? 'Unlock with PIN' : 'ปลดล็อกด้วย PIN'}
                 </span>
               </button>
             )}
           </div>
         )}
 
-        <div className="mt-5 flex items-start justify-center gap-1.5 text-xs leading-relaxed text-balance text-[#5E6B63] dark:text-[#98A69D]">
-          <ShieldCheck className="w-3.5 h-3.5 text-[#2F6B4F] dark:text-[#7AC49D] shrink-0 mt-0.5" />
+        <div className="mt-6 flex items-start justify-center gap-2 text-xs leading-relaxed text-balance text-[#5E6B63] dark:text-[#98A69D]">
+          <ShieldCheck className="w-4 h-4 text-[#2F6B4F] dark:text-[#7AC49D] shrink-0 mt-0.5" />
           <span>
-            {isEn
-              ? 'Protected by SHA-256 PIN lock & 5-attempt lockout'
-              : 'ปกป้องด้วยรหัส PIN แบบเข้ารหัส SHA-256 และล็อกอัตโนมัติเมื่อกรอกผิด 5 ครั้ง'}
+            {hasPin
+              ? isEn
+                ? 'Protected by SHA-256 PIN lock & 5-attempt lockout'
+                : 'ปกป้องด้วยรหัส PIN แบบเข้ารหัส SHA-256 และล็อกอัตโนมัติเมื่อกรอกผิด 5 ครั้ง'
+              : isEn
+              ? 'Biometric verification required — set a backup 4-digit PIN right after unlocking'
+              : 'ต้องยืนยันตัวตนก่อนเข้าใช้งาน — ระบบจะพาไปตั้งรหัส PIN สำรองทันทีหลังสแกนผ่าน'}
           </span>
         </div>
       </div>

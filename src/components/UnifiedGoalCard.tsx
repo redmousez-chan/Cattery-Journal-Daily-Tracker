@@ -558,14 +558,19 @@ export const UnifiedGoalCard: React.FC<UnifiedGoalCardProps> = (props) => {
           }
         }}
         data-elderly-goal-row="true"
+        data-no-elderly-wrap="true"
         className={`w-full ${
-          mode === 'dashboard' ? 'px-3.5 py-3 gap-3' : 'px-3 py-2.5 gap-2.5'
-        } flex items-center cursor-pointer select-none text-left`}
+          mode === 'dashboard'
+            ? 'px-3 py-2.5 gap-2.5 sm:px-3.5 sm:py-3 sm:gap-3'
+            : 'px-3 py-2.5 gap-2.5'
+        } flex flex-nowrap items-center cursor-pointer select-none text-left`}
       >
-        {/* Left: Circular Check / Quick-Add Button */}
+        {/* Left: Compact Circular Check / Quick-Add Button */}
         <button
           type="button"
           data-elderly-goal-plus="true"
+          data-elderly-compact="true"
+          data-senior-keep-size="true"
           disabled={busy || isLockedDoneToday}
           onClick={handleQuickButtonClick}
           aria-label={
@@ -581,9 +586,7 @@ export const UnifiedGoalCard: React.FC<UnifiedGoalCardProps> = (props) => {
               ? `Log ${quickBtnLabel} for ${derived.title}`
               : `บันทึกด่วน ${quickBtnLabel} สำหรับ ${derived.title}`
           }
-          className={`${
-            mode === 'dashboard' ? 'w-11 h-11' : 'w-10 h-10'
-          } rounded-full flex items-center justify-center shrink-0 transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2F6B4F] ${
+          className={`w-11 h-11 rounded-full flex items-center justify-center shrink-0 transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2F6B4F] ${
             isLockedDoneToday
               ? 'bg-[#2F6B4F] text-white shadow-xs cursor-default'
               : derived.dashDone
@@ -594,40 +597,25 @@ export const UnifiedGoalCard: React.FC<UnifiedGoalCardProps> = (props) => {
           }`}
         >
           {isLockedDoneToday ? (
-            <>
-              <Check className="w-4 h-4 stroke-[2.5] shrink-0" />
-              <span className="senior-only-inline font-semibold">
-                {isEn ? 'Completed today ✓' : 'บันทึกวันนี้แล้ว ✓'}
-              </span>
-            </>
+            <Check className="w-4 h-4 stroke-[2.5] shrink-0" />
           ) : derived.dashDone ? (
-            <>
-              <Check className="w-4 h-4 stroke-[2.5] shrink-0" />
-              <span className="senior-only-inline font-semibold">
-                {isEn ? 'Done today ✓ (Tap to add more)' : 'ทำครบวันนี้แล้ว ✓ (แตะเพิ่มได้)'}
-              </span>
-            </>
+            <Check className="w-4 h-4 stroke-[2.5] shrink-0" />
           ) : isSimpleSingleCheck ? (
-            <>
-              <Check className="w-4 h-4 opacity-50 shrink-0" />
-              <span className="senior-only-inline font-semibold">
-                {isEn ? 'Mark Done (+1)' : 'ทำแล้ว (+1)'}
-              </span>
-            </>
+            <Check className="w-4 h-4 opacity-55 shrink-0" />
           ) : (
-            <>
-              <span className="senior-only-inline font-semibold">
-                {isEn ? 'Log' : 'ทำแล้ว'}
-              </span>
-              <span className="font-mono-num text-[11px] font-bold leading-none px-0.5 whitespace-nowrap">
-                {quickBtnLabel}
-              </span>
-            </>
+            <span
+              data-senior-keep-size="true"
+              className={`font-mono-num ${
+                quickBtnLabel.length >= 4 ? 'text-[11px]' : 'text-xs'
+              } font-bold leading-none px-0.5 whitespace-nowrap`}
+            >
+              {quickBtnLabel}
+            </span>
           )}
         </button>
 
         {/* Middle: Compact Tag + Goal Title + Context Progress & Slim Bar */}
-        <div data-elderly-goal-body="true" className="flex-1 min-w-0 space-y-1">
+        <div data-elderly-goal-body="true" className="flex-1 min-w-0 overflow-hidden space-y-1.5">
           <div className="flex items-center gap-1.5 min-w-0 flex-wrap">
             {derived.isFamily && (
               <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md text-[10px] font-semibold bg-amber-500/15 text-[#9C5410] dark:text-[#F2C078] shrink-0 whitespace-nowrap">
@@ -654,7 +642,7 @@ export const UnifiedGoalCard: React.FC<UnifiedGoalCardProps> = (props) => {
               data-elderly-title="true"
               className={`${
                 mode === 'dashboard'
-                  ? 'text-[17px] font-bold leading-snug'
+                  ? 'text-[16px] sm:text-[17px] font-bold leading-snug'
                   : 'text-sm font-semibold leading-snug'
               } line-clamp-2 break-words min-w-0 ${
                 (derived.dashDone && mode === 'dashboard') || isLockedDoneToday
@@ -666,12 +654,12 @@ export const UnifiedGoalCard: React.FC<UnifiedGoalCardProps> = (props) => {
             </span>
           </div>
 
-          {/* Progress Numbers + Slim Bar */}
-          <div className="flex items-center gap-2">
+          {/* Progress Slim Bar + Compact Numbers (never collides with enlarged cat frame) */}
+          <div className="space-y-1 min-w-0">
             <div
-              className={`flex-1 ${
+              className={`w-full ${
                 mode === 'dashboard' ? 'h-2' : 'h-1.5'
-              } rounded-full bg-black/8 dark:bg-white/10 overflow-hidden min-w-[48px]`}
+              } rounded-full bg-black/8 dark:bg-white/10 overflow-hidden`}
             >
               <div
                 style={{ width: `${collapsedBarPct}%` }}
@@ -680,17 +668,17 @@ export const UnifiedGoalCard: React.FC<UnifiedGoalCardProps> = (props) => {
                 }`}
               />
             </div>
-            <span
-              className={`${
-                mode === 'dashboard' ? 'text-[13px]' : 'text-[11px]'
-              } font-mono-num font-semibold whitespace-nowrap shrink-0 ${
+            <div
+              data-goal-progress-label="true"
+              data-senior-keep-size="true"
+              className={`text-xs sm:text-[13px] font-mono-num font-semibold leading-snug break-words min-w-0 ${
                 collapsedDone
                   ? 'text-[#2F6B4F] dark:text-[#7AC49D]'
                   : 'text-[#4B5A52] dark:text-[#BAC7BF]'
               }`}
             >
               {collapsedProgressLabel}
-            </span>
+            </div>
           </div>
 
           {derived.isHealthSynced && (
@@ -708,10 +696,11 @@ export const UnifiedGoalCard: React.FC<UnifiedGoalCardProps> = (props) => {
           )}
         </div>
 
-        {/* Right: Goal Companion Cat Icon (tap -> view cat) + Chevron */}
-        <div className="flex items-center gap-1 shrink-0">
+        {/* Right: Enlarged Goal Companion Cat Frame (tap -> view cat) + Chevron */}
+        <div data-no-elderly-wrap="true" className="flex items-center gap-1 shrink-0">
           <button
             type="button"
+            data-elderly-compact="true"
             onClick={handleCatTap}
             title={
               isEn
@@ -723,7 +712,7 @@ export const UnifiedGoalCard: React.FC<UnifiedGoalCardProps> = (props) => {
                 ? `View companion cat ${derived.catName}`
                 : `ดูข้อมูลน้องแมว ${derived.catName}`
             }
-            className="w-11 h-11 rounded-xl bg-white/80 dark:bg-white/5 border border-black/6 dark:border-white/10 flex items-center justify-center hover:scale-105 active:scale-95 transition-transform focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2F6B4F]"
+            className="w-14 h-14 sm:w-16 sm:h-16 p-1 rounded-2xl bg-white/85 dark:bg-white/5 border border-black/8 dark:border-white/10 flex items-center justify-center shrink-0 hover:scale-105 active:scale-95 transition-transform focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2F6B4F]"
           >
             <CatSvg
               coat={derived.catCoat}
@@ -734,17 +723,17 @@ export const UnifiedGoalCard: React.FC<UnifiedGoalCardProps> = (props) => {
               fullness={'catFullness' in derived ? derived.catFullness : undefined}
               locked={derived.isCatLocked}
               variantSeed={derived.catSeed}
-              size={38}
+              fillHeight
             />
           </button>
           {props.onOpenDetailSheet ? (
             <ChevronRight
-              className="w-5 h-5 text-[#6B7A71] dark:text-[#98A69D] shrink-0"
+              className="w-4 h-4 sm:w-5 sm:h-5 text-[#6B7A71] dark:text-[#98A69D] shrink-0"
               aria-hidden="true"
             />
           ) : (
             <ChevronDown
-              className={`w-4 h-4 text-[#6B7A71] dark:text-[#98A69D] transition-transform duration-200 ${
+              className={`w-4 h-4 text-[#6B7A71] dark:text-[#98A69D] transition-transform duration-200 shrink-0 ${
                 expanded ? 'rotate-180' : ''
               }`}
               aria-hidden="true"
