@@ -45,6 +45,7 @@ import {
   getRoomCoopStats,
   normalizeInviteCode,
 } from '../services/familySyncService';
+import { getActiveFirebaseConfig } from '../services/firebaseCloudSync';
 import { CatSvg } from './CatSvg';
 import { getFamilyGoalPeriodStatus } from '../utils/goalPeriod';
 import { getLogicalTodayKey } from '../utils/logicalDate';
@@ -554,6 +555,15 @@ export const FamilySpaceView: React.FC<FamilySpaceViewProps> = ({
           </div>
 
           {/* Create & Join Cards */}
+          {isCloudSignedIn && (() => {
+            const activeFb = getActiveFirebaseConfig();
+            return (
+              <div className="mt-3 text-[11px] font-mono-num text-[#5E6B63] dark:text-[#98A69D] px-1 break-all">
+                ☁️ {isEn ? 'Cloud Target' : 'เซิร์ฟเวอร์คลาวด์'}: {activeFb.projectId || '-'} · DB:{' '}
+                {activeFb.databaseId}
+              </div>
+            );
+          })()}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mt-4">
             {/* Create Room */}
             <div className="rounded-2xl bg-white dark:bg-[#141D18] border border-black/8 dark:border-white/10 p-4 space-y-3">
@@ -782,6 +792,15 @@ export const FamilySpaceView: React.FC<FamilySpaceViewProps> = ({
                   ? 'Shared goals, gentle warmth, and family cats—while private journals stay hidden.'
                   : 'ช่วยกันขยับเป้าหมาย ส่งกำลังใจให้กัน และสะสมแมวซีเคร็ตครอบครัว'}
               </p>
+              {isCloudMode && (() => {
+                const activeFb = getActiveFirebaseConfig();
+                return (
+                  <p className="text-[11px] font-mono-num text-[#5E6B63] dark:text-[#98A69D] mt-1 break-all">
+                    ☁️ {isEn ? 'Project' : 'โปรเจกต์'}: {activeFb.projectId || '-'} · DB:{' '}
+                    {activeFb.databaseId}
+                  </p>
+                );
+              })()}
             </div>
           </div>
 

@@ -567,6 +567,7 @@ export default function App() {
 
   const skipFamilyAutoDiscoverRef = useRef(false);
   const lastVerifiedFamilyInviteKeyRef = useRef<string>('');
+  const [familyInviteSyncError, setFamilyInviteSyncError] = useState<string | null>(null);
 
   const handleResetAllData = useCallback(() => {
     const userToClean = cloudUser;
@@ -1143,6 +1144,7 @@ export default function App() {
   // Self-heal missing /familyInvites/{inviteCode} lookup doc whenever the Host loads their Cloud Family Room
   useEffect(() => {
     if (!cloudUser || !cloudFamilyRoom || cloudFamilyRoom.ownerId !== cloudUser.uid) {
+      setFamilyInviteSyncError(null);
       return;
     }
     const cleanCode = normalizeInviteCode(cloudFamilyRoom.inviteCode || '');
@@ -1150,9 +1152,14 @@ export default function App() {
     const verifyKey = `${cloudFamilyRoom.roomId}:${cleanCode}`;
     if (lastVerifiedFamilyInviteKeyRef.current === verifyKey) return;
     lastVerifiedFamilyInviteKeyRef.current = verifyKey;
-    void ensureCloudFamilyInviteDoc(cloudUser, cloudFamilyRoom).then((ok) => {
-      if (!ok && lastVerifiedFamilyInviteKeyRef.current === verifyKey) {
-        lastVerifiedFamilyInviteKeyRef.current = '';
+    void ensureCloudFamilyInviteDoc(cloudUser, cloudFamilyRoom).then((res) => {
+      if (res.ok) {
+        setFamilyInviteSyncError(null);
+      } else {
+        if (lastVerifiedFamilyInviteKeyRef.current === verifyKey) {
+          lastVerifiedFamilyInviteKeyRef.current = '';
+        }
+        setFamilyInviteSyncError(res.error || null);
       }
     });
   }, [cloudUser, cloudFamilyRoom]);
@@ -1282,8 +1289,12 @@ export default function App() {
     async (roomName: string, useCloud: boolean) => {
       const ownerProfile = buildCurrentMemberProfile('owner');
       skipFamilyAutoDiscoverRef.current = false;
-      if (useCloud && cloudUser) {
+      if (useCloud) {
+        if (!cloudUser) {
+          throw new Error('กรุณาเข้าสู่ระบบบัญชี Google ก่อนสร้างบ้านครอบครัวแบบซิงก์คลาวด์');
+        }
         const created = await createCloudFamilyRoom(cloudUser, roomName, ownerProfile);
+        setFamilyInviteSyncError(null);
         setCloudFamilyRoom(created);
         setFamilyRoomLink(created.roomId, created.inviteCode);
         showActionToast(
@@ -5674,6 +5685,7 @@ export default function App() {
         onOpenPageTipsWalkthrough={() => setPageTipsWalkthroughOpen(true)}
         familyRoom={activeFamilyRoom}
         isFamilyCloudMode={isFamilyCloudMode}
+        familyInviteSyncError={familyInviteSyncError}
         currentFamilyUid={effectiveFamilyUid}
         myPendingFamilyJoin={!activeFamilyRoom ? (state.pendingFamilyJoin ?? null) : null}
         pendingFamilyJoinRequests={

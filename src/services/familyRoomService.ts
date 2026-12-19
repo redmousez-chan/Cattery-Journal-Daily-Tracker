@@ -307,7 +307,7 @@ function hydrateRoomDoc(data: Record<string, unknown>): FamilyRoom {
 
   return {
     roomId: String(safeData.roomId || ''),
-    inviteCode: String(safeData.inviteCode || ''),
+    inviteCode: normalizeInviteCode(String(safeData.inviteCode || '')),
     roomName: String(safeData.roomName || 'บ้านครอบครัวของเรา'),
     ownerId: String(safeData.ownerId || ''),
     memberIds: rawMemberIds,
@@ -423,6 +423,29 @@ export async function createCloudFamilyRoom(
     );
   }
 
+  // Confirm /familyInvites/{inviteCode} actually landed on the Firestore server (never fake Live Sync)
+  try {
+    const verifiedInvite = await getDocFromServer(doc(db, FAMILY_INVITES_COLLECTION, inviteCode));
+    if (!verifiedInvite.exists()) {
+      const activeCfg = getActiveFirebaseConfig();
+      throw new Error(
+        `บันทึกรหัสเชิญ "${inviteCode}" ลงคลาวด์ไม่สมบูรณ์ กรุณาลองใหม่อีกครั้ง (โปรเจกต์: ${
+          activeCfg.projectId || '-'
+        } · DB: ${activeCfg.databaseId})`
+      );
+    }
+  } catch (error) {
+    if (error instanceof Error && error.message.includes('บันทึกรหัสเชิญ')) {
+      throw error;
+    }
+    logAndThrowFamilyFirestoreError(
+      error,
+      OperationType.GET,
+      invitePath,
+      `ยืนยันรหัสเชิญ "${inviteCode}" บนคลาวด์ไม่สำเร็จ`
+    );
+  }
+
   const nowIso = new Date().toISOString();
   return {
     roomId,
@@ -446,24 +469,36 @@ export async function createCloudFamilyRoom(
 
 /**
  * Self-heals missing /familyInvites/{inviteCode} lookup documents for existing Cloud Family Rooms
- * (e.g., if a room was created on an older client where only familyRooms succeeded).
+ * and reports any Firestore permission/connectivity error back to the Host UI.
  */
 export async function ensureCloudFamilyInviteDoc(
   user: CloudUserProfile,
   room: FamilyRoom
-): Promise<boolean> {
+): Promise<{ ok: boolean; error?: string }> {
   if (!db || !user?.uid || !room?.roomId || room.ownerId !== user.uid) {
-    return false;
+    return { ok: true };
   }
   const code = normalizeInviteCode(room.inviteCode || '');
-  if (code.length < 6) return false;
+  if (code.length < 6) {
+    return { ok: false, error: 'รหัสเชิญบ้านครอบครัวไม่สมบูรณ์ (น้อยกว่า 6 ตัวอักษร)' };
+  }
 
+  const activeCfg = getActiveFirebaseConfig();
+  const diag = `โปรเจกต์: ${activeCfg.projectId || '-'} · DB: ${activeCfg.databaseId}`;
   const inviteRef = doc(db, FAMILY_INVITES_COLLECTION, code);
   try {
     const snap = await getDocFromServer(inviteRef);
-    if (snap.exists()) return true;
-  } catch {
-    return false;
+    if (snap.exists()) return { ok: true };
+  } catch (error) {
+    const errCode = extractFirestoreErrorCode(error);
+    const rawMsg = error instanceof Error ? error.message : String(error || '');
+    console.error('[FamilyRoom] Failed to verify familyInvites doc:', code, error);
+    return {
+      ok: false,
+      error: `ตรวจสอบรหัสเชิญ "${code}" บนคลาวด์ไม่สำเร็จ [${errCode}]${
+        rawMsg ? `: ${rawMsg.slice(0, 120)}` : ''
+      } (${diag})`,
+    };
   }
 
   const cleanRoomName = String(room.roomName || 'บ้านแมวของเรา').trim().slice(0, 80) || 'บ้านแมวของเรา';
@@ -480,10 +515,21 @@ export async function ensureCloudFamilyInviteDoc(
       memberCount: safeMemberCount,
       createdAt: serverTimestamp(),
     });
-    return true;
+    return { ok: true };
   } catch (error) {
-    console.warn('[FamilyRoom] Could not self-heal familyInvites doc:', code, error);
-    return false;
+    const errCode = extractFirestoreErrorCode(error);
+    const rawMsg = error instanceof Error ? error.message : String(error || '');
+    console.error('[FamilyRoom] Could not self-heal familyInvites doc:', code, error);
+    return {
+      ok: false,
+      error: `ยังไม่ได้บันทึกรหัสเชิญ "${code}" ลงคอลเลกชัน familyInvites [${errCode}]${
+        errCode === 'permission-denied'
+          ? ' — กรุณาตรวจสอบ Firestore Security Rules สำหรับ familyInvites'
+          : rawMsg
+          ? `: ${rawMsg.slice(0, 120)}`
+          : ''
+      } (${diag})`,
+    };
   }
 }
 

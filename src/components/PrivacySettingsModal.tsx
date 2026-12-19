@@ -93,6 +93,7 @@ import { useOnlineStatus } from '../hooks/usePWAInstall';
 import { formatRelativeSyncTime } from '../utils/smartAutoLink';
 import { ENABLE_GOOGLE_FIT_UI } from '../utils/featureFlags';
 import {
+  getActiveFirebaseConfig,
   isCapacitorNativePlatform,
   saveAppPinToFirestore,
   type CloudUserProfile,
@@ -298,6 +299,7 @@ interface PrivacySettingsModalProps {
   initialPinSetup?: boolean;
   familyRoom?: FamilyRoom | null;
   isFamilyCloudMode?: boolean;
+  familyInviteSyncError?: string | null;
   currentFamilyUid?: string;
   myPendingFamilyJoin?: PendingFamilyJoinState | null;
   pendingFamilyJoinRequests?: FamilyJoinRequest[];
@@ -417,6 +419,7 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
   initialPinSetup = false,
   familyRoom = null,
   isFamilyCloudMode = false,
+  familyInviteSyncError = null,
   currentFamilyUid = '',
   myPendingFamilyJoin = null,
   pendingFamilyJoinRequests = [],
@@ -6694,6 +6697,26 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                               <Copy className="w-3.5 h-3.5 text-[#2F6B4F] dark:text-[#7AC49D] shrink-0" />
                             </button>
                           </div>
+
+                          {isFamilyCloudMode && (() => {
+                            const activeFb = getActiveFirebaseConfig();
+                            return (
+                              <div className="space-y-2 pt-0.5">
+                                <div className="text-[11px] font-mono-num text-[#5E6B63] dark:text-[#98A69D] break-all">
+                                  ☁️ {isEn ? 'Project' : 'โปรเจกต์'}: {activeFb.projectId || '-'} · DB:{' '}
+                                  {activeFb.databaseId}
+                                </div>
+                                {familyInviteSyncError && (
+                                  <div
+                                    role="alert"
+                                    className="w-full rounded-xl bg-rose-500/10 border border-rose-500/30 px-3 py-2 text-xs font-semibold text-rose-700 dark:text-rose-300 leading-relaxed break-words"
+                                  >
+                                    {familyInviteSyncError}
+                                  </div>
+                                )}
+                              </div>
+                            );
+                          })()}
                         </div>
 
                         {/* Host-Only Pending Join Requests Queue (shown above Home Members only when requests exist) */}
@@ -7147,6 +7170,15 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                     </div>
                   ) : (
                     <div className="space-y-4">
+                      {cloudUser && (() => {
+                        const activeFb = getActiveFirebaseConfig();
+                        return (
+                          <div className="text-[11px] font-mono-num text-[#5E6B63] dark:text-[#98A69D] px-1 break-all">
+                            ☁️ {isEn ? 'Cloud Target' : 'เซิร์ฟเวอร์คลาวด์'}: {activeFb.projectId || '-'} · DB:{' '}
+                            {activeFb.databaseId}
+                          </div>
+                        );
+                      })()}
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                         <div className="rounded-2xl bg-[#FAF8F4] dark:bg-white/[0.04] border border-black/8 dark:border-white/10 p-4 space-y-2.5">
                           <div className="text-xs font-semibold flex items-center gap-1.5">
