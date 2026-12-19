@@ -564,6 +564,14 @@ export const FamilySpaceView: React.FC<FamilySpaceViewProps> = ({
               </div>
             );
           })()}
+          {setupError && (
+            <div
+              role="alert"
+              className="mt-3 rounded-2xl bg-rose-500/10 border border-rose-500/30 px-3.5 py-2.5 text-xs text-rose-700 dark:text-rose-300 font-semibold leading-relaxed break-words"
+            >
+              {setupError}
+            </div>
+          )}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mt-4">
             {/* Create Room */}
             <div className="rounded-2xl bg-white dark:bg-[#141D18] border border-black/8 dark:border-white/10 p-4 space-y-3">

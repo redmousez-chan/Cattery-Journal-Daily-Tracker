@@ -143,13 +143,12 @@ const resolvedFirebaseConfig = hasCustomEnvFirebase
     }
   : firebaseConfig;
 
-// Preserve provisioned firestoreDatabaseId only when using the same project or when no custom env is provided
-const resolvedDatabaseId = hasCustomEnvFirebase
-  ? envDatabaseId ||
-    (hasProvisionedConfig && envProjectId === firebaseConfig.projectId
-      ? firebaseConfig.firestoreDatabaseId || undefined
-      : undefined)
-  : firebaseConfig?.firestoreDatabaseId || undefined;
+export const DEFAULT_FIRESTORE_DATABASE_ID =
+  cleanEnvValue(firebaseConfig?.firestoreDatabaseId) ||
+  'ai-studio-0d92cf64-40a6-4f18-b1a6-d3e947b3e443';
+
+// Always bind Firestore to the configured / AI Studio database ID (never fall back to "(default)")
+const resolvedDatabaseId = envDatabaseId || DEFAULT_FIRESTORE_DATABASE_ID;
 
 function createFirebaseClients(
   config: {
@@ -178,6 +177,7 @@ function createFirebaseClients(
       app = appName ? initializeApp(config, appName) : initializeApp(config);
     }
     const authClient = getAuth(app);
+    const targetDatabaseId = cleanEnvValue(databaseId) || DEFAULT_FIRESTORE_DATABASE_ID;
     let dbClient: Firestore;
     // Force classic XHR long-polling (disable Fetch ReadableStream) to avoid 10s WebChannel stalls
     // in proxied iframes, mobile WebViews, Safari/iPadOS, and restrictive networks.
@@ -188,11 +188,9 @@ function createFirebaseClients(
       ignoreUndefinedProperties: true,
     };
     try {
-      dbClient = databaseId
-        ? initializeFirestore(app, firestoreSettings, databaseId)
-        : initializeFirestore(app, firestoreSettings);
+      dbClient = initializeFirestore(app, firestoreSettings, targetDatabaseId);
     } catch {
-      dbClient = databaseId ? getFirestore(app, databaseId) : getFirestore(app);
+      dbClient = getFirestore(app, targetDatabaseId);
     }
     return { app, auth: authClient, db: dbClient };
   } catch {
@@ -217,6 +215,10 @@ export function getActiveFirebaseConfig(): {
   source: 'env' | 'applet-config' | 'none';
 } {
   const liveOptions = auth?.app?.options;
+  const liveDbId =
+    cleanEnvValue(
+      (db as unknown as { _databaseId?: { database?: string } } | null)?._databaseId?.database
+    ) || '';
   return {
     projectId:
       (typeof liveOptions?.projectId === 'string' && liveOptions.projectId) ||
@@ -226,7 +228,7 @@ export function getActiveFirebaseConfig(): {
       (typeof liveOptions?.authDomain === 'string' && liveOptions.authDomain) ||
       resolvedFirebaseConfig?.authDomain ||
       '',
-    databaseId: resolvedDatabaseId || '(default)',
+    databaseId: liveDbId || resolvedDatabaseId,
     source: isUsingCustomFirebaseEnv
       ? 'env'
       : hasProvisionedConfig

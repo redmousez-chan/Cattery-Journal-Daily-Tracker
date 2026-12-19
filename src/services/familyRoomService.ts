@@ -112,6 +112,9 @@ function extractFirestoreErrorCode(error: unknown): string {
   if (/permission[-_\s]?denied|missing or insufficient permissions/i.test(msg)) {
     return 'permission-denied';
   }
+  if (/not[-_\s]?found|database .* does not exist/i.test(msg)) {
+    return 'not-found';
+  }
   if (/unavailable|client is offline|network|failed to get document because the client is offline/i.test(msg)) {
     return 'unavailable';
   }
@@ -167,8 +170,14 @@ function logAndThrowFamilyFirestoreError(
         : '';
     const detail = extraHintTh
       ? `${extraHintTh}`
-      : 'กรุณาตรวจสอบสิทธิ์ Firestore Rules หรือการเข้าสู่ระบบบัญชี Google';
+      : 'ติดสิทธิ์ Firestore Security Rules หรือบัญชี Google ยังไม่มีสิทธิ์เขียน';
     throw new Error(`${actionTh} [permission-denied]${verifyHint} — ${detail} (${diag})`);
+  }
+
+  if (code === 'not-found') {
+    throw new Error(
+      `${actionTh} [not-found] — ไม่พบฐานข้อมูล Firestore หรือเอกสารปลายทาง (${diag})`
+    );
   }
 
   if (code === 'unavailable' || code === 'deadline-exceeded') {
@@ -349,7 +358,10 @@ export async function createCloudFamilyRoom(
   ownerProfile: FamilyMemberProfile
 ): Promise<FamilyRoom> {
   if (!db) {
-    throw new Error('Firebase Firestore is not configured.');
+    const activeCfg = getActiveFirebaseConfig();
+    throw new Error(
+      `ยังไม่ได้เชื่อมต่อฐานข้อมูล Firebase Firestore (โปรเจกต์: ${activeCfg.projectId || '-'} · DB: ${activeCfg.databaseId})`
+    );
   }
   const cleanName = roomName.trim().slice(0, 80) || 'บ้านแมวของเรา';
   const roomId = generateRoomId();
