@@ -3557,6 +3557,58 @@ export default function App() {
         return;
       }
 
+      // Check due To-Do List items with spoken/scheduled reminderTime
+      const dueTodo = (state.todoList || []).find((todo) => {
+        if (todo.done || !todo.reminderTime) return false;
+        const targetDay = todo.dueDate || currentDayKey;
+        if (targetDay !== currentDayKey) return false;
+        if (todayMutes.includes(`todo_${todo.id}`)) return false;
+        const fireKey = `todo_${todo.id}`;
+        const sig = `${currentDayKey}T${todo.reminderTime}`;
+        if (firedMap[fireKey] === sig) return false;
+        const dueMs = new Date(`${currentDayKey}T${todo.reminderTime}:00`).getTime();
+        if (Number.isNaN(dueMs)) return false;
+        const diff = now.getTime() - dueMs;
+        return diff >= 0 && diff <= 2 * 3600000;
+      });
+
+      if (dueTodo && dueTodo.reminderTime) {
+        const fireKey = `todo_${dueTodo.id}`;
+        const sig = `${currentDayKey}T${dueTodo.reminderTime}`;
+        playGentleAlertChime();
+        showActionToast(
+          isEn ? `⏰ To-Do Reminder (${dueTodo.reminderTime})` : `⏰ เตือน To-Do (${dueTodo.reminderTime} น.)`,
+          dueTodo.title,
+          'default',
+          {
+            label: isEn ? 'Open To-Do List' : 'เปิด To-Do List',
+            onClick: () =>
+              openPlannerTarget(
+                { horizon: 'notes', folder: 'To-Do List' },
+                activeTab === 'more' ? 'more' : 'dashboard'
+              ),
+          }
+        );
+        const nextFired = { ...firedMap, [fireKey]: sig };
+        setFiredMap(nextFired);
+        try {
+          localStorage.setItem(NOTIFIED_STORAGE_KEY, JSON.stringify(nextFired));
+        } catch {
+          // ignore quota error
+        }
+        if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
+          try {
+            new Notification('Cattery Journal - To-Do Reminder', {
+              body: `${dueTodo.title} (${dueTodo.reminderTime})`,
+              icon: '/pwa-192x192.png',
+            });
+          } catch {
+            // ignore notification API errors
+          }
+        }
+        return;
+      }
+
       // Gentle older-sister daily goal reminder check (suppressed on Rest Day)
       const isRestDayNow = Boolean(state.dailyLogs[currentDayKey]?.restDay);
       if (isRestDayNow) return;
@@ -3747,6 +3799,7 @@ export default function App() {
     return () => window.clearInterval(timer);
   }, [
     state.bujoEntries,
+    state.todoList,
     state.goals,
     state.cats,
     state.dailyLogs,
@@ -5416,10 +5469,35 @@ export default function App() {
             }
           );
         }}
-        onSaveBatch={({ entries, transactions, summaryCategories }) => {
+        onSaveBatch={({
+          entries,
+          transactions,
+          shoppingItems = [],
+          todoItems = [],
+          summaryCategories,
+        }) => {
           entries.forEach((entry) => addBuJoEntry(entry));
           transactions.forEach((tx) => addTransaction(tx));
-          const totalCount = entries.length + transactions.length;
+          shoppingItems.forEach((item) =>
+            handleUnifiedAddShoppingItem({
+              name: item.name,
+              estimatedPrice: item.estimatedPrice,
+              category: item.category,
+              scope: item.scope,
+            })
+          );
+          todoItems.forEach((todo) =>
+            addTodoItem({
+              title: todo.title,
+              dueDate: todo.dueDate,
+              reminderTime: todo.reminderTime,
+              priority: todo.priority,
+              tags: todo.tags,
+            })
+          );
+
+          const totalCount =
+            entries.length + transactions.length + shoppingItems.length + todoItems.length;
           const catCounts = summaryCategories.reduce<Record<string, number>>((acc, cat) => {
             acc[cat] = (acc[cat] || 0) + 1;
             return acc;
@@ -5431,20 +5509,69 @@ export default function App() {
               return `${label} ${count}`;
             })
             .join(' · ');
-          const targetDate = entries[0]?.date || transactions[0]?.date || todayKey;
+          const targetDate =
+            entries[0]?.date || todoItems[0]?.dueDate || transactions[0]?.date || todayKey;
+          const onlyShopping =
+            shoppingItems.length > 0 &&
+            entries.length === 0 &&
+            transactions.length === 0 &&
+            todoItems.length === 0;
+          const onlyTodo =
+            todoItems.length > 0 &&
+            entries.length === 0 &&
+            transactions.length === 0 &&
+            shoppingItems.length === 0;
+          const onlyFinance =
+            transactions.length > 0 &&
+            entries.length === 0 &&
+            shoppingItems.length === 0 &&
+            todoItems.length === 0;
+
           showActionToast(
-            isEn
+            onlyShopping
+              ? isEn
+                ? `Added ${shoppingItems.length} to Shopping List`
+                : `เพิ่มช้อปปิ้งลิสต์แล้ว ${shoppingItems.length} รายการ`
+              : onlyTodo
+              ? isEn
+                ? `Added ${todoItems.length} to To-Do List`
+                : `เพิ่ม To-Do List แล้ว ${todoItems.length} รายการ`
+              : isEn
               ? `Auto-saved ${totalCount} ${totalCount === 1 ? 'item' : 'items'}`
               : `บันทึกแยกหมวดอัตโนมัติ ${totalCount} รายการ`,
             breakdown,
             'default',
             {
-              label: isEn ? 'View in Diary' : 'ดูในสมุดไดอารี่',
+              label: onlyShopping
+                ? isEn
+                  ? 'View Shopping List'
+                  : 'ดูช้อปปิ้งลิสต์'
+                : onlyTodo
+                ? isEn
+                  ? 'View To-Do List'
+                  : 'ดู To-Do List'
+                : isEn
+                ? 'View in Diary'
+                : 'ดูในสมุดไดอารี่',
               onClick: () => {
+                if (onlyShopping) {
+                  openPlannerTarget(
+                    { horizon: 'notes', folder: 'ช้อปปิ้งลิสต์' },
+                    activeTab === 'more' ? 'more' : 'dashboard'
+                  );
+                  return;
+                }
+                if (onlyTodo) {
+                  openPlannerTarget(
+                    { horizon: 'notes', folder: 'To-Do List' },
+                    activeTab === 'more' ? 'more' : 'dashboard'
+                  );
+                  return;
+                }
                 setPlannerSelectedDate(targetDate);
                 openPlannerTarget(
                   {
-                    horizon: entries.length === 0 && transactions.length > 0 ? 'finance' : 'day',
+                    horizon: onlyFinance ? 'finance' : 'day',
                     date: targetDate,
                   },
                   activeTab === 'more' ? 'more' : 'dashboard'

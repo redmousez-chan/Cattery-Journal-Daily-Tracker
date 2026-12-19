@@ -1397,100 +1397,134 @@ export const HistoryInsightsModal: React.FC<HistoryInsightsModalProps> = ({
           data-senior-unsticky="true"
           className="shrink-0 bg-white/95 dark:bg-[#151F1A]/95 backdrop-blur-md border-b border-black/8 dark:border-white/10"
         >
-          {/* Title Row */}
-          <div className="px-4 sm:px-6 pt-3.5 pb-2.5 flex items-center justify-between gap-3">
-            <div className="flex items-center gap-2.5 min-w-0">
-              <span className="w-9 h-9 rounded-xl bg-[#2F6B4F]/12 text-[#2F6B4F] dark:text-[#7AC49D] flex items-center justify-center shrink-0">
-                <BarChart3 className="w-5 h-5" />
-              </span>
-              <div className="min-w-0">
-                <h2 className="text-sm sm:text-lg font-bold leading-snug break-words">
-                  {isEn ? 'Custom Insights' : 'รายงานและสถิติย้อนหลัง'}
-                </h2>
-                <p className="text-[11px] sm:text-xs text-[#5E6B63] dark:text-[#98A69D] font-mono-num leading-snug break-words">
-                  {rangeId === 'all'
-                    ? isEn
-                      ? `All history (${dateKeys.length} days)`
-                      : `ย้อนหลังทั้งหมด (${dateKeys.length} วัน)`
-                    : `${formatShortDate(startKey, isEn)} – ${formatShortDate(endKey, isEn)} · ${dateKeys.length} ${isEn ? 'days' : 'วัน'}`}
-                </p>
-              </div>
-            </div>
-
-            <div className="flex items-center gap-1.5 shrink-0">
-              <button
-                type="button"
-                onClick={() => void handleExportReportCsv()}
-                title={isEn ? 'Export CSV Report' : 'ส่งออกไฟล์ CSV'}
-                aria-label={isEn ? 'Export CSV Report' : 'ส่งออกไฟล์ CSV'}
-                className="min-h-[38px] px-2.5 rounded-xl border border-black/10 dark:border-white/15 bg-white dark:bg-[#1B2620] text-[#324039] dark:text-[#C5D1CA] hover:border-[#2F6B4F] text-[11px] sm:text-xs font-semibold inline-flex items-center gap-1 whitespace-nowrap transition-colors"
+          {/* Two-Row Header: Row 1 (Icon + Title + Close X), Row 2 (Date Range + Tool Buttons) */}
+          <div className="px-4 sm:px-6 pt-3.5 pb-2.5 flex flex-col gap-2">
+            {/* Row 1: Graph Icon + Full Title + Close Button Only */}
+            <div
+              data-no-elderly-wrap="true"
+              className="flex items-center justify-between gap-2.5 min-w-0"
+            >
+              <div
+                data-no-elderly-wrap="true"
+                className="flex items-center gap-2.5 flex-1 min-w-0"
               >
-                {!isPro ? (
-                  <Lock className="w-3.5 h-3.5 text-[#B87318] dark:text-[#F2C078] shrink-0" />
-                ) : (
-                  <Download className="w-3.5 h-3.5 text-[#2F6B4F] dark:text-[#7AC49D] shrink-0" />
-                )}
-                <span className="hidden md:inline">CSV</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => void handlePrintOrSharePdfReport()}
-                title={isEn ? 'Print / Share PDF Report' : 'พิมพ์ / แชร์รายงาน PDF'}
-                aria-label={isEn ? 'Print / Share PDF Report' : 'พิมพ์ / แชร์รายงาน PDF'}
-                className="min-h-[38px] px-2.5 rounded-xl border border-black/10 dark:border-white/15 bg-white dark:bg-[#1B2620] text-[#324039] dark:text-[#C5D1CA] hover:border-[#2F6B4F] text-[11px] sm:text-xs font-semibold inline-flex items-center gap-1 whitespace-nowrap transition-colors"
-              >
-                {!isPro ? (
-                  <Lock className="w-3.5 h-3.5 text-[#B87318] dark:text-[#F2C078] shrink-0" />
-                ) : (
-                  <Printer className="w-3.5 h-3.5 text-[#2F6B4F] dark:text-[#7AC49D] shrink-0" />
-                )}
-                <span className="hidden md:inline">PDF</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={togglePinCurrent}
-                aria-pressed={isCurrentPinned}
-                title={
-                  isCurrentPinned
-                    ? isEn
-                      ? 'Unpin default view'
-                      : 'เลิกปักหมุดหน้าแรก'
-                    : isEn
-                    ? 'Pin this topic as default'
-                    : 'ปักหมุดหัวข้อนี้เป็นหน้าแรก'
-                }
-                className={`min-h-[38px] px-2.5 sm:px-3 rounded-xl border text-[11px] sm:text-xs font-semibold inline-flex items-center gap-1 whitespace-nowrap transition-colors ${
-                  isCurrentPinned
-                    ? 'bg-amber-500/14 border-amber-500/45 text-amber-800 dark:text-amber-300'
-                    : 'border-black/10 dark:border-white/15 bg-white dark:bg-[#1B2620] text-[#5E6B63] dark:text-[#98A69D] hover:border-amber-500/40'
-                }`}
-              >
-                <Star
-                  className={`w-3.5 h-3.5 shrink-0 ${
-                    isCurrentPinned ? 'fill-amber-500 text-amber-500' : ''
-                  }`}
-                />
-                <span>
-                  {isCurrentPinned
-                    ? isEn
-                      ? 'Pinned'
-                      : 'ปักหมุดแล้ว'
-                    : isEn
-                    ? 'Pin'
-                    : 'ปักหมุด'}
+                <span className="w-9 h-9 rounded-xl bg-[#2F6B4F]/12 text-[#2F6B4F] dark:text-[#7AC49D] flex items-center justify-center shrink-0">
+                  <BarChart3 className="w-5 h-5" />
                 </span>
-              </button>
+                <h2 className="flex-1 min-w-0 text-[15px] sm:text-lg font-bold leading-snug text-[#1A2620] dark:text-[#EDF2EE]">
+                  {isEn ? (
+                    <span className="inline-block">Custom Insights</span>
+                  ) : (
+                    <>
+                      <span className="inline-block">รายงานและ</span>
+                      <span className="inline-block">สถิติย้อนหลัง</span>
+                    </>
+                  )}
+                </h2>
+              </div>
 
               <button
                 type="button"
+                data-elderly-compact="true"
                 onClick={onClose}
                 aria-label={isEn ? 'Close' : 'ปิดหน้าต่าง'}
-                className="min-h-[38px] min-w-[38px] rounded-xl border border-black/10 dark:border-white/15 bg-white dark:bg-[#1B2620] text-[#5E6B63] dark:text-[#98A69D] hover:text-[#1A2620] dark:hover:text-white flex items-center justify-center transition-colors"
+                className="w-9 h-9 min-h-[36px] min-w-[36px] rounded-full border border-black/10 dark:border-white/15 bg-white dark:bg-[#1B2620] text-[#5E6B63] dark:text-[#98A69D] hover:text-[#1A2620] dark:hover:text-white flex items-center justify-center shrink-0 transition-colors"
               >
                 <X className="w-4 h-4" />
               </button>
+            </div>
+
+            {/* Row 2: Date Range on Left + Compact Tool Buttons (CSV / PDF / Pin) on Right */}
+            <div className="flex flex-wrap items-center justify-between gap-2 min-w-0">
+              <p className="text-xs text-[#5E6B63] dark:text-[#98A69D] font-mono-num leading-snug whitespace-nowrap">
+                {rangeId === 'all'
+                  ? isEn
+                    ? `All history (${dateKeys.length} days)`
+                    : `ย้อนหลังทั้งหมด (${dateKeys.length} วัน)`
+                  : `${formatShortDate(startKey, isEn)} – ${formatShortDate(endKey, isEn)} · ${dateKeys.length} ${isEn ? 'days' : 'วัน'}`}
+              </p>
+
+              <div
+                data-no-elderly-wrap="true"
+                className="flex items-center gap-1.5 shrink-0 ml-auto"
+              >
+                <button
+                  type="button"
+                  data-elderly-compact="true"
+                  onClick={() => void handleExportReportCsv()}
+                  title={isEn ? 'Export CSV Report' : 'ส่งออกไฟล์ CSV'}
+                  aria-label={isEn ? 'Export CSV Report' : 'ส่งออกไฟล์ CSV'}
+                  className="w-9 h-9 md:w-auto md:px-3 rounded-full border border-black/10 dark:border-white/15 bg-white dark:bg-[#1B2620] text-[#324039] dark:text-[#C5D1CA] hover:border-[#2F6B4F] text-xs font-semibold inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
+                >
+                  {!isPro ? (
+                    <Lock className="w-3.5 h-3.5 text-[#B87318] dark:text-[#F2C078] shrink-0" />
+                  ) : (
+                    <Download className="w-3.5 h-3.5 text-[#2F6B4F] dark:text-[#7AC49D] shrink-0" />
+                  )}
+                  <span className="hidden md:inline">CSV</span>
+                </button>
+
+                <button
+                  type="button"
+                  data-elderly-compact="true"
+                  onClick={() => void handlePrintOrSharePdfReport()}
+                  title={isEn ? 'Print / Share PDF Report' : 'พิมพ์ / แชร์รายงาน PDF'}
+                  aria-label={isEn ? 'Print / Share PDF Report' : 'พิมพ์ / แชร์รายงาน PDF'}
+                  className="w-9 h-9 md:w-auto md:px-3 rounded-full border border-black/10 dark:border-white/15 bg-white dark:bg-[#1B2620] text-[#324039] dark:text-[#C5D1CA] hover:border-[#2F6B4F] text-xs font-semibold inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
+                >
+                  {!isPro ? (
+                    <Lock className="w-3.5 h-3.5 text-[#B87318] dark:text-[#F2C078] shrink-0" />
+                  ) : (
+                    <Printer className="w-3.5 h-3.5 text-[#2F6B4F] dark:text-[#7AC49D] shrink-0" />
+                  )}
+                  <span className="hidden md:inline">PDF</span>
+                </button>
+
+                <button
+                  type="button"
+                  data-elderly-compact="true"
+                  onClick={togglePinCurrent}
+                  aria-pressed={isCurrentPinned}
+                  title={
+                    isCurrentPinned
+                      ? isEn
+                        ? 'Unpin default view'
+                        : 'เลิกปักหมุดหน้าแรก'
+                      : isEn
+                      ? 'Pin this topic as default'
+                      : 'ปักหมุดหัวข้อนี้เป็นหน้าแรก'
+                  }
+                  aria-label={
+                    isCurrentPinned
+                      ? isEn
+                        ? 'Unpin default view'
+                        : 'ปักหมุดแล้ว (แตะเพื่อเลิกปักหมุด)'
+                      : isEn
+                      ? 'Pin this topic as default'
+                      : 'ปักหมุดหัวข้อนี้เป็นหน้าแรก'
+                  }
+                  className={`w-9 h-9 sm:w-auto sm:px-3 rounded-full border text-xs font-semibold inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 transition-colors ${
+                    isCurrentPinned
+                      ? 'bg-amber-500/14 border-amber-500/45 text-amber-800 dark:text-amber-300'
+                      : 'border-black/10 dark:border-white/15 bg-white dark:bg-[#1B2620] text-[#5E6B63] dark:text-[#98A69D] hover:border-amber-500/40'
+                  }`}
+                >
+                  <Star
+                    className={`w-3.5 h-3.5 shrink-0 ${
+                      isCurrentPinned ? 'fill-amber-500 text-amber-500' : ''
+                    }`}
+                  />
+                  <span className="hidden sm:inline">
+                    {isCurrentPinned
+                      ? isEn
+                        ? 'Pinned'
+                        : 'ปักหมุดแล้ว'
+                      : isEn
+                      ? 'Pin'
+                      : 'ปักหมุด'}
+                  </span>
+                </button>
+              </div>
             </div>
           </div>
 

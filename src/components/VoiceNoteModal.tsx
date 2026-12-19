@@ -10,8 +10,13 @@ import { getLogicalTodayKey } from '../utils/logicalDate';
 import {
   SMART_VOICE_CATEGORY_META,
   WORK_VOICE_REGEX,
+  cleanShoppingTitle,
+  cleanTodoTitle,
+  detectShoppingScope,
+  inferShoppingCategory,
   mapSmartCategoryToBuJoMeta,
   parseSmartVoiceTranscript,
+  splitIntoClauses,
   type ParsedVoiceItem,
   type SmartVoiceCategory,
 } from '../utils/smartVoiceParser';
@@ -52,11 +57,31 @@ import type {
   BuJoRecurrenceEndType,
   BuJoRecurrenceFreq,
   FinanceTransaction,
+  ShoppingCategory,
+  ShoppingScope,
+  TodoPriority,
 } from '../types/journal';
+
+export interface VoiceShoppingDraft {
+  name: string;
+  estimatedPrice?: number;
+  category: ShoppingCategory;
+  scope: ShoppingScope;
+}
+
+export interface VoiceTodoDraft {
+  title: string;
+  dueDate?: string;
+  reminderTime?: string;
+  priority?: TodoPriority;
+  tags?: string[];
+}
 
 export interface VoiceBatchPayload {
   entries: Omit<BuJoEntry, 'id' | 'createdAt' | 'status'>[];
   transactions: Omit<FinanceTransaction, 'id'>[];
+  shoppingItems: VoiceShoppingDraft[];
+  todoItems: VoiceTodoDraft[];
   summaryCategories: SmartVoiceCategory[];
 }
 
@@ -110,26 +135,42 @@ function getSpeechRecognitionCtor(): SpeechRecognitionCtor | null {
   return win.SpeechRecognition || win.webkitSpeechRecognition || null;
 }
 
-type VoiceMode = 'auto' | 'note' | 'task' | 'idea' | 'dream';
+type VoiceMode = 'auto' | 'shopping' | 'task' | 'note' | 'idea' | 'dream';
 
 const VOICE_MODES: { id: VoiceMode; emoji: string; labelTh: string; labelEn: string }[] = [
   { id: 'auto', emoji: '✨', labelTh: 'อัตโนมัติ (AI)', labelEn: 'Auto (AI)' },
+  { id: 'shopping', emoji: '🛒', labelTh: 'ช้อปปิ้งลิสต์', labelEn: 'Shopping List' },
+  { id: 'task', emoji: '✅', labelTh: 'To-Do List', labelEn: 'To-Do List' },
   { id: 'note', emoji: '📝', labelTh: 'โน้ต', labelEn: 'Note' },
-  { id: 'task', emoji: '✅', labelTh: 'งาน', labelEn: 'Task' },
   { id: 'idea', emoji: '💡', labelTh: 'ไอเดีย', labelEn: 'Idea' },
   { id: 'dream', emoji: '🌙', labelTh: 'ความฝัน', labelEn: 'Dream' },
 ];
 
 const OVERRIDE_CATEGORIES: SmartVoiceCategory[] = [
+  'shopping',
+  'task',
   'expense',
   'income',
-  'task',
   'event',
   'meal',
   'note',
   'idea',
   'dream',
 ];
+
+const SHOPPING_CATEGORY_LABELS: Record<ShoppingCategory, { emoji: string; th: string; en: string }> = {
+  home: { emoji: '🏠', th: 'ของใช้ในบ้าน', en: 'Home' },
+  food: { emoji: '🍎', th: 'อาหารและเครื่องดื่ม', en: 'Food & Drinks' },
+  cat: { emoji: '🐱', th: 'ของใช้น้องแมว', en: 'Cat Supplies' },
+  other: { emoji: '📦', th: 'อื่นๆ', en: 'Other' },
+};
+
+function inferTodoPriorityFromText(text: string): TodoPriority {
+  if (/(?:ด่วน|เร่งด่วน|สำคัญมาก|วันนี้ต้องเสร็จ|urgent|asap|high priority)/i.test(text)) {
+    return 'high';
+  }
+  return 'medium';
+}
 
 export const VoiceNoteModal: React.FC<VoiceNoteModalProps> = ({
   isOpen,
@@ -156,6 +197,8 @@ export const VoiceNoteModal: React.FC<VoiceNoteModalProps> = ({
   const [nativeSpeechReady, setNativeSpeechReady] = useState(false);
   const [openingSettings, setOpeningSettings] = useState(false);
   const [categoryOverrides, setCategoryOverrides] = useState<Record<string, SmartVoiceCategory>>({});
+  const [shoppingScopeOverrides, setShoppingScopeOverrides] = useState<Record<string, ShoppingScope>>({});
+  const [manualShoppingScope, setManualShoppingScope] = useState<ShoppingScope | null>(null);
   const [removedIds, setRemovedIds] = useState<string[]>([]);
   const [tagOverrides, setTagOverrides] = useState<Record<string, string[]>>({});
   const [scheduleOverrides, setScheduleOverrides] = useState<
@@ -224,6 +267,8 @@ export const VoiceNoteModal: React.FC<VoiceNoteModalProps> = ({
       isSavingRef.current = false;
       setVoiceMode('auto');
       setCategoryOverrides({});
+      setShoppingScopeOverrides({});
+      setManualShoppingScope(null);
       setRemovedIds([]);
       setTagOverrides({});
       setScheduleOverrides({});
@@ -300,9 +345,35 @@ export const VoiceNoteModal: React.FC<VoiceNoteModalProps> = ({
       .filter((item) => !removedIds.includes(item.id))
       .map((item) => {
         const override = categoryOverrides[item.id];
-        return override ? { ...item, category: override } : item;
+        const nextCat = override || item.category;
+        const sourceRaw = item.rawContent || item.content;
+        const scopeOverride = shoppingScopeOverrides[item.id];
+        if (nextCat === 'shopping') {
+          return {
+            ...item,
+            category: 'shopping',
+            content: cleanShoppingTitle(sourceRaw),
+            shoppingScope: scopeOverride || item.shoppingScope || detectShoppingScope(sourceRaw),
+            shoppingCategory: item.shoppingCategory || inferShoppingCategory(sourceRaw),
+          };
+        }
+        if (nextCat === 'task') {
+          return {
+            ...item,
+            category: 'task',
+            content: cleanTodoTitle(sourceRaw),
+          };
+        }
+        if (override && override !== item.category) {
+          return {
+            ...item,
+            category: override,
+            content: sourceRaw,
+          };
+        }
+        return item;
       });
-  }, [voiceMode, combinedText, language, removedIds, categoryOverrides]);
+  }, [voiceMode, combinedText, language, removedIds, categoryOverrides, shoppingScopeOverrides]);
 
   const todayKey = getLogicalTodayKey();
 
@@ -344,6 +415,7 @@ export const VoiceNoteModal: React.FC<VoiceNoteModalProps> = ({
   );
 
   const computeAutoTagsForItem = (item: ParsedVoiceItem): string[] => {
+    if (item.category === 'shopping') return [];
     const meta = mapSmartCategoryToBuJoMeta(item.category, item.content);
     const validAmount = item.amount && item.amount > 0 ? item.amount : undefined;
     const schedule = getEffectiveScheduleForItem(item);
@@ -413,7 +485,7 @@ export const VoiceNoteModal: React.FC<VoiceNoteModalProps> = ({
   };
 
   const computeManualAutoTags = (): string[] => {
-    if (voiceMode === 'auto' || !combinedText.trim()) return [];
+    if (voiceMode === 'auto' || voiceMode === 'shopping' || !combinedText.trim()) return [];
     const entryType: BuJoEntryType = voiceMode;
     const folder =
       entryType === 'task'
@@ -441,6 +513,33 @@ export const VoiceNoteModal: React.FC<VoiceNoteModalProps> = ({
 
   const effectiveManualTags =
     manualTagOverrides !== null ? manualTagOverrides : computeManualAutoTags();
+
+  const manualShoppingDrafts = useMemo<VoiceShoppingDraft[]>(() => {
+    if (voiceMode !== 'shopping' || !combinedText.trim()) return [];
+    const clauses = splitIntoClauses(combinedText.trim());
+    return clauses
+      .map((clause) => {
+        const parsed = parseSmartVoiceTranscript(clause, language)[0];
+        const name = cleanShoppingTitle(clause);
+        return {
+          name,
+          estimatedPrice: parsed?.amount && parsed.amount > 0 ? parsed.amount : undefined,
+          category: inferShoppingCategory(clause),
+          scope: manualShoppingScope || detectShoppingScope(clause),
+        };
+      })
+      .filter((d) => d.name.trim().length > 0);
+  }, [voiceMode, combinedText, language, manualShoppingScope]);
+
+  const manualTaskPreview = useMemo(() => {
+    if (voiceMode !== 'task' || !combinedText.trim()) return null;
+    const parsed = parseSmartVoiceTranscript(combinedText.trim(), language)[0];
+    return {
+      title: cleanTodoTitle(combinedText.trim()),
+      dueDate: parsed?.reminderDate,
+      reminderTime: parsed?.reminderTime,
+    };
+  }, [voiceMode, combinedText, language]);
 
   if (!isOpen) return null;
 
@@ -1006,6 +1105,8 @@ export const VoiceNoteModal: React.FC<VoiceNoteModalProps> = ({
 
       const entries: Omit<BuJoEntry, 'id' | 'createdAt' | 'status'>[] = [];
       const transactions: Omit<FinanceTransaction, 'id'>[] = [];
+      const shoppingItems: VoiceShoppingDraft[] = [];
+      const todoItems: VoiceTodoDraft[] = [];
       const summaryCategories: SmartVoiceCategory[] = [];
 
       itemsToSave.forEach((item) => {
@@ -1018,6 +1119,43 @@ export const VoiceNoteModal: React.FC<VoiceNoteModalProps> = ({
             amount: item.amount,
             category: 'รายรับ',
             note: item.content,
+          });
+          return;
+        }
+
+        if (item.category === 'shopping') {
+          const sourceRaw = item.rawContent || item.content;
+          const cleanName = cleanShoppingTitle(item.content || sourceRaw);
+          if (cleanName) {
+            shoppingItems.push({
+              name: cleanName,
+              estimatedPrice: item.amount && item.amount > 0 ? item.amount : undefined,
+              category: item.shoppingCategory || inferShoppingCategory(sourceRaw),
+              scope:
+                shoppingScopeOverrides[item.id] ||
+                item.shoppingScope ||
+                detectShoppingScope(sourceRaw),
+            });
+          }
+          return;
+        }
+
+        const schedule = getEffectiveScheduleForItem(item);
+        const hasReminder = schedule.reminderEnabled;
+        const isRepeating = hasReminder && schedule.recurrenceFreq !== 'none';
+        const resolvedDate = schedule.reminderDate || item.reminderDate || todayKey;
+        const resolvedTime = schedule.reminderTime || item.reminderTime || '08:00';
+
+        // Direct To-Do List sync into state.todoList (for standard tasks; recurring tasks stay in BuJo recurrence engine)
+        if (item.category === 'task' && !isRepeating) {
+          const cleanTitle = cleanTodoTitle(item.content);
+          const effectiveTags = getEffectiveTagsForItem(item).filter((t) => t !== 'บันทึกเสียง');
+          todoItems.push({
+            title: cleanTitle,
+            dueDate: hasReminder || item.reminderDate ? resolvedDate : undefined,
+            reminderTime: hasReminder ? resolvedTime : undefined,
+            priority: inferTodoPriorityFromText(cleanTitle),
+            tags: effectiveTags.length > 0 ? effectiveTags : undefined,
           });
           return;
         }
@@ -1039,12 +1177,6 @@ export const VoiceNoteModal: React.FC<VoiceNoteModalProps> = ({
         const tags = Array.from(
           new Set(effectiveTags.length > 0 ? effectiveTags : ['บันทึกเสียง'])
         );
-
-        const schedule = getEffectiveScheduleForItem(item);
-        const hasReminder = schedule.reminderEnabled;
-        const isRepeating = hasReminder && schedule.recurrenceFreq !== 'none';
-        const resolvedDate = schedule.reminderDate || item.reminderDate || todayKey;
-        const resolvedTime = schedule.reminderTime || item.reminderTime || '08:00';
 
         entries.push({
           date: resolvedDate,
@@ -1081,25 +1213,77 @@ export const VoiceNoteModal: React.FC<VoiceNoteModalProps> = ({
       });
 
       if (onSaveBatch) {
-        onSaveBatch({ entries, transactions, summaryCategories });
+        onSaveBatch({
+          entries,
+          transactions,
+          shoppingItems,
+          todoItems,
+          summaryCategories,
+        });
       } else {
         entries.forEach((entry) => onSave(entry));
       }
+    } else if (voiceMode === 'shopping') {
+      const drafts: VoiceShoppingDraft[] =
+        manualShoppingDrafts.length > 0
+          ? manualShoppingDrafts
+          : [
+              {
+                name: cleanShoppingTitle(clean),
+                category: inferShoppingCategory(clean),
+                scope: manualShoppingScope || detectShoppingScope(clean),
+              },
+            ];
+      if (onSaveBatch) {
+        onSaveBatch({
+          entries: [],
+          transactions: [],
+          shoppingItems: drafts,
+          todoItems: [],
+          summaryCategories: drafts.map(() => 'shopping'),
+        });
+      }
+    } else if (voiceMode === 'task') {
+      const parsed = parseSmartVoiceTranscript(clean, language)[0];
+      const cleanTitle = cleanTodoTitle(clean);
+      const tags = effectiveManualTags.filter((t) => t !== 'บันทึกเสียง');
+      const hasTime = Boolean(parsed?.reminderTime);
+      const dueDate = parsed?.reminderDate || (hasTime ? todayKey : undefined);
+      if (onSaveBatch) {
+        onSaveBatch({
+          entries: [],
+          transactions: [],
+          shoppingItems: [],
+          todoItems: [
+            {
+              title: cleanTitle,
+              dueDate,
+              reminderTime: parsed?.reminderTime,
+              priority: inferTodoPriorityFromText(cleanTitle),
+              tags: tags.length > 0 ? tags : undefined,
+            },
+          ],
+          summaryCategories: ['task'],
+        });
+      } else {
+        onSave({
+          date: dueDate || todayKey,
+          type: 'task',
+          content: cleanTitle,
+          topic: 'งาน',
+          folder: 'งาน',
+          tags: tags.length > 0 ? tags : ['งาน'],
+          dimension: inferDimensionFromFolder('งาน'),
+        });
+      }
     } else {
       const entryType: BuJoEntryType = voiceMode;
-      const folder =
-        entryType === 'task'
-          ? 'งาน'
-          : entryType === 'idea'
-          ? 'คลังไอเดีย'
-          : 'หน้าหลัก';
+      const folder = entryType === 'idea' ? 'คลังไอเดีย' : 'หน้าหลัก';
       const topic =
         entryType === 'idea'
           ? 'ไอเดีย'
           : entryType === 'dream'
           ? 'ความฝัน'
-          : entryType === 'task'
-          ? 'งาน'
           : 'บันทึกเสียง';
       const tags = Array.from(
         new Set(effectiveManualTags.length > 0 ? effectiveManualTags : ['บันทึกเสียง'])
@@ -1118,6 +1302,8 @@ export const VoiceNoteModal: React.FC<VoiceNoteModalProps> = ({
     setTranscript('');
     setInterimText('');
     setCategoryOverrides({});
+    setShoppingScopeOverrides({});
+    setManualShoppingScope(null);
     setRemovedIds([]);
     setTagOverrides({});
     setScheduleOverrides({});
@@ -1295,8 +1481,16 @@ export const VoiceNoteModal: React.FC<VoiceNoteModalProps> = ({
                     : 'แตะปุ่มสีแดงอีกครั้งเมื่อพูดจบเพื่อถอดความด้วย Gemini AI'
                   : voiceMode === 'auto'
                   ? isEn
-                    ? 'Try: "Coffee 80 baht, drank 2 glasses of water, report at 5pm"'
-                    : 'ตัวอย่าง: "ซื้อกาแฟ 80 บาท ดื่มน้ำ 2 แก้ว แล้วอย่าลืมส่งรายงาน 5 โมงเย็น"'
+                    ? 'Try: "Buy fabric softener, submit report at 5pm, and drink 2 glasses of water"'
+                    : 'ตัวอย่าง: "ซื้อน้ำยาปรับผ้านุ่ม ส่งรายงาน 5 โมงเย็น และดื่มน้ำ 2 แก้ว"'
+                  : voiceMode === 'shopping'
+                  ? isEn
+                    ? 'Try: "Buy fabric softener" or "Out of milk for family"'
+                    : 'ตัวอย่าง: "ซื้อน้ำยาปรับผ้านุ่ม" หรือ "ของหมด นมสดของบ้าน"'
+                  : voiceMode === 'task'
+                  ? isEn
+                    ? 'Try: "Submit report at 5pm" or "Clear emails tomorrow"'
+                    : 'ตัวอย่าง: "ส่งรายงาน 5 โมงเย็น" หรือ "เคลียร์อีเมลพรุ่งนี้"'
                   : isEn
                   ? isNativeRuntime
                     ? 'Language: English (US) · Google Speech'
@@ -1364,6 +1558,8 @@ export const VoiceNoteModal: React.FC<VoiceNoteModalProps> = ({
                   setInterimText('');
                   setTranscriptionBadge(null);
                   setCategoryOverrides({});
+                  setShoppingScopeOverrides({});
+                  setManualShoppingScope(null);
                   setRemovedIds([]);
                   setScheduleOverrides({});
                   setEditingScheduleItemId(null);
@@ -1414,8 +1610,16 @@ export const VoiceNoteModal: React.FC<VoiceNoteModalProps> = ({
             placeholder={
               voiceMode === 'auto'
                 ? isEn
-                  ? 'Speak or type notes, tasks, expenses...'
-                  : 'พูดหรือพิมพ์บันทึก งาน รายจ่าย...'
+                  ? 'Speak or type shopping items, to-do tasks, expenses, notes...'
+                  : 'พูดหรือพิมพ์ช้อปปิ้งลิสต์ To-Do List รายจ่าย หรือบันทึก...'
+                : voiceMode === 'shopping'
+                ? isEn
+                  ? 'e.g. Fabric softener, milk for family...'
+                  : 'เช่น ซื้อน้ำยาปรับผ้านุ่ม, นมสดของบ้าน...'
+                : voiceMode === 'task'
+                ? isEn
+                  ? 'e.g. Submit report at 5pm...'
+                  : 'เช่น ส่งรายงาน 5 โมงเย็น, เคลียร์อีเมลพรุ่งนี้...'
                 : isEn
                 ? 'Your spoken words appear here...'
                 : 'ข้อความที่พูดจะปรากฏตรงนี้...'
@@ -1504,8 +1708,58 @@ export const VoiceNoteModal: React.FC<VoiceNoteModalProps> = ({
                       </select>
                     </div>
 
-                    {/* Row 3: Interactive Amount, Date, Time & Recurrence Badges (Tap time/repeat to edit inline!) */}
-                    {item.category !== 'income' ? (
+                    {/* Row 3: Interactive Shopping Scope / Amount / Date / Time & Recurrence Badges */}
+                    {item.category === 'shopping' ? (
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {(() => {
+                          const effectiveScope: ShoppingScope =
+                            shoppingScopeOverrides[item.id] ||
+                            item.shoppingScope ||
+                            detectShoppingScope(item.rawContent || item.content);
+                          const shopCat: ShoppingCategory =
+                            item.shoppingCategory ||
+                            inferShoppingCategory(item.rawContent || item.content);
+                          const catMeta = SHOPPING_CATEGORY_LABELS[shopCat];
+                          return (
+                            <>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setShoppingScopeOverrides((prev) => ({
+                                    ...prev,
+                                    [item.id]: effectiveScope === 'family' ? 'personal' : 'family',
+                                  }))
+                                }
+                                className={`inline-flex items-center gap-1 min-h-[30px] px-2.5 rounded-lg border text-xs font-semibold transition-colors ${
+                                  effectiveScope === 'family'
+                                    ? 'bg-amber-500/12 border-amber-500/30 text-amber-800 dark:text-amber-300'
+                                    : 'bg-teal-500/10 border-teal-500/25 text-teal-800 dark:text-teal-300'
+                                }`}
+                              >
+                                <span>
+                                  {effectiveScope === 'family'
+                                    ? isEn
+                                      ? '🏠 Family Shared'
+                                      : '🏠 ส่วนกลาง (บ้าน)'
+                                    : isEn
+                                    ? '👤 Personal'
+                                    : '👤 ส่วนตัว'}
+                                </span>
+                              </button>
+                              <span className="inline-flex items-center gap-1 min-h-[30px] px-2.5 rounded-lg bg-black/5 dark:bg-white/8 text-[#324039] dark:text-[#C5D1CA] text-xs font-medium">
+                                <span>{catMeta.emoji}</span>
+                                <span>{isEn ? catMeta.en : catMeta.th}</span>
+                              </span>
+                              {item.amount && item.amount > 0 && (
+                                <span className="inline-flex items-center min-h-[30px] px-2.5 rounded-lg bg-[#2F6B4F]/10 text-[#2F6B4F] dark:text-[#7AC49D] font-mono-num font-semibold text-xs">
+                                  ~฿{item.amount.toLocaleString(isEn ? 'en-US' : 'th-TH')}
+                                </span>
+                              )}
+                            </>
+                          );
+                        })()}
+                      </div>
+                    ) : item.category !== 'income' ? (
                       <div className="flex flex-wrap items-center gap-1.5">
                         {item.amount && (
                           <span className="inline-flex items-center min-h-[30px] px-2.5 rounded-lg bg-[#2F6B4F]/10 text-[#2F6B4F] dark:text-[#7AC49D] font-mono-num font-semibold text-xs">
@@ -1606,7 +1860,7 @@ export const VoiceNoteModal: React.FC<VoiceNoteModalProps> = ({
                     )}
 
                     {/* Inline Reminder & Recurrence Editor when user taps time/repeat chip */}
-                    {isEditingSchedule && item.category !== 'income' && (
+                    {isEditingSchedule && item.category !== 'income' && item.category !== 'shopping' && (
                       <div className="w-full space-y-2.5 pt-1">
                         <label className="block w-full space-y-1 text-xs">
                           <span className="text-[#5E6B63] dark:text-[#98A69D] font-medium">
@@ -1654,8 +1908,8 @@ export const VoiceNoteModal: React.FC<VoiceNoteModalProps> = ({
                       </div>
                     )}
 
-                    {/* Auto-Inferred Editable #Tags Row */}
-                    {item.category !== 'income' && (
+                    {/* Auto-Inferred Editable #Tags Row (hidden for income & shopping to prevent unrelated #สุขภาพ/#การเงิน tags) */}
+                    {item.category !== 'income' && item.category !== 'shopping' && (
                       <div className="flex flex-wrap items-center gap-1.5 pt-1.5 border-t border-black/5 dark:border-white/8">
                         <Hash className="w-3 h-3 text-[#2F6B4F] dark:text-[#7AC49D] shrink-0" />
                         {itemTags.map((tg) => (
@@ -1724,7 +1978,83 @@ export const VoiceNoteModal: React.FC<VoiceNoteModalProps> = ({
           </div>
         )}
 
-        {voiceMode !== 'auto' && combinedText.trim() && (
+        {voiceMode === 'shopping' && manualShoppingDrafts.length > 0 && (
+          <div className="rounded-2xl bg-teal-500/8 dark:bg-teal-500/10 border border-teal-500/25 p-3 space-y-2">
+            <div className="flex items-center justify-between gap-2 text-xs font-semibold text-teal-800 dark:text-teal-300">
+              <span>
+                🛒{' '}
+                {isEn
+                  ? `Shopping List (${manualShoppingDrafts.length} ${manualShoppingDrafts.length === 1 ? 'item' : 'items'})`
+                  : `จะบันทึกลงช้อปปิ้งลิสต์ (${manualShoppingDrafts.length} รายการ)`}
+              </span>
+              <button
+                type="button"
+                onClick={() => {
+                  const current = manualShoppingScope || detectShoppingScope(combinedText);
+                  setManualShoppingScope(current === 'family' ? 'personal' : 'family');
+                }}
+                className="min-h-[28px] px-2.5 rounded-lg bg-white dark:bg-[#17211C] border border-teal-500/30 text-[11px] font-semibold text-teal-800 dark:text-teal-300"
+              >
+                {(manualShoppingScope || detectShoppingScope(combinedText)) === 'family'
+                  ? isEn
+                    ? '🏠 Family Shared'
+                    : '🏠 ส่วนกลาง (บ้าน)'
+                  : isEn
+                  ? '👤 Personal'
+                  : '👤 ส่วนตัว'}
+              </button>
+            </div>
+            <div className="space-y-1.5">
+              {manualShoppingDrafts.map((d, idx) => {
+                const catMeta = SHOPPING_CATEGORY_LABELS[d.category];
+                return (
+                  <div
+                    key={`${d.name}-${idx}`}
+                    className="rounded-xl bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 px-3 py-2 flex items-center justify-between gap-2 text-xs"
+                  >
+                    <span className="font-medium text-[#1A2620] dark:text-[#E8ECE9] break-words">
+                      {d.name}
+                    </span>
+                    <span className="shrink-0 text-[11px] text-[#5E6B63] dark:text-[#98A69D]">
+                      {catMeta.emoji} {isEn ? catMeta.en : catMeta.th}
+                      {d.estimatedPrice
+                        ? ` · ~฿${d.estimatedPrice.toLocaleString(isEn ? 'en-US' : 'th-TH')}`
+                        : ''}
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
+        {voiceMode === 'task' && manualTaskPreview && (
+          <div className="rounded-2xl bg-[#F4F9F6] dark:bg-[#121D18] border border-[#2F6B4F]/25 p-3 space-y-1.5">
+            <div className="text-xs font-semibold text-[#2F6B4F] dark:text-[#7AC49D]">
+              ✅ {isEn ? 'Will save directly to To-Do List' : 'จะบันทึกลง To-Do List โดยตรง'}
+            </div>
+            <div className="text-sm font-medium text-[#1A2620] dark:text-[#E8ECE9] break-words">
+              {manualTaskPreview.title}
+            </div>
+            {(manualTaskPreview.dueDate || manualTaskPreview.reminderTime) && (
+              <div className="flex flex-wrap items-center gap-1.5 text-xs">
+                {manualTaskPreview.dueDate && (
+                  <span className="inline-flex items-center px-2 py-0.5 rounded-lg bg-sky-500/10 text-sky-800 dark:text-sky-200 font-mono-num">
+                    📅 {manualTaskPreview.dueDate}
+                  </span>
+                )}
+                {manualTaskPreview.reminderTime && (
+                  <span className="inline-flex items-center px-2 py-0.5 rounded-lg bg-[#2F6B4F]/12 text-[#2F6B4F] dark:text-[#7AC49D] font-mono-num font-semibold">
+                    ⏰ {manualTaskPreview.reminderTime}
+                    {isEn ? '' : ' น.'}
+                  </span>
+                )}
+              </div>
+            )}
+          </div>
+        )}
+
+        {voiceMode !== 'auto' && voiceMode !== 'shopping' && combinedText.trim() && (
           <div className="rounded-2xl bg-[#FAF8F4] dark:bg-white/5 border border-black/8 dark:border-white/10 p-2.5 space-y-1.5">
             <div className="flex items-center gap-1 text-[11px] font-medium text-[#5E6B63] dark:text-[#98A69D]">
               <Hash className="w-3 h-3 text-[#2F6B4F] dark:text-[#7AC49D]" />
@@ -1817,6 +2147,14 @@ export const VoiceNoteModal: React.FC<VoiceNoteModalProps> = ({
               ? isEn
                 ? 'Transcribing audio...'
                 : 'กำลังถอดความเสียง...'
+              : voiceMode === 'shopping'
+              ? isEn
+                ? 'Add to Shopping List'
+                : 'บันทึกลงช้อปปิ้งลิสต์'
+              : voiceMode === 'task'
+              ? isEn
+                ? 'Add to To-Do List'
+                : 'บันทึกลง To-Do List'
               : voiceMode === 'auto' && autoParsedItems.length > 1
               ? isEn
                 ? `Save ${autoParsedItems.length} Items`

@@ -11,9 +11,12 @@ import type {
   BuJoRecurrenceEndType,
   BuJoRecurrenceFreq,
   LifeDimension,
+  ShoppingCategory,
+  ShoppingScope,
 } from '../types/journal';
 
 export type SmartVoiceCategory =
+  | 'shopping'
   | 'expense'
   | 'income'
   | 'task'
@@ -27,8 +30,11 @@ export interface ParsedVoiceItem {
   id: string;
   category: SmartVoiceCategory;
   content: string;
+  rawContent?: string;
   amount?: number;
   expenseCategory?: string;
+  shoppingScope?: ShoppingScope;
+  shoppingCategory?: ShoppingCategory;
   reminderDate?: string;
   reminderTime?: string;
   remindBeforeMinutes?: number;
@@ -48,6 +54,13 @@ export const SMART_VOICE_CATEGORY_META: Record<
     badgeClass: string;
   }
 > = {
+  shopping: {
+    emoji: '🛒',
+    labelTh: 'ช้อปปิ้งลิสต์',
+    labelEn: 'Shopping List',
+    badgeClass:
+      'bg-teal-500/12 text-teal-800 dark:text-teal-300 border-teal-500/25',
+  },
   expense: {
     emoji: '💸',
     labelTh: 'รายจ่าย',
@@ -64,8 +77,8 @@ export const SMART_VOICE_CATEGORY_META: Record<
   },
   task: {
     emoji: '✅',
-    labelTh: 'งาน',
-    labelEn: 'Task',
+    labelTh: 'To-Do List',
+    labelEn: 'To-Do List',
     badgeClass:
       'bg-[#2F6B4F]/12 text-[#2F6B4F] dark:text-[#7AC49D] border-[#2F6B4F]/25',
   },
@@ -412,6 +425,109 @@ function extractMoneyAmount(text: string): number | undefined {
   return undefined;
 }
 
+export function detectShoppingScope(text: string): ShoppingScope {
+  if (
+    /(?:ของบ้าน|ของส่วนกลาง|ส่วนกลาง|ของใช้ในบ้าน|ซื้อเข้าบ้าน|เข้าบ้าน|สำหรับบ้าน|ของครอบครัว|ในบ้าน|\bfamily\b|\bhousehold\b|\bshared\b)/i.test(
+      text
+    )
+  ) {
+    return 'family';
+  }
+  return 'personal';
+}
+
+export function inferShoppingCategory(text: string): ShoppingCategory {
+  if (
+    /(?:แมว|ทรายแมว|อาหารเม็ด|อาหารเปียก|ขนมแมว|แมวเลีย|กระบะทราย|ของเล่นแมว|แชมพูแมว|ปลอกคอ|สัตว์เลี้ยง|\bcat\b|\blitter\b|\bkibble\b|\bpet\b)/i.test(
+      text
+    )
+  ) {
+    return 'cat';
+  }
+  if (
+    /(?:ข้าวสาร|ข้าว|นม|ไข่|ขนม|ผลไม้|ผัก|เนื้อ|หมู|ไก่|ปลา|กุ้ง|น้ำดื่ม|น้ำเปล่า|กาแฟ|ชา|เครื่องดื่ม|อาหาร|ซอส|น้ำปลา|ซีอิ๊ว|น้ำมันพืช|น้ำตาล|ขนมปัง|โยเกิร์ต|ไอติม|ไอศกรีม|เบเกอรี่|เนย|ชีส|\bmilk\b|\begg\b|\bbread\b|\bfruit\b|\bveg|\bsnack\b|\bcoffee\b|\btea\b|\bdrink\b|\bfood\b|\bgrocery\b)/i.test(
+      text
+    )
+  ) {
+    return 'food';
+  }
+  if (
+    /(?:น้ำยา|ผงซักฟอก|ปรับผ้านุ่ม|ล้างจาน|ถูพื้น|ล้างห้องน้ำ|ซักผ้า|สบู่|ครีมอาบน้ำ|แชมพู|ยาสระผม|ยาสีฟัน|แปรงสีฟัน|ทิชชู่|กระดาษชำระ|ถุงขยะ|ฟองน้ำ|ไม้กวาด|หลอดไฟ|ถ่าน|ของใช้|detergent|softener|soap|shampoo|tissue|toothpaste|cleaner|sponge)/i.test(
+      text
+    )
+  ) {
+    return 'home';
+  }
+  return 'other';
+}
+
+export function cleanShoppingTitle(raw: string): string {
+  const original = raw.trim();
+  if (!original) return original;
+
+  let cleaned = original;
+  // Strip repeated command prefixes like "เพิ่ม Shopping List ซื้อน้ำยาปรับผ้านุ่ม" or "ของหมด ต้องซื้อนมสด"
+  for (let i = 0; i < 3; i++) {
+    const next = cleaned
+      .replace(
+        /^(?:ช่วย|ฝาก|จด|ใส่|บันทึก|ลง)?\s*(?:เพิ่ม|เข้า|ลง)?\s*(?:ใน|เข้า)?\s*(?:ช้อปปิ้งลิสต์|ช้อปปิ้ง|shopping\s*list|shopping)\s*(?:หน่อย|ด้วย|ให้หน่อย|ว่า|:|-|–)?\s*/i,
+        ''
+      )
+      .replace(
+        /^(?:ของหมดแล้ว|ของหมด|หมดแล้ว|หมด)\s*(?:ต้องซื้อ|ซื้อ|คือ|:|-|–)?\s*/i,
+        ''
+      )
+      .replace(
+        /^(?:อย่าลืม|ต้อง|ไป|แวะ|ช่วย|ฝาก)?\s*(?:ต้องซื้อ|ซื้อของเข้าบ้าน|ซื้อเข้าบ้าน|ซื้อ|add\s+to\s+shopping\s*list|need\s+to\s+buy|buy)\s*(?:ของ|:|-|–)?\s*/i,
+        ''
+      )
+      .replace(/^[,.;:\-–—•\s]+|[,.;:\-–—\s]+$/g, '')
+      .trim();
+    if (next === cleaned) break;
+    if (next.length >= 2) {
+      cleaned = next;
+    } else {
+      break;
+    }
+  }
+
+  // Strip trailing scope tags when item name still has substance
+  const withoutScope = cleaned
+    .replace(
+      /\s*(?:ของบ้าน|ของส่วนกลาง|ส่วนกลาง|เข้าบ้าน|ของใช้ในบ้าน|สำหรับบ้าน|ของครอบครัว|\bfor\s+(?:family|home|house)\b)\s*$/i,
+      ''
+    )
+    .trim();
+  if (withoutScope.length >= 2) {
+    cleaned = withoutScope;
+  }
+
+  // Strip trailing explicit price suffix (amount is preserved separately as estimatedPrice)
+  const withoutPrice = cleaned
+    .replace(/\s*(?:ราคา\s*|ประมาณ\s*)?(?:฿|THB|\$)?\s*[0-9][0-9,]*(?:\.[0-9]{1,2})?\s*(?:บาท|บ\.|baht|thb|฿)\s*$/i, '')
+    .trim();
+  if (withoutPrice.length >= 2) {
+    cleaned = withoutPrice;
+  }
+
+  return cleaned.length >= 2 ? cleaned : original;
+}
+
+export function cleanTodoTitle(raw: string): string {
+  const original = raw.trim();
+  if (!original) return original;
+
+  const cleaned = original
+    .replace(
+      /^(?:ช่วย|ฝาก|จด|ใส่|บันทึก)?\s*(?:เพิ่ม|สร้าง|ใส่|ลง)?\s*(?:ใน|เข้า)?\s*(?:to-?do\s*list|to-?do|ทูดูลิสต์|ทูดู)\s*(?:หน่อย|ด้วย|ให้หน่อย|ว่า|:|-|–)?\s*/i,
+      ''
+    )
+    .replace(/^[,.;:\-–—•\s]+|[,.;:\-–—\s]+$/g, '')
+    .trim();
+
+  return cleaned.length >= 2 ? cleaned : original;
+}
+
 function cleanClause(raw: string): string {
   return raw
     .replace(
@@ -422,7 +538,7 @@ function cleanClause(raw: string): string {
     .trim();
 }
 
-function splitIntoClauses(rawText: string): string[] {
+export function splitIntoClauses(rawText: string): string[] {
   const normalized = rawText.replace(/\r\n/g, '\n').trim();
   if (!normalized) return [];
 
@@ -433,31 +549,47 @@ function splitIntoClauses(rawText: string): string[] {
     .replace(/[;]/g, ' ||| ')
     // Strong Thai connectors between separate thoughts
     .replace(
-      /\s*(?:แล้วก็|และก็|แล้วอย่าลืม|และอย่าลืม|นอกจากนี้|อีกอย่างคือ|อีกอย่าง|ส่วนเรื่อง|ส่วนไอเดีย|ส่วนงาน|ส่วนรายจ่าย|ส่วนพรุ่งนี้|แล้วพรุ่งนี้)\s*/g,
+      /\s*(?:แล้วก็|และก็|แล้วอย่าลืม|และอย่าลืม|นอกจากนี้|อีกอย่างคือ|อีกอย่าง|ส่วนเรื่อง|ส่วนไอเดีย|ส่วนงาน|ส่วนรายจ่าย|ส่วนช้อปปิ้ง|ส่วนพรุ่งนี้|แล้วพรุ่งนี้)\s*/g,
       (m) => {
         if (/อย่าลืม/.test(m)) return ' ||| อย่าลืม';
         if (/ไอเดีย/.test(m)) return ' ||| ไอเดีย';
         if (/งาน/.test(m)) return ' ||| งาน';
         if (/รายจ่าย/.test(m)) return ' ||| รายจ่าย';
+        if (/ช้อปปิ้ง/.test(m)) return ' ||| ช้อปปิ้ง';
         if (/พรุ่งนี้/.test(m)) return ' ||| พรุ่งนี้';
         return ' ||| ';
       }
     )
     // Split after "บาท" when followed by a new action/intent verb
     .replace(
-      /(บาท|บ\.|baht)\s*(?:แล้ว|และ|กับ|ส่วน)?\s*(?=(?:ซื้อ|จ่าย|กิน|ทาน|ต้อง|อย่าลืม|แจ้งเตือน|เตือน|นัด|ประชุม|โทร|ส่ง|ไป|ฝัน|ไอเดีย|อยาก|ได้รับ|ได้เงิน|เงินเข้า|โอน|ค่า|มื้อ|วันนี้|พรุ่งนี้|บันทึก|โน้ต|note|task|buy|bought|paid|spent|need|remember|don't forget|remind|meeting|idea|dream))/gi,
+      /(บาท|บ\.|baht)\s*(?:แล้ว|และ|กับ|ส่วน)?\s*(?=(?:ซื้อ|จ่าย|กิน|ทาน|ดื่มน้ำ|กินน้ำ|ต้อง|อย่าลืม|แจ้งเตือน|เตือน|นัด|ประชุม|โทร|ส่ง|เคลียร์|ไป|ฝัน|ไอเดีย|อยาก|ได้รับ|ได้เงิน|เงินเข้า|โอน|ค่า|มื้อ|วันนี้|พรุ่งนี้|บันทึก|โน้ต|ช้อปปิ้ง|shopping|to-?do|ทูดู|ของหมด|เพิ่ม|note|task|buy|bought|paid|spent|need|remember|don't forget|remind|meeting|idea|dream))/gi,
       '$1 ||| '
     )
     // Split on Thai "แล้ว" / "และ" / "ส่วน" when followed by strong intent trigger
     .replace(
-      /\s+(?:แล้ว|และ|ส่วน)\s*(?=(?:ต้อง|อย่าลืม|แจ้งเตือน|เตือนให้|ฝากเตือน|ช่วยเตือน|ซื้อ|จ่าย|กิน|ทาน|นัด|ประชุม|ฝัน|ไอเดีย|ได้รับ|ได้เงิน|เงินเข้า|โทรหา|ส่งงาน|ส่งรายงาน|ไปหา|ค่า))/g,
+      /\s+(?:แล้ว|และ|ส่วน)\s*(?=(?:เพิ่ม\s*(?:ช้อปปิ้ง|shopping|to-?do|ทูดู)|ช้อปปิ้ง|shopping|to-?do|ทูดู|ของหมด|ต้อง|อย่าลืม|แจ้งเตือน|เตือนให้|ฝากเตือน|ช่วยเตือน|ซื้อ|จ่าย|กิน|ทาน|ดื่มน้ำ|กินน้ำ|นัด|ประชุม|ฝัน|ไอเดีย|ได้รับ|ได้เงิน|เงินเข้า|โทรหา|ส่งงาน|ส่งรายงาน|เคลียร์|ซักผ้า|ล้างจาน|ไปหา|ค่า))/gi,
       ' ||| '
+    )
+    // Split space-separated multi-intent clauses (e.g. "ซื้อน้ำยาปรับผ้านุ่ม ส่งรายงาน 5 โมงเย็น และดื่มน้ำ 2 แก้ว")
+    // Avoid splitting right after command prefixes like "เพิ่ม", "ของหมด", "อย่าลืม", "ต้อง"
+    .replace(
+      /([^\s]{3,})\s+(?=(?:ส่งรายงาน|ส่งงาน|เคลียร์|อย่าลืม|ต้องทำ|ต้องส่ง|ต้องซื้อ|ช้อปปิ้งลิสต์|shopping\s*list|to-?do\s*list|ทูดูลิสต์|แจ้งเตือน|เตือนให้|ดื่มน้ำ|กินน้ำ))/gi,
+      (match, prevToken: string) => {
+        if (
+          /(?:เพิ่ม|ใส่|ลง|จด|บันทึก|เข้า|ของหมด|หมดแล้ว|อย่าลืม|ต้อง|ช่วย|ฝาก|แล้ว|และ|หรือ|กับ|ที่|จะ|ให้|ใน|to-?do|ทูดู|list|ลิสต์|ช้อปปิ้ง|shopping)$/i.test(
+            prevToken
+          )
+        ) {
+          return match;
+        }
+        return `${prevToken} ||| `;
+      }
     )
     // English multi-intent dividers
     .replace(
-      /\s*(?:,\s*and\s+|\band also\b|\balso\b|\band then\b|\bplus\b|\band don't forget\b|\band remember to\b|\band remind me\b|\band I need to\b|\band need to\b)/gi,
+      /\s*(?:,\s*and\s+|\band also\b|\balso\b|\band then\b|\bplus\b|\band don't forget\b|\band remember to\b|\band remind me\b|\band I need to\b|\band need to\b|\band drink\b|\band buy\b|\band submit\b)/gi,
       (m) => {
-        if (/don't forget|remember|remind|need to/i.test(m)) {
+        if (/don't forget|remember|remind|need to|drink|buy|submit/i.test(m)) {
           return ` ||| ${m.replace(/^[\s,]*and\s+/i, '').trim()} `;
         }
         return ' ||| ';
@@ -538,6 +670,13 @@ function classifyClause(clause: string): Omit<ParsedVoiceItem, 'id'> {
     /(?:รายรับ|ได้รับเงิน|ได้เงิน|เงินเข้า|เงินเดือน|โบนัส|เงินคืน|ได้คืน|ขายได้|รับโอน|ค่าจ้าง|ค่าขนม|income|salary|received|refund|earned|bonus)/i.test(
       lower
     );
+  const isExplicitShoppingList =
+    /(?:ช้อปปิ้งลิสต์|ช้อปปิ้ง|shopping\s*list|\bshopping\b|ต้องซื้อ|ของหมด|ซื้อของเข้าบ้าน|ซื้อเข้าบ้าน|จดซื้อ|ลิสต์ซื้อ|buy\s+list|need\s+to\s+buy|\bout\s+of\b)/i.test(
+      lower
+    );
+  const isExplicitTodo =
+    /(?:to-?do\s*list|\bto-?do\b|ทูดูลิสต์|ทูดู)/i.test(lower);
+  const isBuyKeyword = /(?:^|\s|อย่าลืม|ต้อง|ไป|แวะ|ช่วย|ฝาก)(?:ซื้อ|\bbuy\b)/i.test(lower);
   const isDream =
     /(?:ฝันว่า|ฝันเห็น|ความฝัน|เมื่อคืนฝัน|ฝันถึง|dreamed|dreamt|nightmare|\bdream\b)/i.test(
       lower
@@ -563,7 +702,7 @@ function classifyClause(clause: string): Omit<ParsedVoiceItem, 'id'> {
       lower
     );
   const isTask =
-    /(?:ต้องทำ|ต้องส่ง|ต้องไป|ต้องโทร|ต้องจ่าย|ต้องซื้อ|ต้องเตรียม|ต้องเคลียร์|ต้องเช็ค|ต้องแก้|ต้องอ่าน|ต้องเขียน|อย่าลืม|ต้อง|ส่งงาน|ส่งรายงาน|โทรหา|ซักผ้า|ล้างจาน|ทำความสะอาด|todo|to-do|need to|have to|must|don't forget|remember to|submit|finish)/i.test(
+    /(?:to-?do|ทูดู|ต้องทำ|ต้องส่ง|ต้องไป|ต้องโทร|ต้องจ่าย|ต้องเตรียม|ต้องเคลียร์|ต้องเช็ค|ต้องแก้|ต้องอ่าน|ต้องเขียน|อย่าลืม|ต้อง|ส่งงาน|ส่งรายงาน|เคลียร์|โทรหา|ซักผ้า|ล้างจาน|ทำความสะอาด|need to|have to|must|don't forget|remember to|submit|finish)/i.test(
       lower
     );
 
@@ -579,27 +718,53 @@ function classifyClause(clause: string): Omit<ParsedVoiceItem, 'id'> {
     return {
       category: 'income',
       content: clause,
+      rawContent: clause,
       amount,
       expenseCategory: 'รายรับ',
     };
   }
 
+  // Explicit Shopping List commands ("เพิ่ม Shopping List ซื้อน้ำยาปรับผ้านุ่ม", "ต้องซื้อนม", "ของหมด...")
+  if (isExplicitShoppingList) {
+    const cleanedName = cleanShoppingTitle(clause);
+    return {
+      category: 'shopping',
+      content: cleanedName,
+      rawContent: clause,
+      amount,
+      shoppingScope: detectShoppingScope(clause),
+      shoppingCategory: inferShoppingCategory(clause),
+    };
+  }
+
+  // Explicit To-Do List commands ("เพิ่ม to-do เคลียร์อีเมล")
+  if (isExplicitTodo) {
+    return {
+      category: 'task',
+      content: cleanTodoTitle(clause),
+      rawContent: clause,
+      ...schedulePayload,
+    };
+  }
+
+  // Already-paid expense when an explicit money amount is present (e.g. "ซื้อกาแฟ 60 บาท")
   if (amount && (isExpenseKeyword || (!isTask && !isReminderIntent && !hasRecurrence))) {
     const expCat = inferDefaultExpenseCategory({ content: clause });
     return {
       category: isMeal && !/ซื้อ|จ่าย|ค่า/.test(lower) ? 'meal' : 'expense',
       content: clause,
+      rawContent: clause,
       amount,
       expenseCategory: expCat,
     };
   }
 
   if (isDream) {
-    return { category: 'dream', content: clause };
+    return { category: 'dream', content: clause, rawContent: clause };
   }
 
   if (isIdea) {
-    return { category: 'idea', content: clause };
+    return { category: 'idea', content: clause, rawContent: clause };
   }
 
   // Explicit appointment, explicit reminder command ("แจ้งเตือนให้...", "เตือนให้กินยา..."), or recurring schedule
@@ -607,16 +772,30 @@ function classifyClause(clause: string): Omit<ParsedVoiceItem, 'id'> {
     return {
       category: 'event',
       content: clause,
+      rawContent: clause,
       ...schedulePayload,
       // Default to 08:00 if user asked for a recurring reminder without mentioning a clock hour
       reminderTime: reminderTime || (hasRecurrence && isReminderIntent ? '08:00' : undefined),
     };
   }
 
+  // Buy intent without paid money amount -> Shopping List (e.g. "ซื้อน้ำยาปรับผ้านุ่ม", "อย่าลืมซื้อไข่ไก่")
+  if (isBuyKeyword && !amount) {
+    const cleanedName = cleanShoppingTitle(clause);
+    return {
+      category: 'shopping',
+      content: cleanedName,
+      rawContent: clause,
+      shoppingScope: detectShoppingScope(clause),
+      shoppingCategory: inferShoppingCategory(clause),
+    };
+  }
+
   if (isTask) {
     return {
       category: 'task',
-      content: clause,
+      content: cleanTodoTitle(clause),
+      rawContent: clause,
       amount: /ต้อง|อย่าลืม|พรุ่งนี้/.test(lower) ? undefined : amount,
       ...schedulePayload,
     };
@@ -626,6 +805,7 @@ function classifyClause(clause: string): Omit<ParsedVoiceItem, 'id'> {
     return {
       category: 'meal',
       content: clause,
+      rawContent: clause,
       amount,
       expenseCategory: amount ? 'อาหารและเครื่องดื่ม' : undefined,
       ...schedulePayload,
@@ -636,6 +816,7 @@ function classifyClause(clause: string): Omit<ParsedVoiceItem, 'id'> {
     return {
       category: 'expense',
       content: clause,
+      rawContent: clause,
       amount,
       expenseCategory: inferDefaultExpenseCategory({ content: clause }),
     };
@@ -646,6 +827,7 @@ function classifyClause(clause: string): Omit<ParsedVoiceItem, 'id'> {
     return {
       category: 'event',
       content: clause,
+      rawContent: clause,
       ...schedulePayload,
     };
   }
@@ -653,6 +835,7 @@ function classifyClause(clause: string): Omit<ParsedVoiceItem, 'id'> {
   return {
     category: 'note',
     content: clause,
+    rawContent: clause,
     ...schedulePayload,
   };
 }
@@ -769,6 +952,13 @@ export function mapSmartCategoryToBuJoMeta(
         folder: 'หน้าหลัก',
         topic: 'ความฝัน',
         dimension: 'mental',
+      };
+    case 'shopping':
+      return {
+        type: 'note',
+        folder: 'ช้อปปิ้งลิสต์',
+        topic: 'ช้อปปิ้งลิสต์',
+        dimension: 'growth',
       };
     case 'expense':
       return {

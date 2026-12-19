@@ -4367,6 +4367,7 @@ export function useJournalStore() {
     (item: {
       title: string;
       dueDate?: string;
+      reminderTime?: string;
       priority?: TodoPriority;
       tags?: string[];
     }) => {
@@ -4381,6 +4382,7 @@ export function useJournalStore() {
         id: `todo-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
         title: trimmed,
         dueDate: item.dueDate?.trim() || undefined,
+        reminderTime: item.reminderTime?.trim() || undefined,
         priority: item.priority || 'medium',
         tags: cleanedTags.length > 0 ? cleanedTags : undefined,
         done: false,
@@ -4403,7 +4405,7 @@ export function useJournalStore() {
   const updateTodoItem = useCallback(
     (
       todoId: string,
-      patch: Partial<Pick<TodoItem, 'title' | 'dueDate' | 'priority' | 'tags'>>
+      patch: Partial<Pick<TodoItem, 'title' | 'dueDate' | 'reminderTime' | 'priority' | 'tags'>>
     ) => {
       setState((prev) => ({
         ...prev,

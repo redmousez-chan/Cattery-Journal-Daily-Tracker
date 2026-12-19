@@ -3161,6 +3161,15 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                                     <span className="font-mono-num">{todo.dueDate}</span>
                                   </>
                                 )}
+                                {todo.reminderTime && (
+                                  <>
+                                    <span aria-hidden="true">·</span>
+                                    <span className="font-mono-num font-semibold text-[#2F6B4F] dark:text-[#7AC49D]">
+                                      ⏰ {todo.reminderTime}
+                                      {isEn ? '' : ' น.'}
+                                    </span>
+                                  </>
+                                )}
                               </div>
                             </div>
                           </button>

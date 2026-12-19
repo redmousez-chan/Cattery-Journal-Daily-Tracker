@@ -488,6 +488,7 @@ export interface TodoItem {
   id: string;
   title: string;
   dueDate?: string; // YYYY-MM-DD
+  reminderTime?: string; // HH:mm
   priority: TodoPriority;
   tags?: string[];
   done: boolean;

@@ -1491,6 +1491,7 @@ export const NotionNotesWorkspace: React.FC<NotionNotesWorkspaceProps> = ({
         done: boolean;
         priority: TodoPriority;
         dueDate?: string;
+        reminderTime?: string;
         sourceLabel?: string;
         todo: TodoItem;
       }
@@ -1501,6 +1502,7 @@ export const NotionNotesWorkspace: React.FC<NotionNotesWorkspaceProps> = ({
         done: boolean;
         priority: TodoPriority;
         dueDate?: string;
+        reminderTime?: string;
         sourceLabel: string;
         entry: BuJoEntry;
       };
@@ -1519,6 +1521,7 @@ export const NotionNotesWorkspace: React.FC<NotionNotesWorkspaceProps> = ({
         done: t.done,
         priority: t.priority || 'medium',
         dueDate: t.dueDate,
+        reminderTime: t.reminderTime,
         todo: t,
       });
     }
@@ -3273,6 +3276,12 @@ export const NotionNotesWorkspace: React.FC<NotionNotesWorkspaceProps> = ({
                           📅 {item.dueDate}
                         </span>
                       )}
+                      {item.reminderTime && (
+                        <span className="px-2 py-0.5 rounded-lg bg-[#2F6B4F]/10 text-[#2F6B4F] dark:text-[#7AC49D] font-mono-num font-semibold">
+                          ⏰ {item.reminderTime}
+                          {isEn ? '' : ' น.'}
+                        </span>
+                      )}
                     </div>
                   </div>
                 );
@@ -3313,6 +3322,12 @@ export const NotionNotesWorkspace: React.FC<NotionNotesWorkspaceProps> = ({
                           </span>
                         )}
                         {item.dueDate && <span className="font-mono-num">📅 {item.dueDate}</span>}
+                        {item.reminderTime && (
+                          <span className="font-mono-num font-semibold text-[#2F6B4F] dark:text-[#7AC49D]">
+                            ⏰ {item.reminderTime}
+                            {isEn ? '' : ' น.'}
+                          </span>
+                        )}
                       </div>
                     </div>
                   </button>
