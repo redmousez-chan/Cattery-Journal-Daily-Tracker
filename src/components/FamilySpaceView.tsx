@@ -42,6 +42,8 @@ import {
   DEFAULT_FAMILY_PRIVACY,
   FAMILY_AVATAR_OPTIONS,
   FAMILY_SECRET_CAT_IDS,
+  computeCoopGoalCatStats,
+  getFamilyGoalCatCareKey,
   getRoomCoopStats,
   normalizeInviteCode,
 } from '../services/familySyncService';
@@ -1543,6 +1545,11 @@ export const FamilySpaceView: React.FC<FamilySpaceViewProps> = ({
                 (a, b) => b[1].amount - a[1].amount
               );
 
+              const goalCatStats = computeCoopGoalCatStats(
+                goal,
+                coopStats?.sharedCatCare?.[getFamilyGoalCatCareKey(goal.id)]
+              );
+
               return (
                 <div
                   key={goal.id}
@@ -1557,6 +1564,10 @@ export const FamilySpaceView: React.FC<FamilySpaceViewProps> = ({
                       <div className="w-11 h-11 rounded-2xl bg-white dark:bg-[#141D18] border border-black/8 dark:border-white/10 flex items-center justify-center shrink-0">
                         <CatSvg
                           coat={goal.catCoat || 'calico'}
+                          stage={goalCatStats.stage}
+                          progressPercent={
+                            goal.currentTotal > 0 ? goalCatStats.growthProgress : undefined
+                          }
                           locked={goal.currentTotal <= 0}
                           size={40}
                           animState={famStatus.isComplete ? 'happy' : 'idle'}

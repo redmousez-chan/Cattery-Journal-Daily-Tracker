@@ -108,6 +108,7 @@ function resolveCatSpritePose({
 
 export const CatSvg: React.FC<CatSvgProps> = ({
   coat,
+  stage,
   animState = 'idle',
   chubby = false,
   bodyScore,
@@ -300,9 +301,20 @@ export const CatSvg: React.FC<CatSvgProps> = ({
       ? getCatSpriteRemoteFallbackUrl({ coat: safeCoat, secretId, pose: targetPose })
       : getCatSpriteUrl({ coat: safeCoat, secretId, pose: 'idle' });
 
+  const effectiveProgressPercent =
+    typeof progressPercent === 'number'
+      ? progressPercent
+      : !secretId && typeof stage === 'number'
+      ? stage <= 1
+        ? 15
+        : stage === 2
+        ? 55
+        : 90
+      : undefined;
+
   const ageStage =
-    !secretId && typeof progressPercent === 'number'
-      ? getCatAgeStageFromProgress(progressPercent)
+    !secretId && typeof effectiveProgressPercent === 'number'
+      ? getCatAgeStageFromProgress(effectiveProgressPercent)
       : null;
   const ageScale = ageStage ? ageStage.scale : 1;
   const showCompletionCrown = Boolean(ageStage?.hasCrown);

@@ -2115,7 +2115,12 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                               <CatSvg
                                 coat={pc.coat}
                                 secretId={pc.kind === 'secret' ? pc.secretId : undefined}
-                                stage={pc.kind === 'goal' ? pc.stage : 3}
+                                stage={pc.kind === 'goal' ? pc.stats.stage : 3}
+                                progressPercent={
+                                  pc.kind === 'goal' && !isPendingGoalCat
+                                    ? pc.stats.growthProgress
+                                    : undefined
+                                }
                                 locked={isPendingGoalCat}
                                 thin={isHungryGoalCat}
                                 variantSeed={pc.kind === 'goal' ? pc.goal.id : pc.secretId}
@@ -2238,7 +2243,12 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                             <CatSvg
                               coat={pc.coat}
                               secretId={pc.kind === 'secret' ? pc.secretId : undefined}
-                              stage={pc.kind === 'goal' ? pc.stage : 3}
+                              stage={pc.kind === 'goal' ? pc.stats.stage : 3}
+                              progressPercent={
+                                pc.kind === 'goal' && !isPending
+                                  ? pc.stats.growthProgress
+                                  : undefined
+                              }
                               locked={isPending}
                               thin={isHungry}
                               variantSeed={pc.kind === 'goal' ? pc.goal.id : pc.secretId}
@@ -2450,6 +2460,7 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                   goal.catName?.trim() || (isEn ? coatMeta.defaultNameEn : coatMeta.defaultNameTh);
                 const care = familyCoopStats.sharedCatCare?.[getFamilyGoalCatCareKey(goal.id)];
                 const stats = computeCoopGoalCatStats(goal, care);
+                const ageStage = getCatAgeStageFromProgress(stats.growthProgress);
                 const xpPct = Math.min(100, Math.round((stats.xpInLevel / stats.xpPerLevel) * 100));
                 const activeFeedback =
                   familyGoalCareFeedback?.goalId === goal.id ? familyGoalCareFeedback : null;
@@ -2563,6 +2574,8 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                         <div className="relative w-28 h-28 rounded-full flex items-center justify-center border-2 bg-gradient-to-br from-[#FFF9EB] to-[#EBF7F0] dark:from-[#241E14] dark:to-[#18271F] border-amber-400/70 shadow-inner">
                           <CatSvg
                             coat={coatMeta.id}
+                            stage={stats.stage}
+                            progressPercent={stats.growthProgress}
                             variantSeed={goal.id}
                             size={88}
                             animState={activeFeedback?.anim || (editingFamilyCat ? 'happy' : 'idle')}
@@ -2577,7 +2590,9 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                             {editingFamilyCat ? draftFamilyCatName || catName : catName}
                           </h3>
                           <div className="text-[11px] text-[#5E6B63] dark:text-[#98A69D]">
-                            {isEn ? coatMeta.breedEn : coatMeta.breedTh}
+                            {isEn ? coatMeta.breedEn : coatMeta.breedTh} ·{' '}
+                            {isEn ? ageStage.labelEn : ageStage.labelTh}
+                            {ageStage.hasCrown ? ' 👑' : ''}
                           </div>
                           <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-amber-500/10 text-amber-900 dark:text-amber-200 text-xs font-semibold max-w-full">
                             <span>🎯</span>

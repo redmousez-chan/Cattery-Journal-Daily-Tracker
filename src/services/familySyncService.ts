@@ -664,6 +664,8 @@ export function computeCoopGoalCatStats(
   level: number;
   xpInLevel: number;
   xpPerLevel: number;
+  stage: 1 | 2 | 3 | 4;
+  growthProgress: number;
   happiness: number;
   petCount: number;
   treatCount: number;
@@ -680,6 +682,15 @@ export function computeCoopGoalCatStats(
   const xpPerLevel = 30;
   const level = Math.max(1, Math.floor(totalXp / xpPerLevel) + 1);
   const xpInLevel = totalXp % xpPerLevel;
+  const stage = Math.min(4, Math.max(1, Math.ceil(level / 2))) as 1 | 2 | 3 | 4;
+  // Map family goal cat growth stage from level/XP & goal progress so Lv.1 always renders as Kitten (<= 33%)
+  const levelGrowthPct = Math.min(99, Math.round((totalXp / 120) * 100));
+  const growthProgress =
+    goal.completed || progressPct >= 100
+      ? 100
+      : level <= 1
+      ? Math.min(33, Math.max(progressPct, Math.round((xpInLevel / xpPerLevel) * 33)))
+      : Math.min(99, Math.max(progressPct, levelGrowthPct));
   const baseHappiness = Math.min(92, 68 + Math.round(progressPct * 0.24));
   const happiness = Math.min(100, Math.max(50, care?.happiness ?? baseHappiness));
 
@@ -688,6 +699,8 @@ export function computeCoopGoalCatStats(
     level,
     xpInLevel,
     xpPerLevel,
+    stage,
+    growthProgress,
     happiness,
     petCount: care?.petCount || 0,
     treatCount: care?.treatCount || 0,

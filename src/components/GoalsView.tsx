@@ -63,6 +63,11 @@ import {
   isGoalSnoozedForToday,
 } from '../utils/goalPeriod';
 import { UnifiedGoalCard } from './UnifiedGoalCard';
+import {
+  computeCoopGoalCatStats,
+  getFamilyGoalCatCareKey,
+  getRoomCoopStats,
+} from '../services/familySyncService';
 import type { NativeHealthConnectSyncResult } from '../services/healthConnectService';
 
 interface GoalsViewProps {
@@ -1893,10 +1898,13 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
         const isPending = fg.currentTotal <= 0;
         const catDisplayName =
           fg.catName?.trim() || (isEn ? coatMeta.defaultNameEn : coatMeta.defaultNameTh);
-        const totalPct =
-          fg.targetTotal > 0 ? Math.min(100, Math.round((fg.currentTotal / fg.targetTotal) * 100)) : 0;
-        const level = Math.max(1, Math.min(8, Math.floor(totalPct / 15) + 1));
-        const stage = Math.min(4, Math.max(1, Math.ceil(level / 2))) as 1 | 2 | 3 | 4;
+        const coopStats = familyRoom ? getRoomCoopStats(familyRoom) : null;
+        const fgCare = coopStats?.sharedCatCare?.[getFamilyGoalCatCareKey(fg.id)];
+        const fgStats = computeCoopGoalCatStats(fg, fgCare);
+        const fgAgeStage = getCatAgeStageFromProgress(fgStats.growthProgress);
+        const totalPct = fgStats.progressPct;
+        const level = fgStats.level;
+        const stage = fgStats.stage;
 
         return (
           <div
@@ -1946,6 +1954,7 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
                   <CatSvg
                     coat={coatMeta.id}
                     stage={stage}
+                    progressPercent={isPending ? undefined : fgStats.growthProgress}
                     locked={isPending}
                     variantSeed={fg.id}
                     fillHeight
@@ -1956,9 +1965,9 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
                     ? isEn
                       ? 'Log the first family step to reveal this cat!'
                       : 'ช่วยกันบันทึกก้าวแรกของบ้านเพื่อเปิดตัวน้อง!'
-                    : isEn
-                    ? coatMeta.nameEn
-                    : coatMeta.nameTh}
+                    : `${isEn ? coatMeta.nameEn : coatMeta.nameTh} · ${
+                        isEn ? fgAgeStage.labelEn : fgAgeStage.labelTh
+                      }${fgAgeStage.hasCrown ? ' 👑' : ''}`}
                 </div>
               </div>
 
