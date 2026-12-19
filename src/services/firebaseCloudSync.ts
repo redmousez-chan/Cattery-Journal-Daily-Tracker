@@ -148,7 +148,10 @@ export const DEFAULT_FIRESTORE_DATABASE_ID =
   'ai-studio-0d92cf64-40a6-4f18-b1a6-d3e947b3e443';
 
 // Always bind Firestore to the configured / AI Studio database ID (never fall back to "(default)")
-const resolvedDatabaseId = envDatabaseId || DEFAULT_FIRESTORE_DATABASE_ID;
+const resolvedDatabaseId =
+  envDatabaseId && envDatabaseId !== '(default)'
+    ? envDatabaseId
+    : DEFAULT_FIRESTORE_DATABASE_ID;
 
 function createFirebaseClients(
   config: {

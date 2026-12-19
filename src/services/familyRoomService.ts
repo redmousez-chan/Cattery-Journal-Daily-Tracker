@@ -162,6 +162,7 @@ function logAndThrowFamilyFirestoreError(
   console.error('Firestore Error: ', JSON.stringify(errInfo));
 
   const diag = `โปรเจกต์: ${activeCfg.projectId || '-'} · DB: ${activeCfg.databaseId}`;
+  const rawSuffix = rawMessage ? ` | ${rawMessage.slice(0, 180)}` : '';
 
   if (code === 'permission-denied') {
     const verifyHint =
@@ -171,29 +172,28 @@ function logAndThrowFamilyFirestoreError(
     const detail = extraHintTh
       ? `${extraHintTh}`
       : 'ติดสิทธิ์ Firestore Security Rules หรือบัญชี Google ยังไม่มีสิทธิ์เขียน';
-    throw new Error(`${actionTh} [permission-denied]${verifyHint} — ${detail} (${diag})`);
+    throw new Error(`${actionTh} [${code}]${verifyHint} — ${detail}${rawSuffix} (${diag})`);
   }
 
   if (code === 'not-found') {
     throw new Error(
-      `${actionTh} [not-found] — ไม่พบฐานข้อมูล Firestore หรือเอกสารปลายทาง (${diag})`
+      `${actionTh} [${code}] — ไม่พบฐานข้อมูล Firestore หรือเอกสารปลายทาง${rawSuffix} (${diag})`
     );
   }
 
   if (code === 'unavailable' || code === 'deadline-exceeded') {
     throw new Error(
-      `${actionTh} [${code}] — ไม่สามารถเชื่อมต่อคลาวด์ได้ กรุณาตรวจสอบอินเทอร์เน็ตแล้วลองใหม่อีกครั้ง (${diag})`
+      `${actionTh} [${code}] — ไม่สามารถเชื่อมต่อคลาวด์ได้ กรุณาตรวจสอบอินเทอร์เน็ตแล้วลองใหม่อีกครั้ง${rawSuffix} (${diag})`
     );
   }
 
   if (code === 'unauthenticated') {
     throw new Error(
-      `${actionTh} [unauthenticated] — เซสชัน Google หมดอายุ กรุณาออกจากระบบแล้วเข้าสู่ระบบใหม่ (${diag})`
+      `${actionTh} [${code}] — เซสชัน Google หมดอายุ กรุณาออกจากระบบแล้วเข้าสู่ระบบใหม่${rawSuffix} (${diag})`
     );
   }
 
-  const conciseRaw = rawMessage ? `: ${rawMessage.slice(0, 140)}` : '';
-  throw new Error(`${actionTh} [${code}]${conciseRaw} (${diag})`);
+  throw new Error(`${actionTh} [${code}]${rawSuffix} (${diag})`);
 }
 
 export function generateRoomId(): string {
@@ -595,7 +595,10 @@ export async function requestJoinCloudFamilyRoomByCode(
   memberProfile: FamilyMemberProfile
 ): Promise<RequestJoinFamilyResult> {
   if (!db) {
-    throw new Error('Firebase Firestore is not configured.');
+    const activeCfg = getActiveFirebaseConfig();
+    throw new Error(
+      `ยังไม่ได้เชื่อมต่อฐานข้อมูล Firebase Firestore (โปรเจกต์: ${activeCfg.projectId || '-'} · DB: ${activeCfg.databaseId})`
+    );
   }
   const code = normalizeInviteCode(rawInviteCode);
   if (code.length < 6) {
