@@ -80,6 +80,7 @@ import {
 import {
   GOOGLE_WEB_CLIENT_ID,
   deleteUserCloudSnapshot,
+  formatCloudSyncError,
   formatFirebaseAuthError,
   isCapacitorNativePlatform,
   pullJournalFromCloud,
@@ -2412,21 +2413,12 @@ export default function App() {
           );
         }
       } catch (err) {
-        if (typeof navigator !== 'undefined' && !navigator.onLine) {
+        const syncErr = formatCloudSyncError(err, state.language === 'en');
+        if (syncErr.isOffline || (typeof navigator !== 'undefined' && !navigator.onLine)) {
           setCloudPendingOfflineSync(true);
         }
         if (!silent) {
-          const msg = err instanceof Error ? err.message : '';
-          showActionToast(
-            state.language === 'en' ? 'Cloud sync failed' : 'ซิงก์ข้อมูลขึ้น Cloud ไม่สำเร็จ',
-            msg.includes('offline')
-              ? state.language === 'en'
-                ? 'Device is offline. Will retry automatically once online.'
-                : 'อินเทอร์เน็ตขาดการเชื่อมต่อ ระบบจะซิงก์ให้ใหม่เมื่อออนไลน์'
-              : state.language === 'en'
-              ? 'Please check your connection and try again.'
-              : 'กรุณาตรวจสอบอินเทอร์เน็ตแล้วลองซิงก์ใหม่อีกครั้ง'
-          );
+          showActionToast(syncErr.title, syncErr.detail);
         }
       } finally {
         cloudSyncBusyRef.current = false;
@@ -2483,14 +2475,13 @@ export default function App() {
               : `นำเข้า ${record.stats.goalsCount} เป้าหมาย · ${record.stats.entriesCount} บันทึก เรียบร้อยแล้ว`
           );
         }
-      } catch {
+      } catch (err) {
+        const syncErr = formatCloudSyncError(err, state.language === 'en');
+        if (syncErr.isOffline || (typeof navigator !== 'undefined' && !navigator.onLine)) {
+          setCloudPendingOfflineSync(true);
+        }
         if (!silent) {
-          showActionToast(
-            state.language === 'en' ? 'Could not fetch Cloud backup' : 'ดึงข้อมูลจาก Cloud ไม่สำเร็จ',
-            state.language === 'en'
-              ? 'Please check your internet connection and try again.'
-              : 'กรุณาตรวจสอบอินเทอร์เน็ตแล้วลองใหม่อีกครั้ง'
-          );
+          showActionToast(syncErr.title, syncErr.detail);
         }
       } finally {
         cloudSyncBusyRef.current = false;
@@ -2660,32 +2651,59 @@ export default function App() {
       cloudSyncBusyRef.current = true;
       setCloudSyncBusy(true);
       try {
-        const profile = await signInCloudGoogle(options);
-        await finalizeCloudSignIn(profile, options);
-      } catch (err) {
-        const code =
-          err && typeof err === 'object' && 'code' in err
-            ? String((err as { code?: unknown }).code)
-            : '';
-        if (code !== 'auth/popup-closed-by-user' && code !== 'auth/cancelled-popup-request') {
-          const rawMsg =
-            err instanceof Error ? err.message : String(err || 'Google Sign-In failed');
-          const formatted = formatFirebaseAuthError(err, state.language === 'en');
-          const baseMessage = formatted.detail || rawMsg;
-          const diagMessage = baseMessage.includes(GOOGLE_WEB_CLIENT_ID)
-            ? baseMessage
-            : `${baseMessage}\nwebClientId: ${GOOGLE_WEB_CLIENT_ID}`;
-          console.error('[CatteryAuth] Google Sign-In dialog error', {
-            code,
-            webClientId: GOOGLE_WEB_CLIENT_ID,
-            message: rawMsg,
-            err,
+        // Step 1: Google Authentication ONLY (keep Auth errors strictly separated from Firestore sync errors)
+        let profile: CloudUserProfile;
+        try {
+          profile = await signInCloudGoogle(options);
+        } catch (err) {
+          const code =
+            err && typeof err === 'object' && 'code' in err
+              ? String((err as { code?: unknown }).code)
+              : '';
+          if (code !== 'auth/popup-closed-by-user' && code !== 'auth/cancelled-popup-request') {
+            const rawMsg =
+              err instanceof Error ? err.message : String(err || 'Google Sign-In failed');
+            const formatted = formatFirebaseAuthError(err, state.language === 'en');
+            const baseMessage = formatted.detail || rawMsg;
+            const diagMessage = baseMessage.includes(GOOGLE_WEB_CLIENT_ID)
+              ? baseMessage
+              : `${baseMessage}\nwebClientId: ${GOOGLE_WEB_CLIENT_ID}`;
+            console.error('[CatteryAuth] Google Sign-In dialog error', {
+              code,
+              webClientId: GOOGLE_WEB_CLIENT_ID,
+              message: rawMsg,
+              err,
+            });
+            setAuthErrorDialog({
+              title: formatted.title,
+              message: diagMessage,
+            });
+            showActionToast(formatted.title, formatted.detail);
+          }
+          return;
+        }
+
+        // Step 2: Google Sign-In succeeded — apply signed-in state immediately, then sync users/{uid} in a separate try/catch
+        setCloudUser(profile);
+        try {
+          await finalizeCloudSignIn(profile, options);
+        } catch (syncErr) {
+          const formattedSync = formatCloudSyncError(syncErr, state.language === 'en');
+          setCloudPendingOfflineSync(true);
+          console.warn('[CatterySync] Google Sign-In succeeded, but post-login Cloud Sync failed', {
+            uid: profile.uid,
+            email: profile.email,
+            rawError: formattedSync.rawError,
+            syncErr,
           });
-          setAuthErrorDialog({
-            title: formatted.title,
-            message: diagMessage,
-          });
-          showActionToast(formatted.title, formatted.detail);
+          showActionToast(
+            state.language === 'en'
+              ? 'Signed in with Google, but cloud sync failed'
+              : 'เข้าสู่ระบบ Google สำเร็จแล้ว แต่ยังซิงก์ข้อมูลคลาวด์ไม่สำเร็จ',
+            state.language === 'en'
+              ? `${profile.email} is connected. ${formattedSync.detail}`
+              : `เชื่อมต่อ ${profile.email} เรียบร้อยแล้ว · ${formattedSync.detail}`
+          );
         }
       } finally {
         cloudSyncBusyRef.current = false;

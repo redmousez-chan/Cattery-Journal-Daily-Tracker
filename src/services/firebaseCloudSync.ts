@@ -14,13 +14,18 @@ import {
 import {
   deleteDoc,
   doc,
+  enableNetwork,
   getDoc,
   getDocFromServer,
   getFirestore,
   initializeFirestore,
+  memoryLocalCache,
   onSnapshot,
   serverTimestamp,
   setDoc,
+  type DocumentData,
+  type DocumentReference,
+  type DocumentSnapshot,
   type Firestore,
   type FirestoreSettings,
   type Timestamp,
@@ -180,14 +185,15 @@ function createFirebaseClients(
       app = appName ? initializeApp(config, appName) : initializeApp(config);
     }
     const authClient = getAuth(app);
-    const targetDatabaseId = cleanEnvValue(databaseId) || DEFAULT_FIRESTORE_DATABASE_ID;
+    const cleanedDbId = cleanEnvValue(databaseId);
+    const targetDatabaseId =
+      cleanedDbId && cleanedDbId !== '(default)' ? cleanedDbId : DEFAULT_FIRESTORE_DATABASE_ID;
     let dbClient: Firestore;
-    // Force classic XHR long-polling (disable Fetch ReadableStream) to avoid 10s WebChannel stalls
-    // in proxied iframes, mobile WebViews, Safari/iPadOS, and restrictive networks.
-    const firestoreSettings: FirestoreSettings & { useFetchStreams?: boolean } = {
-      experimentalForceLongPolling: true,
-      experimentalLongPollingOptions: { timeoutSeconds: 25 },
-      useFetchStreams: false,
+    // Use experimentalAutoDetectLongPolling + memoryLocalCache for stable Web/Mobile
+    // connectivity and to avoid IndexedDB cache collisions when switching database IDs.
+    const firestoreSettings: FirestoreSettings = {
+      experimentalAutoDetectLongPolling: true,
+      localCache: memoryLocalCache(),
       ignoreUndefinedProperties: true,
     };
     try {
@@ -293,8 +299,125 @@ export function handleFirestoreError(
     operationType,
     path,
   };
+  const rawCode =
+    error && typeof error === 'object' && 'code' in error && typeof (error as { code?: unknown }).code === 'string'
+      ? (error as { code: string }).code
+      : '';
   console.error('Firestore Error: ', JSON.stringify(errInfo));
-  throw new Error(JSON.stringify(errInfo));
+  const wrapped = new Error(JSON.stringify(errInfo)) as Error & {
+    code?: string;
+    isFirestoreError?: boolean;
+  };
+  if (rawCode) {
+    wrapped.code = rawCode;
+  }
+  wrapped.isFirestoreError = true;
+  throw wrapped;
+}
+
+function isTransientOfflineFirestoreError(err: unknown): boolean {
+  const code =
+    err && typeof err === 'object' && 'code' in err
+      ? String((err as { code?: unknown }).code).toLowerCase()
+      : '';
+  const msg = (err instanceof Error ? err.message : String(err || '')).toLowerCase();
+  return (
+    code === 'unavailable' ||
+    msg.includes('client is offline') ||
+    msg.includes('could not reach cloud firestore backend') ||
+    msg.includes('unavailable')
+  );
+}
+
+async function getDocWithRetry(
+  docRef: DocumentReference<DocumentData, DocumentData>,
+  maxAttempts = 3
+): Promise<DocumentSnapshot<DocumentData, DocumentData>> {
+  let lastError: unknown;
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    try {
+      return await getDoc(docRef);
+    } catch (err) {
+      lastError = err;
+      if (attempt >= maxAttempts || !isTransientOfflineFirestoreError(err)) {
+        throw err;
+      }
+      const delayMs = attempt === 1 ? 650 : 1400;
+      await new Promise((resolve) => setTimeout(resolve, delayMs));
+      if (db) {
+        try {
+          await enableNetwork(db);
+        } catch {
+          // ignore enableNetwork errors before retry
+        }
+      }
+    }
+  }
+  throw lastError;
+}
+
+export function formatCloudSyncError(
+  err: unknown,
+  isEn: boolean
+): { title: string; detail: string; isOffline: boolean; rawError: string } {
+  const rawMessage = err instanceof Error ? err.message : String(err || '');
+  let extractedError = rawMessage;
+  let extractedPath = '';
+  try {
+    const parsed = JSON.parse(rawMessage) as Partial<FirestoreErrorInfo>;
+    if (parsed && typeof parsed.error === 'string' && parsed.error.trim()) {
+      extractedError = parsed.error.trim();
+    }
+    if (parsed && typeof parsed.path === 'string' && parsed.path.trim()) {
+      extractedPath = parsed.path.trim();
+    }
+  } catch {
+    // non-JSON Firestore error message
+  }
+
+  const lower = extractedError.toLowerCase();
+  const isOffline =
+    lower.includes('client is offline') ||
+    lower.includes('unavailable') ||
+    lower.includes('network');
+  const isPermission =
+    lower.includes('permission') || lower.includes('insufficient');
+  const activeCfg = getActiveFirebaseConfig();
+  const dbTag = `${activeCfg.projectId || 'unknown'} · DB: ${activeCfg.databaseId}`;
+  const pathSuffix = extractedPath ? ` · ${extractedPath}` : '';
+
+  if (isOffline) {
+    return {
+      title: isEn
+        ? 'Cloud Sync temporarily unreachable'
+        : 'ซิงก์ข้อมูลคลาวด์ไม่สำเร็จชั่วคราว (ออฟไลน์)',
+      detail: isEn
+        ? `Could not reach Firestore (${dbTag}${pathSuffix}). Will retry automatically or tap "Sync Now" in Settings.`
+        : `เชื่อมต่อฐานข้อมูลคลาวด์ไม่ได้ชั่วคราว (${dbTag}${pathSuffix}) ระบบจะลองซิงก์ให้อัตโนมัติ หรือกด "ซิงก์ข้อมูลเดี๋ยวนี้" ในหน้าตั้งค่าอีกครั้ง`,
+      isOffline: true,
+      rawError: extractedError,
+    };
+  }
+
+  if (isPermission) {
+    return {
+      title: isEn ? 'Cloud Sync permission denied' : 'ซิงก์ข้อมูลคลาวด์ไม่สำเร็จ (ติดสิทธิ์)',
+      detail: isEn
+        ? `Firestore denied access (${dbTag}${pathSuffix}): ${extractedError}`
+        : `ฐานข้อมูลปฏิเสธสิทธิ์การเข้าถึง (${dbTag}${pathSuffix}): ${extractedError}`,
+      isOffline: false,
+      rawError: extractedError,
+    };
+  }
+
+  return {
+    title: isEn ? 'Cloud Sync failed' : 'ซิงก์ข้อมูลคลาวด์ไม่สำเร็จ',
+    detail: isEn
+      ? `Could not sync with Firestore (${dbTag}${pathSuffix}): ${extractedError || 'Unknown error'}`
+      : `ไม่สามารถซิงก์กับฐานข้อมูลคลาวด์ได้ (${dbTag}${pathSuffix}): ${extractedError || 'กรุณาลองใหม่อีกครั้ง'}`,
+    isOffline: false,
+    rawError: extractedError,
+  };
 }
 
 export interface CloudUserProfile {
@@ -749,7 +872,7 @@ export async function pushJournalToCloud(
 
   let existingCreatedAt: unknown = null;
   try {
-    const existingSnap = await getDoc(docRef);
+    const existingSnap = await getDocWithRetry(docRef);
     if (existingSnap.exists()) {
       existingCreatedAt = existingSnap.data()?.createdAt ?? null;
     }
@@ -890,7 +1013,7 @@ export async function pullJournalFromCloud(
   const primaryPath = `${CLOUD_SYNC_COLLECTION}/${user.uid}`;
   const primaryRef = doc(db, CLOUD_SYNC_COLLECTION, user.uid);
   try {
-    const snap = await getDoc(primaryRef);
+    const snap = await getDocWithRetry(primaryRef);
     if (snap.exists()) {
       return parseCloudSnapshotDoc(user, snap.data() as Record<string, unknown>);
     }
