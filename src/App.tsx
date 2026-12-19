@@ -2402,7 +2402,7 @@ export default function App() {
       try {
         const res = await withFirestoreTimeout(
           pushJournalToCloud(targetUser, latestStateRef.current),
-          22_000,
+          45_000,
           'sync-push'
         );
         lastSyncedSignatureRef.current = syncContentSignature;
@@ -2459,7 +2459,7 @@ export default function App() {
       try {
         const record = await withFirestoreTimeout(
           pullJournalFromCloud(targetUser),
-          20_000,
+          45_000,
           'sync-pull'
         );
         if (!record) {
@@ -2704,7 +2704,7 @@ export default function App() {
         setCloudUser(profile);
         setCloudSyncError(null);
         try {
-          await withFirestoreTimeout(finalizeCloudSignIn(profile, options), 24_000, 'post-login-sync');
+          await withFirestoreTimeout(finalizeCloudSignIn(profile, options), 45_000, 'post-login-sync');
           setCloudSyncError(null);
         } catch (syncErr) {
           const formattedSync = formatCloudSyncError(syncErr, state.language === 'en');

@@ -189,20 +189,39 @@ function createFirebaseClients(
     const targetDatabaseId =
       cleanedDbId && cleanedDbId !== '(default)' ? cleanedDbId : DEFAULT_FIRESTORE_DATABASE_ID;
     let dbClient: Firestore;
-    // Use experimentalAutoDetectLongPolling + memoryLocalCache for stable Web/Mobile
-    // connectivity and to avoid IndexedDB cache collisions when switching database IDs.
+    // Force Long Polling + in-memory cache to avoid WebChannel drops/stalls on mobile/web
+    // and avoid IndexedDB cache conflicts on custom database IDs.
     const firestoreSettings: FirestoreSettings = {
-      experimentalAutoDetectLongPolling: true,
+      experimentalForceLongPolling: true,
       localCache: memoryLocalCache(),
       ignoreUndefinedProperties: true,
     };
     try {
       dbClient = initializeFirestore(app, firestoreSettings, targetDatabaseId);
-    } catch {
+    } catch (initErr) {
+      console.warn('[CatteryFirestore] initializeFirestore fallback to getFirestore', initErr);
       dbClient = getFirestore(app, targetDatabaseId);
     }
+
+    const missingFields: string[] = [];
+    if (!config.apiKey) missingFields.push('apiKey');
+    if (!config.authDomain) missingFields.push('authDomain');
+    if (!config.projectId) missingFields.push('projectId');
+    if (!config.appId) missingFields.push('appId');
+    console.info('[CatteryFirestore] Initialized', {
+      projectId: config.projectId,
+      authDomain: config.authDomain || '(missing)',
+      appId: config.appId || '(missing)',
+      apiKeyPrefix: config.apiKey ? `${config.apiKey.slice(0, 8)}...` : '(missing)',
+      databaseId: targetDatabaseId,
+      longPolling: 'forced',
+      localCache: 'memory',
+      missingFields,
+    });
+
     return { app, auth: authClient, db: dbClient };
-  } catch {
+  } catch (err) {
+    console.error('[CatteryFirestore] Failed to initialize Firebase clients', err);
     return null;
   }
 }
@@ -220,7 +239,9 @@ export let db: Firestore | null = initialClients?.db ?? null;
 export function getActiveFirebaseConfig(): {
   projectId: string;
   authDomain: string;
+  appId: string;
   databaseId: string;
+  missingFields: string[];
   source: 'env' | 'applet-config' | 'none';
 } {
   const liveOptions = auth?.app?.options;
@@ -228,16 +249,34 @@ export function getActiveFirebaseConfig(): {
     cleanEnvValue(
       (db as unknown as { _databaseId?: { database?: string } } | null)?._databaseId?.database
     ) || '';
+  const projectId =
+    (typeof liveOptions?.projectId === 'string' && liveOptions.projectId) ||
+    resolvedFirebaseConfig?.projectId ||
+    '';
+  const authDomain =
+    (typeof liveOptions?.authDomain === 'string' && liveOptions.authDomain) ||
+    resolvedFirebaseConfig?.authDomain ||
+    '';
+  const appId =
+    (typeof liveOptions?.appId === 'string' && liveOptions.appId) ||
+    resolvedFirebaseConfig?.appId ||
+    '';
+  const apiKey =
+    (typeof liveOptions?.apiKey === 'string' && liveOptions.apiKey) ||
+    resolvedFirebaseConfig?.apiKey ||
+    '';
+  const missingFields: string[] = [];
+  if (!apiKey) missingFields.push('apiKey');
+  if (!authDomain) missingFields.push('authDomain');
+  if (!projectId) missingFields.push('projectId');
+  if (!appId) missingFields.push('appId');
+
   return {
-    projectId:
-      (typeof liveOptions?.projectId === 'string' && liveOptions.projectId) ||
-      resolvedFirebaseConfig?.projectId ||
-      '',
-    authDomain:
-      (typeof liveOptions?.authDomain === 'string' && liveOptions.authDomain) ||
-      resolvedFirebaseConfig?.authDomain ||
-      '',
+    projectId,
+    authDomain,
+    appId,
     databaseId: liveDbId || resolvedDatabaseId,
+    missingFields,
     source: isUsingCustomFirebaseEnv
       ? 'env'
       : hasProvisionedConfig
@@ -358,24 +397,83 @@ export function withFirestoreTimeout<T>(
   });
 }
 
+async function ensureAuthReadyForFirestore(expectedUid?: string): Promise<User> {
+  if (!auth) {
+    const err = new Error('Firebase Auth is not initialized.') as Error & { code?: string };
+    err.code = 'unauthenticated';
+    throw err;
+  }
+  try {
+    if (typeof auth.authStateReady === 'function') {
+      await withFirestoreTimeout(auth.authStateReady(), 5000, 'authStateReady');
+    }
+  } catch (err) {
+    console.warn('[CatteryFirestore] authStateReady warning', err);
+  }
+  const currentUser = auth.currentUser;
+  if (!currentUser) {
+    const err = new Error(
+      'Firebase Auth currentUser is not ready yet. Please sign in again before syncing.'
+    ) as Error & { code?: string };
+    err.code = 'unauthenticated';
+    throw err;
+  }
+  if (expectedUid && currentUser.uid !== expectedUid) {
+    console.warn('[CatteryFirestore] Auth UID mismatch before Firestore call', {
+      expectedUid,
+      currentUid: currentUser.uid,
+    });
+  }
+  try {
+    await withFirestoreTimeout(currentUser.getIdToken(), 5000, 'getIdToken');
+  } catch (tokenErr) {
+    console.warn('[CatteryFirestore] getIdToken pre-check warning', tokenErr);
+  }
+  return currentUser;
+}
+
 async function getDocWithRetry(
   docRef: DocumentReference<DocumentData, DocumentData>,
   maxAttempts = 2,
-  attemptTimeoutMs = 8000
+  attemptTimeoutMs = 20_000
 ): Promise<DocumentSnapshot<DocumentData, DocumentData>> {
   let lastError: unknown;
+  const activeCfg = getActiveFirebaseConfig();
   for (let attempt = 1; attempt <= maxAttempts; attempt++) {
     try {
-      return await withFirestoreTimeout(getDoc(docRef), attemptTimeoutMs, 'get');
+      return await withFirestoreTimeout(
+        getDocFromServer(docRef),
+        attemptTimeoutMs,
+        'getDocFromServer'
+      );
     } catch (err) {
       lastError = err;
+      const errCode =
+        err && typeof err === 'object' && 'code' in err
+          ? String((err as { code?: unknown }).code)
+          : '';
+      const errMsg = err instanceof Error ? err.message : String(err || '');
+      console.error('[CatteryFirestore] Raw Firestore getDocFromServer error', {
+        attempt,
+        maxAttempts,
+        path: docRef.path,
+        projectId: activeCfg.projectId,
+        authDomain: activeCfg.authDomain,
+        appId: activeCfg.appId || '(missing)',
+        databaseId: activeCfg.databaseId,
+        authUid: auth?.currentUser?.uid || null,
+        emailVerified: auth?.currentUser?.emailVerified ?? null,
+        code: errCode || '(none)',
+        message: errMsg,
+        rawError: err,
+      });
       if (attempt >= maxAttempts || !isTransientOfflineFirestoreError(err)) {
         throw err;
       }
-      await new Promise((resolve) => setTimeout(resolve, 500));
+      await new Promise((resolve) => setTimeout(resolve, 600));
       if (db) {
         try {
-          await withFirestoreTimeout(enableNetwork(db), 2500, 'enableNetwork');
+          await withFirestoreTimeout(enableNetwork(db), 3000, 'enableNetwork');
         } catch {
           // ignore enableNetwork errors before retry
         }
@@ -438,8 +536,12 @@ export function formatCloudSyncError(
   const activeCfg = getActiveFirebaseConfig();
   const dbTag = `${activeCfg.projectId || 'unknown'} · DB: ${activeCfg.databaseId}`;
   const pathSuffix = extractedPath ? ` · ${extractedPath}` : '';
+  const missingTag =
+    activeCfg.missingFields.length > 0
+      ? ` · missingConfig: ${activeCfg.missingFields.join(',')}`
+      : '';
   const shortRaw = extractedError.slice(0, 200);
-  const diagSuffix = `[${inferredCode}] ${shortRaw || 'Unknown error'} (${dbTag}${pathSuffix})`;
+  const diagSuffix = `[${inferredCode}] ${shortRaw || 'Unknown error'} (${dbTag}${pathSuffix}${missingTag})`;
 
   if (isPermission) {
     return {
@@ -960,6 +1062,7 @@ export async function pushJournalToCloud(
   if (!db) {
     throw new Error('Cloud sync is unavailable in this environment.');
   }
+  await ensureAuthReadyForFirestore(user.uid);
   const path = `${CLOUD_SYNC_COLLECTION}/${user.uid}`;
   const docRef = doc(db, CLOUD_SYNC_COLLECTION, user.uid);
 
@@ -979,7 +1082,7 @@ export async function pushJournalToCloud(
 
   let existingCreatedAt: unknown = null;
   try {
-    const existingSnap = await getDocWithRetry(docRef, 2, 8000);
+    const existingSnap = await getDocWithRetry(docRef, 2, 20_000);
     if (existingSnap.exists()) {
       existingCreatedAt = existingSnap.data()?.createdAt ?? null;
     }
@@ -1002,10 +1105,16 @@ export async function pushJournalToCloud(
         createdAt: isUpdate ? existingCreatedAt : serverTimestamp(),
         updatedAt: serverTimestamp(),
       }),
-      12_000,
+      20_000,
       isUpdate ? 'update' : 'create'
     );
   } catch (error) {
+    console.error('[CatteryFirestore] Raw Firestore setDoc error', {
+      path,
+      isUpdate,
+      authUid: auth?.currentUser?.uid || null,
+      rawError: error,
+    });
     handleFirestoreError(error, isUpdate ? OperationType.UPDATE : OperationType.CREATE, path);
   }
 
@@ -1121,10 +1230,11 @@ export async function pullJournalFromCloud(
   user: CloudUserProfile
 ): Promise<CloudSnapshotRecord | null> {
   if (!db) return null;
+  await ensureAuthReadyForFirestore(user.uid);
   const primaryPath = `${CLOUD_SYNC_COLLECTION}/${user.uid}`;
   const primaryRef = doc(db, CLOUD_SYNC_COLLECTION, user.uid);
   try {
-    const snap = await getDocWithRetry(primaryRef, 2, 8000);
+    const snap = await getDocWithRetry(primaryRef, 2, 20_000);
     if (snap.exists()) {
       return parseCloudSnapshotDoc(user, snap.data() as Record<string, unknown>);
     }
@@ -1135,7 +1245,11 @@ export async function pullJournalFromCloud(
   // Seamless one-time fallback read from legacy userSync/{uid} collection
   try {
     const legacyRef = doc(db, LEGACY_CLOUD_SYNC_COLLECTION, user.uid);
-    const legacySnap = await withFirestoreTimeout(getDoc(legacyRef), 5000, 'get-legacy');
+    const legacySnap = await withFirestoreTimeout(
+      getDocFromServer(legacyRef),
+      8_000,
+      'get-legacy'
+    );
     if (legacySnap.exists()) {
       return parseCloudSnapshotDoc(user, legacySnap.data() as Record<string, unknown>);
     }
