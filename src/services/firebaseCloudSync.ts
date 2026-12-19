@@ -213,6 +213,7 @@ export let db: Firestore | null = initialClients?.db ?? null;
 export function getActiveFirebaseConfig(): {
   projectId: string;
   authDomain: string;
+  databaseId: string;
   source: 'env' | 'applet-config' | 'none';
 } {
   const liveOptions = auth?.app?.options;
@@ -225,6 +226,7 @@ export function getActiveFirebaseConfig(): {
       (typeof liveOptions?.authDomain === 'string' && liveOptions.authDomain) ||
       resolvedFirebaseConfig?.authDomain ||
       '',
+    databaseId: resolvedDatabaseId || '(default)',
     source: isUsingCustomFirebaseEnv
       ? 'env'
       : hasProvisionedConfig

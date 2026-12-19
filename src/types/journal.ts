@@ -220,6 +220,8 @@ export interface FolderDatabaseConfig {
   viewMode: DatabaseViewMode;
   icon?: string;
   fields: DatabaseFieldDef[];
+  /** Parent folder ID/name for nested subfolder hierarchy; null/undefined means top-level root folder */
+  parentFolderId?: string | null;
 }
 
 export interface TarotDraw {

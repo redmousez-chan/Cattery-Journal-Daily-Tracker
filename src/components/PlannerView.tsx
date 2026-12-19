@@ -1564,7 +1564,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                 <h1
                   data-direct-header-title="true"
                   data-senior-keep-size="true"
-                  className="text-[17px] sm:text-xl font-bold leading-snug text-[#1A2620] dark:text-[#EDF2EE] whitespace-nowrap truncate"
+                  className="text-[16px] sm:text-xl font-bold leading-snug text-[#1A2620] dark:text-[#EDF2EE] break-words"
                 >
                   {isEn ? directView.titleEn : directView.titleTh}
                 </h1>
@@ -1666,13 +1666,13 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                 setNotesInitialFolderNonce((n) => n + 1);
                 setHorizon('notes');
               }}
-              className={`min-h-[46px] px-3 rounded-xl text-[14px] font-semibold flex items-center justify-center gap-2 transition-colors whitespace-nowrap ${
+              className={`min-h-[46px] px-2 sm:px-3 rounded-xl text-[14px] font-semibold flex items-center justify-center gap-1.5 sm:gap-2 transition-colors whitespace-nowrap ${
                 horizon === 'notes'
                   ? 'bg-[#2F6B4F] text-white shadow-xs'
                   : 'text-[#3F4D46] dark:text-[#C5D1CA] hover:text-[#1A2620] dark:hover:text-white'
               }`}
             >
-              <Database className="w-5 h-5 shrink-0" strokeWidth={2} />
+              <Database className="w-4 h-4 sm:w-5 sm:h-5 shrink-0" strokeWidth={2} />
               <span>{isEn ? 'Vault' : 'คลังข้อมูล'}</span>
             </button>
 

@@ -331,6 +331,8 @@ const DATABASE_TEMPLATES: DatabaseTemplatePreset[] = [
 export interface CreateDatabaseModalProps {
   isOpen: boolean;
   language?: AppLanguage;
+  availableFolders?: Array<{ name: string; label: string; icon?: string; depth?: number }>;
+  defaultParentFolderId?: string | null;
   onClose: () => void;
   onCreate: (payload: { name: string; config: FolderDatabaseConfig }) => void;
 }
@@ -338,19 +340,23 @@ export interface CreateDatabaseModalProps {
 export const CreateDatabaseModal: React.FC<CreateDatabaseModalProps> = ({
   isOpen,
   language = 'th',
+  availableFolders = [],
+  defaultParentFolderId = null,
   onClose,
   onCreate,
 }) => {
   const isEn = language === 'en';
   const [templateId, setTemplateId] = useState<DatabaseTemplateId>('collection');
   const [dbName, setDbName] = useState('');
+  const [parentFolderId, setParentFolderId] = useState<string>(defaultParentFolderId || '');
 
   useEffect(() => {
     if (isOpen) {
       setTemplateId('collection');
       setDbName('');
+      setParentFolderId(defaultParentFolderId || '');
     }
-  }, [isOpen]);
+  }, [isOpen, defaultParentFolderId]);
 
   if (!isOpen) return null;
 
@@ -363,6 +369,8 @@ export const CreateDatabaseModal: React.FC<CreateDatabaseModalProps> = ({
     const preset = DATABASE_TEMPLATES.find((t) => t.id === templateId) || DATABASE_TEMPLATES[0];
     const cleanName = dbName.trim() || (isEn ? preset.defaultFolderEn : preset.defaultFolderTh);
     if (!cleanName) return;
+    const resolvedParent =
+      parentFolderId && parentFolderId !== cleanName ? parentFolderId : null;
     onCreate({
       name: cleanName,
       config: {
@@ -370,6 +378,7 @@ export const CreateDatabaseModal: React.FC<CreateDatabaseModalProps> = ({
         viewMode: preset.defaultViewMode,
         icon: preset.emoji,
         fields: preset.fields.map((f) => ({ ...f })),
+        parentFolderId: resolvedParent,
       },
     });
     setDbName('');
@@ -380,7 +389,15 @@ export const CreateDatabaseModal: React.FC<CreateDatabaseModalProps> = ({
       className="fixed inset-0 z-50 bg-black/45 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4"
       role="dialog"
       aria-modal="true"
-      aria-label={isEn ? 'Create Custom Database' : 'สร้างคลังข้อมูลใหม่'}
+      aria-label={
+        parentFolderId
+          ? isEn
+            ? 'Create Subfolder'
+            : 'สร้างโฟลเดอร์ย่อย'
+          : isEn
+          ? 'Create Custom Database'
+          : 'สร้างคลังข้อมูลใหม่'
+      }
       onClick={onClose}
     >
       <form
@@ -391,7 +408,13 @@ export const CreateDatabaseModal: React.FC<CreateDatabaseModalProps> = ({
         <div className="w-10 h-1 rounded-full bg-black/15 dark:bg-white/20 mx-auto sm:hidden" />
         <div className="flex items-center justify-between gap-2">
           <h3 className="text-base font-semibold">
-            {isEn ? 'Create Custom Database' : 'สร้างคลังข้อมูลใหม่'}
+            {parentFolderId
+              ? isEn
+                ? 'Create Subfolder'
+                : 'สร้างโฟลเดอร์ย่อย'
+              : isEn
+              ? 'Create Custom Database'
+              : 'สร้างคลังข้อมูลใหม่'}
           </h3>
           <button
             type="button"
@@ -436,7 +459,13 @@ export const CreateDatabaseModal: React.FC<CreateDatabaseModalProps> = ({
 
         <div>
           <label className="block text-xs font-medium text-[#5E6B63] dark:text-[#98A69D] mb-1">
-            {isEn ? 'Database Name' : 'ตั้งชื่อคลังข้อมูล'}
+            {parentFolderId
+              ? isEn
+                ? 'Subfolder Name'
+                : 'ตั้งชื่อโฟลเดอร์ย่อย'
+              : isEn
+              ? 'Database Name'
+              : 'ตั้งชื่อคลังข้อมูล'}
           </label>
           <input
             type="text"
@@ -451,11 +480,45 @@ export const CreateDatabaseModal: React.FC<CreateDatabaseModalProps> = ({
           />
         </div>
 
+        {availableFolders.length > 0 && (
+          <div>
+            <label className="block text-xs font-medium text-[#5E6B63] dark:text-[#98A69D] mb-1">
+              {isEn ? 'Parent Folder' : 'อยู่ภายใต้โฟลเดอร์'}
+            </label>
+            <select
+              value={parentFolderId}
+              onChange={(e) => setParentFolderId(e.target.value)}
+              aria-label={isEn ? 'Parent Folder' : 'อยู่ภายใต้โฟลเดอร์'}
+              className="w-full min-h-[44px] rounded-xl border border-black/12 dark:border-white/15 bg-[#FAF8F4] dark:bg-[#101714] px-3 text-sm"
+            >
+              <option value="">
+                {isEn
+                  ? '🗂️ All Folders (Top-level)'
+                  : '🗂️ คลังทั้งหมด (ระดับบนสุด)'}
+              </option>
+              {availableFolders.map((f) => {
+                const indent = f.depth && f.depth > 0 ? `${'  '.repeat(f.depth)}└ ` : '';
+                return (
+                  <option key={f.name} value={f.name}>
+                    {`${indent}${f.icon || '📁'} ${f.label}`}
+                  </option>
+                );
+              })}
+            </select>
+          </div>
+        )}
+
         <button
           type="submit"
           className="w-full min-h-[46px] rounded-xl bg-[#2F6B4F] text-white text-sm font-semibold hover:bg-[#25573F]"
         >
-          {isEn ? 'Create Database' : 'สร้างคลังข้อมูลนี้'}
+          {parentFolderId
+            ? isEn
+              ? 'Create Subfolder'
+              : 'สร้างโฟลเดอร์ย่อยนี้'
+            : isEn
+            ? 'Create Database'
+            : 'สร้างคลังข้อมูลนี้'}
         </button>
       </form>
     </div>
@@ -1109,6 +1172,8 @@ export const NotionNotesWorkspace: React.FC<NotionNotesWorkspaceProps> = ({
   } | null>(null);
   const [confirmDeleteEntry, setConfirmDeleteEntry] = useState<BuJoEntry | null>(null);
   const [confirmDeleteFolder, setConfirmDeleteFolder] = useState<string | null>(null);
+  const [createDbParentId, setCreateDbParentId] = useState<string | null>(null);
+  const [movingFolder, setMovingFolder] = useState<string | null>(null);
 
   const detailEntry = useMemo(
     () => (detailEntryId ? entries.find((e) => e.id === detailEntryId) || null : null),
@@ -1120,6 +1185,7 @@ export const NotionNotesWorkspace: React.FC<NotionNotesWorkspaceProps> = ({
     if (
       !confirmDeleteEntry &&
       !confirmDeleteFolder &&
+      !movingFolder &&
       !folderPickerAction &&
       !menuEntry &&
       !detailEntryId &&
@@ -1140,6 +1206,11 @@ export const NotionNotesWorkspace: React.FC<NotionNotesWorkspaceProps> = ({
       }
       if (confirmDeleteFolder) {
         setConfirmDeleteFolder(null);
+        e.preventDefault();
+        return;
+      }
+      if (movingFolder) {
+        setMovingFolder(null);
         e.preventDefault();
         return;
       }
@@ -1189,6 +1260,7 @@ export const NotionNotesWorkspace: React.FC<NotionNotesWorkspaceProps> = ({
   }, [
     confirmDeleteEntry,
     confirmDeleteFolder,
+    movingFolder,
     folderPickerAction,
     menuEntry,
     detailEntryId,
@@ -1571,7 +1643,7 @@ export const NotionNotesWorkspace: React.FC<NotionNotesWorkspaceProps> = ({
     return list;
   }, [folders, folderDatabases, entries]);
 
-  const folderCounts = useMemo(() => {
+  const folderDirectCounts = useMemo(() => {
     const counts: Record<string, number> = {};
     for (const e of entries) {
       const f = normalizeVaultFolderName(e.folder) || 'หน้าหลัก';
@@ -1580,17 +1652,178 @@ export const NotionNotesWorkspace: React.FC<NotionNotesWorkspaceProps> = ({
     return counts;
   }, [entries]);
 
+  const folderParentMap = useMemo(() => {
+    const validSet = new Set(allHubFolders);
+    const rawParent: Record<string, string | null> = {};
+    for (const f of allHubFolders) {
+      const candidate = normalizeVaultFolderName(folderDatabases[f]?.parentFolderId || undefined);
+      rawParent[f] = candidate && candidate !== f && validSet.has(candidate) ? candidate : null;
+    }
+    // Break any cycle defensively
+    const safeParent: Record<string, string | null> = {};
+    for (const f of allHubFolders) {
+      const visited = new Set<string>([f]);
+      let curr = rawParent[f];
+      let cyclic = false;
+      while (curr) {
+        if (visited.has(curr)) {
+          cyclic = true;
+          break;
+        }
+        visited.add(curr);
+        curr = rawParent[curr];
+      }
+      safeParent[f] = cyclic ? null : rawParent[f];
+    }
+    return safeParent;
+  }, [allHubFolders, folderDatabases]);
+
+  const rootHubFolders = useMemo(
+    () => allHubFolders.filter((f) => !folderParentMap[f]),
+    [allHubFolders, folderParentMap]
+  );
+
+  const childrenByParent = useMemo(() => {
+    const map: Record<string, string[]> = {};
+    for (const f of allHubFolders) {
+      const p = folderParentMap[f];
+      if (!p) continue;
+      if (!map[p]) map[p] = [];
+      map[p].push(f);
+    }
+    return map;
+  }, [allHubFolders, folderParentMap]);
+
+  const descendantsByFolder = useMemo(() => {
+    const map: Record<string, string[]> = {};
+    for (const f of allHubFolders) {
+      const result: string[] = [];
+      const queue = [...(childrenByParent[f] || [])];
+      const seen = new Set<string>([f]);
+      while (queue.length > 0) {
+        const next = queue.shift()!;
+        if (seen.has(next)) continue;
+        seen.add(next);
+        result.push(next);
+        const kids = childrenByParent[next];
+        if (kids && kids.length > 0) queue.push(...kids);
+      }
+      map[f] = result;
+    }
+    return map;
+  }, [allHubFolders, childrenByParent]);
+
+  // Total item count per folder including all nested subfolders
+  const folderCounts = useMemo(() => {
+    const totals: Record<string, number> = {};
+    for (const f of allHubFolders) {
+      let sum = folderDirectCounts[f] || 0;
+      for (const desc of descendantsByFolder[f] || []) {
+        sum += folderDirectCounts[desc] || 0;
+      }
+      totals[f] = sum;
+    }
+    return totals;
+  }, [allHubFolders, folderDirectCounts, descendantsByFolder]);
+
   const folderPreviewImages = useMemo(() => {
-    const previews: Record<string, string> = {};
+    const directPreviews: Record<string, string> = {};
     for (const e of entries) {
       const f = normalizeVaultFolderName(e.folder) || 'หน้าหลัก';
-      if (previews[f]) continue;
+      if (directPreviews[f]) continue;
       if (e.images && e.images.length > 0) {
-        previews[f] = e.images[0];
+        directPreviews[f] = e.images[0];
       }
     }
-    return previews;
-  }, [entries]);
+    const resolved: Record<string, string> = { ...directPreviews };
+    for (const f of allHubFolders) {
+      if (resolved[f]) continue;
+      for (const desc of descendantsByFolder[f] || []) {
+        if (directPreviews[desc]) {
+          resolved[f] = directPreviews[desc];
+          break;
+        }
+      }
+    }
+    return resolved;
+  }, [entries, allHubFolders, descendantsByFolder]);
+
+  const parentPickerOptions = useMemo(() => {
+    const out: Array<{ name: string; label: string; icon?: string; depth: number }> = [];
+    const visited = new Set<string>();
+    const walk = (parent: string | null, depth: number) => {
+      const list = parent === null ? rootHubFolders : childrenByParent[parent] || [];
+      for (const name of list) {
+        if (visited.has(name)) continue;
+        visited.add(name);
+        const cfg = folderDatabases[name] || getDefaultFolderConfig(name);
+        out.push({
+          name,
+          label: getFolderLabel(name, language),
+          icon: cfg.icon || '📁',
+          depth,
+        });
+        walk(name, depth + 1);
+      }
+    };
+    walk(null, 0);
+    return out;
+  }, [rootHubFolders, childrenByParent, folderDatabases, language]);
+
+  const activeBreadcrumb = useMemo(() => {
+    if (!isFolderDb) return [] as string[];
+    const trail: string[] = [];
+    const visited = new Set<string>();
+    let curr: string | null = activeDb;
+    while (curr && !visited.has(curr)) {
+      visited.add(curr);
+      trail.unshift(curr);
+      curr = folderParentMap[curr] || null;
+    }
+    return trail;
+  }, [isFolderDb, activeDb, folderParentMap]);
+
+  const activeSubfolders = useMemo(() => {
+    if (!isFolderDb) return [] as string[];
+    const kids = childrenByParent[activeDb] || [];
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return kids;
+    return kids.filter((name) => {
+      const label = getFolderLabel(name, language).toLowerCase();
+      return name.toLowerCase().includes(q) || label.includes(q);
+    });
+  }, [isFolderDb, activeDb, childrenByParent, searchQuery, language]);
+
+  const openCreateDatabaseDialog = (parentId: string | null) => {
+    setCreateDbParentId(parentId);
+    setShowCreateDbSheet(true);
+  };
+
+  const handleMoveFolderToParent = (folderName: string, targetParentId: string | null) => {
+    if (!onUpdateFolderDatabase) return;
+    if (folderName === 'หน้าหลัก') return;
+    if (targetParentId === folderName) return;
+    if (targetParentId && (descendantsByFolder[folderName] || []).includes(targetParentId)) {
+      return;
+    }
+    const baseCfg = folderDatabases[folderName] || getDefaultFolderConfig(folderName);
+    onUpdateFolderDatabase(folderName, {
+      ...baseCfg,
+      parentFolderId: targetParentId,
+    });
+    setMovingFolder(null);
+    const folderLabel = getFolderLabel(folderName, language);
+    const parentLabel = targetParentId ? getFolderLabel(targetParentId, language) : '';
+    onActionToast?.(
+      targetParentId
+        ? isEn
+          ? `Moved "${folderLabel}" inside "${parentLabel}"`
+          : `ย้ายโฟลเดอร์ "${folderLabel}" เข้าไปใน "${parentLabel}" แล้ว`
+        : isEn
+        ? `Moved "${folderLabel}" to All Folders`
+        : `ย้ายโฟลเดอร์ "${folderLabel}" ออกมาที่คลังทั้งหมดแล้ว`
+    );
+  };
 
   const handleCreateDatabasePayload = ({
     name: cleanName,
@@ -1608,8 +1841,18 @@ export const NotionNotesWorkspace: React.FC<NotionNotesWorkspaceProps> = ({
     });
     setActiveDb(cleanName);
     setShowCreateDbSheet(false);
+    setCreateDbParentId(null);
+    const parentLabel = config.parentFolderId
+      ? getFolderLabel(config.parentFolderId, language)
+      : '';
     onActionToast?.(
-      isEn ? `Created "${cleanName}" database` : `สร้างคลัง "${cleanName}" เรียบร้อยแล้ว`
+      config.parentFolderId
+        ? isEn
+          ? `Created subfolder "${cleanName}" inside "${parentLabel}"`
+          : `สร้างโฟลเดอร์ย่อย "${cleanName}" ใน "${parentLabel}" เรียบร้อยแล้ว`
+        : isEn
+        ? `Created "${cleanName}" database`
+        : `สร้างคลัง "${cleanName}" เรียบร้อยแล้ว`
     );
   };
 
@@ -2257,26 +2500,26 @@ export const NotionNotesWorkspace: React.FC<NotionNotesWorkspaceProps> = ({
         {!directFeatureMode && (
           isVirtualHub ? (
             <div className="space-y-2.5">
-              <div className="flex flex-wrap items-center justify-between gap-2 min-w-0">
-                <div className="min-w-0 flex-1">
+              <div className="flex flex-wrap items-center justify-between gap-2.5 min-w-0">
+                <div className="min-w-[140px] flex-1">
                   <div className="flex items-center gap-2 min-w-0">
                     <span className="text-xl leading-none shrink-0" aria-hidden="true">
                       🗂️
                     </span>
-                    <h2 className="text-base sm:text-lg font-bold text-[#1A2620] dark:text-[#EDF2EE] leading-snug whitespace-nowrap truncate">
-                      {isEn ? 'All Folders' : 'คลังข้อมูลทั้งหมด'}
+                    <h2 className="text-base sm:text-lg font-bold text-[#1A2620] dark:text-[#EDF2EE] leading-snug break-words">
+                      {isEn ? 'Vault' : 'คลังข้อมูล'}
                     </h2>
                   </div>
                   <p className="text-[11px] sm:text-xs text-[#5E6B63] dark:text-[#98A69D] mt-0.5">
                     {isEn
-                      ? `${allHubFolders.length} folders · ${entries.length} items`
-                      : `${allHubFolders.length} โฟลเดอร์ · ${entries.length} รายการทั้งหมด`}
+                      ? `${rootHubFolders.length} folders · ${entries.length} items`
+                      : `${rootHubFolders.length} โฟลเดอร์หลัก · ${entries.length} รายการทั้งหมด`}
                   </p>
                 </div>
 
                 <button
                   type="button"
-                  onClick={() => setShowCreateDbSheet(true)}
+                  onClick={() => openCreateDatabaseDialog(null)}
                   className="min-h-[40px] px-3.5 rounded-xl bg-[#2F6B4F] hover:bg-[#25573F] text-white text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-1.5 shadow-xs transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                 >
                   <FolderPlus className="w-4 h-4 shrink-0" />
@@ -2299,8 +2542,8 @@ export const NotionNotesWorkspace: React.FC<NotionNotesWorkspaceProps> = ({
                   }`}
                 >
                   <LayoutGrid className="w-3.5 h-3.5 shrink-0" />
-                  <span>{isEn ? 'Folders' : 'โฟลเดอร์ทั้งหมด'}</span>
-                  <span className="font-mono-num opacity-80">({allHubFolders.length})</span>
+                  <span>{isEn ? 'Folders' : 'คลังทั้งหมด'}</span>
+                  <span className="font-mono-num opacity-80">({rootHubFolders.length})</span>
                 </button>
 
                 <button
@@ -2340,43 +2583,102 @@ export const NotionNotesWorkspace: React.FC<NotionNotesWorkspaceProps> = ({
             </div>
           ) : (
             <div className="space-y-2.5">
-              {/* Breadcrumb Bar back to All Folders Hub */}
-              <div className="flex flex-wrap items-center justify-between gap-2 min-w-0">
-                <div className="flex items-center gap-2 min-w-0 flex-1">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setSelectedTag(null);
-                      setActiveDb(VIRTUAL_HUB);
-                    }}
-                    className="min-h-[36px] px-2.5 rounded-xl bg-[#FAF8F4] dark:bg-white/6 border border-black/10 dark:border-white/12 hover:border-[#2F6B4F] text-xs font-semibold text-[#1A2620] dark:text-[#EDF2EE] inline-flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer"
-                  >
-                    <ArrowLeft className="w-3.5 h-3.5 shrink-0" />
-                    <span>{isEn ? 'All Folders' : 'คลังทั้งหมด'}</span>
-                  </button>
-                  <div className="flex items-center gap-1.5 min-w-0 flex-1">
-                    <span className="text-base leading-none shrink-0" aria-hidden="true">
-                      {isFolderDb
-                        ? activeFolderConfig.icon || '📁'
-                        : isVirtualTodo
-                        ? '✅'
-                        : isVirtualShopping
-                        ? '🛒'
-                        : '📋'}
-                    </span>
-                    <span className="text-sm sm:text-base font-bold text-[#1A2620] dark:text-[#EDF2EE] whitespace-nowrap truncate">
+              {/* Interactive Breadcrumb Trail (e.g. คลังทั้งหมด > คลังของสะสม > หนังสือ) */}
+              <nav
+                aria-label={isEn ? 'Folder path' : 'เส้นทางโฟลเดอร์'}
+                className="flex flex-wrap items-center gap-1 text-xs min-w-0"
+              >
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSelectedTag(null);
+                    setActiveDb(VIRTUAL_HUB);
+                  }}
+                  className="min-h-[32px] px-2.5 rounded-xl bg-[#FAF8F4] dark:bg-white/6 border border-black/10 dark:border-white/12 hover:border-[#2F6B4F] font-semibold text-[#1A2620] dark:text-[#EDF2EE] inline-flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer"
+                >
+                  <ArrowLeft className="w-3.5 h-3.5 shrink-0" />
+                  <span>{isEn ? 'All Folders' : 'คลังทั้งหมด'}</span>
+                </button>
+
+                {isFolderDb ? (
+                  activeBreadcrumb.map((crumb, idx) => {
+                    const isLast = idx === activeBreadcrumb.length - 1;
+                    const crumbLabel = getFolderLabel(crumb, language);
+                    return (
+                      <React.Fragment key={`crumb-${crumb}`}>
+                        <ChevronRight
+                          className="w-3.5 h-3.5 text-[#5E6B63] dark:text-[#98A69D] shrink-0"
+                          aria-hidden="true"
+                        />
+                        {isLast ? (
+                          <span className="px-2 py-1 rounded-lg bg-[#2F6B4F]/10 text-[#2F6B4F] dark:text-[#7AC49D] font-semibold break-words">
+                            {crumbLabel}
+                          </span>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setSelectedTag(null);
+                              setActiveDb(crumb);
+                            }}
+                            className="min-h-[30px] px-2 rounded-lg hover:bg-black/5 dark:hover:bg-white/8 text-[#4B5851] dark:text-[#C5D1CA] font-medium transition-colors cursor-pointer break-words"
+                          >
+                            {crumbLabel}
+                          </button>
+                        )}
+                      </React.Fragment>
+                    );
+                  })
+                ) : (
+                  <>
+                    <ChevronRight
+                      className="w-3.5 h-3.5 text-[#5E6B63] dark:text-[#98A69D] shrink-0"
+                      aria-hidden="true"
+                    />
+                    <span className="px-2 py-1 rounded-lg bg-[#2F6B4F]/10 text-[#2F6B4F] dark:text-[#7AC49D] font-semibold break-words">
                       {activeDbTitle}
                     </span>
-                    <span className="text-[11px] font-mono-num text-[#5E6B63] dark:text-[#98A69D] shrink-0">
-                      ({totalCount})
-                    </span>
-                  </div>
+                  </>
+                )}
+              </nav>
+
+              {/* Full Active Folder Title Row (never truncated with ...) */}
+              <div className="flex flex-wrap items-center justify-between gap-2 min-w-0">
+                <div className="flex items-center gap-2 min-w-[140px] flex-1">
+                  <span className="text-lg leading-none shrink-0" aria-hidden="true">
+                    {isFolderDb
+                      ? activeFolderConfig.icon || '📁'
+                      : isVirtualTodo
+                      ? '✅'
+                      : isVirtualShopping
+                      ? '🛒'
+                      : '📋'}
+                  </span>
+                  <h2 className="text-base sm:text-lg font-bold text-[#1A2620] dark:text-[#EDF2EE] leading-snug break-words">
+                    {activeDbTitle}
+                  </h2>
+                  <span className="text-xs font-mono-num text-[#5E6B63] dark:text-[#98A69D] shrink-0">
+                    ({isFolderDb ? folderCounts[activeDb] ?? totalCount : totalCount})
+                  </span>
                 </div>
 
                 {isFolderDb && (
-                  <span className="px-2 py-0.5 rounded-lg bg-[#2F6B4F]/10 text-[#2F6B4F] dark:text-[#7AC49D] text-[10.5px] font-semibold whitespace-nowrap shrink-0">
-                    {getTemplateTypeLabel(activeFolderConfig.templateId, isEn)}
-                  </span>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <span className="px-2 py-0.5 rounded-lg bg-[#2F6B4F]/10 text-[#2F6B4F] dark:text-[#7AC49D] text-[10.5px] font-semibold whitespace-nowrap">
+                      {getTemplateTypeLabel(activeFolderConfig.templateId, isEn)}
+                    </span>
+                    {onUpdateFolderDatabase && activeDb !== 'หน้าหลัก' && (
+                      <button
+                        type="button"
+                        onClick={() => setMovingFolder(activeDb)}
+                        title={isEn ? 'Move folder' : 'ย้ายไปไว้ในโฟลเดอร์อื่น'}
+                        className="min-h-[30px] px-2.5 rounded-lg border border-black/10 dark:border-white/12 bg-[#FAF8F4] dark:bg-white/5 hover:border-[#2F6B4F] text-[11px] font-medium text-[#4B5851] dark:text-[#C5D1CA] inline-flex items-center gap-1 whitespace-nowrap transition-colors cursor-pointer"
+                      >
+                        <FolderInput className="w-3.5 h-3.5 text-[#2F6B4F] dark:text-[#7AC49D] shrink-0" />
+                        <span>{isEn ? 'Move' : 'ย้ายโฟลเดอร์'}</span>
+                      </button>
+                    )}
+                  </div>
                 )}
               </div>
 
@@ -2396,8 +2698,9 @@ export const NotionNotesWorkspace: React.FC<NotionNotesWorkspaceProps> = ({
                   <span className="font-mono-num opacity-75">({entries.length})</span>
                 </button>
 
-                {allHubFolders.map((folder) => {
-                  const active = activeDb === folder;
+                {rootHubFolders.map((folder) => {
+                  const active =
+                    activeDb === folder || (isFolderDb && activeBreadcrumb[0] === folder);
                   const cfg = folderDatabases[folder] || getDefaultFolderConfig(folder);
                   return (
                     <button
@@ -2419,7 +2722,7 @@ export const NotionNotesWorkspace: React.FC<NotionNotesWorkspaceProps> = ({
 
                 <button
                   type="button"
-                  onClick={() => setShowCreateDbSheet(true)}
+                  onClick={() => openCreateDatabaseDialog(isFolderDb ? activeDb : null)}
                   className="min-h-[34px] px-2.5 rounded-xl border border-dashed border-[#2F6B4F]/45 text-[#2F6B4F] dark:text-[#7AC49D] text-xs font-semibold inline-flex items-center gap-1 shrink-0 hover:bg-[#2F6B4F]/8 whitespace-nowrap"
                 >
                   <FolderPlus className="w-3.5 h-3.5 shrink-0" />
@@ -2580,11 +2883,22 @@ export const NotionNotesWorkspace: React.FC<NotionNotesWorkspaceProps> = ({
                 className="flex-1 sm:flex-none min-h-[38px] px-2.5 sm:px-3 rounded-xl border border-black/12 dark:border-white/15 text-xs font-medium inline-flex items-center justify-center gap-1.5 hover:border-[#2F6B4F] whitespace-nowrap max-w-full"
               >
                 <SlidersHorizontal className="w-3.5 h-3.5 text-[#2F6B4F] dark:text-[#7AC49D] shrink-0" />
-                <span className="truncate">
+                <span>
                   {isEn
                     ? `Fields (${activeFields.length})`
                     : `คุณสมบัติ (${activeFields.length})`}
                 </span>
+              </button>
+            )}
+
+            {isFolderDb && onUpdateFolderDatabase && (
+              <button
+                type="button"
+                onClick={() => openCreateDatabaseDialog(activeDb)}
+                className="flex-1 sm:flex-none min-h-[38px] px-2.5 sm:px-3 rounded-xl border border-[#2F6B4F]/40 bg-[#2F6B4F]/8 hover:bg-[#2F6B4F]/15 text-[#2F6B4F] dark:text-[#7AC49D] text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-1.5 whitespace-nowrap max-w-full transition-colors cursor-pointer"
+              >
+                <FolderPlus className="w-3.5 h-3.5 shrink-0" />
+                <span>{isEn ? '+ Subfolder' : '+ โฟลเดอร์ย่อย'}</span>
               </button>
             )}
 
@@ -2594,7 +2908,7 @@ export const NotionNotesWorkspace: React.FC<NotionNotesWorkspaceProps> = ({
               className="flex-1 sm:flex-none min-h-[38px] px-3 sm:px-3.5 rounded-xl bg-[#2F6B4F] text-white text-xs sm:text-sm font-semibold hover:bg-[#25573F] inline-flex items-center justify-center gap-1.5 shadow-xs whitespace-nowrap max-w-full"
             >
               <Plus className="w-4 h-4 shrink-0" />
-              <span className="truncate">{isEn ? 'Add Item' : 'เพิ่มรายการใหม่'}</span>
+              <span>{isEn ? 'Add Item' : 'เพิ่มรายการใหม่'}</span>
             </button>
           </div>
         </div>
@@ -2729,15 +3043,17 @@ export const NotionNotesWorkspace: React.FC<NotionNotesWorkspaceProps> = ({
 
       {/* Main Database Content Canvas (Clean, Full-Space, Zero Inline Forms) */}
       {isHubShowingFolders ? (
-        /* All Folders Hub View (Notion-style Folder / Database Grid) */
+        /* All Folders Hub View (Top-Level Root Folder / Database Grid) */
         <div data-senior-grid-2="true" className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-          {allHubFolders.map((folder) => {
+          {rootHubFolders.map((folder) => {
             const cfg = folderDatabases[folder] || getDefaultFolderConfig(folder);
             const count = folderCounts[folder] || 0;
+            const subCount = (childrenByParent[folder] || []).length;
             const previewImg = folderPreviewImages[folder];
             const folderLabel = getFolderLabel(folder, language);
             const canDelete =
               Boolean(onDeleteFolder) && folder !== 'หน้าหลัก' && folder !== 'คลังของสะสม';
+            const canMove = Boolean(onUpdateFolderDatabase) && folder !== 'หน้าหลัก';
             return (
               <div
                 key={`hub-folder-${folder}`}
@@ -2757,7 +3073,7 @@ export const NotionNotesWorkspace: React.FC<NotionNotesWorkspaceProps> = ({
                 className="group cursor-pointer rounded-2xl bg-white dark:bg-[#17211C] border border-black/10 dark:border-white/12 hover:border-[#2F6B4F] dark:hover:border-[#7AC49D] hover:shadow-sm active:scale-[0.99] transition-all p-3.5 flex flex-col justify-between gap-3 min-w-0 focus:outline-none focus:ring-2 focus:ring-[#2F6B4F]/40"
               >
                 <div className="space-y-2.5 min-w-0">
-                  <div className="flex items-start justify-between gap-2">
+                  <div className="flex items-start justify-between gap-1.5">
                     {previewImg ? (
                       <div className="w-11 h-11 rounded-xl overflow-hidden border border-black/10 dark:border-white/15 shrink-0 relative">
                         <img src={previewImg} alt="" className="w-full h-full object-cover" />
@@ -2771,28 +3087,53 @@ export const NotionNotesWorkspace: React.FC<NotionNotesWorkspaceProps> = ({
                       </div>
                     )}
 
-                    {canDelete && (
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setConfirmDeleteFolder(folder);
-                        }}
-                        aria-label={isEn ? `Delete ${folderLabel}` : `ลบคลัง ${folderLabel}`}
-                        className="w-7 h-7 rounded-lg flex items-center justify-center text-[#5E6B63] dark:text-[#98A69D] hover:text-rose-600 hover:bg-rose-500/10 transition-colors shrink-0"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
-                    )}
+                    <div className="flex items-center gap-0.5 shrink-0">
+                      {canMove && (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setMovingFolder(folder);
+                          }}
+                          title={isEn ? 'Move to another folder' : 'ย้ายไปไว้ในโฟลเดอร์อื่น'}
+                          aria-label={
+                            isEn ? `Move ${folderLabel}` : `ย้ายโฟลเดอร์ ${folderLabel}`
+                          }
+                          className="w-7 h-7 rounded-lg flex items-center justify-center text-[#5E6B63] dark:text-[#98A69D] hover:text-[#2F6B4F] dark:hover:text-[#7AC49D] hover:bg-[#2F6B4F]/10 transition-colors shrink-0"
+                        >
+                          <FolderInput className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                      {canDelete && (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setConfirmDeleteFolder(folder);
+                          }}
+                          aria-label={isEn ? `Delete ${folderLabel}` : `ลบคลัง ${folderLabel}`}
+                          className="w-7 h-7 rounded-lg flex items-center justify-center text-[#5E6B63] dark:text-[#98A69D] hover:text-rose-600 hover:bg-rose-500/10 transition-colors shrink-0"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                    </div>
                   </div>
 
                   <div className="space-y-1 min-w-0">
                     <h3 className="text-sm font-bold text-[#1A2620] dark:text-[#EDF2EE] leading-snug [word-break:keep-all] break-words line-clamp-2">
                       {folderLabel}
                     </h3>
-                    <span className="inline-block px-2 py-0.5 rounded-md bg-[#FAF8F4] dark:bg-white/6 border border-black/6 dark:border-white/8 text-[10px] font-medium text-[#5E6B63] dark:text-[#98A69D] max-w-full truncate">
-                      {getTemplateTypeLabel(cfg.templateId, isEn)}
-                    </span>
+                    <div className="flex flex-wrap items-center gap-1">
+                      <span className="inline-block px-2 py-0.5 rounded-md bg-[#FAF8F4] dark:bg-white/6 border border-black/6 dark:border-white/8 text-[10px] font-medium text-[#5E6B63] dark:text-[#98A69D] max-w-full truncate">
+                        {getTemplateTypeLabel(cfg.templateId, isEn)}
+                      </span>
+                      {subCount > 0 && (
+                        <span className="inline-block px-1.5 py-0.5 rounded-md bg-[#2F6B4F]/10 text-[#2F6B4F] dark:text-[#7AC49D] text-[10px] font-semibold whitespace-nowrap">
+                          📁 {subCount} {isEn ? 'sub' : 'ย่อย'}
+                        </span>
+                      )}
+                    </div>
                   </div>
                 </div>
 
@@ -2809,7 +3150,7 @@ export const NotionNotesWorkspace: React.FC<NotionNotesWorkspaceProps> = ({
           {/* Create New Folder / Database Card */}
           <button
             type="button"
-            onClick={() => setShowCreateDbSheet(true)}
+            onClick={() => openCreateDatabaseDialog(null)}
             className="min-h-[144px] rounded-2xl border-2 border-dashed border-[#2F6B4F]/35 dark:border-[#7AC49D]/35 bg-[#FAF8F4]/70 dark:bg-white/[0.02] hover:bg-[#EEF6F1] dark:hover:bg-[#192B22] hover:border-[#2F6B4F] transition-colors p-4 flex flex-col items-center justify-center gap-2 text-center cursor-pointer"
           >
             <span className="w-10 h-10 rounded-xl bg-[#2F6B4F]/12 text-[#2F6B4F] dark:text-[#7AC49D] flex items-center justify-center">
@@ -3253,32 +3594,188 @@ export const NotionNotesWorkspace: React.FC<NotionNotesWorkspaceProps> = ({
             </div>
           )}
         </div>
-      ) : filteredEntries.length === 0 && matchedTransactions.length === 0 ? (
-        <div className="bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 rounded-3xl p-8 text-center space-y-2.5">
-          <div className="w-11 h-11 rounded-2xl bg-[#FAF8F4] dark:bg-white/5 mx-auto flex items-center justify-center text-lg">
-            {activeFolderConfig.icon || <Folder className="w-5 h-5 text-[#2F6B4F]" />}
-          </div>
-          <p className="text-sm font-medium">
-            {searchQuery
-              ? isEn
-                ? 'No matching items found'
-                : 'ไม่พบรายการที่ค้นหา'
-              : isEn
-              ? `No records in "${activeDbTitle}" yet`
-              : `ยังไม่มีรายการใน "${activeDbTitle}"`}
-          </p>
-          <button
-            type="button"
-            onClick={openAddItemSheet}
-            className="min-h-[40px] px-4 rounded-xl bg-[#2F6B4F] text-white text-xs font-semibold inline-flex items-center gap-1.5"
-          >
-            <Plus className="w-4 h-4" />
-            <span>{isEn ? 'Add First Item' : 'เพิ่มรายการแรก'}</span>
-          </button>
-        </div>
-      ) : filteredEntries.length === 0 ? null : activeViewMode === 'gallery' ? (
-        /* Catdex-Inspired 2-Column Gallery Card Grid */
-        <div
+      ) : (
+        <div className="space-y-4">
+          {isFolderDb && activeSubfolders.length > 0 && (
+            <div className="space-y-2.5">
+              <div className="flex items-center justify-between gap-2 px-1">
+                <span className="text-xs font-semibold text-[#5E6B63] dark:text-[#98A69D]">
+                  📁 {isEn ? 'Subfolders' : 'โฟลเดอร์ย่อย'} ({activeSubfolders.length})
+                </span>
+                {onUpdateFolderDatabase && (
+                  <button
+                    type="button"
+                    onClick={() => openCreateDatabaseDialog(activeDb)}
+                    className="text-xs font-semibold text-[#2F6B4F] dark:text-[#7AC49D] hover:underline inline-flex items-center gap-1 cursor-pointer"
+                  >
+                    <FolderPlus className="w-3.5 h-3.5" />
+                    <span>{isEn ? '+ Subfolder' : '+ โฟลเดอร์ย่อย'}</span>
+                  </button>
+                )}
+              </div>
+              <div data-senior-grid-2="true" className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+                {activeSubfolders.map((sub) => {
+                  const subCfg = folderDatabases[sub] || getDefaultFolderConfig(sub);
+                  const subTotal = folderCounts[sub] || 0;
+                  const nestedCount = (childrenByParent[sub] || []).length;
+                  const subPreview = folderPreviewImages[sub];
+                  const subLabel = getFolderLabel(sub, language);
+                  const canDeleteSub =
+                    Boolean(onDeleteFolder) && sub !== 'หน้าหลัก' && sub !== 'คลังของสะสม';
+                  const canMoveSub = Boolean(onUpdateFolderDatabase) && sub !== 'หน้าหลัก';
+                  return (
+                    <div
+                      key={`sub-folder-${sub}`}
+                      role="button"
+                      tabIndex={0}
+                      onClick={() => {
+                        setSelectedTag(null);
+                        setActiveDb(sub);
+                      }}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault();
+                          setSelectedTag(null);
+                          setActiveDb(sub);
+                        }
+                      }}
+                      className="group cursor-pointer rounded-2xl bg-white dark:bg-[#17211C] border border-black/10 dark:border-white/12 hover:border-[#2F6B4F] dark:hover:border-[#7AC49D] hover:shadow-sm active:scale-[0.99] transition-all p-3.5 flex flex-col justify-between gap-2.5 min-w-0 focus:outline-none focus:ring-2 focus:ring-[#2F6B4F]/40"
+                    >
+                      <div className="space-y-2 min-w-0">
+                        <div className="flex items-start justify-between gap-1.5">
+                          {subPreview ? (
+                            <div className="w-10 h-10 rounded-xl overflow-hidden border border-black/10 dark:border-white/15 shrink-0 relative">
+                              <img src={subPreview} alt="" className="w-full h-full object-cover" />
+                              <span className="absolute bottom-0 right-0 px-1 rounded-tl-md bg-black/55 text-[10px] leading-tight">
+                                {subCfg.icon || '📁'}
+                              </span>
+                            </div>
+                          ) : (
+                            <div className="w-10 h-10 rounded-xl bg-[#EEF6F1] dark:bg-[#1A2D23] border border-[#2F6B4F]/15 flex items-center justify-center text-lg shrink-0">
+                              {subCfg.icon || '📁'}
+                            </div>
+                          )}
+                          <div className="flex items-center gap-0.5 shrink-0">
+                            {canMoveSub && (
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setMovingFolder(sub);
+                                }}
+                                title={isEn ? 'Move to another folder' : 'ย้ายไปไว้ในโฟลเดอร์อื่น'}
+                                aria-label={isEn ? `Move ${subLabel}` : `ย้ายโฟลเดอร์ ${subLabel}`}
+                                className="w-7 h-7 rounded-lg flex items-center justify-center text-[#5E6B63] dark:text-[#98A69D] hover:text-[#2F6B4F] dark:hover:text-[#7AC49D] hover:bg-[#2F6B4F]/10 transition-colors shrink-0"
+                              >
+                                <FolderInput className="w-3.5 h-3.5" />
+                              </button>
+                            )}
+                            {canDeleteSub && (
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setConfirmDeleteFolder(sub);
+                                }}
+                                aria-label={isEn ? `Delete ${subLabel}` : `ลบโฟลเดอร์ ${subLabel}`}
+                                className="w-7 h-7 rounded-lg flex items-center justify-center text-[#5E6B63] dark:text-[#98A69D] hover:text-rose-600 hover:bg-rose-500/10 transition-colors shrink-0"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                        <div className="space-y-1 min-w-0">
+                          <h3 className="text-sm font-bold text-[#1A2620] dark:text-[#EDF2EE] leading-snug break-words line-clamp-2">
+                            {subLabel}
+                          </h3>
+                          {nestedCount > 0 && (
+                            <span className="inline-block px-1.5 py-0.5 rounded-md bg-[#2F6B4F]/10 text-[#2F6B4F] dark:text-[#7AC49D] text-[10px] font-semibold">
+                              📁 {nestedCount} {isEn ? 'sub' : 'ย่อย'}
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                      <div className="flex items-center justify-between gap-1 pt-2 border-t border-black/6 dark:border-white/8 text-[11px] text-[#5E6B63] dark:text-[#98A69D]">
+                        <span className="font-mono-num font-semibold">
+                          {subTotal} {isEn ? (subTotal === 1 ? 'item' : 'items') : 'รายการ'}
+                        </span>
+                        <ChevronRight className="w-3.5 h-3.5 text-[#2F6B4F] dark:text-[#7AC49D] shrink-0" />
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {isFolderDb && activeSubfolders.length > 0 && filteredEntries.length > 0 && (
+            <div className="flex items-center justify-between gap-2 px-1 pt-1">
+              <span className="text-xs font-semibold text-[#5E6B63] dark:text-[#98A69D]">
+                📄{' '}
+                {isEn
+                  ? `Items in "${activeDbTitle}" (${filteredEntries.length})`
+                  : `รายการใน "${activeDbTitle}" (${filteredEntries.length})`}
+              </span>
+            </div>
+          )}
+
+          {filteredEntries.length === 0 && matchedTransactions.length === 0 ? (
+            isFolderDb && activeSubfolders.length > 0 ? (
+              <div className="bg-white/75 dark:bg-[#17211C]/75 border border-dashed border-black/10 dark:border-white/12 rounded-2xl px-4 py-3.5 flex flex-wrap items-center justify-between gap-2.5">
+                <span className="text-xs text-[#5E6B63] dark:text-[#98A69D]">
+                  {isEn
+                    ? `No loose items directly inside "${activeDbTitle}" yet`
+                    : `ยังไม่มีรายการที่วางอยู่นอกโฟลเดอร์ย่อยใน "${activeDbTitle}"`}
+                </span>
+                <button
+                  type="button"
+                  onClick={openAddItemSheet}
+                  className="min-h-[36px] px-3.5 rounded-xl bg-[#2F6B4F] text-white text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>{isEn ? 'Add Item' : 'เพิ่มรายการใหม่'}</span>
+                </button>
+              </div>
+            ) : (
+              <div className="bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 rounded-3xl p-8 text-center space-y-2.5">
+                <div className="w-11 h-11 rounded-2xl bg-[#FAF8F4] dark:bg-white/5 mx-auto flex items-center justify-center text-lg">
+                  {activeFolderConfig.icon || <Folder className="w-5 h-5 text-[#2F6B4F]" />}
+                </div>
+                <p className="text-sm font-medium">
+                  {searchQuery
+                    ? isEn
+                      ? 'No matching items found'
+                      : 'ไม่พบรายการที่ค้นหา'
+                    : isEn
+                    ? `No records in "${activeDbTitle}" yet`
+                    : `ยังไม่มีรายการใน "${activeDbTitle}"`}
+                </p>
+                <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
+                  {isFolderDb && onUpdateFolderDatabase && (
+                    <button
+                      type="button"
+                      onClick={() => openCreateDatabaseDialog(activeDb)}
+                      className="min-h-[40px] px-4 rounded-xl border border-[#2F6B4F]/40 bg-[#2F6B4F]/8 text-[#2F6B4F] dark:text-[#7AC49D] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                    >
+                      <FolderPlus className="w-4 h-4" />
+                      <span>{isEn ? '+ Subfolder' : '+ โฟลเดอร์ย่อย'}</span>
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={openAddItemSheet}
+                    className="min-h-[40px] px-4 rounded-xl bg-[#2F6B4F] text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <Plus className="w-4 h-4" />
+                    <span>{isEn ? 'Add First Item' : 'เพิ่มรายการแรก'}</span>
+                  </button>
+                </div>
+              </div>
+            )
+          ) : filteredEntries.length === 0 ? null : activeViewMode === 'gallery' ? (
+            /* Catdex-Inspired 2-Column Gallery Card Grid */
+            <div
           data-senior-grid-2="true"
           className="grid grid-cols-2 gap-3 sm:gap-3.5"
         >
@@ -3655,6 +4152,8 @@ export const NotionNotesWorkspace: React.FC<NotionNotesWorkspaceProps> = ({
               </div>
             );
           })}
+        </div>
+          )}
         </div>
       )}
 
@@ -4296,11 +4795,16 @@ export const NotionNotesWorkspace: React.FC<NotionNotesWorkspaceProps> = ({
         </div>
       )}
 
-      {/* Bottom Sheet 2: Create New Database From Templates */}
+      {/* Bottom Sheet 2: Create New Database / Subfolder From Templates */}
       <CreateDatabaseModal
         isOpen={showCreateDbSheet}
         language={language}
-        onClose={() => setShowCreateDbSheet(false)}
+        availableFolders={parentPickerOptions}
+        defaultParentFolderId={createDbParentId}
+        onClose={() => {
+          setShowCreateDbSheet(false);
+          setCreateDbParentId(null);
+        }}
         onCreate={handleCreateDatabasePayload}
       />
 
@@ -5081,6 +5585,113 @@ export const NotionNotesWorkspace: React.FC<NotionNotesWorkspaceProps> = ({
         </div>
       )}
 
+      {/* Move Folder to Another Folder Modal */}
+      {movingFolder && onUpdateFolderDatabase && (
+        <div
+          className="fixed inset-0 z-[80] bg-black/55 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-label={isEn ? 'Move Folder' : 'ย้ายโฟลเดอร์'}
+          onClick={() => setMovingFolder(null)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-md bg-white dark:bg-[#17211C] rounded-t-3xl sm:rounded-3xl p-5 border border-black/10 dark:border-white/12 shadow-2xl space-y-3.5 max-h-[85vh] overflow-y-auto"
+          >
+            <div className="w-10 h-1 rounded-full bg-black/15 dark:bg-white/20 mx-auto sm:hidden" />
+            <div className="flex items-center justify-between gap-2">
+              <div className="min-w-0 flex-1">
+                <h4 className="text-base font-bold break-words">
+                  {isEn
+                    ? `Move "${getFolderLabel(movingFolder, language)}"`
+                    : `ย้ายโฟลเดอร์ "${getFolderLabel(movingFolder, language)}"`}
+                </h4>
+                <p className="text-xs text-[#5E6B63] dark:text-[#98A69D] mt-0.5">
+                  {isEn
+                    ? 'Choose a destination folder to place this folder inside'
+                    : 'เลือกโฟลเดอร์ปลายทางที่ต้องการนำโฟลเดอร์นี้ไปไว้ด้านใน'}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setMovingFolder(null)}
+                aria-label={isEn ? 'Close' : 'ปิด'}
+                className="w-9 h-9 rounded-xl flex items-center justify-center hover:bg-black/5 dark:hover:bg-white/10 shrink-0"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="space-y-1.5">
+              {(() => {
+                const currentParent = folderParentMap[movingFolder] || null;
+                const forbidden = new Set<string>([
+                  movingFolder,
+                  ...(descendantsByFolder[movingFolder] || []),
+                ]);
+                return (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => handleMoveFolderToParent(movingFolder, null)}
+                      className={`w-full min-h-[46px] px-3.5 py-2.5 rounded-2xl border text-left flex items-center justify-between gap-2 transition-colors cursor-pointer ${
+                        currentParent === null
+                          ? 'border-[#2F6B4F] bg-[#2F6B4F]/10 text-[#2F6B4F] dark:text-[#7AC49D]'
+                          : 'border-black/10 dark:border-white/12 bg-[#FAF8F4] dark:bg-white/5 hover:border-[#2F6B4F]/60'
+                      }`}
+                    >
+                      <span className="text-sm font-semibold flex items-center gap-2 min-w-0">
+                        <span>🗂️</span>
+                        <span className="break-words">
+                          {isEn ? 'All Folders (Top-level)' : 'คลังทั้งหมด (ระดับบนสุด)'}
+                        </span>
+                      </span>
+                      {currentParent === null && (
+                        <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-[#2F6B4F]/15 shrink-0">
+                          {isEn ? 'Current' : 'ตำแหน่งปัจจุบัน'}
+                        </span>
+                      )}
+                    </button>
+
+                    {parentPickerOptions
+                      .filter((opt) => !forbidden.has(opt.name))
+                      .map((opt) => {
+                        const isCurrent = currentParent === opt.name;
+                        return (
+                          <button
+                            key={`move-dest-${opt.name}`}
+                            type="button"
+                            onClick={() => handleMoveFolderToParent(movingFolder, opt.name)}
+                            style={{ paddingLeft: `${14 + Math.min(opt.depth, 3) * 16}px` }}
+                            className={`w-full min-h-[46px] pr-3.5 py-2.5 rounded-2xl border text-left flex items-center justify-between gap-2 transition-colors cursor-pointer ${
+                              isCurrent
+                                ? 'border-[#2F6B4F] bg-[#2F6B4F]/10 text-[#2F6B4F] dark:text-[#7AC49D]'
+                                : 'border-black/10 dark:border-white/12 bg-[#FAF8F4] dark:bg-white/5 hover:border-[#2F6B4F]/60'
+                            }`}
+                          >
+                            <span className="text-sm font-medium flex items-center gap-2 min-w-0">
+                              <span className="shrink-0">
+                                {opt.depth > 0 ? '└ ' : ''}
+                                {opt.icon || '📁'}
+                              </span>
+                              <span className="break-words">{opt.label}</span>
+                            </span>
+                            {isCurrent && (
+                              <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-[#2F6B4F]/15 shrink-0">
+                                {isEn ? 'Current' : 'ตำแหน่งปัจจุบัน'}
+                              </span>
+                            )}
+                          </button>
+                        );
+                      })}
+                  </>
+                );
+              })()}
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Delete Folder Confirmation Modal */}
       {confirmDeleteFolder && onDeleteFolder && (
         <div
@@ -5118,8 +5729,9 @@ export const NotionNotesWorkspace: React.FC<NotionNotesWorkspaceProps> = ({
                 type="button"
                 onClick={() => {
                   const target = confirmDeleteFolder;
+                  const parentOfDeleted = folderParentMap[target] || null;
                   onDeleteFolder(target);
-                  if (activeDb === target) setActiveDb(VIRTUAL_HUB);
+                  if (activeDb === target) setActiveDb(parentOfDeleted || VIRTUAL_HUB);
                   setSavedViewModes((prev) => {
                     const next = { ...prev };
                     delete next[target];

@@ -491,6 +491,7 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
   const [settingsDisplayName, setSettingsDisplayName] = useState(state.userName || '');
   const [settingsFamilyCode, setSettingsFamilyCode] = useState('');
   const [settingsFamilyBusy, setSettingsFamilyBusy] = useState(false);
+  const [familyCreateError, setFamilyCreateError] = useState('');
   const [familyJoinError, setFamilyJoinError] = useState('');
   const [confirmRemoveMemberUid, setConfirmRemoveMemberUid] = useState<string | null>(null);
   const [newLocalMemberName, setNewLocalMemberName] = useState('');
@@ -7159,11 +7160,20 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                             onChange={(e) => setSettingsFamilyName(e.target.value)}
                             className="w-full min-h-[40px] px-3 rounded-xl bg-white dark:bg-[#101714] border border-black/10 dark:border-white/15 text-xs outline-none focus:border-[#2F6B4F]"
                           />
+                          {familyCreateError && (
+                            <div
+                              role="alert"
+                              className="w-full rounded-xl bg-rose-500/10 border border-rose-500/30 px-3 py-2 text-xs sm:text-sm font-semibold text-rose-700 dark:text-rose-300 leading-relaxed break-words"
+                            >
+                              {familyCreateError}
+                            </div>
+                          )}
                           <button
                             type="button"
                             disabled={settingsFamilyBusy || !onCreateFamilyRoom}
                             onClick={async () => {
                               if (!onCreateFamilyRoom) return;
+                              setFamilyCreateError('');
                               setSettingsFamilyBusy(true);
                               try {
                                 await onCreateFamilyRoom(
@@ -7174,7 +7184,9 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                                   isEn ? 'Created your Family Home!' : 'สร้างบ้านครอบครัวเรียบร้อยแล้ว!'
                                 );
                               } catch (err) {
-                                notify(err instanceof Error ? err.message : String(err));
+                                const msg = err instanceof Error ? err.message : String(err);
+                                setFamilyCreateError(msg);
+                                notify(msg);
                               } finally {
                                 setSettingsFamilyBusy(false);
                               }
@@ -7217,13 +7229,17 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                           )}
                           <button
                             type="button"
-                            disabled={settingsFamilyBusy || settingsFamilyCode.length < 6 || !onJoinFamilyRoom}
+                            disabled={
+                              settingsFamilyBusy ||
+                              normalizeInviteCode(settingsFamilyCode).length < 6 ||
+                              !onJoinFamilyRoom
+                            }
                             onClick={async () => {
                               if (!onJoinFamilyRoom) return;
                               setFamilyJoinError('');
                               setSettingsFamilyBusy(true);
                               try {
-                                await onJoinFamilyRoom(settingsFamilyCode);
+                                await onJoinFamilyRoom(normalizeInviteCode(settingsFamilyCode));
                                 setSettingsFamilyCode('');
                               } catch (err) {
                                 const msg = err instanceof Error ? err.message : String(err);

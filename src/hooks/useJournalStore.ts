@@ -586,13 +586,22 @@ function migrateState(rawInput: Partial<AppState> | null | undefined): AppState 
   Object.entries(rawFolderDatabases).forEach(([rawKey, cfg]) => {
     if (!isPlainObject(cfg)) return;
     const targetKey = normalizeFolderAlias(rawKey) || rawKey;
+    const rawParent =
+      typeof cfg.parentFolderId === 'string' && cfg.parentFolderId.trim()
+        ? normalizeFolderAlias(cfg.parentFolderId) || cfg.parentFolderId.trim()
+        : null;
+    const safeParent = rawParent && rawParent !== targetKey ? rawParent : null;
+    const normalizedCfg: FolderDatabaseConfig = {
+      ...cfg,
+      parentFolderId: safeParent,
+    };
     const existingCfg = normalizedFolderDatabases[targetKey];
     if (!existingCfg) {
-      normalizedFolderDatabases[targetKey] = cfg;
+      normalizedFolderDatabases[targetKey] = normalizedCfg;
     } else {
       const mergedFields = [...(existingCfg.fields || [])];
       const existingIds = new Set(mergedFields.map((f) => f.id));
-      for (const f of cfg.fields || []) {
+      for (const f of normalizedCfg.fields || []) {
         if (!existingIds.has(f.id)) {
           mergedFields.push(f);
           existingIds.add(f.id);
@@ -600,6 +609,7 @@ function migrateState(rawInput: Partial<AppState> | null | undefined): AppState 
       }
       normalizedFolderDatabases[targetKey] = {
         ...existingCfg,
+        parentFolderId: existingCfg.parentFolderId ?? safeParent,
         fields: mergedFields,
       };
     }
@@ -3408,14 +3418,32 @@ export function useJournalStore() {
       const safeFolders = remaining.length > 0 ? remaining : ['หน้าหลัก'];
       const fallbackFolder = safeFolders.includes('หน้าหลัก') ? 'หน้าหลัก' : safeFolders[0];
       const nextDbs = { ...(prev.folderDatabases || {}) };
+      const deletedParent = nextDbs[target]?.parentFolderId ?? null;
+      const safePromotedParent =
+        deletedParent && deletedParent !== target && safeFolders.includes(deletedParent)
+          ? deletedParent
+          : null;
       delete nextDbs[target];
+      Object.keys(nextDbs).forEach((key) => {
+        if (nextDbs[key]?.parentFolderId === target) {
+          nextDbs[key] = {
+            ...nextDbs[key],
+            parentFolderId: safePromotedParent,
+          };
+        }
+      });
+      const entryDestination = safePromotedParent || fallbackFolder;
       return {
         ...prev,
         customFolders: safeFolders,
         folderDatabases: nextDbs,
         bujoEntries: prev.bujoEntries.map((entry) =>
           entry.folder === target
-            ? { ...entry, folder: fallbackFolder, topic: entry.topic === target ? fallbackFolder : entry.topic }
+            ? {
+                ...entry,
+                folder: entryDestination,
+                topic: entry.topic === target ? entryDestination : entry.topic,
+              }
             : entry
         ),
       };
@@ -3426,16 +3454,41 @@ export function useJournalStore() {
     (folderName: string, config: FolderDatabaseConfig) => {
       const clean = folderName.trim();
       if (!clean) return;
-      setState((prev) => ({
-        ...prev,
-        customFolders: prev.customFolders.includes(clean)
-          ? prev.customFolders
-          : [...prev.customFolders, clean],
-        folderDatabases: {
-          ...(prev.folderDatabases || {}),
-          [clean]: config,
-        },
-      }));
+      setState((prev) => {
+        const prevDbs = prev.folderDatabases || {};
+        let safeParent: string | null =
+          typeof config.parentFolderId === 'string' && config.parentFolderId.trim()
+            ? config.parentFolderId.trim()
+            : null;
+        if (safeParent === clean) {
+          safeParent = null;
+        } else if (safeParent) {
+          // Guard against circular folder hierarchies
+          const visited = new Set<string>([clean]);
+          let cursor: string | null = safeParent;
+          while (cursor) {
+            if (visited.has(cursor)) {
+              safeParent = null;
+              break;
+            }
+            visited.add(cursor);
+            cursor = prevDbs[cursor]?.parentFolderId || null;
+          }
+        }
+        return {
+          ...prev,
+          customFolders: prev.customFolders.includes(clean)
+            ? prev.customFolders
+            : [...prev.customFolders, clean],
+          folderDatabases: {
+            ...prevDbs,
+            [clean]: {
+              ...config,
+              parentFolderId: safeParent,
+            },
+          },
+        };
+      });
     },
     []
   );

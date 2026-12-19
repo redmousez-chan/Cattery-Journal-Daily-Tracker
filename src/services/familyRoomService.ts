@@ -5,6 +5,7 @@ import {
   deleteDoc,
   doc,
   getDoc,
+  getDocFromServer,
   getDocs,
   limit,
   onSnapshot,
@@ -18,10 +19,13 @@ import {
   type Unsubscribe,
 } from 'firebase/firestore';
 import {
+  auth,
   db,
+  getActiveFirebaseConfig,
   handleFirestoreError,
   OperationType,
   type CloudUserProfile,
+  type FirestoreErrorInfo,
 } from './firebaseCloudSync';
 import type {
   CatCoat,
@@ -92,7 +96,95 @@ export function generateInviteCode(length = 6): string {
 }
 
 export function normalizeInviteCode(raw: string): string {
-  return raw.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 12);
+  return String(raw || '')
+    .trim()
+    .toUpperCase()
+    .replace(/[^A-Z0-9]/g, '')
+    .slice(0, 12);
+}
+
+function extractFirestoreErrorCode(error: unknown): string {
+  if (error && typeof error === 'object' && 'code' in error) {
+    const code = String((error as { code?: unknown }).code || '').trim();
+    if (code) return code;
+  }
+  const msg = error instanceof Error ? error.message : String(error || '');
+  if (/permission[-_\s]?denied|missing or insufficient permissions/i.test(msg)) {
+    return 'permission-denied';
+  }
+  if (/unavailable|client is offline|network|failed to get document because the client is offline/i.test(msg)) {
+    return 'unavailable';
+  }
+  if (/unauthenticated/i.test(msg)) {
+    return 'unauthenticated';
+  }
+  if (/deadline[-_\s]?exceeded|timeout/i.test(msg)) {
+    return 'deadline-exceeded';
+  }
+  if (/failed[-_\s]?precondition/i.test(msg)) {
+    return 'failed-precondition';
+  }
+  return 'unknown';
+}
+
+function logAndThrowFamilyFirestoreError(
+  error: unknown,
+  operationType: OperationType,
+  path: string,
+  actionTh: string,
+  extraHintTh?: string
+): never {
+  const currentUser = auth?.currentUser;
+  const activeCfg = getActiveFirebaseConfig();
+  const code = extractFirestoreErrorCode(error);
+  const rawMessage = error instanceof Error ? error.message : String(error || '');
+
+  const errInfo: FirestoreErrorInfo = {
+    error: rawMessage,
+    authInfo: {
+      userId: currentUser?.uid,
+      email: currentUser?.email,
+      emailVerified: currentUser?.emailVerified,
+      isAnonymous: currentUser?.isAnonymous,
+      tenantId: currentUser?.tenantId,
+      providerInfo:
+        currentUser?.providerData?.map((provider) => ({
+          providerId: provider.providerId,
+          email: provider.email,
+        })) || [],
+    },
+    operationType,
+    path,
+  };
+  console.error('Firestore Error: ', JSON.stringify(errInfo));
+
+  const diag = `โปรเจกต์: ${activeCfg.projectId || '-'} · DB: ${activeCfg.databaseId}`;
+
+  if (code === 'permission-denied') {
+    const verifyHint =
+      currentUser && !currentUser.emailVerified
+        ? ' (อีเมลยังไม่ได้ยืนยัน emailVerified=false)'
+        : '';
+    const detail = extraHintTh
+      ? `${extraHintTh}`
+      : 'กรุณาตรวจสอบสิทธิ์ Firestore Rules หรือการเข้าสู่ระบบบัญชี Google';
+    throw new Error(`${actionTh} [permission-denied]${verifyHint} — ${detail} (${diag})`);
+  }
+
+  if (code === 'unavailable' || code === 'deadline-exceeded') {
+    throw new Error(
+      `${actionTh} [${code}] — ไม่สามารถเชื่อมต่อคลาวด์ได้ กรุณาตรวจสอบอินเทอร์เน็ตแล้วลองใหม่อีกครั้ง (${diag})`
+    );
+  }
+
+  if (code === 'unauthenticated') {
+    throw new Error(
+      `${actionTh} [unauthenticated] — เซสชัน Google หมดอายุ กรุณาออกจากระบบแล้วเข้าสู่ระบบใหม่ (${diag})`
+    );
+  }
+
+  const conciseRaw = rawMessage ? `: ${rawMessage.slice(0, 140)}` : '';
+  throw new Error(`${actionTh} [${code}]${conciseRaw} (${diag})`);
 }
 
 export function generateRoomId(): string {
@@ -261,15 +353,15 @@ export async function createCloudFamilyRoom(
   }
   const cleanName = roomName.trim().slice(0, 80) || 'บ้านแมวของเรา';
   const roomId = generateRoomId();
-  let inviteCode = generateInviteCode(6);
+  let inviteCode = normalizeInviteCode(generateInviteCode(6));
 
-  // Ensure invite code is unique (up to 3 quick attempts)
+  // Ensure invite code is unique on the server (up to 3 quick attempts)
   for (let attempt = 0; attempt < 3; attempt += 1) {
     const inviteRef = doc(db, FAMILY_INVITES_COLLECTION, inviteCode);
     try {
-      const existingInvite = await getDoc(inviteRef);
+      const existingInvite = await getDocFromServer(inviteRef);
       if (!existingInvite.exists()) break;
-      inviteCode = generateInviteCode(6);
+      inviteCode = normalizeInviteCode(generateInviteCode(6));
     } catch {
       break;
     }
@@ -279,6 +371,7 @@ export async function createCloudFamilyRoom(
     ...ownerProfile,
     uid: user.uid,
     role: 'owner',
+    status: 'approved',
     joinedAt: new Date().toISOString(),
     lastActiveAt: new Date().toISOString(),
   });
@@ -305,23 +398,29 @@ export async function createCloudFamilyRoom(
     updatedAt: serverTimestamp(),
   };
 
-  try {
-    await setDoc(doc(db, FAMILY_ROOMS_COLLECTION, roomId), roomPayload);
-  } catch (error) {
-    handleFirestoreError(error, OperationType.CREATE, roomPath);
-  }
+  const invitePayload = {
+    inviteCode,
+    roomId,
+    roomName: cleanName,
+    ownerId: user.uid,
+    memberCount: 1,
+    createdAt: serverTimestamp(),
+  };
+
+  // Atomic batch guarantees /familyRooms/{roomId} and /familyInvites/{inviteCode} are created together
+  const batch = writeBatch(db);
+  batch.set(doc(db, FAMILY_ROOMS_COLLECTION, roomId), roomPayload);
+  batch.set(doc(db, FAMILY_INVITES_COLLECTION, inviteCode), invitePayload);
 
   try {
-    await setDoc(doc(db, FAMILY_INVITES_COLLECTION, inviteCode), {
-      inviteCode,
-      roomId,
-      roomName: cleanName,
-      ownerId: user.uid,
-      memberCount: 1,
-      createdAt: serverTimestamp(),
-    });
+    await batch.commit();
   } catch (error) {
-    handleFirestoreError(error, OperationType.CREATE, invitePath);
+    logAndThrowFamilyFirestoreError(
+      error,
+      OperationType.CREATE,
+      `${roomPath} + ${invitePath}`,
+      'สร้างบ้านครอบครัวบนคลาวด์ไม่สำเร็จ'
+    );
   }
 
   const nowIso = new Date().toISOString();
@@ -343,6 +442,49 @@ export async function createCloudFamilyRoom(
     createdAt: nowIso,
     updatedAt: nowIso,
   };
+}
+
+/**
+ * Self-heals missing /familyInvites/{inviteCode} lookup documents for existing Cloud Family Rooms
+ * (e.g., if a room was created on an older client where only familyRooms succeeded).
+ */
+export async function ensureCloudFamilyInviteDoc(
+  user: CloudUserProfile,
+  room: FamilyRoom
+): Promise<boolean> {
+  if (!db || !user?.uid || !room?.roomId || room.ownerId !== user.uid) {
+    return false;
+  }
+  const code = normalizeInviteCode(room.inviteCode || '');
+  if (code.length < 6) return false;
+
+  const inviteRef = doc(db, FAMILY_INVITES_COLLECTION, code);
+  try {
+    const snap = await getDocFromServer(inviteRef);
+    if (snap.exists()) return true;
+  } catch {
+    return false;
+  }
+
+  const cleanRoomName = String(room.roomName || 'บ้านแมวของเรา').trim().slice(0, 80) || 'บ้านแมวของเรา';
+  const safeMemberCount = Math.max(
+    1,
+    Math.min(MAX_FAMILY_MEMBERS, (room.memberIds || []).length || 1)
+  );
+  try {
+    await setDoc(inviteRef, {
+      inviteCode: code,
+      roomId: room.roomId,
+      roomName: cleanRoomName,
+      ownerId: user.uid,
+      memberCount: safeMemberCount,
+      createdAt: serverTimestamp(),
+    });
+    return true;
+  } catch (error) {
+    console.warn('[FamilyRoom] Could not self-heal familyInvites doc:', code, error);
+    return false;
+  }
 }
 
 function hydrateJoinRequestDoc(
@@ -402,38 +544,52 @@ export async function requestJoinCloudFamilyRoomByCode(
     throw new Error('กรุณากรอกรหัสบ้านครอบครัวอย่างน้อย 6 ตัวอักษร');
   }
 
+  const activeCfg = getActiveFirebaseConfig();
   const invitePath = `${FAMILY_INVITES_COLLECTION}/${code}`;
   let roomId = '';
   let roomName = 'บ้านครอบครัวของเรา';
   let ownerId = '';
   let inviteMemberCount: number | null = null;
   try {
-    const inviteSnap = await getDoc(doc(db, FAMILY_INVITES_COLLECTION, code));
+    // Always query server directly so stale offline cache cannot mask a newly created invite code
+    const inviteSnap = await getDocFromServer(doc(db, FAMILY_INVITES_COLLECTION, code));
     if (!inviteSnap.exists()) {
-      throw new Error('ไม่พบบ้านครอบครัวจากรหัสนี้ กรุณาตรวจสอบรหัสอีกครั้ง');
+      throw new Error(
+        `ไม่พบบ้านครอบครัวจากรหัส "${code}" กรุณาตรวจสอบรหัสอีกครั้ง (โปรเจกต์: ${
+          activeCfg.projectId || '-'
+        } · DB: ${activeCfg.databaseId})`
+      );
     }
     const invData = inviteSnap.data() || {};
-    roomId = String(invData.roomId || '');
-    roomName = String(invData.roomName || 'บ้านครอบครัวของเรา').slice(0, 80);
-    ownerId = String(invData.ownerId || '');
+    roomId = String(invData.roomId || '').trim();
+    roomName =
+      String(invData.roomName || 'บ้านครอบครัวของเรา')
+        .trim()
+        .slice(0, 80) || 'บ้านครอบครัวของเรา';
+    ownerId = String(invData.ownerId || '').trim();
     if (typeof invData.memberCount === 'number' && Number.isFinite(invData.memberCount)) {
       inviteMemberCount = Math.floor(invData.memberCount);
     }
   } catch (error) {
-    if (error instanceof Error && error.message.includes('ไม่พบบ้านครอบครัว')) {
+    if (error instanceof Error && error.message.includes('ไม่พบบ้านครอบครัวจากรหัส')) {
       throw error;
     }
-    handleFirestoreError(error, OperationType.GET, invitePath);
+    logAndThrowFamilyFirestoreError(
+      error,
+      OperationType.GET,
+      invitePath,
+      `ตรวจสอบรหัสบ้าน "${code}" ไม่สำเร็จ`
+    );
   }
 
   if (!roomId) {
-    throw new Error('รหัสเชิญไม่สมบูรณ์');
+    throw new Error(`ข้อมูลรหัสเชิญ "${code}" ไม่สมบูรณ์ (ไม่พบ roomId)`);
   }
 
   // If the user is already the Host or an already-approved member of this house, reconnect cleanly
   const roomRef = doc(db, FAMILY_ROOMS_COLLECTION, roomId);
   try {
-    const existingRoomSnap = await getDoc(roomRef);
+    const existingRoomSnap = await getDocFromServer(roomRef);
     if (existingRoomSnap.exists()) {
       const hydrated = hydrateRoomDoc(existingRoomSnap.data() as Record<string, unknown>);
       if (hydrated.ownerId === user.uid || hydrated.memberIds.includes(user.uid)) {
@@ -473,7 +629,7 @@ export async function requestJoinCloudFamilyRoomByCode(
 
   // If a prior request doc exists from this user, return pending cleanly
   try {
-    const existingReq = await getDoc(requestRef);
+    const existingReq = await getDocFromServer(requestRef);
     if (existingReq.exists()) {
       return {
         outcome: 'pending',
@@ -503,14 +659,13 @@ export async function requestJoinCloudFamilyRoomByCode(
       updatedAt: serverTimestamp(),
     });
   } catch (error) {
-    const errCode =
-      error && typeof error === 'object' && 'code' in error
-        ? String((error as { code?: unknown }).code)
-        : '';
-    if (errCode === 'permission-denied' || errCode.includes('permission-denied')) {
-      throw new Error('บ้านนี้มีสมาชิกครบ 7 คนแล้ว ไม่สามารถเข้าร่วมเพิ่มได้');
-    }
-    handleFirestoreError(error, OperationType.CREATE, requestPath);
+    logAndThrowFamilyFirestoreError(
+      error,
+      OperationType.CREATE,
+      requestPath,
+      'ส่งคำขอเข้าร่วมบ้านไม่สำเร็จ',
+      'อาจเกิดจากบ้านมีสมาชิกครบ 7 คนแล้ว, บัญชียังไม่ยืนยันอีเมล หรือติดสิทธิ์ Firestore Rules'
+    );
   }
 
   return {
@@ -669,9 +824,10 @@ export async function approveCloudFamilyJoinRequest(
     : Math.min(MAX_FAMILY_MEMBERS, (room.memberIds || []).length + 1);
 
   let inviteRefToSync: ReturnType<typeof doc> | null = null;
-  if (room.inviteCode) {
+  const normalizedApproveCode = normalizeInviteCode(room.inviteCode || '');
+  if (normalizedApproveCode.length >= 6) {
     try {
-      const candidateRef = doc(db, FAMILY_INVITES_COLLECTION, room.inviteCode);
+      const candidateRef = doc(db, FAMILY_INVITES_COLLECTION, normalizedApproveCode);
       const invSnap = await getDoc(candidateRef);
       if (invSnap.exists()) {
         inviteRefToSync = candidateRef;
@@ -724,9 +880,10 @@ export async function removeCloudFamilyMember(
   const roomRef = doc(db, FAMILY_ROOMS_COLLECTION, room.roomId);
 
   let inviteRefToSync: ReturnType<typeof doc> | null = null;
-  if (room.inviteCode) {
+  const normalizedRemoveCode = normalizeInviteCode(room.inviteCode || '');
+  if (normalizedRemoveCode.length >= 6) {
     try {
-      const candidateRef = doc(db, FAMILY_INVITES_COLLECTION, room.inviteCode);
+      const candidateRef = doc(db, FAMILY_INVITES_COLLECTION, normalizedRemoveCode);
       const invSnap = await getDoc(candidateRef);
       if (invSnap.exists()) {
         inviteRefToSync = candidateRef;
@@ -909,9 +1066,10 @@ export async function leaveCloudFamilyRoom(
     } catch (error) {
       handleFirestoreError(error, OperationType.DELETE, roomPath);
     }
-    if (room.inviteCode) {
+    const normalizedDeleteCode = normalizeInviteCode(room.inviteCode || '');
+    if (normalizedDeleteCode.length >= 6) {
       try {
-        await deleteDoc(doc(db, FAMILY_INVITES_COLLECTION, room.inviteCode));
+        await deleteDoc(doc(db, FAMILY_INVITES_COLLECTION, normalizedDeleteCode));
       } catch {
         // ignore if already removed
       }
@@ -986,9 +1144,10 @@ export async function leaveCloudFamilyRoom(
   }
 
   let inviteRefToSync: ReturnType<typeof doc> | null = null;
-  if (room.inviteCode) {
+  const normalizedLeaveCode = normalizeInviteCode(room.inviteCode || '');
+  if (normalizedLeaveCode.length >= 6) {
     try {
-      const candidateRef = doc(db, FAMILY_INVITES_COLLECTION, room.inviteCode);
+      const candidateRef = doc(db, FAMILY_INVITES_COLLECTION, normalizedLeaveCode);
       const invSnap = await getDoc(candidateRef);
       if (invSnap.exists()) {
         inviteRefToSync = candidateRef;
@@ -1070,7 +1229,7 @@ export function createLocalRoomObject(
   });
   return {
     roomId: generateRoomId(),
-    inviteCode: generateInviteCode(6),
+    inviteCode: normalizeInviteCode(generateInviteCode(6)),
     roomName: roomName.trim().slice(0, 80) || 'บ้านแมวของเรา',
     ownerId: ownerUid,
     memberIds: [ownerUid],

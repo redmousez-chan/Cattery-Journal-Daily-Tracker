@@ -33,6 +33,7 @@ import {
   formatLocalDateKey,
   getCatCareStatus,
   getCatCoatMeta,
+  getFolderLabel,
   getGentleReminderMessage,
   pickUniqueCatName,
   type SampleGoalTemplate,
@@ -191,11 +192,13 @@ import {
   clearGuestUserId,
   createCloudFamilyRoom,
   createLocalFallbackRoom,
+  ensureCloudFamilyInviteDoc,
   findUserCloudFamilyRoom,
   getApprovedFamilyMemberCount,
   getCloudFamilyRoomIfMember,
   getOrCreateGuestUserId,
   leaveCloudFamilyRoom,
+  normalizeInviteCode,
   persistCloudRoomExtras,
   rejectCloudFamilyJoinRequest,
   removeCloudFamilyMember,
@@ -563,6 +566,7 @@ export default function App() {
   );
 
   const skipFamilyAutoDiscoverRef = useRef(false);
+  const lastVerifiedFamilyInviteKeyRef = useRef<string>('');
 
   const handleResetAllData = useCallback(() => {
     const userToClean = cloudUser;
@@ -1136,6 +1140,23 @@ export default function App() {
     return () => unsub();
   }, [cloudUser, cloudFamilyRoom?.roomId, cloudFamilyRoom?.ownerId]);
 
+  // Self-heal missing /familyInvites/{inviteCode} lookup doc whenever the Host loads their Cloud Family Room
+  useEffect(() => {
+    if (!cloudUser || !cloudFamilyRoom || cloudFamilyRoom.ownerId !== cloudUser.uid) {
+      return;
+    }
+    const cleanCode = normalizeInviteCode(cloudFamilyRoom.inviteCode || '');
+    if (!cloudFamilyRoom.roomId || cleanCode.length < 6) return;
+    const verifyKey = `${cloudFamilyRoom.roomId}:${cleanCode}`;
+    if (lastVerifiedFamilyInviteKeyRef.current === verifyKey) return;
+    lastVerifiedFamilyInviteKeyRef.current = verifyKey;
+    void ensureCloudFamilyInviteDoc(cloudUser, cloudFamilyRoom).then((ok) => {
+      if (!ok && lastVerifiedFamilyInviteKeyRef.current === verifyKey) {
+        lastVerifiedFamilyInviteKeyRef.current = '';
+      }
+    });
+  }, [cloudUser, cloudFamilyRoom]);
+
   // Live Firestore subscription for Requester's own Pending Join Request
   useEffect(() => {
     const pending = state.pendingFamilyJoin;
@@ -1330,7 +1351,8 @@ export default function App() {
       }
       const memberProfile = buildCurrentMemberProfile('member');
       skipFamilyAutoDiscoverRef.current = false;
-      const result = await requestJoinCloudFamilyRoomByCode(user, inviteCode, memberProfile);
+      const cleanCode = normalizeInviteCode(inviteCode);
+      const result = await requestJoinCloudFamilyRoomByCode(user, cleanCode, memberProfile);
       if (result.outcome === 'already_member') {
         setCloudFamilyRoom(result.room);
         setFamilyRoomLink(result.room.roomId, result.room.inviteCode);
@@ -5244,6 +5266,50 @@ export default function App() {
       <CreateDatabaseModal
         isOpen={createDbModalOpen}
         language={state.language}
+        availableFolders={(() => {
+          const allNames = Array.from(
+            new Set([
+              'คลังของสะสม',
+              ...(state.customFolders || []),
+              ...Object.keys(state.folderDatabases || {}),
+            ])
+          ).filter((n) => Boolean(n && n.trim()));
+          const dbs = state.folderDatabases || {};
+          const getParent = (name: string): string | null => {
+            const p = dbs[name]?.parentFolderId;
+            return p && p !== name && allNames.includes(p) ? p : null;
+          };
+          const out: Array<{ name: string; label: string; icon?: string; depth: number }> = [];
+          const visited = new Set<string>();
+          const walk = (parent: string | null, depth: number) => {
+            for (const name of allNames) {
+              if (visited.has(name)) continue;
+              if (getParent(name) !== parent) continue;
+              visited.add(name);
+              out.push({
+                name,
+                label: getFolderLabel(name, state.language),
+                icon: dbs[name]?.icon || (name === 'คลังของสะสม' ? '📦' : '📁'),
+                depth,
+              });
+              walk(name, depth + 1);
+            }
+          };
+          walk(null, 0);
+          return out;
+        })()}
+        defaultParentFolderId={
+          activeTab === 'planner' &&
+          plannerLaunchTarget?.horizon === 'notes' &&
+          plannerLaunchTarget.folder &&
+          !['__hub__', '__all__', '__todo__', '__shopping__', 'todo', 'shopping', 'vault', 'collection', 'collections', 'คลังข้อมูล'].includes(
+            plannerLaunchTarget.folder
+          )
+            ? plannerLaunchTarget.folder === 'คอลเลกชัน & รีวิว'
+              ? 'คลังของสะสม'
+              : plannerLaunchTarget.folder
+            : null
+        }
         onClose={() => setCreateDbModalOpen(false)}
         onCreate={({ name, config }) => {
           addCustomFolder(name);
@@ -5251,7 +5317,13 @@ export default function App() {
           saveDatabaseViewModePref(name, config.viewMode);
           setCreateDbModalOpen(false);
           showActionToast(
-            isEn ? `Created "${name}" database` : `สร้างคลัง "${name}" เรียบร้อยแล้ว`
+            config.parentFolderId
+              ? isEn
+                ? `Created subfolder "${name}"`
+                : `สร้างโฟลเดอร์ย่อย "${name}" เรียบร้อยแล้ว`
+              : isEn
+              ? `Created "${name}" database`
+              : `สร้างคลัง "${name}" เรียบร้อยแล้ว`
           );
           openPlannerTarget(
             { horizon: 'notes', folder: name },

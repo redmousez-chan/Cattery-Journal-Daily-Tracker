@@ -316,11 +316,11 @@ service cloud.firestore {
         && isValidInviteCode(inviteCode)
         && isValidFamilyInvite(incoming(), inviteCode)
         && incoming().ownerId == request.auth.uid
-        && (!('memberCount' in incoming()) || incoming().memberCount == 1)
         && incoming().createdAt == request.time
-        && exists(/databases/$(database)/documents/familyRooms/$(incoming().roomId))
-        && get(/databases/$(database)/documents/familyRooms/$(incoming().roomId)).data.ownerId == request.auth.uid
-        && get(/databases/$(database)/documents/familyRooms/$(incoming().roomId)).data.inviteCode == inviteCode;
+        && existsAfter(/databases/$(database)/documents/familyRooms/$(incoming().roomId))
+        && getAfter(/databases/$(database)/documents/familyRooms/$(incoming().roomId)).data.ownerId == request.auth.uid
+        && getAfter(/databases/$(database)/documents/familyRooms/$(incoming().roomId)).data.inviteCode == inviteCode
+        && (!('memberCount' in incoming()) || incoming().memberCount == getAfter(/databases/$(database)/documents/familyRooms/$(incoming().roomId)).data.memberIds.size());
 
       allow update: if isVerifiedUser()
         && isValidInviteCode(inviteCode)
