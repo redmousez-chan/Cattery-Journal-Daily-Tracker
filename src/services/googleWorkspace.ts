@@ -9,7 +9,10 @@ import {
 import {
   GOOGLE_WEB_CLIENT_ID,
   auth,
+  clearCachedCloudDriveAccessToken,
+  getCachedCloudDriveAccessToken,
   isCapacitorNativePlatform,
+  setCachedCloudDriveAccessToken,
 } from './firebaseCloudSync';
 import { formatLocalDateKey } from '../data/dimensions';
 import type {
@@ -530,12 +533,17 @@ export function getActiveDriveToken(): string | null {
   if (activeDriveAccessToken && Date.now() < activeDriveAccessExpiresAt - 30_000) {
     return activeDriveAccessToken;
   }
+  const fromCloudSignIn = getCachedCloudDriveAccessToken();
+  if (fromCloudSignIn) {
+    return fromCloudSignIn;
+  }
   return null;
 }
 
 export function clearActiveDriveToken(): void {
   activeDriveAccessToken = null;
   activeDriveAccessExpiresAt = 0;
+  clearCachedCloudDriveAccessToken();
 }
 
 export function isDriveAuthError(err: unknown): boolean {
@@ -600,6 +608,7 @@ export async function connectGoogleWorkspaceAccount(
       if (isDriveScopes) {
         activeDriveAccessToken = accessToken;
         activeDriveAccessExpiresAt = Date.now() + 50 * 60 * 1000;
+        setCachedCloudDriveAccessToken(accessToken, 3000);
       }
       if (isCalendarScopes) {
         saveCachedCalendarToken(
@@ -623,15 +632,17 @@ export async function connectGoogleWorkspaceAccount(
     }
   }
 
-  // 2. Web browsers: keep existing Firebase Auth signInWithPopup flow unchanged
+  // 2. Web browsers: request ONLY the requested customScopes when provided (e.g. drive.file alone)
+  // so Google's granular consent screen grants drive.file cleanly without bundling unrelated scopes.
   if (!auth) {
     throw new Error('ระบบเชื่อมต่อบัญชี Google ยังไม่ได้ตั้งค่าในสภาพแวดล้อมนี้');
   }
+  const targetScopes =
+    nativeCustomScopes && nativeCustomScopes.length > 0 ? nativeCustomScopes : WORKSPACE_SCOPES;
   const provider = new GoogleAuthProvider();
-  for (const scope of WORKSPACE_SCOPES) {
+  for (const scope of targetScopes) {
     provider.addScope(scope);
   }
-  // Prompt account picker + consent so users grant BOTH Gmail and Google Calendar permissions
   provider.setCustomParameters({
     prompt: 'select_account consent',
     include_granted_scopes: 'true',
@@ -642,14 +653,17 @@ export async function connectGoogleWorkspaceAccount(
     const result = await signInWithPopup(auth, provider);
     const credential = GoogleAuthProvider.credentialFromResult(result);
     if (!credential?.accessToken) {
-      throw new Error('ไม่ได้รับสิทธิ์การเข้าถึงจาก Google');
+      throw new Error('ไม่ได้รับสิทธิ์การเข้าถึง (Access Token) จาก Google');
     }
     const email = result.user.email || 'unknown@gmail.com';
     const displayName = result.user.displayName || email.split('@')[0];
 
     activeAccessToken = credential.accessToken;
-    activeDriveAccessToken = credential.accessToken;
-    activeDriveAccessExpiresAt = Date.now() + 50 * 60 * 1000;
+    if (targetScopes.includes(GOOGLE_DRIVE_FILE_SCOPE)) {
+      activeDriveAccessToken = credential.accessToken;
+      activeDriveAccessExpiresAt = Date.now() + 50 * 60 * 1000;
+      setCachedCloudDriveAccessToken(credential.accessToken, 3000);
+    }
     tokenCacheByEmail.set(email.toLowerCase(), credential.accessToken);
 
     return {
@@ -1131,6 +1145,31 @@ function createDriveAuthError(message: string): Error & { code: string } {
   return err;
 }
 
+function parseGoogleDriveErrorBody(rawDetail: string): {
+  reason: string;
+  message: string;
+  isApiDisabled: boolean;
+} {
+  try {
+    const parsed = JSON.parse(rawDetail) as {
+      error?: {
+        message?: string;
+        errors?: { reason?: string; message?: string }[];
+      };
+    };
+    const reason = String(parsed?.error?.errors?.[0]?.reason || '').trim();
+    const message = String(parsed?.error?.message || '').trim();
+    const lower = `${reason} ${message}`.toLowerCase();
+    const isApiDisabled =
+      reason === 'accessNotConfigured' ||
+      lower.includes('has not been used in project') ||
+      lower.includes('it is disabled');
+    return { reason, message, isApiDisabled };
+  } catch {
+    return { reason: '', message: rawDetail.slice(0, 160), isApiDisabled: false };
+  }
+}
+
 export async function findDriveBackupFile(
   accessToken: string,
   preferredFileId?: string
@@ -1152,14 +1191,23 @@ export async function findDriveBackupFile(
           };
         }
       } else if (checkRes.status === 401 || checkRes.status === 403) {
-        console.warn('[CatteryDrive] preferredFileId check auth error:', checkRes.status);
+        const detail = await checkRes.text().catch(() => '');
+        const parsed = parseGoogleDriveErrorBody(detail);
+        console.warn('[CatteryDrive] preferredFileId check auth error:', checkRes.status, parsed);
+        if (parsed.isApiDisabled) {
+          throw new Error(
+            `Google Drive API ยังไม่ได้เปิดใช้งานใน Google Cloud Console [${parsed.reason || 'accessNotConfigured'}]: ${parsed.message}`
+          );
+        }
         clearActiveDriveToken();
+        const reasonTag = parsed.reason || parsed.message ? ` (${parsed.reason || parsed.message})` : '';
         throw createDriveAuthError(
-          'ยังไม่ได้รับสิทธิ์ Google Drive (drive.file) หรือสิทธิ์หมดอายุ — กรุณาเชื่อมต่อ Google Drive และกดอนุญาตสิทธิ์ใหม่อีกครั้งค่ะ'
+          `ยังไม่ได้รับสิทธิ์ Google Drive (drive.file) หรือสิทธิ์หมดอายุ${reasonTag} — กรุณาเชื่อมต่อ Google Drive และกดติ๊กอนุญาตสิทธิ์เข้าถึงไฟล์ของแอปใหม่อีกครั้งค่ะ`
         );
       }
     } catch (err) {
       if (isDriveAuthError(err)) throw err;
+      if (err instanceof Error && err.message.includes('Google Drive API')) throw err;
       // fall through to query by name
     }
   }
@@ -1172,14 +1220,23 @@ export async function findDriveBackupFile(
     );
     if (!res.ok) {
       const detail = await res.text().catch(() => '');
-      console.error('[CatteryDrive] Search failed', { status: res.status, rawQuery, detail });
+      const parsed = parseGoogleDriveErrorBody(detail);
+      console.error('[CatteryDrive] Search failed', { status: res.status, rawQuery, parsed, detail });
       if (res.status === 401 || res.status === 403) {
+        if (parsed.isApiDisabled) {
+          throw new Error(
+            `Google Drive API ยังไม่ได้เปิดใช้งานใน Google Cloud Console [${parsed.reason || 'accessNotConfigured'}]: ${parsed.message}`
+          );
+        }
         clearActiveDriveToken();
+        const reasonTag = parsed.reason || parsed.message ? ` (${parsed.reason || parsed.message})` : '';
         throw createDriveAuthError(
-          'ยังไม่ได้รับสิทธิ์ Google Drive (drive.file) — กรุณากดลงชื่อเข้าใช้ Google ใหม่และอนุญาตสิทธิ์เข้าถึงไฟล์ Google Drive ของแอปค่ะ'
+          `ยังไม่ได้รับสิทธิ์ Google Drive (drive.file)${reasonTag} — กรุณากดลงชื่อเข้าใช้ Google ใหม่และติ๊กอนุญาตสิทธิ์เข้าถึงไฟล์ Google Drive ของแอปค่ะ`
         );
       }
-      throw new Error(`ไม่สามารถตรวจสอบไฟล์สำรองบน Google Drive ได้ (HTTP ${res.status})`);
+      throw new Error(
+        `ไม่สามารถตรวจสอบไฟล์สำรองบน Google Drive ได้ (HTTP ${res.status}${parsed.message ? `: ${parsed.message}` : ''})`
+      );
     }
     const data = await res.json();
     return Array.isArray(data.files) ? (data.files as DriveBackupFileMeta[]) : [];
@@ -1242,14 +1299,23 @@ export async function uploadBackupToGoogleDrive(
 
   if (!res.ok) {
     const detail = await res.text().catch(() => '');
-    console.error('[CatteryDrive] Upload failed', { status: res.status, detail });
+    const parsed = parseGoogleDriveErrorBody(detail);
+    console.error('[CatteryDrive] Upload failed', { status: res.status, parsed, detail });
     if (res.status === 401 || res.status === 403) {
+      if (parsed.isApiDisabled) {
+        throw new Error(
+          `Google Drive API ยังไม่ได้เปิดใช้งานใน Google Cloud Console [${parsed.reason || 'accessNotConfigured'}]: ${parsed.message}`
+        );
+      }
       clearActiveDriveToken();
+      const reasonTag = parsed.reason || parsed.message ? ` (${parsed.reason || parsed.message})` : '';
       throw createDriveAuthError(
-        'สิทธิ์ Google Drive (drive.file) หมดอายุหรือยังไม่ได้รับอนุญาต — กรุณากดลงชื่อเข้าใช้ Google ใหม่อีกครั้งค่ะ'
+        `สิทธิ์ Google Drive (drive.file) หมดอายุหรือยังไม่ได้รับอนุญาต${reasonTag} — กรุณากดลงชื่อเข้าใช้ Google ใหม่อีกครั้งและติ๊กอนุญาต Google Drive ค่ะ`
       );
     }
-    throw new Error(`อัปโหลดไฟล์สำรองไปยัง Google Drive ไม่สำเร็จ (HTTP ${res.status})`);
+    throw new Error(
+      `อัปโหลดไฟล์สำรองไปยัง Google Drive ไม่สำเร็จ (HTTP ${res.status}${parsed.message ? `: ${parsed.message}` : ''})`
+    );
   }
 
   const file = await res.json();
@@ -1271,14 +1337,23 @@ export async function downloadBackupFromGoogleDrive(
   );
   if (!res.ok) {
     const detail = await res.text().catch(() => '');
-    console.error('[CatteryDrive] Download failed', { status: res.status, fileId, detail });
+    const parsed = parseGoogleDriveErrorBody(detail);
+    console.error('[CatteryDrive] Download failed', { status: res.status, fileId, parsed, detail });
     if (res.status === 401 || res.status === 403) {
+      if (parsed.isApiDisabled) {
+        throw new Error(
+          `Google Drive API ยังไม่ได้เปิดใช้งานใน Google Cloud Console [${parsed.reason || 'accessNotConfigured'}]: ${parsed.message}`
+        );
+      }
       clearActiveDriveToken();
+      const reasonTag = parsed.reason || parsed.message ? ` (${parsed.reason || parsed.message})` : '';
       throw createDriveAuthError(
-        'สิทธิ์ Google Drive หมดอายุ — กรุณากดลงชื่อเข้าใช้ Google ใหม่ก่อนกู้คืนข้อมูลค่ะ'
+        `สิทธิ์ Google Drive หมดอายุหรือยังไม่ได้รับอนุญาต${reasonTag} — กรุณากดลงชื่อเข้าใช้ Google ใหม่ก่อนกู้คืนข้อมูลค่ะ`
       );
     }
-    throw new Error(`ไม่สามารถดาวน์โหลดไฟล์สำรองจาก Google Drive ได้ (HTTP ${res.status})`);
+    throw new Error(
+      `ไม่สามารถดาวน์โหลดไฟล์สำรองจาก Google Drive ได้ (HTTP ${res.status}${parsed.message ? `: ${parsed.message}` : ''})`
+    );
   }
   return await res.text();
 }

@@ -89,6 +89,7 @@ import {
   signOutCloud,
   subscribeCloudAuth,
   subscribeCloudSnapshot,
+  withFirestoreTimeout,
   type CloudUserProfile,
 } from './services/firebaseCloudSync';
 import { App as CapacitorApp } from '@capacitor/app';
@@ -495,6 +496,7 @@ export default function App() {
   const [cloudUser, setCloudUser] = useState<CloudUserProfile | null>(null);
   const [cloudAuthReady, setCloudAuthReady] = useState(false);
   const [cloudSyncBusy, setCloudSyncBusy] = useState(false);
+  const [cloudSyncError, setCloudSyncError] = useState<string | null>(null);
   const [authErrorDialog, setAuthErrorDialog] = useState<{
     title: string;
     message: string;
@@ -2396,14 +2398,20 @@ export default function App() {
 
       cloudSyncBusyRef.current = true;
       setCloudSyncBusy(true);
+      setCloudSyncError(null);
       try {
-        const res = await pushJournalToCloud(targetUser, latestStateRef.current);
+        const res = await withFirestoreTimeout(
+          pushJournalToCloud(targetUser, latestStateRef.current),
+          22_000,
+          'sync-push'
+        );
         lastSyncedSignatureRef.current = syncContentSignature;
         setCloudSyncMeta({
           lastCloudSyncAt: res.syncedAtIso,
           cloudAccountEmail: targetUser.email,
         });
         setCloudPendingOfflineSync(false);
+        setCloudSyncError(null);
         if (!silent) {
           showActionToast(
             state.language === 'en' ? 'Cloud backup synced' : 'ซิงก์ข้อมูลขึ้น Cloud สำเร็จแล้ว',
@@ -2417,6 +2425,7 @@ export default function App() {
         if (syncErr.isOffline || (typeof navigator !== 'undefined' && !navigator.onLine)) {
           setCloudPendingOfflineSync(true);
         }
+        setCloudSyncError(`${syncErr.title} — ${syncErr.detail}`);
         if (!silent) {
           showActionToast(syncErr.title, syncErr.detail);
         }
@@ -2446,9 +2455,15 @@ export default function App() {
 
       cloudSyncBusyRef.current = true;
       setCloudSyncBusy(true);
+      setCloudSyncError(null);
       try {
-        const record = await pullJournalFromCloud(targetUser);
+        const record = await withFirestoreTimeout(
+          pullJournalFromCloud(targetUser),
+          20_000,
+          'sync-pull'
+        );
         if (!record) {
+          setCloudSyncError(null);
           if (!silent) {
             showActionToast(
               state.language === 'en' ? 'No Cloud backup yet' : 'ยังไม่พบข้อมูลสำรองบน Cloud',
@@ -2467,6 +2482,7 @@ export default function App() {
           cloudAccountEmail: targetUser.email,
         });
         setCloudPendingOfflineSync(false);
+        setCloudSyncError(null);
         if (!silent) {
           showActionToast(
             state.language === 'en' ? 'Restored from Cloud' : 'ดึงข้อมูลจาก Cloud สำเร็จแล้ว',
@@ -2480,6 +2496,7 @@ export default function App() {
         if (syncErr.isOffline || (typeof navigator !== 'undefined' && !navigator.onLine)) {
           setCloudPendingOfflineSync(true);
         }
+        setCloudSyncError(`${syncErr.title} — ${syncErr.detail}`);
         if (!silent) {
           showActionToast(syncErr.title, syncErr.detail);
         }
@@ -2685,14 +2702,18 @@ export default function App() {
 
         // Step 2: Google Sign-In succeeded — apply signed-in state immediately, then sync users/{uid} in a separate try/catch
         setCloudUser(profile);
+        setCloudSyncError(null);
         try {
-          await finalizeCloudSignIn(profile, options);
+          await withFirestoreTimeout(finalizeCloudSignIn(profile, options), 24_000, 'post-login-sync');
+          setCloudSyncError(null);
         } catch (syncErr) {
           const formattedSync = formatCloudSyncError(syncErr, state.language === 'en');
           setCloudPendingOfflineSync(true);
+          setCloudSyncError(`${formattedSync.title} — ${formattedSync.detail}`);
           console.warn('[CatterySync] Google Sign-In succeeded, but post-login Cloud Sync failed', {
             uid: profile.uid,
             email: profile.email,
+            code: formattedSync.code,
             rawError: formattedSync.rawError,
             syncErr,
           });
@@ -2719,6 +2740,7 @@ export default function App() {
     } finally {
       setCloudUser(null);
       setCloudPendingOfflineSync(false);
+      setCloudSyncError(null);
       lastSyncedSignatureRef.current = null;
       setCloudSyncMeta({
         cloudSyncEnabled: false,
@@ -5813,6 +5835,7 @@ export default function App() {
         isAndroidNativeHealthConnect={isAndroidNativeHealthConnect}
         cloudUser={cloudUser}
         cloudSyncBusy={cloudSyncBusy}
+        cloudSyncError={cloudSyncError}
         cloudPendingOfflineSync={cloudPendingOfflineSync}
         onSignInCloud={() => handleSignInCloud()}
         onSignOutCloud={handleSignOutCloud}

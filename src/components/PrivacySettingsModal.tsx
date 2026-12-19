@@ -279,6 +279,7 @@ interface PrivacySettingsModalProps {
   googleFitSyncBusy?: boolean;
   cloudUser?: CloudUserProfile | null;
   cloudSyncBusy?: boolean;
+  cloudSyncError?: string | null;
   cloudPendingOfflineSync?: boolean;
   onSignInCloud?: () => Promise<void>;
   onSignOutCloud?: () => Promise<void>;
@@ -399,6 +400,7 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
   googleFitSyncBusy = false,
   cloudUser = null,
   cloudSyncBusy = false,
+  cloudSyncError = null,
   cloudPendingOfflineSync = false,
   onSignInCloud,
   onSignOutCloud,
@@ -4519,6 +4521,15 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                         </>
                       )}
                     </div>
+
+                    {cloudSyncError && (
+                      <div
+                        role="alert"
+                        className="rounded-2xl bg-rose-500/10 border border-rose-500/30 px-3.5 py-2.5 text-xs text-rose-800 dark:text-rose-200 leading-relaxed break-words"
+                      >
+                        {cloudSyncError}
+                      </div>
+                    )}
                   </section>
 
                   {/* Unified Local File Backup (.json) + Optional Google Drive Backup */}

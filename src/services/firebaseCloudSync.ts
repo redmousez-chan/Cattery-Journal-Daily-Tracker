@@ -323,30 +323,59 @@ function isTransientOfflineFirestoreError(err: unknown): boolean {
   const msg = (err instanceof Error ? err.message : String(err || '')).toLowerCase();
   return (
     code === 'unavailable' ||
+    code === 'deadline-exceeded' ||
     msg.includes('client is offline') ||
     msg.includes('could not reach cloud firestore backend') ||
-    msg.includes('unavailable')
+    msg.includes('unavailable') ||
+    msg.includes('timed out')
   );
+}
+
+export function withFirestoreTimeout<T>(
+  promise: Promise<T>,
+  timeoutMs: number,
+  operationLabel: string
+): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => {
+      const timeoutErr = new Error(
+        `Firestore ${operationLabel} timed out after ${Math.round(timeoutMs / 1000)}s (client offline or backend unreachable)`
+      ) as Error & { code?: string };
+      timeoutErr.code = 'deadline-exceeded';
+      reject(timeoutErr);
+    }, timeoutMs);
+
+    promise.then(
+      (value) => {
+        clearTimeout(timer);
+        resolve(value);
+      },
+      (err) => {
+        clearTimeout(timer);
+        reject(err);
+      }
+    );
+  });
 }
 
 async function getDocWithRetry(
   docRef: DocumentReference<DocumentData, DocumentData>,
-  maxAttempts = 3
+  maxAttempts = 2,
+  attemptTimeoutMs = 8000
 ): Promise<DocumentSnapshot<DocumentData, DocumentData>> {
   let lastError: unknown;
   for (let attempt = 1; attempt <= maxAttempts; attempt++) {
     try {
-      return await getDoc(docRef);
+      return await withFirestoreTimeout(getDoc(docRef), attemptTimeoutMs, 'get');
     } catch (err) {
       lastError = err;
       if (attempt >= maxAttempts || !isTransientOfflineFirestoreError(err)) {
         throw err;
       }
-      const delayMs = attempt === 1 ? 650 : 1400;
-      await new Promise((resolve) => setTimeout(resolve, delayMs));
+      await new Promise((resolve) => setTimeout(resolve, 500));
       if (db) {
         try {
-          await enableNetwork(db);
+          await withFirestoreTimeout(enableNetwork(db), 2500, 'enableNetwork');
         } catch {
           // ignore enableNetwork errors before retry
         }
@@ -359,7 +388,11 @@ async function getDocWithRetry(
 export function formatCloudSyncError(
   err: unknown,
   isEn: boolean
-): { title: string; detail: string; isOffline: boolean; rawError: string } {
+): { code: string; title: string; detail: string; isOffline: boolean; rawError: string } {
+  const rawCode =
+    err && typeof err === 'object' && 'code' in err && typeof (err as { code?: unknown }).code === 'string'
+      ? (err as { code: string }).code.trim()
+      : '';
   const rawMessage = err instanceof Error ? err.message : String(err || '');
   let extractedError = rawMessage;
   let extractedPath = '';
@@ -376,45 +409,82 @@ export function formatCloudSyncError(
   }
 
   const lower = extractedError.toLowerCase();
+  const inferredCode =
+    rawCode ||
+    (lower.includes('permission') || lower.includes('insufficient')
+      ? 'permission-denied'
+      : lower.includes('timed out') || lower.includes('timeout')
+      ? 'deadline-exceeded'
+      : lower.includes('client is offline') || lower.includes('unavailable')
+      ? 'unavailable'
+      : lower.includes('not-found') || lower.includes('not found')
+      ? 'not-found'
+      : lower.includes('unauthenticated')
+      ? 'unauthenticated'
+      : 'unknown');
+
+  const isTimeout = inferredCode === 'deadline-exceeded' || lower.includes('timed out');
   const isOffline =
+    isTimeout ||
+    inferredCode === 'unavailable' ||
     lower.includes('client is offline') ||
     lower.includes('unavailable') ||
     lower.includes('network');
   const isPermission =
-    lower.includes('permission') || lower.includes('insufficient');
+    inferredCode === 'permission-denied' ||
+    lower.includes('permission') ||
+    lower.includes('insufficient');
+
   const activeCfg = getActiveFirebaseConfig();
   const dbTag = `${activeCfg.projectId || 'unknown'} · DB: ${activeCfg.databaseId}`;
   const pathSuffix = extractedPath ? ` · ${extractedPath}` : '';
-
-  if (isOffline) {
-    return {
-      title: isEn
-        ? 'Cloud Sync temporarily unreachable'
-        : 'ซิงก์ข้อมูลคลาวด์ไม่สำเร็จชั่วคราว (ออฟไลน์)',
-      detail: isEn
-        ? `Could not reach Firestore (${dbTag}${pathSuffix}). Will retry automatically or tap "Sync Now" in Settings.`
-        : `เชื่อมต่อฐานข้อมูลคลาวด์ไม่ได้ชั่วคราว (${dbTag}${pathSuffix}) ระบบจะลองซิงก์ให้อัตโนมัติ หรือกด "ซิงก์ข้อมูลเดี๋ยวนี้" ในหน้าตั้งค่าอีกครั้ง`,
-      isOffline: true,
-      rawError: extractedError,
-    };
-  }
+  const shortRaw = extractedError.slice(0, 200);
+  const diagSuffix = `[${inferredCode}] ${shortRaw || 'Unknown error'} (${dbTag}${pathSuffix})`;
 
   if (isPermission) {
     return {
+      code: inferredCode,
       title: isEn ? 'Cloud Sync permission denied' : 'ซิงก์ข้อมูลคลาวด์ไม่สำเร็จ (ติดสิทธิ์)',
       detail: isEn
-        ? `Firestore denied access (${dbTag}${pathSuffix}): ${extractedError}`
-        : `ฐานข้อมูลปฏิเสธสิทธิ์การเข้าถึง (${dbTag}${pathSuffix}): ${extractedError}`,
+        ? `Firestore denied access: ${diagSuffix}`
+        : `ฐานข้อมูลปฏิเสธสิทธิ์การเข้าถึง: ${diagSuffix}`,
       isOffline: false,
       rawError: extractedError,
     };
   }
 
+  if (isTimeout) {
+    return {
+      code: inferredCode,
+      title: isEn ? 'Cloud Sync timed out' : 'ซิงก์ข้อมูลคลาวด์หมดเวลาการเชื่อมต่อ',
+      detail: isEn
+        ? `Sync stopped so it won't hang: ${diagSuffix}`
+        : `หยุดรอการเชื่อมต่ออัตโนมัติเพื่อไม่ให้ปุ่มค้าง: ${diagSuffix}`,
+      isOffline: true,
+      rawError: extractedError,
+    };
+  }
+
+  if (isOffline) {
+    return {
+      code: inferredCode,
+      title: isEn
+        ? 'Cloud Sync temporarily unreachable'
+        : 'ซิงก์ข้อมูลคลาวด์ไม่สำเร็จชั่วคราว (ออฟไลน์)',
+      detail: isEn
+        ? `Could not reach Firestore: ${diagSuffix}`
+        : `เชื่อมต่อฐานข้อมูลคลาวด์ไม่ได้ชั่วคราว: ${diagSuffix}`,
+      isOffline: true,
+      rawError: extractedError,
+    };
+  }
+
   return {
+    code: inferredCode,
     title: isEn ? 'Cloud Sync failed' : 'ซิงก์ข้อมูลคลาวด์ไม่สำเร็จ',
     detail: isEn
-      ? `Could not sync with Firestore (${dbTag}${pathSuffix}): ${extractedError || 'Unknown error'}`
-      : `ไม่สามารถซิงก์กับฐานข้อมูลคลาวด์ได้ (${dbTag}${pathSuffix}): ${extractedError || 'กรุณาลองใหม่อีกครั้ง'}`,
+      ? `Could not sync with Firestore: ${diagSuffix}`
+      : `ไม่สามารถซิงก์กับฐานข้อมูลคลาวด์ได้: ${diagSuffix}`,
     isOffline: false,
     rawError: extractedError,
   };
@@ -457,11 +527,37 @@ function toCloudUserProfile(user: User | null): CloudUserProfile | null {
   };
 }
 
+const CLOUD_GOOGLE_DRIVE_FILE_SCOPE = 'https://www.googleapis.com/auth/drive.file';
+let cachedCloudDriveAccessToken: string | null = null;
+let cachedCloudDriveTokenExpiresAt = 0;
+
+export function setCachedCloudDriveAccessToken(token: string, ttlSeconds = 3000): void {
+  const clean = token.trim();
+  if (!clean) return;
+  cachedCloudDriveAccessToken = clean;
+  cachedCloudDriveTokenExpiresAt = Date.now() + ttlSeconds * 1000;
+}
+
+export function getCachedCloudDriveAccessToken(): string | null {
+  if (cachedCloudDriveAccessToken && Date.now() < cachedCloudDriveTokenExpiresAt - 30_000) {
+    return cachedCloudDriveAccessToken;
+  }
+  return null;
+}
+
+export function clearCachedCloudDriveAccessToken(): void {
+  cachedCloudDriveAccessToken = null;
+  cachedCloudDriveTokenExpiresAt = 0;
+}
+
 const activeAuthCallbacks = new Set<(user: CloudUserProfile | null) => void>();
 let activeAuthUnsubscribe: Unsubscribe | null = null;
 let hasReceivedInitialAuthState = false;
 
 function notifyAuthCallbacks(profile: CloudUserProfile | null) {
+  if (!profile) {
+    clearCachedCloudDriveAccessToken();
+  }
   hasReceivedInitialAuthState = true;
   activeAuthCallbacks.forEach((cb) => {
     try {
@@ -684,6 +780,7 @@ export async function signInCloudGoogle(_options?: {
     try {
       const result = await FirebaseAuthentication.signInWithGoogle({
         useCredentialManager: false,
+        scopes: [CLOUD_GOOGLE_DRIVE_FILE_SCOPE],
       });
       const idToken = result?.credential?.idToken || '';
       if (!idToken) {
@@ -694,6 +791,9 @@ export async function signInCloudGoogle(_options?: {
         };
         tokenErr.code = 'auth/missing-id-token';
         throw tokenErr;
+      }
+      if (result?.credential?.accessToken) {
+        setCachedCloudDriveAccessToken(result.credential.accessToken);
       }
 
       const credential = GoogleAuthProvider.credential(idToken);
@@ -728,13 +828,19 @@ export async function signInCloudGoogle(_options?: {
     }
   }
 
-  // 2. Web & iPad browsers: use Firebase signInWithPopup directly (no redirect fallback)
+  // 2. Web & iPad browsers: use Firebase signInWithPopup with explicit drive.file scope so Drive backup works immediately
   const provider = new GoogleAuthProvider();
+  provider.addScope(CLOUD_GOOGLE_DRIVE_FILE_SCOPE);
   provider.setCustomParameters({
     prompt: 'select_account',
+    include_granted_scopes: 'true',
   });
 
   const result = await signInWithPopup(auth, provider);
+  const credential = GoogleAuthProvider.credentialFromResult(result);
+  if (credential?.accessToken) {
+    setCachedCloudDriveAccessToken(credential.accessToken);
+  }
   const profile = toCloudUserProfile(result.user);
   if (!profile) {
     throw new Error('Could not complete Google Sign-In.');
@@ -743,6 +849,7 @@ export async function signInCloudGoogle(_options?: {
 }
 
 export async function signOutCloud(): Promise<void> {
+  clearCachedCloudDriveAccessToken();
   if (isCapacitorNativePlatform()) {
     try {
       await FirebaseAuthentication.signOut();
@@ -872,7 +979,7 @@ export async function pushJournalToCloud(
 
   let existingCreatedAt: unknown = null;
   try {
-    const existingSnap = await getDocWithRetry(docRef);
+    const existingSnap = await getDocWithRetry(docRef, 2, 8000);
     if (existingSnap.exists()) {
       existingCreatedAt = existingSnap.data()?.createdAt ?? null;
     }
@@ -882,18 +989,22 @@ export async function pushJournalToCloud(
 
   const isUpdate = existingCreatedAt !== null;
   try {
-    await setDoc(docRef, {
-      ownerId: user.uid,
-      schemaVersion: SCHEMA_VERSION,
-      userName,
-      deviceLabel,
-      // App PIN is strictly on-device; keep empty string to scrub any legacy plaintext PIN in Firestore
-      appPin: '',
-      stats,
-      snapshot,
-      createdAt: isUpdate ? existingCreatedAt : serverTimestamp(),
-      updatedAt: serverTimestamp(),
-    });
+    await withFirestoreTimeout(
+      setDoc(docRef, {
+        ownerId: user.uid,
+        schemaVersion: SCHEMA_VERSION,
+        userName,
+        deviceLabel,
+        // App PIN is strictly on-device; keep empty string to scrub any legacy plaintext PIN in Firestore
+        appPin: '',
+        stats,
+        snapshot,
+        createdAt: isUpdate ? existingCreatedAt : serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      }),
+      12_000,
+      isUpdate ? 'update' : 'create'
+    );
   } catch (error) {
     handleFirestoreError(error, isUpdate ? OperationType.UPDATE : OperationType.CREATE, path);
   }
@@ -1013,7 +1124,7 @@ export async function pullJournalFromCloud(
   const primaryPath = `${CLOUD_SYNC_COLLECTION}/${user.uid}`;
   const primaryRef = doc(db, CLOUD_SYNC_COLLECTION, user.uid);
   try {
-    const snap = await getDocWithRetry(primaryRef);
+    const snap = await getDocWithRetry(primaryRef, 2, 8000);
     if (snap.exists()) {
       return parseCloudSnapshotDoc(user, snap.data() as Record<string, unknown>);
     }
@@ -1024,7 +1135,7 @@ export async function pullJournalFromCloud(
   // Seamless one-time fallback read from legacy userSync/{uid} collection
   try {
     const legacyRef = doc(db, LEGACY_CLOUD_SYNC_COLLECTION, user.uid);
-    const legacySnap = await getDoc(legacyRef);
+    const legacySnap = await withFirestoreTimeout(getDoc(legacyRef), 5000, 'get-legacy');
     if (legacySnap.exists()) {
       return parseCloudSnapshotDoc(user, legacySnap.data() as Record<string, unknown>);
     }
