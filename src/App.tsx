@@ -218,6 +218,7 @@ import type {
   BuJoEntryType,
   CatCoat,
   FamilyCalendarItem,
+  FamilyCheerMessage,
   FamilyHouseListItem,
   FamilyJoinRequest,
   FamilyMemberProfile,
@@ -1397,6 +1398,40 @@ export default function App() {
     };
   }, [cloudUser, state.familyRoomId, setFamilyRoomLink]);
 
+  // Persistent tracker of already-notified family cheer IDs so receivers get real-time alerts
+  // for newly arrived hugs/cheers without duplicate or stale historical popups
+  const seenFamilyCheerIdsRef = useRef<Set<string>>(
+    (() => {
+      try {
+        const raw = localStorage.getItem('cattery_seen_family_cheers_v1');
+        if (!raw) return new Set<string>();
+        const parsed = JSON.parse(raw);
+        return Array.isArray(parsed) ? new Set<string>(parsed.filter((x) => typeof x === 'string')) : new Set<string>();
+      } catch {
+        return new Set<string>();
+      }
+    })()
+  );
+
+  const markFamilyCheersSeen = useCallback((ids: string[]) => {
+    if (ids.length === 0) return;
+    let changed = false;
+    for (const id of ids) {
+      if (id && !seenFamilyCheerIdsRef.current.has(id)) {
+        seenFamilyCheerIdsRef.current.add(id);
+        changed = true;
+      }
+    }
+    if (!changed) return;
+    try {
+      const compact = Array.from(seenFamilyCheerIdsRef.current).slice(-120);
+      seenFamilyCheerIdsRef.current = new Set(compact);
+      localStorage.setItem('cattery_seen_family_cheers_v1', JSON.stringify(compact));
+    } catch {
+      // Ignore storage quota errors
+    }
+  }, []);
+
   // Live Firestore subscription for joined Cloud Family Room
   useEffect(() => {
     if (!cloudUser || !state.familyRoomId) {
@@ -1414,6 +1449,71 @@ export default function App() {
     );
     return () => unsub();
   }, [cloudUser, state.familyRoomId]);
+
+  // Real-time receiver notification whenever a new hug/cheer arrives for the current user
+  useEffect(() => {
+    const cheers = activeFamilyRoom?.cheers;
+    if (!activeFamilyRoom?.roomId || !Array.isArray(cheers) || cheers.length === 0) return;
+
+    const myUid = effectiveFamilyUid;
+    const nowMs = Date.now();
+    const logicalTodayKey = getLogicalTodayKey(state.customDayStart);
+    const newlyArrivedForMe: FamilyCheerMessage[] = [];
+    const idsToMarkSeen: string[] = [];
+
+    for (const cheer of cheers) {
+      if (!cheer?.id) continue;
+      if (seenFamilyCheerIdsRef.current.has(cheer.id)) continue;
+      idsToMarkSeen.push(cheer.id);
+
+      if (cheer.id.startsWith('cheer_welcome_')) continue;
+      if (cheer.fromUid === myUid) continue;
+      const isAddressedToMe = !cheer.toUid || cheer.toUid === myUid;
+      if (!isAddressedToMe) continue;
+
+      const createdDate = new Date(cheer.createdAt);
+      const isRecentOrToday =
+        !Number.isNaN(createdDate.getTime()) &&
+        (nowMs - createdDate.getTime() <= 12 * 60 * 60 * 1000 ||
+          formatLocalDateKey(createdDate) === logicalTodayKey);
+      if (isRecentOrToday) {
+        newlyArrivedForMe.push(cheer);
+      }
+    }
+
+    if (idsToMarkSeen.length > 0) {
+      markFamilyCheersSeen(idsToMarkSeen);
+    }
+
+    if (newlyArrivedForMe.length > 0) {
+      const latest = newlyArrivedForMe[0];
+      const isHug =
+        latest.type === 'hug' || latest.emoji === '🫂' || latest.emoji === '🤍';
+      const extraSuffix =
+        newlyArrivedForMe.length > 1 ? ` (+${newlyArrivedForMe.length - 1})` : '';
+      const isEnLang = state.language === 'en';
+      const toastTitle = isHug
+        ? isEnLang
+          ? `${latest.fromName} sent you a warm hug 🤍${extraSuffix}`
+          : `${latest.fromName} ส่งกอดให้คุณ 🤍${extraSuffix}`
+        : isEnLang
+        ? `${latest.fromName} sent you a cheer ${latest.emoji || '💛'}${extraSuffix}`
+        : `${latest.fromName} ส่งกำลังใจให้คุณ ${latest.emoji || '💛'}${extraSuffix}`;
+      showActionToast(toastTitle, latest.message, 'autolink', {
+        label: isEnLang ? 'Family Space' : 'ดูพื้นที่ครอบครัว',
+        onClick: openFamilyManagement,
+      });
+    }
+  }, [
+    activeFamilyRoom?.roomId,
+    activeFamilyRoom?.cheers,
+    effectiveFamilyUid,
+    markFamilyCheersSeen,
+    openFamilyManagement,
+    showActionToast,
+    state.customDayStart,
+    state.language,
+  ]);
 
   // Live Firestore subscription for Host's Pending Join Requests queue
   useEffect(() => {
@@ -2032,42 +2132,66 @@ export default function App() {
     async (input: {
       emoji: string;
       message: string;
+      type?: 'hug' | 'cheer';
       toUid?: string;
       toName?: string;
       goalTitle?: string;
       fromUid?: string;
       fromName?: string;
     }) => {
-      if (!activeFamilyRoom) return;
+      const latestRoom = activeFamilyRoomRef.current || activeFamilyRoom;
+      if (!latestRoom) return;
       const senderUid = input.fromUid || effectiveFamilyUid;
       const senderName =
         input.fromName ||
-        activeFamilyRoom.members?.[senderUid]?.displayName ||
+        latestRoom.members?.[senderUid]?.displayName ||
         state.userName ||
         (state.language === 'en' ? 'Family Member' : 'สมาชิกบ้าน');
-      const { nextRoom } = applyFamilyCheer(activeFamilyRoom, {
+      const inferredType: 'hug' | 'cheer' =
+        input.type || (input.emoji === '🫂' || input.emoji === '🤍' ? 'hug' : 'cheer');
+      const { nextRoom, cheer } = applyFamilyCheer(latestRoom, {
         fromUid: senderUid,
         fromName: senderName,
         toUid: input.toUid,
         toName: input.toName,
         goalTitle: input.goalTitle,
+        type: inferredType,
         emoji: input.emoji,
         message: input.message,
       });
 
-      if (isFamilyCloudMode && cloudFamilyRoom) {
-        await persistCloudRoomExtras(cloudFamilyRoom.roomId, {
-          cheers: nextRoom.cheers,
-          totalCheersSent: nextRoom.totalCheersSent,
-        });
+      // Mark our own outgoing cheer as seen so sender never gets a self-notification
+      markFamilyCheersSeen([cheer.id]);
+
+      const activeCloud = cloudFamilyRoomRef.current || cloudFamilyRoom;
+      if (isFamilyCloudModeRef.current && activeCloud) {
+        // Optimistic update for instant feedback + persist to Firestore so receiver's onSnapshot fires
+        setCloudFamilyRoom(nextRoom);
+        try {
+          await persistCloudRoomExtras(activeCloud.roomId, {
+            cheers: nextRoom.cheers,
+            totalCheersSent: nextRoom.totalCheersSent,
+          });
+        } catch {
+          showActionToast(
+            state.language === 'en'
+              ? 'Could not sync hug right now'
+              : 'ส่งกำลังใจไปคลาวด์ไม่สำเร็จในขณะนี้',
+            state.language === 'en'
+              ? 'Please check your connection and try again.'
+              : 'กรุณาตรวจสอบอินเทอร์เน็ตแล้วลองแตะส่งอีกครั้ง'
+          );
+          return;
+        }
       } else {
         setLocalFamilyRoom(nextRoom);
       }
 
+      const targetLabel = input.toName ? ` ${input.toName}` : '';
       showActionToast(
         state.language === 'en'
-          ? `${input.emoji} Sent warm cat cheer!`
-          : `${input.emoji} ส่งกำลังใจให้คนในบ้านแล้ว!`,
+          ? `${input.emoji} Sent warm ${inferredType === 'hug' ? 'hug' : 'cheer'}${targetLabel ? ` to${targetLabel}` : ''}!`
+          : `${input.emoji} ส่ง${inferredType === 'hug' ? 'กอด' : 'กำลังใจ'}ให้${targetLabel || 'คนในบ้าน'}แล้ว!`,
         input.message
       );
     },
@@ -2075,7 +2199,8 @@ export default function App() {
       activeFamilyRoom,
       cloudFamilyRoom,
       effectiveFamilyUid,
-      isFamilyCloudMode,
+      markFamilyCheersSeen,
+      setCloudFamilyRoom,
       setLocalFamilyRoom,
       showActionToast,
       state.language,

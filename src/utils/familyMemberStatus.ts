@@ -1,4 +1,9 @@
-import type { AppLanguage, FamilyMemberProfile, FamilyRoom } from '../types/journal';
+import type {
+  AppLanguage,
+  FamilyCheerMessage,
+  FamilyMemberProfile,
+  FamilyRoom,
+} from '../types/journal';
 
 export interface FamilyMoodMeta {
   score: 1 | 2 | 3 | 4 | 5;
@@ -179,11 +184,12 @@ export function countMembersRestingToday(
 export function buildFamilyWarmHugPayload(
   status: ResolvedFamilyMemberStatus,
   language: AppLanguage = 'th'
-): { emoji: string; message: string; toUid?: string; toName?: string } {
+): { emoji: string; message: string; type: 'hug' | 'cheer'; toUid?: string; toName?: string } {
   const isEn = language === 'en';
   if (status.isSelf) {
     return {
       emoji: '💛',
+      type: 'cheer',
       message: isEn
         ? 'Sending warm energy to everyone in our home today 💛'
         : 'ส่งกำลังใจอุ่นๆ ให้ทุกคนในบ้านวันนี้นะ 💛',
@@ -193,6 +199,7 @@ export function buildFamilyWarmHugPayload(
   if (status.isRestingToday) {
     return {
       emoji: '🫂',
+      type: 'hug',
       message: isEn
         ? `Sending you a gentle Rest-Day hug, ${name} 🍃 Rest well — I'm right here.`
         : `ส่งกอดวันพักใจให้ ${name} นะ 🍃 พักให้เต็มที่ ไม่ต้องรีบ อยู่ข้างๆ เสมอ`,
@@ -203,6 +210,7 @@ export function buildFamilyWarmHugPayload(
   if (status.isStressedOrTiredToday) {
     return {
       emoji: '🫂',
+      type: 'hug',
       message: isEn
         ? `Sending a big warm hug to ${name} 💛 Take a deep breath — you're doing great.`
         : `ส่งกอดอุ่นๆ และกำลังใจให้ ${name} นะ 💛 เหนื่อยก็พักก่อนได้นะ เป็นกำลังใจให้เสมอ`,
@@ -212,10 +220,49 @@ export function buildFamilyWarmHugPayload(
   }
   return {
     emoji: '🫂',
+    type: 'hug',
     message: isEn
       ? `Sending warm hugs & good vibes to ${name} today 💛`
       : `ส่งกอดและกำลังใจอุ่นๆ ให้ ${name} ในวันนี้นะ 💛`,
     toUid: status.member.uid,
     toName: name,
   };
+}
+
+function getLocalDateKeyFromIso(isoStr?: string): string {
+  if (!isoStr) return '';
+  const d = new Date(isoStr);
+  if (Number.isNaN(d.getTime())) return isoStr.slice(0, 10);
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+
+/**
+ * Returns all hugs/cheers received by a member today (from other members, either directly
+ * addressed to memberUid or sent to everyone in the home).
+ */
+export function getMemberCheersReceivedToday(
+  familyRoom: FamilyRoom | null | undefined,
+  memberUid: string,
+  todayKey: string
+): FamilyCheerMessage[] {
+  if (!familyRoom?.cheers || !memberUid || !todayKey) return [];
+  return familyRoom.cheers.filter((c) => {
+    if (!c || !c.id) return false;
+    if (c.id.startsWith('cheer_welcome_')) return false;
+    if (c.fromUid === memberUid) return false;
+    const isForMember = !c.toUid || c.toUid === memberUid;
+    if (!isForMember) return false;
+    return getLocalDateKeyFromIso(c.createdAt) === todayKey;
+  });
+}
+
+export function countMemberHugsReceivedToday(
+  familyRoom: FamilyRoom | null | undefined,
+  memberUid: string,
+  todayKey: string
+): number {
+  return getMemberCheersReceivedToday(familyRoom, memberUid, todayKey).length;
 }

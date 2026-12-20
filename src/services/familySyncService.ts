@@ -579,6 +579,9 @@ export function applyFamilyCheer(
   cheerInput: Omit<FamilyCheerMessage, 'id' | 'createdAt'>
 ): { nextRoom: FamilyRoom; cheer: FamilyCheerMessage } {
   const nowIso = new Date().toISOString();
+  const inferredType: 'hug' | 'cheer' =
+    cheerInput.type ||
+    (cheerInput.emoji === '🫂' || cheerInput.emoji === '🤍' ? 'hug' : 'cheer');
   const cheer: FamilyCheerMessage = {
     id: `cheer_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
     fromUid: cheerInput.fromUid,
@@ -586,6 +589,7 @@ export function applyFamilyCheer(
     toUid: cheerInput.toUid,
     toName: cheerInput.toName?.trim().slice(0, 60),
     goalTitle: cheerInput.goalTitle?.trim().slice(0, 100),
+    type: inferredType,
     emoji: cheerInput.emoji.slice(0, 8) || '🐾',
     message: cheerInput.message.trim().slice(0, 180),
     createdAt: nowIso,

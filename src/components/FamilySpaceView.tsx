@@ -51,6 +51,7 @@ import { getActiveFirebaseConfig } from '../services/firebaseCloudSync';
 import { CatSvg } from './CatSvg';
 import { getFamilyGoalPeriodStatus } from '../utils/goalPeriod';
 import { getLogicalTodayKey } from '../utils/logicalDate';
+import { countMemberHugsReceivedToday } from '../utils/familyMemberStatus';
 
 interface FamilySpaceViewProps {
   language: AppLanguage;
@@ -95,6 +96,7 @@ interface FamilySpaceViewProps {
   onSendCheer: (input: {
     emoji: string;
     message: string;
+    type?: 'hug' | 'cheer';
     toUid?: string;
     toName?: string;
     goalTitle?: string;
@@ -1139,6 +1141,7 @@ export const FamilySpaceView: React.FC<FamilySpaceViewProps> = ({
             const isResting = Boolean(
               member.privacy?.shareRestDay && isTodayFresh && member.todayRestDay
             );
+            const hugsToday = countMemberHugsReceivedToday(room, member.uid, todayKey);
             return (
               <div
                 key={member.uid}
@@ -1159,6 +1162,18 @@ export const FamilySpaceView: React.FC<FamilySpaceViewProps> = ({
                         {isSelf && (
                           <span className="text-[10px] font-medium px-1.5 py-0.5 rounded-md bg-[#2F6B4F]/12 text-[#2F6B4F] dark:text-[#7AC49D] shrink-0">
                             {isEn ? 'You' : 'คุณ'}
+                          </span>
+                        )}
+                        {hugsToday > 0 && (
+                          <span
+                            title={
+                              isEn
+                                ? `Received ${hugsToday} hugs/cheers today`
+                                : `ได้รับกอด/กำลังใจวันนี้ ${hugsToday} ครั้ง`
+                            }
+                            className="text-[10px] font-mono-num font-semibold px-1.5 py-0.5 rounded-md bg-rose-500/12 text-rose-700 dark:text-rose-300 whitespace-nowrap shrink-0"
+                          >
+                            🤍 {hugsToday}
                           </span>
                         )}
                       </div>
@@ -2105,16 +2120,31 @@ export const FamilySpaceView: React.FC<FamilySpaceViewProps> = ({
 
       {/* 5. WARM FAMILY CHEERS BOARD */}
       <section className="rounded-3xl bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 p-4 sm:p-5 space-y-3.5">
-        <div className="flex items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <Heart className="w-4 h-4 text-rose-500" />
             <h2 className="text-sm sm:text-base font-semibold">
               {isEn ? 'Warm Cheers & Hugs Board' : 'กล่องส่งกอดและกำลังใจประจำบ้าน'}
             </h2>
           </div>
-          <span className="text-[11px] font-mono-num text-[#5E6B63] dark:text-[#98A69D]">
-            {room.totalCheersSent || 0} {isEn ? 'cheers' : 'ครั้ง'}
-          </span>
+          <div className="flex items-center gap-2">
+            {(() => {
+              const myHugsToday = countMemberHugsReceivedToday(
+                room,
+                currentUid,
+                getLogicalTodayKey()
+              );
+              if (myHugsToday <= 0) return null;
+              return (
+                <span className="text-[11px] font-mono-num font-semibold px-2 py-0.5 rounded-lg bg-rose-500/12 text-rose-700 dark:text-rose-300 whitespace-nowrap">
+                  🤍 {isEn ? `Today: ${myHugsToday}` : `ได้รับวันนี้ ${myHugsToday}`}
+                </span>
+              );
+            })()}
+            <span className="text-[11px] font-mono-num text-[#5E6B63] dark:text-[#98A69D]">
+              {room.totalCheersSent || 0} {isEn ? 'cheers' : 'ครั้ง'}
+            </span>
+          </div>
         </div>
 
         {/* One-Tap Warm Presets */}

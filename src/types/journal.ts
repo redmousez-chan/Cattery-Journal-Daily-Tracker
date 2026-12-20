@@ -595,6 +595,7 @@ export interface FamilyCheerMessage {
   toUid?: string;
   toName?: string;
   goalTitle?: string;
+  type?: 'hug' | 'cheer';
   emoji: string;
   message: string;
   createdAt: string;
