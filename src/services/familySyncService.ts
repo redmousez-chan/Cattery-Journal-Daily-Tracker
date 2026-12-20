@@ -15,6 +15,7 @@ import {
   cleanupUserCloudFamilyRoomsOnReset,
   createCloudFamilyRoom,
   ensureCloudFamilyInviteDoc,
+  evaluateUnlockedFamilySecretCats,
   findUserCloudFamilyRoom,
   generateInviteCode,
   generateRoomId,
@@ -180,23 +181,7 @@ export function getRoomCoopStats(room: FamilyRoom | null | undefined): FamilyCoo
 }
 
 export function evaluateFamilySecretCatUnlocks(room: FamilyRoom): SecretCatId[] {
-  const unlocked = new Set<SecretCatId>(room.unlockedFamilySecretCats || []);
-  const stats = getRoomCoopStats(room);
-
-  // 1. Harmony Twins: 7 consecutive days of co-op family goals
-  if (stats.streakDays >= 7) {
-    unlocked.add('secret_harmony_twins');
-  }
-  // 2. Cozy Homemaker Cat: 15 household/chore co-op check-ins
-  if (stats.choreCheckIns >= 15) {
-    unlocked.add('secret_cozy_homemaker');
-  }
-  // 3. Active Buddy Cat: 10 exercise/walking/running co-op check-ins
-  if (stats.activeCheckIns >= 10) {
-    unlocked.add('secret_active_buddy');
-  }
-
-  return Array.from(unlocked).slice(0, 10);
+  return evaluateUnlockedFamilySecretCats(room);
 }
 
 /**

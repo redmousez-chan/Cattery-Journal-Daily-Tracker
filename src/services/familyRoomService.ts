@@ -201,24 +201,27 @@ export function generateRoomId(): string {
   return `fam_${Date.now().toString(36)}_${rand}`;
 }
 
-export function evaluateUnlockedFamilySecretCats(room: Pick<
-  FamilyRoom,
-  'completedGoalsCount' | 'totalCheersSent' | 'totalCoopCheckIns' | 'unlockedFamilySecretCats' | 'sharedGoals'
->): SecretCatId[] {
+export function evaluateUnlockedFamilySecretCats(
+  room: Pick<FamilyRoom, 'unlockedFamilySecretCats' | 'coopStats'>
+): SecretCatId[] {
   const unlocked = new Set<SecretCatId>(room.unlockedFamilySecretCats || []);
-  const completedCount = Math.max(
-    room.completedGoalsCount || 0,
-    (room.sharedGoals || []).filter((g) => g.completed || g.currentTotal >= g.targetTotal).length
-  );
-  if (completedCount >= 1) {
+  const streakDays = Math.max(0, Number(room.coopStats?.streakDays || 0));
+  const choreCheckIns = Math.max(0, Number(room.coopStats?.choreCheckIns || 0));
+  const activeCheckIns = Math.max(0, Number(room.coopStats?.activeCheckIns || 0));
+
+  // 1. Harmony Twins: 7 consecutive days of co-op family goals
+  if (streakDays >= 7) {
     unlocked.add('secret_harmony_twins');
   }
-  if ((room.totalCheersSent || 0) >= 5) {
+  // 2. Cozy Homemaker Cat: 15 household/chore co-op check-ins
+  if (choreCheckIns >= 15) {
     unlocked.add('secret_cozy_homemaker');
   }
-  if ((room.totalCoopCheckIns || 0) >= 10 || completedCount >= 3) {
+  // 3. Active Buddy Cat: 10 exercise/walking/running co-op check-ins
+  if (activeCheckIns >= 10) {
     unlocked.add('secret_active_buddy');
   }
+
   return Array.from(unlocked).slice(0, 10);
 }
 
@@ -1385,11 +1388,8 @@ export function applyGoalProgressToRoom(
 
   const prevUnlocked = new Set<SecretCatId>(room.unlockedFamilySecretCats || []);
   const nextUnlocked = evaluateUnlockedFamilySecretCats({
-    sharedGoals: nextGoals,
-    completedGoalsCount: nextCompletedCount,
-    totalCheersSent: room.totalCheersSent || 0,
-    totalCoopCheckIns: nextCheckIns,
     unlockedFamilySecretCats: room.unlockedFamilySecretCats || [],
+    coopStats: room.coopStats,
   });
   const newlyUnlockedCats = nextUnlocked.filter((id) => !prevUnlocked.has(id));
 
@@ -1426,11 +1426,8 @@ export function applyCheerToRoom(
   const nextCheersCount = (room.totalCheersSent || 0) + 1;
   const prevUnlocked = new Set<SecretCatId>(room.unlockedFamilySecretCats || []);
   const nextUnlocked = evaluateUnlockedFamilySecretCats({
-    sharedGoals: room.sharedGoals,
-    completedGoalsCount: room.completedGoalsCount || 0,
-    totalCheersSent: nextCheersCount,
-    totalCoopCheckIns: room.totalCoopCheckIns || 0,
     unlockedFamilySecretCats: room.unlockedFamilySecretCats || [],
+    coopStats: room.coopStats,
   });
   const newlyUnlockedCats = nextUnlocked.filter((id) => !prevUnlocked.has(id));
 

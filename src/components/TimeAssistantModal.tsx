@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { DismissibleHint } from './DismissibleHint';
 import {
   X,
   Sun,
@@ -3309,11 +3310,16 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
                       </div>
 
                       {focusSelectedDims.length === 0 && (
-                        <p className="mt-2.5 text-xs text-[#5E6B63] dark:text-[#98A69D]">
-                          {isEn
-                            ? 'Select focus categories above — matching habits will automatically rise to the top of Today\'s Habits on your Dashboard.'
-                            : 'แตะเลือกหมวดที่อยากโฟกัสวันนี้ ระบบจะนำเป้าหมายในหมวดนี้ขึ้นไปอยู่ด้านบนสุดของ "กิจวัตรวันนี้" ในหน้าหลักให้อัตโนมัติ'}
-                        </p>
+                        <DismissibleHint
+                          storageKey="cattery_hint_assistant_focus_pick"
+                          dismissLabel={isEn ? 'Dismiss hint' : 'ปิดคำแนะนำ'}
+                          className="mt-2.5"
+                          text={
+                            isEn
+                              ? 'Tap categories to pin habits on top'
+                              : 'แตะเลือกหมวดเพื่อดันเป้าหมายขึ้นบนสุด'
+                          }
+                        />
                       )}
                     </div>
 
@@ -3821,10 +3827,17 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
                   </div>
                 ) : (
                   <div className="space-y-2.5">
-                    <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#7A5E48] dark:text-[#C8B7A6] px-1">
-                      <span>{isEn ? 'Swipe right = Tomorrow ➡️' : 'ปัดขวา = พรุ่งนี้ ➡️'}</span>
-                      <span>{isEn ? 'Swipe left = Done ⬅️' : 'ปัดซ้าย = เสร็จแล้ว ⬅️'}</span>
-                    </div>
+                    <DismissibleHint
+                      storageKey="cattery_hint_assistant_evening_swipe"
+                      dismissLabel={isEn ? 'Dismiss hint' : 'ปิดคำแนะนำ'}
+                      className="px-1"
+                      textClassName="text-[#7A5E48] dark:text-[#C8B7A6]"
+                      text={
+                        isEn
+                          ? 'Swipe right Snooze · Swipe left Done'
+                          : 'ปัดขวา เลื่อน · ปัดซ้าย เสร็จแล้ว'
+                      }
+                    />
                     {[
                       {
                         key: 'work',
@@ -4547,9 +4560,16 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
               {/* Expanded Bedtime Panel: Unfinished Tasks */}
               {openQuickPanel === 'night-tasks' && unfinishedTasks.length > 0 && (
                 <div className="p-3.5 rounded-2xl bg-[#FFFDF9] dark:bg-[#17211C] border border-[#E5D4C1] dark:border-white/12 space-y-2.5">
-                  <div className="text-[11px] text-[#7A5E48] dark:text-[#C8B7A6]">
-                    {isEn ? 'Swipe right = Tomorrow ➡️ · Swipe left = Done ⬅️' : 'ปัดขวา = พรุ่งนี้ ➡️ · ปัดซ้าย = เสร็จแล้ว ⬅️'}
-                  </div>
+                  <DismissibleHint
+                    storageKey="cattery_hint_assistant_night_swipe"
+                    dismissLabel={isEn ? 'Dismiss hint' : 'ปิดคำแนะนำ'}
+                    textClassName="text-[#7A5E48] dark:text-[#C8B7A6]"
+                    text={
+                      isEn
+                        ? 'Swipe right Snooze · Swipe left Done'
+                        : 'ปัดขวา เลื่อน · ปัดซ้าย เสร็จแล้ว'
+                    }
+                  />
                   <div className="space-y-2">
                     {[...otherUnfinishedTasks, ...workUnfinishedTasks].map((task) => {
                       const isPickingCustom = rescheduleTaskId === task.id;

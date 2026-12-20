@@ -965,8 +965,8 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
       healthConnectMetric:
         dimension === 'physical' && healthConnectAutoSync ? healthConnectMetric : undefined,
       rewardUnitLabel: isEn
-        ? 'Reach 100% completion to unlock a new companion cat and earn matching cat treats.'
-        : 'สำเร็จ 100% รับแมวตัวใหม่ และรับอาหารตามสัดส่วนเป้า',
+        ? 'Log your first progress to unlock your companion cat and earn matching cat treats.'
+        : 'เริ่มบันทึกครั้งแรกเพื่อปลดล็อกน้องแมว และรับอาหารตามสัดส่วนเป้า',
     };
 
     if (dimension === 'finance' && enableBudgetWithGoal && onSyncBudgetFromGoal) {

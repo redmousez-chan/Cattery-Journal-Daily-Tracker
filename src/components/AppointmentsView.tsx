@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { DismissibleHint } from './DismissibleHint';
 import {
   Bell,
   BellOff,
@@ -361,11 +362,15 @@ export const AppointmentsView: React.FC<AppointmentsViewProps> = ({
           })}
         </div>
 
-        <p className="text-[13px] text-[#5E6B63] dark:text-[#98A69D] leading-snug">
-          {isEn
-            ? 'Sorted chronologically. Tap any item to edit alert time, repeat schedule, or end date.'
-            : 'เรียงตามลำดับเวลา · แตะที่รายการเพื่อแก้ไขเวลาแจ้งเตือน ความถี่การทำซ้ำ หรือวันสิ้นสุดได้ทันที'}
-        </p>
+        <DismissibleHint
+          storageKey="cattery_hint_appointments_tap"
+          dismissLabel={isEn ? 'Dismiss hint' : 'ปิดคำแนะนำ'}
+          text={
+            isEn
+              ? 'Tap any item to edit alert or repeat'
+              : 'แตะรายการเพื่อแก้ไขเวลาหรือความถี่'
+          }
+        />
       </section>
 
       {/* Appointments & Recurring Reminders List */}

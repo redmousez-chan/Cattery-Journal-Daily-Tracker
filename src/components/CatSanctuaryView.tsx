@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { DismissibleHint } from './DismissibleHint';
 import {
   AlertTriangle,
   ArrowDown,
@@ -2188,9 +2189,15 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                       : `น้องแมวในสวนส่วนกลาง (${allParkCats.length})`}
                   </h3>
                   {allParkCats.length > 0 && (
-                    <span className="text-[11px] text-[#5E6B63] dark:text-[#98A69D]">
-                      {isEn ? 'Tap a cat to care & view details' : 'แตะที่การ์ดเพื่อดูรายละเอียดและดูแลน้อง'}
-                    </span>
+                    <DismissibleHint
+                      storageKey="cattery_hint_park_cats_tap"
+                      dismissLabel={isEn ? 'Dismiss hint' : 'ปิดคำแนะนำ'}
+                      text={
+                        isEn
+                          ? 'Tap a cat card to care & view'
+                          : 'แตะการ์ดเพื่อดูและดูแลน้องแมว'
+                      }
+                    />
                   )}
                 </div>
                 {allParkCats.length === 0 ? (
@@ -2933,11 +2940,16 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                           {isEn ? 'Catdex Catalog' : 'สมุดสายพันธุ์แมว (Catdex)'}
                         </span>
                       </h2>
-                      <p className="text-xs text-[#5E6B63] dark:text-[#98A69D] mt-0.5">
-                        {isEn
-                          ? 'Tap any cat sticker to view skills, story & unlock progress.'
-                          : 'แตะช่องน้องแมวแต่ละตัวเพื่อดูสกิล นิสัย และเงื่อนไขการปลดล็อก'}
-                      </p>
+                      <DismissibleHint
+                        storageKey="cattery_hint_catdex_tap"
+                        dismissLabel={isEn ? 'Dismiss hint' : 'ปิดคำแนะนำ'}
+                        className="mt-0.5"
+                        text={
+                          isEn
+                            ? 'Tap any cat for skills & unlock info'
+                            : 'แตะน้องแมวเพื่อดูสกิลและเงื่อนไข'
+                        }
+                      />
                     </div>
                     <div className="px-2.5 py-1 rounded-xl bg-[#2F6B4F]/10 text-[#2F6B4F] dark:text-[#7AC49D] text-xs font-mono-num font-bold shrink-0">
                       {totalUnlockedCount}/{totalCatalogCount}
@@ -3019,12 +3031,38 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                           const coatMeta = getCatCoatMeta(coatId);
                           const ownedPersonal = regularCats.filter((c) => c.coat === coatId);
                           const unlockedPersonal = ownedPersonal.filter((c) => c.unlocked);
-                          const hasFamily = familyCoats.has(coatId);
+                          const familyMatches = (familyRoom?.sharedGoals || []).filter(
+                            (g) => g.currentTotal > 0 && g.catCoat === coatId
+                          );
+                          const hasFamily = familyMatches.length > 0;
                           const isBreedUnlocked = unlockedPersonal.length > 0 || hasFamily;
                           const isStarterProLocked = !isBreedUnlocked && freeStarterCapReached;
-                          const highestStage = unlockedPersonal.reduce(
+                          const personalMaxStage = unlockedPersonal.reduce(
                             (max, c) => Math.max(max, getCatStageInfo(c.xp).stage),
-                            hasFamily ? 2 : 1
+                            0
+                          );
+                          const familyMaxStage = familyMatches.reduce((max, fg) => {
+                            const care =
+                              familyCoopStats.sharedCatCare?.[getFamilyGoalCatCareKey(fg.id)];
+                            return Math.max(max, computeCoopGoalCatStats(fg, care).stage);
+                          }, 0);
+                          const highestStage = Math.max(1, personalMaxStage, familyMaxStage);
+                          const personalMaxGrowthPct = unlockedPersonal.reduce(
+                            (max, c) =>
+                              Math.max(
+                                max,
+                                getEffectiveCatGoalProgressPercent(c, goals, cats) ?? 0
+                              ),
+                            0
+                          );
+                          const familyMaxGrowthPct = familyMatches.reduce((max, fg) => {
+                            const care =
+                              familyCoopStats.sharedCatCare?.[getFamilyGoalCatCareKey(fg.id)];
+                            return Math.max(max, computeCoopGoalCatStats(fg, care).growthProgress);
+                          }, 0);
+                          const highestGrowthPct = Math.max(
+                            personalMaxGrowthPct,
+                            familyMaxGrowthPct
                           );
 
                           return (
@@ -3077,7 +3115,8 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                               <div className="relative flex-1 flex items-center justify-center">
                                 <CatSvg
                                   coat={coatId}
-                                  stage={(highestStage || 1) as 1 | 2 | 3 | 4}
+                                  stage={highestStage as 1 | 2 | 3 | 4}
+                                  progressPercent={isBreedUnlocked ? highestGrowthPct : undefined}
                                   locked={!isBreedUnlocked}
                                   size={58}
                                 />
@@ -3340,10 +3379,25 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                       (g) => g.currentTotal > 0 && g.catCoat === coatMeta.id
                     );
                     const isUnlocked = unlockedPersonal.length > 0 || familyMatches.length > 0;
-                    const highestStage = unlockedPersonal.reduce(
+                    const personalMaxStage = unlockedPersonal.reduce(
                       (max, c) => Math.max(max, getCatStageInfo(c.xp).stage),
-                      familyMatches.length > 0 ? 2 : 1
+                      0
                     );
+                    const familyMaxStage = familyMatches.reduce((max, fg) => {
+                      const care = familyCoopStats.sharedCatCare?.[getFamilyGoalCatCareKey(fg.id)];
+                      return Math.max(max, computeCoopGoalCatStats(fg, care).stage);
+                    }, 0);
+                    const highestStage = Math.max(1, personalMaxStage, familyMaxStage);
+                    const personalMaxGrowthPct = unlockedPersonal.reduce(
+                      (max, c) =>
+                        Math.max(max, getEffectiveCatGoalProgressPercent(c, goals, cats) ?? 0),
+                      0
+                    );
+                    const familyMaxGrowthPct = familyMatches.reduce((max, fg) => {
+                      const care = familyCoopStats.sharedCatCare?.[getFamilyGoalCatCareKey(fg.id)];
+                      return Math.max(max, computeCoopGoalCatStats(fg, care).growthProgress);
+                    }, 0);
+                    const highestGrowthPct = Math.max(personalMaxGrowthPct, familyMaxGrowthPct);
 
                     return (
                       <div
@@ -3388,7 +3442,8 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                               <div className="scale-110 flex items-center justify-center">
                                 <CatSvg
                                   coat={coatMeta.id}
-                                  stage={(highestStage || 1) as 1 | 2 | 3 | 4}
+                                  stage={highestStage as 1 | 2 | 3 | 4}
+                                  progressPercent={isUnlocked ? highestGrowthPct : undefined}
                                   locked={!isUnlocked}
                                   animState={isUnlocked ? 'happy' : 'idle'}
                                   size={136}
@@ -3980,6 +4035,12 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                       <CatSvg
                         coat={cat.coat}
                         stage={stage.stage}
+                        progressPercent={
+                          cat.isSecret
+                            ? undefined
+                            : cat.hallOfFameFinalPct ??
+                              (linkedGoal ? getGoalProgressPercent(linkedGoal) : 100)
+                        }
                         animState="happy"
                         chubby={isCatChubby(cat)}
                         variantSeed={cat.id}

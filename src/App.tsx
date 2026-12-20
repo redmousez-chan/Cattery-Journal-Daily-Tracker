@@ -1227,8 +1227,9 @@ export default function App() {
     showActionToast,
   ]);
 
-  // Auto-unlock any Family Secret Cats earned by the household into user's Cat Sanctuary
+  // Auto-unlock any Family Secret Cats earned by the household into user's Cat Sanctuary (Pro only)
   useEffect(() => {
+    if (!isPro) return;
     const unlockedIds = activeFamilyRoom?.unlockedFamilySecretCats;
     if (!unlockedIds || unlockedIds.length === 0) return;
     const missing = unlockedIds.filter(
@@ -1237,7 +1238,7 @@ export default function App() {
     if (missing.length > 0) {
       unlockFamilySecretCats(missing);
     }
-  }, [activeFamilyRoom?.unlockedFamilySecretCats, state.cats, unlockFamilySecretCats]);
+  }, [isPro, activeFamilyRoom?.unlockedFamilySecretCats, state.cats, unlockFamilySecretCats]);
 
   // Keep user's opted-in mood / restDay / privacy snapshot gently synced to active room
   useEffect(() => {
@@ -3880,20 +3881,38 @@ export default function App() {
   const todayEntries = state.bujoEntries.filter((e) => doesEntryOccurOnDate(e, todayKey));
   const todayTransactionsCount = state.transactions.filter((tx) => tx.date === todayKey).length;
 
-  // Auto-sync today's latest Health Connect step count into active step goals (e.g. "เดินวันละ 8,000 ก้าว")
+  // Auto-sync today's latest Health Connect step count ONLY for opted-in goals with newer post-creation data
+  const todayHealthRecord = state.healthData?.recordsByDate?.[todayKey];
   const todayHealthConnectSteps =
-    state.healthData?.recordsByDate?.[todayKey]?.steps ?? todayLog.googleFitSteps ?? 0;
+    todayHealthRecord?.steps ?? todayLog.googleFitSteps ?? 0;
+  const todayHealthUpdatedAt =
+    todayHealthRecord?.updatedAt || todayLog.healthConnectUpdatedAt || '';
 
   useEffect(() => {
     if (todayHealthConnectSteps <= 0) return;
+    const recMs = todayHealthUpdatedAt ? Date.parse(todayHealthUpdatedAt) : NaN;
     const stepGoalsNeedingUpdate = state.goals.filter((g) => {
       if (g.trackingEnded) return false;
+      if (g.healthConnectAutoSync !== true) return false;
       if (inferHealthConnectMetricForGoal(g) !== 'steps') return false;
+      if (g.createdAt && g.createdAt > todayKey) return false;
+      if (g.createdAt === todayKey) {
+        const isoMs = g.createdAtIso ? Date.parse(g.createdAtIso) : NaN;
+        const idMatch = /^goal-(\d{13})$/.exec(g.id);
+        const goalCreatedMs = Number.isFinite(isoMs)
+          ? isoMs
+          : idMatch
+          ? Number(idMatch[1])
+          : NaN;
+        if (Number.isFinite(goalCreatedMs) && (!Number.isFinite(recMs) || recMs <= goalCreatedMs)) {
+          return false;
+        }
+      }
       const loggedToday = state.dailyLogs[todayKey]?.goalProgress?.[g.id] || 0;
       return loggedToday < todayHealthConnectSteps;
     });
     if (stepGoalsNeedingUpdate.length === 0) return;
-    const sig = `${todayKey}:${todayHealthConnectSteps}:${stepGoalsNeedingUpdate
+    const sig = `${todayKey}:${todayHealthConnectSteps}:${todayHealthUpdatedAt}:${stepGoalsNeedingUpdate
       .map((g) => g.id)
       .sort()
       .join(',')}`;
@@ -3903,6 +3922,7 @@ export default function App() {
   }, [
     todayKey,
     todayHealthConnectSteps,
+    todayHealthUpdatedAt,
     state.goals,
     state.dailyLogs,
     syncHealthConnectGoalsNow,
@@ -5332,9 +5352,6 @@ export default function App() {
               ...(onboardingBindCatId ? { bindToCatId: onboardingBindCatId } : {}),
             });
             setOnboardingBindCatId(null);
-            if (g.healthConnectAutoSync) {
-              window.setTimeout(() => syncHealthConnectGoalsNow(todayKey), 60);
-            }
             const createdTitle = g.title;
             showActionToast(
               isEn ? `Created goal "${g.title}"` : `สร้างเป้าหมาย "${g.title}" แล้ว`,
@@ -6155,12 +6172,13 @@ export default function App() {
       {(() => {
         if (recentlyUnlockedSecretCat) return null;
         if (recentlyUnlockedCat) {
+          const linkedGoal = state.goals.find((g) => g.id === recentlyUnlockedCat.goalId);
           const revealTarget: NewCatRevealTarget = {
             id: recentlyUnlockedCat.id,
             name: recentlyUnlockedCat.name,
             coat: recentlyUnlockedCat.coat,
             dimension: recentlyUnlockedCat.dimension,
-            goalTitle: recentlyUnlockedCat.goalTitle,
+            goalTitle: linkedGoal?.title || recentlyUnlockedCat.goalTitle,
             isFamilyPark: false,
           };
           return (

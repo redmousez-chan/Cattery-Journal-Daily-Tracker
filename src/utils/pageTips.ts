@@ -259,6 +259,12 @@ export function resetAllPageTips(): void {
     for (const tip of PAGE_TIPS_LIST) {
       window.localStorage.removeItem(tip.storageKey);
     }
+    for (let i = window.localStorage.length - 1; i >= 0; i--) {
+      const key = window.localStorage.key(i);
+      if (key && key.startsWith('cattery_hint_')) {
+        window.localStorage.removeItem(key);
+      }
+    }
   } catch {
     // ignore storage errors
   }

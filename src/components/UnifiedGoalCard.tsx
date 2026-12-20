@@ -48,6 +48,11 @@ import {
   getSmartGoalStep,
   isDailySingleCheckDoneToday,
 } from '../utils/goalPeriod';
+import {
+  computeCoopGoalCatStats,
+  getFamilyGoalCatCareKey,
+  getRoomCoopStats,
+} from '../services/familySyncService';
 import { CatSvg } from './CatSvg';
 import { UnifiedSwipeCard } from './UnifiedSwipeCard';
 
@@ -282,11 +287,12 @@ export const UnifiedGoalCard: React.FC<UnifiedGoalCardProps> = (props) => {
         catId: cat?.id,
         catName: isCatLocked
           ? isEn
-            ? 'Reward Cat (Reach 100% to unlock)'
-            : 'รางวัลเมื่อทำเป้าหมายครบกำหนด (สำเร็จ 100% รับแมวตัวใหม่)'
+            ? 'Mystery Cat (Log your first progress to unlock)'
+            : 'น้องแมวปริศนา (เริ่มบันทึกครั้งแรกเพื่อปลดล็อกน้องแมว)'
           : cat?.name || (isEn ? 'Companion Cat' : 'น้องแมวประจำเป้า'),
         catCoat,
         catStage,
+        catProgressPercent: isCatLocked ? undefined : totalPct,
         catAnimState,
         catFullness: cat?.fullness,
         catBodyScore: cat ? getCatBodyScore(cat) : undefined,
@@ -330,7 +336,11 @@ export const UnifiedGoalCard: React.FC<UnifiedGoalCardProps> = (props) => {
     const swipeInfo = getFamilyGoalSwipeIncrement(familyGoal, famStatus);
     const isCatLocked = totalLogged <= 0 && dashLogged <= 0;
     const catCoat: CatCoat = familyGoal.catCoat || 'ginger';
-    const catStage: CatStage = isCatLocked ? 1 : totalPct >= 80 ? 3 : totalPct >= 35 ? 2 : 1;
+    const coopStats = getRoomCoopStats(props.familyRoom);
+    const fgCare = coopStats.sharedCatCare?.[getFamilyGoalCatCareKey(familyGoal.id)];
+    const fgStats = computeCoopGoalCatStats(familyGoal, fgCare);
+    const catStage: CatStage = isCatLocked ? 1 : fgStats.stage;
+    const catProgressPercent = isCatLocked ? undefined : fgStats.growthProgress;
     const catAnimState = isCatLocked
       ? ('idle' as const)
       : dashDone || isOverall100
@@ -384,6 +394,7 @@ export const UnifiedGoalCard: React.FC<UnifiedGoalCardProps> = (props) => {
         : familyGoal.catName || (isEn ? 'Family Cat' : 'น้องแมวครอบครัว'),
       catCoat,
       catStage,
+      catProgressPercent,
       catAnimState,
       catSeed: `family-${familyGoal.id}`,
       isCatLocked,
@@ -719,7 +730,7 @@ export const UnifiedGoalCard: React.FC<UnifiedGoalCardProps> = (props) => {
               stage={derived.catStage}
               animState={derived.catAnimState}
               bodyScore={'catBodyScore' in derived ? derived.catBodyScore : undefined}
-              progressPercent={derived.isCatLocked ? undefined : derived.totalPct}
+              progressPercent={derived.catProgressPercent}
               fullness={'catFullness' in derived ? derived.catFullness : undefined}
               locked={derived.isCatLocked}
               variantSeed={derived.catSeed}

@@ -1832,6 +1832,7 @@ export function useJournalStore() {
       }
     ) => {
       const today = getLogicalTodayKey();
+      const nowIso = new Date().toISOString();
       const { catName, bindToCatId, ...goalFields } = goal;
       const goalId = `goal-${Date.now()}`;
       const newGoal: Goal = {
@@ -1839,6 +1840,7 @@ export function useJournalStore() {
         id: goalId,
         currentProgress: 0,
         createdAt: today,
+        createdAtIso: nowIso,
       };
       setState((prev) => {
         const isVeryFirstGoal =
@@ -2175,8 +2177,13 @@ export function useJournalStore() {
       let returnedCatToCelebrate: CompanionCat | null = null;
       let revealedCoatForGoal: CatCoat | null = null;
       const wasUnlockedBefore = prev.cats.some((c) => c.goalId === goalId && c.unlocked);
+      const canUnlockCatNow =
+        !isGoalAlreadyCompleted(goal) && canUnlockMoreStarterCats(prev.cats);
       const willUnlockNow =
-        effectiveAmount > 0 && !wasUnlockedBefore && prev.cats.some((c) => c.goalId === goalId);
+        effectiveAmount > 0 &&
+        !wasUnlockedBefore &&
+        canUnlockCatNow &&
+        prev.cats.some((c) => c.goalId === goalId);
       const unlockFoodBonus = willUnlockNow ? 30 : 0;
       const unlockPointBonus = willUnlockNow ? 35 : 0;
       const buffedFoodDelta = Math.round(foodDelta * manekiFinanceMult * activeBuddyFoodMult);
@@ -3805,9 +3812,11 @@ export function useJournalStore() {
 
             let returnedSavingCat: CompanionCat | null = null;
             let revealedSavingCoat: CatCoat | null = null;
-            const willUnlockNow = prev.cats.some(
-              (c) => c.goalId === linkedGoal.id && !c.unlocked
-            );
+            const canUnlockSavingCat =
+              !isGoalAlreadyCompleted(linkedGoal) && canUnlockMoreStarterCats(prev.cats);
+            const willUnlockNow =
+              canUnlockSavingCat &&
+              prev.cats.some((c) => c.goalId === linkedGoal.id && !c.unlocked);
             unlockFoodBonus = willUnlockNow ? 30 : 0;
             unlockPointBonus = willUnlockNow ? 35 : 0;
             const totalCatFoodAward = foodDelta + unlockFoodBonus;
@@ -3822,6 +3831,9 @@ export function useJournalStore() {
             updatedCats = prev.cats.map((c) => {
               if (c.goalId !== linkedGoal.id) return c;
               if (!c.unlocked) {
+                if (!canUnlockSavingCat) {
+                  return c;
+                }
                 const freshCoat = pickDiverseCatCoat(c.dimension, existingUnlockedSavingCoats);
                 revealedSavingCoat = freshCoat;
                 const resolvedName =
@@ -4941,6 +4953,12 @@ export function useJournalStore() {
           nextCats = nextCats.map((c) => {
             if (c.goalId !== goal.id) return c;
             if (!c.unlocked) {
+              if (isGoalAlreadyCompleted(goal)) {
+                return c;
+              }
+              if (!canUnlockMoreStarterCats(nextCats)) {
+                return c;
+              }
               const unlockedPool: CatCoat[] = [
                 ...nextCats.filter((x) => x.unlocked && !x.isSecret).map((x) => x.coat),
                 ...((prev.localFamilyRoom?.sharedGoals || [])
@@ -4949,9 +4967,17 @@ export function useJournalStore() {
               ];
               const freshCoat = pickDiverseCatCoat(c.dimension, unlockedPool);
               fitRolledCoat = freshCoat;
+              const resolvedName =
+                c.name === 'น้องแมวปริศนา'
+                  ? pickUniqueCatName(
+                      nextCats.map((x) => x.name),
+                      prev.language
+                    )
+                  : c.name;
               const revealed: CompanionCat = {
                 ...c,
                 coat: freshCoat,
+                name: resolvedName,
                 unlocked: true,
                 unlockedAt: dateKey,
                 lastProgressAt: dateKey,
@@ -5301,19 +5327,32 @@ export function useJournalStore() {
       }
     };
 
+    const isHealthRecordPreGoalCreation = (goal: Goal): boolean => {
+      if (goal.createdAt && goal.createdAt > dateKey) return true;
+      if (goal.createdAt === dateKey) {
+        const isoMs = goal.createdAtIso ? Date.parse(goal.createdAtIso) : NaN;
+        const idMatch = /^goal-(\d{13})$/.exec(goal.id);
+        const goalCreatedMs = Number.isFinite(isoMs)
+          ? isoMs
+          : idMatch
+          ? Number(idMatch[1])
+          : NaN;
+        if (Number.isFinite(goalCreatedMs)) {
+          const recMs = record.updatedAt ? Date.parse(record.updatedAt) : NaN;
+          if (!Number.isFinite(recMs) || recMs <= goalCreatedMs) {
+            return true;
+          }
+        }
+      }
+      return false;
+    };
+
     const candidateGoals = prev.goals.filter((g) => {
       if (g.trackingEnded) return false;
-      if (opts?.forceGoalId) return g.id === opts.forceGoalId;
-      const inferredMetric = inferHealthConnectMetricForGoal(g);
-      // Step goals always auto-sync with today's Health Connect steps when available
-      if (inferredMetric === 'steps' && typeof record.steps === 'number' && record.steps > 0) {
-        return true;
-      }
-      if (g.healthConnectAutoSync === false) return false;
-      if (opts?.onlyEnabledGoals && !g.healthConnectAutoSync && !prev.healthData?.autoSyncGoals) {
-        return false;
-      }
-      return g.healthConnectAutoSync === true || g.dimension === 'physical';
+      if (g.healthConnectAutoSync !== true) return false;
+      if (opts?.forceGoalId && g.id !== opts.forceGoalId) return false;
+      if (isHealthRecordPreGoalCreation(g)) return false;
+      return true;
     });
 
     candidateGoals.forEach((goal) => {
@@ -5878,6 +5917,7 @@ export function useJournalStore() {
           id: goalId,
           currentProgress: initialAmt,
           createdAt: targetDate,
+          createdAtIso: new Date().toISOString(),
         };
 
         const existingDayLog: DailyTrackerLog = prev.dailyLogs[targetDate] || {
@@ -6072,6 +6112,7 @@ export function useJournalStore() {
 
   const unlockFamilySecretCats = useCallback((secretIds: SecretCatId[]) => {
     if (!secretIds || secretIds.length === 0) return;
+    if (!readIsProStored()) return;
     let firstNewlyUnlocked: CompanionCat | null = null;
     setState((prev) => {
       const existingIds = new Set<string>(

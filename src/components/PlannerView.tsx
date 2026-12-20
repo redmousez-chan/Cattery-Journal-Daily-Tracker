@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { DismissibleHint } from './DismissibleHint';
 import {
   Activity,
   ArrowDown,
@@ -1894,13 +1895,18 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
       {/* WEEK VIEW */}
       {horizon === 'week' && (
         <div className="space-y-3">
-          <div className="px-1 text-xs text-[#5E6B63] dark:text-[#98A69D] flex flex-wrap items-center justify-between gap-2">
-            <span>
-              {isEn
-                ? 'Appointments & tasks appear first · Press & hold any day card to quick-add'
-                : 'นัดหมายและงานสำคัญแสดงบนสุด · กดค้างที่การ์ดวันที่เพื่อเพิ่มรายการทันที'}
-            </span>
-            <div className="flex items-center gap-2.5 text-[11px]">
+          <div className="px-1 flex flex-wrap items-center justify-between gap-2">
+            <DismissibleHint
+              storageKey="cattery_hint_planner_week_hold"
+              dismissLabel={isEn ? 'Dismiss hint' : 'ปิดคำแนะนำ'}
+              className="flex-1 min-w-0"
+              text={
+                isEn
+                  ? 'Hold any day card to quick-add'
+                  : 'กดค้างที่การ์ดวันที่เพื่อเพิ่มรายการ'
+              }
+            />
+            <div className="flex items-center gap-2.5 text-[11px] shrink-0">
               <span className="inline-flex items-center gap-1 text-[#145D5D] dark:text-[#7CD0CE]">
                 <span className="w-2 h-2 rounded-full bg-[#1F7A7A]" />
                 {isEn ? 'Appointments' : 'นัดหมาย'}
@@ -2105,11 +2111,16 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                     year: 'numeric',
                   })}
                 </h2>
-                <p className="text-[11px] text-[#5E6B63] dark:text-[#98A69D] mt-0.5">
-                  {isEn
-                    ? 'Tap a date to view · Press & hold any date to add an entry'
-                    : 'แตะเพื่อเปิดดู · กดค้างที่วันที่เพื่อเพิ่มรายการในวันนั้นได้เลย'}
-                </p>
+                <DismissibleHint
+                  storageKey="cattery_hint_planner_month_hold"
+                  dismissLabel={isEn ? 'Dismiss hint' : 'ปิดคำแนะนำ'}
+                  className="mt-0.5"
+                  text={
+                    isEn
+                      ? 'Tap to view · Hold date to add'
+                      : 'แตะดูรายการ · กดค้างวันที่เพื่อเพิ่ม'
+                  }
+                />
               </div>
               <div className="flex gap-2">
                 <button
@@ -2418,9 +2429,11 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
               <h3 className="text-base font-semibold">
                 {isEn ? 'Weekly Summary' : 'สรุปรายสัปดาห์ของเดือนนี้'}
               </h3>
-              <span className="text-xs text-[#5E6B63] dark:text-[#98A69D]">
-                {isEn ? 'Tap a week to inspect' : 'แตะการ์ดเพื่อดูรายละเอียดรายสัปดาห์'}
-              </span>
+              <DismissibleHint
+                storageKey="cattery_hint_planner_week_summary"
+                dismissLabel={isEn ? 'Dismiss hint' : 'ปิดคำแนะนำ'}
+                text={isEn ? 'Tap a week card for details' : 'แตะการ์ดดูรายละเอียดรายสัปดาห์'}
+              />
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
               {monthWeeks.map((w) => (
@@ -2891,11 +2904,16 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                   </span>
                 </div>
                 {pendingTotalCount > 0 && (
-                  <p className="text-[11px] text-[#4A6B82]/85 dark:text-[#8FB0C9]/85">
-                    {isEn
-                      ? 'Swipe right = Tomorrow ➡️ · Swipe left = Done ⬅️'
-                      : 'ปัดขวา = เลื่อนไปพรุ่งนี้ ➡️ · ปัดซ้าย = ทำเสร็จแล้ว ⬅️'}
-                  </p>
+                  <DismissibleHint
+                    storageKey="cattery_hint_todo_swipe"
+                    dismissLabel={isEn ? 'Dismiss hint' : 'ปิดคำแนะนำ'}
+                    textClassName="text-[#4A6B82]/85 dark:text-[#8FB0C9]/85"
+                    text={
+                      isEn
+                        ? 'Swipe right Snooze · Swipe left Done'
+                        : 'ปัดขวา เลื่อน · ปัดซ้าย เสร็จแล้ว'
+                    }
+                  />
                 )}
               </div>
 

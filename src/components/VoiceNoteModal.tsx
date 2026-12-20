@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Check, Hash, Loader2, Mic, Plus, RotateCcw, Settings, Sparkles, X } from 'lucide-react';
+import { DismissibleHint } from './DismissibleHint';
 import {
   getTagLabel,
   inferAutoTags,
@@ -1640,9 +1641,11 @@ export const VoiceNoteModal: React.FC<VoiceNoteModalProps> = ({
                     : `แยกหมวดอัตโนมัติ (${autoParsedItems.length} รายการ)`}
                 </span>
               </span>
-              <span className="text-[10px] text-[#5E6B63] dark:text-[#98A69D]">
-                {isEn ? 'Tap category to adjust' : 'แตะหมวดเพื่อปรับได้'}
-              </span>
+              <DismissibleHint
+                storageKey="cattery_hint_voice_category_tap"
+                dismissLabel={isEn ? 'Dismiss hint' : 'ปิดคำแนะนำ'}
+                text={isEn ? 'Tap category to adjust' : 'แตะหมวดเพื่อปรับเปลี่ยน'}
+              />
             </div>
 
             <div className="space-y-2.5">

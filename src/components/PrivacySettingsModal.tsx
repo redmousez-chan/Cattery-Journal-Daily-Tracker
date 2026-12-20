@@ -3,6 +3,7 @@ import { Capacitor } from '@capacitor/core';
 import { FirebaseAuthentication } from '@capacitor-firebase/authentication';
 import { TimePickerInput } from './TimePickerInput';
 import { PrivacyPolicyPage } from './PrivacyPolicyPage';
+import { DismissibleHint } from './DismissibleHint';
 import {
   FONT_CHOICE_OPTIONS,
   applyRootFontSizeToDocument,
@@ -3961,11 +3962,16 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                       <h3 className="text-sm sm:text-base font-semibold break-words">
                         {isEn ? 'Customize Dashboard Reports' : 'จัดลำดับและเปิด-ปิดมุมมองหน้า Dashboard'}
                       </h3>
-                      <p className="text-xs text-[#5E6B63] dark:text-[#98A69D] mt-0.5 leading-relaxed break-words">
-                        {isEn
-                          ? 'Use ↑ ↓ to reorder reports and the eye icon to show or hide.'
-                          : 'กดลูกศร ↑ ↓ เพื่อจัดลำดับรายงาน และแตะไอคอนรูปตาเพื่อซ่อนหรือแสดง'}
-                      </p>
+                      <DismissibleHint
+                        storageKey="cattery_hint_settings_dashboard_layout"
+                        dismissLabel={isEn ? 'Dismiss hint' : 'ปิดคำแนะนำ'}
+                        className="mt-0.5"
+                        text={
+                          isEn
+                            ? 'Use ↑ ↓ to reorder · Eye to toggle'
+                            : 'กด ↑ ↓ เรียงลำดับ · แตะรูปตา ซ่อน/แสดง'
+                        }
+                      />
                     </div>
                     <button
                       type="button"
@@ -4010,11 +4016,16 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                       <h3 className="text-sm sm:text-base font-semibold break-words">
                         {isEn ? 'Customize Goals Page' : 'จัดการมุมมองหน้าเป้าหมาย'}
                       </h3>
-                      <p className="text-xs text-[#5E6B63] dark:text-[#98A69D] mt-0.5 leading-relaxed break-words">
-                        {isEn
-                          ? 'Reorder or hide filters, archive, and prompts on your Goals page.'
-                          : 'จัดลำดับและแตะไอคอนรูปตาเพื่อเปิด-ปิดแถบกรอง คลังเป้าหมายที่จบแล้ว และส่วนต่างๆ ในหน้าเป้าหมาย'}
-                      </p>
+                      <DismissibleHint
+                        storageKey="cattery_hint_settings_goals_layout"
+                        dismissLabel={isEn ? 'Dismiss hint' : 'ปิดคำแนะนำ'}
+                        className="mt-0.5"
+                        text={
+                          isEn
+                            ? 'Use ↑ ↓ to reorder · Eye to toggle'
+                            : 'กด ↑ ↓ เรียงลำดับ · แตะรูปตา ซ่อน/แสดง'
+                        }
+                      />
                     </div>
                     {onResetGoalsConfig && (
                       <button
@@ -4120,11 +4131,16 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                         <h3 className="text-sm sm:text-base font-semibold break-words">
                           {isEn ? 'Journal Page Layout' : 'จัดการมุมมองหน้าสมุดบันทึก'}
                         </h3>
-                        <p className="text-xs text-[#5E6B63] dark:text-[#98A69D] mt-0.5 leading-relaxed break-words">
-                          {isEn
-                            ? 'Choose your default tab and toggle/reorder sections in Daily Journal.'
-                            : 'เลือกแท็บเริ่มต้นเมื่อเปิดสมุดบันทึก และจัดลำดับหรือแตะรูปตาเพื่อซ่อน-แสดงรายงานรายวัน'}
-                        </p>
+                        <DismissibleHint
+                          storageKey="cattery_hint_settings_planner_layout"
+                          dismissLabel={isEn ? 'Dismiss hint' : 'ปิดคำแนะนำ'}
+                          className="mt-0.5"
+                          text={
+                            isEn
+                              ? 'Use ↑ ↓ to reorder · Eye to toggle'
+                              : 'กด ↑ ↓ เรียงลำดับ · แตะรูปตา ซ่อน/แสดง'
+                          }
+                        />
                       </div>
                       {onResetPlannerConfig && (
                         <button

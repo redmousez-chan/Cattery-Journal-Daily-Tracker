@@ -402,6 +402,7 @@ export const ShareAchievementModal: React.FC<ShareAchievementModalProps> = ({
               <CatSvg
                 coat={cat.coat}
                 stage={stageInfo.stage}
+                progressPercent={!cat.isSecret ? progressPct : undefined}
                 animState="happy"
                 fullness={cat.fullness}
                 variantSeed={cat.id}

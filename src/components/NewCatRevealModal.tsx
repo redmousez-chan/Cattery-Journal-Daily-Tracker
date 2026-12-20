@@ -42,7 +42,7 @@ export const NewCatRevealModal: React.FC<NewCatRevealModalProps> = ({
     setPhase('sealed');
     const timer = window.setTimeout(() => {
       setPhase('revealed');
-    }, 860);
+    }, 3000);
     return () => window.clearTimeout(timer);
   }, [cat?.id]);
 
@@ -50,6 +50,7 @@ export const NewCatRevealModal: React.FC<NewCatRevealModalProps> = ({
 
   const coatMeta = getCatCoatMeta(cat.coat);
   const dimMeta = DIMENSION_MAP[getCanonicalCatDimension(cat)];
+  const resolvedGoalTitle = cat.goalTitle?.trim() || '';
 
   return (
     <div
@@ -175,10 +176,8 @@ export const NewCatRevealModal: React.FC<NewCatRevealModalProps> = ({
                   />
                 </svg>
               </div>
-              <span className="text-xs font-medium text-[#5E6B63] dark:text-[#98A69D]">
-                {isEn
-                  ? 'Opening your mystery cat box...'
-                  : 'กำลังเปิดกล่องเปิดตัวน้องแมว...'}
+              <span className="text-xs font-medium text-[#2F6B4F] dark:text-[#7AC49D]">
+                {isEn ? 'Tap the box to open now' : 'แตะที่กล่องเพื่อเปิดเลย'}
               </span>
             </button>
           ) : (
@@ -231,19 +230,41 @@ export const NewCatRevealModal: React.FC<NewCatRevealModalProps> = ({
 
         {/* Cat Details */}
         {phase === 'sealed' ? (
-          <div className="space-y-1.5 py-1">
-            <h3 id="cat-reveal-title" className="text-lg font-semibold text-[#1A2620] dark:text-white">
-              {isEn ? 'Who is inside?' : 'น้องแมวตัวไหนกันนะที่มารอคุณอยู่?'}
-            </h3>
+          <div className="space-y-2 py-1">
+            {resolvedGoalTitle ? (
+              <>
+                <div className="flex justify-center">
+                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#2F6B4F]/10 dark:bg-[#7AC49D]/15 text-[11px] font-semibold text-[#23593E] dark:text-[#8CD4AE]">
+                    <span aria-hidden="true">🎯</span>
+                    <span>{isEn ? 'Unlocked from goal' : 'ปลดล็อกจากเป้าหมาย'}</span>
+                  </span>
+                </div>
+                <h3
+                  id="cat-reveal-title"
+                  className="text-lg sm:text-xl font-bold text-[#1A2620] dark:text-white leading-snug line-clamp-2 break-words text-balance px-1"
+                >
+                  {resolvedGoalTitle}
+                </h3>
+              </>
+            ) : (
+              <h3
+                id="cat-reveal-title"
+                className="text-lg sm:text-xl font-bold text-[#1A2620] dark:text-white leading-snug"
+              >
+                {isEn
+                  ? `${dimMeta.labelEn} Companion Cat`
+                  : `น้องแมวสายมิติ${dimMeta.labelTh}`}
+              </h3>
+            )}
             <p className="text-xs text-[#5E6B63] dark:text-[#98A69D]">
               {isEn
-                ? `Tap the box or wait a moment to meet your ${dimMeta.labelEn} companion`
-                : `แตะที่กล่องหรือรอสักครู่เพื่อเปิดตัวน้องแมวสายมิติ${dimMeta.labelTh}`}
+                ? `${dimMeta.labelEn} · Let's see which cat is waiting for you`
+                : `มิติ${dimMeta.labelTh} · มาดูกันว่าน้องแมวตัวไหนมารออยู่`}
             </p>
           </div>
         ) : (
           <div className="space-y-2 cat-reveal-pop">
-            <div className="space-y-0.5">
+            <div className="space-y-1">
               <h3
                 id="cat-reveal-title"
                 className="text-xl font-bold text-[#1A2620] dark:text-white text-balance"
@@ -255,6 +276,14 @@ export const NewCatRevealModal: React.FC<NewCatRevealModalProps> = ({
                   ? `${coatMeta.breedEn} · ${dimMeta.labelEn}`
                   : `${coatMeta.breedTh} · มิติ${dimMeta.labelTh}`}
               </p>
+              {resolvedGoalTitle && (
+                <div className="flex justify-center pt-0.5">
+                  <span className="inline-flex items-center gap-1 max-w-full px-2.5 py-0.5 rounded-2xl bg-[#FAF8F4] dark:bg-white/[0.06] border border-black/10 dark:border-white/12 text-[11px] font-semibold text-[#3C4B42] dark:text-[#C5D1CA] text-left">
+                    <span aria-hidden="true" className="shrink-0">🎯</span>
+                    <span className="line-clamp-2 break-words">{resolvedGoalTitle}</span>
+                  </span>
+                </div>
+              )}
             </div>
 
             <div className="rounded-2xl bg-[#FAF8F4] dark:bg-white/[0.04] border border-black/8 dark:border-white/10 px-3.5 py-2.5 text-xs text-[#425249] dark:text-[#C5D1CA] leading-relaxed">

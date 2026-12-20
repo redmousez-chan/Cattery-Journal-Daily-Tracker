@@ -1,9 +1,11 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Check, ChevronRight } from 'lucide-react';
+import { Check } from 'lucide-react';
 import { CatSvg } from './CatSvg';
+import { DismissibleHint } from './DismissibleHint';
 import type {
   AppLanguage,
   CatCoat,
+  CatStage,
   CompanionCat,
   FamilySharedGoal,
   Goal,
@@ -21,6 +23,8 @@ export interface TodayGoalDeckItem {
   stepAmount: number;
   isCompleteAfterOneStep: boolean;
   catCoat?: CatCoat;
+  catStage?: CatStage;
+  catProgressPercent?: number;
   catSecretId?: CompanionCat['secretId'];
   catFullness?: number;
   catName?: string;
@@ -153,8 +157,8 @@ export const TodayGoalsDeck: React.FC<TodayGoalsDeckProps> = ({
     const total = orderedItems.length;
     const baseIdx = items.findIndex((i) => i.key === activeItem.key);
     const ordinal = baseIdx >= 0 ? baseIdx + 1 : 1;
-    return isEn ? `${ordinal} of ${total}` : `ข้อที่ ${ordinal} จาก ${total}`;
-  }, [activeItem, completingState, isEn, items, orderedItems.length]);
+    return `${ordinal}/${total}`;
+  }, [activeItem, completingState, items, orderedItems.length]);
 
   const latestItemsRef = useRef(items);
   latestItemsRef.current = items;
@@ -381,6 +385,8 @@ export const TodayGoalsDeck: React.FC<TodayGoalsDeckProps> = ({
               {peekItem.catCoat ? (
                 <CatSvg
                   coat={peekItem.catCoat}
+                  stage={peekItem.catStage}
+                  progressPercent={peekItem.catLocked ? undefined : peekItem.catProgressPercent}
                   secretId={peekItem.catSecretId}
                   fullness={peekItem.catFullness ?? 80}
                   locked={peekItem.catLocked}
@@ -417,16 +423,19 @@ export const TodayGoalsDeck: React.FC<TodayGoalsDeckProps> = ({
             <span
               key={h.id}
               aria-hidden="true"
-              className="habit-heart-rise pointer-events-none absolute right-20 bottom-12 z-40 text-xl select-none drop-shadow-sm"
+              className="habit-heart-rise pointer-events-none absolute right-6 bottom-14 z-40 text-xl select-none drop-shadow-sm"
             >
               ❤️
             </span>
           ))}
 
-          {/* Row 1 (Top): Goal Category/Period on left · Queue Position (ข้อที่ X จาก Y) + Small Cat on right */}
-          <div className="flex items-center justify-between gap-2 mb-2">
+          {/* Row 1 (Top): Goal Category/Period on left · Compact Queue Position (X/Y) + Enlarged Cat on right */}
+          <div
+            data-no-elderly-wrap="true"
+            className="flex items-center justify-between gap-3 mb-2"
+          >
             <span
-              className={`text-[13px] font-semibold leading-snug whitespace-nowrap ${
+              className={`min-w-0 flex-1 text-[13px] font-semibold leading-snug break-words ${
                 isCompleting
                   ? 'text-[#2F6B4F] dark:text-[#7AC49D]'
                   : 'text-[#5E6B63] dark:text-[#98A69D]'
@@ -439,25 +448,32 @@ export const TodayGoalsDeck: React.FC<TodayGoalsDeckProps> = ({
                 : activeItem.periodLabel}
             </span>
 
-            <div className="flex items-center gap-2 shrink-0">
-              <span className="text-[13px] font-bold tabular-nums leading-none text-[#2F6B4F] dark:text-[#7AC49D] whitespace-nowrap">
+            <div
+              data-no-elderly-wrap="true"
+              className="flex items-center gap-2.5 shrink-0"
+            >
+              <span className="text-[13px] font-bold tabular-nums leading-none text-[#2F6B4F] dark:text-[#7AC49D] whitespace-nowrap shrink-0">
                 {positionLabel}
               </span>
               <div
                 data-senior-keep-size="true"
-                className="w-9 h-9 shrink-0 flex items-center justify-center"
+                className="w-12 h-12 shrink-0 flex items-center justify-center"
               >
                 {activeItem.catCoat ? (
                   <CatSvg
                     coat={activeItem.catCoat}
+                    stage={activeItem.catStage}
+                    progressPercent={
+                      activeItem.catLocked ? undefined : activeItem.catProgressPercent
+                    }
                     secretId={activeItem.catSecretId}
                     fullness={activeItem.catFullness ?? 80}
                     locked={activeItem.catLocked}
-                    size={36}
+                    size={48}
                     className="drop-shadow-2xs"
                   />
                 ) : (
-                  <span className="text-xl leading-none" aria-hidden="true">
+                  <span className="text-2xl leading-none" aria-hidden="true">
                     {activeItem.dimensionEmoji}
                   </span>
                 )}
@@ -492,7 +508,7 @@ export const TodayGoalsDeck: React.FC<TodayGoalsDeckProps> = ({
             )}
           </div>
 
-          {/* Row 3 (Bottom): Progress Stats on left · Circular +1 & Next › buttons on bottom-right */}
+          {/* Row 3 (Bottom): Progress Stats on left · Circular Quick-Add button on bottom-right */}
           <div className="flex items-center justify-between gap-3 pt-2.5 mt-1.5 border-t border-black/6 dark:border-white/8">
             <button
               type="button"
@@ -501,71 +517,57 @@ export const TodayGoalsDeck: React.FC<TodayGoalsDeckProps> = ({
                 if (isCompleting) return;
                 onOpenDetail(activeItem);
               }}
-              className="min-w-0 text-left cursor-pointer focus-visible:outline-2 focus-visible:outline-[var(--accent)] rounded-lg"
+              className="min-w-0 flex-1 text-left cursor-pointer focus-visible:outline-2 focus-visible:outline-[var(--accent)] rounded-lg"
             >
-              <div className="text-[15px] sm:text-[16px] font-mono-num tabular-nums font-bold text-[#46564E] dark:text-[#B0C0B6] leading-snug whitespace-nowrap">
+              <div className="text-[15px] sm:text-[16px] font-mono-num tabular-nums font-bold text-[#46564E] dark:text-[#B0C0B6] leading-snug break-words">
                 {activeItem.logged.toLocaleString(locale)}/
                 {activeItem.target.toLocaleString(locale)} {activeItem.unit}
               </div>
             </button>
 
-            <div className="flex items-center gap-2 shrink-0">
-              {/* Circular +1 Check-in Button */}
-              <button
-                type="button"
-                data-no-swipe="true"
-                onClick={() => handleTapQuickLog(activeItem)}
-                aria-label={
-                  isEn
-                    ? `Log ${stepLabel} for ${activeItem.title}`
-                    : `บันทึก ${stepLabel} สำหรับ ${activeItem.title}`
-                }
-                className={`w-12 h-12 sm:w-13 sm:h-13 rounded-full shrink-0 flex items-center justify-center font-bold tabular-nums shadow-xs transition-all duration-150 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)] ${
-                  isCompleting
-                    ? 'bg-emerald-600 text-white scale-110 ring-4 ring-emerald-500/25'
-                    : isPulsing
-                    ? 'bg-[var(--accent)] text-white scale-105 ring-4 ring-[var(--accent)]/25'
-                    : 'bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white active:scale-95'
-                } ${stepFontClass}`}
-              >
-                {isCompleting ? (
-                  <Check className="w-6 h-6" strokeWidth={3} />
-                ) : (
-                  <span>{stepLabel}</span>
-                )}
-              </button>
-
-              {/* Next › Button to move current card to back of circular queue */}
-              {orderedItems.length > 1 && (
-                <button
-                  type="button"
-                  data-no-swipe="true"
-                  onClick={advanceNext}
-                  aria-label={isEn ? 'Next pending goal' : 'เลื่อนไปเป้าหมายถัดไป'}
-                  title={isEn ? 'Next goal' : 'เป้าหมายถัดไป'}
-                  className="min-h-[48px] px-3 rounded-xl bg-white dark:bg-white/6 border border-black/10 dark:border-white/12 hover:border-[var(--accent)] text-[#324039] dark:text-[#D5E0D9] hover:text-[var(--accent)] dark:hover:text-[var(--accent-dark-text)] text-[14px] font-bold inline-flex items-center justify-center gap-1 whitespace-nowrap shrink-0 active:scale-95 transition-all cursor-pointer focus-visible:outline-2 focus-visible:outline-[var(--accent)]"
-                >
-                  <span className="whitespace-nowrap">{isEn ? 'Next' : 'ถัดไป'}</span>
-                  <ChevronRight className="w-5 h-5 shrink-0" strokeWidth={2.4} />
-                </button>
+            {/* Quick-Add Check-in Button */}
+            <button
+              type="button"
+              data-no-swipe="true"
+              onClick={() => handleTapQuickLog(activeItem)}
+              aria-label={
+                isEn
+                  ? `Log ${stepLabel} for ${activeItem.title}`
+                  : `บันทึก ${stepLabel} สำหรับ ${activeItem.title}`
+              }
+              className={`min-w-12 h-12 sm:min-w-13 sm:h-13 px-2.5 rounded-full shrink-0 whitespace-nowrap flex items-center justify-center font-bold tabular-nums shadow-xs transition-all duration-150 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)] ${
+                isCompleting
+                  ? 'bg-emerald-600 text-white scale-110 ring-4 ring-emerald-500/25'
+                  : isPulsing
+                  ? 'bg-[var(--accent)] text-white scale-105 ring-4 ring-[var(--accent)]/25'
+                  : 'bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white active:scale-95'
+              } ${stepFontClass}`}
+            >
+              {isCompleting ? (
+                <Check className="w-6 h-6" strokeWidth={3} />
+              ) : (
+                <span>{stepLabel}</span>
               )}
-            </div>
+            </button>
           </div>
         </div>
       </div>
 
-      {/* Quiet Helper Line */}
-      <div className="flex flex-wrap items-center justify-between gap-2 px-1 text-[13px] font-medium text-[#5E6B63] dark:text-[#98A69D]">
-        <span>
-          {orderedItems.length > 1
+      {/* Quiet Dismissible Helper Line */}
+      <DismissibleHint
+        storageKey="cattery_hint_goals_swipe"
+        dismissLabel={isEn ? 'Dismiss hint' : 'ปิดคำแนะนำ'}
+        className="px-1"
+        text={
+          orderedItems.length > 1
             ? isEn
-              ? 'Swipe left or tap › for next · Tap title for details'
-              : 'ปัดซ้ายหรือกด › ดูข้อถัดไป · แตะชื่อเพื่อดูรายละเอียด'
+              ? 'Swipe for next · Tap title for details'
+              : 'ปัดดูข้อถัดไป · แตะชื่อดูรายละเอียด'
             : isEn
-            ? 'Last pending goal today · Tap title for details'
-            : 'เหลือเป้าหมายสุดท้ายของวันนี้ · แตะชื่อเพื่อดูรายละเอียด'}
-        </span>
-      </div>
+            ? 'Tap goal title for details'
+            : 'แตะชื่อเป้าหมายเพื่อดูรายละเอียด'
+        }
+      />
     </div>
   );
 };

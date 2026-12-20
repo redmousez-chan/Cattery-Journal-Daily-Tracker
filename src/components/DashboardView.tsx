@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { DismissibleHint } from './DismissibleHint';
 import {
   Activity,
   ArrowDown,
@@ -97,6 +98,11 @@ import {
   isFamilyGoalSnoozedForToday,
   isGoalSnoozedForToday,
 } from '../utils/goalPeriod';
+import {
+  computeCoopGoalCatStats,
+  getFamilyGoalCatCareKey,
+  getRoomCoopStats,
+} from '../services/familySyncService';
 import {
   detectAdaptiveEmotionalTone,
   getSisterConversation,
@@ -1348,6 +1354,16 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                         </div>
                         <CatSvg
                           coat={restCompanionCat.coat}
+                          stage={getCatStageInfo(restCompanionCat.xp).stage}
+                          progressPercent={
+                            !restCompanionCat.isSecret
+                              ? getEffectiveCatGoalProgressPercent(
+                                  restCompanionCat,
+                                  state.goals,
+                                  state.cats
+                                )
+                              : undefined
+                          }
                           secretId={restCompanionCat.secretId}
                           fullness={restCompanionCat.fullness}
                           animState="sleeping"
@@ -1569,9 +1585,11 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               <h3 className="text-sm font-semibold text-[#1A2620] dark:text-white">
                 {isEn ? '3-Second Gentle Mood Check-In' : 'เช็กอินความรู้สึก 3 วินาที'}
               </h3>
-              <span className="text-[11px] text-[#5E6B63] dark:text-[#98A69D]">
-                {isEn ? 'No pressure — tap how you feel' : 'แตะบอกความรู้สึกตอนนี้ได้เลย'}
-              </span>
+              <DismissibleHint
+                storageKey="cattery_hint_rest_mood_tap"
+                dismissLabel={isEn ? 'Dismiss hint' : 'ปิดคำแนะนำ'}
+                text={isEn ? 'Tap how you feel right now' : 'แตะเลือกความรู้สึกตอนนี้'}
+              />
             </div>
             <div className="grid grid-cols-5 gap-1">
               {([5, 4, 3, 2, 1] as const).map((score) => {
@@ -2482,6 +2500,12 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               const isCatLocked = linkedCat
                 ? !linkedCat.unlocked
                 : (goal.currentProgress || 0) <= 0 && pStatus.periodLogged <= 0;
+              const catStage: CatStage =
+                !isCatLocked && linkedCat ? getCatStageInfo(linkedCat.xp).stage : 1;
+              const catProgressPercent =
+                !isCatLocked && linkedCat && !linkedCat.isSecret
+                  ? getEffectiveCatGoalProgressPercent(linkedCat, state.goals, state.cats)
+                  : undefined;
               return {
                 key: `personal:${goal.id}`,
                 kind: 'personal',
@@ -2495,6 +2519,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 stepAmount: stepAmt,
                 isCompleteAfterOneStep: pStatus.periodLogged + stepAmt >= pStatus.periodTarget,
                 catCoat: linkedCat?.coat || dimMeta?.defaultCatCoat,
+                catStage,
+                catProgressPercent,
                 catSecretId: linkedCat?.secretId,
                 catFullness: linkedCat?.fullness ?? 80,
                 catName: linkedCat?.name,
@@ -2511,6 +2537,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               const stepAmt = fg.dailyStepHint && fg.dailyStepHint > 0 ? fg.dailyStepHint : 1;
               const dimMeta = DIMENSION_MAP[fg.dimension];
               const isCatLocked = (fg.currentTotal || 0) <= 0 && famStatus.periodLogged <= 0;
+              const coopStats = familyRoom ? getRoomCoopStats(familyRoom) : null;
+              const fgCare = coopStats?.sharedCatCare?.[getFamilyGoalCatCareKey(fg.id)];
+              const fgStats = computeCoopGoalCatStats(fg, fgCare);
               return {
                 key: `family:${fg.id}`,
                 kind: 'family',
@@ -2522,6 +2551,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 stepAmount: stepAmt,
                 isCompleteAfterOneStep: famStatus.periodLogged + stepAmt >= famStatus.periodTarget,
                 catCoat: fg.catCoat || dimMeta?.defaultCatCoat,
+                catStage: isCatLocked ? 1 : fgStats.stage,
+                catProgressPercent: isCatLocked ? undefined : fgStats.growthProgress,
                 catFullness: 85,
                 catName: fg.catName,
                 catLocked: isCatLocked,
@@ -3769,10 +3800,13 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         const isPending = fg.currentTotal <= 0;
         const catDisplayName =
           fg.catName?.trim() || (isEn ? coatMeta.defaultNameEn : coatMeta.defaultNameTh);
-        const totalPct =
-          fg.targetTotal > 0 ? Math.min(100, Math.round((fg.currentTotal / fg.targetTotal) * 100)) : 0;
-        const level = Math.max(1, Math.min(8, Math.floor(totalPct / 15) + 1));
-        const stage = Math.min(4, Math.max(1, Math.ceil(level / 2))) as 1 | 2 | 3 | 4;
+        const coopStats = familyRoom ? getRoomCoopStats(familyRoom) : null;
+        const fgCare = coopStats?.sharedCatCare?.[getFamilyGoalCatCareKey(fg.id)];
+        const fgStats = computeCoopGoalCatStats(fg, fgCare);
+        const fgAgeStage = getCatAgeStageFromProgress(fgStats.growthProgress);
+        const totalPct = fgStats.progressPct;
+        const level = fgStats.level;
+        const stage = fgStats.stage;
 
         return (
           <div
@@ -3822,6 +3856,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                   <CatSvg
                     coat={coatMeta.id}
                     stage={stage}
+                    progressPercent={isPending ? undefined : fgStats.growthProgress}
                     locked={isPending}
                     variantSeed={fg.id}
                     fillHeight
@@ -3832,9 +3867,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                     ? isEn
                       ? 'Log the first family step to reveal this cat!'
                       : 'ช่วยกันบันทึกก้าวแรกของบ้านเพื่อเปิดตัวน้อง!'
-                    : isEn
-                    ? coatMeta.nameEn
-                    : coatMeta.nameTh}
+                    : `${isEn ? coatMeta.nameEn : coatMeta.nameTh} · ${
+                        isEn ? fgAgeStage.labelEn : fgAgeStage.labelTh
+                      }${fgAgeStage.hasCrown ? ' 👑' : ''}`}
                 </div>
               </div>
 

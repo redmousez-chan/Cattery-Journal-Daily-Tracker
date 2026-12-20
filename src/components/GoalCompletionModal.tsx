@@ -154,6 +154,7 @@ export const GoalCompletionModal: React.FC<GoalCompletionModalProps> = ({
                 <CatSvg
                   coat={cat?.coat || goal.catCoat}
                   stage={stageInfo?.stage || 1}
+                  progressPercent={cat?.unlocked && !cat.isSecret ? eligibility.progressPct : undefined}
                   animState={eligibility.eligible ? 'happy' : care?.isThin ? 'hungry' : 'idle'}
                   thin={care?.isThin}
                   locked={!cat?.unlocked}

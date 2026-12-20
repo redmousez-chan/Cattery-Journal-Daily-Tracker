@@ -22,6 +22,7 @@ import {
 import { getLogicalTodayKey } from '../utils/logicalDate';
 import type { AppLanguage, CompanionCat, Goal } from '../types/journal';
 import { CatSvg } from './CatSvg';
+import { DismissibleHint } from './DismissibleHint';
 
 interface CatComparisonWorkspaceProps {
   cats: CompanionCat[];
@@ -254,11 +255,16 @@ export const CatComparisonWorkspace: React.FC<CatComparisonWorkspaceProps> = ({
                   : 'กราฟ 4 ช่องเช็กสถานะด่วน (สุขภาพแมว vs เป้าหมาย)'}
               </span>
             </h2>
-            <p className="text-xs text-[#5E6B63] dark:text-[#98A69D] mt-0.5">
-              {isEn
-                ? 'Tap any cat avatar on the chart to inspect their goal progress and overall health.'
-                : 'แตะที่หน้าน้องแมวบนกราฟเพื่อดูรายละเอียดความคืบหน้าและสุขภาพรวม หรือกดเข้าไปดูแลต่อทันที'}
-            </p>
+            <DismissibleHint
+              storageKey="cattery_hint_cat_matrix_top"
+              dismissLabel={isEn ? 'Dismiss hint' : 'ปิดคำแนะนำ'}
+              className="mt-0.5"
+              text={
+                isEn
+                  ? 'Tap any cat on chart for details'
+                  : 'แตะหน้าน้องแมวบนกราฟเพื่อดูรายละเอียด'
+              }
+            />
           </div>
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] font-mono-num text-[#5E6B63] dark:text-[#98A69D]">
             <span className="text-[#2F6B4F] dark:text-[#7AC49D] font-semibold">
@@ -547,11 +553,16 @@ export const CatComparisonWorkspace: React.FC<CatComparisonWorkspaceProps> = ({
             </div>
           </div>
         ) : (
-          <div className="text-xs text-[#5E6B63] dark:text-[#98A69D] text-center py-1">
-            {isEn
-              ? 'Tip: Tap any cat face inside the 4-zone chart above to inspect details.'
-              : 'แตะที่หน้าน้องแมวบนกราฟ 4 ช่องด้านบนเพื่อดูค่า % เป้าหมาย และ % สุขภาพรวม'}
-          </div>
+          <DismissibleHint
+            storageKey="cattery_hint_cat_matrix_bottom"
+            dismissLabel={isEn ? 'Dismiss hint' : 'ปิดคำแนะนำ'}
+            className="py-1"
+            text={
+              isEn
+                ? 'Tap a cat above for % goal & health'
+                : 'แตะหน้าน้องแมวด้านบนดูค่า % เป้าหมาย'
+            }
+          />
         )}
       </section>
 

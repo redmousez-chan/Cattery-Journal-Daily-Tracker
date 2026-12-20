@@ -98,6 +98,7 @@ export interface Goal {
   healthConnectAutoSync?: boolean; // Auto-pull today's metric from Health Connect
   healthConnectMetric?: 'steps' | 'sleep' | 'workout'; // Which Health Connect metric updates this goal
   createdAt: string;
+  createdAtIso?: string; // Exact ISO creation timestamp to prevent pre-creation same-day health auto-sync
 }
 
 export type ActivityCategory =
