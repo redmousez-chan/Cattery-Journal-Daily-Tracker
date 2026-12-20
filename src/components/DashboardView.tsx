@@ -34,7 +34,6 @@ import {
   Mic,
   Palette,
   PenLine,
-  Pencil,
   Plus,
   RefreshCw,
   ShoppingCart,
@@ -2678,8 +2677,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               : todayLog.moodReason?.trim()
               ? `${isEn ? "Today's mood" : 'อารมณ์วันนี้'} · ${todayLog.moodReason.trim()}`
               : isEn
-              ? "Today's mood · Tap to edit details"
-              : 'อารมณ์วันนี้ · แตะเพื่อแก้ไขรายละเอียด'
+              ? "Today's mood · Tap to edit"
+              : 'อารมณ์วันนี้ · แตะเพื่อแก้ไข'
             : isEn
             ? "Today's mood · Tap to check in"
             : 'อารมณ์วันนี้ · แตะเพื่อเช็กอินอารมณ์และกิจกรรม';
@@ -2753,30 +2752,15 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                   <div className="text-sm font-semibold text-[#1A2620] dark:text-[#EDF2EE] leading-snug break-words">
                     {moodHeadline}
                   </div>
-                  <div className="text-[11px] text-[#5E6B63] dark:text-[#98A69D] leading-snug line-clamp-1 mt-0.5">
+                  <div className="text-xs text-[#5E6B63] dark:text-[#98A69D] leading-snug break-words mt-0.5">
                     {moodSubtitle}
                   </div>
                 </div>
 
-                <span
-                  className={`shrink-0 min-h-[34px] px-3 rounded-xl text-xs font-semibold inline-flex items-center gap-1 whitespace-nowrap ${
-                    selectedMoodMeta
-                      ? 'bg-[#2F6B4F]/10 dark:bg-[#7AC49D]/15 text-[#2F6B4F] dark:text-[#7AC49D]'
-                      : 'bg-[#2F6B4F] text-white'
-                  }`}
-                >
-                  {selectedMoodMeta ? (
-                    <>
-                      <Pencil className="w-3 h-3" />
-                      <span>{isEn ? 'Edit' : 'แก้ไข'}</span>
-                    </>
-                  ) : (
-                    <>
-                      <Plus className="w-3.5 h-3.5" />
-                      <span>{isEn ? 'Log' : 'บันทึก'}</span>
-                    </>
-                  )}
-                </span>
+                <ChevronRight
+                  className="w-4 h-4 text-[#9AA69F] dark:text-[#6E7C74] shrink-0"
+                  aria-hidden="true"
+                />
               </button>
 
               {/* Row 2: Today's Expense Status */}
@@ -2800,15 +2784,15 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                       {expenseDisplay}
                     </span>
                   </div>
-                  <div className="text-[11px] text-[#5E6B63] dark:text-[#98A69D] leading-snug line-clamp-1 mt-0.5">
+                  <div className="text-xs text-[#5E6B63] dark:text-[#98A69D] leading-snug break-words mt-0.5">
                     {financeSubtitle}
                   </div>
                 </div>
 
-                <span className="shrink-0 min-h-[34px] px-3 rounded-xl bg-[#8E4A7D]/12 dark:bg-[#DFA0CE]/15 text-[#8E4A7D] dark:text-[#DFA0CE] text-xs font-semibold inline-flex items-center gap-1 whitespace-nowrap">
-                  <Plus className="w-3.5 h-3.5" />
-                  <span>{isEn ? 'Log' : 'บันทึก'}</span>
-                </span>
+                <ChevronRight
+                  className="w-4 h-4 text-[#9AA69F] dark:text-[#6E7C74] shrink-0"
+                  aria-hidden="true"
+                />
               </button>
             </section>
           );
