@@ -6,6 +6,7 @@ import {
   CalendarClock,
   Cat,
   CheckSquare,
+  Flower2,
   FolderKanban,
   HeartPulse,
   HelpCircle,
@@ -41,6 +42,8 @@ export interface MoreHubViewProps {
   onOpenCollections: () => void;
   onOpenFinance: () => void;
   onOpenMood: () => void;
+  onOpenPeriod?: () => void;
+  showPeriodTile?: boolean;
   onOpenHealth: () => void;
   onOpenTarot: () => void;
   onOpenLuckyColors: () => void;
@@ -84,6 +87,8 @@ export const MoreHubView: React.FC<MoreHubViewProps> = ({
   onOpenCollections,
   onOpenFinance,
   onOpenMood,
+  onOpenPeriod,
+  showPeriodTile = true,
   onOpenHealth,
   onOpenTarot,
   onOpenLuckyColors,
@@ -162,13 +167,26 @@ export const MoreHubView: React.FC<MoreHubViewProps> = ({
         },
         {
           id: 'mood',
-          labelTh: 'อารมณ์ & รอบเดือน',
-          labelEn: 'Mood & Cycle',
+          labelTh: 'อารมณ์',
+          labelEn: 'Mood',
           icon: Smile,
           iconBoxClass:
             'bg-[#FFF1EA] text-[#C26D27] dark:bg-[#2E1E14] dark:text-[#F0B47A]',
           onClick: onOpenMood,
         },
+        ...(showPeriodTile && onOpenPeriod
+          ? [
+              {
+                id: 'period',
+                labelTh: 'รอบเดือน',
+                labelEn: 'Cycle',
+                icon: Flower2,
+                iconBoxClass:
+                  'bg-[#FFF0F5] text-[#C4557A] dark:bg-[#2A1820] dark:text-[#F095B4]',
+                onClick: onOpenPeriod,
+              },
+            ]
+          : []),
         {
           id: 'health',
           labelTh: 'สุขภาพ',

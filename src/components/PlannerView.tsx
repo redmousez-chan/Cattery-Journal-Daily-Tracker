@@ -18,6 +18,7 @@ import {
   Database,
   Eye,
   EyeOff,
+  Flower2,
   Hash,
   ImagePlus,
   List,
@@ -277,6 +278,7 @@ type HorizonView =
   | 'notes'
   | 'finance'
   | 'mood'
+  | 'period'
   | 'appointments';
 
 const BUJO_TYPES: {
@@ -450,11 +452,12 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
   const periodEnabled = state.periodSettings?.enabled !== false;
   const [horizon, setHorizon] = useState<HorizonView>(() => {
     if (launchTarget?.horizon) {
-      return launchTarget.horizon === 'period' ? 'mood' : launchTarget.horizon;
+      return launchTarget.horizon;
     }
     if (directView?.id === 'appointments') return 'appointments';
+    if (directView?.id === 'period') return 'period';
+    if (directView?.id === 'mood') return 'mood';
     const def = state.plannerDefaultView || 'day';
-    if (def === 'period') return 'mood';
     return def;
   });
   const [dayDisplayMode, setDayDisplayMode] = useState<'list' | 'diary'>('list');
@@ -524,11 +527,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
   useEffect(() => {
     if (!launchTarget) return;
     if (launchTarget.horizon) {
-      if (launchTarget.horizon === 'period') {
-        setHorizon('mood');
-      } else {
-        setHorizon(launchTarget.horizon);
-      }
+      setHorizon(launchTarget.horizon);
     }
     if (launchTarget.date) setSelectedDate(launchTarget.date);
     if (typeof launchTarget.diaryMode === 'boolean') {
@@ -1412,6 +1411,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
   const topPageTipId: PageTipId | null = (() => {
     if (horizon === 'appointments' || directView?.id === 'appointments') return 'appointments';
     if (horizon === 'finance' || directView?.id === 'finance') return 'finance';
+    if (horizon === 'period' || directView?.id === 'period') return 'period';
     if (horizon === 'mood' || directView?.id === 'mood') return 'mood';
     if (horizon === 'notes') {
       if (directView?.id === 'shopping') return 'shopping';
@@ -1700,6 +1700,21 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
               <Smile className="w-5 h-5 shrink-0" strokeWidth={2} />
               <span>{isEn ? 'Mood' : 'อารมณ์'}</span>
             </button>
+
+            {periodEnabled && (
+              <button
+                type="button"
+                onClick={() => setHorizon('period')}
+                className={`min-h-[46px] px-3 rounded-xl text-[14px] font-semibold flex items-center justify-center gap-2 transition-colors whitespace-nowrap ${
+                  horizon === 'period'
+                    ? 'bg-[#C4557A] text-white shadow-xs'
+                    : 'text-[#3F4D46] dark:text-[#C5D1CA] hover:text-[#1A2620] dark:hover:text-white'
+                }`}
+              >
+                <Flower2 className="w-5 h-5 shrink-0" strokeWidth={2} />
+                <span>{isEn ? 'Cycle' : 'รอบเดือน'}</span>
+              </button>
+            )}
           </div>
         </div>
 
@@ -2604,9 +2619,10 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
         </div>
       )}
 
-      {/* UNIFIED MOOD & PERIOD TRACKER WORKSPACE */}
-      {horizon === 'mood' && (
+      {/* DEDICATED MOOD OR PERIOD TRACKER WORKSPACE */}
+      {(horizon === 'mood' || horizon === 'period') && (
         <PlannerMoodWorkspace
+          mode={horizon === 'period' ? 'period' : 'mood'}
           dailyLogs={state.dailyLogs}
           customActivities={state.customActivities || []}
           selectedDate={selectedDate}
@@ -3865,13 +3881,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                       onClick={() => setHorizon('mood')}
                       className="text-xs font-medium text-[#C26D27] dark:text-[#F0AF75] hover:underline whitespace-nowrap"
                     >
-                      {periodEnabled
-                        ? isEn
-                          ? 'Open Mood & Cycle Calendar →'
-                          : 'เปิดหน้าอารมณ์ & รอบเดือน →'
-                        : isEn
-                        ? 'Open Mood Tracker →'
-                        : 'เปิดหน้าติดตามอารมณ์ →'}
+                      {isEn ? 'Open Mood Calendar →' : 'เปิดหน้าอารมณ์ →'}
                     </button>
                   </div>
 

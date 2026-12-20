@@ -10,8 +10,10 @@ import {
   Droplets,
   Eye,
   EyeOff,
+  Flower2,
   Heart,
   NotebookPen,
+  Pencil,
   Plus,
   Settings2,
   Smile,
@@ -56,6 +58,7 @@ import type {
 const PERIOD_PRIVACY_STORAGE_KEY = 'cattery_mood_hide_period_v1';
 
 interface PlannerMoodWorkspaceProps {
+  mode?: 'mood' | 'period';
   dailyLogs: Record<string, DailyTrackerLog>;
   customActivities: CustomActivityItem[];
   selectedDate: string;
@@ -84,6 +87,7 @@ interface PlannerMoodWorkspaceProps {
 }
 
 export const PlannerMoodWorkspace: React.FC<PlannerMoodWorkspaceProps> = ({
+  mode = 'mood',
   dailyLogs,
   customActivities,
   selectedDate,
@@ -101,6 +105,8 @@ export const PlannerMoodWorkspace: React.FC<PlannerMoodWorkspaceProps> = ({
   onActionToast,
 }) => {
   const isEn = language === 'en';
+  const isPeriodMode = mode === 'period';
+  const isMoodMode = !isPeriodMode;
   const todayKey = getLogicalTodayKey();
   const periodEnabled = periodSettings?.enabled !== false;
   const selectedDateObj = useMemo(() => new Date(`${selectedDate}T00:00:00`), [selectedDate]);
@@ -490,8 +496,8 @@ export const PlannerMoodWorkspace: React.FC<PlannerMoodWorkspaceProps> = ({
 
   return (
     <div className="space-y-5">
-      {/* Swipe-to-Dismiss Period / Ovulation Reminder Banner (Automatically hidden in Privacy Mode) */}
-      {showPeriodVisuals && sisterCycleMessage && (
+      {/* Swipe-to-Dismiss Period / Ovulation Reminder Banner (Period Mode only, hidden in Privacy Mode) */}
+      {isPeriodMode && showPeriodVisuals && sisterCycleMessage && (
         <div
           className="relative overflow-hidden rounded-3xl"
           style={{ touchAction: 'pan-y' }}
@@ -610,69 +616,37 @@ export const PlannerMoodWorkspace: React.FC<PlannerMoodWorkspaceProps> = ({
         </div>
       )}
 
-      {/* Header with Top-Right Privacy Toggle (Eye Icon) + 2 Clear Side-by-Side Log Buttons */}
+      {/* Header: 2-Row flex-col Layout (Row 1: Title + optional Privacy Eye, Row 2: Full Date + < [Today] >) + Single Focused Primary Action */}
       <section className="bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 rounded-3xl p-4 sm:p-5 space-y-4">
-        <div
-          data-senior-stack="true"
-          className="flex items-start justify-between gap-3"
-        >
-          <div
-            data-no-elderly-wrap="true"
-            className="flex items-start gap-2.5 min-w-0 flex-1"
-          >
-            <div className="w-10 h-10 rounded-2xl bg-[#FFF8F1] dark:bg-[#231B15] border border-[#E6C5A4]/75 dark:border-[#C26D27]/30 text-[#C26D27] dark:text-[#F0AF75] flex items-center justify-center shrink-0 mt-0.5">
-              <Smile className="w-5 h-5" />
-            </div>
-            <div className="min-w-0 flex-1 space-y-0.5">
-              <h2 className="text-base font-semibold whitespace-normal break-words leading-snug">
-                {periodEnabled && !hidePeriodPrivacy
-                  ? isEn
-                    ? 'Mood & Cycle'
-                    : 'อารมณ์และรอบเดือน'
-                  : isEn
-                  ? 'Daily Mood'
-                  : 'บันทึกอารมณ์ประจำวัน'}
-              </h2>
-              <p className="text-xs text-[#5E6B63] dark:text-[#98A69D] whitespace-normal break-words leading-snug">
-                {getThaiFullDate(selectedDateObj, language)}
-              </p>
-            </div>
-          </div>
-
-          <div
-            data-no-elderly-wrap="true"
-            className="flex items-center justify-between sm:justify-end gap-2 shrink-0"
-          >
-            <div data-no-elderly-wrap="true" className="inline-flex items-center gap-1">
-              <button
-                type="button"
-                onClick={() => shiftDate(-1)}
-                aria-label={isEn ? 'Previous day' : 'วันก่อนหน้า'}
-                className="w-9 h-9 rounded-xl border border-black/10 dark:border-white/12 flex items-center justify-center hover:bg-black/5 dark:hover:bg-white/10"
-              >
-                <ChevronLeft className="w-4 h-4" />
-              </button>
-              {selectedDate !== todayKey && (
-                <button
-                  type="button"
-                  onClick={() => onSelectDate(todayKey)}
-                  className="h-9 px-2.5 rounded-xl border border-[#2F6B4F]/35 text-[#2F6B4F] dark:text-[#7AC49D] text-xs font-medium whitespace-nowrap"
-                >
-                  {isEn ? 'Today' : 'วันนี้'}
-                </button>
+        <div className="flex flex-col gap-3">
+          {/* Row 1: Icon + Full-Width Title (+ Privacy Toggle Eye Button on Period screen) */}
+          <div className="flex items-center justify-between gap-3">
+            <div
+              data-no-elderly-wrap="true"
+              className="flex items-center gap-2.5 min-w-0 flex-1"
+            >
+              {isPeriodMode ? (
+                <div className="w-10 h-10 rounded-2xl bg-[#FFF0F5] dark:bg-[#2A1820] border border-[#F0C4D4]/75 dark:border-[#C4557A]/35 text-[#C4557A] dark:text-[#F095B4] flex items-center justify-center shrink-0">
+                  <Flower2 className="w-5 h-5" />
+                </div>
+              ) : (
+                <div className="w-10 h-10 rounded-2xl bg-[#FFF8F1] dark:bg-[#231B15] border border-[#E6C5A4]/75 dark:border-[#C26D27]/30 text-[#C26D27] dark:text-[#F0AF75] flex items-center justify-center shrink-0">
+                  <Smile className="w-5 h-5" />
+                </div>
               )}
-              <button
-                type="button"
-                onClick={() => shiftDate(1)}
-                aria-label={isEn ? 'Next day' : 'วันถัดไป'}
-                className="w-9 h-9 rounded-xl border border-black/10 dark:border-white/12 flex items-center justify-center hover:bg-black/5 dark:hover:bg-white/10"
-              >
-                <ChevronRight className="w-4 h-4" />
-              </button>
+              <h2 className="text-base sm:text-lg font-semibold whitespace-normal break-words leading-snug min-w-0 flex-1">
+                {isPeriodMode
+                  ? isEn
+                    ? 'Cycle & Symptoms'
+                    : 'รอบเดือน & อาการ'
+                  : isEn
+                  ? "Today's Mood"
+                  : 'อารมณ์วันนี้'}
+              </h2>
             </div>
 
-            {/* Privacy Mode Button (Eye Icon) at Top-Right */}
-            {periodEnabled && (
+            {/* Privacy Mode Button (Eye Icon) aligned right — Period screen only */}
+            {isPeriodMode && (
               <button
                 type="button"
                 onClick={togglePeriodPrivacy}
@@ -718,42 +692,80 @@ export const PlannerMoodWorkspace: React.FC<PlannerMoodWorkspaceProps> = ({
               </button>
             )}
           </div>
+
+          {/* Row 2: Selected Full Date + Date Navigation Controls < [Today] > */}
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-xs sm:text-sm font-medium text-[#5E6B63] dark:text-[#98A69D] whitespace-normal break-words leading-snug min-w-0 flex-1">
+              {getThaiFullDate(selectedDateObj, language)}
+            </p>
+
+            <div data-no-elderly-wrap="true" className="inline-flex items-center gap-1 shrink-0">
+              <button
+                type="button"
+                onClick={() => shiftDate(-1)}
+                aria-label={isEn ? 'Previous day' : 'วันก่อนหน้า'}
+                className="w-9 h-9 rounded-xl border border-black/10 dark:border-white/12 flex items-center justify-center hover:bg-black/5 dark:hover:bg-white/10 shrink-0"
+              >
+                <ChevronLeft className="w-4 h-4 shrink-0" />
+              </button>
+              {selectedDate !== todayKey && (
+                <button
+                  type="button"
+                  onClick={() => onSelectDate(todayKey)}
+                  className="h-9 px-2.5 rounded-xl border border-[#2F6B4F]/35 text-[#2F6B4F] dark:text-[#7AC49D] text-xs font-medium whitespace-nowrap shrink-0"
+                >
+                  {isEn ? 'Today' : 'วันนี้'}
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => shiftDate(1)}
+                aria-label={isEn ? 'Next day' : 'วันถัดไป'}
+                className="w-9 h-9 rounded-xl border border-black/10 dark:border-white/12 flex items-center justify-center hover:bg-black/5 dark:hover:bg-white/10 shrink-0"
+              >
+                <ChevronRight className="w-4 h-4 shrink-0" />
+              </button>
+            </div>
+          </div>
         </div>
 
-        {/* Two Clear Side-by-Side Primary Action Buttons */}
-        <div
-          className={`grid gap-2.5 ${
-            periodEnabled && (onAddPeriodCycle || onUpdatePeriodCycle)
-              ? 'grid-cols-1 sm:grid-cols-2'
-              : 'grid-cols-1'
-          }`}
-        >
+        {/* Single Prominent Primary Action Button */}
+        {isMoodMode ? (
           <button
             type="button"
             onClick={() => setShowMoodSheet(true)}
-            className="min-h-[46px] px-4 rounded-2xl bg-[#2F6B4F] hover:bg-[#25573F] text-white text-sm font-semibold inline-flex items-center justify-center gap-2 shadow-xs transition-colors active:scale-[0.99]"
+            className="w-full min-h-[48px] px-4 rounded-2xl bg-[#2F6B4F] hover:bg-[#25573F] text-white text-sm font-semibold inline-flex items-center justify-center gap-2 shadow-xs transition-colors active:scale-[0.99]"
           >
-            <Plus className="w-4 h-4 shrink-0" />
-            <span>{isEn ? 'Log Mood' : 'บันทึกอารมณ์'}</span>
+            {dayLog.moodScore ? (
+              <>
+                <Pencil className="w-4 h-4 shrink-0" />
+                <span>{isEn ? 'Edit Mood' : 'แก้อารมณ์'}</span>
+              </>
+            ) : (
+              <>
+                <Plus className="w-4 h-4 shrink-0" />
+                <span>{isEn ? 'Log Mood' : 'บันทึกอารมณ์'}</span>
+              </>
+            )}
           </button>
-
-          {periodEnabled && (onAddPeriodCycle || onUpdatePeriodCycle) && (
+        ) : (
+          (onAddPeriodCycle || onUpdatePeriodCycle) && (
             <button
               type="button"
               onClick={() => setShowPeriodSheet(true)}
-              className="min-h-[46px] px-4 rounded-2xl border border-[#C4557A]/40 bg-[#FFF5F8] hover:bg-[#FCE8EF] dark:bg-[#291720] dark:hover:bg-[#351D29] text-[#A83E62] dark:text-[#F4A2BF] text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors active:scale-[0.99]"
+              className="w-full min-h-[48px] px-4 rounded-2xl bg-[#C4557A] hover:bg-[#AA4366] text-white text-sm font-semibold inline-flex items-center justify-center gap-2 shadow-xs transition-colors active:scale-[0.99]"
             >
               <Plus className="w-4 h-4 shrink-0" />
               <span>{isEn ? 'Log Period / Symptoms' : 'บันทึกรอบเดือน / อาการ'}</span>
             </button>
-          )}
-        </div>
+          )
+        )}
       </section>
 
-      {/* Main Content: Calendar + Immediate Selected Day Detail Card (Left) & Monthly Summary (Right) */}
+      {/* Main Content: Calendar + Selected Day Detail Card (Left) & Dedicated Summary/Forecast (Right) */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
         <div className="lg:col-span-7 space-y-4">
-          {/* Monthly Mood Disc + Top-Right Corner Period Badge Dot Calendar */}
+          {/* Dedicated Monthly Calendar (Mood-only OR Period-only) */}
           <section className="bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 rounded-3xl p-4 sm:p-5 space-y-3.5">
             <div className="flex items-center justify-between gap-2">
               <h3 className="text-sm font-semibold">{monthLabel}</h3>
@@ -789,18 +801,27 @@ export const PlannerMoodWorkspace: React.FC<PlannerMoodWorkspaceProps> = ({
               {monthGrid.map((cell) => {
                 if (cell.day === 0) return <div key={cell.key} />;
                 const log = dailyLogs[cell.key];
-                const moodMeta = log?.moodScore ? MOOD_META[log.moodScore] : null;
+                const moodMeta = isMoodMode && log?.moodScore ? MOOD_META[log.moodScore] : null;
                 const isSelected = cell.key === selectedDate;
                 const isToday = cell.key === todayKey;
 
-                const isLoggedPeriod = showPeriodVisuals && periodCalendarDots.loggedDays.has(cell.key);
+                const isLoggedPeriod =
+                  isPeriodMode && showPeriodVisuals && periodCalendarDots.loggedDays.has(cell.key);
+                const hasPeriodSymptoms =
+                  isPeriodMode && showPeriodVisuals && periodCalendarDots.symptomDays.has(cell.key);
                 const isPredPeriod =
+                  isPeriodMode &&
                   showPeriodVisuals &&
                   !isLoggedPeriod &&
                   periodCalendarDots.predictedPeriodDays.has(cell.key);
-                const isOvul = showPeriodVisuals && periodCalendarDots.ovulationDays.has(cell.key);
+                const isOvul =
+                  isPeriodMode && showPeriodVisuals && periodCalendarDots.ovulationDays.has(cell.key);
                 const isFertile =
-                  showPeriodVisuals && !isOvul && periodCalendarDots.fertileDays.has(cell.key);
+                  isPeriodMode &&
+                  showPeriodVisuals &&
+                  !isOvul &&
+                  !isLoggedPeriod &&
+                  periodCalendarDots.fertileDays.has(cell.key);
 
                 const tooltipParts = [cell.key];
                 if (moodMeta) tooltipParts.push(isEn ? moodMeta.labelEn : moodMeta.labelTh);
@@ -809,6 +830,18 @@ export const PlannerMoodWorkspace: React.FC<PlannerMoodWorkspaceProps> = ({
                   tooltipParts.push(isEn ? 'Predicted period' : 'คาดว่ามีรอบเดือน');
                 if (isOvul) tooltipParts.push(isEn ? 'Ovulation' : 'วันตกไข่');
                 else if (isFertile) tooltipParts.push(isEn ? 'Fertile window' : 'ช่วงไข่ตก');
+
+                const periodDiscClass = isLoggedPeriod
+                  ? 'bg-[#C4557A]/22 border-[1.5px] border-[#C4557A] text-[#9E3558] dark:text-[#F5A8C2] font-semibold'
+                  : isPredPeriod
+                  ? 'border-[1.5px] border-dashed border-[#C4557A]/80 bg-[#FCE0EA]/60 dark:bg-[#5E283B]/45 text-[#9E3558] dark:text-[#F5A8C2] font-medium'
+                  : isOvul
+                  ? 'bg-[#7C5BA6]/22 border-[1.5px] border-[#7C5BA6] text-[#5B3B85] dark:text-[#D5BDF5] font-semibold'
+                  : isFertile
+                  ? 'bg-[#A584D6]/14 border border-[#A584D6]/60 text-[#5B3B85] dark:text-[#D5BDF5] font-medium'
+                  : isToday
+                  ? 'border-[1.5px] border-[#C4557A] text-[#C4557A] dark:text-[#F4A2BF] font-semibold'
+                  : 'border border-transparent text-[#324039] dark:text-[#D5DFD8]';
 
                 return (
                   <button
@@ -822,41 +855,40 @@ export const PlannerMoodWorkspace: React.FC<PlannerMoodWorkspaceProps> = ({
                         : 'hover:bg-black/[0.03] dark:hover:bg-white/[0.04]'
                     }`}
                   >
-                    {/* Circular Mood Background Disc (No color clash with corner badge dot) */}
-                    <span
-                      style={
-                        moodMeta
-                          ? {
-                              backgroundColor: `${moodMeta.colorHex}33`,
-                              borderColor: moodMeta.colorHex,
-                            }
-                          : undefined
-                      }
-                      className={`w-9 h-9 rounded-full flex items-center justify-center font-mono-num text-xs transition-transform ${
-                        moodMeta
-                          ? 'border-[1.5px] font-semibold text-[#1A2620] dark:text-[#EDF2EE]'
-                          : isToday
-                          ? 'border-[1.5px] border-[#2F6B4F] text-[#2F6B4F] dark:text-[#7AC49D] font-semibold'
-                          : 'border border-transparent text-[#324039] dark:text-[#D5DFD8]'
-                      }`}
-                    >
-                      {cell.day}
-                    </span>
-
-                    {/* Small Corner Badge Dot (Top-Right) for Period / Symptoms / Ovulation */}
-                    {(isLoggedPeriod || isPredPeriod || isOvul || isFertile) && (
+                    {isMoodMode ? (
                       <span
-                        aria-hidden="true"
-                        className={`absolute top-1.5 right-1.5 rounded-full ring-2 ring-white dark:ring-[#17211C] ${
-                          isLoggedPeriod
-                            ? 'w-2.5 h-2.5 bg-[#C4557A]'
-                            : isPredPeriod
-                            ? 'w-2.5 h-2.5 border-[1.5px] border-[#C4557A] bg-[#FCE0EA] dark:bg-[#5E283B]'
-                            : isOvul
-                            ? 'w-2.5 h-2.5 bg-[#7C5BA6]'
-                            : 'w-2 h-2 bg-[#A584D6]'
+                        style={
+                          moodMeta
+                            ? {
+                                backgroundColor: `${moodMeta.colorHex}33`,
+                                borderColor: moodMeta.colorHex,
+                              }
+                            : undefined
+                        }
+                        className={`w-9 h-9 rounded-full flex items-center justify-center font-mono-num text-xs transition-transform ${
+                          moodMeta
+                            ? 'border-[1.5px] font-semibold text-[#1A2620] dark:text-[#EDF2EE]'
+                            : isToday
+                            ? 'border-[1.5px] border-[#2F6B4F] text-[#2F6B4F] dark:text-[#7AC49D] font-semibold'
+                            : 'border border-transparent text-[#324039] dark:text-[#D5DFD8]'
                         }`}
-                      />
+                      >
+                        {cell.day}
+                      </span>
+                    ) : (
+                      <>
+                        <span
+                          className={`w-9 h-9 rounded-full flex items-center justify-center font-mono-num text-xs transition-transform ${periodDiscClass}`}
+                        >
+                          {cell.day}
+                        </span>
+                        {hasPeriodSymptoms && (
+                          <span
+                            aria-hidden="true"
+                            className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-[#C4557A] ring-2 ring-white dark:ring-[#17211C]"
+                          />
+                        )}
+                      </>
                     )}
                   </button>
                 );
@@ -865,30 +897,34 @@ export const PlannerMoodWorkspace: React.FC<PlannerMoodWorkspaceProps> = ({
 
             {/* Clean Legend */}
             <div className="pt-2.5 border-t border-black/6 dark:border-white/8 flex flex-wrap items-center gap-x-3.5 gap-y-1.5 text-[11px] text-[#5E6B63] dark:text-[#98A69D]">
-              <span className="inline-flex items-center gap-1.5">
-                <span className="w-3.5 h-3.5 rounded-full bg-[#2F6B4F]/25 border border-[#2F6B4F]" />
-                {isEn ? 'Circle color = Mood' : 'สีวงกลม = ระดับอารมณ์'}
-              </span>
-              {showPeriodVisuals && (
+              {isMoodMode ? (
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="w-3.5 h-3.5 rounded-full bg-[#2F6B4F]/25 border border-[#2F6B4F]" />
+                  {isEn ? 'Circle color = Mood level' : 'สีวงกลม = ระดับอารมณ์'}
+                </span>
+              ) : showPeriodVisuals ? (
                 <>
                   <span className="inline-flex items-center gap-1.5">
-                    <span className="w-2.5 h-2.5 rounded-full bg-[#C4557A]" />
-                    {isEn ? 'Corner dot = Period / Symptoms' : 'จุดมุมขวาบน = รอบเดือน / อาการ'}
+                    <span className="w-3 h-3 rounded-full bg-[#C4557A]/25 border border-[#C4557A]" />
+                    {isEn ? 'Period' : 'มีรอบเดือน'}
                   </span>
-                  <span className="inline-flex items-center gap-1">
-                    <span className="w-2.5 h-2.5 rounded-full border border-[#C4557A] bg-[#FCE0EA] dark:bg-[#5E283B]" />
-                    {isEn ? 'Predicted' : 'พยากรณ์'}
+                  <span className="inline-flex items-center gap-1.5">
+                    <span className="w-3 h-3 rounded-full border border-dashed border-[#C4557A] bg-[#FCE0EA] dark:bg-[#5E283B]" />
+                    {isEn ? 'Predicted' : 'คาดการณ์รอบถัดไป'}
                   </span>
-                  <span className="inline-flex items-center gap-1">
-                    <span className="w-2.5 h-2.5 rounded-full bg-[#7C5BA6]" />
+                  <span className="inline-flex items-center gap-1.5">
+                    <span className="w-3 h-3 rounded-full bg-[#7C5BA6]/25 border border-[#7C5BA6]" />
                     {isEn ? 'Ovulation' : 'วันตกไข่'}
                   </span>
+                  <span className="inline-flex items-center gap-1.5">
+                    <span className="w-3 h-3 rounded-full bg-[#A584D6]/20 border border-[#A584D6]" />
+                    {isEn ? 'Fertile window' : 'ช่วงไข่ตก'}
+                  </span>
                 </>
-              )}
-              {periodEnabled && hidePeriodPrivacy && (
+              ) : (
                 <span className="inline-flex items-center gap-1 text-[#5E6B63] dark:text-[#98A69D]">
                   <EyeOff className="w-3 h-3" />
-                  {isEn ? 'Period markers hidden' : 'ซ่อนจุดรอบเดือนชั่วคราว'}
+                  {isEn ? 'Period markers hidden (Privacy Mode)' : 'ซ่อนข้อมูลรอบเดือนชั่วคราวในโหมดส่วนตัว'}
                 </span>
               )}
             </div>
@@ -902,104 +938,132 @@ export const PlannerMoodWorkspace: React.FC<PlannerMoodWorkspaceProps> = ({
             <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-black/6 dark:border-white/8">
               <div className="min-w-0">
                 <div className="text-[11px] font-medium text-[#5E6B63] dark:text-[#98A69D]">
-                  {isEn ? 'Selected Day Summary' : 'สรุปรายละเอียดประจำวัน'}
+                  {isPeriodMode
+                    ? isEn
+                      ? 'Cycle Details for Selected Day'
+                      : 'รายละเอียดรอบเดือนประจำวัน'
+                    : isEn
+                    ? 'Mood Details for Selected Day'
+                    : 'สรุปอารมณ์ประจำวัน'}
                 </div>
                 <h3 className="text-sm sm:text-base font-semibold truncate">
                   {getThaiFullDate(selectedDateObj, language)}
                 </h3>
               </div>
               <div className="flex items-center gap-2 shrink-0">
-                <button
-                  type="button"
-                  onClick={() => setShowMoodSheet(true)}
-                  className="min-h-[34px] px-3 rounded-xl bg-[#2F6B4F]/10 text-[#2F6B4F] dark:text-[#7AC49D] text-xs font-semibold hover:bg-[#2F6B4F]/18 transition-colors"
-                >
-                  {dayLog.moodScore
-                    ? isEn
-                      ? 'Edit Mood'
-                      : 'แก้อารมณ์'
-                    : isEn
-                    ? '+ Mood'
-                    : '+ อารมณ์'}
-                </button>
-                {periodEnabled && (onAddPeriodCycle || onUpdatePeriodCycle) && (
+                {isMoodMode ? (
                   <button
                     type="button"
-                    onClick={() => setShowPeriodSheet(true)}
-                    className="min-h-[34px] px-3 rounded-xl bg-[#C4557A]/10 text-[#A83E62] dark:text-[#F4A2BF] text-xs font-semibold hover:bg-[#C4557A]/18 transition-colors"
+                    onClick={() => setShowMoodSheet(true)}
+                    className="min-h-[34px] px-3 rounded-xl bg-[#2F6B4F]/10 text-[#2F6B4F] dark:text-[#7AC49D] text-xs font-semibold hover:bg-[#2F6B4F]/18 transition-colors"
                   >
-                    {matchingCycleForSelectedDate
+                    {dayLog.moodScore
                       ? isEn
-                        ? 'Edit Period'
-                        : 'แก้รอบเดือน'
+                        ? 'Edit Mood'
+                        : 'แก้อารมณ์'
                       : isEn
-                      ? '+ Period'
-                      : '+ รอบเดือน'}
+                      ? '+ Log Mood'
+                      : '+ บันทึกอารมณ์'}
                   </button>
+                ) : (
+                  (onAddPeriodCycle || onUpdatePeriodCycle) && (
+                    <button
+                      type="button"
+                      onClick={() => setShowPeriodSheet(true)}
+                      className="min-h-[34px] px-3 rounded-xl bg-[#C4557A]/10 text-[#A83E62] dark:text-[#F4A2BF] text-xs font-semibold hover:bg-[#C4557A]/18 transition-colors"
+                    >
+                      {matchingCycleForSelectedDate
+                        ? isEn
+                          ? 'Edit Period'
+                          : 'แก้รอบเดือน'
+                        : isEn
+                        ? '+ Log Period'
+                        : '+ บันทึกรอบเดือน'}
+                    </button>
+                  )
                 )}
               </div>
             </div>
 
-            {/* 1. Mood & Activities Row */}
-            <div className="space-y-2">
-              <div className="text-xs font-medium text-[#5E6B63] dark:text-[#98A69D]">
-                {isEn ? 'Mood & Activities' : 'อารมณ์และกิจกรรม'}
-              </div>
-              {dayLog.moodScore ? (
-                <div className="flex items-start gap-3">
-                  <span
-                    className="w-10 h-10 rounded-full flex items-center justify-center text-xl shrink-0 border-2"
-                    style={{
-                      backgroundColor: `${MOOD_META[dayLog.moodScore].colorHex}26`,
-                      borderColor: MOOD_META[dayLog.moodScore].colorHex,
-                    }}
-                    aria-hidden="true"
-                  >
-                    {MOOD_META[dayLog.moodScore].emoji}
-                  </span>
-                  <div className="min-w-0 flex-1 space-y-1">
-                    <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-sm">
-                      <span
-                        className="font-semibold"
-                        style={{ color: MOOD_META[dayLog.moodScore].colorHex }}
-                      >
-                        {isEn
-                          ? MOOD_META[dayLog.moodScore].labelEn
-                          : MOOD_META[dayLog.moodScore].labelTh}
-                      </span>
-                      {(dayLog.subEmotions || []).length > 0 && (
-                        <span className="text-xs text-[#5E6B63] dark:text-[#98A69D]">
-                          ·{' '}
-                          {(dayLog.subEmotions || [])
-                            .map((id) => formatSubEmotionLabel(id, language))
-                            .join(', ')}
-                        </span>
-                      )}
-                    </div>
-                    {selectedDayActivities.length > 0 && (
-                      <div className="text-xs text-[#324039] dark:text-[#C5D1CA] flex flex-wrap gap-x-2.5 gap-y-1">
-                        {selectedDayActivities.map((act) => (
-                          <span key={act.id} className="inline-flex items-center gap-1">
-                            <span aria-hidden="true">{act.emoji}</span>
-                            <span>{isEn ? act.labelEn || act.labelTh : act.labelTh}</span>
-                          </span>
-                        ))}
-                      </div>
-                    )}
+            {isMoodMode ? (
+              <>
+                {/* 1. Mood & Activities Row */}
+                <div className="space-y-2">
+                  <div className="text-xs font-medium text-[#5E6B63] dark:text-[#98A69D]">
+                    {isEn ? 'Mood & Activities' : 'อารมณ์และกิจกรรม'}
                   </div>
+                  {dayLog.moodScore ? (
+                    <div className="flex items-start gap-3">
+                      <span
+                        className="w-10 h-10 rounded-full flex items-center justify-center text-xl shrink-0 border-2"
+                        style={{
+                          backgroundColor: `${MOOD_META[dayLog.moodScore].colorHex}26`,
+                          borderColor: MOOD_META[dayLog.moodScore].colorHex,
+                        }}
+                        aria-hidden="true"
+                      >
+                        {MOOD_META[dayLog.moodScore].emoji}
+                      </span>
+                      <div className="min-w-0 flex-1 space-y-1">
+                        <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-sm">
+                          <span
+                            className="font-semibold"
+                            style={{ color: MOOD_META[dayLog.moodScore].colorHex }}
+                          >
+                            {isEn
+                              ? MOOD_META[dayLog.moodScore].labelEn
+                              : MOOD_META[dayLog.moodScore].labelTh}
+                          </span>
+                          {(dayLog.subEmotions || []).length > 0 && (
+                            <span className="text-xs text-[#5E6B63] dark:text-[#98A69D]">
+                              ·{' '}
+                              {(dayLog.subEmotions || [])
+                                .map((id) => formatSubEmotionLabel(id, language))
+                                .join(', ')}
+                            </span>
+                          )}
+                        </div>
+                        {selectedDayActivities.length > 0 && (
+                          <div className="text-xs text-[#324039] dark:text-[#C5D1CA] flex flex-wrap gap-x-2.5 gap-y-1">
+                            {selectedDayActivities.map((act) => (
+                              <span key={act.id} className="inline-flex items-center gap-1">
+                                <span aria-hidden="true">{act.emoji}</span>
+                                <span>{isEn ? act.labelEn || act.labelTh : act.labelTh}</span>
+                              </span>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  ) : (
+                    <p className="text-xs text-[#5E6B63] dark:text-[#98A69D]">
+                      {isEn
+                        ? 'No mood logged for this day yet.'
+                        : 'ยังไม่ได้บันทึกอารมณ์ของวันนี้ แตะ "+ บันทึกอารมณ์" เพื่อเช็กอินได้เลย'}
+                    </p>
+                  )}
                 </div>
-              ) : (
-                <p className="text-xs text-[#5E6B63] dark:text-[#98A69D]">
-                  {isEn
-                    ? 'No mood logged for this day yet.'
-                    : 'ยังไม่ได้บันทึกอารมณ์ของวันนี้ แตะ "+ อารมณ์" เพื่อเช็กอินได้เลย'}
-                </p>
-              )}
-            </div>
 
-            {/* 2. Period & Physical Symptoms Row */}
-            {periodEnabled && (
-              <div className="pt-3 border-t border-black/6 dark:border-white/8 space-y-1.5">
+                {/* 2. Mood Reflection Note Row */}
+                <div className="pt-3 border-t border-black/6 dark:border-white/8 space-y-1">
+                  <div className="text-xs font-medium text-[#5E6B63] dark:text-[#98A69D] flex items-center gap-1.5">
+                    <NotebookPen className="w-3.5 h-3.5 text-[#2F6B4F] dark:text-[#7AC49D]" />
+                    <span>{isEn ? 'Daily Note' : 'โน้ตความรู้สึก'}</span>
+                  </div>
+                  {dayLog.moodReason ? (
+                    <p className="text-xs sm:text-sm text-[#1A2620] dark:text-[#E8ECE9] leading-relaxed whitespace-pre-wrap">
+                      {dayLog.moodReason}
+                    </p>
+                  ) : (
+                    <p className="text-xs text-[#5E6B63] dark:text-[#98A69D]">
+                      {isEn ? 'No reflection note written for this day.' : 'ยังไม่มีโน้ตบันทึกในวันนี้'}
+                    </p>
+                  )}
+                </div>
+              </>
+            ) : (
+              /* Period & Physical Symptoms Row */
+              <div className="space-y-1.5">
                 <div className="text-xs font-medium text-[#5E6B63] dark:text-[#98A69D] flex items-center gap-1.5">
                   <Droplets className="w-3.5 h-3.5 text-[#C4557A]" />
                   <span>{isEn ? 'Cycle & Physical Symptoms' : 'รอบเดือนและอาการทางกาย'}</span>
@@ -1071,102 +1135,441 @@ export const PlannerMoodWorkspace: React.FC<PlannerMoodWorkspaceProps> = ({
                 )}
               </div>
             )}
-
-            {/* 3. Mood Reflection Note Row */}
-            <div className="pt-3 border-t border-black/6 dark:border-white/8 space-y-1">
-              <div className="text-xs font-medium text-[#5E6B63] dark:text-[#98A69D] flex items-center gap-1.5">
-                <NotebookPen className="w-3.5 h-3.5 text-[#2F6B4F] dark:text-[#7AC49D]" />
-                <span>{isEn ? 'Daily Note' : 'โน้ตความรู้สึก'}</span>
-              </div>
-              {dayLog.moodReason ? (
-                <p className="text-xs sm:text-sm text-[#1A2620] dark:text-[#E8ECE9] leading-relaxed whitespace-pre-wrap">
-                  {dayLog.moodReason}
-                </p>
-              ) : (
-                <p className="text-xs text-[#5E6B63] dark:text-[#98A69D]">
-                  {isEn ? 'No reflection note written for this day.' : 'ยังไม่มีโน้ตบันทึกในวันนี้'}
-                </p>
-              )}
-            </div>
           </section>
         </div>
 
-        {/* Right Column: Monthly Mood Summary & Happy Activities */}
+        {/* Right Column: Monthly Mood Summary (Mood Mode) OR Cycle Forecast & History (Period Mode) */}
         <div className="lg:col-span-5 space-y-5">
-          <section className="bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 rounded-3xl p-4 sm:p-5 space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
-              <h3 className="text-sm font-semibold flex items-center gap-1.5 min-w-0">
-                <Heart className="w-4 h-4 text-[#C44D6D] shrink-0" />
-                <span className="whitespace-normal break-words leading-snug">
-                  {isEn ? 'Monthly Mood Summary' : 'สรุปอารมณ์ประจำเดือน'}
+          {isMoodMode ? (
+            <section className="bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 rounded-3xl p-4 sm:p-5 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
+                <h3 className="text-sm font-semibold flex items-center gap-1.5 min-w-0">
+                  <Heart className="w-4 h-4 text-[#C44D6D] shrink-0" />
+                  <span className="whitespace-normal break-words leading-snug">
+                    {isEn ? 'Monthly Mood Summary' : 'สรุปอารมณ์ประจำเดือน'}
+                  </span>
+                </h3>
+                <span className="text-xs font-mono-num text-[#5E6B63] dark:text-[#98A69D] whitespace-nowrap">
+                  {monthStats.loggedDays} {isEn ? 'days' : 'วัน'}
+                  {monthStats.avgScore !== null && ` · ${monthStats.avgScore.toFixed(1)}/5`}
                 </span>
-              </h3>
-              <span className="text-xs font-mono-num text-[#5E6B63] dark:text-[#98A69D] whitespace-nowrap">
-                {monthStats.loggedDays} {isEn ? 'days' : 'วัน'}
-                {monthStats.avgScore !== null && ` · ${monthStats.avgScore.toFixed(1)}/5`}
-              </span>
-            </div>
+              </div>
 
-            <div className="space-y-2.5">
-              {([5, 4, 3, 2, 1] as const).map((score) => {
-                const meta = MOOD_META[score];
-                const count = monthStats.counts[score];
-                const pct =
-                  monthStats.loggedDays > 0
-                    ? Math.round((count / monthStats.loggedDays) * 100)
-                    : 0;
-                return (
-                  <div
-                    key={score}
-                    data-no-elderly-wrap="true"
-                    className="flex items-center gap-2.5 text-xs"
-                  >
-                    <span className="min-w-[7.25rem] sm:min-w-[7.5rem] shrink-0 whitespace-nowrap leading-snug">
-                      {meta.emoji} {isEn ? meta.shortEn : meta.shortTh}
-                    </span>
-                    <div className="flex-1 min-w-[44px] h-2 rounded-full bg-black/6 dark:bg-white/10 overflow-hidden">
-                      <div
-                        className="h-full rounded-full transition-all"
-                        style={{
-                          width: `${pct}%`,
-                          backgroundColor: meta.colorHex,
-                        }}
-                      />
+              <div className="space-y-2.5">
+                {([5, 4, 3, 2, 1] as const).map((score) => {
+                  const meta = MOOD_META[score];
+                  const count = monthStats.counts[score];
+                  const pct =
+                    monthStats.loggedDays > 0
+                      ? Math.round((count / monthStats.loggedDays) * 100)
+                      : 0;
+                  return (
+                    <div
+                      key={score}
+                      data-no-elderly-wrap="true"
+                      className="flex items-center gap-2.5 text-xs"
+                    >
+                      <span className="min-w-[7.25rem] sm:min-w-[7.5rem] shrink-0 whitespace-nowrap leading-snug">
+                        {meta.emoji} {isEn ? meta.shortEn : meta.shortTh}
+                      </span>
+                      <div className="flex-1 min-w-[44px] h-2 rounded-full bg-black/6 dark:bg-white/10 overflow-hidden">
+                        <div
+                          className="h-full rounded-full transition-all"
+                          style={{
+                            width: `${pct}%`,
+                            backgroundColor: meta.colorHex,
+                          }}
+                        />
+                      </div>
+                      <span className="w-8 shrink-0 text-right font-mono-num text-[#5E6B63] dark:text-[#98A69D]">
+                        {count}
+                      </span>
                     </div>
-                    <span className="w-8 shrink-0 text-right font-mono-num text-[#5E6B63] dark:text-[#98A69D]">
-                      {count}
+                  );
+                })}
+              </div>
+
+              {monthStats.topHappyActivities.length > 0 && (
+                <div className="pt-3 border-t border-black/6 dark:border-white/8 space-y-2">
+                  <div className="text-xs font-medium text-[#2F6B4F] dark:text-[#7AC49D] flex items-center gap-1.5">
+                    <Sparkles className="w-3.5 h-3.5" />
+                    <span>
+                      {isEn
+                        ? 'Activities on your happiest days'
+                        : 'กิจกรรมที่มักทำในวันที่อารมณ์ดี'}
                     </span>
                   </div>
-                );
-              })}
-            </div>
-
-            {monthStats.topHappyActivities.length > 0 && (
-              <div className="pt-3 border-t border-black/6 dark:border-white/8 space-y-2">
-                <div className="text-xs font-medium text-[#2F6B4F] dark:text-[#7AC49D] flex items-center gap-1.5">
-                  <Sparkles className="w-3.5 h-3.5" />
-                  <span>
-                    {isEn
-                      ? 'Activities on your happiest days'
-                      : 'กิจกรรมที่มักทำในวันที่อารมณ์ดี'}
-                  </span>
-                </div>
-                <div className="flex flex-wrap gap-x-3 gap-y-1.5 text-xs text-[#324039] dark:text-[#C5D1CA]">
-                  {monthStats.topHappyActivities.map(({ act, count }) =>
-                    act ? (
-                      <span key={act.id} className="inline-flex items-center gap-1">
-                        <span>{act.emoji}</span>
-                        <span>{isEn ? act.labelEn || act.labelTh : act.labelTh}</span>
-                        <span className="font-mono-num text-[#5E6B63] dark:text-[#98A69D]">
-                          ({count})
+                  <div className="flex flex-wrap gap-x-3 gap-y-1.5 text-xs text-[#324039] dark:text-[#C5D1CA]">
+                    {monthStats.topHappyActivities.map(({ act, count }) =>
+                      act ? (
+                        <span key={act.id} className="inline-flex items-center gap-1">
+                          <span>{act.emoji}</span>
+                          <span>{isEn ? act.labelEn || act.labelTh : act.labelTh}</span>
+                          <span className="font-mono-num text-[#5E6B63] dark:text-[#98A69D]">
+                            ({count})
+                          </span>
                         </span>
-                      </span>
-                    ) : null
+                      ) : null
+                    )}
+                  </div>
+                </div>
+              )}
+            </section>
+          ) : (
+            <section className="bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 rounded-3xl p-4 sm:p-5 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 className="text-sm font-semibold flex items-center gap-1.5 min-w-0">
+                  <Sparkles className="w-4 h-4 text-[#C4557A] shrink-0" />
+                  <span className="whitespace-normal break-words leading-snug">
+                    {isEn ? 'Cycle & Ovulation Forecast' : 'การพยากรณ์วันตกไข่ & รอบถัดไป'}
+                  </span>
+                </h3>
+                {showPeriodVisuals && periodSummary.hasData && periodSummary.currentCycleDay && (
+                  <span className="text-[11px] font-semibold px-2.5 py-1 rounded-full bg-[#FFF0F5] dark:bg-[#2A1820] text-[#A83E62] dark:text-[#F4A2BF] whitespace-nowrap">
+                    {isEn
+                      ? `Day ${periodSummary.currentCycleDay}`
+                      : `วันที่ ${periodSummary.currentCycleDay} ของรอบ`}
+                  </span>
+                )}
+              </div>
+
+              {hidePeriodPrivacy ? (
+                <div className="rounded-2xl bg-[#FAF8F4] dark:bg-white/5 border border-black/8 dark:border-white/10 p-4 text-center space-y-2.5">
+                  <EyeOff className="w-5 h-5 mx-auto text-[#5E6B63] dark:text-[#98A69D]" />
+                  <p className="text-xs text-[#5E6B63] dark:text-[#98A69D] leading-relaxed">
+                    {isEn
+                      ? 'Cycle predictions are hidden while Privacy Mode is enabled.'
+                      : 'ซ่อนข้อมูลการพยากรณ์ชั่วคราวในโหมดความเป็นส่วนตัว'}
+                  </p>
+                  <button
+                    type="button"
+                    onClick={togglePeriodPrivacy}
+                    className="min-h-[36px] px-3.5 rounded-xl border border-black/12 dark:border-white/15 bg-white dark:bg-[#17211C] text-xs font-semibold hover:border-[#C4557A]"
+                  >
+                    {isEn ? 'Show Forecast' : 'แสดงข้อมูลรอบเดือน'}
+                  </button>
+                </div>
+              ) : !periodSummary.hasData ? (
+                <div className="rounded-2xl bg-[#FFF8FA] dark:bg-[#24161D] border border-[#F0C4D4]/65 dark:border-[#C4557A]/30 p-4 space-y-2.5">
+                  <p className="text-xs sm:text-sm text-[#324039] dark:text-[#D5DFD8] leading-relaxed">
+                    {isEn
+                      ? 'Log the start date of your latest period to unlock automatic next-cycle and ovulation forecasts.'
+                      : 'บันทึกวันแรกของรอบเดือนล่าสุด เพื่อให้ระบบช่วยคำนวณวันตกไข่ ช่วงไข่ตก และรอบเดือนถัดไปให้อัตโนมัติ'}
+                  </p>
+                  {(onAddPeriodCycle || onUpdatePeriodCycle) && (
+                    <button
+                      type="button"
+                      onClick={() => setShowPeriodSheet(true)}
+                      className="min-h-[38px] px-3.5 rounded-xl bg-[#C4557A] hover:bg-[#AA4366] text-white text-xs font-semibold inline-flex items-center gap-1.5"
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                      <span>{isEn ? 'Log Latest Period' : 'บันทึกวันเริ่มรอบเดือนล่าสุด'}</span>
+                    </button>
                   )}
                 </div>
+              ) : (
+                <div className="space-y-3">
+                  {/* Current Phase Label */}
+                  <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-2xl bg-[#FAF8F4] dark:bg-white/5 border border-black/6 dark:border-white/8 text-xs">
+                    <span className="text-[#5E6B63] dark:text-[#98A69D]">
+                      {isEn ? 'Current phase' : 'ช่วงปัจจุบัน'}
+                    </span>
+                    <span className="font-semibold text-[#1A2620] dark:text-[#EDF2EE]">
+                      {getCyclePhaseLabel(periodSummary.currentPhase, isEn)}
+                    </span>
+                  </div>
+
+                  {/* Next Period Prediction */}
+                  {periodSummary.nextPeriodStart && (
+                    <div className="rounded-2xl bg-[#FFF5F8] dark:bg-[#24161D] border border-[#F0C4D4]/75 dark:border-[#C4557A]/35 p-3.5 space-y-1">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs font-semibold text-[#A83E62] dark:text-[#F4A2BF] flex items-center gap-1.5">
+                          <Droplets className="w-3.5 h-3.5 shrink-0" />
+                          <span>{isEn ? 'Next Period' : 'รอบเดือนถัดไป (คาดการณ์)'}</span>
+                        </span>
+                        {periodSummary.daysUntilNextPeriod !== null && (
+                          <span className="text-[11px] font-semibold font-mono-num text-[#A83E62] dark:text-[#F4A2BF] whitespace-nowrap">
+                            {periodSummary.isCurrentlyOnPeriod
+                              ? isEn
+                                ? 'Active now'
+                                : 'กำลังมีรอบเดือน'
+                              : periodSummary.daysUntilNextPeriod === 0
+                              ? isEn
+                                ? 'Expected today'
+                                : 'คาดว่ามาวันนี้'
+                              : periodSummary.daysUntilNextPeriod > 0
+                              ? isEn
+                                ? `In ${periodSummary.daysUntilNextPeriod}d`
+                                : `อีก ${periodSummary.daysUntilNextPeriod} วัน`
+                              : isEn
+                              ? `${Math.abs(periodSummary.daysUntilNextPeriod)}d late`
+                              : `เลยกำหนด ${Math.abs(periodSummary.daysUntilNextPeriod)} วัน`}
+                          </span>
+                        )}
+                      </div>
+                      <div className="text-sm font-semibold font-mono-num text-[#1A2620] dark:text-[#EDF2EE]">
+                        {formatShortThaiOrEnDate(periodSummary.nextPeriodStart, language)}
+                        {periodSummary.nextPeriodEnd
+                          ? ` – ${formatShortThaiOrEnDate(periodSummary.nextPeriodEnd, language)}`
+                          : ''}
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Ovulation & Fertile Window Prediction */}
+                  {periodSummary.ovulationDate && (
+                    <div className="rounded-2xl bg-[#F8F5FD] dark:bg-[#1D1826] border border-[#D3C1EC]/75 dark:border-[#7C5BA6]/35 p-3.5 space-y-1">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs font-semibold text-[#6A4596] dark:text-[#CBAEF2] flex items-center gap-1.5">
+                          <Flower2 className="w-3.5 h-3.5 shrink-0" />
+                          <span>{isEn ? 'Ovulation Day' : 'วันตกไข่ (คาดการณ์)'}</span>
+                        </span>
+                        {periodSummary.daysUntilOvulation !== null && (
+                          <span className="text-[11px] font-semibold font-mono-num text-[#6A4596] dark:text-[#CBAEF2] whitespace-nowrap">
+                            {periodSummary.isOvulationDay
+                              ? isEn
+                                ? 'Today'
+                                : 'วันนี้'
+                              : periodSummary.daysUntilOvulation > 0
+                              ? isEn
+                                ? `In ${periodSummary.daysUntilOvulation}d`
+                                : `อีก ${periodSummary.daysUntilOvulation} วัน`
+                              : isEn
+                              ? `${Math.abs(periodSummary.daysUntilOvulation)}d ago`
+                              : `ผ่านมา ${Math.abs(periodSummary.daysUntilOvulation)} วัน`}
+                          </span>
+                        )}
+                      </div>
+                      <div className="text-sm font-semibold font-mono-num text-[#1A2620] dark:text-[#EDF2EE]">
+                        {formatShortThaiOrEnDate(periodSummary.ovulationDate, language)}
+                      </div>
+                      {periodSummary.fertileWindowStart && periodSummary.fertileWindowEnd && (
+                        <div className="text-[11px] text-[#5E6B63] dark:text-[#98A69D]">
+                          {isEn ? 'Fertile window:' : 'ช่วงไข่ตก:'}{' '}
+                          <span className="font-mono-num font-medium">
+                            {formatShortThaiOrEnDate(periodSummary.fertileWindowStart, language)} –{' '}
+                            {formatShortThaiOrEnDate(periodSummary.fertileWindowEnd, language)}
+                          </span>
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  {/* Average Cycle Stats */}
+                  <div className="grid grid-cols-2 gap-2 text-xs">
+                    <div className="rounded-2xl bg-[#FAF8F4] dark:bg-white/5 border border-black/6 dark:border-white/8 p-3">
+                      <div className="text-[11px] text-[#5E6B63] dark:text-[#98A69D]">
+                        {isEn ? 'Avg. Cycle' : 'ความยาวรอบเฉลี่ย'}
+                      </div>
+                      <div className="text-sm font-semibold font-mono-num mt-0.5">
+                        {periodSummary.averageCycleLength} {isEn ? 'days' : 'วัน'}
+                      </div>
+                    </div>
+                    <div className="rounded-2xl bg-[#FAF8F4] dark:bg-white/5 border border-black/6 dark:border-white/8 p-3">
+                      <div className="text-[11px] text-[#5E6B63] dark:text-[#98A69D]">
+                        {isEn ? 'Avg. Period' : 'จำนวนวันมีรอบเดือน'}
+                      </div>
+                      <div className="text-sm font-semibold font-mono-num mt-0.5">
+                        {periodSummary.averagePeriodLength} {isEn ? 'days' : 'วัน'}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {/* Direct History & Settings Utility Buttons */}
+              <div className="pt-2 border-t border-black/6 dark:border-white/8 flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPeriodHistoryOpen((v) => !v);
+                    setPeriodSettingsOpen(false);
+                  }}
+                  className="flex-1 min-h-[38px] px-3 rounded-xl border border-black/10 dark:border-white/15 text-xs font-semibold inline-flex items-center justify-center gap-1.5 hover:border-[#C4557A] transition-colors"
+                >
+                  <CalendarDays className="w-3.5 h-3.5 text-[#C4557A] shrink-0" />
+                  <span>
+                    {isEn
+                      ? `History (${periodLogs.length})`
+                      : `ประวัติรอบเดือน (${periodLogs.length})`}
+                  </span>
+                </button>
+                {onUpdatePeriodSettings && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setPeriodSettingsOpen((v) => !v);
+                      setPeriodHistoryOpen(false);
+                    }}
+                    className="flex-1 min-h-[38px] px-3 rounded-xl border border-black/10 dark:border-white/15 text-xs font-semibold inline-flex items-center justify-center gap-1.5 hover:border-[#C4557A] transition-colors"
+                  >
+                    <Settings2 className="w-3.5 h-3.5 text-[#5E6B63] dark:text-[#98A69D] shrink-0" />
+                    <span>{isEn ? 'Cycle Settings' : 'ตั้งค่ารอบเดือน'}</span>
+                  </button>
+                )}
               </div>
-            )}
-          </section>
+
+              {/* Inline Cycle Settings Drawer inside Period Page */}
+              {periodSettingsOpen && onUpdatePeriodSettings && !showPeriodSheet && (
+                <div className="rounded-2xl bg-[#FAF8F4] dark:bg-white/5 border border-black/8 dark:border-white/10 p-3.5 space-y-3">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-semibold flex items-center gap-1.5">
+                      <Bell className="w-3.5 h-3.5 text-[#C4557A]" />
+                      {isEn ? 'Forecast & Reminder Settings' : 'ตั้งค่าการคำนวณ & แจ้งเตือน'}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setPeriodSettingsOpen(false)}
+                      className="text-xs text-[#5E6B63]"
+                    >
+                      <ChevronUp className="w-4 h-4" />
+                    </button>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                    <div>
+                      <label className="block text-[11px] text-[#5E6B63] dark:text-[#98A69D] mb-1">
+                        {isEn ? 'Cycle length (days)' : 'ความยาวรอบ (วัน)'}
+                      </label>
+                      <input
+                        type="number"
+                        min={20}
+                        max={45}
+                        value={periodSettings.defaultCycleLength}
+                        onChange={(e) =>
+                          onUpdatePeriodSettings({
+                            defaultCycleLength: Math.min(
+                              45,
+                              Math.max(20, Number(e.target.value) || 28)
+                            ),
+                          })
+                        }
+                        className="w-full min-h-[38px] rounded-xl border border-black/12 dark:border-white/15 bg-white dark:bg-[#101714] px-3 text-sm font-mono-num"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] text-[#5E6B63] dark:text-[#98A69D] mb-1">
+                        {isEn ? 'Period days' : 'วันมีประจำเดือน'}
+                      </label>
+                      <input
+                        type="number"
+                        min={2}
+                        max={10}
+                        value={periodSettings.defaultPeriodLength}
+                        onChange={(e) =>
+                          onUpdatePeriodSettings({
+                            defaultPeriodLength: Math.min(
+                              10,
+                              Math.max(2, Number(e.target.value) || 5)
+                            ),
+                          })
+                        }
+                        className="w-full min-h-[38px] rounded-xl border border-black/12 dark:border-white/15 bg-white dark:bg-[#101714] px-3 text-sm font-mono-num"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] text-[#5E6B63] dark:text-[#98A69D] mb-1">
+                        {isEn ? 'Alert before (d)' : 'เตือนล่วงหน้า (วัน)'}
+                      </label>
+                      <input
+                        type="number"
+                        min={1}
+                        max={7}
+                        value={periodSettings.remindPeriodDaysBefore}
+                        onChange={(e) =>
+                          onUpdatePeriodSettings({
+                            remindPeriodDaysBefore: Math.min(
+                              7,
+                              Math.max(1, Number(e.target.value) || 3)
+                            ),
+                          })
+                        }
+                        className="w-full min-h-[38px] rounded-xl border border-black/12 dark:border-white/15 bg-white dark:bg-[#101714] px-3 text-sm font-mono-num"
+                      />
+                    </div>
+                  </div>
+                  <label className="flex items-center gap-2 text-xs cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={periodSettings.remindOvulation}
+                      onChange={(e) =>
+                        onUpdatePeriodSettings({ remindOvulation: e.target.checked })
+                      }
+                      className="w-4 h-4 accent-[#7C5BA6]"
+                    />
+                    <span>
+                      {isEn
+                        ? 'Notify on fertile window & ovulation day'
+                        : 'แจ้งเตือนช่วงวันตกไข่และวันไข่ตกคาดการณ์'}
+                    </span>
+                  </label>
+                </div>
+              )}
+
+              {/* Inline Cycle History Drawer inside Period Page */}
+              {periodHistoryOpen && !showPeriodSheet && (
+                <div className="rounded-2xl bg-[#FAF8F4] dark:bg-white/5 border border-black/8 dark:border-white/10 p-3.5 space-y-2">
+                  <div className="flex items-center justify-between text-xs font-semibold">
+                    <span>{isEn ? 'Past Cycles' : 'ประวัติรอบเดือนย้อนหลัง'}</span>
+                    <button
+                      type="button"
+                      onClick={() => setPeriodHistoryOpen(false)}
+                      className="text-[#5E6B63]"
+                    >
+                      <ChevronDown className="w-4 h-4 rotate-180" />
+                    </button>
+                  </div>
+                  {periodSummary.history.length === 0 ? (
+                    <p className="text-xs text-[#5E6B63] dark:text-[#98A69D]">
+                      {isEn ? 'No cycles recorded yet.' : 'ยังไม่มีประวัติการบันทึกรอบเดือน'}
+                    </p>
+                  ) : (
+                    <div className="space-y-1.5 max-h-56 overflow-y-auto">
+                      {periodSummary.history.map((item) => (
+                        <div
+                          key={item.entry.id}
+                          className="p-2.5 rounded-xl bg-white dark:bg-[#141D18] border border-black/6 dark:border-white/8 flex items-center justify-between gap-2 text-xs"
+                        >
+                          <div className="min-w-0">
+                            <div className="font-semibold font-mono-num">
+                              {formatShortThaiOrEnDate(item.entry.startDate, language)}
+                              {item.entry.endDate
+                                ? ` – ${formatShortThaiOrEnDate(item.entry.endDate, language)}`
+                                : ''}{' '}
+                              <span className="font-normal text-[#5E6B63] dark:text-[#98A69D]">
+                                ({item.durationDays} {isEn ? 'd' : 'วัน'})
+                              </span>
+                            </div>
+                            <div className="text-[11px] text-[#5E6B63] dark:text-[#98A69D] truncate">
+                              {item.intervalFromPrev
+                                ? isEn
+                                  ? `Cycle: ${item.intervalFromPrev}d`
+                                  : `ระยะห่างรอบ: ${item.intervalFromPrev} วัน`
+                                : isEn
+                                ? 'Baseline cycle'
+                                : 'รอบอ้างอิงเริ่มต้น'}
+                              {item.entry.symptoms && item.entry.symptoms.length > 0
+                                ? ` · ${item.entry.symptoms.length} ${isEn ? 'symptoms' : 'อาการ'}`
+                                : ''}
+                            </div>
+                          </div>
+                          {onDeletePeriodCycle && (
+                            <button
+                              type="button"
+                              onClick={() => onDeletePeriodCycle(item.entry.id)}
+                              aria-label={isEn ? 'Delete cycle entry' : 'ลบบันทึกรอบเดือนนี้'}
+                              className="p-1.5 rounded-lg text-[#5E6B63] hover:text-rose-600 hover:bg-rose-500/10 shrink-0"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
+            </section>
+          )}
         </div>
       </div>
 

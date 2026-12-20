@@ -130,6 +130,7 @@ export interface DirectFeatureHeaderConfig {
   id:
     | 'finance'
     | 'mood'
+    | 'period'
     | 'diary'
     | 'shopping'
     | 'todo'
@@ -2768,10 +2769,20 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 ) : (
                   <button
                     type="button"
-                    onClick={() => onOpenPlannerTarget({ horizon: 'mood' })}
-                    className="text-xs font-medium text-[#5E6B63] dark:text-[#98A69D] hover:text-[#2F6B4F]"
+                    onClick={() => onOpenPlannerTarget({ horizon: 'mood', date: todayKey })}
+                    className={`text-xs transition-colors whitespace-nowrap ${
+                      selectedMood
+                        ? 'font-semibold text-[#2F6B4F] dark:text-[#7AC49D] hover:underline'
+                        : 'font-medium text-[#5E6B63] dark:text-[#98A69D] hover:text-[#2F6B4F]'
+                    }`}
                   >
-                    {isEn ? 'Mood Calendar →' : 'ดูปฏิทินอารมณ์ →'}
+                    {selectedMood
+                      ? isEn
+                        ? 'Edit / Calendar →'
+                        : 'แก้ไข / ดูปฏิทิน →'
+                      : isEn
+                      ? 'Mood Calendar →'
+                      : 'ดูปฏิทินอารมณ์ →'}
                   </button>
                 )}
               </div>
@@ -2917,6 +2928,16 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                             </button>
                           );
                         })}
+                      </div>
+
+                      <div className="pt-1.5 flex items-center justify-end">
+                        <button
+                          type="button"
+                          onClick={() => onOpenPlannerTarget({ horizon: 'mood', date: todayKey })}
+                          className="min-h-[34px] px-3 rounded-xl bg-[#2F6B4F]/10 hover:bg-[#2F6B4F]/16 text-[#2F6B4F] dark:text-[#7AC49D] text-xs font-semibold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap"
+                        >
+                          <span>{isEn ? 'Edit / View Calendar →' : 'แก้ไข / ดูปฏิทิน →'}</span>
+                        </button>
                       </div>
                     </div>
                   )}
@@ -3446,8 +3467,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                     date: todayKey,
                     directView: {
                       id: 'mood',
-                      titleTh: 'อารมณ์ & รอบเดือน',
-                      titleEn: 'Mood & Cycle',
+                      titleTh: 'อารมณ์',
+                      titleEn: 'Mood',
                       emoji: '😊',
                       returnTab: 'dashboard',
                     },

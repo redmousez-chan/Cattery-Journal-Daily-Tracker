@@ -674,7 +674,6 @@ export default function App() {
 
   const openPlannerTarget = useCallback(
     (target: PlannerLaunchTarget, defaultReturnTab: 'dashboard' | 'more' = 'dashboard') => {
-      const periodEnabled = state.periodSettings?.enabled !== false;
       let resolvedDirect: DirectFeatureHeaderConfig | null = target.directView || null;
 
       if (!resolvedDirect) {
@@ -686,12 +685,20 @@ export default function App() {
             emoji: '💰',
             returnTab: defaultReturnTab,
           };
-        } else if (target.horizon === 'mood' || target.horizon === 'period') {
+        } else if (target.horizon === 'mood') {
           resolvedDirect = {
             id: 'mood',
-            titleTh: periodEnabled ? 'อารมณ์ & รอบเดือน' : 'อารมณ์ประจำวัน',
-            titleEn: periodEnabled ? 'Mood & Cycle' : 'Daily Mood',
+            titleTh: 'อารมณ์',
+            titleEn: 'Mood',
             emoji: '😊',
+            returnTab: defaultReturnTab,
+          };
+        } else if (target.horizon === 'period') {
+          resolvedDirect = {
+            id: 'period',
+            titleTh: 'รอบเดือน',
+            titleEn: 'Cycle',
+            emoji: '🌸',
             returnTab: defaultReturnTab,
           };
         } else if (target.horizon === 'appointments') {
@@ -759,7 +766,7 @@ export default function App() {
       );
       handleSetActiveTab('planner', { preserveDirectView: Boolean(resolvedDirect) });
     },
-    [state.periodSettings?.enabled, handleSetActiveTab]
+    [handleSetActiveTab]
   );
 
   const handleFocusCat = useCallback(
@@ -5220,7 +5227,11 @@ export default function App() {
                 openPlannerTarget({ horizon: 'notes', folder: '__hub__' }, 'more')
               }
               onOpenFinance={() => openPlannerTarget({ horizon: 'finance' }, 'more')}
-              onOpenMood={() => openPlannerTarget({ horizon: 'mood' }, 'more')}
+              onOpenMood={() => openPlannerTarget({ horizon: 'mood', date: todayKey }, 'more')}
+              onOpenPeriod={() =>
+                openPlannerTarget({ horizon: 'period', date: todayKey }, 'more')
+              }
+              showPeriodTile={state.periodSettings?.enabled !== false}
               onOpenHealth={() => openHistoryInsights('activity')}
               onOpenTarot={() => setTarotModalOpen(true)}
               onOpenLuckyColors={() => setLuckyColorsModalOpen(true)}
@@ -6330,7 +6341,7 @@ export default function App() {
         onOpenPeriodTracker={() => {
           setAssistantOpen(false);
           openPlannerTarget(
-            { horizon: 'mood' },
+            { horizon: 'period', date: todayKey },
             activeTab === 'more' ? 'more' : 'dashboard'
           );
         }}

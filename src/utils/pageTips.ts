@@ -9,6 +9,7 @@ export type PageTipId =
   | 'shopping'
   | 'finance'
   | 'mood'
+  | 'period'
   | 'collection'
   | 'todo'
   | 'tarot_daily'
@@ -150,11 +151,27 @@ export const PAGE_TIPS_LIST: readonly PageTipDefinition[] = [
     id: 'mood',
     storageKey: 'seen_tip_mood',
     order: 8,
+    emoji: '😊',
+    pageNameTh: 'อารมณ์',
+    pageNameEn: 'Mood',
+    titleTh: 'พี่สาวช่วยบันทึกและติดตามอารมณ์ประจำวัน',
+    titleEn: 'Track your daily mood & reflections',
+    bodyTh:
+      'แตะปุ่มบันทึกหรือแก้อารมณ์เพื่อเลือกความรู้สึกย่อย กิจกรรมที่ทำ และเขียนโน้ตสั้นๆ แล้วดูภาพรวมในปฏิทินอารมณ์ได้เลย',
+    bodyEn:
+      'Tap to log or edit your mood, nuanced feelings, activities, and a short note—then review patterns on your mood calendar.',
+    pose: 'comfort',
+    tone: 'warm',
+  },
+  {
+    id: 'period',
+    storageKey: 'seen_tip_period',
+    order: 9,
     emoji: '🌸',
-    pageNameTh: 'อารมณ์ & รอบเดือน',
-    pageNameEn: 'Mood & Cycle',
-    titleTh: 'พี่สาวช่วยดูแลทั้งอารมณ์และรอบเดือนให้ในหน้าเดียว',
-    titleEn: 'Track your cycle alongside your mood',
+    pageNameTh: 'รอบเดือน',
+    pageNameEn: 'Cycle',
+    titleTh: 'พี่สาวช่วยดูแลรอบเดือนและพยากรณ์วันตกไข่ให้',
+    titleEn: 'Track your cycle & ovulation forecast',
     bodyTh:
       'ลองกด "+ บันทึกรอบเดือน / อาการ" เพื่อบันทึกวันแรกของรอบเดือนล่าสุด พี่สาวจะช่วยคำนวณวันตกไข่และเตือนล่วงหน้าให้แบบพอดีๆ',
     bodyEn:
