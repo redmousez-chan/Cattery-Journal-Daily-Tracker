@@ -301,6 +301,343 @@ const MOOD_THEME_META: Record<MoodScrapbookThemeId, MoodThemeVisualMeta> = {
   },
 };
 
+interface DiaryQuoteItem {
+  th: string;
+  en: string;
+}
+
+const DIARY_HEALING_QUOTES: Record<MoodScrapbookThemeId, DiaryQuoteItem[]> = {
+  mood_sunny: [
+    {
+      th: 'เก็บความสดใสของวันนี้ไว้เป็นพลังใจนะ ✨',
+      en: 'Keep today’s bright warmth tucked in your heart ✨',
+    },
+    {
+      th: 'ทุกเรื่องเล็กๆ ที่ทำให้คุณยิ้มได้วันนี้ ล้วนมีค่าควรแก่การฉลองทั้งนั้น ☀️',
+      en: 'Every little thing that made you smile today deserves to be celebrated ☀️',
+    },
+    {
+      th: 'พลังงานดีๆ ในตัวคุณวันนี้ ส่องสว่างและอบอุ่นเหมือนแดดยามเช้าเลย 🌻',
+      en: 'Your bright energy today shines as warmly as gentle morning sunlight 🌻',
+    },
+    {
+      th: 'ขอบคุณตัวเองที่พาหัวใจมาเจอเรื่องดีๆ และเปิดรับความสุขของวันนี้นะ 🌼',
+      en: 'Thank yourself for welcoming today’s joy and noticing the good around you 🌼',
+    },
+    {
+      th: 'ชัยชนะเล็กๆ ในวันนี้ คือก้าวสำคัญที่ค่อยๆ สร้างเรื่องมหัศจรรย์ในวันหน้า 🌟',
+      en: 'Today’s tiny wins are the stepping stones to tomorrow’s bright wonders 🌟',
+    },
+    {
+      th: 'ขอให้ความเบิกบานของวันนี้ติดตัวคุณไปเหมือนกลิ่นหอมอ่อนๆ ตลอดสัปดาห์ 🍊',
+      en: 'May today’s cheerful spark linger around you all week long 🍊',
+    },
+    {
+      th: 'วันดีๆ แบบนี้บันทึกไว้ให้ชัดเลยนะ เผื่อวันไหนเหนื่อยจะได้กลับมาอ่านแล้วยิ้มตาม 📖',
+      en: 'Save this bright page close — it will make you smile again whenever you need it 📖',
+    },
+    {
+      th: 'โลกดูน่ารักขึ้นตั้งเยอะ เวลาที่คุณได้ทำสิ่งที่รักด้วยใจที่เป็นอิสระ 🎨',
+      en: 'The world looks so much brighter when your heart feels light and free 🎨',
+    },
+    {
+      th: 'ความสุขไม่จำเป็นต้องรอวันพิเศษ เพราะวันนี้ที่คุณยิ้มได้ก็พิเศษมากแล้ว 💛',
+      en: 'Joy never waits for a special occasion — your smile already made today special 💛',
+    },
+    {
+      th: 'เก่งมากเลยนะ! ขอปรบมือดังๆ ให้กับทุกความตั้งใจดีๆ ของคุณในวันนี้ 👏',
+      en: 'Well done today! Giving a warm round of applause for every effort you made 👏',
+    },
+    {
+      th: 'เก็บประกายตาสดใสของวันนี้ไว้เป็นของขวัญให้ตัวเองในวันพรุ่งนี้นะ ✨',
+      en: 'Wrap up today’s bright sparkle as a little gift for tomorrow’s you ✨',
+    },
+    {
+      th: 'จังหวะชีวิตที่ลงตัวและเต็มไปด้วยรอยยิ้ม ช่างเหมาะกับคุณที่สุดเลย 🐱',
+      en: 'A bright rhythm filled with easy smiles suits you so wonderfully 🐱',
+    },
+    {
+      th: 'ทุกก้าวเล็กๆ ที่เดินไปด้วยความสุข กำลังพาคุณไปสู่เรื่องราวที่งดงามกว่าเดิม 🌈',
+      en: 'Every joyful little step is carrying you toward an even lovelier story 🌈',
+    },
+    {
+      th: 'ความเบิกบานในใจวันนี้ คือหลักฐานว่าเรื่องดีๆ กำลังเดินทางมาหาคุณเสมอ 🎈',
+      en: 'The brightness in your heart today proves good things are always finding you 🎈',
+    },
+    {
+      th: 'ยิ้มให้ตัวเองในกระจกหนึ่งที วันนี้คุณเปล่งประกายและน่ารักมากจริงๆ 🌷',
+      en: 'Give yourself a warm smile — you truly shone with kindness and joy today 🌷',
+    },
+    {
+      th: 'เติมหัวใจให้เต็มด้วยความภูมิใจเล็กๆ แล้วพกความสดใสนี้เดินต่อไปด้วยกันนะ 🐾',
+      en: 'Fill your heart with quiet pride and carry this sunny glow forward 🐾',
+    },
+  ],
+  mood_calm: [
+    {
+      th: 'ความเรียบง่ายที่สงบสุข คือของขวัญที่ดีที่สุดของวันธรรมดา 🍃',
+      en: 'Peaceful simplicity is the sweetest gift of an ordinary day 🍃',
+    },
+    {
+      th: 'วันธรรมดาที่ไม่มีเรื่องวุ่นวาย ก็เป็นวันดีๆ ที่น่าเก็บไว้ในความทรงจำ 🍵',
+      en: 'An ordinary day without rush is already a memory worth keeping 🍵',
+    },
+    {
+      th: 'ค่อยๆ เดินไปตามจังหวะของตัวเอง ไม่ต้องเร่งรีบแข่งกับใครนะ 🌿',
+      en: 'Move gently at your own pace — there is no race you need to win 🌿',
+    },
+    {
+      th: 'ความสุขเล็กๆ มักซ่อนอยู่ในช่วงเวลาเงียบๆ ที่เราได้อยู่กับตัวเอง 🐾',
+      en: 'Small joys love hiding in quiet moments spent simply with yourself 🐾',
+    },
+    {
+      th: 'หายใจเข้าลึกๆ ปล่อยใจให้เบาเหมือนก้อนเมฆลอยช้าๆ บนท้องฟ้า ☁️',
+      en: 'Take a slow breath and let your mind drift lightly like a soft cloud ☁️',
+    },
+    {
+      th: 'การได้ใช้เวลาหนึ่งวันอย่างอ่อนโยนกับตัวเอง ก็นับเป็นความสำเร็จแล้ว 🤍',
+      en: 'Spending a single day gently with yourself is already a quiet triumph 🤍',
+    },
+    {
+      th: 'ไม่ต้องมีเรื่องยิ่งใหญ่ทุกวัน แค่ใจสงบและอุ่นสบายก็เพียงพอแล้ว 🌾',
+      en: 'Not every day needs to be grand — a calm, cozy heart is plenty 🌾',
+    },
+    {
+      th: 'ปล่อยวางเรื่องที่ยังไม่มาถึง แล้วซึมซับความสงบของตอนนี้ให้เต็มที่นะ 🫖',
+      en: 'Let tomorrow wait while you soak in the stillness of right now 🫖',
+    },
+    {
+      th: 'วันที่เดินช้าลงหนึ่งก้าว มักทำให้เราเห็นเรื่องน่ารักรอบตัวชัดขึ้น 🌱',
+      en: 'Slowing down by just one step helps you notice the tender things nearby 🌱',
+    },
+    {
+      th: 'ความสบายใจไม่ต้องซื้อหา แค่ให้พื้นที่ตัวเองได้พักหายใจก็พอแล้ว 🍃',
+      en: 'Peace of mind costs nothing — just give yourself room to breathe 🍃',
+    },
+    {
+      th: 'ขอบคุณตัวเองในวันนี้ที่ดูแลใจได้อย่างเรียบง่ายและมั่นคงนะ 🏡',
+      en: 'Thank yourself today for tending your heart with steady, quiet care 🏡',
+    },
+    {
+      th: 'เหมือนแมวที่นอนรับแดดอุ่นๆ ชีวิตไม่จำเป็นต้องยุ่งตลอดเวลาก็ได้ 🐱',
+      en: 'Like a cat curled in a sunbeam, life does not need to stay busy all day 🐱',
+    },
+    {
+      th: 'ทุกจังหวะที่เงียบสงบ กำลังเติมพลังให้วันข้างหน้าอย่างอ่อนโยน ✨',
+      en: 'Every quiet pause is softly refilling your energy for the days ahead ✨',
+    },
+    {
+      th: 'วันเบาๆ แบบนี้ ขอให้รอยยิ้มจางๆ อยู่เป็นเพื่อนคุณไปจนถึงค่ำนะ 🌤️',
+      en: 'On a gentle day like this, may a soft smile stay with you until dusk 🌤️',
+    },
+    {
+      th: 'ใจที่สงบเหมือนผิวน้ำใส สะท้อนเรื่องดีๆ รอบตัวได้ชัดเจนเสมอ 💧',
+      en: 'A calm heart is like clear water, reflecting every small kindness around it 💧',
+    },
+    {
+      th: 'เก็บความนิ่งสบายของวันนี้ใส่กระเป๋าใจ เอาไว้หยิบใช้ยามเหนื่อยนะ 📓',
+      en: 'Tuck today’s quiet ease into your pocket for whenever life feels loud 📓',
+    },
+  ],
+  mood_night_rest: [
+    {
+      th: 'วันนี้เก่งมากแล้วที่ผ่านมันมาได้ วางทุกอย่างลงแล้วพักผ่อนให้เต็มที่นะ 🌙',
+      en: 'You did wonderfully getting through today — set everything down and rest deeply 🌙',
+    },
+    {
+      th: 'ร่างกายและหัวใจทำงานหนักมาทั้งวันแล้ว อนุญาตให้ตัวเองพักได้เต็มที่เลย 🛏️',
+      en: 'Your mind and body worked hard today — give yourself full permission to rest 🛏️',
+    },
+    {
+      th: 'เรื่องที่ยังทำไม่เสร็จ ปล่อยไว้ให้พรุ่งนี้ค่อยดูแลก็ได้ คืนนี้ขอนอนอุ่นๆ นะ 🌌',
+      en: 'Unfinished tasks can wait for tomorrow — tonight is just for warm rest 🌌',
+    },
+    {
+      th: 'ความเหนื่อยล้าไม่ใช่ความอ่อนแอ แต่มันบอกให้รู้ว่าคุณพยายามมามากแค่ไหน 🤍',
+      en: 'Feeling tired is not weakness; it is proof of how much you carried today 🤍',
+    },
+    {
+      th: 'ไม่ต้องเข้มแข็งตลอดเวลาก็ได้ แค่ห่มผ้านุ่มๆ แล้วปล่อยใจให้ได้หลับสบาย 🧸',
+      en: 'You don’t have to stay strong every hour — wrap up cozy and drift off 🧸',
+    },
+    {
+      th: 'แค่ประคองตัวเองผ่านมาจนจบวันได้ คุณก็ยอดเยี่ยมมากแล้วนะ 🌟',
+      en: 'Simply making it to the end of a heavy day is already something to be proud of 🌟',
+    },
+    {
+      th: 'ปิดสวิตช์ความกังวลชั่วคราว แล้วให้ค่ำคืนนี้อุ้มชูหัวใจคุณไว้นะ 💤',
+      en: 'Switch off your worries for tonight and let the quiet evening hold you 💤',
+    },
+    {
+      th: 'พักผ่อนให้พอ ไม่ใช่การเสียเวลา แต่คือการดูแลคนสำคัญที่สุดอย่างตัวคุณเอง 🫖',
+      en: 'Getting real rest is never wasted time — it is caring for someone who matters 🫖',
+    },
+    {
+      th: 'วันนี้อาจหนักไปหน่อย แต่พรุ่งนี้เช้าดวงอาทิตย์จะมาพร้อมพลังใหม่เสมอ 🌅',
+      en: 'Today may have felt heavy, yet tomorrow morning always brings fresh light 🌅',
+    },
+    {
+      th: 'ปล่อยไหล่ที่เกร็งให้ตกลง หายใจออกยาวๆ แล้วบอกว่า “พอแล้วสำหรับวันนี้” 🍃',
+      en: 'Drop your shoulders, breathe out slowly, and whisper, “That is enough for today” 🍃',
+    },
+    {
+      th: 'แมวตัวน้อยยังต้องงีบชาร์จพลัง คุณเองก็สมควรได้รับการพักผ่อนดีๆ เหมือนกัน 🐾',
+      en: 'Even little cats need long naps to recharge — you deserve gentle rest too 🐾',
+    },
+    {
+      th: 'ไม่เป็นไรเลยถ้าวันนี้ทำได้แค่น้อยนิด บางวันแค่ดูแลตัวเองให้ไหวก็เก่งมากแล้ว 💜',
+      en: 'It’s okay if you did less today — some days just taking care of yourself is plenty 💜',
+    },
+    {
+      th: 'ฝากเรื่องวุ่นวายไว้ข้างเตียงก่อนนะ คืนนี้ขอให้ฝันดีและหลับสนิทตลอดคืน 🌙',
+      en: 'Leave the noise beside the bed tonight — wishing you soft, uninterrupted sleep 🌙',
+    },
+    {
+      th: 'ความอ่อนโยนที่คุณมีให้คนอื่น อย่าลืมแบ่งมาโอบกอดตัวเองก่อนนอนด้วยนะ ☁️',
+      en: 'Remember to save a piece of your kindness for yourself before you sleep ☁️',
+    },
+    {
+      th: 'ทุกอย่างไม่ต้องสมบูรณ์แบบในวันนี้ พรุ่งนี้ค่อยเริ่มต้นใหม่ด้วยใจที่สดชื่นกว่าเดิม ✨',
+      en: 'Nothing has to be perfected tonight — tomorrow is a brand-new, softer start ✨',
+    },
+    {
+      th: 'ขอให้ค่ำคืนนี้เงียบสงบ อบอุ่น และค่อยๆ ซ่อมแซมทุกความเหนื่อยล้าให้หายดี 🕯️',
+      en: 'May this quiet night wrap you in warmth and gently mend every tired piece 🕯️',
+    },
+  ],
+  mood_rainy_hug: [
+    {
+      th: 'ทุกวันที่ฝนตกกำลังรดน้ำให้หัวใจคุณเติบโต ฟ้าหลังฝนสวยงามเสมอ 🌧️🌱',
+      en: 'Every rainy day gently waters your heart to grow — clear skies always follow 🌧️🌱',
+    },
+    {
+      th: 'ส่งกอดอุ่นๆ ให้ตรงนี้นะ ไม่ต้องรีบหายเศร้า แค่ค่อยๆ อยู่กับมันอย่างอ่อนโยน 🤍',
+      en: 'Sending you a warm hug right here — no rush to feel okay, just be gentle 🤍',
+    },
+    {
+      th: 'ความรู้สึกหนักๆ ในวันนี้ไม่ได้อยู่ตลอดไป มันเป็นแค่เมฆฝนที่พัดผ่านมาแล้วก็ผ่านไป 🌦️',
+      en: 'Heavy feelings never stay forever — they are passing rainclouds drifting through 🌦️',
+    },
+    {
+      th: 'ร้องไห้ได้ เหนื่อยได้ อ่อนแอได้ เพราะทุกอารมณ์ของคุณล้วนมีความหมายเสมอ 💧',
+      en: 'It is okay to cry, pause, or feel fragile — every emotion you carry is valid 💧',
+    },
+    {
+      th: 'ในวันที่ใจไม่ไหว อย่าเพิ่งตำหนิตัวเองเลยนะ แค่ประคองใจให้ผ่านชั่วโมงนี้ไปก่อน 🧸',
+      en: 'On hard days, please be kind to yourself — just take things one gentle hour at a time 🧸',
+    },
+    {
+      th: 'แม้ท้องฟ้าวันนี้จะหม่นไปหน่อย แต่คุณไม่ได้เดินผ่านมันไปคนเดียวนะ ☔',
+      en: 'Even when the sky feels gray, remember you don’t have to walk through it alone ☔',
+    },
+    {
+      th: 'ความเครียดอาจทำให้โลกดูแคบลง ลองพักสายตา จิบน้ำอุ่นๆ แล้วค่อยว่ากันใหม่นะ 🍵',
+      en: 'Stress makes the world feel tight — sip something warm and give your heart space 🍵',
+    },
+    {
+      th: 'หัวใจที่เปราะบางไม่ได้แปลว่าพัง แค่กำลังขอเวลาพักและรับการดูแลเป็นพิเศษ 🌸',
+      en: 'A tender heart isn’t broken — it is simply asking for extra warmth and care 🌸',
+    },
+    {
+      th: 'คุณผ่านวันยากๆ มาได้ตั้งหลายครั้งแล้ว วันนี้เองก็จะค่อยๆ คลี่คลายไปเช่นกัน 🌈',
+      en: 'You have weathered difficult days before, and this one will gently soften too 🌈',
+    },
+    {
+      th: 'ปล่อยให้ตัวเองได้รู้สึกอย่างเต็มที่ แล้ววางความกดดันลงข้างๆ ตัวสักพักนะ 🍃',
+      en: 'Let yourself feel what you feel, and set the heavy pressure down for a while 🍃',
+    },
+    {
+      th: 'บางวันไม่ต้องหาคำตอบให้ทุกเรื่อง แค่กอดตัวเองไว้แน่นๆ ก็พอแล้ว 🐾',
+      en: 'Some days don’t need answers — holding yourself with kindness is enough 🐾',
+    },
+    {
+      th: 'รอยร้าวเล็กๆ บนหัวใจ มักเป็นช่องทางให้แสงอุ่นๆ ส่องเข้ามาได้เสมอ 🌤️',
+      en: 'Even small cracks in a tired heart let soft, healing light find its way in 🌤️',
+    },
+    {
+      th: 'ขอบคุณที่ยังอดทนและอยู่ตรงนี้ แม้ในวันที่หัวใจรู้สึกหนักกว่าปกตินะ 💜',
+      en: 'Thank you for staying here and hanging on, even when your heart feels heavy 💜',
+    },
+    {
+      th: 'ขอให้เสียงฝนในใจค่อยๆ เบาลง และแทนที่ด้วยความอุ่นสบายในเร็ววันนะ 🕯️',
+      en: 'May the storm inside soften soon and give way to quiet, steady warmth 🕯️',
+    },
+    {
+      th: 'ไม่ต้องรีบยิ้มให้ใครเห็น แค่ดูแลหัวใจตัวเองให้ปลอดภัยและอุ่นใจก็พอ 🏡',
+      en: 'No need to force a smile for anyone — just keep your own heart safe and warm 🏡',
+    },
+    {
+      th: 'หลังพายุสงบ ดอกไม้เล็กๆ มักผลิบานเสมอ เชื่อในจังหวะเวลาของตัวเองนะ 🌱',
+      en: 'After every storm, little blossoms still find their way — trust your gentle pace 🌱',
+    },
+  ],
+};
+
+const MOOD_QUOTE_THEME_OFFSET: Record<MoodScrapbookThemeId, number> = {
+  mood_sunny: 0,
+  mood_calm: 4,
+  mood_night_rest: 9,
+  mood_rainy_hug: 13,
+};
+
+function computeGcd(a: number, b: number): number {
+  let x = Math.abs(a);
+  let y = Math.abs(b);
+  while (y !== 0) {
+    const temp = y;
+    y = x % y;
+    x = temp;
+  }
+  return x || 1;
+}
+
+/**
+ * Converts a YYYY-MM-DD dateKey into a monotonic day index (UTC days since epoch)
+ * so consecutive calendar days always step deterministically without colliding.
+ */
+function getDateSeedDayIndex(dateKey: string): number {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateKey.trim());
+  if (match) {
+    const year = Number(match[1]);
+    const month = Number(match[2]);
+    const day = Number(match[3]);
+    if (Number.isFinite(year) && Number.isFinite(month) && Number.isFinite(day)) {
+      return Math.floor(Date.UTC(year, month - 1, day) / 86_400_000);
+    }
+  }
+  let hash = 0;
+  for (let i = 0; i < dateKey.length; i++) {
+    hash = (hash * 31 + dateKey.charCodeAt(i)) | 0;
+  }
+  return Math.abs(hash);
+}
+
+/**
+ * Deterministic date-seeded healing quote selector.
+ * Uses a coprime stride over UTC day index so any consecutive window of N days
+ * (e.g. a full 7-day week or 16-day stretch) visits every quote without repeats,
+ * while always returning the exact same quote for a given (dateKey, moodThemeId).
+ */
+function getDiaryHealingQuote(
+  moodThemeId: MoodScrapbookThemeId,
+  dateKey: string,
+  language: 'th' | 'en'
+): string {
+  const pool = DIARY_HEALING_QUOTES[moodThemeId] || DIARY_HEALING_QUOTES.mood_calm;
+  const len = pool.length;
+  if (len === 0) {
+    const fallback = MOOD_THEME_META[moodThemeId] || MOOD_THEME_META.mood_calm;
+    return language === 'en' ? fallback.healingQuoteEn : fallback.healingQuoteTh;
+  }
+  const dayIndex = getDateSeedDayIndex(dateKey);
+  const strideCandidates = [7, 11, 5, 13, 3, 1];
+  const stride = strideCandidates.find((c) => c < len && computeGcd(c, len) === 1) ?? 1;
+  const themeOffset = MOOD_QUOTE_THEME_OFFSET[moodThemeId] ?? 0;
+  const quoteIdx = (((dayIndex * stride + themeOffset) % len) + len) % len;
+  const picked = pool[quoteIdx];
+  return language === 'en' ? picked.en : picked.th;
+}
+
 const RAINY_MOOD_TAG_PATTERN =
   /เศร้า|เครียด|กังวล|ท้อ|กดดัน|ร้องไห้|นอยด์|เสียใจ|หงุดหงิด|เหงา|sad|stress|anxious|worry|overwhelm|cry|down|lonely|upset/i;
 const REST_TIRED_TAG_PATTERN =
@@ -2801,7 +3138,7 @@ export const DailyDiaryView: React.FC<DailyDiaryViewProps> = ({
     ctx.font = isMagazine
       ? '600 22px "Fraunces", "IBM Plex Sans Thai", serif'
       : '600 22px "IBM Plex Sans Thai", sans-serif';
-    const quoteText = isEn ? targetMoodMetaTheme.healingQuoteEn : targetMoodMetaTheme.healingQuoteTh;
+    const quoteText = getDiaryHealingQuote(targetResolvedMoodThemeId, targetDate, language);
     const quoteLines = splitWrappedLines(ctx, quoteText, healW - 210, 2);
     const startTextY = quoteLines.length === 1 ? healY + healH / 2 + 8 : healY + healH / 2 - 7;
     quoteLines.forEach((ln, idx) => {
@@ -5182,7 +5519,7 @@ export const DailyDiaryView: React.FC<DailyDiaryViewProps> = ({
                   isMagazine ? 'font-display' : ''
                 }`}
               >
-                {isEn ? activeMoodMeta.healingQuoteEn : activeMoodMeta.healingQuoteTh}
+                {getDiaryHealingQuote(resolvedMoodThemeId, selectedDate, language)}
               </p>
             </div>
 
