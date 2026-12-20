@@ -138,6 +138,7 @@ import {
   type FamilyParkCelebration,
 } from './components/CatSanctuaryView';
 import { MoreHubView } from './components/MoreHubView';
+import { FamilyMembersStatusModal } from './components/FamilyMemberStatusWidgets';
 import { OnboardingModal } from './components/OnboardingModal';
 import { FirstTimeFontSizeModal } from './components/FirstTimeFontSizeModal';
 import {
@@ -474,6 +475,12 @@ export default function App() {
   const [plannerDirectView, setPlannerDirectView] = useState<DirectFeatureHeaderConfig | null>(
     null
   );
+  const [incomingFamilyCheer, setIncomingFamilyCheer] = useState<{
+    latest: FamilyCheerMessage;
+    extraCount: number;
+  } | null>(null);
+  const [sendingHugBack, setSendingHugBack] = useState(false);
+  const [familyMembersModalOpen, setFamilyMembersModalOpen] = useState(false);
   const [catteryLaunchTab, setCatteryLaunchTab] = useState<
     'active' | 'overview' | 'hallOfFame' | 'catdex' | null
   >(null);
@@ -1494,32 +1501,17 @@ export default function App() {
 
     if (newlyArrivedForMe.length > 0) {
       const latest = newlyArrivedForMe[0];
-      const isHug =
-        latest.type === 'hug' || latest.emoji === '🫂' || latest.emoji === '🤍';
-      const extraSuffix =
-        newlyArrivedForMe.length > 1 ? ` (+${newlyArrivedForMe.length - 1})` : '';
-      const isEnLang = state.language === 'en';
-      const toastTitle = isHug
-        ? isEnLang
-          ? `${latest.fromName} sent you a warm hug 🤍${extraSuffix}`
-          : `${latest.fromName} ส่งกอดให้คุณ 🤍${extraSuffix}`
-        : isEnLang
-        ? `${latest.fromName} sent you a cheer ${latest.emoji || '💛'}${extraSuffix}`
-        : `${latest.fromName} ส่งกำลังใจให้คุณ ${latest.emoji || '💛'}${extraSuffix}`;
-      showActionToast(toastTitle, latest.message, 'autolink', {
-        label: isEnLang ? 'Family Space' : 'ดูพื้นที่ครอบครัว',
-        onClick: openFamilyManagement,
-      });
+      setIncomingFamilyCheer((prev) => ({
+        latest,
+        extraCount: (prev ? prev.extraCount + 1 : 0) + (newlyArrivedForMe.length - 1),
+      }));
     }
   }, [
     activeFamilyRoom?.roomId,
     activeFamilyRoom?.cheers,
     effectiveFamilyUid,
     markFamilyCheersSeen,
-    openFamilyManagement,
-    showActionToast,
     state.customDayStart,
-    state.language,
   ]);
 
   // Live Firestore subscription for Host's Pending Join Requests queue
@@ -3904,6 +3896,7 @@ export default function App() {
     onboardingModalOpen,
     onboardingSessionMode,
     initialFontModalOpen,
+    familyMembersModalOpen,
     privacyOpen,
     activeNotification,
     activeGoalReminder,
@@ -3935,6 +3928,7 @@ export default function App() {
     onboardingModalOpen,
     onboardingSessionMode,
     initialFontModalOpen,
+    familyMembersModalOpen,
     privacyOpen,
     activeNotification,
     activeGoalReminder,
@@ -3993,6 +3987,10 @@ export default function App() {
     }
     if (s.initialFontModalOpen) {
       setInitialFontModalOpen(false);
+      return true;
+    }
+    if (s.familyMembersModalOpen) {
+      setFamilyMembersModalOpen(false);
       return true;
     }
     if (s.privacyOpen) {
@@ -5205,7 +5203,13 @@ export default function App() {
               familyRoom={activeFamilyRoom}
               currentFamilyUid={effectiveFamilyUid}
               todayKey={todayKey}
-              onOpenFamilySpace={openFamilyManagement}
+              onOpenFamilySpace={() => {
+                if (activeFamilyRoom) {
+                  setFamilyMembersModalOpen(true);
+                } else {
+                  openFamilyManagement();
+                }
+              }}
               onSendFamilyCheer={handleSendFamilyCheer}
               onOpenSearch={() => setGlobalSearchOpen(true)}
               onOpenDiary={() =>
@@ -5319,6 +5323,130 @@ export default function App() {
           </button>
         </div>
       )}
+
+      {/* Persistent Incoming Family Hug / Cheer Card (Full text, larger typography, stays visible until user interacts) */}
+      {incomingFamilyCheer && !isCatRevealActive && (() => {
+        const { latest, extraCount } = incomingFamilyCheer;
+        const isHug =
+          latest.type === 'hug' || latest.emoji === '🫂' || latest.emoji === '🤍';
+        const extraSuffix = extraCount > 0 ? ` (+${extraCount})` : '';
+        const cardTitle = isHug
+          ? isEn
+            ? `${latest.fromName} sent you a warm hug 🤍${extraSuffix}`
+            : `${latest.fromName} ส่งกอดให้คุณ 🤍${extraSuffix}`
+          : isEn
+          ? `${latest.fromName} sent you a cheer ${latest.emoji || '💛'}${extraSuffix}`
+          : `${latest.fromName} ส่งกำลังใจให้คุณ ${latest.emoji || '💛'}${extraSuffix}`;
+
+        return (
+          <div
+            key={latest.id}
+            role="status"
+            aria-live="polite"
+            className="fixed bottom-24 md:bottom-6 left-4 right-4 sm:left-auto sm:right-6 sm:w-[400px] z-[62] rounded-3xl p-4 sm:p-5 shadow-2xl border-2 border-[#E6B2C4] dark:border-[#C4557A]/50 bg-[#FFF9FB] dark:bg-[#231820] text-[#1A2620] dark:text-[#F6EFF3] toast-slide-up space-y-3"
+          >
+            {/* Header Row: Warm Icon + Full Title + Close Button */}
+            <div className="flex items-start gap-3">
+              <div
+                aria-hidden="true"
+                className="w-10 h-10 rounded-2xl bg-[#FCE7EF] dark:bg-[#3A202D] border border-[#EAB8CA]/70 dark:border-[#C4557A]/40 flex items-center justify-center text-xl shrink-0"
+              >
+                {isHug ? '🤍' : latest.emoji || '💛'}
+              </div>
+              <div className="min-w-0 flex-1 pt-0.5">
+                <div className="text-[15px] sm:text-base font-bold leading-snug text-[#7E2D49] dark:text-[#F7B6CC] whitespace-normal break-words">
+                  {cardTitle}
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIncomingFamilyCheer(null)}
+                aria-label={isEn ? 'Close notification' : 'ปิดการแจ้งเตือน'}
+                className="min-w-[36px] min-h-[36px] -mt-1 -mr-1 rounded-xl flex items-center justify-center text-[#7E2D49]/70 dark:text-[#F4B4CA]/75 hover:bg-black/6 dark:hover:bg-white/10 shrink-0 transition-colors"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {/* Full Unclipped Encouragement Message */}
+            {latest.message && (
+              <div className="rounded-2xl bg-white/90 dark:bg-white/[0.07] border border-[#F0C9D7]/70 dark:border-white/10 px-3.5 py-3 text-[13.5px] sm:text-sm leading-relaxed text-[#24302A] dark:text-[#F1E8ED] whitespace-pre-wrap break-words">
+                {latest.message}
+              </div>
+            )}
+
+            {/* Action Buttons: Send Hug Back + Received + Family Space */}
+            <div className="flex flex-wrap items-center gap-2 pt-0.5">
+              {latest.fromUid && (
+                <button
+                  type="button"
+                  disabled={sendingHugBack}
+                  onClick={async () => {
+                    if (sendingHugBack) return;
+                    setSendingHugBack(true);
+                    try {
+                      await handleSendFamilyCheer({
+                        toUid: latest.fromUid,
+                        toName: latest.fromName,
+                        type: 'hug',
+                        emoji: '🤍',
+                        message: isEn
+                          ? `Sending a warm hug back to ${latest.fromName} 🤍 Thank you for the support!`
+                          : `ส่งกอดกลับให้ ${latest.fromName} นะ 🤍 ขอบคุณสำหรับกำลังใจมากๆ`,
+                      });
+                    } finally {
+                      setSendingHugBack(false);
+                      setIncomingFamilyCheer(null);
+                    }
+                  }}
+                  className="min-h-[40px] px-3.5 rounded-xl bg-[#C4557A] hover:bg-[#AA4366] disabled:opacity-60 text-white text-xs sm:text-[13px] font-semibold inline-flex items-center justify-center gap-1.5 shadow-xs transition-colors whitespace-nowrap"
+                >
+                  <span>
+                    {sendingHugBack
+                      ? isEn
+                        ? 'Sending...'
+                        : 'กำลังส่ง...'
+                      : isEn
+                      ? 'Send Hug Back 🤍'
+                      : 'ส่งกอดกลับ 🤍'}
+                  </span>
+                </button>
+              )}
+
+              <button
+                type="button"
+                onClick={() => setIncomingFamilyCheer(null)}
+                className="min-h-[40px] px-3.5 rounded-xl bg-white dark:bg-white/10 border border-[#E6B2C4] dark:border-white/15 hover:bg-[#FCEEF3] dark:hover:bg-white/15 text-[#7E2D49] dark:text-[#F6BFD2] text-xs sm:text-[13px] font-semibold inline-flex items-center justify-center gap-1 transition-colors whitespace-nowrap"
+              >
+                <span>{isEn ? 'Received 🤍' : 'รับกอดแล้ว 🤍'}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setIncomingFamilyCheer(null);
+                  openFamilyManagement();
+                }}
+                className="min-h-[40px] px-3 rounded-xl bg-[#2F6B4F]/10 hover:bg-[#2F6B4F]/16 dark:bg-[#7AC49D]/15 dark:hover:bg-[#7AC49D]/22 text-[#2F6B4F] dark:text-[#8AD4AD] text-xs sm:text-[13px] font-semibold inline-flex items-center justify-center gap-1 transition-colors whitespace-nowrap"
+              >
+                <span>{isEn ? 'Family Space →' : 'ดูพื้นที่ครอบครัว →'}</span>
+              </button>
+            </div>
+          </div>
+        );
+      })()}
+
+      {/* Family Members Status Bottom Sheet (opened from More -> Family tile when user has a family home) */}
+      <FamilyMembersStatusModal
+        isOpen={familyMembersModalOpen}
+        onClose={() => setFamilyMembersModalOpen(false)}
+        familyRoom={activeFamilyRoom}
+        currentFamilyUid={effectiveFamilyUid}
+        todayKey={todayKey}
+        language={state.language}
+        onSendFamilyCheer={handleSendFamilyCheer}
+        onOpenFamilyManage={openFamilyManagement}
+      />
 
       {/* Compact Older-Sister Speech Bubble Reminder (2 small buttons only) */}
       {activeGoalReminder && !activeNotification && !isRestDayToday && (
