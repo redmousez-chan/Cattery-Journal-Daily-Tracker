@@ -112,6 +112,7 @@ import { UnifiedSwipeCard } from './UnifiedSwipeCard';
 import { UnifiedGoalCard } from './UnifiedGoalCard';
 import { HomeGoalQuickModal, type HomeGoalModalTarget } from './HomeGoalQuickModal';
 import { TodayGoalsDeck, type TodayGoalDeckItem } from './TodayGoalsDeck';
+import { FamilyCareCompactCard } from './FamilyMemberStatusWidgets';
 import { normalizeAppFontSize } from './FirstTimeFontSizeModal';
 import {
   HEALTH_DIARY_NOTE_TAG,
@@ -1413,6 +1414,15 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               );
             })()}
 
+            {/* Compact Family Care Alert (when another member is on Rest Day or stressed/tired today) */}
+            <FamilyCareCompactCard
+              familyRoom={familyRoom}
+              currentFamilyUid={currentFamilyUid}
+              todayKey={todayKey}
+              language={state.language}
+              onSendFamilyCheer={onSendFamilyCheer}
+            />
+
             {/* Calm Zero-Pressure Quick Actions for Rest Day */}
             <div className="space-y-2.5">
               <div className={`grid gap-2.5 ${onOpenVoiceNote ? 'grid-cols-2 sm:grid-cols-3' : 'grid-cols-2'}`}>
@@ -2112,6 +2122,17 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                   {homeSisterTeaser}
                 </p>
               </button>
+
+              {/* Compact Family Care Alert (when another member is on Rest Day or stressed/tired today) */}
+              {!customizeMode && (
+                <FamilyCareCompactCard
+                  familyRoom={familyRoom}
+                  currentFamilyUid={currentFamilyUid}
+                  todayKey={todayKey}
+                  language={state.language}
+                  onSendFamilyCheer={onSendFamilyCheer}
+                />
+              )}
 
               {/* Row 3: Paired Primary Buttons (Side-by-side in Standard, Auto-Stacked Vertical in Senior Mode) */}
               {!customizeMode && (

@@ -5053,6 +5053,7 @@ export default function App() {
             currentFamilyUid={effectiveFamilyUid}
             familyParkCelebration={familyParkCelebration}
             onOpenFamilyManage={openFamilyManagement}
+            onSendFamilyCheer={handleSendFamilyCheer}
             onCareFamilyCat={handleCareFamilyCat}
             onCareFamilyGoalCat={handleCareFamilyGoalCat}
             onUpdateFamilyGoalCat={handleUpdateFamilyGoalCat}
@@ -5069,6 +5070,11 @@ export default function App() {
           <ErrorBoundary variant="section" language={state.language} sectionLabel={isEn ? 'More (All Features)' : 'เพิ่มเติม (เมนูทั้งหมด)'}>
             <MoreHubView
               language={state.language}
+              familyRoom={activeFamilyRoom}
+              currentFamilyUid={effectiveFamilyUid}
+              todayKey={todayKey}
+              onOpenFamilySpace={openFamilyManagement}
+              onSendFamilyCheer={handleSendFamilyCheer}
               onOpenSearch={() => setGlobalSearchOpen(true)}
               onOpenDiary={() =>
                 openPlannerTarget(
@@ -6139,6 +6145,9 @@ export default function App() {
         userName={state.userName || cloudUser?.displayName || ''}
         firstActiveDate={state.firstActiveDate}
         isDemoMode={isDemoMode}
+        familyRoom={activeFamilyRoom}
+        currentFamilyUid={effectiveFamilyUid}
+        onSendFamilyCheer={handleSendFamilyCheer}
         initialPeriod={assistantPeriod}
         initialMorningTab={assistantMorningTab}
         todayLog={todayLog}

@@ -1,0 +1,339 @@
+import React, { useEffect, useState } from 'react';
+import { Heart, Settings, X } from 'lucide-react';
+import type { AppLanguage, FamilyRoom } from '../types/journal';
+import {
+  buildFamilyWarmHugPayload,
+  getApprovedFamilyMembersStatus,
+  getMembersNeedingWarmthToday,
+  type ResolvedFamilyMemberStatus,
+} from '../utils/familyMemberStatus';
+
+export interface FamilyCheerSenderInput {
+  emoji: string;
+  message: string;
+  toUid?: string;
+  toName?: string;
+  goalTitle?: string;
+  fromUid?: string;
+  fromName?: string;
+}
+
+/**
+ * Compact warm care card for the Daily Sister card (Dashboard) and Daily Sister Modal.
+ * Shown ONLY when another approved family member has an active Rest Day or stressed/tired mood TODAY
+ * (strictly honoring each member's privacy switches).
+ */
+export const FamilyCareCompactCard: React.FC<{
+  familyRoom?: FamilyRoom | null;
+  currentFamilyUid?: string;
+  todayKey: string;
+  language?: AppLanguage;
+  onSendFamilyCheer?: (input: FamilyCheerSenderInput) => Promise<void> | void;
+}> = ({
+  familyRoom = null,
+  currentFamilyUid = '',
+  todayKey,
+  language = 'th',
+  onSendFamilyCheer,
+}) => {
+  const isEn = language === 'en';
+  const [sentMap, setSentMap] = useState<Record<string, boolean>>({});
+
+  const membersNeedingWarmth = getMembersNeedingWarmthToday(
+    familyRoom,
+    todayKey,
+    currentFamilyUid,
+    language
+  );
+
+  if (!familyRoom || membersNeedingWarmth.length === 0) return null;
+
+  const formatWarmthLine = (s: ResolvedFamilyMemberStatus): string => {
+    const name = s.member.displayName;
+    const moodPart =
+      s.canShowMood && (s.moodShortLabel || s.moodEmoji)
+        ? `${s.moodShortLabel || ''}${s.moodShortLabel && s.moodEmoji ? ' ' : ''}${s.moodEmoji || ''}`.trim()
+        : '';
+
+    if (isEn) {
+      if (s.isRestingToday && moodPart) {
+        return `${name} is taking a Rest Day today (${moodPart}) · Feel free to check in or send a warm hug.`;
+      }
+      if (s.isRestingToday) {
+        return `${name} is taking a Rest Day today 🍃 · Feel free to check in or send a warm hug.`;
+      }
+      return `${name} seems ${moodPart || 'a bit tired'} today · Send a gentle hug or check in on them.`;
+    }
+
+    if (s.isRestingToday && moodPart) {
+      return `${name} วันนี้กำลังพักใจอยู่ (${moodPart}) · ลองถามไถ่หรือส่งกำลังใจให้กันได้นะ`;
+    }
+    if (s.isRestingToday) {
+      return `${name} วันนี้กำลังพักใจอยู่ 🍃 · ลองถามไถ่หรือส่งกำลังใจให้กันได้นะ`;
+    }
+    return `${name} วันนี้ดู${moodPart || 'เหนื่อยล้า 🥺'} · ลองถามไถ่หรือส่งกำลังใจให้กันได้นะ`;
+  };
+
+  const handleSendHug = async (s: ResolvedFamilyMemberStatus) => {
+    if (!onSendFamilyCheer) return;
+    const payload = buildFamilyWarmHugPayload(s, language);
+    await onSendFamilyCheer(payload);
+    setSentMap((prev) => ({ ...prev, [s.member.uid]: true }));
+    window.setTimeout(() => {
+      setSentMap((prev) => ({ ...prev, [s.member.uid]: false }));
+    }, 3200);
+  };
+
+  return (
+    <div className="space-y-2">
+      {membersNeedingWarmth.map((status) => {
+        const wasSent = Boolean(sentMap[status.member.uid]);
+        return (
+          <div
+            key={status.member.uid}
+            className="rounded-2xl bg-gradient-to-r from-[#FFF7F1] via-[#FFFBF6] to-[#F2FAF5] dark:from-[#261D18] dark:via-[#221B17] dark:to-[#15231C] border border-amber-300/50 dark:border-amber-500/25 px-3.5 py-2.5 flex flex-wrap sm:flex-nowrap items-center justify-between gap-2.5"
+          >
+            <div className="flex items-start gap-2.5 min-w-0 flex-1">
+              <span
+                className="w-8 h-8 rounded-xl bg-white dark:bg-[#141D18] border border-amber-300/40 dark:border-white/10 text-base flex items-center justify-center shrink-0 mt-0.5 shadow-2xs"
+                aria-hidden="true"
+              >
+                {status.member.avatarEmoji || '🐱'}
+              </span>
+              <p className="text-xs sm:text-[13px] font-medium text-[#3D2E24] dark:text-[#F0E6DE] leading-snug break-words">
+                {formatWarmthLine(status)}
+              </p>
+            </div>
+
+            {onSendFamilyCheer && (
+              <button
+                type="button"
+                onClick={() => void handleSendHug(status)}
+                className={`min-h-[36px] px-3 rounded-xl text-xs font-semibold inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 transition-all active:scale-[0.97] cursor-pointer ${
+                  wasSent
+                    ? 'bg-[#2F6B4F]/15 text-[#2F6B4F] dark:text-[#86CFA9] border border-[#2F6B4F]/30'
+                    : 'bg-white dark:bg-[#141D18] border border-rose-400/40 text-rose-600 dark:text-rose-300 hover:bg-rose-50 dark:hover:bg-rose-950/35 shadow-2xs'
+                }`}
+              >
+                <Heart className="w-3.5 h-3.5 shrink-0" />
+                <span>
+                  {wasSent
+                    ? isEn
+                      ? 'Hug Sent ✓'
+                      : 'ส่งกำลังใจแล้ว ✓'
+                    : isEn
+                    ? 'Send Hug'
+                    : 'ส่งกอด / ส่งกำลังใจ'}
+                </span>
+              </button>
+            )}
+          </div>
+        );
+      })}
+    </div>
+  );
+};
+
+/**
+ * Pop-up / Bottom Sheet showing every approved family member's avatar, nickname,
+ * today's mood emoji/label (if shared), 🍃 Rest Day pill (if shared & active today),
+ * and an instant "Send Hug / Cheer" button beside each member.
+ */
+export const FamilyMembersStatusModal: React.FC<{
+  isOpen: boolean;
+  onClose: () => void;
+  familyRoom: FamilyRoom | null;
+  currentFamilyUid?: string;
+  todayKey: string;
+  language?: AppLanguage;
+  onSendFamilyCheer?: (input: FamilyCheerSenderInput) => Promise<void> | void;
+  onOpenFamilyManage?: () => void;
+}> = ({
+  isOpen,
+  onClose,
+  familyRoom,
+  currentFamilyUid = '',
+  todayKey,
+  language = 'th',
+  onSendFamilyCheer,
+  onOpenFamilyManage,
+}) => {
+  const isEn = language === 'en';
+  const [sentMap, setSentMap] = useState<Record<string, boolean>>({});
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isOpen, onClose]);
+
+  if (!isOpen || !familyRoom) return null;
+
+  const membersStatus = getApprovedFamilyMembersStatus(
+    familyRoom,
+    todayKey,
+    currentFamilyUid,
+    language
+  );
+
+  const handleSendCheer = async (s: ResolvedFamilyMemberStatus) => {
+    if (!onSendFamilyCheer) return;
+    const payload = buildFamilyWarmHugPayload(s, language);
+    await onSendFamilyCheer(payload);
+    setSentMap((prev) => ({ ...prev, [s.member.uid]: true }));
+    window.setTimeout(() => {
+      setSentMap((prev) => ({ ...prev, [s.member.uid]: false }));
+    }, 2800);
+  };
+
+  return (
+    <div
+      className="fixed inset-0 z-[75] bg-black/45 backdrop-blur-[2px] flex items-end sm:items-center justify-center p-0 sm:p-4"
+      role="dialog"
+      aria-modal="true"
+      aria-label={isEn ? 'Family Members Status' : 'สถานะสมาชิกในบ้าน'}
+      onClick={onClose}
+    >
+      <div
+        className="w-full sm:max-w-md rounded-t-3xl sm:rounded-3xl bg-white dark:bg-[#17211C] border border-black/10 dark:border-white/12 shadow-2xl overflow-hidden max-h-[85vh] flex flex-col"
+        onClick={(e) => e.stopPropagation()}
+      >
+        {/* Header */}
+        <div className="px-4 py-3.5 border-b border-black/6 dark:border-white/10 flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2 min-w-0">
+            <span className="text-lg shrink-0" aria-hidden="true">
+              🏡
+            </span>
+            <div className="min-w-0">
+              <h3 className="text-sm sm:text-base font-bold text-[#1A2620] dark:text-white truncate">
+                {familyRoom.roomName}
+              </h3>
+              <p className="text-[11px] text-[#5E6B63] dark:text-[#98A69D]">
+                {isEn
+                  ? `${membersStatus.length} members · Today's mood & Rest Day`
+                  : `สมาชิก ${membersStatus.length} คน · อารมณ์และวันพักใจวันนี้`}
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label={isEn ? 'Close' : 'ปิด'}
+            className="min-w-[36px] min-h-[36px] rounded-xl flex items-center justify-center text-[#5E6B63] hover:bg-black/5 dark:hover:bg-white/10 transition-colors shrink-0"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+
+        {/* Members list */}
+        <div className="p-4 space-y-2.5 overflow-y-auto">
+          {membersStatus.map((status) => {
+            const { member, isSelf, canShowMood, moodEmoji, moodShortLabel, isRestingToday } =
+              status;
+            const wasSent = Boolean(sentMap[member.uid]);
+            return (
+              <div
+                key={member.uid}
+                className={`rounded-2xl p-3 border flex items-center justify-between gap-2.5 ${
+                  isRestingToday
+                    ? 'bg-emerald-50/75 dark:bg-emerald-950/25 border-emerald-300/45 dark:border-emerald-500/25'
+                    : 'bg-[#FAF8F4] dark:bg-white/[0.04] border-black/6 dark:border-white/10'
+                }`}
+              >
+                <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                  <div className="w-10 h-10 rounded-2xl bg-white dark:bg-[#101714] border border-black/8 dark:border-white/10 text-xl flex items-center justify-center shrink-0">
+                    {member.avatarEmoji || '🐱'}
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-1.5 min-w-0">
+                      <span className="text-sm font-semibold text-[#1A2620] dark:text-white truncate">
+                        {member.displayName}
+                      </span>
+                      {isSelf && (
+                        <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded-md bg-[#2F6B4F]/12 text-[#2F6B4F] dark:text-[#7AC49D] shrink-0">
+                          {isEn ? 'You' : 'คุณ'}
+                        </span>
+                      )}
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-1.5 mt-1 text-[11px] text-[#5E6B63] dark:text-[#98A69D]">
+                      {isRestingToday && (
+                        <span className="inline-flex items-center gap-0.5 px-2 py-0.5 rounded-md bg-emerald-500/15 text-emerald-800 dark:text-emerald-300 font-semibold whitespace-nowrap">
+                          🍃 {isEn ? 'Rest Day' : 'พักใจ'}
+                        </span>
+                      )}
+                      {canShowMood && (moodEmoji || moodShortLabel) && (
+                        <span className="inline-flex items-center gap-1 whitespace-nowrap font-medium text-[#2E3C34] dark:text-[#D5E1DA]">
+                          {moodEmoji && <span>{moodEmoji}</span>}
+                          {moodShortLabel && <span>{moodShortLabel}</span>}
+                        </span>
+                      )}
+                      {!isRestingToday && !canShowMood && (
+                        <span className="opacity-75">
+                          {member.privacy?.shareMood
+                            ? isEn
+                              ? 'No check-in yet today'
+                              : 'ยังไม่เช็กอินวันนี้'
+                            : isEn
+                            ? 'Status kept private'
+                            : 'เก็บสถานะไว้ส่วนตัว'}
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                </div>
+
+                {onSendFamilyCheer && (
+                  <button
+                    type="button"
+                    onClick={() => void handleSendCheer(status)}
+                    className={`min-h-[34px] px-2.5 rounded-xl text-[11px] font-semibold inline-flex items-center justify-center gap-1 whitespace-nowrap shrink-0 transition-all active:scale-[0.97] cursor-pointer ${
+                      wasSent
+                        ? 'bg-[#2F6B4F]/15 text-[#2F6B4F] dark:text-[#86CFA9] border border-[#2F6B4F]/30'
+                        : 'bg-white dark:bg-[#101714] border border-rose-400/35 text-rose-600 dark:text-rose-300 hover:bg-rose-50 dark:hover:bg-rose-950/35'
+                    }`}
+                  >
+                    <Heart className="w-3 h-3 shrink-0" />
+                    <span>
+                      {wasSent
+                        ? isEn
+                          ? 'Sent ✓'
+                          : 'ส่งแล้ว ✓'
+                        : isSelf
+                        ? isEn
+                          ? 'Cheer Home'
+                          : 'ส่งกำลังใจ'
+                        : isEn
+                        ? 'Send Hug'
+                        : 'ส่งกอด'}
+                    </span>
+                  </button>
+                )}
+              </div>
+            );
+          })}
+        </div>
+
+        {/* Footer action */}
+        {onOpenFamilyManage && (
+          <div className="px-4 py-3 border-t border-black/6 dark:border-white/10 bg-[#FAF8F4]/70 dark:bg-[#111915]">
+            <button
+              type="button"
+              onClick={() => {
+                onClose();
+                onOpenFamilyManage();
+              }}
+              className="w-full min-h-[40px] px-3.5 rounded-xl bg-white dark:bg-[#17211C] border border-black/10 dark:border-white/12 hover:border-[#2F6B4F] text-xs font-semibold text-[#1A2620] dark:text-[#EDF2EE] inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+            >
+              <Settings className="w-3.5 h-3.5 text-[#2F6B4F] dark:text-[#7AC49D]" />
+              <span>{isEn ? 'Manage Family Space & Privacy' : 'จัดการพื้นที่ครอบครัวและตั้งค่าความเป็นส่วนตัว'}</span>
+            </button>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+};

@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
   BarChart3,
   BookMarked,
@@ -6,7 +6,9 @@ import {
   CalendarClock,
   Cat,
   CheckSquare,
+  ChevronRight,
   FolderKanban,
+  Heart,
   HeartPulse,
   HelpCircle,
   MessageCircleHeart,
@@ -21,10 +23,22 @@ import {
   Wallet,
 } from 'lucide-react';
 import { PageTipBanner } from './PageTipBanner';
-import type { AppLanguage } from '../types/journal';
+import type { FamilyCheerSenderInput } from './FamilyMemberStatusWidgets';
+import {
+  buildFamilyWarmHugPayload,
+  countMembersRestingToday,
+  getApprovedFamilyMembersStatus,
+  type ResolvedFamilyMemberStatus,
+} from '../utils/familyMemberStatus';
+import type { AppLanguage, FamilyRoom } from '../types/journal';
 
 export interface MoreHubViewProps {
   language: AppLanguage;
+  familyRoom?: FamilyRoom | null;
+  currentFamilyUid?: string;
+  todayKey?: string;
+  onOpenFamilySpace?: () => void;
+  onSendFamilyCheer?: (input: FamilyCheerSenderInput) => Promise<void> | void;
   onOpenSearch: () => void;
   onOpenDiary: () => void;
   onOpenShoppingList: () => void;
@@ -64,6 +78,11 @@ interface FeatureSection {
 
 export const MoreHubView: React.FC<MoreHubViewProps> = ({
   language,
+  familyRoom = null,
+  currentFamilyUid = '',
+  todayKey = '',
+  onOpenFamilySpace,
+  onSendFamilyCheer,
   onOpenSearch,
   onOpenDiary,
   onOpenShoppingList,
@@ -85,6 +104,29 @@ export const MoreHubView: React.FC<MoreHubViewProps> = ({
   onCustomizeHome,
 }) => {
   const isEn = language === 'en';
+  const [sentCheerMap, setSentCheerMap] = useState<Record<string, boolean>>({});
+  const effectiveTodayKey = todayKey || new Date().toISOString().slice(0, 10);
+  const familyMembersStatus = getApprovedFamilyMembersStatus(
+    familyRoom,
+    effectiveTodayKey,
+    currentFamilyUid,
+    language
+  );
+  const familyRestingCount = countMembersRestingToday(familyRoom, effectiveTodayKey);
+
+  const handleQuickFamilyCheer = async (
+    e: React.MouseEvent,
+    status: ResolvedFamilyMemberStatus
+  ) => {
+    e.stopPropagation();
+    if (!onSendFamilyCheer) return;
+    const payload = buildFamilyWarmHugPayload(status, language);
+    await onSendFamilyCheer(payload);
+    setSentCheerMap((prev) => ({ ...prev, [status.member.uid]: true }));
+    window.setTimeout(() => {
+      setSentCheerMap((prev) => ({ ...prev, [status.member.uid]: false }));
+    }, 2800);
+  };
 
   const sections: FeatureSection[] = [
     {
@@ -305,6 +347,149 @@ export const MoreHubView: React.FC<MoreHubViewProps> = ({
             : 'ค้นหาบันทึก, แท็ก (#) และข้อมูลย้อนหลัง'}
         </span>
       </button>
+
+      {/* Family (ครอบครัว) Compact Status Card & Settings Entry */}
+      {onOpenFamilySpace && (
+        <section className="rounded-2xl bg-white dark:bg-[#17211C] border border-black/10 dark:border-white/12 shadow-2xs overflow-hidden">
+          <button
+            type="button"
+            onClick={onOpenFamilySpace}
+            className="w-full px-4 py-3.5 flex items-center justify-between gap-3 text-left hover:bg-black/[0.015] dark:hover:bg-white/[0.025] transition-colors cursor-pointer"
+          >
+            <div className="flex items-center gap-3 min-w-0 flex-1">
+              <span className="w-10 h-10 rounded-xl bg-amber-50 dark:bg-amber-950/45 text-xl flex items-center justify-center shrink-0">
+                🏡
+              </span>
+              <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <h2 className="text-[16px] sm:text-[17px] font-bold text-[#1A1A1A] dark:text-white leading-snug">
+                    {isEn ? 'Family' : 'ครอบครัว'}
+                  </h2>
+                  {familyRoom && (
+                    <span className="text-[11px] font-mono-num font-semibold px-2 py-0.5 rounded-md bg-[#EAF4EE] dark:bg-[#193024] text-[#2F6B4F] dark:text-[#7AC49D] whitespace-nowrap">
+                      {familyMembersStatus.length} {isEn ? 'members' : 'คน'}
+                    </span>
+                  )}
+                  {familyRestingCount > 0 && (
+                    <span className="text-[11px] font-mono-num font-semibold px-2 py-0.5 rounded-md bg-emerald-500/15 text-emerald-800 dark:text-emerald-300 whitespace-nowrap">
+                      🍃 {familyRestingCount}
+                    </span>
+                  )}
+                </div>
+                <p className="text-xs text-[#5E6B63] dark:text-[#98A69D] truncate mt-0.5">
+                  {familyRoom
+                    ? familyRoom.roomName
+                    : isEn
+                    ? 'Set up Family Space to share moods, Rest Days & warm hugs'
+                    : 'ตั้งค่าพื้นที่ครอบครัว เพื่อแชร์อารมณ์ วันพักใจ และส่งกำลังใจให้กัน'}
+                </p>
+              </div>
+            </div>
+            <span className="inline-flex items-center gap-1 text-xs font-semibold text-[#2F6B4F] dark:text-[#7AC49D] whitespace-nowrap shrink-0">
+              <span>{isEn ? 'Family Space' : 'พื้นที่ครอบครัว'}</span>
+              <ChevronRight className="w-4 h-4 shrink-0" />
+            </span>
+          </button>
+
+          {familyRoom && familyMembersStatus.length > 0 && (
+            <div className="border-t border-black/6 dark:border-white/8 divide-y divide-black/5 dark:divide-white/6">
+              {familyMembersStatus.map((status) => {
+                const { member, isSelf, canShowMood, moodEmoji, moodShortLabel, isRestingToday } =
+                  status;
+                const wasSent = Boolean(sentCheerMap[member.uid]);
+                return (
+                  <div
+                    key={member.uid}
+                    onClick={onOpenFamilySpace}
+                    role="button"
+                    tabIndex={0}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        onOpenFamilySpace();
+                      }
+                    }}
+                    className={`px-4 py-2.5 flex items-center justify-between gap-2.5 cursor-pointer transition-colors ${
+                      isRestingToday
+                        ? 'bg-emerald-50/45 dark:bg-emerald-950/15 hover:bg-emerald-50/80 dark:hover:bg-emerald-950/25'
+                        : 'hover:bg-black/[0.015] dark:hover:bg-white/[0.02]'
+                    }`}
+                  >
+                    <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                      <span className="w-8 h-8 rounded-xl bg-[#FAF8F4] dark:bg-[#101714] border border-black/8 dark:border-white/10 text-base flex items-center justify-center shrink-0">
+                        {member.avatarEmoji || '🐱'}
+                      </span>
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-1.5 min-w-0">
+                          <span className="text-xs sm:text-sm font-semibold text-[#1A2620] dark:text-[#EDF2EE] truncate">
+                            {member.displayName}
+                          </span>
+                          {isSelf && (
+                            <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded-md bg-[#2F6B4F]/12 text-[#2F6B4F] dark:text-[#7AC49D] shrink-0">
+                              {isEn ? 'You' : 'คุณ'}
+                            </span>
+                          )}
+                        </div>
+                        <div className="flex flex-wrap items-center gap-1.5 mt-0.5 text-[11px] text-[#5E6B63] dark:text-[#98A69D]">
+                          {isRestingToday && (
+                            <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md bg-emerald-500/15 text-emerald-800 dark:text-emerald-300 font-semibold whitespace-nowrap">
+                              🍃 {isEn ? 'Rest Day' : 'พักใจ'}
+                            </span>
+                          )}
+                          {canShowMood && (moodEmoji || moodShortLabel) && (
+                            <span className="inline-flex items-center gap-1 whitespace-nowrap">
+                              {moodEmoji && <span>{moodEmoji}</span>}
+                              {moodShortLabel && <span>{moodShortLabel}</span>}
+                            </span>
+                          )}
+                          {!isRestingToday && !canShowMood && (
+                            <span className="opacity-70">
+                              {member.privacy?.shareMood
+                                ? isEn
+                                  ? 'No check-in today'
+                                  : 'ยังไม่เช็กอินวันนี้'
+                                : isEn
+                                ? 'Private'
+                                : 'ส่วนตัว'}
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+
+                    {onSendFamilyCheer && (
+                      <button
+                        type="button"
+                        onClick={(e) => void handleQuickFamilyCheer(e, status)}
+                        className={`min-h-[34px] px-2.5 rounded-xl text-[11px] font-semibold inline-flex items-center justify-center gap-1 whitespace-nowrap shrink-0 transition-all active:scale-[0.97] cursor-pointer ${
+                          wasSent
+                            ? 'bg-[#2F6B4F]/15 text-[#2F6B4F] dark:text-[#86CFA9] border border-[#2F6B4F]/30'
+                            : 'bg-white dark:bg-[#101714] border border-rose-400/35 text-rose-600 dark:text-rose-300 hover:bg-rose-50 dark:hover:bg-rose-950/35'
+                        }`}
+                      >
+                        <Heart className="w-3 h-3 shrink-0" />
+                        <span>
+                          {wasSent
+                            ? isEn
+                              ? 'Sent ✓'
+                              : 'ส่งแล้ว ✓'
+                            : isSelf
+                            ? isEn
+                              ? 'Cheer'
+                              : 'ส่งกำลังใจ'
+                            : isEn
+                            ? 'Send Hug'
+                            : 'ส่งกอด'}
+                        </span>
+                      </button>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </section>
+      )}
 
       {/* Uniform 3-Column Feature Sections */}
       {sections.map((section) => (

@@ -1,6 +1,14 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { DismissibleHint } from './DismissibleHint';
 import {
+  FamilyMembersStatusModal,
+  type FamilyCheerSenderInput,
+} from './FamilyMemberStatusWidgets';
+import {
+  countMembersRestingToday,
+  getApprovedFamilyMembersStatus,
+} from '../utils/familyMemberStatus';
+import {
   AlertTriangle,
   ArrowDown,
   ArrowUp,
@@ -190,6 +198,7 @@ interface CatSanctuaryViewProps {
   currentFamilyUid?: string;
   familyParkCelebration?: FamilyParkCelebration | null;
   onOpenFamilyManage?: () => void;
+  onSendFamilyCheer?: (input: FamilyCheerSenderInput) => Promise<void> | void;
   onCareFamilyCat?: (secretId: SecretCatId, action: 'pet' | 'treat') => Promise<void>;
   onCareFamilyGoalCat?: (goalId: string, action: 'pet' | 'treat') => Promise<void>;
   onUpdateFamilyGoalCat?: (
@@ -268,9 +277,10 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
   onMoveSection,
   onResetLayout,
   familyRoom = null,
-  currentFamilyUid: _currentFamilyUid = '',
+  currentFamilyUid = '',
   familyParkCelebration = null,
   onOpenFamilyManage,
+  onSendFamilyCheer,
   onCareFamilyCat,
   onCareFamilyGoalCat,
   onUpdateFamilyGoalCat,
@@ -278,6 +288,7 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
   isPro = true,
   onRequestPro,
 }) => {
+  const [showFamilyMembersModal, setShowFamilyMembersModal] = useState(false);
   const isEn = language === 'en';
   const locale = isEn ? 'en-US' : 'th-TH';
   const t = getT(language);
@@ -1810,15 +1821,41 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
             <>
               {/* External Top Park Control Bar (positioned outside above the 16:9 park canvas) */}
               <div className="relative z-20 flex flex-wrap items-center justify-between gap-2 px-0.5 mb-2">
-                <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-2xl bg-white/95 dark:bg-[#17211C]/95 border border-black/8 dark:border-white/12 shadow-2xs max-w-[65%] sm:max-w-full">
-                  <span className="text-xs sm:text-sm shrink-0">🏡</span>
-                  <span className="text-xs sm:text-sm font-bold text-[#1A2620] dark:text-white truncate">
-                    {familyRoom.roomName}
-                  </span>
-                  <span className="text-[10px] sm:text-[11px] font-mono-num text-[#2F6B4F] dark:text-[#7AC49D] whitespace-nowrap shrink-0">
-                    · {Object.keys(familyRoom.members || {}).length} {isEn ? 'members' : 'คน'}
-                  </span>
-                </div>
+                {(() => {
+                  const approvedCount = getApprovedFamilyMembersStatus(
+                    familyRoom,
+                    todayKey,
+                    currentFamilyUid,
+                    language
+                  ).length;
+                  const restingCount = countMembersRestingToday(familyRoom, todayKey);
+                  return (
+                    <button
+                      type="button"
+                      onClick={() => setShowFamilyMembersModal(true)}
+                      aria-label={
+                        isEn
+                          ? 'View family members status and send cheers'
+                          : 'ดูสถานะสมาชิกในบ้านและส่งกำลังใจ'
+                      }
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 min-h-[38px] rounded-2xl bg-white/95 dark:bg-[#17211C]/95 hover:bg-white dark:hover:bg-[#1E2B24] border border-black/10 dark:border-white/15 hover:border-[#2F6B4F] shadow-2xs max-w-[70%] sm:max-w-full active:scale-[0.98] transition-all cursor-pointer"
+                    >
+                      <span className="text-xs sm:text-sm shrink-0">🏡</span>
+                      <span className="text-xs sm:text-sm font-bold text-[#1A2620] dark:text-white truncate">
+                        {familyRoom.roomName}
+                      </span>
+                      <span className="text-[10px] sm:text-[11px] font-mono-num text-[#2F6B4F] dark:text-[#7AC49D] whitespace-nowrap shrink-0">
+                        · {approvedCount} {isEn ? 'members' : 'คน'}
+                      </span>
+                      {restingCount > 0 && (
+                        <span className="text-[10px] sm:text-[11px] font-mono-num font-semibold text-emerald-700 dark:text-emerald-300 whitespace-nowrap shrink-0">
+                          · 🍃 {restingCount}
+                        </span>
+                      )}
+                      <ChevronDown className="w-3.5 h-3.5 text-[#5E6B63] dark:text-[#98A69D] shrink-0" />
+                    </button>
+                  );
+                })()}
                 <div className="relative z-20 flex items-center gap-1.5 shrink-0">
                   <div className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-2xl bg-white/95 dark:bg-[#17211C]/95 border border-black/8 dark:border-white/12 text-[11px] font-semibold text-[#1A2620] dark:text-white shadow-2xs whitespace-nowrap">
                     <span>🔥 {familyCoopStats.streakDays} {isEn ? 'd' : 'วัน'}</span>
@@ -6382,6 +6419,18 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
           </div>
         </div>
       )}
+
+      {/* Family Members Mood & Rest Day Status Modal */}
+      <FamilyMembersStatusModal
+        isOpen={showFamilyMembersModal}
+        onClose={() => setShowFamilyMembersModal(false)}
+        familyRoom={familyRoom}
+        currentFamilyUid={currentFamilyUid}
+        todayKey={todayKey}
+        language={language}
+        onSendFamilyCheer={onSendFamilyCheer}
+        onOpenFamilyManage={onOpenFamilyManage}
+      />
     </div>
   );
 };

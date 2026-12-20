@@ -90,6 +90,10 @@ import {
 import { FREE_MAX_GOALS, type ProPaywallReason } from '../services/proEntitlement';
 import { computeWeekendWeeklySummary } from '../utils/weekendWeeklySummary';
 import { WeekendWeeklySummaryCard } from './WeekendWeeklySummaryCard';
+import {
+  FamilyCareCompactCard,
+  type FamilyCheerSenderInput,
+} from './FamilyMemberStatusWidgets';
 import type {
   AppLanguage,
   BudgetSettings,
@@ -99,6 +103,7 @@ import type {
   CustomActivityItem,
   CustomDayStartSettings,
   DailyTrackerLog,
+  FamilyRoom,
   FinanceTransaction,
   Goal,
   HealthConnectData,
@@ -439,6 +444,9 @@ interface TimeAssistantModalProps {
   onRequestPro?: (reason: ProPaywallReason) => void;
   firstActiveDate?: string;
   isDemoMode?: boolean;
+  familyRoom?: FamilyRoom | null;
+  currentFamilyUid?: string;
+  onSendFamilyCheer?: (input: FamilyCheerSenderInput) => Promise<void> | void;
 }
 
 const MOOD_OPTIONS: { score: 1 | 2 | 3 | 4 | 5; labelTh: string; labelEn: string }[] = [
@@ -548,6 +556,9 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
   onActionToast,
   isPro = true,
   onRequestPro,
+  familyRoom = null,
+  currentFamilyUid = '',
+  onSendFamilyCheer,
 }) => {
   const isEn = language === 'en';
   const healthConnectFileRef = useRef<HTMLInputElement | null>(null);
@@ -1728,6 +1739,15 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
                     </div>
                   </div>
                 )}
+
+                {/* Compact Family Care Alert (when another family member is on Rest Day or stressed/tired today) */}
+                <FamilyCareCompactCard
+                  familyRoom={familyRoom}
+                  currentFamilyUid={currentFamilyUid}
+                  todayKey={todayKey}
+                  language={language}
+                  onSendFamilyCheer={onSendFamilyCheer}
+                />
 
                 {/* Live Weather & Area Strip (visible across all periods, real GPS/Open-Meteo only) */}
                 <div className="px-3.5 py-2.5 rounded-2xl bg-sky-50/75 dark:bg-sky-950/25 border border-sky-200/70 dark:border-sky-500/20 flex items-center justify-between gap-2 text-xs">

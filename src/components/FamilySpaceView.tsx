@@ -1128,17 +1128,23 @@ export const FamilySpaceView: React.FC<FamilySpaceViewProps> = ({
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
           {membersList.map((member) => {
             const isSelf = member.uid === currentUid;
+            const todayKey = getLogicalTodayKey();
+            const isTodayFresh = member.todayDate
+              ? member.todayDate === todayKey
+              : Boolean(member.lastActiveAt && member.lastActiveAt.slice(0, 10) === todayKey);
             const moodMeta =
-              member.privacy?.shareMood && member.todayMoodScore
+              member.privacy?.shareMood && isTodayFresh && member.todayMoodScore
                 ? MOOD_DISPLAY[member.todayMoodScore]
                 : null;
-            const isResting = Boolean(member.privacy?.shareRestDay && member.todayRestDay);
+            const isResting = Boolean(
+              member.privacy?.shareRestDay && isTodayFresh && member.todayRestDay
+            );
             return (
               <div
                 key={member.uid}
                 className={`rounded-2xl p-3.5 border transition-colors ${
                   isResting
-                    ? 'bg-sky-50/70 dark:bg-sky-950/20 border-sky-300/40 dark:border-sky-500/25'
+                    ? 'bg-emerald-50/70 dark:bg-emerald-950/20 border-emerald-300/45 dark:border-emerald-500/25'
                     : 'bg-[#FAF8F4] dark:bg-white/[0.04] border-black/6 dark:border-white/10'
                 }`}
               >
@@ -1156,21 +1162,24 @@ export const FamilySpaceView: React.FC<FamilySpaceViewProps> = ({
                           </span>
                         )}
                       </div>
-                      <div className="text-[11px] text-[#5E6B63] dark:text-[#98A69D] mt-0.5">
-                        {isResting ? (
-                          <span className="text-sky-700 dark:text-sky-300 font-medium">
-                            ☁️ {isEn ? 'Taking a gentle Rest Day' : 'วันนี้ขอพักใจเบาๆ'}
+                      <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-[#5E6B63] dark:text-[#98A69D] mt-1">
+                        {isResting && (
+                          <span className="inline-flex items-center gap-0.5 px-2 py-0.5 rounded-md bg-emerald-500/15 text-emerald-800 dark:text-emerald-300 font-semibold whitespace-nowrap">
+                            🍃 {isEn ? 'Rest Day' : 'พักใจ'}
                           </span>
-                        ) : moodMeta ? (
-                          <span>
+                        )}
+                        {moodMeta ? (
+                          <span className="whitespace-nowrap">
                             {moodMeta.emoji}{' '}
                             {member.todayMoodLabel || (isEn ? moodMeta.en : moodMeta.th)}
                           </span>
-                        ) : member.privacy?.shareMood ? (
-                          <span>{isEn ? 'No mood check-in yet today' : 'ยังไม่ได้เช็กอินอารมณ์วันนี้'}</span>
-                        ) : (
-                          <span>{isEn ? 'Mood kept private' : 'เก็บอารมณ์ไว้ส่วนตัว'}</span>
-                        )}
+                        ) : !isResting ? (
+                          member.privacy?.shareMood ? (
+                            <span>{isEn ? 'No mood check-in yet today' : 'ยังไม่ได้เช็กอินอารมณ์วันนี้'}</span>
+                          ) : (
+                            <span>{isEn ? 'Mood kept private' : 'เก็บอารมณ์ไว้ส่วนตัว'}</span>
+                          )
+                        ) : null}
                       </div>
                     </div>
                   </div>
