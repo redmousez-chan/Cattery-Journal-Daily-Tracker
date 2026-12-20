@@ -223,7 +223,7 @@ export const MoodCheckinModal: React.FC<MoodCheckinModalProps> = ({
 
         <div className="px-5 pt-4 pb-3 border-b border-black/8 dark:border-white/10 flex items-center justify-between gap-3">
           <div className="flex-1 min-w-0">
-            <h2 id="mood-checkin-title" className="text-base font-semibold truncate">
+            <h2 id="mood-checkin-title" className="text-base font-semibold leading-snug break-words">
               {canLogPeriod
                 ? isEn
                   ? 'Mood & Cycle Check-in'
@@ -232,7 +232,7 @@ export const MoodCheckinModal: React.FC<MoodCheckinModalProps> = ({
                 ? "Log Today's Mood & Activities"
                 : 'บันทึกอารมณ์ & กิจกรรมวันนี้'}
             </h2>
-            <p className="text-xs text-[#5E6B63] dark:text-[#98A69D] truncate">
+            <p className="text-xs text-[#5E6B63] dark:text-[#98A69D] leading-snug break-words mt-0.5">
               {getThaiFullDate(getLogicalTodayDate(), language)}
             </p>
           </div>

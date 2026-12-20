@@ -407,8 +407,8 @@ export const CreateDatabaseModal: React.FC<CreateDatabaseModalProps> = ({
             ? 'Create Subfolder'
             : 'สร้างโฟลเดอร์ย่อย'
           : isEn
-          ? 'Create Custom Database'
-          : 'สร้างคลังข้อมูลใหม่'
+          ? 'New Collection'
+          : 'สร้างคลังของสะสมใหม่'
       }
       onClick={onClose}
     >
@@ -425,8 +425,8 @@ export const CreateDatabaseModal: React.FC<CreateDatabaseModalProps> = ({
                 ? 'Create Subfolder'
                 : 'สร้างโฟลเดอร์ย่อย'
               : isEn
-              ? 'Create Custom Database'
-              : 'สร้างคลังข้อมูลใหม่'}
+              ? 'New Collection'
+              : 'สร้างคลังของสะสมใหม่'}
           </h3>
           <button
             type="button"
@@ -476,8 +476,8 @@ export const CreateDatabaseModal: React.FC<CreateDatabaseModalProps> = ({
                 ? 'Subfolder Name'
                 : 'ตั้งชื่อโฟลเดอร์ย่อย'
               : isEn
-              ? 'Database Name'
-              : 'ตั้งชื่อคลังข้อมูล'}
+              ? 'Collection Name'
+              : 'ตั้งชื่อคลังของสะสม'}
           </label>
           <input
             type="text"
@@ -529,8 +529,8 @@ export const CreateDatabaseModal: React.FC<CreateDatabaseModalProps> = ({
               ? 'Create Subfolder'
               : 'สร้างโฟลเดอร์ย่อยนี้'
             : isEn
-            ? 'Create Database'
-            : 'สร้างคลังข้อมูลนี้'}
+            ? 'Create Collection'
+            : 'สร้างคลังของสะสมนี้'}
         </button>
       </form>
     </div>
@@ -2485,8 +2485,8 @@ export const NotionNotesWorkspace: React.FC<NotionNotesWorkspaceProps> = ({
 
   const activeDbTitle = isVirtualHub
     ? isEn
-      ? 'All Folders'
-      : 'คลังข้อมูลทั้งหมด'
+      ? 'All Collections'
+      : 'คลังของสะสมทั้งหมด'
     : isVirtualAll
     ? isEn
       ? 'All Notes & Records'
@@ -2563,7 +2563,7 @@ export const NotionNotesWorkspace: React.FC<NotionNotesWorkspaceProps> = ({
                       🗂️
                     </span>
                     <h2 className="text-base sm:text-lg font-bold text-[#1A2620] dark:text-[#EDF2EE] leading-snug break-words">
-                      {isEn ? 'Vault' : 'คลังข้อมูล'}
+                      {isEn ? 'Collections' : 'คลังของสะสม'}
                     </h2>
                   </div>
                   <p className="text-[11px] sm:text-xs text-[#5E6B63] dark:text-[#98A69D] mt-0.5">
@@ -2579,7 +2579,7 @@ export const NotionNotesWorkspace: React.FC<NotionNotesWorkspaceProps> = ({
                   className="min-h-[40px] px-3.5 rounded-xl bg-[#2F6B4F] hover:bg-[#25573F] text-white text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-1.5 shadow-xs transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                 >
                   <FolderPlus className="w-4 h-4 shrink-0" />
-                  <span>{isEn ? '+ New Folder' : '+ สร้างคลังข้อมูลใหม่'}</span>
+                  <span>{isEn ? '+ New Collection' : '+ สร้างคลังของสะสมใหม่'}</span>
                 </button>
               </div>
 
@@ -3213,7 +3213,7 @@ export const NotionNotesWorkspace: React.FC<NotionNotesWorkspaceProps> = ({
               <FolderPlus className="w-5 h-5" />
             </span>
             <span className="text-xs sm:text-sm font-bold text-[#2F6B4F] dark:text-[#7AC49D] leading-snug">
-              {isEn ? '+ Create New Folder' : '+ สร้างคลังข้อมูลใหม่'}
+              {isEn ? '+ New Collection' : '+ สร้างคลังของสะสมใหม่'}
             </span>
           </button>
         </div>
@@ -3361,7 +3361,7 @@ export const NotionNotesWorkspace: React.FC<NotionNotesWorkspaceProps> = ({
                       {item.done && <Check className="w-3 h-3" />}
                     </span>
                     <div className="min-w-0">
-                      <div className={`text-sm font-medium truncate ${item.done ? 'line-through' : ''}`}>
+                      <div className={`text-sm font-medium leading-snug break-words ${item.done ? 'line-through' : ''}`}>
                         {item.title}
                       </div>
                       <div className="flex flex-wrap items-center gap-2 text-[11px] text-[#5E6B63] dark:text-[#98A69D]">
@@ -3486,7 +3486,7 @@ export const NotionNotesWorkspace: React.FC<NotionNotesWorkspaceProps> = ({
                   <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-500/15 text-amber-800 dark:text-amber-300 text-[11px] font-bold shrink-0">
                     🏠 {isEn ? 'Shared Home' : 'ส่วนกลางบ้าน'}
                   </span>
-                  <span className="text-xs font-semibold text-[#1A2620] dark:text-[#EDF2EE] truncate">
+                  <span className="text-xs font-semibold text-[#1A2620] dark:text-[#EDF2EE] leading-snug break-words">
                     {isEn ? 'Household Items & Meals' : 'ของใช้ในบ้าน & มื้ออาหาร'}
                   </span>
                 </div>
@@ -4260,7 +4260,7 @@ export const NotionNotesWorkspace: React.FC<NotionNotesWorkspaceProps> = ({
                       className="text-left block w-full min-w-0"
                     >
                       <div
-                        className={`text-sm font-semibold text-[#1A2620] dark:text-[#EDF2EE] leading-snug line-clamp-1 break-words ${
+                        className={`text-sm font-semibold text-[#1A2620] dark:text-[#EDF2EE] leading-snug break-words ${
                           isDone ? 'line-through' : ''
                         }`}
                       >
@@ -4268,7 +4268,7 @@ export const NotionNotesWorkspace: React.FC<NotionNotesWorkspaceProps> = ({
                         {rowTitle}
                       </div>
                       {compactDetailLine && (
-                        <div className="text-xs text-[#5E6B63] dark:text-[#98A69D] line-clamp-1 mt-0.5 break-words">
+                        <div className="text-xs text-[#5E6B63] dark:text-[#98A69D] leading-snug mt-0.5 break-words">
                           {compactDetailLine}
                         </div>
                       )}
@@ -4460,10 +4460,10 @@ export const NotionNotesWorkspace: React.FC<NotionNotesWorkspaceProps> = ({
                   className="py-2.5 flex items-center justify-between gap-3 text-xs"
                 >
                   <div className="min-w-0 flex-1">
-                    <div className="font-medium text-[#1A2620] dark:text-white truncate">
+                    <div className="font-medium text-[#1A2620] dark:text-white leading-snug break-words">
                       {tx.note || tx.category}
                     </div>
-                    <div className="text-[11px] text-[#5E6B63] dark:text-[#98A69D] font-mono-num truncate">
+                    <div className="text-[11px] text-[#5E6B63] dark:text-[#98A69D] font-mono-num leading-snug break-words">
                       {tx.date} · {tx.category}
                     </div>
                   </div>
@@ -4702,12 +4702,12 @@ export const NotionNotesWorkspace: React.FC<NotionNotesWorkspaceProps> = ({
                 {/* Folder / Database Selector Dropdown (Defaults to active folder; allows saving or moving anywhere) */}
                 <div className="space-y-1">
                   <label className="block text-xs font-semibold text-[#1A2620] dark:text-[#EDF2EE]">
-                    📁 {isEn ? 'Vault / Folder' : 'คลังข้อมูล / โฟลเดอร์'}
+                    📁 {isEn ? 'Collection / Folder' : 'คลังของสะสม / โฟลเดอร์'}
                   </label>
                   <select
                     value={itemFolder}
                     onChange={(e) => handleChangeItemFolderInModal(e.target.value)}
-                    aria-label={isEn ? 'Select folder' : 'เลือกคลังข้อมูลหรือโฟลเดอร์'}
+                    aria-label={isEn ? 'Select collection or folder' : 'เลือกคลังของสะสมหรือโฟลเดอร์'}
                     className="w-full min-h-[44px] rounded-xl border border-black/12 dark:border-white/15 bg-white dark:bg-[#101714] px-3 text-sm font-medium text-[#1A2620] dark:text-[#EDF2EE]"
                   >
                     {allHubFolders.map((folderName) => {
@@ -5034,7 +5034,7 @@ export const NotionNotesWorkspace: React.FC<NotionNotesWorkspaceProps> = ({
             <div className="flex items-center justify-between gap-2">
               <div className="min-w-0 flex-1">
                 <h3 className="text-base font-semibold break-words">
-                  {isEn ? 'Custom Properties' : 'ปรับแต่งคุณสมบัติ (Fields)'}
+                  {isEn ? 'Custom Properties' : 'ปรับแต่งคุณสมบัติ'}
                 </h3>
                 <p className="text-xs text-[#5E6B63] dark:text-[#98A69D] break-words">{activeDbTitle}</p>
               </div>
@@ -5159,7 +5159,7 @@ export const NotionNotesWorkspace: React.FC<NotionNotesWorkspaceProps> = ({
           >
             <div className="flex items-center justify-between gap-2">
               <div className="min-w-0">
-                <h3 className="text-sm font-semibold truncate">{editingCustomPropsEntry.content}</h3>
+                <h3 className="text-sm font-semibold leading-snug break-words">{editingCustomPropsEntry.content}</h3>
                 <p className="text-[11px] text-[#5E6B63] dark:text-[#98A69D]">
                   {isEn ? 'Update Custom Properties' : 'แก้ไขค่าคุณสมบัติของรายการนี้'}
                 </p>
@@ -5641,7 +5641,7 @@ export const NotionNotesWorkspace: React.FC<NotionNotesWorkspaceProps> = ({
                       ? 'Copy Item'
                       : 'คัดลอกรายการ'}
                   </h4>
-                  <p className="text-xs text-[#5E6B63] dark:text-[#98A69D] line-clamp-1 mt-0.5">
+                  <p className="text-xs text-[#5E6B63] dark:text-[#98A69D] leading-snug break-words mt-0.5">
                     {itemTitlePreview}
                   </p>
                 </div>
@@ -5673,11 +5673,11 @@ export const NotionNotesWorkspace: React.FC<NotionNotesWorkspaceProps> = ({
               <div className="text-[11px] font-semibold text-[#5E6B63] dark:text-[#98A69D] shrink-0">
                 {mode === 'move'
                   ? isEn
-                    ? 'Select destination folder:'
-                    : 'เลือกคลังข้อมูลปลายทาง:'
+                    ? 'Select destination collection:'
+                    : 'เลือกคลังของสะสมปลายทาง:'
                   : isEn
-                  ? 'Or copy into another folder:'
-                  : 'หรือคัดลอกไปยังคลังข้อมูลอื่น:'}
+                  ? 'Or copy into another collection:'
+                  : 'หรือคัดลอกไปยังคลังของสะสมอื่น:'}
               </div>
 
               <div className="space-y-1.5 overflow-y-auto pr-0.5 flex-1">
@@ -5709,10 +5709,10 @@ export const NotionNotesWorkspace: React.FC<NotionNotesWorkspaceProps> = ({
                           {cfg.icon || '📁'}
                         </span>
                         <div className="min-w-0 flex-1">
-                          <div className="text-sm font-semibold text-[#1A2620] dark:text-[#EDF2EE] truncate">
+                          <div className="text-sm font-semibold text-[#1A2620] dark:text-[#EDF2EE] leading-snug break-words">
                             {getFolderLabel(folderName, language)}
                           </div>
-                          <div className="text-[11px] text-[#5E6B63] dark:text-[#98A69D] truncate">
+                          <div className="text-[11px] text-[#5E6B63] dark:text-[#98A69D] leading-snug break-words">
                             {getTemplateTypeLabel(cfg.templateId, isEn)} · {count}{' '}
                             {isEn ? 'items' : 'รายการ'}
                           </div>
@@ -5760,8 +5760,8 @@ export const NotionNotesWorkspace: React.FC<NotionNotesWorkspaceProps> = ({
             {confirmDeleteEntry.expenseAmount && confirmDeleteEntry.expenseAmount > 0 && (
               <div className="rounded-xl bg-rose-500/8 border border-rose-500/20 px-3 py-2 text-xs text-rose-700 dark:text-rose-300 leading-relaxed">
                 {isEn
-                  ? `Linked expense (฿${confirmDeleteEntry.expenseAmount.toLocaleString('en-US')}) in Finance & Reports will also be removed.`
-                  : `รายจ่ายพ่วงจำนวน ฿${confirmDeleteEntry.expenseAmount.toLocaleString('th-TH')} ในหน้าการเงิน & รายงานจะถูกลบออกด้วย`}
+                  ? `Linked expense (฿${confirmDeleteEntry.expenseAmount.toLocaleString('en-US')}) in Finance will also be removed.`
+                  : `รายจ่ายพ่วงจำนวน ฿${confirmDeleteEntry.expenseAmount.toLocaleString('th-TH')} ในหน้าการเงินจะถูกลบออกด้วย`}
               </div>
             )}
             <div className="flex items-center justify-end gap-2 pt-1">
@@ -5919,7 +5919,7 @@ export const NotionNotesWorkspace: React.FC<NotionNotesWorkspaceProps> = ({
                 <Trash2 className="w-4 h-4" />
               </span>
               <h4 className="text-base font-bold">
-                {isEn ? 'Delete Folder?' : 'ยืนยันการลบคลังข้อมูล?'}
+                {isEn ? 'Delete Collection?' : 'ยืนยันการลบคลังของสะสม?'}
               </h4>
             </div>
             <p className="text-sm text-[#324039] dark:text-[#D5DFD9] break-words leading-relaxed">

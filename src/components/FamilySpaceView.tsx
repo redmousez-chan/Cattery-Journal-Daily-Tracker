@@ -27,6 +27,7 @@ import type {
   AppLanguage,
   CatCoat,
   CompanionCat,
+  CustomDayStartSettings,
   FamilyCheerMessage,
   FamilyMemberProfile,
   FamilyPrivacySettings,
@@ -47,7 +48,6 @@ import {
   getRoomCoopStats,
   normalizeInviteCode,
 } from '../services/familySyncService';
-import { getActiveFirebaseConfig } from '../services/firebaseCloudSync';
 import { CatSvg } from './CatSvg';
 import { getFamilyGoalPeriodStatus } from '../utils/goalPeriod';
 import { getLogicalTodayKey } from '../utils/logicalDate';
@@ -55,6 +55,7 @@ import { countMemberHugsReceivedToday } from '../utils/familyMemberStatus';
 
 interface FamilySpaceViewProps {
   language: AppLanguage;
+  customDayStart?: Partial<CustomDayStartSettings>;
   room: FamilyRoom | null;
   isCloudMode: boolean;
   isCloudSignedIn: boolean;
@@ -195,6 +196,7 @@ function getDefaultTargetDate(daysAhead = 30): string {
 
 export const FamilySpaceView: React.FC<FamilySpaceViewProps> = ({
   language,
+  customDayStart,
   room,
   isCloudMode,
   isCloudSignedIn,
@@ -440,7 +442,11 @@ export const FamilySpaceView: React.FC<FamilySpaceViewProps> = ({
   };
 
   const handleQuickHugMember = async (member: FamilyMemberProfile) => {
-    const isResting = Boolean(member.privacy?.shareRestDay && member.todayRestDay);
+    const logicalTodayKey = getLogicalTodayKey(customDayStart);
+    const isTodayFresh = member.todayDate
+      ? member.todayDate === logicalTodayKey
+      : Boolean(member.lastActiveAt && member.lastActiveAt.slice(0, 10) === logicalTodayKey);
+    const isResting = Boolean(member.privacy?.shareRestDay && isTodayFresh && member.todayRestDay);
     await onSendCheer({
       emoji: isResting ? '☁️' : '🫂',
       message: isResting
@@ -559,15 +565,6 @@ export const FamilySpaceView: React.FC<FamilySpaceViewProps> = ({
           </div>
 
           {/* Create & Join Cards */}
-          {isCloudSignedIn && (() => {
-            const activeFb = getActiveFirebaseConfig();
-            return (
-              <div className="mt-3 text-[11px] font-mono-num text-[#5E6B63] dark:text-[#98A69D] px-1 break-all">
-                ☁️ {isEn ? 'Cloud Target' : 'เซิร์ฟเวอร์คลาวด์'}: {activeFb.projectId || '-'} · DB:{' '}
-                {activeFb.databaseId}
-              </div>
-            );
-          })()}
           {setupError && (
             <div
               role="alert"
@@ -749,7 +746,7 @@ export const FamilySpaceView: React.FC<FamilySpaceViewProps> = ({
                       animState={isUnlocked ? 'happy' : 'idle'}
                     />
                     <div className="min-w-0">
-                      <div className="text-xs font-semibold truncate">
+                      <div className="text-xs font-semibold leading-snug break-words">
                         {isEn ? meta.nameEn : meta.nameTh}
                       </div>
                       <div className="text-[11px] text-[#5E6B63] dark:text-[#98A69D] leading-snug mt-0.5">
@@ -783,7 +780,7 @@ export const FamilySpaceView: React.FC<FamilySpaceViewProps> = ({
             </div>
             <div className="min-w-0">
               <div className="flex items-center gap-2 flex-wrap">
-                <h1 className="text-lg sm:text-xl font-bold truncate">{room.roomName}</h1>
+                <h1 className="text-lg sm:text-xl font-bold leading-snug break-words">{room.roomName}</h1>
                 <span className="text-[11px] font-medium px-2 py-0.5 rounded-lg bg-[#2F6B4F]/10 text-[#2F6B4F] dark:text-[#7AC49D]">
                   {membersList.length} {isEn ? 'members' : 'สมาชิก'}
                 </span>
@@ -804,15 +801,6 @@ export const FamilySpaceView: React.FC<FamilySpaceViewProps> = ({
                   ? 'Shared goals, gentle warmth, and family cats—while private journals stay hidden.'
                   : 'ช่วยกันขยับเป้าหมาย ส่งกำลังใจให้กัน และสะสมแมวซีเคร็ตครอบครัว'}
               </p>
-              {isCloudMode && (() => {
-                const activeFb = getActiveFirebaseConfig();
-                return (
-                  <p className="text-[11px] font-mono-num text-[#5E6B63] dark:text-[#98A69D] mt-1 break-all">
-                    ☁️ {isEn ? 'Project' : 'โปรเจกต์'}: {activeFb.projectId || '-'} · DB:{' '}
-                    {activeFb.databaseId}
-                  </p>
-                );
-              })()}
             </div>
           </div>
 
@@ -957,7 +945,7 @@ export const FamilySpaceView: React.FC<FamilySpaceViewProps> = ({
                 [
                   {
                     key: 'shareSharedGoals' as const,
-                    labelTh: 'เป้าหมายร่วมกัน (Co-op Goals)',
+                    labelTh: 'เป้าหมายร่วมกัน',
                     labelEn: 'Co-op Shared Goals',
                     descTh: 'ซิงก์ความคืบหน้าและหลอดพลังเป้าหมายที่ทำร่วมกัน',
                     descEn: 'Sync your progress on shared family goals',
@@ -978,7 +966,7 @@ export const FamilySpaceView: React.FC<FamilySpaceViewProps> = ({
                   },
                   {
                     key: 'shareRestDay' as const,
-                    labelTh: 'แชร์สถานะวันพักใจ (Rest Day)',
+                    labelTh: 'แชร์สถานะวันพักใจ',
                     labelEn: 'Share Rest Day Status',
                     descTh: 'บอกคนในบ้านเบาๆ วันที่คุณขอพักผ่อน',
                     descEn: 'Let loved ones know when you are resting',
@@ -1130,7 +1118,7 @@ export const FamilySpaceView: React.FC<FamilySpaceViewProps> = ({
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
           {membersList.map((member) => {
             const isSelf = member.uid === currentUid;
-            const todayKey = getLogicalTodayKey();
+            const todayKey = getLogicalTodayKey(customDayStart);
             const isTodayFresh = member.todayDate
               ? member.todayDate === todayKey
               : Boolean(member.lastActiveAt && member.lastActiveAt.slice(0, 10) === todayKey);
@@ -1157,8 +1145,8 @@ export const FamilySpaceView: React.FC<FamilySpaceViewProps> = ({
                       {member.avatarEmoji || '🐱'}
                     </div>
                     <div className="min-w-0">
-                      <div className="text-sm font-semibold truncate flex items-center gap-1.5">
-                        <span className="truncate">{member.displayName}</span>
+                      <div className="text-sm font-semibold flex flex-wrap items-center gap-1.5">
+                        <span className="leading-snug break-words">{member.displayName}</span>
                         {isSelf && (
                           <span className="text-[10px] font-medium px-1.5 py-0.5 rounded-md bg-[#2F6B4F]/12 text-[#2F6B4F] dark:text-[#7AC49D] shrink-0">
                             {isEn ? 'You' : 'คุณ'}
@@ -2064,12 +2052,12 @@ export const FamilySpaceView: React.FC<FamilySpaceViewProps> = ({
 
                 {isUnlocked ? (
                   <div className="space-y-2">
-                    <div className="text-[11px] text-emerald-700 dark:text-emerald-300 flex items-center justify-between gap-1">
+                    <div className="text-[11px] text-emerald-700 dark:text-emerald-300 flex flex-wrap items-center justify-between gap-1">
                       <span className="font-semibold">
                         ✨ {isEn ? 'Family Care' : 'ช่วยกันดูแลได้ทั้งบ้าน'}
                       </span>
                       {careState?.lastCaredByName && (
-                        <span className="text-[10px] text-[#5E6B63] dark:text-[#98A69D] truncate">
+                        <span className="text-[10px] text-[#5E6B63] dark:text-[#98A69D] break-words">
                           {isEn ? `Last: ${careState.lastCaredByName}` : `ล่าสุด: ${careState.lastCaredByName}`}
                         </span>
                       )}

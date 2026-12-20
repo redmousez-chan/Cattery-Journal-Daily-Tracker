@@ -1430,7 +1430,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
       )}
       {customizeMode && (
         <section
-          aria-label={isEn ? 'Customize Journal Layout' : 'แก้ไขหน้าจอสมุดบันทึก'}
+          aria-label={isEn ? 'Customize Journal Layout' : 'แก้ไขหน้าจอสมุดไดอารี่'}
           className="rounded-3xl border-2 border-[#2F6B4F]/45 bg-[#2F6B4F]/[0.06] dark:bg-[#2F6B4F]/15 p-4 space-y-3"
         >
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1479,7 +1479,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                       : 'bg-black/[0.03] dark:bg-white/[0.03] border-dashed border-black/15 dark:border-white/15 opacity-65'
                   }`}
                 >
-                  <span className="text-xs font-medium truncate">
+                  <span className="text-xs font-medium leading-snug break-words">
                     {label ? (isEn ? label.en : label.th) : sec.id}
                   </span>
                   <div className="flex items-center gap-1 shrink-0">
@@ -1623,100 +1623,147 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
           )}
         </section>
       ) : (
-        <section className="bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 rounded-3xl p-3.5 sm:p-4 space-y-3">
-          {/* Tier 1: Compact Title + 4 Primary Tabs */}
-          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2.5 min-w-0">
-            <div className="flex items-center gap-2.5 min-w-0">
-              <div className="w-9 h-9 rounded-2xl bg-[#2F6B4F]/12 text-[#2F6B4F] dark:text-[#7AC49D] flex items-center justify-center shrink-0">
-                <BookOpen className="w-4 h-4" />
-              </div>
-            <div className="min-w-0 flex-1">
-              <h1 className="text-base sm:text-lg font-semibold leading-snug break-words">
-                {isEn ? 'Diary' : 'สมุดไดอารี่'}
-              </h1>
-              <div className="text-[11px] text-[#5E6B63] dark:text-[#98A69D] leading-snug break-words">
-                {getThaiFullDate(selectedDateObj, state.language)}
-              </div>
-            </div>
-          </div>
+        (() => {
+          const activeTabHeader = isTimelineTab
+            ? {
+                title: isEn ? 'Journal' : 'สมุดไดอารี่',
+                icon: <BookOpen className="w-4 h-4" />,
+                badgeClass: 'bg-[#2F6B4F]/12 text-[#2F6B4F] dark:text-[#7AC49D]',
+              }
+            : horizon === 'notes'
+            ? {
+                title: isEn ? 'Collections' : 'คลังของสะสม',
+                icon: <Database className="w-4 h-4" />,
+                badgeClass: 'bg-teal-500/12 text-teal-700 dark:text-teal-300',
+              }
+            : horizon === 'finance'
+            ? {
+                title: isEn ? 'Finance' : 'การเงิน',
+                icon: <Wallet className="w-4 h-4" />,
+                badgeClass: 'bg-[#8E4A7D]/12 text-[#8E4A7D] dark:text-[#DFA0CE]',
+              }
+            : horizon === 'mood'
+            ? {
+                title: isEn ? 'Mood' : 'อารมณ์',
+                icon: <Smile className="w-4 h-4" />,
+                badgeClass: 'bg-[#C26D27]/12 text-[#C26D27] dark:text-[#F0B47A]',
+              }
+            : horizon === 'period'
+            ? {
+                title: isEn ? 'Cycle' : 'รอบเดือน',
+                icon: <Flower2 className="w-4 h-4" />,
+                badgeClass: 'bg-[#C4557A]/12 text-[#C4557A] dark:text-[#F095B4]',
+              }
+            : {
+                title: isEn ? 'Appointments' : 'นัดหมาย',
+                icon: <CalendarDays className="w-4 h-4" />,
+                badgeClass: 'bg-sky-500/12 text-sky-700 dark:text-sky-300',
+              };
 
-          <div
-            data-tour="planner-tabs"
-            data-senior-tab-grid="2"
-            className="grid grid-cols-2 sm:grid-cols-4 items-center gap-1.5 p-1.5 rounded-2xl bg-[#FAF8F4] dark:bg-white/5 border border-black/8 dark:border-white/10 w-full lg:w-auto max-w-full shrink-0"
-          >
-            <button
-              type="button"
-              onClick={() => setHorizon(lastTimelineHorizon)}
-              className={`min-h-[46px] px-3 rounded-xl text-[14px] font-semibold flex items-center justify-center gap-2 transition-colors whitespace-nowrap ${
-                isTimelineTab
-                  ? 'bg-[#2F6B4F] text-white shadow-xs'
-                  : 'text-[#3F4D46] dark:text-[#C5D1CA] hover:text-[#1A2620] dark:hover:text-white'
-              }`}
-            >
-              <CalendarDays className="w-5 h-5 shrink-0" strokeWidth={2} />
-              <span>{isEn ? 'Timeline' : 'ไทม์ไลน์'}</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => {
+          const primaryTabs: Array<{
+            id: 'timeline' | 'notes' | 'finance' | 'mood' | 'period';
+            label: string;
+            active: boolean;
+            activeClass: string;
+            icon: React.ReactNode;
+            onClick: () => void;
+          }> = [
+            {
+              id: 'timeline',
+              label: isEn ? 'Timeline' : 'ไทม์ไลน์',
+              active: isTimelineTab,
+              activeClass: 'bg-[#2F6B4F] text-white shadow-xs',
+              icon: <CalendarDays className="w-[18px] h-[18px] shrink-0" strokeWidth={2} />,
+              onClick: () => setHorizon(lastTimelineHorizon),
+            },
+            {
+              id: 'notes',
+              label: isEn ? 'Collections' : 'คลังของสะสม',
+              active: horizon === 'notes',
+              activeClass: 'bg-[#2F6B4F] text-white shadow-xs',
+              icon: <Database className="w-[18px] h-[18px] shrink-0" strokeWidth={2} />,
+              onClick: () => {
                 setNotesInitialFolder('__hub__');
                 setNotesInitialFolderNonce((n) => n + 1);
                 setHorizon('notes');
-              }}
-              className={`min-h-[46px] px-2 sm:px-3 rounded-xl text-[14px] font-semibold flex items-center justify-center gap-1.5 sm:gap-2 transition-colors whitespace-nowrap ${
-                horizon === 'notes'
-                  ? 'bg-[#2F6B4F] text-white shadow-xs'
-                  : 'text-[#3F4D46] dark:text-[#C5D1CA] hover:text-[#1A2620] dark:hover:text-white'
-              }`}
-            >
-              <Database className="w-4 h-4 sm:w-5 sm:h-5 shrink-0" strokeWidth={2} />
-              <span>{isEn ? 'Vault' : 'คลังข้อมูล'}</span>
-            </button>
+              },
+            },
+            {
+              id: 'finance',
+              label: isEn ? 'Finance' : 'การเงิน',
+              active: horizon === 'finance',
+              activeClass: 'bg-[#8E4A7D] text-white shadow-xs',
+              icon: <Wallet className="w-[18px] h-[18px] shrink-0" strokeWidth={2} />,
+              onClick: () => setHorizon('finance'),
+            },
+            {
+              id: 'mood',
+              label: isEn ? 'Mood' : 'อารมณ์',
+              active: horizon === 'mood',
+              activeClass: 'bg-[#C26D27] text-white shadow-xs',
+              icon: <Smile className="w-[18px] h-[18px] shrink-0" strokeWidth={2} />,
+              onClick: () => setHorizon('mood'),
+            },
+            ...(periodEnabled
+              ? [
+                  {
+                    id: 'period' as const,
+                    label: isEn ? 'Cycle' : 'รอบเดือน',
+                    active: horizon === 'period',
+                    activeClass: 'bg-[#C4557A] text-white shadow-xs',
+                    icon: <Flower2 className="w-[18px] h-[18px] shrink-0" strokeWidth={2} />,
+                    onClick: () => setHorizon('period'),
+                  },
+                ]
+              : []),
+          ];
 
-            <button
-              type="button"
-              onClick={() => setHorizon('finance')}
-              className={`min-h-[46px] px-3 rounded-xl text-[14px] font-semibold flex items-center justify-center gap-2 transition-colors whitespace-nowrap ${
-                horizon === 'finance'
-                  ? 'bg-[#8E4A7D] text-white shadow-xs'
-                  : 'text-[#3F4D46] dark:text-[#C5D1CA] hover:text-[#1A2620] dark:hover:text-white'
-              }`}
-            >
-              <Wallet className="w-5 h-5 shrink-0" strokeWidth={2} />
-              <span>{isEn ? 'Finance' : 'การเงิน'}</span>
-            </button>
+          return (
+            <section className="bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 rounded-3xl p-3.5 sm:p-4 space-y-3">
+              {/* Tier 1: Dynamic Page Title + Compact Single-Row Icon Tabs */}
+              <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2.5 min-w-0">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <div
+                    className={`w-9 h-9 rounded-2xl flex items-center justify-center shrink-0 transition-colors ${activeTabHeader.badgeClass}`}
+                  >
+                    {activeTabHeader.icon}
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <h1 className="text-base sm:text-lg font-semibold leading-snug break-words">
+                      {activeTabHeader.title}
+                    </h1>
+                    <div className="text-[11px] text-[#5E6B63] dark:text-[#98A69D] leading-snug break-words">
+                      {getThaiFullDate(selectedDateObj, state.language)}
+                    </div>
+                  </div>
+                </div>
 
-            <button
-              type="button"
-              onClick={() => setHorizon('mood')}
-              className={`min-h-[46px] px-3 rounded-xl text-[14px] font-semibold flex items-center justify-center gap-2 transition-colors whitespace-nowrap ${
-                horizon === 'mood'
-                  ? 'bg-[#C26D27] text-white shadow-xs'
-                  : 'text-[#3F4D46] dark:text-[#C5D1CA] hover:text-[#1A2620] dark:hover:text-white'
-              }`}
-            >
-              <Smile className="w-5 h-5 shrink-0" strokeWidth={2} />
-              <span>{isEn ? 'Mood' : 'อารมณ์'}</span>
-            </button>
-
-            {periodEnabled && (
-              <button
-                type="button"
-                onClick={() => setHorizon('period')}
-                className={`min-h-[46px] px-3 rounded-xl text-[14px] font-semibold flex items-center justify-center gap-2 transition-colors whitespace-nowrap ${
-                  horizon === 'period'
-                    ? 'bg-[#C4557A] text-white shadow-xs'
-                    : 'text-[#3F4D46] dark:text-[#C5D1CA] hover:text-[#1A2620] dark:hover:text-white'
-                }`}
-              >
-                <Flower2 className="w-5 h-5 shrink-0" strokeWidth={2} />
-                <span>{isEn ? 'Cycle' : 'รอบเดือน'}</span>
-              </button>
-            )}
-          </div>
-        </div>
+                <div
+                  data-tour="planner-tabs"
+                  data-no-elderly-wrap="true"
+                  className="flex items-center justify-between gap-1 p-1 rounded-2xl bg-[#FAF8F4] dark:bg-white/5 border border-black/8 dark:border-white/10 w-full lg:w-auto max-w-full shrink-0"
+                >
+                  {primaryTabs.map((tab) => (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      data-senior-keep-size="true"
+                      onClick={tab.onClick}
+                      aria-label={tab.label}
+                      title={tab.label}
+                      aria-pressed={tab.active}
+                      className={`min-h-[42px] rounded-xl text-[13px] font-semibold flex items-center justify-center transition-all whitespace-nowrap ${
+                        tab.active
+                          ? `flex-1 min-w-0 px-3 gap-1.5 ${tab.activeClass}`
+                          : 'min-w-[44px] sm:min-w-[48px] px-2.5 shrink-0 text-[#4A5951] dark:text-[#B3C0B8] hover:text-[#1A2620] dark:hover:text-white hover:bg-black/[0.04] dark:hover:bg-white/[0.06]'
+                      }`}
+                    >
+                      {tab.icon}
+                      {tab.active && <span className="truncate">{tab.label}</span>}
+                    </button>
+                  ))}
+                </div>
+              </div>
 
         {/* Tier 2: Contextual Control Bar (Timeline Timeframe Dropdown + List / Diary Toggle) */}
         {isTimelineTab && (
@@ -1835,6 +1882,8 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
           </div>
         )}
       </section>
+          );
+        })()
       )}
 
       {syncMessage && (
@@ -2312,7 +2361,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                     <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-500/15 text-amber-800 dark:text-amber-300 text-[11px] font-bold shrink-0">
                       🏠 {isEn ? 'Shared' : 'ส่วนกลาง'}
                     </span>
-                    <h3 className="text-sm font-semibold truncate">
+                    <h3 className="text-sm font-semibold leading-snug break-words">
                       {isEn
                         ? `Family Calendar · ${familyRoom.roomName}`
                         : `นัดหมายครอบครัว · ${familyRoom.roomName}`}
@@ -2325,7 +2374,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                       className="min-h-[30px] px-2.5 rounded-xl bg-[#FAF8F4] dark:bg-white/5 border border-black/10 dark:border-white/12 text-[11px] font-medium inline-flex items-center gap-1 hover:border-[#2F6B4F] whitespace-nowrap shrink-0"
                     >
                       <Settings className="w-3 h-3" />
-                      <span>{isEn ? 'Manage Home' : 'จัดการบ้านครอบครัว'}</span>
+                      <span>{isEn ? 'Manage Family Home' : 'จัดการบ้านครอบครัว'}</span>
                     </button>
                   )}
                 </div>
@@ -2647,7 +2696,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
           <AppointmentsView
             entries={state.bujoEntries}
             calendarEvents={state.calendarEvents}
-            familyCalendarItems={familyRoom?.sharedCalendarItems || []}
+            familyCalendarItems={shareFamilyCalList ? (familyRoom?.sharedCalendarItems || []) : []}
             todayKey={todayKey}
             language={state.language}
             onEditEntry={(entry) => setEditingEntry(entry)}
@@ -2656,7 +2705,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
             }}
             onDeleteCalendarEvent={onDeleteCalendarEvent}
             onDeleteFamilyCalendarItem={
-              onDeleteFamilyCalendarItem
+              shareFamilyCalList && onDeleteFamilyCalendarItem
                 ? (itemId) => {
                     void onDeleteFamilyCalendarItem(itemId);
                   }
@@ -2677,6 +2726,8 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
               selectedDate={selectedDate}
               entries={dayEntries}
               dayLog={dayLog}
+              allEntries={state.bujoEntries}
+              allDailyLogs={state.dailyLogs}
               healthRecord={state.healthData?.recordsByDate?.[selectedDate] || null}
               transactions={state.transactions}
               goals={state.goals}
@@ -3098,12 +3149,12 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                           <button
                             type="button"
                             onClick={() => onUpdateBuJoStatus(entry.id, 'open', undefined, selectedDate)}
-                            className="w-full text-left flex items-center gap-2.5 py-1.5 text-sm line-through opacity-55"
+                            className="w-full text-left flex items-start gap-2.5 py-1.5 text-sm line-through opacity-55"
                           >
-                            <span className="w-5 h-5 rounded-md bg-[#2F6B4F] text-white flex items-center justify-center text-[11px] shrink-0">
+                            <span className="w-5 h-5 mt-0.5 rounded-md bg-[#2F6B4F] text-white flex items-center justify-center text-[11px] shrink-0">
                               ✓
                             </span>
-                            <span className="truncate">{entry.content}</span>
+                            <span className="leading-snug break-words">{entry.content}</span>
                           </button>
                         </LongPressCard>
                       ))}
@@ -3112,12 +3163,12 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                           key={`done-todo-${todo.id}`}
                           type="button"
                           onClick={() => onToggleTodoItem?.(todo.id)}
-                          className="w-full text-left flex items-center gap-2.5 py-1.5 text-sm line-through opacity-55"
+                          className="w-full text-left flex items-start gap-2.5 py-1.5 text-sm line-through opacity-55"
                         >
-                          <span className="w-5 h-5 rounded-md bg-[#2F6B4F] text-white flex items-center justify-center text-[11px] shrink-0">
+                          <span className="w-5 h-5 mt-0.5 rounded-md bg-[#2F6B4F] text-white flex items-center justify-center text-[11px] shrink-0">
                             ✓
                           </span>
-                          <span className="truncate">{todo.title}</span>
+                          <span className="leading-snug break-words">{todo.title}</span>
                         </button>
                       ))}
                     </div>
@@ -3933,11 +3984,11 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                       )}
                       <div className="relative z-10 flex items-center justify-between gap-2">
                         <div className="min-w-0">
-                          <div className="font-medium truncate flex items-center gap-1.5">
+                          <div className="font-medium flex items-start gap-1.5">
                             {isDone && (
-                              <CheckCircle2 className="w-3.5 h-3.5 text-[#2F6B4F] dark:text-[#7AC49D] shrink-0" />
+                              <CheckCircle2 className="w-3.5 h-3.5 mt-0.5 text-[#2F6B4F] dark:text-[#7AC49D] shrink-0" />
                             )}
-                            <span className="truncate">{g.actionPlanTitle || g.title}</span>
+                            <span className="leading-snug break-words">{g.actionPlanTitle || g.title}</span>
                           </div>
                           <div className="text-xs font-mono-num text-[#5E6B63] dark:text-[#98A69D] flex flex-wrap items-center gap-1.5 mt-0.5">
                             <span>
@@ -4091,7 +4142,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                       {isEn ? 'Daily Mood' : 'อารมณ์ประจำวัน'}
                     </div>
                     {dayLog.moodScore && (
-                      <div className="text-[11px] font-medium text-[#5E6B63] dark:text-[#98A69D] truncate">
+                      <div className="text-[11px] font-medium text-[#5E6B63] dark:text-[#98A69D] leading-snug break-words">
                         {MOOD_META[dayLog.moodScore].emoji}{' '}
                         {isEn
                           ? MOOD_META[dayLog.moodScore].shortEn

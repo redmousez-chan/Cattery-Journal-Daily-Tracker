@@ -946,7 +946,7 @@ export const PlannerMoodWorkspace: React.FC<PlannerMoodWorkspaceProps> = ({
                     ? 'Mood Details for Selected Day'
                     : 'สรุปอารมณ์ประจำวัน'}
                 </div>
-                <h3 className="text-sm sm:text-base font-semibold truncate">
+                <h3 className="text-sm sm:text-base font-semibold leading-snug break-words">
                   {getThaiFullDate(selectedDateObj, language)}
                 </h3>
               </div>
@@ -1539,7 +1539,7 @@ export const PlannerMoodWorkspace: React.FC<PlannerMoodWorkspaceProps> = ({
                                 ({item.durationDays} {isEn ? 'd' : 'วัน'})
                               </span>
                             </div>
-                            <div className="text-[11px] text-[#5E6B63] dark:text-[#98A69D] truncate">
+                            <div className="text-[11px] text-[#5E6B63] dark:text-[#98A69D] leading-snug break-words">
                               {item.intervalFromPrev
                                 ? isEn
                                   ? `Cycle: ${item.intervalFromPrev}d`
@@ -1588,10 +1588,10 @@ export const PlannerMoodWorkspace: React.FC<PlannerMoodWorkspaceProps> = ({
             <div className="w-10 h-1 rounded-full bg-black/15 dark:bg-white/20 mx-auto sm:hidden" />
             <div className="flex items-center justify-between gap-2">
               <div className="flex-1 min-w-0">
-                <h3 className="text-base font-semibold truncate">
+                <h3 className="text-base font-semibold leading-snug break-words">
                   {isEn ? 'Log Daily Mood' : 'บันทึกอารมณ์ประจำวัน'}
                 </h3>
-                <p className="text-xs text-[#5E6B63] dark:text-[#98A69D] truncate">
+                <p className="text-xs text-[#5E6B63] dark:text-[#98A69D] leading-snug break-words">
                   {getThaiFullDate(selectedDateObj, language)}
                 </p>
               </div>
@@ -1614,7 +1614,7 @@ export const PlannerMoodWorkspace: React.FC<PlannerMoodWorkspaceProps> = ({
                   </span>
                   {dayLog.moodScore && (
                     <span
-                      className="text-xs font-semibold truncate max-w-[60%]"
+                      className="text-xs font-semibold leading-snug break-words text-right"
                       style={{ color: MOOD_META[dayLog.moodScore].colorHex }}
                     >
                       {MOOD_META[dayLog.moodScore].emoji}{' '}
@@ -1696,7 +1696,7 @@ export const PlannerMoodWorkspace: React.FC<PlannerMoodWorkspaceProps> = ({
                 )}
                 {dayLog.moodScore && !subEmotionOpen && (
                   <div className="flex items-center justify-between gap-2 text-[11px] text-[#5E6B63] dark:text-[#98A69D]">
-                    <span className="truncate">
+                    <span className="leading-snug break-words">
                       {(dayLog.subEmotions || []).length > 0
                         ? (dayLog.subEmotions || [])
                             .map((id) => formatSubEmotionLabel(id, language))
@@ -1937,10 +1937,10 @@ export const PlannerMoodWorkspace: React.FC<PlannerMoodWorkspaceProps> = ({
                   <Droplets className="w-5 h-5" />
                 </div>
                 <div className="min-w-0">
-                  <h3 className="text-base font-semibold truncate">
+                  <h3 className="text-base font-semibold leading-snug break-words">
                     {isEn ? 'Period & Physical Symptoms' : 'บันทึกรอบเดือน / อาการทางกาย'}
                   </h3>
-                  <p className="text-xs text-[#5E6B63] dark:text-[#98A69D] truncate">
+                  <p className="text-xs text-[#5E6B63] dark:text-[#98A69D] leading-snug break-words">
                     {matchingCycleForSelectedDate
                       ? isEn
                         ? `Logged cycle started ${formatShortThaiOrEnDate(matchingCycleForSelectedDate.startDate, language)}`
@@ -2216,7 +2216,7 @@ export const PlannerMoodWorkspace: React.FC<PlannerMoodWorkspaceProps> = ({
                               ({item.durationDays} {isEn ? 'd' : 'วัน'})
                             </span>
                           </div>
-                          <div className="text-[11px] text-[#5E6B63] dark:text-[#98A69D] truncate">
+                          <div className="text-[11px] text-[#5E6B63] dark:text-[#98A69D] leading-snug break-words">
                             {item.intervalFromPrev
                               ? isEn
                                 ? `Cycle: ${item.intervalFromPrev}d`

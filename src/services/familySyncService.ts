@@ -22,6 +22,7 @@ import {
   getApprovedFamilyMemberCount,
   getApprovedFamilyMembers,
   getCloudFamilyRoomIfMember,
+  hydrateRoomDoc,
   joinCloudFamilyRoomByCode,
   leaveCloudFamilyRoom,
   mutateCloudFamilyRoom,
@@ -757,49 +758,52 @@ export function applySharedFamilyGoalCatCare(
   };
 }
 
-export async function persistCloudRoomExtras(
-  roomId: string,
-  patch: Partial<
-    Pick<
-      FamilyRoom,
-      | 'roomName'
-      | 'sharedGoals'
-      | 'cheers'
-      | 'unlockedFamilySecretCats'
-      | 'totalCoopCheckIns'
-      | 'totalCheersSent'
-      | 'completedGoalsCount'
-      | 'sharedCalendarItems'
-      | 'sharedHouseList'
-      | 'coopStats'
-    >
+export type CloudRoomExtrasPatch = Partial<
+  Pick<
+    FamilyRoom,
+    | 'roomName'
+    | 'sharedGoals'
+    | 'cheers'
+    | 'unlockedFamilySecretCats'
+    | 'totalCoopCheckIns'
+    | 'totalCheersSent'
+    | 'completedGoalsCount'
+    | 'sharedCalendarItems'
+    | 'sharedHouseList'
+    | 'coopStats'
   >
-): Promise<void> {
-  if (!db || !roomId) return;
-  const { doc, serverTimestamp, updateDoc } = await import('firebase/firestore');
-  const { handleFirestoreError, OperationType } = await import('./firebaseCloudSync');
-  const path = `${FAMILY_ROOMS_COLLECTION}/${roomId}`;
+>;
 
-  const clean = (v: unknown): unknown => {
-    if (v === undefined || v === null) return null;
-    if (Array.isArray(v)) return v.filter((x) => x !== undefined).map(clean);
-    if (typeof v === 'object') {
-      const out: Record<string, unknown> = {};
-      for (const [k, val] of Object.entries(v as Record<string, unknown>)) {
-        if (val === undefined) continue;
-        out[k] = clean(val);
-      }
-      return out;
+function cleanFirestoreValue(v: unknown): unknown {
+  if (v === undefined || v === null) return null;
+  if (Array.isArray(v)) return v.filter((x) => x !== undefined).map(cleanFirestoreValue);
+  if (typeof v === 'object') {
+    const out: Record<string, unknown> = {};
+    for (const [k, val] of Object.entries(v as Record<string, unknown>)) {
+      if (val === undefined) continue;
+      out[k] = cleanFirestoreValue(val);
     }
-    return v;
-  };
+    return out;
+  }
+  return v;
+}
 
+function buildSanitizedRoomExtrasPayload(
+  patch: CloudRoomExtrasPatch,
+  timestampValue: unknown
+): Record<string, unknown> {
   const payload: Record<string, unknown> = {
-    updatedAt: serverTimestamp(),
+    updatedAt: timestampValue,
   };
-  if (patch.roomName !== undefined) payload.roomName = patch.roomName.trim().slice(0, 80) || 'บ้านแมวของเรา';
-  if (patch.sharedGoals !== undefined) payload.sharedGoals = clean(patch.sharedGoals.slice(0, 100));
-  if (patch.cheers !== undefined) payload.cheers = clean(patch.cheers.slice(0, 50));
+  if (patch.roomName !== undefined) {
+    payload.roomName = patch.roomName.trim().slice(0, 80) || 'บ้านแมวของเรา';
+  }
+  if (patch.sharedGoals !== undefined) {
+    payload.sharedGoals = cleanFirestoreValue(patch.sharedGoals.slice(0, 100));
+  }
+  if (patch.cheers !== undefined) {
+    payload.cheers = cleanFirestoreValue(patch.cheers.slice(0, 50));
+  }
   if (patch.unlockedFamilySecretCats !== undefined) {
     payload.unlockedFamilySecretCats = patch.unlockedFamilySecretCats.slice(0, 10);
   }
@@ -813,19 +817,68 @@ export async function persistCloudRoomExtras(
     payload.completedGoalsCount = Math.max(0, Math.min(10_000, Math.floor(patch.completedGoalsCount)));
   }
   if (patch.sharedCalendarItems !== undefined) {
-    payload.sharedCalendarItems = clean(patch.sharedCalendarItems.slice(0, 60));
+    payload.sharedCalendarItems = cleanFirestoreValue(patch.sharedCalendarItems.slice(0, 60));
   }
   if (patch.sharedHouseList !== undefined) {
-    payload.sharedHouseList = clean(patch.sharedHouseList.slice(0, 80));
+    payload.sharedHouseList = cleanFirestoreValue(patch.sharedHouseList.slice(0, 80));
   }
   if (patch.coopStats !== undefined) {
-    payload.coopStats = clean(patch.coopStats);
+    payload.coopStats = cleanFirestoreValue(patch.coopStats);
   }
+  return payload;
+}
+
+export async function persistCloudRoomExtras(
+  roomId: string,
+  patch: CloudRoomExtrasPatch
+): Promise<void> {
+  if (!db || !roomId) return;
+  const { doc, serverTimestamp, updateDoc } = await import('firebase/firestore');
+  const { handleFirestoreError, OperationType } = await import('./firebaseCloudSync');
+  const path = `${FAMILY_ROOMS_COLLECTION}/${roomId}`;
+  const payload = buildSanitizedRoomExtrasPayload(patch, serverTimestamp());
 
   try {
     await updateDoc(doc(db, FAMILY_ROOMS_COLLECTION, roomId), payload);
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+/**
+ * Atomically reads the latest FamilyRoom document inside a Firestore transaction,
+ * applies the caller's deterministic updater against live server state, and commits.
+ * Prevents concurrent family writes (cheers, sharedHouseList, sharedGoals,
+ * sharedCalendarItems, coopStats) from overwriting each other.
+ */
+export async function transactCloudRoomExtras(
+  roomId: string,
+  updater: (currentRoom: FamilyRoom) => CloudRoomExtrasPatch | null
+): Promise<FamilyRoom | null> {
+  if (!db || !roomId) return null;
+  const { doc, runTransaction, serverTimestamp } = await import('firebase/firestore');
+  const { handleFirestoreError, OperationType } = await import('./firebaseCloudSync');
+  const path = `${FAMILY_ROOMS_COLLECTION}/${roomId}`;
+  const roomRef = doc(db, FAMILY_ROOMS_COLLECTION, roomId);
+
+  try {
+    return await runTransaction(db, async (tx) => {
+      const snap = await tx.get(roomRef);
+      if (!snap.exists()) return null;
+      const currentRoom = hydrateRoomDoc(snap.data() as Record<string, unknown>);
+      const patch = updater(currentRoom);
+      if (!patch) return currentRoom;
+      const payload = buildSanitizedRoomExtrasPayload(patch, serverTimestamp());
+      tx.update(roomRef, payload);
+      return {
+        ...currentRoom,
+        ...patch,
+        updatedAt: new Date().toISOString(),
+      };
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+    return null;
   }
 }
 

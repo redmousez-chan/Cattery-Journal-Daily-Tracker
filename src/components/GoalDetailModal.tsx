@@ -299,8 +299,8 @@ export const GoalDetailModal: React.FC<GoalDetailModalProps> = ({
               })()}
             </div>
             <div className="min-w-0 flex-1 space-y-1">
-              <div className="flex items-center justify-between gap-2">
-                <span className="flex-1 min-w-0 text-sm font-semibold truncate">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="flex-1 min-w-0 text-sm font-semibold leading-snug break-words">
                   {isCatUnlocked
                     ? cat?.name || (isEn ? coatMeta.defaultNameEn : coatMeta.defaultNameTh)
                     : isEn
@@ -571,7 +571,7 @@ export const GoalDetailModal: React.FC<GoalDetailModalProps> = ({
               >
                 <Trophy className="w-3.5 h-3.5" />
                 <span>
-                  {isEn ? 'Renew / End & Hall of Fame' : 'ต่ออายุ / จบเป้าเข้า Hall of Fame'}
+                  {isEn ? 'Renew / End & Hall of Fame' : 'ต่ออายุ / จบเป้าเข้าหอเกียรติยศ'}
                 </span>
               </button>
             )}

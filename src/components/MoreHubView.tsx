@@ -114,7 +114,7 @@ export const MoreHubView: React.FC<MoreHubViewProps> = ({
         {
           id: 'diary',
           labelTh: 'สมุดไดอารี่',
-          labelEn: 'Diary',
+          labelEn: 'Journal',
           icon: BookOpen,
           iconBoxClass:
             'bg-[#EAF4EE] text-[#2F6B4F] dark:bg-[#193024] dark:text-[#7AC49D]',
@@ -158,7 +158,7 @@ export const MoreHubView: React.FC<MoreHubViewProps> = ({
         },
         {
           id: 'finance',
-          labelTh: 'การเงิน & รายงาน',
+          labelTh: 'การเงิน',
           labelEn: 'Finance',
           icon: Wallet,
           iconBoxClass:
@@ -205,7 +205,7 @@ export const MoreHubView: React.FC<MoreHubViewProps> = ({
       items: [
         {
           id: 'tarot',
-          labelTh: 'ไพ่ทาโรต์ & หินสี',
+          labelTh: 'ไพ่ทาโรต์ & หิน',
           labelEn: 'Tarot & Crystals',
           icon: Sparkles,
           iconBoxClass:
@@ -235,7 +235,7 @@ export const MoreHubView: React.FC<MoreHubViewProps> = ({
     {
       id: 'goals-cattery',
       titleTh: 'เป้าหมาย & บ้านแมว',
-      titleEn: 'Goals & Cattery',
+      titleEn: 'Goals & Cat House',
       items: [
         {
           id: 'goals',
@@ -249,7 +249,7 @@ export const MoreHubView: React.FC<MoreHubViewProps> = ({
         {
           id: 'stats',
           labelTh: 'สถิติภาพรวม',
-          labelEn: 'Overview Stats',
+          labelEn: 'Insights',
           icon: BarChart3,
           iconBoxClass:
             'bg-sky-50 text-sky-700 dark:bg-sky-950/50 dark:text-sky-300',
@@ -331,7 +331,7 @@ export const MoreHubView: React.FC<MoreHubViewProps> = ({
             className="min-h-[44px] px-3.5 rounded-2xl bg-white dark:bg-[#17211C] border border-black/12 dark:border-white/15 hover:border-[#2F6B4F] text-[15px] font-semibold text-[#1A1A1A] dark:text-[#EDF2EE] inline-flex items-center gap-2 transition-colors whitespace-nowrap shrink-0"
           >
             <SlidersHorizontal className="w-4 h-4 text-[#2F6B4F] dark:text-[#7AC49D] shrink-0" />
-            <span>{isEn ? 'Customize Home' : 'จัดหน้าจอ'}</span>
+            <span>{isEn ? 'Manage Home' : 'จัดการหน้าหลัก'}</span>
           </button>
         )}
       </div>

@@ -503,7 +503,7 @@ export const CatComparisonWorkspace: React.FC<CatComparisonWorkspaceProps> = ({
               </div>
               <div className="min-w-0">
                 <div className="flex flex-wrap items-center gap-1.5">
-                  <span className="text-sm font-bold text-[#1A2620] dark:text-white truncate">
+                  <span className="text-sm font-bold text-[#1A2620] dark:text-white leading-snug break-words">
                     {selectedRow.cat.unlocked
                       ? selectedRow.cat.name
                       : isEn
@@ -515,7 +515,7 @@ export const CatComparisonWorkspace: React.FC<CatComparisonWorkspaceProps> = ({
                     {getQuadrantLabel(selectedRow.quadrantId)}
                   </span>
                 </div>
-                <div className="text-xs text-[#5E6B63] dark:text-[#98A69D] truncate mt-0.5">
+                <div className="text-xs text-[#5E6B63] dark:text-[#98A69D] leading-snug break-words mt-0.5">
                   {selectedRow.goal?.title || selectedRow.cat.goalTitle}
                 </div>
                 <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs font-mono-num mt-1">
@@ -669,8 +669,8 @@ export const CatComparisonWorkspace: React.FC<CatComparisonWorkspaceProps> = ({
                     )}
                   </div>
                   <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-1.5">
-                      <span className="text-sm font-semibold text-[#1A2620] dark:text-white truncate">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="text-sm font-semibold text-[#1A2620] dark:text-white leading-snug break-words">
                         {row.cat.unlocked
                           ? row.cat.name
                           : isEn
@@ -681,11 +681,11 @@ export const CatComparisonWorkspace: React.FC<CatComparisonWorkspaceProps> = ({
                         Lv.{row.stage}
                       </span>
                       <span className="text-[#5E6B63] dark:text-[#98A69D]">·</span>
-                      <span className={`text-[11px] font-semibold truncate ${getQuadrantTextClass(row.quadrantId)}`}>
+                      <span className={`text-[11px] font-semibold leading-snug break-words ${getQuadrantTextClass(row.quadrantId)}`}>
                         {getQuadrantLabel(row.quadrantId)}
                       </span>
                     </div>
-                    <div className="text-xs text-[#5E6B63] dark:text-[#98A69D] truncate mt-0.5">
+                    <div className="text-xs text-[#5E6B63] dark:text-[#98A69D] leading-snug break-words mt-0.5">
                       {row.goal?.title || row.cat.goalTitle}
                       <span className="hidden md:inline opacity-75">
                         {' '}
@@ -699,9 +699,9 @@ export const CatComparisonWorkspace: React.FC<CatComparisonWorkspaceProps> = ({
                 <div className="flex-1 min-w-0 space-y-2">
                   {/* Bar 1: Goal Progress (Green) */}
                   <div className="flex items-center gap-2.5">
-                    <div className="w-14 sm:w-16 text-[11px] text-[#5E6B63] dark:text-[#98A69D] inline-flex items-center gap-1 shrink-0">
+                    <div className="w-16 sm:w-[72px] text-[11px] text-[#5E6B63] dark:text-[#98A69D] inline-flex items-center gap-1 shrink-0 whitespace-nowrap">
                       <Target className="w-3 h-3 text-[#2F6B4F] dark:text-[#7AC49D] shrink-0" />
-                      <span className="truncate">{isEn ? 'Goal' : 'เป้าหมาย'}</span>
+                      <span>{isEn ? 'Goal' : 'เป้าหมาย'}</span>
                     </div>
                     <div className="flex-1 h-2.5 rounded-full bg-black/8 dark:bg-white/10 overflow-hidden">
                       <div
@@ -716,9 +716,9 @@ export const CatComparisonWorkspace: React.FC<CatComparisonWorkspaceProps> = ({
 
                   {/* Bar 2: Cat Health (Warm Coral-Orange) */}
                   <div className="flex items-center gap-2.5">
-                    <div className="w-14 sm:w-16 text-[11px] text-[#5E6B63] dark:text-[#98A69D] inline-flex items-center gap-1 shrink-0">
+                    <div className="w-16 sm:w-[72px] text-[11px] text-[#5E6B63] dark:text-[#98A69D] inline-flex items-center gap-1 shrink-0 whitespace-nowrap">
                       <Heart className="w-3 h-3 text-[#E87A5D] shrink-0" />
-                      <span className="truncate">{isEn ? 'Health' : 'สุขภาพ'}</span>
+                      <span>{isEn ? 'Health' : 'สุขภาพ'}</span>
                     </div>
                     <div className="flex-1 h-2.5 rounded-full bg-black/8 dark:bg-white/10 overflow-hidden">
                       <div

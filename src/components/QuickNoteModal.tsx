@@ -352,11 +352,11 @@ export const QuickNoteModal: React.FC<QuickNoteModalProps> = ({
         {/* Compact Header */}
         <div className="flex items-center justify-between gap-2">
           <div className="flex-1 min-w-0">
-            <h2 id="quick-note-title" className="text-base font-semibold text-[#1A2620] dark:text-white truncate">
+            <h2 id="quick-note-title" className="text-base font-semibold text-[#1A2620] dark:text-white leading-snug break-words">
               {isEn ? 'Quick Note / New Entry' : 'จดด่วน / เพิ่มบันทึกใหม่'}
             </h2>
             {contextBadge && (
-              <p className="text-[11px] font-medium text-[#2F6B4F] dark:text-[#7AC49D] truncate mt-0.5">
+              <p className="text-[11px] font-medium text-[#2F6B4F] dark:text-[#7AC49D] leading-snug break-words mt-0.5">
                 {contextBadge}
               </p>
             )}

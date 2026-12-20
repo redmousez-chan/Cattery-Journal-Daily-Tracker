@@ -1650,7 +1650,7 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
                         alt=""
                         className="w-5 h-5 rounded-full object-cover shrink-0 border border-[#E5D4C1]"
                       />
-                      <span className="line-clamp-1">
+                      <span className="leading-snug break-words">
                         {isEn ? 'Show Daily Sister greeting' : 'เปิดดูคำทักทายจากพี่สาว'}
                       </span>
                     </span>
@@ -2319,7 +2319,7 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
                             }}
                             className="min-h-[36px] px-3 rounded-xl bg-white dark:bg-[#17211C] border border-black/12 dark:border-white/15 text-xs font-medium"
                           >
-                            {isEn ? 'Open Mood & Cycle Calendar' : 'เปิดปฏิทิน Mood & รอบเดือน'}
+                            {isEn ? 'Open Mood & Cycle Calendar' : 'เปิดปฏิทินอารมณ์ & รอบเดือน'}
                           </button>
                         )}
                       </div>
@@ -2620,8 +2620,8 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
                 isEn ? 'Sleep & Dream saved' : 'บันทึกการนอนและความฝันเรียบร้อยแล้ว',
                 trimmedDream || selectedDreamTags.length > 0
                   ? isEn
-                    ? 'Auto-linked to #ความฝัน & Daily Diary'
-                    : 'เชื่อมต่อเข้า #ความฝัน และหน้าไดอารี่ประจำวันให้อัตโนมัติแล้ว'
+                    ? 'Auto-linked to #Dream & Journal'
+                    : 'เชื่อมต่อเข้า #ความฝัน และหน้าสมุดไดอารี่ให้อัตโนมัติแล้ว'
                   : summaryParts.join(' · ')
               );
             };
@@ -2699,7 +2699,7 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
                             <span className="font-mono-num font-semibold text-[var(--accent)] dark:text-[var(--accent-dark-text)] shrink-0">
                               {ev.time}
                             </span>
-                            <span className="truncate">{ev.title}</span>
+                            <span className="leading-snug break-words">{ev.title}</span>
                           </div>
                         ))}
                       </div>
@@ -2714,10 +2714,10 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
                         {unfinishedTasks.slice(0, 2).map((task) => (
                           <div
                             key={task.id}
-                            className="flex items-center gap-2 text-xs text-[#4A3525] dark:text-[#F4ECE4]"
+                            className="flex items-start gap-2 text-xs text-[#4A3525] dark:text-[#F4ECE4]"
                           >
-                            <CheckCircle2 className="w-3 h-3 text-[#7A5E48] dark:text-[#C8B7A6] shrink-0" />
-                            <span className="truncate">{task.content}</span>
+                            <CheckCircle2 className="w-3 h-3 mt-0.5 text-[#7A5E48] dark:text-[#C8B7A6] shrink-0" />
+                            <span className="leading-snug break-words">{task.content}</span>
                           </div>
                         ))}
                       </div>
@@ -2731,34 +2731,34 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
                 <button
                   type="button"
                   onClick={() => toggleQuickPanel('global-tarot')}
-                  className={`min-h-[44px] px-3 rounded-2xl border text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap min-w-0 ${
+                  className={`min-h-[44px] px-2.5 py-2 rounded-2xl border text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors min-w-0 text-center ${
                     openQuickPanel === 'global-tarot'
                       ? 'bg-[var(--accent)] text-white border-[var(--accent)] shadow-2xs'
                       : 'bg-[#FFF9F0] dark:bg-white/5 border-[#E5D4C1] dark:border-white/12 text-[#4A3525] dark:text-[#F4ECE4] hover:border-[var(--accent)]'
                   }`}
                 >
                   <span aria-hidden="true" className="shrink-0">🔮</span>
-                  <span className="truncate">
+                  <span className="leading-snug break-words">
                     {todayLog.tarotDraw
                       ? isEn
-                        ? 'Tarot & Crystal ✓'
-                        : 'ไพ่ทาโรต์ & หินคู่ใจ ✓'
+                        ? 'Tarot & Crystals ✓'
+                        : 'ไพ่ทาโรต์ & หิน ✓'
                       : isEn
-                      ? 'Tarot & Crystal'
-                      : 'ไพ่ทาโรต์ & หินคู่ใจ'}
+                      ? 'Tarot & Crystals'
+                      : 'ไพ่ทาโรต์ & หิน'}
                   </span>
                 </button>
                 <button
                   type="button"
                   onClick={() => toggleQuickPanel('global-colors')}
-                  className={`min-h-[44px] px-3 rounded-2xl border text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap min-w-0 ${
+                  className={`min-h-[44px] px-2.5 py-2 rounded-2xl border text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors min-w-0 text-center ${
                     openQuickPanel === 'global-colors'
                       ? 'bg-[var(--accent)] text-white border-[var(--accent)] shadow-2xs'
                       : 'bg-[#FFF9F0] dark:bg-white/5 border-[#E5D4C1] dark:border-white/12 text-[#4A3525] dark:text-[#F4ECE4] hover:border-[var(--accent)]'
                   }`}
                 >
                   <span aria-hidden="true" className="shrink-0">🎨</span>
-                  <span className="truncate">{isEn ? 'Lucky Colors' : 'สีมงคลวันนี้'}</span>
+                  <span className="leading-snug break-words">{isEn ? 'Lucky Colors' : 'สีประจำวัน'}</span>
                 </button>
               </div>
 
@@ -3058,7 +3058,7 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
                 <div className="p-3.5 rounded-2xl bg-[#FFFDF9] dark:bg-[#17211C] border border-[#E5D4C1] dark:border-white/10 space-y-2.5">
                   {hasDreamLoggedToday && !addingAnotherDream ? (
                     <div className="p-3 rounded-xl bg-[var(--accent-soft)] border border-[var(--accent-border)] text-xs text-[var(--accent)] dark:text-[var(--accent-dark-text)] flex items-center justify-between gap-2">
-                      <span>{isEn ? 'Dream saved to #ความฝัน ✓' : 'บันทึกความฝันลง #ความฝัน แล้ว ✓'}</span>
+                      <span>{isEn ? 'Dream saved to #Dream ✓' : 'บันทึกความฝันลง #ความฝัน แล้ว ✓'}</span>
                       <button
                         type="button"
                         onClick={() => setAddingAnotherDream(true)}
@@ -3225,7 +3225,7 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
                           <span className="font-mono-num font-semibold text-[var(--accent)] dark:text-[var(--accent-dark-text)]">
                             {ev.time}
                           </span>
-                          <span className="text-[#4A3525] dark:text-[#F4ECE4] max-w-[180px] truncate">
+                          <span className="text-[#4A3525] dark:text-[#F4ECE4] leading-snug break-words">
                             {ev.title}
                           </span>
                         </div>
@@ -3349,7 +3349,7 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
                         <Sparkles className="w-4 h-4 shrink-0 mt-0.5" />
                         <span className="leading-relaxed">
                           {isEn
-                            ? 'Your existing goals in the selected category have been pinned to the top of "Today\'s Habits" on your Dashboard.'
+                            ? 'Your existing goals in the selected category have been pinned to the top of "Today\'s Habits" on your Home screen.'
                             : 'นำเป้าหมายในหมวดที่เลือกขึ้นแสดงด้านบนสุดของ "กิจวัตรวันนี้" บนหน้าหลักเรียบร้อยแล้ว ✨'}
                         </span>
                       </div>
@@ -3386,7 +3386,7 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
                                       <div className="text-xs font-semibold text-[#1A2620] dark:text-[#EDF2EE] leading-snug">
                                         {isEn ? tpl.titleEn || tpl.title : tpl.title}
                                       </div>
-                                      <div className="text-[11px] text-[#5E6B63] dark:text-[#98A69D] mt-0.5 truncate">
+                                      <div className="text-[11px] text-[#5E6B63] dark:text-[#98A69D] mt-0.5 leading-snug break-words">
                                         {tpl.dailyTarget.toLocaleString(isEn ? 'en-US' : 'th-TH')}{' '}
                                         {isEn ? tpl.unitEn || tpl.unit : tpl.unit} ·{' '}
                                         {isEn
@@ -3528,7 +3528,7 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
                         <span className="font-mono-num font-semibold text-[var(--accent)] dark:text-[var(--accent-dark-text)] shrink-0">
                           {ev.time}
                         </span>
-                        <span className="truncate">{ev.title}</span>
+                        <span className="leading-snug break-words">{ev.title}</span>
                       </div>
                     ))}
                   </div>
@@ -4081,9 +4081,9 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
           {period === 'night' && (
             <div className="space-y-3">
               {lateNightNow && (
-                <div className="px-3.5 py-2 rounded-xl bg-indigo-100/80 dark:bg-indigo-950/60 border border-indigo-200 dark:border-indigo-500/40 flex items-center gap-2 text-xs font-semibold text-indigo-900 dark:text-indigo-200">
-                  <span aria-hidden="true">🌙</span>
-                  <span className="truncate">
+                <div className="px-3.5 py-2 rounded-xl bg-indigo-100/80 dark:bg-indigo-950/60 border border-indigo-200 dark:border-indigo-500/40 flex items-start gap-2 text-xs font-semibold text-indigo-900 dark:text-indigo-200">
+                  <span aria-hidden="true" className="shrink-0">🌙</span>
+                  <span className="leading-snug break-words">
                     {isEn
                       ? `${getWeekdayName(todayDate, 'en')} night (resets ${getDayStartCutoffLabel(customDayStart, 'en')})`
                       : `คืนวัน${getWeekdayName(todayDate, 'th')} (ตัดรอบ ${getDayStartCutoffLabel(customDayStart, 'th')})`}
@@ -4127,7 +4127,7 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
                     <div className="text-[10px] text-[#7A5E48] dark:text-[#C8B7A6] whitespace-nowrap">
                       {isEn ? 'Mood' : 'อารมณ์'}
                     </div>
-                    <div className="text-xs font-bold text-[#4A3525] dark:text-[#F4ECE4] mt-0.5 truncate">
+                    <div className="text-xs font-bold text-[#4A3525] dark:text-[#F4ECE4] mt-0.5 leading-snug break-words">
                       {todayLog.moodScore
                         ? `${MOOD_META[todayLog.moodScore].emoji} ${
                             isEn

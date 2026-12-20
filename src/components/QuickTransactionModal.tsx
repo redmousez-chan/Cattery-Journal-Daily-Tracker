@@ -130,13 +130,13 @@ export const QuickTransactionModal: React.FC<QuickTransactionModalProps> = ({
               <Wallet className="w-4 h-4" />
             </div>
             <div className="flex-1 min-w-0">
-              <h2 id="quick-tx-title" className="text-base font-semibold truncate">
+              <h2 id="quick-tx-title" className="text-base font-semibold leading-snug break-words">
                 {isEn ? 'Quick Income & Expense' : 'บันทึกรายรับ-รายจ่ายด่วน'}
               </h2>
-              <p className="text-[11px] text-[#5E6B63] dark:text-[#98A69D] truncate">
+              <p className="text-[11px] text-[#5E6B63] dark:text-[#98A69D] leading-snug break-words mt-0.5">
                 {isEn
-                  ? 'Synced automatically to your Ledger & Dashboard'
-                  : 'อัปเดตเข้าบัญชีรับจ่ายและสรุปหน้าหลักอัตโนมัติ'}
+                  ? 'Synced automatically to Finance & Home'
+                  : 'อัปเดตเข้าหน้าการเงินและสรุปหน้าหลักอัตโนมัติ'}
               </p>
             </div>
           </div>
@@ -366,7 +366,7 @@ export const QuickTransactionModal: React.FC<QuickTransactionModalProps> = ({
                 onClick={onOpenFullLedger}
                 className="w-full min-h-[42px] rounded-2xl border border-black/10 dark:border-white/15 bg-[#FAF8F4] dark:bg-white/5 hover:border-[#2F6B4F] text-xs font-medium text-[#2F6B4F] dark:text-[#7AC49D] flex items-center justify-center gap-1.5 transition-colors"
               >
-                <span>{isEn ? 'Open Full Income & Expense Ledger' : 'ดูบัญชีรับจ่ายทั้งหมด'}</span>
+                <span>{isEn ? 'Open Full Finance View' : 'ดูหน้าการเงินทั้งหมด'}</span>
                 <ChevronRight className="w-4 h-4" />
               </button>
             )}

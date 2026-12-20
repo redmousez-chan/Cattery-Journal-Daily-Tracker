@@ -31,6 +31,9 @@ interface GlobalSearchModalProps {
     morningTab?: 'focus' | 'dream' | 'tarot' | 'colors'
   ) => void;
   onOpenTarotDirect: () => void;
+  onOpenLuckyColorsDirect?: () => void;
+  onOpenHistoryInsights?: (topic?: 'all' | 'activity') => void;
+  onOpenFamilySpace?: () => void;
   onOpenMoodModal: () => void;
   onSelectGoalDetail: (goal: Goal) => void;
   onOpenSettings: () => void;
@@ -53,6 +56,9 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
   onClose,
   onOpenTimeAssistant,
   onOpenTarotDirect,
+  onOpenLuckyColorsDirect,
+  onOpenHistoryInsights,
+  onOpenFamilySpace,
   onOpenMoodModal,
   onSelectGoalDetail,
   onOpenSettings,
@@ -85,50 +91,66 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
     [state.goals]
   );
 
-  const cardShortcuts: SearchCardShortcut[] = useMemo(
-    () => [
+  const cardShortcuts: SearchCardShortcut[] = useMemo(() => {
+    const items: SearchCardShortcut[] = [
       {
         id: 'card-tarot',
-        title: isEn ? 'Daily Tarot (78-Card Deck)' : 'ไพ่ประจำวัน (Tarot 78 ใบ)',
+        title: isEn ? 'Tarot & Crystals' : 'ไพ่ทาโรต์ & หิน',
         subtitle: isEn
           ? 'Draw your daily Saturday Sister tarot card right away'
-          : 'เปิดไพ่ Saturday Sister วันละใบทันที',
-        keywords: ['ไพ่', 'ไพ่ประจำวัน', 'ทาโรต์', 'tarot', 'ดูดวง', 'saturday', 'card'],
+          : 'เปิดไพ่ประจำวันและหินคู่ใจได้ทันที',
+        keywords: ['ไพ่', 'ไพ่ประจำวัน', 'ทาโรต์', 'หิน', 'tarot', 'crystal', 'ดูดวง', 'saturday', 'card'],
         action: () => onOpenTarotDirect(),
       },
       {
         id: 'card-colors',
         title: isEn
           ? `Lucky Colors · ${auspicious.dayNameEn}`
-          : `สีเสริมดวงมหาทักษา · ${auspicious.dayNameTh}`,
+          : `สีประจำวัน · ${auspicious.dayNameTh}`,
         subtitle: isEn
           ? 'Maha Thaksa: health, authority, fortune, wealth, patronage & avoid'
           : 'หลักมหาทักษา: สุขภาพ อำนาจ โชคลาภ การเงิน อุปถัมภ์ และสีควรเลี่ยง',
         keywords: ['สี', 'สีประจำวัน', 'สีมงคล', 'มหาทักษา', 'color', 'lucky', 'เสื้อ'],
-        action: () => onOpenTimeAssistant('morning', 'colors'),
+        action: () =>
+          onOpenLuckyColorsDirect
+            ? onOpenLuckyColorsDirect()
+            : onOpenTimeAssistant('morning', 'colors'),
       },
       {
         id: 'card-weather',
-        title: isEn ? "Today's Weather (Live)" : 'อากาศวันนี้ (Live Weather)',
+        title: isEn ? "Today's Weather" : 'อากาศวันนี้',
         subtitle: isEn
           ? 'Temperature, sky condition, humidity, and wind'
           : 'อุณหภูมิ สภาพอากาศ ความชื้น และลม',
-        keywords: ['อากาศ', 'สภาพอากาศ', 'ฝน', 'แดด', 'weather', 'อุณหภูมิ'],
+        keywords: ['อากาศ', 'สภาพอากาศ', 'ฝน', 'แดด', 'weather', 'อุณหภูมิ', 'พี่สาว', 'sister'],
         action: () => onOpenTimeAssistant('morning'),
       },
       {
         id: 'card-mood',
-        title: isEn ? 'Mood & Daily Activities' : 'บันทึกอารมณ์ & กิจกรรมประจำวัน',
+        title: isEn ? 'Mood & Daily Activities' : 'อารมณ์ & กิจกรรมประจำวัน',
         subtitle: isEn
-          ? 'Log your mood color and activities with cute emojis'
-          : 'เลือก Emoji อารมณ์และกิจกรรมประจำวัน',
+          ? 'View mood calendar, log daily feeling and activities'
+          : 'ดูปฏิทินอารมณ์ บันทึกความรู้สึกและกิจกรรมประจำวัน',
         keywords: ['อารมณ์', 'mood', 'กิจกรรม', 'emoji', 'ความรู้สึก', 'นอน', 'activity'],
         widgetId: 'quickCheckin',
-        action: () => onOpenMoodModal(),
+        action: () => onOpenPlannerTarget({ horizon: 'mood' }),
       },
+      ...(state.periodSettings?.enabled !== false
+        ? [
+            {
+              id: 'card-period',
+              title: isEn ? 'Cycle' : 'รอบเดือน',
+              subtitle: isEn
+                ? 'Log period, physical symptoms, and ovulation forecast'
+                : 'บันทึกรอบเดือน อาการทางกาย และพยากรณ์วันตกไข่',
+              keywords: ['รอบเดือน', 'ประจำเดือน', 'วันตกไข่', 'ไข่ตก', 'period', 'cycle', 'ovulation', 'pms'],
+              action: () => onOpenPlannerTarget({ horizon: 'period' }),
+            },
+          ]
+        : []),
       {
         id: 'card-notes-lib',
-        title: isEn ? 'Diary' : 'สมุดไดอารี่',
+        title: isEn ? 'Journal' : 'สมุดไดอารี่',
         subtitle: isEn
           ? 'Daily journal, timeline, notes, pins, and past history'
           : 'บันทึกประจำวัน ไทม์ไลน์ โน้ตย้อนหลัง และแท็กทั้งหมด',
@@ -146,9 +168,9 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
       },
       {
         id: 'card-todo',
-        title: isEn ? 'To-Do List' : 'To-Do List',
+        title: 'To-Do List',
         subtitle: isEn
-          ? 'Unified checklist synced with Diary tasks & project folders'
+          ? 'Unified checklist synced with Journal tasks & project folders'
           : 'เช็กลิสต์สิ่งที่ต้องทำ ซิงก์กับงานค้างวันนี้และโฟลเดอร์โปรเจกต์',
         keywords: ['todo', 'to-do', 'to do', 'checklist', 'สิ่งที่ต้องทำ', 'งานที่ค้าง', 'โปรเจกต์'],
         action: () => onOpenPlannerTarget({ horizon: 'notes', folder: 'todo' }),
@@ -166,8 +188,8 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
         id: 'card-collection',
         title: isEn ? 'Collections' : 'คลังของสะสม',
         subtitle: isEn
-          ? 'All Vault folders, collectibles, reviews, and Wishlist'
-          : 'ศูนย์รวมคลังข้อมูลทุกโฟลเดอร์ ของสะสม รีวิว และลิสต์ของอยากได้',
+          ? 'All collection folders, collectibles, reviews, and Wishlist'
+          : 'ศูนย์รวมคลังของสะสมทุกโฟลเดอร์ รีวิว และลิสต์ของอยากได้',
         keywords: [
           'คลังข้อมูล',
           'คลังของสะสม',
@@ -190,24 +212,37 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
         title:
           state.cats.filter((c) => !c.inHallOfFame).length > 10
             ? isEn
-              ? 'My Cat House & Garden'
-              : 'บ้านแมว & สวนแมวของฉัน'
+              ? 'Cat House & Garden'
+              : 'บ้านแมว & สวนแมว'
             : isEn
-            ? 'My Cat House'
-            : 'บ้านแมวของฉัน',
+            ? 'Cat House'
+            : 'บ้านแมว',
         subtitle: isEn
           ? 'Visit all your cats, feed them, and decorate with toys'
           : 'ดูน้องแมวทุกตัว ให้อาหาร และตกแต่งของเล่นในห้อง',
         keywords:
           state.cats.filter((c) => !c.inHallOfFame).length > 10
-            ? ['แมว', 'บ้านแมว', 'สวนแมว', 'อาหารแมว', 'cat', 'ห้องนั่งเล่น', 'toy', 'ของเล่น']
-            : ['แมว', 'บ้านแมว', 'อาหารแมว', 'cat', 'ห้องนั่งเล่น', 'toy', 'ของเล่น'],
+            ? ['แมว', 'บ้านแมว', 'สวนแมว', 'อาหารแมว', 'cat', 'cat house', 'ห้องนั่งเล่น', 'toy', 'ของเล่น']
+            : ['แมว', 'บ้านแมว', 'อาหารแมว', 'cat', 'cat house', 'ห้องนั่งเล่น', 'toy', 'ของเล่น'],
         widgetId: 'catteryMini',
         action: () => onNavigateTab('garden'),
       },
+      ...(onOpenFamilySpace
+        ? [
+            {
+              id: 'card-family',
+              title: isEn ? 'Family' : 'ครอบครัว',
+              subtitle: isEn
+                ? 'Family member status, send hugs, and shared home space'
+                : 'ดูสถานะสมาชิกในบ้าน ส่งกอดส่งกำลังใจ และพื้นที่ครอบครัว',
+              keywords: ['ครอบครัว', 'สมาชิก', 'ส่งกอด', 'ส่งกำลังใจ', 'บ้านร่วมกัน', 'family', 'hug', 'home'],
+              action: () => onOpenFamilySpace(),
+            },
+          ]
+        : []),
       {
         id: 'card-goals',
-        title: isEn ? 'Goals & Action Plans' : 'เป้าหมาย & Action Plan',
+        title: isEn ? 'Goals & Action Plans' : 'เป้าหมาย & แผนปฏิบัติ',
         subtitle: isEn
           ? 'Manage goals across dimensions and log daily progress'
           : 'จัดการเป้าหมายทุกมิติและบันทึกความคืบหน้า',
@@ -217,7 +252,7 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
       },
       {
         id: 'card-finance',
-        title: isEn ? 'Finance & Reports' : 'การเงิน & รายงาน',
+        title: isEn ? 'Finance' : 'การเงิน',
         subtitle: isEn
           ? 'Income, expenses, savings, budget & synced shopping/vault expenses'
           : 'รายรับ-รายจ่าย เงินออม งบประมาณ และรายจ่ายพ่วงที่ซิงก์อัตโนมัติ',
@@ -226,17 +261,28 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
         action: () => onOpenPlannerTarget({ horizon: 'finance' }),
       },
       {
-        id: 'card-weekly',
-        title: isEn ? 'Weekly Insights & 6D Radar' : 'กราฟแนวโน้ม 7 วัน & สมดุล 6 มิติ',
+        id: 'card-health',
+        title: isEn ? 'Health' : 'สุขภาพ',
         subtitle: isEn
-          ? '7-day mood, habits, and 6 life dimensions balance (in Goals)'
-          : 'สรุปแนวโน้มอารมณ์ กิจวัตร และ 6 มิติชีวิต (อยู่ในหน้าเป้าหมาย)',
-        keywords: ['weekly', 'insights', 'กราฟ', 'สรุปสัปดาห์', 'สถิติ', 'radar'],
-        action: () => onNavigateTab('goals'),
+          ? 'Daily steps, sleep tracking, and Health Connect trends'
+          : 'ก้าวเดิน การนอน และสถิติสุขภาพประจำวัน (Health Connect)',
+        keywords: ['สุขภาพ', 'ก้าวเดิน', 'การนอน', 'นอนหลับ', 'เดิน', 'health', 'steps', 'sleep', 'activity'],
+        action: () =>
+          onOpenHistoryInsights ? onOpenHistoryInsights('activity') : onNavigateTab('goals'),
+      },
+      {
+        id: 'card-weekly',
+        title: isEn ? 'Insights' : 'สถิติภาพรวม',
+        subtitle: isEn
+          ? 'Mood, habits, finance trends & 6 life dimensions balance'
+          : 'สรุปแนวโน้มอารมณ์ กิจวัตร การเงิน และสมดุล 6 มิติชีวิต',
+        keywords: ['weekly', 'insights', 'กราฟ', 'สรุปสัปดาห์', 'สถิติ', 'สถิติภาพรวม', 'radar'],
+        action: () =>
+          onOpenHistoryInsights ? onOpenHistoryInsights('all') : onNavigateTab('goals'),
       },
       {
         id: 'card-milestones',
-        title: isEn ? 'Milestones & Reward Coins' : 'Milestones & เหรียญความสำเร็จ',
+        title: isEn ? 'Milestones & Reward Coins' : 'ความสำเร็จ & เหรียญรางวัล',
         subtitle: isEn
           ? 'Earned badges and reward coins for cat room toys (in Goals)'
           : 'ความสำเร็จสะสมและเหรียญรางวัลสำหรับซื้อของเล่นแมว (อยู่ในหน้าเป้าหมาย)',
@@ -254,10 +300,11 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
         keywords: ['ตั้งค่า', 'settings', 'ธีม', 'ภาษา', 'export', 'ซ่อนการ์ด', 'ตัวอักษร', 'font', 'size'],
         action: () => onOpenSettings(),
       },
-    ],
+    ];
+    void onOpenMoodModal;
+    return items;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [auspicious.dayNameTh, auspicious.dayNameEn, searchQuery, isEn, state.cats]
-  );
+  }, [auspicious.dayNameTh, auspicious.dayNameEn, searchQuery, isEn, state.cats, state.periodSettings?.enabled, onOpenLuckyColorsDirect, onOpenHistoryInsights, onOpenFamilySpace]);
 
   const searchResults = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -487,7 +534,7 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
             <div className="space-y-2">
               <div className="text-[14px] font-bold text-[#1A1A1A] dark:text-[#EDF2EE] px-1 inline-flex items-center gap-1.5">
                 <Hash className="w-4 h-4 text-[#2F6B4F] dark:text-[#7AC49D]" />
-                <span>{isEn ? 'Saved Tags (#Tag)' : 'แท็กที่เคยบันทึก (#Tag)'}</span>
+                <span>{isEn ? 'Saved Tags (#)' : 'แท็กที่เคยบันทึก (#)'}</span>
               </div>
               <div className="flex flex-wrap gap-2">
                 {searchResults.matchedTags.map(({ tag, count }) => {
@@ -539,10 +586,10 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
                     className="flex items-center justify-between gap-2 px-3.5 py-3 rounded-2xl bg-[#FAF8F4] dark:bg-white/5 hover:border-[#2F6B4F] border border-black/8 dark:border-white/10 text-left transition-colors"
                   >
                     <div className="min-w-0">
-                      <div className="text-[15px] font-bold text-[#1A1A1A] dark:text-white truncate">
+                      <div className="text-[15px] font-bold text-[#1A1A1A] dark:text-white leading-snug break-words">
                         {item.title}
                       </div>
-                      <div className="text-[13px] text-[#5E6B63] dark:text-[#98A69D] truncate">
+                      <div className="text-[13px] text-[#5E6B63] dark:text-[#98A69D] leading-snug break-words">
                         {item.subtitle}
                       </div>
                     </div>
@@ -577,7 +624,7 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
                         className="w-3.5 h-3.5 shrink-0"
                         style={{ color: DIMENSION_MAP[goal.dimension].accentHex }}
                       />
-                      <span className="text-xs font-medium truncate">{goal.title}</span>
+                      <span className="text-xs font-medium leading-snug break-words">{goal.title}</span>
                     </div>
                     <span className="text-[11px] font-mono-num text-[#5E6B63] shrink-0">
                       {isEn
@@ -667,10 +714,10 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
                     className="w-full py-2.5 px-2.5 flex items-center justify-between gap-2 hover:bg-[#FAF8F4] dark:hover:bg-white/5 rounded-xl text-left"
                   >
                     <div className="min-w-0">
-                      <div className="text-[15px] font-semibold text-[#1A1A1A] dark:text-white truncate">
+                      <div className="text-[15px] font-semibold text-[#1A1A1A] dark:text-white leading-snug break-words">
                         {entry.content}
                       </div>
-                      <div className="text-[13px] text-[#5E6B63] dark:text-[#98A69D] truncate">
+                      <div className="text-[13px] text-[#5E6B63] dark:text-[#98A69D] leading-snug break-words">
                         {entry.date} · {getFolderLabel(entry.folder || 'หน้าหลัก', state.language)}
                         {entry.tags && entry.tags.length > 0 && (
                           <span className="text-[#2F6B4F] dark:text-[#7AC49D] font-medium">
@@ -723,7 +770,7 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
                   >
                     <div className="min-w-0">
                       <div
-                        className={`text-[15px] font-semibold truncate ${
+                        className={`text-[15px] font-semibold leading-snug break-words ${
                           item.checked
                             ? 'line-through text-[#5E6B63] dark:text-[#98A69D]'
                             : 'text-[#1A1A1A] dark:text-white'
@@ -784,7 +831,7 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
                   >
                     <div className="min-w-0">
                       <div
-                        className={`text-[15px] font-semibold truncate ${
+                        className={`text-[15px] font-semibold leading-snug break-words ${
                           td.done
                             ? 'line-through text-[#5E6B63] dark:text-[#98A69D]'
                             : 'text-[#1A1A1A] dark:text-white'
@@ -793,7 +840,7 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
                         {td.title}
                       </div>
                       {(td.dueDate || (td.tags && td.tags.length > 0)) && (
-                        <div className="text-[13px] text-[#5E6B63] dark:text-[#98A69D] truncate">
+                        <div className="text-[13px] text-[#5E6B63] dark:text-[#98A69D] leading-snug break-words">
                           {td.dueDate || ''}
                           {td.tags && td.tags.length > 0 && (
                             <span className="text-[#2F6B4F] dark:text-[#7AC49D]">
@@ -850,10 +897,10 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
                       className="w-full py-2 px-2 flex items-center justify-between gap-2 hover:bg-[#FAF8F4] dark:hover:bg-white/5 rounded-xl text-left"
                     >
                       <div className="min-w-0">
-                        <div className="text-xs font-medium truncate">
+                        <div className="text-xs font-medium leading-snug break-words">
                           {tx.note || tx.category}
                         </div>
-                        <div className="text-[11px] text-[#5E6B63] dark:text-[#98A69D] font-mono-num truncate">
+                        <div className="text-[11px] text-[#5E6B63] dark:text-[#98A69D] font-mono-num leading-snug break-words">
                           {tx.date} · {tx.category}
                         </div>
                       </div>

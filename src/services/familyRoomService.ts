@@ -292,7 +292,7 @@ function stripUndefinedDeep<T>(value: T): T {
   return value;
 }
 
-function hydrateRoomDoc(data: Record<string, unknown>): FamilyRoom {
+export function hydrateRoomDoc(data: Record<string, unknown>): FamilyRoom {
   const safeData = data && typeof data === 'object' && !Array.isArray(data) ? data : {};
   const rawGoals = Array.isArray(safeData.sharedGoals)
     ? (safeData.sharedGoals.filter(

@@ -234,7 +234,7 @@ export const MilestonesSection: React.FC<MilestonesSectionProps> = ({
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 min-w-0">
         <div className="min-w-0">
           <h2 id="milestones-heading" className="text-base sm:text-lg font-semibold leading-snug break-words">
-            {isEn ? 'Milestones & Reward Coins' : 'Milestones & เหรียญแลกของเล่นแมว'}
+            {isEn ? 'Milestones & Reward Coins' : 'ความสำเร็จ & เหรียญแลกของเล่นแมว'}
           </h2>
           <p className="text-xs text-[#5E6B63] dark:text-[#98A69D] font-mono-num mt-0.5 break-words">
             {!isPro

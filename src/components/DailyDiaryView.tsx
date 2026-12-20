@@ -5,12 +5,18 @@ import { Share } from '@capacitor/share';
 import {
   Activity,
   BookHeart,
+  CalendarDays,
+  CalendarRange,
   Check,
   Clock,
   CloudSun,
   Download,
+  Eye,
+  EyeOff,
+  FileText,
   Image as ImageIcon,
   Layers,
+  Loader2,
   Lock,
   Maximize2,
   MoonStar,
@@ -24,6 +30,7 @@ import {
   Sparkles,
   Target,
   Wallet,
+  X,
 } from 'lucide-react';
 import {
   ACCENT_THEMES,
@@ -34,6 +41,7 @@ import {
   getThaiFullDate,
 } from '../data/dimensions';
 import { getLogicalTodayKey } from '../utils/logicalDate';
+import { doesEntryOccurOnDate } from '../utils/recurrence';
 import { SATURDAY_SISTER_CARDS } from '../data/tarotDeckData';
 import {
   HEALTH_DIARY_NOTE_TAG,
@@ -648,6 +656,8 @@ interface DailyDiaryViewProps {
   selectedDate: string;
   entries: BuJoEntry[];
   dayLog: DailyTrackerLog;
+  allEntries?: BuJoEntry[];
+  allDailyLogs?: Record<string, DailyTrackerLog>;
   healthRecord?: HealthDailyRecord | null;
   transactions: FinanceTransaction[];
   goals: Goal[];
@@ -735,10 +745,121 @@ function loadImageElement(src: string): Promise<HTMLImageElement | null> {
   });
 }
 
+type DiaryExportMode = 'png' | 'weekly_pdf' | 'monthly_pdf';
+
+function formatYmdFromDate(d: Date): string {
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+
+function getWeekDateKeys(anchorDateKey: string): string[] {
+  const base = new Date(`${anchorDateKey}T00:00:00`);
+  const day = base.getDay();
+  const diffToMon = day === 0 ? -6 : 1 - day;
+  base.setDate(base.getDate() + diffToMon);
+  return Array.from({ length: 7 }, (_, i) => {
+    const d = new Date(base);
+    d.setDate(base.getDate() + i);
+    return formatYmdFromDate(d);
+  });
+}
+
+function getMonthDateKeys(anchorDateKey: string): string[] {
+  const base = new Date(`${anchorDateKey}T00:00:00`);
+  const year = base.getFullYear();
+  const month = base.getMonth();
+  const daysInMonth = new Date(year, month + 1, 0).getDate();
+  return Array.from({ length: daysInMonth }, (_, i) => {
+    const d = new Date(year, month, i + 1);
+    return formatYmdFromDate(d);
+  });
+}
+
+function formatShortRangeLabel(
+  startKey: string,
+  endKey: string,
+  language: AppLanguage
+): string {
+  const s = new Date(`${startKey}T00:00:00`);
+  const e = new Date(`${endKey}T00:00:00`);
+  if (language === 'en') {
+    const startStr = s.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+    const endStr = e.toLocaleDateString('en-US', {
+      month: s.getMonth() === e.getMonth() ? undefined : 'short',
+      day: 'numeric',
+      year: 'numeric',
+    });
+    return `${startStr} – ${endStr}`;
+  }
+  const monthsTh = [
+    'ม.ค.',
+    'ก.พ.',
+    'มี.ค.',
+    'เม.ย.',
+    'พ.ค.',
+    'มิ.ย.',
+    'ก.ค.',
+    'ส.ค.',
+    'ก.ย.',
+    'ต.ค.',
+    'พ.ย.',
+    'ธ.ค.',
+  ];
+  const sameMonth = s.getMonth() === e.getMonth() && s.getFullYear() === e.getFullYear();
+  const endYearTh = e.getFullYear() + 543;
+  if (sameMonth) {
+    return `${s.getDate()}–${e.getDate()} ${monthsTh[e.getMonth()]} ${endYearTh}`;
+  }
+  return `${s.getDate()} ${monthsTh[s.getMonth()]} – ${e.getDate()} ${monthsTh[e.getMonth()]} ${endYearTh}`;
+}
+
+function formatMonthYearLabel(anchorDateKey: string, language: AppLanguage): string {
+  const d = new Date(`${anchorDateKey}T00:00:00`);
+  if (language === 'en') {
+    return d.toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
+  }
+  const monthsFullTh = [
+    'มกราคม',
+    'กุมภาพันธ์',
+    'มีนาคม',
+    'เมษายน',
+    'พฤษภาคม',
+    'มิถุนายน',
+    'กรกฎาคม',
+    'สิงหาคม',
+    'กันยายน',
+    'ตุลาคม',
+    'พฤศจิกายน',
+    'ธันวาคม',
+  ];
+  return `${monthsFullTh[d.getMonth()]} ${d.getFullYear() + 543}`;
+}
+
+function hexToRgbTuple(hex: string): [number, number, number] {
+  const clean = hex.replace('#', '').trim();
+  if (clean.length === 3) {
+    const r = parseInt(clean[0] + clean[0], 16);
+    const g = parseInt(clean[1] + clean[1], 16);
+    const b = parseInt(clean[2] + clean[2], 16);
+    return [r, g, b];
+  }
+  if (clean.length === 6) {
+    const r = parseInt(clean.slice(0, 2), 16);
+    const g = parseInt(clean.slice(2, 4), 16);
+    const b = parseInt(clean.slice(4, 6), 16);
+    return [r, g, b];
+  }
+  return [246, 241, 232];
+}
+
 export const DailyDiaryView: React.FC<DailyDiaryViewProps> = ({
   selectedDate,
   entries,
   dayLog,
+  allEntries,
+  allDailyLogs,
   healthRecord = null,
   transactions,
   goals,
@@ -828,6 +949,21 @@ export const DailyDiaryView: React.FC<DailyDiaryViewProps> = ({
 
   const [weather, setWeather] = useState<WeatherSnapshot | null>(null);
   const [exportBusy, setExportBusy] = useState(false);
+
+  // Unified Save & PDF Export Modal state
+  const [showSaveModal, setShowSaveModal] = useState(false);
+  const [exportMode, setExportMode] = useState<DiaryExportMode>('png');
+  const [skipEmptyDays, setSkipEmptyDays] = useState(true);
+  const [pdfPasswordEnabled, setPdfPasswordEnabled] = useState(false);
+  const [pdfPassword, setPdfPassword] = useState('');
+  const [pdfPasswordConfirm, setPdfPasswordConfirm] = useState('');
+  const [showPdfPassword, setShowPdfPassword] = useState(false);
+  const [showPdfPasswordConfirm, setShowPdfPasswordConfirm] = useState(false);
+  const [pdfProgress, setPdfProgress] = useState<{
+    current: number;
+    total: number;
+    phase: 'rendering' | 'saving';
+  } | null>(null);
 
   const activeLayout = useMemo(
     () => SCRAPBOOK_LAYOUTS.find((l) => l.id === layoutId) || SCRAPBOOK_LAYOUTS[0],
@@ -1154,17 +1290,244 @@ export const DailyDiaryView: React.FC<DailyDiaryViewProps> = ({
     hideFinancialAmounts ? '••••' : `฿${n.toLocaleString(numLocale)}`;
 
   /* ==========================================================================
-   * Layout-Aware High-Resolution Scrapbook Collage PNG Export (Canvas 2D)
-   * Faithfully draws the active Scrapbook Template, Plaid Washi Tape,
+   * Per-Date Scrapbook Data Resolver (enables single-day PNG & multi-day PDF)
+   * ======================================================================== */
+  const buildDiaryDaySnapshot = (targetDate: string) => {
+    const isTargetSelected = targetDate === selectedDate;
+    const isTargetToday = targetDate === getLogicalTodayKey();
+    const targetDateObj = new Date(`${targetDate}T00:00:00`);
+    const targetFullDateLabel = getThaiFullDate(targetDateObj, language);
+
+    const targetDayLog: DailyTrackerLog = isTargetSelected
+      ? dayLog
+      : allDailyLogs?.[targetDate] || {
+          date: targetDate,
+          moodTags: [],
+          focusDimensions: [],
+          goalProgress: {},
+        };
+
+    const targetEntries: BuJoEntry[] = isTargetSelected
+      ? entries
+      : allEntries
+      ? allEntries.filter((e) => doesEntryOccurOnDate(e, targetDate))
+      : [];
+
+    const targetWeather: WeatherSnapshot | null = isTargetSelected
+      ? weather
+      : targetDayLog.weatherSnapshot || null;
+
+    const savedLayouts = isPro ? loadSavedLayoutsByDate() : {};
+    const targetLayoutId: ScrapbookLayoutId = !isPro
+      ? 'classic_collage'
+      : isTargetSelected
+      ? layoutId
+      : normalizeLayoutId(savedLayouts[targetDate]);
+
+    const targetDetectedMoodThemeId = detectMoodScrapbookTheme(targetDayLog);
+    const targetResolvedMoodThemeId: MoodScrapbookThemeId =
+      paperThemeSelection === 'mood_sunny' ||
+      paperThemeSelection === 'mood_calm' ||
+      paperThemeSelection === 'mood_night_rest' ||
+      paperThemeSelection === 'mood_rainy_hug'
+        ? paperThemeSelection
+        : targetDetectedMoodThemeId;
+    const targetMoodMetaTheme = MOOD_THEME_META[targetResolvedMoodThemeId];
+    const effectivePaperId: DiaryPaperThemeId =
+      paperThemeSelection === 'auto_mood' ? targetDetectedMoodThemeId : paperThemeSelection;
+    const targetPaperTheme =
+      DIARY_PAPER_THEMES.find((t) => t.id === effectivePaperId) || MOOD_PAPER_THEMES[1];
+
+    const targetTarotCard = targetDayLog.tarotDraw
+      ? SATURDAY_SISTER_CARDS[targetDayLog.tarotDraw.cardId] || null
+      : null;
+    const targetMoodMeta = targetDayLog.moodScore ? MOOD_META[targetDayLog.moodScore] : null;
+    const targetLoggedActivities = (targetDayLog.activities || [])
+      .map((id) => allActivities.find((a) => a.id === id))
+      .filter((a): a is NonNullable<typeof a> => Boolean(a));
+
+    const targetSortedEntriesByTime = [...targetEntries].sort((a, b) =>
+      getEntryChronoKey(a).localeCompare(getEntryChronoKey(b))
+    );
+    const targetDreamEntries = targetSortedEntriesByTime.filter((e) => isDreamEntry(e));
+
+    const targetHasSleepOrDreamData = Boolean(
+      targetDayLog.sleepHours != null ||
+        targetDayLog.sleepQuality ||
+        targetDayLog.wakeFeeling ||
+        (typeof targetDayLog.googleFitSteps === 'number' && targetDayLog.googleFitSteps > 0) ||
+        (targetDayLog.dreamTags && targetDayLog.dreamTags.length > 0) ||
+        targetDreamEntries.length > 0
+    );
+
+    const targetHasMoodData = Boolean(
+      targetMoodMeta ||
+        (targetDayLog.subEmotions && targetDayLog.subEmotions.length > 0) ||
+        targetDayLog.moodReason ||
+        targetDayLog.bedtimeStory ||
+        targetLoggedActivities.length > 0
+    );
+
+    const targetVisibleNoteEntries =
+      included.sleep && targetHasSleepOrDreamData
+        ? targetSortedEntriesByTime.filter(
+            (e) => !isDreamEntry(e) || (e.images && e.images.length > 0)
+          )
+        : targetSortedEntriesByTime;
+
+    const storyMap = new Map<
+      string,
+      { key: string; emoji: string; label: string; items: BuJoEntry[] }
+    >();
+    targetVisibleNoteEntries.forEach((entry) => {
+      const meta = getStoryGroupMeta(entry, isEn);
+      const existing = storyMap.get(meta.key);
+      if (existing) {
+        existing.items.push(entry);
+      } else {
+        storyMap.set(meta.key, { ...meta, items: [entry] });
+      }
+    });
+    const targetGroupedEntriesByStory = Array.from(storyMap.values());
+
+    const targetDayPhotos: {
+      entryId: string;
+      imgIdx: number;
+      src: string;
+      caption: string;
+      size: PhotoSize;
+      existingWidths?: Record<number, PhotoSize>;
+    }[] = [];
+    targetSortedEntriesByTime.forEach((entry) => {
+      (entry.images || []).forEach((src, imgIdx) => {
+        targetDayPhotos.push({
+          entryId: entry.id,
+          imgIdx,
+          src,
+          caption: entry.content,
+          size: entry.imageWidths?.[imgIdx] || 'md',
+          existingWidths: entry.imageWidths,
+        });
+      });
+    });
+
+    let income = 0;
+    let expense = 0;
+    let saving = 0;
+    transactions.forEach((tx) => {
+      if (tx.date !== targetDate) return;
+      if (tx.type === 'income') income += tx.amount;
+      else if (tx.type === 'expense') expense += tx.amount;
+      else if (tx.type === 'saving') saving += tx.amount;
+    });
+    const targetDayFinance = {
+      income,
+      expense,
+      saving,
+      hasAny: income > 0 || expense > 0 || saving > 0 || Boolean(targetDayLog.noSpendingDay),
+    };
+
+    const targetDayGoalHighlights = goals
+      .map((g) => ({
+        goal: g,
+        logged: targetDayLog.goalProgress?.[g.id] || 0,
+      }))
+      .filter((item) => item.logged > 0);
+
+    const targetShowSleep = included.sleep && targetHasSleepOrDreamData;
+    const targetShowWeather = included.weather && Boolean(targetWeather);
+    const targetShowTarot = included.tarot && Boolean(targetTarotCard);
+    const targetShowMood = included.mood && targetHasMoodData;
+    const targetShowNotes = included.notes && targetVisibleNoteEntries.length > 0;
+    const targetShowFallbackPhotos =
+      !targetShowNotes && included.photos && targetDayPhotos.length > 0;
+    const targetShowFinance = included.finance && targetDayFinance.hasAny;
+    const targetShowGoals = included.goals && targetDayGoalHighlights.length > 0;
+
+    // For skip-empty check, ignore auto-fetched weather alone when no personal entry was logged
+    const hasMeaningfulContent =
+      targetShowSleep ||
+      targetShowTarot ||
+      targetShowMood ||
+      targetShowNotes ||
+      targetShowFallbackPhotos ||
+      targetShowFinance ||
+      targetShowGoals;
+
+    return {
+      targetDate,
+      isTargetToday,
+      targetFullDateLabel,
+      targetDayLog,
+      targetWeather,
+      targetLayoutId,
+      targetResolvedMoodThemeId,
+      targetMoodMetaTheme,
+      targetPaperTheme,
+      targetTarotCard,
+      targetMoodMeta,
+      targetLoggedActivities,
+      targetDreamEntries,
+      targetVisibleNoteEntries,
+      targetGroupedEntriesByStory,
+      targetDayPhotos,
+      targetDayFinance,
+      targetDayGoalHighlights,
+      targetShowSleep,
+      targetShowWeather,
+      targetShowTarot,
+      targetShowMood,
+      targetShowNotes,
+      targetShowFallbackPhotos,
+      targetShowFinance,
+      targetShowGoals,
+      hasMeaningfulContent,
+    };
+  };
+
+  /* ==========================================================================
+   * Layout-Aware High-Resolution Scrapbook Collage Canvas Renderer (Canvas 2D)
+   * Faithfully draws any date's Scrapbook Template, Plaid Washi Tape,
    * Paperclips, Torn Edges, Pastel Post-Its, Doodles & Peeking Cat!
    * ======================================================================== */
-  const renderDiaryPngBlob = async (): Promise<Blob | null> => {
+  const renderDiaryCanvasForDate = async (
+    targetDate: string
+  ): Promise<{ canvas: HTMLCanvasElement; outerBg: string } | null> => {
+    const snap = buildDiaryDaySnapshot(targetDate);
+    const {
+      isTargetToday,
+      targetFullDateLabel,
+      targetDayLog,
+      targetWeather,
+      targetLayoutId,
+      targetResolvedMoodThemeId,
+      targetMoodMetaTheme,
+      targetPaperTheme,
+      targetTarotCard,
+      targetMoodMeta,
+      targetLoggedActivities,
+      targetDreamEntries,
+      targetVisibleNoteEntries,
+      targetGroupedEntriesByStory,
+      targetDayPhotos,
+      targetDayFinance,
+      targetDayGoalHighlights,
+      targetShowSleep,
+      targetShowWeather,
+      targetShowTarot,
+      targetShowMood,
+      targetShowNotes,
+      targetShowFallbackPhotos,
+      targetShowFinance,
+      targetShowGoals,
+    } = snap;
+
     const width = 1080;
-    const isClassic = layoutId === 'classic_collage';
-    const isBento = layoutId === 'bento_grid';
-    const isPolaroidTorn = layoutId === 'polaroid_torn';
-    const isMagazine = layoutId === 'japanese_magazine';
-    const isLayeredSticky = layoutId === 'layered_sticky';
+    const isClassic = targetLayoutId === 'classic_collage';
+    const isBento = targetLayoutId === 'bento_grid';
+    const isPolaroidTorn = targetLayoutId === 'polaroid_torn';
+    const isMagazine = targetLayoutId === 'japanese_magazine';
+    const isLayeredSticky = targetLayoutId === 'layered_sticky';
     const padLeft = 74;
     const padRight = 74;
     const innerW = width - padLeft - padRight;
@@ -1172,9 +1535,9 @@ export const DailyDiaryView: React.FC<DailyDiaryViewProps> = ({
     const halfW = Math.floor((innerW - colGap) / 2);
 
     const loadedPhotos =
-      included.photos && dayPhotos.length > 0
+      included.photos && targetDayPhotos.length > 0
         ? await Promise.all(
-            dayPhotos.map(async (p) => ({
+            targetDayPhotos.map(async (p) => ({
               ...p,
               img: await loadImageElement(p.src),
             }))
@@ -1218,11 +1581,11 @@ export const DailyDiaryView: React.FC<DailyDiaryViewProps> = ({
     const measureCompactCardHeight = (key: CompactKey, cardW: number): number => {
       const contentW = cardW - 48;
       if (key === 'weather') return 118;
-      if (key === 'tarot' && tarotCard) {
+      if (key === 'tarot' && targetTarotCard) {
         mCtx.font = '400 19px "IBM Plex Sans Thai", sans-serif';
         const lines = splitWrappedLines(
           mCtx,
-          isEn ? tarotCard.generalEn : tarotCard.generalTh,
+          isEn ? targetTarotCard.generalEn : targetTarotCard.generalTh,
           contentW,
           4
         );
@@ -1230,8 +1593,8 @@ export const DailyDiaryView: React.FC<DailyDiaryViewProps> = ({
       }
       if (key === 'sleep') {
         let h = 92;
-        if (dayLog.sleepHours != null || dayLog.sleepQuality) h += 30;
-        const dreamSummary = dreamEntries.map((d) => d.content).join(' · ');
+        if (targetDayLog.sleepHours != null || targetDayLog.sleepQuality) h += 30;
+        const dreamSummary = targetDreamEntries.map((d) => d.content).join(' · ');
         if (dreamSummary) {
           mCtx.font = '400 19px "IBM Plex Sans Thai", sans-serif';
           const lines = splitWrappedLines(mCtx, dreamSummary, contentW, 3);
@@ -1241,25 +1604,25 @@ export const DailyDiaryView: React.FC<DailyDiaryViewProps> = ({
       }
       if (key === 'mood') {
         let h = 88;
-        const text = dayLog.moodReason || dayLog.bedtimeStory || '';
+        const text = targetDayLog.moodReason || targetDayLog.bedtimeStory || '';
         if (text) {
           mCtx.font = '400 20px "IBM Plex Sans Thai", sans-serif';
           const lines = splitWrappedLines(mCtx, `“${text}”`, contentW, 3);
           h += lines.length * 28 + 10;
         }
-        if (loggedActivities.length > 0) h += 34;
+        if (targetLoggedActivities.length > 0) h += 34;
         return Math.max(124, h);
       }
       if (key === 'finance') {
         let rows = 0;
-        if (dayFinance.income > 0) rows++;
-        if (dayFinance.expense > 0) rows++;
-        if (dayFinance.saving > 0) rows++;
-        if (dayLog.noSpendingDay && rows === 0) rows = 1;
+        if (targetDayFinance.income > 0) rows++;
+        if (targetDayFinance.expense > 0) rows++;
+        if (targetDayFinance.saving > 0) rows++;
+        if (targetDayLog.noSpendingDay && rows === 0) rows = 1;
         return Math.max(122, 74 + Math.max(1, rows) * 30);
       }
       if (key === 'goals') {
-        return Math.max(122, 72 + Math.min(4, dayGoalHighlights.length) * 32);
+        return Math.max(122, 72 + Math.min(4, targetDayGoalHighlights.length) * 32);
       }
       return 120;
     };
@@ -1283,23 +1646,26 @@ export const DailyDiaryView: React.FC<DailyDiaryViewProps> = ({
     };
 
     const topCompacts: CompactKey[] = [];
-    if (showWeather) topCompacts.push('weather');
-    if (showTarot) topCompacts.push('tarot');
-    if (showSleep) topCompacts.push('sleep');
-    if (showMood) topCompacts.push('mood');
-    if (isBento && showFinance) topCompacts.push('finance');
+    if (targetShowWeather) topCompacts.push('weather');
+    if (targetShowTarot) topCompacts.push('tarot');
+    if (targetShowSleep) topCompacts.push('sleep');
+    if (targetShowMood) topCompacts.push('mood');
+    if (isBento && targetShowFinance) topCompacts.push('finance');
 
     const bottomCompacts: CompactKey[] = [];
-    if (!isBento && showFinance) bottomCompacts.push('finance');
-    if (showGoals) bottomCompacts.push('goals');
+    if (!isBento && targetShowFinance) bottomCompacts.push('finance');
+    if (targetShowGoals) bottomCompacts.push('goals');
 
     const allCompactsForMag: CompactKey[] = [];
-    if (showWeather) allCompactsForMag.push('weather');
-    if (showSleep) allCompactsForMag.push('sleep');
-    if (showMood) allCompactsForMag.push('mood');
-    if (showTarot) allCompactsForMag.push('tarot');
-    if (showFinance) allCompactsForMag.push('finance');
-    if (showGoals) allCompactsForMag.push('goals');
+    if (targetShowWeather) allCompactsForMag.push('weather');
+    if (targetShowSleep) allCompactsForMag.push('sleep');
+    if (targetShowMood) allCompactsForMag.push('mood');
+    if (targetShowTarot) allCompactsForMag.push('tarot');
+    if (targetShowFinance) allCompactsForMag.push('finance');
+    if (targetShowGoals) allCompactsForMag.push('goals');
+
+    const isDayEmptyOnCanvas =
+      allCompactsForMag.length === 0 && !targetShowNotes && !targetShowFallbackPhotos;
 
     const isPolaroidCard = (key: CompactKey) =>
       isPolaroidTorn && (key === 'weather' || key === 'mood' || key === 'finance');
@@ -1350,7 +1716,7 @@ export const DailyDiaryView: React.FC<DailyDiaryViewProps> = ({
     const measureNotesHeightForWidth = (containerW: number): number => {
       let h = 82;
       if (sortMode === 'story') {
-        groupedEntriesByStory.forEach((group) => {
+        targetGroupedEntriesByStory.forEach((group) => {
           h += 42;
           group.items.slice(0, 12).forEach((entry) => {
             h += measureEntryHeight(entry, containerW - 36) + 14;
@@ -1358,7 +1724,7 @@ export const DailyDiaryView: React.FC<DailyDiaryViewProps> = ({
           h += 10;
         });
       } else {
-        visibleNoteEntries.slice(0, 18).forEach((entry) => {
+        targetVisibleNoteEntries.slice(0, 18).forEach((entry) => {
           h += measureEntryHeight(entry, containerW - 36) + 14;
         });
       }
@@ -1369,16 +1735,18 @@ export const DailyDiaryView: React.FC<DailyDiaryViewProps> = ({
     let calcY = isMagazine ? 276 : 248;
     let notesCardH = 0;
 
-    if (isMagazine) {
+    if (isDayEmptyOnCanvas) {
+      calcY += 260;
+    } else if (isMagazine) {
       let leftH = 0;
       allCompactsForMag.forEach((key) => {
         leftH += measureCompactCardHeight(key, magLeftW) + 24;
       });
       let rightH = 0;
-      if (showNotes) {
+      if (targetShowNotes) {
         notesCardH = measureNotesHeightForWidth(magRightW);
         rightH = notesCardH;
-      } else if (showFallbackPhotos) {
+      } else if (targetShowFallbackPhotos) {
         let ph = 80;
         validPhotos.forEach((p) => {
           const { drawH } = computePhotoDrawRect(p.img, p.size, magRightW - 24);
@@ -1394,10 +1762,10 @@ export const DailyDiaryView: React.FC<DailyDiaryViewProps> = ({
         calcY += r.rowH + rowStepGap;
       });
 
-      if (showNotes) {
+      if (targetShowNotes) {
         notesCardH = measureNotesHeightForWidth(innerW);
         calcY += notesCardH + (isLayeredSticky ? 26 : 38);
-      } else if (showFallbackPhotos) {
+      } else if (targetShowFallbackPhotos) {
         let ph = 80;
         validPhotos.forEach((p) => {
           const { drawH } = computePhotoDrawRect(p.img, p.size, innerW - 44);
@@ -1422,7 +1790,7 @@ export const DailyDiaryView: React.FC<DailyDiaryViewProps> = ({
     if (!ctx) return null;
 
     // 1. Outer desk / paper mat background
-    ctx.fillStyle = activePaperTheme.outerCanvasBg;
+    ctx.fillStyle = targetPaperTheme.outerCanvasBg;
     ctx.fillRect(0, 0, width, totalHeight);
 
     // 2. Main Bullet Journal Sheet
@@ -1430,10 +1798,10 @@ export const DailyDiaryView: React.FC<DailyDiaryViewProps> = ({
     ctx.shadowColor = 'rgba(42, 34, 24, 0.1)';
     ctx.shadowBlur = 22;
     ctx.shadowOffsetY = 8;
-    ctx.fillStyle = activePaperTheme.sheetCanvasBg;
-    ctx.strokeStyle = activePaperTheme.borderHex;
-    ctx.lineWidth = activePaperTheme.dashedFrame ? 3 : 2.2;
-    if (activePaperTheme.dashedFrame) ctx.setLineDash([12, 8]);
+    ctx.fillStyle = targetPaperTheme.sheetCanvasBg;
+    ctx.strokeStyle = targetPaperTheme.borderHex;
+    ctx.lineWidth = targetPaperTheme.dashedFrame ? 3 : 2.2;
+    if (targetPaperTheme.dashedFrame) ctx.setLineDash([12, 8]);
     drawRoundedRect(ctx, 36, 44, width - 72, totalHeight - 88, 34);
     ctx.fill();
     ctx.shadowColor = 'transparent';
@@ -1451,10 +1819,10 @@ export const DailyDiaryView: React.FC<DailyDiaryViewProps> = ({
       ? 'none'
       : isLayeredSticky
       ? 'grid'
-      : activePaperTheme.patternType;
+      : targetPaperTheme.patternType;
 
     if (effectivePattern === 'dots') {
-      ctx.fillStyle = activePaperTheme.patternRgba;
+      ctx.fillStyle = targetPaperTheme.patternRgba;
       for (let gx = 64; gx < width - 50; gx += 28) {
         for (let gy = 74; gy < totalHeight - 54; gy += 28) {
           ctx.beginPath();
@@ -1463,7 +1831,7 @@ export const DailyDiaryView: React.FC<DailyDiaryViewProps> = ({
         }
       }
     } else if (effectivePattern === 'grid') {
-      ctx.strokeStyle = activePaperTheme.patternRgba;
+      ctx.strokeStyle = targetPaperTheme.patternRgba;
       ctx.lineWidth = 1;
       for (let gx = 54; gx < width - 44; gx += 32) {
         ctx.beginPath();
@@ -1478,7 +1846,7 @@ export const DailyDiaryView: React.FC<DailyDiaryViewProps> = ({
         ctx.stroke();
       }
     } else if (effectivePattern === 'lines') {
-      ctx.strokeStyle = activePaperTheme.patternRgba;
+      ctx.strokeStyle = targetPaperTheme.patternRgba;
       ctx.lineWidth = 1.2;
       for (let gy = 96; gy < totalHeight - 56; gy += 36) {
         ctx.beginPath();
@@ -1501,17 +1869,17 @@ export const DailyDiaryView: React.FC<DailyDiaryViewProps> = ({
       ctx.lineTo(width - padRight, 90);
       ctx.stroke();
 
-      ctx.fillStyle = activePaperTheme.isMoodTheme ? activeMoodMeta.accentHex : accentMeta.hex;
+      ctx.fillStyle = targetPaperTheme.isMoodTheme ? targetMoodMetaTheme.accentHex : accentMeta.hex;
       ctx.font = '600 15px "JetBrains Mono", monospace';
       ctx.textAlign = 'left';
-      ctx.fillText(`CATTERY EDITORIAL · NO. ${selectedDate.replace(/-/g, '.')}`, padLeft, 114);
+      ctx.fillText(`CATTERY EDITORIAL · NO. ${targetDate.replace(/-/g, '.')}`, padLeft, 114);
       ctx.textAlign = 'right';
       ctx.fillText(isEn ? 'DAILY ISSUE' : 'บันทึกประจำวัน', width - padRight, 114);
 
       ctx.fillStyle = '#1A2620';
       ctx.font = '700 40px "Fraunces", "IBM Plex Sans Thai", serif';
       ctx.textAlign = 'center';
-      ctx.fillText(fullDateLabel, width / 2, 178);
+      ctx.fillText(targetFullDateLabel, width / 2, 178);
 
       ctx.strokeStyle = 'rgba(26, 38, 32, 0.35)';
       ctx.lineWidth = 2;
@@ -1532,37 +1900,37 @@ export const DailyDiaryView: React.FC<DailyDiaryViewProps> = ({
         drawPushPinOnCanvas(ctx, width / 2 - 120, 56, '#E98CA8', '#C45B7B');
         drawPushPinOnCanvas(ctx, width / 2 + 120, 56, '#79B6E8', '#4E82B5');
       } else {
-        drawPlaidWashiTapeOnCanvas(ctx, width / 2, 46, 210, 38, -0.03, activePaperTheme.washiColor);
+        drawPlaidWashiTapeOnCanvas(ctx, width / 2, 46, 210, 38, -0.03, targetPaperTheme.washiColor);
       }
 
-      if (resolvedMoodThemeId === 'mood_sunny') {
+      if (targetResolvedMoodThemeId === 'mood_sunny') {
         drawDoodleSunOnCanvas(ctx, padLeft + 34, 126, 1.05, '#E7A23A');
         drawDoodleStarOnCanvas(ctx, padLeft + 84, 102, 9, '#E7A23A');
         if (decorPack !== 'minimal_stationery') {
-          drawCatStampOnCanvas(ctx, width - padRight - 42, 124, activeMoodMeta.stampColor, activeMoodMeta.stampLabel);
+          drawCatStampOnCanvas(ctx, width - padRight - 42, 124, targetMoodMetaTheme.stampColor, targetMoodMetaTheme.stampLabel);
         } else {
           drawDoodleFlowerOnCanvas(ctx, width - padRight - 30, 126, 1, '#EE9B7A');
         }
-      } else if (resolvedMoodThemeId === 'mood_calm') {
+      } else if (targetResolvedMoodThemeId === 'mood_calm') {
         drawDoodleCoffeeOnCanvas(ctx, padLeft + 34, 128, 1.05, '#8C6239');
         drawDoodleLeafOnCanvas(ctx, padLeft + 82, 106, 0.9, '#5E916F');
         if (decorPack !== 'minimal_stationery') {
-          drawCatStampOnCanvas(ctx, width - padRight - 42, 124, activeMoodMeta.stampColor, activeMoodMeta.stampLabel);
+          drawCatStampOnCanvas(ctx, width - padRight - 42, 124, targetMoodMetaTheme.stampColor, targetMoodMetaTheme.stampLabel);
         } else {
           drawDoodleCloudOnCanvas(ctx, width - padRight - 36, 124, 1.05, '#8CA894');
         }
-      } else if (resolvedMoodThemeId === 'mood_night_rest') {
+      } else if (targetResolvedMoodThemeId === 'mood_night_rest') {
         drawDoodleMoonOnCanvas(ctx, padLeft + 34, 126, 1.05, '#846BB3');
         drawDoodleStarOnCanvas(ctx, padLeft + 84, 104, 9, '#C9A43B');
         if (decorPack !== 'minimal_stationery') {
-          drawCatStampOnCanvas(ctx, width - padRight - 42, 124, activeMoodMeta.stampColor, activeMoodMeta.stampLabel);
+          drawCatStampOnCanvas(ctx, width - padRight - 42, 124, targetMoodMetaTheme.stampColor, targetMoodMetaTheme.stampLabel);
         } else {
           drawDoodleBlanketOnCanvas(ctx, width - padRight - 36, 128, 1.05, '#8C74BC');
         }
       } else {
         drawDoodleRainCloudOnCanvas(ctx, padLeft + 36, 126, 1.05, '#5D92BD');
         if (decorPack !== 'minimal_stationery') {
-          drawCatStampOnCanvas(ctx, width - padRight - 42, 124, activeMoodMeta.stampColor, activeMoodMeta.stampLabel);
+          drawCatStampOnCanvas(ctx, width - padRight - 42, 124, targetMoodMetaTheme.stampColor, targetMoodMetaTheme.stampLabel);
         } else {
           drawDoodleUmbrellaOnCanvas(ctx, width - padRight - 34, 126, 1.05, '#E7A8BC', '#9B5870');
         }
@@ -1573,7 +1941,7 @@ export const DailyDiaryView: React.FC<DailyDiaryViewProps> = ({
         drawCatFaceDoodleOnCanvas(ctx, width - padRight - 108, 134, 0.85, '#9C3B5E');
       }
 
-      ctx.fillStyle = activePaperTheme.isMoodTheme ? activeMoodMeta.accentHex : accentMeta.hex;
+      ctx.fillStyle = targetPaperTheme.isMoodTheme ? targetMoodMetaTheme.accentHex : accentMeta.hex;
       ctx.font = '600 20px "IBM Plex Sans Thai", sans-serif';
       ctx.textAlign = 'center';
       ctx.fillText(isEn ? 'Daily Scrapbook' : 'สมุดไดอารี่ประจำวัน', width / 2, y);
@@ -1581,7 +1949,7 @@ export const DailyDiaryView: React.FC<DailyDiaryViewProps> = ({
       y += 46;
       ctx.fillStyle = '#1A2620';
       ctx.font = '700 34px "IBM Plex Sans Thai", sans-serif';
-      ctx.fillText(fullDateLabel, width / 2, y);
+      ctx.fillText(targetFullDateLabel, width / 2, y);
 
       y += 26;
       ctx.save();
@@ -1667,7 +2035,6 @@ export const DailyDiaryView: React.FC<DailyDiaryViewProps> = ({
       ctx.translate(-(x + w / 2), -(topY + h / 2));
 
       if (isMagazine) {
-        // Layout 4: Japanese Editorial Magazine — thin hairline dividers, zero heavy boxes
         ctx.strokeStyle = 'rgba(26, 38, 32, 0.2)';
         ctx.lineWidth = 1.2;
         ctx.beginPath();
@@ -1684,7 +2051,6 @@ export const DailyDiaryView: React.FC<DailyDiaryViewProps> = ({
         ctx.shadowOffsetY = 5;
 
         if (isPolaroidCard(key)) {
-          // Polaroid frame: crisp white frame + thick bottom white chin
           ctx.fillStyle = '#FFFFFF';
           ctx.strokeStyle = 'rgba(42, 34, 24, 0.14)';
           ctx.lineWidth = 1.6;
@@ -1693,18 +2059,15 @@ export const DailyDiaryView: React.FC<DailyDiaryViewProps> = ({
           ctx.shadowColor = 'transparent';
           ctx.stroke();
 
-          // Inner tinted photo pane leaving a 42px bottom Polaroid chin
           ctx.fillStyle = style.bg;
           drawRoundedRect(ctx, x + 12, topY + 12, w - 24, h - 54, 4);
           ctx.fill();
 
-          // Polaroid chin caption
           ctx.fillStyle = '#6D7A72';
           ctx.font = '600 13px "JetBrains Mono", monospace';
           ctx.textAlign = 'center';
-          ctx.fillText(`# ${key.toUpperCase()} · ${selectedDate}`, x + w / 2, topY + h - 16);
+          ctx.fillText(`# ${key.toUpperCase()} · ${targetDate}`, x + w / 2, topY + h - 16);
 
-          // Pushpin fastener (NO adhesive tape!)
           const pinColor =
             style.washi === 'pink'
               ? '#E98CA8'
@@ -1713,7 +2076,6 @@ export const DailyDiaryView: React.FC<DailyDiaryViewProps> = ({
               : '#6FC093';
           drawPushPinOnCanvas(ctx, x + w / 2, topY + 6, pinColor, style.border);
         } else {
-          // Torn-edge paper note + Paperclip fastener (NO adhesive tape!)
           ctx.fillStyle = style.bg;
           ctx.strokeStyle = style.border;
           ctx.lineWidth = 1.8;
@@ -1732,7 +2094,6 @@ export const DailyDiaryView: React.FC<DailyDiaryViewProps> = ({
       }
 
       if (isBento) {
-        // Layout 2: Cozy 2-Column Bento Grid — crisp rounded tiles with subtle top accent
         ctx.shadowColor = 'rgba(42, 34, 24, 0.06)';
         ctx.shadowBlur = 10;
         ctx.shadowOffsetY = 3;
@@ -1747,12 +2108,11 @@ export const DailyDiaryView: React.FC<DailyDiaryViewProps> = ({
       }
 
       if (isLayeredSticky) {
-        // Layout 5: Layered Sticky Notes — mix of ruled paper, graph/grid paper, and square Post-Its
         ctx.shadowColor = 'rgba(42, 34, 24, 0.14)';
         ctx.shadowBlur = 14;
         ctx.shadowOffsetX = 3;
         ctx.shadowOffsetY = 6;
-        const noteVariant = indexSeed % 3; // 0 = Post-It square, 1 = Lined paper, 2 = Graph grid
+        const noteVariant = indexSeed % 3;
         ctx.fillStyle = style.bg;
         ctx.strokeStyle = style.border;
         ctx.lineWidth = 1.6;
@@ -1786,7 +2146,6 @@ export const DailyDiaryView: React.FC<DailyDiaryViewProps> = ({
             ctx.stroke();
           }
         } else {
-          // Folded dog-ear on square Post-It
           ctx.fillStyle = 'rgba(42, 34, 24, 0.08)';
           ctx.beginPath();
           ctx.moveTo(x + w - 24, topY + h);
@@ -1799,7 +2158,6 @@ export const DailyDiaryView: React.FC<DailyDiaryViewProps> = ({
         return;
       }
 
-      // Layout 1: Classic Scrapbook Collage — staggered tilted paper + diagonal Corner Washi Tape
       ctx.shadowColor = 'rgba(42, 34, 24, 0.11)';
       ctx.shadowBlur = 14;
       ctx.shadowOffsetX = 2;
@@ -1851,11 +2209,11 @@ export const DailyDiaryView: React.FC<DailyDiaryViewProps> = ({
       const innerX = isMagazine ? x + 4 : isPolaroidCard(key) ? x + 26 : x + 24;
       const contentW = isMagazine ? w - 12 : w - 48;
 
-      if (key === 'weather' && weather) {
+      if (key === 'weather' && targetWeather) {
         ctx.fillStyle = style.titleColor;
         ctx.font = '700 20px "IBM Plex Sans Thai", sans-serif';
         ctx.fillText(
-          isTodayDate
+          isTargetToday
             ? isEn
               ? '☁️ Weather Today'
               : '☁️ สภาพอากาศวันนี้'
@@ -1868,18 +2226,18 @@ export const DailyDiaryView: React.FC<DailyDiaryViewProps> = ({
         ctx.fillStyle = '#1A2620';
         ctx.font = '700 24px "JetBrains Mono", "IBM Plex Sans Thai", sans-serif';
         ctx.fillText(
-          `${weather.temperatureC}°C · ${formatWeatherConditionDisplay(weather, isEn)}`,
+          `${targetWeather.temperatureC}°C · ${formatWeatherConditionDisplay(targetWeather, isEn)}`,
           innerX,
           topY + 76
         );
         ctx.fillStyle = '#5E6B63';
         ctx.font = '400 18px "IBM Plex Sans Thai", sans-serif';
-        ctx.fillText(formatWeatherLocationDisplay(weather, isEn), innerX, topY + 104);
-      } else if (key === 'tarot' && tarotCard) {
+        ctx.fillText(formatWeatherLocationDisplay(targetWeather, isEn), innerX, topY + 104);
+      } else if (key === 'tarot' && targetTarotCard) {
         ctx.fillStyle = style.titleColor;
         ctx.font = '700 20px "IBM Plex Sans Thai", sans-serif';
         ctx.fillText(
-          isEn ? `✨ Tarot: ${tarotCard.n}` : `✨ ไพ่ประจำวัน: ${tarotCard.n}`,
+          isEn ? `✨ Tarot: ${targetTarotCard.n}` : `✨ ไพ่ประจำวัน: ${targetTarotCard.n}`,
           innerX,
           topY + 42
         );
@@ -1887,7 +2245,7 @@ export const DailyDiaryView: React.FC<DailyDiaryViewProps> = ({
         ctx.font = '400 19px "IBM Plex Sans Thai", sans-serif';
         const lines = splitWrappedLines(
           ctx,
-          isEn ? tarotCard.generalEn : tarotCard.generalTh,
+          isEn ? targetTarotCard.generalEn : targetTarotCard.generalTh,
           contentW,
           4
         );
@@ -1898,32 +2256,32 @@ export const DailyDiaryView: React.FC<DailyDiaryViewProps> = ({
         ctx.fillText(isEn ? '🌙 Sleep & Dream' : '🌙 การนอนหลับ & ความฝัน', innerX, topY + 42);
         let sy = topY + 74;
         if (
-          dayLog.sleepHours != null ||
-          dayLog.sleepQuality ||
-          (typeof dayLog.googleFitSteps === 'number' && dayLog.googleFitSteps > 0)
+          targetDayLog.sleepHours != null ||
+          targetDayLog.sleepQuality ||
+          (typeof targetDayLog.googleFitSteps === 'number' && targetDayLog.googleFitSteps > 0)
         ) {
           ctx.fillStyle = '#252142';
           ctx.font = '600 20px "IBM Plex Sans Thai", sans-serif';
           const bits: string[] = [];
-          if (dayLog.sleepHours != null) {
-            bits.push(isEn ? `${dayLog.sleepHours} hrs` : `${dayLog.sleepHours} ชม.`);
+          if (targetDayLog.sleepHours != null) {
+            bits.push(isEn ? `${targetDayLog.sleepHours} hrs` : `${targetDayLog.sleepHours} ชม.`);
           }
-          if (typeof dayLog.googleFitSteps === 'number' && dayLog.googleFitSteps > 0) {
+          if (typeof targetDayLog.googleFitSteps === 'number' && targetDayLog.googleFitSteps > 0) {
             bits.push(
               isEn
-                ? `${dayLog.googleFitSteps.toLocaleString(numLocale)} steps`
-                : `${dayLog.googleFitSteps.toLocaleString(numLocale)} ก้าว`
+                ? `${targetDayLog.googleFitSteps.toLocaleString(numLocale)} steps`
+                : `${targetDayLog.googleFitSteps.toLocaleString(numLocale)} ก้าว`
             );
           }
-          if (dayLog.sleepQuality) {
-            bits.push(formatSleepQualityLabel(dayLog.sleepQuality, language));
+          if (targetDayLog.sleepQuality) {
+            bits.push(formatSleepQualityLabel(targetDayLog.sleepQuality, language));
           }
-          const wake = getWakeFeelingLabel(dayLog.wakeFeeling, isEn);
+          const wake = getWakeFeelingLabel(targetDayLog.wakeFeeling, isEn);
           if (wake) bits.push(wake);
           ctx.fillText(bits.join(' · '), innerX, sy);
           sy += 30;
         }
-        const dreamSummary = dreamEntries.map((d) => d.content).join(' · ');
+        const dreamSummary = targetDreamEntries.map((d) => d.content).join(' · ');
         if (dreamSummary) {
           ctx.fillStyle = '#4B446A';
           ctx.font = '400 19px "IBM Plex Sans Thai", sans-serif';
@@ -1933,23 +2291,23 @@ export const DailyDiaryView: React.FC<DailyDiaryViewProps> = ({
       } else if (key === 'mood') {
         ctx.fillStyle = style.titleColor;
         ctx.font = '700 20px "IBM Plex Sans Thai", sans-serif';
-        const moodHeading = moodMeta
-          ? `${moodMeta.emoji} ${isEn ? moodMeta.labelEn : moodMeta.labelTh}`
+        const moodHeading = targetMoodMeta
+          ? `${targetMoodMeta.emoji} ${isEn ? targetMoodMeta.labelEn : targetMoodMeta.labelTh}`
           : isEn
           ? '💭 Mood & Feelings'
           : '💭 ความรู้สึกวันนี้';
         ctx.fillText(moodHeading, innerX, topY + 42);
         let my = topY + 74;
-        if (dayLog.subEmotions && dayLog.subEmotions.length > 0) {
+        if (targetDayLog.subEmotions && targetDayLog.subEmotions.length > 0) {
           ctx.fillStyle = style.titleColor;
           ctx.font = '600 17px "IBM Plex Sans Thai", sans-serif';
-          const subLine = dayLog.subEmotions
+          const subLine = targetDayLog.subEmotions
             .map((id) => formatSubEmotionLabel(id, language))
             .join(' · ');
           ctx.fillText(`• ${subLine}`, innerX, my);
           my += 26;
         }
-        const reflection = dayLog.moodReason || dayLog.bedtimeStory || '';
+        const reflection = targetDayLog.moodReason || targetDayLog.bedtimeStory || '';
         if (reflection) {
           ctx.fillStyle = '#2B3630';
           ctx.font = '400 20px "IBM Plex Sans Thai", sans-serif';
@@ -1959,10 +2317,10 @@ export const DailyDiaryView: React.FC<DailyDiaryViewProps> = ({
             my += 28;
           });
         }
-        if (loggedActivities.length > 0) {
+        if (targetLoggedActivities.length > 0) {
           ctx.fillStyle = '#6A5660';
           ctx.font = '500 17px "IBM Plex Sans Thai", sans-serif';
-          const actLine = loggedActivities
+          const actLine = targetLoggedActivities
             .slice(0, 4)
             .map((a) => `${a.emoji} ${isEn ? a.labelEn || a.labelTh : a.labelTh}`)
             .join('  ');
@@ -1974,34 +2332,34 @@ export const DailyDiaryView: React.FC<DailyDiaryViewProps> = ({
         ctx.fillText(isEn ? '💰 Finance Note' : '💰 สรุปการเงินวันนี้', innerX, topY + 42);
         let fy = topY + 74;
         ctx.font = '600 19px "JetBrains Mono", "IBM Plex Sans Thai", monospace';
-        if (dayFinance.income > 0) {
+        if (targetDayFinance.income > 0) {
           ctx.fillStyle = '#2F6B4F';
           ctx.fillText(
-            `${isEn ? 'Income' : 'รายรับ'} +${fmtMoney(dayFinance.income)}`,
+            `${isEn ? 'Income' : 'รายรับ'} +${fmtMoney(targetDayFinance.income)}`,
             innerX,
             fy
           );
           fy += 29;
         }
-        if (dayFinance.expense > 0) {
+        if (targetDayFinance.expense > 0) {
           ctx.fillStyle = '#8B3A71';
           ctx.fillText(
-            `${isEn ? 'Expense' : 'รายจ่าย'} -${fmtMoney(dayFinance.expense)}`,
+            `${isEn ? 'Expense' : 'รายจ่าย'} -${fmtMoney(targetDayFinance.expense)}`,
             innerX,
             fy
           );
           fy += 29;
         }
-        if (dayFinance.saving > 0) {
+        if (targetDayFinance.saving > 0) {
           ctx.fillStyle = '#8C5E0B';
           ctx.fillText(
-            `${isEn ? 'Saved' : 'ออมเงิน'} ${fmtMoney(dayFinance.saving)}`,
+            `${isEn ? 'Saved' : 'ออมเงิน'} ${fmtMoney(targetDayFinance.saving)}`,
             innerX,
             fy
           );
           fy += 29;
         }
-        if (dayLog.noSpendingDay && dayFinance.expense === 0) {
+        if (targetDayLog.noSpendingDay && targetDayFinance.expense === 0) {
           ctx.fillStyle = '#2F6B4F';
           ctx.fillText(isEn ? '✨ No-Spend Day!' : '✨ วันนี้ไม่ใช้จ่ายเลย!', innerX, fy);
         }
@@ -2011,14 +2369,13 @@ export const DailyDiaryView: React.FC<DailyDiaryViewProps> = ({
         ctx.fillText(isEn ? '🎯 Goals Progressed' : '🎯 เป้าหมายที่เดินหน้า', innerX, topY + 42);
         ctx.fillStyle = '#2B3630';
         ctx.font = '400 19px "IBM Plex Sans Thai", sans-serif';
-        dayGoalHighlights.slice(0, 4).forEach((item, idx) => {
+        targetDayGoalHighlights.slice(0, 4).forEach((item, idx) => {
           const line = `• ${item.goal.title} (+${item.logged.toLocaleString(numLocale)} ${item.goal.unit})`;
           const clipped = splitWrappedLines(ctx, line, contentW, 1)[0] || line;
           ctx.fillText(clipped, innerX, topY + 74 + idx * 30);
         });
       }
 
-      // Bottom-right hand-drawn Cat & Botanical Corner Doodles on PNG
       if (decorPack !== 'minimal_stationery') {
         if (key === 'sleep') {
           drawSleepingCatDoodleOnCanvas(ctx, x + w - 42, topY + h - 24, 0.92, '#6A5B9E');
@@ -2038,7 +2395,6 @@ export const DailyDiaryView: React.FC<DailyDiaryViewProps> = ({
       ctx.restore();
     };
 
-    // Draw Top Compact Collage Rows / Magazine Split
     let cardCounter = 0;
     const renderCompactRows = (rows: { items: CompactKey[]; cardW: number; rowH: number }[]) => {
       const rowStepGap = isLayeredSticky ? 20 : isBento ? 24 : 34;
@@ -2107,7 +2463,6 @@ export const DailyDiaryView: React.FC<DailyDiaryViewProps> = ({
         ctx.stroke();
         ctx.restore();
 
-        // Notebook lines inside notes card
         ctx.save();
         ctx.strokeStyle = 'rgba(138, 121, 93, 0.11)';
         ctx.lineWidth = 1;
@@ -2129,7 +2484,7 @@ export const DailyDiaryView: React.FC<DailyDiaryViewProps> = ({
             134,
             28,
             -0.06,
-            activeMoodMeta.washiSecondary
+            targetMoodMetaTheme.washiSecondary
           );
         }
         if (decorPack !== 'minimal_stationery') {
@@ -2247,7 +2602,7 @@ export const DailyDiaryView: React.FC<DailyDiaryViewProps> = ({
       };
 
       if (sortMode === 'story') {
-        groupedEntriesByStory.forEach((group) => {
+        targetGroupedEntriesByStory.forEach((group) => {
           ctx.fillStyle = accentMeta.hex;
           ctx.font = '700 20px "IBM Plex Sans Thai", sans-serif';
           ctx.fillText(`${group.emoji} ${group.label}`, cardX + (isMagazine ? 8 : 26), ny + 22);
@@ -2256,12 +2611,40 @@ export const DailyDiaryView: React.FC<DailyDiaryViewProps> = ({
           ny += 8;
         });
       } else {
-        visibleNoteEntries.slice(0, 18).forEach(drawCanvasEntry);
+        targetVisibleNoteEntries.slice(0, 18).forEach(drawCanvasEntry);
       }
     };
 
-    if (isMagazine) {
-      // Layout 4: Japanese Magazine Left-Right Split with vertical hairline divider
+    if (isDayEmptyOnCanvas) {
+      // Gentle crafted placeholder card when user chooses to include empty days in PDF
+      const emptyH = 210;
+      ctx.save();
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.76)';
+      ctx.strokeStyle = 'rgba(138, 121, 93, 0.28)';
+      ctx.lineWidth = 2;
+      ctx.setLineDash([8, 6]);
+      drawRoundedRect(ctx, padLeft, y + 10, innerW, emptyH, 24);
+      ctx.fill();
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.fillStyle = '#5E6B63';
+      ctx.font = '600 24px "IBM Plex Sans Thai", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(
+        isEn ? 'A quiet day with no diary entries recorded' : 'วันสบายๆ ที่ยังไม่มีบันทึกประจำวัน',
+        width / 2,
+        y + 105
+      );
+      ctx.font = '400 18px "IBM Plex Sans Thai", sans-serif';
+      ctx.fillStyle = '#7D8B83';
+      ctx.fillText(
+        isEn ? 'Rest well and be gentle with yourself 🐾' : 'พักผ่อนให้เต็มที่และใจดีกับตัวเองนะ 🐾',
+        width / 2,
+        y + 148
+      );
+      ctx.restore();
+      y += emptyH + 40;
+    } else if (isMagazine) {
       const splitStartY = y;
       let leftY = splitStartY;
       allCompactsForMag.forEach((key) => {
@@ -2272,10 +2655,10 @@ export const DailyDiaryView: React.FC<DailyDiaryViewProps> = ({
 
       const rightX = padLeft + magLeftW + magGap;
       let rightEndY = splitStartY;
-      if (showNotes) {
+      if (targetShowNotes) {
         drawNotesBlockOnCanvas(rightX, splitStartY, magRightW, notesCardH);
         rightEndY = splitStartY + notesCardH;
-      } else if (showFallbackPhotos) {
+      } else if (targetShowFallbackPhotos) {
         let py = splitStartY + 34;
         ctx.textAlign = 'left';
         ctx.fillStyle = '#1A2620';
@@ -2305,10 +2688,10 @@ export const DailyDiaryView: React.FC<DailyDiaryViewProps> = ({
     } else {
       renderCompactRows(topRows);
 
-      if (showNotes) {
+      if (targetShowNotes) {
         drawNotesBlockOnCanvas(padLeft, y, innerW, notesCardH);
         y += notesCardH + (isLayeredSticky ? 26 : 38);
-      } else if (showFallbackPhotos) {
+      } else if (targetShowFallbackPhotos) {
         const cardX = padLeft;
         const cardW = innerW;
         let py = y + 44;
@@ -2362,8 +2745,8 @@ export const DailyDiaryView: React.FC<DailyDiaryViewProps> = ({
     const healW = innerW;
     ctx.save();
     if (isMagazine) {
-      ctx.fillStyle = activeMoodMeta.healingCardBg;
-      ctx.strokeStyle = activeMoodMeta.healingTextColor;
+      ctx.fillStyle = targetMoodMetaTheme.healingCardBg;
+      ctx.strokeStyle = targetMoodMetaTheme.healingTextColor;
       ctx.lineWidth = 2;
       ctx.strokeRect(healX, healY, healW, healH);
       ctx.lineWidth = 1;
@@ -2372,8 +2755,8 @@ export const DailyDiaryView: React.FC<DailyDiaryViewProps> = ({
       ctx.shadowColor = 'rgba(42, 34, 24, 0.08)';
       ctx.shadowBlur = 12;
       ctx.shadowOffsetY = 4;
-      ctx.fillStyle = activeMoodMeta.healingCardBg;
-      ctx.strokeStyle = activeMoodMeta.healingCardBorder;
+      ctx.fillStyle = targetMoodMetaTheme.healingCardBg;
+      ctx.strokeStyle = targetMoodMetaTheme.healingCardBorder;
       ctx.lineWidth = 2;
       ctx.setLineDash([7, 5]);
       drawRoundedRect(ctx, healX, healY, healW, healH, 24);
@@ -2394,17 +2777,17 @@ export const DailyDiaryView: React.FC<DailyDiaryViewProps> = ({
         86,
         20,
         -0.36,
-        activeMoodMeta.washiSecondary
+        targetMoodMetaTheme.washiSecondary
       );
     }
 
-    if (resolvedMoodThemeId === 'mood_sunny') {
+    if (targetResolvedMoodThemeId === 'mood_sunny') {
       drawDoodleFlowerOnCanvas(ctx, healX + 48, healY + healH / 2 + 6, 0.95, '#EE9B7A');
       drawCheerfulCatDoodleOnCanvas(ctx, healX + healW - 56, healY + healH / 2 + 4, 1.15, '#B56B2A');
-    } else if (resolvedMoodThemeId === 'mood_calm') {
+    } else if (targetResolvedMoodThemeId === 'mood_calm') {
       drawDoodleCloudOnCanvas(ctx, healX + 50, healY + healH / 2 + 6, 0.95, '#8CA894');
       drawSleepingCatDoodleOnCanvas(ctx, healX + healW - 60, healY + healH / 2 + 8, 1.05, '#8C6239');
-    } else if (resolvedMoodThemeId === 'mood_night_rest') {
+    } else if (targetResolvedMoodThemeId === 'mood_night_rest') {
       drawDoodleBlanketOnCanvas(ctx, healX + 50, healY + healH / 2 + 6, 1, '#8C74BC');
       drawSleepingCatDoodleOnCanvas(ctx, healX + healW - 60, healY + healH / 2 + 8, 1.05, '#6E53A3');
     } else {
@@ -2414,11 +2797,11 @@ export const DailyDiaryView: React.FC<DailyDiaryViewProps> = ({
 
     ctx.save();
     ctx.textAlign = 'center';
-    ctx.fillStyle = activeMoodMeta.healingTextColor;
+    ctx.fillStyle = targetMoodMetaTheme.healingTextColor;
     ctx.font = isMagazine
       ? '600 22px "Fraunces", "IBM Plex Sans Thai", serif'
       : '600 22px "IBM Plex Sans Thai", sans-serif';
-    const quoteText = isEn ? activeMoodMeta.healingQuoteEn : activeMoodMeta.healingQuoteTh;
+    const quoteText = isEn ? targetMoodMetaTheme.healingQuoteEn : targetMoodMetaTheme.healingQuoteTh;
     const quoteLines = splitWrappedLines(ctx, quoteText, healW - 210, 2);
     const startTextY = quoteLines.length === 1 ? healY + healH / 2 + 8 : healY + healH / 2 - 7;
     quoteLines.forEach((ln, idx) => {
@@ -2431,14 +2814,24 @@ export const DailyDiaryView: React.FC<DailyDiaryViewProps> = ({
     ctx.font = '500 19px "IBM Plex Sans Thai", sans-serif';
     ctx.textAlign = 'center';
     ctx.fillText(
-      `🐾 Cattery Journal - Daily Trackers · ${selectedDate}`,
+      `🐾 Cattery Journal - Daily Trackers · ${targetDate}`,
       width / 2,
       totalHeight - 66
     );
 
-    return await new Promise<Blob | null>((resolve) =>
-      canvas.toBlob((blob) => resolve(blob), 'image/png')
+    return { canvas, outerBg: targetPaperTheme.outerCanvasBg };
+  };
+
+  const renderDiaryPngBlob = async (): Promise<Blob | null> => {
+    const rendered = await renderDiaryCanvasForDate(selectedDate);
+    if (!rendered) return null;
+    const { canvas } = rendered;
+    const blob = await new Promise<Blob | null>((resolve) =>
+      canvas.toBlob((b) => resolve(b), 'image/png')
     );
+    canvas.width = 0;
+    canvas.height = 0;
+    return blob;
   };
 
   const blobToBase64Data = (blob: Blob): Promise<string> =>
@@ -2449,11 +2842,54 @@ export const DailyDiaryView: React.FC<DailyDiaryViewProps> = ({
         const commaIdx = result.indexOf(',');
         resolve(commaIdx >= 0 ? result.slice(commaIdx + 1) : result);
       };
-      reader.onerror = () => reject(reader.error || new Error('Failed to read image blob'));
+      reader.onerror = () => reject(reader.error || new Error('Failed to read file blob'));
       reader.readAsDataURL(blob);
     });
 
-  const handleDownloadDiaryImage = async () => {
+  // Precompute weekly & monthly ranges & non-empty counts for the Save/Export modal
+  const weeklyDateKeys = useMemo(() => getWeekDateKeys(selectedDate), [selectedDate]);
+  const monthlyDateKeys = useMemo(() => getMonthDateKeys(selectedDate), [selectedDate]);
+
+  const weeklyNonEmptyKeys = useMemo(
+    () => weeklyDateKeys.filter((dk) => buildDiaryDaySnapshot(dk).hasMeaningfulContent),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [weeklyDateKeys, selectedDate, entries, dayLog, allEntries, allDailyLogs, transactions, goals, included, language]
+  );
+
+  const monthlyNonEmptyKeys = useMemo(
+    () => monthlyDateKeys.filter((dk) => buildDiaryDaySnapshot(dk).hasMeaningfulContent),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [monthlyDateKeys, selectedDate, entries, dayLog, allEntries, allDailyLogs, transactions, goals, included, language]
+  );
+
+  const weeklyRangeLabel = useMemo(
+    () => formatShortRangeLabel(weeklyDateKeys[0], weeklyDateKeys[weeklyDateKeys.length - 1], language),
+    [weeklyDateKeys, language]
+  );
+  const monthlyRangeLabel = useMemo(
+    () => formatMonthYearLabel(selectedDate, language),
+    [selectedDate, language]
+  );
+
+  const activePdfTargetDates = useMemo(() => {
+    if (exportMode === 'weekly_pdf') {
+      return skipEmptyDays ? weeklyNonEmptyKeys : weeklyDateKeys;
+    }
+    if (exportMode === 'monthly_pdf') {
+      return skipEmptyDays ? monthlyNonEmptyKeys : monthlyDateKeys;
+    }
+    return [selectedDate];
+  }, [
+    exportMode,
+    skipEmptyDays,
+    weeklyNonEmptyKeys,
+    weeklyDateKeys,
+    monthlyNonEmptyKeys,
+    monthlyDateKeys,
+    selectedDate,
+  ]);
+
+  const handleDownloadDiaryImage = async (): Promise<boolean> => {
     setExportBusy(true);
     try {
       const blob = await renderDiaryPngBlob();
@@ -2461,7 +2897,7 @@ export const DailyDiaryView: React.FC<DailyDiaryViewProps> = ({
         onActionToast?.(
           isEn ? 'Could not generate diary image' : 'ไม่สามารถสร้างภาพไดอารี่ได้ในขณะนี้'
         );
-        return;
+        return false;
       }
 
       const fileName = `cattery-scrapbook-${selectedDate}.png`;
@@ -2499,7 +2935,7 @@ export const DailyDiaryView: React.FC<DailyDiaryViewProps> = ({
             ? `Saved to Pictures / Downloads (${savedPath})`
             : 'บันทึกรูปภาพไว้ที่โฟลเดอร์ Pictures / Downloads ของเครื่องแล้ว'
         );
-        return;
+        return true;
       }
 
       const url = URL.createObjectURL(blob);
@@ -2514,6 +2950,7 @@ export const DailyDiaryView: React.FC<DailyDiaryViewProps> = ({
           ? 'Saved to your device Pictures / Downloads folder'
           : 'บันทึกรูปภาพไว้ที่โฟลเดอร์ Pictures / Downloads ของเครื่องแล้ว'
       );
+      return true;
     } catch {
       onActionToast?.(
         isEn ? 'Could not save image' : 'ไม่สามารถบันทึกรูปภาพได้ในขณะนี้',
@@ -2521,8 +2958,236 @@ export const DailyDiaryView: React.FC<DailyDiaryViewProps> = ({
           ? 'Please check storage permission and try again.'
           : 'กรุณาตรวจสอบสิทธิ์การจัดเก็บข้อมูลแล้วลองใหม่อีกครั้ง'
       );
+      return false;
     } finally {
       setExportBusy(false);
+    }
+  };
+
+  const handleExportDiaryPdf = async (): Promise<boolean> => {
+    const datesToExport = activePdfTargetDates;
+    if (datesToExport.length === 0) {
+      onActionToast?.(
+        isEn ? 'No diary pages to export' : 'ไม่มีหน้าไดอารี่สำหรับส่งออก',
+        isEn
+          ? 'Turn off "Skip days without entries" to include blank days.'
+          : 'ลองปิดสวิตช์ "ข้ามวันที่ไม่มีบันทึก" หากต้องการรวมวันที่ไม่มีบันทึกด้วย'
+      );
+      return false;
+    }
+
+    if (pdfPasswordEnabled) {
+      if (!pdfPassword.trim() || pdfPassword !== pdfPasswordConfirm) {
+        return false;
+      }
+    }
+
+    setExportBusy(true);
+    setPdfProgress({ current: 1, total: datesToExport.length, phase: 'rendering' });
+
+    try {
+      if (typeof document !== 'undefined' && document.fonts?.ready) {
+        try {
+          await document.fonts.ready;
+        } catch {
+          // Ignore font ready rejection
+        }
+      }
+
+      const { jsPDF } = await import('jspdf');
+      type JsPdfInstance = InstanceType<typeof jsPDF>;
+
+      const pageW = 210; // A4 width in mm
+      const margin = 6;
+      const contentW = pageW - margin * 2;
+
+      const encryptionConfig =
+        pdfPasswordEnabled && pdfPassword
+          ? {
+              userPassword: pdfPassword,
+              ownerPassword: pdfPassword,
+              userPermissions: ['print' as const],
+            }
+          : undefined;
+
+      let doc: JsPdfInstance | null = null;
+      let renderedCount = 0;
+
+      for (let i = 0; i < datesToExport.length; i++) {
+        const dk = datesToExport[i];
+        setPdfProgress({ current: i + 1, total: datesToExport.length, phase: 'rendering' });
+        // Yield a frame so the progress indicator updates smoothly
+        await new Promise((r) => window.setTimeout(r, 16));
+
+        const rendered = await renderDiaryCanvasForDate(dk);
+        if (!rendered) continue;
+
+        const { canvas, outerBg } = rendered;
+        const imgH = (canvas.height / canvas.width) * contentW;
+        const pageH = Math.max(297, Math.ceil(imgH + margin * 2));
+        const offsetY = imgH + margin * 2 < pageH ? (pageH - imgH) / 2 : margin;
+
+        if (!doc) {
+          doc = new jsPDF({
+            orientation: 'p',
+            unit: 'mm',
+            format: [pageW, pageH],
+            compress: true,
+            ...(encryptionConfig ? { encryption: encryptionConfig } : {}),
+          });
+        } else {
+          doc.addPage([pageW, pageH], 'p');
+        }
+
+        const [bgR, bgG, bgB] = hexToRgbTuple(outerBg);
+        doc.setFillColor(bgR, bgG, bgB);
+        doc.rect(0, 0, pageW, pageH, 'F');
+
+        const imgData = canvas.toDataURL('image/jpeg', 0.92);
+        doc.addImage(imgData, 'JPEG', margin, offsetY, contentW, imgH, undefined, 'FAST');
+
+        // Free canvas backing buffer immediately for low-RAM mobile devices
+        canvas.width = 0;
+        canvas.height = 0;
+        renderedCount++;
+      }
+
+      if (!doc || renderedCount === 0) {
+        onActionToast?.(
+          isEn ? 'Could not generate PDF' : 'ไม่สามารถสร้างไฟล์ PDF ได้ในขณะนี้'
+        );
+        return false;
+      }
+
+      setPdfProgress({ current: datesToExport.length, total: datesToExport.length, phase: 'saving' });
+      await new Promise((r) => window.setTimeout(r, 16));
+
+      const pdfBlob = doc.output('blob');
+      const fileName =
+        exportMode === 'weekly_pdf'
+          ? `cattery-diary-week-${weeklyDateKeys[0]}_to_${weeklyDateKeys[weeklyDateKeys.length - 1]}.pdf`
+          : `cattery-diary-${selectedDate.slice(0, 7)}.pdf`;
+
+      const lockedSuffixTh = pdfPasswordEnabled ? ' (ตั้งรหัสผ่านป้องกันแล้ว)' : '';
+      const lockedSuffixEn = pdfPasswordEnabled ? ' (Password-protected)' : '';
+
+      if (Capacitor.isNativePlatform()) {
+        const base64Data = await blobToBase64Data(pdfBlob);
+
+        // 1. Save persistently to Documents/CatteryJournal
+        let savedPath = `Documents/CatteryJournal/${fileName}`;
+        try {
+          try {
+            await Filesystem.requestPermissions();
+          } catch {
+            // Android 13+ scoped storage
+          }
+          await Filesystem.writeFile({
+            path: `CatteryJournal/${fileName}`,
+            data: base64Data,
+            directory: Directory.Documents,
+            recursive: true,
+          });
+        } catch {
+          savedPath = fileName;
+        }
+
+        // 2. Also write to Cache and invoke native Android Share sheet so user can open/share immediately
+        try {
+          const cachePath = `share/${fileName}`;
+          const writeRes = await Filesystem.writeFile({
+            path: cachePath,
+            data: base64Data,
+            directory: Directory.Cache,
+            recursive: true,
+          });
+          let fileUri = writeRes.uri;
+          try {
+            const uriRes = await Filesystem.getUri({
+              path: cachePath,
+              directory: Directory.Cache,
+            });
+            if (uriRes?.uri) fileUri = uriRes.uri;
+          } catch {
+            // fall back to writeRes.uri
+          }
+          await Share.share({
+            title:
+              exportMode === 'weekly_pdf'
+                ? isEn
+                  ? `Weekly Diary PDF (${weeklyRangeLabel})`
+                  : `สมุดไดอารี่รายสัปดาห์ (${weeklyRangeLabel})`
+                : isEn
+                ? `Monthly Diary PDF (${monthlyRangeLabel})`
+                : `สมุดไดอารี่รายเดือน (${monthlyRangeLabel})`,
+            text: isEn
+              ? `Cattery Journal PDF · ${renderedCount} pages${lockedSuffixEn}`
+              : `สมุดไดอารี่ Cattery Journal · ${renderedCount} หน้า${lockedSuffixTh}`,
+            files: [fileUri],
+            dialogTitle: isEn ? 'Save or Share Diary PDF' : 'บันทึกหรือแชร์ไฟล์ PDF ไดอารี่',
+          });
+        } catch (shareErr) {
+          const msg = shareErr instanceof Error ? shareErr.message.toLowerCase() : '';
+          if (!msg.includes('cancel') && !msg.includes('dismiss') && !msg.includes('abort')) {
+            // File is already saved in Documents
+          }
+        }
+
+        onActionToast?.(
+          isEn
+            ? `Exported ${renderedCount}-page PDF!`
+            : `ส่งออกไฟล์ PDF (${renderedCount} หน้า) เรียบร้อยแล้ว!`,
+          isEn
+            ? `Saved to ${savedPath}${lockedSuffixEn}`
+            : `บันทึกไว้ที่ ${savedPath}${lockedSuffixTh}`
+        );
+        return true;
+      }
+
+      // Web download
+      const url = URL.createObjectURL(pdfBlob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = fileName;
+      a.click();
+      URL.revokeObjectURL(url);
+
+      onActionToast?.(
+        isEn
+          ? `Exported ${renderedCount}-page PDF!`
+          : `ส่งออกไฟล์ PDF (${renderedCount} หน้า) เรียบร้อยแล้ว!`,
+        isEn
+          ? `${fileName}${lockedSuffixEn}`
+          : `ดาวน์โหลด ${fileName} เรียบร้อยแล้ว${lockedSuffixTh}`
+      );
+      return true;
+    } catch {
+      onActionToast?.(
+        isEn ? 'Could not export PDF' : 'ไม่สามารถสร้างไฟล์ PDF ได้ในขณะนี้',
+        isEn
+          ? 'Please try again in a moment.'
+          : 'กรุณาลองใหม่อีกครั้งในอีกสักครู่'
+      );
+      return false;
+    } finally {
+      setPdfProgress(null);
+      setExportBusy(false);
+    }
+  };
+
+  const handleConfirmSaveModal = async () => {
+    if (exportMode === 'png') {
+      const ok = await handleDownloadDiaryImage();
+      if (ok) setShowSaveModal(false);
+      return;
+    }
+    const ok = await handleExportDiaryPdf();
+    if (ok) {
+      setShowSaveModal(false);
+      setPdfPassword('');
+      setPdfPasswordConfirm('');
+      setShowPdfPassword(false);
+      setShowPdfPasswordConfirm(false);
     }
   };
 
@@ -3204,7 +3869,7 @@ export const DailyDiaryView: React.FC<DailyDiaryViewProps> = ({
             )}
             {dayLog.noSpendingDay && dayFinance.expense === 0 && (
               <div className="text-[#2F6B4F] dark:text-[#7AC49D] font-sans font-medium">
-                {isEn ? 'No-Spend Day achieved' : 'วันนี้ไม่ใช้จ่ายเลย (No-Spend Day)'}
+                {isEn ? 'No-Spend Day achieved' : 'วันนี้ไม่ใช้จ่ายเลย'}
               </div>
             )}
           </div>
@@ -3813,10 +4478,10 @@ export const DailyDiaryView: React.FC<DailyDiaryViewProps> = ({
           <div className="flex items-center gap-2 min-w-0 flex-1">
             <BookHeart className="w-4 h-4 text-[#C4557A] dark:text-[#F095B4] shrink-0" />
             <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 min-w-0">
-              <span className="text-xs sm:text-sm font-semibold whitespace-nowrap">
-                {isEn ? 'Scrapbook Diary' : 'หน้าไดอารี่ Scrapbook'}
+              <span className="text-xs sm:text-sm font-semibold">
+                {isEn ? 'Scrapbook Journal' : 'หน้าสมุดไดอารี่'}
               </span>
-              <span className="text-xs text-[#5E6B63] dark:text-[#98A69D] truncate">
+              <span className="text-xs text-[#5E6B63] dark:text-[#98A69D] break-words">
                 · {isEn ? activeLayout.labelEn : activeLayout.labelTh}
               </span>
             </div>
@@ -3891,11 +4556,14 @@ export const DailyDiaryView: React.FC<DailyDiaryViewProps> = ({
           <button
             type="button"
             disabled={exportBusy}
-            onClick={handleDownloadDiaryImage}
+            onClick={() => {
+              setExportMode('png');
+              setShowSaveModal(true);
+            }}
             className="min-h-[40px] px-3.5 rounded-xl bg-[#2F6B4F] text-white text-xs font-semibold hover:bg-[#25573F] inline-flex items-center gap-1.5 disabled:opacity-60 whitespace-nowrap shrink-0"
           >
             <Download className="w-3.5 h-3.5 shrink-0" />
-            <span>{isEn ? 'Save PNG' : 'บันทึกรูปภาพ'}</span>
+            <span>{isEn ? 'Save' : 'บันทึก'}</span>
           </button>
 
           <button
@@ -4542,6 +5210,470 @@ export const DailyDiaryView: React.FC<DailyDiaryViewProps> = ({
           <span>Cattery Journal - Daily Trackers</span>
         </footer>
       </article>
+
+      {/* Unified Save & PDF Export Modal */}
+      {showSaveModal && (() => {
+        const isPdfMode = exportMode === 'weekly_pdf' || exportMode === 'monthly_pdf';
+        const totalInRange =
+          exportMode === 'weekly_pdf' ? weeklyDateKeys.length : monthlyDateKeys.length;
+        const pdfPageCount = activePdfTargetDates.length;
+        const passwordEmpty = pdfPasswordEnabled && !pdfPassword.trim();
+        const passwordMismatch =
+          pdfPasswordEnabled &&
+          pdfPasswordConfirm.length > 0 &&
+          pdfPassword !== pdfPasswordConfirm;
+        const passwordIncomplete =
+          pdfPasswordEnabled && (!pdfPassword.trim() || pdfPassword !== pdfPasswordConfirm);
+        const canSubmit =
+          !exportBusy &&
+          (!isPdfMode || (pdfPageCount > 0 && !passwordIncomplete));
+        const progressPct =
+          pdfProgress && pdfProgress.total > 0
+            ? Math.min(100, Math.round((pdfProgress.current / pdfProgress.total) * 100))
+            : 0;
+
+        return (
+          <div
+            className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="diary-save-export-title"
+            onClick={() => {
+              if (!exportBusy) setShowSaveModal(false);
+            }}
+          >
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="w-full max-w-lg bg-white dark:bg-[#17211C] rounded-t-3xl sm:rounded-3xl p-5 sm:p-6 border border-black/10 dark:border-white/10 shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto"
+            >
+              <div className="w-10 h-1 rounded-full bg-black/15 dark:bg-white/20 mx-auto sm:hidden" />
+
+              {/* Header */}
+              <div className="flex items-start justify-between gap-3">
+                <div className="flex items-start gap-2.5 min-w-0 flex-1">
+                  <div className="w-10 h-10 rounded-2xl bg-[#2F6B4F]/12 text-[#2F6B4F] dark:text-[#7AC49D] flex items-center justify-center shrink-0">
+                    <Download className="w-5 h-5" />
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <h3
+                      id="diary-save-export-title"
+                      className="text-base font-bold text-[#1A2620] dark:text-white leading-snug break-words"
+                    >
+                      {isEn ? 'Save & Export Journal' : 'บันทึกและส่งออกสมุดไดอารี่'}
+                    </h3>
+                    <p className="text-xs text-[#5E6B63] dark:text-[#98A69D] leading-snug break-words mt-0.5">
+                      {isEn
+                        ? 'Choose a daily PNG image or combine multiple days into a PDF'
+                        : 'เลือกรูปแบบที่ต้องการบันทึก ทั้งภาพรายวันหรือรวมเล่มเป็นไฟล์ PDF'}
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  disabled={exportBusy}
+                  onClick={() => setShowSaveModal(false)}
+                  aria-label={isEn ? 'Close' : 'ปิด'}
+                  className="w-9 h-9 rounded-xl flex items-center justify-center text-[#5E6B63] hover:bg-black/5 dark:hover:bg-white/10 shrink-0 disabled:opacity-40"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              {/* 1. Format Radio Cards */}
+              <div className="space-y-2" role="radiogroup" aria-label={isEn ? 'Export format' : 'รูปแบบการบันทึก'}>
+                <div className="text-xs font-semibold text-[#5E6B63] dark:text-[#98A69D]">
+                  {isEn ? 'Save Format' : 'เลือกรูปแบบการบันทึก'}
+                </div>
+
+                {/* Option 1: Daily PNG */}
+                <button
+                  type="button"
+                  role="radio"
+                  aria-checked={exportMode === 'png'}
+                  disabled={exportBusy}
+                  onClick={() => setExportMode('png')}
+                  className={`w-full text-left p-3.5 rounded-2xl border transition-all flex items-start gap-3 ${
+                    exportMode === 'png'
+                      ? 'border-[#2F6B4F] bg-[#EEF7F1] dark:bg-[#172B21] ring-1 ring-[#2F6B4F]/30'
+                      : 'border-black/10 dark:border-white/12 bg-[#FAF8F4] dark:bg-white/[0.03] hover:border-[#2F6B4F]/50'
+                  } disabled:opacity-60`}
+                >
+                  <span
+                    className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
+                      exportMode === 'png'
+                        ? 'bg-[#2F6B4F] text-white'
+                        : 'bg-black/5 dark:bg-white/10 text-[#5E6B63] dark:text-[#98A69D]'
+                    }`}
+                  >
+                    <ImageIcon className="w-4 h-4" />
+                  </span>
+                  <div className="min-w-0 flex-1 space-y-0.5">
+                    <div className="flex flex-wrap items-center justify-between gap-1.5">
+                      <span className="text-sm font-bold text-[#1A2620] dark:text-white leading-snug break-words">
+                        {isEn ? 'Daily Image (PNG)' : 'รูปภาพรายวัน (PNG)'}
+                      </span>
+                      <span className="text-[11px] font-medium px-2 py-0.5 rounded-lg bg-white/80 dark:bg-black/25 text-[#2F6B4F] dark:text-[#7AC49D]">
+                        {fullDateLabel}
+                      </span>
+                    </div>
+                    <p className="text-xs text-[#5E6B63] dark:text-[#98A69D] leading-snug break-words">
+                      {isEn
+                        ? 'Save only the currently viewed day as a single scrapbook image.'
+                        : 'บันทึกเฉพาะหน้าของวันที่กำลังเปิดดูอยู่เป็นไฟล์ภาพเดียว'}
+                    </p>
+                  </div>
+                </button>
+
+                {/* Option 2: Weekly PDF */}
+                <button
+                  type="button"
+                  role="radio"
+                  aria-checked={exportMode === 'weekly_pdf'}
+                  disabled={exportBusy}
+                  onClick={() => setExportMode('weekly_pdf')}
+                  className={`w-full text-left p-3.5 rounded-2xl border transition-all flex items-start gap-3 ${
+                    exportMode === 'weekly_pdf'
+                      ? 'border-[#2F6B4F] bg-[#EEF7F1] dark:bg-[#172B21] ring-1 ring-[#2F6B4F]/30'
+                      : 'border-black/10 dark:border-white/12 bg-[#FAF8F4] dark:bg-white/[0.03] hover:border-[#2F6B4F]/50'
+                  } disabled:opacity-60`}
+                >
+                  <span
+                    className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
+                      exportMode === 'weekly_pdf'
+                        ? 'bg-[#2F6B4F] text-white'
+                        : 'bg-black/5 dark:bg-white/10 text-[#5E6B63] dark:text-[#98A69D]'
+                    }`}
+                  >
+                    <CalendarRange className="w-4 h-4" />
+                  </span>
+                  <div className="min-w-0 flex-1 space-y-0.5">
+                    <div className="flex flex-wrap items-center justify-between gap-1.5">
+                      <span className="text-sm font-bold text-[#1A2620] dark:text-white leading-snug break-words">
+                        {isEn ? 'Weekly PDF' : 'PDF รายสัปดาห์'}
+                      </span>
+                      <span className="text-[11px] font-medium px-2 py-0.5 rounded-lg bg-white/80 dark:bg-black/25 text-[#2F6B4F] dark:text-[#7AC49D]">
+                        {weeklyRangeLabel}
+                      </span>
+                    </div>
+                    <p className="text-xs text-[#5E6B63] dark:text-[#98A69D] leading-snug break-words">
+                      {isEn
+                        ? `Combine 7 days of this week (${weeklyNonEmptyKeys.length} days with entries).`
+                        : `รวมหน้าไดอารี่ 7 วันของสัปดาห์ที่กำลังเปิดดูอยู่ (มีบันทึก ${weeklyNonEmptyKeys.length} วัน)`}
+                    </p>
+                  </div>
+                </button>
+
+                {/* Option 3: Monthly PDF */}
+                <button
+                  type="button"
+                  role="radio"
+                  aria-checked={exportMode === 'monthly_pdf'}
+                  disabled={exportBusy}
+                  onClick={() => setExportMode('monthly_pdf')}
+                  className={`w-full text-left p-3.5 rounded-2xl border transition-all flex items-start gap-3 ${
+                    exportMode === 'monthly_pdf'
+                      ? 'border-[#2F6B4F] bg-[#EEF7F1] dark:bg-[#172B21] ring-1 ring-[#2F6B4F]/30'
+                      : 'border-black/10 dark:border-white/12 bg-[#FAF8F4] dark:bg-white/[0.03] hover:border-[#2F6B4F]/50'
+                  } disabled:opacity-60`}
+                >
+                  <span
+                    className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
+                      exportMode === 'monthly_pdf'
+                        ? 'bg-[#2F6B4F] text-white'
+                        : 'bg-black/5 dark:bg-white/10 text-[#5E6B63] dark:text-[#98A69D]'
+                    }`}
+                  >
+                    <CalendarDays className="w-4 h-4" />
+                  </span>
+                  <div className="min-w-0 flex-1 space-y-0.5">
+                    <div className="flex flex-wrap items-center justify-between gap-1.5">
+                      <span className="text-sm font-bold text-[#1A2620] dark:text-white leading-snug break-words">
+                        {isEn ? 'Monthly PDF' : 'PDF รายเดือน'}
+                      </span>
+                      <span className="text-[11px] font-medium px-2 py-0.5 rounded-lg bg-white/80 dark:bg-black/25 text-[#2F6B4F] dark:text-[#7AC49D]">
+                        {monthlyRangeLabel}
+                      </span>
+                    </div>
+                    <p className="text-xs text-[#5E6B63] dark:text-[#98A69D] leading-snug break-words">
+                      {isEn
+                        ? `Combine all ${monthlyDateKeys.length} days of this month (${monthlyNonEmptyKeys.length} days with entries).`
+                        : `รวมหน้าไดอารี่ทั้งหมดของเดือนที่กำลังเปิดดูอยู่ (มีบันทึก ${monthlyNonEmptyKeys.length} จาก ${monthlyDateKeys.length} วัน)`}
+                    </p>
+                  </div>
+                </button>
+              </div>
+
+              {/* 2. Additional PDF Options (Only visible in Weekly or Monthly PDF mode) */}
+              {isPdfMode && (
+                <div className="rounded-2xl bg-[#FAF8F4] dark:bg-white/[0.04] border border-black/8 dark:border-white/10 p-3.5 space-y-3.5">
+                  <div className="text-xs font-semibold text-[#5E6B63] dark:text-[#98A69D] flex items-center gap-1.5">
+                    <FileText className="w-3.5 h-3.5 text-[#2F6B4F] dark:text-[#7AC49D] shrink-0" />
+                    <span>{isEn ? 'PDF Export Options' : 'ตัวเลือกเพิ่มเติมสำหรับไฟล์ PDF'}</span>
+                  </div>
+
+                  {/* Toggle 1: Skip empty days */}
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0 flex-1">
+                      <div className="text-xs sm:text-sm font-semibold text-[#1A2620] dark:text-white leading-snug break-words">
+                        {isEn ? 'Skip days without entries' : 'ข้ามวันที่ไม่มีบันทึก'}
+                      </div>
+                      <p className="text-[11px] text-[#5E6B63] dark:text-[#98A69D] leading-snug break-words mt-0.5">
+                        {isEn
+                          ? `Avoid blank pages · ${pdfPageCount} of ${totalInRange} pages will be exported`
+                          : `ไม่ให้มีหน้าว่างแทรก · จะส่งออก ${pdfPageCount} หน้า (จากทั้งหมด ${totalInRange} วัน)`}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={skipEmptyDays}
+                      disabled={exportBusy}
+                      onClick={() => setSkipEmptyDays((v) => !v)}
+                      className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors ${
+                        skipEmptyDays
+                          ? 'bg-[#2F6B4F]'
+                          : 'bg-black/20 dark:bg-white/20'
+                      } disabled:opacity-50`}
+                    >
+                      <span
+                        className={`inline-block h-4 w-4 transform rounded-full bg-white shadow-xs transition-transform ${
+                          skipEmptyDays ? 'translate-x-6' : 'translate-x-1'
+                        }`}
+                      />
+                    </button>
+                  </div>
+
+                  {pdfPageCount === 0 && (
+                    <div className="rounded-xl bg-amber-50 dark:bg-amber-950/35 border border-amber-300/60 dark:border-amber-500/30 px-3 py-2 text-xs text-amber-900 dark:text-amber-200 leading-snug break-words">
+                      {isEn
+                        ? 'No entries found in this period. Turn off "Skip days without entries" to export anyway.'
+                        : 'ยังไม่มีบันทึกในช่วงเวลานี้ หากต้องการส่งออกสามารถปิดสวิตช์ "ข้ามวันที่ไม่มีบันทึก" ได้ครับ'}
+                    </div>
+                  )}
+
+                  <div className="border-t border-black/8 dark:border-white/10" />
+
+                  {/* Toggle 2: Password protect PDF */}
+                  <div className="space-y-3">
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="min-w-0 flex-1">
+                        <div className="text-xs sm:text-sm font-semibold text-[#1A2620] dark:text-white leading-snug break-words flex items-center gap-1.5">
+                          <Lock className="w-3.5 h-3.5 text-[#2F6B4F] dark:text-[#7AC49D] shrink-0" />
+                          <span>{isEn ? 'Password-protect PDF' : 'ตั้งรหัสผ่านป้องกันไฟล์ PDF'}</span>
+                        </div>
+                        <p className="text-[11px] text-[#5E6B63] dark:text-[#98A69D] leading-snug break-words mt-0.5">
+                          {isEn
+                            ? 'Require a password whenever someone opens this PDF file.'
+                            : 'ต้องกรอกรหัสผ่านทุกครั้งก่อนเปิดอ่านไฟล์ PDF นี้'}
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        role="switch"
+                        aria-checked={pdfPasswordEnabled}
+                        disabled={exportBusy}
+                        onClick={() => {
+                          setPdfPasswordEnabled((v) => {
+                            const next = !v;
+                            if (!next) {
+                              setPdfPassword('');
+                              setPdfPasswordConfirm('');
+                            }
+                            return next;
+                          });
+                        }}
+                        className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors ${
+                          pdfPasswordEnabled
+                            ? 'bg-[#2F6B4F]'
+                            : 'bg-black/20 dark:bg-white/20'
+                        } disabled:opacity-50`}
+                      >
+                        <span
+                          className={`inline-block h-4 w-4 transform rounded-full bg-white shadow-xs transition-transform ${
+                            pdfPasswordEnabled ? 'translate-x-6' : 'translate-x-1'
+                          }`}
+                        />
+                      </button>
+                    </div>
+
+                    {pdfPasswordEnabled && (
+                      <div className="space-y-2.5 pt-0.5">
+                        <div>
+                          <label
+                            htmlFor="diary-pdf-password"
+                            className="block text-xs font-medium text-[#324039] dark:text-[#C5D1CA] mb-1"
+                          >
+                            {isEn ? 'Password' : 'รหัสผ่าน'}
+                          </label>
+                          <div className="relative">
+                            <input
+                              id="diary-pdf-password"
+                              type={showPdfPassword ? 'text' : 'password'}
+                              value={pdfPassword}
+                              disabled={exportBusy}
+                              onChange={(e) => setPdfPassword(e.target.value)}
+                              placeholder={isEn ? 'Enter PDF password' : 'กรอกรหัสผ่านสำหรับเปิดไฟล์ PDF'}
+                              autoComplete="new-password"
+                              className="w-full min-h-[42px] pl-3.5 pr-11 rounded-xl border border-black/15 dark:border-white/15 bg-white dark:bg-[#101714] text-sm text-[#1A2620] dark:text-white focus:outline-none focus:border-[#2F6B4F]"
+                            />
+                            <button
+                              type="button"
+                              onClick={() => setShowPdfPassword((v) => !v)}
+                              aria-label={
+                                showPdfPassword
+                                  ? isEn
+                                    ? 'Hide password'
+                                    : 'ซ่อนรหัสผ่าน'
+                                  : isEn
+                                  ? 'Show password'
+                                  : 'แสดงรหัสผ่าน'
+                              }
+                              className="absolute right-2 top-1/2 -translate-y-1/2 w-8 h-8 rounded-lg flex items-center justify-center text-[#5E6B63] hover:bg-black/5 dark:hover:bg-white/10"
+                            >
+                              {showPdfPassword ? (
+                                <EyeOff className="w-4 h-4" />
+                              ) : (
+                                <Eye className="w-4 h-4" />
+                              )}
+                            </button>
+                          </div>
+                        </div>
+
+                        <div>
+                          <label
+                            htmlFor="diary-pdf-password-confirm"
+                            className="block text-xs font-medium text-[#324039] dark:text-[#C5D1CA] mb-1"
+                          >
+                            {isEn ? 'Confirm Password' : 'ยืนยันรหัสผ่าน'}
+                          </label>
+                          <div className="relative">
+                            <input
+                              id="diary-pdf-password-confirm"
+                              type={showPdfPasswordConfirm ? 'text' : 'password'}
+                              value={pdfPasswordConfirm}
+                              disabled={exportBusy}
+                              onChange={(e) => setPdfPasswordConfirm(e.target.value)}
+                              placeholder={isEn ? 'Re-enter password' : 'กรอกรหัสผ่านอีกครั้งเพื่อยืนยัน'}
+                              autoComplete="new-password"
+                              className="w-full min-h-[42px] pl-3.5 pr-11 rounded-xl border border-black/15 dark:border-white/15 bg-white dark:bg-[#101714] text-sm text-[#1A2620] dark:text-white focus:outline-none focus:border-[#2F6B4F]"
+                            />
+                            <button
+                              type="button"
+                              onClick={() => setShowPdfPasswordConfirm((v) => !v)}
+                              aria-label={
+                                showPdfPasswordConfirm
+                                  ? isEn
+                                    ? 'Hide confirm password'
+                                    : 'ซ่อนยืนยันรหัสผ่าน'
+                                  : isEn
+                                  ? 'Show confirm password'
+                                  : 'แสดงยืนยันรหัสผ่าน'
+                              }
+                              className="absolute right-2 top-1/2 -translate-y-1/2 w-8 h-8 rounded-lg flex items-center justify-center text-[#5E6B63] hover:bg-black/5 dark:hover:bg-white/10"
+                            >
+                              {showPdfPasswordConfirm ? (
+                                <EyeOff className="w-4 h-4" />
+                              ) : (
+                                <Eye className="w-4 h-4" />
+                              )}
+                            </button>
+                          </div>
+                        </div>
+
+                        {passwordMismatch ? (
+                          <p className="text-xs font-medium text-rose-600 dark:text-rose-400">
+                            {isEn ? 'Passwords do not match.' : 'รหัสผ่านทั้งสองช่องไม่ตรงกัน'}
+                          </p>
+                        ) : passwordEmpty ? (
+                          <p className="text-xs text-[#5E6B63] dark:text-[#98A69D]">
+                            {isEn
+                              ? 'Please enter and confirm a password to protect the PDF.'
+                              : 'กรุณากรอกรหัสผ่านและยืนยันรหัสผ่านให้ตรงกัน'}
+                          </p>
+                        ) : null}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )}
+
+              {/* 3. Live PDF Progress Indicator */}
+              {pdfProgress && (
+                <div className="rounded-2xl bg-[#EEF7F1] dark:bg-[#14261D] border border-[#2F6B4F]/25 p-3.5 space-y-2">
+                  <div className="flex items-center justify-between gap-2 text-xs font-semibold text-[#1F563C] dark:text-[#8CD4AE]">
+                    <span className="inline-flex items-center gap-2 min-w-0">
+                      <Loader2 className="w-4 h-4 animate-spin shrink-0" />
+                      <span className="leading-snug break-words">
+                        {pdfProgress.phase === 'saving'
+                          ? isEn
+                            ? 'Finalizing PDF file...'
+                            : 'กำลังจัดเตรียมไฟล์ PDF...'
+                          : isEn
+                          ? `Creating page ${pdfProgress.current}/${pdfProgress.total}...`
+                          : `กำลังสร้างหน้า ${pdfProgress.current}/${pdfProgress.total}...`}
+                      </span>
+                    </span>
+                    <span className="font-mono-num shrink-0">{progressPct}%</span>
+                  </div>
+                  <div className="w-full h-2 rounded-full bg-black/10 dark:bg-white/10 overflow-hidden">
+                    <div
+                      className="h-full rounded-full bg-[#2F6B4F] dark:bg-[#7AC49D] transition-all duration-200"
+                      style={{ width: `${progressPct}%` }}
+                    />
+                  </div>
+                </div>
+              )}
+
+              {/* Footer Buttons */}
+              <div className="flex items-center justify-end gap-2.5 pt-1">
+                <button
+                  type="button"
+                  disabled={exportBusy}
+                  onClick={() => setShowSaveModal(false)}
+                  className="min-h-[44px] px-4 rounded-xl border border-black/12 dark:border-white/15 text-xs sm:text-sm font-semibold text-[#5E6B63] dark:text-[#A4B3AA] hover:border-[#2F6B4F] disabled:opacity-50"
+                >
+                  {isEn ? 'Cancel' : 'ยกเลิก'}
+                </button>
+                <button
+                  type="button"
+                  disabled={!canSubmit}
+                  onClick={handleConfirmSaveModal}
+                  className="flex-1 sm:flex-none min-h-[44px] px-5 rounded-xl bg-[#2F6B4F] hover:bg-[#25573F] text-white text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-2 transition-colors disabled:opacity-50 active:scale-[0.99]"
+                >
+                  {exportBusy ? (
+                    <>
+                      <Loader2 className="w-4 h-4 animate-spin shrink-0" />
+                      <span>
+                        {pdfProgress
+                          ? isEn
+                            ? `Creating ${pdfProgress.current}/${pdfProgress.total}...`
+                            : `กำลังสร้าง ${pdfProgress.current}/${pdfProgress.total}...`
+                          : isEn
+                          ? 'Saving...'
+                          : 'กำลังบันทึก...'}
+                      </span>
+                    </>
+                  ) : exportMode === 'png' ? (
+                    <>
+                      <Download className="w-4 h-4 shrink-0" />
+                      <span>{isEn ? 'Save Image (PNG)' : 'บันทึกรูปภาพ (PNG)'}</span>
+                    </>
+                  ) : (
+                    <>
+                      <FileText className="w-4 h-4 shrink-0" />
+                      <span>
+                        {isEn
+                          ? `Export PDF (${pdfPageCount} ${pdfPageCount === 1 ? 'page' : 'pages'})`
+                          : `ส่งออก PDF (${pdfPageCount} หน้า)`}
+                      </span>
+                    </>
+                  )}
+                </button>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
     </div>
   );
 };

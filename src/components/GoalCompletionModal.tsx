@@ -113,7 +113,7 @@ export const GoalCompletionModal: React.FC<GoalCompletionModalProps> = ({
               {eligibility.eligible ? <Trophy className="w-5 h-5" /> : <Award className="w-5 h-5" />}
             </div>
             <div className="flex-1 min-w-0">
-              <div className="text-[11px] font-semibold text-[#2F6B4F] dark:text-[#7AC49D] truncate">
+              <div className="text-[11px] font-semibold text-[#2F6B4F] dark:text-[#7AC49D] leading-snug break-words">
                 {reached100
                   ? isEn
                     ? 'Goal Target Reached!'
@@ -122,7 +122,7 @@ export const GoalCompletionModal: React.FC<GoalCompletionModalProps> = ({
                   ? 'Goal Tracking Review'
                   : 'สรุปผลการติดตามเป้าหมาย'}
               </div>
-              <h2 id="goal-completion-title" className="text-base font-semibold truncate">
+              <h2 id="goal-completion-title" className="text-base font-semibold leading-snug break-words">
                 {goal.title}
               </h2>
             </div>
@@ -164,8 +164,8 @@ export const GoalCompletionModal: React.FC<GoalCompletionModalProps> = ({
               )}
             </div>
             <div className="min-w-0 flex-1 space-y-1.5">
-              <div className="flex items-center justify-between gap-2">
-                <span className="flex-1 min-w-0 text-sm font-bold truncate">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="flex-1 min-w-0 text-sm font-bold leading-snug break-words">
                   {cat?.unlocked ? cat.name : isEn ? 'Mystery Cat' : 'น้องแมวปริศนา'}
                 </span>
                 <span

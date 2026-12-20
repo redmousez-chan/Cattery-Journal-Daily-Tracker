@@ -380,7 +380,7 @@ export const CatteryProModal: React.FC<CatteryProModalProps> = ({
                 ) : (
                   <RotateCcw className="w-4 h-4" />
                 )}
-                <span>{isEn ? 'Restore Purchases' : 'กู้คืนการซื้อ (Restore Purchases)'}</span>
+                <span>{isEn ? 'Restore Purchases' : 'กู้คืนการซื้อ'}</span>
               </button>
             </>
           ) : (

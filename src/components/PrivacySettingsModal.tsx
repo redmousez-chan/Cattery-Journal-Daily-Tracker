@@ -792,8 +792,8 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
     },
     {
       id: 'dashboard',
-      label: isEn ? 'Manage Dashboard' : 'จัดการหน้า Dashboard',
-      desc: isEn ? 'Reorder or hide dashboard cards' : 'จัดลำดับและซ่อน/แสดงรายงานหน้าหลัก',
+      label: isEn ? 'Manage Home' : 'จัดการหน้าหลัก',
+      desc: isEn ? 'Reorder or hide Home cards' : 'จัดลำดับและซ่อน/แสดงการ์ดบนหน้าหลัก',
       icon: LayoutGrid,
     },
     {
@@ -804,13 +804,13 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
     },
     {
       id: 'planner',
-      label: isEn ? 'Manage Journal' : 'จัดการหน้าสมุดบันทึก',
-      desc: isEn ? 'Default view, daily sections & folders' : 'มุมมองเริ่มต้น จัดลำดับรายงาน และโฟลเดอร์โน้ต',
+      label: isEn ? 'Manage Journal' : 'จัดการหน้าสมุดไดอารี่',
+      desc: isEn ? 'Default view, daily sections & collections' : 'มุมมองเริ่มต้น จัดลำดับรายงาน และโฟลเดอร์คลังของสะสม',
       icon: BookOpen,
     },
     {
       id: 'family',
-      label: isEn ? 'Family Space' : 'พื้นที่ครอบครัว',
+      label: isEn ? 'Family Space Settings' : 'ตั้งค่าพื้นที่ครอบครัว',
       desc: isEn ? 'Family room, invite code, sharing & co-op cats' : 'บ้านครอบครัว รหัสเชิญ แชร์ข้อมูล และแมวครอบครัว',
       icon: Users,
       badge:
@@ -2820,7 +2820,7 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                   <div className="space-y-2.5">
                     <div className="flex items-center gap-2 text-sm font-medium">
                       <Globe className="w-4 h-4 text-[#2F6B4F] dark:text-[#7AC49D]" />
-                      <span>{isEn ? 'App Language' : 'ภาษาของแอป (Language)'}</span>
+                      <span>{isEn ? 'App Language' : 'ภาษาของแอป'}</span>
                     </div>
                     <div
                       data-senior-single-col="true"
@@ -3993,7 +3993,7 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                   <div className="flex flex-wrap sm:flex-nowrap items-start justify-between gap-3">
                     <div className="flex-1 min-w-[180px]">
                       <h3 className="text-sm sm:text-base font-semibold break-words">
-                        {isEn ? 'Customize Dashboard Reports' : 'จัดลำดับและเปิด-ปิดมุมมองหน้า Dashboard'}
+                        {isEn ? 'Customize Home Layout' : 'จัดลำดับและเปิด-ปิดมุมมองหน้าหลัก'}
                       </h3>
                       <DismissibleHint
                         storageKey="cattery_hint_settings_dashboard_layout"
@@ -4010,7 +4010,7 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                       type="button"
                       onClick={() => {
                         onResetDashboardConfig();
-                        notify(isEn ? 'Reset to default layout.' : 'คืนค่าลำดับ Dashboard เริ่มต้นแล้ว');
+                        notify(isEn ? 'Reset Home layout to default.' : 'คืนค่าลำดับหน้าหลักเริ่มต้นแล้ว');
                       }}
                       className="min-h-[36px] px-3 rounded-xl border border-black/10 dark:border-white/15 text-xs font-medium flex items-center gap-1 shrink-0"
                     >
@@ -4448,7 +4448,7 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                     <div className="flex flex-wrap sm:flex-nowrap items-start justify-between gap-3">
                       <div className="flex-1 min-w-[180px]">
                         <h3 className="text-sm sm:text-base font-semibold break-words">
-                          {isEn ? 'Journal Page Layout' : 'จัดการมุมมองหน้าสมุดบันทึก'}
+                          {isEn ? 'Manage Journal Layout' : 'จัดการหน้าสมุดไดอารี่'}
                         </h3>
                         <DismissibleHint
                           storageKey="cattery_hint_settings_planner_layout"
@@ -4466,7 +4466,7 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                           type="button"
                           onClick={() => {
                             onResetPlannerConfig();
-                            notify(isEn ? 'Reset Journal layout.' : 'คืนค่าเริ่มต้นหน้าสมุดบันทึกแล้ว');
+                            notify(isEn ? 'Reset Journal layout.' : 'คืนค่าเริ่มต้นหน้าสมุดไดอารี่แล้ว');
                           }}
                           className="min-h-[36px] px-3 rounded-xl border border-black/10 dark:border-white/15 text-xs font-medium flex items-center gap-1 shrink-0"
                         >
@@ -4479,7 +4479,7 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                     {/* Default Opening Tab */}
                     <div className="space-y-2">
                       <div className="text-xs font-semibold text-[#1A2620] dark:text-[#EDF2EE]">
-                        {isEn ? 'Default View When Opening Journal' : 'มุมมองเริ่มต้นเมื่อเปิดหน้าสมุดบันทึก'}
+                        {isEn ? 'Default View When Opening Journal' : 'มุมมองเริ่มต้นเมื่อเปิดหน้าสมุดไดอารี่'}
                       </div>
                       <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
                         {(
@@ -4487,18 +4487,18 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                             { id: 'day', th: 'รายวัน (หลัก)', en: 'Daily View' },
                             { id: 'week', th: 'รายสัปดาห์', en: 'Weekly View' },
                             { id: 'month', th: 'ปฏิทินเดือน', en: 'Monthly Calendar' },
-                            { id: 'notes', th: 'คลังโน้ต & ซื้อของ', en: 'Notes & Shop' },
-                            { id: 'finance', th: 'บัญชีรับจ่าย', en: 'Ledger' },
+                            { id: 'notes', th: 'คลังของสะสม', en: 'Collections' },
+                            { id: 'finance', th: 'การเงิน', en: 'Finance' },
                             {
                               id: 'mood',
                               th:
                                 state.periodSettings?.enabled !== false
-                                  ? 'Mood & รอบเดือน'
-                                  : 'Mood Tracker',
+                                  ? 'อารมณ์ & รอบเดือน'
+                                  : 'อารมณ์',
                               en:
                                 state.periodSettings?.enabled !== false
                                   ? 'Mood & Cycle'
-                                  : 'Mood Tracker',
+                                  : 'Mood',
                             },
                           ] as const
                         ).map((v) => {
@@ -4512,7 +4512,7 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                                 notify(
                                   isEn
                                     ? `Default journal view set to ${v.en}.`
-                                    : `ตั้งมุมมองเริ่มต้นสมุดบันทึกเป็น "${v.th}" แล้ว`
+                                    : `ตั้งมุมมองเริ่มต้นสมุดไดอารี่เป็น "${v.th}" แล้ว`
                                 );
                               }}
                               className={`min-h-[40px] px-3 rounded-xl border text-xs font-medium flex items-center justify-between gap-1.5 transition-colors ${
@@ -4561,7 +4561,7 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                       <div>
                         <div className="text-sm font-semibold flex items-center gap-1.5">
                           <FolderPlus className="w-4 h-4 text-[#2F6B4F] dark:text-[#7AC49D]" />
-                          <span>{isEn ? 'Manage Journal Folders' : 'จัดการโฟลเดอร์ในสมุดบันทึก'}</span>
+                          <span>{isEn ? 'Manage Collection Folders' : 'จัดการโฟลเดอร์ในคลังของสะสม'}</span>
                         </div>
                         <p className="text-xs text-[#5E6B63] dark:text-[#98A69D] mt-0.5">
                           {isEn
@@ -4812,7 +4812,7 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                             className="min-h-[42px] px-3 rounded-xl border border-black/12 dark:border-white/15 text-[#5E6B63] dark:text-[#98A69D] hover:text-rose-600 hover:border-rose-400/40 text-xs font-medium inline-flex items-center gap-1.5 ml-auto"
                           >
                             <LogOut className="w-3.5 h-3.5" />
-                            <span>{isEn ? 'Switch to Guest' : 'ออกจากระบบ (โหมด Guest)'}</span>
+                            <span>{isEn ? 'Switch to Guest' : 'ออกจากระบบ (ใช้งานแบบไม่เข้าสู่ระบบ)'}</span>
                           </button>
                         </>
                       ) : (
@@ -6004,7 +6004,7 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                   <div className="space-y-2.5">
                     <div>
                       <div className="text-sm font-medium">
-                        {isEn ? 'Export Your Data' : 'ส่งออกข้อมูลส่วนตัว (Export Data)'}
+                        {isEn ? 'Export Your Data' : 'ส่งออกข้อมูลส่วนตัว'}
                       </div>
                       <div className="text-xs text-[#5E6B63] dark:text-[#98A69D]">
                         {isEn
@@ -6856,7 +6856,7 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                       </div>
                       <div className="flex-1 min-w-0">
                         <h3 className="text-base font-semibold break-words">
-                          {isEn ? 'Family & Couple Co-op Space' : 'พื้นที่ครอบครัวและเป้าหมายร่วมกัน'}
+                          {isEn ? 'Family Space Settings' : 'ตั้งค่าพื้นที่ครอบครัว'}
                         </h3>
                         <p className="text-xs text-[#5E6B63] dark:text-[#98A69D] mt-0.5 leading-relaxed break-words">
                           {isEn
@@ -7229,8 +7229,15 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                               const canHostRemove =
                                 isFamilyHost && !isRoomOwner && Boolean(onRemoveFamilyMember);
                               const isConfirmingRemove = confirmRemoveMemberUid === mem.uid;
+                              const logicalTodayKey = getLogicalTodayKey(state.customDayStart);
+                              const isTodayFresh = mem.todayDate
+                                ? mem.todayDate === logicalTodayKey
+                                : Boolean(
+                                    mem.lastActiveAt &&
+                                      mem.lastActiveAt.slice(0, 10) === logicalTodayKey
+                                  );
                               const moodEmoji =
-                                mem.privacy?.shareMood && mem.todayMoodScore
+                                mem.privacy?.shareMood && isTodayFresh && mem.todayMoodScore
                                   ? ['', '🌧️', '🥺', '😌', '😊', '🥰'][mem.todayMoodScore]
                                   : null;
                               return (
@@ -7414,7 +7421,7 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                             [
                               {
                                 key: 'shareSharedGoals' as const,
-                                th: 'เป้าหมายร่วมกัน (Co-op Goals)',
+                                th: 'เป้าหมายร่วมกัน',
                                 en: 'Co-op Shared Goals',
                               },
                               {
@@ -7429,7 +7436,7 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                               },
                               {
                                 key: 'shareRestDay' as const,
-                                th: 'แชร์สถานะวันพักใจ (Rest Day)',
+                                th: 'แชร์สถานะวันพักใจ',
                                 en: 'Share Rest Day status',
                               },
                             ] as const

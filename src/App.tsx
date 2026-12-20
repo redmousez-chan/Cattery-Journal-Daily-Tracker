@@ -7,6 +7,7 @@ import {
   Check,
   CheckCircle2,
   Clock,
+  Flower2,
   FolderPlus,
   Heart,
   Home,
@@ -18,6 +19,7 @@ import {
   Search,
   Settings,
   Share2,
+  Smile,
   Sparkles,
   Target,
   Wallet,
@@ -213,6 +215,7 @@ import {
   subscribeCloudFamilyRoom,
   subscribeMyPendingFamilyJoinRequest,
   syncCloudMemberProfile,
+  transactCloudRoomExtras,
 } from './services/familySyncService';
 import type {
   AppState,
@@ -354,6 +357,7 @@ export default function App() {
     addShoppingItem,
     updateShoppingItem,
     toggleShoppingItem,
+    setShoppingItemChecked,
     deleteShoppingItem,
     clearCheckedShoppingItems,
     addCustomTag,
@@ -689,8 +693,8 @@ export default function App() {
         if (target.horizon === 'finance') {
           resolvedDirect = {
             id: 'finance',
-            titleTh: 'การเงิน & รายงาน',
-            titleEn: 'Finance & Reports',
+            titleTh: 'การเงิน',
+            titleEn: 'Finance',
             emoji: '💰',
             returnTab: defaultReturnTab,
           };
@@ -722,7 +726,7 @@ export default function App() {
           resolvedDirect = {
             id: 'diary',
             titleTh: 'สมุดไดอารี่',
-            titleEn: 'Daily Diary',
+            titleEn: 'Journal',
             emoji: '📖',
             returnTab: defaultReturnTab,
           };
@@ -753,7 +757,7 @@ export default function App() {
             resolvedDirect = {
               id: 'collection',
               titleTh: 'คลังของสะสม',
-              titleEn: 'Collections & Vault',
+              titleEn: 'Collections',
               emoji: '🗂️',
               returnTab: defaultReturnTab,
             };
@@ -873,9 +877,15 @@ export default function App() {
 
       const cur = latestStateRef.current;
       const famRoom = activeFamilyRoomRef.current;
+      const shareFamilyCalList = cur.familyPrivacy?.shareFamilyCalendarAndList !== false;
 
-      // 1. Check matching unchecked shared Family Space shopping items (and sync to Firestore)
-      if (famRoom && Array.isArray(famRoom.sharedHouseList) && famRoom.sharedHouseList.length > 0) {
+      // 1. Check matching unchecked shared Family Space shopping items (and sync atomically to Firestore)
+      if (
+        shareFamilyCalList &&
+        famRoom &&
+        Array.isArray(famRoom.sharedHouseList) &&
+        famRoom.sharedHouseList.length > 0
+      ) {
         let changed = false;
         const matchedHouseIds = new Set<string>();
         const nowIso = new Date().toISOString();
@@ -907,15 +917,33 @@ export default function App() {
             setCloudFamilyRoom((prev) =>
               prev ? { ...prev, sharedHouseList: nextHouseList, updatedAt: nowIso } : prev
             );
-            void persistCloudRoomExtras(activeCloudRoom.roomId, {
-              sharedHouseList: nextHouseList,
-            });
+            void transactCloudRoomExtras(activeCloudRoom.roomId, (currentRoom) => {
+              const liveList = currentRoom.sharedHouseList || [];
+              let txChanged = false;
+              const updatedList = liveList.map((fItem) => {
+                if (fItem.checked || fItem.kind !== 'shopping') return fItem;
+                if (
+                  !matchedHouseIds.has(fItem.id) &&
+                  !cleanedTexts.some((txt) => doesExpenseMatchShoppingItem(txt, fItem.title))
+                ) {
+                  return fItem;
+                }
+                txChanged = true;
+                return {
+                  ...fItem,
+                  checked: true,
+                  ...(actorName ? { checkedByName: actorName } : {}),
+                  checkedAt: nowIso,
+                };
+              });
+              return txChanged ? { sharedHouseList: updatedList } : null;
+            }).catch(() => {});
           } else {
             setLocalFamilyRoom((prev) =>
               prev ? { ...prev, sharedHouseList: nextHouseList, updatedAt: nowIso } : prev
             );
           }
-          // Also keep any legacy mirrored copy in state.shoppingList synced
+          // Also keep any legacy mirrored copy in state.shoppingList synced (idempotent check)
           for (const s of cur.shoppingList || []) {
             if (
               !s.checked &&
@@ -923,27 +951,27 @@ export default function App() {
               ((s.familyHouseItemId && matchedHouseIds.has(s.familyHouseItemId)) ||
                 seenNameLower.has(s.name.trim().toLowerCase()))
             ) {
-              toggleShoppingItem(s.id);
+              setShoppingItemChecked(s.id, true);
             }
           }
         }
       }
 
-      // 2. Check matching unchecked personal shopping items (and legacy family items if no active room)
-      const toggledLocalIds = new Set<string>();
+      // 2. Check matching unchecked personal shopping items (and legacy family items only if no active room & sharing enabled)
+      const checkedLocalIds = new Set<string>();
       for (const s of cur.shoppingList || []) {
         if (s.checked) continue;
-        if (famRoom && s.scope === 'family') continue;
+        if (s.scope === 'family' && (!shareFamilyCalList || famRoom)) continue;
         const isMatch = cleanedTexts.some((txt) => doesExpenseMatchShoppingItem(txt, s.name));
-        if (!isMatch || toggledLocalIds.has(s.id)) continue;
-        toggledLocalIds.add(s.id);
-        toggleShoppingItem(s.id);
+        if (!isMatch || checkedLocalIds.has(s.id)) continue;
+        checkedLocalIds.add(s.id);
+        setShoppingItemChecked(s.id, true);
         pushMatchedName(s.name);
       }
 
       return matchedNames;
     },
-    [resolveShortFamilyMemberName, setCloudFamilyRoom, setLocalFamilyRoom, toggleShoppingItem]
+    [resolveShortFamilyMemberName, setCloudFamilyRoom, setLocalFamilyRoom, setShoppingItemChecked]
   );
 
   const hasPendingGoalsForReminder = useCallback((): boolean => {
@@ -2039,13 +2067,27 @@ export default function App() {
 
       if (isFamilyCloudMode && cloudFamilyRoom) {
         setCloudFamilyRoom(nextRoom);
-        await persistCloudRoomExtras(cloudFamilyRoom.roomId, {
-          sharedGoals: nextRoom.sharedGoals,
-          completedGoalsCount: nextRoom.completedGoalsCount,
-          totalCoopCheckIns: nextRoom.totalCoopCheckIns,
-          unlockedFamilySecretCats: nextRoom.unlockedFamilySecretCats,
-          coopStats: nextRoom.coopStats,
+        const committed = await transactCloudRoomExtras(cloudFamilyRoom.roomId, (currentRoom) => {
+          const txResult = applyCoopGoalCheckIn(
+            currentRoom,
+            goalId,
+            contributorUid,
+            contributorName,
+            delta,
+            existingUnlockedCoats,
+            todayKey
+          );
+          return {
+            sharedGoals: txResult.nextRoom.sharedGoals,
+            completedGoalsCount: txResult.nextRoom.completedGoalsCount,
+            totalCoopCheckIns: txResult.nextRoom.totalCoopCheckIns,
+            unlockedFamilySecretCats: txResult.nextRoom.unlockedFamilySecretCats,
+            coopStats: txResult.nextRoom.coopStats,
+          };
         });
+        if (committed) {
+          setCloudFamilyRoom(committed);
+        }
       } else {
         setLocalFamilyRoom(nextRoom);
       }
@@ -2183,13 +2225,19 @@ export default function App() {
 
       const activeCloud = cloudFamilyRoomRef.current || cloudFamilyRoom;
       if (isFamilyCloudModeRef.current && activeCloud) {
-        // Optimistic update for instant feedback + persist to Firestore so receiver's onSnapshot fires
+        // Optimistic update for instant feedback + atomic Firestore transaction so concurrent hugs never overwrite
         setCloudFamilyRoom(nextRoom);
         try {
-          await persistCloudRoomExtras(activeCloud.roomId, {
-            cheers: nextRoom.cheers,
-            totalCheersSent: nextRoom.totalCheersSent,
+          const committed = await transactCloudRoomExtras(activeCloud.roomId, (currentRoom) => {
+            const liveCheers = (currentRoom.cheers || []).filter((c) => c.id !== cheer.id);
+            return {
+              cheers: [cheer, ...liveCheers].slice(0, 50),
+              totalCheersSent: (currentRoom.totalCheersSent || 0) + 1,
+            };
           });
+          if (committed) {
+            setCloudFamilyRoom(committed);
+          }
         } catch {
           showActionToast(
             state.language === 'en'
@@ -2243,7 +2291,16 @@ export default function App() {
       };
       const nextItems = [newEvent, ...(activeFamilyRoom.sharedCalendarItems || [])].slice(0, 60);
       if (isFamilyCloudMode && cloudFamilyRoom) {
-        await persistCloudRoomExtras(cloudFamilyRoom.roomId, { sharedCalendarItems: nextItems });
+        const nowIso = new Date().toISOString();
+        setCloudFamilyRoom((prev) =>
+          prev ? { ...prev, sharedCalendarItems: nextItems, updatedAt: nowIso } : prev
+        );
+        await transactCloudRoomExtras(cloudFamilyRoom.roomId, (currentRoom) => {
+          const liveItems = (currentRoom.sharedCalendarItems || []).filter(
+            (e) => e.id !== newEvent.id
+          );
+          return { sharedCalendarItems: [newEvent, ...liveItems].slice(0, 60) };
+        });
       } else {
         setLocalFamilyRoom((prev) =>
           prev
@@ -2256,7 +2313,7 @@ export default function App() {
         newEvent.title
       );
     },
-    [activeFamilyRoom, cloudFamilyRoom, effectiveFamilyUid, isFamilyCloudMode, setLocalFamilyRoom, showActionToast, state.language, state.userName]
+    [activeFamilyRoom, cloudFamilyRoom, effectiveFamilyUid, isFamilyCloudMode, setCloudFamilyRoom, setLocalFamilyRoom, showActionToast, state.language, state.userName]
   );
 
   const handleDeleteFamilyCalendarItem = useCallback(
@@ -2264,7 +2321,15 @@ export default function App() {
       if (!activeFamilyRoom) return;
       const nextItems = (activeFamilyRoom.sharedCalendarItems || []).filter((e) => e.id !== itemId);
       if (isFamilyCloudMode && cloudFamilyRoom) {
-        await persistCloudRoomExtras(cloudFamilyRoom.roomId, { sharedCalendarItems: nextItems });
+        const nowIso = new Date().toISOString();
+        setCloudFamilyRoom((prev) =>
+          prev ? { ...prev, sharedCalendarItems: nextItems, updatedAt: nowIso } : prev
+        );
+        await transactCloudRoomExtras(cloudFamilyRoom.roomId, (currentRoom) => {
+          const liveItems = currentRoom.sharedCalendarItems || [];
+          const filtered = liveItems.filter((e) => e.id !== itemId);
+          return filtered.length !== liveItems.length ? { sharedCalendarItems: filtered } : null;
+        });
       } else {
         setLocalFamilyRoom((prev) =>
           prev
@@ -2273,7 +2338,7 @@ export default function App() {
         );
       }
     },
-    [activeFamilyRoom, cloudFamilyRoom, isFamilyCloudMode, setLocalFamilyRoom]
+    [activeFamilyRoom, cloudFamilyRoom, isFamilyCloudMode, setCloudFamilyRoom, setLocalFamilyRoom]
   );
 
   const handleAddFamilyHouseItem = useCallback(
@@ -2310,7 +2375,18 @@ export default function App() {
         setCloudFamilyRoom((prev) =>
           prev ? { ...prev, sharedHouseList: nextList, updatedAt: nowIso } : prev
         );
-        await persistCloudRoomExtras(cloudFamilyRoom.roomId, { sharedHouseList: nextList });
+        await transactCloudRoomExtras(cloudFamilyRoom.roomId, (currentRoom) => {
+          const liveList = currentRoom.sharedHouseList || [];
+          const alreadyOnServer = liveList.some(
+            (it) =>
+              it.id === newItem.id ||
+              (!it.checked &&
+                it.kind === item.kind &&
+                it.title.trim().toLowerCase() === normTitle)
+          );
+          if (alreadyOnServer) return null;
+          return { sharedHouseList: [newItem, ...liveList].slice(0, 80) };
+        });
       } else {
         setLocalFamilyRoom((prev) =>
           prev ? { ...prev, sharedHouseList: nextList, updatedAt: nowIso } : prev
@@ -2342,25 +2418,31 @@ export default function App() {
         effectiveFamilyUid,
         state.userName
       );
-      const nextList = (activeFamilyRoom.sharedHouseList || []).map((it) => {
-        if (it.id !== itemId) return it;
-        const nextChecked = !it.checked;
-        if (nextChecked) {
-          return {
-            ...it,
-            checked: true,
-            ...(actorName ? { checkedByName: actorName } : {}),
-            checkedAt: nowIso,
-          };
-        }
-        const { checkedByName: _ignoredChecker, checkedAt: _ignoredAt, ...rest } = it;
-        return { ...rest, checked: false };
-      });
+      const desiredChecked = !targetHouseItem.checked;
+      const applyToggleToList = (list: FamilyHouseListItem[]) =>
+        list.map((it) => {
+          if (it.id !== itemId) return it;
+          if (desiredChecked) {
+            return {
+              ...it,
+              checked: true,
+              ...(actorName ? { checkedByName: actorName } : {}),
+              checkedAt: nowIso,
+            };
+          }
+          const { checkedByName: _ignoredChecker, checkedAt: _ignoredAt, ...rest } = it;
+          return { ...rest, checked: false };
+        });
+      const nextList = applyToggleToList(activeFamilyRoom.sharedHouseList || []);
       if (isFamilyCloudMode && cloudFamilyRoom) {
         setCloudFamilyRoom((prev) =>
           prev ? { ...prev, sharedHouseList: nextList, updatedAt: nowIso } : prev
         );
-        await persistCloudRoomExtras(cloudFamilyRoom.roomId, { sharedHouseList: nextList });
+        await transactCloudRoomExtras(cloudFamilyRoom.roomId, (currentRoom) => {
+          const liveList = currentRoom.sharedHouseList || [];
+          if (!liveList.some((it) => it.id === itemId)) return null;
+          return { sharedHouseList: applyToggleToList(liveList) };
+        });
       } else {
         setLocalFamilyRoom((prev) =>
           prev ? { ...prev, sharedHouseList: nextList, updatedAt: nowIso } : prev
@@ -2403,7 +2485,11 @@ export default function App() {
         setCloudFamilyRoom((prev) =>
           prev ? { ...prev, sharedHouseList: nextList, updatedAt: nowIso } : prev
         );
-        await persistCloudRoomExtras(cloudFamilyRoom.roomId, { sharedHouseList: nextList });
+        await transactCloudRoomExtras(cloudFamilyRoom.roomId, (currentRoom) => {
+          const liveList = currentRoom.sharedHouseList || [];
+          const filtered = liveList.filter((it) => it.id !== itemId);
+          return filtered.length !== liveList.length ? { sharedHouseList: filtered } : null;
+        });
       } else {
         setLocalFamilyRoom((prev) =>
           prev ? { ...prev, sharedHouseList: nextList, updatedAt: nowIso } : prev
@@ -2471,7 +2557,18 @@ export default function App() {
             setCloudFamilyRoom((prev) =>
               prev ? { ...prev, sharedHouseList: nextList, updatedAt: nowIso } : prev
             );
-            void persistCloudRoomExtras(cloudFamilyRoom.roomId, { sharedHouseList: nextList });
+            void transactCloudRoomExtras(cloudFamilyRoom.roomId, (currentRoom) => {
+              const liveList = currentRoom.sharedHouseList || [];
+              const alreadyOnServer = liveList.some(
+                (it) =>
+                  it.id === newHouseItem.id ||
+                  (!it.checked &&
+                    it.kind === 'shopping' &&
+                    it.title.trim().toLowerCase() === normName)
+              );
+              if (alreadyOnServer) return null;
+              return { sharedHouseList: [newHouseItem, ...liveList].slice(0, 80) };
+            }).catch(() => {});
           } else {
             setLocalFamilyRoom((prev) =>
               prev ? { ...prev, sharedHouseList: nextList, updatedAt: nowIso } : prev
@@ -2552,7 +2649,29 @@ export default function App() {
             setCloudFamilyRoom((prev) =>
               prev ? { ...prev, sharedHouseList: nextList, updatedAt: nowIso } : prev
             );
-            void persistCloudRoomExtras(cloudFamilyRoom.roomId, { sharedHouseList: nextList });
+            void transactCloudRoomExtras(cloudFamilyRoom.roomId, (currentRoom) => {
+              const liveList = currentRoom.sharedHouseList || [];
+              let txChanged = false;
+              const updatedList = liveList.map((it) => {
+                const isMatch =
+                  it.kind === 'shopping' &&
+                  ((target.familyHouseItemId && it.id === target.familyHouseItemId) ||
+                    it.title.trim().toLowerCase() === target.name.trim().toLowerCase());
+                if (!isMatch) return it;
+                txChanged = true;
+                if (nextChecked) {
+                  return {
+                    ...it,
+                    checked: true,
+                    ...(actorName ? { checkedByName: actorName } : {}),
+                    checkedAt: nowIso,
+                  };
+                }
+                const { checkedByName: _ignoredChecker, checkedAt: _ignoredAt, ...rest } = it;
+                return { ...rest, checked: false };
+              });
+              return txChanged ? { sharedHouseList: updatedList } : null;
+            }).catch(() => {});
           } else {
             setLocalFamilyRoom((prev) =>
               prev ? { ...prev, sharedHouseList: nextList, updatedAt: nowIso } : prev
@@ -2605,7 +2724,18 @@ export default function App() {
             setCloudFamilyRoom((prev) =>
               prev ? { ...prev, sharedHouseList: nextList, updatedAt: nowIso } : prev
             );
-            void persistCloudRoomExtras(cloudFamilyRoom.roomId, { sharedHouseList: nextList });
+            void transactCloudRoomExtras(cloudFamilyRoom.roomId, (currentRoom) => {
+              const liveList = currentRoom.sharedHouseList || [];
+              const filtered = liveList.filter(
+                (it) =>
+                  !(
+                    it.kind === 'shopping' &&
+                    ((target.familyHouseItemId && it.id === target.familyHouseItemId) ||
+                      it.title.trim().toLowerCase() === target.name.trim().toLowerCase())
+                  )
+              );
+              return filtered.length !== liveList.length ? { sharedHouseList: filtered } : null;
+            }).catch(() => {});
           } else {
             setLocalFamilyRoom((prev) =>
               prev ? { ...prev, sharedHouseList: nextList, updatedAt: nowIso } : prev
@@ -2628,7 +2758,8 @@ export default function App() {
 
   const handleUnifiedClearCheckedShoppingItems = useCallback(() => {
     clearCheckedShoppingItems();
-    if (activeFamilyRoom) {
+    const shareFamilyCalList = effectiveFamilyPrivacy.shareFamilyCalendarAndList !== false;
+    if (activeFamilyRoom && shareFamilyCalList) {
       const houseList = activeFamilyRoom.sharedHouseList || [];
       const nextList = houseList.filter((it) => !it.checked);
       if (nextList.length !== houseList.length) {
@@ -2637,7 +2768,11 @@ export default function App() {
           setCloudFamilyRoom((prev) =>
             prev ? { ...prev, sharedHouseList: nextList, updatedAt: nowIso } : prev
           );
-          void persistCloudRoomExtras(cloudFamilyRoom.roomId, { sharedHouseList: nextList });
+          void transactCloudRoomExtras(cloudFamilyRoom.roomId, (currentRoom) => {
+            const liveList = currentRoom.sharedHouseList || [];
+            const filtered = liveList.filter((it) => !it.checked);
+            return filtered.length !== liveList.length ? { sharedHouseList: filtered } : null;
+          }).catch(() => {});
         } else {
           setLocalFamilyRoom((prev) =>
             prev ? { ...prev, sharedHouseList: nextList, updatedAt: nowIso } : prev
@@ -2647,6 +2782,7 @@ export default function App() {
     }
   }, [
     clearCheckedShoppingItems,
+    effectiveFamilyPrivacy.shareFamilyCalendarAndList,
     activeFamilyRoom,
     cloudFamilyRoom,
     isFamilyCloudMode,
@@ -2679,7 +2815,10 @@ export default function App() {
       const nextRoom = applySharedFamilyCatCare(activeFamilyRoom, secretId, action, memberName);
       if (isFamilyCloudMode && cloudFamilyRoom) {
         setCloudFamilyRoom(nextRoom);
-        await persistCloudRoomExtras(cloudFamilyRoom.roomId, { coopStats: nextRoom.coopStats });
+        await transactCloudRoomExtras(cloudFamilyRoom.roomId, (currentRoom) => {
+          const txNext = applySharedFamilyCatCare(currentRoom, secretId, action, memberName);
+          return { coopStats: txNext.coopStats };
+        });
       } else {
         setLocalFamilyRoom(nextRoom);
       }
@@ -2738,7 +2877,10 @@ export default function App() {
 
       if (isFamilyCloudMode && cloudFamilyRoom) {
         setCloudFamilyRoom(nextRoom);
-        await persistCloudRoomExtras(cloudFamilyRoom.roomId, { coopStats: nextRoom.coopStats });
+        await transactCloudRoomExtras(cloudFamilyRoom.roomId, (currentRoom) => {
+          const txRes = applySharedFamilyGoalCatCare(currentRoom, goalId, action, memberName);
+          return { coopStats: txRes.nextRoom.coopStats };
+        });
       } else {
         setLocalFamilyRoom(nextRoom);
       }
@@ -2804,7 +2946,21 @@ export default function App() {
           prev ? { ...prev, sharedGoals: nextGoals, updatedAt: nowIso } : prev
         );
         try {
-          await persistCloudRoomExtras(cloudFamilyRoom.roomId, { sharedGoals: nextGoals });
+          await transactCloudRoomExtras(cloudFamilyRoom.roomId, (currentRoom) => {
+            const liveGoals = currentRoom.sharedGoals || [];
+            if (!liveGoals.some((g) => g.id === goalId)) return null;
+            return {
+              sharedGoals: liveGoals.map((g) =>
+                g.id === goalId
+                  ? {
+                      ...g,
+                      catName: cleanedName || g.catName,
+                      catCoat: nextCoat,
+                    }
+                  : g
+              ),
+            };
+          });
         } catch {
           // keep optimistic state
         }
@@ -4893,7 +5049,7 @@ export default function App() {
           );
         })()}
         {activeTab === 'dashboard' && (
-          <ErrorBoundary variant="section" language={state.language} sectionLabel={isEn ? 'Dashboard' : 'หน้าหลัก'}>
+          <ErrorBoundary variant="section" language={state.language} sectionLabel={isEn ? 'Home' : 'หน้าหลัก'}>
           <DashboardView
             state={state}
             isDemoMode={isDemoMode}
@@ -5733,50 +5889,65 @@ export default function App() {
                 setQuickNoteContext({ type: 'note' });
                 setQuickNoteOpen(true);
               }}
-              className="w-full min-h-[46px] px-3.5 rounded-2xl bg-white dark:bg-[#17211C] border border-black/10 dark:border-white/15 shadow-xl text-xs sm:text-sm font-medium text-[#1A2620] dark:text-[#E8ECE9] flex items-center gap-3 hover:border-[#2F6B4F] active:scale-[0.98] transition-all whitespace-nowrap"
+              className="w-full min-h-[46px] px-3.5 py-2 rounded-2xl bg-white dark:bg-[#17211C] border border-black/10 dark:border-white/15 shadow-xl text-xs sm:text-sm font-medium text-[#1A2620] dark:text-[#E8ECE9] flex items-center gap-3 hover:border-[#2F6B4F] active:scale-[0.98] transition-all text-left"
             >
               <span className="w-7 h-7 rounded-xl bg-[#2F6B4F]/12 text-[#2F6B4F] dark:text-[#7AC49D] flex items-center justify-center shrink-0">
                 <NotebookPen className="w-4 h-4" />
               </span>
-              <span className="truncate">{isEn ? 'Write in Diary' : 'จดบันทึก (สมุดไดอารี่)'}</span>
+              <span className="leading-snug break-words flex-1">
+                {isEn ? 'Write in Journal' : 'จดบันทึก (สมุดไดอารี่)'}
+              </span>
             </button>
-            {/* 2. การเงิน & รายงาน */}
+            {/* 2. การเงิน */}
             <button
               type="button"
               onClick={() => {
                 setFabOpen(false);
+                recordFeatureUsage('finance');
                 setQuickTxContext({});
                 setQuickTxOpen(true);
               }}
-              className="w-full min-h-[46px] px-3.5 rounded-2xl bg-white dark:bg-[#17211C] border border-black/10 dark:border-white/15 shadow-xl text-xs sm:text-sm font-medium text-[#1A2620] dark:text-[#E8ECE9] flex items-center gap-3 hover:border-[#2F6B4F] active:scale-[0.98] transition-all whitespace-nowrap"
+              className="w-full min-h-[46px] px-3.5 py-2 rounded-2xl bg-white dark:bg-[#17211C] border border-black/10 dark:border-white/15 shadow-xl text-xs sm:text-sm font-medium text-[#1A2620] dark:text-[#E8ECE9] flex items-center gap-3 hover:border-[#2F6B4F] active:scale-[0.98] transition-all text-left"
             >
               <span className="w-7 h-7 rounded-xl bg-emerald-500/12 text-emerald-600 dark:text-emerald-300 flex items-center justify-center shrink-0">
                 <Wallet className="w-4 h-4" />
               </span>
-              <span className="truncate">{isEn ? 'Finance & Reports' : 'การเงิน & รายงาน'}</span>
+              <span className="leading-snug break-words flex-1">{isEn ? 'Finance' : 'การเงิน'}</span>
             </button>
-            {/* 3. อารมณ์ & รอบเดือน */}
+            {/* 3. บันทึกอารมณ์ */}
             <button
               type="button"
               onClick={() => {
                 setFabOpen(false);
+                recordFeatureUsage('mood');
                 setMoodModalOpen(true);
               }}
-              className="w-full min-h-[46px] px-3.5 rounded-2xl bg-white dark:bg-[#17211C] border border-black/10 dark:border-white/15 shadow-xl text-xs sm:text-sm font-medium text-[#1A2620] dark:text-[#E8ECE9] flex items-center gap-3 hover:border-[#2F6B4F] active:scale-[0.98] transition-all whitespace-nowrap"
+              className="w-full min-h-[46px] px-3.5 py-2 rounded-2xl bg-white dark:bg-[#17211C] border border-black/10 dark:border-white/15 shadow-xl text-xs sm:text-sm font-medium text-[#1A2620] dark:text-[#E8ECE9] flex items-center gap-3 hover:border-[#2F6B4F] active:scale-[0.98] transition-all text-left"
             >
-              <span className="w-7 h-7 rounded-xl bg-rose-500/12 text-[#C4557A] dark:text-[#F08CAE] flex items-center justify-center shrink-0">
-                <Heart className="w-4 h-4" />
+              <span className="w-7 h-7 rounded-xl bg-[#FFF1EA] dark:bg-[#2E1E14] text-[#C26D27] dark:text-[#F0B47A] flex items-center justify-center shrink-0">
+                <Smile className="w-4 h-4" />
               </span>
-              <span className="truncate">
-                {state.periodSettings?.enabled !== false
-                  ? isEn
-                    ? 'Mood & Cycle'
-                    : 'อารมณ์ & รอบเดือน'
-                  : isEn
-                  ? 'Daily Mood'
-                  : 'บันทึกอารมณ์'}
-              </span>
+              <span className="leading-snug break-words flex-1">{isEn ? 'Log Mood' : 'บันทึกอารมณ์'}</span>
             </button>
+            {/* 3b. บันทึกรอบเดือน (เฉพาะเมื่อเปิดใช้งานรอบเดือน) */}
+            {state.periodSettings?.enabled !== false && (
+              <button
+                type="button"
+                onClick={() => {
+                  setFabOpen(false);
+                  openPlannerTarget(
+                    { horizon: 'period', date: todayKey },
+                    activeTab === 'more' ? 'more' : 'dashboard'
+                  );
+                }}
+                className="w-full min-h-[46px] px-3.5 py-2 rounded-2xl bg-white dark:bg-[#17211C] border border-black/10 dark:border-white/15 shadow-xl text-xs sm:text-sm font-medium text-[#1A2620] dark:text-[#E8ECE9] flex items-center gap-3 hover:border-[#2F6B4F] active:scale-[0.98] transition-all text-left"
+              >
+                <span className="w-7 h-7 rounded-xl bg-rose-500/12 text-[#C4557A] dark:text-[#F08CAE] flex items-center justify-center shrink-0">
+                  <Flower2 className="w-4 h-4" />
+                </span>
+                <span className="leading-snug break-words flex-1">{isEn ? 'Log Cycle' : 'บันทึกรอบเดือน'}</span>
+              </button>
+            )}
             {/* 4. สร้างเป้าหมายใหม่ */}
             {(() => {
               const atFreeGoalCap =
@@ -5790,7 +5961,7 @@ export default function App() {
                     setFabOpen(false);
                     openOnboarding();
                   }}
-                  className="w-full min-h-[46px] px-3.5 rounded-2xl bg-white dark:bg-[#17211C] border border-black/10 dark:border-white/15 shadow-xl text-xs sm:text-sm font-medium text-[#1A2620] dark:text-[#E8ECE9] flex items-center gap-3 hover:border-[#2F6B4F] active:scale-[0.98] transition-all whitespace-nowrap"
+                  className="w-full min-h-[46px] px-3.5 py-2 rounded-2xl bg-white dark:bg-[#17211C] border border-black/10 dark:border-white/15 shadow-xl text-xs sm:text-sm font-medium text-[#1A2620] dark:text-[#E8ECE9] flex items-center gap-3 hover:border-[#2F6B4F] active:scale-[0.98] transition-all text-left"
                 >
                   <span
                     className={`w-7 h-7 rounded-xl flex items-center justify-center shrink-0 ${
@@ -5805,7 +5976,7 @@ export default function App() {
                       <Target className="w-4 h-4" />
                     )}
                   </span>
-                  <span className="truncate flex-1 text-left">
+                  <span className="leading-snug break-words flex-1 text-left">
                     {isEn ? 'Create New Goal' : 'สร้างเป้าหมายใหม่'}
                   </span>
                   {atFreeGoalCap && (
@@ -5816,19 +5987,19 @@ export default function App() {
                 </button>
               );
             })()}
-            {/* 5. สร้างคลังข้อมูลใหม่ */}
+            {/* 5. สร้างคลังของสะสมใหม่ */}
             <button
               type="button"
               onClick={() => {
                 setFabOpen(false);
                 setCreateDbModalOpen(true);
               }}
-              className="w-full min-h-[46px] px-3.5 rounded-2xl bg-white dark:bg-[#17211C] border border-black/10 dark:border-white/15 shadow-xl text-xs sm:text-sm font-medium text-[#1A2620] dark:text-[#E8ECE9] flex items-center gap-3 hover:border-[#2F6B4F] active:scale-[0.98] transition-all whitespace-nowrap"
+              className="w-full min-h-[46px] px-3.5 py-2 rounded-2xl bg-white dark:bg-[#17211C] border border-black/10 dark:border-white/15 shadow-xl text-xs sm:text-sm font-medium text-[#1A2620] dark:text-[#E8ECE9] flex items-center gap-3 hover:border-[#2F6B4F] active:scale-[0.98] transition-all text-left"
             >
               <span className="w-7 h-7 rounded-xl bg-indigo-500/12 text-indigo-600 dark:text-indigo-300 flex items-center justify-center shrink-0">
                 <FolderPlus className="w-4 h-4" />
               </span>
-              <span className="truncate">{isEn ? 'New Vault Folder' : 'สร้างคลังข้อมูลใหม่'}</span>
+              <span className="leading-snug break-words flex-1">{isEn ? 'New Collection' : 'สร้างคลังของสะสมใหม่'}</span>
             </button>
             {/* 6. บันทึกด้วยเสียง */}
             <button
@@ -5837,12 +6008,12 @@ export default function App() {
                 setFabOpen(false);
                 setVoiceNoteOpen(true);
               }}
-              className="w-full min-h-[46px] px-3.5 rounded-2xl bg-white dark:bg-[#17211C] border border-black/10 dark:border-white/15 shadow-xl text-xs sm:text-sm font-medium text-[#1A2620] dark:text-[#E8ECE9] flex items-center gap-3 hover:border-[#2F6B4F] active:scale-[0.98] transition-all whitespace-nowrap"
+              className="w-full min-h-[46px] px-3.5 py-2 rounded-2xl bg-white dark:bg-[#17211C] border border-black/10 dark:border-white/15 shadow-xl text-xs sm:text-sm font-medium text-[#1A2620] dark:text-[#E8ECE9] flex items-center gap-3 hover:border-[#2F6B4F] active:scale-[0.98] transition-all text-left"
             >
               <span className="w-7 h-7 rounded-xl bg-amber-500/12 text-[#C26D27] dark:text-[#F0B45A] flex items-center justify-center shrink-0">
                 <Mic className="w-4 h-4" />
               </span>
-              <span className="truncate">{isEn ? 'Voice Note' : 'บันทึกด้วยเสียง'}</span>
+              <span className="leading-snug break-words flex-1">{isEn ? 'Voice Note' : 'บันทึกด้วยเสียง'}</span>
             </button>
           </div>
         )}
@@ -6054,9 +6225,12 @@ export default function App() {
                     ? { ...prev, sharedGoals: nextGoals, updatedAt: new Date().toISOString() }
                     : prev
                 );
-                void persistCloudRoomExtras(cloudFamilyRoom.roomId, { sharedGoals: nextGoals }).catch(
-                  () => {}
-                );
+                void transactCloudRoomExtras(cloudFamilyRoom.roomId, (currentRoom) => {
+                  const liveGoals = (currentRoom.sharedGoals || []).filter(
+                    (item) => item.id !== newShared.id
+                  );
+                  return { sharedGoals: [newShared, ...liveGoals].slice(0, 100) };
+                }).catch(() => {});
               } else {
                 setLocalFamilyRoom((prev) =>
                   prev
@@ -6089,7 +6263,7 @@ export default function App() {
             const createdTitle = g.title;
             showActionToast(
               isEn ? `Created goal "${g.title}"` : `สร้างเป้าหมาย "${g.title}" แล้ว`,
-              isEn ? 'Added to your Dashboard & Goals' : 'เพิ่มลงในหน้าหลักและหน้าเป้าหมายแล้ว',
+              isEn ? 'Added to your Home & Goals' : 'เพิ่มลงในหน้าหลักและหน้าเป้าหมายแล้ว',
               'default',
               {
                 label: isEn ? 'Visit Cat' : 'ไปหาน้องแมว',
@@ -6236,13 +6410,15 @@ export default function App() {
                   ? 'View list'
                   : 'ดูรายการ'
                 : isEn
-                ? 'View in Diary'
+                ? 'View in Journal'
                 : 'ดูในสมุดไดอารี่',
               onClick: () => {
                 const targetDate = entry.date || todayKey;
                 setPlannerSelectedDate(targetDate);
-                setPlannerLaunchTarget({ horizon: 'day', date: targetDate });
-                handleSetActiveTab('planner');
+                openPlannerTarget(
+                  { horizon: 'day', date: targetDate },
+                  activeTab === 'more' ? 'more' : 'dashboard'
+                );
               },
             },
             skipReminder,
@@ -6274,12 +6450,14 @@ export default function App() {
                   ? 'View list'
                   : 'ดูรายการ'
                 : isEn
-                ? 'View in Diary'
+                ? 'View in Journal'
                 : 'ดูในสมุดไดอารี่',
               onClick: () => {
                 setPlannerSelectedDate(targetDate);
-                setPlannerLaunchTarget({ horizon: 'day', date: targetDate });
-                handleSetActiveTab('planner');
+                openPlannerTarget(
+                  { horizon: 'day', date: targetDate },
+                  activeTab === 'more' ? 'more' : 'dashboard'
+                );
               },
             },
             skipReminder,
@@ -6378,7 +6556,7 @@ export default function App() {
                     ? 'View list'
                     : 'ดูรายการ'
                   : isEn
-                  ? 'View in Diary'
+                  ? 'View in Journal'
                   : 'ดูในสมุดไดอารี่',
               onClick: () => {
                 if (onlyShopping) {
@@ -6729,7 +6907,7 @@ export default function App() {
           saveTarotDraw(todayKey, draw);
           showActionToast(
             isEn ? "Saved today's tarot card" : 'บันทึกไพ่ประจำวันนี้แล้ว',
-            isEn ? 'Visible on your Dashboard card' : 'แสดงผลบนการ์ดไพ่ประจำวันในหน้าหลักแล้ว'
+            isEn ? 'Visible on your Home card' : 'แสดงผลบนการ์ดไพ่ประจำวันในหน้าหลักแล้ว'
           );
         }}
         onAddTarotNote={(noteContent, cardName) => {
@@ -6853,11 +7031,33 @@ export default function App() {
         state={state}
         onClose={() => setGlobalSearchOpen(false)}
         onOpenTimeAssistant={openTimeAssistant}
-        onOpenTarotDirect={() => setTarotModalOpen(true)}
-        onOpenMoodModal={() => setMoodModalOpen(true)}
+        onOpenTarotDirect={() => {
+          recordFeatureUsage('tarot');
+          setTarotModalOpen(true);
+        }}
+        onOpenLuckyColorsDirect={() => {
+          recordFeatureUsage('lucky-colors');
+          setLuckyColorsModalOpen(true);
+        }}
+        onOpenHistoryInsights={(topic) => openHistoryInsights(topic)}
+        onOpenFamilySpace={() => {
+          recordFeatureUsage('family');
+          if (activeFamilyRoom) {
+            setFamilyMembersModalOpen(true);
+          } else {
+            openFamilyManagement();
+          }
+        }}
+        onOpenMoodModal={() => {
+          recordFeatureUsage('mood');
+          setMoodModalOpen(true);
+        }}
         onSelectGoalDetail={(goal) => setSelectedGoalDetailId(goal.id)}
         onOpenSettings={() => setPrivacyOpen(true)}
-        onNavigateTab={handleSetActiveTab}
+        onNavigateTab={(tab) => {
+          if (tab === 'garden') recordFeatureUsage('cat-house');
+          handleSetActiveTab(tab);
+        }}
         onOpenPlannerTarget={(target) =>
           openPlannerTarget(target, activeTab === 'more' ? 'more' : 'dashboard')
         }
@@ -6906,7 +7106,7 @@ export default function App() {
                     </p>
                     <div className="rounded-2xl bg-white/90 dark:bg-white/[0.06] border border-amber-400/35 p-3 text-xs text-[#1A2620] dark:text-[#EDF2EE] leading-relaxed">
                       <div className="text-[10px] font-semibold uppercase tracking-wide text-amber-700 dark:text-amber-300 mb-0.5">
-                        {isEn ? 'Permanent Passive Skill' : 'สกิลติดตัวถาวร (Passive Skill)'}
+                        {isEn ? 'Permanent Passive Skill' : 'สกิลติดตัวถาวร'}
                       </div>
                       <div>{isEn ? secretMeta.buffEn : secretMeta.buffTh}</div>
                     </div>

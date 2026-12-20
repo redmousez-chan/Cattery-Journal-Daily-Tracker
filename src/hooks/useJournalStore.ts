@@ -4268,6 +4268,62 @@ export function useJournalStore() {
     });
   }, []);
 
+  const setShoppingItemChecked = useCallback((itemId: string, checked: boolean) => {
+    setState((prev) => {
+      const target = (prev.shoppingList || []).find((i) => i.id === itemId);
+      if (!target || Boolean(target.checked) === checked) return prev;
+      let nextTransactions = prev.transactions;
+      let nextLinkedTxId = target.linkedTransactionId;
+      let nextExpenseSynced = target.expenseSynced;
+
+      if (checked) {
+        if (target.estimatedPrice && target.estimatedPrice > 0) {
+          const alreadyExists = nextLinkedTxId
+            ? prev.transactions.some((tx) => tx.id === nextLinkedTxId)
+            : false;
+          if (!alreadyExists) {
+            const newTxId = `tx-shop-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`;
+            const autoTx: FinanceTransaction = {
+              id: newTxId,
+              date: getLogicalTodayKey(prev.customDayStart),
+              type: 'expense',
+              amount: target.estimatedPrice,
+              category: inferDefaultExpenseCategory({
+                shoppingCategory: target.category,
+                content: target.name,
+              }),
+              note: target.quantity ? `${target.name} (${target.quantity})` : target.name,
+            };
+            nextTransactions = [autoTx, ...prev.transactions];
+            nextLinkedTxId = newTxId;
+            nextExpenseSynced = true;
+          }
+        }
+      } else {
+        if (nextLinkedTxId) {
+          nextTransactions = prev.transactions.filter((tx) => tx.id !== nextLinkedTxId);
+        }
+        nextLinkedTxId = undefined;
+        nextExpenseSynced = false;
+      }
+
+      return {
+        ...prev,
+        shoppingList: (prev.shoppingList || []).map((item) =>
+          item.id === itemId
+            ? {
+                ...item,
+                checked,
+                expenseSynced: nextExpenseSynced,
+                linkedTransactionId: nextLinkedTxId,
+              }
+            : item
+        ),
+        transactions: nextTransactions,
+      };
+    });
+  }, []);
+
   const updateShoppingItem = useCallback(
     (
       itemId: string,
@@ -6316,6 +6372,7 @@ export function useJournalStore() {
     addShoppingItem,
     updateShoppingItem,
     toggleShoppingItem,
+    setShoppingItemChecked,
     deleteShoppingItem,
     clearCheckedShoppingItems,
     addTodoItem,

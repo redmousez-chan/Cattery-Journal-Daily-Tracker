@@ -216,7 +216,7 @@ export const FamilyMembersStatusModal: React.FC<{
               🏡
             </span>
             <div className="min-w-0">
-              <h3 className="text-sm sm:text-base font-bold text-[#1A2620] dark:text-white truncate">
+              <h3 className="text-sm sm:text-base font-bold text-[#1A2620] dark:text-white leading-snug break-words">
                 {familyRoom.roomName}
               </h3>
               <p className="text-[11px] text-[#5E6B63] dark:text-[#98A69D]">
@@ -271,19 +271,19 @@ export const FamilyMembersStatusModal: React.FC<{
               return (
                 <div
                   key={member.uid}
-                  className={`rounded-2xl p-3 border flex items-center justify-between gap-2.5 ${
+                  className={`rounded-2xl p-3 border flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 ${
                     isRestingToday
                       ? 'bg-emerald-50/75 dark:bg-emerald-950/25 border-emerald-300/45 dark:border-emerald-500/25'
                       : 'bg-[#FAF8F4] dark:bg-white/[0.04] border-black/6 dark:border-white/10'
                   }`}
                 >
-                  <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                  <div className="flex items-start gap-2.5 min-w-0 flex-1">
                     <div className="w-10 h-10 rounded-2xl bg-white dark:bg-[#101714] border border-black/8 dark:border-white/10 text-xl flex items-center justify-center shrink-0">
                       {member.avatarEmoji || '🐱'}
                     </div>
                     <div className="min-w-0 flex-1">
-                      <div className="flex items-center gap-1.5 min-w-0">
-                        <span className="text-sm font-semibold text-[#1A2620] dark:text-white truncate">
+                      <div className="flex flex-wrap items-center gap-1.5 min-w-0">
+                        <span className="text-sm font-semibold text-[#1A2620] dark:text-white leading-snug break-words">
                           {member.displayName}
                         </span>
                         {isSelf && (
@@ -312,7 +312,7 @@ export const FamilyMembersStatusModal: React.FC<{
                           </span>
                         )}
                         {canShowMood && (moodEmoji || moodShortLabel) && (
-                          <span className="inline-flex items-center gap-1 whitespace-nowrap font-medium text-[#2E3C34] dark:text-[#D5E1DA]">
+                          <span className="inline-flex items-center gap-1 font-medium text-[#2E3C34] dark:text-[#D5E1DA] break-words">
                             {moodEmoji && <span>{moodEmoji}</span>}
                             {moodShortLabel && <span>{moodShortLabel}</span>}
                           </span>
@@ -333,30 +333,32 @@ export const FamilyMembersStatusModal: React.FC<{
                   </div>
 
                   {onSendFamilyCheer && (
-                    <button
-                      type="button"
-                      onClick={() => void handleSendCheer(status)}
-                      className={`min-h-[34px] px-2.5 rounded-xl text-[11px] font-semibold inline-flex items-center justify-center gap-1 whitespace-nowrap shrink-0 transition-all active:scale-[0.97] cursor-pointer ${
-                        wasSent
-                          ? 'bg-[#2F6B4F]/15 text-[#2F6B4F] dark:text-[#86CFA9] border border-[#2F6B4F]/30'
-                          : 'bg-white dark:bg-[#101714] border border-rose-400/35 text-rose-600 dark:text-rose-300 hover:bg-rose-50 dark:hover:bg-rose-950/35'
-                      }`}
-                    >
-                      <Heart className="w-3 h-3 shrink-0" />
-                      <span>
-                        {wasSent
-                          ? isEn
-                            ? 'Sent ✓'
-                            : 'ส่งแล้ว ✓'
-                          : isSelf
-                          ? isEn
-                            ? 'Cheer Home'
-                            : 'ส่งกำลังใจ'
-                          : isEn
-                          ? 'Send Hug'
-                          : 'ส่งกอด'}
-                      </span>
-                    </button>
+                    <div className="flex justify-end sm:justify-start shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => void handleSendCheer(status)}
+                        className={`min-h-[36px] px-3 rounded-xl text-xs font-semibold inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 transition-all active:scale-[0.97] cursor-pointer ${
+                          wasSent
+                            ? 'bg-[#2F6B4F]/15 text-[#2F6B4F] dark:text-[#86CFA9] border border-[#2F6B4F]/30'
+                            : 'bg-white dark:bg-[#101714] border border-rose-400/35 text-rose-600 dark:text-rose-300 hover:bg-rose-50 dark:hover:bg-rose-950/35'
+                        }`}
+                      >
+                        <Heart className="w-3.5 h-3.5 shrink-0" />
+                        <span>
+                          {wasSent
+                            ? isEn
+                              ? 'Sent ✓'
+                              : 'ส่งแล้ว ✓'
+                            : isSelf
+                            ? isEn
+                              ? 'Cheer Home'
+                              : 'ส่งกำลังใจ'
+                            : isEn
+                            ? 'Send Hug'
+                            : 'ส่งกอด'}
+                        </span>
+                      </button>
+                    </div>
                   )}
                 </div>
               );
@@ -376,7 +378,7 @@ export const FamilyMembersStatusModal: React.FC<{
               className="w-full min-h-[40px] px-3.5 rounded-xl bg-white dark:bg-[#17211C] border border-black/10 dark:border-white/12 hover:border-[#2F6B4F] text-xs font-semibold text-[#1A2620] dark:text-[#EDF2EE] inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
             >
               <Settings className="w-3.5 h-3.5 text-[#2F6B4F] dark:text-[#7AC49D]" />
-              <span>{isEn ? 'Manage Family Space & Privacy' : 'จัดการพื้นที่ครอบครัวและตั้งค่าความเป็นส่วนตัว'}</span>
+              <span>{isEn ? 'Family Space Settings' : 'ตั้งค่าพื้นที่ครอบครัว'}</span>
             </button>
           </div>
         )}

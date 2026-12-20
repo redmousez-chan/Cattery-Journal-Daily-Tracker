@@ -424,7 +424,7 @@ export const WeekendWeeklySummaryCard: React.FC<WeekendWeeklySummaryCardProps> =
               className="min-h-[40px] px-3.5 rounded-xl border border-[#E5D4C1] dark:border-white/15 bg-[#FAF5EC] dark:bg-white/5 hover:border-[var(--accent)] text-[#4A3525] dark:text-[#F4ECE4] text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap"
             >
               <BarChart3 className="w-3.5 h-3.5 text-[var(--accent)] shrink-0" />
-              <span>{isEn ? 'Detailed Insights' : 'ดูสถิติละเอียด (Insights)'}</span>
+              <span>{isEn ? 'Detailed Insights' : 'ดูสถิติละเอียด'}</span>
             </button>
             <button
               type="button"

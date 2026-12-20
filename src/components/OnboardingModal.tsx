@@ -1391,7 +1391,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                           : 'ตัวอย่างเป้าหมายร่วมกันของครอบครัว'
                         : isEn
                         ? `Sample Goals · ${DIMENSION_MAP[dimension].labelEn}`
-                        : `ตัวอย่างเป้าหมาย & Action Plan ด้าน${DIMENSION_MAP[dimension].labelTh}`}
+                        : `ตัวอย่างเป้าหมายและแผนปฏิบัติ ด้าน${DIMENSION_MAP[dimension].labelTh}`}
                     </span>
                   </label>
                   <span className="text-[11px] text-[#5E6B63] dark:text-[#98A69D]">
@@ -1482,7 +1482,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                           <div className="text-xs text-[#5E6B63] dark:text-[#98A69D] mt-0.5">
                             {isEn
                               ? 'Write your own goal title, unit, frequency, and action plan freely'
-                              : 'กำหนดชื่อเป้าหมาย หน่วยนับ ความถี่ และ Action Plan เองได้อิสระ'}
+                              : 'กำหนดชื่อเป้าหมาย หน่วยนับ ความถี่ และแผนปฏิบัติเองได้อิสระ'}
                           </div>
                         </div>
                       </div>
@@ -2070,7 +2070,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                 {reminderDisabled && (
                   <p className="text-[11px] text-[#5E6B63] dark:text-[#98A69D] leading-relaxed">
                     {isEn
-                      ? 'Daily Sister will not pop up reminders for this goal. You can still log progress anytime from Dashboard or Goals.'
+                      ? 'Daily Sister will not pop up reminders for this goal. You can still log progress anytime from Home or Goals.'
                       : 'พี่สาวประจำวันจะไม่ส่งการแจ้งเตือนหรือทักทายสำหรับเป้าหมายนี้ คุณยังสามารถกดบันทึกเองได้ตลอดเวลา'}
                   </p>
                 )}

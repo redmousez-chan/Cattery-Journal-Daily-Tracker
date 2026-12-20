@@ -366,7 +366,7 @@ export const SAMPLE_GOALS_BY_DIMENSION: Record<LifeDimension, SampleGoalTemplate
       titleEn: 'Stay within your spending budget',
       vision: 'ใช้จ่ายอย่างมีสติ เหลือเงินเก็บตามแผนทุกเดือนโดยไม่เครียด',
       visionEn: 'Spend mindfully and hit your monthly savings plan stress-free',
-      actionPlanTitle: 'คุมงบรายวัน/รายสัปดาห์/รายเดือนในหน้าบัญชีรับจ่ายให้ผ่านเกณฑ์',
+      actionPlanTitle: 'คุมงบรายวัน/รายสัปดาห์/รายเดือนในหน้าการเงินให้ผ่านเกณฑ์',
       actionPlanTitleEn: 'Keep daily, weekly & monthly spending within your ledger budget',
       miniHabitLabel: 'เช็กยอดใช้จ่ายวันนี้เทียบกับงบที่ตั้งไว้',
       miniHabitLabelEn: "Check today's spending against budget",
@@ -1972,8 +1972,8 @@ export const PLANNER_SECTION_LABELS: Record<
   { th: string; en: string; descTh: string; descEn: string }
 > = {
   pendingTasks: {
-    th: 'งานที่ค้างวันนี้ (Tasks & To-Do)',
-    en: 'Pending Tasks & To-Do',
+    th: 'To-Do List & งานที่ค้างวันนี้',
+    en: 'To-Do List',
     descTh: 'รายการงานและ To-Do ที่ยังไม่เสร็จของวันนั้น',
     descEn: 'Open daily tasks and active To-Do items',
   },
@@ -2002,8 +2002,8 @@ export const PLANNER_SECTION_LABELS: Record<
     descEn: 'Daily income/expense list with inline quick logger',
   },
   dailyTrackerMood: {
-    th: 'Daily Tracker เป้าหมาย & อารมณ์ประจำวัน',
-    en: 'Daily Goal Trackers & Mood',
+    th: 'เป้าหมาย & อารมณ์ประจำวัน',
+    en: 'Goals & Daily Mood',
     descTh: 'บันทึกยอดเป้าหมายรายวัน ระดับอารมณ์ และกิจกรรม',
     descEn: 'Inline goal check-ins, mood selector, and daily activities',
   },

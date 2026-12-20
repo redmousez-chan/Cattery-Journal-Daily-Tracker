@@ -1156,7 +1156,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
       >
         {customizeMode && (
           <div className="flex items-center justify-between gap-2 px-2 pb-2 mb-1.5 border-b border-black/8 dark:border-white/10">
-            <span className="text-xs font-semibold text-[#1A2620] dark:text-[#EDF2EE] truncate">
+            <span className="text-xs font-semibold text-[#1A2620] dark:text-[#EDF2EE] leading-snug break-words">
               {index + 1}. {isEn ? labelMeta.en : labelMeta.th}
             </span>
             <div className="flex items-center gap-1 shrink-0">
@@ -1243,7 +1243,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#23593E] dark:text-[#86CEA6]">
                 <Leaf className="w-4 h-4 shrink-0" />
                 <span>
-                  {isEn ? 'Rest Day · Healing Sanctuary' : 'โหมดวันนี้ขอพักใจ (Rest Day)'}
+                  {isEn ? 'Rest Day · Healing Sanctuary' : 'โหมดวันนี้ขอพักใจ'}
                 </span>
               </div>
               <button
@@ -2160,7 +2160,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                   onClick={() => onOpenPlannerTarget({ horizon: 'day', date: todayKey })}
                   className="text-xs font-semibold text-[var(--accent)] dark:text-[var(--accent-dark-text)] hover:underline whitespace-nowrap shrink-0"
                 >
-                  {isEn ? 'View Journal →' : 'ดูสมุดบันทึก →'}
+                  {isEn ? 'View Journal →' : 'ดูสมุดไดอารี่ →'}
                 </button>
               </div>
 
@@ -2232,11 +2232,11 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                       >
                         {isEn
                           ? `+${remainingCount} more in journal`
-                          : `และอีก ${remainingCount} รายการในสมุดบันทึก`}
+                          : `และอีก ${remainingCount} รายการในสมุดไดอารี่`}
                       </button>
                     ) : (
                       <span className="text-[11px] text-[#5E6B63] dark:text-[#98A69D]">
-                        {isEn ? 'Synced live with Daily Journal' : 'ซิงก์อัตโนมัติกับหน้าสมุดบันทึก'}
+                        {isEn ? 'Synced live with Journal' : 'ซิงก์อัตโนมัติกับหน้าสมุดไดอารี่'}
                       </span>
                     )}
                     <button
@@ -2918,7 +2918,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                           }}
                           className="text-left space-y-0.5 group cursor-pointer focus-visible:outline-2 focus-visible:outline-[var(--accent)] rounded-xl"
                         >
-                          <div className="text-[16px] font-bold text-[#1A1A1A] dark:text-[#EDF2EE] group-hover:text-[var(--accent)] transition-colors truncate">
+                          <div className="text-[16px] font-bold text-[#1A1A1A] dark:text-[#EDF2EE] group-hover:text-[var(--accent)] transition-colors leading-snug break-words">
                             {isEn ? focusedMiniCat.name : `น้อง${focusedMiniCat.name}`}
                           </div>
                           <div className="text-[14px] font-mono-num tabular-nums text-[#4B5A52] dark:text-[#A4B3AA]">
@@ -2962,7 +2962,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                     <h3 className="text-[20px] sm:text-[22px] font-bold text-[#1A1A1A] dark:text-white inline-flex items-center gap-2 min-w-0">
                       <Sparkles className="w-5 h-5 text-[var(--accent)] dark:text-[var(--accent-dark-text)] shrink-0" />
                       <span className="leading-tight">
-                        {isEn ? 'Tarot & Crystal' : 'ไพ่ทาโรต์ & หิน'}
+                        {isEn ? 'Tarot & Crystals' : 'ไพ่ทาโรต์ & หิน'}
                       </span>
                     </h3>
 
@@ -3131,7 +3131,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                   case 'diary':
                     return {
                       id,
-                      label: isEn ? 'Diary' : 'ไดอารี่',
+                      label: isEn ? 'Journal' : 'ไดอารี่',
                       icon: <BookOpen className="w-6 h-6" strokeWidth={2} />,
                       tone: 'bg-emerald-500/12 text-[#2F6B4F] dark:text-[#7AC49D]',
                       onClick: () =>
@@ -3142,7 +3142,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                           directView: {
                             id: 'diary',
                             titleTh: 'สมุดไดอารี่',
-                            titleEn: 'Daily Diary',
+                            titleEn: 'Journal',
                             emoji: '📖',
                             returnTab: 'dashboard',
                           },
@@ -3160,8 +3160,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                           date: todayKey,
                           directView: {
                             id: 'finance',
-                            titleTh: 'การเงิน & รายงาน',
-                            titleEn: 'Finance & Reports',
+                            titleTh: 'การเงิน',
+                            titleEn: 'Finance',
                             emoji: '💰',
                             returnTab: 'dashboard',
                           },
@@ -3208,7 +3208,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                   case 'tarot':
                     return {
                       id,
-                      label: isEn ? 'Tarot' : 'ไพ่ทาโรต์',
+                      label: isEn ? 'Tarot & Crystals' : 'ไพ่ทาโรต์ & หิน',
                       icon: <Sparkles className="w-6 h-6" strokeWidth={2} />,
                       tone: 'bg-violet-500/12 text-violet-700 dark:text-violet-300',
                       onClick: () =>
@@ -3230,7 +3230,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                   case 'shopping':
                     return {
                       id,
-                      label: isEn ? 'Shopping' : 'ช้อปปิ้ง',
+                      label: isEn ? 'Shopping List' : 'ช้อปปิ้ง',
                       icon: <ShoppingCart className="w-6 h-6" strokeWidth={2} />,
                       tone: 'bg-amber-50 text-amber-700 dark:bg-amber-950/50 dark:text-amber-300',
                       onClick: () =>
@@ -3268,7 +3268,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                   case 'appointments':
                     return {
                       id,
-                      label: isEn ? 'Events' : 'นัดหมาย',
+                      label: isEn ? 'Appointments' : 'นัดหมาย',
                       icon: <CalendarClock className="w-6 h-6" strokeWidth={2} />,
                       tone: 'bg-sky-50 text-sky-700 dark:bg-sky-950/50 dark:text-sky-300',
                       onClick: () =>
@@ -3287,7 +3287,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                   case 'collections':
                     return {
                       id,
-                      label: isEn ? 'Vault' : 'ของสะสม',
+                      label: isEn ? 'Collections' : 'คลังของสะสม',
                       icon: <FolderKanban className="w-6 h-6" strokeWidth={2} />,
                       tone: 'bg-teal-50 text-teal-700 dark:bg-teal-950/50 dark:text-teal-300',
                       onClick: () =>
@@ -3297,7 +3297,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                           directView: {
                             id: 'collection',
                             titleTh: 'คลังของสะสม',
-                            titleEn: 'Collections & Vault',
+                            titleEn: 'Collections',
                             emoji: '🗂️',
                             returnTab: 'dashboard',
                           },
@@ -3317,7 +3317,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                   case 'lucky-colors':
                     return {
                       id,
-                      label: isEn ? 'Colors' : 'สีมงคล',
+                      label: isEn ? 'Lucky Colors' : 'สีประจำวัน',
                       icon: <Palette className="w-6 h-6" strokeWidth={2} />,
                       tone: 'bg-amber-50 text-amber-700 dark:bg-amber-950/50 dark:text-amber-300',
                       onClick: () =>
@@ -3328,7 +3328,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                   case 'sister':
                     return {
                       id,
-                      label: isEn ? 'Sister' : 'พี่สาว',
+                      label: isEn ? 'Daily Sister' : 'พี่สาว',
                       icon: <MessageCircleHeart className="w-6 h-6" strokeWidth={2} />,
                       tone: 'bg-[#FFF3E8] text-[#B85D38] dark:bg-[#2F1E18] dark:text-[#F2B397]',
                       onClick: () => onOpenTimeAssistant(currentPeriod),
@@ -3351,7 +3351,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                   case 'cat-house':
                     return {
                       id,
-                      label: isEn ? 'Cats' : 'บ้านแมว',
+                      label: isEn ? 'Cat House' : 'บ้านแมว',
                       icon: <Cat className="w-6 h-6" strokeWidth={2} />,
                       tone: 'bg-[#F9EFE4] text-[#9A5A2B] dark:bg-[#2B1F16] dark:text-[#E8B88A]',
                       onClick: () => {
@@ -3386,7 +3386,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                   >
                     {item.icon}
                   </span>
-                  <span className="text-[14px] sm:text-[15px] font-semibold text-[#1A1A1A] dark:text-[#EDF2EE] whitespace-nowrap leading-tight">
+                  <span className="text-[13px] sm:text-[14px] font-semibold text-[#1A1A1A] dark:text-[#EDF2EE] text-center leading-tight line-clamp-2">
                     {item.label}
                   </span>
                 </button>
