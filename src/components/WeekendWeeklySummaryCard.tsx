@@ -129,18 +129,18 @@ export const WeekendWeeklySummaryCard: React.FC<WeekendWeeklySummaryCardProps> =
           {/* Core 7-Day Metrics Grid (Available to Free & Pro) */}
           <div className="grid grid-cols-2 gap-2" data-senior-grid-2="true">
             {/* 1. Consistency */}
-            <div className="rounded-xl bg-[#FAF5EC] dark:bg-white/5 border border-[#E5D4C1]/70 dark:border-white/10 p-2.5 space-y-1">
-              <div className="flex items-center gap-1.5 text-[11px] text-[#7A5E48] dark:text-[#C8B7A6]">
-                <CalendarCheck2 className="w-3.5 h-3.5 text-[var(--accent)] shrink-0" />
-                <span className="truncate">{isEn ? 'Active Days' : 'ความสม่ำเสมอ'}</span>
+            <div className="rounded-xl bg-[#FAF5EC] dark:bg-white/5 border border-[#E5D4C1]/70 dark:border-white/10 p-2.5 space-y-1 min-w-0">
+              <div className="flex items-start gap-1.5 text-[11px] text-[#7A5E48] dark:text-[#C8B7A6] leading-snug">
+                <CalendarCheck2 className="w-3.5 h-3.5 text-[var(--accent)] shrink-0 mt-0.5" />
+                <span className="break-words">{isEn ? 'Active Days' : 'ความสม่ำเสมอ'}</span>
               </div>
-              <div className="text-sm sm:text-base font-bold font-mono-num text-[#4A3525] dark:text-[#F4ECE4]">
+              <div className="text-sm sm:text-base font-bold font-mono-num text-[#4A3525] dark:text-[#F4ECE4] leading-snug break-words">
                 {summary.activeDaysCount}
                 <span className="text-xs font-normal text-[#7A5E48] dark:text-[#C8B7A6]">
                   /7 {isEn ? 'days' : 'วัน'}
                 </span>
               </div>
-              <div className="text-[10px] text-[#7A5E48] dark:text-[#B8A594] truncate">
+              <div className="text-[11px] text-[#7A5E48] dark:text-[#B8A594] leading-snug break-words">
                 {summary.goalsProgressedCount > 0 || summary.completedTasksCount > 0
                   ? isEn
                     ? `${summary.goalsProgressedCount} goals · ${summary.completedTasksCount} tasks done`
@@ -156,18 +156,18 @@ export const WeekendWeeklySummaryCard: React.FC<WeekendWeeklySummaryCardProps> =
             </div>
 
             {/* 2. Cat Feedings */}
-            <div className="rounded-xl bg-[#FAF5EC] dark:bg-white/5 border border-[#E5D4C1]/70 dark:border-white/10 p-2.5 space-y-1">
-              <div className="flex items-center gap-1.5 text-[11px] text-[#7A5E48] dark:text-[#C8B7A6]">
-                <Cat className="w-3.5 h-3.5 text-[#C26D27] dark:text-[#F0B45A] shrink-0" />
-                <span className="truncate">{isEn ? 'Cat Feedings' : 'ให้อาหารน้องแมว'}</span>
+            <div className="rounded-xl bg-[#FAF5EC] dark:bg-white/5 border border-[#E5D4C1]/70 dark:border-white/10 p-2.5 space-y-1 min-w-0">
+              <div className="flex items-start gap-1.5 text-[11px] text-[#7A5E48] dark:text-[#C8B7A6] leading-snug">
+                <Cat className="w-3.5 h-3.5 text-[#C26D27] dark:text-[#F0B45A] shrink-0 mt-0.5" />
+                <span className="break-words">{isEn ? 'Cat Feedings' : 'ให้อาหารน้องแมว'}</span>
               </div>
-              <div className="text-sm sm:text-base font-bold font-mono-num text-[#4A3525] dark:text-[#F4ECE4]">
+              <div className="text-sm sm:text-base font-bold font-mono-num text-[#4A3525] dark:text-[#F4ECE4] leading-snug break-words">
                 {summary.catFeedingsCount.toLocaleString(numLocale)}{' '}
                 <span className="text-xs font-normal text-[#7A5E48] dark:text-[#C8B7A6]">
                   {isEn ? 'meals' : 'ครั้ง'}
                 </span>
               </div>
-              <div className="text-[10px] text-[#7A5E48] dark:text-[#B8A594] truncate">
+              <div className="text-[11px] text-[#7A5E48] dark:text-[#B8A594] leading-snug break-words">
                 {summary.catFeedingsCount > 0
                   ? isEn
                     ? 'Happy, well-fed cats 🐾'
@@ -179,12 +179,14 @@ export const WeekendWeeklySummaryCard: React.FC<WeekendWeeklySummaryCardProps> =
             </div>
 
             {/* 3. Dominant Mood */}
-            <div className="rounded-xl bg-[#FAF5EC] dark:bg-white/5 border border-[#E5D4C1]/70 dark:border-white/10 p-2.5 space-y-1">
-              <div className="flex items-center gap-1.5 text-[11px] text-[#7A5E48] dark:text-[#C8B7A6]">
-                <span aria-hidden="true">{summary.dominantMood?.emoji || '💛'}</span>
-                <span className="truncate">{isEn ? 'Top Mood' : 'อารมณ์หลักสัปดาห์นี้'}</span>
+            <div className="rounded-xl bg-[#FAF5EC] dark:bg-white/5 border border-[#E5D4C1]/70 dark:border-white/10 p-2.5 space-y-1 min-w-0">
+              <div className="flex items-start gap-1.5 text-[11px] text-[#7A5E48] dark:text-[#C8B7A6] leading-snug">
+                <span aria-hidden="true" className="shrink-0">
+                  {summary.dominantMood?.emoji || '💛'}
+                </span>
+                <span className="break-words">{isEn ? 'Top Mood' : 'อารมณ์หลักสัปดาห์'}</span>
               </div>
-              <div className="text-xs sm:text-sm font-bold text-[#4A3525] dark:text-[#F4ECE4] truncate">
+              <div className="text-xs sm:text-sm font-bold text-[#4A3525] dark:text-[#F4ECE4] leading-snug break-words">
                 {summary.dominantMood
                   ? isEn
                     ? summary.dominantMood.labelEn
@@ -193,7 +195,7 @@ export const WeekendWeeklySummaryCard: React.FC<WeekendWeeklySummaryCardProps> =
                   ? 'Not logged yet'
                   : 'ยังไม่ได้เช็กอิน'}
               </div>
-              <div className="text-[10px] text-[#7A5E48] dark:text-[#B8A594] truncate">
+              <div className="text-[11px] text-[#7A5E48] dark:text-[#B8A594] leading-snug break-words">
                 {summary.dominantMood
                   ? isEn
                     ? `${summary.dominantMood.count} of ${summary.moodDaysCount} mood logs`
@@ -205,12 +207,12 @@ export const WeekendWeeklySummaryCard: React.FC<WeekendWeeklySummaryCardProps> =
             </div>
 
             {/* 4. Sleep & Steps Average */}
-            <div className="rounded-xl bg-[#FAF5EC] dark:bg-white/5 border border-[#E5D4C1]/70 dark:border-white/10 p-2.5 space-y-1">
-              <div className="flex items-center gap-1.5 text-[11px] text-[#7A5E48] dark:text-[#C8B7A6]">
-                <Moon className="w-3.5 h-3.5 text-[#5E65B8] dark:text-[#A5ABF0] shrink-0" />
-                <span className="truncate">{isEn ? 'Rest & Steps' : 'การนอน & ก้าวเดิน'}</span>
+            <div className="rounded-xl bg-[#FAF5EC] dark:bg-white/5 border border-[#E5D4C1]/70 dark:border-white/10 p-2.5 space-y-1 min-w-0">
+              <div className="flex items-start gap-1.5 text-[11px] text-[#7A5E48] dark:text-[#C8B7A6] leading-snug">
+                <Moon className="w-3.5 h-3.5 text-[#5E65B8] dark:text-[#A5ABF0] shrink-0 mt-0.5" />
+                <span className="break-words">{isEn ? 'Rest & Steps' : 'การนอนและก้าว'}</span>
               </div>
-              <div className="text-xs sm:text-sm font-bold font-mono-num text-[#4A3525] dark:text-[#F4ECE4] truncate">
+              <div className="text-xs sm:text-sm font-bold font-mono-num text-[#4A3525] dark:text-[#F4ECE4] leading-snug break-words">
                 {summary.avgSleepHours !== null
                   ? isEn
                     ? `${summary.avgSleepHours}h / night`
@@ -219,9 +221,9 @@ export const WeekendWeeklySummaryCard: React.FC<WeekendWeeklySummaryCardProps> =
                   ? 'No sleep data'
                   : 'ยังไม่มียอดนอน'}
               </div>
-              <div className="text-[10px] text-[#7A5E48] dark:text-[#B8A594] flex items-center gap-1 truncate font-mono-num">
-                <Footprints className="w-3 h-3 shrink-0" />
-                <span className="truncate">
+              <div className="text-[11px] text-[#7A5E48] dark:text-[#B8A594] flex items-start gap-1 font-mono-num leading-snug">
+                <Footprints className="w-3 h-3 shrink-0 mt-0.5" />
+                <span className="break-words">
                   {summary.avgDailySteps !== null
                     ? isEn
                       ? `${summary.avgDailySteps.toLocaleString('en-US')} steps/day`
@@ -236,26 +238,26 @@ export const WeekendWeeklySummaryCard: React.FC<WeekendWeeklySummaryCardProps> =
 
           {/* Top Progressing Goal Highlight */}
           {summary.topGoal && (
-            <div className="rounded-xl bg-[#F3FAF6] dark:bg-[#13221A] border border-[#2F6B4F]/25 px-3 py-2.5 flex items-center justify-between gap-2.5">
-              <div className="flex items-center gap-2 min-w-0">
-                <span className="w-7 h-7 rounded-lg bg-[#2F6B4F]/12 text-[#2F6B4F] dark:text-[#7AC49D] flex items-center justify-center shrink-0">
+            <div className="rounded-xl bg-[#F3FAF6] dark:bg-[#13221A] border border-[#2F6B4F]/25 px-3 py-2.5 flex items-start justify-between gap-3">
+              <div className="flex items-start gap-2 min-w-0 flex-1">
+                <span className="w-7 h-7 rounded-lg bg-[#2F6B4F]/12 text-[#2F6B4F] dark:text-[#7AC49D] flex items-center justify-center shrink-0 mt-0.5">
                   <Target className="w-4 h-4" />
                 </span>
-                <div className="min-w-0">
-                  <div className="text-[10px] font-semibold text-[#2F6B4F] dark:text-[#7AC49D]">
+                <div className="min-w-0 flex-1 space-y-0.5">
+                  <div className="text-[10px] font-semibold text-[#2F6B4F] dark:text-[#7AC49D] leading-snug break-words">
                     {isEn ? 'Top Goal Progress This Week' : 'เป้าหมายที่ก้าวหน้ามากที่สุดสัปดาห์นี้'}
                     {topGoalDimMeta ? ` · ${isEn ? topGoalDimMeta.labelEn : topGoalDimMeta.labelTh}` : ''}
                   </div>
-                  <div className="text-xs font-bold text-[#1A2620] dark:text-[#EDF2EE] truncate">
+                  <div className="text-xs sm:text-[13px] font-bold text-[#1A2620] dark:text-[#EDF2EE] leading-snug break-words whitespace-normal">
                     {summary.topGoal.title}
                   </div>
                 </div>
               </div>
-              <div className="text-right shrink-0">
-                <div className="text-xs font-bold font-mono-num text-[#2F6B4F] dark:text-[#7AC49D]">
+              <div className="text-right shrink-0 pt-0.5">
+                <div className="text-xs font-bold font-mono-num text-[#2F6B4F] dark:text-[#7AC49D] whitespace-nowrap">
                   +{summary.topGoal.weeklyDelta.toLocaleString(numLocale)} {summary.topGoal.unit}
                 </div>
-                <div className="text-[10px] text-[#5E6B63] dark:text-[#98A69D]">
+                <div className="text-[10px] text-[#5E6B63] dark:text-[#98A69D] whitespace-nowrap">
                   {isEn ? `${summary.topGoal.daysLogged} days` : `${summary.topGoal.daysLogged} วัน`}
                 </div>
               </div>
@@ -306,18 +308,18 @@ export const WeekendWeeklySummaryCard: React.FC<WeekendWeeklySummaryCardProps> =
                 )}
               </div>
 
-              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 text-[11px]">
-                <div className="rounded-xl bg-white/85 dark:bg-white/5 border border-black/6 dark:border-white/10 p-2">
-                  <div className="text-[10px] text-[#5E6B63] dark:text-[#98A69D]">
+              <div className="grid grid-cols-2 gap-2 text-[11px]" data-senior-grid-2="true">
+                <div className="rounded-xl bg-white/85 dark:bg-white/5 border border-black/6 dark:border-white/10 p-2.5 min-w-0">
+                  <div className="text-[10px] text-[#5E6B63] dark:text-[#98A69D] leading-snug">
                     {isEn ? 'Sleep Range' : 'ช่วงเวลานอน'}
                   </div>
-                  <div className="font-bold font-mono-num text-[#1A2620] dark:text-[#EDF2EE] mt-0.5">
+                  <div className="text-xs sm:text-sm font-bold font-mono-num text-[#1A2620] dark:text-[#EDF2EE] mt-0.5 leading-snug">
                     {trends.minSleepHours !== null && trends.maxSleepHours !== null
                       ? `${trends.minSleepHours}–${trends.maxSleepHours} ${isEn ? 'h' : 'ชม.'}`
                       : '—'}
                   </div>
                   {summary.sleepDaysCount > 0 && (
-                    <div className="text-[10px] text-[#5E6B63] dark:text-[#98A69D]">
+                    <div className="text-[10px] text-[#5E6B63] dark:text-[#98A69D] leading-snug break-words mt-0.5">
                       {isEn
                         ? `${trends.healthySleepNights} good · ${trends.shortSleepNights} short`
                         : `พอเพียง ${trends.healthySleepNights} · น้อย ${trends.shortSleepNights} คืน`}
@@ -325,17 +327,17 @@ export const WeekendWeeklySummaryCard: React.FC<WeekendWeeklySummaryCardProps> =
                   )}
                 </div>
 
-                <div className="rounded-xl bg-white/85 dark:bg-white/5 border border-black/6 dark:border-white/10 p-2">
-                  <div className="text-[10px] text-[#5E6B63] dark:text-[#98A69D]">
+                <div className="rounded-xl bg-white/85 dark:bg-white/5 border border-black/6 dark:border-white/10 p-2.5 min-w-0">
+                  <div className="text-[10px] text-[#5E6B63] dark:text-[#98A69D] leading-snug">
                     {isEn ? 'Total Steps' : 'ก้าวเดินรวมสัปดาห์'}
                   </div>
-                  <div className="font-bold font-mono-num text-[#1A2620] dark:text-[#EDF2EE] mt-0.5">
+                  <div className="text-xs sm:text-sm font-bold font-mono-num text-[#1A2620] dark:text-[#EDF2EE] mt-0.5 leading-snug">
                     {trends.totalWeeklySteps > 0
                       ? trends.totalWeeklySteps.toLocaleString(numLocale)
                       : '—'}
                   </div>
                   {trends.bestStepsDayLabel && trends.bestStepsCount > 0 && (
-                    <div className="text-[10px] text-[#5E6B63] dark:text-[#98A69D] truncate font-mono-num">
+                    <div className="text-[10px] text-[#5E6B63] dark:text-[#98A69D] font-mono-num leading-snug break-words mt-0.5">
                       {isEn
                         ? `Peak ${trends.bestStepsCount.toLocaleString('en-US')}`
                         : `สูงสุดวัน${trends.bestStepsDayLabel} ${trends.bestStepsCount.toLocaleString('th-TH')}`}
@@ -343,23 +345,33 @@ export const WeekendWeeklySummaryCard: React.FC<WeekendWeeklySummaryCardProps> =
                   )}
                 </div>
 
-                <div className="col-span-2 sm:col-span-1 rounded-xl bg-white/85 dark:bg-white/5 border border-black/6 dark:border-white/10 p-2">
-                  <div className="text-[10px] text-[#5E6B63] dark:text-[#98A69D]">
-                    {isEn ? 'Workout Time' : 'ออกกำลังกายรวม'}
+                {/* Full-Width Balanced Row: Workout Time + Average Mood side-by-side */}
+                <div className="col-span-2 rounded-xl bg-white/85 dark:bg-white/5 border border-black/6 dark:border-white/10 px-3 py-2.5 flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5">
+                  <div className="min-w-0">
+                    <div className="text-[10px] text-[#5E6B63] dark:text-[#98A69D] leading-snug">
+                      {isEn ? 'Workout Time' : 'ออกกำลังกายรวม'}
+                    </div>
+                    <div className="text-xs sm:text-sm font-bold font-mono-num text-[#1A2620] dark:text-[#EDF2EE] mt-0.5 leading-snug">
+                      {trends.totalWorkoutMinutes > 0
+                        ? `${trends.totalWorkoutMinutes.toLocaleString(numLocale)} ${isEn ? 'min' : 'นาที'}`
+                        : '—'}
+                    </div>
                   </div>
-                  <div className="font-bold font-mono-num text-[#1A2620] dark:text-[#EDF2EE] mt-0.5">
-                    {trends.totalWorkoutMinutes > 0
-                      ? `${trends.totalWorkoutMinutes.toLocaleString(numLocale)} ${isEn ? 'min' : 'นาที'}`
-                      : '—'}
-                  </div>
-                  <div className="text-[10px] text-[#5E6B63] dark:text-[#98A69D]">
-                    {summary.averageMoodScore !== null
-                      ? isEn
-                        ? `Avg mood ${summary.averageMoodScore}/5`
-                        : `อารมณ์เฉลี่ย ${summary.averageMoodScore}/5`
-                      : isEn
-                      ? 'Local insights'
-                      : 'สรุปสุขภาพรายสัปดาห์'}
+                  <div className="text-right min-w-0">
+                    <div className="text-[10px] text-[#5E6B63] dark:text-[#98A69D] leading-snug">
+                      {summary.averageMoodScore !== null
+                        ? isEn
+                          ? 'Average Mood'
+                          : 'อารมณ์เฉลี่ย'
+                        : isEn
+                        ? 'Weekly Health'
+                        : 'สรุปสุขภาพรายสัปดาห์'}
+                    </div>
+                    <div className="text-xs sm:text-sm font-bold font-mono-num text-[#2F6B4F] dark:text-[#7AC49D] mt-0.5 leading-snug">
+                      {summary.averageMoodScore !== null
+                        ? `${summary.averageMoodScore}/5`
+                        : '—'}
+                    </div>
                   </div>
                 </div>
               </div>
@@ -383,15 +395,15 @@ export const WeekendWeeklySummaryCard: React.FC<WeekendWeeklySummaryCardProps> =
               onClick={() => onRequestPro?.('insights')}
               className="w-full rounded-xl bg-[#FFF9EC] dark:bg-[#2B2314]/80 border border-[#D99B38]/40 hover:bg-[#FCEFD2] dark:hover:bg-[#352B19] px-3 py-2.5 text-left flex items-center justify-between gap-2 transition-colors"
             >
-              <div className="flex items-center gap-2 min-w-0">
-                <Lock className="w-3.5 h-3.5 text-[#9A6012] dark:text-[#F0B45A] shrink-0" />
-                <div className="min-w-0">
-                  <div className="text-xs font-semibold text-[#9A6012] dark:text-[#F0B45A] truncate">
+              <div className="flex items-start gap-2 min-w-0">
+                <Lock className="w-3.5 h-3.5 text-[#9A6012] dark:text-[#F0B45A] shrink-0 mt-0.5" />
+                <div className="min-w-0 space-y-0.5">
+                  <div className="text-xs font-semibold text-[#9A6012] dark:text-[#F0B45A] leading-snug break-words">
                     {isEn
                       ? 'Deep Health Trends (Sleep-Mood & Steps) · Pro'
                       : 'ดูแนวโน้มสุขภาพเชิงลึก (การนอน-อารมณ์ & ก้าวเดิน) · Pro'}
                   </div>
-                  <div className="text-[10px] text-[#7A5E48] dark:text-[#C8B7A6] truncate">
+                  <div className="text-[10px] text-[#7A5E48] dark:text-[#C8B7A6] leading-snug break-words">
                     {isEn
                       ? 'Unlock weekly sleep consistency, activity trend & recovery insights'
                       : 'ปลดล็อกช่วงเวลานอน แนวโน้มก้าวเดิน และคำแนะนำพักฟื้นเฉพาะตัว'}
