@@ -6,7 +6,9 @@ import {
   ArrowUp,
   BarChart3,
   BookOpen,
+  CalendarClock,
   CalendarDays,
+  Cat,
   Check,
   CheckCircle2,
   CheckSquare,
@@ -18,18 +20,24 @@ import {
   Eye,
   EyeOff,
   Fish,
+  Flower2,
+  FolderKanban,
   Gem,
   Heart,
+  HeartPulse,
   HelpCircle,
+  Home,
   LayoutGrid,
   Leaf,
   Lock,
   MessageCircleHeart,
   Mic,
+  Palette,
   PenLine,
+  Pencil,
   Plus,
   RefreshCw,
-  Send,
+  ShoppingCart,
   Smile,
   Sparkles,
   Target,
@@ -44,7 +52,6 @@ import {
   SUB_EMOTION_GROUPS,
   formatLocalDateKey,
   formatSubEmotionLabel,
-  getAllActivityItems,
   getCanonicalCatDimension,
   getCatAgeStageFromProgress,
   getCatBodyCondition,
@@ -52,10 +59,8 @@ import {
   getCatCoatMeta,
   getCatStageInfo,
   getEffectiveCatGoalProgressPercent,
-  getFinanceCategoryLabel,
   getJournalCategoryGroup,
   inferAutoTags,
-  inferDefaultExpenseCategory,
   normalizeDashboardWidgets,
   normalizeTimePeriodSchedule,
   resolveValidLinkedGoalForCat,
@@ -123,6 +128,12 @@ import {
 } from '../services/weatherAndHealth';
 import type { NativeHealthConnectSyncResult } from '../services/healthConnectService';
 import type { InsightsTopicId } from './HistoryInsightsModal';
+import {
+  FEATURE_HUB_UPDATED_EVENT,
+  recordFeatureUsage,
+  resolveTopFeatureShortcutIds,
+  type FeatureShortcutId,
+} from '../utils/featureShortcuts';
 
 export type DashboardPeriod = 'day' | 'week' | 'month' | 'year';
 
@@ -199,6 +210,10 @@ interface DashboardViewProps {
   onNavigateTab: (tab: 'dashboard' | 'goals' | 'planner' | 'garden' | 'more') => void;
   onNavigateGoal?: (goalId: string) => void;
   onOpenTarotDirect?: () => void;
+  onOpenMoodModal?: () => void;
+  onOpenQuickTransaction?: () => void;
+  onOpenLuckyColorsDirect?: () => void;
+  onOpenFamilyStatusOrManage?: () => void;
   onFocusCat?: (catId: string) => void;
   onOpenPlannerTarget: (target: PlannerLaunchTarget) => void;
   onActionToast?: (title: string, detail?: string) => void;
@@ -368,36 +383,6 @@ function getNextMondayKey(base: Date): string {
   return formatLocalDateKey(d);
 }
 
-function parseSmartExpenseInput(raw: string): { note: string; amount: number } | null {
-  const trimmed = raw.trim();
-  if (!trimmed) return null;
-  // Support "กาแฟ 85", "ค่าห้อง 1,250", "กาแฟ 85.50 บาท", or "85 กาแฟ"
-  const numPattern = '(\\d{1,3}(?:,\\d{3})+(?:\\.\\d+)?|\\d+(?:\\.\\d+)?)';
-  const trailingMatch = trimmed.match(new RegExp(`^(.+?)\\s+${numPattern}\\s*(?:บาท|บ\\.|thb|฿)?$`, 'i'));
-  if (trailingMatch) {
-    const amount = Number(trailingMatch[2].replace(/,/g, ''));
-    if (Number.isFinite(amount) && amount > 0) return { note: trailingMatch[1].trim(), amount };
-  }
-  const leadingMatch = trimmed.match(new RegExp(`^(?:฿)?${numPattern}\\s*(?:บาท|บ\\.|thb)?\\s+(.+)$`, 'i'));
-  if (leadingMatch) {
-    const amount = Number(leadingMatch[1].replace(/,/g, ''));
-    if (Number.isFinite(amount) && amount > 0) return { note: leadingMatch[2].trim(), amount };
-  }
-  const onlyNumberMatch = trimmed.match(new RegExp(numPattern));
-  if (onlyNumberMatch) {
-    const onlyNumber = Number(onlyNumberMatch[1].replace(/,/g, ''));
-    if (Number.isFinite(onlyNumber) && onlyNumber > 0) {
-      const noteText =
-        trimmed
-          .replace(onlyNumberMatch[0], '')
-          .replace(/บาท|บ\.|thb|฿/gi, '')
-          .trim() || 'ค่าใช้จ่ายทั่วไป';
-      return { note: noteText, amount: onlyNumber };
-    }
-  }
-  return null;
-}
-
 function getOneTapHabitStep(goal: Goal, periodTarget?: number): number {
   const effectiveTarget =
     periodTarget ??
@@ -420,15 +405,6 @@ function parseClockTimeToMinutes(raw?: string | null): number | null {
   return hh * 60 + mm;
 }
 
-const QUICK_MOOD_ACTIVITIES = [
-  { id: 'act-work', labelTh: 'งาน', labelEn: 'Work', emoji: '💻' },
-  { id: 'act-relax', labelTh: 'พักผ่อน', labelEn: 'Rest', emoji: '🛋️' },
-  { id: 'act-family', labelTh: 'ครอบครัว', labelEn: 'Family', emoji: '🏠' },
-  { id: 'act-exercise', labelTh: 'ออกกำลัง', labelEn: 'Workout', emoji: '🏃' },
-  { id: 'act-coffee', labelTh: 'คาเฟ่/กินอร่อย', labelEn: 'Good food', emoji: '☕' },
-  { id: 'act-cat', labelTh: 'เล่นกับแมว', labelEn: 'With cats', emoji: '🐾' },
-];
-
 export const DashboardView: React.FC<DashboardViewProps> = ({
   state,
   customizeMode,
@@ -446,7 +422,6 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   onUnsnoozeGoalToday,
   onUpdateDailyLog,
   onToggleRestDay,
-  onAddTransaction,
   onPetCat,
   onFeedCatQuick,
   onToggleWidget,
@@ -455,6 +430,10 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   onNavigateTab,
   onNavigateGoal,
   onOpenTarotDirect,
+  onOpenMoodModal,
+  onOpenQuickTransaction,
+  onOpenLuckyColorsDirect,
+  onOpenFamilyStatusOrManage,
   onFocusCat,
   onOpenPlannerTarget,
   onActionToast,
@@ -524,11 +503,22 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   const [showGoalsDuringRest, setShowGoalsDuringRest] = useState(false);
   const [locallyDoneFamilyGoalIds, setLocallyDoneFamilyGoalIds] = useState<string[]>([]);
 
-  // 3-Second Check-in states
-  const [checkinTab, setCheckinTab] = useState<'mood' | 'finance'>('mood');
+  // Rest Day sub-emotion picker toggle & Feature Shortcuts Hub reactivity
   const [subEmotionOpen, setSubEmotionOpen] = useState(false);
-  const [smartExpenseText, setSmartExpenseText] = useState('');
-  const [smartExpenseError, setSmartExpenseError] = useState('');
+  const [featureHubVersion, setFeatureHubVersion] = useState(0);
+  useEffect(() => {
+    const onHubUpdate = () => setFeatureHubVersion((v) => v + 1);
+    window.addEventListener(FEATURE_HUB_UPDATED_EVENT, onHubUpdate);
+    return () => window.removeEventListener(FEATURE_HUB_UPDATED_EVENT, onHubUpdate);
+  }, []);
+  const topFeatureShortcutIds = useMemo(
+    () =>
+      resolveTopFeatureShortcutIds({
+        periodEnabled: state.periodSettings?.enabled !== false,
+      }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [featureHubVersion, state.periodSettings?.enabled]
+  );
 
   // Cattery Mini-Widget live room interaction state
   const [selectedMiniCatId, setSelectedMiniCatId] = useState<string>('');
@@ -851,11 +841,6 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     [todayTransactions]
   );
 
-  const recentTodayTransactions = useMemo(
-    () => todayTransactions.slice(0, 2),
-    [todayTransactions]
-  );
-
   // Latest mood score (today or most recent logged day)
   const latestMoodScore = useMemo(() => {
     if (todayLog.moodScore) return todayLog.moodScore;
@@ -1114,44 +1099,6 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     }
   };
 
-  const handleToggleQuickActivity = (actId: string) => {
-    const current = todayLog.activities || [];
-    const next = current.includes(actId)
-      ? current.filter((x) => x !== actId)
-      : [...current, actId];
-    onUpdateDailyLog(todayKey, { activities: next });
-  };
-
-  const handleSmartExpenseSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    const parsed = parseSmartExpenseInput(smartExpenseText);
-    if (!parsed) {
-      setSmartExpenseError(
-        isEn ? 'Try e.g. "Coffee 85" or "Lunch 120"' : 'ลองพิมพ์เช่น "กาแฟ 85" หรือ "ข้าวกลางวัน 120"'
-      );
-      return;
-    }
-    setSmartExpenseError('');
-    const category = inferDefaultExpenseCategory({
-      type: 'note',
-      folder: 'การเงิน',
-      topic: 'ค่าใช้จ่าย',
-      content: parsed.note,
-    });
-    onAddTransaction({
-      date: todayKey,
-      type: 'expense',
-      amount: parsed.amount,
-      category,
-      note: parsed.note,
-    });
-    setSmartExpenseText('');
-    onActionToast?.(
-      isEn ? 'Expense logged' : 'จดรายจ่ายด่วนเรียบร้อย',
-      `${parsed.note} · ฿${parsed.amount.toLocaleString(locale)} (${getFinanceCategoryLabel(category, state.language)})`
-    );
-  };
-
   const handleMiniCatInteract = () => {
     const targetCat = focusedMiniCat;
     if (!targetCat) {
@@ -1186,11 +1133,6 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
       setMiniCatReaction('');
     }, 2000);
   };
-
-  const allActivities = useMemo(
-    () => getAllActivityItems(state.customActivities),
-    [state.customActivities]
-  );
 
   // Render helper wrapping each card with Customization Mode controls
   const renderCardWrapper = (
@@ -2706,387 +2648,168 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         }
 
         // ------------------------------------------------------------------
-        // 4. 3-SECOND CHECK-IN: กล่องบันทึกด่วนแบบสลับแท็บ (Mood | Finance)
+        // 4. COMPACT 3-SECOND CHECK-IN: สรุปสถานะอารมณ์ & รายจ่ายวันนี้แบบกระชับ
         // ------------------------------------------------------------------
         if (widget.id === 'quickCheckin') {
           const selectedMood = todayLog.moodScore;
-          const selectedActivities = todayLog.activities || [];
+          const selectedMoodMeta = selectedMood ? MOOD_META[selectedMood] : null;
+          const selectedActivitiesCount = (todayLog.activities || []).length;
+          const selectedSubLabels = (todayLog.subEmotions || [])
+            .slice(0, 2)
+            .map((id) => formatSubEmotionLabel(id, state.language));
+
+          const moodHeadline = selectedMoodMeta
+            ? `${selectedMoodMeta.emoji} ${isEn ? selectedMoodMeta.shortEn : selectedMoodMeta.shortTh}${
+                selectedActivitiesCount > 0
+                  ? isEn
+                    ? ` · ${selectedActivitiesCount} ${selectedActivitiesCount === 1 ? 'activity' : 'activities'}`
+                    : ` · กิจกรรม ${selectedActivitiesCount} อย่าง`
+                  : selectedSubLabels.length > 0
+                  ? ` · ${selectedSubLabels.join(', ')}`
+                  : ''
+              }`
+            : isEn
+            ? 'Mood not checked in yet'
+            : 'ยังไม่ได้เช็กอินอารมณ์';
+
+          const moodSubtitle = selectedMoodMeta
+            ? selectedActivitiesCount > 0 && selectedSubLabels.length > 0
+              ? `${isEn ? "Today's mood" : 'อารมณ์วันนี้'} · ${selectedSubLabels.join(', ')}`
+              : todayLog.moodReason?.trim()
+              ? `${isEn ? "Today's mood" : 'อารมณ์วันนี้'} · ${todayLog.moodReason.trim()}`
+              : isEn
+              ? "Today's mood · Tap to edit details"
+              : 'อารมณ์วันนี้ · แตะเพื่อแก้ไขรายละเอียด'
+            : isEn
+            ? "Today's mood · Tap to check in"
+            : 'อารมณ์วันนี้ · แตะเพื่อเช็กอินอารมณ์และกิจกรรม';
+
+          const expenseDisplay = state.privacy.hideFinancialAmounts
+            ? '฿••••'
+            : `฿${todayExpenseTotal.toLocaleString(locale)}`;
+
+          const financeSubParts: string[] = [];
+          if (todayTransactions.length > 0) {
+            financeSubParts.push(
+              isEn
+                ? `${todayTransactions.length} ${todayTransactions.length === 1 ? 'entry' : 'entries'}`
+                : `${todayTransactions.length} รายการ`
+            );
+          }
+          if (todayIncomeTotal > 0) {
+            financeSubParts.push(
+              isEn
+                ? `In +฿${state.privacy.hideFinancialAmounts ? '•••' : todayIncomeTotal.toLocaleString(locale)}`
+                : `รับ +฿${state.privacy.hideFinancialAmounts ? '•••' : todayIncomeTotal.toLocaleString(locale)}`
+            );
+          }
+          if (todayLog.noSpendingDay) {
+            financeSubParts.push(isEn ? 'No-spend day ✓' : 'ไม่มีรายจ่ายฟุ่มเฟือย ✓');
+          }
+          const financeSubtitle =
+            financeSubParts.length > 0
+              ? financeSubParts.join(' · ')
+              : isEn
+              ? 'Tap to quickly log expense or income'
+              : 'แตะเพื่อจดรายรับ-รายจ่ายด่วน';
 
           return renderCardWrapper(
             widget.id,
             idx,
             widget.visible,
-            <section className="rounded-3xl bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 p-4 sm:p-5 space-y-3.5 overflow-hidden">
-              {/* Top Row: Segmented Tabs + Today's Expense Total on Finance Tab */}
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div
-                  data-checkin-tab-bar="true"
-                  data-no-elderly-wrap="true"
-                  className="inline-flex items-center p-1 max-w-full rounded-2xl bg-[#FAF8F4] dark:bg-white/5 border border-black/6 dark:border-white/10"
+            <section className="rounded-3xl bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 overflow-hidden divide-y divide-black/6 dark:divide-white/8">
+              {/* Row 1: Today's Mood Status */}
+              <button
+                type="button"
+                onClick={() =>
+                  onOpenMoodModal
+                    ? onOpenMoodModal()
+                    : onOpenPlannerTarget({ horizon: 'mood', date: todayKey })
+                }
+                className="w-full px-4 py-3.5 flex items-center gap-3 text-left hover:bg-[#FAF8F4]/80 dark:hover:bg-white/[0.03] transition-colors active:bg-[#FAF8F4] dark:active:bg-white/[0.05]"
+              >
+                <span
+                  className={`w-10 h-10 rounded-2xl flex items-center justify-center shrink-0 border ${
+                    selectedMoodMeta
+                      ? 'border-transparent'
+                      : 'bg-[#FFF5EC] dark:bg-[#2C2017] border-[#E7C9AE]/50 dark:border-white/10 text-[#C26D27] dark:text-[#F0B47A]'
+                  }`}
+                  style={
+                    selectedMoodMeta
+                      ? { backgroundColor: `${selectedMoodMeta.colorHex}24` }
+                      : undefined
+                  }
                 >
-                  <button
-                    type="button"
-                    data-senior-keep-size="true"
-                    onClick={() => setCheckinTab('mood')}
-                    className={`min-h-[36px] px-2 sm:px-3.5 rounded-xl text-sm font-semibold transition-colors whitespace-nowrap ${
-                      checkinTab === 'mood'
-                        ? 'bg-white dark:bg-[#17211C] text-[#1A2620] dark:text-white shadow-sm'
-                        : 'text-[#5E6B63] dark:text-[#98A69D]'
-                    }`}
-                  >
-                    {isEn ? 'Mood Now' : 'อารมณ์ตอนนี้'}
-                  </button>
-                  <button
-                    type="button"
-                    data-senior-keep-size="true"
-                    onClick={() => setCheckinTab('finance')}
-                    className={`min-h-[36px] px-2 sm:px-3.5 rounded-xl text-sm font-semibold transition-colors whitespace-nowrap ${
-                      checkinTab === 'finance'
-                        ? 'bg-white dark:bg-[#17211C] text-[#1A2620] dark:text-white shadow-sm'
-                        : 'text-[#5E6B63] dark:text-[#98A69D]'
-                    }`}
-                  >
-                    {isEn ? 'Quick Expense' : 'จดเงินด่วน'}
-                  </button>
-                </div>
-
-                {checkinTab === 'finance' ? (
-                  <button
-                    type="button"
-                    onClick={() => onOpenPlannerTarget({ horizon: 'finance', date: todayKey })}
-                    className="inline-flex items-center gap-1.5 text-xs text-[#5E6B63] dark:text-[#98A69D] hover:text-[#2F6B4F]"
-                  >
-                    <Wallet className="w-3.5 h-3.5 text-[#8E4A7D] dark:text-[#DFA0CE]" />
-                    <span>{isEn ? "Today's Expense:" : 'รายจ่ายวันนี้:'}</span>
-                    <strong className="font-mono-num text-sm text-[#8E4A7D] dark:text-[#DFA0CE]">
-                      {state.privacy.hideFinancialAmounts
-                        ? '฿••••'
-                        : todayExpenseTotal > 0
-                        ? `-฿${todayExpenseTotal.toLocaleString(locale)}`
-                        : '฿0'}
-                    </strong>
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => onOpenPlannerTarget({ horizon: 'mood', date: todayKey })}
-                    className={`text-xs transition-colors whitespace-nowrap ${
-                      selectedMood
-                        ? 'font-semibold text-[#2F6B4F] dark:text-[#7AC49D] hover:underline'
-                        : 'font-medium text-[#5E6B63] dark:text-[#98A69D] hover:text-[#2F6B4F]'
-                    }`}
-                  >
-                    {selectedMood
-                      ? isEn
-                        ? 'Edit / Calendar →'
-                        : 'แก้ไข / ดูปฏิทิน →'
-                      : isEn
-                      ? 'Mood Calendar →'
-                      : 'ดูปฏิทินอารมณ์ →'}
-                  </button>
-                )}
-              </div>
-
-              {/* Tab 1: 5-Level Mood Emojis + 2-Step Contextual Sub-Emotions + Activity Tags */}
-              {checkinTab === 'mood' && (
-                <div className="space-y-3">
-                  <div className="grid grid-cols-5 gap-1">
-                    {([5, 4, 3, 2, 1] as const).map((score) => {
-                      const meta = MOOD_META[score];
-                      const active = selectedMood === score;
-                      return (
-                        <button
-                          key={score}
-                          type="button"
-                          onClick={() => {
-                            const validSubIds = new Set(
-                              SUB_EMOTION_GROUPS[score].options.map((o) => o.id)
-                            );
-                            const preservedSubs = (todayLog.subEmotions || []).filter((id) =>
-                              validSubIds.has(id)
-                            );
-                            onUpdateDailyLog(todayKey, {
-                              moodScore: score,
-                              subEmotions: preservedSubs,
-                            });
-                            setSubEmotionOpen(true);
-                            onActionToast?.(
-                              isEn
-                                ? `Mood saved: ${meta.emoji} ${meta.shortEn}`
-                                : `บันทึกอารมณ์แล้ว: ${meta.emoji} ${meta.shortTh}`
-                            );
-                          }}
-                          className={`min-h-[60px] px-0.5 rounded-2xl border-2 flex flex-col items-center justify-center gap-1 transition-all ${
-                            active
-                              ? 'shadow-sm'
-                              : 'border-black/8 dark:border-white/10 bg-[#FAF8F4]/70 dark:bg-white/5 hover:border-black/20'
-                          }`}
-                          style={
-                            active
-                              ? {
-                                  borderColor: meta.colorHex,
-                                  backgroundColor: `${meta.colorHex}1F`,
-                                }
-                              : undefined
-                          }
-                        >
-                          <span className="text-xl sm:text-2xl leading-none" aria-hidden="true">
-                            {meta.emoji}
-                          </span>
-                          <span className="text-[11px] font-medium leading-tight text-center whitespace-nowrap">
-                            {isEn ? meta.shortEn : meta.shortTh}
-                          </span>
-                        </button>
-                      );
-                    })}
-                  </div>
-
-                  {/* Step 2: Contextual Sub-Emotion Picker (Smooth Expand with Skip / Done) */}
-                  {selectedMood && (
-                    <SubEmotionPicker
-                      moodScore={selectedMood}
-                      selected={todayLog.subEmotions || []}
-                      isOpen={subEmotionOpen}
-                      language={state.language}
-                      compact
-                      onChange={(nextSubs) =>
-                        onUpdateDailyLog(todayKey, { subEmotions: nextSubs })
-                      }
-                      onSkip={() => setSubEmotionOpen(false)}
-                      onDone={() => {
-                        setSubEmotionOpen(false);
-                        if ((todayLog.subEmotions || []).length > 0) {
-                          onActionToast?.(
-                            isEn ? 'Detailed mood saved' : 'บันทึกความรู้สึกย่อยแล้ว'
-                          );
-                        }
-                      }}
-                    />
-                  )}
-
-                  {/* Selected Sub-Emotions Compact Summary Row when picker is closed */}
-                  {selectedMood && !subEmotionOpen && (
-                    <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-[#FAF8F4] dark:bg-white/5 border border-black/6 dark:border-white/10 text-xs">
-                      <div className="min-w-0 truncate text-[#1A2620] dark:text-[#EDF2EE]">
-                        <span className="font-semibold">
-                          {MOOD_META[selectedMood].emoji}{' '}
-                          {isEn
-                            ? MOOD_META[selectedMood].shortEn
-                            : MOOD_META[selectedMood].shortTh}
-                        </span>
-                        {(todayLog.subEmotions || []).length > 0 && (
-                          <span className="text-[#5E6B63] dark:text-[#98A69D]">
-                            {' • '}
-                            {(todayLog.subEmotions || [])
-                              .map((id) => formatSubEmotionLabel(id, state.language))
-                              .join(', ')}
-                          </span>
-                        )}
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => setSubEmotionOpen(true)}
-                        className="text-[11px] font-semibold text-[#2F6B4F] dark:text-[#7AC49D] hover:underline whitespace-nowrap shrink-0"
-                      >
-                        {(todayLog.subEmotions || []).length > 0
-                          ? isEn
-                            ? 'Edit feelings'
-                            : 'ปรับความรู้สึก'
-                          : isEn
-                          ? '+ Detail feelings'
-                          : '+ เลือกรายละเอียดอารมณ์'}
-                      </button>
-                    </div>
-                  )}
-
-                  {/* Reveal short activity tags once a mood is chosen */}
-                  {selectedMood && (
-                    <div className="pt-1 space-y-1.5">
-                      <div className="text-[11px] text-[#5E6B63] dark:text-[#98A69D]">
-                        {isEn
-                          ? 'What were you doing? (1-tap save)'
-                          : 'ทำกิจกรรมอะไรอยู่? (แตะเลือกได้เลย บันทึกทันที)'}
-                      </div>
-                      <div className="flex flex-wrap gap-1.5">
-                        {QUICK_MOOD_ACTIVITIES.map((act) => {
-                          const realAct = allActivities.find((a) => a.id === act.id);
-                          const idToUse = realAct ? realAct.id : act.id;
-                          const active = selectedActivities.includes(idToUse);
-                          return (
-                            <button
-                              key={act.id}
-                              type="button"
-                              onClick={() => handleToggleQuickActivity(idToUse)}
-                              className={`min-h-[34px] px-2.5 rounded-xl text-xs font-medium border inline-flex items-center gap-1 transition-colors ${
-                                active
-                                  ? 'bg-[#2F6B4F] text-white border-[#2F6B4F]'
-                                  : 'bg-[#FAF8F4] dark:bg-white/5 border-black/10 dark:border-white/12 text-[#324039] dark:text-[#C5D1CA]'
-                              }`}
-                            >
-                              <span aria-hidden="true">{act.emoji}</span>
-                              <span>{isEn ? act.labelEn : act.labelTh}</span>
-                            </button>
-                          );
-                        })}
-                      </div>
-
-                      <div className="pt-1.5 flex items-center justify-end">
-                        <button
-                          type="button"
-                          onClick={() => onOpenPlannerTarget({ horizon: 'mood', date: todayKey })}
-                          className="min-h-[34px] px-3 rounded-xl bg-[#2F6B4F]/10 hover:bg-[#2F6B4F]/16 text-[#2F6B4F] dark:text-[#7AC49D] text-xs font-semibold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap"
-                        >
-                          <span>{isEn ? 'Edit / View Calendar →' : 'แก้ไข / ดูปฏิทิน →'}</span>
-                        </button>
-                      </div>
-                    </div>
-                  )}
-                </div>
-              )}
-
-              {/* Tab 2: Smart 1-Line Expense Input */}
-              {checkinTab === 'finance' && (
-                <form onSubmit={handleSmartExpenseSubmit} className="space-y-2">
-                  <div className="flex items-center gap-2">
-                    <input
-                      type="text"
-                      value={smartExpenseText}
-                      onChange={(e) => {
-                        setSmartExpenseText(e.target.value);
-                        if (smartExpenseError) setSmartExpenseError('');
-                      }}
-                      placeholder={
-                        isEn
-                          ? 'Type e.g. "Coffee 85" or "Lunch 120"...'
-                          : 'พิมพ์สั้นๆ เช่น "กาแฟ 85" หรือ "ค่าเดินทาง 45"...'
-                      }
-                      className="flex-1 min-w-0 min-h-[44px] rounded-xl border border-black/12 dark:border-white/15 bg-[#FAF8F4] dark:bg-[#101714] px-3.5 text-sm"
-                    />
-                    <button
-                      type="submit"
-                      className="min-h-[44px] px-4 rounded-xl bg-[#2F6B4F] text-white text-xs font-semibold hover:bg-[#25573F] inline-flex items-center gap-1.5 shrink-0"
-                    >
-                      <Send className="w-3.5 h-3.5" />
-                      <span>{isEn ? 'Save' : 'บันทึก'}</span>
-                    </button>
-                  </div>
-                  {smartExpenseError ? (
-                    <p className="text-xs text-rose-600 dark:text-rose-400">{smartExpenseError}</p>
-                  ) : (
-                    <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
-                      <p className="text-[11px] text-[#5E6B63] dark:text-[#98A69D]">
-                        {isEn
-                          ? 'Auto-splits item name, amount, and category in one tap.'
-                          : 'ระบบแยกชื่อรายการ จำนวนเงิน และหมวดหมู่ให้อัตโนมัติ'}
-                      </p>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          onUpdateDailyLog(todayKey, { noSpendingDay: true });
-                          onActionToast?.(
-                            isEn ? 'No-Spending Day logged!' : 'บันทึก "วันนี้ไม่มีรายจ่ายฟุ่มเฟือย" แล้ว!',
-                            isEn
-                              ? 'Great financial mindfulness today.'
-                              : 'เยี่ยมมากเลยค่ะ รักษาวินัยการเงินได้ดีสุดๆ'
-                          );
-                        }}
-                        className={`min-h-[32px] px-2.5 rounded-xl border text-[11px] font-semibold transition-colors inline-flex items-center gap-1 shrink-0 ${
-                          todayLog.noSpendingDay
-                            ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-700 dark:text-emerald-300'
-                            : 'border-[#2F6B4F]/30 bg-[#FAF8F4] dark:bg-white/5 text-[#2F6B4F] dark:text-[#7AC49D] hover:border-[#2F6B4F]'
-                        }`}
-                      >
-                        <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
-                        <span>
-                          {todayLog.noSpendingDay
-                            ? isEn
-                              ? 'No-Spend Day ✓'
-                              : 'วันนี้ไม่มีรายจ่ายฟุ่มเฟือย ✓'
-                            : isEn
-                            ? 'No Impulse Spending Today'
-                            : 'วันนี้ไม่มีรายจ่ายฟุ่มเฟือย'}
-                        </span>
-                      </button>
-                    </div>
-                  )}
-                </form>
-              )}
-
-              {/* Live Today's Finance Summary Bar + Latest 1-2 Transactions (Links directly to Finance tab) */}
-              <div className="pt-2.5 border-t border-black/6 dark:border-white/8 space-y-2">
-                <button
-                  type="button"
-                  onClick={() => onOpenPlannerTarget({ horizon: 'finance', date: todayKey })}
-                  className="w-full flex items-center justify-between gap-2 text-left group"
-                >
-                  <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs min-w-0">
-                    <span className="inline-flex items-center gap-1.5 font-medium text-[#5E6B63] dark:text-[#98A69D]">
-                      <Wallet className="w-3.5 h-3.5 text-[#8E4A7D] dark:text-[#DFA0CE] shrink-0" />
-                      <span>{isEn ? "Today's Expense:" : 'รายจ่ายวันนี้:'}</span>
+                  {selectedMoodMeta ? (
+                    <span className="text-xl leading-none" aria-hidden="true">
+                      {selectedMoodMeta.emoji}
                     </span>
-                    <strong className="font-mono-num text-xs sm:text-sm text-[#8E4A7D] dark:text-[#DFA0CE] whitespace-nowrap">
-                      {state.privacy.hideFinancialAmounts
-                        ? '฿••••'
-                        : todayExpenseTotal > 0
-                        ? `-฿${todayExpenseTotal.toLocaleString(locale)}`
-                        : '฿0'}
-                    </strong>
-                    {todayIncomeTotal > 0 && (
-                      <span className="font-mono-num text-[11px] font-semibold text-[#1F5A3F] dark:text-[#86D3AB] whitespace-nowrap">
-                        · {isEn ? 'In' : 'รับ'} +฿
-                        {state.privacy.hideFinancialAmounts
-                          ? '•••'
-                          : todayIncomeTotal.toLocaleString(locale)}
-                      </span>
-                    )}
-                  </div>
-                  <span className="text-[11px] font-semibold text-[#2F6B4F] dark:text-[#7AC49D] group-hover:underline inline-flex items-center gap-0.5 whitespace-nowrap shrink-0">
-                    <span>{isEn ? 'Finance' : 'หน้าการเงิน'}</span>
-                    <ChevronRight className="w-3.5 h-3.5" />
-                  </span>
-                </button>
+                  ) : (
+                    <Smile className="w-5 h-5" strokeWidth={2} />
+                  )}
+                </span>
 
-                {recentTodayTransactions.length > 0 && (
-                  <div className="rounded-2xl bg-[#FAF8F4]/90 dark:bg-white/[0.03] border border-black/6 dark:border-white/8 divide-y divide-black/6 dark:divide-white/8 overflow-hidden">
-                    {recentTodayTransactions.map((tx) => {
-                      const isIncome = tx.type === 'income';
-                      const isSaving = tx.type === 'saving';
-                      const amountPrefix = isIncome || isSaving ? '+฿' : '-฿';
-                      const amountColor = isIncome
-                        ? 'text-[#1F5A3F] dark:text-[#86D3AB]'
-                        : isSaving
-                        ? 'text-[#8C5E0B] dark:text-[#EDCA72]'
-                        : 'text-[#8E4A7D] dark:text-[#DFA0CE]';
-
-                      return (
-                        <button
-                          key={tx.id}
-                          type="button"
-                          onClick={() => onOpenPlannerTarget({ horizon: 'finance', date: todayKey })}
-                          className="w-full px-3 py-2 flex items-center justify-between gap-2.5 text-left hover:bg-black/[0.025] dark:hover:bg-white/[0.04] transition-colors"
-                        >
-                          <div className="min-w-0 flex-1 flex items-center gap-1.5 text-xs">
-                            <span className="font-medium text-[#1A2620] dark:text-[#EDF2EE] truncate">
-                              {tx.note || getFinanceCategoryLabel(tx.category, state.language)}
-                            </span>
-                            <span className="text-[11px] text-[#5E6B63] dark:text-[#98A69D] truncate shrink-0">
-                              · {getFinanceCategoryLabel(tx.category, state.language)}
-                            </span>
-                          </div>
-                          <span
-                            className={`text-xs font-mono-num font-bold whitespace-nowrap shrink-0 ${amountColor}`}
-                          >
-                            {amountPrefix}
-                            {state.privacy.hideFinancialAmounts
-                              ? '•••'
-                              : tx.amount.toLocaleString(locale)}
-                          </span>
-                        </button>
-                      );
-                    })}
+                <div className="min-w-0 flex-1">
+                  <div className="text-sm font-semibold text-[#1A2620] dark:text-[#EDF2EE] leading-snug break-words">
+                    {moodHeadline}
                   </div>
-                )}
-              </div>
+                  <div className="text-[11px] text-[#5E6B63] dark:text-[#98A69D] leading-snug line-clamp-1 mt-0.5">
+                    {moodSubtitle}
+                  </div>
+                </div>
+
+                <span
+                  className={`shrink-0 min-h-[34px] px-3 rounded-xl text-xs font-semibold inline-flex items-center gap-1 whitespace-nowrap ${
+                    selectedMoodMeta
+                      ? 'bg-[#2F6B4F]/10 dark:bg-[#7AC49D]/15 text-[#2F6B4F] dark:text-[#7AC49D]'
+                      : 'bg-[#2F6B4F] text-white'
+                  }`}
+                >
+                  {selectedMoodMeta ? (
+                    <>
+                      <Pencil className="w-3 h-3" />
+                      <span>{isEn ? 'Edit' : 'แก้ไข'}</span>
+                    </>
+                  ) : (
+                    <>
+                      <Plus className="w-3.5 h-3.5" />
+                      <span>{isEn ? 'Log' : 'บันทึก'}</span>
+                    </>
+                  )}
+                </span>
+              </button>
+
+              {/* Row 2: Today's Expense Status */}
+              <button
+                type="button"
+                onClick={() =>
+                  onOpenQuickTransaction
+                    ? onOpenQuickTransaction()
+                    : onOpenPlannerTarget({ horizon: 'finance', date: todayKey })
+                }
+                className="w-full px-4 py-3.5 flex items-center gap-3 text-left hover:bg-[#FAF8F4]/80 dark:hover:bg-white/[0.03] transition-colors active:bg-[#FAF8F4] dark:active:bg-white/[0.05]"
+              >
+                <span className="w-10 h-10 rounded-2xl bg-[#FBF2F8] dark:bg-[#2B1B26] border border-[#8E4A7D]/15 dark:border-[#DFA0CE]/20 text-[#8E4A7D] dark:text-[#DFA0CE] flex items-center justify-center shrink-0">
+                  <Wallet className="w-5 h-5" strokeWidth={2} />
+                </span>
+
+                <div className="min-w-0 flex-1">
+                  <div className="text-sm font-semibold text-[#1A2620] dark:text-[#EDF2EE] leading-snug flex flex-wrap items-baseline gap-x-1.5">
+                    <span>{isEn ? "Today's expense" : 'รายจ่ายวันนี้'}</span>
+                    <span className="font-mono-num font-bold text-[#8E4A7D] dark:text-[#DFA0CE]">
+                      {expenseDisplay}
+                    </span>
+                  </div>
+                  <div className="text-[11px] text-[#5E6B63] dark:text-[#98A69D] leading-snug line-clamp-1 mt-0.5">
+                    {financeSubtitle}
+                  </div>
+                </div>
+
+                <span className="shrink-0 min-h-[34px] px-3 rounded-xl bg-[#8E4A7D]/12 dark:bg-[#DFA0CE]/15 text-[#8E4A7D] dark:text-[#DFA0CE] text-xs font-semibold inline-flex items-center gap-1 whitespace-nowrap">
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>{isEn ? 'Log' : 'บันทึก'}</span>
+                </span>
+              </button>
             </section>
           );
         }
@@ -3397,7 +3120,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         return null;
       })}
 
-      {/* Compact Feature Shortcuts Hub (Always sits cleanly at bottom of Home & opens Direct View at top) */}
+      {/* Compact Feature Shortcuts Hub (Top 5 Auto/Manual + Fixed Slot 6 "More") */}
       {!customizeMode && !isRestDayToday && (
         <section className="pt-1">
           <div className="flex items-center justify-between px-1 mb-2.5">
@@ -3418,106 +3141,273 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               isSeniorMode ? 'grid-cols-2' : 'grid-cols-3 sm:grid-cols-6'
             }`}
           >
-            {[
-              {
-                id: 'diary',
-                label: isEn ? 'Diary' : 'ไดอารี่',
-                icon: <BookOpen className="w-6 h-6" strokeWidth={2} />,
-                tone: 'bg-emerald-500/12 text-[#2F6B4F] dark:text-[#7AC49D]',
-                onClick: () =>
-                  onOpenPlannerTarget({
-                    horizon: 'day',
-                    date: todayKey,
-                    diaryMode: true,
-                    directView: {
-                      id: 'diary',
-                      titleTh: 'สมุดไดอารี่',
-                      titleEn: 'Daily Diary',
-                      emoji: '📖',
-                      returnTab: 'dashboard',
-                    },
-                  }),
-              },
-              {
-                id: 'finance',
-                label: isEn ? 'Finance' : 'การเงิน',
-                icon: <Wallet className="w-6 h-6" strokeWidth={2} />,
-                tone: 'bg-amber-500/14 text-amber-800 dark:text-amber-300',
-                onClick: () =>
-                  onOpenPlannerTarget({
-                    horizon: 'finance',
-                    date: todayKey,
-                    directView: {
-                      id: 'finance',
-                      titleTh: 'การเงิน & รายงาน',
-                      titleEn: 'Finance & Reports',
-                      emoji: '💰',
-                      returnTab: 'dashboard',
-                    },
-                  }),
-              },
-              {
-                id: 'mood',
-                label: isEn ? 'Mood' : 'อารมณ์',
-                icon: <Smile className="w-6 h-6" strokeWidth={2} />,
-                tone: 'bg-rose-500/12 text-rose-700 dark:text-rose-300',
-                onClick: () =>
-                  onOpenPlannerTarget({
-                    horizon: 'mood',
-                    date: todayKey,
-                    directView: {
-                      id: 'mood',
-                      titleTh: 'อารมณ์',
-                      titleEn: 'Mood',
-                      emoji: '😊',
-                      returnTab: 'dashboard',
-                    },
-                  }),
-              },
-              {
-                id: 'tarot',
-                label: isEn ? 'Tarot' : 'ไพ่ทาโรต์',
-                icon: <Sparkles className="w-6 h-6" strokeWidth={2} />,
-                tone: 'bg-violet-500/12 text-violet-700 dark:text-violet-300',
-                onClick: () =>
-                  onOpenTarotDirect
-                    ? onOpenTarotDirect()
-                    : onOpenTimeAssistant(currentPeriod, 'tarot'),
-              },
-              {
-                id: 'stats',
-                label: isEn ? 'Insights' : 'สถิติ',
-                icon: <BarChart3 className="w-6 h-6" strokeWidth={2} />,
-                tone: 'bg-sky-500/12 text-sky-700 dark:text-sky-300',
-                onClick: () =>
-                  onOpenHistoryInsights
-                    ? onOpenHistoryInsights()
-                    : onNavigateTab('goals'),
-              },
-              {
-                id: 'more',
-                label: isEn ? 'More' : 'เพิ่มเติม',
-                icon: <LayoutGrid className="w-6 h-6" strokeWidth={2} />,
-                tone: 'bg-black/6 dark:bg-white/10 text-[#1A1A1A] dark:text-white',
-                onClick: () => onNavigateTab('more'),
-              },
-            ].map((item) => (
-              <button
-                key={item.id}
-                type="button"
-                onClick={item.onClick}
-                className="rounded-2xl bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 hover:border-[var(--accent)] px-2 py-3 flex flex-col items-center justify-center gap-2 shadow-2xs transition-colors active:scale-[0.98]"
-              >
-                <span
-                  className={`w-11 h-11 rounded-2xl flex items-center justify-center shrink-0 ${item.tone}`}
+            {(() => {
+              const buildShortcutTile = (id: FeatureShortcutId) => {
+                switch (id) {
+                  case 'diary':
+                    return {
+                      id,
+                      label: isEn ? 'Diary' : 'ไดอารี่',
+                      icon: <BookOpen className="w-6 h-6" strokeWidth={2} />,
+                      tone: 'bg-emerald-500/12 text-[#2F6B4F] dark:text-[#7AC49D]',
+                      onClick: () =>
+                        onOpenPlannerTarget({
+                          horizon: 'day',
+                          date: todayKey,
+                          diaryMode: true,
+                          directView: {
+                            id: 'diary',
+                            titleTh: 'สมุดไดอารี่',
+                            titleEn: 'Daily Diary',
+                            emoji: '📖',
+                            returnTab: 'dashboard',
+                          },
+                        }),
+                    };
+                  case 'finance':
+                    return {
+                      id,
+                      label: isEn ? 'Finance' : 'การเงิน',
+                      icon: <Wallet className="w-6 h-6" strokeWidth={2} />,
+                      tone: 'bg-amber-500/14 text-amber-800 dark:text-amber-300',
+                      onClick: () =>
+                        onOpenPlannerTarget({
+                          horizon: 'finance',
+                          date: todayKey,
+                          directView: {
+                            id: 'finance',
+                            titleTh: 'การเงิน & รายงาน',
+                            titleEn: 'Finance & Reports',
+                            emoji: '💰',
+                            returnTab: 'dashboard',
+                          },
+                        }),
+                    };
+                  case 'mood':
+                    return {
+                      id,
+                      label: isEn ? 'Mood' : 'อารมณ์',
+                      icon: <Smile className="w-6 h-6" strokeWidth={2} />,
+                      tone: 'bg-[#FFF1EA] text-[#C26D27] dark:bg-[#2E1E14] dark:text-[#F0B47A]',
+                      onClick: () =>
+                        onOpenPlannerTarget({
+                          horizon: 'mood',
+                          date: todayKey,
+                          directView: {
+                            id: 'mood',
+                            titleTh: 'อารมณ์',
+                            titleEn: 'Mood',
+                            emoji: '😊',
+                            returnTab: 'dashboard',
+                          },
+                        }),
+                    };
+                  case 'period':
+                    return {
+                      id,
+                      label: isEn ? 'Cycle' : 'รอบเดือน',
+                      icon: <Flower2 className="w-6 h-6" strokeWidth={2} />,
+                      tone: 'bg-[#FFF0F5] text-[#C4557A] dark:bg-[#2A1820] dark:text-[#F095B4]',
+                      onClick: () =>
+                        onOpenPlannerTarget({
+                          horizon: 'period',
+                          date: todayKey,
+                          directView: {
+                            id: 'period',
+                            titleTh: 'รอบเดือน',
+                            titleEn: 'Cycle',
+                            emoji: '🌸',
+                            returnTab: 'dashboard',
+                          },
+                        }),
+                    };
+                  case 'tarot':
+                    return {
+                      id,
+                      label: isEn ? 'Tarot' : 'ไพ่ทาโรต์',
+                      icon: <Sparkles className="w-6 h-6" strokeWidth={2} />,
+                      tone: 'bg-violet-500/12 text-violet-700 dark:text-violet-300',
+                      onClick: () =>
+                        onOpenTarotDirect
+                          ? onOpenTarotDirect()
+                          : onOpenTimeAssistant(currentPeriod, 'tarot'),
+                    };
+                  case 'stats':
+                    return {
+                      id,
+                      label: isEn ? 'Insights' : 'สถิติ',
+                      icon: <BarChart3 className="w-6 h-6" strokeWidth={2} />,
+                      tone: 'bg-sky-500/12 text-sky-700 dark:text-sky-300',
+                      onClick: () =>
+                        onOpenHistoryInsights
+                          ? onOpenHistoryInsights('all')
+                          : onNavigateTab('goals'),
+                    };
+                  case 'shopping':
+                    return {
+                      id,
+                      label: isEn ? 'Shopping' : 'ช้อปปิ้ง',
+                      icon: <ShoppingCart className="w-6 h-6" strokeWidth={2} />,
+                      tone: 'bg-amber-50 text-amber-700 dark:bg-amber-950/50 dark:text-amber-300',
+                      onClick: () =>
+                        onOpenPlannerTarget({
+                          horizon: 'notes',
+                          folder: 'shopping',
+                          directView: {
+                            id: 'shopping',
+                            titleTh: 'ช้อปปิ้งลิสต์',
+                            titleEn: 'Shopping List',
+                            emoji: '🛒',
+                            returnTab: 'dashboard',
+                          },
+                        }),
+                    };
+                  case 'todo':
+                    return {
+                      id,
+                      label: 'To-Do',
+                      icon: <CheckSquare className="w-6 h-6" strokeWidth={2} />,
+                      tone: 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300',
+                      onClick: () =>
+                        onOpenPlannerTarget({
+                          horizon: 'notes',
+                          folder: 'todo',
+                          directView: {
+                            id: 'todo',
+                            titleTh: 'To-Do List',
+                            titleEn: 'To-Do List',
+                            emoji: '✅',
+                            returnTab: 'dashboard',
+                          },
+                        }),
+                    };
+                  case 'appointments':
+                    return {
+                      id,
+                      label: isEn ? 'Events' : 'นัดหมาย',
+                      icon: <CalendarClock className="w-6 h-6" strokeWidth={2} />,
+                      tone: 'bg-sky-50 text-sky-700 dark:bg-sky-950/50 dark:text-sky-300',
+                      onClick: () =>
+                        onOpenPlannerTarget({
+                          horizon: 'appointments',
+                          date: todayKey,
+                          directView: {
+                            id: 'appointments',
+                            titleTh: 'นัดหมาย',
+                            titleEn: 'Appointments',
+                            emoji: '📅',
+                            returnTab: 'dashboard',
+                          },
+                        }),
+                    };
+                  case 'collections':
+                    return {
+                      id,
+                      label: isEn ? 'Vault' : 'ของสะสม',
+                      icon: <FolderKanban className="w-6 h-6" strokeWidth={2} />,
+                      tone: 'bg-teal-50 text-teal-700 dark:bg-teal-950/50 dark:text-teal-300',
+                      onClick: () =>
+                        onOpenPlannerTarget({
+                          horizon: 'notes',
+                          folder: '__hub__',
+                          directView: {
+                            id: 'collection',
+                            titleTh: 'คลังของสะสม',
+                            titleEn: 'Collections & Vault',
+                            emoji: '🗂️',
+                            returnTab: 'dashboard',
+                          },
+                        }),
+                    };
+                  case 'health':
+                    return {
+                      id,
+                      label: isEn ? 'Health' : 'สุขภาพ',
+                      icon: <HeartPulse className="w-6 h-6" strokeWidth={2} />,
+                      tone: 'bg-rose-50 text-rose-600 dark:bg-rose-950/45 dark:text-rose-300',
+                      onClick: () =>
+                        onOpenHistoryInsights
+                          ? onOpenHistoryInsights('activity')
+                          : onNavigateTab('goals'),
+                    };
+                  case 'lucky-colors':
+                    return {
+                      id,
+                      label: isEn ? 'Colors' : 'สีมงคล',
+                      icon: <Palette className="w-6 h-6" strokeWidth={2} />,
+                      tone: 'bg-amber-50 text-amber-700 dark:bg-amber-950/50 dark:text-amber-300',
+                      onClick: () =>
+                        onOpenLuckyColorsDirect
+                          ? onOpenLuckyColorsDirect()
+                          : onOpenTimeAssistant(currentPeriod, 'colors'),
+                    };
+                  case 'sister':
+                    return {
+                      id,
+                      label: isEn ? 'Sister' : 'พี่สาว',
+                      icon: <MessageCircleHeart className="w-6 h-6" strokeWidth={2} />,
+                      tone: 'bg-[#FFF3E8] text-[#B85D38] dark:bg-[#2F1E18] dark:text-[#F2B397]',
+                      onClick: () => onOpenTimeAssistant(currentPeriod),
+                    };
+                  case 'family':
+                    return {
+                      id,
+                      label: isEn ? 'Family' : 'ครอบครัว',
+                      icon: <Home className="w-6 h-6" strokeWidth={2} />,
+                      tone: 'bg-rose-50 text-rose-600 dark:bg-rose-950/45 dark:text-rose-300',
+                      onClick: () => {
+                        if (onOpenFamilyStatusOrManage) {
+                          onOpenFamilyStatusOrManage();
+                        } else {
+                          recordFeatureUsage('family');
+                          onOpenFamilyManage?.();
+                        }
+                      },
+                    };
+                  case 'cat-house':
+                    return {
+                      id,
+                      label: isEn ? 'Cats' : 'บ้านแมว',
+                      icon: <Cat className="w-6 h-6" strokeWidth={2} />,
+                      tone: 'bg-[#F9EFE4] text-[#9A5A2B] dark:bg-[#2B1F16] dark:text-[#E8B88A]',
+                      onClick: () => {
+                        recordFeatureUsage('cat-house');
+                        onNavigateTab('garden');
+                      },
+                    };
+                }
+              };
+
+              const dynamicTiles = topFeatureShortcutIds.map(buildShortcutTile);
+              const allTiles = [
+                ...dynamicTiles,
+                {
+                  id: 'more',
+                  label: isEn ? 'More' : 'เพิ่มเติม',
+                  icon: <LayoutGrid className="w-6 h-6" strokeWidth={2} />,
+                  tone: 'bg-black/6 dark:bg-white/10 text-[#1A1A1A] dark:text-white',
+                  onClick: () => onNavigateTab('more'),
+                },
+              ];
+
+              return allTiles.map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={item.onClick}
+                  className="rounded-2xl bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 hover:border-[var(--accent)] px-2 py-3 flex flex-col items-center justify-center gap-2 shadow-2xs transition-colors active:scale-[0.98]"
                 >
-                  {item.icon}
-                </span>
-                <span className="text-[14px] sm:text-[15px] font-semibold text-[#1A1A1A] dark:text-[#EDF2EE] whitespace-nowrap leading-tight">
-                  {item.label}
-                </span>
-              </button>
-            ))}
+                  <span
+                    className={`w-11 h-11 rounded-2xl flex items-center justify-center shrink-0 ${item.tone}`}
+                  >
+                    {item.icon}
+                  </span>
+                  <span className="text-[14px] sm:text-[15px] font-semibold text-[#1A1A1A] dark:text-[#EDF2EE] whitespace-nowrap leading-tight">
+                    {item.label}
+                  </span>
+                </button>
+              ));
+            })()}
           </div>
         </section>
       )}

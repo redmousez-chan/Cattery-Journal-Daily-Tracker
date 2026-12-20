@@ -39,6 +39,7 @@ import {
   type SampleGoalTemplate,
 } from './data/dimensions';
 import { getLogicalTodayDate, getLogicalTodayKey } from './utils/logicalDate';
+import { recordFeatureUsage } from './utils/featureShortcuts';
 import { getT } from './data/i18n';
 import {
   applyNativePlatformClasses,
@@ -565,6 +566,7 @@ export default function App() {
   }, [state.theme]);
 
   const openHistoryInsights = useCallback((topic?: InsightsTopicId) => {
+    recordFeatureUsage(topic === 'activity' ? 'health' : 'stats');
     setHistoryInsightsTopic(topic);
     setHistoryInsightsOpen(true);
   }, []);
@@ -764,6 +766,23 @@ export default function App() {
               returnTab: defaultReturnTab,
             };
           }
+        }
+      }
+
+      if (resolvedDirect?.id) {
+        const directToShortcutMap: Record<string, Parameters<typeof recordFeatureUsage>[0]> = {
+          diary: 'diary',
+          finance: 'finance',
+          mood: 'mood',
+          period: 'period',
+          shopping: 'shopping',
+          todo: 'todo',
+          appointments: 'appointments',
+          collection: 'collections',
+        };
+        const shortcutId = directToShortcutMap[resolvedDirect.id];
+        if (shortcutId) {
+          recordFeatureUsage(shortcutId);
         }
       }
 
@@ -4642,9 +4661,11 @@ export default function App() {
     morningTab?: 'focus' | 'dream' | 'tarot' | 'colors'
   ) => {
     if (morningTab === 'colors') {
+      recordFeatureUsage('lucky-colors');
       setLuckyColorsModalOpen(true);
       return;
     }
+    recordFeatureUsage(morningTab === 'tarot' ? 'tarot' : 'sister');
     setAssistantPeriod(
       period || detectCurrentTimePeriod(new Date(), state.timePeriodSchedule, state.customDayStart)
     );
@@ -4908,7 +4929,31 @@ export default function App() {
             onOpenOnboarding={openOnboarding}
             onNavigateTab={handleSetActiveTab}
             onNavigateGoal={(goalId) => navigateToSpecificGoal(goalId)}
-            onOpenTarotDirect={() => setTarotModalOpen(true)}
+            onOpenTarotDirect={() => {
+              recordFeatureUsage('tarot');
+              setTarotModalOpen(true);
+            }}
+            onOpenMoodModal={() => {
+              recordFeatureUsage('mood');
+              setMoodModalOpen(true);
+            }}
+            onOpenQuickTransaction={() => {
+              recordFeatureUsage('finance');
+              setQuickTxContext({});
+              setQuickTxOpen(true);
+            }}
+            onOpenLuckyColorsDirect={() => {
+              recordFeatureUsage('lucky-colors');
+              setLuckyColorsModalOpen(true);
+            }}
+            onOpenFamilyStatusOrManage={() => {
+              recordFeatureUsage('family');
+              if (activeFamilyRoom) {
+                setFamilyMembersModalOpen(true);
+              } else {
+                openFamilyManagement();
+              }
+            }}
             onFocusCat={handleFocusCat}
             onOpenPlannerTarget={(target) => openPlannerTarget(target, 'dashboard')}
             onOpenVoiceNote={() => setVoiceNoteOpen(true)}
@@ -5204,6 +5249,7 @@ export default function App() {
               currentFamilyUid={effectiveFamilyUid}
               todayKey={todayKey}
               onOpenFamilySpace={() => {
+                recordFeatureUsage('family');
                 if (activeFamilyRoom) {
                   setFamilyMembersModalOpen(true);
                 } else {
@@ -5237,16 +5283,24 @@ export default function App() {
               }
               showPeriodTile={state.periodSettings?.enabled !== false}
               onOpenHealth={() => openHistoryInsights('activity')}
-              onOpenTarot={() => setTarotModalOpen(true)}
-              onOpenLuckyColors={() => setLuckyColorsModalOpen(true)}
+              onOpenTarot={() => {
+                recordFeatureUsage('tarot');
+                setTarotModalOpen(true);
+              }}
+              onOpenLuckyColors={() => {
+                recordFeatureUsage('lucky-colors');
+                setLuckyColorsModalOpen(true);
+              }}
               onOpenSister={() => openTimeAssistant()}
               onOpenGoals={() => handleSetActiveTab('goals')}
               onOpenStats={() => openHistoryInsights('all')}
               onOpenCatHouse={() => {
+                recordFeatureUsage('cat-house');
                 setCatteryLaunchTab('active');
                 handleSetActiveTab('garden');
               }}
               onOpenCatBreeds={() => {
+                recordFeatureUsage('cat-house');
                 setCatteryLaunchTab('catdex');
                 handleSetActiveTab('garden');
               }}

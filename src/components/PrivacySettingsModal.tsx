@@ -59,6 +59,7 @@ import {
   Share2,
   ShieldCheck,
   Smartphone,
+  Sparkles,
   Sun,
   Target,
   Trash2,
@@ -69,6 +70,19 @@ import {
   WifiOff,
   X,
 } from 'lucide-react';
+import {
+  ALL_FEATURE_SHORTCUTS,
+  DEFAULT_TOP_SHORTCUT_IDS,
+  FEATURE_HUB_UPDATED_EVENT,
+  MAX_MANUAL_FEATURE_SHORTCUTS,
+  readFeatureHubPreferences,
+  readFeatureUsageCounts,
+  resetFeatureUsageCounts,
+  resolveTopFeatureShortcutIds,
+  saveFeatureHubPreferences,
+  type FeatureHubPreferences,
+  type FeatureShortcutId,
+} from '../utils/featureShortcuts';
 import {
   FREE_MAX_GOALS,
   type ProPaywallReason,
@@ -539,6 +553,25 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
 
   // Journal folder quick add
   const [newFolderName, setNewFolderName] = useState('');
+
+  // Home Feature Shortcuts Hub preferences & usage stats
+  const [featureHubPrefs, setFeatureHubPrefs] = useState<FeatureHubPreferences>(() =>
+    readFeatureHubPreferences()
+  );
+  const [featureUsageCounts, setFeatureUsageCounts] = useState<
+    Partial<Record<FeatureShortcutId, number>>
+  >(() => readFeatureUsageCounts());
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const syncFeatureHub = () => {
+      setFeatureHubPrefs(readFeatureHubPreferences());
+      setFeatureUsageCounts(readFeatureUsageCounts());
+    };
+    syncFeatureHub();
+    window.addEventListener(FEATURE_HUB_UPDATED_EVENT, syncFeatureHub);
+    return () => window.removeEventListener(FEATURE_HUB_UPDATED_EVENT, syncFeatureHub);
+  }, [isOpen]);
 
   // External Sync states (Google Drive, Google Calendar, Gmail, .ics, Health Apps, Bluetooth)
   const [syncBusy, setSyncBusy] = useState(false);
@@ -4005,6 +4038,292 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                       );
                     })}
                   </div>
+
+                  {/* Feature Shortcuts Hub (Auto by Usage vs Manual Pick up to 5 + Fixed Slot 6 "More") */}
+                  {(() => {
+                    const periodEnabled = state.periodSettings?.enabled !== false;
+                    const availableOptions = ALL_FEATURE_SHORTCUTS.filter(
+                      (opt) => periodEnabled || opt.id !== 'period'
+                    );
+                    const availableMap = new Map(availableOptions.map((o) => [o.id, o]));
+                    const autoTopIds = resolveTopFeatureShortcutIds({
+                      periodEnabled,
+                      prefs: { ...featureHubPrefs, mode: 'auto' },
+                      counts: featureUsageCounts,
+                    });
+                    const selectedManualIds = featureHubPrefs.manualIds.filter((id) =>
+                      availableMap.has(id)
+                    );
+                    const totalTrackedClicks = Object.values(featureUsageCounts).reduce(
+                      (sum, n) => sum + (n || 0),
+                      0
+                    );
+
+                    const handleSetMode = (mode: 'auto' | 'manual') => {
+                      const next: FeatureHubPreferences = {
+                        mode,
+                        manualIds:
+                          selectedManualIds.length > 0
+                            ? selectedManualIds
+                            : [...DEFAULT_TOP_SHORTCUT_IDS],
+                      };
+                      setFeatureHubPrefs(next);
+                      saveFeatureHubPreferences(next);
+                      notify(
+                        mode === 'auto'
+                          ? isEn
+                            ? 'Feature Hub set to Auto by usage.'
+                            : 'เปลี่ยนศูนย์รวมฟีเจอร์เป็นโหมดอัตโนมัติตามการใช้งานแล้ว'
+                          : isEn
+                          ? 'Feature Hub set to Custom selection.'
+                          : 'เปลี่ยนศูนย์รวมฟีเจอร์เป็นโหมดเลือกเองแล้ว'
+                      );
+                    };
+
+                    const handleToggleManualFeature = (id: FeatureShortcutId) => {
+                      const exists = selectedManualIds.includes(id);
+                      if (exists) {
+                        if (selectedManualIds.length <= 1) {
+                          notify(
+                            isEn
+                              ? 'Keep at least 1 shortcut selected.'
+                              : 'ต้องเลือกไว้อย่างน้อย 1 เมนูค่ะ'
+                          );
+                          return;
+                        }
+                        const nextIds = selectedManualIds.filter((x) => x !== id);
+                        const next: FeatureHubPreferences = {
+                          mode: 'manual',
+                          manualIds: nextIds,
+                        };
+                        setFeatureHubPrefs(next);
+                        saveFeatureHubPreferences(next);
+                        return;
+                      }
+                      if (selectedManualIds.length >= MAX_MANUAL_FEATURE_SHORTCUTS) {
+                        notify(
+                          isEn
+                            ? `You can select up to ${MAX_MANUAL_FEATURE_SHORTCUTS} shortcuts (uncheck one first).`
+                            : `เลือกได้สูงสุด ${MAX_MANUAL_FEATURE_SHORTCUTS} เมนู (แตะยกเลิกเมนูก่อนเพื่อเปลี่ยน)`
+                        );
+                        return;
+                      }
+                      const next: FeatureHubPreferences = {
+                        mode: 'manual',
+                        manualIds: [...selectedManualIds, id],
+                      };
+                      setFeatureHubPrefs(next);
+                      saveFeatureHubPreferences(next);
+                    };
+
+                    return (
+                      <div className="pt-4 mt-4 border-t border-black/8 dark:border-white/10 space-y-3.5">
+                        <div className="space-y-1">
+                          <div className="flex items-center gap-2">
+                            <LayoutGrid className="w-4 h-4 text-[#2F6B4F] dark:text-[#7AC49D] shrink-0" />
+                            <h4 className="text-sm sm:text-base font-semibold text-[#1A2620] dark:text-[#EDF2EE]">
+                              {isEn ? 'Home Feature Shortcuts Hub' : 'ศูนย์รวมฟีเจอร์ (หน้าหลัก)'}
+                            </h4>
+                          </div>
+                          <p className="text-xs text-[#5E6B63] dark:text-[#98A69D] leading-relaxed">
+                            {isEn
+                              ? 'Shows 5 shortcut menus on Home plus "More" always fixed in slot 6.'
+                              : 'แสดงเมนูลัด 5 ช่องบนหน้าหลัก และช่องที่ 6 เป็น "เพิ่มเติม" คงที่เสมอ'}
+                          </p>
+                        </div>
+
+                        {/* Mode Toggle: Auto vs Manual */}
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                          <button
+                            type="button"
+                            onClick={() => handleSetMode('auto')}
+                            className={`min-h-[48px] px-3.5 py-2.5 rounded-2xl border text-left transition-colors flex items-start gap-2.5 ${
+                              featureHubPrefs.mode === 'auto'
+                                ? 'bg-[#2F6B4F]/10 dark:bg-[#7AC49D]/15 border-[#2F6B4F] dark:border-[#7AC49D] text-[#1A2620] dark:text-white'
+                                : 'bg-[#FAF8F4] dark:bg-white/5 border-black/10 dark:border-white/10 text-[#5E6B63] dark:text-[#98A69D]'
+                            }`}
+                          >
+                            <Sparkles
+                              className={`w-4 h-4 mt-0.5 shrink-0 ${
+                                featureHubPrefs.mode === 'auto'
+                                  ? 'text-[#2F6B4F] dark:text-[#7AC49D]'
+                                  : ''
+                              }`}
+                            />
+                            <div className="min-w-0">
+                              <div className="text-xs sm:text-sm font-semibold leading-snug">
+                                {isEn ? 'Auto by usage' : 'อัตโนมัติตามการใช้งาน'}
+                              </div>
+                              <div className="text-[11px] opacity-80 leading-snug mt-0.5">
+                                {isEn
+                                  ? 'Top 5 most-used features'
+                                  : 'จัด 5 เมนูที่ใช้บ่อยที่สุดให้เอง'}
+                              </div>
+                            </div>
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() => handleSetMode('manual')}
+                            className={`min-h-[48px] px-3.5 py-2.5 rounded-2xl border text-left transition-colors flex items-start gap-2.5 ${
+                              featureHubPrefs.mode === 'manual'
+                                ? 'bg-[#2F6B4F]/10 dark:bg-[#7AC49D]/15 border-[#2F6B4F] dark:border-[#7AC49D] text-[#1A2620] dark:text-white'
+                                : 'bg-[#FAF8F4] dark:bg-white/5 border-black/10 dark:border-white/10 text-[#5E6B63] dark:text-[#98A69D]'
+                            }`}
+                          >
+                            <Check
+                              className={`w-4 h-4 mt-0.5 shrink-0 ${
+                                featureHubPrefs.mode === 'manual'
+                                  ? 'text-[#2F6B4F] dark:text-[#7AC49D]'
+                                  : ''
+                              }`}
+                            />
+                            <div className="min-w-0">
+                              <div className="text-xs sm:text-sm font-semibold leading-snug">
+                                {isEn
+                                  ? `Choose manually (max ${MAX_MANUAL_FEATURE_SHORTCUTS})`
+                                  : `เลือกเอง (สูงสุด ${MAX_MANUAL_FEATURE_SHORTCUTS} เมนู)`}
+                              </div>
+                              <div className="text-[11px] opacity-80 leading-snug mt-0.5">
+                                {isEn
+                                  ? 'Pin your exact favorite shortcuts'
+                                  : 'ปักหมุดเมนูที่ต้องการแสดงเอง'}
+                              </div>
+                            </div>
+                          </button>
+                        </div>
+
+                        {featureHubPrefs.mode === 'auto' ? (
+                          <div className="rounded-2xl bg-[#FAF8F4] dark:bg-white/[0.04] border border-black/8 dark:border-white/10 p-3.5 space-y-2.5">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <span className="text-xs font-semibold text-[#1A2620] dark:text-[#EDF2EE]">
+                                {isEn ? 'Current top 5 on Home' : '5 เมนูที่แสดงบนหน้าหลักตอนนี้'}
+                              </span>
+                              {totalTrackedClicks > 0 && (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    resetFeatureUsageCounts();
+                                    setFeatureUsageCounts({});
+                                    notify(
+                                      isEn
+                                        ? 'Shortcut usage stats reset.'
+                                        : 'รีเซ็ตสถิติความถี่การเข้าใช้เมนูแล้ว'
+                                    );
+                                  }}
+                                  className="text-[11px] font-medium text-[#5E6B63] dark:text-[#98A69D] hover:text-[#2F6B4F] dark:hover:text-[#7AC49D] inline-flex items-center gap-1"
+                                >
+                                  <RotateCcw className="w-3 h-3" />
+                                  <span>{isEn ? 'Reset usage stats' : 'รีเซ็ตสถิติการใช้'}</span>
+                                </button>
+                              )}
+                            </div>
+
+                            <div className="flex flex-wrap gap-1.5">
+                              {autoTopIds.map((id, idx) => {
+                                const opt = availableMap.get(id);
+                                if (!opt) return null;
+                                const count = featureUsageCounts[id] || 0;
+                                return (
+                                  <span
+                                    key={id}
+                                    className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 text-xs font-medium text-[#1A2620] dark:text-[#EDF2EE]"
+                                  >
+                                    <span className="text-[10px] font-bold text-[#2F6B4F] dark:text-[#7AC49D]">
+                                      {idx + 1}.
+                                    </span>
+                                    <span aria-hidden="true">{opt.emoji}</span>
+                                    <span>{isEn ? opt.labelEn : opt.labelTh}</span>
+                                    {count > 0 && (
+                                      <span className="text-[10px] text-[#5E6B63] dark:text-[#98A69D]">
+                                        ({count})
+                                      </span>
+                                    )}
+                                  </span>
+                                );
+                              })}
+                              <span className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-black/5 dark:bg-white/10 text-xs font-medium text-[#5E6B63] dark:text-[#C5D1CA]">
+                                <span className="text-[10px] font-bold">6.</span>
+                                <span>{isEn ? 'More (fixed)' : 'เพิ่มเติม (คงที่)'}</span>
+                              </span>
+                            </div>
+                          </div>
+                        ) : (
+                          <div className="space-y-2.5">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <span className="text-xs font-medium text-[#5E6B63] dark:text-[#98A69D]">
+                                {isEn
+                                  ? `Selected ${selectedManualIds.length}/${MAX_MANUAL_FEATURE_SHORTCUTS} · Slot 6 is always "More"`
+                                  : `เลือกแล้ว ${selectedManualIds.length}/${MAX_MANUAL_FEATURE_SHORTCUTS} เมนู · ช่องที่ 6 เป็น "เพิ่มเติม" เสมอ`}
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  const next: FeatureHubPreferences = {
+                                    mode: 'manual',
+                                    manualIds: [...DEFAULT_TOP_SHORTCUT_IDS],
+                                  };
+                                  setFeatureHubPrefs(next);
+                                  saveFeatureHubPreferences(next);
+                                  notify(
+                                    isEn
+                                      ? 'Restored default 5 shortcuts.'
+                                      : 'คืนค่า 5 เมนูลัดเริ่มต้นแล้ว'
+                                  );
+                                }}
+                                className="text-[11px] font-medium text-[#2F6B4F] dark:text-[#7AC49D] hover:underline inline-flex items-center gap-1"
+                              >
+                                <RotateCcw className="w-3 h-3" />
+                                <span>{isEn ? 'Default 5' : 'ค่าเริ่มต้น 5 เมนู'}</span>
+                              </button>
+                            </div>
+
+                            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                              {availableOptions.map((opt) => {
+                                const orderIdx = selectedManualIds.indexOf(opt.id);
+                                const isPicked = orderIdx >= 0;
+                                const isAtMax =
+                                  !isPicked &&
+                                  selectedManualIds.length >= MAX_MANUAL_FEATURE_SHORTCUTS;
+                                return (
+                                  <button
+                                    key={opt.id}
+                                    type="button"
+                                    onClick={() => handleToggleManualFeature(opt.id)}
+                                    className={`min-h-[44px] px-3 py-2 rounded-xl border text-left flex items-center justify-between gap-2 transition-colors ${
+                                      isPicked
+                                        ? 'bg-[#2F6B4F]/10 dark:bg-[#7AC49D]/15 border-[#2F6B4F] dark:border-[#7AC49D] text-[#1A2620] dark:text-white'
+                                        : isAtMax
+                                        ? 'bg-[#FAF8F4]/60 dark:bg-white/[0.02] border-black/8 dark:border-white/8 text-[#5E6B63]/65 dark:text-[#98A69D]/60'
+                                        : 'bg-[#FAF8F4] dark:bg-white/5 border-black/10 dark:border-white/10 text-[#1A2620] dark:text-[#EDF2EE] hover:border-[#2F6B4F]/40'
+                                    }`}
+                                  >
+                                    <span className="inline-flex items-center gap-1.5 min-w-0 text-xs font-semibold">
+                                      <span aria-hidden="true" className="shrink-0">
+                                        {opt.emoji}
+                                      </span>
+                                      <span className="truncate">
+                                        {isEn ? opt.labelEn : opt.labelTh}
+                                      </span>
+                                    </span>
+                                    <span
+                                      className={`w-5 h-5 rounded-full text-[10px] font-bold flex items-center justify-center shrink-0 ${
+                                        isPicked
+                                          ? 'bg-[#2F6B4F] text-white'
+                                          : 'border border-black/15 dark:border-white/20'
+                                      }`}
+                                    >
+                                      {isPicked ? orderIdx + 1 : ''}
+                                    </span>
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })()}
                 </div>
               )}
 
