@@ -22,6 +22,7 @@ import {
   Pin,
   Plus,
   Search,
+  Settings,
   ShoppingCart,
   SlidersHorizontal,
   Star,
@@ -44,6 +45,11 @@ import {
 } from '../data/dimensions';
 import { getLogicalTodayKey } from '../utils/logicalDate';
 import { compressImageFiles } from '../utils/imageAttachment';
+import {
+  deduplicateShoppingItems,
+  mapLocalShoppingItem,
+  type UnifiedShoppingDisplayItem,
+} from '../utils/shoppingMatcher';
 import { EntryEditModal } from './EntryEditModal';
 import type { PageTipId } from '../utils/pageTips';
 import type {
@@ -54,6 +60,7 @@ import type {
   DatabaseFieldType,
   DatabaseTemplateId,
   DatabaseViewMode,
+  FamilyRoom,
   FinanceTransaction,
   FolderDatabaseConfig,
   ShoppingCategory,
@@ -107,6 +114,11 @@ interface NotionNotesWorkspaceProps {
   onToggleShoppingItem?: (id: string) => void;
   onDeleteShoppingItem?: (id: string) => void;
   onClearCheckedShoppingItems?: () => void;
+  familyRoom?: FamilyRoom | null;
+  onAddFamilyHouseItem?: (item: { title: string; kind: 'shopping' | 'meal' }) => Promise<void> | void;
+  onToggleFamilyHouseItem?: (itemId: string) => Promise<void> | void;
+  onDeleteFamilyHouseItem?: (itemId: string) => Promise<void> | void;
+  onOpenFamilyManage?: () => void;
   onAddEntry?: (entry: Omit<BuJoEntry, 'id' | 'createdAt' | 'status'>) => void;
   onUpdateEntry: (
     id: string,
@@ -1101,6 +1113,11 @@ export const NotionNotesWorkspace: React.FC<NotionNotesWorkspaceProps> = ({
   onToggleShoppingItem,
   onDeleteShoppingItem,
   onClearCheckedShoppingItems,
+  familyRoom = null,
+  onAddFamilyHouseItem,
+  onToggleFamilyHouseItem,
+  onDeleteFamilyHouseItem,
+  onOpenFamilyManage,
   onAddEntry,
   onUpdateEntry,
   onToggleEntryDone,
@@ -1310,6 +1327,8 @@ export const NotionNotesWorkspace: React.FC<NotionNotesWorkspaceProps> = ({
   const [shopScope, setShopScope] = useState<ShoppingScope>('personal');
   const [shopLogExpense, setShopLogExpense] = useState(false);
   const [shoppingScopeFilter, setShoppingScopeFilter] = useState<'all' | ShoppingScope>('all');
+  const [famHouseTitle, setFamHouseTitle] = useState('');
+  const [famHouseKind, setFamHouseKind] = useState<'shopping' | 'meal'>('shopping');
 
   useEffect(() => {
     if (initialQuery !== undefined) setSearchQuery(initialQuery);
@@ -1575,29 +1594,63 @@ export const NotionNotesWorkspace: React.FC<NotionNotesWorkspaceProps> = ({
     });
   }, [todoList, entries, folderDatabases, searchQuery, isEn, language]);
 
+  // Single Source of Truth for Shopping List:
+  // Shared items come exclusively from familyRoom.sharedHouseList (when connected),
+  // personal items come from shoppingList (excluding legacy mirrored family copies),
+  // then deduplicated by id + normalized (scope + houseKind + name).
+  const unifiedShoppingList = useMemo<UnifiedShoppingDisplayItem[]>(() => {
+    if (familyRoom) {
+      const sharedItems: UnifiedShoppingDisplayItem[] = (familyRoom.sharedHouseList || []).map(
+        (it) => {
+          const creatorName = (it.createdByName || it.addedByName || '').trim() || undefined;
+          const checkerName = (it.checkedByName || '').trim() || undefined;
+          return {
+            id: it.id,
+            name: it.title,
+            checked: Boolean(it.checked),
+            category: it.kind === 'meal' ? 'food' : 'home',
+            scope: 'family',
+            familyHouseItemId: it.id,
+            createdAt: it.createdAt || new Date().toISOString(),
+            isFamilyHouseItem: true,
+            houseKind: it.kind,
+            addedByName: creatorName,
+            createdByName: creatorName,
+            checkedByName: checkerName,
+          };
+        }
+      );
+      const personalItems = shoppingList
+        .filter((s) => s.scope !== 'family')
+        .map(mapLocalShoppingItem);
+      return deduplicateShoppingItems([...sharedItems, ...personalItems]);
+    }
+    return deduplicateShoppingItems(shoppingList.map(mapLocalShoppingItem));
+  }, [familyRoom, shoppingList]);
+
   const shoppingScopeCounts = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     let all = 0;
     let personal = 0;
     let family = 0;
-    for (const s of shoppingList) {
+    for (const s of unifiedShoppingList) {
       if (q && !s.name.toLowerCase().includes(q)) continue;
       all += 1;
       if (s.scope === 'family') family += 1;
       else personal += 1;
     }
     return { all, personal, family };
-  }, [shoppingList, searchQuery]);
+  }, [unifiedShoppingList, searchQuery]);
 
   const filteredShopping = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    return shoppingList.filter((s) => {
+    return unifiedShoppingList.filter((s) => {
       if (q && !s.name.toLowerCase().includes(q)) return false;
       const itemScope: ShoppingScope = s.scope === 'family' ? 'family' : 'personal';
       if (shoppingScopeFilter !== 'all' && itemScope !== shoppingScopeFilter) return false;
       return true;
     });
-  }, [shoppingList, searchQuery, shoppingScopeFilter]);
+  }, [unifiedShoppingList, searchQuery, shoppingScopeFilter]);
 
   // Search income/expense finance transactions alongside journal notes
   const matchedTransactions = useMemo(() => {
@@ -2579,7 +2632,7 @@ export const NotionNotesWorkspace: React.FC<NotionNotesWorkspaceProps> = ({
                   <ShoppingCart className="w-3.5 h-3.5 shrink-0" />
                   <span>{isEn ? 'Shopping List' : 'ช้อปปิ้งลิสต์'}</span>
                   <span className="font-mono-num opacity-75">
-                    ({shoppingList.filter((s) => !s.checked).length})
+                    ({unifiedShoppingList.filter((s) => !s.checked).length})
                   </span>
                 </button>
               </div>
@@ -3422,6 +3475,96 @@ export const NotionNotesWorkspace: React.FC<NotionNotesWorkspaceProps> = ({
             })}
           </div>
 
+          {/* Shared Household Controls & Quick-Add (shown inside the "ส่วนกลาง" tab only) */}
+          {shoppingScopeFilter === 'family' && familyRoom && (
+            <div className="rounded-2xl bg-gradient-to-br from-[#FFFBF2] via-white to-[#F4FAF6] dark:from-[#221D13]/85 dark:via-[#17211C] dark:to-[#15221B] border border-amber-400/40 p-3.5 space-y-2.5">
+              <div
+                data-senior-stack="true"
+                className="flex flex-wrap items-center justify-between gap-2"
+              >
+                <div className="flex items-center gap-2 min-w-0 flex-1">
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-500/15 text-amber-800 dark:text-amber-300 text-[11px] font-bold shrink-0">
+                    🏠 {isEn ? 'Shared Home' : 'ส่วนกลางบ้าน'}
+                  </span>
+                  <span className="text-xs font-semibold text-[#1A2620] dark:text-[#EDF2EE] truncate">
+                    {isEn ? 'Household Items & Meals' : 'ของใช้ในบ้าน & มื้ออาหาร'}
+                  </span>
+                </div>
+                {onOpenFamilyManage && (
+                  <button
+                    type="button"
+                    onClick={onOpenFamilyManage}
+                    className="min-h-[32px] px-2.5 rounded-xl bg-white/90 dark:bg-[#101714] border border-black/10 dark:border-white/12 text-[11px] font-medium inline-flex items-center justify-center gap-1 hover:border-[#2F6B4F] whitespace-nowrap shrink-0"
+                  >
+                    <Settings className="w-3 h-3 shrink-0" />
+                    <span>{isEn ? 'Manage Home' : 'จัดการบ้านครอบครัว'}</span>
+                  </button>
+                )}
+              </div>
+
+              {onAddFamilyHouseItem && (
+                <form
+                  onSubmit={async (e) => {
+                    e.preventDefault();
+                    if (!famHouseTitle.trim()) return;
+                    await onAddFamilyHouseItem({
+                      title: famHouseTitle.trim(),
+                      kind: famHouseKind,
+                    });
+                    setFamHouseTitle('');
+                  }}
+                  className="flex flex-wrap sm:flex-nowrap items-center gap-2"
+                >
+                  <div className="inline-flex rounded-xl bg-white dark:bg-[#101714] border border-black/10 dark:border-white/12 p-0.5 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => setFamHouseKind('shopping')}
+                      className={`min-h-[32px] px-2.5 rounded-lg text-[11px] font-semibold whitespace-nowrap ${
+                        famHouseKind === 'shopping'
+                          ? 'bg-amber-500 text-white'
+                          : 'text-[#5E6B63] dark:text-[#98A69D]'
+                      }`}
+                    >
+                      🛒 {isEn ? 'Buy' : 'ของใช้'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setFamHouseKind('meal')}
+                      className={`min-h-[32px] px-2.5 rounded-lg text-[11px] font-semibold whitespace-nowrap ${
+                        famHouseKind === 'meal'
+                          ? 'bg-amber-500 text-white'
+                          : 'text-[#5E6B63] dark:text-[#98A69D]'
+                      }`}
+                    >
+                      🍽️ {isEn ? 'Meal' : 'มื้ออาหาร'}
+                    </button>
+                  </div>
+                  <input
+                    type="text"
+                    value={famHouseTitle}
+                    onChange={(e) => setFamHouseTitle(e.target.value)}
+                    placeholder={
+                      famHouseKind === 'shopping'
+                        ? isEn
+                          ? 'Add shared item (e.g., Cat litter, milk)...'
+                          : 'เพิ่มของที่ต้องซื้อเข้าบ้าน เช่น ทรายแมว, ไข่ไก่...'
+                        : isEn
+                        ? 'Add family meal idea (e.g., Shabu tonight)...'
+                        : 'เพิ่มไอเดียมื้ออาหารบ้านเรา เช่น เย็นนี้กินชาบู...'
+                    }
+                    className="flex-1 min-w-[160px] min-h-[36px] px-3 rounded-xl bg-white dark:bg-[#101714] border border-amber-400/40 text-xs sm:text-sm"
+                  />
+                  <button
+                    type="submit"
+                    className="min-h-[36px] px-3.5 rounded-xl bg-[#2F6B4F] hover:bg-[#25573F] text-white text-xs font-semibold whitespace-nowrap shrink-0"
+                  >
+                    + {isEn ? 'Add' : 'เพิ่ม'}
+                  </button>
+                </form>
+              )}
+            </div>
+          )}
+
           {filteredShopping.length === 0 ? (
             <div className="bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 rounded-3xl p-8 text-center space-y-2.5">
               <p className="text-sm font-medium">
@@ -3431,8 +3574,8 @@ export const NotionNotesWorkspace: React.FC<NotionNotesWorkspaceProps> = ({
                     : 'ยังไม่มีช้อปปิ้งลิสต์ส่วนตัว'
                   : shoppingScopeFilter === 'family'
                   ? isEn
-                    ? 'No shared household shopping list items yet'
-                    : 'ยังไม่มีช้อปปิ้งลิสต์ส่วนกลาง (บ้าน)'
+                    ? 'No shared household items yet'
+                    : 'ยังไม่มีรายการของใช้หรือมื้ออาหารส่วนกลาง'
                   : isEn
                   ? 'No shopping list items yet'
                   : 'ยังไม่มีช้อปปิ้งลิสต์'}
@@ -3457,9 +3600,14 @@ export const NotionNotesWorkspace: React.FC<NotionNotesWorkspaceProps> = ({
               {paginatedShopping.map((item) => {
                 const cat = SHOPPING_CATEGORY_META[item.category] || SHOPPING_CATEGORY_META.other;
                 const itemScope: ShoppingScope = item.scope === 'family' ? 'family' : 'personal';
+                const isMealHouseItem = itemScope === 'family' && item.houseKind === 'meal';
                 const scopeBadgeLabel =
                   itemScope === 'family'
-                    ? isEn
+                    ? isMealHouseItem
+                      ? isEn
+                        ? '🍽️ Family Meal'
+                        : '🍽️ มื้ออาหารบ้าน'
+                      : isEn
                       ? '🏠 Household'
                       : '🏠 ของใช้ในบ้าน'
                     : isEn
@@ -3470,8 +3618,41 @@ export const NotionNotesWorkspace: React.FC<NotionNotesWorkspaceProps> = ({
                     ? 'bg-amber-500/14 text-amber-800 dark:text-amber-300 border border-amber-500/25'
                     : 'bg-[#2F6B4F]/10 text-[#2F6B4F] dark:text-[#86CFA9] border border-[#2F6B4F]/20';
                 const showCategorySeparately = !(
-                  itemScope === 'family' && item.category === 'home'
+                  itemScope === 'family' && (item.category === 'home' || isMealHouseItem)
                 );
+                const creatorLabel = (item.createdByName || item.addedByName || '').trim();
+                const checkerLabel = (item.checkedByName || '').trim();
+                const familyAttributionText =
+                  itemScope === 'family'
+                    ? item.checked
+                      ? checkerLabel
+                        ? isEn
+                          ? `Bought by ${checkerLabel}`
+                          : `ซื้อแล้วโดย ${checkerLabel}`
+                        : ''
+                      : creatorLabel
+                      ? isEn
+                        ? `by ${creatorLabel}`
+                        : `โดย ${creatorLabel}`
+                      : ''
+                    : '';
+                const handleToggleItem = () => {
+                  if (item.isFamilyHouseItem && onToggleFamilyHouseItem) {
+                    void onToggleFamilyHouseItem(item.id);
+                  } else {
+                    onToggleShoppingItem?.(item.id);
+                  }
+                };
+                const canDeleteItem = item.isFamilyHouseItem
+                  ? Boolean(onDeleteFamilyHouseItem || onDeleteShoppingItem)
+                  : Boolean(onDeleteShoppingItem);
+                const handleDeleteItem = () => {
+                  if (item.isFamilyHouseItem && onDeleteFamilyHouseItem) {
+                    void onDeleteFamilyHouseItem(item.id);
+                  } else {
+                    onDeleteShoppingItem?.(item.id);
+                  }
+                };
 
                 if (activeViewMode === 'gallery') {
                   return (
@@ -3484,7 +3665,7 @@ export const NotionNotesWorkspace: React.FC<NotionNotesWorkspaceProps> = ({
                       <div className="flex items-start justify-between gap-2">
                         <button
                           type="button"
-                          onClick={() => onToggleShoppingItem?.(item.id)}
+                          onClick={handleToggleItem}
                           className="flex items-start gap-2.5 text-left min-w-0 flex-1"
                         >
                           <span
@@ -3504,10 +3685,10 @@ export const NotionNotesWorkspace: React.FC<NotionNotesWorkspaceProps> = ({
                             {item.name}
                           </span>
                         </button>
-                        {onDeleteShoppingItem && (
+                        {canDeleteItem && (
                           <button
                             type="button"
-                            onClick={() => onDeleteShoppingItem(item.id)}
+                            onClick={handleDeleteItem}
                             aria-label={isEn ? 'Delete' : 'ลบ'}
                             className="p-1.5 rounded-lg text-[#5E6B63] hover:text-rose-600"
                           >
@@ -3516,10 +3697,17 @@ export const NotionNotesWorkspace: React.FC<NotionNotesWorkspaceProps> = ({
                         )}
                       </div>
                       <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
-                        <span
-                          className={`px-2 py-0.5 rounded-lg font-medium whitespace-nowrap ${scopeBadgeClass}`}
-                        >
-                          {scopeBadgeLabel}
+                        <span className="inline-flex items-center gap-1.5 min-w-0 max-w-full">
+                          <span
+                            className={`px-2 py-0.5 rounded-lg font-medium whitespace-nowrap shrink-0 ${scopeBadgeClass}`}
+                          >
+                            {scopeBadgeLabel}
+                          </span>
+                          {familyAttributionText && (
+                            <span className="text-[10px] sm:text-[11px] text-[#7D8A82] dark:text-[#8E9E95] truncate">
+                              · {familyAttributionText}
+                            </span>
+                          )}
                         </span>
                         {showCategorySeparately && (
                           <span className="px-2 py-0.5 rounded-lg bg-[#FAF8F4] dark:bg-white/5 whitespace-nowrap">
@@ -3551,7 +3739,7 @@ export const NotionNotesWorkspace: React.FC<NotionNotesWorkspaceProps> = ({
                     <button
                       type="button"
                       data-no-elderly-wrap="true"
-                      onClick={() => onToggleShoppingItem?.(item.id)}
+                      onClick={handleToggleItem}
                       className="flex items-start gap-3 min-w-0 flex-1 text-left"
                     >
                       <span
@@ -3573,10 +3761,17 @@ export const NotionNotesWorkspace: React.FC<NotionNotesWorkspaceProps> = ({
                           {item.quantity ? ` (${item.quantity})` : ''}
                         </div>
                         <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-[#5E6B63] dark:text-[#98A69D] mt-1">
-                          <span
-                            className={`px-2 py-0.5 rounded-md font-medium whitespace-nowrap ${scopeBadgeClass}`}
-                          >
-                            {scopeBadgeLabel}
+                          <span className="inline-flex items-center gap-1.5 min-w-0 max-w-full">
+                            <span
+                              className={`px-2 py-0.5 rounded-md font-medium whitespace-nowrap shrink-0 ${scopeBadgeClass}`}
+                            >
+                              {scopeBadgeLabel}
+                            </span>
+                            {familyAttributionText && (
+                              <span className="text-[10px] sm:text-[11px] text-[#7D8A82] dark:text-[#8E9E95] truncate">
+                                · {familyAttributionText}
+                              </span>
+                            )}
                           </span>
                           {showCategorySeparately && (
                             <span className="whitespace-nowrap">
@@ -3592,10 +3787,10 @@ export const NotionNotesWorkspace: React.FC<NotionNotesWorkspaceProps> = ({
                           ฿{item.estimatedPrice.toLocaleString(isEn ? 'en-US' : 'th-TH')}
                         </span>
                       )}
-                      {onDeleteShoppingItem && (
+                      {canDeleteItem && (
                         <button
                           type="button"
-                          onClick={() => onDeleteShoppingItem(item.id)}
+                          onClick={handleDeleteItem}
                           aria-label={isEn ? 'Delete' : 'ลบ'}
                           className="min-h-[34px] min-w-[34px] rounded-xl flex items-center justify-center text-[#5E6B63] hover:text-rose-600 hover:bg-rose-500/10"
                         >

@@ -447,8 +447,6 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
   const [famCalTitle, setFamCalTitle] = useState('');
   const [famCalTime, setFamCalTime] = useState('18:30');
   const [famCalDate, setFamCalDate] = useState('');
-  const [famHouseTitle, setFamHouseTitle] = useState('');
-  const [famHouseKind, setFamHouseKind] = useState<FamilyHouseListItem['kind']>('shopping');
   const periodEnabled = state.periodSettings?.enabled !== false;
   const [horizon, setHorizon] = useState<HorizonView>(() => {
     if (launchTarget?.horizon) {
@@ -2533,155 +2531,6 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
       {/* SMART JOURNAL ARCHIVE / TO-DO / SHOPPING WORKSPACE */}
       {horizon === 'notes' && (
         <div className="space-y-4">
-          {familyRoom && shareFamilyCalList && (!directView || directView.id === 'shopping') && (
-            <section className="rounded-3xl bg-gradient-to-br from-[#FFFBF2] via-white to-[#F4FAF6] dark:from-[#221D13]/90 dark:via-[#17211C] dark:to-[#15221B] border-2 border-amber-400/45 p-4 space-y-3">
-              <div
-                data-senior-stack="true"
-                className="flex flex-wrap items-center justify-between gap-2"
-              >
-                <div className="flex flex-wrap items-center gap-2 min-w-0 flex-1">
-                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-500/15 text-amber-800 dark:text-amber-300 text-[11px] font-bold shrink-0">
-                    🏠 {isEn ? 'Shared' : 'ส่วนกลาง'}
-                  </span>
-                  <h3 className="text-sm font-bold whitespace-normal break-words leading-snug">
-                    {isEn ? 'Shopping & Meals' : 'ของใช้ & มื้ออาหาร'}
-                  </h3>
-                </div>
-                {onOpenFamilyManage && (
-                  <button
-                    type="button"
-                    onClick={onOpenFamilyManage}
-                    className="min-h-[34px] px-3 rounded-xl bg-white/90 dark:bg-[#101714] border border-black/10 dark:border-white/12 text-[11px] font-medium inline-flex items-center justify-center gap-1 hover:border-[#2F6B4F] whitespace-nowrap shrink-0"
-                  >
-                    <Settings className="w-3 h-3 shrink-0" />
-                    <span>{isEn ? 'Manage Home' : 'จัดการบ้านครอบครัว'}</span>
-                  </button>
-                )}
-              </div>
-
-              {onAddFamilyHouseItem && (
-                <form
-                  onSubmit={async (e) => {
-                    e.preventDefault();
-                    if (!famHouseTitle.trim()) return;
-                    await onAddFamilyHouseItem({
-                      title: famHouseTitle.trim(),
-                      kind: famHouseKind,
-                    });
-                    setFamHouseTitle('');
-                  }}
-                  className="flex flex-wrap sm:flex-nowrap items-center gap-2"
-                >
-                  <div className="inline-flex rounded-xl bg-white dark:bg-[#101714] border border-black/10 dark:border-white/12 p-0.5 shrink-0">
-                    <button
-                      type="button"
-                      onClick={() => setFamHouseKind('shopping')}
-                      className={`min-h-[32px] px-2.5 rounded-lg text-[11px] font-semibold whitespace-nowrap ${
-                        famHouseKind === 'shopping'
-                          ? 'bg-amber-500 text-white'
-                          : 'text-[#5E6B63] dark:text-[#98A69D]'
-                      }`}
-                    >
-                      🛒 {isEn ? 'Buy' : 'ของใช้'}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setFamHouseKind('meal')}
-                      className={`min-h-[32px] px-2.5 rounded-lg text-[11px] font-semibold whitespace-nowrap ${
-                        famHouseKind === 'meal'
-                          ? 'bg-amber-500 text-white'
-                          : 'text-[#5E6B63] dark:text-[#98A69D]'
-                      }`}
-                    >
-                      🍽️ {isEn ? 'Meal' : 'มื้ออาหาร'}
-                    </button>
-                  </div>
-                  <input
-                    type="text"
-                    value={famHouseTitle}
-                    onChange={(e) => setFamHouseTitle(e.target.value)}
-                    placeholder={
-                      famHouseKind === 'shopping'
-                        ? isEn
-                          ? 'Add shared grocery item (e.g., Cat litter, milk)...'
-                          : 'เพิ่มของที่ต้องซื้อเข้าบ้าน เช่น ทรายแมว, ไข่ไก่...'
-                        : isEn
-                        ? 'Add family meal idea (e.g., Shabu tonight)...'
-                        : 'เพิ่มไอเดียมื้ออาหารบ้านเรา เช่น เย็นนี้กินชาบู...'
-                    }
-                    className="flex-1 min-w-[160px] min-h-[38px] px-3 rounded-xl bg-white dark:bg-[#101714] border border-amber-400/40 text-xs sm:text-sm"
-                  />
-                  <button
-                    type="submit"
-                    className="min-h-[38px] px-3.5 rounded-xl bg-[#2F6B4F] hover:bg-[#25573F] text-white text-xs font-semibold whitespace-nowrap shrink-0"
-                  >
-                    + {isEn ? 'Add' : 'เพิ่ม'}
-                  </button>
-                </form>
-              )}
-
-              {(familyRoom.sharedHouseList || []).length === 0 ? (
-                <p className="text-xs text-[#5E6B63] dark:text-[#98A69D]">
-                  {isEn
-                    ? 'Shared house list is empty — add groceries or dinner plans for everyone!'
-                    : 'ยังไม่มีรายการของใช้หรือมื้ออาหารส่วนกลาง พิมพ์เพิ่มด้านบนเพื่อช่วยกันจดได้เลย'}
-                </p>
-              ) : (
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
-                  {(familyRoom.sharedHouseList || []).map((item) => (
-                    <div
-                      key={item.id}
-                      data-no-elderly-wrap="true"
-                      className="rounded-xl bg-white/90 dark:bg-[#101714]/80 border border-amber-400/30 px-2.5 py-2.5 flex items-start justify-between gap-2"
-                    >
-                      <button
-                        type="button"
-                        data-no-elderly-wrap="true"
-                        onClick={() => onToggleFamilyHouseItem && void onToggleFamilyHouseItem(item.id)}
-                        className="flex items-start gap-2 min-w-0 flex-1 text-left"
-                      >
-                        <span
-                          className={`w-5 h-5 mt-0.5 rounded-md border flex items-center justify-center shrink-0 text-[11px] ${
-                            item.checked
-                              ? 'bg-[#2F6B4F] border-[#2F6B4F] text-white'
-                              : 'border-amber-500/50 bg-amber-500/5'
-                          }`}
-                        >
-                          {item.checked ? '✓' : ''}
-                        </span>
-                        <span className="text-xs shrink-0 mt-0.5">
-                          {item.kind === 'meal' ? '🍽️' : '🛒'}
-                        </span>
-                        <span
-                          className={`flex-1 min-w-0 text-xs sm:text-sm whitespace-normal break-words leading-snug ${
-                            item.checked ? 'line-through opacity-55' : 'font-medium'
-                          }`}
-                        >
-                          {item.title}
-                        </span>
-                      </button>
-                      <div className="flex items-center gap-1 shrink-0">
-                        <span className="text-[10px] text-[#5E6B63] dark:text-[#98A69D] hidden sm:inline">
-                          {item.addedByName}
-                        </span>
-                        {onDeleteFamilyHouseItem && (
-                          <button
-                            type="button"
-                            onClick={() => void onDeleteFamilyHouseItem(item.id)}
-                            aria-label={isEn ? 'Remove shared item' : 'ลบรายการส่วนกลาง'}
-                            className="p-1 rounded-lg text-[#5E6B63] hover:text-rose-600 hover:bg-rose-500/10"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
-                        )}
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </section>
-          )}
-
           <NotionNotesWorkspace
             directFeatureMode={Boolean(
               directView &&
@@ -2709,6 +2558,11 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
             onToggleShoppingItem={onToggleShoppingItem}
             onDeleteShoppingItem={onDeleteShoppingItem}
             onClearCheckedShoppingItems={onClearCheckedShoppingItems}
+            familyRoom={shareFamilyCalList ? familyRoom : null}
+            onAddFamilyHouseItem={onAddFamilyHouseItem}
+            onToggleFamilyHouseItem={onToggleFamilyHouseItem}
+            onDeleteFamilyHouseItem={onDeleteFamilyHouseItem}
+            onOpenFamilyManage={onOpenFamilyManage}
             onAddEntry={onAddBuJoEntry}
             onUpdateEntry={onUpdateBuJoEntry}
             onToggleEntryDone={(id, nextDone) => onUpdateBuJoStatus(id, nextDone ? 'done' : 'open')}

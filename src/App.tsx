@@ -59,11 +59,13 @@ import { clearDemoMilestoneState } from './utils/sisterMessageEngine';
 import { HAS_SELECTED_INITIAL_FONT_KEY, useJournalStore } from './hooks/useJournalStore';
 import { computeMilestones } from './utils/milestones';
 import {
+  getFamilyGoalPeriodStatus,
   getGoalPeriodStatus,
   getSmartGoalStep,
   isDailySingleCheckDoneToday,
   shouldRemindGoal,
 } from './utils/goalPeriod';
+import { doesExpenseMatchShoppingItem } from './utils/shoppingMatcher';
 import { detectAdaptiveEmotionalTone } from './utils/sisterPsychology';
 import { ENABLE_GOOGLE_FIT_UI } from './utils/featureFlags';
 import {
@@ -221,10 +223,24 @@ import type {
   FamilyMemberProfile,
   FamilyRoom,
   FamilySharedGoal,
+  FinanceTransaction,
   Goal,
   LifeDimension,
   SecretCatId,
 } from './types/journal';
+
+function isNonGoalReminderEntryType(type?: BuJoEntryType): boolean {
+  return type === 'event' || type === 'task' || type === 'priority';
+}
+
+function formatCheckedShoppingNote(matchedNames: string[], isEn: boolean): string | undefined {
+  if (!matchedNames.length) return undefined;
+  const quoted = matchedNames.slice(0, 2).map((n) => `"${n}"`).join(', ');
+  const extra = matchedNames.length > 2 ? ` +${matchedNames.length - 2}` : '';
+  return isEn
+    ? `Checked ${quoted}${extra} in Shopping List`
+    : `ติ๊ก ${quoted}${extra} ในช้อปปิ้งลิสต์แล้ว`;
+}
 
 type MainTab = 'dashboard' | 'goals' | 'planner' | 'garden' | 'more';
 
@@ -772,7 +788,7 @@ export default function App() {
     [scrollToTopImmediate]
   );
 
-  // Unified Global Toast Notification (single-slot override, monotonic unique key, optional quick-jump action)
+  // Unified Global Toast Notification (single-slot override, monotonic unique key, optional single quick-jump action)
   const [toastMessage, setToastMessage] = useState<{
     id: string;
     title: string;
@@ -782,10 +798,167 @@ export default function App() {
   } | null>(null);
   const [toastFading, setToastFading] = useState(false);
   const toastSeqRef = useRef(0);
+  const activeFamilyRoomRef = useRef<FamilyRoom | null>(null);
+  const cloudFamilyRoomRef = useRef<FamilyRoom | null>(null);
+  const isFamilyCloudModeRef = useRef<boolean>(false);
+  const effectiveFamilyUidRef = useRef<string>('');
+
+  const resolveShortFamilyMemberName = useCallback(
+    (room: FamilyRoom | null, uid: string, fallbackName?: string): string => {
+      const raw = (room?.members?.[uid]?.displayName || fallbackName || '').trim();
+      if (!raw) return '';
+      const short = raw.includes('@') ? raw.split('@')[0].trim() : raw;
+      return short.slice(0, 24);
+    },
+    []
+  );
+  const recentDirectSaveRef = useRef<{
+    at: number;
+    extraDetail?: string;
+    timerId?: number;
+  } | null>(null);
   const prevTotalFishRef = useRef<number | null>(null);
   const suppressFishToastUntilRef = useRef<number>(0);
   const [revealFishBonus, setRevealFishBonus] = useState<number>(0);
   const autoSyncedStepSigRef = useRef<string>('');
+
+  const autoCheckShoppingListForExpense = useCallback(
+    (expenseTexts: string[]): string[] => {
+      const cleanedTexts = expenseTexts.map((t) => (t || '').trim()).filter(Boolean);
+      if (cleanedTexts.length === 0) return [];
+
+      const matchedNames: string[] = [];
+      const seenNameLower = new Set<string>();
+      const pushMatchedName = (name: string) => {
+        const clean = name.trim();
+        const key = clean.toLowerCase();
+        if (!clean || seenNameLower.has(key)) return;
+        seenNameLower.add(key);
+        matchedNames.push(clean);
+      };
+
+      const cur = latestStateRef.current;
+      const famRoom = activeFamilyRoomRef.current;
+
+      // 1. Check matching unchecked shared Family Space shopping items (and sync to Firestore)
+      if (famRoom && Array.isArray(famRoom.sharedHouseList) && famRoom.sharedHouseList.length > 0) {
+        let changed = false;
+        const matchedHouseIds = new Set<string>();
+        const nowIso = new Date().toISOString();
+        const actorName = resolveShortFamilyMemberName(
+          famRoom,
+          effectiveFamilyUidRef.current,
+          cur.userName
+        );
+        const nextHouseList = famRoom.sharedHouseList.map((fItem) => {
+          if (fItem.checked || fItem.kind !== 'shopping') return fItem;
+          const isMatch = cleanedTexts.some((txt) =>
+            doesExpenseMatchShoppingItem(txt, fItem.title)
+          );
+          if (!isMatch) return fItem;
+          changed = true;
+          matchedHouseIds.add(fItem.id);
+          pushMatchedName(fItem.title);
+          return {
+            ...fItem,
+            checked: true,
+            ...(actorName ? { checkedByName: actorName } : {}),
+            checkedAt: nowIso,
+          };
+        });
+
+        if (changed) {
+          const activeCloudRoom = cloudFamilyRoomRef.current;
+          if (isFamilyCloudModeRef.current && activeCloudRoom) {
+            setCloudFamilyRoom((prev) =>
+              prev ? { ...prev, sharedHouseList: nextHouseList, updatedAt: nowIso } : prev
+            );
+            void persistCloudRoomExtras(activeCloudRoom.roomId, {
+              sharedHouseList: nextHouseList,
+            });
+          } else {
+            setLocalFamilyRoom((prev) =>
+              prev ? { ...prev, sharedHouseList: nextHouseList, updatedAt: nowIso } : prev
+            );
+          }
+          // Also keep any legacy mirrored copy in state.shoppingList synced
+          for (const s of cur.shoppingList || []) {
+            if (
+              !s.checked &&
+              s.scope === 'family' &&
+              ((s.familyHouseItemId && matchedHouseIds.has(s.familyHouseItemId)) ||
+                seenNameLower.has(s.name.trim().toLowerCase()))
+            ) {
+              toggleShoppingItem(s.id);
+            }
+          }
+        }
+      }
+
+      // 2. Check matching unchecked personal shopping items (and legacy family items if no active room)
+      const toggledLocalIds = new Set<string>();
+      for (const s of cur.shoppingList || []) {
+        if (s.checked) continue;
+        if (famRoom && s.scope === 'family') continue;
+        const isMatch = cleanedTexts.some((txt) => doesExpenseMatchShoppingItem(txt, s.name));
+        if (!isMatch || toggledLocalIds.has(s.id)) continue;
+        toggledLocalIds.add(s.id);
+        toggleShoppingItem(s.id);
+        pushMatchedName(s.name);
+      }
+
+      return matchedNames;
+    },
+    [resolveShortFamilyMemberName, setCloudFamilyRoom, setLocalFamilyRoom, toggleShoppingItem]
+  );
+
+  const hasPendingGoalsForReminder = useCallback((): boolean => {
+    const cur = latestStateRef.current;
+    const logicalDayKey = getLogicalTodayKey(cur.customDayStart);
+
+    for (const g of cur.goals) {
+      if (g.trackingEnded || g.completedAt) continue;
+      const status = getGoalPeriodStatus(g, cur.dailyLogs, logicalDayKey);
+      if (!status.isComplete && !isDailySingleCheckDoneToday(g, cur.dailyLogs, logicalDayKey)) {
+        return true;
+      }
+    }
+
+    const famRoom = activeFamilyRoomRef.current;
+    if (famRoom && Array.isArray(famRoom.sharedGoals)) {
+      for (const fg of famRoom.sharedGoals) {
+        if (fg.completed) continue;
+        const famStatus = getFamilyGoalPeriodStatus(fg, logicalDayKey);
+        if (!famStatus.isComplete) {
+          return true;
+        }
+      }
+    }
+
+    return false;
+  }, []);
+
+  const showCompactGoalReminderToast = useCallback(
+    (extraDetail?: string) => {
+      const curLangEn = latestStateRef.current.language === 'en';
+      toastSeqRef.current += 1;
+      const id = `toast-${Date.now()}-${toastSeqRef.current}`;
+      setToastFading(false);
+      setToastMessage({
+        id,
+        title: curLangEn
+          ? 'Saved · Remember to log +1 on your goal for fish 🐟'
+          : 'บันทึกแล้ว · อย่าลืมกด +1 เป้าหมายเพื่อรับปลา 🐟',
+        detail: extraDetail ? `✓ ${extraDetail}` : undefined,
+        variant: 'default',
+        action: {
+          label: curLangEn ? 'Go to Goals' : 'ไปหน้าเป้าหมาย',
+          onClick: () => handleSetActiveTab('goals'),
+        },
+      });
+    },
+    [handleSetActiveTab]
+  );
 
   const showActionToast = useCallback(
     (
@@ -794,12 +967,124 @@ export default function App() {
       variant: 'default' | 'autolink' = 'default',
       action?: { label: string; onClick: () => void }
     ) => {
+      const pendingDirect = recentDirectSaveRef.current;
+      if (variant === 'default' && pendingDirect && Date.now() - pendingDirect.at <= 120) {
+        if (pendingDirect.timerId !== undefined) {
+          window.clearTimeout(pendingDirect.timerId);
+        }
+        recentDirectSaveRef.current = null;
+        if (hasPendingGoalsForReminder()) {
+          showCompactGoalReminderToast(pendingDirect.extraDetail);
+          return;
+        }
+        if (pendingDirect.extraDetail) {
+          const mergedDetail = detail
+            ? `${detail} · ${pendingDirect.extraDetail}`
+            : pendingDirect.extraDetail;
+          toastSeqRef.current += 1;
+          const id = `toast-${Date.now()}-${toastSeqRef.current}`;
+          setToastFading(false);
+          setToastMessage({ id, title, detail: mergedDetail, variant, action });
+          return;
+        }
+      }
       toastSeqRef.current += 1;
       const id = `toast-${Date.now()}-${toastSeqRef.current}`;
       setToastFading(false);
       setToastMessage({ id, title, detail, variant, action });
     },
-    []
+    [hasPendingGoalsForReminder, showCompactGoalReminderToast]
+  );
+
+  const showSaveWithGoalReminderToast = useCallback(
+    (
+      saveSummary: string,
+      saveDetail?: string,
+      action?: { label: string; onClick: () => void },
+      skipGoalReminder = false,
+      checkedShoppingNote?: string
+    ) => {
+      if (recentDirectSaveRef.current?.timerId !== undefined) {
+        window.clearTimeout(recentDirectSaveRef.current.timerId);
+      }
+      recentDirectSaveRef.current = null;
+      if (!skipGoalReminder && hasPendingGoalsForReminder()) {
+        showCompactGoalReminderToast(checkedShoppingNote);
+        return;
+      }
+      const mergedDetail = checkedShoppingNote
+        ? saveDetail
+          ? `${saveDetail} · ${checkedShoppingNote}`
+          : checkedShoppingNote
+        : saveDetail;
+      showActionToast(saveSummary, mergedDetail, 'default', action);
+    },
+    [hasPendingGoalsForReminder, showActionToast, showCompactGoalReminderToast]
+  );
+
+  const scheduleDirectSaveGoalReminder = useCallback(
+    (extraDetail?: string) => {
+      if (recentDirectSaveRef.current?.timerId !== undefined) {
+        window.clearTimeout(recentDirectSaveRef.current.timerId);
+      }
+      const token = {
+        at: Date.now(),
+        extraDetail,
+        timerId: undefined as number | undefined,
+      };
+      token.timerId = window.setTimeout(() => {
+        if (recentDirectSaveRef.current !== token) return;
+        recentDirectSaveRef.current = null;
+        if (hasPendingGoalsForReminder()) {
+          showCompactGoalReminderToast(token.extraDetail);
+        } else if (token.extraDetail) {
+          const curLangEn = latestStateRef.current.language === 'en';
+          showActionToast(
+            curLangEn ? 'Saved' : 'บันทึกเรียบร้อยแล้ว',
+            token.extraDetail
+          );
+        }
+      }, 45);
+      recentDirectSaveRef.current = token;
+    },
+    [hasPendingGoalsForReminder, showActionToast, showCompactGoalReminderToast]
+  );
+
+  const handleAddBuJoEntryWithReminder = useCallback(
+    (entry: Omit<BuJoEntry, 'id' | 'createdAt' | 'status'>) => {
+      const saved = addBuJoEntry(entry);
+      const checkedNames =
+        saved.expenseAmount && saved.expenseAmount > 0
+          ? autoCheckShoppingListForExpense([entry.content, saved.expenseCategory || ''])
+          : [];
+      const checkedNote = formatCheckedShoppingNote(
+        checkedNames,
+        latestStateRef.current.language === 'en'
+      );
+      if (!isNonGoalReminderEntryType(entry.type) || checkedNote) {
+        scheduleDirectSaveGoalReminder(checkedNote);
+      }
+      return saved;
+    },
+    [addBuJoEntry, autoCheckShoppingListForExpense, scheduleDirectSaveGoalReminder]
+  );
+
+  const handleAddTransactionWithReminder = useCallback(
+    (tx: Omit<FinanceTransaction, 'id'>) => {
+      addTransaction(tx);
+      const checkedNames =
+        tx.type === 'expense'
+          ? autoCheckShoppingListForExpense([tx.note || '', tx.category || ''])
+          : [];
+      const checkedNote = formatCheckedShoppingNote(
+        checkedNames,
+        latestStateRef.current.language === 'en'
+      );
+      if (!tx.linkedGoalId || checkedNote) {
+        scheduleDirectSaveGoalReminder(checkedNote);
+      }
+    },
+    [addTransaction, autoCheckShoppingListForExpense, scheduleDirectSaveGoalReminder]
   );
 
   const dismissActionToast = useCallback(() => {
@@ -1031,12 +1316,16 @@ export default function App() {
   const activeFamilyRoom: FamilyRoom | null = cloudUser
     ? cloudFamilyRoom || state.localFamilyRoom || null
     : state.localFamilyRoom || null;
+  activeFamilyRoomRef.current = activeFamilyRoom;
+  cloudFamilyRoomRef.current = cloudFamilyRoom;
   const isFamilyCloudMode = Boolean(cloudUser && cloudFamilyRoom);
+  isFamilyCloudModeRef.current = isFamilyCloudMode;
   const guestFamilyUid = useMemo(
     () => state.guestUserId || getOrCreateGuestUserId(),
     [state.guestUserId]
   );
   const effectiveFamilyUid = cloudUser?.uid || guestFamilyUid;
+  effectiveFamilyUidRef.current = effectiveFamilyUid;
   const effectiveFamilyPrivacy = useMemo(
     () => ({
       ...DEFAULT_FAMILY_PRIVACY,
@@ -1847,34 +2136,42 @@ export default function App() {
   const handleAddFamilyHouseItem = useCallback(
     async (item: { title: string; kind: 'shopping' | 'meal' }) => {
       if (!activeFamilyRoom) return;
-      const authorName =
-        activeFamilyRoom.members?.[effectiveFamilyUid]?.displayName ||
-        state.userName ||
-        (state.language === 'en' ? 'Family Member' : 'สมาชิกบ้าน');
+      const cleanTitle = item.title.trim().slice(0, 100);
+      if (!cleanTitle) return;
+      const normTitle = cleanTitle.toLowerCase();
+      const existingList = activeFamilyRoom.sharedHouseList || [];
+      // Deduplicate: avoid adding duplicate unchecked shared item with the same title & kind
+      if (
+        existingList.some(
+          (it) => !it.checked && it.kind === item.kind && it.title.trim().toLowerCase() === normTitle
+        )
+      ) {
+        return;
+      }
+      const authorName = resolveShortFamilyMemberName(
+        activeFamilyRoom,
+        effectiveFamilyUid,
+        state.userName
+      );
+      const nowIso = new Date().toISOString();
       const newItem: FamilyHouseListItem = {
         id: `fhouse_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 5)}`,
-        title: item.title.trim().slice(0, 100),
+        title: cleanTitle,
         kind: item.kind,
         checked: false,
-        addedByName: authorName,
-        createdAt: new Date().toISOString(),
+        ...(authorName ? { addedByName: authorName, createdByName: authorName } : {}),
+        createdAt: nowIso,
       };
-      const nextList = [newItem, ...(activeFamilyRoom.sharedHouseList || [])].slice(0, 80);
+      const nextList = [newItem, ...existingList].slice(0, 80);
       if (isFamilyCloudMode && cloudFamilyRoom) {
+        setCloudFamilyRoom((prev) =>
+          prev ? { ...prev, sharedHouseList: nextList, updatedAt: nowIso } : prev
+        );
         await persistCloudRoomExtras(cloudFamilyRoom.roomId, { sharedHouseList: nextList });
       } else {
         setLocalFamilyRoom((prev) =>
-          prev ? { ...prev, sharedHouseList: nextList, updatedAt: new Date().toISOString() } : prev
+          prev ? { ...prev, sharedHouseList: nextList, updatedAt: nowIso } : prev
         );
-      }
-      // Single Source of Truth: mirror shared family shopping item into state.shoppingList (scope: 'family')
-      if (item.kind === 'shopping' && newItem.title) {
-        addShoppingItem({
-          name: newItem.title,
-          category: 'home',
-          scope: 'family',
-          familyHouseItemId: newItem.id,
-        });
       }
     },
     [
@@ -1882,10 +2179,10 @@ export default function App() {
       cloudFamilyRoom,
       effectiveFamilyUid,
       isFamilyCloudMode,
+      resolveShortFamilyMemberName,
+      setCloudFamilyRoom,
       setLocalFamilyRoom,
       state.userName,
-      state.language,
-      addShoppingItem,
     ]
   );
 
@@ -1895,35 +2192,59 @@ export default function App() {
       const targetHouseItem = (activeFamilyRoom.sharedHouseList || []).find(
         (it) => it.id === itemId
       );
-      const nextList = (activeFamilyRoom.sharedHouseList || []).map((it) =>
-        it.id === itemId ? { ...it, checked: !it.checked } : it
+      if (!targetHouseItem) return;
+      const nowIso = new Date().toISOString();
+      const actorName = resolveShortFamilyMemberName(
+        activeFamilyRoom,
+        effectiveFamilyUid,
+        state.userName
       );
+      const nextList = (activeFamilyRoom.sharedHouseList || []).map((it) => {
+        if (it.id !== itemId) return it;
+        const nextChecked = !it.checked;
+        if (nextChecked) {
+          return {
+            ...it,
+            checked: true,
+            ...(actorName ? { checkedByName: actorName } : {}),
+            checkedAt: nowIso,
+          };
+        }
+        const { checkedByName: _ignoredChecker, checkedAt: _ignoredAt, ...rest } = it;
+        return { ...rest, checked: false };
+      });
       if (isFamilyCloudMode && cloudFamilyRoom) {
+        setCloudFamilyRoom((prev) =>
+          prev ? { ...prev, sharedHouseList: nextList, updatedAt: nowIso } : prev
+        );
         await persistCloudRoomExtras(cloudFamilyRoom.roomId, { sharedHouseList: nextList });
       } else {
         setLocalFamilyRoom((prev) =>
-          prev ? { ...prev, sharedHouseList: nextList, updatedAt: new Date().toISOString() } : prev
+          prev ? { ...prev, sharedHouseList: nextList, updatedAt: nowIso } : prev
         );
       }
-      if (targetHouseItem?.kind === 'shopping') {
-        const linked = (state.shoppingList || []).find(
+      // Clean up any legacy local mirrored copies in state.shoppingList so they never drift out of sync
+      if (targetHouseItem.kind === 'shopping') {
+        const legacyCopies = (state.shoppingList || []).filter(
           (s) =>
-            s.familyHouseItemId === itemId ||
-            (s.scope === 'family' &&
+            s.scope === 'family' &&
+            (s.familyHouseItemId === itemId ||
               s.name.trim().toLowerCase() === targetHouseItem.title.trim().toLowerCase())
         );
-        if (linked && linked.checked === targetHouseItem.checked) {
-          toggleShoppingItem(linked.id);
-        }
+        legacyCopies.forEach((copy) => deleteShoppingItem(copy.id));
       }
     },
     [
       activeFamilyRoom,
       cloudFamilyRoom,
+      effectiveFamilyUid,
       isFamilyCloudMode,
+      resolveShortFamilyMemberName,
+      setCloudFamilyRoom,
       setLocalFamilyRoom,
+      state.userName,
       state.shoppingList,
-      toggleShoppingItem,
+      deleteShoppingItem,
     ]
   );
 
@@ -1933,79 +2254,126 @@ export default function App() {
       const targetHouseItem = (activeFamilyRoom.sharedHouseList || []).find(
         (it) => it.id === itemId
       );
+      const nowIso = new Date().toISOString();
       const nextList = (activeFamilyRoom.sharedHouseList || []).filter((it) => it.id !== itemId);
       if (isFamilyCloudMode && cloudFamilyRoom) {
+        setCloudFamilyRoom((prev) =>
+          prev ? { ...prev, sharedHouseList: nextList, updatedAt: nowIso } : prev
+        );
         await persistCloudRoomExtras(cloudFamilyRoom.roomId, { sharedHouseList: nextList });
       } else {
         setLocalFamilyRoom((prev) =>
-          prev ? { ...prev, sharedHouseList: nextList, updatedAt: new Date().toISOString() } : prev
+          prev ? { ...prev, sharedHouseList: nextList, updatedAt: nowIso } : prev
         );
       }
       if (targetHouseItem?.kind === 'shopping') {
-        const linked = (state.shoppingList || []).find(
+        const legacyCopies = (state.shoppingList || []).filter(
           (s) =>
-            s.familyHouseItemId === itemId ||
-            (s.scope === 'family' &&
+            s.scope === 'family' &&
+            (s.familyHouseItemId === itemId ||
               s.name.trim().toLowerCase() === targetHouseItem.title.trim().toLowerCase())
         );
-        if (linked) {
-          deleteShoppingItem(linked.id);
-        }
+        legacyCopies.forEach((copy) => deleteShoppingItem(copy.id));
       }
     },
     [
       activeFamilyRoom,
       cloudFamilyRoom,
       isFamilyCloudMode,
+      setCloudFamilyRoom,
       setLocalFamilyRoom,
       state.shoppingList,
       deleteShoppingItem,
     ]
   );
 
-  // Unified Shopping List actions: keep state.shoppingList (scope: 'family') in sync with Family Space sharedHouseList
+  // Unified Shopping List actions: Single Source of Truth
+  // - Family scope (when activeFamilyRoom exists) lives exclusively in activeFamilyRoom.sharedHouseList
+  // - Personal scope lives in state.shoppingList
   const handleUnifiedAddShoppingItem = useCallback(
     (item: Parameters<typeof addShoppingItem>[0]) => {
-      let familyHouseItemId = item.familyHouseItemId;
-      if (item.scope === 'family' && activeFamilyRoom && !familyHouseItemId) {
-        const authorName =
-          activeFamilyRoom.members?.[effectiveFamilyUid]?.displayName ||
-          state.userName ||
-          (state.language === 'en' ? 'Family Member' : 'สมาชิกบ้าน');
-        familyHouseItemId = `fhouse_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 5)}`;
-        const newHouseItem: FamilyHouseListItem = {
-          id: familyHouseItemId,
-          title: item.name.trim().slice(0, 100),
-          kind: 'shopping',
-          checked: Boolean(item.logExpenseNow && item.estimatedPrice && item.estimatedPrice > 0),
-          addedByName: authorName,
-          createdAt: new Date().toISOString(),
-        };
-        const nextList = [newHouseItem, ...(activeFamilyRoom.sharedHouseList || [])].slice(0, 80);
-        if (isFamilyCloudMode && cloudFamilyRoom) {
-          void persistCloudRoomExtras(cloudFamilyRoom.roomId, { sharedHouseList: nextList });
-        } else {
-          setLocalFamilyRoom((prev) =>
-            prev ? { ...prev, sharedHouseList: nextList, updatedAt: new Date().toISOString() } : prev
+      const cleanName = item.name.trim().slice(0, 100);
+      if (!cleanName) return;
+      if (item.scope === 'family' && activeFamilyRoom) {
+        const existingList = activeFamilyRoom.sharedHouseList || [];
+        const normName = cleanName.toLowerCase();
+        const alreadyExists = existingList.some(
+          (it) => !it.checked && it.kind === 'shopping' && it.title.trim().toLowerCase() === normName
+        );
+        if (!alreadyExists) {
+          const authorName = resolveShortFamilyMemberName(
+            activeFamilyRoom,
+            effectiveFamilyUid,
+            state.userName
           );
+          const nowIso = new Date().toISOString();
+          const checkedNow = Boolean(
+            item.logExpenseNow && item.estimatedPrice && item.estimatedPrice > 0
+          );
+          const familyHouseItemId =
+            item.familyHouseItemId ||
+            `fhouse_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 5)}`;
+          const newHouseItem: FamilyHouseListItem = {
+            id: familyHouseItemId,
+            title: cleanName,
+            kind: 'shopping',
+            checked: checkedNow,
+            ...(authorName ? { addedByName: authorName, createdByName: authorName } : {}),
+            ...(checkedNow && authorName ? { checkedByName: authorName } : {}),
+            ...(checkedNow ? { checkedAt: nowIso } : {}),
+            createdAt: nowIso,
+          };
+          const nextList = [newHouseItem, ...existingList].slice(0, 80);
+          if (isFamilyCloudMode && cloudFamilyRoom) {
+            setCloudFamilyRoom((prev) =>
+              prev ? { ...prev, sharedHouseList: nextList, updatedAt: nowIso } : prev
+            );
+            void persistCloudRoomExtras(cloudFamilyRoom.roomId, { sharedHouseList: nextList });
+          } else {
+            setLocalFamilyRoom((prev) =>
+              prev ? { ...prev, sharedHouseList: nextList, updatedAt: nowIso } : prev
+            );
+          }
         }
+        if (item.logExpenseNow && item.estimatedPrice && item.estimatedPrice > 0) {
+          addTransaction({
+            date: getLogicalTodayKey(state.customDayStart),
+            type: 'expense',
+            amount: item.estimatedPrice,
+            category: item.expenseCategory || 'ของใช้ในบ้าน',
+            note: cleanName,
+          });
+        }
+        return;
       }
-      return addShoppingItem({ ...item, familyHouseItemId });
+      return addShoppingItem(item);
     },
     [
       activeFamilyRoom,
       cloudFamilyRoom,
       effectiveFamilyUid,
       isFamilyCloudMode,
+      resolveShortFamilyMemberName,
+      setCloudFamilyRoom,
       setLocalFamilyRoom,
       state.userName,
-      state.language,
+      state.customDayStart,
       addShoppingItem,
+      addTransaction,
     ]
   );
 
   const handleUnifiedToggleShoppingItem = useCallback(
     (itemId: string) => {
+      if (activeFamilyRoom) {
+        const directHouseItem = (activeFamilyRoom.sharedHouseList || []).find(
+          (it) => it.id === itemId
+        );
+        if (directHouseItem) {
+          void handleToggleFamilyHouseItem(itemId);
+          return;
+        }
+      }
       const target = (state.shoppingList || []).find((s) => s.id === itemId);
       toggleShoppingItem(itemId);
       if (target?.scope === 'family' && activeFamilyRoom) {
@@ -2018,14 +2386,33 @@ export default function App() {
               it.title.trim().toLowerCase() === target.name.trim().toLowerCase())
         );
         if (matchedIdx >= 0) {
-          const nextList = houseList.map((it, idx) =>
-            idx === matchedIdx ? { ...it, checked: nextChecked } : it
+          const nowIso = new Date().toISOString();
+          const actorName = resolveShortFamilyMemberName(
+            activeFamilyRoom,
+            effectiveFamilyUid,
+            state.userName
           );
+          const nextList = houseList.map((it, idx) => {
+            if (idx !== matchedIdx) return it;
+            if (nextChecked) {
+              return {
+                ...it,
+                checked: true,
+                ...(actorName ? { checkedByName: actorName } : {}),
+                checkedAt: nowIso,
+              };
+            }
+            const { checkedByName: _ignoredChecker, checkedAt: _ignoredAt, ...rest } = it;
+            return { ...rest, checked: false };
+          });
           if (isFamilyCloudMode && cloudFamilyRoom) {
+            setCloudFamilyRoom((prev) =>
+              prev ? { ...prev, sharedHouseList: nextList, updatedAt: nowIso } : prev
+            );
             void persistCloudRoomExtras(cloudFamilyRoom.roomId, { sharedHouseList: nextList });
           } else {
             setLocalFamilyRoom((prev) =>
-              prev ? { ...prev, sharedHouseList: nextList, updatedAt: new Date().toISOString() } : prev
+              prev ? { ...prev, sharedHouseList: nextList, updatedAt: nowIso } : prev
             );
           }
         }
@@ -2033,16 +2420,30 @@ export default function App() {
     },
     [
       state.shoppingList,
+      state.userName,
       toggleShoppingItem,
       activeFamilyRoom,
       cloudFamilyRoom,
+      effectiveFamilyUid,
       isFamilyCloudMode,
+      resolveShortFamilyMemberName,
+      setCloudFamilyRoom,
       setLocalFamilyRoom,
+      handleToggleFamilyHouseItem,
     ]
   );
 
   const handleUnifiedDeleteShoppingItem = useCallback(
     (itemId: string) => {
+      if (activeFamilyRoom) {
+        const directHouseItem = (activeFamilyRoom.sharedHouseList || []).find(
+          (it) => it.id === itemId
+        );
+        if (directHouseItem) {
+          void handleDeleteFamilyHouseItem(itemId);
+          return;
+        }
+      }
       const target = (state.shoppingList || []).find((s) => s.id === itemId);
       deleteShoppingItem(itemId);
       if (target?.scope === 'family' && activeFamilyRoom) {
@@ -2056,11 +2457,15 @@ export default function App() {
             )
         );
         if (nextList.length !== houseList.length) {
+          const nowIso = new Date().toISOString();
           if (isFamilyCloudMode && cloudFamilyRoom) {
+            setCloudFamilyRoom((prev) =>
+              prev ? { ...prev, sharedHouseList: nextList, updatedAt: nowIso } : prev
+            );
             void persistCloudRoomExtras(cloudFamilyRoom.roomId, { sharedHouseList: nextList });
           } else {
             setLocalFamilyRoom((prev) =>
-              prev ? { ...prev, sharedHouseList: nextList, updatedAt: new Date().toISOString() } : prev
+              prev ? { ...prev, sharedHouseList: nextList, updatedAt: nowIso } : prev
             );
           }
         }
@@ -2072,34 +2477,39 @@ export default function App() {
       activeFamilyRoom,
       cloudFamilyRoom,
       isFamilyCloudMode,
+      setCloudFamilyRoom,
       setLocalFamilyRoom,
+      handleDeleteFamilyHouseItem,
     ]
   );
 
-  // Mirror any incoming cloud Family Space shopping items into state.shoppingList (scope: 'family')
-  useEffect(() => {
-    const sharedShopping = (cloudFamilyRoom?.sharedHouseList || []).filter(
-      (it) => it.kind === 'shopping' && it.title?.trim()
-    );
-    if (sharedShopping.length === 0) return;
-    sharedShopping.forEach((fItem) => {
-      const exists = (state.shoppingList || []).some(
-        (s) =>
-          s.familyHouseItemId === fItem.id ||
-          (s.scope === 'family' &&
-            s.name.trim().toLowerCase() === fItem.title.trim().toLowerCase())
-      );
-      if (!exists) {
-        addShoppingItem({
-          name: fItem.title.trim(),
-          category: 'home',
-          scope: 'family',
-          checked: Boolean(fItem.checked),
-          familyHouseItemId: fItem.id,
-        });
+  const handleUnifiedClearCheckedShoppingItems = useCallback(() => {
+    clearCheckedShoppingItems();
+    if (activeFamilyRoom) {
+      const houseList = activeFamilyRoom.sharedHouseList || [];
+      const nextList = houseList.filter((it) => !it.checked);
+      if (nextList.length !== houseList.length) {
+        const nowIso = new Date().toISOString();
+        if (isFamilyCloudMode && cloudFamilyRoom) {
+          setCloudFamilyRoom((prev) =>
+            prev ? { ...prev, sharedHouseList: nextList, updatedAt: nowIso } : prev
+          );
+          void persistCloudRoomExtras(cloudFamilyRoom.roomId, { sharedHouseList: nextList });
+        } else {
+          setLocalFamilyRoom((prev) =>
+            prev ? { ...prev, sharedHouseList: nextList, updatedAt: nowIso } : prev
+          );
+        }
       }
-    });
-  }, [cloudFamilyRoom?.sharedHouseList, state.shoppingList, addShoppingItem]);
+    }
+  }, [
+    clearCheckedShoppingItems,
+    activeFamilyRoom,
+    cloudFamilyRoom,
+    isFamilyCloudMode,
+    setCloudFamilyRoom,
+    setLocalFamilyRoom,
+  ]);
 
   const handleCareFamilyCat = useCallback(
     async (secretId: SecretCatId, action: 'pet' | 'treat') => {
@@ -4343,7 +4753,7 @@ export default function App() {
             heroCelebrateTick={heroCelebrateTick}
             onWelcomeAllCatsBack={handleWelcomeAllCatsBack}
             onOpenTimeAssistant={openTimeAssistant}
-            onAddBuJoEntry={addBuJoEntry}
+            onAddBuJoEntry={handleAddBuJoEntryWithReminder}
             onCompleteTask={(id) => updateBuJoStatus(id, 'done')}
             onRescheduleTask={(id, targetDate, reminderTime) =>
               rescheduleBuJoEntry(id, targetDate, reminderTime)
@@ -4353,7 +4763,7 @@ export default function App() {
             onSnoozeGoalToday={(goalId) => dismissGoalReminderToday(goalId, todayKey)}
             onUnsnoozeGoalToday={(goalId) => restoreGoalReminderToday(goalId, todayKey)}
             onUpdateDailyLog={(dateKey, patch) => updateDailyLog(dateKey, patch)}
-            onAddTransaction={addTransaction}
+            onAddTransaction={handleAddTransactionWithReminder}
             onPetCat={petCat}
             onFeedCatQuick={(catId) => {
               const targetCat = state.cats.find((c) => c.id === catId);
@@ -4523,7 +4933,7 @@ export default function App() {
               setPlannerDirectView(null);
               handleSetActiveTab(backTab);
             }}
-            onAddBuJoEntry={addBuJoEntry}
+            onAddBuJoEntry={handleAddBuJoEntryWithReminder}
             onUpdateBuJoEntry={updateBuJoEntry}
             onRescheduleBuJoEntry={rescheduleBuJoEntry}
             onAddCustomFolder={addCustomFolder}
@@ -4533,7 +4943,7 @@ export default function App() {
             onDeleteBuJoEntry={deleteBuJoEntry}
             onLogGoalProgress={logGoalProgress}
             onUpdateDailyLog={updateDailyLog}
-            onAddTransaction={addTransaction}
+            onAddTransaction={handleAddTransactionWithReminder}
             onUpdateTransaction={updateTransaction}
             onDeleteTransaction={deleteTransaction}
             onUpdateBudgetSettings={updateBudgetSettings}
@@ -4547,7 +4957,7 @@ export default function App() {
             onUpdateShoppingItem={updateShoppingItem}
             onToggleShoppingItem={handleUnifiedToggleShoppingItem}
             onDeleteShoppingItem={handleUnifiedDeleteShoppingItem}
-            onClearCheckedShoppingItems={clearCheckedShoppingItems}
+            onClearCheckedShoppingItems={handleUnifiedClearCheckedShoppingItems}
             onAddCustomTag={addCustomTag}
             onAddTodoItem={addTodoItem}
             onUpdateTodoItem={updateTodoItem}
@@ -4708,7 +5118,7 @@ export default function App() {
         )}
       </main>
 
-      {/* Unified Global Toast Notification (Auto-dismiss in 2.85s with smooth fade-out, tap anywhere to dismiss; hidden while Cat Reveal Modal is open) */}
+      {/* Unified Global Toast Notification (Compact 1-2 lines, auto-dismiss with smooth fade-out, hidden while Cat Reveal Modal is open) */}
       {toastMessage && !isCatRevealActive && (
         <div
           key={toastMessage.id}
@@ -4735,7 +5145,7 @@ export default function App() {
               {toastMessage.title}
             </div>
             {toastMessage.detail && (
-              <div className="text-[11px] opacity-80 leading-snug mt-0.5 break-words">
+              <div className="text-[11px] opacity-80 leading-snug mt-0.5 break-words line-clamp-1">
                 {toastMessage.detail}
               </div>
             )}
@@ -5471,11 +5881,21 @@ export default function App() {
         onSave={(entry) => {
           const saved = addBuJoEntry(entry);
           const displaySlashDate = entry.date ? entry.date.split('-').reverse().join('/') : entry.date;
-          showActionToast(
+          const skipReminder = isNonGoalReminderEntryType(entry.type);
+          const checkedNames =
+            saved.expenseAmount && saved.expenseAmount > 0
+              ? autoCheckShoppingListForExpense([entry.content, saved.expenseCategory || ''])
+              : [];
+          const checkedNote = formatCheckedShoppingNote(checkedNames, isEn);
+          showSaveWithGoalReminderToast(
             entry.type === 'event'
               ? isEn
                 ? 'Event saved'
-                : 'บันทึกนัดหมายเรียบร้อยแล้ว'
+                : 'บันทึกนัดหมายแล้ว'
+              : entry.type === 'task' || entry.type === 'priority'
+              ? isEn
+                ? 'Task added'
+                : 'เพิ่มรายการแล้ว'
               : isEn
               ? 'Quick note saved'
               : 'บันทึกเรียบร้อยแล้ว',
@@ -5484,22 +5904,25 @@ export default function App() {
               : saved.expenseAmount
               ? isEn
                 ? `Auto-logged ฿${saved.expenseAmount.toLocaleString('en-US')} (${saved.expenseCategory})`
-                : `เพิ่มรายจ่ายวันนี้ ฿${saved.expenseAmount.toLocaleString('th-TH')} (${saved.expenseCategory}) + แท็กอัตโนมัติแล้ว`
-              : saved.tags && saved.tags.length > 0
-              ? saved.tags.map((tg) => `#${tg}`).join(' ')
-              : isEn
-              ? `Added to Diary (${displaySlashDate})`
-              : `เพิ่มเข้าไปในสมุดไดอารี่วันที่ ${displaySlashDate} แล้ว`,
-            'default',
+                : `เพิ่มรายจ่าย ฿${saved.expenseAmount.toLocaleString('th-TH')} (${saved.expenseCategory})`
+              : entry.content.slice(0, 48),
             {
-              label: isEn ? 'View in Diary' : 'ดูในสมุดไดอารี่',
+              label: skipReminder
+                ? isEn
+                  ? 'View list'
+                  : 'ดูรายการ'
+                : isEn
+                ? 'View in Diary'
+                : 'ดูในสมุดไดอารี่',
               onClick: () => {
                 const targetDate = entry.date || todayKey;
                 setPlannerSelectedDate(targetDate);
                 setPlannerLaunchTarget({ horizon: 'day', date: targetDate });
                 handleSetActiveTab('planner');
               },
-            }
+            },
+            skipReminder,
+            checkedNote
           );
         }}
       />
@@ -5510,20 +5933,33 @@ export default function App() {
         onClose={() => setVoiceNoteOpen(false)}
         onErrorToast={(title, detail) => showActionToast(title, detail, 'default')}
         onSave={(entry) => {
-          addBuJoEntry(entry);
+          const saved = addBuJoEntry(entry);
           const targetDate = entry.date || todayKey;
-          showActionToast(
+          const skipReminder = isNonGoalReminderEntryType(entry.type);
+          const checkedNames =
+            saved.expenseAmount && saved.expenseAmount > 0
+              ? autoCheckShoppingListForExpense([entry.content, saved.expenseCategory || ''])
+              : [];
+          const checkedNote = formatCheckedShoppingNote(checkedNames, isEn);
+          showSaveWithGoalReminderToast(
             isEn ? 'Voice note saved' : 'บันทึกด้วยเสียงเรียบร้อยแล้ว',
             entry.content.slice(0, 60),
-            'default',
             {
-              label: isEn ? 'View in Diary' : 'ดูในสมุดไดอารี่',
+              label: skipReminder
+                ? isEn
+                  ? 'View list'
+                  : 'ดูรายการ'
+                : isEn
+                ? 'View in Diary'
+                : 'ดูในสมุดไดอารี่',
               onClick: () => {
                 setPlannerSelectedDate(targetDate);
                 setPlannerLaunchTarget({ horizon: 'day', date: targetDate });
                 handleSetActiveTab('planner');
               },
-            }
+            },
+            skipReminder,
+            checkedNote
           );
         }}
         onSaveBatch={({
@@ -5533,7 +5969,7 @@ export default function App() {
           todoItems = [],
           summaryCategories,
         }) => {
-          entries.forEach((entry) => addBuJoEntry(entry));
+          const savedEntries = entries.map((entry) => addBuJoEntry(entry));
           transactions.forEach((tx) => addTransaction(tx));
           shoppingItems.forEach((item) =>
             handleUnifiedAddShoppingItem({
@@ -5552,6 +5988,17 @@ export default function App() {
               tags: todo.tags,
             })
           );
+
+          const expenseTextsForAutoCheck = [
+            ...transactions
+              .filter((tx) => tx.type === 'expense')
+              .map((tx) => `${tx.note || ''} ${tx.category || ''}`.trim()),
+            ...savedEntries
+              .filter((e) => e.expenseAmount && e.expenseAmount > 0)
+              .map((e) => `${e.content || ''} ${e.expenseCategory || ''}`.trim()),
+          ];
+          const checkedNames = autoCheckShoppingListForExpense(expenseTextsForAutoCheck);
+          const checkedNote = formatCheckedShoppingNote(checkedNames, isEn);
 
           const totalCount =
             entries.length + transactions.length + shoppingItems.length + todoItems.length;
@@ -5583,33 +6030,32 @@ export default function App() {
             entries.length === 0 &&
             shoppingItems.length === 0 &&
             todoItems.length === 0;
+          const hasDiaryMealOrExpense =
+            transactions.length > 0 ||
+            entries.some((e) => !isNonGoalReminderEntryType(e.type));
 
-          showActionToast(
+          showSaveWithGoalReminderToast(
             onlyShopping
               ? isEn
-                ? `Added ${shoppingItems.length} to Shopping List`
-                : `เพิ่มช้อปปิ้งลิสต์แล้ว ${shoppingItems.length} รายการ`
+                ? `Added to Shopping List · ${shoppingItems.length}`
+                : `เพิ่มลงช้อปปิ้งลิสต์แล้ว · ${shoppingItems.length} รายการ`
               : onlyTodo
               ? isEn
-                ? `Added ${todoItems.length} to To-Do List`
-                : `เพิ่ม To-Do List แล้ว ${todoItems.length} รายการ`
+                ? `Added to To-Do · ${todoItems.length}`
+                : `เพิ่มลง To-Do แล้ว · ${todoItems.length} รายการ`
               : isEn
-              ? `Auto-saved ${totalCount} ${totalCount === 1 ? 'item' : 'items'}`
-              : `บันทึกแยกหมวดอัตโนมัติ ${totalCount} รายการ`,
-            breakdown,
-            'default',
+              ? `Saved · ${totalCount} ${totalCount === 1 ? 'item' : 'items'}`
+              : `บันทึกแล้ว · ${totalCount} รายการ`,
+            onlyShopping || onlyTodo ? undefined : breakdown,
             {
-              label: onlyShopping
-                ? isEn
-                  ? 'View Shopping List'
-                  : 'ดูช้อปปิ้งลิสต์'
-                : onlyTodo
-                ? isEn
-                  ? 'View To-Do List'
-                  : 'ดู To-Do List'
-                : isEn
-                ? 'View in Diary'
-                : 'ดูในสมุดไดอารี่',
+              label:
+                onlyShopping || onlyTodo || !hasDiaryMealOrExpense
+                  ? isEn
+                    ? 'View list'
+                    : 'ดูรายการ'
+                  : isEn
+                  ? 'View in Diary'
+                  : 'ดูในสมุดไดอารี่',
               onClick: () => {
                 if (onlyShopping) {
                   openPlannerTarget(
@@ -5634,7 +6080,9 @@ export default function App() {
                   activeTab === 'more' ? 'more' : 'dashboard'
                 );
               },
-            }
+            },
+            !hasDiaryMealOrExpense,
+            checkedNote
           );
         }}
       />
@@ -5649,6 +6097,11 @@ export default function App() {
         onClose={() => setQuickTxOpen(false)}
         onSave={(tx) => {
           addTransaction(tx);
+          const checkedNames =
+            tx.type === 'expense'
+              ? autoCheckShoppingListForExpense([tx.note || '', tx.category || ''])
+              : [];
+          const checkedNote = formatCheckedShoppingNote(checkedNames, isEn);
           const typeLabel =
             tx.type === 'expense'
               ? isEn
@@ -5661,11 +6114,14 @@ export default function App() {
               : isEn
               ? 'Savings'
               : 'เงินออม';
-          showActionToast(
+          showSaveWithGoalReminderToast(
             isEn ? `${typeLabel} saved` : `บันทึก${typeLabel}เรียบร้อยแล้ว`,
             state.privacy.hideFinancialAmounts
               ? tx.note
-              : `${tx.note} · ฿${tx.amount.toLocaleString(isEn ? 'en-US' : 'th-TH')}`
+              : `${tx.note} · ฿${tx.amount.toLocaleString(isEn ? 'en-US' : 'th-TH')}`,
+            undefined,
+            Boolean(tx.linkedGoalId),
+            checkedNote
           );
         }}
         onOpenFullLedger={() => {
@@ -5704,14 +6160,14 @@ export default function App() {
         onToggleRoutineReminder={toggleRoutineReminder}
         onClose={() => setAssistantOpen(false)}
         onToggleFocusDimension={(dim) => toggleFocusDimension(todayKey, dim)}
-        onAddBuJoEntry={addBuJoEntry}
+        onAddBuJoEntry={handleAddBuJoEntryWithReminder}
         onCompleteTask={(id) => updateBuJoStatus(id, 'done')}
         onMigrateTask={(id, tomorrowDate) => updateBuJoStatus(id, 'migrated', tomorrowDate)}
         onRescheduleTask={(id, targetDate, reminderTime) =>
           rescheduleBuJoEntry(id, targetDate, reminderTime)
         }
         onAddExpense={(amount, note, category) =>
-          addTransaction({
+          handleAddTransactionWithReminder({
             date: todayKey,
             type: 'expense',
             amount,
@@ -5719,8 +6175,8 @@ export default function App() {
             category,
           })
         }
-        onAddTransaction={addTransaction}
-        onAddShoppingItem={addShoppingItem}
+        onAddTransaction={handleAddTransactionWithReminder}
+        onAddShoppingItem={handleUnifiedAddShoppingItem}
         onUpdateDailyLog={(patch) => updateDailyLog(todayKey, patch)}
         onLogGoalProgress={(goalId, amount) => logGoalProgress(goalId, amount)}
         onDismissGoalToday={(goalId) => dismissGoalReminderToday(goalId, todayKey)}

@@ -614,7 +614,10 @@ export interface FamilyHouseListItem {
   title: string;
   kind: 'shopping' | 'meal';
   checked: boolean;
-  addedByName: string;
+  addedByName?: string;
+  createdByName?: string;
+  checkedByName?: string;
+  checkedAt?: string;
   createdAt: string;
 }
 
