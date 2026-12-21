@@ -163,7 +163,6 @@ import {
   fetchGoogleCalendarEvents,
   findDriveBackupFile,
   getActiveDriveToken,
-  getAnyActiveWorkspaceToken,
   getCurrentGoogleUserEmail,
   getMissingGoogleClientIdMessage,
   getTokenForEmail,
@@ -2450,11 +2449,6 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
     setNewFolderName('');
     notify(isEn ? `Added folder "${cleaned}".` : `เพิ่มโฟลเดอร์ "${cleaned}" เรียบร้อยแล้ว`);
   };
-
-  const hasAnyLock = Boolean(
-    (safePrivacy.biometricEnabled && safePrivacy.biometricCredentialId) ||
-      (safePrivacy.pinEnabled && safePrivacy.pinHash)
-  );
 
   const currentFontSize: 'normal' | 'elderly' = normalizeAppFontSize(state.fontSize);
   const currentPlannerDefaultView: PlannerDefaultView = state.plannerDefaultView || 'day';
@@ -7232,10 +7226,15 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                               const logicalTodayKey = getLogicalTodayKey(state.customDayStart);
                               const isTodayFresh = mem.todayDate
                                 ? mem.todayDate === logicalTodayKey
-                                : Boolean(
-                                    mem.lastActiveAt &&
-                                      mem.lastActiveAt.slice(0, 10) === logicalTodayKey
-                                  );
+                                : (() => {
+                                    if (!mem.lastActiveAt) return false;
+                                    const parsed = new Date(mem.lastActiveAt);
+                                    if (Number.isNaN(parsed.getTime())) return false;
+                                    return (
+                                      getLogicalTodayKey(state.customDayStart, parsed) ===
+                                      logicalTodayKey
+                                    );
+                                  })();
                               const moodEmoji =
                                 mem.privacy?.shareMood && isTodayFresh && mem.todayMoodScore
                                   ? ['', '🌧️', '🥺', '😌', '😊', '🥰'][mem.todayMoodScore]

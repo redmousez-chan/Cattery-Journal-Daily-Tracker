@@ -15,11 +15,9 @@ import {
   ChevronDown,
   ChevronRight,
   ChevronUp,
-  Clock3,
   CloudSun,
   Eye,
   EyeOff,
-  Fish,
   Flower2,
   FolderKanban,
   Gem,
@@ -49,7 +47,6 @@ import {
   JOURNAL_CATEGORY_THEMES,
   MOOD_META,
   SUB_EMOTION_GROUPS,
-  formatLocalDateKey,
   formatSubEmotionLabel,
   getCanonicalCatDimension,
   getCatAgeStageFromProgress,
@@ -112,8 +109,6 @@ import {
   getSisterConversation,
 } from '../utils/sisterPsychology';
 import { buildHomeSisterTeaser } from '../utils/sisterMessageEngine';
-import { UnifiedSwipeCard } from './UnifiedSwipeCard';
-import { UnifiedGoalCard } from './UnifiedGoalCard';
 import { HomeGoalQuickModal, type HomeGoalModalTarget } from './HomeGoalQuickModal';
 import { TodayGoalsDeck, type TodayGoalDeckItem } from './TodayGoalsDeck';
 import { FamilyCareCompactCard } from './FamilyMemberStatusWidgets';
@@ -374,14 +369,6 @@ const SleepingCatOnPillowIllustration: React.FC<{ className?: string }> = ({ cla
   </svg>
 );
 
-function getNextMondayKey(base: Date): string {
-  const d = new Date(base);
-  const day = d.getDay();
-  const delta = day === 0 ? 1 : 8 - day;
-  d.setDate(d.getDate() + delta);
-  return formatLocalDateKey(d);
-}
-
 function getOneTapHabitStep(goal: Goal, periodTarget?: number): number {
   const effectiveTarget =
     periodTarget ??
@@ -408,14 +395,10 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   state,
   customizeMode,
   onExitCustomizeMode,
-  alertedCats = [],
   heroCelebrateTick = 0,
   onWelcomeAllCatsBack,
   onOpenTimeAssistant,
   onAddBuJoEntry,
-  onCompleteTask,
-  onRescheduleTask,
-  onAwardTaskXp,
   onLogGoalProgress,
   onSnoozeGoalToday,
   onUnsnoozeGoalToday,
@@ -473,13 +456,6 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     }
   }, []);
 
-  // Today's Focus states
-  const [addingTaskOpen, setAddingTaskOpen] = useState(false);
-  const [newTaskTitle, setNewTaskTitle] = useState('');
-  const [xpPopId, setXpPopId] = useState<number | null>(null);
-  const [rescheduleTaskId, setRescheduleTaskId] = useState<string | null>(null);
-  const [customRescheduleDate, setCustomRescheduleDate] = useState('');
-
   // Quick Habit confirmation + cat reward banner
   const [habitConfirm, setHabitConfirm] = useState<{
     id: number;
@@ -497,8 +473,6 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   } | null>(null);
   const habitConfirmTimerRef = useRef<number | null>(null);
   const animSeqRef = useRef<number>(0);
-  const [showClearedHabits, setShowClearedHabits] = useState(false);
-  const [showRemainingHabits, setShowRemainingHabits] = useState(false);
   const [showGoalsDuringRest, setShowGoalsDuringRest] = useState(false);
   const [locallyDoneFamilyGoalIds, setLocallyDoneFamilyGoalIds] = useState<string[]>([]);
 
@@ -574,10 +548,6 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   const periodSchedule = normalizeTimePeriodSchedule(state.timePeriodSchedule);
   const todayDate = getLogicalTodayDate(state.customDayStart, nowDate);
   const todayKey = getLogicalTodayKey(state.customDayStart, nowDate);
-  const tomorrowDate = new Date(todayDate);
-  tomorrowDate.setDate(tomorrowDate.getDate() + 1);
-  const tomorrowKey = formatLocalDateKey(tomorrowDate);
-  const nextMondayKey = getNextMondayKey(todayDate);
   const currentPeriod = detectCurrentTimePeriod(nowDate, periodSchedule, state.customDayStart);
   const isLateNight = isInLateNightCarryover(state.customDayStart, nowDate);
 
@@ -631,18 +601,6 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     () =>
       activeGoals.filter((g) => getGoalPeriodStatus(g, state.dailyLogs, todayKey).isComplete),
     [activeGoals, state.dailyLogs, todayKey]
-  );
-
-  const snoozedHabitsList = useMemo(
-    () =>
-      activeGoals.filter((g) => {
-        const status = getGoalPeriodStatus(g, state.dailyLogs, todayKey);
-        return (
-          !status.isComplete &&
-          isGoalSnoozedForToday(g, state.dailyLogs, todayKey, state.snoozedGoalsUntil)
-        );
-      }),
-    [activeGoals, state.dailyLogs, state.snoozedGoalsUntil, todayKey]
   );
 
   const pendingHabitsList = useMemo(() => {
@@ -959,41 +917,6 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   );
 
   // Handlers
-  const handleCompleteFocusTask = (task: BuJoEntry) => {
-    onCompleteTask(task.id);
-    onAwardTaskXp(10);
-    animSeqRef.current += 1;
-    const burst = Date.now() * 1000 + (animSeqRef.current % 1000);
-    setXpPopId(burst);
-    window.setTimeout(() => {
-      setXpPopId((prev) => (prev === burst ? null : prev));
-    }, 1500);
-    onActionToast?.(
-      isEn
-        ? '+10 Bond Points sent to your cat!'
-        : 'เสร็จแล้ว! ส่ง +10 แต้มความผูกพันให้น้องแมวแล้ว',
-      task.content
-    );
-  };
-
-  const handleQuickAddFocusTask = (e: React.FormEvent) => {
-    e.preventDefault();
-    const content = newTaskTitle.trim();
-    if (!content) return;
-    onAddBuJoEntry({
-      date: todayKey,
-      type: 'priority',
-      content,
-      topic: 'โฟกัสวันนี้',
-      folder: 'หน้าหลัก',
-      tags: inferAutoTags({ type: 'priority', topic: 'โฟกัสวันนี้', folder: 'หน้าหลัก', content }),
-      reminderEnabled: false,
-    });
-    setNewTaskTitle('');
-    setAddingTaskOpen(false);
-    onActionToast?.(isEn ? 'Added to Today’s Focus' : 'เพิ่มลงโฟกัสวันนี้แล้ว', content);
-  };
-
   const handleLogHabitAmount = (goal: Goal, rawAmount: number) => {
     const amount = Number.isFinite(rawAmount) && rawAmount !== 0 ? rawAmount : getOneTapHabitStep(goal);
     const prevToday = todayLog.goalProgress[goal.id] || 0;
@@ -2802,8 +2725,6 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         // 5. BOTTOM ZONE: สถานะบ้านแมว จับคู่สมดุลกับการ์ดไพ่ประจำวัน & หิน/สีมงคล
         // ------------------------------------------------------------------
         if (widget.id === 'catteryMini') {
-          const leadAlertCat = alertedCats[0];
-          const extraAlertCount = Math.max(0, alertedCats.length - 1);
           const dayOfWeek = todayDate.getDay();
           const todayColors = AUSPICIOUS_COLORS_BY_DAY[dayOfWeek] || AUSPICIOUS_COLORS_BY_DAY[0];
           const drawnTarotCard =

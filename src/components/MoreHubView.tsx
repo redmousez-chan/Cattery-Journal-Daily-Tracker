@@ -25,6 +25,7 @@ import {
 import { PageTipBanner } from './PageTipBanner';
 import type { FamilyCheerSenderInput } from './FamilyMemberStatusWidgets';
 import { countMembersRestingToday } from '../utils/familyMemberStatus';
+import { getLogicalTodayKey } from '../utils/logicalDate';
 import type { AppLanguage, FamilyRoom } from '../types/journal';
 
 export interface MoreHubViewProps {
@@ -102,7 +103,7 @@ export const MoreHubView: React.FC<MoreHubViewProps> = ({
   onCustomizeHome,
 }) => {
   const isEn = language === 'en';
-  const effectiveTodayKey = todayKey || new Date().toISOString().slice(0, 10);
+  const effectiveTodayKey = todayKey || getLogicalTodayKey();
   const familyRestingCount = countMembersRestingToday(familyRoom, effectiveTodayKey);
 
   const sections: FeatureSection[] = [

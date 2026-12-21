@@ -63,11 +63,21 @@ export const TimePickerInput: React.FC<TimePickerInputProps> = ({
     if (!open) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
+        e.preventDefault();
         setOpen(false);
       }
     };
+    const onCloseTopmost = (e: Event) => {
+      if (e.defaultPrevented) return;
+      e.preventDefault();
+      setOpen(false);
+    };
     window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
+    window.addEventListener('cattery:close-topmost-modal', onCloseTopmost);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('cattery:close-topmost-modal', onCloseTopmost);
+    };
   }, [open]);
 
   const commitTime = () => {

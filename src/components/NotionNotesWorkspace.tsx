@@ -2280,11 +2280,6 @@ export const NotionNotesWorkspace: React.FC<NotionNotesWorkspaceProps> = ({
     );
   };
 
-  const openCustomPropsEditor = (entry: BuJoEntry) => {
-    setEditingCustomPropsEntry(entry);
-    setCustomPropsEditDraft({ ...(entry.customProps || {}) });
-  };
-
   const saveCustomPropsEditor = () => {
     if (!editingCustomPropsEntry) return;
     const cleaned: Record<string, string | number | boolean> = {};

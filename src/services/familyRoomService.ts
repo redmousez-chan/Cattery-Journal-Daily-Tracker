@@ -3,6 +3,7 @@ import {
   arrayUnion,
   collection,
   deleteDoc,
+  deleteField,
   doc,
   getDoc,
   getDocFromServer,
@@ -10,6 +11,7 @@ import {
   limit,
   onSnapshot,
   query,
+  runTransaction,
   serverTimestamp,
   setDoc,
   updateDoc,
@@ -929,47 +931,42 @@ export async function removeCloudFamilyMember(
   if (targetUid === room.ownerId) {
     throw new Error('ไม่สามารถลบเจ้าของบ้านออกจากรายชื่อสมาชิกได้');
   }
-  const remainingMemberIds = (room.memberIds || []).filter((id) => id !== targetUid);
-  if (remainingMemberIds.length === 0) return;
-
-  const nextMembers: Record<string, FamilyMemberProfile> = {};
-  for (const [memberKey, profile] of Object.entries(room.members || {})) {
-    if (memberKey !== targetUid) {
-      nextMembers[memberKey] = profile;
-    }
-  }
-  if (Object.keys(nextMembers).length === 0) return;
 
   const roomPath = `${FAMILY_ROOMS_COLLECTION}/${room.roomId}`;
   const roomRef = doc(db, FAMILY_ROOMS_COLLECTION, room.roomId);
-
-  let inviteRefToSync: ReturnType<typeof doc> | null = null;
   const normalizedRemoveCode = normalizeInviteCode(room.inviteCode || '');
-  if (normalizedRemoveCode.length >= 6) {
-    try {
-      const candidateRef = doc(db, FAMILY_INVITES_COLLECTION, normalizedRemoveCode);
-      const invSnap = await getDoc(candidateRef);
-      if (invSnap.exists()) {
-        inviteRefToSync = candidateRef;
-      }
-    } catch {
-      // Proceed without invite sync if invite lookup fails
-    }
-  }
-
-  const batch = writeBatch(db);
-  batch.update(roomRef, {
-    memberIds: arrayRemove(targetUid),
-    members: stripUndefinedDeep(nextMembers),
-    updatedAt: serverTimestamp(),
-  });
-  if (inviteRefToSync) {
-    batch.update(inviteRefToSync, { memberCount: remainingMemberIds.length });
-  }
+  const inviteCandidateRef =
+    normalizedRemoveCode.length >= 6
+      ? doc(db, FAMILY_INVITES_COLLECTION, normalizedRemoveCode)
+      : null;
 
   try {
-    await batch.commit();
+    await runTransaction(db, async (tx) => {
+      const roomSnap = await tx.get(roomRef);
+      if (!roomSnap.exists()) return;
+      const inviteSnap = inviteCandidateRef ? await tx.get(inviteCandidateRef) : null;
+
+      const liveRoom = hydrateRoomDoc(roomSnap.data() as Record<string, unknown>);
+      if (targetUid === liveRoom.ownerId) {
+        throw new Error('ไม่สามารถลบเจ้าของบ้านออกจากรายชื่อสมาชิกได้');
+      }
+      if (!(liveRoom.memberIds || []).includes(targetUid)) return;
+      const remainingMemberIds = (liveRoom.memberIds || []).filter((id) => id !== targetUid);
+      if (remainingMemberIds.length === 0) return;
+
+      tx.update(roomRef, {
+        memberIds: arrayRemove(targetUid),
+        [`members.${targetUid}`]: deleteField(),
+        updatedAt: serverTimestamp(),
+      });
+      if (inviteCandidateRef && inviteSnap?.exists()) {
+        tx.update(inviteCandidateRef, { memberCount: remainingMemberIds.length });
+      }
+    });
   } catch (error) {
+    if (error instanceof Error && error.message.includes('ไม่สามารถลบเจ้าของบ้าน')) {
+      throw error;
+    }
     handleFirestoreError(error, OperationType.UPDATE, roomPath);
   }
 }
@@ -1120,13 +1117,14 @@ export async function leaveCloudFamilyRoom(
 ): Promise<void> {
   if (!db || !room?.roomId || !uid) return;
   const roomPath = `${FAMILY_ROOMS_COLLECTION}/${room.roomId}`;
+  const roomRef = doc(db, FAMILY_ROOMS_COLLECTION, room.roomId);
   const isOwner = room.ownerId === uid;
   const remainingMemberIds = (room.memberIds || []).filter((id) => id !== uid);
 
   if (isOwner && remainingMemberIds.length === 0) {
     // Last member & owner: delete room and invite cleanly
     try {
-      await deleteDoc(doc(db, FAMILY_ROOMS_COLLECTION, room.roomId));
+      await deleteDoc(roomRef);
     } catch (error) {
       handleFirestoreError(error, OperationType.DELETE, roomPath);
     }
@@ -1141,93 +1139,80 @@ export async function leaveCloudFamilyRoom(
     return;
   }
 
-  // Ensure Firestore rules invariant (memberIds.size() >= 1 && members.size() >= 1)
-  if (remainingMemberIds.length === 0) {
-    return;
-  }
-
-  const nextMembers: Record<string, FamilyMemberProfile> = {};
-  for (const [memberKey, profile] of Object.entries(room.members || {})) {
-    if (memberKey !== uid) {
-      nextMembers[memberKey] = profile;
-    }
-  }
-  if (Object.keys(nextMembers).length === 0) {
-    return;
-  }
-
-  const updatePayload: Record<string, unknown> = {
-    memberIds: arrayRemove(uid),
-    members: stripUndefinedDeep(nextMembers),
-    updatedAt: serverTimestamp(),
-  };
-
-  if (options?.removeUserSharedGoals) {
-    const removedGoalIds = new Set<string>();
-    const nextSharedGoals: FamilySharedGoal[] = [];
-    for (const goal of room.sharedGoals || []) {
-      if (goal.createdByUid === uid) {
-        removedGoalIds.add(goal.id);
-        continue;
-      }
-      const nextContributions = { ...(goal.contributions || {}) };
-      delete nextContributions[uid];
-      let nextMemberPeriodContributions = goal.memberPeriodContributions;
-      if (nextMemberPeriodContributions) {
-        const cleanedPeriods: Record<string, Record<string, number>> = {};
-        for (const [periodKey, contribMap] of Object.entries(nextMemberPeriodContributions)) {
-          const nextMap = { ...contribMap };
-          delete nextMap[uid];
-          cleanedPeriods[periodKey] = nextMap;
-        }
-        nextMemberPeriodContributions = cleanedPeriods;
-      }
-      nextSharedGoals.push({
-        ...goal,
-        contributions: nextContributions,
-        ...(nextMemberPeriodContributions
-          ? { memberPeriodContributions: nextMemberPeriodContributions }
-          : {}),
-      });
-    }
-
-    const nextCheers = (room.cheers || []).filter((c) => c.fromUid !== uid);
-    updatePayload.sharedGoals = stripUndefinedDeep(nextSharedGoals.slice(0, 100));
-    updatePayload.cheers = stripUndefinedDeep(nextCheers.slice(0, 50));
-
-    if (room.coopStats) {
-      const nextCare = { ...(room.coopStats.sharedCatCare || {}) };
-      removedGoalIds.forEach((gid) => {
-        delete nextCare[`goal:${gid}`];
-      });
-      updatePayload.coopStats = stripUndefinedDeep({
-        ...room.coopStats,
-        sharedCatCare: nextCare,
-      });
-    }
-  }
-
-  let inviteRefToSync: ReturnType<typeof doc> | null = null;
   const normalizedLeaveCode = normalizeInviteCode(room.inviteCode || '');
-  if (normalizedLeaveCode.length >= 6) {
-    try {
-      const candidateRef = doc(db, FAMILY_INVITES_COLLECTION, normalizedLeaveCode);
-      const invSnap = await getDoc(candidateRef);
-      if (invSnap.exists()) {
-        inviteRefToSync = candidateRef;
-      }
-    } catch {
-      // Proceed without invite sync if invite lookup fails
-    }
-  }
+  const inviteCandidateRef =
+    normalizedLeaveCode.length >= 6
+      ? doc(db, FAMILY_INVITES_COLLECTION, normalizedLeaveCode)
+      : null;
 
   try {
-    const batch = writeBatch(db);
-    batch.update(doc(db, FAMILY_ROOMS_COLLECTION, room.roomId), updatePayload);
-    if (inviteRefToSync) {
-      batch.update(inviteRefToSync, { memberCount: remainingMemberIds.length });
-    }
-    await batch.commit();
+    await runTransaction(db, async (tx) => {
+      const roomSnap = await tx.get(roomRef);
+      if (!roomSnap.exists()) return;
+      const inviteSnap = inviteCandidateRef ? await tx.get(inviteCandidateRef) : null;
+
+      const liveRoom = hydrateRoomDoc(roomSnap.data() as Record<string, unknown>);
+      if (!(liveRoom.memberIds || []).includes(uid)) return;
+      const liveRemainingIds = (liveRoom.memberIds || []).filter((id) => id !== uid);
+      // Ensure Firestore rules invariant (memberIds.size() >= 1 && members.size() >= 1)
+      if (liveRemainingIds.length === 0) return;
+
+      const updatePayload: Record<string, unknown> = {
+        memberIds: arrayRemove(uid),
+        [`members.${uid}`]: deleteField(),
+        updatedAt: serverTimestamp(),
+      };
+
+      if (options?.removeUserSharedGoals) {
+        const removedGoalIds = new Set<string>();
+        const nextSharedGoals: FamilySharedGoal[] = [];
+        for (const goal of liveRoom.sharedGoals || []) {
+          if (goal.createdByUid === uid) {
+            removedGoalIds.add(goal.id);
+            continue;
+          }
+          const nextContributions = { ...(goal.contributions || {}) };
+          delete nextContributions[uid];
+          let nextMemberPeriodContributions = goal.memberPeriodContributions;
+          if (nextMemberPeriodContributions) {
+            const cleanedPeriods: Record<string, Record<string, number>> = {};
+            for (const [periodKey, contribMap] of Object.entries(nextMemberPeriodContributions)) {
+              const nextMap = { ...contribMap };
+              delete nextMap[uid];
+              cleanedPeriods[periodKey] = nextMap;
+            }
+            nextMemberPeriodContributions = cleanedPeriods;
+          }
+          nextSharedGoals.push({
+            ...goal,
+            contributions: nextContributions,
+            ...(nextMemberPeriodContributions
+              ? { memberPeriodContributions: nextMemberPeriodContributions }
+              : {}),
+          });
+        }
+
+        const nextCheers = (liveRoom.cheers || []).filter((c) => c.fromUid !== uid);
+        updatePayload.sharedGoals = stripUndefinedDeep(nextSharedGoals.slice(0, 100));
+        updatePayload.cheers = stripUndefinedDeep(nextCheers.slice(0, 50));
+
+        if (liveRoom.coopStats) {
+          const nextCare = { ...(liveRoom.coopStats.sharedCatCare || {}) };
+          removedGoalIds.forEach((gid) => {
+            delete nextCare[`goal:${gid}`];
+          });
+          updatePayload.coopStats = stripUndefinedDeep({
+            ...liveRoom.coopStats,
+            sharedCatCare: nextCare,
+          });
+        }
+      }
+
+      tx.update(roomRef, updatePayload);
+      if (inviteCandidateRef && inviteSnap?.exists()) {
+        tx.update(inviteCandidateRef, { memberCount: liveRemainingIds.length });
+      }
+    });
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, roomPath);
   }

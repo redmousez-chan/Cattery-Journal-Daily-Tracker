@@ -40,7 +40,7 @@ import {
   pickUniqueCatName,
   type SampleGoalTemplate,
 } from './data/dimensions';
-import { getLogicalTodayDate, getLogicalTodayKey } from './utils/logicalDate';
+import { getLogicalTodayKey } from './utils/logicalDate';
 import { recordFeatureUsage } from './utils/featureShortcuts';
 import { getT } from './data/i18n';
 import {
@@ -4096,6 +4096,7 @@ export default function App() {
     privacyOpen,
     activeNotification,
     activeGoalReminder,
+    incomingFamilyCheer,
     createDbModalOpen,
     fabOpen,
     customizeMode,
@@ -4128,6 +4129,7 @@ export default function App() {
     privacyOpen,
     activeNotification,
     activeGoalReminder,
+    incomingFamilyCheer,
     createDbModalOpen,
     fabOpen,
     customizeMode,
@@ -4144,6 +4146,7 @@ export default function App() {
     if (s.recentlyUnlockedCat) { dismissUnlockedCat(); return true; }
     if (s.recentlyRevealedFamilyGoal) { setRecentlyRevealedFamilyGoal(null); return true; }
     if (s.recentlyReturnedCat) { dismissReturnedCat(); return true; }
+    if (s.incomingFamilyCheer) { setIncomingFamilyCheer(null); return true; }
     if (s.completionGoalId) { setCompletionGoalId(null); return true; }
     if (s.selectedGoalDetailId) { setSelectedGoalDetailId(null); return true; }
 

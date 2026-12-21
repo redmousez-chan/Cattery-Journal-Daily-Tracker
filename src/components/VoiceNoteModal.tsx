@@ -271,6 +271,8 @@ export const VoiceNoteModal: React.FC<VoiceNoteModalProps> = ({
     if (isOpen) {
       isSavingRef.current = false;
       setVoiceMode('auto');
+      setTranscript('');
+      setInterimText('');
       setCategoryOverrides({});
       setAmountOverrides({});
       setShoppingScopeOverrides({});
@@ -318,6 +320,8 @@ export const VoiceNoteModal: React.FC<VoiceNoteModalProps> = ({
       };
     } else {
       stopActiveEngines();
+      setTranscript('');
+      setInterimText('');
       setErrorMsg('');
       setPermissionDeniedKind(null);
       setTranscriptionBadge(null);

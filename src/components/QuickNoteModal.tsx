@@ -107,12 +107,17 @@ export const QuickNoteModal: React.FC<QuickNoteModalProps> = ({
 
   const isSavingRef = React.useRef(false);
 
+  const foldersRef = React.useRef(folders);
+  foldersRef.current = folders;
+
   useEffect(() => {
     if (isOpen) {
       isSavingRef.current = false;
       const currentDayKey = initialDate || getLogicalTodayKey();
+      const resolvedFolder = initialFolder || foldersRef.current[0] || 'หน้าหลัก';
       setType(initialType);
-      setFolder(initialFolder || folders[0] || 'หน้าหลัก');
+      setFolder(resolvedFolder);
+      setMealPeriod('lunch');
       setSelectedTags(initialTag ? [initialTag] : []);
       setEventDate(currentDayKey);
       setEventTime('09:00');
@@ -125,13 +130,22 @@ export const QuickNoteModal: React.FC<QuickNoteModalProps> = ({
       setRecurrenceCount(7);
       setRecurrenceUntil(addDaysYmd(currentDayKey, 7));
       setContent(initialContent || '');
+      setExpenseAmount('');
+      setImages([]);
+      setNewTagInput('');
       setShowExpenseFields(initialType === 'meal');
       setShowNewTagInput(false);
-      if (initialType === 'meal') {
-        setExpenseCategory('อาหารและเครื่องดื่ม');
-      }
+      setExpenseCategory(
+        initialType === 'meal'
+          ? 'อาหารและเครื่องดื่ม'
+          : inferDefaultExpenseCategory({
+              type: initialType,
+              folder: resolvedFolder,
+              content: initialContent || '',
+            })
+      );
     }
-  }, [isOpen, initialType, initialFolder, initialTag, initialReminderEnabled, initialContent, initialDate, folders]);
+  }, [isOpen, initialType, initialFolder, initialTag, initialReminderEnabled, initialContent, initialDate]);
 
   const autoTagsPreview = useMemo(() => {
     const amtNum = Number(expenseAmount);

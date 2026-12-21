@@ -1302,6 +1302,26 @@ export const DailyDiaryView: React.FC<DailyDiaryViewProps> = ({
     phase: 'rendering' | 'saving';
   } | null>(null);
 
+  // Close Save/Export modal cleanly on Android hardware back button (block dismissal while exporting)
+  useEffect(() => {
+    if (!showSaveModal) {
+      setPdfPassword('');
+      setPdfPasswordConfirm('');
+      setShowPdfPassword(false);
+      setShowPdfPasswordConfirm(false);
+      return;
+    }
+    const handleCloseTopmost = (e: Event) => {
+      if (e.defaultPrevented) return;
+      e.preventDefault();
+      if (!exportBusy) {
+        setShowSaveModal(false);
+      }
+    };
+    window.addEventListener('cattery:close-topmost-modal', handleCloseTopmost);
+    return () => window.removeEventListener('cattery:close-topmost-modal', handleCloseTopmost);
+  }, [showSaveModal, exportBusy]);
+
   const activeLayout = useMemo(
     () => SCRAPBOOK_LAYOUTS.find((l) => l.id === layoutId) || SCRAPBOOK_LAYOUTS[0],
     [layoutId]
@@ -3313,8 +3333,15 @@ export const DailyDiaryView: React.FC<DailyDiaryViewProps> = ({
       return false;
     }
 
+    const normalizedPdfPassword = pdfPassword.trim();
+    const normalizedPdfPasswordConfirm = pdfPasswordConfirm.trim();
     if (pdfPasswordEnabled) {
-      if (!pdfPassword.trim() || pdfPassword !== pdfPasswordConfirm) {
+      if (
+        !normalizedPdfPassword ||
+        normalizedPdfPassword !== normalizedPdfPasswordConfirm ||
+        /[^\x20-\x7E]/.test(normalizedPdfPassword) ||
+        normalizedPdfPassword.length > 32
+      ) {
         return false;
       }
     }
@@ -3339,16 +3366,19 @@ export const DailyDiaryView: React.FC<DailyDiaryViewProps> = ({
       const contentW = pageW - margin * 2;
 
       const encryptionConfig =
-        pdfPasswordEnabled && pdfPassword
+        pdfPasswordEnabled && normalizedPdfPassword
           ? {
-              userPassword: pdfPassword,
-              ownerPassword: pdfPassword,
+              userPassword: normalizedPdfPassword,
+              ownerPassword: normalizedPdfPassword,
               userPermissions: ['print' as const],
             }
           : undefined;
 
       let doc: JsPdfInstance | null = null;
       let renderedCount = 0;
+      const isLargeMonthlyExport = exportMode === 'monthly_pdf' && datesToExport.length > 10;
+      const jpegQuality = isLargeMonthlyExport ? 0.8 : 0.92;
+      const maxPdfCanvasWidth = isLargeMonthlyExport ? 860 : 1080;
 
       for (let i = 0; i < datesToExport.length; i++) {
         const dk = datesToExport[i];
@@ -3380,12 +3410,32 @@ export const DailyDiaryView: React.FC<DailyDiaryViewProps> = ({
         doc.setFillColor(bgR, bgG, bgB);
         doc.rect(0, 0, pageW, pageH, 'F');
 
-        const imgData = canvas.toDataURL('image/jpeg', 0.92);
+        let exportCanvas = canvas;
+        let scaledCanvas: HTMLCanvasElement | null = null;
+        if (canvas.width > maxPdfCanvasWidth) {
+          const ratio = maxPdfCanvasWidth / canvas.width;
+          scaledCanvas = document.createElement('canvas');
+          scaledCanvas.width = maxPdfCanvasWidth;
+          scaledCanvas.height = Math.max(1, Math.round(canvas.height * ratio));
+          const sctx = scaledCanvas.getContext('2d');
+          if (sctx) {
+            sctx.imageSmoothingEnabled = true;
+            sctx.imageSmoothingQuality = 'high';
+            sctx.drawImage(canvas, 0, 0, scaledCanvas.width, scaledCanvas.height);
+            exportCanvas = scaledCanvas;
+          }
+        }
+
+        const imgData = exportCanvas.toDataURL('image/jpeg', jpegQuality);
         doc.addImage(imgData, 'JPEG', margin, offsetY, contentW, imgH, undefined, 'FAST');
 
-        // Free canvas backing buffer immediately for low-RAM mobile devices
+        // Free canvas backing buffers immediately for low-RAM mobile devices
         canvas.width = 0;
         canvas.height = 0;
+        if (scaledCanvas) {
+          scaledCanvas.width = 0;
+          scaledCanvas.height = 0;
+        }
         renderedCount++;
       }
 
@@ -3411,8 +3461,9 @@ export const DailyDiaryView: React.FC<DailyDiaryViewProps> = ({
       if (Capacitor.isNativePlatform()) {
         const base64Data = await blobToBase64Data(pdfBlob);
 
-        // 1. Save persistently to Documents/CatteryJournal
-        let savedPath = `Documents/CatteryJournal/${fileName}`;
+        // 1. Try saving persistently to Documents/CatteryJournal
+        const documentsPath = `Documents/CatteryJournal/${fileName}`;
+        let savedToDocuments = false;
         try {
           try {
             await Filesystem.requestPermissions();
@@ -3425,11 +3476,14 @@ export const DailyDiaryView: React.FC<DailyDiaryViewProps> = ({
             directory: Directory.Documents,
             recursive: true,
           });
+          savedToDocuments = true;
         } catch {
-          savedPath = fileName;
+          savedToDocuments = false;
         }
 
-        // 2. Also write to Cache and invoke native Android Share sheet so user can open/share immediately
+        // 2. Write to Cache and invoke native Android Share sheet so user can open/save/share immediately
+        let sharedViaSheet = false;
+        let shareCancelled = false;
         try {
           const cachePath = `share/${fileName}`;
           const writeRes = await Filesystem.writeFile({
@@ -3463,20 +3517,38 @@ export const DailyDiaryView: React.FC<DailyDiaryViewProps> = ({
             files: [fileUri],
             dialogTitle: isEn ? 'Save or Share Diary PDF' : 'บันทึกหรือแชร์ไฟล์ PDF ไดอารี่',
           });
+          sharedViaSheet = true;
         } catch (shareErr) {
           const msg = shareErr instanceof Error ? shareErr.message.toLowerCase() : '';
-          if (!msg.includes('cancel') && !msg.includes('dismiss') && !msg.includes('abort')) {
-            // File is already saved in Documents
+          if (msg.includes('cancel') || msg.includes('dismiss') || msg.includes('abort')) {
+            shareCancelled = true;
           }
+        }
+
+        if (!savedToDocuments && !sharedViaSheet) {
+          if (shareCancelled) {
+            onActionToast?.(
+              isEn ? 'PDF export cancelled' : 'ยกเลิกการแชร์ไฟล์ PDF แล้ว',
+              isEn
+                ? 'Choose an app from the share sheet to save your PDF.'
+                : 'หากต้องการเก็บไฟล์ กรุณาเลือกแอปบันทึกไฟล์หรือแชร์จากหน้าต่างแชร์ครับ'
+            );
+            return false;
+          }
+          throw new Error('Could not save or share PDF file on device');
         }
 
         onActionToast?.(
           isEn
             ? `Exported ${renderedCount}-page PDF!`
             : `ส่งออกไฟล์ PDF (${renderedCount} หน้า) เรียบร้อยแล้ว!`,
-          isEn
-            ? `Saved to ${savedPath}${lockedSuffixEn}`
-            : `บันทึกไว้ที่ ${savedPath}${lockedSuffixTh}`
+          savedToDocuments
+            ? isEn
+              ? `Saved to ${documentsPath}${lockedSuffixEn}`
+              : `บันทึกไว้ที่ ${documentsPath}${lockedSuffixTh}`
+            : isEn
+            ? `Shared ${fileName}${lockedSuffixEn}`
+            : `ส่งออกและแชร์ ${fileName} เรียบร้อยแล้ว${lockedSuffixTh}`
         );
         return true;
       }
@@ -5554,13 +5626,22 @@ export const DailyDiaryView: React.FC<DailyDiaryViewProps> = ({
         const totalInRange =
           exportMode === 'weekly_pdf' ? weeklyDateKeys.length : monthlyDateKeys.length;
         const pdfPageCount = activePdfTargetDates.length;
-        const passwordEmpty = pdfPasswordEnabled && !pdfPassword.trim();
+        const trimmedPw = pdfPassword.trim();
+        const trimmedPwConfirm = pdfPasswordConfirm.trim();
+        const passwordEmpty = pdfPasswordEnabled && !trimmedPw;
+        const passwordNonAscii =
+          pdfPasswordEnabled && trimmedPw.length > 0 && /[^\x20-\x7E]/.test(trimmedPw);
+        const passwordTooLong = pdfPasswordEnabled && trimmedPw.length > 32;
         const passwordMismatch =
           pdfPasswordEnabled &&
-          pdfPasswordConfirm.length > 0 &&
-          pdfPassword !== pdfPasswordConfirm;
+          trimmedPwConfirm.length > 0 &&
+          trimmedPw !== trimmedPwConfirm;
         const passwordIncomplete =
-          pdfPasswordEnabled && (!pdfPassword.trim() || pdfPassword !== pdfPasswordConfirm);
+          pdfPasswordEnabled &&
+          (!trimmedPw ||
+            passwordNonAscii ||
+            passwordTooLong ||
+            trimmedPw !== trimmedPwConfirm);
         const canSubmit =
           !exportBusy &&
           (!isPdfMode || (pdfPageCount > 0 && !passwordIncomplete));
@@ -5917,15 +5998,27 @@ export const DailyDiaryView: React.FC<DailyDiaryViewProps> = ({
                           </div>
                         </div>
 
-                        {passwordMismatch ? (
+                        {passwordNonAscii ? (
+                          <p className="text-xs font-medium text-rose-600 dark:text-rose-400 leading-snug break-words">
+                            {isEn
+                              ? 'Please use English letters, numbers, or standard symbols only (PDF readers cannot unlock non-ASCII passwords).'
+                              : 'กรุณาใช้เฉพาะภาษาอังกฤษ ตัวเลข หรือสัญลักษณ์ทั่วไปเท่านั้น (ตัวอ่าน PDF ไม่รองรับรหัสผ่านภาษาไทย/อีโมจิ)'}
+                          </p>
+                        ) : passwordTooLong ? (
+                          <p className="text-xs font-medium text-rose-600 dark:text-rose-400 leading-snug break-words">
+                            {isEn
+                              ? 'Password must be 32 characters or fewer.'
+                              : 'รหัสผ่านต้องมีความยาวไม่เกิน 32 ตัวอักษร'}
+                          </p>
+                        ) : passwordMismatch ? (
                           <p className="text-xs font-medium text-rose-600 dark:text-rose-400">
                             {isEn ? 'Passwords do not match.' : 'รหัสผ่านทั้งสองช่องไม่ตรงกัน'}
                           </p>
                         ) : passwordEmpty ? (
-                          <p className="text-xs text-[#5E6B63] dark:text-[#98A69D]">
+                          <p className="text-xs text-[#5E6B63] dark:text-[#98A69D] leading-snug break-words">
                             {isEn
-                              ? 'Please enter and confirm a password to protect the PDF.'
-                              : 'กรุณากรอกรหัสผ่านและยืนยันรหัสผ่านให้ตรงกัน'}
+                              ? 'Use English letters, numbers, or symbols (max 32 chars) and confirm below.'
+                              : 'ใช้ภาษาอังกฤษ ตัวเลข หรือสัญลักษณ์ (สูงสุด 32 ตัว) และยืนยันให้ตรงกัน'}
                           </p>
                         ) : null}
                       </div>

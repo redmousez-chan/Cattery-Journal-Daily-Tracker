@@ -103,20 +103,30 @@ export const MoodCheckinModal: React.FC<MoodCheckinModalProps> = ({
   const [newActEmoji, setNewActEmoji] = useState('✨');
   const [newActCategory, setNewActCategory] = useState<ActivityCategory>('routine');
 
+  const todayLogRef = React.useRef(todayLog);
+  todayLogRef.current = todayLog;
+  const matchingTodayCycleRef = React.useRef(matchingTodayCycle);
+  matchingTodayCycleRef.current = matchingTodayCycle;
+
   useEffect(() => {
     if (!isOpen) return;
+    const log = todayLogRef.current;
+    const cycle = matchingTodayCycleRef.current;
     setActiveTab('mood');
-    setSelectedMood(todayLog.moodScore);
-    setSelectedSubEmotions(todayLog.subEmotions || []);
+    setSelectedMood(log.moodScore);
+    setSelectedSubEmotions(log.subEmotions || []);
     setShowSubPicker(false);
-    setSelectedActivities(todayLog.activities || []);
-    setReason(todayLog.moodReason || '');
-    setSleepHours(String(todayLog.sleepHours ?? 7.2));
+    setSelectedActivities(log.activities || []);
+    setReason(log.moodReason || '');
+    setSleepHours(String(log.sleepHours ?? 7.2));
     setShowAddActivity(false);
-    setSelectedFlow(matchingTodayCycle?.flow || 'medium');
-    setSelectedSymptoms(matchingTodayCycle?.symptoms || []);
-    setPeriodNote(matchingTodayCycle?.note || '');
-  }, [isOpen, todayLog, matchingTodayCycle]);
+    setNewActLabel('');
+    setNewActEmoji('✨');
+    setNewActCategory('routine');
+    setSelectedFlow(cycle?.flow || 'medium');
+    setSelectedSymptoms(cycle?.symptoms || []);
+    setPeriodNote(cycle?.note || '');
+  }, [isOpen, todayKey]);
 
   if (!isOpen) return null;
 

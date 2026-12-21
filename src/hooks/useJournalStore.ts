@@ -3761,7 +3761,7 @@ export function useJournalStore() {
               g.id === tx.linkedGoalId
                 ? {
                     ...g,
-                    currentProgress: g.currentProgress + tx.amount,
+                    currentProgress: Number(Math.max(0, g.currentProgress + tx.amount).toFixed(2)),
                     ...(tx.amount > 0 ? { snoozedUntil: undefined } : {}),
                   }
                 : g
@@ -3775,7 +3775,7 @@ export function useJournalStore() {
               focusDimensions: [],
             };
             const prevDailyVal = existingDayLog.goalProgress[linkedGoal.id] || 0;
-            const nextDailyVal = prevDailyVal + tx.amount;
+            const nextDailyVal = Number(Math.max(0, prevDailyVal + tx.amount).toFixed(2));
 
             nextLogs = {
               ...prev.dailyLogs,

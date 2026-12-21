@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Download, Smartphone, WifiOff, X, Check } from 'lucide-react';
 import { useOnlineStatus, usePWAInstall } from '../hooks/usePWAInstall';
 import type { AppLanguage } from '../types/journal';
@@ -19,6 +19,17 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
   const { canInstallNative, canInstall, isInstalled, isIOS, promptInstall } = usePWAInstall();
   const [showManualGuide, setShowManualGuide] = useState(false);
   const isEn = language === 'en';
+
+  useEffect(() => {
+    if (!showManualGuide) return;
+    const handleCloseTopmost = (e: Event) => {
+      if (e.defaultPrevented) return;
+      e.preventDefault();
+      setShowManualGuide(false);
+    };
+    window.addEventListener('cattery:close-topmost-modal', handleCloseTopmost);
+    return () => window.removeEventListener('cattery:close-topmost-modal', handleCloseTopmost);
+  }, [showManualGuide]);
 
   if (isInstalled && !alwaysShowGuide) return null;
   if (!canInstall && !alwaysShowGuide) return null;

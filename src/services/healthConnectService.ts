@@ -7,6 +7,7 @@ import {
   type Workout,
 } from '@capgo/capacitor-health';
 import type { HealthDailyRecord } from '../types/journal';
+import { getLogicalTodayKey } from '../utils/logicalDate';
 import { deriveSleepQuality } from './weatherAndHealth';
 
 export const HEALTH_CONNECT_READ_TYPES: HealthDataType[] = [
@@ -91,7 +92,7 @@ function toLocalDateKey(isoOrDate: string | Date): string {
 }
 
 function getLocalTodayKey(): string {
-  return toLocalDateKey(new Date());
+  return getLogicalTodayKey();
 }
 
 function formatWorkoutTypeLabel(rawType: string | undefined): string {

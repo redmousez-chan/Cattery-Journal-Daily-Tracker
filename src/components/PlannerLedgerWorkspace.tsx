@@ -345,12 +345,15 @@ export const PlannerLedgerWorkspace: React.FC<PlannerLedgerWorkspaceProps> = ({
 
   const formatMoney = (val: number) => {
     if (hideAmounts) return '•••';
-    return val.toLocaleString(isEn ? 'en-US' : 'th-TH');
+    const rounded = Number((Number.isFinite(val) ? val : 0).toFixed(2));
+    return rounded.toLocaleString(isEn ? 'en-US' : 'th-TH', {
+      maximumFractionDigits: 2,
+    });
   };
 
   const formatCompactMoney = (val: number) => {
     if (hideAmounts) return '••';
-    const abs = Math.abs(val);
+    const abs = Math.abs(Number.isFinite(val) ? val : 0);
     if (abs >= 1_000_000) {
       const m = abs / 1_000_000;
       const formatted = m >= 100 ? Math.round(m).toString() : Number(m.toFixed(1)).toString();
@@ -361,7 +364,9 @@ export const PlannerLedgerWorkspace: React.FC<PlannerLedgerWorkspaceProps> = ({
       const formatted = k >= 100 ? Math.round(k).toString() : Number(k.toFixed(1)).toString();
       return `${formatted}k`;
     }
-    return abs.toLocaleString(isEn ? 'en-US' : 'th-TH');
+    return Number(abs.toFixed(2)).toLocaleString(isEn ? 'en-US' : 'th-TH', {
+      maximumFractionDigits: 2,
+    });
   };
 
   const formatShortDate = (dateKey: string, includeYear = false) => {

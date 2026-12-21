@@ -449,13 +449,13 @@ export const HistoryInsightsModal: React.FC<HistoryInsightsModalProps> = ({
     if (initialTopic) {
       setSourceGroup('presets');
       setActivePreset(initialTopic);
-      if (initialViewMode) setDisplayMode(initialViewMode);
+      setDisplayMode(initialViewMode || 'report');
       return;
     }
 
     if (initialCategory) {
       setSourceGroup(initialCategory);
-      if (initialViewMode) setDisplayMode(initialViewMode);
+      setDisplayMode(initialViewMode || 'report');
       return;
     }
 
@@ -464,13 +464,17 @@ export const HistoryInsightsModal: React.FC<HistoryInsightsModalProps> = ({
       if (saved.group === 'tags') setSelectedTag(saved.key);
       else if (saved.group === 'goals') setSelectedGoalId(saved.key);
       else setActivePreset(saved.key as InsightsTopicId);
-      if (saved.mode) setDisplayMode(saved.mode);
+      setDisplayMode(saved.mode || 'report');
     } else if (allRecordedTags.length > 0) {
       setSourceGroup('tags');
       setSelectedTag((prev) => prev || allRecordedTags[0].tag);
+      setDisplayMode('report');
     } else if (orderedGoals.length > 0) {
       setSourceGroup('goals');
       setSelectedGoalId((prev) => prev || orderedGoals[0].id);
+      setDisplayMode('report');
+    } else {
+      setDisplayMode('report');
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOpen, initialTopic, initialCategory, initialGoalId, initialViewMode, todayDate]);
@@ -479,8 +483,9 @@ export const HistoryInsightsModal: React.FC<HistoryInsightsModalProps> = ({
   useEffect(() => {
     if (!isOpen || sourceGroup !== 'goals' || !selectedGoalId) return;
     const timer = window.setTimeout(() => {
-      const pill = document.querySelector<HTMLButtonElement>(
-        `[data-insights-goal-pill="${CSS.escape(selectedGoalId)}"]`
+      const pills = document.querySelectorAll<HTMLButtonElement>('[data-insights-goal-pill]');
+      const pill = Array.from(pills).find(
+        (el) => el.getAttribute('data-insights-goal-pill') === selectedGoalId
       );
       pill?.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
     }, 60);

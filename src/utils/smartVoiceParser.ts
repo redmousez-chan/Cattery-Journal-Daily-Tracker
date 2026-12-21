@@ -687,13 +687,22 @@ export function cleanTodoTitle(raw: string): string {
 }
 
 function cleanClause(raw: string): string {
-  return raw
+  let cleaned = raw
     .replace(
       /^(?:แล้วก็|และก็|แล้ว|และ|ส่วนเรื่อง|ส่วน|นอกจากนี้|อีกอย่าง(?:คือ)?|ต่อมา|อ้อ|เออ|คือว่า|and also|also|then|plus|oh and|and)\s*/i,
       ''
     )
-    .replace(/^[,.;:\-–—•\s]+|[,.;:\-–—\s]+$/g, '')
+    .replace(/^[,.;:\-–—•\s]+|[,;:\-–—\s]+$/g, '')
     .trim();
+  if (
+    cleaned.endsWith('.') &&
+    !/(?:ชม|น|บ|กก|กม|มล|พ\.ศ|ค\.ศ|ดร|นพ|พญ|ม\.ค|ก\.พ|มี\.ค|เม\.ย|พ\.ค|มิ\.ย|ก\.ค|ส\.ค|ก\.ย|ต\.ค|พ\.ย|ธ\.ค)\.$/.test(
+      cleaned
+    )
+  ) {
+    cleaned = cleaned.replace(/\.+$/, '').trim();
+  }
+  return cleaned;
 }
 
 export function splitIntoClauses(rawText: string): string[] {

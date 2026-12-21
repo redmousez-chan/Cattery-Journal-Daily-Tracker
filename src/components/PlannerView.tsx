@@ -674,6 +674,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
   // Support Android System Back Gesture & Escape for PlannerView local modals & sheets
   useEffect(() => {
     if (
+      !editingEntry &&
       !editCalDeleteConfirmOpen &&
       !editCalConfirmOpen &&
       !editingCalendarEvent &&
@@ -685,6 +686,11 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
     }
     const handleCloseTopmost = (e: Event) => {
       if (e.defaultPrevented) return;
+      if (editingEntry) {
+        setEditingEntry(null);
+        e.preventDefault();
+        return;
+      }
       if (editCalDeleteConfirmOpen) {
         setEditCalDeleteConfirmOpen(false);
         e.preventDefault();
@@ -718,6 +724,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
     window.addEventListener('cattery:close-topmost-modal', handleCloseTopmost);
     return () => window.removeEventListener('cattery:close-topmost-modal', handleCloseTopmost);
   }, [
+    editingEntry,
     editCalDeleteConfirmOpen,
     editCalConfirmOpen,
     editingCalendarEvent,
