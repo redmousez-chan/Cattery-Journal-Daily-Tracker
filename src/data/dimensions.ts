@@ -1506,7 +1506,7 @@ export function inferDefaultExpenseCategory(params: {
     return 'ของใช้ในบ้าน';
   }
   if (
-    /เดินทาง|มอเตอร์ไซค์|มอไซค์|วินมอเตอร์ไซค์|วินมอไซค์|ค่าวิน|นั่งวิน|ขึ้นวิน|(?:^|\s)วิน(?:\s|$|\d)|แท็กซี่|ค่ารถ|น้ำมัน(?!พืช|หอย|งา)|รถเมล์|รถตู้|รถไฟฟ้า|ทางด่วน|ค่าจอดรถ|จอดรถ|\bbts\b|\bmrt\b|\bgrab\b|\bbolt\b|\btaxi\b|transport|รถ/.test(
+    /เดินทาง|มอเตอร์ไซค์|มอไซค์|วินมอเตอร์ไซค์|วินมอไซค์|ค่าวิน|นั่งวิน|ขึ้นวิน|(?:^|\s)วิน(?:\s|$|\d)|แท็กซี่|ค่ารถ|น้ำมัน(?!พืช|หอย|งา)|รถเมล์|รถตู้|รถไฟฟ้า|ทางด่วน|ค่าจอดรถ|จอดรถ|\buber\b|\bgrab\b|\bbolt\b|\btaxi\b|\bbus\b|\btrain\b|\bbts\b|\bmrt\b|\bgas\b|\bfuel\b|\bparking\b|\btoll\b|\bsubway\b|\bmetro\b|transport|รถ/.test(
       combined
     )
   ) {
@@ -1514,7 +1514,7 @@ export function inferDefaultExpenseCategory(params: {
   }
   if (
     params.type === 'meal' ||
-    /มื้อ|อาหาร|ข้าว|กาแฟ|ชา|ก๋วยเตี๋ยว|หมู|ไก่|สุกี้|ผลไม้|ขนม|นม|ปลา|กุ้ง|เนื้อ|ไข่|ส้มตำ|ชาบู|เค้ก|เบเกอรี่|ไอติม|ไอศกรีม|เครื่องดื่ม|น้ำ(?!มัน(?!พืช)|ยา)|meal|lunch|dinner|breakfast|coffee|\btea\b|drink|food|fruit|snack|noodle/.test(
+    /มื้อ|อาหาร|ข้าว|กาแฟ|ชา|ก๋วยเตี๋ยว|หมู|ไก่|สุกี้|ผลไม้|ขนม|นม|ปลา|กุ้ง|เนื้อ|ไข่|ส้มตำ|ชาบู|เค้ก|เบเกอรี่|ไอติม|ไอศกรีม|เครื่องดื่ม|น้ำ(?!มัน(?!พืช)|ยา)|\bmeal\b|\blunch\b|\bdinner\b|\bbreakfast\b|\bcoffee\b|\btea\b|\bdrink\b|\bwater\b|\bmilk\b|\bfood\b|\bcafe\b|\bfruit\b|\bsnack\b|\bnoodle\b|\bgrocer(?:y|ies)\b|\blatte\b|\bmatcha\b/.test(
       combined
     )
   ) {

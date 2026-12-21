@@ -175,12 +175,27 @@ function formatHhMm(hour: number, minute: string | number = '00'): string {
 }
 
 export function extractReminderTime(text: string): string | undefined {
-  // 1. Explicit 24h HH:mm or HH.mm (e.g. "17:30", "08.30 น.", "9:00")
-  const explicit = text.match(
-    /(?:^|\s|เวลา\s*|ตอน\s*|ก่อน\s*)([01]?\d|2[0-3])[:.]([0-5]\d)(?:\s*น\.?)?(?:\s|$|[^\d])/
+  // 1a. Explicit 24h HH:mm with colon (e.g. "17:30", "14:30", "9:00")
+  const explicitColon = text.match(
+    /(?:^|\s|เวลา\s*|ตอน\s*|ก่อน\s*|at\s+)([01]?\d|2[0-3]):([0-5]\d)(?:\s*น\.?)?(?:\s|$|[^\d])/i
   );
-  if (explicit) {
-    return formatHhMm(Number(explicit[1]), explicit[2]);
+  if (explicitColon) {
+    return formatHhMm(Number(explicitColon[1]), explicitColon[2]);
+  }
+
+  // 1b. Thai dot-separated HH.mm ONLY when accompanied by explicit time markers ("08.30 น.", "เวลา 14.30", "ตอน 09.30")
+  // so decimal prices like "Lunch 12.50" or "Bus 2.50" are never misread as clock times.
+  const explicitDotWithSuffix = text.match(
+    /(?:^|\s|เวลา\s*|ตอน\s*|ก่อน\s*)([01]?\d|2[0-3])\.([0-5]\d)\s*(?:น\.|นาฬิกา)(?:\s|$|[^\d])/
+  );
+  if (explicitDotWithSuffix) {
+    return formatHhMm(Number(explicitDotWithSuffix[1]), explicitDotWithSuffix[2]);
+  }
+  const explicitDotWithPrefix = text.match(
+    /(?:เวลา|ตอน|ก่อน|\bat)\s+([01]?\d|2[0-3])\.([0-5]\d)(?:\s|$|[^\d])/i
+  );
+  if (explicitDotWithPrefix) {
+    return formatHhMm(Number(explicitDotWithPrefix[1]), explicitDotWithPrefix[2]);
   }
 
   // 2. Thai "ตี 1..5" (01:00–05:59)
@@ -427,38 +442,43 @@ function parseMoneyNumber(raw: string | undefined): number | undefined {
 }
 
 const NON_MONEY_UNIT_FOLLOWING_REGEX =
-  /^\s*(?:ก้าว|นาที|ชม\.?|ชั่วโมง|แก้ว|กิโลกรัม|กิโล|โล|กรัม|ขีด|ลิตร|มล\.?|มิลลิลิตร|ชิ้น|ครั้ง|รอบ|น\.|นาฬิกา|โมง|ทุ่ม|วันที่|วัน|เดือน|ปี|สัปดาห์|อาทิตย์|คน|ตัว|อัน|ขวด|กล่อง|ซอง|ถุง|แผ่น|ฟอง|ใบ|ลูก|คู่|ชุด|เม็ด|แคปซูล|ช้อน|ถ้วย|จาน|ชาม|ตอน|บท|หน้า|ข้อ|ห้อง|ชั้น|สาย|%|kcal|cal|steps?|mins?|minutes?|hrs?|hours?|glasses?|cups?|kg|g|ml|liters?|pcs?|pieces?|times?|days?|weeks?|months?|years?|am|pm)(?=\s|$|[,.;!?)]|[^\u0E00-\u0E7Fa-zA-Z])/i;
+  /^\s*(?:ก้าว|นาที|ชม\.?|ชั่วโมง|แก้ว|กิโลกรัม|กิโล|โล|กรัม|ขีด|ลิตร|มล\.?|มิลลิลิตร|ชิ้น|ครั้ง|รอบ|น\.|นาฬิกา|โมง|ทุ่ม|วันที่|วัน|เดือน|ปี|สัปดาห์|อาทิตย์|มื้อ|คน|ตัว|อัน|ขวด|กล่อง|ซอง|ถุง|แผ่น|ฟอง|ใบ|ลูก|คู่|ชุด|เม็ด|แคปซูล|ช้อน|ถ้วย|จาน|ชาม|ตอน|บท|หน้า|ข้อ|ห้อง|ชั้น|สาย|%|kcal|cal|steps?|mins?|minutes?|hrs?|hours?|glass(?:es)?|cups?|kg|lbs?|liters?|litres?|l|ml|pcs?|pieces?|items?|times?|reps?|sets?|days?|weeks?|months?|years?|am|pm)(?=\s|$|[,.;!?)]|[^\u0E00-\u0E7Fa-zA-Z])/i;
 
 const NON_MONEY_PREFIX_GUARD_REGEX =
-  /(?:(?:วันที่|เดือนที่|พ\.ศ\.|ค\.ศ\.|ตอนที่|บทที่|หน้าที่|ข้อที่|ห้องที่|ชั้นที่|ตึก|อาคาร|ซอย|หมู่ที่|เลขที่|เบอร์|หมายเลข|รหัส|ลำดับที่|ลำดับ|อันดับที่|อันดับ|ครั้งที่|รอบที่|ชุดที่|รุ่นที่|เวอร์ชัน|เล่มที่|ภาคที่|โต๊ะที่|คิวที่|ชานชาลา|เกต)|(?<!ทา|มาส์ก|ล้าง|เช็ด|บำรุง|พอก)หน้า|(?<!สาม)ชั้น|ห้อง|ข้อ|(?:^|[\s(])(?:ปี|ตอน|หมู่|รุ่น|เล่ม|ภาค|โต๊ะ|คิว|สาย|ประตู|เวลา|ตี|บ่าย|บ่ายโมง|ep\.?|episode|room|floor|page|pg\.?|chapter|ch\.?|part|step|no\.?|#|gate|version|v\.|id|code))\s*$/i;
+  /(?:(?:วันที่|เดือนที่|พ\.ศ\.|ค\.ศ\.|ตอนที่|บทที่|หน้าที่|ข้อที่|ห้องที่|ชั้นที่|มื้อที่|ตึก|อาคาร|ซอย|หมู่ที่|เลขที่|เบอร์|หมายเลข|รหัส|ลำดับที่|ลำดับ|อันดับที่|อันดับ|ครั้งที่|รอบที่|ชุดที่|รุ่นที่|เวอร์ชัน|เล่มที่|ภาคที่|โต๊ะที่|คิวที่|ชานชาลา|เกต)|(?<!ทา|มาส์ก|ล้าง|เช็ด|บำรุง|พอก)หน้า|(?<!สาม)ชั้น|ห้อง|ข้อ|(?:^|[\s(])(?:ปี|ตอน|หมู่|รุ่น|เล่ม|ภาค|โต๊ะ|คิว|สาย|ประตู|เวลา|ตี|บ่าย|บ่ายโมง|ep\.?|episode|room|floor|page|pg\.?|chapter|ch\.?|part|step|day|no\.?|#|gate|version|v\.|id|code))\s*$/i;
 
 const HEALTH_VITAL_PREFIX_REGEX =
-  /(?:ความดัน|น้ำตาลในเลือด|ค่าน้ำตาล|น้ำหนัก|หนัก|ส่วนสูง|อุณหภูมิ|วัดไข้|ชีพจร|หัวใจเต้น|รอบเอว|\bbp\b|\bbmi\b|\btemp\b)/i;
+  /(?:ความดัน|น้ำตาลในเลือด|ค่าน้ำตาล|น้ำหนัก|หนัก|ส่วนสูง|อุณหภูมิ|วัดไข้|ชีพจร|หัวใจเต้น|รอบเอว|\bbp\b|\bbmi\b|\btemp\b|\bweight\b)/i;
 
 const ANIMAL_OR_PERSON_ORDINAL_PREFIX_REGEX =
-  /(?:^|[\s(])(?:แมว|น้องแมว|เหมียว|หมา|น้องหมา|สุนัข|นก|ปลา|กระต่าย|หนู|สัตว์|คน|พี่|พี่สาว|พี่ชาย|น้อง|น้องสาว|น้องชาย|แม่|พ่อ|ลูก|เพื่อน|คุณ|หมอ|ครู|ทีม|กลุ่ม|บ้าน|หลัง|คัน|ตัว|อัน|แบบ|อย่าง|แผน|งาน|ไฟล์|รูป|ภาพ|คลิป|เพลง|เกม|ด่าน|เลเวล|level|lv\.?|cat|dog|pet|person|team|group|item|option|test|demo)\s*$/i;
+  /(?:^|[\s(])(?:แมว|น้องแมว|เหมียว|หมา|น้องหมา|สุนัข|นก|ปลา|กระต่าย|หนู|สัตว์|คน|พี่|พี่สาว|พี่ชาย|น้อง|น้องสาว|น้องชาย|แม่|พ่อ|ลูก|เพื่อน|คุณ|หมอ|ครู|ทีม|กลุ่ม|บ้าน|หลัง|คัน|ตัว|อัน|แบบ|อย่าง|แผน|งาน|ไฟล์|รูป|ภาพ|คลิป|เพลง|เกม|ด่าน|เลเวล|level|lv\.?|cats?|dogs?|pets?|kitt(?:y|en)|person|team|group|items?|option|test|demo)\s*$/i;
 
 const EXPLICIT_PRODUCT_OR_EXPENSE_HINT_REGEX =
-  /(?:อาหาร|ขนม|ทราย|น้ำ|ข้าว|กาแฟ|ชา|หมู|ไก่|ก๋วยเตี๋ยว|สุกี้|ผลไม้|วิน|รถ|มอเตอร์ไซค์|มอไซค์|แท็กซี่|ค่า|ซื้อ|จ่าย|โอน|ของเล่น|ปลอกคอ|แชมพู|ยา|ทิชชู่|บิล|grab|bolt|bts|mrt|taxi|coffee|tea|food|drink|meal|snack)/i;
+  /(?:อาหาร|ขนม|ทราย|น้ำ|ข้าว|กาแฟ|ชา|หมู|ไก่|ก๋วยเตี๋ยว|สุกี้|ผลไม้|วิน|รถ|มอเตอร์ไซค์|มอไซค์|แท็กซี่|ค่า|ซื้อ|จ่าย|โอน|ของเล่น|ปลอกคอ|แชมพู|ยา|ทิชชู่|บิล|\buber\b|\bgrab\b|\bbolt\b|\bbts\b|\bmrt\b|\btaxi\b|\bbus\b|\btrain\b|\bgas\b|\bfuel\b|\bparking\b|\btoll\b|\bcoffee\b|\btea\b|\blunch\b|\bdinner\b|\bbreakfast\b|\bdrink\b|\bwater\b|\bmilk\b|\bfood\b|\bcafe\b|\bmeal\b|\bsnack\b|\bgrocer(?:y|ies)\b|\blatte\b|\bmatcha\b)/i;
 
 function extractExplicitMoneyAmount(text: string): number | undefined {
-  // Match explicit currency patterns first: "85 บาท", "1,200บ.", "฿250", "$15", "85 baht"
-  const currencyPatterns = [
-    /(?:฿|THB|\$)\s*([0-9][0-9,]*(?:\.[0-9]{1,2})?)/i,
-    /([0-9][0-9,]*(?:[.,][0-9]{1,2})?)\s*(?:บาท|บ\.|baht|thb|฿)/i,
-  ];
-
-  for (const regex of currencyPatterns) {
-    const match = text.match(regex);
-    if (match && match[1]) {
-      const val = parseMoneyNumber(match[1]);
-      if (val !== undefined) return val;
-    }
+  // 1. Explicit leading currency symbols/codes: "฿250", "$12 lunch", "Coffee $5", "Tea £3.50", "€8", "USD 15"
+  const leadingCurrencyPattern =
+    /(?:฿|THB|\$|£|€|¥|\bUSD\b|\bEUR\b|\bGBP\b)\s*([0-9][0-9,]*(?:[.,][0-9]{1,2})?)/i;
+  const leadingMatch = text.match(leadingCurrencyPattern);
+  if (leadingMatch && leadingMatch[1]) {
+    const val = parseMoneyNumber(leadingMatch[1]);
+    if (val !== undefined) return val;
   }
 
-  // Explicit money action verb followed by number (ensure number is NOT followed by a non-money unit like "2 แก้ว")
+  // 2. Explicit trailing currency units: "85 บาท", "1,200บ.", "Grab 120 baht", "Taxi 20 bucks", "15 dollars"
+  const trailingCurrencyPattern =
+    /([0-9][0-9,]*(?:[.,][0-9]{1,2})?)\s*(?:บาท|บ\.|baht|thb|฿|bucks?|dollars?|usd|pounds?|gbp|euros?|eur|£|€|\$)(?=\s|$|[,.;!?)]|[^\u0E00-\u0E7Fa-zA-Z])/i;
+  const trailingMatch = text.match(trailingCurrencyPattern);
+  if (trailingMatch && trailingMatch[1]) {
+    const val = parseMoneyNumber(trailingMatch[1]);
+    if (val !== undefined) return val;
+  }
+
+  // 3. Explicit money action verbs (TH & EN): "Paid 15 parking", "Bought milk 4", "Spent 30 groceries", "จ่าย 50"
+  // Ensure the matched number is NOT followed by a non-money unit (e.g. "Bought 2 items", "Bought 2 cups")
   const verbMatch = text.match(
-    /(?:ราคา|จ่าย|ค่า|หมดไป|โอน|ซื้อ|ได้เงิน|เงินเข้า|รายรับ|รายจ่าย|paid|spent|cost)\s*[^\d\n]{0,18}?([0-9][0-9,]*(?:[.,][0-9]{1,2})?)(.*)$/i
+    /(?:ราคา|จ่าย|ค่า|หมดไป|โอน|ซื้อ|ได้เงิน|เงินเข้า|รายรับ|รายจ่าย|\bpaid\b|\bpay\b|\bspent\b|\bspend\b|\bbought\b|\bcost\b)\s*[^\d\n]{0,24}?([0-9][0-9,]*(?:[.,][0-9]{1,2})?)(.*)$/i
   );
   if (verbMatch && verbMatch[1]) {
     const trailing = verbMatch[2] || '';
@@ -473,50 +493,61 @@ function extractExplicitMoneyAmount(text: string): number | undefined {
 
 /**
  * Detects short spoken/typed expense items in "[Item] [Amount]" format
- * (e.g. "น้ำพัดลม 17", "หมูโอ้ 45", "มอเตอร์ไซค์รับจ้าง 20") while strictly
- * rejecting non-money units, clock times, vitals, ordinals ("ตอนที่ 12", "หน้า 45",
- * "ห้อง 302", "ชั้น 5", "ข้อ 1"), and animal/person small numbering ("แมว 1", "แมว 2").
+ * in both Thai and English (e.g. "น้ำอัดลม 17", "ผลไม้ 45", "มอเตอร์ไซค์รับจ้าง 20",
+ * "Coffee 5", "Lunch 12.50", "Uber 18") while strictly rejecting non-money units,
+ * clock times, vitals, ordinals ("ตอนที่ 12", "หน้า 45", "ห้อง 302", "ชั้น 5", "ข้อ 1",
+ * "Room 302", "Floor 5", "Chapter 3", "Page 45", "Day 12"), and animal/person
+ * small numbering ("แมว 1", "แมว 2", "Cat 1", "Cat 2").
  */
 function extractBareTrailingExpenseAmount(text: string): number | undefined {
   const trimmed = text.trim();
   if (!trimmed) return undefined;
 
-  // Never treat a clause with a recognized clock time as a bare-number expense
+  // Never treat a clause with a recognized clock time (e.g. "14:30", "9 โมง", "7 am") as a bare-number expense
   if (extractReminderTime(trimmed)) return undefined;
 
   const match = trimmed.match(
-    /^(.+?)\s+(\d+(?:,\d{3})*(?:[.,]\d{1,2})?)\s*(?:บาท|฿|บ\.?)?$/
+    /^(.+?)\s+(\d+(?:,\d{3})*(?:[.,]\d{1,2})?)\s*(?:บาท|฿|บ\.?|baht|bucks?|dollars?|usd|gbp|eur)?$/i
   );
   if (!match) return undefined;
 
   const rawLabel = match[1].trim();
   const rawNum = match[2].trim();
-  const hasExplicitBaht = /(?:บาท|฿|บ\.?)$/.test(trimmed);
+  const hasExplicitCurrency =
+    /(?:บาท|฿|บ\.?|baht|bucks?|dollars?|usd|gbp|eur)$/i.test(trimmed);
 
   // Label must contain at least 2 meaningful characters and not be a long narrative sentence
-  if (rawLabel.length < 2 || (!hasExplicitBaht && rawLabel.length > 48)) return undefined;
-  // Reject ratios/dates/times attached via slash or colon (e.g. "ความดัน 120/80", "20/12")
+  if (rawLabel.length < 2 || (!hasExplicitCurrency && rawLabel.length > 48)) return undefined;
+  // Reject ratios/dates/times attached via slash or colon (e.g. "ความดัน 120/80", "14:30", "20/12")
   if (/[/:]\s*$/.test(rawLabel) || /\d\s*[/:]\s*\d/.test(trimmed)) return undefined;
 
   const val = parseMoneyNumber(rawNum);
   if (val === undefined) return undefined;
 
-  if (!hasExplicitBaht) {
+  if (!hasExplicitCurrency) {
     // Reject absurdly large bare numbers (phone/code/ID) without currency symbol
     if (val >= 100_000) return undefined;
-    // Reject ordinal/location/date/chapter prefixes ("ตอนที่ 12", "หน้า 45", "ห้อง 302", "ชั้น 5", "ข้อ 1", "วันที่ 20")
+    // Reject ordinal/location/date/chapter prefixes ("ตอนที่ 12", "หน้า 45", "ห้อง 302", "ชั้น 5", "ข้อ 1", "Day 12", "Room 5")
     if (NON_MONEY_PREFIX_GUARD_REGEX.test(rawLabel)) return undefined;
-    // Reject health measurements ("ความดัน 120", "น้ำหนัก 55")
+    // Reject health measurements ("ความดัน 120", "น้ำหนัก 55", "Weight 60")
     if (HEALTH_VITAL_PREFIX_REGEX.test(rawLabel)) return undefined;
-    // Reject very small bare numbers (1–4) without currency/expense verb (e.g. "แมว 1", "แมว 2", "ข้อ 1")
-    if (val < 5) return undefined;
-    // Reject animal/person/generic ordinal numbering (e.g. "แมว 10", "คน 5", "ลูก 2") unless it clearly refers to a product/expense
-    if (
-      val <= 20 &&
-      ANIMAL_OR_PERSON_ORDINAL_PREFIX_REGEX.test(rawLabel) &&
-      !EXPLICIT_PRODUCT_OR_EXPENSE_HINT_REGEX.test(rawLabel)
-    ) {
+
+    const isKnownProductOrExpense = EXPLICIT_PRODUCT_OR_EXPENSE_HINT_REGEX.test(rawLabel);
+    const hasTwoDecimalCents = /[.,]\d{2}$/.test(rawNum);
+    const isAnimalOrPersonOrdinal = ANIMAL_OR_PERSON_ORDINAL_PREFIX_REGEX.test(rawLabel);
+
+    // Reject animal/person/generic ordinal numbering (e.g. "แมว 1", "แมว 2", "Cat 1", "Cat 2", "แมว 10", "คน 5")
+    if (isAnimalOrPersonOrdinal && val <= 20 && !isKnownProductOrExpense) {
       return undefined;
+    }
+
+    // Reject very small bare numbers (1–4) unless it's a clear decimal price (e.g. 3.50)
+    // or a short English food/transport item (e.g. "Coffee 4", "Bus 3") without Thai animal/ordinal wording
+    if (val < 5) {
+      const isEnglishAsciiLabel = /^[a-zA-Z][a-zA-Z\s'&-]{1,28}$/.test(rawLabel);
+      if (!(hasTwoDecimalCents || (isEnglishAsciiLabel && isKnownProductOrExpense))) {
+        return undefined;
+      }
     }
   }
 
@@ -533,7 +564,7 @@ export function extractRelaxedMoneyAmount(text: string): number | undefined {
 
   const trailingMatch = text
     .trim()
-    .match(/(\d+(?:,\d{3})*(?:[.,]\d{1,2})?)\s*(?:บาท|฿|บ\.?)?$/);
+    .match(/(\d+(?:,\d{3})*(?:[.,]\d{1,2})?)\s*(?:บาท|฿|บ\.?|baht|bucks?|dollars?)?$/i);
   if (trailingMatch && trailingMatch[1]) {
     const val = parseMoneyNumber(trailingMatch[1]);
     if (val !== undefined) return val;
@@ -723,13 +754,13 @@ export function splitIntoClauses(rawText: string): string[] {
       }
     );
 
-  // Split space-separated sequences of short expense items (e.g. "น้ำพัดลม 17 หมูโอ้ 45 มอเตอร์ไซค์รับจ้าง 20")
+  // Split space-separated sequences of short expense items (TH & EN: e.g. "น้ำอัดลม 17 ผลไม้ 45 มอเตอร์ไซค์รับจ้าง 20", "Coffee 5 Lunch 12.50 Uber 18")
   // ONLY when every resulting chunk is a valid money item, preventing false splits on normal sentences.
   const splitMultiShortExpenses = (segment: string): string[] => {
     const trimmed = segment.trim();
     if (!trimmed) return [];
     const candidate = trimmed.replace(
-      /(\d+(?:,\d{3})*(?:[.,]\d{1,2})?\s*(?:บาท|บ\.|baht|฿)?)(?:\s+(?:และ|กับ|แล้ว)?\s*)(?=[^\d\s])/gi,
+      /(\d+(?:,\d{3})*(?:[.,]\d{1,2})?\s*(?:บาท|บ\.|baht|thb|฿|bucks?|dollars?|usd|pounds?|gbp|euros?|eur|£|€|\$)?)(?:\s+(?:และ|กับ|แล้ว|and)?\s*)(?=[^\d\s])/gi,
       (full, numToken: string, offset: number, source: string) => {
         const after = source.slice(offset + full.length);
         if (NON_MONEY_UNIT_FOLLOWING_REGEX.test(after)) {
@@ -923,11 +954,16 @@ function classifyClause(clause: string): Omit<ParsedVoiceItem, 'id'> {
   }
 
   // Already-paid expense when an explicit or bare short-form money amount is present
-  // (e.g. "ซื้อกาแฟ 60 บาท", "น้ำพัดลม 17", "หมูโอ้ 45", "มอเตอร์ไซค์รับจ้าง 20")
+  // (e.g. "ซื้อกาแฟ 60 บาท", "น้ำอัดลม 17", "Coffee 5", "Lunch 12.50", "$12 lunch", "Paid 15 parking", "Bought milk 4")
   if (amount && (isExpenseKeyword || (!isTask && !isReminderIntent && !hasRecurrence))) {
     const expCat = inferDefaultExpenseCategory({ content: clause });
+    const isNarrativeMeal =
+      isMeal &&
+      /(?:มื้อเช้า|มื้อกลางวัน|มื้อเที่ยง|มื้อเย็น|กิน|ทาน|\bate\b|\bhad\b)/i.test(lower) &&
+      !isExpenseKeyword &&
+      !/(?:฿|\$|£|€|\bbucks?\b|\bdollars?\b)/i.test(lower);
     return {
-      category: isMeal && !/ซื้อ|จ่าย|ค่า/.test(lower) ? 'meal' : 'expense',
+      category: isNarrativeMeal ? 'meal' : 'expense',
       content: clause,
       rawContent: clause,
       amount,
