@@ -73,6 +73,9 @@ interface HistoryInsightsModalProps {
   onClose: () => void;
   state: AppState;
   initialTopic?: InsightsTopicId;
+  initialCategory?: InsightsSourceGroup;
+  initialGoalId?: string;
+  initialViewMode?: InsightsDisplayMode;
   onSyncNativeHealthConnect?: (
     requestPermissions?: boolean
   ) => Promise<NativeHealthConnectSyncResult | null>;
@@ -338,6 +341,9 @@ export const HistoryInsightsModal: React.FC<HistoryInsightsModalProps> = ({
   onClose,
   state,
   initialTopic,
+  initialCategory,
+  initialGoalId,
+  initialViewMode,
   onSyncNativeHealthConnect,
   nativeHealthSyncBusy = false,
   isAndroidNativeHealthConnect = false,
@@ -383,17 +389,23 @@ export const HistoryInsightsModal: React.FC<HistoryInsightsModalProps> = ({
     loadPinnedSelection()
   );
   const [sourceGroup, setSourceGroup] = useState<InsightsSourceGroup>(() => {
+    if (initialCategory) return initialCategory;
+    if (initialGoalId) return 'goals';
     if (initialTopic) return 'presets';
     const saved = loadPinnedSelection();
     if (saved) return saved.group;
     return allRecordedTags.length > 0 ? 'tags' : orderedGoals.length > 0 ? 'goals' : 'presets';
   });
   const [selectedTag, setSelectedTag] = useState<string>(() => allRecordedTags[0]?.tag || '');
-  const [selectedGoalId, setSelectedGoalId] = useState<string>(() => orderedGoals[0]?.id || '');
+  const [selectedGoalId, setSelectedGoalId] = useState<string>(
+    () => initialGoalId || orderedGoals[0]?.id || ''
+  );
   const [activePreset, setActivePreset] = useState<InsightsTopicId>(
     () => initialTopic || 'activity'
   );
-  const [displayMode, setDisplayMode] = useState<InsightsDisplayMode>('report');
+  const [displayMode, setDisplayMode] = useState<InsightsDisplayMode>(
+    () => initialViewMode || 'report'
+  );
   const [chartStyle, setChartStyle] = useState<'bar' | 'line'>('bar');
   const [topicSearch, setTopicSearch] = useState('');
 
@@ -420,26 +432,60 @@ export const HistoryInsightsModal: React.FC<HistoryInsightsModalProps> = ({
     const saved = loadPinnedSelection();
     setPinnedSelection(saved);
     setSelectedCalendarDate(null);
+    setTopicSearch('');
     setCalendarMonth({ year: todayDate.getFullYear(), month: todayDate.getMonth() });
+
+    if (initialCategory === 'goals' || initialGoalId) {
+      setSourceGroup('goals');
+      if (initialGoalId && orderedGoals.some((g) => g.id === initialGoalId)) {
+        setSelectedGoalId(initialGoalId);
+      } else if (orderedGoals.length > 0) {
+        setSelectedGoalId(orderedGoals[0].id);
+      }
+      setDisplayMode(initialViewMode || 'calendar');
+      return;
+    }
 
     if (initialTopic) {
       setSourceGroup('presets');
       setActivePreset(initialTopic);
+      if (initialViewMode) setDisplayMode(initialViewMode);
       return;
     }
+
+    if (initialCategory) {
+      setSourceGroup(initialCategory);
+      if (initialViewMode) setDisplayMode(initialViewMode);
+      return;
+    }
+
     if (saved) {
       setSourceGroup(saved.group);
       if (saved.group === 'tags') setSelectedTag(saved.key);
       else if (saved.group === 'goals') setSelectedGoalId(saved.key);
       else setActivePreset(saved.key as InsightsTopicId);
       if (saved.mode) setDisplayMode(saved.mode);
-    } else if (allRecordedTags.length > 0 && !selectedTag) {
+    } else if (allRecordedTags.length > 0) {
       setSourceGroup('tags');
-      setSelectedTag(allRecordedTags[0].tag);
-    } else if (orderedGoals.length > 0 && !selectedGoalId) {
-      setSelectedGoalId(orderedGoals[0].id);
+      setSelectedTag((prev) => prev || allRecordedTags[0].tag);
+    } else if (orderedGoals.length > 0) {
+      setSourceGroup('goals');
+      setSelectedGoalId((prev) => prev || orderedGoals[0].id);
     }
-  }, [isOpen, initialTopic, todayDate, allRecordedTags, orderedGoals, selectedTag, selectedGoalId]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen, initialTopic, initialCategory, initialGoalId, initialViewMode, todayDate]);
+
+  // Smoothly scroll the highlighted goal pill into view when deep-linked into Goals tab
+  useEffect(() => {
+    if (!isOpen || sourceGroup !== 'goals' || !selectedGoalId) return;
+    const timer = window.setTimeout(() => {
+      const pill = document.querySelector<HTMLButtonElement>(
+        `[data-insights-goal-pill="${CSS.escape(selectedGoalId)}"]`
+      );
+      pill?.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
+    }, 60);
+    return () => window.clearTimeout(timer);
+  }, [isOpen, sourceGroup, selectedGoalId]);
 
   // Keep selectedTag / selectedGoalId valid if data changes
   useEffect(() => {
@@ -1653,6 +1699,7 @@ export const HistoryInsightsModal: React.FC<HistoryInsightsModalProps> = ({
                       <button
                         key={goal.id}
                         type="button"
+                        data-insights-goal-pill={goal.id}
                         onClick={() => {
                           setSelectedGoalId(goal.id);
                           setSelectedCalendarDate(null);

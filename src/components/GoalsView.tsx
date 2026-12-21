@@ -90,6 +90,7 @@ interface GoalsViewProps {
   onFeedCatQuick?: (catId: string) => boolean;
   onQuickNoteForGoal?: (goal: Goal, mode: 'note' | 'event') => void;
   onQuickFinanceForGoal?: (goal: Goal) => void;
+  onViewGoalStats?: (goal: Goal) => void;
   onOpenOnboarding: (dimension?: LifeDimension) => void;
   onEditGoal: (goal: Goal) => void;
   onDeleteGoal: (goalId: string) => void;
@@ -171,6 +172,7 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
   onFeedCatQuick,
   onQuickNoteForGoal,
   onQuickFinanceForGoal,
+  onViewGoalStats,
   onOpenOnboarding,
   onEditGoal,
   onDeleteGoal,
@@ -793,6 +795,7 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
                       }}
                       onQuickNote={onQuickNoteForGoal}
                       onQuickFinance={onQuickFinanceForGoal}
+                      onViewStats={onViewGoalStats}
                       onScaleTarget={onScaleGoalTarget}
                       onOpenCompletion={onOpenGoalCompletion}
                       onShareGoal={onShareGoal}

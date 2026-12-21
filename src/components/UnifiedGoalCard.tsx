@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import {
   Activity,
   Award,
+  BarChart2,
   Check,
   ChevronDown,
   ChevronRight,
@@ -118,6 +119,7 @@ export interface UnifiedPersonalGoalCardProps {
   onDelete?: (goalId: string) => void;
   onQuickNote?: (goal: Goal, mode: 'note' | 'event') => void;
   onQuickFinance?: (goal: Goal) => void;
+  onViewStats?: (goal: Goal) => void;
   onScaleTarget?: (goalId: string, mode: 'up' | 'down' | 'mini_today') => void;
   onOpenCompletion?: (goalId: string) => void;
   onShareGoal?: (goal: Goal, cat: CompanionCat) => void;
@@ -737,6 +739,21 @@ export const UnifiedGoalCard: React.FC<UnifiedGoalCardProps> = (props) => {
               fillHeight
             />
           </button>
+          {mode === 'goals' && props.variant === 'personal' && props.onViewStats && (
+            <button
+              type="button"
+              data-elderly-compact="true"
+              onClick={(e) => {
+                e.stopPropagation();
+                props.onViewStats?.(props.goal);
+              }}
+              aria-label={isEn ? 'View goal stats' : 'ดูสถิติเป้าหมายนี้'}
+              title={isEn ? 'View history' : 'ดูสถิติย้อนหลัง'}
+              className="p-2 rounded-xl text-[#5E6B63] dark:text-[#98A69D] hover:text-[#2F6B4F] dark:hover:text-[#7AC49D] hover:bg-[#2F6B4F]/10 active:scale-95 transition-colors shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2F6B4F]"
+            >
+              <BarChart2 className="w-4 h-4 shrink-0" />
+            </button>
+          )}
           {props.onOpenDetailSheet ? (
             <ChevronRight
               className="w-4 h-4 sm:w-5 sm:h-5 text-[#6B7A71] dark:text-[#98A69D] shrink-0"
@@ -1089,6 +1106,19 @@ export const UnifiedGoalCard: React.FC<UnifiedGoalCardProps> = (props) => {
                   >
                     <Send className="w-3.5 h-3.5" />
                     <span>{isEn ? 'Send Cheer' : 'ส่งกำลังใจ'}</span>
+                  </button>
+                )}
+
+                {props.variant === 'personal' && props.onViewStats && (
+                  <button
+                    type="button"
+                    onClick={() => props.onViewStats?.(props.goal)}
+                    aria-label={isEn ? 'View goal stats' : 'ดูสถิติเป้าหมายนี้'}
+                    title={isEn ? 'View history' : 'ดูสถิติย้อนหลัง'}
+                    className="min-h-[36px] px-2.5 rounded-xl bg-[#2F6B4F]/8 dark:bg-[#2F6B4F]/15 border border-[#2F6B4F]/25 text-xs font-semibold text-[#2F6B4F] dark:text-[#7AC49D] inline-flex items-center gap-1 whitespace-nowrap hover:bg-[#2F6B4F]/15 transition-colors"
+                  >
+                    <BarChart2 className="w-3.5 h-3.5 shrink-0" />
+                    <span>{isEn ? 'View history' : 'ดูสถิติย้อนหลัง'}</span>
                   </button>
                 )}
 

@@ -132,6 +132,8 @@ import {
 import { LuckyColorsModal } from './components/LuckyColorsModal';
 import {
   HistoryInsightsModal,
+  type InsightsDisplayMode,
+  type InsightsSourceGroup,
   type InsightsTopicId,
 } from './components/HistoryInsightsModal';
 import { GoalsView } from './components/GoalsView';
@@ -555,6 +557,13 @@ export default function App() {
   const [historyInsightsTopic, setHistoryInsightsTopic] = useState<InsightsTopicId | undefined>(
     undefined
   );
+  const [historyInsightsCategory, setHistoryInsightsCategory] = useState<
+    InsightsSourceGroup | undefined
+  >(undefined);
+  const [historyInsightsGoalId, setHistoryInsightsGoalId] = useState<string | undefined>(undefined);
+  const [historyInsightsViewMode, setHistoryInsightsViewMode] = useState<
+    InsightsDisplayMode | undefined
+  >(undefined);
 
   useEffect(() => {
     applyNativePlatformClasses();
@@ -572,6 +581,18 @@ export default function App() {
   const openHistoryInsights = useCallback((topic?: InsightsTopicId) => {
     recordFeatureUsage(topic === 'activity' ? 'health' : 'stats');
     setHistoryInsightsTopic(topic);
+    setHistoryInsightsCategory(undefined);
+    setHistoryInsightsGoalId(undefined);
+    setHistoryInsightsViewMode(undefined);
+    setHistoryInsightsOpen(true);
+  }, []);
+
+  const openGoalHistoryInsights = useCallback((goal: Goal) => {
+    recordFeatureUsage('stats');
+    setHistoryInsightsTopic(undefined);
+    setHistoryInsightsCategory('goals');
+    setHistoryInsightsGoalId(goal.id);
+    setHistoryInsightsViewMode('calendar');
     setHistoryInsightsOpen(true);
   }, []);
 
@@ -5208,6 +5229,7 @@ export default function App() {
               });
               setQuickTxOpen(true);
             }}
+            onViewGoalStats={openGoalHistoryInsights}
             onActionToast={showActionToast}
             familyRoom={activeFamilyRoom}
             currentFamilyUid={effectiveFamilyUid}
@@ -6897,6 +6919,9 @@ export default function App() {
         onClose={() => setHistoryInsightsOpen(false)}
         state={state}
         initialTopic={historyInsightsTopic}
+        initialCategory={historyInsightsCategory}
+        initialGoalId={historyInsightsGoalId}
+        initialViewMode={historyInsightsViewMode}
         onSyncNativeHealthConnect={(requestPermissions) =>
           handleSyncNativeHealthConnect({ requestPermissions, silent: false })
         }
