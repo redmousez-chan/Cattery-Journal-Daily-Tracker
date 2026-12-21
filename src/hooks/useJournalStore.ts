@@ -3101,7 +3101,7 @@ export function useJournalStore() {
             });
 
       const linkedTxId = validExpenseAmount
-        ? `tx-note-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`
+        ? `tx-note-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
         : undefined;
 
       const newEntry: BuJoEntry = {
@@ -3144,7 +3144,7 @@ export function useJournalStore() {
             ? entry.recurrenceUntil
             : undefined,
         time: entry.reminderEnabled ? entry.time || entry.reminderTime : entry.time,
-        id: `bujo-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+        id: `bujo-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
         status: 'open',
         createdAt: today,
       };

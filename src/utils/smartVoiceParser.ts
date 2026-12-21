@@ -405,24 +405,151 @@ export function extractRecurrence(text: string, baseDateKey: string): ExtractedR
   };
 }
 
-function extractMoneyAmount(text: string): number | undefined {
+function parseMoneyNumber(raw: string | undefined): number | undefined {
+  if (!raw) return undefined;
+  const trimmed = raw.trim();
+  if (!trimmed) return undefined;
+  // Reject leading-zero codes/phone numbers like "08", "0123" (allow decimals like "0.50")
+  if (/^0\d/.test(trimmed)) return undefined;
+
+  let normalized = trimmed;
+  if (/^\d{1,3}(?:,\d{3})+(?:\.\d{1,2})?$/.test(trimmed)) {
+    normalized = trimmed.replace(/,/g, '');
+  } else if (/^\d+,\d{1,2}$/.test(trimmed)) {
+    normalized = trimmed.replace(',', '.');
+  } else {
+    normalized = trimmed.replace(/,/g, '');
+  }
+
+  const val = Number(normalized);
+  if (!Number.isFinite(val) || val <= 0 || val >= 10_000_000) return undefined;
+  return val;
+}
+
+const NON_MONEY_UNIT_FOLLOWING_REGEX =
+  /^\s*(?:ก้าว|นาที|ชม\.?|ชั่วโมง|แก้ว|กิโลกรัม|กิโล|โล|กรัม|ขีด|ลิตร|มล\.?|มิลลิลิตร|ชิ้น|ครั้ง|รอบ|น\.|นาฬิกา|โมง|ทุ่ม|วันที่|วัน|เดือน|ปี|สัปดาห์|อาทิตย์|คน|ตัว|อัน|ขวด|กล่อง|ซอง|ถุง|แผ่น|ฟอง|ใบ|ลูก|คู่|ชุด|เม็ด|แคปซูล|ช้อน|ถ้วย|จาน|ชาม|ตอน|บท|หน้า|ข้อ|ห้อง|ชั้น|สาย|%|kcal|cal|steps?|mins?|minutes?|hrs?|hours?|glasses?|cups?|kg|g|ml|liters?|pcs?|pieces?|times?|days?|weeks?|months?|years?|am|pm)(?=\s|$|[,.;!?)]|[^\u0E00-\u0E7Fa-zA-Z])/i;
+
+const NON_MONEY_PREFIX_GUARD_REGEX =
+  /(?:(?:วันที่|เดือนที่|พ\.ศ\.|ค\.ศ\.|ตอนที่|บทที่|หน้าที่|ข้อที่|ห้องที่|ชั้นที่|ตึก|อาคาร|ซอย|หมู่ที่|เลขที่|เบอร์|หมายเลข|รหัส|ลำดับที่|ลำดับ|อันดับที่|อันดับ|ครั้งที่|รอบที่|ชุดที่|รุ่นที่|เวอร์ชัน|เล่มที่|ภาคที่|โต๊ะที่|คิวที่|ชานชาลา|เกต)|(?<!ทา|มาส์ก|ล้าง|เช็ด|บำรุง|พอก)หน้า|(?<!สาม)ชั้น|ห้อง|ข้อ|(?:^|[\s(])(?:ปี|ตอน|หมู่|รุ่น|เล่ม|ภาค|โต๊ะ|คิว|สาย|ประตู|เวลา|ตี|บ่าย|บ่ายโมง|ep\.?|episode|room|floor|page|pg\.?|chapter|ch\.?|part|step|no\.?|#|gate|version|v\.|id|code))\s*$/i;
+
+const HEALTH_VITAL_PREFIX_REGEX =
+  /(?:ความดัน|น้ำตาลในเลือด|ค่าน้ำตาล|น้ำหนัก|หนัก|ส่วนสูง|อุณหภูมิ|วัดไข้|ชีพจร|หัวใจเต้น|รอบเอว|\bbp\b|\bbmi\b|\btemp\b)/i;
+
+const ANIMAL_OR_PERSON_ORDINAL_PREFIX_REGEX =
+  /(?:^|[\s(])(?:แมว|น้องแมว|เหมียว|หมา|น้องหมา|สุนัข|นก|ปลา|กระต่าย|หนู|สัตว์|คน|พี่|พี่สาว|พี่ชาย|น้อง|น้องสาว|น้องชาย|แม่|พ่อ|ลูก|เพื่อน|คุณ|หมอ|ครู|ทีม|กลุ่ม|บ้าน|หลัง|คัน|ตัว|อัน|แบบ|อย่าง|แผน|งาน|ไฟล์|รูป|ภาพ|คลิป|เพลง|เกม|ด่าน|เลเวล|level|lv\.?|cat|dog|pet|person|team|group|item|option|test|demo)\s*$/i;
+
+const EXPLICIT_PRODUCT_OR_EXPENSE_HINT_REGEX =
+  /(?:อาหาร|ขนม|ทราย|น้ำ|ข้าว|กาแฟ|ชา|หมู|ไก่|ก๋วยเตี๋ยว|สุกี้|ผลไม้|วิน|รถ|มอเตอร์ไซค์|มอไซค์|แท็กซี่|ค่า|ซื้อ|จ่าย|โอน|ของเล่น|ปลอกคอ|แชมพู|ยา|ทิชชู่|บิล|grab|bolt|bts|mrt|taxi|coffee|tea|food|drink|meal|snack)/i;
+
+function extractExplicitMoneyAmount(text: string): number | undefined {
   // Match explicit currency patterns first: "85 บาท", "1,200บ.", "฿250", "$15", "85 baht"
   const currencyPatterns = [
     /(?:฿|THB|\$)\s*([0-9][0-9,]*(?:\.[0-9]{1,2})?)/i,
-    /([0-9][0-9,]*(?:\.[0-9]{1,2})?)\s*(?:บาท|บ\.|baht|thb|฿)/i,
-    /(?:ราคา|จ่าย|ค่า|หมดไป|โอน|ซื้อ|ได้เงิน|เงินเข้า|รายรับ|รายจ่าย|paid|spent|cost)\s*[^\d\n]{0,18}?([0-9][0-9,]*(?:\.[0-9]{1,2})?)(?:\s|$)/i,
+    /([0-9][0-9,]*(?:[.,][0-9]{1,2})?)\s*(?:บาท|บ\.|baht|thb|฿)/i,
   ];
 
   for (const regex of currencyPatterns) {
     const match = text.match(regex);
     if (match && match[1]) {
-      const val = Number(match[1].replace(/,/g, ''));
-      if (Number.isFinite(val) && val > 0 && val < 10_000_000) {
-        return val;
-      }
+      const val = parseMoneyNumber(match[1]);
+      if (val !== undefined) return val;
     }
   }
+
+  // Explicit money action verb followed by number (ensure number is NOT followed by a non-money unit like "2 แก้ว")
+  const verbMatch = text.match(
+    /(?:ราคา|จ่าย|ค่า|หมดไป|โอน|ซื้อ|ได้เงิน|เงินเข้า|รายรับ|รายจ่าย|paid|spent|cost)\s*[^\d\n]{0,18}?([0-9][0-9,]*(?:[.,][0-9]{1,2})?)(.*)$/i
+  );
+  if (verbMatch && verbMatch[1]) {
+    const trailing = verbMatch[2] || '';
+    if (!NON_MONEY_UNIT_FOLLOWING_REGEX.test(trailing)) {
+      const val = parseMoneyNumber(verbMatch[1]);
+      if (val !== undefined) return val;
+    }
+  }
+
   return undefined;
+}
+
+/**
+ * Detects short spoken/typed expense items in "[Item] [Amount]" format
+ * (e.g. "น้ำพัดลม 17", "หมูโอ้ 45", "มอเตอร์ไซค์รับจ้าง 20") while strictly
+ * rejecting non-money units, clock times, vitals, ordinals ("ตอนที่ 12", "หน้า 45",
+ * "ห้อง 302", "ชั้น 5", "ข้อ 1"), and animal/person small numbering ("แมว 1", "แมว 2").
+ */
+function extractBareTrailingExpenseAmount(text: string): number | undefined {
+  const trimmed = text.trim();
+  if (!trimmed) return undefined;
+
+  // Never treat a clause with a recognized clock time as a bare-number expense
+  if (extractReminderTime(trimmed)) return undefined;
+
+  const match = trimmed.match(
+    /^(.+?)\s+(\d+(?:,\d{3})*(?:[.,]\d{1,2})?)\s*(?:บาท|฿|บ\.?)?$/
+  );
+  if (!match) return undefined;
+
+  const rawLabel = match[1].trim();
+  const rawNum = match[2].trim();
+  const hasExplicitBaht = /(?:บาท|฿|บ\.?)$/.test(trimmed);
+
+  // Label must contain at least 2 meaningful characters and not be a long narrative sentence
+  if (rawLabel.length < 2 || (!hasExplicitBaht && rawLabel.length > 48)) return undefined;
+  // Reject ratios/dates/times attached via slash or colon (e.g. "ความดัน 120/80", "20/12")
+  if (/[/:]\s*$/.test(rawLabel) || /\d\s*[/:]\s*\d/.test(trimmed)) return undefined;
+
+  const val = parseMoneyNumber(rawNum);
+  if (val === undefined) return undefined;
+
+  if (!hasExplicitBaht) {
+    // Reject absurdly large bare numbers (phone/code/ID) without currency symbol
+    if (val >= 100_000) return undefined;
+    // Reject ordinal/location/date/chapter prefixes ("ตอนที่ 12", "หน้า 45", "ห้อง 302", "ชั้น 5", "ข้อ 1", "วันที่ 20")
+    if (NON_MONEY_PREFIX_GUARD_REGEX.test(rawLabel)) return undefined;
+    // Reject health measurements ("ความดัน 120", "น้ำหนัก 55")
+    if (HEALTH_VITAL_PREFIX_REGEX.test(rawLabel)) return undefined;
+    // Reject very small bare numbers (1–4) without currency/expense verb (e.g. "แมว 1", "แมว 2", "ข้อ 1")
+    if (val < 5) return undefined;
+    // Reject animal/person/generic ordinal numbering (e.g. "แมว 10", "คน 5", "ลูก 2") unless it clearly refers to a product/expense
+    if (
+      val <= 20 &&
+      ANIMAL_OR_PERSON_ORDINAL_PREFIX_REGEX.test(rawLabel) &&
+      !EXPLICIT_PRODUCT_OR_EXPENSE_HINT_REGEX.test(rawLabel)
+    ) {
+      return undefined;
+    }
+  }
+
+  return val;
+}
+
+/**
+ * Relaxed money extractor used ONLY when the user explicitly switches an item
+ * to Expense or Income in the review UI (e.g. manually flipping "ลูกอม 3" -> Expense).
+ */
+export function extractRelaxedMoneyAmount(text: string): number | undefined {
+  const explicit = extractExplicitMoneyAmount(text);
+  if (explicit !== undefined) return explicit;
+
+  const trailingMatch = text
+    .trim()
+    .match(/(\d+(?:,\d{3})*(?:[.,]\d{1,2})?)\s*(?:บาท|฿|บ\.?)?$/);
+  if (trailingMatch && trailingMatch[1]) {
+    const val = parseMoneyNumber(trailingMatch[1]);
+    if (val !== undefined) return val;
+  }
+
+  const anyNumMatch = text.match(/(\d+(?:,\d{3})*(?:[.,]\d{1,2})?)/);
+  if (anyNumMatch && anyNumMatch[1]) {
+    return parseMoneyNumber(anyNumMatch[1]);
+  }
+  return undefined;
+}
+
+export function extractMoneyAmount(text: string): number | undefined {
+  const explicit = extractExplicitMoneyAmount(text);
+  if (explicit !== undefined) return explicit;
+  return extractBareTrailingExpenseAmount(text);
 }
 
 export function detectShoppingScope(text: string): ShoppingScope {
@@ -596,7 +723,40 @@ export function splitIntoClauses(rawText: string): string[] {
       }
     );
 
-  // Also split on commas when each side has substantial content (>= 8 chars) and looks like separate items
+  // Split space-separated sequences of short expense items (e.g. "น้ำพัดลม 17 หมูโอ้ 45 มอเตอร์ไซค์รับจ้าง 20")
+  // ONLY when every resulting chunk is a valid money item, preventing false splits on normal sentences.
+  const splitMultiShortExpenses = (segment: string): string[] => {
+    const trimmed = segment.trim();
+    if (!trimmed) return [];
+    const candidate = trimmed.replace(
+      /(\d+(?:,\d{3})*(?:[.,]\d{1,2})?\s*(?:บาท|บ\.|baht|฿)?)(?:\s+(?:และ|กับ|แล้ว)?\s*)(?=[^\d\s])/gi,
+      (full, numToken: string, offset: number, source: string) => {
+        const after = source.slice(offset + full.length);
+        if (NON_MONEY_UNIT_FOLLOWING_REGEX.test(after)) {
+          return full;
+        }
+        return `${numToken} ||| `;
+      }
+    );
+    if (!candidate.includes('|||')) return [trimmed];
+    const parts = candidate
+      .split('|||')
+      .map(cleanClause)
+      .filter((s) => s.length >= 2);
+    if (
+      parts.length >= 2 &&
+      parts.every(
+        (p) =>
+          extractExplicitMoneyAmount(p) !== undefined ||
+          extractBareTrailingExpenseAmount(p) !== undefined
+      )
+    ) {
+      return parts;
+    }
+    return [trimmed];
+  };
+
+  // Also split on commas (avoiding thousand separators like 1,200) and space-separated short expense lists
   const roughParts = marked
     .split('|||')
     .flatMap((part) => {
@@ -604,11 +764,12 @@ export function splitIntoClauses(rawText: string): string[] {
       if (!trimmed.includes(',')) return [trimmed];
       // Avoid splitting thousand separators like 1,200
       const commaParts = trimmed.split(/,(?!\d)/);
-      if (commaParts.length > 1 && commaParts.every((p) => p.trim().length >= 6)) {
+      if (commaParts.length > 1 && commaParts.every((p) => p.trim().length >= 3)) {
         return commaParts;
       }
       return [trimmed];
     })
+    .flatMap((part) => splitMultiShortExpenses(part))
     .map(cleanClause)
     .filter((s) => s.length >= 2);
 
@@ -652,7 +813,7 @@ export const WORK_VOICE_REGEX =
 
 function classifyClause(clause: string): Omit<ParsedVoiceItem, 'id'> {
   const lower = clause.toLowerCase();
-  const amount = extractMoneyAmount(clause);
+  const explicitAmount = extractExplicitMoneyAmount(clause);
   const reminderTime = extractReminderTime(clause);
   const remindBeforeMinutes = extractRemindBeforeMinutes(clause);
 
@@ -706,6 +867,20 @@ function classifyClause(clause: string): Omit<ParsedVoiceItem, 'id'> {
       lower
     );
 
+  // Only infer bare trailing "[Item] [Amount]" when the clause is not a dream/idea/event/reminder/task/time
+  const allowBareTrailingExpense =
+    !isDream &&
+    !isIdea &&
+    !isEvent &&
+    !isReminderIntent &&
+    !hasRecurrence &&
+    !isTask &&
+    !reminderTime;
+  const bareAmount = allowBareTrailingExpense
+    ? extractBareTrailingExpenseAmount(clause)
+    : undefined;
+  const amount = explicitAmount ?? bareAmount;
+
   const schedulePayload = {
     reminderDate,
     reminderTime,
@@ -747,7 +922,8 @@ function classifyClause(clause: string): Omit<ParsedVoiceItem, 'id'> {
     };
   }
 
-  // Already-paid expense when an explicit money amount is present (e.g. "ซื้อกาแฟ 60 บาท")
+  // Already-paid expense when an explicit or bare short-form money amount is present
+  // (e.g. "ซื้อกาแฟ 60 บาท", "น้ำพัดลม 17", "หมูโอ้ 45", "มอเตอร์ไซค์รับจ้าง 20")
   if (amount && (isExpenseKeyword || (!isTask && !isReminderIntent && !hasRecurrence))) {
     const expCat = inferDefaultExpenseCategory({ content: clause });
     return {
@@ -796,7 +972,7 @@ function classifyClause(clause: string): Omit<ParsedVoiceItem, 'id'> {
       category: 'task',
       content: cleanTodoTitle(clause),
       rawContent: clause,
-      amount: /ต้อง|อย่าลืม|พรุ่งนี้/.test(lower) ? undefined : amount,
+      amount: /ต้อง|อย่าลืม|พรุ่งนี้/.test(lower) ? undefined : explicitAmount,
       ...schedulePayload,
     };
   }

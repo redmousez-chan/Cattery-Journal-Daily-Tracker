@@ -29,6 +29,7 @@ import {
   BookOpen,
   Lock,
   PenLine,
+  Pencil,
   Heart,
   Smile,
   ChevronDown,
@@ -2789,9 +2790,35 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
                         if (!sleepEditing) setSleepInput(String(todayLog.sleepHours ?? 7.2));
                         setSleepEditing(!sleepEditing);
                       }}
-                      className="text-[11px] font-semibold text-[var(--accent)] dark:text-[var(--accent-dark-text)] hover:underline whitespace-nowrap shrink-0"
+                      aria-label={
+                        sleepEditing
+                          ? isEn
+                            ? 'Close'
+                            : 'ปิด'
+                          : isEn
+                          ? 'Edit sleep time'
+                          : 'แก้ไขเวลานอน'
+                      }
+                      title={
+                        sleepEditing
+                          ? isEn
+                            ? 'Close'
+                            : 'ปิด'
+                          : isEn
+                          ? 'Edit sleep time'
+                          : 'แก้ไขเวลานอน'
+                      }
+                      className={`p-2 -mr-1 rounded-full inline-flex items-center justify-center transition-colors shrink-0 ${
+                        sleepEditing
+                          ? 'bg-[var(--accent)]/12 text-[var(--accent)] dark:text-[var(--accent-dark-text)] hover:bg-[var(--accent)]/20'
+                          : 'text-[#7A5E48]/80 dark:text-[#C8B7A6]/80 hover:text-[var(--accent)] dark:hover:text-[var(--accent-dark-text)] hover:bg-black/5 dark:hover:bg-white/10'
+                      }`}
                     >
-                      {sleepEditing ? (isEn ? 'Close' : 'ปิด') : isEn ? 'Edit sleep' : 'บันทึกเวลานอน'}
+                      {sleepEditing ? (
+                        <X className="w-3.5 h-3.5" />
+                      ) : (
+                        <Pencil className="w-3.5 h-3.5" />
+                      )}
                     </button>
                   )}
                 </div>

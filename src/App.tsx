@@ -6502,19 +6502,31 @@ export default function App() {
           const checkedNames = autoCheckShoppingListForExpense(expenseTextsForAutoCheck);
           const checkedNote = formatCheckedShoppingNote(checkedNames, isEn);
 
+          const totalSavedExpense =
+            transactions
+              .filter((tx) => tx.type === 'expense')
+              .reduce((sum, tx) => sum + tx.amount, 0) +
+            savedEntries
+              .filter((e) => e.expenseAmount && e.expenseAmount > 0)
+              .reduce((sum, e) => sum + (e.expenseAmount || 0), 0);
+
           const totalCount =
             entries.length + transactions.length + shoppingItems.length + todoItems.length;
           const catCounts = summaryCategories.reduce<Record<string, number>>((acc, cat) => {
             acc[cat] = (acc[cat] || 0) + 1;
             return acc;
           }, {});
-          const breakdown = Object.entries(catCounts)
+          const breakdownBase = Object.entries(catCounts)
             .map(([cat, count]) => {
               const meta = SMART_VOICE_CATEGORY_META[cat as keyof typeof SMART_VOICE_CATEGORY_META];
               const label = meta ? (isEn ? meta.labelEn : meta.labelTh) : cat;
               return `${label} ${count}`;
             })
             .join(' · ');
+          const breakdown =
+            totalSavedExpense > 0 && !state.privacy.hideFinancialAmounts
+              ? `${breakdownBase} · ฿${totalSavedExpense.toLocaleString(isEn ? 'en-US' : 'th-TH')}`
+              : breakdownBase;
           const targetDate =
             entries[0]?.date || todoItems[0]?.dueDate || transactions[0]?.date || todayKey;
           const onlyShopping =

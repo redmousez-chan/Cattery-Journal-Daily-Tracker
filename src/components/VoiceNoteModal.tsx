@@ -2,6 +2,8 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Check, Hash, Loader2, Mic, Plus, RotateCcw, Settings, Sparkles, X } from 'lucide-react';
 import { DismissibleHint } from './DismissibleHint';
 import {
+  EXPENSE_CATEGORIES,
+  getFinanceCategoryLabel,
   getTagLabel,
   inferAutoTags,
   inferDefaultExpenseCategory,
@@ -14,6 +16,7 @@ import {
   cleanShoppingTitle,
   cleanTodoTitle,
   detectShoppingScope,
+  extractRelaxedMoneyAmount,
   inferShoppingCategory,
   mapSmartCategoryToBuJoMeta,
   parseSmartVoiceTranscript,
@@ -198,6 +201,7 @@ export const VoiceNoteModal: React.FC<VoiceNoteModalProps> = ({
   const [nativeSpeechReady, setNativeSpeechReady] = useState(false);
   const [openingSettings, setOpeningSettings] = useState(false);
   const [categoryOverrides, setCategoryOverrides] = useState<Record<string, SmartVoiceCategory>>({});
+  const [amountOverrides, setAmountOverrides] = useState<Record<string, number | undefined>>({});
   const [shoppingScopeOverrides, setShoppingScopeOverrides] = useState<Record<string, ShoppingScope>>({});
   const [manualShoppingScope, setManualShoppingScope] = useState<ShoppingScope | null>(null);
   const [removedIds, setRemovedIds] = useState<string[]>([]);
@@ -268,6 +272,7 @@ export const VoiceNoteModal: React.FC<VoiceNoteModalProps> = ({
       isSavingRef.current = false;
       setVoiceMode('auto');
       setCategoryOverrides({});
+      setAmountOverrides({});
       setShoppingScopeOverrides({});
       setManualShoppingScope(null);
       setRemovedIds([]);
@@ -349,11 +354,15 @@ export const VoiceNoteModal: React.FC<VoiceNoteModalProps> = ({
         const nextCat = override || item.category;
         const sourceRaw = item.rawContent || item.content;
         const scopeOverride = shoppingScopeOverrides[item.id];
+        const hasAmountOverride = Object.prototype.hasOwnProperty.call(amountOverrides, item.id);
+        const manualAmount = amountOverrides[item.id];
+
         if (nextCat === 'shopping') {
           return {
             ...item,
             category: 'shopping',
             content: cleanShoppingTitle(sourceRaw),
+            amount: hasAmountOverride ? manualAmount : item.amount,
             shoppingScope: scopeOverride || item.shoppingScope || detectShoppingScope(sourceRaw),
             shoppingCategory: item.shoppingCategory || inferShoppingCategory(sourceRaw),
           };
@@ -363,6 +372,45 @@ export const VoiceNoteModal: React.FC<VoiceNoteModalProps> = ({
             ...item,
             category: 'task',
             content: cleanTodoTitle(sourceRaw),
+            amount: undefined,
+            expenseCategory: undefined,
+          };
+        }
+        if (nextCat === 'expense') {
+          const resolvedAmount = hasAmountOverride
+            ? manualAmount
+            : item.amount ?? extractRelaxedMoneyAmount(sourceRaw);
+          return {
+            ...item,
+            category: 'expense',
+            content: sourceRaw,
+            amount: resolvedAmount,
+            expenseCategory:
+              item.expenseCategory || inferDefaultExpenseCategory({ content: sourceRaw }),
+          };
+        }
+        if (nextCat === 'income') {
+          const resolvedAmount = hasAmountOverride
+            ? manualAmount
+            : item.amount ?? extractRelaxedMoneyAmount(sourceRaw);
+          return {
+            ...item,
+            category: 'income',
+            content: sourceRaw,
+            amount: resolvedAmount,
+            expenseCategory: 'รายรับ',
+          };
+        }
+        if (nextCat === 'meal') {
+          const resolvedAmount = hasAmountOverride ? manualAmount : item.amount;
+          return {
+            ...item,
+            category: 'meal',
+            content: sourceRaw,
+            amount: resolvedAmount,
+            expenseCategory: resolvedAmount
+              ? item.expenseCategory || 'อาหารและเครื่องดื่ม'
+              : undefined,
           };
         }
         if (override && override !== item.category) {
@@ -370,11 +418,21 @@ export const VoiceNoteModal: React.FC<VoiceNoteModalProps> = ({
             ...item,
             category: override,
             content: sourceRaw,
+            amount: undefined,
+            expenseCategory: undefined,
           };
         }
         return item;
       });
-  }, [voiceMode, combinedText, language, removedIds, categoryOverrides, shoppingScopeOverrides]);
+  }, [
+    voiceMode,
+    combinedText,
+    language,
+    removedIds,
+    categoryOverrides,
+    amountOverrides,
+    shoppingScopeOverrides,
+  ]);
 
   const todayKey = getLogicalTodayKey();
 
@@ -552,6 +610,7 @@ export const VoiceNoteModal: React.FC<VoiceNoteModalProps> = ({
     setErrorMsg('');
     setRemovedIds([]);
     setCategoryOverrides({});
+    setAmountOverrides({});
 
     const parsed = parseSmartVoiceTranscript(cleanFull, language);
     if (voiceMode === 'auto' && parsed.length > 0) {
@@ -1162,8 +1221,11 @@ export const VoiceNoteModal: React.FC<VoiceNoteModalProps> = ({
         }
 
         const meta = mapSmartCategoryToBuJoMeta(item.category, item.content);
+        const supportsExpenseTx = item.category === 'expense' || item.category === 'meal';
         const validAmount =
-          item.amount && item.amount > 0 ? item.amount : undefined;
+          supportsExpenseTx && item.amount && Number.isFinite(item.amount) && item.amount > 0
+            ? item.amount
+            : undefined;
         const resolvedExpenseCat = validAmount
           ? item.expenseCategory ||
             inferDefaultExpenseCategory({
@@ -1303,6 +1365,7 @@ export const VoiceNoteModal: React.FC<VoiceNoteModalProps> = ({
     setTranscript('');
     setInterimText('');
     setCategoryOverrides({});
+    setAmountOverrides({});
     setShoppingScopeOverrides({});
     setManualShoppingScope(null);
     setRemovedIds([]);
@@ -1559,6 +1622,7 @@ export const VoiceNoteModal: React.FC<VoiceNoteModalProps> = ({
                   setInterimText('');
                   setTranscriptionBadge(null);
                   setCategoryOverrides({});
+                  setAmountOverrides({});
                   setShoppingScopeOverrides({});
                   setManualShoppingScope(null);
                   setRemovedIds([]);
@@ -1687,8 +1751,47 @@ export const VoiceNoteModal: React.FC<VoiceNoteModalProps> = ({
                       )}
                     </div>
 
-                    {/* Row 2: Dedicated full-width Category Dropdown below text (never squeezes text in 22px Senior Mode) */}
-                    <div className="w-full">
+                    {/* Row 2: Quick 1-tap toggle (General Note <-> Expense) + Full Category Dropdown */}
+                    <div className="w-full space-y-1.5">
+                      <div className="grid grid-cols-2 gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setCategoryOverrides((prev) => ({
+                              ...prev,
+                              [item.id]: 'note',
+                            }))
+                          }
+                          aria-pressed={item.category === 'note'}
+                          className={`min-h-[34px] px-2.5 py-1 rounded-xl border text-xs font-semibold inline-flex items-center justify-center gap-1 transition-colors ${
+                            item.category === 'note'
+                              ? 'bg-[#2F6B4F] text-white border-[#2F6B4F] shadow-2xs'
+                              : 'bg-[#FAF8F4] dark:bg-white/5 border-black/10 dark:border-white/12 text-[#324039] dark:text-[#C5D1CA] hover:border-[#2F6B4F]/45'
+                          }`}
+                        >
+                          <span aria-hidden="true">📝</span>
+                          <span>{isEn ? 'General Note' : 'บันทึกทั่วไป'}</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setCategoryOverrides((prev) => ({
+                              ...prev,
+                              [item.id]: 'expense',
+                            }))
+                          }
+                          aria-pressed={item.category === 'expense'}
+                          className={`min-h-[34px] px-2.5 py-1 rounded-xl border text-xs font-semibold inline-flex items-center justify-center gap-1 transition-colors ${
+                            item.category === 'expense'
+                              ? 'bg-rose-600 text-white border-rose-600 shadow-2xs'
+                              : 'bg-[#FAF8F4] dark:bg-white/5 border-black/10 dark:border-white/12 text-[#324039] dark:text-[#C5D1CA] hover:border-rose-500/45'
+                          }`}
+                        >
+                          <span aria-hidden="true">💸</span>
+                          <span>{isEn ? 'Expense' : 'รายจ่าย'}</span>
+                        </button>
+                      </div>
+
                       <select
                         value={item.category}
                         onChange={(e) =>
@@ -1698,7 +1801,7 @@ export const VoiceNoteModal: React.FC<VoiceNoteModalProps> = ({
                           }))
                         }
                         aria-label={isEn ? 'Change item category' : 'เปลี่ยนหมวดรายการ'}
-                        className={`w-full min-h-[38px] px-3 rounded-xl border text-xs font-semibold cursor-pointer ${meta.badgeClass}`}
+                        className={`w-full min-h-[36px] px-3 rounded-xl border text-xs font-semibold cursor-pointer ${meta.badgeClass}`}
                       >
                         {OVERRIDE_CATEGORIES.map((cat) => {
                           const cm = SMART_VOICE_CATEGORY_META[cat];
@@ -1764,10 +1867,44 @@ export const VoiceNoteModal: React.FC<VoiceNoteModalProps> = ({
                       </div>
                     ) : item.category !== 'income' ? (
                       <div className="flex flex-wrap items-center gap-1.5">
-                        {item.amount && (
-                          <span className="inline-flex items-center min-h-[30px] px-2.5 rounded-lg bg-[#2F6B4F]/10 text-[#2F6B4F] dark:text-[#7AC49D] font-mono-num font-semibold text-xs">
-                            ฿{item.amount.toLocaleString(isEn ? 'en-US' : 'th-TH')}
-                          </span>
+                        {(item.category === 'expense' || (item.category === 'meal' && item.amount)) && (
+                          <>
+                            <label className="inline-flex items-center gap-1 min-h-[32px] px-2.5 rounded-lg bg-rose-500/10 border border-rose-500/25 text-rose-700 dark:text-rose-300 font-mono-num font-semibold text-xs">
+                              <span>฿</span>
+                              <input
+                                type="number"
+                                inputMode="decimal"
+                                min="0"
+                                step="any"
+                                value={item.amount ?? ''}
+                                placeholder={isEn ? 'Amount' : 'ระบุบาท'}
+                                aria-label={isEn ? 'Expense amount' : 'จำนวนเงินรายจ่าย'}
+                                onChange={(e) => {
+                                  const raw = e.target.value.trim();
+                                  const num = raw === '' ? undefined : Number(raw);
+                                  setAmountOverrides((prev) => ({
+                                    ...prev,
+                                    [item.id]:
+                                      num !== undefined && Number.isFinite(num) && num > 0
+                                        ? num
+                                        : undefined,
+                                  }));
+                                }}
+                                className="w-16 bg-transparent outline-none font-mono-num text-xs font-semibold text-rose-700 dark:text-rose-200 placeholder:text-rose-500/60"
+                              />
+                            </label>
+                            {item.expenseCategory && (() => {
+                              const expMeta = EXPENSE_CATEGORIES.find(
+                                (c) => c.id === item.expenseCategory || c.labelTh === item.expenseCategory
+                              );
+                              return (
+                                <span className="inline-flex items-center gap-1 min-h-[32px] px-2.5 rounded-lg bg-black/5 dark:bg-white/8 text-[#324039] dark:text-[#C5D1CA] text-xs font-medium">
+                                  <span aria-hidden="true">{expMeta?.emoji || '💳'}</span>
+                                  <span>{getFinanceCategoryLabel(item.expenseCategory, language)}</span>
+                                </span>
+                              );
+                            })()}
+                          </>
                         )}
 
                         {schedule.reminderEnabled && schedule.reminderDate !== todayKey && (

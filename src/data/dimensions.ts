@@ -1496,15 +1496,35 @@ export function inferDefaultExpenseCategory(params: {
   if (params.shoppingCategory === 'other') return 'ช้อปปิ้ง';
 
   const combined = `${params.type || ''} ${params.folder || ''} ${params.topic || ''} ${params.content || ''}`.toLowerCase();
-  if (params.type === 'meal' || /มื้อ|อาหาร|ข้าว|กาแฟ|ชา|ก๋วยเตี๋ยว|ขนม|meal|lunch|dinner|breakfast|coffee/.test(combined)) {
+  if (/แมว|ทรายแมว|อาหารเม็ด|อาหารเปียก|ขนมแมว|\bcat\b|\blitter\b|\bkibble\b/.test(combined)) {
+    return 'ของน้องแมว';
+  }
+  if (/บิล|ค่าไฟ|ค่าน้ำ(?!มัน)|ค่าเน็ต|ค่าโทร|ค่าเช่า|ค่าบ้าน|\bbill\b|electric|utility/.test(combined)) {
+    return 'บิลและค่าสาธารณูปโภค';
+  }
+  if (/น้ำยา|ผงซักฟอก|ปรับผ้านุ่ม|ล้างจาน|ซักผ้า|ทิชชู่|สบู่|แชมพู|ยาสีฟัน|ของใช้ในบ้าน|ถุงขยะ/.test(combined)) {
+    return 'ของใช้ในบ้าน';
+  }
+  if (
+    /เดินทาง|มอเตอร์ไซค์|มอไซค์|วินมอเตอร์ไซค์|วินมอไซค์|ค่าวิน|นั่งวิน|ขึ้นวิน|(?:^|\s)วิน(?:\s|$|\d)|แท็กซี่|ค่ารถ|น้ำมัน(?!พืช|หอย|งา)|รถเมล์|รถตู้|รถไฟฟ้า|ทางด่วน|ค่าจอดรถ|จอดรถ|\bbts\b|\bmrt\b|\bgrab\b|\bbolt\b|\btaxi\b|transport|รถ/.test(
+      combined
+    )
+  ) {
+    return 'เดินทาง';
+  }
+  if (
+    params.type === 'meal' ||
+    /มื้อ|อาหาร|ข้าว|กาแฟ|ชา|ก๋วยเตี๋ยว|หมู|ไก่|สุกี้|ผลไม้|ขนม|นม|ปลา|กุ้ง|เนื้อ|ไข่|ส้มตำ|ชาบู|เค้ก|เบเกอรี่|ไอติม|ไอศกรีม|เครื่องดื่ม|น้ำ(?!มัน(?!พืช)|ยา)|meal|lunch|dinner|breakfast|coffee|\btea\b|drink|food|fruit|snack|noodle/.test(
+      combined
+    )
+  ) {
     return 'อาหารและเครื่องดื่ม';
   }
-  if (/แมว|ทรายแมว|อาหารเม็ด|cat/.test(combined)) return 'ของน้องแมว';
-  if (/สุขภาพ|ยา|หมอ|ความดัน|วิตามิน|health|clinic/.test(combined)) return 'สุขภาพ';
-  if (/เดินทาง|รถ|น้ำมัน|bts|mrt|grab|taxi|transport/.test(combined)) return 'เดินทาง';
-  if (/บิล|ค่าไฟ|ค่าน้ำ|ค่าเน็ต|ค่าโทร|bill|electric/.test(combined)) return 'บิลและค่าสาธารณูปโภค';
-  if (/บ้าน|ซักผ้า|ล้างจาน|ทิชชู่|home|house/.test(combined)) return 'ของใช้ในบ้าน';
-  if (/ซื้อ|ช้อป|shop/.test(combined)) return 'ช้อปปิ้ง';
+  if (/สุขภาพ|ยา(?!สระผม|สีฟัน|ปรับผ้านุ่ม|ล้างจาน)|หมอ|คลินิก|โรงพยาบาล|ความดัน|วิตามิน|health|clinic|medicine/.test(combined)) {
+    return 'สุขภาพ';
+  }
+  if (/บ้าน|\bhome\b|\bhouse\b/.test(combined)) return 'ของใช้ในบ้าน';
+  if (/ซื้อ|ช้อป|เสื้อ|กางเกง|รองเท้า|กระเป๋า|\bshop\b/.test(combined)) return 'ช้อปปิ้ง';
   return 'ค่าใช้จ่ายทั่วไป';
 }
 
