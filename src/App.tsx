@@ -33,8 +33,11 @@ import {
   SISTER_AVATAR_URL,
   formatGoalActionLabel,
   formatLocalDateKey,
+  getCatBodyScore,
   getCatCareStatus,
   getCatCoatMeta,
+  getCatStageInfo,
+  getEffectiveCatGoalProgressPercent,
   getFolderLabel,
   getGentleReminderMessage,
   pickUniqueCatName,
@@ -7286,7 +7289,19 @@ export default function App() {
             <div className="rounded-2xl overflow-hidden bujo-dots bg-[#FAF6EC] dark:bg-[#111A15] py-5 flex items-center justify-center border border-black/6 dark:border-white/8">
               <CatSvg
                 coat={recentlyReturnedCat.coat}
-                stage={1}
+                stage={getCatStageInfo(recentlyReturnedCat.xp).stage}
+                bodyScore={getCatBodyScore(recentlyReturnedCat)}
+                fullness={recentlyReturnedCat.fullness}
+                progressPercent={
+                  !recentlyReturnedCat.isSecret
+                    ? getEffectiveCatGoalProgressPercent(
+                        recentlyReturnedCat,
+                        state.goals,
+                        state.cats
+                      )
+                    : undefined
+                }
+                secretId={recentlyReturnedCat.secretId}
                 animState="happy"
                 variantSeed={recentlyReturnedCat.id}
                 size={136}

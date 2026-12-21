@@ -103,6 +103,7 @@ import {
   computeCoopGoalCatStats,
   getFamilyGoalCatCareKey,
   getRoomCoopStats,
+  isFamilyGoalCatHungry,
 } from '../services/familySyncService';
 import {
   detectAdaptiveEmotionalTone,
@@ -946,7 +947,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     const earnedFood = Math.max(0, nextFood - prevFood);
     const justCompletedTarget = prevToday < target && nextToday >= target;
 
-    const linkedCat = state.cats.find((c) => c.goalId === goal.id);
+    const linkedCat =
+      state.cats.find((c) => !c.archivedRetired && !c.inHallOfFame && c.goalId === goal.id) ||
+      state.cats.find((c) => c.goalId === goal.id);
     const unlockedCat = Boolean(
       linkedCat && !linkedCat.unlocked && prevToday === 0 && goal.currentProgress === 0
     );
@@ -1221,6 +1224,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                         <CatSvg
                           coat={restCompanionCat.coat}
                           stage={getCatStageInfo(restCompanionCat.xp).stage}
+                          bodyScore={getCatBodyScore(restCompanionCat)}
                           progressPercent={
                             !restCompanionCat.isSecret
                               ? getEffectiveCatGoalProgressPercent(
@@ -2379,7 +2383,10 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             ...pendingHabitsList.map((goal): TodayGoalDeckItem => {
               const pStatus = getGoalPeriodStatus(goal, state.dailyLogs, todayKey);
               const stepAmt = getOneTapHabitStep(goal, pStatus.periodTarget);
-              const linkedCat = state.cats.find((c) => c.goalId === goal.id);
+              const linkedCat =
+                state.cats.find(
+                  (c) => !c.archivedRetired && !c.inHallOfFame && c.goalId === goal.id
+                ) || state.cats.find((c) => c.goalId === goal.id);
               const dimMeta = DIMENSION_MAP[goal.dimension];
               const trimmedTitle = goal.title.trim();
               const trimmedAction = (goal.actionPlanTitle || '').trim();
@@ -2392,6 +2399,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 !isCatLocked && linkedCat && !linkedCat.isSecret
                   ? getEffectiveCatGoalProgressPercent(linkedCat, state.goals, state.cats)
                   : undefined;
+              const catBodyScore = linkedCat ? getCatBodyScore(linkedCat) : undefined;
               return {
                 key: `personal:${goal.id}`,
                 kind: 'personal',
@@ -2404,11 +2412,13 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 target: pStatus.periodTarget,
                 stepAmount: stepAmt,
                 isCompleteAfterOneStep: pStatus.periodLogged + stepAmt >= pStatus.periodTarget,
-                catCoat: linkedCat?.coat || dimMeta?.defaultCatCoat,
+                catCoat: linkedCat?.coat || goal.catCoat || dimMeta?.defaultCatCoat,
                 catStage,
                 catProgressPercent,
                 catSecretId: linkedCat?.secretId,
-                catFullness: linkedCat?.fullness ?? 80,
+                catBodyScore,
+                catFullness: linkedCat?.fullness,
+                catThin: typeof catBodyScore === 'number' ? catBodyScore < 30 : false,
                 catName: linkedCat?.name,
                 catLocked: isCatLocked,
                 dimensionEmoji: '🎯',
@@ -2426,6 +2436,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               const coopStats = familyRoom ? getRoomCoopStats(familyRoom) : null;
               const fgCare = coopStats?.sharedCatCare?.[getFamilyGoalCatCareKey(fg.id)];
               const fgStats = computeCoopGoalCatStats(fg, fgCare);
+              const fgHungry = isFamilyGoalCatHungry(fg, fgStats.happiness);
               return {
                 key: `family:${fg.id}`,
                 kind: 'family',
@@ -2439,7 +2450,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 catCoat: fg.catCoat || dimMeta?.defaultCatCoat,
                 catStage: isCatLocked ? 1 : fgStats.stage,
                 catProgressPercent: isCatLocked ? undefined : fgStats.growthProgress,
-                catFullness: 85,
+                catBodyScore: fgHungry ? 20 : 50,
+                catThin: fgHungry,
                 catName: fg.catName,
                 catLocked: isCatLocked,
                 dimensionEmoji: '🏠',
@@ -3694,6 +3706,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                     coat={coatMeta.id}
                     stage={stage}
                     progressPercent={isPending ? undefined : fgStats.growthProgress}
+                    bodyScore={isFamilyGoalCatHungry(fg, fgStats.happiness) ? 20 : 50}
+                    thin={isFamilyGoalCatHungry(fg, fgStats.happiness)}
                     locked={isPending}
                     variantSeed={fg.id}
                     fillHeight

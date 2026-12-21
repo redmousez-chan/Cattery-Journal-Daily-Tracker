@@ -699,6 +699,25 @@ export function computeCoopGoalCatStats(
   };
 }
 
+export function isFamilyGoalCatHungry(
+  goal: FamilySharedGoal,
+  happiness: number,
+  nowMs = Date.now()
+): boolean {
+  if (goal.currentTotal <= 0 || goal.completed) return false;
+  const latestContribIso = Object.values(goal.contributions || {}).reduce<string | null>(
+    (latest, c) => {
+      if (!c.lastUpdatedAt) return latest;
+      return !latest || c.lastUpdatedAt > latest ? c.lastUpdatedAt : latest;
+    },
+    null
+  );
+  const daysSinceLastContrib = latestContribIso
+    ? (nowMs - new Date(latestContribIso).getTime()) / (1000 * 60 * 60 * 24)
+    : 99;
+  return daysSinceLastContrib >= 2 && happiness < 80;
+}
+
 export function applySharedFamilyGoalCatCare(
   room: FamilyRoom,
   goalId: string,

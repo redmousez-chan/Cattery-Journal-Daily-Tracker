@@ -67,6 +67,7 @@ import {
   computeCoopGoalCatStats,
   getFamilyGoalCatCareKey,
   getRoomCoopStats,
+  isFamilyGoalCatHungry,
 } from '../services/familySyncService';
 import type { NativeHealthConnectSyncResult } from '../services/healthConnectService';
 
@@ -738,7 +739,9 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
               );
 
               const renderGoalCard = (goal: Goal) => {
-                const linkedCat = cats.find((c) => c.goalId === goal.id);
+                const linkedCat =
+                  cats.find((c) => !c.archivedRetired && !c.inHallOfFame && c.goalId === goal.id) ||
+                  cats.find((c) => c.goalId === goal.id);
                 const isHighlighted = highlightedGoalId === goal.id;
                 const isSnoozedToday = isGoalSnoozedForToday(
                   goal,
@@ -1749,9 +1752,10 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
                             stage={stageInfo.stage}
                             locked={!cat.unlocked}
                             bodyScore={modalBodyScore}
-                            progressPercent={cat.unlocked ? modalGoalPct : undefined}
+                            progressPercent={cat.unlocked && !cat.isSecret ? modalGoalPct : undefined}
                             fullness={cat.fullness}
                             thin={modalBodyCond === 'slim' || cat.fullness < 35}
+                            secretId={cat.secretId}
                             variantSeed={cat.id}
                             fillHeight
                           />
@@ -1958,6 +1962,8 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
                     coat={coatMeta.id}
                     stage={stage}
                     progressPercent={isPending ? undefined : fgStats.growthProgress}
+                    bodyScore={isFamilyGoalCatHungry(fg, fgStats.happiness) ? 20 : 50}
+                    thin={isFamilyGoalCatHungry(fg, fgStats.happiness)}
                     locked={isPending}
                     variantSeed={fg.id}
                     fillHeight

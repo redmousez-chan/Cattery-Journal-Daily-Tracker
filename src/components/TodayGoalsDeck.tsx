@@ -26,7 +26,9 @@ export interface TodayGoalDeckItem {
   catStage?: CatStage;
   catProgressPercent?: number;
   catSecretId?: CompanionCat['secretId'];
+  catBodyScore?: number;
   catFullness?: number;
+  catThin?: boolean;
   catName?: string;
   catLocked?: boolean;
   dimensionEmoji: string;
@@ -388,7 +390,9 @@ export const TodayGoalsDeck: React.FC<TodayGoalsDeckProps> = ({
                   stage={peekItem.catStage}
                   progressPercent={peekItem.catLocked ? undefined : peekItem.catProgressPercent}
                   secretId={peekItem.catSecretId}
-                  fullness={peekItem.catFullness ?? 80}
+                  bodyScore={peekItem.catBodyScore}
+                  fullness={peekItem.catFullness}
+                  thin={peekItem.catThin}
                   locked={peekItem.catLocked}
                   size={44}
                 />
@@ -457,7 +461,7 @@ export const TodayGoalsDeck: React.FC<TodayGoalsDeckProps> = ({
               </span>
               <div
                 data-senior-keep-size="true"
-                className="w-12 h-12 shrink-0 flex items-center justify-center"
+                className="w-12 h-12 shrink-0 flex items-end justify-center"
               >
                 {activeItem.catCoat ? (
                   <CatSvg
@@ -467,7 +471,9 @@ export const TodayGoalsDeck: React.FC<TodayGoalsDeckProps> = ({
                       activeItem.catLocked ? undefined : activeItem.catProgressPercent
                     }
                     secretId={activeItem.catSecretId}
-                    fullness={activeItem.catFullness ?? 80}
+                    bodyScore={activeItem.catBodyScore}
+                    fullness={activeItem.catFullness}
+                    thin={activeItem.catThin}
                     locked={activeItem.catLocked}
                     size={48}
                     className="drop-shadow-2xs"

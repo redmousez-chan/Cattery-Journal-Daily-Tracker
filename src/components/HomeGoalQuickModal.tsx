@@ -170,7 +170,9 @@ export const HomeGoalQuickModal: React.FC<HomeGoalQuickModalProps> = ({
   // =========================================================================
   if (target.kind === 'personal' && personalGoal) {
     const goal = personalGoal;
-    const linkedCat = cats.find((c) => c.goalId === goal.id);
+    const linkedCat =
+      cats.find((c) => !c.archivedRetired && !c.inHallOfFame && c.goalId === goal.id) ||
+      cats.find((c) => c.goalId === goal.id);
     const dimMeta = DIMENSION_MAP[goal.dimension];
     const status = getGoalPeriodStatus(goal, dailyLogs, todayKey);
     const isCumulative = status.trackingMode === 'cumulative';
@@ -256,8 +258,11 @@ export const HomeGoalQuickModal: React.FC<HomeGoalQuickModalProps> = ({
                     stage={catStage}
                     animState={status.isComplete ? 'happy' : 'idle'}
                     bodyScore={getCatBodyScore(linkedCat)}
-                    progressPercent={linkedCat.unlocked ? totalPct : undefined}
+                    progressPercent={
+                      linkedCat.unlocked && !linkedCat.isSecret ? totalPct : undefined
+                    }
                     fullness={linkedCat.fullness}
+                    secretId={linkedCat.secretId}
                     locked={!linkedCat.unlocked}
                     variantSeed={linkedCat.id}
                     size={46}

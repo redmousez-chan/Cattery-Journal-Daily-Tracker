@@ -282,14 +282,17 @@ export const GoalDetailModal: React.FC<GoalDetailModalProps> = ({
                 }
                 return (
                   <CatSvg
-                    coat={goal.catCoat}
+                    coat={cat?.coat || goal.catCoat}
                     stage={stageInfo ? stageInfo.stage : 1}
                     chubby={chubby}
                     bodyScore={cat ? getCatBodyScore(cat) : undefined}
-                    progressPercent={isCatUnlocked ? getGoalProgressPercent(goal) : undefined}
+                    progressPercent={
+                      isCatUnlocked && !cat?.isSecret ? getGoalProgressPercent(goal) : undefined
+                    }
                     plumpness={cat ? getCatPlumpness(cat, Boolean(care?.isThin)) : 0}
                     thin={care?.isThin}
                     fullness={cat?.fullness}
+                    secretId={cat?.secretId}
                     animState={care?.isThin ? 'hungry' : 'idle'}
                     locked={!isCatUnlocked}
                     variantSeed={cat?.id || goal.id}

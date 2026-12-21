@@ -53,6 +53,7 @@ import {
   computeCoopGoalCatStats,
   getFamilyGoalCatCareKey,
   getRoomCoopStats,
+  isFamilyGoalCatHungry,
 } from '../services/familySyncService';
 import { CatSvg } from './CatSvg';
 import { UnifiedSwipeCard } from './UnifiedSwipeCard';
@@ -294,10 +295,12 @@ export const UnifiedGoalCard: React.FC<UnifiedGoalCardProps> = (props) => {
           : cat?.name || (isEn ? 'Companion Cat' : 'น้องแมวประจำเป้า'),
         catCoat,
         catStage,
-        catProgressPercent: isCatLocked ? undefined : totalPct,
+        catProgressPercent: isCatLocked || cat?.isSecret ? undefined : totalPct,
         catAnimState,
         catFullness: cat?.fullness,
         catBodyScore: cat ? getCatBodyScore(cat) : undefined,
+        catThin: cat ? getCatBodyScore(cat) < 30 : false,
+        catSecretId: cat?.secretId,
         catSeed: cat?.id || goal.id,
         isCatLocked,
         isPeriodComplete: periodStatus.isComplete,
@@ -341,10 +344,13 @@ export const UnifiedGoalCard: React.FC<UnifiedGoalCardProps> = (props) => {
     const coopStats = getRoomCoopStats(props.familyRoom);
     const fgCare = coopStats.sharedCatCare?.[getFamilyGoalCatCareKey(familyGoal.id)];
     const fgStats = computeCoopGoalCatStats(familyGoal, fgCare);
+    const fgHungry = isFamilyGoalCatHungry(familyGoal, fgStats.happiness);
     const catStage: CatStage = isCatLocked ? 1 : fgStats.stage;
     const catProgressPercent = isCatLocked ? undefined : fgStats.growthProgress;
     const catAnimState = isCatLocked
       ? ('idle' as const)
+      : fgHungry
+      ? ('hungry' as const)
       : dashDone || isOverall100
       ? ('happy' as const)
       : ('idle' as const);
@@ -398,6 +404,9 @@ export const UnifiedGoalCard: React.FC<UnifiedGoalCardProps> = (props) => {
       catStage,
       catProgressPercent,
       catAnimState,
+      catBodyScore: fgHungry ? 20 : 50,
+      catThin: fgHungry,
+      catSecretId: undefined,
       catSeed: `family-${familyGoal.id}`,
       isCatLocked,
       isPeriodComplete: famStatus.isComplete,
@@ -734,26 +743,13 @@ export const UnifiedGoalCard: React.FC<UnifiedGoalCardProps> = (props) => {
               bodyScore={'catBodyScore' in derived ? derived.catBodyScore : undefined}
               progressPercent={derived.catProgressPercent}
               fullness={'catFullness' in derived ? derived.catFullness : undefined}
+              thin={derived.catThin}
+              secretId={derived.catSecretId}
               locked={derived.isCatLocked}
               variantSeed={derived.catSeed}
               fillHeight
             />
           </button>
-          {mode === 'goals' && props.variant === 'personal' && props.onViewStats && (
-            <button
-              type="button"
-              data-elderly-compact="true"
-              onClick={(e) => {
-                e.stopPropagation();
-                props.onViewStats?.(props.goal);
-              }}
-              aria-label={isEn ? 'View goal stats' : 'ดูสถิติเป้าหมายนี้'}
-              title={isEn ? 'View history' : 'ดูสถิติย้อนหลัง'}
-              className="p-2 rounded-xl text-[#5E6B63] dark:text-[#98A69D] hover:text-[#2F6B4F] dark:hover:text-[#7AC49D] hover:bg-[#2F6B4F]/10 active:scale-95 transition-colors shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2F6B4F]"
-            >
-              <BarChart2 className="w-4 h-4 shrink-0" />
-            </button>
-          )}
           {props.onOpenDetailSheet ? (
             <ChevronRight
               className="w-4 h-4 sm:w-5 sm:h-5 text-[#6B7A71] dark:text-[#98A69D] shrink-0"

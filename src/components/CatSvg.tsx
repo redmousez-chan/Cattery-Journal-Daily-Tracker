@@ -346,8 +346,8 @@ export const CatSvg: React.FC<CatSvgProps> = ({
   return (
     <div
       style={fillHeight ? undefined : { width: size, height: size }}
-      className={`relative inline-flex items-end justify-center select-none shrink-0 ${
-        fillHeight ? 'h-full aspect-square' : ''
+      className={`relative inline-flex items-end justify-center select-none shrink-0 aspect-square ${
+        fillHeight ? 'h-full w-auto max-w-full max-h-full' : ''
       } ${motionClass} ${className}`}
     >
       <div
@@ -388,7 +388,7 @@ export const CatSvg: React.FC<CatSvgProps> = ({
               setFallbackStep(2);
             }
           }}
-          className="w-full h-full object-contain object-bottom pointer-events-none select-none drop-shadow-[0_2px_3px_rgba(0,0,0,0.14)]"
+          className="w-full h-full max-w-full max-h-full object-contain object-bottom pointer-events-none select-none drop-shadow-[0_2px_3px_rgba(0,0,0,0.14)]"
         />
       </div>
     </div>

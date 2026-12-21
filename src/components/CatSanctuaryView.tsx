@@ -117,6 +117,7 @@ import {
   computeCoopGoalCatStats,
   getFamilyGoalCatCareKey,
   getRoomCoopStats,
+  isFamilyGoalCatHungry,
 } from '../services/familySyncService';
 import { getLogicalTodayKey } from '../utils/logicalDate';
 import { CatComparisonWorkspace } from './CatComparisonWorkspace';
@@ -2620,6 +2621,8 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                             coat={coatMeta.id}
                             stage={stats.stage}
                             progressPercent={stats.growthProgress}
+                            bodyScore={isFamilyGoalCatHungry(goal, stats.happiness) ? 20 : 50}
+                            thin={isFamilyGoalCatHungry(goal, stats.happiness)}
                             variantSeed={goal.id}
                             size={88}
                             animState={activeFeedback?.anim || (editingFamilyCat ? 'happy' : 'idle')}
@@ -4080,6 +4083,9 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                         }
                         animState="happy"
                         chubby={isCatChubby(cat)}
+                        bodyScore={getCatBodyScore(cat)}
+                        fullness={cat.fullness}
+                        secretId={cat.secretId}
                         variantSeed={cat.id}
                         size={112}
                       />
