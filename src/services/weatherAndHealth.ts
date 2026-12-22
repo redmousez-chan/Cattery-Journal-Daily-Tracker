@@ -413,18 +413,58 @@ export function deriveSleepQuality(
 const NON_HEALTH_CONNECT_GOAL_RE =
   /อ่าน|หนังสือ|read|book|ดื่มน้ำ|กินน้ำ|น้ำเปล่า|น้ำสะอาด|drink\s*water|water|hydrat|ออมเงิน|เก็บเงิน|ออม|รายจ่าย|งบประมาณ|save|saving|budget|งดของหวาน|ของหวาน|ชานม|น้ำตาล|sugar|sweet|dessert|โฟกัสงาน|ทำงาน|deep\s*work|งานสำคัญ|สมาธิ|สวดมนต์|meditat|journal|บันทึก|เขียน/i;
 
+const HC_MINUTE_UNIT_RE = /(นาที|\bmins?\b|\bminutes?\b)/i;
+const HC_HOUR_UNIT_RE = /(ชั่วโมง|ชม\.?|\bhrs?\b|\bhours?\b)/i;
+const HC_STEP_UNIT_RE = /(ก้าว|\bsteps?\b)/i;
+const HC_SESSION_OR_DAY_UNIT_RE = /(ครั้ง|รอบ|เซต|ชุด|วัน|คืน|\bsessions?\b|\btimes?\b|\bdays?\b|\bnights?\b)/i;
+const HC_WALK_OR_MOVEMENT_RE =
+  /เดินเร็ว|เดินออกกำลัง|เดินวันละ|เดินเล่น|เดินเบา|เดิน|ยืดเส้น|ยืดเหยียด|ออกกำลัง|วิ่ง|โยคะ|เวท|ฟิตเนส|ว่ายน้ำ|ปั่นจักรยาน|คาร์ดิโอ|แอโรบิก|พิลาทิส|เผาผลาญ|แคลอรี|แคลอรี่|ชีพจร|อัตราการเต้นหัวใจ|walk|stretch|workout|exercise|running|jogging|\brun\b|\bjog\b|gym|cardio|yoga|fitness|pilates|cycling|swim|active\s*min|kcal|calor|heart\s*rate|bpm/i;
+
+/**
+ * Checks whether a Health Connect metric can safely be synced into a goal with the given unit.
+ * Critically prevents step counts (e.g. 8,650 steps) from ever being written into minutes/hours/session goals.
+ */
+export function isHealthConnectMetricCompatibleWithUnit(
+  metric: HealthGoalMetric | null | undefined,
+  unit?: string | null
+): boolean {
+  if (!metric) return false;
+  const unitLower = (unit || '').trim().toLowerCase();
+  if (!unitLower) return true;
+
+  if (metric === 'steps') {
+    // Steps MUST NEVER sync into time units (minutes/hours) or non-step units (sessions, km, glasses, etc.)
+    if (HC_MINUTE_UNIT_RE.test(unitLower) || HC_HOUR_UNIT_RE.test(unitLower)) {
+      return false;
+    }
+    return HC_STEP_UNIT_RE.test(unitLower);
+  }
+
+  if (metric === 'sleep') {
+    return HC_HOUR_UNIT_RE.test(unitLower) || HC_SESSION_OR_DAY_UNIT_RE.test(unitLower);
+  }
+
+  if (metric === 'workout') {
+    return (
+      HC_MINUTE_UNIT_RE.test(unitLower) ||
+      HC_HOUR_UNIT_RE.test(unitLower) ||
+      HC_SESSION_OR_DAY_UNIT_RE.test(unitLower)
+    );
+  }
+
+  return false;
+}
+
 export function inferHealthConnectMetricForGoal(
   goal: Pick<Goal, 'title' | 'actionPlanTitle' | 'unit' | 'dimension' | 'healthConnectMetric'>
 ): HealthGoalMetric | null {
   const titleLower = (goal.title || '').toLowerCase();
-  const unitLower = (goal.unit || '').toLowerCase();
+  const unitLower = (goal.unit || '').trim().toLowerCase();
 
   // Explicitly exclude unrelated non-Health-Connect goals (reading, water, savings, diet/sugar-free, work, meditation)
   if (NON_HEALTH_CONNECT_GOAL_RE.test(titleLower)) {
     return null;
   }
-
-  if (goal.healthConnectMetric) return goal.healthConnectMetric;
 
   // Strip phrases like "ก่อนนอน" / "ก่อนเข้านอน" / "before bed" so e.g. reading/stretching before bed never mis-triggers sleep
   const strippedAction = (goal.actionPlanTitle || '').replace(
@@ -433,16 +473,49 @@ export function inferHealthConnectMetricForGoal(
   );
   const hay = `${titleLower} ${strippedAction.toLowerCase()} ${unitLower}`;
 
-  if (/ก้าว|เดินเร็ว|เดินออกกำลัง|เดินวันละ|เดินเล่น|เดินเบา|steps?|walk/i.test(hay)) {
+  const isTimeMinuteUnit = HC_MINUTE_UNIT_RE.test(unitLower);
+  const isTimeHourUnit = HC_HOUR_UNIT_RE.test(unitLower);
+  const isTimeUnit = isTimeMinuteUnit || isTimeHourUnit;
+
+  // Respect explicit goal.healthConnectMetric ONLY when it is unit-compatible.
+  // If an existing saved goal had 'steps' on a minutes/time goal, remap safely to 'workout' or null.
+  if (goal.healthConnectMetric) {
+    if (isHealthConnectMetricCompatibleWithUnit(goal.healthConnectMetric, goal.unit)) {
+      return goal.healthConnectMetric;
+    }
+    if (
+      goal.healthConnectMetric === 'steps' &&
+      isTimeUnit &&
+      HC_WALK_OR_MOVEMENT_RE.test(hay)
+    ) {
+      return 'workout';
+    }
+    return null;
+  }
+
+  // Time-unit walking/stretching/exercise goals (e.g. "เดินเบาๆ วันละ 15 นาที") MUST map to workout minutes, never steps.
+  if (isTimeMinuteUnit) {
+    if (HC_WALK_OR_MOVEMENT_RE.test(hay)) {
+      return 'workout';
+    }
+    return null;
+  }
+
+  if (
+    /ก้าว|เดินเร็ว|เดินออกกำลัง|เดินวันละ|เดินเล่น|เดินเบา|steps?|walk/i.test(hay) &&
+    isHealthConnectMetricCompatibleWithUnit('steps', goal.unit)
+  ) {
     return 'steps';
   }
-  if (/นอนหลับ|การนอน|ชั่วโมงนอน|นอนให้ครบ|นอนวันละ|เข้านอน|sleep/i.test(hay)) {
+  if (
+    /นอนหลับ|การนอน|ชั่วโมงนอน|นอนให้ครบ|นอนวันละ|เข้านอน|sleep/i.test(hay) &&
+    isHealthConnectMetricCompatibleWithUnit('sleep', goal.unit)
+  ) {
     return 'sleep';
   }
   if (
-    /ออกกำลัง|วิ่ง|โยคะ|เวท|ฟิตเนส|ว่ายน้ำ|ปั่นจักรยาน|คาร์ดิโอ|แอโรบิก|พิลาทิส|ยืดเหยียด|เผาผลาญ|แคลอรี|แคลอรี่|ชีพจร|อัตราการเต้นหัวใจ|workout|exercise|running|jogging|\brun\b|\bjog\b|gym|cardio|yoga|fitness|pilates|cycling|swim|active\s*min|kcal|calor|heart\s*rate|bpm/i.test(
-      hay
-    )
+    HC_WALK_OR_MOVEMENT_RE.test(hay) &&
+    isHealthConnectMetricCompatibleWithUnit('workout', goal.unit)
   ) {
     return 'workout';
   }

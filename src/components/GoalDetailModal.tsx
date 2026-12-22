@@ -13,26 +13,30 @@ import {
   X,
 } from 'lucide-react';
 import {
-  CAT_COATS,
   DIMENSION_MAP,
   HORIZON_META,
-  getCatBodyScore,
   getCatCareStatus,
-  getCatPlumpness,
-  getCatStageInfo,
   getGentleSisterCheckinFeedback,
   getGoalMiniAmount,
   getGoalProgressPercent,
-  isCatChubby,
 } from '../data/dimensions';
+import { resolveCatDisplayProfile } from '../utils/catDisplay';
 import { getLogicalTodayKey } from '../utils/logicalDate';
-import type { AppLanguage, CompanionCat, Goal } from '../types/journal';
-import { formatGoalReminderSummary, isDailySingleCheckGoal } from '../utils/goalPeriod';
-import { CatSvg } from './CatSvg';
+import type { AppLanguage, CompanionCat, DailyTrackerLog, Goal } from '../types/journal';
+import {
+  formatGoalReminderSummary,
+  getGoalTodayDisplayProgress,
+  isDailySingleCheckGoal,
+} from '../utils/goalPeriod';
+import { UnifiedCatAvatar } from './UnifiedCatAvatar';
 
 interface GoalDetailModalProps {
   goal: Goal | null;
   cat?: CompanionCat;
+  goals?: Goal[];
+  cats?: CompanionCat[];
+  dailyLogs?: Record<string, DailyTrackerLog>;
+  todayKey?: string;
   todayLogged: number;
   language?: AppLanguage;
   onLogGoalProgress: (goalId: string, amount: number) => void;
@@ -48,6 +52,10 @@ interface GoalDetailModalProps {
 export const GoalDetailModal: React.FC<GoalDetailModalProps> = ({
   goal,
   cat,
+  goals,
+  cats,
+  dailyLogs,
+  todayKey: todayKeyProp,
   todayLogged,
   language = 'th',
   onLogGoalProgress,
@@ -66,20 +74,37 @@ export const GoalDetailModal: React.FC<GoalDetailModalProps> = ({
 
   const isEn = language === 'en';
   const locale = isEn ? 'en-US' : 'th-TH';
+  const todayKey = todayKeyProp || getLogicalTodayKey();
+  const effectiveDailyLogs: Record<string, DailyTrackerLog> = dailyLogs || {
+    [todayKey]: {
+      date: todayKey,
+      goalProgress: { [goal.id]: todayLogged },
+      moodTags: [],
+      focusDimensions: [],
+    },
+  };
+  const isRestDayToday = Boolean(dailyLogs?.[todayKey]?.restDay);
   const dim = DIMENSION_MAP[goal.dimension];
-  const coatMeta = CAT_COATS[goal.catCoat];
-  const isCatUnlocked = cat ? cat.unlocked : goal.currentProgress > 0;
-  const stageInfo = cat ? getCatStageInfo(cat.xp) : null;
-  const chubby = cat ? isCatChubby(cat) : false;
+  const care = cat
+    ? getCatCareStatus(cat, todayKey, { isRestDay: isRestDayToday, dailyLogs })
+    : null;
+  const catProfile = resolveCatDisplayProfile({
+    cat,
+    fallbackGoal: goal,
+    goals,
+    allCats: cats,
+    isEn,
+    isThinCare: care?.isThin,
+    isRunaway: care?.isRunaway,
+  });
+  const isCatUnlocked = !catProfile.locked;
 
-  const totalPct = Math.min(
-    100,
-    Math.round((goal.currentProgress / Math.max(1, goal.totalTarget)) * 100)
-  );
-  const dailyPct = Math.min(
-    100,
-    Math.round((todayLogged / Math.max(1, goal.dailyTarget)) * 100)
-  );
+  const totalPct = getGoalProgressPercent(goal);
+  const todayDisplay = getGoalTodayDisplayProgress(goal, effectiveDailyLogs, todayKey);
+  const dailyPct = todayDisplay.pct;
+  const periodLogged = todayDisplay.logged;
+  const periodTarget = todayDisplay.target;
+  const periodLabel = isEn ? todayDisplay.labelEn : todayDisplay.labelTh;
 
   const freqLabel =
     goal.frequency === 'weekly_once'
@@ -98,7 +123,6 @@ export const GoalDetailModal: React.FC<GoalDetailModalProps> = ({
       ? 'Daily Target'
       : 'เป้ารายวัน';
 
-  const todayKey = getLogicalTodayKey();
   const isMiniHabitToday = goal.miniHabitModeDate === todayKey;
   const miniAmount = getGoalMiniAmount(goal);
   const isLockedDoneToday = isDailySingleCheckGoal(goal) && todayLogged >= 1;
@@ -158,8 +182,8 @@ export const GoalDetailModal: React.FC<GoalDetailModalProps> = ({
     const detail = `+${amount.toLocaleString(locale)} ${goal.unit} → ${nextTotalPct}%${
       earned > 0
         ? isEn
-          ? ` · +${earned} food for ${cat?.unlocked ? cat.name : coatMeta.nameEn}`
-          : ` · ได้อาหารให้${cat?.unlocked ? cat.name : coatMeta.nameTh} +${earned} หน่วย`
+          ? ` · +${earned} food for ${cat?.unlocked ? cat.name : catProfile.coatShortLabel}`
+          : ` · ได้อาหารให้${cat?.unlocked ? cat.name : catProfile.coatShortLabel} +${earned} หน่วย`
         : ''
     }`;
     setFeedback(`${sisterLine} (${detail})`);
@@ -266,46 +290,29 @@ export const GoalDetailModal: React.FC<GoalDetailModalProps> = ({
           )}
 
           {/* Companion Cat + Vision Card */}
-          <div className="rounded-2xl bujo-dots bg-[#FAF6EC] dark:bg-[#111A15] border border-black/8 dark:border-white/10 p-3.5 flex items-center gap-3.5 overflow-hidden">
-            <div className="shrink-0">
-              {(() => {
-                const care = cat ? getCatCareStatus(cat, todayKey) : null;
-                if (care?.isRunaway) {
-                  return (
-                    <div className="w-[66px] h-[66px] rounded-2xl bg-rose-500/12 border border-dashed border-rose-500/40 flex flex-col items-center justify-center">
-                      <span className="text-2xl">🐾</span>
-                      <span className="text-[10px] font-semibold text-rose-600 dark:text-rose-300">
-                        {isEn ? 'Away' : 'หนีไป'}
-                      </span>
-                    </div>
-                  );
-                }
-                return (
-                  <CatSvg
-                    coat={cat?.coat || goal.catCoat}
-                    stage={stageInfo ? stageInfo.stage : 1}
-                    chubby={chubby}
-                    bodyScore={cat ? getCatBodyScore(cat) : undefined}
-                    progressPercent={
-                      isCatUnlocked && !cat?.isSecret ? getGoalProgressPercent(goal) : undefined
-                    }
-                    plumpness={cat ? getCatPlumpness(cat, Boolean(care?.isThin)) : 0}
-                    thin={care?.isThin}
-                    fullness={cat?.fullness}
-                    secretId={cat?.secretId}
-                    animState={care?.isThin ? 'hungry' : 'idle'}
-                    locked={!isCatUnlocked}
-                    variantSeed={cat?.id || goal.id}
-                    size={66}
-                  />
-                );
-              })()}
+          <div className="rounded-2xl bujo-dots bg-[#FAF6EC] dark:bg-[#111A15] border border-black/8 dark:border-white/10 p-3.5 flex items-center gap-3.5 overflow-visible">
+            <div className="shrink-0 overflow-visible">
+              {care?.isRunaway ? (
+                <div className="w-[66px] h-[66px] rounded-2xl bg-rose-500/12 border border-dashed border-rose-500/40 flex flex-col items-center justify-center">
+                  <span className="text-2xl">🐾</span>
+                  <span className="text-[10px] font-semibold text-rose-600 dark:text-rose-300">
+                    {isEn ? 'Away' : 'หนีไป'}
+                  </span>
+                </div>
+              ) : (
+                <UnifiedCatAvatar
+                  profile={catProfile}
+                  animState={care?.isThin ? 'hungry' : 'idle'}
+                  size={66}
+                  language={language}
+                />
+              )}
             </div>
             <div className="min-w-0 flex-1 space-y-1">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="flex-1 min-w-0 text-sm font-semibold leading-snug break-words">
                   {isCatUnlocked
-                    ? cat?.name || (isEn ? coatMeta.defaultNameEn : coatMeta.defaultNameTh)
+                    ? catProfile.name
                     : isEn
                     ? 'Mystery Cat (Pending Reveal)'
                     : 'น้องแมวปริศนา (รอเปิดตัว)'}
@@ -324,8 +331,8 @@ export const GoalDetailModal: React.FC<GoalDetailModalProps> = ({
                     : `${cat.name} ผอมและหนีเที่ยวเพราะเป้าหมายนี้ว่างเว้นไปนาน เพียงบันทึกความคืบหน้าด้านล่าง น้องจะรีบวิ่งกลับบ้านทันที!`
                   : isCatUnlocked
                   ? isEn
-                    ? `Rewards from this goal exclusively feed ${cat?.name || coatMeta.nameEn}.`
-                    : `รางวัลจากเป้าหมายนี้จะเก็บเป็นอาหารเฉพาะของ ${cat?.name || coatMeta.nameTh} เท่านั้น`
+                    ? `Rewards from this goal exclusively feed ${cat?.name || catProfile.coatShortLabel}.`
+                    : `รางวัลจากเป้าหมายนี้จะเก็บเป็นอาหารเฉพาะของ ${cat?.name || catProfile.coatShortLabel} เท่านั้น`
                   : isEn
                   ? 'Log your first progress on this goal to reveal your mystery cat!'
                   : 'บันทึกความคืบหน้าของเป้าหมายนี้ครั้งแรกเพื่อเปิดตัวน้องแมวกันเถอะ!'}
@@ -420,9 +427,9 @@ export const GoalDetailModal: React.FC<GoalDetailModalProps> = ({
                   )}
                 </div>
                 <div className="text-xs font-mono-num text-[#5E6B63] dark:text-[#98A69D]">
-                  {isEn ? 'Today: ' : 'วันนี้: '}
-                  {todayLogged.toLocaleString(locale)} /{' '}
-                  {goal.dailyTarget.toLocaleString(locale)} {goal.unit} ({dailyPct}%)
+                  {periodLabel}:{' '}
+                  {periodLogged.toLocaleString(locale)} /{' '}
+                  {periodTarget.toLocaleString(locale)} {goal.unit} ({dailyPct}%)
                 </div>
               </div>
               <span className="text-sm font-mono-num font-semibold text-[#2F6B4F] dark:text-[#7AC49D]">

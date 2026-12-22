@@ -37,6 +37,7 @@ import {
   getBondingInfo,
   getCatBodyScore,
   getDaysBetweenDateKeys,
+  getGoalProgressPercent,
   getHallOfFameEligibility,
   getIsoWeekKey,
   inferAutoTags,
@@ -65,6 +66,7 @@ import {
   formatHealthSummaryForDiary,
   getLatestHealthRecordForDate,
   inferHealthConnectMetricForGoal,
+  isHealthConnectMetricCompatibleWithUnit,
   mergeLocalHealthFieldsIntoDailyLogs,
 } from '../services/weatherAndHealth';
 import { computeMilestones } from '../utils/milestones';
@@ -209,7 +211,7 @@ function migrateState(rawInput: Partial<AppState> | null | undefined): AppState 
   try {
     const parsed = rawInput as Partial<AppState>;
     const rawGoalsList = Array.isArray(parsed.goals) ? parsed.goals : initial.goals;
-    const migratedGoals: Goal[] = rawGoalsList
+    let migratedGoals: Goal[] = rawGoalsList
       .filter((g: unknown): g is Record<string, any> => isPlainObject(g))
       .map((g: any, idx: number) => {
         const dimension: LifeDimension =
@@ -376,14 +378,28 @@ function migrateState(rawInput: Partial<AppState> | null | undefined): AppState 
       }
     }
 
+    // Normalize any stale incompatible healthConnectMetric (e.g. 'steps' saved on a minutes-unit goal)
+    migratedGoals = migratedGoals.map((g) => {
+      if (!g.healthConnectMetric) return g;
+      if (isHealthConnectMetricCompatibleWithUnit(g.healthConnectMetric, g.unit)) return g;
+      const repairedMetric = inferHealthConnectMetricForGoal(g);
+      return {
+        ...g,
+        healthConnectMetric: repairedMetric || undefined,
+        ...(repairedMetric ? {} : { healthConnectAutoSync: false }),
+      };
+    });
+
     // Strict 1-Goal-1-Cat & Stage-1 Kitten Integrity:
-    // Unbind any active Stage 1 (ระยะ 1/4, xp < 100) cat from old 100%-completed goals
-    // or goals already owned by another cat so newly adopted cats always start at 0% (วัยลูกแมว)
-    // without inheriting 100% Adult stage / automatic crown.
+    // Preserve linked goals for all live active goals and runaway cats; never wipe a runaway cat's goalId.
     const snapshotBeforeSanitize = migratedCats;
     migratedCats = migratedCats.map((c) => {
       if (c.isSecret || c.inHallOfFame || c.archivedRetired) return c;
-      const validGoal = resolveValidLinkedGoalForCat(c, migratedGoals, snapshotBeforeSanitize);
+      const validGoal =
+        resolveValidLinkedGoalForCat(c, migratedGoals, snapshotBeforeSanitize) ||
+        (c.isRunaway && c.goalId
+          ? migratedGoals.find((g) => g.id === c.goalId)
+          : undefined);
       if (!validGoal) {
         return {
           ...c,
@@ -398,6 +414,52 @@ function migrateState(rawInput: Partial<AppState> | null | undefined): AppState 
         hallOfFameFinalPct: undefined,
       };
     });
+
+    // Self-healing pass: if a runaway or previously active cat lost its goalId during an earlier migration
+    // while its original live goal is still sitting orphaned in migratedGoals, safely relink it (1-Goal-1-Cat).
+    const claimedGoalIds = new Set(
+      migratedCats
+        .filter((c) => !c.isSecret && c.goalId)
+        .map((c) => c.goalId)
+    );
+    const liveOrphanGoals = migratedGoals.filter(
+      (g) => !g.trackingEnded && !g.completedAt && !g.completionOutcome && !claimedGoalIds.has(g.id)
+    );
+    if (liveOrphanGoals.length > 0) {
+      migratedCats = migratedCats.map((c) => {
+        if (
+          c.isSecret ||
+          c.inHallOfFame ||
+          c.archivedRetired ||
+          !c.unlocked ||
+          c.goalId
+        ) {
+          return c;
+        }
+        const candidates = liveOrphanGoals.filter((g) => !claimedGoalIds.has(g.id));
+        if (candidates.length === 0) return c;
+        const byTitle = c.goalTitle
+          ? candidates.find((g) => g.title === c.goalTitle)
+          : undefined;
+        const byDimAndCoat =
+          !byTitle && (c.isRunaway || (c.xp || 0) > 0 || Boolean(c.lastProgressAt))
+            ? candidates.find((g) => g.dimension === c.dimension && g.catCoat === c.coat)
+            : undefined;
+        const sameDimCandidates = candidates.filter((g) => g.dimension === c.dimension);
+        const byUniqueDim =
+          !byTitle && !byDimAndCoat && c.isRunaway && sameDimCandidates.length === 1
+            ? sameDimCandidates[0]
+            : undefined;
+        const recovered = byTitle || byDimAndCoat || byUniqueDim;
+        if (!recovered) return c;
+        claimedGoalIds.add(recovered.id);
+        return {
+          ...c,
+          goalId: recovered.id,
+          goalTitle: recovered.title,
+        };
+      });
+    }
 
     const normalizedCustomDayStart = normalizeCustomDayStart(
       isPlainObject(parsed.customDayStart)
@@ -1069,8 +1131,8 @@ function loadState(): AppState {
   }
 }
 
-function computeFoodAward(
-  prev: AppState,
+export function computeFoodAward(
+  prev: Pick<AppState, 'goals' | 'weeklyBonusKeys'>,
   goal: Goal,
   targetDate: string,
   prevDailyVal: number,
@@ -1227,6 +1289,60 @@ function hasSecretBuff(cats: CompanionCat[], secretId: SecretCatId): boolean {
   return cats.some((c) => c.isSecret && c.secretId === secretId && c.unlocked);
 }
 
+/**
+ * Single Source of Truth preview of the exact Cat Food award `logGoalProgress` will grant
+ * for logging `amount` on `goal` (including periodic/cumulative multipliers, daily goal damping,
+ * secret cat buffs, and first-unlock cat bonus).
+ */
+export function previewGoalFoodAward(
+  state: Pick<AppState, 'goals' | 'cats' | 'dailyLogs' | 'weeklyBonusKeys' | 'customDayStart'>,
+  goal: Goal,
+  amount: number,
+  targetDate?: string
+): number {
+  const safeAmt = Number(amount);
+  if (!Number.isFinite(safeAmt) || safeAmt <= 0) return 0;
+  const dateKey = targetDate || getLogicalTodayKey(state.customDayStart);
+  const existingDayLog = state.dailyLogs[dateKey] || {
+    date: dateKey,
+    goalProgress: {},
+    moodTags: [],
+    focusDimensions: [],
+  };
+  const prevDailyVal = existingDayLog.goalProgress[goal.id] || 0;
+  const nextDailyVal = Number(Math.max(0, prevDailyVal + safeAmt).toFixed(2));
+  const provisionalLogs: Record<string, DailyTrackerLog> = {
+    ...state.dailyLogs,
+    [dateKey]: {
+      ...existingDayLog,
+      goalProgress: {
+        ...existingDayLog.goalProgress,
+        [goal.id]: nextDailyVal,
+      },
+    },
+  };
+  const { foodDelta } = computeFoodAward(
+    state,
+    goal,
+    dateKey,
+    prevDailyVal,
+    nextDailyVal,
+    provisionalLogs
+  );
+  const manekiFinanceMult =
+    goal.dimension === 'finance' && hasSecretBuff(state.cats, 'secret_maneki') ? 1.1 : 1;
+  const activeBuddyFoodMult = hasSecretBuff(state.cats, 'secret_active_buddy') ? 1.1 : 1;
+  const wasUnlockedBefore = state.cats.some((c) => c.goalId === goal.id && c.unlocked);
+  const canUnlockCatNow = !isGoalAlreadyCompleted(goal) && canUnlockMoreStarterCats(state.cats);
+  const willUnlockNow =
+    !wasUnlockedBefore &&
+    canUnlockCatNow &&
+    state.cats.some((c) => c.goalId === goal.id);
+  const unlockFoodBonus = willUnlockNow ? 30 : 0;
+  const buffedFoodDelta = Math.round(foodDelta * manekiFinanceMult * activeBuddyFoodMult);
+  return Math.max(0, buffedFoodDelta + unlockFoodBonus);
+}
+
 function evaluateSecretCatUnlocks(nextState: AppState): {
   state: AppState;
   newlyUnlocked: CompanionCat | null;
@@ -1265,7 +1381,7 @@ function evaluateSecretCatUnlocks(nextState: AppState): {
       }
       case 'secret_phoenix': {
         return nextState.goals.some((g) => {
-          const pct = g.totalTarget > 0 ? (g.currentProgress / g.totalTarget) * 100 : 0;
+          const pct = getGoalProgressPercent(g);
           const isCompleted = pct >= 100 || g.completionOutcome === 'hall_of_fame';
           if (!isCompleted) return false;
           const linkedCat = nextState.cats.find((c) => !c.isSecret && c.goalId === g.id);
@@ -2040,13 +2156,22 @@ export function useJournalStore() {
 
   const deleteGoal = useCallback((goalId: string) => {
     setState((prev) => {
-      const nextCats = prev.cats.filter((c) => c.goalId !== goalId);
+      const nextCats = prev.cats
+        .filter((c) => c.goalId !== goalId || Boolean(c.inHallOfFame) || Boolean(c.isSecret))
+        .map((c) =>
+          c.goalId === goalId && (c.inHallOfFame || c.isSecret)
+            ? { ...c, goalId: '' }
+            : c
+        );
+      const nextSnoozed = { ...(prev.snoozedGoalsUntil || {}) };
+      delete nextSnoozed[goalId];
       return {
         ...prev,
         goals: prev.goals.filter((g) => g.id !== goalId),
         cats: nextCats,
         foodUnits: nextCats.reduce((sum, c) => sum + (c.foodUnits || 0), 0),
         weeklyBonusKeys: prev.weeklyBonusKeys.filter((k) => !k.startsWith(`${goalId}:`)),
+        snoozedGoalsUntil: nextSnoozed,
       };
     });
   }, []);
@@ -2994,7 +3119,10 @@ export function useJournalStore() {
         const goal = prev.goals.find((g) => g.id === goalId);
         if (!goal) return prev;
         const linkedCat = prev.cats.find((c) => c.goalId === goalId);
-        const eligibility = getHallOfFameEligibility(goal, linkedCat, today);
+        const eligibility = getHallOfFameEligibility(goal, linkedCat, today, {
+          isRestDay: Boolean(prev.dailyLogs[today]?.restDay),
+          dailyLogs: prev.dailyLogs,
+        });
         const outcome: 'hall_of_fame' | 'retired_ineligible' = eligibility.eligible
           ? 'hall_of_fame'
           : 'retired_ineligible';
@@ -3312,7 +3440,8 @@ export function useJournalStore() {
                 )
               : undefined);
 
-          const resolvedDate = patch.date || existing.date || formatLocalDateKey();
+          const resolvedDate =
+            patch.date || existing.date || getLogicalTodayKey(prev.customDayStart);
           const resolvedNote = patch.content !== undefined ? patch.content : existing.content;
           const resolvedCat =
             patch.expenseCategory ||
@@ -3534,7 +3663,7 @@ export function useJournalStore() {
         if (!target) return prev;
 
         const recurring = isRecurringEntry(target);
-        const occKey = occurrenceDate || formatLocalDateKey();
+        const occKey = occurrenceDate || getLogicalTodayKey(prev.customDayStart);
 
         let nextEntries: BuJoEntry[];
         let isNewlyDone = false;
@@ -3563,7 +3692,7 @@ export function useJournalStore() {
                 id: `bujo-mig-${Date.now()}`,
                 date: migrateToDate,
                 status: 'open',
-                createdAt: formatLocalDateKey(),
+                createdAt: getLogicalTodayKey(prev.customDayStart),
               },
               ...nextEntries,
             ];
@@ -3945,7 +4074,7 @@ export function useJournalStore() {
         const nextTx: FinanceTransaction = { ...prevTx, ...patch };
         const isStillExpense = nextTx.type === 'expense' && nextTx.amount > 0;
 
-        // 2-way reverse sync: update linked Vault / Journal entry card amount & category
+        // 2-way reverse sync: update linked Vault / Journal entry card date, amount & category
         const nextBujoEntries = prev.bujoEntries.map((entry) => {
           if (entry.linkedTransactionId !== id) return entry;
           if (!isStillExpense) {
@@ -3958,6 +4087,7 @@ export function useJournalStore() {
           }
           return {
             ...entry,
+            date: nextTx.date,
             expenseAmount: nextTx.amount,
             expenseCategory: nextTx.category || entry.expenseCategory,
           };
@@ -3979,11 +4109,89 @@ export function useJournalStore() {
           };
         });
 
+        // 2-way reverse sync: reconcile linked saving goal progress when saving tx amount/type/date changes
+        let nextGoals = prev.goals;
+        let nextDailyLogs = prev.dailyLogs;
+        const linkedGoalId = prevTx.linkedGoalId;
+        if (linkedGoalId && (prevTx.type === 'saving' || nextTx.type === 'saving')) {
+          const prevSavingContribution =
+            prevTx.type === 'saving' && Number.isFinite(prevTx.amount) ? Math.max(0, prevTx.amount) : 0;
+          const nextSavingContribution =
+            nextTx.type === 'saving' && Number.isFinite(nextTx.amount) ? Math.max(0, nextTx.amount) : 0;
+          const totalDelta = nextSavingContribution - prevSavingContribution;
+
+          if (totalDelta !== 0 || prevTx.date !== nextTx.date) {
+            if (totalDelta !== 0) {
+              nextGoals = prev.goals.map((g) =>
+                g.id === linkedGoalId
+                  ? {
+                      ...g,
+                      currentProgress: Number(
+                        Math.max(0, (Number(g.currentProgress) || 0) + totalDelta).toFixed(2)
+                      ),
+                    }
+                  : g
+              );
+            }
+
+            const updatedLogs = { ...prev.dailyLogs };
+            if (prevTx.date === nextTx.date) {
+              if (totalDelta !== 0) {
+                const dayLog = updatedLogs[nextTx.date] || {
+                  date: nextTx.date,
+                  goalProgress: {},
+                  moodTags: [],
+                  focusDimensions: [],
+                };
+                const prevDayVal = dayLog.goalProgress?.[linkedGoalId] || 0;
+                updatedLogs[nextTx.date] = {
+                  ...dayLog,
+                  goalProgress: {
+                    ...dayLog.goalProgress,
+                    [linkedGoalId]: Number(Math.max(0, prevDayVal + totalDelta).toFixed(2)),
+                  },
+                };
+              }
+            } else {
+              if (prevSavingContribution > 0 && updatedLogs[prevTx.date]) {
+                const oldLog = updatedLogs[prevTx.date];
+                const oldVal = oldLog.goalProgress?.[linkedGoalId] || 0;
+                updatedLogs[prevTx.date] = {
+                  ...oldLog,
+                  goalProgress: {
+                    ...oldLog.goalProgress,
+                    [linkedGoalId]: Number(Math.max(0, oldVal - prevSavingContribution).toFixed(2)),
+                  },
+                };
+              }
+              if (nextSavingContribution > 0) {
+                const newLog = updatedLogs[nextTx.date] || {
+                  date: nextTx.date,
+                  goalProgress: {},
+                  moodTags: [],
+                  focusDimensions: [],
+                };
+                const newVal = newLog.goalProgress?.[linkedGoalId] || 0;
+                updatedLogs[nextTx.date] = {
+                  ...newLog,
+                  goalProgress: {
+                    ...newLog.goalProgress,
+                    [linkedGoalId]: Number(Math.max(0, newVal + nextSavingContribution).toFixed(2)),
+                  },
+                };
+              }
+            }
+            nextDailyLogs = updatedLogs;
+          }
+        }
+
         return {
           ...prev,
           transactions: prev.transactions.map((tx) => (tx.id === id ? nextTx : tx)),
           bujoEntries: nextBujoEntries,
           shoppingList: nextShoppingList,
+          goals: nextGoals,
+          dailyLogs: nextDailyLogs,
         };
       });
     },
@@ -3991,31 +4199,72 @@ export function useJournalStore() {
   );
 
   const deleteTransaction = useCallback((id: string) => {
-    setState((prev) => ({
-      ...prev,
-      transactions: prev.transactions.filter((tx) => tx.id !== id),
-      // 2-way reverse sync: clear linked expense on Vault/Journal card when deleted from Finance
-      bujoEntries: prev.bujoEntries.map((entry) =>
-        entry.linkedTransactionId === id
-          ? {
-              ...entry,
-              expenseAmount: undefined,
-              expenseCategory: undefined,
-              linkedTransactionId: undefined,
-            }
-          : entry
-      ),
-      // 2-way reverse sync: unlink Shopping item expense flag when deleted from Finance
-      shoppingList: (prev.shoppingList || []).map((item) =>
-        item.linkedTransactionId === id
-          ? {
-              ...item,
-              linkedTransactionId: undefined,
-              expenseSynced: false,
-            }
-          : item
-      ),
-    }));
+    setState((prev) => {
+      const targetTx = prev.transactions.find((tx) => tx.id === id);
+      let nextGoals = prev.goals;
+      let nextDailyLogs = prev.dailyLogs;
+
+      // 2-way reverse sync: roll back linked saving goal progress when deleting a saving transaction
+      if (
+        targetTx &&
+        targetTx.type === 'saving' &&
+        targetTx.linkedGoalId &&
+        Number.isFinite(targetTx.amount) &&
+        targetTx.amount > 0
+      ) {
+        const gid = targetTx.linkedGoalId;
+        const amt = targetTx.amount;
+        nextGoals = prev.goals.map((g) =>
+          g.id === gid
+            ? {
+                ...g,
+                currentProgress: Number(Math.max(0, (Number(g.currentProgress) || 0) - amt).toFixed(2)),
+              }
+            : g
+        );
+        const existingLog = prev.dailyLogs[targetTx.date];
+        if (existingLog && existingLog.goalProgress?.[gid]) {
+          nextDailyLogs = {
+            ...prev.dailyLogs,
+            [targetTx.date]: {
+              ...existingLog,
+              goalProgress: {
+                ...existingLog.goalProgress,
+                [gid]: Number(Math.max(0, (existingLog.goalProgress[gid] || 0) - amt).toFixed(2)),
+              },
+            },
+          };
+        }
+      }
+
+      return {
+        ...prev,
+        transactions: prev.transactions.filter((tx) => tx.id !== id),
+        goals: nextGoals,
+        dailyLogs: nextDailyLogs,
+        // 2-way reverse sync: clear linked expense on Vault/Journal card when deleted from Finance
+        bujoEntries: prev.bujoEntries.map((entry) =>
+          entry.linkedTransactionId === id
+            ? {
+                ...entry,
+                expenseAmount: undefined,
+                expenseCategory: undefined,
+                linkedTransactionId: undefined,
+              }
+            : entry
+        ),
+        // 2-way reverse sync: unlink Shopping item expense flag when deleted from Finance
+        shoppingList: (prev.shoppingList || []).map((item) =>
+          item.linkedTransactionId === id
+            ? {
+                ...item,
+                linkedTransactionId: undefined,
+                expenseSynced: false,
+              }
+            : item
+        ),
+      };
+    });
   }, []);
 
   const upsertEmailAccount = useCallback((account: ConnectedEmailAccount) => {
@@ -4454,7 +4703,7 @@ export function useJournalStore() {
         priority: item.priority || 'medium',
         tags: cleanedTags.length > 0 ? cleanedTags : undefined,
         done: false,
-        createdAt: formatLocalDateKey(),
+        createdAt: getLogicalTodayKey(),
       };
       setState((prev) => ({
         ...prev,
@@ -4704,7 +4953,7 @@ export function useJournalStore() {
       const created: PeriodCycleEntry = {
         ...entry,
         id: `period-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-        createdAt: formatLocalDateKey(),
+        createdAt: getLogicalTodayKey(),
       };
       setState((prev) => {
         const existing = prev.periodLogs || [];
@@ -5071,12 +5320,11 @@ export function useJournalStore() {
         };
 
         if (stepsDelta > 0) {
-          const stepGoals = prev.goals.filter(
-            (g) =>
-              !g.trackingEnded &&
-              g.dimension === 'physical' &&
-              /ก้าว|เดิน|step|walk/i.test(`${g.title} ${g.actionPlanTitle} ${g.unit}`)
-          );
+          const stepGoals = prev.goals.filter((g) => {
+            if (g.trackingEnded) return false;
+            const metric = inferHealthConnectMetricForGoal(g);
+            return metric === 'steps' && isHealthConnectMetricCompatibleWithUnit('steps', g.unit);
+          });
           stepGoals.forEach((g) => applyDeltaToGoal(g, stepsDelta));
         }
 
@@ -5085,7 +5333,8 @@ export function useJournalStore() {
             (g) =>
               !g.trackingEnded &&
               g.dimension === 'physical' &&
-              /แคล|kcal|calor|เผาผลาญ|burn/i.test(`${g.title} ${g.actionPlanTitle} ${g.unit}`)
+              /แคล|kcal|calor|เผาผลาญ|burn/i.test(`${g.title} ${g.actionPlanTitle} ${g.unit}`) &&
+              /kcal|แคล|cal/i.test((g.unit || '').trim())
           );
           calorieGoals.forEach((g) => applyDeltaToGoal(g, caloriesDelta));
         }
@@ -5413,21 +5662,28 @@ export function useJournalStore() {
 
     candidateGoals.forEach((goal) => {
       const metric = inferHealthConnectMetricForGoal(goal);
+      if (!metric || !isHealthConnectMetricCompatibleWithUnit(metric, goal.unit)) {
+        return;
+      }
       if (metric === 'steps' && typeof record.steps === 'number' && record.steps > 0) {
         creditGoalToTargetValue(goal, record.steps);
       } else if (metric === 'sleep' && typeof record.sleepHours === 'number' && record.sleepHours > 0) {
-        const wantsHours = !/ครั้ง|วัน|night|day|time/i.test(goal.unit || '');
+        const wantsHours = !/ครั้ง|วัน|คืน|night|day|time/i.test(goal.unit || '');
         creditGoalToTargetValue(goal, wantsHours ? record.sleepHours : 1);
       } else if (
         metric === 'workout' &&
         typeof record.workoutMinutes === 'number' &&
         record.workoutMinutes > 0
       ) {
-        const wantsSessions = /ครั้ง|รอบ|session|time/i.test(goal.unit || '');
-        creditGoalToTargetValue(
-          goal,
-          wantsSessions ? Math.max(1, record.workoutSessions || 1) : record.workoutMinutes
-        );
+        const unitLower = (goal.unit || '').toLowerCase();
+        const wantsSessions = /ครั้ง|รอบ|session|time|วัน|day/i.test(unitLower);
+        const wantsHours = /ชั่วโมง|ชม\.?|\bhrs?\b|\bhours?\b/i.test(unitLower);
+        const syncedValue = wantsSessions
+          ? Math.max(1, record.workoutSessions || 1)
+          : wantsHours
+          ? Number((record.workoutMinutes / 60).toFixed(2))
+          : record.workoutMinutes;
+        creditGoalToTargetValue(goal, syncedValue);
       }
     });
 

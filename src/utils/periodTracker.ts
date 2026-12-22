@@ -264,7 +264,7 @@ export function isPrePeriodPmsWindow(summary: PeriodPredictionSummary): boolean 
 export function getPeriodAssistantAlert(
   logs: PeriodCycleEntry[] = [],
   settings: PeriodTrackerSettings = DEFAULT_PERIOD_SETTINGS,
-  todayKey = formatLocalDateKey(),
+  todayKey = getLogicalTodayKey(),
   language: AppLanguage = 'th'
 ): PeriodAssistantAlert | null {
   if (!settings.enabled) return null;

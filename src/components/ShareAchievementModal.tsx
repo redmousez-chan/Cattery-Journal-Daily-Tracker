@@ -2,14 +2,14 @@ import React, { useMemo, useRef, useState } from 'react';
 import { Check, Copy, Download, Share2, Sparkles, X } from 'lucide-react';
 import {
   ACCENT_THEMES,
-  CAT_COATS,
   DIMENSION_MAP,
   getCanonicalCatDimension,
-  getCatStageInfo,
+  getGoalProgressPercent,
 } from '../data/dimensions';
 import type { AccentTheme, AppLanguage, CompanionCat, Goal } from '../types/journal';
+import { resolveCatDisplayProfile } from '../utils/catDisplay';
 import { getLogicalTodayDate, getLogicalTodayKey } from '../utils/logicalDate';
-import { CatSvg } from './CatSvg';
+import { UnifiedCatAvatar } from './UnifiedCatAvatar';
 
 export interface SharePayload {
   mode: 'goal' | 'cat';
@@ -19,6 +19,8 @@ export interface SharePayload {
 
 interface ShareAchievementModalProps {
   payload: SharePayload | null;
+  goals?: Goal[];
+  cats?: CompanionCat[];
   language: AppLanguage;
   accentTheme: AccentTheme;
   onClose: () => void;
@@ -79,6 +81,8 @@ function wrapCanvasText(
 
 export const ShareAchievementModal: React.FC<ShareAchievementModalProps> = ({
   payload,
+  goals,
+  cats,
   language,
   accentTheme,
   onClose,
@@ -96,18 +100,25 @@ export const ShareAchievementModal: React.FC<ShareAchievementModalProps> = ({
   if (!payload) return null;
 
   const { mode, goal, cat } = payload;
+  const isEn = language === 'en';
   const dim = DIMENSION_MAP[getCanonicalCatDimension(cat)];
-  const coatMeta = CAT_COATS[cat.coat];
-  const stageInfo = getCatStageInfo(cat.xp);
+  const catProfile = resolveCatDisplayProfile({
+    cat,
+    fallbackGoal: goal,
+    goals,
+    allCats: cats,
+    isEn,
+  });
 
   const progressPct = goal
-    ? Math.min(100, Math.round((goal.currentProgress / Math.max(1, goal.totalTarget)) * 100))
-    : 100;
+    ? getGoalProgressPercent(goal)
+    : catProfile.progressPercent ?? 100;
 
-  const isEn = language === 'en';
   const dimLabel = isEn ? dim.labelEn : dim.labelTh;
-  const coatLabel = isEn ? coatMeta.nameEn : coatMeta.nameTh;
-  const stageLabel = isEn ? stageInfo.labelEn : stageInfo.labelTh;
+  const coatLabel = catProfile.isSecret ? catProfile.breedLabel : catProfile.coatShortLabel;
+  const stageLabel = catProfile.isSecret
+    ? catProfile.levelLabel
+    : `${catProfile.levelLabel} · ${catProfile.stageLabel}`;
   const numLocale = isEn ? 'en-US' : 'th-TH';
 
   const shareText =
@@ -115,9 +126,13 @@ export const ShareAchievementModal: React.FC<ShareAchievementModalProps> = ({
       ? isEn
         ? `Milestone unlocked on Cattery Journal - Daily Trackers! "${goal.title}" (${progressPct}% · ${goal.currentProgress.toLocaleString('en-US')} / ${goal.totalTarget.toLocaleString('en-US')} ${goal.unit}) with companion ${cat.name} (${stageLabel})`
         : `บันทึกความสำเร็จใน Cattery Journal - Daily Trackers! เป้าหมาย "${goal.title}" ทำได้แล้ว ${progressPct}% (${goal.currentProgress.toLocaleString('th-TH')}/${goal.totalTarget.toLocaleString('th-TH')} ${goal.unit}) พร้อมน้องแมวคู่ใจ "${cat.name}"`
+      : catProfile.isSecret
+      ? isEn
+        ? `Meet ${cat.name} (${catProfile.breedLabel} · ${catProfile.levelLabel}) — a Special Companion Cat on Cattery Journal!`
+        : `อวดน้องแมวพิเศษ "${cat.name}" (${catProfile.breedLabel} · ${catProfile.levelLabel}) ใน Cattery Journal!`
       : isEn
-      ? `Meet ${cat.name} (${coatMeta.breedEn} · ${stageLabel}) unlocked from my ${dimLabel} goal on Cattery Journal!`
-      : `อวดน้องแมวคู่ใจ "${cat.name}" (${coatMeta.nameTh} · ${stageInfo.labelTh}) รางวัลจากเป้าหมายด้าน${dim.labelTh}ใน Cattery Journal!`;
+      ? `Meet ${cat.name} (${catProfile.breedLabel} · ${stageLabel}) unlocked from my ${dimLabel} goal on Cattery Journal!`
+      : `อวดน้องแมวคู่ใจ "${cat.name}" (${coatLabel} · ${stageLabel}) รางวัลจากเป้าหมายด้าน${dim.labelTh}ใน Cattery Journal!`;
 
   const renderPngBlob = async (): Promise<Blob | null> => {
     const imgEl = svgContainerRef.current?.querySelector('img');
@@ -216,10 +231,12 @@ export const ShareAchievementModal: React.FC<ShareAchievementModalProps> = ({
       }
 
       // Subtitle / Dimension + Cat Info
-      ctx.fillStyle = dim.accentHex;
+      ctx.fillStyle = catProfile.isSecret ? '#B47A16' : dim.accentHex;
       ctx.font = '600 24px "IBM Plex Sans Thai", sans-serif';
       ctx.fillText(
-        `${dimLabel} · ${coatLabel} · ${stageLabel}`,
+        catProfile.isSecret
+          ? `${catProfile.specialBadgeLabel} · ${catProfile.breedLabel} · ${catProfile.levelLabel}`
+          : `${dimLabel} · ${coatLabel} · ${stageLabel}`,
         width / 2,
         762
       );
@@ -246,9 +263,13 @@ export const ShareAchievementModal: React.FC<ShareAchievementModalProps> = ({
         ctx.fillStyle = '#5E6B63';
         ctx.font = '500 24px "IBM Plex Sans Thai", sans-serif';
         ctx.fillText(
-          isEn
-            ? `Bond ${cat.xp} · Fullness ${cat.fullness}% · Happiness ${cat.happiness}%`
-            : `แต้มความผูกพัน ${cat.xp} · ความอิ่ม ${cat.fullness}% · ความสุข ${cat.happiness}%`,
+          catProfile.isSecret
+            ? isEn
+              ? `${catProfile.levelLabel} · Bonding ${catProfile.bondXp} XP · Happiness ${catProfile.happiness}%`
+              : `${catProfile.levelLabel} · ความผูกพัน ${catProfile.bondXp} XP · ความสุข ${catProfile.happiness}%`
+            : isEn
+            ? `Bond ${catProfile.bondXp} · Fullness ${catProfile.fullness}% · Happiness ${catProfile.happiness}%`
+            : `แต้มความผูกพัน ${catProfile.bondXp} · ความอิ่ม ${catProfile.fullness}% · ความสุข ${catProfile.happiness}%`,
           width / 2,
           828
         );
@@ -397,17 +418,13 @@ export const ShareAchievementModal: React.FC<ShareAchievementModalProps> = ({
 
             <div
               ref={svgContainerRef}
-              className="mx-auto w-fit rounded-2xl bujo-dots bg-[#FAF6EC] dark:bg-[#17211C] border border-black/8 dark:border-white/10 px-6 py-4 overflow-hidden"
+              className="mx-auto w-fit rounded-2xl bujo-dots bg-[#FAF6EC] dark:bg-[#17211C] border border-black/8 dark:border-white/10 px-6 pt-5 pb-4 overflow-visible"
             >
-              <CatSvg
-                coat={cat.coat}
-                stage={stageInfo.stage}
-                progressPercent={!cat.isSecret ? progressPct : undefined}
+              <UnifiedCatAvatar
+                profile={catProfile}
                 animState="happy"
-                fullness={cat.fullness}
-                variantSeed={cat.id}
-                secretId={cat.secretId}
                 size={146}
+                language={language}
               />
             </div>
 
@@ -416,7 +433,9 @@ export const ShareAchievementModal: React.FC<ShareAchievementModalProps> = ({
                 {mode === 'goal' && goal ? goal.title : cat.name}
               </h3>
               <p className="text-xs text-[#5E6B63] dark:text-[#98A69D]">
-                {dimLabel} · {coatLabel} ({stageLabel})
+                {catProfile.isSecret
+                  ? `${catProfile.specialBadgeLabel} · ${catProfile.breedLabel} (${catProfile.levelLabel})`
+                  : `${dimLabel} · ${coatLabel} (${stageLabel})`}
               </p>
             </div>
 
@@ -435,9 +454,13 @@ export const ShareAchievementModal: React.FC<ShareAchievementModalProps> = ({
               </div>
             ) : (
               <div className="text-xs font-mono-num text-[#5E6B63] dark:text-[#98A69D]">
-                {isEn
-                  ? `${cat.xp} Bond · Fullness ${cat.fullness}% · Happiness ${cat.happiness}%`
-                  : `${cat.xp} แต้มความผูกพัน · อิ่ม ${cat.fullness}% · ความสุข ${cat.happiness}%`}
+                {catProfile.isSecret
+                  ? isEn
+                    ? `${catProfile.levelLabel} · Bonding ${catProfile.bondXp} XP · Happiness ${catProfile.happiness}%`
+                    : `${catProfile.levelLabel} · ความผูกพัน ${catProfile.bondXp} XP · ความสุข ${catProfile.happiness}%`
+                  : isEn
+                  ? `${catProfile.bondXp} Bond · Fullness ${catProfile.fullness}% · Happiness ${catProfile.happiness}%`
+                  : `${catProfile.bondXp} แต้มความผูกพัน · อิ่ม ${catProfile.fullness}% · ความสุข ${catProfile.happiness}%`}
               </div>
             )}
           </div>

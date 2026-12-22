@@ -37,6 +37,11 @@ import {
 } from './familyRoomService';
 import { pickDiverseCatCoat } from '../data/dimensions';
 import { getFamilyGoalPeriodKey, getFamilyGoalPeriodStatus } from '../utils/goalPeriod';
+import {
+  formatCalendarDateKey,
+  getLogicalTodayDate,
+  getLogicalTodayKey,
+} from '../utils/logicalDate';
 import type {
   CatCoat,
   FamilyCalendarItem,
@@ -154,20 +159,13 @@ export function inferCoopGoalCategory(
 }
 
 function getTodayDateStr(): string {
-  const now = new Date();
-  const y = now.getFullYear();
-  const m = String(now.getMonth() + 1).padStart(2, '0');
-  const d = String(now.getDate()).padStart(2, '0');
-  return `${y}-${m}-${d}`;
+  return getLogicalTodayKey();
 }
 
 function getYesterdayDateStr(): string {
-  const d = new Date();
+  const d = getLogicalTodayDate();
   d.setDate(d.getDate() - 1);
-  const y = d.getFullYear();
-  const m = String(d.getMonth() + 1).padStart(2, '0');
-  const day = String(d.getDate()).padStart(2, '0');
-  return `${y}-${m}-${day}`;
+  return formatCalendarDateKey(d);
 }
 
 export function getRoomCoopStats(room: FamilyRoom | null | undefined): FamilyCoopStats {
@@ -480,6 +478,16 @@ export function applyCoopGoalCheckIn(
         ...(goal.periodLogs || {}),
         [todayStr]: Number(Math.max(0, prevTodayVal + safeDelta).toFixed(2)),
       };
+      const prevTodayMemberMap = goal.memberPeriodContributions?.[todayStr] || {};
+      nextMemberPeriodContributions = {
+        ...(goal.memberPeriodContributions || {}),
+        [todayStr]: {
+          ...prevTodayMemberMap,
+          [contributorUid]: Number(
+            Math.max(0, (prevTodayMemberMap[contributorUid] || 0) + safeDelta).toFixed(2)
+          ),
+        },
+      };
       reachedNow = safeDelta > 0 && !goal.completed && nextTotal >= goal.targetTotal;
     }
 
@@ -520,10 +528,8 @@ export function applyCoopGoalCheckIn(
     if (!prevStats.lastActiveDate) {
       nextStreak = 1;
     } else if (prevStats.lastActiveDate === todayStr) {
+      // Never double-increment streak within the same logical day
       nextStreak = Math.max(1, prevStats.streakDays);
-      if (justCompletedGoal || justCompletedPeriod) {
-        nextStreak = prevStats.streakDays + 1;
-      }
     } else if (prevStats.lastActiveDate === yesterdayStr) {
       nextStreak = prevStats.streakDays + 1;
     } else {

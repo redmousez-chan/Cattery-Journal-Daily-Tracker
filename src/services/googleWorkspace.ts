@@ -15,6 +15,7 @@ import {
   setCachedCloudDriveAccessToken,
 } from './firebaseCloudSync';
 import { formatLocalDateKey } from '../data/dimensions';
+import { getLogicalTodayKey } from '../utils/logicalDate';
 import type {
   CalendarEventItem,
   ConnectedEmailAccount,
@@ -1462,7 +1463,7 @@ export async function connectGoogleFitAccount(): Promise<{
  */
 export async function fetchGoogleFitDailySummary(
   accessToken: string,
-  dateKey: string = formatLocalDateKey()
+  dateKey: string = getLogicalTodayKey()
 ): Promise<GoogleFitDailySummary> {
   const [y, m, d] = dateKey.split('-').map(Number);
   const startOfDay = new Date(y, (m || 1) - 1, d || 1, 0, 0, 0, 0);

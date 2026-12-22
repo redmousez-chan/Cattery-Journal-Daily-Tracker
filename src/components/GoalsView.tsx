@@ -30,14 +30,17 @@ import {
   getCatBodyCondition,
   getCatBodyConditionLabel,
   getCatBodyScore,
+  getCatCareStatus,
   getCatCoatMeta,
   getCatStageInfo,
   getEffectiveCatGoalProgressPercent,
   getGentleSisterCheckinFeedback,
+  getGoalProgressPercent,
   resolveValidLinkedGoalForCat,
   sortGoalsByPriorityAndDimension,
 } from '../data/dimensions';
 import { getLogicalTodayKey } from '../utils/logicalDate';
+import { previewGoalFoodAward } from '../hooks/useJournalStore';
 import { getT } from '../data/i18n';
 import type {
   AppLanguage,
@@ -52,13 +55,18 @@ import type {
   HealthDailyRecord,
   LifeDimension,
 } from '../types/journal';
-import { CatSvg } from './CatSvg';
+import { UnifiedCatAvatar } from './UnifiedCatAvatar';
+import {
+  resolveCatDisplayProfile,
+  resolveFamilyGoalCatDisplayProfile,
+} from '../utils/catDisplay';
 import { PageTipBanner } from './PageTipBanner';
 import { WeeklyInsightsModule } from './WeeklyInsightsModule';
 import { MilestonesSection } from './MilestonesSection';
 import {
   getFamilyGoalPeriodStatus,
   getGoalPeriodStatus,
+  isActivePersonalGoal,
   isFamilyGoalSnoozedForToday,
   isGoalSnoozedForToday,
 } from '../utils/goalPeriod';
@@ -66,7 +74,9 @@ import { UnifiedGoalCard } from './UnifiedGoalCard';
 import { FamilyStackedProgressBar } from './FamilyStackedProgressBar';
 import {
   FAMILY_PARK_TREAT_COST,
+  MAX_FAMILY_MEMBERS,
   computeCoopGoalCatStats,
+  getApprovedFamilyMemberCount,
   getFamilyGoalCatCareKey,
   getRoomCoopStats,
 } from '../services/familySyncService';
@@ -319,7 +329,7 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
   const todayKey = getLogicalTodayKey(state?.customDayStart);
   const todayLog = dailyLogs[todayKey];
 
-  const activeGoals = useMemo(() => goals.filter((g) => !g.trackingEnded), [goals]);
+  const activeGoals = useMemo(() => goals.filter((g) => isActivePersonalGoal(g)), [goals]);
   const endedGoals = useMemo(() => goals.filter((g) => g.trackingEnded), [goals]);
 
   const filteredEndedGoals = useMemo(
@@ -347,10 +357,10 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
     if (amount < 0) {
       if (prevToday <= 0 && goal.currentProgress <= 0) return;
       onLogGoalProgress(goal.id, amount);
-      const nextTotalPct = Math.min(
-        100,
-        Math.round((Math.max(0, goal.currentProgress + amount) / Math.max(1, goal.totalTarget)) * 100)
-      );
+      const nextTotalPct = getGoalProgressPercent({
+        ...goal,
+        currentProgress: Math.max(0, goal.currentProgress + amount),
+      });
       const detail = `${amount.toLocaleString(locale)} ${goal.unit} → ${nextTotalPct}%`;
       setLogFeedback(
         isEn ? `Adjusted progress (${detail})` : `ปรับลดความคืบหน้าแล้ว (${detail})`
@@ -363,15 +373,22 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
       return;
     }
 
-    const nextToday = prevToday + amount;
-    const target = Math.max(1, goal.dailyTarget);
-    const prevFood = Math.min(100, Math.round((prevToday / target) * 100)) + (prevToday >= target ? 25 : 0);
-    const nextFood = Math.min(100, Math.round((nextToday / target) * 100)) + (nextToday >= target ? 25 : 0);
-    const earnedFood = Math.max(0, nextFood - prevFood);
-    const nextTotalPct = Math.min(
-      100,
-      Math.round(((goal.currentProgress + amount) / Math.max(1, goal.totalTarget)) * 100)
+    const earnedFood = previewGoalFoodAward(
+      state ?? {
+        goals,
+        cats,
+        dailyLogs,
+        weeklyBonusKeys: [],
+        customDayStart: undefined,
+      },
+      goal,
+      amount,
+      todayKey
     );
+    const nextTotalPct = getGoalProgressPercent({
+      ...goal,
+      currentProgress: Math.max(0, goal.currentProgress + amount),
+    });
     const isMini = goal.miniHabitModeDate === todayKey;
 
     onLogGoalProgress(goal.id, amount);
@@ -703,9 +720,7 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
                   {isEn ? 'No goals in this filter yet' : 'ยังไม่มีเป้าหมายในหมวดที่เลือก'}
                 </h3>
                 {(() => {
-                  const activeGoalCount = goals.filter(
-                    (g) => !g.completedAt && !g.completionOutcome
-                  ).length;
+                  const activeGoalCount = goals.filter((g) => isActivePersonalGoal(g)).length;
                   const atFreeCap = !isPro && activeGoalCount >= FREE_MAX_GOALS;
                   return (
                     <button
@@ -764,6 +779,8 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
                       mode="goals"
                       goal={goal}
                       cat={linkedCat}
+                      allGoals={goals}
+                      allCats={cats}
                       dailyLogs={dailyLogs}
                       todayKey={todayKey}
                       language={language}
@@ -982,10 +999,7 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
             {filteredEndedGoals.map((goal) => {
               const dim = DIMENSION_MAP[goal.dimension];
-              const pct = Math.min(
-                100,
-                Math.round((goal.currentProgress / Math.max(1, goal.totalTarget)) * 100)
-              );
+              const pct = getGoalProgressPercent(goal);
               const isHof = goal.completionOutcome === 'hall_of_fame';
               return (
                 <div
@@ -1363,12 +1377,8 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
                   </div>
                   <p className="text-xs text-[#5E6B63] dark:text-[#98A69D] mt-0.5 leading-snug">
                     <span className="font-mono-num font-semibold whitespace-nowrap">
-                      {
-                        Object.values(familyRoom.members || {}).filter(
-                          (m) => m.status !== 'pending'
-                        ).length
-                      }
-                      /7 {isEn ? 'members' : 'คน'}
+                      {getApprovedFamilyMemberCount(familyRoom)}/{MAX_FAMILY_MEMBERS}{' '}
+                      {isEn ? 'members' : 'คน'}
                     </span>{' '}
                     · {familyRoom.sharedGoals.length}{' '}
                     {isEn ? 'shared goals' : 'เป้าหมายร่วมกัน'}
@@ -1687,13 +1697,21 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
           const cat = cats.find((c) => c.id === goalCatModal.catId);
           if (!cat) return null;
           const linkedGoal = resolveValidLinkedGoalForCat(cat, goals, cats);
-          const coatMeta = getCatCoatMeta(cat.coat);
-          const stageInfo = getCatStageInfo(cat.xp);
+          const isRestDayToday = Boolean(dailyLogs[todayKey]?.restDay);
+          const catCare = getCatCareStatus(cat, todayKey, { isRestDay: isRestDayToday, dailyLogs });
+          const catProfile = resolveCatDisplayProfile({
+            cat,
+            goals,
+            allCats: cats,
+            isEn,
+            isThinCare: catCare.isThin,
+            isRunaway: catCare.isRunaway,
+          });
           const dimMeta = DIMENSION_MAP[getCanonicalCatDimension(cat)];
           const periodStatus = linkedGoal
             ? getGoalPeriodStatus(linkedGoal, dailyLogs, todayKey)
             : null;
-          const goalPct = getEffectiveCatGoalProgressPercent(cat, goals, cats) ?? 0;
+          const goalPct = catProfile.progressPercent ?? 0;
 
           return (
             <div
@@ -1720,16 +1738,18 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
                       {cat.unlocked && (
                         <span className="px-2 py-0.5 rounded-full bg-[var(--accent-soft)] text-[var(--accent)] dark:text-[var(--accent-dark-text)] text-xs font-semibold font-mono-num">
                           {isEn
-                            ? `Stage ${stageInfo.stage} · ${cat.xp} Bond`
-                            : `ระยะ ${stageInfo.stage} · ${cat.xp} แต้มความผูกพัน`}
+                            ? `${catProfile.levelLabel} · ${catProfile.bondXp} Bond`
+                            : `${catProfile.levelLabel} · ${catProfile.bondXp} แต้มความผูกพัน`}
                         </span>
                       )}
                     </div>
                     <p className="text-xs text-[#5E6B63] dark:text-[#98A69D] mt-0.5 break-words">
                       {cat.unlocked
-                        ? `${isEn ? coatMeta.nameEn : coatMeta.nameTh} · ${
-                            isEn ? dimMeta.labelEn : dimMeta.labelTh
-                          }`
+                        ? catProfile.isSecret
+                          ? `${catProfile.specialBadgeLabel} · ${catProfile.breedLabel}`
+                          : `${catProfile.coatShortLabel} · ${
+                              isEn ? dimMeta.labelEn : dimMeta.labelTh
+                            }`
                         : isEn
                         ? 'Log progress once on this goal to welcome your cat home.'
                         : 'บันทึกความคืบหน้าเป้าหมายนี้ครั้งแรก เพื่อพาน้องกลับบ้านแมว'}
@@ -1745,38 +1765,30 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
                   </button>
                 </div>
 
-                <div className="rounded-2xl bg-[#FAF8F4] dark:bg-[#101814] border border-black/6 dark:border-white/8 p-4 flex flex-col items-center justify-center gap-2">
-                  {(() => {
-                    const modalGoalPct = goalPct;
-                    const modalAgeStage = getCatAgeStageFromProgress(modalGoalPct);
-                    const modalBodyScore = getCatBodyScore(cat);
-                    const modalBodyCond = getCatBodyCondition(cat);
-                    return (
-                      <>
-                        <div className="w-28 h-28 flex items-center justify-center">
-                          <CatSvg
-                            coat={cat.coat}
-                            stage={stageInfo.stage}
-                            locked={!cat.unlocked}
-                            bodyScore={modalBodyScore}
-                            progressPercent={cat.unlocked && !cat.isSecret ? modalGoalPct : undefined}
-                            fullness={cat.fullness}
-                            thin={modalBodyCond === 'slim' || cat.fullness < 35}
-                            secretId={cat.secretId}
-                            variantSeed={cat.id}
-                            fillHeight
-                          />
-                        </div>
-                        {cat.unlocked && (
-                          <div className="text-xs font-medium text-[#5E6B63] dark:text-[#98A69D] text-center">
-                            {isEn ? modalAgeStage.labelEn : modalAgeStage.labelTh} ({modalGoalPct}%)
-                            {modalAgeStage.hasCrown ? ' 👑' : ''} ·{' '}
-                            {getCatBodyConditionLabel(modalBodyCond, isEn)} ({modalBodyScore}/100)
-                          </div>
-                        )}
-                      </>
-                    );
-                  })()}
+                <div className="rounded-2xl bg-[#FAF8F4] dark:bg-[#101814] border border-black/6 dark:border-white/8 pt-5 pb-4 px-4 flex flex-col items-center justify-center gap-2 overflow-visible">
+                  <div className="w-28 h-28 flex items-end justify-center overflow-visible">
+                    <UnifiedCatAvatar
+                      profile={catProfile}
+                      fillHeight
+                      language={language}
+                    />
+                  </div>
+                  {cat.unlocked && (
+                    <div className="text-xs font-medium text-[#5E6B63] dark:text-[#98A69D] text-center">
+                      {catProfile.isSecret ? (
+                        <>
+                          {catProfile.specialBadgeLabel} ·{' '}
+                          {isEn ? 'Always cheerful' : 'อารมณ์ดีเสมอ'}
+                        </>
+                      ) : (
+                        <>
+                          {isEn ? catProfile.ageStage.labelEn : catProfile.ageStage.labelTh} ({goalPct}%)
+                          {catProfile.ageStage.hasCrown ? ' 👑' : ''} ·{' '}
+                          {catProfile.bodyConditionLabel} ({catProfile.bodyScore}/100)
+                        </>
+                      )}
+                    </div>
+                  )}
                 </div>
 
                 {cat.unlocked && (
@@ -1787,13 +1799,13 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
                           {isEn ? 'Fullness' : 'ความอิ่ม'}
                         </span>
                         <span className="font-mono-num font-semibold text-[#1A2620] dark:text-[#EDF2EE]">
-                          {Math.round(cat.fullness)}%
+                          {catProfile.fullness}%
                         </span>
                       </div>
                       <div className="h-2 rounded-full bg-black/8 dark:bg-white/10 overflow-hidden">
                         <div
                           className="h-full rounded-full bg-amber-500 transition-all"
-                          style={{ width: `${Math.min(100, Math.max(0, cat.fullness))}%` }}
+                          style={{ width: `${catProfile.fullness}%` }}
                         />
                       </div>
                     </div>
@@ -1803,13 +1815,13 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
                           {isEn ? 'Happiness' : 'ความสุข'}
                         </span>
                         <span className="font-mono-num font-semibold text-[#1A2620] dark:text-[#EDF2EE]">
-                          {Math.round(cat.happiness)}%
+                          {catProfile.happiness}%
                         </span>
                       </div>
                       <div className="h-2 rounded-full bg-black/8 dark:bg-white/10 overflow-hidden">
                         <div
                           className="h-full rounded-full bg-[#2F6B4F] transition-all"
-                          style={{ width: `${Math.min(100, Math.max(0, cat.happiness))}%` }}
+                          style={{ width: `${catProfile.happiness}%` }}
                         />
                       </div>
                     </div>
@@ -1908,18 +1920,18 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
         // Family Goal Cat Modal (Unified with Personal Cat Modal layout & atomic family care actions)
         const fg = (familyRoom?.sharedGoals || []).find((g) => g.id === goalCatModal.goalId);
         if (!fg) return null;
-        const coatMeta = getCatCoatMeta(fg.catCoat);
         const dimMeta = DIMENSION_MAP[fg.dimension] || DIMENSION_MAP.relationships;
-        const isPending = fg.currentTotal <= 0;
-        const catDisplayName =
-          fg.catName?.trim() || (isEn ? coatMeta.defaultNameEn : coatMeta.defaultNameTh);
         const coopStats = familyRoom ? getRoomCoopStats(familyRoom) : null;
         const fgCare = coopStats?.sharedCatCare?.[getFamilyGoalCatCareKey(fg.id)];
         const fgStats = computeCoopGoalCatStats(fg, fgCare);
-        const fgAgeStage = getCatAgeStageFromProgress(fgStats.growthProgress);
+        const fgProfile = resolveFamilyGoalCatDisplayProfile({
+          goal: fg,
+          care: fgCare,
+          isEn,
+        });
+        const isPending = fgProfile.locked;
+        const catDisplayName = fgProfile.name;
         const totalPct = fgStats.progressPct;
-        const level = fgStats.level;
-        const stage = fgStats.stage;
 
         const handleCareFamilyModalCat = async (action: 'pet' | 'treat') => {
           if (!onCareFamilyGoalCat || familyCatBusy) return;
@@ -1945,7 +1957,7 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
               className="w-full max-w-md max-h-[88vh] overflow-y-auto rounded-3xl bg-white dark:bg-[#17211C] border border-black/10 dark:border-white/15 shadow-2xl p-5 space-y-4"
               onClick={(e) => e.stopPropagation()}
             >
-              {/* Header: Name + Stage/Lv/Bond Badge + Breed/Dimension + Family Tag + Close X */}
+              {/* Header: Name + Lv/Bond Badge + Breed/Dimension + Family Tag + Close X */}
               <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0 flex-1 space-y-0.5">
                   <div className="flex flex-wrap items-center gap-1.5">
@@ -1959,8 +1971,8 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
                     {!isPending && (
                       <span className="px-2 py-0.5 rounded-full bg-[var(--accent-soft)] text-[var(--accent)] dark:text-[var(--accent-dark-text)] text-xs font-semibold font-mono-num">
                         {isEn
-                          ? `Stage ${stage} · Lv.${level} · ${fgStats.totalXp} Bond`
-                          : `ระยะ ${stage} · Lv.${level} · ${fgStats.totalXp} แต้มความผูกพัน`}
+                          ? `${fgProfile.levelLabel} · ${fgProfile.bondXp} Bond`
+                          : `${fgProfile.levelLabel} · ${fgProfile.bondXp} แต้มความผูกพัน`}
                       </span>
                     )}
                   </div>
@@ -1969,7 +1981,7 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
                       ? isEn
                         ? 'Log the first family step to welcome this cat to the shared park.'
                         : 'ช่วยกันบันทึกความคืบหน้าครั้งแรก เพื่อรับน้องเข้าสวนส่วนกลาง'
-                      : `${isEn ? coatMeta.nameEn : coatMeta.nameTh} · ${
+                      : `${fgProfile.coatShortLabel} · ${
                           isEn ? dimMeta.labelEn : dimMeta.labelTh
                         }`}
                   </p>
@@ -1992,19 +2004,13 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
               </div>
 
               {/* Cat Artwork + Age Stage & Body Condition Caption */}
-              <div className="rounded-2xl bg-[#FAF8F4] dark:bg-[#101814] border border-black/6 dark:border-white/8 p-4 flex flex-col items-center justify-center gap-2">
-                <div className="w-28 h-28 flex items-center justify-center">
-                  <CatSvg
-                    coat={coatMeta.id}
-                    stage={stage}
+              <div className="rounded-2xl bg-[#FAF8F4] dark:bg-[#101814] border border-black/6 dark:border-white/8 pt-5 pb-4 px-4 flex flex-col items-center justify-center gap-2 overflow-visible">
+                <div className="w-28 h-28 flex items-end justify-center overflow-visible">
+                  <UnifiedCatAvatar
+                    profile={fgProfile}
                     animState={isPending ? 'idle' : familyCatAnim}
-                    progressPercent={isPending ? undefined : fgStats.growthProgress}
-                    bodyScore={fgStats.bodyScore}
-                    fullness={fgStats.fullness}
-                    thin={fgStats.isHungry}
-                    locked={isPending}
-                    variantSeed={fg.id}
                     fillHeight
+                    language={language}
                   />
                 </div>
                 <div className="text-xs font-medium text-[#5E6B63] dark:text-[#98A69D] text-center">
@@ -2012,9 +2018,9 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
                     ? isEn
                       ? 'Log the first family step to reveal this cat!'
                       : 'ช่วยกันบันทึกก้าวแรกของบ้านเพื่อเปิดตัวน้อง!'
-                    : `${isEn ? fgAgeStage.labelEn : fgAgeStage.labelTh} (${fgStats.growthProgress}%)${
-                        fgAgeStage.hasCrown ? ' 👑' : ''
-                      } · ${getCatBodyConditionLabel(fgStats.bodyCondition, isEn)} (${fgStats.bodyScore}/100)`}
+                    : `${isEn ? fgProfile.ageStage.labelEn : fgProfile.ageStage.labelTh} (${fgStats.growthProgress}%)${
+                        fgProfile.ageStage.hasCrown ? ' 👑' : ''
+                      } · ${fgProfile.bodyConditionLabel} (${fgProfile.bodyScore}/100)`}
                 </div>
               </div>
 

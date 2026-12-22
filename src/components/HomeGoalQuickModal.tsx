@@ -11,15 +11,9 @@ import {
   X,
 } from 'lucide-react';
 import type { ProPaywallReason } from '../services/proEntitlement';
-import {
-  DIMENSION_MAP,
-  getCatBodyScore,
-  getCatStageInfo,
-} from '../data/dimensions';
+import { DIMENSION_MAP, getGoalProgressPercent } from '../data/dimensions';
 import type {
   AppLanguage,
-  CatCoat,
-  CatStage,
   CompanionCat,
   DailyTrackerLog,
   FamilyRoom,
@@ -29,16 +23,15 @@ import type {
 } from '../types/journal';
 import {
   formatHealthSyncTimestamp,
-  getLatestHealthRecordForDate,
   inferHealthConnectMetricForGoal,
 } from '../services/weatherAndHealth';
 import {
   getFamilyGoalPeriodStatus,
-  getGoalPeriodStatus,
+  getGoalTodayDisplayProgress,
   getSmartGoalStep,
   isDailySingleCheckDoneToday,
 } from '../utils/goalPeriod';
-import { CatSvg } from './CatSvg';
+import { UnifiedCatAvatar } from './UnifiedCatAvatar';
 import { FamilyStackedProgressBar } from './FamilyStackedProgressBar';
 import { extractContributionAmount } from '../utils/familyMemberColors';
 
@@ -176,18 +169,19 @@ export const HomeGoalQuickModal: React.FC<HomeGoalQuickModalProps> = ({
       cats.find((c) => !c.archivedRetired && !c.inHallOfFame && c.goalId === goal.id) ||
       cats.find((c) => c.goalId === goal.id);
     const dimMeta = DIMENSION_MAP[goal.dimension];
-    const status = getGoalPeriodStatus(goal, dailyLogs, todayKey);
-    const isCumulative = status.trackingMode === 'cumulative';
-    const periodTarget = Math.max(1, isCumulative ? status.todayTarget : status.periodTarget);
-    const periodLogged = Math.max(0, isCumulative ? status.todayLogged : status.periodLogged);
-    const periodPct = Math.min(100, Math.round((periodLogged / periodTarget) * 100));
+    const todayDisplay = getGoalTodayDisplayProgress(goal, dailyLogs, todayKey);
+    const status = todayDisplay.periodStatus;
+    const isCumulative = todayDisplay.isCumulative;
+    const periodTarget = todayDisplay.target;
+    const periodLogged = todayDisplay.logged;
+    const periodPct = todayDisplay.pct;
     const quickStep = getSmartGoalStep(goal.unit, periodTarget);
     const isLockedDoneToday = isDailySingleCheckDoneToday(goal, dailyLogs, todayKey);
     const isSnoozed = snoozedGoalsUntil?.[goal.id] === todayKey;
 
     const totalTarget = Math.max(1, goal.totalTarget || 1);
     const totalLogged = Math.max(0, goal.currentProgress || 0);
-    const totalPct = Math.min(100, Math.round((totalLogged / totalTarget) * 100));
+    const totalPct = getGoalProgressPercent(goal);
 
     const periodLabel =
       isCumulative || status.periodKind === 'day'
@@ -195,20 +189,23 @@ export const HomeGoalQuickModal: React.FC<HomeGoalQuickModalProps> = ({
           ? 'Today'
           : 'ความคืบหน้าวันนี้'
         : isEn
-        ? status.periodLabelEn
-        : status.periodLabelTh;
+        ? todayDisplay.labelEn
+        : todayDisplay.labelTh;
 
     const canDecrease = periodLogged > 0 || totalLogged > 0;
 
     const hcMetric = inferHealthConnectMetricForGoal(goal);
-    const latestHcRecord = getLatestHealthRecordForDate(healthData, todayKey).record;
-    const hcUpdatedAt = latestHcRecord?.updatedAt || healthData?.lastSyncedAt;
-    const isHealthSynced = Boolean(goal.healthConnectAutoSync && hcMetric && latestHcRecord);
+    const exactTodayHcRecord = healthData?.recordsByDate?.[todayKey];
+    const hcUpdatedAt =
+      dailyLogs[todayKey]?.healthConnectUpdatedAt ||
+      exactTodayHcRecord?.updatedAt ||
+      healthData?.lastSyncedAt;
+    const isHealthSynced = Boolean(
+      goal.healthConnectAutoSync &&
+        hcMetric &&
+        (exactTodayHcRecord || dailyLogs[todayKey]?.healthConnectSource)
+    );
     const hcAutoSyncEnabled = Boolean(goal.healthConnectAutoSync);
-
-    const catStageInfo = linkedCat ? getCatStageInfo(linkedCat.xp) : null;
-    const catCoat: CatCoat = linkedCat?.coat || goal.catCoat || 'ginger';
-    const catStage: CatStage = !linkedCat?.unlocked ? 1 : catStageInfo ? catStageInfo.stage : 1;
 
     const handleCustomSubmit = (e: React.FormEvent) => {
       e.preventDefault();
@@ -253,21 +250,16 @@ export const HomeGoalQuickModal: React.FC<HomeGoalQuickModalProps> = ({
                     onFocusCat?.(linkedCat.id);
                   }}
                   title={isEn ? `View ${linkedCat.name}` : `ดูน้อง${linkedCat.name}`}
-                  className="w-14 h-14 rounded-2xl bg-[#FAF8F4] dark:bg-white/5 border border-black/8 dark:border-white/12 flex items-center justify-center shrink-0 hover:scale-105 active:scale-95 transition-transform"
+                  className="w-14 h-14 p-1 rounded-2xl bg-[#FAF8F4] dark:bg-white/5 border border-black/8 dark:border-white/12 flex items-end justify-center overflow-visible shrink-0 hover:scale-105 active:scale-95 transition-transform"
                 >
-                  <CatSvg
-                    coat={catCoat}
-                    stage={catStage}
+                  <UnifiedCatAvatar
+                    cat={linkedCat}
+                    fallbackGoal={goal}
+                    goals={goals}
+                    allCats={cats}
                     animState={status.isComplete ? 'happy' : 'idle'}
-                    bodyScore={getCatBodyScore(linkedCat)}
-                    progressPercent={
-                      linkedCat.unlocked && !linkedCat.isSecret ? totalPct : undefined
-                    }
-                    fullness={linkedCat.fullness}
-                    secretId={linkedCat.secretId}
-                    locked={!linkedCat.unlocked}
-                    variantSeed={linkedCat.id}
                     size={46}
+                    language={language}
                   />
                 </button>
               )}

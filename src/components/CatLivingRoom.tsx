@@ -66,6 +66,8 @@ interface CatLivingRoomProps {
   heartBurst?: { catId: string; tick: number } | null;
   /** When Rest Mode ("วันนี้ขอพักใจ") is active today, cats nap peacefully with frozen decay */
   isRestDay?: boolean;
+  todayKey?: string;
+  dailyLogs?: Record<string, import('../types/journal').DailyTrackerLog>;
   isPro?: boolean;
   onRequestPro?: (reason: ProPaywallReason) => void;
 }
@@ -319,11 +321,13 @@ export const CatLivingRoom: React.FC<CatLivingRoomProps> = ({
   celebrateAllTick = 0,
   heartBurst = null,
   isRestDay = false,
+  todayKey: todayKeyProp,
+  dailyLogs,
   isPro = true,
   onRequestPro,
 }) => {
   const isEn = language === 'en';
-  const todayKey = getLogicalTodayKey();
+  const todayKey = todayKeyProp || getLogicalTodayKey();
   const [isCelebratingAll, setIsCelebratingAll] = useState(false);
   const [activeHeartCatId, setActiveHeartCatId] = useState<string | null>(null);
   const [showAllNameTags, setShowAllNameTags] = useState(false);
@@ -875,7 +879,7 @@ export const CatLivingRoom: React.FC<CatLivingRoomProps> = ({
           ? resolveCustomBottomPercent(customPos)
           : pose.bottomPercent;
         const stage = getCatStageInfo(cat.xp).stage;
-        const care = getCatCareStatus(cat, todayKey, { isRestDay });
+        const care = getCatCareStatus(cat, todayKey, { isRestDay, dailyLogs });
         const chubby = isCatChubby(cat);
         const isSelected = cat.id === selectedCatId;
         const isPetted = pettedCatId === cat.id;
@@ -1105,12 +1109,12 @@ export const CatLivingRoom: React.FC<CatLivingRoomProps> = ({
           ? draggingCat.xPercent
           : customPos
           ? customPos.xPercent
-          : Math.min(86, 14 + idx * 18);
+          : Math.min(84, 16 + idx * 20);
         const posBottomPct = isBeingDragged
           ? draggingCat.bottomPercent
           : customPos
           ? resolveCustomBottomPercent(customPos)
-          : 6;
+          : 3;
         return (
           <div
             key={cat.id}
@@ -1122,7 +1126,7 @@ export const CatLivingRoom: React.FC<CatLivingRoomProps> = ({
               left: `${posX}%`,
               bottom: `${posBottomPct}%`,
               transform: 'translateX(-50%)',
-              zIndex: isBeingDragged ? 40 : getSceneDepthZIndex(posBottomPct, { isCat: true }),
+              zIndex: isBeingDragged ? 48 : 42,
               touchAction: 'none',
             }}
             className={`absolute ${isBeingDragged ? 'cursor-grabbing' : 'cursor-grab'}`}
@@ -1137,7 +1141,7 @@ export const CatLivingRoom: React.FC<CatLivingRoomProps> = ({
                 }
               }}
               title={`${cat.name} ${isEn ? 'wandered away' : 'แอบหนีออกจากบ้าน'}`}
-              className="flex flex-col items-center px-2.5 py-1.5 rounded-2xl bg-rose-50/95 dark:bg-rose-950/85 border border-dashed border-rose-400/70 shadow-sm hover:scale-105 transition-transform"
+              className="flex flex-col items-center px-2.5 py-1.5 rounded-2xl bg-rose-50/95 dark:bg-rose-950/92 border border-dashed border-rose-400/80 shadow-md ring-1 ring-white/70 dark:ring-black/30 hover:scale-105 transition-transform"
             >
               <span className="text-base leading-none" aria-hidden="true">
                 🐾

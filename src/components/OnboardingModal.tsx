@@ -457,10 +457,9 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
       }
       setCatCoat(editingGoal.catCoat);
       setCatName(editingCatName === 'น้องแมวปริศนา' ? '' : editingCatName);
-      const inferredEditMetric =
-        editingGoal.healthConnectMetric || inferHealthConnectMetricForGoal(editingGoal);
-      setHealthConnectAutoSync(Boolean(editingGoal.healthConnectAutoSync));
-      setHealthConnectMetric(inferredEditMetric || 'steps');
+      const inferredEditMetric = inferHealthConnectMetricForGoal(editingGoal);
+      setHealthConnectAutoSync(Boolean(editingGoal.healthConnectAutoSync && inferredEditMetric));
+      setHealthConnectMetric(inferredEditMetric || 'workout');
     } else {
       const isFirstEver = isFirstTime || existingCoatsRef.current.length === 0;
       const dim = bindToCat?.dimension || initialTemplate?.dimension || initialDimension || 'physical';

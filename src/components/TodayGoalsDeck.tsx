@@ -372,7 +372,7 @@ export const TodayGoalsDeck: React.FC<TodayGoalsDeckProps> = ({
   return (
     <div className="space-y-1.5">
       {/* Deck viewport with right-edge peek space when 2+ goals are queued */}
-      <div className={`relative overflow-hidden ${peekItem ? 'pr-5 sm:pr-6' : ''}`}>
+      <div className={`relative overflow-x-clip overflow-y-visible pt-1 ${peekItem ? 'pr-5 sm:pr-6' : ''}`}>
         {/* Next Card Peek Edge (Visible on the right behind the main card) */}
         {peekItem && (
           <div
@@ -383,7 +383,7 @@ export const TodayGoalsDeck: React.FC<TodayGoalsDeckProps> = ({
             }}
             className="pointer-events-none select-none absolute inset-y-1.5 left-5 sm:left-6 right-0 z-0 rounded-2xl bg-[#EFEAE0] dark:bg-[#141E19] border border-black/10 dark:border-white/12 shadow-2xs transition-all duration-200 ease-out flex items-center justify-end pr-2.5 overflow-hidden"
           >
-            <div className="opacity-45 shrink-0" data-senior-keep-size="true">
+            <div className="opacity-45 shrink-0 pt-1" data-senior-keep-size="true">
               {peekItem.catCoat ? (
                 <CatSvg
                   coat={peekItem.catCoat}
@@ -394,7 +394,7 @@ export const TodayGoalsDeck: React.FC<TodayGoalsDeckProps> = ({
                   fullness={peekItem.catFullness}
                   thin={peekItem.catThin}
                   locked={peekItem.catLocked}
-                  size={44}
+                  size={40}
                 />
               ) : (
                 <span className="text-2xl">{peekItem.dimensionEmoji}</span>
@@ -461,7 +461,7 @@ export const TodayGoalsDeck: React.FC<TodayGoalsDeckProps> = ({
               </span>
               <div
                 data-senior-keep-size="true"
-                className="w-12 h-12 shrink-0 flex items-end justify-center"
+                className="w-12 h-12 pt-1.5 shrink-0 flex items-end justify-center overflow-visible"
               >
                 {activeItem.catCoat ? (
                   <CatSvg
@@ -475,7 +475,7 @@ export const TodayGoalsDeck: React.FC<TodayGoalsDeckProps> = ({
                     fullness={activeItem.catFullness}
                     thin={activeItem.catThin}
                     locked={activeItem.catLocked}
-                    size={48}
+                    size={42}
                     className="drop-shadow-2xs"
                   />
                 ) : (

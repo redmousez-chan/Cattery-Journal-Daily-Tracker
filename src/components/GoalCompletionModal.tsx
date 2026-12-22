@@ -17,16 +17,20 @@ import {
   HALL_OF_FAME_MIN_PCT,
   formatLocalDateKey,
   getCatCareStatus,
-  getCatStageInfo,
   getHallOfFameEligibility,
 } from '../data/dimensions';
+import { resolveCatDisplayProfile } from '../utils/catDisplay';
 import { getLogicalTodayDate, getLogicalTodayKey } from '../utils/logicalDate';
-import type { AppLanguage, CompanionCat, Goal } from '../types/journal';
-import { CatSvg } from './CatSvg';
+import type { AppLanguage, CompanionCat, DailyTrackerLog, Goal } from '../types/journal';
+import { UnifiedCatAvatar } from './UnifiedCatAvatar';
 
 interface GoalCompletionModalProps {
   goal: Goal | null;
   cat?: CompanionCat;
+  goals?: Goal[];
+  cats?: CompanionCat[];
+  dailyLogs?: Record<string, DailyTrackerLog>;
+  isRestDay?: boolean;
   language?: AppLanguage;
   onClose: () => void;
   onDismissForToday?: (goalId: string) => void;
@@ -47,6 +51,10 @@ interface GoalCompletionModalProps {
 export const GoalCompletionModal: React.FC<GoalCompletionModalProps> = ({
   goal,
   cat,
+  goals,
+  cats,
+  dailyLogs,
+  isRestDay,
   language = 'th',
   onClose,
   onDismissForToday,
@@ -75,9 +83,21 @@ export const GoalCompletionModal: React.FC<GoalCompletionModalProps> = ({
 
   if (!goal) return null;
 
-  const eligibility = getHallOfFameEligibility(goal, cat, todayKey);
-  const care = cat ? getCatCareStatus(cat, todayKey) : null;
-  const stageInfo = cat ? getCatStageInfo(cat.xp) : null;
+  const careOptions = {
+    isRestDay: isRestDay ?? Boolean(dailyLogs?.[todayKey]?.restDay),
+    dailyLogs,
+  };
+  const eligibility = getHallOfFameEligibility(goal, cat, todayKey, careOptions);
+  const care = cat ? getCatCareStatus(cat, todayKey, careOptions) : null;
+  const catProfile = resolveCatDisplayProfile({
+    cat,
+    fallbackGoal: goal,
+    goals,
+    allCats: cats,
+    isEn,
+    isThinCare: care?.isThin,
+    isRunaway: care?.isRunaway,
+  });
   const dim = DIMENSION_MAP[goal.dimension];
   const reached100 = goal.totalTarget > 0 && goal.currentProgress >= goal.totalTarget;
 
@@ -151,15 +171,11 @@ export const GoalCompletionModal: React.FC<GoalCompletionModalProps> = ({
                   </span>
                 </div>
               ) : (
-                <CatSvg
-                  coat={cat?.coat || goal.catCoat}
-                  stage={stageInfo?.stage || 1}
-                  progressPercent={cat?.unlocked && !cat.isSecret ? eligibility.progressPct : undefined}
+                <UnifiedCatAvatar
+                  profile={catProfile}
                   animState={eligibility.eligible ? 'happy' : care?.isThin ? 'hungry' : 'idle'}
-                  thin={care?.isThin}
-                  locked={!cat?.unlocked}
-                  variantSeed={cat?.id || goal.id}
                   size={74}
+                  language={language}
                 />
               )}
             </div>

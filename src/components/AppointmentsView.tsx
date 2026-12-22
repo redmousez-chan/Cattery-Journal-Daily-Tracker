@@ -134,7 +134,7 @@ export const AppointmentsView: React.FC<AppointmentsViewProps> = ({
 
     // 1. Personal BuJo appointments, reminders & recurring routines
     for (const entry of entries) {
-      if (entry.status === 'canceled') continue;
+      if (entry.status === 'canceled' || entry.status === 'migrated') continue;
       const recurring = isRecurringEntry(entry);
       const isAppointmentOrReminder =
         entry.type === 'event' || Boolean(entry.reminderEnabled) || recurring;

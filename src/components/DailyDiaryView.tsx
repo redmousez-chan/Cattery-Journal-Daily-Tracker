@@ -41,7 +41,7 @@ import {
   getThaiFullDate,
 } from '../data/dimensions';
 import { getLogicalTodayKey } from '../utils/logicalDate';
-import { doesEntryOccurOnDate } from '../utils/recurrence';
+import { getDailyJournalNotes } from '../utils/journalMetrics';
 import { SATURDAY_SISTER_CARDS } from '../data/tarotDeckData';
 import {
   HEALTH_DIARY_NOTE_TAG,
@@ -1488,10 +1488,10 @@ export const DailyDiaryView: React.FC<DailyDiaryViewProps> = ({
 
   const sortedEntriesByTime = useMemo(
     () =>
-      [...entries].sort((a, b) =>
+      [...getDailyJournalNotes(entries, selectedDate)].sort((a, b) =>
         getEntryChronoKey(a).localeCompare(getEntryChronoKey(b))
       ),
-    [entries]
+    [entries, selectedDate]
   );
 
   // Extract dream entries for the Sleep & Dream scrapbook card
@@ -1665,9 +1665,9 @@ export const DailyDiaryView: React.FC<DailyDiaryViewProps> = ({
         };
 
     const targetEntries: BuJoEntry[] = isTargetSelected
-      ? entries
+      ? getDailyJournalNotes(entries, targetDate)
       : allEntries
-      ? allEntries.filter((e) => doesEntryOccurOnDate(e, targetDate))
+      ? getDailyJournalNotes(allEntries, targetDate)
       : [];
 
     const targetWeather: WeatherSnapshot | null = isTargetSelected

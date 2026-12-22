@@ -102,10 +102,10 @@ export function getGoalPeriodStatus(
   const todayTarget = Math.max(1, goal.dailyTarget || 1);
 
   if (trackingMode === 'cumulative') {
-    const periodTarget = Math.max(1, goal.totalTarget || 1);
-    const periodLogged = Math.max(0, goal.currentProgress || 0);
+    const periodTarget = Math.max(1, Number(goal.totalTarget) || 1);
+    const periodLogged = Math.max(0, Number(goal.currentProgress) || 0);
     const isComplete = periodLogged >= periodTarget;
-    const progressPct = Math.min(100, Math.round((periodLogged / periodTarget) * 100));
+    const progressPct = Math.min(100, Math.max(0, Math.round((periodLogged / periodTarget) * 100)));
 
     return {
       periodKind: 'cumulative',
@@ -168,9 +168,14 @@ export function getGoalPeriodStatus(
     periodTarget = Math.max(1, goal.periodTarget ?? goal.monthlyTarget ?? todayTarget);
   }
 
-  const isComplete = periodLogged >= periodTarget;
-  const progressPct = Math.min(100, Math.round((periodLogged / Math.max(1, periodTarget)) * 100));
-  const isMultiPerDay = periodTarget > 1;
+  const safePeriodLogged = Math.max(0, Number(periodLogged) || 0);
+  const safePeriodTarget = Math.max(1, Number(periodTarget) || 1);
+  const isComplete = safePeriodLogged >= safePeriodTarget;
+  const progressPct = Math.min(
+    100,
+    Math.max(0, Math.round((safePeriodLogged / safePeriodTarget) * 100))
+  );
+  const isMultiPerDay = safePeriodTarget > 1;
 
   const doneLabelTh =
     periodKind === 'month'
@@ -199,10 +204,10 @@ export function getGoalPeriodStatus(
     periodKind,
     trackingMode: 'periodic',
     periodKey,
-    periodLogged,
-    periodTarget,
-    todayLogged,
-    todayTarget: periodKind === 'day' ? periodTarget : todayTarget,
+    periodLogged: safePeriodLogged,
+    periodTarget: safePeriodTarget,
+    todayLogged: Math.max(0, Number(todayLogged) || 0),
+    todayTarget: periodKind === 'day' ? safePeriodTarget : Math.max(1, Number(todayTarget) || 1),
     progressPct,
     isComplete,
     isTodayLogged: todayLogged > 0,
@@ -355,10 +360,10 @@ export function getFamilyGoalPeriodStatus(
     const periodKind: 'day' | 'week' | 'month' =
       freq === 'monthly' ? 'month' : freq === 'weekly' ? 'week' : 'day';
     const periodKey = getFamilyGoalPeriodKey(goal, referenceDateKey);
-    const periodLogged = Number(goal.periodLogs?.[periodKey] || 0);
-    const periodTarget = Math.max(1, goal.periodTarget || goal.dailyStepHint || 1);
+    const periodLogged = Math.max(0, Number(goal.periodLogs?.[periodKey]) || 0);
+    const periodTarget = Math.max(1, Number(goal.periodTarget || goal.dailyStepHint) || 1);
     const isComplete = periodLogged >= periodTarget;
-    const progressPct = Math.min(100, Math.round((periodLogged / periodTarget) * 100));
+    const progressPct = Math.min(100, Math.max(0, Math.round((periodLogged / periodTarget) * 100)));
 
     return {
       periodKind,
@@ -391,10 +396,10 @@ export function getFamilyGoalPeriodStatus(
     };
   }
 
-  const periodTarget = Math.max(1, goal.targetTotal || 1);
-  const periodLogged = Math.max(0, goal.currentTotal || 0);
+  const periodTarget = Math.max(1, Number(goal.targetTotal) || 1);
+  const periodLogged = Math.max(0, Number(goal.currentTotal) || 0);
   const isComplete = Boolean(goal.completed) || periodLogged >= periodTarget;
-  const progressPct = Math.min(100, Math.round((periodLogged / periodTarget) * 100));
+  const progressPct = Math.min(100, Math.max(0, Math.round((periodLogged / periodTarget) * 100)));
 
   return {
     periodKind: 'cumulative',
@@ -410,6 +415,91 @@ export function getFamilyGoalPeriodStatus(
     doneLabelEn: '100% Completed',
     frequencyBadgeTh: 'เป้าหมายรวม',
     frequencyBadgeEn: 'Cumulative',
+  };
+}
+
+/**
+ * Canonical predicate for active (non-concluded, non-archived) personal goals.
+ * Used identically across GoalsView, DashboardView, and Free Plan quota checks.
+ */
+export function isActivePersonalGoal(
+  goal: Pick<Goal, 'trackingEnded' | 'completedAt' | 'completionOutcome'>
+): boolean {
+  return !goal.trackingEnded && !goal.completedAt && !goal.completionOutcome;
+}
+
+/**
+ * Canonical predicate for family goals relevant to "Today's Goals (X/Y)" summary:
+ * includes ongoing goals (!completed) plus any goal completed on referenceDateKey today.
+ */
+export function isActiveFamilyGoalForToday(
+  goal: FamilySharedGoal,
+  referenceDateKey: string
+): boolean {
+  if (!goal.completed) return true;
+  if ((Number(goal.periodLogs?.[referenceDateKey]) || 0) > 0) return true;
+  if (goal.completedAt) {
+    const dt = new Date(goal.completedAt);
+    if (!Number.isNaN(dt.getTime())) {
+      const y = dt.getFullYear();
+      const m = String(dt.getMonth() + 1).padStart(2, '0');
+      const d = String(dt.getDate()).padStart(2, '0');
+      if (`${y}-${m}-${d}` === referenceDateKey) return true;
+    }
+  }
+  return false;
+}
+
+export interface GoalTodayDisplayProgress {
+  periodStatus: GoalPeriodStatus;
+  isCumulative: boolean;
+  logged: number;
+  target: number;
+  pct: number;
+  isDone: boolean;
+  labelTh: string;
+  labelEn: string;
+}
+
+/**
+ * Single Source of Truth for displaying a personal goal's "Today / Current Period" progress
+ * across TodayGoalsDeck, UnifiedGoalCard, HomeGoalQuickModal, and GoalDetailModal.
+ * For cumulative goals, displays today's progress against dailyTarget rather than overall total.
+ */
+export function getGoalTodayDisplayProgress(
+  goal: Goal,
+  dailyLogs: Record<string, DailyTrackerLog>,
+  referenceDateKey: string
+): GoalTodayDisplayProgress {
+  const periodStatus = getGoalPeriodStatus(goal, dailyLogs, referenceDateKey);
+  const isCumulative = periodStatus.trackingMode === 'cumulative';
+  const logged = Math.max(
+    0,
+    Number(isCumulative ? periodStatus.todayLogged : periodStatus.periodLogged) || 0
+  );
+  const target = Math.max(
+    1,
+    Number(isCumulative ? periodStatus.todayTarget : periodStatus.periodTarget) || 1
+  );
+  const pct = Math.min(100, Math.max(0, Math.round((logged / target) * 100)));
+  const isDone = isCumulative ? logged >= target || periodStatus.isComplete : periodStatus.isComplete;
+  const labelTh =
+    isCumulative || periodStatus.periodKind === 'day'
+      ? 'วันนี้'
+      : periodStatus.periodLabelTh;
+  const labelEn =
+    isCumulative || periodStatus.periodKind === 'day'
+      ? 'Today'
+      : periodStatus.periodLabelEn;
+  return {
+    periodStatus,
+    isCumulative,
+    logged,
+    target,
+    pct,
+    isDone,
+    labelTh,
+    labelEn,
   };
 }
 

@@ -20,14 +20,11 @@ import {
 import type { ProPaywallReason } from '../services/proEntitlement';
 import {
   DIMENSION_MAP,
-  getCatBodyScore,
-  getCatStageInfo,
   getGoalMiniAmount,
+  getGoalProgressPercent,
 } from '../data/dimensions';
 import type {
   AppLanguage,
-  CatCoat,
-  CatStage,
   CompanionCat,
   DailyTrackerLog,
   FamilyRoom,
@@ -38,26 +35,28 @@ import type {
 } from '../types/journal';
 import {
   formatHealthSyncTimestamp,
-  getLatestHealthRecordForDate,
   inferHealthConnectMetricForGoal,
 } from '../services/weatherAndHealth';
 import {
   getFamilyGoalPeriodStatus,
   getFamilyGoalSwipeIncrement,
-  getGoalPeriodStatus,
   getGoalSwipeIncrement,
+  getGoalTodayDisplayProgress,
   getSmartGoalStep,
   isDailySingleCheckDoneToday,
 } from '../utils/goalPeriod';
 import {
-  computeCoopGoalCatStats,
   getFamilyGoalCatCareKey,
   getRoomCoopStats,
 } from '../services/familySyncService';
-import { CatSvg } from './CatSvg';
+import {
+  resolveCatDisplayProfile,
+  resolveFamilyGoalCatDisplayProfile,
+} from '../utils/catDisplay';
+import { UnifiedCatAvatar } from './UnifiedCatAvatar';
 import { FamilyStackedProgressBar } from './FamilyStackedProgressBar';
 import { UnifiedSwipeCard } from './UnifiedSwipeCard';
-import { extractContributionAmount, getFamilyMemberColor } from '../utils/familyMemberColors';
+import { buildFamilyGoalStackedProgress } from '../utils/familyMemberColors';
 
 const DIMENSION_ACCENT: Record<
   LifeDimension,
@@ -106,6 +105,8 @@ export interface UnifiedPersonalGoalCardProps {
   mode: 'dashboard' | 'goals';
   goal: Goal;
   cat?: CompanionCat;
+  allGoals?: Goal[];
+  allCats?: CompanionCat[];
   dailyLogs: Record<string, DailyTrackerLog>;
   todayKey: string;
   language: AppLanguage;
@@ -190,72 +191,63 @@ export const UnifiedGoalCard: React.FC<UnifiedGoalCardProps> = (props) => {
   const derived = useMemo(() => {
     if (props.variant === 'personal') {
       const { goal, cat, dailyLogs } = props;
-      const periodStatus = getGoalPeriodStatus(goal, dailyLogs, todayKey);
-      const isCumulative = periodStatus.trackingMode === 'cumulative';
-      const todayLogged = periodStatus.todayLogged;
-      const todayTarget = Math.max(1, periodStatus.todayTarget);
+      const todayDisplay = getGoalTodayDisplayProgress(goal, dailyLogs, todayKey);
+      const periodStatus = todayDisplay.periodStatus;
 
       // Dashboard context: ALWAYS today's / current period progress
-      const dashLogged = isCumulative ? todayLogged : periodStatus.periodLogged;
-      const dashTarget = isCumulative ? todayTarget : periodStatus.periodTarget;
-      const dashPct = Math.min(100, Math.round((dashLogged / Math.max(1, dashTarget)) * 100));
-      const dashDone = isCumulative ? todayLogged >= todayTarget : periodStatus.isComplete;
+      const dashLogged = todayDisplay.logged;
+      const dashTarget = todayDisplay.target;
+      const dashPct = todayDisplay.pct;
+      const dashDone = todayDisplay.isDone;
 
       // Goals context: ALWAYS overall cumulative total progress
       const totalLogged = Math.max(0, goal.currentProgress || 0);
       const totalTarget = Math.max(1, goal.totalTarget || 1);
-      const totalPct = Math.min(100, Math.round((totalLogged / totalTarget) * 100));
+      const totalPct = getGoalProgressPercent(goal);
       const isOverall100 = totalPct >= 100;
 
       const quickStep = getSmartGoalStep(goal.unit, dashTarget);
       const swipeInfo = getGoalSwipeIncrement(goal, periodStatus, getGoalMiniAmount(goal));
       const dimMeta = DIMENSION_MAP[goal.dimension];
       const accent = DIMENSION_ACCENT[goal.dimension] || DIMENSION_ACCENT.physical;
-      const stageInfo = cat ? getCatStageInfo(cat.xp) : null;
+      const catProfile = resolveCatDisplayProfile({
+        cat,
+        fallbackGoal: goal,
+        goals: props.allGoals,
+        allCats: props.allCats,
+        isEn,
+      });
       const isCatLocked = cat
-        ? !cat.unlocked
+        ? catProfile.locked
         : totalLogged <= 0 && dashLogged <= 0;
-      const catStage: CatStage = isCatLocked ? 1 : stageInfo ? stageInfo.stage : 1;
-      const catCoat: CatCoat = cat?.coat || goal.catCoat || 'calico';
+      const resolvedCatProfile =
+        isCatLocked !== catProfile.locked
+          ? { ...catProfile, locked: isCatLocked, progressPercent: isCatLocked ? undefined : catProfile.progressPercent }
+          : catProfile;
       const catAnimState = isCatLocked
         ? ('idle' as const)
         : dashDone
         ? ('happy' as const)
-        : cat && cat.fullness < 35
+        : resolvedCatProfile.thin
         ? ('hungry' as const)
         : ('idle' as const);
 
-      const periodLabel =
-        isCumulative || periodStatus.periodKind === 'day'
-          ? isEn
-            ? 'Today'
-            : 'วันนี้'
-          : isEn
-          ? periodStatus.periodLabelEn
-          : periodStatus.periodLabelTh;
+      const periodLabel = isEn ? todayDisplay.labelEn : todayDisplay.labelTh;
 
       const healthMetric = inferHealthConnectMetricForGoal(goal);
       const todayLog = dailyLogs[todayKey];
       const exactTodayHealthRec = props.healthData?.recordsByDate?.[todayKey];
-      const latestHealthRec =
-        exactTodayHealthRec || getLatestHealthRecordForDate(props.healthData, todayKey).record;
       const healthMetricValue =
         healthMetric === 'steps'
-          ? (exactTodayHealthRec ? exactTodayHealthRec.steps : undefined) ??
-            todayLog?.googleFitSteps ??
-            latestHealthRec?.steps
+          ? exactTodayHealthRec?.steps ?? todayLog?.googleFitSteps
           : healthMetric === 'sleep'
-          ? (exactTodayHealthRec ? exactTodayHealthRec.sleepHours : undefined) ??
-            todayLog?.sleepHours ??
-            latestHealthRec?.sleepHours
+          ? exactTodayHealthRec?.sleepHours ?? todayLog?.sleepHours
           : healthMetric === 'workout'
-          ? (exactTodayHealthRec ? exactTodayHealthRec.workoutMinutes : undefined) ??
-            todayLog?.workoutMinutes ??
-            latestHealthRec?.workoutMinutes
+          ? exactTodayHealthRec?.workoutMinutes ?? todayLog?.workoutMinutes
           : undefined;
       const healthUpdatedAt =
         todayLog?.healthConnectUpdatedAt ||
-        latestHealthRec?.updatedAt ||
+        exactTodayHealthRec?.updatedAt ||
         props.healthData?.lastSyncedAt;
       const isHealthConnectEnabled = Boolean(
         props.healthData?.enabled || props.healthData?.nativeAutoSyncEnabled
@@ -294,15 +286,8 @@ export const UnifiedGoalCard: React.FC<UnifiedGoalCardProps> = (props) => {
             ? 'Mystery Cat (Log your first progress to unlock)'
             : 'น้องแมวปริศนา (เริ่มบันทึกครั้งแรกเพื่อปลดล็อกน้องแมว)'
           : cat?.name || (isEn ? 'Companion Cat' : 'น้องแมวประจำเป้า'),
-        catCoat,
-        catStage,
-        catProgressPercent: isCatLocked || cat?.isSecret ? undefined : totalPct,
+        catProfile: resolvedCatProfile,
         catAnimState,
-        catFullness: cat?.fullness,
-        catBodyScore: cat ? getCatBodyScore(cat) : undefined,
-        catThin: cat ? getCatBodyScore(cat) < 30 : false,
-        catSecretId: cat?.secretId,
-        catSeed: cat?.id || goal.id,
         isCatLocked,
         isPeriodComplete: periodStatus.isComplete,
         healthMetric,
@@ -341,16 +326,20 @@ export const UnifiedGoalCard: React.FC<UnifiedGoalCardProps> = (props) => {
     const quickStep = getSmartGoalStep(familyGoal.unit, dashTarget);
     const swipeInfo = getFamilyGoalSwipeIncrement(familyGoal, famStatus);
     const isCatLocked = totalLogged <= 0 && dashLogged <= 0;
-    const catCoat: CatCoat = familyGoal.catCoat || 'ginger';
     const coopStats = getRoomCoopStats(props.familyRoom);
     const fgCare = coopStats.sharedCatCare?.[getFamilyGoalCatCareKey(familyGoal.id)];
-    const fgStats = computeCoopGoalCatStats(familyGoal, fgCare);
-    const fgHungry = fgStats.isHungry;
-    const catStage: CatStage = isCatLocked ? 1 : fgStats.stage;
-    const catProgressPercent = isCatLocked ? undefined : fgStats.growthProgress;
+    const fgProfile = resolveFamilyGoalCatDisplayProfile({
+      goal: familyGoal,
+      care: fgCare,
+      isEn,
+    });
+    const resolvedFgProfile =
+      isCatLocked !== fgProfile.locked
+        ? { ...fgProfile, locked: isCatLocked, progressPercent: isCatLocked ? undefined : fgProfile.progressPercent }
+        : fgProfile;
     const catAnimState = isCatLocked
       ? ('idle' as const)
-      : fgHungry
+      : resolvedFgProfile.thin
       ? ('hungry' as const)
       : dashDone || isOverall100
       ? ('happy' as const)
@@ -401,15 +390,8 @@ export const UnifiedGoalCard: React.FC<UnifiedGoalCardProps> = (props) => {
           ? 'Mystery Cat (Log progress to reveal)'
           : 'น้องแมวปริศนา (บันทึกครั้งแรกเพื่อเปิดตัว)'
         : familyGoal.catName || (isEn ? 'Family Cat' : 'น้องแมวครอบครัว'),
-      catCoat,
-      catStage,
-      catProgressPercent,
+      catProfile: resolvedFgProfile,
       catAnimState,
-      catBodyScore: fgStats.bodyScore,
-      catFullness: fgStats.fullness,
-      catThin: fgHungry,
-      catSecretId: undefined,
-      catSeed: `family-${familyGoal.id}`,
       isCatLocked,
       isPeriodComplete: famStatus.isComplete,
       familyPeriodKey: isCumulative ? todayKey : famStatus.periodKey,
@@ -421,32 +403,29 @@ export const UnifiedGoalCard: React.FC<UnifiedGoalCardProps> = (props) => {
     };
   }, [props, todayKey, isEn, numLocale]);
 
-  // Member breakdown for family goals
+  const familyBarPeriodOpts = useMemo(() => {
+    if (props.variant !== 'family') return undefined;
+    const isPeriodic = props.familyGoal.trackingMode === 'periodic';
+    if (mode === 'dashboard' || isPeriodic) {
+      return {
+        isEn,
+        periodKey: 'familyPeriodKey' in derived ? derived.familyPeriodKey : undefined,
+        periodLogged: derived.dashLogged,
+        periodTarget: derived.dashTarget,
+      };
+    }
+    return { isEn };
+  }, [props, mode, isEn, derived]);
+
+  // Member breakdown for family goals (Single Source of Truth matching FamilyStackedProgressBar)
   const familyContributions = useMemo(() => {
     if (props.variant !== 'family') return [];
-    const { familyGoal, familyRoom } = props;
-    const entries = Object.entries(familyGoal.contributions || {});
-    const total = Math.max(1, Number(familyGoal.currentTotal) || 0);
-    return entries
-      .map(([uid, info]) => {
-        const member = familyRoom.members?.[uid];
-        const amount = extractContributionAmount(info);
-        const infoName =
-          info && typeof info === 'object' && 'displayName' in info
-            ? String((info as { displayName?: string }).displayName || '')
-            : '';
-        return {
-          uid,
-          name: member?.displayName || infoName || (isEn ? 'Member' : 'สมาชิก'),
-          avatar: member?.avatarEmoji || '🐱',
-          colorHex: getFamilyMemberColor(uid, familyRoom),
-          amount,
-          sharePct: Math.min(100, Math.round((amount / total) * 100)),
-        };
-      })
-      .filter((m) => m.amount > 0)
-      .sort((a, b) => b.amount - a.amount || a.uid.localeCompare(b.uid));
-  }, [props, isEn]);
+    return buildFamilyGoalStackedProgress(
+      props.familyGoal,
+      props.familyRoom,
+      familyBarPeriodOpts
+    ).segments;
+  }, [props, familyBarPeriodOpts]);
 
   const isLockedDoneToday =
     props.variant === 'personal' &&
@@ -694,13 +673,9 @@ export const UnifiedGoalCard: React.FC<UnifiedGoalCardProps> = (props) => {
                 familyRoom={props.familyRoom}
                 isEn={isEn}
                 heightClass={mode === 'dashboard' ? 'h-2' : 'h-1.5'}
-                periodKey={
-                  mode === 'dashboard' && 'familyPeriodKey' in derived
-                    ? derived.familyPeriodKey
-                    : undefined
-                }
-                periodLogged={mode === 'dashboard' ? derived.dashLogged : undefined}
-                periodTarget={mode === 'dashboard' ? derived.dashTarget : undefined}
+                periodKey={familyBarPeriodOpts?.periodKey}
+                periodLogged={familyBarPeriodOpts?.periodLogged}
+                periodTarget={familyBarPeriodOpts?.periodTarget}
               />
             ) : (
               <div
@@ -760,20 +735,13 @@ export const UnifiedGoalCard: React.FC<UnifiedGoalCardProps> = (props) => {
                 ? `View companion cat ${derived.catName}`
                 : `ดูข้อมูลน้องแมว ${derived.catName}`
             }
-            className="w-14 h-14 sm:w-16 sm:h-16 p-1 rounded-2xl bg-white/85 dark:bg-white/5 border border-black/8 dark:border-white/10 flex items-center justify-center shrink-0 hover:scale-105 active:scale-95 transition-transform focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2F6B4F]"
+            className="w-14 h-14 sm:w-16 sm:h-16 p-1 rounded-2xl bg-white/85 dark:bg-white/5 border border-black/8 dark:border-white/10 flex items-end justify-center overflow-visible shrink-0 hover:scale-105 active:scale-95 transition-transform focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2F6B4F]"
           >
-            <CatSvg
-              coat={derived.catCoat}
-              stage={derived.catStage}
+            <UnifiedCatAvatar
+              profile={derived.catProfile}
               animState={derived.catAnimState}
-              bodyScore={'catBodyScore' in derived ? derived.catBodyScore : undefined}
-              progressPercent={derived.catProgressPercent}
-              fullness={'catFullness' in derived ? derived.catFullness : undefined}
-              thin={derived.catThin}
-              secretId={derived.catSecretId}
-              locked={derived.isCatLocked}
-              variantSeed={derived.catSeed}
               fillHeight
+              language={language}
             />
           </button>
           {props.onOpenDetailSheet ? (
@@ -948,6 +916,9 @@ export const UnifiedGoalCard: React.FC<UnifiedGoalCardProps> = (props) => {
                 familyRoom={props.familyRoom}
                 isEn={isEn}
                 heightClass="h-2"
+                periodKey={familyBarPeriodOpts?.periodKey}
+                periodLogged={familyBarPeriodOpts?.periodLogged}
+                periodTarget={familyBarPeriodOpts?.periodTarget}
               />
               <div className="space-y-1.5">
                 {familyContributions.map((m) => (

@@ -51,7 +51,14 @@ import type { NativeHealthConnectSyncResult } from '../services/healthConnectSer
 import {
   HEALTH_DIARY_NOTE_TAG,
   formatSleepHoursReadable,
+  inferHealthConnectMetricForGoal,
+  isHealthConnectMetricCompatibleWithUnit,
 } from '../services/weatherAndHealth';
+import { isActivePersonalGoal } from '../utils/goalPeriod';
+import {
+  getEffectiveDailyHealthMetrics,
+  summarizeTransactions,
+} from '../utils/journalMetrics';
 
 type MealPeriod = NonNullable<BuJoEntry['mealPeriod']>;
 
@@ -824,20 +831,33 @@ export const HistoryInsightsModal: React.FC<HistoryInsightsModalProps> = ({
   // PRESET HEALTH & FINANCE DATA (BP, Diet, Steps, Sleep, Finance, All)
   // ============================================================================
   const { stepsTarget, workoutTarget, sleepTarget, waterTarget } = useMemo(() => {
-    const activeGoals = state.goals.filter((g) => !g.trackingEnded);
-    const findGoalTarget = (pattern: RegExp, fallback: number): number => {
-      const match = activeGoals.find((g) =>
-        pattern.test(`${g.title} ${g.unit} ${g.dimension}`)
+    const activeGoals = state.goals.filter(isActivePersonalGoal);
+    const findMetricTarget = (
+      metric: 'steps' | 'workout' | 'sleep',
+      fallback: number
+    ): number => {
+      const match = activeGoals.find(
+        (g) =>
+          inferHealthConnectMetricForGoal(g) === metric &&
+          isHealthConnectMetricCompatibleWithUnit(metric, g.unit)
       );
       if (!match) return fallback;
       const val = match.dailyTarget || match.periodTarget || match.totalTarget;
       return val > 0 ? val : fallback;
     };
+    const waterGoal = activeGoals.find(
+      (g) =>
+        /น้ำ|ดื่ม|water|hydrat/i.test(`${g.title} ${g.unit} ${g.dimension}`) &&
+        /แก้ว|glass|cup/i.test(g.unit || '')
+    );
+    const waterVal = waterGoal
+      ? waterGoal.dailyTarget || waterGoal.periodTarget || waterGoal.totalTarget
+      : 0;
     return {
-      stepsTarget: findGoalTarget(/ก้าว|step|เดิน/i, 6000),
-      workoutTarget: findGoalTarget(/ออกกำลัง|วิ่ง|เวท|โยคะ|workout|exercise|cardio/i, 30),
-      sleepTarget: findGoalTarget(/นอน|sleep/i, 7),
-      waterTarget: findGoalTarget(/น้ำ|ดื่ม|water|hydrat/i, 8),
+      stepsTarget: findMetricTarget('steps', 6000),
+      workoutTarget: findMetricTarget('workout', 30),
+      sleepTarget: findMetricTarget('sleep', 7),
+      waterTarget: waterVal > 0 ? waterVal : 8,
     };
   }, [state.goals]);
 
@@ -957,10 +977,9 @@ export const HistoryInsightsModal: React.FC<HistoryInsightsModalProps> = ({
 
   const activityDays = useMemo(() => {
     return dateKeys.map((dk) => {
-      const rec = state.healthData?.recordsByDate?.[dk];
-      const log = state.dailyLogs[dk];
-      const steps = rec?.steps ?? log?.googleFitSteps ?? 0;
-      const workoutMinutes = rec?.workoutMinutes ?? log?.workoutMinutes ?? 0;
+      const metrics = getEffectiveDailyHealthMetrics(dk, state.dailyLogs, state.healthData);
+      const steps = metrics.stepsOrZero;
+      const workoutMinutes = metrics.workoutMinutesOrZero;
       return {
         date: dk,
         axisLabel: formatAxisDate(dk, isEn),
@@ -998,13 +1017,12 @@ export const HistoryInsightsModal: React.FC<HistoryInsightsModalProps> = ({
 
   const sleepDays = useMemo(() => {
     return dateKeys.map((dk) => {
-      const rec = state.healthData?.recordsByDate?.[dk];
-      const log = state.dailyLogs[dk];
-      const sleepHours = rec?.sleepHours ?? log?.sleepHours ?? 0;
+      const metrics = getEffectiveDailyHealthMetrics(dk, state.dailyLogs, state.healthData);
+      const sleepHours = metrics.sleepHoursOrZero;
       return {
         date: dk,
         axisLabel: formatAxisDate(dk, isEn),
-        sleepHours: Number(sleepHours.toFixed(1)),
+        sleepHours,
         metTarget: sleepHours >= sleepTarget && sleepHours > 0,
       };
     });
@@ -1040,17 +1058,16 @@ export const HistoryInsightsModal: React.FC<HistoryInsightsModalProps> = ({
     return [...dateKeys]
       .reverse()
       .map((dk) => {
-        const rec = state.healthData?.recordsByDate?.[dk];
-        const log = state.dailyLogs[dk];
-        const steps = rec?.steps ?? log?.googleFitSteps ?? 0;
-        const sleepHours = rec?.sleepHours ?? log?.sleepHours ?? 0;
-        const workoutMinutes = rec?.workoutMinutes ?? log?.workoutMinutes ?? 0;
+        const metrics = getEffectiveDailyHealthMetrics(dk, state.dailyLogs, state.healthData);
+        const steps = metrics.stepsOrZero;
+        const sleepHours = metrics.sleepHoursOrZero;
+        const workoutMinutes = metrics.workoutMinutesOrZero;
         if (steps <= 0 && sleepHours <= 0 && workoutMinutes <= 0) return null;
         return {
           date: dk,
           axisLabel: formatAxisDate(dk, isEn),
           steps,
-          sleepHours: sleepHours > 0 ? Number(sleepHours.toFixed(1)) : 0,
+          sleepHours,
           workoutMinutes,
           savedToDiary: savedHealthDiaryDates.has(dk),
         };
@@ -1062,21 +1079,20 @@ export const HistoryInsightsModal: React.FC<HistoryInsightsModalProps> = ({
     const inRange = state.transactions.filter(
       (tx) => tx.date >= startKey && tx.date <= endKey
     );
+    const summary = summarizeTransactions(inRange);
     const byDateMap = new Map<string, { income: number; expense: number }>();
     const catMap = new Map<string, number>();
-    let totalIncome = 0;
-    let totalExpense = 0;
 
     inRange.forEach((tx) => {
+      const amt = Number(tx.amount);
+      const safeAmt = Number.isFinite(amt) && amt > 0 ? amt : 0;
       const bucket = byDateMap.get(tx.date) || { income: 0, expense: 0 };
       if (tx.type === 'income') {
-        bucket.income += tx.amount;
-        totalIncome += tx.amount;
-      } else if (tx.type !== 'saving') {
-        bucket.expense += tx.amount;
-        totalExpense += tx.amount;
+        bucket.income += safeAmt;
+      } else if (tx.type === 'expense') {
+        bucket.expense += safeAmt;
         const cat = tx.category || (isEn ? 'Other' : 'อื่นๆ');
-        catMap.set(cat, (catMap.get(cat) || 0) + tx.amount);
+        catMap.set(cat, (catMap.get(cat) || 0) + safeAmt);
       }
       byDateMap.set(tx.date, bucket);
     });
@@ -1098,17 +1114,20 @@ export const HistoryInsightsModal: React.FC<HistoryInsightsModalProps> = ({
       .map(([category, amount]) => ({
         category,
         amount,
-        pct: totalExpense > 0 ? Math.round((amount / totalExpense) * 100) : 0,
+        pct: summary.expense > 0 ? Math.round((amount / summary.expense) * 100) : 0,
       }))
       .sort((a, b) => b.amount - a.amount);
 
     const avgDailyExpense =
-      dateKeys.length > 0 ? Math.round(totalExpense / dateKeys.length) : 0;
+      dateKeys.length > 0 ? Math.round(summary.expense / dateKeys.length) : 0;
 
     return {
-      txCount: inRange.length,
-      totalIncome,
-      totalExpense,
+      txCount: summary.totalCount,
+      expenseCount: summary.expenseCount,
+      totalIncome: summary.income,
+      totalExpense: summary.expense,
+      totalSaving: summary.saving,
+      netBalance: summary.net,
       avgDailyExpense,
       dailySeries,
       categories,
@@ -1312,12 +1331,12 @@ export const HistoryInsightsModal: React.FC<HistoryInsightsModalProps> = ({
     const totalEntriesInRange = (state.bujoEntries || []).filter(
       (e) => e.date >= startKey && e.date <= endKey
     ).length;
-    const totalIncome = (state.transactions || [])
-      .filter((t) => t.type === 'income' && t.date >= startKey && t.date <= endKey)
-      .reduce((s, t) => s + t.amount, 0);
-    const totalExpense = (state.transactions || [])
-      .filter((t) => t.type === 'expense' && t.date >= startKey && t.date <= endKey)
-      .reduce((s, t) => s + t.amount, 0);
+    const rangeFinance = summarizeTransactions(
+      (state.transactions || []).filter((t) => t.date >= startKey && t.date <= endKey)
+    );
+    const totalIncome = rangeFinance.income;
+    const totalExpense = rangeFinance.expense;
+    const totalSaving = rangeFinance.saving;
 
     if (Capacitor.isNativePlatform()) {
       try {
@@ -1327,11 +1346,12 @@ export const HistoryInsightsModal: React.FC<HistoryInsightsModalProps> = ({
           .slice(-60)
           .map((dk) => {
             const log = state.dailyLogs[dk];
+            const health = getEffectiveDailyHealthMetrics(dk, state.dailyLogs, state.healthData);
             const cnt = (state.bujoEntries || []).filter((e) => e.date === dk).length;
-            return `<tr><td>${escapeHtml(dk)}</td><td>${log?.googleFitSteps ?? '-'}</td><td>${log?.sleepHours ?? '-'}</td><td>${log?.moodScore ?? '-'}</td><td>${cnt}</td></tr>`;
+            return `<tr><td>${escapeHtml(dk)}</td><td>${health.steps ?? '-'}</td><td>${health.sleepHours ?? '-'}</td><td>${log?.moodScore ?? '-'}</td><td>${cnt}</td></tr>`;
           })
           .join('');
-        const htmlDoc = `<!DOCTYPE html><html lang="${isEn ? 'en' : 'th'}"><head><meta charset="utf-8"/><title>Cattery Journal Report</title><style>body{font-family:sans-serif;padding:24px;color:#1a2620;}h1{font-size:20px;margin:0 0 4px;}p{color:#5e6b63;margin:0 0 16px;font-size:13px;}.cards{display:flex;gap:12px;margin-bottom:16px;flex-wrap:wrap;}.card{border:1px solid #d7dfd9;border-radius:10px;padding:10px 14px;min-width:120px;}table{width:100%;border-collapse:collapse;font-size:12px;}th,td{border:1px solid #e2e7e3;padding:6px 8px;text-align:left;}th{background:#f2f6f3;}</style></head><body><h1>Cattery Journal — ${escapeHtml(topicTitle)}</h1><p>${escapeHtml(rangeLabel)}</p><div class="cards"><div class="card"><b>${isEn ? 'Entries' : 'บันทึก'}</b><div>${totalEntriesInRange}</div></div><div class="card"><b>${isEn ? 'Income' : 'รายรับ'}</b><div>฿${Math.round(totalIncome).toLocaleString(locale)}</div></div><div class="card"><b>${isEn ? 'Expense' : 'รายจ่าย'}</b><div>฿${Math.round(totalExpense).toLocaleString(locale)}</div></div></div><table><thead><tr><th>${isEn ? 'Date' : 'วันที่'}</th><th>${isEn ? 'Steps' : 'ก้าวเดิน'}</th><th>${isEn ? 'Sleep (h)' : 'การนอน (ชม.)'}</th><th>${isEn ? 'Mood' : 'อารมณ์'}</th><th>${isEn ? 'Entries' : 'บันทึก'}</th></tr></thead><tbody>${tableRows}</tbody></table></body></html>`;
+        const htmlDoc = `<!DOCTYPE html><html lang="${isEn ? 'en' : 'th'}"><head><meta charset="utf-8"/><title>Cattery Journal Report</title><style>body{font-family:sans-serif;padding:24px;color:#1a2620;}h1{font-size:20px;margin:0 0 4px;}p{color:#5e6b63;margin:0 0 16px;font-size:13px;}.cards{display:flex;gap:12px;margin-bottom:16px;flex-wrap:wrap;}.card{border:1px solid #d7dfd9;border-radius:10px;padding:10px 14px;min-width:120px;}table{width:100%;border-collapse:collapse;font-size:12px;}th,td{border:1px solid #e2e7e3;padding:6px 8px;text-align:left;}th{background:#f2f6f3;}</style></head><body><h1>Cattery Journal — ${escapeHtml(topicTitle)}</h1><p>${escapeHtml(rangeLabel)}</p><div class="cards"><div class="card"><b>${isEn ? 'Entries' : 'บันทึก'}</b><div>${totalEntriesInRange}</div></div><div class="card"><b>${isEn ? 'Income' : 'รายรับ'}</b><div>฿${Math.round(totalIncome).toLocaleString(locale)}</div></div><div class="card"><b>${isEn ? 'Expense' : 'รายจ่าย'}</b><div>฿${Math.round(totalExpense).toLocaleString(locale)}</div></div><div class="card"><b>${isEn ? 'Saving' : 'เงินออม'}</b><div>฿${Math.round(totalSaving).toLocaleString(locale)}</div></div></div><table><thead><tr><th>${isEn ? 'Date' : 'วันที่'}</th><th>${isEn ? 'Steps' : 'ก้าวเดิน'}</th><th>${isEn ? 'Sleep (h)' : 'การนอน (ชม.)'}</th><th>${isEn ? 'Mood' : 'อารมณ์'}</th><th>${isEn ? 'Entries' : 'บันทึก'}</th></tr></thead><tbody>${tableRows}</tbody></table></body></html>`;
         const fileName = `cattery-report-${startKey}-to-${endKey}.html`;
         const cachePath = `exports/${fileName}`;
         const writeRes = await Filesystem.writeFile({

@@ -48,12 +48,31 @@ export const SaturdaySisterTarot: React.FC<SaturdaySisterTarotProps> = ({
     [selectedCard]
   );
 
+  const prevDateKeyRef = useRef<string>(dateKey);
+
   useEffect(() => {
-    if (tarotDraw && !isPicking) {
+    const dateChanged = prevDateKeyRef.current !== dateKey;
+    prevDateKeyRef.current = dateKey;
+    if (dateChanged) {
+      setIsPicking(!tarotDraw);
+      setFlipped(Boolean(tarotDraw));
+      setPickingCardIdx(null);
+      setNoteOpen(false);
+      setNoteText('');
+      setNoteSaved(false);
+      return;
+    }
+    if (!tarotDraw) {
+      setIsPicking(true);
+      setFlipped(false);
+      setPickingCardIdx(null);
+      return;
+    }
+    if (!isPicking) {
       const timer = setTimeout(() => setFlipped(true), 120);
       return () => clearTimeout(timer);
     }
-  }, [tarotDraw, isPicking]);
+  }, [dateKey, tarotDraw, isPicking]);
 
   const cardBackHtml = useMemo(() => getTarotBackSvg('ss-back'), []);
   const cardFaceHtml = useMemo(() => {

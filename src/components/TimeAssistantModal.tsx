@@ -76,9 +76,12 @@ import {
   formatWeatherConditionDisplay,
   formatWeatherLocationDisplay,
   getLatestHealthRecordForDate,
+  inferHealthConnectMetricForGoal,
+  isHealthConnectMetricCompatibleWithUnit,
   isWeatherSnapshotFresh,
   parseHealthExportFile,
 } from '../services/weatherAndHealth';
+import { isActivePersonalGoal } from '../utils/goalPeriod';
 import { SaturdaySisterTarot } from './SaturdaySisterTarot';
 import { SubEmotionPicker } from './SubEmotionPicker';
 import { UnifiedSwipeCard } from './UnifiedSwipeCard';
@@ -4172,23 +4175,20 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
               {/* Regular Daily Bedtime Steps Tracker (Always visible at Bedtime when trackStepsEnabled !== false) */}
               {trackStepsEnabled !== false && (() => {
                 const todayHcRec = healthData?.recordsByDate?.[todayKey];
-                const latestHcRec =
-                  todayHcRec || getLatestHealthRecordForDate(healthData, todayKey).record;
                 const isTodayHcRec = Boolean(todayHcRec);
                 const currentSteps =
                   (isTodayHcRec ? todayHcRec?.steps : undefined) ??
                   todayLog.googleFitSteps ??
-                  latestHcRec?.steps ??
                   0;
                 const linkedStepGoal = activeGoals.find(
                   (g) =>
-                    g.dimension === 'physical' &&
-                    /ก้าว|step|เดิน|walk/i.test(`${g.title} ${g.unit} ${g.actionPlanTitle || ''}`)
+                    isActivePersonalGoal(g) &&
+                    inferHealthConnectMetricForGoal(g) === 'steps' &&
+                    isHealthConnectMetricCompatibleWithUnit('steps', g.unit)
                 );
-                const stepGoalTarget =
-                  linkedStepGoal && /ก้าว|step/i.test(linkedStepGoal.unit || '')
-                    ? Math.max(1000, linkedStepGoal.dailyTarget)
-                    : 8000;
+                const stepGoalTarget = linkedStepGoal
+                  ? Math.max(1000, linkedStepGoal.dailyTarget)
+                  : 8000;
                 const stepPct = Math.min(100, Math.round((currentSteps / stepGoalTarget) * 100));
 
                 const handleSaveBedtimeSteps = () => {
@@ -4203,7 +4203,7 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
                     googleFitSteps: parsed,
                     googleFitSyncedSteps: Math.max(prevSynced, parsed),
                   });
-                  if (delta > 0 && linkedStepGoal && onLogGoalProgress && /ก้าว|step/i.test(linkedStepGoal.unit || '')) {
+                  if (delta > 0 && linkedStepGoal && onLogGoalProgress) {
                     onLogGoalProgress(linkedStepGoal.id, delta);
                   }
                   setBedtimeStepsEditing(false);
@@ -4215,20 +4215,17 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
                 };
 
                 const hcUpdatedAt =
-                  todayLog.healthConnectUpdatedAt || latestHcRec?.updatedAt || healthData?.lastSyncedAt;
+                  todayLog.healthConnectUpdatedAt || todayHcRec?.updatedAt || healthData?.lastSyncedAt;
                 const workoutMinsToday =
                   (isTodayHcRec ? todayHcRec?.workoutMinutes : undefined) ??
                   todayLog.workoutMinutes ??
-                  latestHcRec?.workoutMinutes ??
                   0;
 
                 const linkedWorkoutGoal = activeGoals.find(
                   (g) =>
-                    g.dimension === 'physical' &&
-                    /ออกกำลัง|workout|exercise|วิ่ง|โยคะ|ยืด|คาร์ดิโอ|เวท|เดินเล่น/i.test(
-                      `${g.title} ${g.actionPlanTitle || ''}`
-                    ) &&
-                    /นาที|min/i.test(g.unit || '')
+                    isActivePersonalGoal(g) &&
+                    inferHealthConnectMetricForGoal(g) === 'workout' &&
+                    isHealthConnectMetricCompatibleWithUnit('workout', g.unit)
                 );
 
                 const handleSaveBedtimeWorkout = () => {
@@ -4321,7 +4318,7 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
 
                     {/* Unified Health Connect Sync, Import, and Manual Steps Actions */}
                     <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
-                      {(onSyncNativeHealthConnect || (onSyncHealthConnectGoalsNow && latestHcRec)) && (
+                      {(onSyncNativeHealthConnect || (onSyncHealthConnectGoalsNow && todayHcRec)) && (
                         <button
                           type="button"
                           disabled={nativeHealthSyncBusy}
@@ -4369,7 +4366,7 @@ export const TimeAssistantModal: React.FC<TimeAssistantModalProps> = ({
                       {onSaveHealthToDiary &&
                         (currentSteps > 0 ||
                           workoutMinsToday > 0 ||
-                          (latestHcRec?.sleepHours ?? todayLog.sleepHours ?? 0) > 0) && (
+                          (todayHcRec?.sleepHours ?? todayLog.sleepHours ?? 0) > 0) && (
                           <button
                             type="button"
                             onClick={() => {

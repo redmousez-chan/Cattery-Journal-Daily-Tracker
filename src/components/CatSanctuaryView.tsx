@@ -88,6 +88,8 @@ import {
   getSceneDepthZIndex,
 } from '../data/githubAssets';
 import { getT } from '../data/i18n';
+import { resolveCatDisplayProfile } from '../utils/catDisplay';
+import { UnifiedCatAvatar } from './UnifiedCatAvatar';
 import { PageTipBanner } from './PageTipBanner';
 import {
   FREE_MAX_GOALS,
@@ -115,7 +117,9 @@ import type {
 import {
   FAMILY_PARK_TREAT_COST,
   FAMILY_SECRET_CAT_IDS,
+  MAX_FAMILY_MEMBERS,
   computeCoopGoalCatStats,
+  getApprovedFamilyMemberCount,
   getFamilyGoalCatCareKey,
   getRoomCoopStats,
 } from '../services/familySyncService';
@@ -171,6 +175,8 @@ interface CatSanctuaryViewProps {
   onTogglePlaceRoomItem?: (itemId: string) => void;
   onTogglePlaceParkItem?: (itemId: string) => void;
   onEditGoal: (goal: Goal) => void;
+  onScaleGoalTarget?: (goalId: string, mode: 'up' | 'down' | 'mini_today') => void;
+  onLogGoalProgress?: (goalId: string, amount?: number) => void;
   onNavigateGoals: (goalId?: string) => void;
   onOpenOnboarding: (
     dimension?: LifeDimension,
@@ -255,6 +261,8 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
   onTogglePlaceRoomItem,
   onTogglePlaceParkItem,
   onEditGoal,
+  onScaleGoalTarget,
+  onLogGoalProgress,
   onNavigateGoals,
   onOpenOnboarding,
   onBindGoalToCat,
@@ -560,10 +568,14 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
     }
   };
 
-  const activeGoal = useMemo(
-    () => resolveValidLinkedGoalForCat(activeCat, goals, cats),
-    [activeCat, goals, cats]
-  );
+  const activeGoal = useMemo(() => {
+    const resolved = resolveValidLinkedGoalForCat(activeCat, goals, cats);
+    if (resolved) return resolved;
+    if (activeCat && !activeCat.isSecret && activeCat.isRunaway && activeCat.goalId) {
+      return goals.find((g) => g.id === activeCat.goalId);
+    }
+    return undefined;
+  }, [activeCat, goals, cats]);
 
   const availableUnassignedGoalsForActiveCat = useMemo(
     () =>
@@ -575,8 +587,11 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
 
   const activeGoalEligibility = useMemo(() => {
     if (!activeGoal || !activeCat) return null;
-    return getHallOfFameEligibility(activeGoal, activeCat, todayKey);
-  }, [activeGoal, activeCat, todayKey]);
+    return getHallOfFameEligibility(activeGoal, activeCat, todayKey, {
+      isRestDay: isTodayRestDay,
+      dailyLogs,
+    });
+  }, [activeGoal, activeCat, todayKey, isTodayRestDay, dailyLogs]);
 
   // Track challenge suggestions skipped for the current 7-day round (Swipe Left = ข้ามรอบนี้)
   const [challengeRoundSkipped, setChallengeRoundSkipped] = useState<Record<string, number>>(() => {
@@ -692,23 +707,31 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
   const activeCatCare = activeCat
     ? getCatCareStatus(activeCat, todayKey, { isRestDay: isTodayRestDay, dailyLogs })
     : null;
-  const activeCatChubby = activeCat && !activeCat.isSecret ? isCatChubby(activeCat) : false;
-  const activeCatPlumpness =
-    activeCat && !activeCat.isSecret
-      ? getCatPlumpness(activeCat, Boolean(activeCatCare?.isThin))
-      : 0;
-  const activeCatBodyScore = activeCat ? getCatBodyScore(activeCat) : 50;
-  const activeCatBodyCondition = activeCat ? getCatBodyCondition(activeCat) : 'healthy';
+  const activeCatProfile = activeCat
+    ? resolveCatDisplayProfile({
+        cat: activeCat,
+        goals,
+        allCats: cats,
+        isEn,
+        isThinCare: activeCatCare?.isThin,
+        isRunaway: activeCatCare?.isRunaway,
+      })
+    : null;
+  const activeCatChubby = Boolean(activeCatProfile?.chubby);
+  const activeCatPlumpness = activeCatProfile?.plumpness ?? 0;
+  const activeCatBodyScore = activeCatProfile?.bodyScore ?? 50;
+  const activeCatBodyCondition = activeCatProfile?.bodyCondition ?? 'healthy';
   const activeCatGoalPct =
-    getEffectiveCatGoalProgressPercent(activeCat, goals, cats) ?? 0;
-  const activeCatAgeStage = getCatAgeStageFromProgress(activeCatGoalPct);
+    activeCatProfile?.progressPercent ??
+    getEffectiveCatGoalProgressPercent(activeCat, goals, cats) ??
+    0;
+  const activeCatAgeStage =
+    activeCatProfile?.ageStage ?? getCatAgeStageFromProgress(activeCatGoalPct);
   const activeCatBodyLabel = activeCat?.isSecret
     ? isEn
       ? 'Always Cheerful'
       : 'อารมณ์ดีเสมอ'
-    : activeCat
-    ? getCatBodyConditionLabel(activeCatBodyCondition, isEn)
-    : '';
+    : activeCatProfile?.bodyConditionLabel ?? '';
   const activeCatFood = activeCat?.foodUnits ?? 0;
   const activeSecretMeta = activeCat?.secretId ? SECRET_CAT_MAP[activeCat.secretId] : null;
   const activeBondingInfo = activeCat?.isSecret
@@ -1210,7 +1233,7 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
     }
     if (sid === 'secret_phoenix') {
       const comebackDone = goals.some((g) => {
-        const pct = g.totalTarget > 0 ? (g.currentProgress / g.totalTarget) * 100 : 0;
+        const pct = getGoalProgressPercent(g);
         const isCompleted = pct >= 100 || g.completionOutcome === 'hall_of_fame';
         if (!isCompleted) return false;
         const linkedCat = cats.find((c) => !c.isSecret && c.goalId === g.id);
@@ -1823,12 +1846,7 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
               {/* External Top Park Control Bar (positioned outside above the 16:9 park canvas) */}
               <div className="relative z-20 flex flex-wrap items-center justify-between gap-2 px-0.5 mb-2">
                 {(() => {
-                  const approvedCount = getApprovedFamilyMembersStatus(
-                    familyRoom,
-                    todayKey,
-                    currentFamilyUid,
-                    language
-                  ).length;
+                  const approvedCount = getApprovedFamilyMemberCount(familyRoom);
                   const restingCount = countMembersRestingToday(familyRoom, todayKey);
                   return (
                     <button
@@ -1846,7 +1864,7 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                         {familyRoom.roomName}
                       </span>
                       <span className="text-[10px] sm:text-[11px] font-mono-num text-[#2F6B4F] dark:text-[#7AC49D] whitespace-nowrap shrink-0">
-                        · {approvedCount} {isEn ? 'members' : 'คน'}
+                        · {approvedCount}/{MAX_FAMILY_MEMBERS} {isEn ? 'members' : 'คน'}
                       </span>
                       {restingCount > 0 && (
                         <span className="text-[10px] sm:text-[11px] font-mono-num font-semibold text-emerald-700 dark:text-emerald-300 whitespace-nowrap shrink-0">
@@ -2458,7 +2476,7 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                 const isUnlocked = unlockedFamilySecretSet.has(sid);
                 const care = familyCoopStats.sharedCatCare?.[sid];
                 const prog = getFamilySecretProgress(sid);
-                const pct = Math.min(100, Math.round((prog.cur / prog.max) * 100));
+                const pct = Math.min(100, Math.round((prog.cur / Math.max(1, prog.max)) * 100));
 
                 return (
                   <div
@@ -2592,7 +2610,10 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                 const care = familyCoopStats.sharedCatCare?.[getFamilyGoalCatCareKey(goal.id)];
                 const stats = computeCoopGoalCatStats(goal, care);
                 const ageStage = getCatAgeStageFromProgress(stats.growthProgress);
-                const xpPct = Math.min(100, Math.round((stats.xpInLevel / stats.xpPerLevel) * 100));
+                const xpPct = Math.min(
+                  100,
+                  Math.round((stats.xpInLevel / Math.max(1, stats.xpPerLevel)) * 100)
+                );
                 const activeFeedback =
                   familyGoalCareFeedback?.goalId === goal.id ? familyGoalCareFeedback : null;
 
@@ -3242,6 +3263,9 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
         <CatComparisonWorkspace
           cats={activeCats}
           goals={goals}
+          dailyLogs={dailyLogs}
+          todayKey={todayKey}
+          isRestDay={isTodayRestDay}
           language={language}
           isPro={isPro}
           onSelectCatForCare={handleSelectCatFromComparison}
@@ -3562,7 +3586,10 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                           : Boolean(ownedPersonalSecret);
                         const isSecretProLocked = !isPro && !isUnlocked;
                         const prog = getSecretCatProgress(meta.id);
-                        const pct = Math.min(100, Math.round((prog.cur / prog.max) * 100));
+                        const pct = Math.min(
+                          100,
+                          Math.round((prog.cur / Math.max(1, prog.max)) * 100)
+                        );
                         const bonding = ownedPersonalSecret
                           ? getBondingInfo(ownedPersonalSecret.bondingXp ?? 0)
                           : null;
@@ -3987,7 +4014,10 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                     ? unlockedFamilySecretSet.has(meta.id)
                     : Boolean(ownedPersonalSecret);
                   const prog = getSecretCatProgress(meta.id);
-                  const pct = Math.min(100, Math.round((prog.cur / prog.max) * 100));
+                  const pct = Math.min(
+                    100,
+                    Math.round((prog.cur / Math.max(1, prog.max)) * 100)
+                  );
                   const familyCare = familyCoopStats.sharedCatCare?.[meta.id];
 
                   return (
@@ -4345,8 +4375,12 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
               {hallOfFameCats.map((cat) => {
                 const dim = DIMENSION_MAP[getCanonicalCatDimension(cat)];
-                const coatMeta = CAT_COATS[cat.coat];
-                const stage = getCatStageInfo(cat.xp);
+                const hofProfile = resolveCatDisplayProfile({
+                  cat,
+                  goals,
+                  allCats: cats,
+                  isEn,
+                });
                 const linkedGoal = goals.find((g) => g.id === cat.goalId);
                 return (
                   <article
@@ -4357,14 +4391,20 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                       <div className="flex-1 min-w-0">
                         <span
                           className="text-[11px] font-semibold"
-                          style={{ color: dim.accentHex }}
+                          style={{ color: hofProfile.isSecret ? '#B47A16' : dim.accentHex }}
                         >
-                          {isEn ? dim.labelEn : dim.labelTh}
+                          {hofProfile.isSecret
+                            ? hofProfile.specialBadgeLabel
+                            : isEn
+                            ? dim.labelEn
+                            : dim.labelTh}
                         </span>
                         <h3 className="text-base font-semibold leading-snug break-words">{cat.name}</h3>
                         <div className="text-[11px] text-[#5E6B63] dark:text-[#98A69D] break-words">
-                          {isEn ? coatMeta.breedEn : coatMeta.breedTh} ·{' '}
-                          {isEn ? stage.labelEn : stage.labelTh}
+                          {hofProfile.breedLabel} ·{' '}
+                          {hofProfile.isSecret
+                            ? hofProfile.levelLabel
+                            : `${hofProfile.levelLabel} · ${hofProfile.stageLabel}`}
                         </div>
                       </div>
                       <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-amber-100 dark:bg-amber-900/45 text-amber-800 dark:text-amber-300 text-[11px] font-mono-num font-bold whitespace-nowrap shrink-0">
@@ -4373,23 +4413,12 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                       </span>
                     </div>
 
-                    <div className="rounded-2xl bujo-dots bg-gradient-to-b from-[#FFFDF5] to-[#FAF1D6] dark:from-[#1B1912] dark:to-[#131814] border border-amber-400/25 py-4 flex items-center justify-center">
-                      <CatSvg
-                        coat={cat.coat}
-                        stage={stage.stage}
-                        progressPercent={
-                          cat.isSecret
-                            ? undefined
-                            : cat.hallOfFameFinalPct ??
-                              (linkedGoal ? getGoalProgressPercent(linkedGoal) : 100)
-                        }
+                    <div className="rounded-2xl bujo-dots bg-gradient-to-b from-[#FFFDF5] to-[#FAF1D6] dark:from-[#1B1912] dark:to-[#131814] border border-amber-400/25 pt-5 pb-4 flex items-center justify-center overflow-visible">
+                      <UnifiedCatAvatar
+                        profile={hofProfile}
                         animState="happy"
-                        chubby={isCatChubby(cat)}
-                        bodyScore={getCatBodyScore(cat)}
-                        fullness={cat.fullness}
-                        secretId={cat.secretId}
-                        variantSeed={cat.id}
                         size={112}
+                        language={language}
                       />
                     </div>
 
@@ -4694,6 +4723,8 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                 eatingCatId={eatingRoomCatId}
                 heartBurst={feedHeartBurst}
                 isRestDay={isTodayRestDay}
+                todayKey={todayKey}
+                dailyLogs={dailyLogs}
                 speechBubble={speechBubble}
                 placedItems={placedRoomItems}
                 sparkleItemId={sparkleItemId}
@@ -4815,16 +4846,24 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                 isRestDay: isTodayRestDay,
                 dailyLogs,
               });
+              const catProfile = resolveCatDisplayProfile({
+                cat,
+                goals,
+                allCats: cats,
+                isEn,
+                isThinCare: catCare.isThin,
+                isRunaway: catCare.isRunaway,
+              });
               const catStage = getCatStageInfo(cat.xp);
               const catBreed = getCatCoatMeta(cat.coat);
-              const catChubby = !cat.isSecret && isCatChubby(cat);
-              const catPlump = !cat.isSecret ? getCatPlumpness(cat, catCare.isThin) : 0;
-              const catBodyScore = getCatBodyScore(cat);
-              const catGoalPct = getEffectiveCatGoalProgressPercent(cat, goals, cats);
-              const catBond = cat.isSecret ? getBondingInfo(cat.bondingXp ?? 0) : null;
+              const catChubby = catProfile.chubby;
+              const catPlump = catProfile.plumpness;
+              const catBodyScore = catProfile.bodyScore;
+              const catGoalPct = catProfile.progressPercent;
+              const catBond = catProfile.bondingInfo ?? null;
               const isSelected = activeCat?.id === cat.id;
 
-              const bar1Pct = cat.isSecret ? Math.min(100, Math.max(10, cat.happiness)) : Math.min(100, Math.max(0, cat.fullness));
+              const bar1Pct = catProfile.isSecret ? catProfile.happiness : catProfile.fullness;
               const stageXpPct = catStage.nextXp
                 ? Math.min(
                     100,
@@ -5097,44 +5136,34 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
             /* === COMPACT QUICK-VIEW CAT CARD (Full-Width Balanced Text, Zero Cramping) === */
             (() => {
               const dimMeta = DIMENSION_MAP[getCanonicalCatDimension(activeCat)];
-              const coatMeta = CAT_COATS[activeCat.coat];
-              const goalPct = activeGoal
-                ? Math.min(
-                    100,
-                    Math.round((activeGoal.currentProgress / Math.max(1, activeGoal.totalTarget)) * 100)
-                  )
-                : 0;
+              const coatMeta = getCatCoatMeta(activeCat.coat);
+              const goalPct = activeGoal ? getGoalProgressPercent(activeGoal) : 0;
               const snackCost = FOOD_PORTIONS.snack.cost;
 
               return (
-                <section className="rounded-3xl border border-[#2F6B4F]/25 dark:border-[#7AC49D]/25 bg-white dark:bg-[#17211C] p-3.5 sm:p-4 shadow-xs space-y-3 overflow-hidden">
+                <section className="rounded-3xl border border-[#2F6B4F]/25 dark:border-[#7AC49D]/25 bg-white dark:bg-[#17211C] p-3.5 sm:p-4 shadow-xs space-y-3 overflow-visible">
                   {/* Top Summary Row: Avatar on Left, Full-Width Identity & Inline Expand on Right */}
                   <div className="flex items-start gap-3">
                     <button
                       type="button"
                       onClick={() => setCatCardMode('large')}
                       title={isEn ? 'Open full cat card & health charts' : 'ขยายดูรูปแมวใหญ่และชาร์ตสุขภาพ'}
-                      className="w-14 h-14 rounded-2xl bujo-dots bg-[#FAF6EC] dark:bg-[#111915] border border-black/8 dark:border-white/10 flex items-center justify-center shrink-0 hover:border-[#2F6B4F] transition-colors relative"
+                      className="w-14 h-14 p-1 rounded-2xl bujo-dots bg-[#FAF6EC] dark:bg-[#111915] border border-black/8 dark:border-white/10 flex items-end justify-center overflow-visible shrink-0 hover:border-[#2F6B4F] transition-colors relative"
                     >
                       {activeCatCare?.isRunaway ? (
-                        <span className="text-2xl" aria-hidden="true">
+                        <span className="text-2xl self-center" aria-hidden="true">
                           🐾
                         </span>
                       ) : (
-                        <CatSvg
-                          coat={activeCat.coat}
-                          stage={stageInfo.stage}
+                        <UnifiedCatAvatar
+                          cat={activeCat}
+                          goals={goals}
+                          allCats={cats}
+                          isThinCare={Boolean(activeCatCare?.isThin)}
+                          isRunaway={Boolean(activeCatCare?.isRunaway)}
                           animState={effectiveAnim}
-                          chubby={activeCatChubby}
-                          bodyScore={activeCatBodyScore}
-                          progressPercent={activeCat.isSecret ? undefined : activeCatGoalPct}
-                          plumpness={activeCatPlumpness}
-                          thin={Boolean(activeCatCare?.isThin)}
-                          fullness={activeCat.fullness}
-                          locked={!activeCat.unlocked}
-                          variantSeed={activeCat.id}
-                          secretId={activeCat.secretId}
-                          size={50}
+                          size={48}
+                          language={language}
                         />
                       )}
                     </button>
@@ -5354,7 +5383,9 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                                 : 'text-[#C26D27]'
                             }`}
                           >
-                            {activeCat.isSecret ? '✨ 100%' : `${activeCat.fullness}%`}
+                            {activeCat.isSecret
+                              ? `✨ ${activeCatProfile?.fullness ?? 100}%`
+                              : `${activeCatProfile?.fullness ?? activeCat.fullness}%`}
                           </div>
                         </div>
                         <div className="rounded-xl bg-[#FAF8F4] dark:bg-white/[0.04] border border-black/6 dark:border-white/10 py-1.5 px-2">
@@ -5636,7 +5667,9 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                     ) : (
                       <>
                         <span className="whitespace-nowrap">
-                          {isEn ? CAT_COATS[activeCat.coat].breedEn : CAT_COATS[activeCat.coat].breedTh}
+                          {isEn
+                            ? getCatCoatMeta(activeCat.coat).breedEn
+                            : getCatCoatMeta(activeCat.coat).breedTh}
                         </span>
                         <span aria-hidden="true">·</span>
                         <span className="font-medium text-[#2F6B4F] dark:text-[#7AC49D] whitespace-nowrap">
@@ -5921,7 +5954,7 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                           : 'text-[#C26D27]'
                       }`}
                     >
-                      {activeCat.isSecret ? 100 : activeCat.fullness}%
+                      {activeCatProfile?.fullness ?? (activeCat.isSecret ? 100 : activeCat.fullness)}%
                     </span>
                   </div>
                   <div className="h-2 rounded-full bg-black/8 dark:bg-white/10 overflow-hidden">
@@ -5931,7 +5964,9 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                           ? 'bg-rose-500'
                           : 'bg-[#D9822B]'
                       }`}
-                      style={{ width: `${activeCat.isSecret ? 100 : activeCat.fullness}%` }}
+                      style={{
+                        width: `${activeCatProfile?.fullness ?? (activeCat.isSecret ? 100 : activeCat.fullness)}%`,
+                      }}
                     />
                   </div>
                 </div>
@@ -5942,14 +5977,14 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                       {isEn ? 'Happiness' : 'ความสุข'}
                     </span>
                     <span className="font-mono-num font-bold text-[#C44D6D] dark:text-[#E5839E] shrink-0">
-                      {activeCat.isSecret ? Math.max(activeCat.happiness, 100) : activeCat.happiness}%
+                      {activeCatProfile?.happiness ?? (activeCat.isSecret ? 100 : activeCat.happiness)}%
                     </span>
                   </div>
                   <div className="h-2 rounded-full bg-black/8 dark:bg-white/10 overflow-hidden">
                     <div
                       className="h-full rounded-full bg-[#C44D6D] transition-all duration-300"
                       style={{
-                        width: `${activeCat.isSecret ? Math.max(activeCat.happiness, 100) : activeCat.happiness}%`,
+                        width: `${activeCatProfile?.happiness ?? (activeCat.isSecret ? 100 : activeCat.happiness)}%`,
                       }}
                     />
                   </div>
@@ -6102,12 +6137,26 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
 
             {/* Clean Linked Goal Section Directly Below Status Bars */}
             {!activeCat.isSecret && activeGoal ? (
-              <div className="rounded-2xl bg-[#FAF8F4] dark:bg-white/[0.04] border border-black/8 dark:border-white/10 p-3 space-y-2">
+              <div
+                className={`rounded-2xl p-3 space-y-2 border ${
+                  activeCatCare?.isRunaway
+                    ? 'bg-rose-50/55 dark:bg-rose-950/20 border-rose-300/70 dark:border-rose-700/50'
+                    : 'bg-[#FAF8F4] dark:bg-white/[0.04] border-black/8 dark:border-white/10'
+                }`}
+              >
                 <div className="flex items-start justify-between gap-2">
                   <div className="flex-1 min-w-0">
                     <div className="text-[11px] font-medium text-[#5E6B63] dark:text-[#98A69D] flex items-center gap-1">
                       <Target className="w-3 h-3 text-[#2F6B4F] dark:text-[#7AC49D] shrink-0" />
-                      <span>{isEn ? 'Linked Goal' : 'เป้าหมายที่ดูแลอยู่'}</span>
+                      <span>
+                        {activeCatCare?.isRunaway
+                          ? isEn
+                            ? 'Original Linked Goal'
+                            : 'เป้าหมายเดิมที่ผูกไว้'
+                          : isEn
+                          ? 'Linked Goal'
+                          : 'เป้าหมายที่ดูแลอยู่'}
+                      </span>
                     </div>
                     <div className="text-sm font-semibold leading-snug mt-0.5 break-words">
                       {activeGoal.title}
@@ -6125,34 +6174,143 @@ export const CatSanctuaryView: React.FC<CatSanctuaryViewProps> = ({
                   />
                 </div>
 
-                <div className="text-[11px] font-mono-num text-[#5E6B63] dark:text-[#98A69D]">
-                  {isEn ? `Due ${activeGoal.targetDate}` : `ครบกำหนด ${activeGoal.targetDate}`}
+                <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-[11px] font-mono-num text-[#5E6B63] dark:text-[#98A69D]">
+                  <span>
+                    {isEn
+                      ? `Daily target ${activeGoal.dailyTarget} ${activeGoal.unit}`
+                      : `เป้าวันละ ${activeGoal.dailyTarget} ${activeGoal.unit}`}
+                  </span>
+                  <span>
+                    {isEn ? `Due ${activeGoal.targetDate}` : `ครบกำหนด ${activeGoal.targetDate}`}
+                  </span>
                 </div>
 
-                <div className="flex flex-wrap items-center gap-2 pt-0.5">
-                  <button
-                    type="button"
-                    onClick={() => onNavigateGoals(activeCat.goalId)}
-                    className="flex-1 min-h-[40px] px-4 rounded-xl bg-[#2F6B4F] hover:bg-[#25573F] text-white text-xs font-semibold transition-colors inline-flex items-center justify-center gap-1.5 cursor-pointer"
-                  >
-                    <Target className="w-3.5 h-3.5 shrink-0" />
-                    <span>{isEn ? 'Log Goal Progress →' : 'ไปเพิ่มความคืบหน้า →'}</span>
-                  </button>
-                  {onOpenGoalCompletion && (activeGoalEligibility?.progressPct ?? 0) >= 100 && (
+                {activeCatCare?.isRunaway ? (
+                  <div className="space-y-2 pt-0.5">
+                    <div className="flex flex-wrap items-center gap-2">
+                      {onScaleGoalTarget && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const nextDaily = Math.max(
+                              1,
+                              Math.min(
+                                activeGoal.dailyTarget - 1,
+                                Math.floor(activeGoal.dailyTarget * 0.8)
+                              )
+                            );
+                            onScaleGoalTarget(activeGoal.id, 'down');
+                            onActionToast?.(
+                              isEn ? 'Goal eased (-20%)' : 'ปรับเป้าให้เบาลงแล้ว (-20%)',
+                              isEn
+                                ? `${activeGoal.title} · now ${nextDaily} ${activeGoal.unit}/day`
+                                : `${activeGoal.title} · เหลือวันละ ${nextDaily} ${activeGoal.unit}`
+                            );
+                          }}
+                          className="min-h-[40px] px-3.5 rounded-xl bg-white dark:bg-[#17211C] border border-black/15 dark:border-white/15 hover:border-[#2F6B4F] text-xs font-semibold text-[#1A2620] dark:text-[#EDF2EE] transition-colors inline-flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
+                        >
+                          <span>{isEn ? 'Ease (-20%)' : 'เบาลง'}</span>
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (onLogGoalProgress) {
+                            const stepAmt = Math.max(
+                              1,
+                              activeGoal.miniHabitTarget ||
+                                Math.min(activeGoal.dailyTarget || 1, 1)
+                            );
+                            onLogGoalProgress(activeGoal.id, stepAmt);
+                            onActionToast?.(
+                              isEn
+                                ? `${activeCat.name} came back home!`
+                                : `เรียกน้อง${activeCat.name}กลับบ้านแล้ว!`,
+                              isEn
+                                ? `Logged +${stepAmt} ${activeGoal.unit} on "${activeGoal.title}"`
+                                : `บันทึก +${stepAmt} ${activeGoal.unit} ใน "${activeGoal.title}"`
+                            );
+                          } else {
+                            onNavigateGoals(activeGoal.id);
+                          }
+                        }}
+                        className="flex-1 min-h-[40px] px-3.5 rounded-xl bg-[#2F6B4F] hover:bg-[#25573F] text-white text-xs font-semibold transition-colors inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                      >
+                        <Target className="w-3.5 h-3.5 shrink-0" />
+                        <span>
+                          {isEn
+                            ? 'Log Progress / Call Home'
+                            : 'เพิ่มความคืบหน้า / เรียกน้องกลับบ้าน'}
+                        </span>
+                      </button>
+                    </div>
+
+                    {onOpenGoalCompletion && (activeGoalEligibility?.progressPct ?? 0) >= 100 && (
+                      <button
+                        type="button"
+                        onClick={() => onOpenGoalCompletion(activeGoal.id)}
+                        className="w-full min-h-[38px] px-3.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                      >
+                        <Trophy className="w-3.5 h-3.5 shrink-0" />
+                        <span>
+                          {isEn
+                            ? 'Renew / Hall of Fame'
+                            : 'ต่ออายุเป้า / เก็บเข้า Hall of Fame'}
+                        </span>
+                      </button>
+                    )}
+
+                    <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-black/6 dark:border-white/10">
+                      <button
+                        type="button"
+                        onClick={() => onNavigateGoals(activeGoal.id)}
+                        className="text-[11px] font-medium text-[#2F6B4F] dark:text-[#7AC49D] hover:underline cursor-pointer"
+                      >
+                        {isEn ? 'Open on Goals page →' : 'ไปดูที่หน้าเป้าหมาย →'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setCatDetailModalOpen(false);
+                          onOpenOnboarding(
+                            getCanonicalCatDimension(activeCat),
+                            false,
+                            null,
+                            activeCat.id
+                          );
+                        }}
+                        className="text-[11px] font-medium text-[#5E6B63] dark:text-[#98A69D] hover:text-[#1A2620] dark:hover:text-white hover:underline cursor-pointer"
+                      >
+                        {isEn ? 'Create new goal' : 'สร้างเป้าหมายใหม่'}
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="flex flex-wrap items-center gap-2 pt-0.5">
                     <button
                       type="button"
-                      onClick={() => onOpenGoalCompletion(activeGoal.id)}
-                      className="flex-1 min-h-[40px] px-3.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                      onClick={() => onNavigateGoals(activeCat.goalId)}
+                      className="flex-1 min-h-[40px] px-4 rounded-xl bg-[#2F6B4F] hover:bg-[#25573F] text-white text-xs font-semibold transition-colors inline-flex items-center justify-center gap-1.5 cursor-pointer"
                     >
-                      <Trophy className="w-3.5 h-3.5 shrink-0" />
-                      <span>
-                        {isEn
-                          ? 'Renew / Hall of Fame'
-                          : 'ต่ออายุเป้า / เก็บเข้า Hall of Fame'}
-                      </span>
+                      <Target className="w-3.5 h-3.5 shrink-0" />
+                      <span>{isEn ? 'Log Goal Progress →' : 'ไปเพิ่มความคืบหน้า →'}</span>
                     </button>
-                  )}
-                </div>
+                    {onOpenGoalCompletion && (activeGoalEligibility?.progressPct ?? 0) >= 100 && (
+                      <button
+                        type="button"
+                        onClick={() => onOpenGoalCompletion(activeGoal.id)}
+                        className="flex-1 min-h-[40px] px-3.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                      >
+                        <Trophy className="w-3.5 h-3.5 shrink-0" />
+                        <span>
+                          {isEn
+                            ? 'Renew / Hall of Fame'
+                            : 'ต่ออายุเป้า / เก็บเข้า Hall of Fame'}
+                        </span>
+                      </button>
+                    )}
+                  </div>
+                )}
               </div>
             ) : !activeCat.isSecret ? (
               <div className="rounded-2xl bg-[#FAF8F4] dark:bg-white/[0.04] border border-dashed border-[#2F6B4F]/30 dark:border-[#7AC49D]/30 p-3 space-y-2.5">

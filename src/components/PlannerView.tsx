@@ -60,6 +60,11 @@ import {
   isEntryDoneOnDate,
 } from '../utils/recurrence';
 import {
+  getDailyJournalNotes,
+  isPendingReminderOrEventEntry,
+  summarizeTransactions,
+} from '../utils/journalMetrics';
+import {
   ACTIVITY_CATEGORY_LIST,
   ACTIVITY_CATEGORY_META,
   ACTIVITY_EMOJI_CHOICES,
@@ -775,20 +780,13 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
     [dayTransactions]
   );
 
-  const dayExpenseTotal = useMemo(
-    () => dayExpenseTransactions.reduce((sum, t) => sum + t.amount, 0),
-    [dayExpenseTransactions]
+  const dayFinanceSummary = useMemo(
+    () => summarizeTransactions(dayTransactions),
+    [dayTransactions]
   );
-
-  const dayIncomeTotal = useMemo(
-    () => dayIncomeTransactions.reduce((sum, t) => sum + t.amount, 0),
-    [dayIncomeTransactions]
-  );
-
-  const daySavingTotal = useMemo(
-    () => daySavingTransactions.reduce((sum, t) => sum + t.amount, 0),
-    [daySavingTransactions]
-  );
+  const dayExpenseTotal = dayFinanceSummary.expense;
+  const dayIncomeTotal = dayFinanceSummary.income;
+  const daySavingTotal = dayFinanceSummary.saving;
 
   // Priority-ordered Daily View partitions:
   // 1) Pending Tasks (open task/priority entries + active Todo items for this date or undated)
@@ -832,29 +830,21 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
     );
   }, [state.todoList, selectedDate]);
 
-  // 2) Reminders & Scheduled Events (Calendar events + reminder-enabled notes or 'event' type)
+  // 2) Reminders & Scheduled Events (excludes done, canceled, and migrated items consistently)
   const reminderEntries = useMemo(
-    () =>
-      dayEntries.filter(
-        (e) =>
-          (e.reminderEnabled || e.type === 'event') &&
-          e.status !== 'canceled' &&
-          // If it's an open task with reminder, still highlight it in reminders so it's impossible to miss
-          (e.reminderEnabled || e.type === 'event')
-      ),
-    [dayEntries]
+    () => dayEntries.filter((e) => isPendingReminderOrEventEntry(e, selectedDate)),
+    [dayEntries, selectedDate]
+  );
+
+  // 3) Daily Journal Notes (Single Source of Truth shared with DashboardView & DailyDiaryView)
+  const dailyJournalNotes = useMemo(
+    () => getDailyJournalNotes(state.bujoEntries, selectedDate),
+    [state.bujoEntries, selectedDate]
   );
 
   // 3) Grouped Daily Notes (Meals, Dreams, Ideas, Health, Finance, Work, General)
-  // Exclude pure open/done task items that already appear in Section 1 (unless they are meal/dream/idea/note)
   const groupedDailyNotes = useMemo(() => {
-    const noteItems = dayEntries.filter(
-      (e) =>
-        e.type !== 'task' &&
-        e.type !== 'priority' &&
-        e.type !== 'event' &&
-        e.status !== 'canceled'
-    );
+    const noteItems = dailyJournalNotes;
 
     const map = new Map<JournalCategoryGroupId, BuJoEntry[]>();
     for (const item of noteItems) {
@@ -1091,7 +1081,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
     }
 
     const amtNum = Number(entryExpenseAmount);
-    const validExpense = !Number.isNaN(amtNum) && amtNum > 0 ? amtNum : undefined;
+    const validExpense = Number.isFinite(amtNum) && amtNum > 0 ? amtNum : undefined;
     const resolvedExpenseCat = validExpense
       ? entryExpenseCategory ||
         inferDefaultExpenseCategory({
@@ -2731,7 +2721,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
           {dayDisplayMode === 'diary' ? (
             <DailyDiaryView
               selectedDate={selectedDate}
-              entries={dayEntries}
+              entries={dailyJournalNotes}
               dayLog={dayLog}
               allEntries={state.bujoEntries}
               allDailyLogs={state.dailyLogs}
@@ -4914,7 +4904,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                   if (!quickAddText.trim() || !quickAddDateTarget) return;
                   const txt = quickAddText.trim();
                   const amt = Number(quickAddExpense);
-                  const validAmt = !Number.isNaN(amt) && amt > 0 ? amt : undefined;
+                  const validAmt = Number.isFinite(amt) && amt > 0 ? amt : undefined;
                   const topic =
                     quickAddType === 'meal'
                       ? 'มื้ออาหาร'

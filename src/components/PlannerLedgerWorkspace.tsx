@@ -29,6 +29,7 @@ import {
 } from '../data/dimensions';
 import { FREE_MAX_GOALS } from '../services/proEntitlement';
 import { getLogicalTodayKey } from '../utils/logicalDate';
+import { summarizeTransactions } from '../utils/journalMetrics';
 import type { AppLanguage, BudgetSettings, FinanceTransaction, Goal } from '../types/journal';
 
 interface PlannerLedgerWorkspaceProps {
@@ -165,22 +166,10 @@ export const PlannerLedgerWorkspace: React.FC<PlannerLedgerWorkspaceProps> = ({
     [transactions, monthKey]
   );
 
-  const monthlyTotals = useMemo(() => {
-    let income = 0;
-    let expense = 0;
-    let saving = 0;
-    for (const tx of monthlyTransactions) {
-      if (tx.type === 'income') income += tx.amount;
-      else if (tx.type === 'expense') expense += tx.amount;
-      else if (tx.type === 'saving') saving += tx.amount;
-    }
-    return {
-      income,
-      expense,
-      saving,
-      net: income - expense - saving,
-    };
-  }, [monthlyTransactions]);
+  const monthlyTotals = useMemo(
+    () => summarizeTransactions(monthlyTransactions),
+    [monthlyTransactions]
+  );
 
   const recentOverviewTransactions = useMemo(
     () => monthlyTransactions.slice(0, RECENT_OVERVIEW_LIMIT),
@@ -219,22 +208,10 @@ export const PlannerLedgerWorkspace: React.FC<PlannerLedgerWorkspaceProps> = ({
     });
   }, [scopedTransactions, typeFilter, categoryFilter, searchQuery]);
 
-  const totals = useMemo(() => {
-    let income = 0;
-    let expense = 0;
-    let saving = 0;
-    for (const tx of scopedTransactions) {
-      if (tx.type === 'income') income += tx.amount;
-      else if (tx.type === 'expense') expense += tx.amount;
-      else if (tx.type === 'saving') saving += tx.amount;
-    }
-    return {
-      income,
-      expense,
-      saving,
-      net: income - expense - saving,
-    };
-  }, [scopedTransactions]);
+  const totals = useMemo(
+    () => summarizeTransactions(scopedTransactions),
+    [scopedTransactions]
+  );
 
   const expenseBreakdown = useMemo(() => {
     const map = new Map<string, number>();
@@ -404,7 +381,7 @@ export const PlannerLedgerWorkspace: React.FC<PlannerLedgerWorkspaceProps> = ({
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     const amt = Number(txAmount);
-    if (!amt || amt <= 0) return;
+    if (!Number.isFinite(amt) || amt <= 0) return;
     const resolvedCategory =
       txType === 'saving'
         ? 'เงินออม'

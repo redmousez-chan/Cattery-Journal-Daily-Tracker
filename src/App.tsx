@@ -41,6 +41,7 @@ import {
   getFolderLabel,
   getGentleReminderMessage,
   pickUniqueCatName,
+  resolveValidLinkedGoalForCat,
   type SampleGoalTemplate,
 } from './data/dimensions';
 import { getLogicalTodayKey } from './utils/logicalDate';
@@ -880,7 +881,8 @@ export default function App() {
     extraDetail?: string;
     timerId?: number;
   } | null>(null);
-  const prevTotalFishRef = useRef<number | null>(null);
+  const prevPersonalFoodRef = useRef<number | null>(null);
+  const prevSharedTreatsRef = useRef<number | null>(null);
   const suppressFishToastUntilRef = useRef<number>(0);
   const [revealFishBonus, setRevealFishBonus] = useState<number>(0);
   const autoSyncedStepSigRef = useRef<string>('');
@@ -4686,39 +4688,63 @@ export default function App() {
       recentlyRevealedFamilyGoal ||
       (state.pendingUnlockCatIds && state.pendingUnlockCatIds.length > 0)
   );
-  const totalFishStock = (state.foodUnits || 0) + (state.sharedTreats || 0);
+  const personalFoodStock = state.foodUnits || 0;
+  const sharedTreatsStock = state.sharedTreats || 0;
   useEffect(() => {
-    if (prevTotalFishRef.current === null) {
-      prevTotalFishRef.current = totalFishStock;
+    if (prevPersonalFoodRef.current === null || prevSharedTreatsRef.current === null) {
+      prevPersonalFoodRef.current = personalFoodStock;
+      prevSharedTreatsRef.current = sharedTreatsStock;
       return;
     }
-    const delta = totalFishStock - prevTotalFishRef.current;
-    prevTotalFishRef.current = totalFishStock;
+    const rawPersonalDelta = personalFoodStock - prevPersonalFoodRef.current;
+    const rawSharedDelta = sharedTreatsStock - prevSharedTreatsRef.current;
+    prevPersonalFoodRef.current = personalFoodStock;
+    prevSharedTreatsRef.current = sharedTreatsStock;
 
-    if (delta <= 0 || delta > 200) return;
+    const personalDelta = rawPersonalDelta > 0 && rawPersonalDelta <= 200 ? rawPersonalDelta : 0;
+    const sharedDelta = rawSharedDelta > 0 && rawSharedDelta <= 200 ? rawSharedDelta : 0;
+    const totalDelta = personalDelta + sharedDelta;
+
+    if (totalDelta <= 0) return;
 
     if (isCatRevealActive) {
-      setRevealFishBonus((prev) => prev + delta);
+      setRevealFishBonus((prev) => prev + totalDelta);
       setToastMessage((cur) => (cur?.variant === 'autolink' ? null : cur));
       return;
     }
 
     if (Date.now() < suppressFishToastUntilRef.current) return;
 
-    showActionToast(
-      isEn
-        ? `Earned +${delta} fish for self-care! 🐟`
-        : `ได้รับปลา +${delta} ตัว จากการดูแลตัวเอง! 🐟`,
-      isEn
+    let toastTitle: string;
+    let toastDetail: string;
+    if (personalDelta > 0 && sharedDelta > 0) {
+      toastTitle = isEn
+        ? `Earned +${personalDelta} cat fish & +${sharedDelta} shared treats! 🐟`
+        : `ได้รับปลาให้แมวประจำตัว +${personalDelta} ตัว และขนมส่วนกลาง +${sharedDelta} ชิ้น! 🐟`;
+      toastDetail = isEn
+        ? 'Feed your personal cats or share treats in the Family Park.'
+        : 'นำไปป้อนให้น้องแมวประจำตัวหรือแบ่งขนมในสวนบ้านครอบครัวได้เลย';
+    } else if (sharedDelta > 0) {
+      toastTitle = isEn
+        ? `Earned +${sharedDelta} shared treats! 🍬`
+        : `ได้รับขนมส่วนกลาง +${sharedDelta} ชิ้น! 🍬`;
+      toastDetail = isEn
+        ? 'Share treats with your secret cats and family park companions.'
+        : 'นำไปป้อนให้น้องแมวพิเศษหรือน้องแมวในสวนบ้านครอบครัวได้เลย';
+    } else {
+      toastTitle = isEn
+        ? `Earned +${personalDelta} fish for your companion cat! 🐟`
+        : `ได้รับปลาให้แมวประจำตัว +${personalDelta} ตัว! 🐟`;
+      toastDetail = isEn
         ? 'Feed your cats now to boost their fullness and happiness.'
-        : 'นำไปป้อนให้น้องแมวอิ่มท้องและอารมณ์ดีได้เลย',
-      'autolink',
-      {
-        label: isEn ? 'Feed my cats 🐟' : 'ไปให้อาหารน้องแมว 🐟',
-        onClick: () => handleSetActiveTab('garden'),
-      }
-    );
-  }, [totalFishStock, isCatRevealActive, isEn, showActionToast, handleSetActiveTab]);
+        : 'นำไปป้อนให้น้องแมวอิ่มท้องและอารมณ์ดีได้เลย';
+    }
+
+    showActionToast(toastTitle, toastDetail, 'autolink', {
+      label: isEn ? 'Feed my cats 🐟' : 'ไปให้อาหารน้องแมว 🐟',
+      onClick: () => handleSetActiveTab('garden'),
+    });
+  }, [personalFoodStock, sharedTreatsStock, isCatRevealActive, isEn, showActionToast, handleSetActiveTab]);
 
   const handleToggleRestDay = (enabled?: boolean) => {
     const nextEnabled = typeof enabled === 'boolean' ? enabled : !isRestDayToday;
@@ -4755,8 +4781,11 @@ export default function App() {
           )
           .map((cat) => ({
             cat,
-            goal: state.goals.find((g) => g.id === cat.goalId),
-            care: getCatCareStatus(cat, todayKey),
+            goal: resolveValidLinkedGoalForCat(cat, state.goals, state.cats),
+            care: getCatCareStatus(cat, todayKey, {
+              isRestDay: isRestDayToday,
+              dailyLogs: state.dailyLogs,
+            }),
           }));
   const runawayAlertItems = catCareAlerts.filter((item) => item.care.isRunaway);
   const warningAlertItems = catCareAlerts.filter(
@@ -5159,6 +5188,8 @@ export default function App() {
             currentUserName={state.userName || cloudUser?.displayName || (isEn ? 'Me' : 'ฉัน')}
             onLogFamilyGoalProgress={handleLogFamilyGoalProgress}
             onSendFamilyCheer={handleSendFamilyCheer}
+            sharedTreats={state.sharedTreats ?? 0}
+            onCareFamilyGoalCat={handleCareFamilyGoalCat}
             onOpenFamilyManage={openFamilyManagement}
             onToggleGoalHealthConnect={(goalId, enabled) => {
               if (!isPro && enabled) {
@@ -5401,6 +5432,8 @@ export default function App() {
             onTogglePlaceRoomItem={togglePlaceCatRoomItem}
             onTogglePlaceParkItem={togglePlaceCatParkItem}
             onEditGoal={openEditGoal}
+            onScaleGoalTarget={scaleGoalTarget}
+            onLogGoalProgress={(goalId, amount) => logGoalProgress(goalId, amount ?? 1)}
             onNavigateGoals={(goalId) => {
               if (goalId && activeFamilyRoom?.sharedGoals.some((fg) => fg.id === goalId)) {
                 setGoalsScopeView('family');
@@ -6931,6 +6964,8 @@ export default function App() {
 
       <ShareAchievementModal
         payload={sharePayload}
+        goals={state.goals}
+        cats={state.cats}
         language={state.language}
         accentTheme={state.accentTheme}
         onClose={() => setSharePayload(null)}
@@ -7021,6 +7056,10 @@ export default function App() {
       <GoalDetailModal
         goal={state.goals.find((g) => g.id === selectedGoalDetailId) || null}
         cat={state.cats.find((c) => c.goalId === selectedGoalDetailId)}
+        goals={state.goals}
+        cats={state.cats}
+        dailyLogs={state.dailyLogs}
+        todayKey={todayKey}
         todayLogged={
           selectedGoalDetailId ? todayLog.goalProgress[selectedGoalDetailId] || 0 : 0
         }
@@ -7041,6 +7080,10 @@ export default function App() {
       <GoalCompletionModal
         goal={state.goals.find((g) => g.id === completionGoalId) || null}
         cat={state.cats.find((c) => c.goalId === completionGoalId)}
+        goals={state.goals}
+        cats={state.cats}
+        dailyLogs={state.dailyLogs}
+        isRestDay={isRestDayToday}
         language={state.language}
         onClose={() => setCompletionGoalId(null)}
         onDismissForToday={(goalId) => {

@@ -11,22 +11,27 @@ import {
 } from 'lucide-react';
 import { FREE_MAX_GOALS } from '../services/proEntitlement';
 import {
-  CAT_COATS,
   DIMENSION_MAP,
   getCanonicalCatDimension,
   getCatCareStatus,
-  getCatPlumpness,
-  getCatStageInfo,
-  isCatChubby,
+  resolveValidLinkedGoalForCat,
 } from '../data/dimensions';
+import {
+  resolveCatDisplayProfile,
+  type CatDisplayProfile,
+} from '../utils/catDisplay';
 import { getLogicalTodayKey } from '../utils/logicalDate';
-import type { AppLanguage, CompanionCat, Goal } from '../types/journal';
-import { CatSvg } from './CatSvg';
+import { isActivePersonalGoal } from '../utils/goalPeriod';
+import type { AppLanguage, CompanionCat, DailyTrackerLog, Goal } from '../types/journal';
+import { UnifiedCatAvatar } from './UnifiedCatAvatar';
 import { DismissibleHint } from './DismissibleHint';
 
 interface CatComparisonWorkspaceProps {
   cats: CompanionCat[];
   goals: Goal[];
+  dailyLogs?: Record<string, DailyTrackerLog>;
+  todayKey?: string;
+  isRestDay?: boolean;
   language?: AppLanguage;
   isPro?: boolean;
   onSelectCatForCare: (catId: string) => void;
@@ -37,12 +42,15 @@ type SortKey = 'health_asc' | 'goal_desc' | 'level_desc';
 
 interface ComparisonRow {
   cat: CompanionCat;
+  profile: CatDisplayProfile;
   goal?: Goal;
   goalPct: number;
   healthPct: number;
   fullness: number;
   happiness: number;
   stage: 1 | 2 | 3 | 4;
+  level: number;
+  levelLabel: string;
   stageLabel: string;
   isThin: boolean;
   isRunaway: boolean;
@@ -56,13 +64,17 @@ interface ComparisonRow {
 export const CatComparisonWorkspace: React.FC<CatComparisonWorkspaceProps> = ({
   cats,
   goals,
+  dailyLogs,
+  todayKey: todayKeyProp,
+  isRestDay: isRestDayProp,
   language = 'th',
   isPro = true,
   onSelectCatForCare,
   onOpenOnboarding,
 }) => {
   const isEn = language === 'en';
-  const todayKey = getLogicalTodayKey();
+  const todayKey = todayKeyProp || getLogicalTodayKey();
+  const isRestDay = isRestDayProp ?? Boolean(dailyLogs?.[todayKey]?.restDay);
 
   const [sortBy, setSortBy] = useState<SortKey>('health_asc');
   const [selectedPlotCatId, setSelectedPlotCatId] = useState<string | null>(null);
@@ -71,23 +83,22 @@ export const CatComparisonWorkspace: React.FC<CatComparisonWorkspaceProps> = ({
     const safeCats = Array.isArray(cats) ? cats.filter(Boolean) : [];
     const safeGoals = Array.isArray(goals) ? goals.filter(Boolean) : [];
     const base = safeCats.map((cat) => {
-      const goal = safeGoals.find((g) => g.id === cat.goalId);
-      const rawProgress = Number(goal?.currentProgress);
-      const rawTarget = Number(goal?.totalTarget);
-      const goalPct =
-        goal && Number.isFinite(rawProgress) && Number.isFinite(rawTarget)
-          ? Math.min(100, Math.max(0, Math.round((rawProgress / Math.max(1, rawTarget)) * 100)))
-          : 0;
-      const care = getCatCareStatus(cat, todayKey);
-      const safeFullness = Number.isFinite(Number(cat.fullness)) ? Number(cat.fullness) : 70;
-      const safeHappiness = Number.isFinite(Number(cat.happiness)) ? Number(cat.happiness) : 70;
-      const safeXp = Number.isFinite(Number(cat.xp)) ? Math.max(0, Number(cat.xp)) : 0;
-      const fullness = care.isRunaway ? 0 : Math.min(100, Math.max(0, Math.round(safeFullness)));
-      const happiness = care.isRunaway ? 0 : Math.min(100, Math.max(0, Math.round(safeHappiness)));
-      const healthPct = Math.round((fullness + happiness) / 2);
-      const stageInfo = getCatStageInfo(safeXp);
-      const chubby = isCatChubby(cat);
-      const plumpness = getCatPlumpness(cat, care.isThin);
+      const goal = resolveValidLinkedGoalForCat(cat, safeGoals, safeCats);
+      const care = getCatCareStatus(cat, todayKey, { isRestDay, dailyLogs });
+      const profile = resolveCatDisplayProfile({
+        cat,
+        goals: safeGoals,
+        allCats: safeCats,
+        isEn,
+        isThinCare: care.isThin,
+        isRunaway: care.isRunaway,
+      });
+      const goalPct = profile.isSecret
+        ? profile.bondingInfo?.pct ?? 100
+        : profile.progressPercent ?? 0;
+      const fullness = profile.fullness;
+      const happiness = profile.happiness;
+      const healthPct = profile.healthPct;
 
       const quadrantId: ComparisonRow['quadrantId'] =
         goalPct >= 50 && healthPct >= 50
@@ -100,17 +111,20 @@ export const CatComparisonWorkspace: React.FC<CatComparisonWorkspaceProps> = ({
 
       return {
         cat,
+        profile,
         goal,
         goalPct,
         healthPct,
         fullness,
         happiness,
-        stage: stageInfo.stage,
-        stageLabel: isEn ? stageInfo.labelEn : stageInfo.labelTh,
-        isThin: care.isThin,
-        isRunaway: care.isRunaway,
-        chubby,
-        plumpness,
+        stage: profile.stage,
+        level: profile.level,
+        levelLabel: profile.levelLabel,
+        stageLabel: profile.stageLabel,
+        isThin: profile.thin,
+        isRunaway: !profile.isSecret && care.isRunaway,
+        chubby: profile.chubby,
+        plumpness: profile.plumpness,
         quadrantId,
         plotX: goalPct,
         plotY: healthPct,
@@ -134,7 +148,7 @@ export const CatComparisonWorkspace: React.FC<CatComparisonWorkspaceProps> = ({
       placed.push({ x, y });
       return { ...item, plotX: x, plotY: y };
     });
-  }, [cats, goals, todayKey, isEn]);
+  }, [cats, goals, dailyLogs, todayKey, isRestDay, isEn]);
 
   const sortedRows = useMemo(() => {
     const copy = [...rows];
@@ -148,8 +162,8 @@ export const CatComparisonWorkspace: React.FC<CatComparisonWorkspaceProps> = ({
         return b.healthPct - a.healthPct;
       }
       // level_desc
-      if (b.stage !== a.stage) return b.stage - a.stage;
-      if (b.cat.xp !== a.cat.xp) return b.cat.xp - a.cat.xp;
+      if (b.level !== a.level) return b.level - a.level;
+      if (b.profile.bondXp !== a.profile.bondXp) return b.profile.bondXp - a.profile.bondXp;
       return b.healthPct - a.healthPct;
     });
     return copy;
@@ -209,8 +223,7 @@ export const CatComparisonWorkspace: React.FC<CatComparisonWorkspaceProps> = ({
         </p>
         {onOpenOnboarding && (() => {
           const atFreeGoalCap =
-            !isPro &&
-            goals.filter((g) => !g.completedAt && !g.completionOutcome).length >= FREE_MAX_GOALS;
+            !isPro && goals.filter((g) => isActivePersonalGoal(g)).length >= FREE_MAX_GOALS;
           return (
             <button
               type="button"
@@ -405,7 +418,7 @@ export const CatComparisonWorkspace: React.FC<CatComparisonWorkspaceProps> = ({
                       }`}
                     >
                       <span
-                        className={`w-11 h-11 sm:w-12 sm:h-12 rounded-full bg-white dark:bg-[#17211C] flex items-center justify-center overflow-hidden shadow-sm border-2 transition-colors ${
+                        className={`w-12 h-12 sm:w-[52px] sm:h-[52px] p-1 rounded-full bg-white dark:bg-[#17211C] flex items-end justify-center overflow-visible shadow-sm border-2 transition-colors ${
                           isPicked
                             ? 'ring-2 ring-[#2F6B4F]/40 border-[#2F6B4F]'
                             : row.isRunaway || row.isThin
@@ -419,21 +432,15 @@ export const CatComparisonWorkspace: React.FC<CatComparisonWorkspaceProps> = ({
                         }
                       >
                         {row.isRunaway ? (
-                          <span className="text-lg" aria-hidden="true">
+                          <span className="text-lg self-center" aria-hidden="true">
                             🐾
                           </span>
                         ) : (
-                          <CatSvg
-                            coat={row.cat.coat}
-                            stage={row.stage}
+                          <UnifiedCatAvatar
+                            profile={row.profile}
                             animState={row.isThin ? 'hungry' : 'idle'}
-                            chubby={row.chubby}
-                            plumpness={row.plumpness}
-                            thin={row.isThin}
-                            fullness={row.fullness}
-                            locked={!row.cat.unlocked}
-                            variantSeed={row.cat.id}
-                            size={40}
+                            size={36}
+                            language={language}
                           />
                         )}
                       </span>
@@ -481,23 +488,17 @@ export const CatComparisonWorkspace: React.FC<CatComparisonWorkspaceProps> = ({
         {selectedRow ? (
           <div className="rounded-2xl bg-[#FAF8F4] dark:bg-white/[0.04] border border-[#2F6B4F]/30 p-3.5 sm:p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div className="flex items-center gap-3 min-w-0">
-              <div className="w-12 h-12 rounded-2xl bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 flex items-center justify-center shrink-0">
+              <div className="w-12 h-12 p-0.5 rounded-2xl bg-white dark:bg-[#17211C] border border-black/8 dark:border-white/10 flex items-end justify-center overflow-visible shrink-0">
                 {selectedRow.isRunaway ? (
-                  <span className="text-xl" aria-hidden="true">
+                  <span className="text-xl self-center" aria-hidden="true">
                     🐾
                   </span>
                 ) : (
-                  <CatSvg
-                    coat={selectedRow.cat.coat}
-                    stage={selectedRow.stage}
+                  <UnifiedCatAvatar
+                    profile={selectedRow.profile}
                     animState={selectedRow.isThin ? 'hungry' : 'happy'}
-                    chubby={selectedRow.chubby}
-                    plumpness={selectedRow.plumpness}
-                    thin={selectedRow.isThin}
-                    fullness={selectedRow.fullness}
-                    locked={!selectedRow.cat.unlocked}
-                    variantSeed={selectedRow.cat.id}
-                    size={44}
+                    size={42}
+                    language={language}
                   />
                 )}
               </div>
@@ -638,7 +639,6 @@ export const CatComparisonWorkspace: React.FC<CatComparisonWorkspaceProps> = ({
         {/* Comparison Rows */}
         <div className="divide-y divide-black/6 dark:divide-white/8">
           {sortedRows.map((row) => {
-            const coat = CAT_COATS[row.cat.coat];
             return (
               <button
                 key={row.cat.id}
@@ -648,23 +648,17 @@ export const CatComparisonWorkspace: React.FC<CatComparisonWorkspaceProps> = ({
               >
                 {/* Cat Identity & Goal */}
                 <div className="flex items-center gap-3 sm:w-[44%] min-w-0 shrink-0">
-                  <div className="w-12 h-12 rounded-2xl bujo-dots bg-[#FAF6EC] dark:bg-[#111915] border border-black/8 dark:border-white/10 flex items-center justify-center shrink-0">
+                  <div className="w-12 h-12 p-0.5 rounded-2xl bujo-dots bg-[#FAF6EC] dark:bg-[#111915] border border-black/8 dark:border-white/10 flex items-end justify-center overflow-visible shrink-0">
                     {row.isRunaway ? (
-                      <span className="text-xl" aria-hidden="true">
+                      <span className="text-xl self-center" aria-hidden="true">
                         🐾
                       </span>
                     ) : (
-                      <CatSvg
-                        coat={row.cat.coat}
-                        stage={row.stage}
+                      <UnifiedCatAvatar
+                        profile={row.profile}
                         animState={row.isThin ? 'hungry' : 'idle'}
-                        chubby={row.chubby}
-                        plumpness={row.plumpness}
-                        thin={row.isThin}
-                        fullness={row.fullness}
-                        locked={!row.cat.unlocked}
-                        variantSeed={row.cat.id}
-                        size={44}
+                        size={42}
+                        language={language}
                       />
                     )}
                   </div>
@@ -678,7 +672,7 @@ export const CatComparisonWorkspace: React.FC<CatComparisonWorkspaceProps> = ({
                           : 'น้องแมวปริศนา'}
                       </span>
                       <span className="text-[11px] font-mono-num text-[#5E6B63] dark:text-[#98A69D] shrink-0">
-                        Lv.{row.stage}
+                        {row.levelLabel}
                       </span>
                       <span className="text-[#5E6B63] dark:text-[#98A69D]">·</span>
                       <span className={`text-[11px] font-semibold leading-snug break-words ${getQuadrantTextClass(row.quadrantId)}`}>
@@ -689,7 +683,7 @@ export const CatComparisonWorkspace: React.FC<CatComparisonWorkspaceProps> = ({
                       {row.goal?.title || row.cat.goalTitle}
                       <span className="hidden md:inline opacity-75">
                         {' '}
-                        · {isEn ? coat.breedEn : coat.breedTh}
+                        · {row.profile.breedLabel}
                       </span>
                     </div>
                   </div>

@@ -29,7 +29,16 @@ import {
   type CloudUserProfile,
   type FirestoreErrorInfo,
 } from './firebaseCloudSync';
-import { normalizeMemberColorHex } from '../utils/familyMemberColors';
+import {
+  extractContributionAmount,
+  normalizeMemberColorHex,
+} from '../utils/familyMemberColors';
+import { getFamilyGoalPeriodKey, getFamilyGoalPeriodStatus } from '../utils/goalPeriod';
+import {
+  formatCalendarDateKey,
+  getLogicalTodayDate,
+  getLogicalTodayKey,
+} from '../utils/logicalDate';
 import type {
   CatCoat,
   FamilyCheerMessage,
@@ -1203,19 +1212,42 @@ export async function leaveCloudFamilyRoom(
           }
           const nextContributions = { ...(goal.contributions || {}) };
           delete nextContributions[uid];
+          const recomputedTotal = Number(
+            Object.values(nextContributions)
+              .reduce((sum, entry) => sum + extractContributionAmount(entry), 0)
+              .toFixed(2)
+          );
+
           let nextMemberPeriodContributions = goal.memberPeriodContributions;
+          let nextPeriodLogs = goal.periodLogs ? { ...goal.periodLogs } : undefined;
           if (nextMemberPeriodContributions) {
             const cleanedPeriods: Record<string, Record<string, number>> = {};
+            const recomputedPeriodLogs: Record<string, number> = { ...(goal.periodLogs || {}) };
             for (const [periodKey, contribMap] of Object.entries(nextMemberPeriodContributions)) {
               const nextMap = { ...contribMap };
               delete nextMap[uid];
               cleanedPeriods[periodKey] = nextMap;
+              recomputedPeriodLogs[periodKey] = Number(
+                Object.values(nextMap)
+                  .reduce((sum, val) => sum + extractContributionAmount(val), 0)
+                  .toFixed(2)
+              );
             }
             nextMemberPeriodContributions = cleanedPeriods;
+            nextPeriodLogs = recomputedPeriodLogs;
           }
+
+          const nextCompleted =
+            goal.trackingMode === 'periodic'
+              ? goal.completed
+              : recomputedTotal >= Math.max(1, Number(goal.targetTotal) || 1);
+
           nextSharedGoals.push({
             ...goal,
+            currentTotal: recomputedTotal,
+            completed: nextCompleted,
             contributions: nextContributions,
+            ...(nextPeriodLogs ? { periodLogs: nextPeriodLogs } : {}),
             ...(nextMemberPeriodContributions
               ? { memberPeriodContributions: nextMemberPeriodContributions }
               : {}),
@@ -1365,14 +1397,21 @@ export function applyGoalProgressToRoom(
   contributorName: string,
   delta: number
 ): { nextRoom: FamilyRoom; justCompletedGoal?: FamilySharedGoal; newlyUnlockedCats: SecretCatId[] } {
-  const safeDelta = Math.max(0.1, Number(delta) || 0);
+  const safeDelta = Number.isFinite(Number(delta)) ? Number(delta) : 0;
+  if (safeDelta === 0) {
+    return { nextRoom: room, newlyUnlockedCats: [] };
+  }
   const nowIso = new Date().toISOString();
+  const todayStr = getLogicalTodayKey();
+  const yesterdayDate = getLogicalTodayDate();
+  yesterdayDate.setDate(yesterdayDate.getDate() - 1);
+  const yesterdayStr = formatCalendarDateKey(yesterdayDate);
   let justCompletedGoal: FamilySharedGoal | undefined;
 
   const nextGoals = room.sharedGoals.map((goal) => {
     if (goal.id !== goalId) return goal;
     const prevContribution = goal.contributions?.[contributorUid]?.amount || 0;
-    const nextAmount = Number((prevContribution + safeDelta).toFixed(2));
+    const nextAmount = Number(Math.max(0, prevContribution + safeDelta).toFixed(2));
     const nextContributions = {
       ...(goal.contributions || {}),
       [contributorUid]: {
@@ -1381,14 +1420,70 @@ export function applyGoalProgressToRoom(
         lastUpdatedAt: nowIso,
       },
     };
-    const nextTotal = Number((goal.currentTotal + safeDelta).toFixed(2));
-    const reachedNow = !goal.completed && nextTotal >= goal.targetTotal;
+    const nextTotal = Number(Math.max(0, goal.currentTotal + safeDelta).toFixed(2));
+
+    let nextPeriodLogs = goal.periodLogs;
+    let nextMemberPeriodContributions = goal.memberPeriodContributions;
+    let reachedNow = false;
+
+    if (goal.trackingMode === 'periodic') {
+      const pKey = getFamilyGoalPeriodKey(goal, todayStr);
+      const prevPeriodVal = Number(goal.periodLogs?.[pKey] || 0);
+      const nextPeriodVal = Number(Math.max(0, prevPeriodVal + safeDelta).toFixed(2));
+      nextPeriodLogs = { ...(goal.periodLogs || {}), [pKey]: nextPeriodVal };
+      const prevMemberMap = goal.memberPeriodContributions?.[pKey] || {};
+      nextMemberPeriodContributions = {
+        ...(goal.memberPeriodContributions || {}),
+        [pKey]: {
+          ...prevMemberMap,
+          [contributorUid]: Number(
+            Math.max(0, (prevMemberMap[contributorUid] || 0) + safeDelta).toFixed(2)
+          ),
+        },
+      };
+      const prevStatus = getFamilyGoalPeriodStatus(goal, todayStr);
+      if (safeDelta > 0 && !prevStatus.isComplete && nextPeriodVal >= prevStatus.periodTarget) {
+        reachedNow = true;
+      }
+    } else {
+      const prevTodayVal = Number(goal.periodLogs?.[todayStr] || 0);
+      nextPeriodLogs = {
+        ...(goal.periodLogs || {}),
+        [todayStr]: Number(Math.max(0, prevTodayVal + safeDelta).toFixed(2)),
+      };
+      const prevTodayMemberMap = goal.memberPeriodContributions?.[todayStr] || {};
+      nextMemberPeriodContributions = {
+        ...(goal.memberPeriodContributions || {}),
+        [todayStr]: {
+          ...prevTodayMemberMap,
+          [contributorUid]: Number(
+            Math.max(0, (prevTodayMemberMap[contributorUid] || 0) + safeDelta).toFixed(2)
+          ),
+        },
+      };
+      reachedNow = safeDelta > 0 && !goal.completed && nextTotal >= goal.targetTotal;
+    }
+
     const updated: FamilySharedGoal = {
       ...goal,
       currentTotal: nextTotal,
+      ...(nextPeriodLogs ? { periodLogs: nextPeriodLogs } : {}),
+      ...(nextMemberPeriodContributions
+        ? { memberPeriodContributions: nextMemberPeriodContributions }
+        : {}),
       contributions: nextContributions,
-      completed: goal.completed || reachedNow,
-      completedAt: reachedNow ? nowIso : goal.completedAt,
+      completed:
+        goal.trackingMode === 'periodic'
+          ? false
+          : safeDelta < 0
+          ? nextTotal >= goal.targetTotal
+          : goal.completed || reachedNow,
+      completedAt:
+        reachedNow
+          ? nowIso
+          : safeDelta < 0 && nextTotal < goal.targetTotal
+          ? undefined
+          : goal.completedAt,
     };
     if (reachedNow) {
       justCompletedGoal = updated;
@@ -1396,15 +1491,42 @@ export function applyGoalProgressToRoom(
     return updated;
   });
 
+  const prevStats = room.coopStats || {
+    streakDays: 0,
+    choreCheckIns: 0,
+    activeCheckIns: 0,
+    sharedCatCare: {},
+  };
+  let nextStreak = Math.max(0, Number(prevStats.streakDays || 0));
+  if (safeDelta > 0) {
+    if (!prevStats.lastActiveDate) {
+      nextStreak = 1;
+    } else if (prevStats.lastActiveDate === todayStr) {
+      nextStreak = Math.max(1, nextStreak);
+    } else if (prevStats.lastActiveDate === yesterdayStr) {
+      nextStreak = nextStreak + 1;
+    } else {
+      nextStreak = 1;
+    }
+  }
+  const nextCoopStats =
+    safeDelta > 0
+      ? {
+          ...prevStats,
+          streakDays: nextStreak,
+          lastActiveDate: todayStr,
+        }
+      : prevStats;
+
   const nextCompletedCount = justCompletedGoal
     ? (room.completedGoalsCount || 0) + 1
     : room.completedGoalsCount || 0;
-  const nextCheckIns = (room.totalCoopCheckIns || 0) + 1;
+  const nextCheckIns = (room.totalCoopCheckIns || 0) + (safeDelta > 0 ? 1 : 0);
 
   const prevUnlocked = new Set<SecretCatId>(room.unlockedFamilySecretCats || []);
   const nextUnlocked = evaluateUnlockedFamilySecretCats({
     unlockedFamilySecretCats: room.unlockedFamilySecretCats || [],
-    coopStats: room.coopStats,
+    coopStats: nextCoopStats,
   });
   const newlyUnlockedCats = nextUnlocked.filter((id) => !prevUnlocked.has(id));
 
@@ -1412,6 +1534,7 @@ export function applyGoalProgressToRoom(
     nextRoom: {
       ...room,
       sharedGoals: nextGoals,
+      coopStats: nextCoopStats,
       completedGoalsCount: nextCompletedCount,
       totalCoopCheckIns: nextCheckIns,
       unlockedFamilySecretCats: nextUnlocked,

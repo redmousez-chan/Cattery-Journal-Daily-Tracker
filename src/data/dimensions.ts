@@ -3005,8 +3005,19 @@ export function resolveValidLinkedGoalForCat(
   const matched = goals.find((g) => g.id === trimmedGoalId);
   if (!matched) return undefined;
 
-  // Newly unlocked Stage 1 active cats cannot inherit an already-100%-completed goal
-  if (isNewlyAdoptedStageOneCat(cat) && isGoalAlreadyCompleted(matched)) {
+  // Newly unlocked brand-new Stage 1 kittens (never progressed, not runaway) should not inherit
+  // an already formally concluded/archived goal from the past. Active live goals (even at 100%
+  // waiting for renew/Hall of Fame) and runaway cats MUST always retain their linked goal.
+  const isGoalConcluded = Boolean(
+    matched.trackingEnded || matched.completedAt || matched.completionOutcome
+  );
+  if (
+    isNewlyAdoptedStageOneCat(cat) &&
+    !cat.isRunaway &&
+    (cat.xp || 0) === 0 &&
+    !cat.lastProgressAt &&
+    isGoalConcluded
+  ) {
     return undefined;
   }
 
@@ -3227,14 +3238,15 @@ export interface HallOfFameEligibility {
 export function getHallOfFameEligibility(
   goal: Goal,
   cat?: CompanionCat,
-  todayKey = formatLocalDateKey()
+  todayKey = getLogicalTodayKey(),
+  options?: { isRestDay?: boolean; dailyLogs?: Record<string, DailyTrackerLog> }
 ): HallOfFameEligibility {
   const progressPct =
     goal.totalTarget > 0
       ? Math.min(100, Math.round((goal.currentProgress / goal.totalTarget) * 100))
       : 0;
   const meetsProgress = progressPct >= HALL_OF_FAME_MIN_PCT;
-  const care = cat ? getCatCareStatus(cat, todayKey) : null;
+  const care = cat ? getCatCareStatus(cat, todayKey, options) : null;
   const fullness = cat ? cat.fullness : 0;
   const isHungryOrRunaway =
     !cat ||

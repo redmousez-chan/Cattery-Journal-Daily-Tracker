@@ -43,15 +43,21 @@ import {
   DEFAULT_FAMILY_PRIVACY,
   FAMILY_AVATAR_OPTIONS,
   FAMILY_SECRET_CAT_IDS,
+  MAX_FAMILY_MEMBERS,
   computeCoopGoalCatStats,
+  getApprovedFamilyMemberCount,
+  getApprovedFamilyMembers,
   getFamilyGoalCatCareKey,
   getRoomCoopStats,
   normalizeInviteCode,
 } from '../services/familySyncService';
 import { CatSvg } from './CatSvg';
+import { UnifiedCatAvatar } from './UnifiedCatAvatar';
+import { FamilyStackedProgressBar } from './FamilyStackedProgressBar';
 import { getFamilyGoalPeriodStatus } from '../utils/goalPeriod';
 import { getLogicalTodayKey } from '../utils/logicalDate';
 import { countMemberHugsReceivedToday } from '../utils/familyMemberStatus';
+import { buildFamilyGoalStackedProgress } from '../utils/familyMemberColors';
 
 interface FamilySpaceViewProps {
   language: AppLanguage;
@@ -315,7 +321,7 @@ export const FamilySpaceView: React.FC<FamilySpaceViewProps> = ({
 
   const membersList = useMemo<FamilyMemberProfile[]>(() => {
     if (!room) return [];
-    return Object.values(room.members || {}).sort((a, b) => {
+    return getApprovedFamilyMembers(room).sort((a, b) => {
       if (a.uid === currentUid) return -1;
       if (b.uid === currentUid) return 1;
       return a.joinedAt.localeCompare(b.joinedAt);
@@ -786,7 +792,8 @@ export const FamilySpaceView: React.FC<FamilySpaceViewProps> = ({
               <div className="flex items-center gap-2 flex-wrap">
                 <h1 className="text-lg sm:text-xl font-bold leading-snug break-words">{room.roomName}</h1>
                 <span className="text-[11px] font-medium px-2 py-0.5 rounded-lg bg-[#2F6B4F]/10 text-[#2F6B4F] dark:text-[#7AC49D]">
-                  {membersList.length} {isEn ? 'members' : 'สมาชิก'}
+                  {getApprovedFamilyMemberCount(room)}/{MAX_FAMILY_MEMBERS}{' '}
+                  {isEn ? 'members' : 'สมาชิก'}
                 </span>
                 {isCloudMode ? (
                   <span className="inline-flex items-center gap-1 text-[11px] font-medium text-emerald-700 dark:text-emerald-300">
@@ -1549,7 +1556,7 @@ export const FamilySpaceView: React.FC<FamilySpaceViewProps> = ({
         ) : (
           <div className="space-y-3">
             {[...activeGoals, ...completedGoals].map((goal: FamilySharedGoal) => {
-              const famStatus = getFamilyGoalPeriodStatus(goal, getLogicalTodayKey());
+              const famStatus = getFamilyGoalPeriodStatus(goal, getLogicalTodayKey(customDayStart));
               const pct = famStatus.progressPct;
               const dim = DIMENSION_MAP[goal.dimension];
               const step =
@@ -1557,9 +1564,17 @@ export const FamilySpaceView: React.FC<FamilySpaceViewProps> = ({
                   ? 1
                   : goal.dailyStepHint || Math.max(1, Math.round(goal.targetTotal / 20));
               const customVal = customLogValues[goal.id] ?? '';
-              const contributionsList = Object.entries(goal.contributions || {}).sort(
-                (a, b) => b[1].amount - a[1].amount
-              );
+              const stackedPeriodOpts =
+                famStatus.trackingMode === 'periodic'
+                  ? {
+                      isEn,
+                      periodKey: famStatus.periodKey,
+                      periodLogged: famStatus.periodLogged,
+                      periodTarget: famStatus.periodTarget,
+                    }
+                  : { isEn };
+              const stackedProgress = buildFamilyGoalStackedProgress(goal, room, stackedPeriodOpts);
+              const contributionsSegments = stackedProgress.segments;
 
               const goalCatStats = computeCoopGoalCatStats(
                 goal,
@@ -1577,16 +1592,13 @@ export const FamilySpaceView: React.FC<FamilySpaceViewProps> = ({
                 >
                   <div className="flex items-start justify-between gap-3">
                     <div className="flex items-start gap-3 min-w-0 flex-1">
-                      <div className="w-11 h-11 rounded-2xl bg-white dark:bg-[#141D18] border border-black/8 dark:border-white/10 flex items-center justify-center shrink-0">
-                        <CatSvg
-                          coat={goal.catCoat || 'calico'}
-                          stage={goalCatStats.stage}
-                          progressPercent={
-                            goal.currentTotal > 0 ? goalCatStats.growthProgress : undefined
-                          }
-                          locked={goal.currentTotal <= 0}
+                      <div className="w-11 h-11 p-0.5 rounded-2xl bg-white dark:bg-[#141D18] border border-black/8 dark:border-white/10 flex items-end justify-center overflow-visible shrink-0">
+                        <UnifiedCatAvatar
+                          familyGoal={goal}
+                          familyCare={coopStats?.sharedCatCare?.[getFamilyGoalCatCareKey(goal.id)]}
+                          animState={famStatus.isComplete ? 'happy' : undefined}
                           size={40}
-                          animState={famStatus.isComplete ? 'happy' : 'idle'}
+                          language={language}
                         />
                       </div>
                       <div className="min-w-0 flex-1">
@@ -1631,41 +1643,45 @@ export const FamilySpaceView: React.FC<FamilySpaceViewProps> = ({
                     </button>
                   </div>
 
-                  {/* Combined Progress Bar */}
-                  <div className="h-2.5 rounded-full bg-black/8 dark:bg-white/10 overflow-hidden">
-                    <div
-                      className="h-full rounded-full transition-all duration-500"
-                      style={{
-                        width: `${pct}%`,
-                        backgroundColor: famStatus.isComplete ? '#16A34A' : dim?.accentHex || '#2F6B4F',
-                      }}
-                    />
-                  </div>
+                  {/* Combined Multi-Member Stacked Progress Bar (Single Source of Truth) */}
+                  <FamilyStackedProgressBar
+                    goal={goal}
+                    familyRoom={room}
+                    isEn={isEn}
+                    heightClass="h-2.5"
+                    periodKey={stackedPeriodOpts.periodKey}
+                    periodLogged={stackedPeriodOpts.periodLogged}
+                    periodTarget={stackedPeriodOpts.periodTarget}
+                  />
 
                   {/* Warm Per-Member Contribution Breakdown (Flex Wrap — Never Squished Vertically) */}
-                  {contributionsList.length > 0 && (
+                  {contributionsSegments.length > 0 && (
                     <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5 text-xs text-[#425249] dark:text-[#B8C7BE]">
-                      {contributionsList.map(([uid, info], idx) => {
-                        const memberProfile = room.members?.[uid];
-                        const isSelf = uid === currentUid;
+                      {contributionsSegments.map((seg, idx) => {
+                        const isSelf = seg.uid === currentUid;
                         const displayLabel = isSelf
                           ? isEn
                             ? 'You'
                             : 'คุณ'
-                          : info.displayName;
+                          : seg.name;
                         return (
-                          <React.Fragment key={uid}>
+                          <React.Fragment key={seg.uid}>
                             {idx > 0 && (
                               <span className="text-[#8FA095] select-none" aria-hidden="true">
                                 •
                               </span>
                             )}
-                            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-white dark:bg-[#141D18] border border-black/8 dark:border-white/10 whitespace-nowrap">
-                              <span>{memberProfile?.avatarEmoji || '🐾'}</span>
+                            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-white dark:bg-[#141D18] border border-black/8 dark:border-white/10 whitespace-nowrap">
+                              <span
+                                className="w-2 h-2 rounded-full shrink-0"
+                                style={{ backgroundColor: seg.colorHex }}
+                                aria-hidden="true"
+                              />
+                              <span>{seg.avatar || '🐾'}</span>
                               <span>
                                 {isEn
-                                  ? `${displayLabel} did ${info.amount.toLocaleString(locale)} ${goal.unit}`
-                                  : `${displayLabel}ทำไป ${info.amount.toLocaleString(locale)} ${goal.unit}`}
+                                  ? `${displayLabel} did ${seg.amount.toLocaleString(locale)} ${goal.unit}`
+                                  : `${displayLabel}ทำไป ${seg.amount.toLocaleString(locale)} ${goal.unit}`}
                               </span>
                             </span>
                           </React.Fragment>
@@ -1710,10 +1726,13 @@ export const FamilySpaceView: React.FC<FamilySpaceViewProps> = ({
                           />
                           <button
                             type="button"
-                            disabled={busyAction || !(Number(customVal) > 0)}
+                            disabled={
+                              busyAction ||
+                              !(Number.isFinite(Number(customVal)) && Number(customVal) > 0)
+                            }
                             onClick={() => {
                               const amt = Number(customVal);
-                              if (amt > 0) {
+                              if (Number.isFinite(amt) && amt > 0) {
                                 void onLogSharedGoalProgress(
                                   goal.id,
                                   amt,
@@ -2017,7 +2036,10 @@ export const FamilySpaceView: React.FC<FamilySpaceViewProps> = ({
                     labelTh: 'ชวนกันออกกำลังกาย/เดินวิ่งครบ 10 ครั้ง',
                     labelEn: '10 shared exercise/walking check-ins',
                   };
-            const pct = Math.min(100, Math.round((progressInfo.cur / progressInfo.max) * 100));
+            const pct = Math.min(
+              100,
+              Math.round((progressInfo.cur / Math.max(1, progressInfo.max)) * 100)
+            );
 
             return (
               <div
@@ -2124,7 +2146,7 @@ export const FamilySpaceView: React.FC<FamilySpaceViewProps> = ({
               const myHugsToday = countMemberHugsReceivedToday(
                 room,
                 currentUid,
-                getLogicalTodayKey()
+                getLogicalTodayKey(customDayStart)
               );
               if (myHugsToday <= 0) return null;
               return (

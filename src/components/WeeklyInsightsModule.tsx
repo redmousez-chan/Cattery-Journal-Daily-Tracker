@@ -27,6 +27,9 @@ import {
 } from 'lucide-react';
 import { DIMENSIONS, MOOD_META, formatLocalDateKey } from '../data/dimensions';
 import { getLogicalTodayDate } from '../utils/logicalDate';
+import { isActivePersonalGoal } from '../utils/goalPeriod';
+import { doesEntryOccurOnDate, isEntryDoneOnDate } from '../utils/recurrence';
+import { getEffectiveDailyHealthMetrics } from '../utils/journalMetrics';
 import type { AppState, LifeDimension } from '../types/journal';
 import { FREE_MAX_GOALS, type ProPaywallReason } from '../services/proEntitlement';
 import { ErrorBoundary } from './ErrorBoundary';
@@ -84,17 +87,26 @@ function computeDimensionWeeklyScores(
 ): Record<LifeDimension, { score: number; completedTasks: number }> {
   const dateSet = new Set(dateKeys);
   const result = {} as Record<LifeDimension, { score: number; completedTasks: number }>;
-  const safeGoals = Array.isArray(state.goals) ? state.goals : [];
+  const safeGoals = Array.isArray(state.goals) ? state.goals.filter(isActivePersonalGoal) : [];
   const safeEntries = Array.isArray(state.bujoEntries) ? state.bujoEntries : [];
   const safeLogs = state.dailyLogs || {};
 
   for (const dim of DIMENSIONS) {
     const dimGoals = safeGoals.filter((g) => g.dimension === dim.id);
-    const dimEntries = safeEntries.filter(
-      (e) => e.dimension === dim.id && dateSet.has(e.date)
+    const dimCandidates = safeEntries.filter(
+      (e) => e.dimension === dim.id && e.status !== 'canceled'
     );
-    const completedTasks = dimEntries.filter((e) => e.status === 'done').length;
-    const totalEntries = dimEntries.length;
+    let completedTasks = 0;
+    let totalEntries = 0;
+    for (const dateKey of dateKeys) {
+      for (const e of dimCandidates) {
+        if (!doesEntryOccurOnDate(e, dateKey)) continue;
+        totalEntries += 1;
+        if (isEntryDoneOnDate(e, dateKey)) {
+          completedTasks += 1;
+        }
+      }
+    }
 
     let goalDailyRatioSum = 0;
     let activeGoalDays = 0;
@@ -245,7 +257,7 @@ export const WeeklyInsightsModule: React.FC<WeeklyInsightsModuleProps> = ({
   );
 
   const dailySeries: DayPoint[] = useMemo(() => {
-    const safeGoals = Array.isArray(state.goals) ? state.goals : [];
+    const safeGoals = Array.isArray(state.goals) ? state.goals.filter(isActivePersonalGoal) : [];
     const safeEntries = Array.isArray(state.bujoEntries) ? state.bujoEntries : [];
     const safeLogs = state.dailyLogs || {};
     return selectedKeys.map((dateKey) => {
@@ -268,15 +280,16 @@ export const WeeklyInsightsModule: React.FC<WeeklyInsightsModuleProps> = ({
           : 0;
 
       const dayTasks = safeEntries.filter(
-        (e) => e.date === dateKey && (e.type === 'task' || e.type === 'priority')
+        (e) =>
+          doesEntryOccurOnDate(e, dateKey) &&
+          e.status !== 'canceled' &&
+          (e.type === 'task' || e.type === 'priority')
       );
-      const habitsDone = dayTasks.filter((e) => e.status === 'done').length;
+      const habitsDone = dayTasks.filter((e) => isEntryDoneOnDate(e, dateKey)).length;
 
       const foodEarned = Object.values(log?.goalFoodAwarded || {}).reduce((s, n) => s + n, 0);
 
-      const healthRec = state.healthData?.recordsByDate?.[dateKey];
-      const sleepHoursVal = healthRec?.sleepHours ?? log?.sleepHours ?? null;
-      const stepsVal = healthRec?.steps ?? log?.googleFitSteps ?? null;
+      const effectiveHealth = getEffectiveDailyHealthMetrics(dateKey, safeLogs, state.healthData);
 
       return {
         dateKey,
@@ -287,8 +300,8 @@ export const WeeklyInsightsModule: React.FC<WeeklyInsightsModuleProps> = ({
         habitsDone,
         habitsTotal: dayTasks.length,
         foodEarned,
-        sleepHours: sleepHoursVal !== null && sleepHoursVal > 0 ? Number(sleepHoursVal.toFixed(1)) : null,
-        steps: stepsVal !== null && stepsVal > 0 ? Math.round(stepsVal) : null,
+        sleepHours: effectiveHealth.sleepHours,
+        steps: effectiveHealth.steps,
       };
     });
   }, [selectedKeys, state.dailyLogs, state.healthData, state.goals, state.bujoEntries, isEn]);
@@ -296,6 +309,7 @@ export const WeeklyInsightsModule: React.FC<WeeklyInsightsModuleProps> = ({
   const radarData: DimensionRadarPoint[] = useMemo(() => {
     const currentScores = computeDimensionWeeklyScores(state, selectedKeys);
     const previousScores = computeDimensionWeeklyScores(state, prevKeys);
+    const activeGoals = (state.goals || []).filter(isActivePersonalGoal);
 
     return DIMENSIONS.map((dim) => {
       const cur = currentScores[dim.id].score;
@@ -307,7 +321,7 @@ export const WeeklyInsightsModule: React.FC<WeeklyInsightsModuleProps> = ({
         thisWeek: cur,
         lastWeek: prev,
         delta: cur - prev,
-        goalCount: state.goals.filter((g) => g.dimension === dim.id).length,
+        goalCount: activeGoals.filter((g) => g.dimension === dim.id).length,
         completedTasks: currentScores[dim.id].completedTasks,
       };
     });

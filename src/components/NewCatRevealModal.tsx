@@ -2,16 +2,18 @@ import React, { useEffect, useState } from 'react';
 import { Fish, Share2, Sparkles, X } from 'lucide-react';
 import {
   DIMENSION_MAP,
+  SECRET_CAT_MAP,
   getCanonicalCatDimension,
   getCatCoatMeta,
 } from '../data/dimensions';
-import type { AppLanguage, CatCoat, LifeDimension } from '../types/journal';
+import type { AppLanguage, CatCoat, LifeDimension, SecretCatId } from '../types/journal';
 import { CatSvg } from './CatSvg';
 
 export interface NewCatRevealTarget {
   id: string;
   name: string;
   coat: CatCoat;
+  secretId?: SecretCatId;
   dimension: LifeDimension;
   goalTitle?: string;
   isFamilyPark?: boolean;
@@ -49,6 +51,7 @@ export const NewCatRevealModal: React.FC<NewCatRevealModalProps> = ({
   if (!cat) return null;
 
   const coatMeta = getCatCoatMeta(cat.coat);
+  const secretMeta = cat.secretId ? SECRET_CAT_MAP[cat.secretId] : undefined;
   const dimMeta = DIMENSION_MAP[getCanonicalCatDimension(cat)];
   const resolvedGoalTitle = cat.goalTitle?.trim() || '';
 
@@ -215,10 +218,12 @@ export const NewCatRevealModal: React.FC<NewCatRevealModalProps> = ({
                 ✨
               </span>
 
-              <div className="cat-reveal-pop relative z-10">
+              <div className="cat-reveal-pop relative z-10 overflow-visible">
                 <CatSvg
                   coat={cat.coat}
-                  stage={1}
+                  secretId={cat.secretId}
+                  stage={secretMeta ? 4 : 1}
+                  progressPercent={secretMeta ? undefined : 0}
                   animState="happy"
                   variantSeed={cat.id}
                   size={146}
@@ -272,7 +277,11 @@ export const NewCatRevealModal: React.FC<NewCatRevealModalProps> = ({
                 {isEn ? `Welcome ${cat.name}!` : `ยินดีต้อนรับ "${cat.name}"!`}
               </h3>
               <p className="text-xs font-semibold text-[#2F6B4F] dark:text-[#7AC49D]">
-                {isEn
+                {secretMeta
+                  ? isEn
+                    ? `✨ Special · ${secretMeta.breedEn}`
+                    : `✨ สายพันธุ์พิเศษ · ${secretMeta.breedTh}`
+                  : isEn
                   ? `${coatMeta.breedEn} · ${dimMeta.labelEn}`
                   : `${coatMeta.breedTh} · มิติ${dimMeta.labelTh}`}
               </p>

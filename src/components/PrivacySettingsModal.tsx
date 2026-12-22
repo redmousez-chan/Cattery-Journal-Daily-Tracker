@@ -100,6 +100,7 @@ import {
   formatLocalDateKey,
   formatPeriodRangeLabel,
   getFolderLabel,
+  getGoalProgressPercent,
   normalizeDashboardWidgets,
   normalizeTimePeriodSchedule,
 } from '../data/dimensions';
@@ -2040,7 +2041,7 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
 
     md.push(`## Goals (${state.goals.length})`);
     state.goals.forEach((g) => {
-      const pct = Math.min(100, Math.round((g.currentProgress / Math.max(1, g.totalTarget)) * 100));
+      const pct = getGoalProgressPercent(g);
       md.push(`- **${g.title}** [${g.dimension}] — ${g.currentProgress}/${g.totalTarget} ${g.unit} (${pct}%)`);
     });
 

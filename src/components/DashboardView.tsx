@@ -18,6 +18,7 @@ import {
   CloudSun,
   Eye,
   EyeOff,
+  Fish,
   Flower2,
   FolderKanban,
   Gem,
@@ -52,6 +53,7 @@ import {
   getCatAgeStageFromProgress,
   getCatBodyCondition,
   getCatBodyScore,
+  getCatCareStatus,
   getCatCoatMeta,
   getCatStageInfo,
   getEffectiveCatGoalProgressPercent,
@@ -66,7 +68,12 @@ import { SATURDAY_SISTER_CARDS } from '../data/tarotDeckData';
 import { getCrystalForTarotCard } from '../data/tarotCrystalPairing';
 import { getTarotBackSvg, getTarotCardSvg } from '../data/saturdaySisterArt';
 import { PageTipBanner } from './PageTipBanner';
-import { doesEntryOccurOnDate, isEntryDoneOnDate } from '../utils/recurrence';
+import { previewGoalFoodAward } from '../hooks/useJournalStore';
+import {
+  getDailyJournalNotes,
+  getTodayPendingScheduleSummary,
+  summarizeTransactions,
+} from '../utils/journalMetrics';
 import { getSisterAvatarUrl } from '../data/githubAssets';
 import {
   getLogicalTodayDate,
@@ -88,18 +95,26 @@ import type {
 } from '../types/journal';
 import { CatLivingRoom } from './CatLivingRoom';
 import { CatHouseRulesPanel } from './CatHouseRulesGuide';
-import { CatSvg } from './CatSvg';
+import { UnifiedCatAvatar } from './UnifiedCatAvatar';
+import {
+  resolveCatDisplayProfile,
+  resolveFamilyGoalCatDisplayProfile,
+} from '../utils/catDisplay';
 import { SubEmotionPicker } from './SubEmotionPicker';
 import { detectCurrentTimePeriod, type TimePeriod } from './TimeAssistantModal';
 import type { ProPaywallReason } from '../services/proEntitlement';
 import {
   getFamilyGoalPeriodStatus,
   getGoalPeriodStatus,
+  getGoalTodayDisplayProgress,
   getSmartGoalStep,
+  isActiveFamilyGoalForToday,
+  isActivePersonalGoal,
   isFamilyGoalSnoozedForToday,
   isGoalSnoozedForToday,
 } from '../utils/goalPeriod';
 import {
+  FAMILY_PARK_TREAT_COST,
   computeCoopGoalCatStats,
   getFamilyGoalCatCareKey,
   getRoomCoopStats,
@@ -223,6 +238,8 @@ interface DashboardViewProps {
     toName?: string;
     goalTitle?: string;
   }) => Promise<void>;
+  sharedTreats?: number;
+  onCareFamilyGoalCat?: (goalId: string, action: 'pet' | 'treat') => Promise<void> | void;
   onOpenFamilyManage?: () => void;
   onToggleGoalHealthConnect?: (goalId: string, enabled: boolean) => void;
   onSyncHealthConnectGoalsNow?: (
@@ -425,6 +442,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   currentUserName = '',
   onLogFamilyGoalProgress,
   onSendFamilyCheer,
+  sharedTreats = state.sharedTreats ?? 0,
+  onCareFamilyGoalCat,
   onOpenFamilyManage,
   onToggleGoalHealthConnect,
   onSyncHealthConnectGoalsNow,
@@ -476,6 +495,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   const animSeqRef = useRef<number>(0);
   const [showGoalsDuringRest, setShowGoalsDuringRest] = useState(false);
   const [locallyDoneFamilyGoalIds, setLocallyDoneFamilyGoalIds] = useState<string[]>([]);
+  const [familyCatBusy, setFamilyCatBusy] = useState(false);
+  const [familyCatAnim, setFamilyCatAnim] = useState<'idle' | 'jumping' | 'eating'>('idle');
 
   // Rest Day sub-emotion picker toggle & Feature Shortcuts Hub reactivity
   const [subEmotionOpen, setSubEmotionOpen] = useState(false);
@@ -569,7 +590,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
 
   // Active goals & currently owned present companion cats
   const activeGoals = useMemo(
-    () => sortGoalsByPriorityAndDimension(state.goals.filter((g) => !g.trackingEnded)),
+    () => sortGoalsByPriorityAndDimension(state.goals.filter((g) => isActivePersonalGoal(g))),
     [state.goals]
   );
 
@@ -627,177 +648,38 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   // Tier 1: Today's appointments, reminders, or timed tasks coming up within the next 3 hours (max 2)
   // Tier 2: Remaining pending appointments / tasks / To-Do items for today (max 2)
   // Tier 3: Empty state ("วันนี้ไม่มีนัดหมายหรือรายการค้างแล้ว")
-  const todayScheduleSummary = useMemo(() => {
-    type ScheduleItem = {
-      id: string;
-      title: string;
-      kind: 'event' | 'todo' | 'task';
-      timeLabel?: string;
-      minutesFromMidnight: number | null;
-      priorityRank: number; // lower = higher priority
-      minutesUntil: number | null;
-    };
-
-    const nowMins = nowDate.getHours() * 60 + nowDate.getMinutes();
-    const allItems: ScheduleItem[] = [];
-    const seenKeys = new Set<string>();
-
-    const pushUnique = (item: ScheduleItem) => {
-      const dedupeKey = `${item.kind}:${item.title.trim().toLowerCase()}:${item.timeLabel || ''}`;
-      if (seenKeys.has(dedupeKey)) return;
-      seenKeys.add(dedupeKey);
-      allItems.push(item);
-    };
-
-    // 1. Calendar events today
-    (state.calendarEvents || [])
-      .filter((ev) => ev.date === todayKey && ev.title?.trim())
-      .forEach((ev) => {
-        const mins = parseClockTimeToMinutes(ev.startTime);
-        pushUnique({
-          id: `cal-${ev.id}`,
-          title: ev.title.trim(),
-          kind: 'event',
-          timeLabel: mins !== null ? ev.startTime.slice(0, 5) : undefined,
-          minutesFromMidnight: mins,
-          priorityRank: 1,
-          minutesUntil: mins !== null ? mins - nowMins : null,
-        });
-      });
-
-    // 2. Family shared calendar events today
-    (familyRoom?.sharedCalendarItems || [])
-      .filter((ev) => ev.date === todayKey && ev.title?.trim())
-      .forEach((ev) => {
-        const mins = parseClockTimeToMinutes(ev.time);
-        pushUnique({
-          id: `famcal-${ev.id}`,
-          title: ev.title.trim(),
-          kind: 'event',
-          timeLabel: mins !== null && ev.time ? ev.time.slice(0, 5) : undefined,
-          minutesFromMidnight: mins,
-          priorityRank: 1,
-          minutesUntil: mins !== null ? mins - nowMins : null,
-        });
-      });
-
-    // 3. Today's open BuJo tasks, priorities, events & reminders (including recurring routines!)
-    state.bujoEntries
-      .filter(
-        (e) =>
-          doesEntryOccurOnDate(e, todayKey) &&
-          !isEntryDoneOnDate(e, todayKey) &&
-          e.status !== 'canceled' &&
-          e.status !== 'migrated' &&
-          (e.type === 'event' || e.type === 'priority' || e.type === 'task' || e.reminderEnabled)
-      )
-      .forEach((e) => {
-        const rawTime = e.reminderTime || e.time;
-        const mins = parseClockTimeToMinutes(rawTime);
-        const kind: ScheduleItem['kind'] =
-          e.type === 'event' || e.reminderEnabled ? 'event' : 'task';
-        pushUnique({
-          id: `bujo-${e.id}`,
-          title: e.content.trim(),
-          kind,
-          timeLabel: mins !== null && rawTime ? rawTime.slice(0, 5) : undefined,
-          minutesFromMidnight: mins,
-          priorityRank: e.type === 'priority' ? 0 : kind === 'event' ? 1 : 2,
-          minutesUntil: mins !== null ? mins - nowMins : null,
-        });
-      });
-
-    // 4. Open To-Do list items due today or undated
-    (state.todoList || [])
-      .filter((t) => !t.done && (!t.dueDate || t.dueDate <= todayKey) && t.title?.trim())
-      .forEach((t) => {
-        pushUnique({
-          id: `todo-${t.id}`,
-          title: t.title.trim(),
-          kind: 'todo',
-          timeLabel: undefined,
-          minutesFromMidnight: null,
-          priorityRank: t.priority === 'high' ? 0 : t.priority === 'medium' ? 2 : 3,
-          minutesUntil: null,
-        });
-      });
-
-    // Tier 1: Upcoming within the next 3 hours (0..180 mins from now)
-    const upcoming3h = allItems
-      .filter((it) => it.minutesUntil !== null && it.minutesUntil >= 0 && it.minutesUntil <= 180)
-      .sort((a, b) => (a.minutesUntil ?? 999) - (b.minutesUntil ?? 999));
-
-    if (upcoming3h.length > 0) {
-      return {
-        tier: 'upcoming_3h' as const,
-        items: upcoming3h.slice(0, 2),
-        totalPendingCount: allItems.length,
-      };
-    }
-
-    // Tier 2: Pending appointments / tasks / To-Do items today (prefer upcoming later today, then high-priority/events/todos)
-    const remainingPending = [...allItems].sort((a, b) => {
-      const aFuture = a.minutesUntil !== null && a.minutesUntil >= 0 ? 0 : 1;
-      const bFuture = b.minutesUntil !== null && b.minutesUntil >= 0 ? 0 : 1;
-      if (aFuture !== bFuture) return aFuture - bFuture;
-      if (aFuture === 0 && a.minutesUntil !== null && b.minutesUntil !== null) {
-        return a.minutesUntil - b.minutesUntil;
-      }
-      if (a.priorityRank !== b.priorityRank) return a.priorityRank - b.priorityRank;
-      return 0;
-    });
-
-    if (remainingPending.length > 0) {
-      return {
-        tier: 'pending_today' as const,
-        items: remainingPending.slice(0, 2),
-        totalPendingCount: remainingPending.length,
-      };
-    }
-
-    // Tier 3: Nothing remaining today
-    return {
-      tier: 'empty' as const,
-      items: [] as ScheduleItem[],
-      totalPendingCount: 0,
-    };
-  }, [state.calendarEvents, state.bujoEntries, state.todoList, familyRoom?.sharedCalendarItems, todayKey, nowDate]);
-
-  // Today's Journal entries (matches "3. บันทึกวันนี้" in Planner Timeline in real time)
-  const todayJournalEntries = useMemo(
+  const todayScheduleSummary = useMemo(
     () =>
-      state.bujoEntries.filter(
-        (e) =>
-          e.date === todayKey &&
-          e.type !== 'task' &&
-          e.type !== 'priority' &&
-          e.type !== 'event' &&
-          e.status !== 'canceled'
-      ),
+      getTodayPendingScheduleSummary({
+        calendarEvents: state.calendarEvents,
+        familyCalendarItems: familyRoom?.sharedCalendarItems,
+        bujoEntries: state.bujoEntries,
+        todoList: state.todoList,
+        todayKey,
+        nowDate,
+      }),
+    [state.calendarEvents, state.bujoEntries, state.todoList, familyRoom?.sharedCalendarItems, todayKey, nowDate]
+  );
+
+  // Today's Journal entries (Single Source of Truth matching PlannerView & DailyDiaryView)
+  const todayJournalEntries = useMemo(
+    () => getDailyJournalNotes(state.bujoEntries, todayKey),
     [state.bujoEntries, todayKey]
   );
 
-  // Today's transactions & totals for Home Quick Finance summary
+  // Today's transactions & totals for Home Quick Finance summary (Single Source of Truth)
   const todayTransactions = useMemo(
     () => state.transactions.filter((tx) => tx.date === todayKey),
     [state.transactions, todayKey]
   );
 
-  const todayExpenseTotal = useMemo(
-    () =>
-      todayTransactions
-        .filter((tx) => tx.type === 'expense')
-        .reduce((sum, tx) => sum + tx.amount, 0),
+  const todayFinanceSummary = useMemo(
+    () => summarizeTransactions(todayTransactions),
     [todayTransactions]
   );
-
-  const todayIncomeTotal = useMemo(
-    () =>
-      todayTransactions
-        .filter((tx) => tx.type === 'income')
-        .reduce((sum, tx) => sum + tx.amount, 0),
-    [todayTransactions]
-  );
+  const todayExpenseTotal = todayFinanceSummary.expense;
+  const todayIncomeTotal = todayFinanceSummary.income;
+  const todaySavingTotal = todayFinanceSummary.saving;
 
   // Latest mood score (today or most recent logged day)
   const latestMoodScore = useMemo(() => {
@@ -939,12 +821,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
       return;
     }
 
-    // Positive progress (amount > 0): calculate rewards & feedback
-    const prevFood =
-      Math.min(100, Math.round((prevToday / target) * 100)) + (prevToday >= target ? 25 : 0);
-    const nextFood =
-      Math.min(100, Math.round((nextToday / target) * 100)) + (nextToday >= target ? 25 : 0);
-    const earnedFood = Math.max(0, nextFood - prevFood);
+    // Positive progress (amount > 0): calculate exact rewards matching useJournalStore
+    const earnedFood = previewGoalFoodAward(state, goal, amount, todayKey);
     const justCompletedTarget = prevToday < target && nextToday >= target;
 
     const linkedCat =
@@ -1194,7 +1072,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
 
               return (
                 <div className="flex flex-col sm:flex-row items-center gap-4 sm:gap-6 text-center sm:text-left">
-                  <div className="relative w-36 h-32 sm:w-40 sm:h-36 shrink-0 flex flex-col items-center justify-end">
+                  <div className="relative w-32 h-32 sm:w-36 sm:h-36 shrink-0 flex flex-col items-center justify-end overflow-visible">
                     {restCompanionCat ? (
                       <>
                         {/* Soft pillow shadow underneath the sleeping cat */}
@@ -1221,23 +1099,13 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                             z
                           </span>
                         </div>
-                        <CatSvg
-                          coat={restCompanionCat.coat}
-                          stage={getCatStageInfo(restCompanionCat.xp).stage}
-                          bodyScore={getCatBodyScore(restCompanionCat)}
-                          progressPercent={
-                            !restCompanionCat.isSecret
-                              ? getEffectiveCatGoalProgressPercent(
-                                  restCompanionCat,
-                                  state.goals,
-                                  state.cats
-                                )
-                              : undefined
-                          }
-                          secretId={restCompanionCat.secretId}
-                          fullness={restCompanionCat.fullness}
+                        <UnifiedCatAvatar
+                          cat={restCompanionCat}
+                          goals={state.goals}
+                          allCats={state.cats}
                           animState="sleeping"
                           size={120}
+                          language={state.language}
                           className="relative z-10 drop-shadow-xs"
                         />
                       </>
@@ -1576,6 +1444,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 pettedCatId={miniPettedCatId}
                 eatingCatId={miniEatingCatId}
                 isRestDay={isRestDayToday}
+                todayKey={todayKey}
+                dailyLogs={state.dailyLogs}
                 placedItems={state.placedCatRoomItems}
                 language={state.language}
               />
@@ -2355,7 +2225,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         //    และแสดงเป้าหมายที่ยังค้างอยู่ของวันนี้ทีละ 1 การ์ดเด่นๆ (เห็นขอบการ์ดถัดไปทางขวา)
         // ------------------------------------------------------------------
         if (widget.id === 'quickHabits') {
-          const allFamilyGoals = familyRoom?.sharedGoals || [];
+          const allFamilyGoals = (familyRoom?.sharedGoals || []).filter((g) =>
+            isActiveFamilyGoalForToday(g, todayKey)
+          );
           const isFamilyGoalDoneForToday = (g: FamilyRoom['sharedGoals'][number]) => {
             const famStatus = getFamilyGoalPeriodStatus(g, todayKey);
             if (famStatus.isComplete) return true;
@@ -2381,8 +2253,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
 
           const deckItems: TodayGoalDeckItem[] = [
             ...pendingHabitsList.map((goal): TodayGoalDeckItem => {
-              const pStatus = getGoalPeriodStatus(goal, state.dailyLogs, todayKey);
-              const stepAmt = getOneTapHabitStep(goal, pStatus.periodTarget);
+              const todayDisp = getGoalTodayDisplayProgress(goal, state.dailyLogs, todayKey);
+              const stepAmt = getOneTapHabitStep(goal, todayDisp.target);
               const linkedCat =
                 state.cats.find(
                   (c) => !c.archivedRetired && !c.inHallOfFame && c.goalId === goal.id
@@ -2390,16 +2262,16 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               const dimMeta = DIMENSION_MAP[goal.dimension];
               const trimmedTitle = goal.title.trim();
               const trimmedAction = (goal.actionPlanTitle || '').trim();
+              const catProfile = resolveCatDisplayProfile({
+                cat: linkedCat,
+                fallbackGoal: goal,
+                goals: state.goals,
+                allCats: state.cats,
+                isEn,
+              });
               const isCatLocked = linkedCat
-                ? !linkedCat.unlocked
-                : (goal.currentProgress || 0) <= 0 && pStatus.periodLogged <= 0;
-              const catStage: CatStage =
-                !isCatLocked && linkedCat ? getCatStageInfo(linkedCat.xp).stage : 1;
-              const catProgressPercent =
-                !isCatLocked && linkedCat && !linkedCat.isSecret
-                  ? getEffectiveCatGoalProgressPercent(linkedCat, state.goals, state.cats)
-                  : undefined;
-              const catBodyScore = linkedCat ? getCatBodyScore(linkedCat) : undefined;
+                ? catProfile.locked
+                : (goal.currentProgress || 0) <= 0 && todayDisp.logged <= 0;
               return {
                 key: `personal:${goal.id}`,
                 kind: 'personal',
@@ -2408,23 +2280,21 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 subtitle:
                   trimmedAction && trimmedAction !== trimmedTitle ? trimmedAction : undefined,
                 unit: goal.unit,
-                logged: pStatus.periodLogged,
-                target: pStatus.periodTarget,
+                logged: todayDisp.logged,
+                target: todayDisp.target,
                 stepAmount: stepAmt,
-                isCompleteAfterOneStep: pStatus.periodLogged + stepAmt >= pStatus.periodTarget,
-                catCoat: linkedCat?.coat || goal.catCoat || dimMeta?.defaultCatCoat,
-                catStage,
-                catProgressPercent,
-                catSecretId: linkedCat?.secretId,
-                catBodyScore,
-                catFullness: linkedCat?.fullness,
-                catThin: typeof catBodyScore === 'number' ? catBodyScore < 30 : false,
+                isCompleteAfterOneStep: todayDisp.logged + stepAmt >= todayDisp.target,
+                catCoat: catProfile.coat || dimMeta?.defaultCatCoat,
+                catStage: isCatLocked ? 1 : catProfile.stage,
+                catProgressPercent: isCatLocked ? undefined : catProfile.progressPercent,
+                catSecretId: catProfile.secretId,
+                catBodyScore: catProfile.bodyScore,
+                catFullness: catProfile.fullness,
+                catThin: catProfile.thin,
                 catName: linkedCat?.name,
                 catLocked: isCatLocked,
                 dimensionEmoji: '🎯',
-                periodLabel: isEn
-                  ? pStatus.periodLabelEn || 'Today'
-                  : pStatus.periodLabelTh || 'เป้าหมายวันนี้',
+                periodLabel: isEn ? todayDisp.labelEn : todayDisp.labelTh,
                 rawGoal: goal,
               };
             }),
@@ -2435,7 +2305,11 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               const isCatLocked = (fg.currentTotal || 0) <= 0 && famStatus.periodLogged <= 0;
               const coopStats = familyRoom ? getRoomCoopStats(familyRoom) : null;
               const fgCare = coopStats?.sharedCatCare?.[getFamilyGoalCatCareKey(fg.id)];
-              const fgStats = computeCoopGoalCatStats(fg, fgCare);
+              const fgProfile = resolveFamilyGoalCatDisplayProfile({
+                goal: fg,
+                care: fgCare,
+                isEn,
+              });
               return {
                 key: `family:${fg.id}`,
                 kind: 'family',
@@ -2446,12 +2320,12 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 target: famStatus.periodTarget,
                 stepAmount: stepAmt,
                 isCompleteAfterOneStep: famStatus.periodLogged + stepAmt >= famStatus.periodTarget,
-                catCoat: fg.catCoat || dimMeta?.defaultCatCoat,
-                catStage: isCatLocked ? 1 : fgStats.stage,
-                catProgressPercent: isCatLocked ? undefined : fgStats.growthProgress,
-                catBodyScore: fgStats.bodyScore,
-                catFullness: fgStats.fullness,
-                catThin: fgStats.isHungry,
+                catCoat: fgProfile.coat || dimMeta?.defaultCatCoat,
+                catStage: isCatLocked ? 1 : fgProfile.stage,
+                catProgressPercent: isCatLocked ? undefined : fgProfile.progressPercent,
+                catBodyScore: fgProfile.bodyScore,
+                catFullness: fgProfile.fullness,
+                catThin: fgProfile.thin,
                 catName: fg.catName,
                 catLocked: isCatLocked,
                 dimensionEmoji: '🏠',
@@ -2623,11 +2497,17 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             : `฿${todayExpenseTotal.toLocaleString(locale)}`;
 
           const financeSubParts: string[] = [];
-          if (todayTransactions.length > 0) {
+          if (todayFinanceSummary.expenseCount > 0) {
             financeSubParts.push(
               isEn
-                ? `${todayTransactions.length} ${todayTransactions.length === 1 ? 'entry' : 'entries'}`
-                : `${todayTransactions.length} รายการ`
+                ? `${todayFinanceSummary.expenseCount} ${todayFinanceSummary.expenseCount === 1 ? 'expense' : 'expenses'}`
+                : `จ่าย ${todayFinanceSummary.expenseCount} รายการ`
+            );
+          } else if (todayFinanceSummary.totalCount > 0) {
+            financeSubParts.push(
+              isEn
+                ? `${todayFinanceSummary.totalCount} ${todayFinanceSummary.totalCount === 1 ? 'entry' : 'entries'}`
+                : `${todayFinanceSummary.totalCount} รายการ`
             );
           }
           if (todayIncomeTotal > 0) {
@@ -2635,6 +2515,13 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               isEn
                 ? `In +฿${state.privacy.hideFinancialAmounts ? '•••' : todayIncomeTotal.toLocaleString(locale)}`
                 : `รับ +฿${state.privacy.hideFinancialAmounts ? '•••' : todayIncomeTotal.toLocaleString(locale)}`
+            );
+          }
+          if (todaySavingTotal > 0) {
+            financeSubParts.push(
+              isEn
+                ? `Saved ฿${state.privacy.hideFinancialAmounts ? '•••' : todaySavingTotal.toLocaleString(locale)}`
+                : `ออม ฿${state.privacy.hideFinancialAmounts ? '•••' : todaySavingTotal.toLocaleString(locale)}`
             );
           }
           if (todayLog.noSpendingDay) {
@@ -2830,6 +2717,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                         pettedCatId={miniPettedCatId}
                         eatingCatId={miniEatingCatId}
                         isRestDay={isRestDayToday}
+                        todayKey={todayKey}
+                        dailyLogs={state.dailyLogs}
                         placedItems={state.placedCatRoomItems}
                         language={state.language}
                       />
@@ -3335,18 +3224,24 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           const cat = state.cats.find((c) => c.id === dashboardCatModal.catId);
           if (!cat) return null;
           const linkedGoal = resolveValidLinkedGoalForCat(cat, state.goals, state.cats);
-          const coatMeta = getCatCoatMeta(cat.coat);
-          const stageInfo = getCatStageInfo(cat.xp);
+          const catCare = getCatCareStatus(cat, todayKey, {
+            isRestDay: isRestDayToday,
+            dailyLogs: state.dailyLogs,
+          });
+          const catProfile = resolveCatDisplayProfile({
+            cat,
+            goals: state.goals,
+            allCats: state.cats,
+            isThinCare: catCare.isThin,
+            isRunaway: catCare.isRunaway,
+            isEn,
+          });
           const dimMeta = DIMENSION_MAP[getCanonicalCatDimension(cat)];
           const periodStatus = linkedGoal
             ? getGoalPeriodStatus(linkedGoal, state.dailyLogs, todayKey)
             : null;
-          const goalPct = getEffectiveCatGoalProgressPercent(cat, state.goals, state.cats) ?? 0;
-          const modalAgeStage = getCatAgeStageFromProgress(goalPct);
-          const modalBodyScore = getCatBodyScore(cat);
-          const modalBodyCond = getCatBodyCondition(cat);
+          const goalPct = catProfile.progressPercent ?? 0;
 
-          const catLevel = cat.isSecret ? cat.bondingLevel || 1 : stageInfo.stage;
           const activeReaction =
             modalCatReaction && modalCatReaction.catId === cat.id ? modalCatReaction : null;
           const isReactingPositive =
@@ -3382,15 +3277,17 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                       </h3>
                       {cat.unlocked && (
                         <span className="px-2.5 py-0.5 rounded-lg bg-[var(--accent-soft)] text-[var(--accent)] dark:text-[var(--accent-dark-text)] text-[14px] font-bold font-mono-num tabular-nums whitespace-nowrap shrink-0">
-                          Lv.{catLevel}
+                          {catProfile.levelLabel}
                         </span>
                       )}
                     </div>
                     <p className="text-[15px] font-medium text-[#5E6B63] dark:text-[#A4B3AA] leading-snug break-words">
                       {cat.unlocked
-                        ? `${isEn ? coatMeta.nameEn : coatMeta.nameTh} · ${
-                            isEn ? dimMeta.labelEn : dimMeta.labelTh
-                          }`
+                        ? catProfile.isSecret
+                          ? `${catProfile.specialBadgeLabel} · ${catProfile.breedLabel}`
+                          : `${catProfile.coatShortLabel} · ${
+                              isEn ? dimMeta.labelEn : dimMeta.labelTh
+                            }`
                         : isEn
                         ? 'Log progress once on this goal to welcome your cat home.'
                         : 'บันทึกความคืบหน้าเป้าหมายนี้ครั้งแรก เพื่อพาน้องกลับบ้านแมว'}
@@ -3410,7 +3307,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 </div>
 
                 {/* Large Cat Artwork Stage with Live Reaction Feedback */}
-                <div className="relative rounded-2xl bg-[#FAF8F4] dark:bg-[#101814] border border-black/6 dark:border-white/8 p-4 flex flex-col items-center justify-center gap-2 overflow-hidden">
+                <div className="relative rounded-2xl bg-[#FAF8F4] dark:bg-[#101814] border border-black/6 dark:border-white/8 pt-5 pb-4 px-4 flex flex-col items-center justify-center gap-2 overflow-visible">
                   {isReactingPositive && activeReaction && (
                     <div
                       key={`modal-hearts-${activeReaction.tick}`}
@@ -3428,13 +3325,12 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                   )}
                   <div
                     data-senior-keep-size="true"
-                    className={`w-36 h-36 flex items-center justify-center transition-transform duration-200 ${
+                    className={`w-36 h-36 flex items-end justify-center overflow-visible transition-transform duration-200 ${
                       isReactingPositive ? 'scale-105 -translate-y-1' : ''
                     }`}
                   >
-                    <CatSvg
-                      coat={cat.coat}
-                      stage={stageInfo.stage}
+                    <UnifiedCatAvatar
+                      profile={catProfile}
                       animState={
                         activeReaction?.kind === 'pet'
                           ? 'jumping'
@@ -3442,14 +3338,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                           ? 'eating'
                           : 'idle'
                       }
-                      locked={!cat.unlocked}
-                      bodyScore={modalBodyScore}
-                      progressPercent={cat.unlocked && !cat.isSecret ? goalPct : undefined}
-                      fullness={cat.fullness}
-                      thin={modalBodyCond === 'slim' || cat.fullness < 35}
-                      secretId={cat.secretId}
-                      variantSeed={cat.id}
                       fillHeight
+                      language={state.language}
                     />
                   </div>
                   {activeReaction ? (
@@ -3466,9 +3356,19 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                     </div>
                   ) : (
                     cat.unlocked && (
-                      <div className="text-[14px] font-medium text-[#5E6B63] dark:text-[#A4B3AA]">
-                        {isEn ? modalAgeStage.labelEn : modalAgeStage.labelTh} ({goalPct}%)
-                        {modalAgeStage.hasCrown ? ' 👑' : ''}
+                      <div className="text-[14px] font-medium text-[#5E6B63] dark:text-[#A4B3AA] text-center">
+                        {catProfile.isSecret ? (
+                          <>
+                            {catProfile.specialBadgeLabel} ·{' '}
+                            {isEn ? 'Always cheerful' : 'อารมณ์ดีเสมอ'}
+                          </>
+                        ) : (
+                          <>
+                            {isEn ? catProfile.ageStage.labelEn : catProfile.ageStage.labelTh} ({goalPct}%)
+                            {catProfile.ageStage.hasCrown ? ' 👑' : ''} ·{' '}
+                            {catProfile.bodyConditionLabel} ({catProfile.bodyScore}/100)
+                          </>
+                        )}
                       </div>
                     )
                   )}
@@ -3483,13 +3383,13 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                           {isEn ? 'Fullness' : 'ความอิ่ม'}
                         </span>
                         <span className="text-[16px] font-mono-num tabular-nums font-bold text-[#1A1A1A] dark:text-white">
-                          {Math.round(cat.fullness)}%
+                          {Math.round(catProfile.fullness)}%
                         </span>
                       </div>
                       <div className="h-3 rounded-full bg-black/8 dark:bg-white/10 overflow-hidden">
                         <div
                           className="h-full rounded-full bg-amber-500 transition-all duration-300"
-                          style={{ width: `${Math.min(100, Math.max(0, cat.fullness))}%` }}
+                          style={{ width: `${Math.min(100, Math.max(0, catProfile.fullness))}%` }}
                         />
                       </div>
                     </div>
@@ -3499,13 +3399,13 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                           {isEn ? 'Happiness' : 'ความสุข'}
                         </span>
                         <span className="text-[16px] font-mono-num tabular-nums font-bold text-[#1A1A1A] dark:text-white">
-                          {Math.round(cat.happiness)}%
+                          {Math.round(catProfile.happiness)}%
                         </span>
                       </div>
                       <div className="h-3 rounded-full bg-black/8 dark:bg-white/10 overflow-hidden">
                         <div
                           className="h-full rounded-full bg-[#2F6B4F] transition-all duration-300"
-                          style={{ width: `${Math.min(100, Math.max(0, cat.happiness))}%` }}
+                          style={{ width: `${Math.min(100, Math.max(0, catProfile.happiness))}%` }}
                         />
                       </div>
                     </div>
@@ -3642,20 +3542,33 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           );
         }
 
-        // Family Goal Cat Modal
+        // Family Goal Cat Modal (Unified with GoalsView & CatSanctuaryView)
         const fg = (familyRoom?.sharedGoals || []).find((g) => g.id === dashboardCatModal.goalId);
         if (!fg) return null;
-        const coatMeta = getCatCoatMeta(fg.catCoat);
-        const isPending = fg.currentTotal <= 0;
-        const catDisplayName =
-          fg.catName?.trim() || (isEn ? coatMeta.defaultNameEn : coatMeta.defaultNameTh);
+        const dimMeta = DIMENSION_MAP[fg.dimension] || DIMENSION_MAP.relationships;
         const coopStats = familyRoom ? getRoomCoopStats(familyRoom) : null;
         const fgCare = coopStats?.sharedCatCare?.[getFamilyGoalCatCareKey(fg.id)];
         const fgStats = computeCoopGoalCatStats(fg, fgCare);
-        const fgAgeStage = getCatAgeStageFromProgress(fgStats.growthProgress);
+        const fgProfile = resolveFamilyGoalCatDisplayProfile({
+          goal: fg,
+          care: fgCare,
+          isEn,
+        });
+        const isPending = fgProfile.locked;
+        const catDisplayName = fgProfile.name;
         const totalPct = fgStats.progressPct;
-        const level = fgStats.level;
-        const stage = fgStats.stage;
+
+        const handleCareDashboardFamilyCat = async (action: 'pet' | 'treat') => {
+          if (!onCareFamilyGoalCat || familyCatBusy) return;
+          setFamilyCatBusy(true);
+          setFamilyCatAnim(action === 'treat' ? 'eating' : 'jumping');
+          try {
+            await onCareFamilyGoalCat(fg.id, action);
+          } finally {
+            setFamilyCatBusy(false);
+            window.setTimeout(() => setFamilyCatAnim('idle'), 950);
+          }
+        };
 
         return (
           <div
@@ -3666,74 +3579,130 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             onClick={() => setDashboardCatModal(null)}
           >
             <div
-              className="w-full max-w-md max-h-[88vh] overflow-y-auto rounded-3xl bg-white dark:bg-[#17211C] border border-amber-500/30 shadow-2xl p-5 space-y-4"
+              className="w-full max-w-md max-h-[88vh] overflow-y-auto rounded-3xl bg-white dark:bg-[#17211C] border border-black/10 dark:border-white/15 shadow-2xl p-5 space-y-4"
               onClick={(e) => e.stopPropagation()}
             >
+              {/* Header: Name + Lv/Bond Badge + Breed/Dimension + Family Tag + Close X */}
               <div className="flex items-start justify-between gap-3">
-                <div className="min-w-0 flex-1">
+                <div className="min-w-0 flex-1 space-y-0.5">
                   <div className="flex flex-wrap items-center gap-1.5">
                     <h3 className="text-base font-bold text-[#1A2620] dark:text-[#EDF2EE] break-words">
                       {isPending
                         ? isEn
-                          ? 'Pending Family Cat (?)'
-                          : 'รอเปิดตัวน้องแมวครอบครัว (?)'
+                          ? 'Mystery Family Cat'
+                          : 'น้องแมวปริศนา (รอเปิดตัว)'
                         : catDisplayName}
                     </h3>
                     {!isPending && (
-                      <span className="px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-800 dark:text-amber-300 text-xs font-semibold font-mono-num">
-                        Lv.{level}
+                      <span className="px-2 py-0.5 rounded-full bg-[var(--accent-soft)] text-[var(--accent)] dark:text-[var(--accent-dark-text)] text-xs font-semibold font-mono-num">
+                        {isEn
+                          ? `${fgProfile.levelLabel} · ${fgProfile.bondXp} Bond`
+                          : `${fgProfile.levelLabel} · ${fgProfile.bondXp} แต้มความผูกพัน`}
                       </span>
                     )}
                   </div>
-                  <p className="text-xs text-[#5E6B63] dark:text-[#98A69D] mt-0.5 break-words">
-                    🏠 {isEn ? 'Family Co-op Goal' : 'เป้าหมายร่วมครอบครัว'} ·{' '}
-                    {isEn ? `By ${fg.createdByName}` : `สร้างโดย ${fg.createdByName}`}
+                  <p className="text-xs text-[#5E6B63] dark:text-[#98A69D] break-words">
+                    {isPending
+                      ? isEn
+                        ? 'Log the first family step to welcome this cat to the shared park.'
+                        : 'ช่วยกันบันทึกความคืบหน้าครั้งแรก เพื่อรับน้องเข้าสวนส่วนกลาง'
+                      : `${fgProfile.coatShortLabel} · ${
+                          isEn ? dimMeta.labelEn : dimMeta.labelTh
+                        }`}
                   </p>
+                  <div className="inline-flex items-center gap-1 text-[11px] font-medium text-amber-800 dark:text-amber-300 pt-0.5">
+                    <span>🏠</span>
+                    <span>
+                      {isEn ? 'Family Co-op Goal' : 'เป้าหมายร่วมครอบครัว'} ·{' '}
+                      {isEn ? `By ${fg.createdByName}` : `สร้างโดย ${fg.createdByName}`}
+                    </span>
+                  </div>
                 </div>
                 <button
                   type="button"
                   onClick={() => setDashboardCatModal(null)}
                   aria-label={isEn ? 'Close' : 'ปิด'}
-                  className="w-9 h-9 rounded-xl bg-[#F3F0E9] dark:bg-white/10 text-[#1A2620] dark:text-[#EDF2EE] flex items-center justify-center shrink-0 hover:bg-black/10 dark:hover:bg-white/20 transition-colors"
+                  className="w-9 h-9 rounded-xl bg-[#F3F0E9] dark:bg-white/10 text-[#1A2620] dark:text-[#EDF2EE] flex items-center justify-center shrink-0 hover:bg-black/10 dark:hover:bg-white/20 transition-colors cursor-pointer"
                 >
                   <X className="w-4 h-4" />
                 </button>
               </div>
 
-              <div className="rounded-2xl bg-[#FDF9F0] dark:bg-[#1F1A12] border border-amber-500/20 p-4 flex flex-col items-center justify-center gap-2">
-                <div className="w-28 h-28 flex items-center justify-center">
-                  <CatSvg
-                    coat={coatMeta.id}
-                    stage={stage}
-                    progressPercent={isPending ? undefined : fgStats.growthProgress}
-                    bodyScore={fgStats.bodyScore}
-                    fullness={fgStats.fullness}
-                    thin={fgStats.isHungry}
-                    locked={isPending}
-                    variantSeed={fg.id}
+              {/* Cat Artwork + Age Stage & Body Condition Caption */}
+              <div className="rounded-2xl bg-[#FAF8F4] dark:bg-[#101814] border border-black/6 dark:border-white/8 pt-5 pb-4 px-4 flex flex-col items-center justify-center gap-2 overflow-visible">
+                <div className="w-28 h-28 flex items-end justify-center overflow-visible">
+                  <UnifiedCatAvatar
+                    profile={fgProfile}
+                    animState={isPending ? 'idle' : familyCatAnim}
                     fillHeight
+                    language={state.language}
                   />
                 </div>
-                <div className="text-xs font-medium text-[#7A5E48] dark:text-[#C8B7A6]">
+                <div className="text-xs font-medium text-[#5E6B63] dark:text-[#98A69D] text-center">
                   {isPending
                     ? isEn
                       ? 'Log the first family step to reveal this cat!'
                       : 'ช่วยกันบันทึกก้าวแรกของบ้านเพื่อเปิดตัวน้อง!'
-                    : `${isEn ? coatMeta.nameEn : coatMeta.nameTh} · ${
-                        isEn ? fgAgeStage.labelEn : fgAgeStage.labelTh
-                      }${fgAgeStage.hasCrown ? ' 👑' : ''}`}
+                    : `${isEn ? fgProfile.ageStage.labelEn : fgProfile.ageStage.labelTh} (${fgStats.growthProgress}%)${
+                        fgProfile.ageStage.hasCrown ? ' 👑' : ''
+                      } · ${fgProfile.bodyConditionLabel} (${fgProfile.bodyScore}/100)`}
                 </div>
               </div>
 
-              <div className="rounded-2xl bg-[#FAF8F4] dark:bg-white/5 border border-black/8 dark:border-white/10 p-3 space-y-1.5">
+              {/* Fullness & Happiness Bars Side-by-Side */}
+              {!isPending && (
+                <div className="grid grid-cols-2 gap-2.5">
+                  <div className="rounded-xl bg-[#FAF8F4] dark:bg-white/5 border border-black/6 dark:border-white/10 p-2.5 space-y-1">
+                    <div className="flex items-center justify-between text-xs">
+                      <span className="text-[#5E6B63] dark:text-[#98A69D]">
+                        {isEn ? 'Fullness' : 'ความอิ่ม'}
+                      </span>
+                      <span className="font-mono-num font-semibold text-[#1A2620] dark:text-[#EDF2EE]">
+                        {fgStats.fullness}%
+                      </span>
+                    </div>
+                    <div className="h-2 rounded-full bg-black/8 dark:bg-white/10 overflow-hidden">
+                      <div
+                        className={`h-full rounded-full transition-all ${
+                          fgStats.isHungry ? 'bg-rose-500' : 'bg-amber-500'
+                        }`}
+                        style={{ width: `${Math.min(100, Math.max(0, fgStats.fullness))}%` }}
+                      />
+                    </div>
+                  </div>
+                  <div className="rounded-xl bg-[#FAF8F4] dark:bg-white/5 border border-black/6 dark:border-white/10 p-2.5 space-y-1">
+                    <div className="flex items-center justify-between text-xs">
+                      <span className="text-[#5E6B63] dark:text-[#98A69D]">
+                        {isEn ? 'Happiness' : 'ความสุข'}
+                      </span>
+                      <span className="font-mono-num font-semibold text-[#1A2620] dark:text-[#EDF2EE]">
+                        {fgStats.happiness}%
+                      </span>
+                    </div>
+                    <div className="h-2 rounded-full bg-black/8 dark:bg-white/10 overflow-hidden">
+                      <div
+                        className="h-full rounded-full bg-[#2F6B4F] transition-all"
+                        style={{ width: `${Math.min(100, Math.max(0, fgStats.happiness))}%` }}
+                      />
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {/* Linked Goal Card */}
+              <div className="rounded-2xl bg-[#F5F8F6] dark:bg-[#122019] border border-[#2F6B4F]/15 p-3 space-y-1.5">
+                <div className="text-[11px] font-medium text-[#5E6B63] dark:text-[#98A69D]">
+                  {isEn ? 'Linked Goal' : 'เป้าหมายที่ดูแลอยู่'}
+                </div>
                 <div className="text-xs font-semibold text-[#1A2620] dark:text-[#EDF2EE] break-words">
                   🎯 {fg.title}
                 </div>
                 <div className="flex items-center justify-between gap-2 text-xs text-[#5E6B63] dark:text-[#98A69D]">
                   <span className="font-mono-num">
-                    {fg.currentTotal.toLocaleString()}/{fg.targetTotal.toLocaleString()} {fg.unit}
+                    {fg.currentTotal.toLocaleString(locale)}/{fg.targetTotal.toLocaleString(locale)}{' '}
+                    {fg.unit} ({totalPct}%)
                   </span>
-                  <span className="font-mono-num font-semibold text-amber-700 dark:text-amber-300">
+                  <span className="font-mono-num font-semibold text-[#2F6B4F] dark:text-[#7AC49D]">
                     {totalPct}%
                   </span>
                 </div>
@@ -3746,13 +3715,46 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 />
               </div>
 
-              <button
-                type="button"
-                onClick={() => setDashboardCatModal(null)}
-                className="w-full min-h-[42px] px-4 py-2 rounded-xl bg-[#F3F0E9] dark:bg-white/10 text-xs font-semibold text-[#1A2620] dark:text-[#EDF2EE]"
-              >
-                {isEn ? 'Close' : 'ปิดหน้าต่าง'}
-              </button>
+              {/* Pet & Feed Actions (matching Personal Cat Modal & GoalsView) */}
+              {!isPending && onCareFamilyGoalCat ? (
+                <div className="flex flex-wrap items-center gap-2 pt-1">
+                  <button
+                    type="button"
+                    disabled={familyCatBusy}
+                    onClick={() => void handleCareDashboardFamilyCat('pet')}
+                    className="flex-1 min-h-[42px] px-3.5 py-2 rounded-xl bg-[var(--accent)] hover:bg-[var(--accent-hover)] disabled:opacity-55 text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                  >
+                    <Heart className="w-3.5 h-3.5 fill-current shrink-0" />
+                    <span>{isEn ? 'Pet Cat' : 'ลูบหัว'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={familyCatBusy}
+                    onClick={() => void handleCareDashboardFamilyCat('treat')}
+                    title={
+                      isEn
+                        ? `Feed using shared treats (-${FAMILY_PARK_TREAT_COST})`
+                        : `ป้อนอาหารจากคลังขนมส่วนกลาง (-${FAMILY_PARK_TREAT_COST})`
+                    }
+                    className="flex-1 min-h-[42px] px-3.5 py-2 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 disabled:opacity-55 text-amber-800 dark:text-amber-300 border border-amber-500/30 text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                  >
+                    <Fish className="w-3.5 h-3.5 shrink-0" />
+                    <span>
+                      {isEn
+                        ? `Feed (${sharedTreats.toLocaleString(locale)})`
+                        : `ป้อนอาหาร (${sharedTreats.toLocaleString(locale)})`}
+                    </span>
+                  </button>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setDashboardCatModal(null)}
+                  className="w-full min-h-[42px] px-4 py-2 rounded-xl bg-[#F3F0E9] dark:bg-white/10 text-xs font-semibold text-[#1A2620] dark:text-[#EDF2EE]"
+                >
+                  {isEn ? 'Close' : 'ปิดหน้าต่าง'}
+                </button>
+              )}
             </div>
           </div>
         );

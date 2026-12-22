@@ -2,6 +2,9 @@ import {
   MOOD_META,
   formatLocalDateKey,
 } from '../data/dimensions';
+import { isActivePersonalGoal } from './goalPeriod';
+import { doesEntryOccurOnDate, isEntryDoneOnDate } from './recurrence';
+import { getEffectiveDailyHealthMetrics } from './journalMetrics';
 import type {
   AppLanguage,
   BuJoEntry,
@@ -171,19 +174,24 @@ export function computeWeekendWeeklySummary(params: {
     true
   )}`;
 
-  // 1. Entries & journaling consistency
+  // 1. Entries & journaling consistency (supports recurring tasks via doesEntryOccurOnDate & isEntryDoneOnDate)
   const entriesByDate = new Map<string, BuJoEntry[]>();
   let totalEntriesCount = 0;
   let completedTasksCount = 0;
-  for (const entry of allEntries) {
-    if (!weekDateSet.has(entry.date)) continue;
-    totalEntriesCount += 1;
-    if ((entry.type === 'task' || entry.type === 'priority') && entry.status === 'done') {
-      completedTasksCount += 1;
+  for (const dk of weekDates) {
+    const dayList: BuJoEntry[] = [];
+    for (const entry of allEntries) {
+      if (entry.status === 'canceled') continue;
+      if (!doesEntryOccurOnDate(entry, dk)) continue;
+      dayList.push(entry);
+      totalEntriesCount += 1;
+      if ((entry.type === 'task' || entry.type === 'priority') && isEntryDoneOnDate(entry, dk)) {
+        completedTasksCount += 1;
+      }
     }
-    const list = entriesByDate.get(entry.date) || [];
-    list.push(entry);
-    entriesByDate.set(entry.date, list);
+    if (dayList.length > 0) {
+      entriesByDate.set(dk, dayList);
+    }
   }
 
   let activeDaysCount = 0;
@@ -210,7 +218,7 @@ export function computeWeekendWeeklySummary(params: {
 
   weekDates.forEach((dk, idx) => {
     const log = dailyLogs[dk];
-    const hcRec = healthData?.recordsByDate?.[dk];
+    const health = getEffectiveDailyHealthMetrics(dk, dailyLogs, healthData);
     const dayEntries = entriesByDate.get(dk) || [];
 
     if (dayEntries.length > 0 || hasMeaningfulDailyLog(log)) {
@@ -232,13 +240,8 @@ export function computeWeekendWeeklySummary(params: {
       if (mood >= 4) happyMoodDaysCount += 1;
     }
 
-    // Sleep (prefer manual/daily log, fallback to local Health Connect record)
-    const rawSleep =
-      typeof log?.sleepHours === 'number' && log.sleepHours > 0
-        ? log.sleepHours
-        : typeof hcRec?.sleepHours === 'number' && hcRec.sleepHours > 0
-        ? hcRec.sleepHours
-        : null;
+    // Sleep (Single Source of Truth: Health Connect -> DailyTrackerLog fallback)
+    const rawSleep = health.sleepHours;
     if (rawSleep !== null && rawSleep <= 24) {
       sleepValues.push(rawSleep);
       if (rawSleep >= 7) {
@@ -256,20 +259,14 @@ export function computeWeekendWeeklySummary(params: {
       }
     }
 
-    // Steps (strictly on-device)
-    const rawSteps = Math.max(
-      typeof log?.googleFitSteps === 'number' ? log.googleFitSteps : 0,
-      typeof hcRec?.steps === 'number' ? hcRec.steps : 0
-    );
+    // Steps (strictly on-device, unified via getEffectiveDailyHealthMetrics)
+    const rawSteps = health.stepsOrZero;
     if (rawSteps > 0) {
       stepsByDayIdx.push({ idx, dateObj: weekDateObjs[idx], steps: rawSteps });
     }
 
-    // Workout minutes (strictly on-device)
-    const rawWorkout = Math.max(
-      typeof log?.workoutMinutes === 'number' ? log.workoutMinutes : 0,
-      typeof hcRec?.workoutMinutes === 'number' ? hcRec.workoutMinutes : 0
-    );
+    // Workout minutes (strictly on-device, unified via getEffectiveDailyHealthMetrics)
+    const rawWorkout = health.workoutMinutesOrZero;
     if (rawWorkout > 0) {
       totalWorkoutMinutes += rawWorkout;
     }
@@ -281,11 +278,11 @@ export function computeWeekendWeeklySummary(params: {
   ).length;
   const catFeedingsCount = Math.max(dailyCatFeedingsSum, catsFedThisWeekFallback);
 
-  // Top progressing goal this week
+  // Top progressing goal this week (active personal goals only, matching WeeklyInsightsModule)
   let topGoal: TopWeeklyGoalSummary | null = null;
   let goalsProgressedCount = 0;
 
-  for (const goal of goals) {
+  for (const goal of goals.filter(isActivePersonalGoal)) {
     let weeklyDelta = 0;
     let daysLogged = 0;
     for (const dk of weekDates) {
