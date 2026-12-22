@@ -519,6 +519,7 @@ export interface FamilyMemberProfile {
   uid: string;
   displayName: string;
   avatarEmoji: string;
+  memberColor?: string;
   role: FamilyMemberRole;
   status?: FamilyMemberApprovalStatus;
   joinedAt: string;
@@ -732,6 +733,7 @@ export interface AppState {
   pendingFamilyJoin?: PendingFamilyJoinState | null;
   familyPrivacy?: FamilyPrivacySettings;
   familyAvatarEmoji?: string;
+  familyMemberColor?: string;
   localFamilyRoom?: FamilyRoom | null;
   snoozedGoalsUntil?: Record<string, string>; // goalId or `family:${id}` -> YYYY-MM-DD (logical tomorrow)
   pendingUnlockCatIds?: string[]; // Queue of newly unlocked cat IDs waiting for the Gift Box Reveal Modal

@@ -6118,6 +6118,14 @@ export function useJournalStore() {
     }));
   }, []);
 
+  const setFamilyMemberColor = useCallback((colorHex: string) => {
+    const trimmed = String(colorHex || '').trim();
+    setState((prev) => ({
+      ...prev,
+      familyMemberColor: trimmed ? trimmed.slice(0, 24) : undefined,
+    }));
+  }, []);
+
   const setFamilyRoomLink = useCallback((roomId?: string, inviteCode?: string) => {
     setState((prev) => ({
       ...prev,
@@ -6412,6 +6420,7 @@ export function useJournalStore() {
     awardCoopGoalTreats,
     spendSharedTreats,
     setFamilyAvatarEmoji,
+    setFamilyMemberColor,
     setFamilyRoomLink,
     setPendingFamilyJoin,
     setLocalFamilyRoom,

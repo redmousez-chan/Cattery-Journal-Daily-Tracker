@@ -40,6 +40,7 @@ export class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoun
   }
 
   override componentDidCatch(error: Error, info: React.ErrorInfo): void {
+    console.error('[ErrorBoundary]', error, info?.componentStack);
     const firstStackLine =
       (info?.componentStack || '')
         .split('\n')
@@ -140,7 +141,7 @@ export class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoun
         ? this.props.language === 'en'
         : typeof document !== 'undefined' && document.documentElement.lang === 'en';
 
-    const debugErrorBox = (
+    const debugErrorBox = import.meta.env.DEV ? (
       <div className="mt-2 rounded-xl bg-black/[0.04] dark:bg-white/[0.06] border border-black/10 dark:border-white/10 p-2.5 text-left font-mono text-[11px] text-rose-700 dark:text-rose-300 break-words space-y-1">
         <div className="font-semibold text-[10px] uppercase tracking-wider text-[#5E6B63] dark:text-[#98A69D]">
           Error Details
@@ -152,7 +153,7 @@ export class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoun
           </div>
         )}
       </div>
-    );
+    ) : null;
 
     if (this.props.variant === 'section') {
       return (

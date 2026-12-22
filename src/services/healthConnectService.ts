@@ -163,9 +163,9 @@ export async function requestHealthConnectPermissions(): Promise<HealthConnectPe
       deniedTypes: [],
       errorCode: 'not_android_native',
       messageTh:
-        'การเชื่อมต่อ Health Connect อัตโนมัติทำงานบนแอป Android (.apk) โดยเก็บข้อมูลสุขภาพดิบไว้เฉพาะในเครื่อง ส่วนความคืบหน้าเป้าหมายและบันทึกไดอารี่ที่คุณกดบันทึกจะซิงก์ผ่าน Cloud ได้ตามปกติค่ะ',
+        'การเชื่อมต่อ Health Connect อัตโนมัติทำงานบนแอป Android โดยเก็บข้อมูลสุขภาพดิบไว้เฉพาะในเครื่อง ส่วนความคืบหน้าเป้าหมายและบันทึกไดอารี่ที่คุณกดบันทึกจะซิงก์ผ่านระบบคลาวด์ได้ตามปกติค่ะ',
       messageEn:
-        'Automatic Health Connect sync runs inside the Android (.apk) app and keeps raw health data on-device only. Goal progress and saved diary notes still sync via Cloud.',
+        'Automatic Health Connect sync runs inside the Android app and keeps raw health data on-device only. Goal progress and saved diary notes still sync via Cloud.',
     };
   }
 
@@ -208,7 +208,8 @@ export async function requestHealthConnectPermissions(): Promise<HealthConnectPe
         : 'Health Connect read permissions were not granted. Please allow Steps, Sleep, and Workouts access.',
     };
   } catch (err) {
-    const detail = err instanceof Error ? err.message : '';
+    console.error('[HealthConnect] requestHealthConnectPermissions failed', err);
+    const detail = import.meta.env.DEV && err instanceof Error ? err.message : '';
     return {
       granted: false,
       isNativeAndroid: true,
@@ -483,9 +484,9 @@ export async function syncHealthConnectData(options?: {
       authorizedTypes: [],
       errorCode: 'not_android_native',
       messageTh:
-        'การซิงก์อัตโนมัติผ่าน Health Connect รองรับในแอป Android (.apk) และเก็บข้อมูลสุขภาพดิบเฉพาะในเครื่อง เพื่อความปลอดภัยตามนโยบาย Google Play — สามารถนำเข้าไฟล์หรือบันทึกสรุปลงไดอารี่เพื่อซิงก์ข้ามเครื่องได้ค่ะ',
+        'การซิงก์อัตโนมัติผ่าน Health Connect รองรับในแอป Android และเก็บข้อมูลสุขภาพดิบเฉพาะในเครื่อง เพื่อความปลอดภัยตามนโยบาย Google Play — สามารถนำเข้าไฟล์หรือบันทึกสรุปลงไดอารี่เพื่อซิงก์ข้ามเครื่องได้ค่ะ',
       messageEn:
-        'Automatic Health Connect sync runs inside the Android (.apk) app and keeps raw health records strictly on-device per Google Play policy. Goal progress and saved diary summaries sync across devices.',
+        'Automatic Health Connect sync runs inside the Android app and keeps raw health records strictly on-device per Google Play policy. Goal progress and saved diary summaries sync across devices.',
     };
   }
 
@@ -646,7 +647,8 @@ export async function syncHealthConnectData(options?: {
           : 'Connected to Health Connect (no steps, sleep, or workout records found in the past 7 days yet).',
     };
   } catch (err) {
-    const detail = err instanceof Error ? err.message : '';
+    console.error('[HealthConnect] syncHealthConnectData failed', err);
+    const detail = import.meta.env.DEV && err instanceof Error ? err.message : '';
     return {
       ok: false,
       isNativeAndroid: true,

@@ -400,6 +400,7 @@ export default function App() {
     setCloudSyncMeta,
     updateFamilyPrivacy,
     setFamilyAvatarEmoji,
+    setFamilyMemberColor,
     setFamilyRoomLink,
     setPendingFamilyJoin,
     setLocalFamilyRoom,
@@ -1420,6 +1421,8 @@ export default function App() {
     [state.familyPrivacy]
   );
   const effectiveFamilyAvatar = state.familyAvatarEmoji || '🐱';
+  const effectiveFamilyMemberColor =
+    state.familyMemberColor || activeFamilyRoom?.members?.[effectiveFamilyUid]?.memberColor;
 
   const buildCurrentMemberProfile = useCallback(
     (role: 'owner' | 'member' = 'member'): FamilyMemberProfile => {
@@ -1433,6 +1436,7 @@ export default function App() {
           cloudUser?.displayName ||
           (state.language === 'en' ? 'Me' : 'ฉัน'),
         avatarEmoji: effectiveFamilyAvatar,
+        ...(effectiveFamilyMemberColor ? { memberColor: effectiveFamilyMemberColor } : {}),
         role,
         joinedAt: new Date().toISOString(),
         todayDate: logicalDay,
@@ -1451,6 +1455,7 @@ export default function App() {
     [
       cloudUser?.displayName,
       effectiveFamilyAvatar,
+      effectiveFamilyMemberColor,
       effectiveFamilyPrivacy,
       effectiveFamilyUid,
       state.cats,
@@ -1712,6 +1717,7 @@ export default function App() {
       roomId: activeFamilyRoom.roomId,
       displayName: nextProfile.displayName,
       avatarEmoji: nextProfile.avatarEmoji,
+      memberColor: nextProfile.memberColor || '',
       todayDate: nextProfile.todayDate,
       todayMoodScore: nextProfile.todayMoodScore,
       todayMoodLabel: nextProfile.todayMoodLabel,
@@ -3108,8 +3114,8 @@ export default function App() {
           showActionToast(
             state.language === 'en' ? 'Cloud Sync Paused (Demo Mode)' : 'ระงับการซิงก์ Cloud ชั่วคราว (โหมดจำลอง)',
             state.language === 'en'
-              ? 'Demo data will never overwrite your real Cloud Firestore account.'
-              : 'ระบบป้องกันไม่ให้ข้อมูลจำลองเขียนทับบัญชี Cloud จริงของคุณ'
+              ? 'Demo data will never overwrite your real Cloud account.'
+              : 'ระบบป้องกันไม่ให้ข้อมูลจำลองเขียนทับบัญชีคลาวด์จริงของคุณ'
           );
         }
         return;
@@ -3415,10 +3421,12 @@ export default function App() {
             const rawMsg =
               err instanceof Error ? err.message : String(err || 'Google Sign-In failed');
             const formatted = formatFirebaseAuthError(err, state.language === 'en');
-            const baseMessage = formatted.detail || rawMsg;
-            const diagMessage = baseMessage.includes(GOOGLE_WEB_CLIENT_ID)
-              ? baseMessage
-              : `${baseMessage}\nwebClientId: ${GOOGLE_WEB_CLIENT_ID}`;
+            const baseMessage = formatted.detail || (import.meta.env.DEV ? rawMsg : '');
+            const diagMessage = import.meta.env.DEV
+              ? baseMessage.includes(GOOGLE_WEB_CLIENT_ID)
+                ? baseMessage
+                : `${baseMessage}\nwebClientId: ${GOOGLE_WEB_CLIENT_ID}`
+              : baseMessage;
             console.error('[CatteryAuth] Google Sign-In dialog error', {
               code,
               webClientId: GOOGLE_WEB_CLIENT_ID,
@@ -3446,7 +3454,7 @@ export default function App() {
           setCloudSyncError(`${formattedSync.title} — ${formattedSync.detail}`);
           console.warn('[CatterySync] Google Sign-In succeeded, but post-login Cloud Sync failed', {
             uid: profile.uid,
-            email: profile.email,
+            ...(import.meta.env.DEV ? { email: profile.email } : {}),
             code: formattedSync.code,
             rawError: formattedSync.rawError,
             syncErr,
@@ -5250,6 +5258,8 @@ export default function App() {
               setOnboardingOpen(true);
             }}
             onLogFamilyGoalProgress={(goalId, delta) => handleLogFamilyGoalProgress(goalId, delta)}
+            sharedTreats={state.sharedTreats ?? 0}
+            onCareFamilyGoalCat={handleCareFamilyGoalCat}
             onSendFamilyCheer={handleSendFamilyCheer}
             onImportHealthConnect={applyHealthConnectImport}
             onSetHealthConnectSettings={setHealthConnectSettings}
@@ -5391,7 +5401,12 @@ export default function App() {
             onTogglePlaceRoomItem={togglePlaceCatRoomItem}
             onTogglePlaceParkItem={togglePlaceCatParkItem}
             onEditGoal={openEditGoal}
-            onNavigateGoals={navigateToSpecificGoal}
+            onNavigateGoals={(goalId) => {
+              if (goalId && activeFamilyRoom?.sharedGoals.some((fg) => fg.id === goalId)) {
+                setGoalsScopeView('family');
+              }
+              navigateToSpecificGoal(goalId);
+            }}
             onOpenOnboarding={openOnboarding}
             onBindGoalToCat={bindGoalToCat}
             onShareCat={(cat) => setSharePayload({ mode: 'cat', cat })}
@@ -6881,6 +6896,7 @@ export default function App() {
         }
         onUpdateUserName={updateUserName}
         onChangeFamilyAvatar={setFamilyAvatarEmoji}
+        onChangeFamilyColor={setFamilyMemberColor}
         onUpdateFamilyPrivacy={updateFamilyPrivacy}
         onAddLocalMember={handleAddLocalFamilyMember}
         onCreateFamilyRoom={handleCreateFamilyRoom}
@@ -7364,7 +7380,9 @@ export default function App() {
             </h3>
             <p
               id="auth-error-dialog-msg"
-              className="text-xs leading-relaxed text-[#2C3A32] dark:text-[#D9E3DD] break-words whitespace-pre-wrap bg-rose-500/5 border border-rose-500/15 rounded-xl p-3 font-mono"
+              className={`text-xs leading-relaxed text-[#2C3A32] dark:text-[#D9E3DD] break-words whitespace-pre-wrap bg-rose-500/5 border border-rose-500/15 rounded-xl p-3 ${
+                import.meta.env.DEV ? 'font-mono' : ''
+              }`}
             >
               {authErrorDialog.message}
             </p>

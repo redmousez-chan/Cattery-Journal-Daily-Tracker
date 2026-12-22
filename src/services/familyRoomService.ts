@@ -29,6 +29,7 @@ import {
   type CloudUserProfile,
   type FirestoreErrorInfo,
 } from './firebaseCloudSync';
+import { normalizeMemberColorHex } from '../utils/familyMemberColors';
 import type {
   CatCoat,
   FamilyCheerMessage,
@@ -148,54 +149,59 @@ function logAndThrowFamilyFirestoreError(
     error: rawMessage,
     authInfo: {
       userId: currentUser?.uid,
-      email: currentUser?.email,
+      ...(import.meta.env.DEV ? { email: currentUser?.email } : {}),
       emailVerified: currentUser?.emailVerified,
       isAnonymous: currentUser?.isAnonymous,
       tenantId: currentUser?.tenantId,
       providerInfo:
         currentUser?.providerData?.map((provider) => ({
           providerId: provider.providerId,
-          email: provider.email,
+          ...(import.meta.env.DEV ? { email: provider.email } : {}),
         })) || [],
     },
     operationType,
     path,
   };
-  console.error('Firestore Error: ', JSON.stringify(errInfo));
+  console.error('Firestore Error: ', JSON.stringify(errInfo), {
+    projectId: activeCfg.projectId,
+    databaseId: activeCfg.databaseId,
+  });
 
+  const isDev = Boolean(import.meta.env.DEV);
   const diag = `โปรเจกต์: ${activeCfg.projectId || '-'} · DB: ${activeCfg.databaseId}`;
   const rawSuffix = rawMessage ? ` | ${rawMessage.slice(0, 180)}` : '';
+  const devTail = isDev ? ` [${code}]${rawSuffix} (${diag})` : '';
 
   if (code === 'permission-denied') {
     const verifyHint =
       currentUser && !currentUser.emailVerified
-        ? ' (อีเมลยังไม่ได้ยืนยัน emailVerified=false)'
+        ? ' (กรุณายืนยันอีเมลของบัญชี Google ก่อนใช้งาน)'
         : '';
     const detail = extraHintTh
       ? `${extraHintTh}`
-      : 'ติดสิทธิ์ Firestore Security Rules หรือบัญชี Google ยังไม่มีสิทธิ์เขียน';
-    throw new Error(`${actionTh} [${code}]${verifyHint} — ${detail}${rawSuffix} (${diag})`);
+      : 'ยังไม่มีสิทธิ์ดำเนินการนี้ กรุณาตรวจสอบการเข้าสู่ระบบแล้วลองใหม่อีกครั้ง';
+    throw new Error(`${actionTh}${verifyHint} — ${detail}${devTail}`);
   }
 
   if (code === 'not-found') {
     throw new Error(
-      `${actionTh} [${code}] — ไม่พบฐานข้อมูล Firestore หรือเอกสารปลายทาง${rawSuffix} (${diag})`
+      `${actionTh} — ไม่พบข้อมูลที่ต้องการบนเซิร์ฟเวอร์ กรุณาลองใหม่อีกครั้ง${devTail}`
     );
   }
 
   if (code === 'unavailable' || code === 'deadline-exceeded') {
     throw new Error(
-      `${actionTh} [${code}] — ไม่สามารถเชื่อมต่อคลาวด์ได้ กรุณาตรวจสอบอินเทอร์เน็ตแล้วลองใหม่อีกครั้ง${rawSuffix} (${diag})`
+      `${actionTh} — ไม่สามารถเชื่อมต่อเซิร์ฟเวอร์ได้ กรุณาตรวจสอบอินเทอร์เน็ตแล้วลองใหม่อีกครั้ง${devTail}`
     );
   }
 
   if (code === 'unauthenticated') {
     throw new Error(
-      `${actionTh} [${code}] — เซสชัน Google หมดอายุ กรุณาออกจากระบบแล้วเข้าสู่ระบบใหม่${rawSuffix} (${diag})`
+      `${actionTh} — เซสชัน Google หมดอายุ กรุณาออกจากระบบแล้วเข้าสู่ระบบใหม่${devTail}`
     );
   }
 
-  throw new Error(`${actionTh} [${code}]${rawSuffix} (${diag})`);
+  throw new Error(`${actionTh} กรุณาลองใหม่อีกครั้ง${devTail}`);
 }
 
 export function generateRoomId(): string {
@@ -253,6 +259,10 @@ function sanitizeMemberProfile(profile: FamilyMemberProfile): FamilyMemberProfil
     privacy,
     lastActiveAt: profile.lastActiveAt || new Date().toISOString(),
   };
+  const safeColor = normalizeMemberColorHex(profile.memberColor);
+  if (safeColor) {
+    clean.memberColor = safeColor;
+  }
   if (privacy.shareMood) {
     if (profile.todayDate) clean.todayDate = profile.todayDate;
     if (profile.todayMoodScore) clean.todayMoodScore = profile.todayMoodScore;
@@ -364,8 +374,11 @@ export async function createCloudFamilyRoom(
 ): Promise<FamilyRoom> {
   if (!db) {
     const activeCfg = getActiveFirebaseConfig();
+    console.error('[FamilyRoom] Cloud database unavailable:', activeCfg);
     throw new Error(
-      `ยังไม่ได้เชื่อมต่อฐานข้อมูล Firebase Firestore (โปรเจกต์: ${activeCfg.projectId || '-'} · DB: ${activeCfg.databaseId})`
+      import.meta.env.DEV
+        ? `ยังไม่ได้เชื่อมต่อระบบคลาวด์ (โปรเจกต์: ${activeCfg.projectId || '-'} · DB: ${activeCfg.databaseId})`
+        : 'ไม่สามารถเชื่อมต่อเซิร์ฟเวอร์ได้ในขณะนี้ กรุณาลองใหม่อีกครั้ง'
     );
   }
   const cleanName = roomName.trim().slice(0, 80) || 'บ้านแมวของเรา';
@@ -445,10 +458,17 @@ export async function createCloudFamilyRoom(
     const verifiedInvite = await getDocFromServer(doc(db, FAMILY_INVITES_COLLECTION, inviteCode));
     if (!verifiedInvite.exists()) {
       const activeCfg = getActiveFirebaseConfig();
+      console.error('[FamilyRoom] Invite verification missing on server:', {
+        inviteCode,
+        projectId: activeCfg.projectId,
+        databaseId: activeCfg.databaseId,
+      });
       throw new Error(
-        `บันทึกรหัสเชิญ "${inviteCode}" ลงคลาวด์ไม่สมบูรณ์ กรุณาลองใหม่อีกครั้ง (โปรเจกต์: ${
-          activeCfg.projectId || '-'
-        } · DB: ${activeCfg.databaseId})`
+        import.meta.env.DEV
+          ? `บันทึกรหัสเชิญ "${inviteCode}" ลงระบบคลาวด์ไม่สมบูรณ์ กรุณาลองใหม่อีกครั้ง (โปรเจกต์: ${
+              activeCfg.projectId || '-'
+            } · DB: ${activeCfg.databaseId})`
+          : `บันทึกรหัสเชิญ "${inviteCode}" ไม่สมบูรณ์ กรุณาลองใหม่อีกครั้ง`
       );
     }
   } catch (error) {
@@ -512,9 +532,11 @@ export async function ensureCloudFamilyInviteDoc(
     console.error('[FamilyRoom] Failed to verify familyInvites doc:', code, error);
     return {
       ok: false,
-      error: `ตรวจสอบรหัสเชิญ "${code}" บนคลาวด์ไม่สำเร็จ [${errCode}]${
-        rawMsg ? `: ${rawMsg.slice(0, 120)}` : ''
-      } (${diag})`,
+      error: import.meta.env.DEV
+        ? `ตรวจสอบรหัสเชิญ "${code}" บนเซิร์ฟเวอร์ไม่สำเร็จ [${errCode}]${
+            rawMsg ? `: ${rawMsg.slice(0, 120)}` : ''
+          } (${diag})`
+        : `ไม่สามารถตรวจสอบรหัสเชิญ "${code}" ได้ชั่วคราว กรุณาลองใหม่อีกครั้ง`,
     };
   }
 
@@ -539,13 +561,11 @@ export async function ensureCloudFamilyInviteDoc(
     console.error('[FamilyRoom] Could not self-heal familyInvites doc:', code, error);
     return {
       ok: false,
-      error: `ยังไม่ได้บันทึกรหัสเชิญ "${code}" ลงคอลเลกชัน familyInvites [${errCode}]${
-        errCode === 'permission-denied'
-          ? ' — กรุณาตรวจสอบ Firestore Security Rules สำหรับ familyInvites'
-          : rawMsg
-          ? `: ${rawMsg.slice(0, 120)}`
-          : ''
-      } (${diag})`,
+      error: import.meta.env.DEV
+        ? `ยังไม่ได้บันทึกรหัสเชิญ "${code}" [${errCode}]${
+            rawMsg ? `: ${rawMsg.slice(0, 120)}` : ''
+          } (${diag})`
+        : `ยังไม่สามารถซิงก์รหัสเชิญ "${code}" ได้ชั่วคราว กรุณาลองใหม่อีกครั้ง`,
     };
   }
 }
@@ -601,8 +621,11 @@ export async function requestJoinCloudFamilyRoomByCode(
 ): Promise<RequestJoinFamilyResult> {
   if (!db) {
     const activeCfg = getActiveFirebaseConfig();
+    console.error('[FamilyRoom] Cloud database unavailable for join:', activeCfg);
     throw new Error(
-      `ยังไม่ได้เชื่อมต่อฐานข้อมูล Firebase Firestore (โปรเจกต์: ${activeCfg.projectId || '-'} · DB: ${activeCfg.databaseId})`
+      import.meta.env.DEV
+        ? `ยังไม่ได้เชื่อมต่อระบบคลาวด์ (โปรเจกต์: ${activeCfg.projectId || '-'} · DB: ${activeCfg.databaseId})`
+        : 'ไม่สามารถเชื่อมต่อเซิร์ฟเวอร์ได้ในขณะนี้ กรุณาลองใหม่อีกครั้ง'
     );
   }
   const code = normalizeInviteCode(rawInviteCode);
@@ -620,10 +643,17 @@ export async function requestJoinCloudFamilyRoomByCode(
     // Always query server directly so stale offline cache cannot mask a newly created invite code
     const inviteSnap = await getDocFromServer(doc(db, FAMILY_INVITES_COLLECTION, code));
     if (!inviteSnap.exists()) {
+      console.error('[FamilyRoom] Invite code not found:', {
+        code,
+        projectId: activeCfg.projectId,
+        databaseId: activeCfg.databaseId,
+      });
       throw new Error(
-        `ไม่พบบ้านครอบครัวจากรหัส "${code}" กรุณาตรวจสอบรหัสอีกครั้ง (โปรเจกต์: ${
-          activeCfg.projectId || '-'
-        } · DB: ${activeCfg.databaseId})`
+        import.meta.env.DEV
+          ? `ไม่พบบ้านครอบครัวจากรหัส "${code}" กรุณาตรวจสอบรหัสอีกครั้ง (โปรเจกต์: ${
+              activeCfg.projectId || '-'
+            } · DB: ${activeCfg.databaseId})`
+          : `ไม่พบบ้านครอบครัวจากรหัส "${code}" กรุณาตรวจสอบรหัสอีกครั้ง`
       );
     }
     const invData = inviteSnap.data() || {};
@@ -730,7 +760,7 @@ export async function requestJoinCloudFamilyRoomByCode(
       OperationType.CREATE,
       requestPath,
       'ส่งคำขอเข้าร่วมบ้านไม่สำเร็จ',
-      'อาจเกิดจากบ้านมีสมาชิกครบ 7 คนแล้ว, บัญชียังไม่ยืนยันอีเมล หรือติดสิทธิ์ Firestore Rules'
+      'อาจเกิดจากบ้านมีสมาชิกครบ 7 คนแล้ว หรือบัญชียังไม่ได้ยืนยันอีเมล กรุณาตรวจสอบแล้วลองใหม่อีกครั้ง'
     );
   }
 
@@ -855,7 +885,7 @@ export async function approveCloudFamilyJoinRequest(
   request: FamilyJoinRequest
 ): Promise<FamilyMemberProfile> {
   if (!db || !room?.roomId || !request?.uid) {
-    throw new Error('Firebase Firestore is not configured.');
+    throw new Error('ไม่สามารถเชื่อมต่อเซิร์ฟเวอร์ได้ในขณะนี้ กรุณาลองใหม่อีกครั้ง');
   }
   const currentCount = getApprovedFamilyMemberCount(room);
   const alreadyMember = (room.memberIds || []).includes(request.uid);

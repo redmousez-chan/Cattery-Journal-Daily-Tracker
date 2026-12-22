@@ -39,6 +39,8 @@ import {
   isDailySingleCheckDoneToday,
 } from '../utils/goalPeriod';
 import { CatSvg } from './CatSvg';
+import { FamilyStackedProgressBar } from './FamilyStackedProgressBar';
+import { extractContributionAmount } from '../utils/familyMemberColors';
 
 export type HomeGoalModalTarget =
   | { kind: 'personal'; goalId: string }
@@ -517,16 +519,17 @@ export const HomeGoalQuickModal: React.FC<HomeGoalQuickModalProps> = ({
     const fg = familyGoal;
     const status = getFamilyGoalPeriodStatus(fg, todayKey);
     const isCumulative = status.trackingMode === 'cumulative';
-    const totalTarget = Math.max(1, fg.targetTotal || 1);
-    const totalLogged = Math.max(0, fg.currentTotal || 0);
-    const totalPct = Math.min(100, Math.round((totalLogged / totalTarget) * 100));
+    const totalTarget = Math.max(1, Number(fg.targetTotal) || 1);
+    const totalLogged = Math.max(0, Number(fg.currentTotal) || 0);
     const dashTarget = isCumulative
       ? Math.max(1, fg.dailyStepHint && fg.dailyStepHint > 0 ? fg.dailyStepHint : Math.round(totalTarget / 30))
-      : Math.max(1, status.periodTarget);
+      : Math.max(1, Number(status.periodTarget) || 1);
     const step = getSmartGoalStep(fg.unit, dashTarget);
     const isSnoozed = snoozedGoalsUntil?.[`family:${fg.id}`] === todayKey;
-    const todayTeamLogged = Math.max(0, Number(fg.periodLogs?.[todayKey] || 0));
-    const myTotalContrib = currentFamilyUid ? Math.max(0, Number(fg.contributions?.[currentFamilyUid] || 0)) : 0;
+    const todayTeamLogged = Math.max(0, Number(fg.periodLogs?.[todayKey]) || 0);
+    const myTotalContrib = currentFamilyUid
+      ? extractContributionAmount(fg.contributions?.[currentFamilyUid])
+      : 0;
     const cheers = isEn ? FAMILY_CHEER_PRESETS_EN : FAMILY_CHEER_PRESETS_TH;
 
     const handleSendCheer = async (emoji: string, text: string) => {
@@ -596,12 +599,13 @@ export const HomeGoalQuickModal: React.FC<HomeGoalQuickModalProps> = ({
                 </span>
               </span>
             </div>
-            <div className="h-3 w-full rounded-full bg-black/10 dark:bg-white/10 overflow-hidden">
-              <div
-                style={{ width: `${totalPct}%` }}
-                className="h-full rounded-full bg-amber-600 dark:bg-amber-400 transition-all duration-300"
-              />
-            </div>
+            <FamilyStackedProgressBar
+              goal={fg}
+              familyRoom={familyRoom}
+              isEn={isEn}
+              heightClass="h-3"
+              showLegend
+            />
             <div className="text-[15px] text-[#5E6B63] dark:text-[#98A69D]">
               {isEn
                 ? `Today: ${todayTeamLogged.toLocaleString(numLocale)} ${fg.unit} · Your total: ${myTotalContrib.toLocaleString(numLocale)} ${fg.unit}`

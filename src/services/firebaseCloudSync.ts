@@ -208,16 +208,18 @@ function createFirebaseClients(
     if (!config.authDomain) missingFields.push('authDomain');
     if (!config.projectId) missingFields.push('projectId');
     if (!config.appId) missingFields.push('appId');
-    console.info('[CatteryFirestore] Initialized', {
-      projectId: config.projectId,
-      authDomain: config.authDomain || '(missing)',
-      appId: config.appId || '(missing)',
-      apiKeyPrefix: config.apiKey ? `${config.apiKey.slice(0, 8)}...` : '(missing)',
-      databaseId: targetDatabaseId,
-      longPolling: 'forced',
-      localCache: 'memory',
-      missingFields,
-    });
+    if (import.meta.env.DEV) {
+      console.info('[CatteryFirestore] Initialized', {
+        projectId: config.projectId,
+        authDomain: config.authDomain || '(missing)',
+        appId: config.appId || '(missing)',
+        apiKeyPrefix: config.apiKey ? `${config.apiKey.slice(0, 8)}...` : '(missing)',
+        databaseId: targetDatabaseId,
+        longPolling: 'forced',
+        localCache: 'memory',
+        missingFields,
+      });
+    }
 
     return { app, auth: authClient, db: dbClient };
   } catch (err) {
@@ -325,14 +327,14 @@ export function handleFirestoreError(
     error: error instanceof Error ? error.message : String(error),
     authInfo: {
       userId: currentUser?.uid,
-      email: currentUser?.email,
+      ...(import.meta.env.DEV ? { email: currentUser?.email } : {}),
       emailVerified: currentUser?.emailVerified,
       isAnonymous: currentUser?.isAnonymous,
       tenantId: currentUser?.tenantId,
       providerInfo:
         currentUser?.providerData?.map((provider) => ({
           providerId: provider.providerId,
-          email: provider.email,
+          ...(import.meta.env.DEV ? { email: provider.email } : {}),
         })) || [],
     },
     operationType,
@@ -533,6 +535,7 @@ export function formatCloudSyncError(
     lower.includes('permission') ||
     lower.includes('insufficient');
 
+  const isDev = Boolean(import.meta.env.DEV);
   const activeCfg = getActiveFirebaseConfig();
   const dbTag = `${activeCfg.projectId || 'unknown'} · DB: ${activeCfg.databaseId}`;
   const pathSuffix = extractedPath ? ` · ${extractedPath}` : '';
@@ -543,13 +546,17 @@ export function formatCloudSyncError(
   const shortRaw = extractedError.slice(0, 200);
   const diagSuffix = `[${inferredCode}] ${shortRaw || 'Unknown error'} (${dbTag}${pathSuffix}${missingTag})`;
 
+  console.error('[CatterySync] Cloud sync error:', diagSuffix);
+
+  const devDetail = isDev ? ` (${diagSuffix})` : '';
+
   if (isPermission) {
     return {
       code: inferredCode,
-      title: isEn ? 'Cloud Sync permission denied' : 'ซิงก์ข้อมูลคลาวด์ไม่สำเร็จ (ติดสิทธิ์)',
+      title: isEn ? 'Cloud Sync unavailable' : 'ซิงก์ข้อมูลคลาวด์ไม่สำเร็จ',
       detail: isEn
-        ? `Firestore denied access: ${diagSuffix}`
-        : `ฐานข้อมูลปฏิเสธสิทธิ์การเข้าถึง: ${diagSuffix}`,
+        ? `Access was denied. Please sign in again and retry.${devDetail}`
+        : `ไม่มีสิทธิ์เข้าถึงข้อมูลคลาวด์ กรุณาเข้าสู่ระบบใหม่แล้วลองอีกครั้ง${devDetail}`,
       isOffline: false,
       rawError: extractedError,
     };
@@ -558,10 +565,10 @@ export function formatCloudSyncError(
   if (isTimeout) {
     return {
       code: inferredCode,
-      title: isEn ? 'Cloud Sync timed out' : 'ซิงก์ข้อมูลคลาวด์หมดเวลาการเชื่อมต่อ',
+      title: isEn ? 'Cloud Sync timed out' : 'เชื่อมต่อเซิร์ฟเวอร์ช้าเกินไป',
       detail: isEn
-        ? `Sync stopped so it won't hang: ${diagSuffix}`
-        : `หยุดรอการเชื่อมต่ออัตโนมัติเพื่อไม่ให้ปุ่มค้าง: ${diagSuffix}`,
+        ? `Sync stopped so it won't hang. Please check your connection and try again.${devDetail}`
+        : `หยุดรอการเชื่อมต่ออัตโนมัติ กรุณาตรวจสอบอินเทอร์เน็ตแล้วลองใหม่อีกครั้ง${devDetail}`,
       isOffline: true,
       rawError: extractedError,
     };
@@ -572,10 +579,10 @@ export function formatCloudSyncError(
       code: inferredCode,
       title: isEn
         ? 'Cloud Sync temporarily unreachable'
-        : 'ซิงก์ข้อมูลคลาวด์ไม่สำเร็จชั่วคราว (ออฟไลน์)',
+        : 'เชื่อมต่อเซิร์ฟเวอร์ไม่ได้ชั่วคราว',
       detail: isEn
-        ? `Could not reach Firestore: ${diagSuffix}`
-        : `เชื่อมต่อฐานข้อมูลคลาวด์ไม่ได้ชั่วคราว: ${diagSuffix}`,
+        ? `Could not reach the server. Your changes stay safe on this device.${devDetail}`
+        : `ไม่สามารถเชื่อมต่อเซิร์ฟเวอร์ได้ในขณะนี้ ข้อมูลของคุณยังปลอดภัยในเครื่องนี้${devDetail}`,
       isOffline: true,
       rawError: extractedError,
     };
@@ -585,8 +592,8 @@ export function formatCloudSyncError(
     code: inferredCode,
     title: isEn ? 'Cloud Sync failed' : 'ซิงก์ข้อมูลคลาวด์ไม่สำเร็จ',
     detail: isEn
-      ? `Could not sync with Firestore: ${diagSuffix}`
-      : `ไม่สามารถซิงก์กับฐานข้อมูลคลาวด์ได้: ${diagSuffix}`,
+      ? `Could not sync with the server right now. Please try again.${devDetail}`
+      : `ไม่สามารถเชื่อมต่อเซิร์ฟเวอร์ได้ กรุณาลองใหม่อีกครั้ง${devDetail}`,
     isOffline: false,
     rawError: extractedError,
   };
@@ -801,14 +808,25 @@ export function formatFirebaseAuthError(
   const activeConfig = getActiveFirebaseConfig();
   const isNative = isCapacitorNativePlatform();
 
-  let hintTh = 'กรุณาลองใหม่อีกครั้ง หรือตรวจสอบการเชื่อมต่ออินเทอร์เน็ต';
-  let hintEn = 'Please try again or check your internet connection.';
+  console.error('[CatteryAuth] Google Sign-In error', {
+    code,
+    rawMsg,
+    hostname: currentHostname,
+    projectId: activeConfig.projectId,
+    authDomain: activeConfig.authDomain,
+    webClientId: GOOGLE_WEB_CLIENT_ID,
+    isNative,
+    err,
+  });
+
+  let hintTh = 'ไม่สามารถเข้าสู่ระบบด้วยบัญชี Google ได้ในขณะนี้ กรุณาลองใหม่อีกครั้งหรือตรวจสอบการเชื่อมต่ออินเทอร์เน็ตค่ะ';
+  let hintEn = 'Could not sign in with Google right now. Please try again or check your internet connection.';
 
   if (code === 'auth/missing-id-token') {
     hintTh =
-      'ไม่ได้รับ Google ID Token จากบัญชีบนเครื่อง กรุณาตรวจสอบ SHA-1 / Web Client ID ใน Firebase Console แล้วลองใหม่อีกครั้งค่ะ';
+      'ไม่สามารถยืนยันตัวตนกับบัญชี Google บนเครื่องได้ในขณะนี้ กรุณาลองใหม่อีกครั้งหรืออัปเดตบริการของ Google บนอุปกรณ์ค่ะ';
     hintEn =
-      'Google Sign-In did not return an ID token. Please verify your Android SHA-1 and Web Client ID in Firebase Console and try again.';
+      'Could not verify your Google account on this device. Please try again or update Google services on your device.';
   } else if (
     code === 'auth/native-webview-blocked' ||
     rawMsg.toLowerCase().includes('disallowed_useragent')
@@ -818,51 +836,50 @@ export function formatFirebaseAuthError(
     hintEn =
       'Could not open the native Google account picker. Please ensure a Google account and Google Play Services are available on this device.';
   } else if (code === 'auth/unauthorized-domain') {
-    const diagInfoTh = `โดเมนปัจจุบัน: ${currentHostname || '-'} | projectId: ${
-      activeConfig.projectId || '-'
-    } | authDomain: ${activeConfig.authDomain || '-'}`;
-    const diagInfoEn = `domain: ${currentHostname || '-'} | projectId: ${
-      activeConfig.projectId || '-'
-    } | authDomain: ${activeConfig.authDomain || '-'}`;
-    hintTh = `โดเมนนี้ยังไม่ได้เพิ่มใน Authorized Domains ของ Firebase Authentication (${diagInfoTh})`;
-    hintEn = `This domain is not listed in Firebase Authentication Authorized Domains (${diagInfoEn}).`;
+    hintTh = 'ไม่สามารถเข้าสู่ระบบ Google จากที่อยู่เว็บไซต์นี้ได้ชั่วคราว กรุณาเปิดผ่านแอปหรือลิงก์หลักค่ะ';
+    hintEn = 'Google Sign-In is temporarily unavailable from this address. Please open the main app link.';
   } else if (code === 'auth/popup-blocked') {
-    hintTh = 'เบราว์เซอร์บล็อกหน้าต่างป๊อปอัป กรุณาอนุญาตป๊อปอัปสำหรับเว็บไซต์นี้แล้วลองใหม่อีกครั้ง';
-    hintEn = 'Browser blocked the popup window. Please allow popups for this site and try again.';
+    hintTh = 'เบราว์เซอร์บล็อกหน้าต่างเข้าสู่ระบบ กรุณาอนุญาตป๊อปอัปสำหรับหน้านี้แล้วลองใหม่อีกครั้งค่ะ';
+    hintEn = 'Your browser blocked the sign-in window. Please allow popups for this page and try again.';
   } else if (
     code === 'auth/operation-not-supported-in-this-environment' ||
     code === 'auth/web-storage-unsupported'
   ) {
-    hintTh = 'สภาพแวดล้อมนี้ไม่รองรับหน้าต่างล็อกอิน Google กรุณาเปิดผ่านเบราว์เซอร์ปกติ (Chrome/Safari)';
-    hintEn = 'This environment does not support Google Sign-In popups. Please open in Chrome or Safari.';
-  } else if (code === 'auth/operation-not-allowed') {
-    hintTh = 'ยังไม่ได้เปิดใช้งาน Google Sign-In ใน Firebase Console';
-    hintEn = 'Google Sign-In provider is not enabled in Firebase Console.';
+    hintTh = 'หน้าจอนี้ไม่รองรับหน้าต่างเข้าสู่ระบบ Google กรุณาเปิดผ่านเบราว์เซอร์ปกติ (Chrome/Safari) ค่ะ';
+    hintEn = 'This screen does not support Google Sign-In windows. Please open in Chrome or Safari.';
+  } else if (code === 'auth/operation-not-allowed' || code === 'auth/invalid-api-key' || code === 'auth/not-configured') {
+    hintTh = 'ระบบเข้าสู่ระบบด้วย Google ยังไม่พร้อมใช้งานชั่วคราว ข้อมูลของคุณยังคงบันทึกอยู่ในเครื่องนี้ได้อย่างปลอดภัยค่ะ';
+    hintEn = 'Google Sign-In is temporarily unavailable. Your data remains safely saved on this device.';
   } else if (code === 'auth/network-request-failed') {
-    hintTh = 'การเชื่อมต่อเครือข่ายขัดข้อง กรุณาตรวจสอบอินเทอร์เน็ตแล้วลองใหม่';
-    hintEn = 'Network request failed. Please check your connection and retry.';
-  } else if (code === 'auth/invalid-api-key') {
-    hintTh = 'ค่า Firebase API Key ไม่ถูกต้อง กรุณาตรวจสอบค่าใน Secrets';
-    hintEn = 'Invalid Firebase API Key. Please verify your environment configuration.';
+    hintTh = 'การเชื่อมต่อเครือข่ายขัดข้อง กรุณาตรวจสอบอินเทอร์เน็ตแล้วลองใหม่อีกครั้งค่ะ';
+    hintEn = 'Network connection failed. Please check your internet connection and try again.';
   } else if (code === 'auth/internal-error') {
     hintTh = isNative
       ? 'เกิดข้อผิดพลาดจากระบบเลือกบัญชี Google บนเครื่อง กรุณาลองใหม่อีกครั้ง หรือตรวจสอบการตั้งค่า Google Play Services ค่ะ'
-      : 'เกิดข้อผิดพลาดจากหน้าต่างยืนยันตัวตน (อาจถูกบล็อกคุกกี้หรือป๊อปอัปบนมือถือ)';
+      : 'เกิดข้อผิดพลาดจากหน้าต่างยืนยันตัวตน (อาจถูกบล็อกคุกกี้หรือป๊อปอัปบนมือถือ) กรุณาลองใหม่อีกครั้งค่ะ';
     hintEn = isNative
-      ? 'Native Google Sign-In encountered an error. Please retry or check Google Play Services on this device.'
-      : 'Authentication window error (third-party cookies or popup may be blocked).';
+      ? 'Google Sign-In encountered an error on this device. Please retry or check Google Play Services.'
+      : 'Sign-in window error (cookies or popups may be blocked). Please try again.';
   }
 
-  const webClientDiag = `webClientId: ${GOOGLE_WEB_CLIENT_ID}`;
-  const rawSuffixEn = rawMsg && !rawMsg.includes(code) ? ` · ${rawMsg}` : '';
-  const rawSuffixTh = rawMsg ? ` (${rawMsg})` : '';
+  const devDetails = import.meta.env.DEV
+    ? ` [${code}${rawMsg && !rawMsg.includes(code) ? ` · ${rawMsg}` : ''}${
+        code === 'auth/unauthorized-domain'
+          ? ` | domain: ${currentHostname || '-'} | projectId: ${activeConfig.projectId || '-'} | authDomain: ${activeConfig.authDomain || '-'}`
+          : ''
+      }${isNative ? ` · webClientId: ${GOOGLE_WEB_CLIENT_ID}` : ''}]`
+    : '';
 
   return {
     code,
-    title: isEn ? `Google Sign-In Error (${code})` : `เข้าสู่ระบบ Google ไม่สำเร็จ (${code})`,
-    detail: isEn
-      ? `${hintEn}${rawSuffixEn}${isNative ? ` · ${webClientDiag}` : ''}`
-      : `${hintTh}${rawSuffixTh}${isNative ? ` [${webClientDiag}]` : ''}`,
+    title: isEn
+      ? import.meta.env.DEV
+        ? `Google Sign-In Error (${code})`
+        : 'Google Sign-In Failed'
+      : import.meta.env.DEV
+      ? `เข้าสู่ระบบ Google ไม่สำเร็จ (${code})`
+      : 'เข้าสู่ระบบ Google ไม่สำเร็จ',
+    detail: isEn ? `${hintEn}${devDetails}` : `${hintTh}${devDetails}`,
   };
 }
 
@@ -886,9 +903,10 @@ export async function signInCloudGoogle(_options?: {
       });
       const idToken = result?.credential?.idToken || '';
       if (!idToken) {
-        const tokenErr = new Error(
-          `Google Sign-In did not return an ID token. [webClientId: ${GOOGLE_WEB_CLIENT_ID}]`
-        ) as Error & {
+        console.error('[CatteryAuth] Google Sign-In did not return an ID token', {
+          webClientId: GOOGLE_WEB_CLIENT_ID,
+        });
+        const tokenErr = new Error('Google Sign-In did not return an ID token.') as Error & {
           code?: string;
         };
         tokenErr.code = 'auth/missing-id-token';

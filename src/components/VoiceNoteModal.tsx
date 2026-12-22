@@ -708,22 +708,26 @@ export const VoiceNoteModal: React.FC<VoiceNoteModalProps> = ({
       return;
     }
 
-    // Show clear user-friendly Thai/English feedback for 401, 413, or any server error field
+    // Show clear user-friendly Thai/English feedback for auth, size limit, or server error
     if (result.fallbackReason === 'unauthorized' || result.statusCode === 401) {
+      console.error('[VoiceNote] Gemini transcription unauthorized', {
+        statusCode: result.statusCode,
+        fallbackReason: result.fallbackReason,
+      });
       setErrorMsg(
         signedInUser
           ? isEn
-            ? 'Could not verify authorization for Gemini AI (401). Please sign in again or check app settings.'
-            : 'ไม่สามารถยืนยันสิทธิ์การใช้งาน Gemini AI ได้ (401) กรุณาเข้าสู่ระบบใหม่อีกครั้งหรือตรวจสอบการตั้งค่าแอปค่ะ'
+            ? 'Could not verify authorization for Gemini AI right now. Please sign in again and retry.'
+            : 'ไม่สามารถยืนยันสิทธิ์การใช้งานระบบถอดเสียงอัตโนมัติได้ กรุณาเข้าสู่ระบบใหม่อีกครั้งค่ะ'
           : isEn
-          ? 'Authorization check failed for Gemini AI (401). Please check app secret configuration.'
-          : 'ไม่สามารถยืนยันสิทธิ์การใช้งาน Gemini AI ได้ (401) กรุณาตรวจสอบการตั้งค่า App Secret ของแอปค่ะ'
+          ? 'Automatic voice transcription is temporarily unavailable. Please sign in or try again later.'
+          : 'ระบบถอดเสียงอัตโนมัติไม่พร้อมใช้งานชั่วคราว กรุณาเข้าสู่ระบบหรือลองใหม่อีกครั้งค่ะ'
       );
     } else if (result.fallbackReason === 'payload_too_large' || result.statusCode === 413) {
       setErrorMsg(
         isEn
-          ? 'Audio clip exceeds the 1.5 MB limit (413). Please record a shorter clip and try again.'
-          : 'ไฟล์เสียงมีขนาดเกิน 1.5 MB (413) กรุณาอัดเสียงเป็นช่วงสั้นลงแล้วลองใหม่อีกครั้งค่ะ'
+          ? 'Audio clip exceeds the 1.5 MB limit. Please record a shorter clip and try again.'
+          : 'ไฟล์เสียงมีขนาดเกิน 1.5 MB กรุณาอัดเสียงเป็นช่วงสั้นลงแล้วลองใหม่อีกครั้งค่ะ'
       );
     } else if (result.errorMessage) {
       setErrorMsg(result.errorMessage);
@@ -774,11 +778,15 @@ export const VoiceNoteModal: React.FC<VoiceNoteModalProps> = ({
         : isEn
         ? 'Microphone permission was not granted. Please allow microphone access to record your voice, or type below.'
         : 'ยังไม่ได้อนุญาตสิทธิ์ไมโครโฟน กรุณากดอนุญาตสิทธิ์ไมโครโฟนเพื่อเริ่มพูด หรือเปิดหน้าตั้งค่าแอปด้านล่างค่ะ';
-    const fullMsg = detail ? `${baseMsg} (${detail})` : baseMsg;
+    if (detail) {
+      console.error('[VoiceNote] Microphone permission feedback', { kind, detail });
+    }
+    const devDetail = import.meta.env.DEV && detail ? detail : '';
+    const fullMsg = devDetail ? `${baseMsg} (${devDetail})` : baseMsg;
     setErrorMsg(fullMsg);
     onErrorToast?.(
       isEn ? 'Microphone permission required' : 'ไม่สามารถเข้าถึงไมโครโฟนได้',
-      detail || baseMsg
+      devDetail || baseMsg
     );
   };
 
@@ -806,8 +814,8 @@ export const VoiceNoteModal: React.FC<VoiceNoteModalProps> = ({
         setIsRequestingPermission(false);
         setErrorMsg(
           isEn
-            ? 'Voice recognition is not supported in this WebView/browser. You can use your keyboard mic or type below.'
-            : 'อุปกรณ์หรือเบราว์เซอร์นี้ไม่รองรับการแปลงเสียงเป็นข้อความโดยตรง สามารถแตะปุ่มไมค์บนแป้นพิมพ์มือถือหรือพิมพ์ด้านล่างแทนได้เลยค่ะ'
+            ? 'This browser does not support direct voice recognition. You can use your keyboard mic or type below.'
+            : 'เบราว์เซอร์นี้ไม่รองรับการแปลงเสียงเป็นข้อความโดยตรง สามารถแตะปุ่มไมค์บนแป้นพิมพ์มือถือหรือพิมพ์ด้านล่างแทนได้เลยค่ะ'
         );
       }
       return;
@@ -913,10 +921,12 @@ export const VoiceNoteModal: React.FC<VoiceNoteModalProps> = ({
               : 'ไม่พบไมโครโฟนบนอุปกรณ์นี้ กรุณาพิมพ์ข้อความด้านล่างแทนได้เลยค่ะ'
           );
         } else if (ev.error !== 'no-speech' && ev.error !== 'aborted') {
+          console.error('[VoiceNote] Web Speech recognition error', ev.error);
+          const devCode = import.meta.env.DEV && ev.error ? ` (${ev.error})` : '';
           setErrorMsg(
             isEn
-              ? `Could not capture voice (${ev.error}). Try again or type below.`
-              : `ไม่สามารถรับเสียงได้ชั่วคราว (${ev.error}) ลองกดใหม่อีกครั้งหรือพิมพ์ด้านล่างได้ค่ะ`
+              ? `Could not capture voice right now${devCode}. Try again or type below.`
+              : `ไม่สามารถรับเสียงได้ชั่วคราว${devCode} ลองกดใหม่อีกครั้งหรือพิมพ์ด้านล่างได้ค่ะ`
           );
         }
       };
@@ -1027,11 +1037,13 @@ export const VoiceNoteModal: React.FC<VoiceNoteModalProps> = ({
               return;
             }
             if (code === 'unavailable') {
+              console.error('[VoiceNote] Native speech unavailable', { code, detail });
               setNativeSpeechReady(false);
               const baseNotice = isEn
                 ? GOOGLE_SPEECH_UNAVAILABLE_EN
                 : GOOGLE_SPEECH_UNAVAILABLE_TH;
               const hasExtraDetail =
+                import.meta.env.DEV &&
                 Boolean(detail) &&
                 detail !== GOOGLE_SPEECH_UNAVAILABLE_TH &&
                 detail !== GOOGLE_SPEECH_UNAVAILABLE_EN;
@@ -1041,14 +1053,19 @@ export const VoiceNoteModal: React.FC<VoiceNoteModalProps> = ({
               return;
             }
 
-            const realError = detail || (isEn ? 'Unknown error' : 'ไม่ทราบสาเหตุ');
+            console.error('[VoiceNote] Native speech error', { code, detail });
+            const devError = import.meta.env.DEV && detail ? detail : '';
             const displayError = isEn
-              ? `Speech recognition error: ${realError}`
-              : `ไม่สามารถรับเสียงได้: ${realError}`;
+              ? devError
+                ? `Speech recognition error: ${devError}`
+                : 'Could not capture voice right now. Please try again or type below.'
+              : devError
+              ? `ไม่สามารถรับเสียงได้: ${devError}`
+              : 'ไม่สามารถรับเสียงได้ชั่วคราว กรุณาลองใหม่อีกครั้งหรือพิมพ์ข้อความด้านล่างค่ะ';
             setErrorMsg(displayError);
             onErrorToast?.(
               isEn ? 'Voice recording failed' : 'บันทึกเสียงไม่สำเร็จ',
-              realError
+              displayError
             );
           },
         });
@@ -1065,10 +1082,13 @@ export const VoiceNoteModal: React.FC<VoiceNoteModalProps> = ({
         isStartingRef.current = false;
         setIsRequestingPermission(false);
         const msg = isEn
-          ? 'Microphone requires a secure HTTPS connection. Please type your note or use your keyboard mic below.'
-          : 'การใช้ไมโครโฟนจำเป็นต้องเปิดผ่าน HTTPS กรุณาพิมพ์ข้อความหรือใช้ไมค์บนแป้นพิมพ์มือถือแทนนะคะ';
+          ? 'Microphone requires a secure connection. Please type your note or use your keyboard mic below.'
+          : 'การใช้ไมโครโฟนจำเป็นต้องใช้งานผ่านการเชื่อมต่อที่ปลอดภัย กรุณาพิมพ์ข้อความหรือใช้ไมค์บนแป้นพิมพ์มือถือแทนนะคะ';
         setErrorMsg(msg);
-        onErrorToast?.(isEn ? 'HTTPS Required' : 'ต้องใช้งานผ่าน HTTPS', msg);
+        onErrorToast?.(
+          isEn ? 'Secure Connection Required' : 'ต้องใช้งานผ่านการเชื่อมต่อที่ปลอดภัย',
+          msg
+        );
         return;
       }
 
@@ -1130,8 +1150,8 @@ export const VoiceNoteModal: React.FC<VoiceNoteModalProps> = ({
         isStartingRef.current = false;
         setIsRequestingPermission(false);
         const msg = isEn
-          ? 'Voice recording is not supported in this browser/WebView. You can use your keyboard mic or type below.'
-          : 'เบราว์เซอร์หรือ WebView นี้ไม่รองรับการอัดเสียงโดยตรง สามารถแตะปุ่มไมค์บนแป้นพิมพ์มือถือหรือพิมพ์ด้านล่างแทนได้เลยค่ะ';
+          ? 'This browser does not support direct voice recording. You can use your keyboard mic or type below.'
+          : 'เบราว์เซอร์นี้ไม่รองรับการอัดเสียงโดยตรง สามารถแตะปุ่มไมค์บนแป้นพิมพ์มือถือหรือพิมพ์ด้านล่างแทนได้เลยค่ะ';
         setErrorMsg(msg);
         onErrorToast?.(isEn ? 'Voice not supported' : 'ไม่รองรับการอัดเสียง', msg);
       }
@@ -1141,13 +1161,18 @@ export const VoiceNoteModal: React.FC<VoiceNoteModalProps> = ({
       setIsListening(false);
       setInterimText('');
       const realErr = extractSpeechErrorMessage(err);
+      console.error('[VoiceNote] startListening failed', { realErr, err });
       const displayErr = isEn
-        ? `Voice recording error: ${realErr}`
-        : `เกิดข้อผิดพลาดในการบันทึกเสียง: ${realErr}`;
+        ? import.meta.env.DEV && realErr
+          ? `Voice recording error: ${realErr}`
+          : 'Could not start voice recording right now. Please try again or type below.'
+        : import.meta.env.DEV && realErr
+        ? `เกิดข้อผิดพลาดในการบันทึกเสียง: ${realErr}`
+        : 'ไม่สามารถเริ่มบันทึกเสียงได้ในขณะนี้ กรุณาลองใหม่อีกครั้งหรือพิมพ์ข้อความด้านล่างค่ะ';
       setErrorMsg(displayErr);
       onErrorToast?.(
         isEn ? 'Voice recording failed' : 'บันทึกเสียงไม่สำเร็จ',
-        realErr
+        displayErr
       );
     }
   };

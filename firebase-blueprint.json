@@ -100,7 +100,7 @@
         },
         "members": {
           "type": "object",
-          "description": "Map of UID to opted-in FamilyMemberProfile snapshots (mood, rest day, privacy settings, cat highlights)."
+          "description": "Map of UID to opted-in FamilyMemberProfile snapshots (displayName, avatarEmoji, optional memberColor hex, mood, rest day, privacy settings, cat highlights)."
         },
         "sharedGoals": {
           "type": "array",

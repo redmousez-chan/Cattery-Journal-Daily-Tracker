@@ -9,6 +9,7 @@ import {
   getMembersNeedingWarmthToday,
   type ResolvedFamilyMemberStatus,
 } from '../utils/familyMemberStatus';
+import { getFamilyMemberColor } from '../utils/familyMemberColors';
 
 export interface FamilyCheerSenderInput {
   emoji: string;
@@ -91,6 +92,7 @@ export const FamilyCareCompactCard: React.FC<{
     <div className="space-y-2.5">
       {membersNeedingWarmth.map((status) => {
         const wasSent = Boolean(sentMap[status.member.uid]);
+        const memberColor = getFamilyMemberColor(status.member.uid, familyRoom);
         return (
           <div
             key={status.member.uid}
@@ -99,10 +101,15 @@ export const FamilyCareCompactCard: React.FC<{
             {/* Row 1: Avatar + full-width message */}
             <div className="flex items-start gap-2.5 w-full min-w-0">
               <span
-                className="w-8 h-8 rounded-xl bg-white dark:bg-[#141D18] border border-amber-300/40 dark:border-white/10 text-base flex items-center justify-center shrink-0 mt-0.5 shadow-2xs"
+                className="relative w-8 h-8 rounded-xl bg-white dark:bg-[#141D18] border-2 text-base flex items-center justify-center shrink-0 mt-0.5 shadow-2xs"
+                style={{ borderColor: memberColor }}
                 aria-hidden="true"
               >
                 {status.member.avatarEmoji || '🐱'}
+                <span
+                  className="absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full border-2 border-white dark:border-[#141D18]"
+                  style={{ backgroundColor: memberColor }}
+                />
               </span>
               <p className="text-[13px] sm:text-sm font-medium text-[#3D2E24] dark:text-[#F0E6DE] leading-relaxed flex-1 min-w-0 break-words">
                 {formatWarmthLine(status)}
@@ -268,6 +275,7 @@ export const FamilyMembersStatusModal: React.FC<{
                 status;
               const hugsToday = countMemberHugsReceivedToday(familyRoom, member.uid, todayKey);
               const wasSent = Boolean(sentMap[member.uid]);
+              const memberColor = getFamilyMemberColor(member.uid, familyRoom);
               return (
                 <div
                   key={member.uid}
@@ -278,11 +286,24 @@ export const FamilyMembersStatusModal: React.FC<{
                   }`}
                 >
                   <div className="flex items-start gap-2.5 min-w-0 flex-1">
-                    <div className="w-10 h-10 rounded-2xl bg-white dark:bg-[#101714] border border-black/8 dark:border-white/10 text-xl flex items-center justify-center shrink-0">
+                    <div
+                      className="relative w-10 h-10 rounded-2xl bg-white dark:bg-[#101714] border-2 text-xl flex items-center justify-center shrink-0"
+                      style={{ borderColor: memberColor }}
+                    >
                       {member.avatarEmoji || '🐱'}
+                      <span
+                        className="absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full border-2 border-white dark:border-[#101714]"
+                        style={{ backgroundColor: memberColor }}
+                        aria-hidden="true"
+                      />
                     </div>
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-1.5 min-w-0">
+                        <span
+                          className="w-2.5 h-2.5 rounded-full shrink-0"
+                          style={{ backgroundColor: memberColor }}
+                          aria-hidden="true"
+                        />
                         <span className="text-sm font-semibold text-[#1A2620] dark:text-white leading-snug break-words">
                           {member.displayName}
                         </span>

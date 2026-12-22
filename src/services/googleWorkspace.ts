@@ -97,8 +97,8 @@ export function isGoogleOAuthClientConfigured(): boolean {
 
 export function getMissingGoogleClientIdMessage(isEn: boolean): string {
   return isEn
-    ? 'This optional feature requires a Google OAuth Client ID (VITE_GOOGLE_CLIENT_ID). You can use the Cloud Backup sync above right away.'
-    : 'ฟีเจอร์เสริมนี้ต้องตั้งค่า Google OAuth Client ID เพิ่มเติม (สามารถใช้การซิงก์ผ่าน Cloud Backup ด้านบนแทนได้ทันที)';
+    ? 'Google Calendar connection is not configured yet. You can use Cloud Backup sync above right away.'
+    : 'การตั้งค่าระบบเชื่อมต่อ Google ยังไม่พร้อมใช้งานในขณะนี้ (สามารถใช้การซิงก์ผ่านระบบคลาวด์ด้านบนแทนได้ทันที)';
 }
 
 export const GOOGLE_CALENDAR_NATIVE_SCOPES = [
@@ -202,7 +202,7 @@ function clearCachedCalendarToken(): void {
 
 function loadGoogleIdentityServicesScript(): Promise<void> {
   if (typeof window === 'undefined') {
-    return Promise.reject(new Error('Google Identity Services requires a browser environment.'));
+    return Promise.reject(new Error('Google sign-in requires a browser environment.'));
   }
   const win = window as unknown as { google?: GoogleIdentityGlobal };
   if (win.google?.accounts?.oauth2?.initTokenClient) {
@@ -220,8 +220,9 @@ function loadGoogleIdentityServicesScript(): Promise<void> {
       if (win.google?.accounts?.oauth2?.initTokenClient) {
         resolve();
       } else {
+        console.error('[CatteryWorkspace] GIS script loaded without initTokenClient');
         gisScriptLoadPromise = null;
-        reject(new Error('โหลด Google Identity Services (GIS) ไม่สำเร็จ กรุณาลองใหม่อีกครั้ง'));
+        reject(new Error('ไม่สามารถโหลดระบบเชื่อมต่อ Google ได้ในขณะนี้ กรุณาลองใหม่อีกครั้ง'));
       }
     };
 
@@ -230,8 +231,9 @@ function loadGoogleIdentityServicesScript(): Promise<void> {
       existing.addEventListener(
         'error',
         () => {
+          console.error('[CatteryWorkspace] Existing GIS script failed to load');
           gisScriptLoadPromise = null;
-          reject(new Error('ไม่สามารถเชื่อมต่อ Google Identity Services ได้'));
+          reject(new Error('ไม่สามารถเชื่อมต่อระบบยืนยันตัวตนของ Google ได้ กรุณาตรวจสอบอินเทอร์เน็ตแล้วลองใหม่'));
         },
         { once: true }
       );
@@ -245,8 +247,9 @@ function loadGoogleIdentityServicesScript(): Promise<void> {
     script.defer = true;
     script.onload = finishCheck;
     script.onerror = () => {
+      console.error('[CatteryWorkspace] Failed to load accounts.google.com/gsi/client');
       gisScriptLoadPromise = null;
-      reject(new Error('ไม่สามารถโหลด Google Identity Services (accounts.google.com/gsi/client) ได้'));
+      reject(new Error('ไม่สามารถโหลดระบบเชื่อมต่อบัญชี Google ได้ กรุณาตรวจสอบอินเทอร์เน็ตแล้วลองใหม่'));
     };
     document.head.appendChild(script);
   });
@@ -281,8 +284,13 @@ async function requestNativeGoogleAccessToken(options: {
     const accessToken = result?.credential?.accessToken || '';
 
     if (!accessToken) {
+      console.error('[CatteryWorkspace] Missing Google access token', {
+        webClientId: GOOGLE_WEB_CLIENT_ID,
+      });
       throw new Error(
-        `ไม่ได้รับ Access Token จาก Google — กรุณากดอนุญาตสิทธิ์เข้าถึงปฏิทิน/อีเมลแล้วลองใหม่อีกครั้ง [webClientId: ${GOOGLE_WEB_CLIENT_ID}]`
+        import.meta.env.DEV
+          ? `ไม่ได้รับสิทธิ์การเข้าถึงจาก Google — กรุณากดอนุญาตสิทธิ์เข้าถึงปฏิทิน/อีเมลแล้วลองใหม่อีกครั้ง [webClientId: ${GOOGLE_WEB_CLIENT_ID}]`
+          : 'ไม่ได้รับสิทธิ์การเข้าถึงปฏิทินจาก Google กรุณากดอนุญาตสิทธิ์แล้วลองใหม่อีกครั้ง'
       );
     }
 
@@ -337,10 +345,15 @@ async function requestNativeGoogleAccessToken(options: {
       throw new Error('ยกเลิกการขอสิทธิ์ Google Calendar / Gmail');
     }
 
-    const diagSuffix = rawMsg.includes(GOOGLE_WEB_CLIENT_ID)
-      ? ''
-      : ` [webClientId: ${GOOGLE_WEB_CLIENT_ID}]`;
-    throw new Error(`${rawMsg || 'ไม่สามารถเชื่อมต่อบัญชี Google ได้'}${diagSuffix}`);
+    const diagSuffix =
+      import.meta.env.DEV && !rawMsg.includes(GOOGLE_WEB_CLIENT_ID)
+        ? ` [webClientId: ${GOOGLE_WEB_CLIENT_ID}]`
+        : '';
+    throw new Error(
+      import.meta.env.DEV
+        ? `${rawMsg || 'ไม่สามารถเชื่อมต่อบัญชี Google ได้'}${diagSuffix}`
+        : 'ไม่สามารถเชื่อมต่อบัญชี Google ได้ในขณะนี้ กรุณาตรวจสอบการเชื่อมต่ออินเทอร์เน็ตแล้วลองใหม่อีกครั้ง'
+    );
   }
 }
 
@@ -392,7 +405,8 @@ export async function requestGoogleCalendarTokenGIS(options?: {
 
   const clientId = getGoogleOAuthClientId();
   if (!clientId) {
-    throw new Error('ยังไม่ได้ตั้งค่า VITE_GOOGLE_CLIENT_ID สำหรับเชื่อมต่อ Google Calendar');
+    console.error('[CatteryWorkspace] Missing VITE_GOOGLE_CLIENT_ID configuration');
+    throw new Error('ยังไม่ได้ตั้งค่าระบบเชื่อมต่อ Google สำหรับปฏิทิน');
   }
 
   await loadGoogleIdentityServicesScript();
@@ -400,7 +414,8 @@ export async function requestGoogleCalendarTokenGIS(options?: {
   const win = window as unknown as { google?: GoogleIdentityGlobal };
   const oauth2 = win.google?.accounts?.oauth2;
   if (!oauth2?.initTokenClient) {
-    throw new Error('Google Identity Services ยังไม่พร้อมใช้งานในเบราว์เซอร์นี้');
+    console.error('[CatteryWorkspace] Google Identity Services unavailable');
+    throw new Error('ระบบเชื่อมต่อบัญชี Google ยังไม่พร้อมใช้งานในเบราว์เซอร์นี้ กรุณาลองใหม่อีกครั้ง');
   }
 
   const targetScope = needsWrite
@@ -449,9 +464,12 @@ export async function requestGoogleCalendarTokenGIS(options?: {
           );
           return;
         }
+        console.error('[CatteryWorkspace] GIS token client error', err);
         reject(
           new Error(
-            err?.message || `เกิดข้อผิดพลาดจาก Google Identity Services (${err?.type || 'unknown'})`
+            import.meta.env.DEV && err?.message
+              ? err.message
+              : 'ไม่สามารถเชื่อมต่อบัญชี Google ได้ในขณะนี้ กรุณาลองใหม่อีกครั้ง'
           )
         );
       },
@@ -686,7 +704,8 @@ export async function fetchGoogleCalendarEvents(
   const effectiveToken =
     accessToken?.trim() || readCachedCalendarToken()?.accessToken || '';
   if (!effectiveToken) {
-    throw new Error('Missing Google Calendar access token (cattery_gcal_token)');
+    console.error('[CatteryWorkspace] Missing cached Google Calendar access token');
+    throw new Error('สิทธิ์การเข้าถึงปฏิทิน Google หมดอายุ กรุณาเชื่อมต่อบัญชีใหม่อีกครั้ง');
   }
 
   // 1) Discover all selected calendars (primary + work/family/holiday calendars)

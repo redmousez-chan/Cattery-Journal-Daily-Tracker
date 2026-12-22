@@ -53,10 +53,11 @@ import {
   computeCoopGoalCatStats,
   getFamilyGoalCatCareKey,
   getRoomCoopStats,
-  isFamilyGoalCatHungry,
 } from '../services/familySyncService';
 import { CatSvg } from './CatSvg';
+import { FamilyStackedProgressBar } from './FamilyStackedProgressBar';
 import { UnifiedSwipeCard } from './UnifiedSwipeCard';
+import { extractContributionAmount, getFamilyMemberColor } from '../utils/familyMemberColors';
 
 const DIMENSION_ACCENT: Record<
   LifeDimension,
@@ -344,7 +345,7 @@ export const UnifiedGoalCard: React.FC<UnifiedGoalCardProps> = (props) => {
     const coopStats = getRoomCoopStats(props.familyRoom);
     const fgCare = coopStats.sharedCatCare?.[getFamilyGoalCatCareKey(familyGoal.id)];
     const fgStats = computeCoopGoalCatStats(familyGoal, fgCare);
-    const fgHungry = isFamilyGoalCatHungry(familyGoal, fgStats.happiness);
+    const fgHungry = fgStats.isHungry;
     const catStage: CatStage = isCatLocked ? 1 : fgStats.stage;
     const catProgressPercent = isCatLocked ? undefined : fgStats.growthProgress;
     const catAnimState = isCatLocked
@@ -404,12 +405,14 @@ export const UnifiedGoalCard: React.FC<UnifiedGoalCardProps> = (props) => {
       catStage,
       catProgressPercent,
       catAnimState,
-      catBodyScore: fgHungry ? 20 : 50,
+      catBodyScore: fgStats.bodyScore,
+      catFullness: fgStats.fullness,
       catThin: fgHungry,
       catSecretId: undefined,
       catSeed: `family-${familyGoal.id}`,
       isCatLocked,
       isPeriodComplete: famStatus.isComplete,
+      familyPeriodKey: isCumulative ? todayKey : famStatus.periodKey,
       healthMetric: null as null,
       healthAutoSync: false,
       healthMetricValue: undefined as number | undefined,
@@ -423,19 +426,26 @@ export const UnifiedGoalCard: React.FC<UnifiedGoalCardProps> = (props) => {
     if (props.variant !== 'family') return [];
     const { familyGoal, familyRoom } = props;
     const entries = Object.entries(familyGoal.contributions || {});
-    const total = Math.max(1, familyGoal.currentTotal || 0);
+    const total = Math.max(1, Number(familyGoal.currentTotal) || 0);
     return entries
       .map(([uid, info]) => {
         const member = familyRoom.members?.[uid];
+        const amount = extractContributionAmount(info);
+        const infoName =
+          info && typeof info === 'object' && 'displayName' in info
+            ? String((info as { displayName?: string }).displayName || '')
+            : '';
         return {
           uid,
-          name: info.displayName || member?.displayName || (isEn ? 'Member' : 'สมาชิก'),
+          name: member?.displayName || infoName || (isEn ? 'Member' : 'สมาชิก'),
           avatar: member?.avatarEmoji || '🐱',
-          amount: Number(info.amount || 0),
-          sharePct: Math.min(100, Math.round((Number(info.amount || 0) / total) * 100)),
+          colorHex: getFamilyMemberColor(uid, familyRoom),
+          amount,
+          sharePct: Math.min(100, Math.round((amount / total) * 100)),
         };
       })
-      .sort((a, b) => b.amount - a.amount);
+      .filter((m) => m.amount > 0)
+      .sort((a, b) => b.amount - a.amount || a.uid.localeCompare(b.uid));
   }, [props, isEn]);
 
   const isLockedDoneToday =
@@ -678,18 +688,34 @@ export const UnifiedGoalCard: React.FC<UnifiedGoalCardProps> = (props) => {
 
           {/* Progress Slim Bar + Compact Numbers (never collides with enlarged cat frame) */}
           <div className="space-y-1 min-w-0">
-            <div
-              className={`w-full ${
-                mode === 'dashboard' ? 'h-2' : 'h-1.5'
-              } rounded-full bg-black/8 dark:bg-white/10 overflow-hidden`}
-            >
-              <div
-                style={{ width: `${collapsedBarPct}%` }}
-                className={`h-full rounded-full transition-all duration-300 ${
-                  collapsedDone ? 'bg-[#2F6B4F] dark:bg-[#7AC49D]' : derived.accent.bar
-                }`}
+            {props.variant === 'family' ? (
+              <FamilyStackedProgressBar
+                goal={props.familyGoal}
+                familyRoom={props.familyRoom}
+                isEn={isEn}
+                heightClass={mode === 'dashboard' ? 'h-2' : 'h-1.5'}
+                periodKey={
+                  mode === 'dashboard' && 'familyPeriodKey' in derived
+                    ? derived.familyPeriodKey
+                    : undefined
+                }
+                periodLogged={mode === 'dashboard' ? derived.dashLogged : undefined}
+                periodTarget={mode === 'dashboard' ? derived.dashTarget : undefined}
               />
-            </div>
+            ) : (
+              <div
+                className={`w-full ${
+                  mode === 'dashboard' ? 'h-2' : 'h-1.5'
+                } rounded-full bg-black/8 dark:bg-white/10 overflow-hidden`}
+              >
+                <div
+                  style={{ width: `${collapsedBarPct}%` }}
+                  className={`h-full rounded-full transition-all duration-300 ${
+                    collapsedDone ? 'bg-[#2F6B4F] dark:bg-[#7AC49D]' : derived.accent.bar
+                  }`}
+                />
+              </div>
+            )}
             <div
               data-goal-progress-label="true"
               data-senior-keep-size="true"
@@ -912,17 +938,30 @@ export const UnifiedGoalCard: React.FC<UnifiedGoalCardProps> = (props) => {
           })()}
 
           {/* Family Member Contributions Breakdown */}
-          {derived.isFamily && familyContributions.length > 0 && (
+          {props.variant === 'family' && familyContributions.length > 0 && (
             <div className="rounded-xl bg-white/80 dark:bg-black/20 border border-black/6 dark:border-white/8 p-2.5 space-y-2">
               <div className="text-xs font-semibold text-[#5E6B63] dark:text-[#98A69D]">
                 {isEn ? 'Family Member Contributions' : 'สัดส่วนการทำของสมาชิกในครอบครัว'}
               </div>
+              <FamilyStackedProgressBar
+                goal={props.familyGoal}
+                familyRoom={props.familyRoom}
+                isEn={isEn}
+                heightClass="h-2"
+              />
               <div className="space-y-1.5">
                 {familyContributions.map((m) => (
                   <div key={m.uid} className="space-y-1">
                     <div className="flex items-start justify-between gap-2 text-xs">
-                      <span className="font-medium leading-snug break-words min-w-0 text-[#1A2620] dark:text-[#EDF2EE]">
-                        {m.avatar} {m.name}
+                      <span className="inline-flex items-center gap-1.5 font-medium leading-snug break-words min-w-0 text-[#1A2620] dark:text-[#EDF2EE]">
+                        <span
+                          className="w-2.5 h-2.5 rounded-full shrink-0"
+                          style={{ backgroundColor: m.colorHex }}
+                          aria-hidden="true"
+                        />
+                        <span className="break-words min-w-0">
+                          {m.avatar} {m.name}
+                        </span>
                       </span>
                       <span className="font-mono-num text-xs text-[#5E6B63] dark:text-[#98A69D] whitespace-nowrap shrink-0">
                         {m.amount.toLocaleString(numLocale)} {derived.unit} ({m.sharePct}%)
@@ -930,8 +969,8 @@ export const UnifiedGoalCard: React.FC<UnifiedGoalCardProps> = (props) => {
                     </div>
                     <div className="h-1.5 rounded-full bg-black/8 dark:bg-white/10 overflow-hidden">
                       <div
-                        style={{ width: `${m.sharePct}%` }}
-                        className="h-full rounded-full bg-[#D27D2C] dark:bg-[#F0B46E]"
+                        style={{ width: `${m.sharePct}%`, backgroundColor: m.colorHex }}
+                        className="h-full rounded-full transition-all duration-300"
                       />
                     </div>
                   </div>

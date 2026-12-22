@@ -516,12 +516,16 @@ export const FamilySpaceView: React.FC<FamilySpaceViewProps> = ({
                 <User className="w-4 h-4 text-[#2F6B4F] dark:text-[#7AC49D]" />
                 <span>{isEn ? 'My Profile (Nickname & Avatar)' : 'โปรไฟล์ของฉัน (ชื่อเล่น & อวาตาร์)'}</span>
               </div>
-              <span className="text-[11px] text-[#5E6B63] dark:text-[#98A69D] font-mono-num">
+              <span className="text-[11px] text-[#5E6B63] dark:text-[#98A69D]">
                 {isCloudSignedIn
                   ? isEn
                     ? 'Google Account'
                     : 'บัญชี Google'
-                  : `Guest ID: ${currentUid.slice(0, 14)}`}
+                  : import.meta.env.DEV
+                  ? `Guest ID: ${currentUid.slice(0, 14)}`
+                  : isEn
+                  ? 'Local Mode (Not Signed In)'
+                  : 'โหมดใช้งานในเครื่อง (ยังไม่เข้าสู่ระบบ)'}
               </span>
             </div>
             <form onSubmit={handleSaveProfileName} className="flex flex-wrap items-center gap-2">

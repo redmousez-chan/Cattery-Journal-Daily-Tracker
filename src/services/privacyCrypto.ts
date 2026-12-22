@@ -87,7 +87,9 @@ function assertSubtleCrypto(): SubtleCrypto {
     !crypto.subtle ||
     typeof crypto.getRandomValues !== 'function'
   ) {
-    throw new Error('เบราว์เซอร์หรือโหมดการเชื่อมต่อนี้ไม่รองรับการเข้ารหัสไฟล์ (ต้องใช้งานผ่าน HTTPS)');
+    throw new Error(
+      'เบราว์เซอร์หรือโหมดการเชื่อมต่อนี้ไม่รองรับการเข้ารหัสไฟล์ (ต้องใช้งานผ่านการเชื่อมต่อที่ปลอดภัย)'
+    );
   }
   return crypto.subtle;
 }

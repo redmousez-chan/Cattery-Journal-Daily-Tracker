@@ -103,7 +103,6 @@ import {
   computeCoopGoalCatStats,
   getFamilyGoalCatCareKey,
   getRoomCoopStats,
-  isFamilyGoalCatHungry,
 } from '../services/familySyncService';
 import {
   detectAdaptiveEmotionalTone,
@@ -113,6 +112,7 @@ import { buildHomeSisterTeaser } from '../utils/sisterMessageEngine';
 import { HomeGoalQuickModal, type HomeGoalModalTarget } from './HomeGoalQuickModal';
 import { TodayGoalsDeck, type TodayGoalDeckItem } from './TodayGoalsDeck';
 import { FamilyCareCompactCard } from './FamilyMemberStatusWidgets';
+import { FamilyStackedProgressBar } from './FamilyStackedProgressBar';
 import { normalizeAppFontSize } from './FirstTimeFontSizeModal';
 import {
   HEALTH_DIARY_NOTE_TAG,
@@ -2436,7 +2436,6 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               const coopStats = familyRoom ? getRoomCoopStats(familyRoom) : null;
               const fgCare = coopStats?.sharedCatCare?.[getFamilyGoalCatCareKey(fg.id)];
               const fgStats = computeCoopGoalCatStats(fg, fgCare);
-              const fgHungry = isFamilyGoalCatHungry(fg, fgStats.happiness);
               return {
                 key: `family:${fg.id}`,
                 kind: 'family',
@@ -2450,8 +2449,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 catCoat: fg.catCoat || dimMeta?.defaultCatCoat,
                 catStage: isCatLocked ? 1 : fgStats.stage,
                 catProgressPercent: isCatLocked ? undefined : fgStats.growthProgress,
-                catBodyScore: fgHungry ? 20 : 50,
-                catThin: fgHungry,
+                catBodyScore: fgStats.bodyScore,
+                catFullness: fgStats.fullness,
+                catThin: fgStats.isHungry,
                 catName: fg.catName,
                 catLocked: isCatLocked,
                 dimensionEmoji: '🏠',
@@ -3706,8 +3706,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                     coat={coatMeta.id}
                     stage={stage}
                     progressPercent={isPending ? undefined : fgStats.growthProgress}
-                    bodyScore={isFamilyGoalCatHungry(fg, fgStats.happiness) ? 20 : 50}
-                    thin={isFamilyGoalCatHungry(fg, fgStats.happiness)}
+                    bodyScore={fgStats.bodyScore}
+                    fullness={fgStats.fullness}
+                    thin={fgStats.isHungry}
                     locked={isPending}
                     variantSeed={fg.id}
                     fillHeight
@@ -3736,12 +3737,13 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                     {totalPct}%
                   </span>
                 </div>
-                <div className="h-1.5 rounded-full bg-black/8 dark:bg-white/10 overflow-hidden">
-                  <div
-                    className="h-full rounded-full bg-amber-500 transition-all"
-                    style={{ width: `${totalPct}%` }}
-                  />
-                </div>
+                <FamilyStackedProgressBar
+                  goal={fg}
+                  familyRoom={familyRoom}
+                  isEn={isEn}
+                  heightClass="h-2"
+                  showLegend
+                />
               </div>
 
               <button

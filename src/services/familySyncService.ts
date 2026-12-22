@@ -646,6 +646,25 @@ export function getFamilyGoalCatCareKey(goalId: string): string {
   return `goal:${goalId}`;
 }
 
+export function isFamilyGoalCatHungry(
+  goal: FamilySharedGoal,
+  happiness: number,
+  nowMs = Date.now()
+): boolean {
+  if (goal.currentTotal <= 0 || goal.completed) return false;
+  const latestContribIso = Object.values(goal.contributions || {}).reduce<string | null>(
+    (latest, c) => {
+      if (!c.lastUpdatedAt) return latest;
+      return !latest || c.lastUpdatedAt > latest ? c.lastUpdatedAt : latest;
+    },
+    null
+  );
+  const daysSinceLastContrib = latestContribIso
+    ? (nowMs - new Date(latestContribIso).getTime()) / (1000 * 60 * 60 * 24)
+    : 99;
+  return daysSinceLastContrib >= 2 && happiness < 80;
+}
+
 export function computeCoopGoalCatStats(
   goal: FamilySharedGoal,
   care?: FamilyCatCareState
@@ -657,6 +676,10 @@ export function computeCoopGoalCatStats(
   stage: 1 | 2 | 3 | 4;
   growthProgress: number;
   happiness: number;
+  fullness: number;
+  bodyScore: number;
+  bodyCondition: 'slim' | 'healthy' | 'chubby';
+  isHungry: boolean;
   petCount: number;
   treatCount: number;
   progressPct: number;
@@ -683,6 +706,35 @@ export function computeCoopGoalCatStats(
       : Math.min(99, Math.max(progressPct, levelGrowthPct));
   const baseHappiness = Math.min(92, 68 + Math.round(progressPct * 0.24));
   const happiness = Math.min(100, Math.max(50, care?.happiness ?? baseHappiness));
+  const treatCount = care?.treatCount || 0;
+  const isHungry = isFamilyGoalCatHungry(goal, happiness);
+
+  // Derived fullness & bodyScore consistent with happiness, shared treats, and goal progress
+  // (keeps existing familyRooms Firestore documents 100% compatible with zero schema migration)
+  const fullness =
+    goal.currentTotal <= 0
+      ? 70
+      : isHungry
+      ? Math.max(20, Math.min(44, Math.round(happiness * 0.48)))
+      : Math.min(
+          100,
+          Math.max(
+            48,
+            Math.round(happiness * 0.72 + Math.min(28, treatCount * 6 + Math.round(progressPct * 0.16)))
+          )
+        );
+
+  const bodyScore = isHungry
+    ? 24
+    : Math.min(
+        82,
+        Math.max(
+          46,
+          Math.round(48 + Math.min(24, treatCount * 3) + Math.round(progressPct * 0.1))
+        )
+      );
+  const bodyCondition: 'slim' | 'healthy' | 'chubby' =
+    bodyScore < 30 ? 'slim' : bodyScore > 75 ? 'chubby' : 'healthy';
 
   return {
     totalXp,
@@ -692,30 +744,15 @@ export function computeCoopGoalCatStats(
     stage,
     growthProgress,
     happiness,
+    fullness,
+    bodyScore,
+    bodyCondition,
+    isHungry,
     petCount: care?.petCount || 0,
-    treatCount: care?.treatCount || 0,
+    treatCount,
     progressPct,
     lastCaredByName: care?.lastCaredByName,
   };
-}
-
-export function isFamilyGoalCatHungry(
-  goal: FamilySharedGoal,
-  happiness: number,
-  nowMs = Date.now()
-): boolean {
-  if (goal.currentTotal <= 0 || goal.completed) return false;
-  const latestContribIso = Object.values(goal.contributions || {}).reduce<string | null>(
-    (latest, c) => {
-      if (!c.lastUpdatedAt) return latest;
-      return !latest || c.lastUpdatedAt > latest ? c.lastUpdatedAt : latest;
-    },
-    null
-  );
-  const daysSinceLastContrib = latestContribIso
-    ? (nowMs - new Date(latestContribIso).getTime()) / (1000 * 60 * 60 * 24)
-    : 99;
-  return daysSinceLastContrib >= 2 && happiness < 80;
 }
 
 export function applySharedFamilyGoalCatCare(

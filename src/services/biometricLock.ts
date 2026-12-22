@@ -214,7 +214,10 @@ function formatNativeBiometricError(err: unknown, fallback: string): string {
     return 'สแกนไม่ผ่านหลายครั้ง ระบบล็อกชั่วคราว กรุณารอสักครู่หรือใช้รหัส PIN 4 หลักแทนค่ะ';
   }
   if (err instanceof Error && err.message.trim()) {
-    return err.message.trim();
+    console.error('[BiometricLock] Biometric error:', err);
+    if (import.meta.env.DEV) {
+      return err.message.trim();
+    }
   }
   return fallback;
 }
@@ -387,6 +390,11 @@ export async function verifyDeviceBiometric(credentialId: string): Promise<boole
     if (err?.name === 'NotAllowedError') {
       throw new Error('การยืนยันตัวตนถูกยกเลิกหรือไม่สำเร็จ กรุณาลองใหม่หรือใช้รหัส PIN 4 หลัก');
     }
-    throw new Error(err?.message || 'ไม่สามารถปลดล็อกด้วยลายนิ้วมือ / ใบหน้าได้ กรุณาใช้รหัส PIN 4 หลัก');
+    console.error('[BiometricLock] Verification failed:', err);
+    throw new Error(
+      import.meta.env.DEV && err?.message
+        ? err.message
+        : 'ไม่สามารถปลดล็อกด้วยลายนิ้วมือ / ใบหน้าได้ กรุณาใช้รหัส PIN 4 หลัก'
+    );
   }
 }

@@ -114,6 +114,10 @@ import {
   type CloudUserProfile,
 } from '../services/firebaseCloudSync';
 import {
+  FAMILY_MEMBER_COLOR_PRESETS,
+  getFamilyMemberColor,
+} from '../utils/familyMemberColors';
+import {
   clearStoredAppPin,
   isValidPinHash,
   readStoredAppPinHash,
@@ -211,6 +215,33 @@ import {
   getLogicalTodayKey,
   normalizeCustomDayStart,
 } from '../utils/logicalDate';
+
+function toFriendlySettingsError(
+  err: unknown,
+  fallbackTh: string,
+  fallbackEn: string,
+  isEn: boolean
+): string {
+  console.error('[Settings]', err);
+  const raw = err instanceof Error ? err.message : typeof err === 'string' ? err : '';
+  const trimmed = raw.trim();
+  if (import.meta.env.DEV && trimmed) {
+    return trimmed;
+  }
+  const hasTechLeak =
+    /projectId|databaseId|webClientId|Firestore|Firebase|VITE_|cattery_gcal_token|HTTP\s*\d{3}|WebView|WebAuthn|LocalStorage|stack|TypeError|ReferenceError|SyntaxError/i.test(
+      trimmed
+    );
+  if (trimmed && !hasTechLeak) {
+    if (!isEn && /[\u0E00-\u0E7F]/.test(trimmed)) {
+      return trimmed;
+    }
+    if (isEn && !/[\u0E00-\u0E7F]/.test(trimmed) && trimmed.length <= 220) {
+      return trimmed;
+    }
+  }
+  return isEn ? fallbackEn : fallbackTh;
+}
 
 interface PrivacySettingsModalProps {
   isOpen: boolean;
@@ -320,6 +351,7 @@ interface PrivacySettingsModalProps {
   pendingFamilyJoinRequests?: FamilyJoinRequest[];
   onUpdateUserName?: (name: string) => void;
   onChangeFamilyAvatar?: (emoji: string) => void;
+  onChangeFamilyColor?: (colorHex: string) => void;
   onAddLocalMember?: (name: string, emoji: string) => void;
   onUpdateFamilyPrivacy?: (patch: Partial<FamilyPrivacySettings>) => void;
   onCreateFamilyRoom?: (roomName: string, useCloud: boolean) => Promise<void>;
@@ -441,6 +473,7 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
   pendingFamilyJoinRequests = [],
   onUpdateUserName,
   onChangeFamilyAvatar,
+  onChangeFamilyColor,
   onAddLocalMember,
   onUpdateFamilyPrivacy,
   onCreateFamilyRoom,
@@ -1209,11 +1242,16 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
           msg
         );
       } catch (err: any) {
-        const realErrMsg = err?.message || String(err || 'Unknown error');
-        notify(realErrMsg);
+        const friendlyErr = toFriendlySettingsError(
+          err,
+          'ไม่สามารถซิงก์ Google Calendar ได้ในขณะนี้ กรุณาลองใหม่อีกครั้งค่ะ',
+          'Could not sync Google Calendar right now. Please try again.',
+          isEn
+        );
+        notify(friendlyErr);
         onActionToast?.(
           isEn ? 'Google Calendar Sync Error' : 'ซิงก์ Google Calendar ไม่สำเร็จ',
-          realErrMsg
+          friendlyErr
         );
       } finally {
         setSyncBusy(false);
@@ -1262,11 +1300,16 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
         msg
       );
     } catch (err: any) {
-      const realErrMsg = err?.message || String(err || 'Unknown error');
-      notify(realErrMsg);
+      const friendlyErr = toFriendlySettingsError(
+        err,
+        'ไม่สามารถซิงก์ Google Calendar ได้ในขณะนี้ กรุณาลองใหม่อีกครั้งค่ะ',
+        'Could not sync Google Calendar right now. Please try again.',
+        isEn
+      );
+      notify(friendlyErr);
       onActionToast?.(
         isEn ? 'Google Calendar Sync Error' : 'ซิงก์ Google Calendar ไม่สำเร็จ',
-        realErrMsg
+        friendlyErr
       );
     } finally {
       setSyncBusy(false);
@@ -1317,11 +1360,16 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
           msg
         );
       } catch (err: any) {
-        const realErrMsg = err?.message || String(err || 'Unknown error');
-        notify(realErrMsg);
+        const friendlyErr = toFriendlySettingsError(
+          err,
+          'ไม่สามารถเชื่อมต่อบัญชี Google ได้ในขณะนี้ กรุณาลองใหม่อีกครั้งค่ะ',
+          'Could not connect your Google account right now. Please try again.',
+          isEn
+        );
+        notify(friendlyErr);
         onActionToast?.(
           isEn ? 'Google Calendar Error' : 'เชื่อมต่อ Google ไม่สำเร็จ',
-          realErrMsg
+          friendlyErr
         );
       } finally {
         setSyncBusy(false);
@@ -1342,7 +1390,12 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
         onUpsertEmailAccount?.(accountSummary);
         gmailOk = true;
       } catch (e: any) {
-        gmailErr = e?.message || 'Gmail sync failed';
+        gmailErr = toFriendlySettingsError(
+          e,
+          'ไม่สามารถดึงข้อมูล Gmail ได้ชั่วคราว',
+          'Could not load Gmail right now.',
+          isEn
+        );
       }
 
       const now = new Date();
@@ -1365,14 +1418,19 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
           (ev) => ev.date >= todayKey && ev.date <= weekEndKey
         ).length;
       } catch (e: any) {
-        calErr = e?.message || 'Calendar sync failed';
+        calErr = toFriendlySettingsError(
+          e,
+          'ไม่สามารถดึงปฏิทินได้ชั่วคราว',
+          'Could not load Google Calendar right now.',
+          isEn
+        );
       }
 
       if (calErr) {
         notify(
           gmailOk
             ? isEn
-              ? `Gmail (${email}) connected, but Google Calendar failed: ${calErr}`
+              ? `Gmail (${email}) connected, but Google Calendar could not sync: ${calErr}`
               : `เชื่อม Gmail (${email}) สำเร็จ แต่ปฏิทินยังไม่มา: ${calErr}`
             : calErr
         );
@@ -1394,11 +1452,16 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
         );
       }
     } catch (err: any) {
-      const realErrMsg = err?.message || String(err || 'Unknown error');
-      notify(realErrMsg);
+      const friendlyErr = toFriendlySettingsError(
+        err,
+        'ไม่สามารถเชื่อมต่อบัญชี Google ได้ในขณะนี้ กรุณาลองใหม่อีกครั้งค่ะ',
+        'Could not connect your Google account right now. Please try again.',
+        isEn
+      );
+      notify(friendlyErr);
       onActionToast?.(
         isEn ? 'Google Connection Error' : 'เชื่อมต่อ Google ไม่สำเร็จ',
-        realErrMsg
+        friendlyErr
       );
     } finally {
       setSyncBusy(false);
@@ -1448,13 +1511,18 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
           await handleConnectGoogleAccount(account.role);
           return;
         }
-        calErr = e?.message || '';
+        calErr = toFriendlySettingsError(
+          e,
+          'ไม่สามารถดึงปฏิทินได้ชั่วคราว',
+          'Could not sync Google Calendar right now.',
+          isEn
+        );
       }
 
       if (calErr) {
         notify(
           isEn
-            ? `Refreshed Gmail (${account.email}), Calendar error: ${calErr}`
+            ? `Refreshed Gmail (${account.email}), Calendar unavailable: ${calErr}`
             : `อัปเดต Gmail แล้ว แต่ดึงปฏิทินไม่ได้: ${calErr}`
         );
       } else {
@@ -2032,11 +2100,12 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
       );
     } catch (err: any) {
       notify(
-        typeof err?.message === 'string' && err.message.trim()
-          ? err.message
-          : isEn
-          ? 'Could not encrypt backup file in this browser context.'
-          : 'ไม่สามารถเข้ารหัสไฟล์สำรองได้ในโหมดเบราว์เซอร์นี้ (ต้องใช้งานผ่าน HTTPS)'
+        toFriendlySettingsError(
+          err,
+          'ไม่สามารถเข้ารหัสไฟล์สำรองได้ในโหมดเบราว์เซอร์นี้ (ต้องใช้งานผ่านการเชื่อมต่อที่ปลอดภัย)',
+          'Could not encrypt backup file in this browser (requires a secure connection).',
+          isEn
+        )
       );
     }
   };
@@ -4677,8 +4746,8 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                                   ? 'Real-Time Sync Active'
                                   : 'ซิงก์เรียลไทม์เปิดอยู่'
                                 : isEn
-                                ? 'Guest · LocalStorage'
-                                : 'โหมด Guest · ในเครื่อง'}
+                                ? 'Guest · This Device'
+                                : 'บันทึกในเครื่อง'}
                             </span>
                           </div>
                           <p className="text-xs text-[#5E6B63] dark:text-[#98A69D] mt-0.5 leading-relaxed">
@@ -4690,14 +4759,14 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                                 · {cloudUser.email}
                                 <span className="block text-[11px] text-[#2F6B4F] dark:text-[#7AC49D] mt-0.5">
                                   {isEn
-                                    ? 'Real-time Cloud Firestore sync active across phone & tablet (all 24 cats, decor, goals, BuJo, tarot & coins).'
-                                    : 'ซิงก์ข้อมูลแบบเรียลไทม์ข้ามมือถือและแท็บเล็ตแล้ว (น้องแมวทั้ง 24 ตัว ของแต่งห้อง เป้าหมาย โน้ต ไพ่ และเหรียญ)'}
+                                    ? 'Real-time Cloud Sync active across phone & tablet (all 24 cats, decor, goals, BuJo, tarot & coins).'
+                                    : 'ซิงก์ข้อมูลผ่านระบบคลาวด์แบบเรียลไทม์ข้ามมือถือและแท็บเล็ตแล้ว (น้องแมวทั้ง 24 ตัว ของแต่งห้อง เป้าหมาย โน้ต ไพ่ และเหรียญ)'}
                                 </span>
                               </>
                             ) : isEn ? (
-                              'Currently using Guest / Offline mode. Sign in with Google to auto-migrate your device data and sync in real time across phone, tablet & shared Family Park.'
+                              'Currently using Guest Account (saved on this device). Sign in with Google to move your data to the cloud and sync in real time across phone, tablet & shared Family Park.'
                             ) : (
-                              'ใช้งานโหมด Guest (บันทึกในเครื่องอัตโนมัติ) อยู่ — เข้าสู่ระบบด้วย Google เพื่อย้ายข้อมูลขึ้น Cloud และซิงก์แบบเรียลไทม์ข้ามมือถือ แท็บเล็ต และสวนส่วนกลางได้ทันที'
+                              'ใช้งานบัญชีผู้เยี่ยมชม (บันทึกข้อมูลในเครื่องนี้อัตโนมัติ) อยู่ — เข้าสู่ระบบด้วย Google เพื่อย้ายข้อมูลขึ้นระบบคลาวด์และซิงก์แบบเรียลไทม์ข้ามมือถือ แท็บเล็ต และสวนส่วนกลางได้ทันที'
                             )}
                           </p>
                         </div>
@@ -6403,11 +6472,11 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                               : 'เครื่องนี้ยังไม่ได้เพิ่มลายนิ้วมือหรือใบหน้าไว้ในตั้งค่าระบบของ Android กรุณาตั้งค่าในเครื่องก่อนเพื่อเปิดใช้งาน หรือใช้รหัส PIN 4 หลักด้านบนได้ทันทีค่ะ'
                             : biometricInWebView
                             ? isEn
-                              ? 'This WebView environment does not expose hardware fingerprint sensors. Your 4-digit App PIN Lock above works 100% reliably here.'
-                              : 'โหมด WebView ปัจจุบันไม่รองรับการเรียกเซ็นเซอร์สแกนนิ้วผ่านเบราว์เซอร์ — ใช้รหัส PIN 4 หลักด้านบนได้ครบสมบูรณ์ 100% ค่ะ'
+                              ? 'This in-app screen does not expose hardware fingerprint sensors. Your 4-digit App PIN Lock above works 100% reliably here.'
+                              : 'หน้าจอในแอปปัจจุบันไม่รองรับการเรียกเซ็นเซอร์สแกนนิ้ว — ใช้รหัส PIN 4 หลักด้านบนได้ครบสมบูรณ์ 100% ค่ะ'
                             : isEn
-                            ? 'This device or browser does not support WebAuthn platform biometrics. Use the 4-digit App PIN Lock above instead.'
-                            : 'อุปกรณ์หรือเบราว์เซอร์นี้ยังไม่รองรับการสแกนนิ้ว/ใบหน้าผ่าน WebAuthn คุณสามารถใช้รหัส PIN 4 หลักด้านบนได้เลยค่ะ'}
+                            ? 'This device or browser does not support fingerprint / face authentication. Use the 4-digit App PIN Lock above instead.'
+                            : 'อุปกรณ์หรือเบราว์เซอร์นี้ยังไม่รองรับการยืนยันตัวตนด้วยลายนิ้วมือ / ใบหน้า คุณสามารถใช้รหัส PIN 4 หลักด้านบนได้เลยค่ะ'}
                         </div>
                       ) : biometricSupported === null ? (
                         <div className="text-xs text-[#5E6B63] dark:text-[#98A69D]">
@@ -6870,64 +6939,134 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                           {isEn ? 'My Profile (Nickname & Avatar)' : 'โปรไฟล์ของฉัน (ชื่อเล่น & อวาตาร์)'}
                         </span>
                       </div>
-                      <span className="text-[11px] font-mono-num text-[#5E6B63] dark:text-[#98A69D]">
+                      <span className="text-[11px] text-[#5E6B63] dark:text-[#98A69D]">
                         {cloudUser
-                          ? isEn
-                            ? `Google · ${cloudUser.email}`
-                            : `Google · ${cloudUser.email}`
-                          : `Guest ID: ${(currentFamilyUid || state.guestUserId || 'guest').slice(0, 14)}`}
+                          ? `Google · ${cloudUser.email}`
+                          : import.meta.env.DEV
+                          ? `Guest ID: ${(currentFamilyUid || state.guestUserId || 'guest').slice(0, 14)}`
+                          : isEn
+                          ? 'Local Mode (Not Signed In)'
+                          : 'โหมดใช้งานในเครื่อง (ยังไม่เข้าสู่ระบบ)'}
                       </span>
                     </div>
 
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="w-10 h-10 rounded-xl bg-white dark:bg-[#101714] border border-black/10 dark:border-white/15 text-xl flex items-center justify-center shrink-0">
-                        {state.familyAvatarEmoji || '🐱'}
-                      </span>
-                      <input
-                        type="text"
-                        maxLength={40}
-                        value={settingsDisplayName}
-                        onChange={(e) => setSettingsDisplayName(e.target.value)}
-                        placeholder={isEn ? 'Your nickname...' : 'ชื่อเล่นที่ใช้แสดงในบ้านครอบครัว...'}
-                        className="flex-1 min-w-[150px] min-h-[40px] px-3 rounded-xl bg-white dark:bg-[#101714] border border-black/10 dark:border-white/15 text-xs sm:text-sm outline-none focus:border-[#2F6B4F]"
-                      />
-                      {onUpdateUserName && (
-                        <button
-                          type="button"
-                          disabled={!settingsDisplayName.trim() || settingsDisplayName.trim() === state.userName}
-                          onClick={() => {
-                            const cleaned = settingsDisplayName.trim();
-                            if (!cleaned) return;
-                            onUpdateUserName(cleaned);
-                            notify(
-                              isEn ? `Saved display name "${cleaned}"` : `บันทึกชื่อเล่น "${cleaned}" แล้ว`
-                            );
-                          }}
-                          className="min-h-[40px] px-3.5 rounded-xl bg-[#2F6B4F] hover:bg-[#25573F] text-white text-xs font-medium disabled:opacity-45"
-                        >
-                          {isEn ? 'Save' : 'บันทึกชื่อ'}
-                        </button>
-                      )}
-                    </div>
+                    {(() => {
+                      const myUid = currentFamilyUid || state.guestUserId || 'me';
+                      const myMemberColor = getFamilyMemberColor(
+                        myUid,
+                        familyRoom,
+                        state.familyMemberColor
+                      );
+                      return (
+                        <>
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span
+                              className="relative w-10 h-10 rounded-xl bg-white dark:bg-[#101714] border-2 text-xl flex items-center justify-center shrink-0"
+                              style={{ borderColor: myMemberColor }}
+                            >
+                              {state.familyAvatarEmoji || '🐱'}
+                              <span
+                                className="absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full border-2 border-white dark:border-[#101714]"
+                                style={{ backgroundColor: myMemberColor }}
+                                aria-hidden="true"
+                              />
+                            </span>
+                            <input
+                              type="text"
+                              maxLength={40}
+                              value={settingsDisplayName}
+                              onChange={(e) => setSettingsDisplayName(e.target.value)}
+                              placeholder={isEn ? 'Your nickname...' : 'ชื่อเล่นที่ใช้แสดงในบ้านครอบครัว...'}
+                              className="flex-1 min-w-[150px] min-h-[40px] px-3 rounded-xl bg-white dark:bg-[#101714] border border-black/10 dark:border-white/15 text-xs sm:text-sm outline-none focus:border-[#2F6B4F]"
+                            />
+                            {onUpdateUserName && (
+                              <button
+                                type="button"
+                                disabled={!settingsDisplayName.trim() || settingsDisplayName.trim() === state.userName}
+                                onClick={() => {
+                                  const cleaned = settingsDisplayName.trim();
+                                  if (!cleaned) return;
+                                  onUpdateUserName(cleaned);
+                                  notify(
+                                    isEn ? `Saved display name "${cleaned}"` : `บันทึกชื่อเล่น "${cleaned}" แล้ว`
+                                  );
+                                }}
+                                className="min-h-[40px] px-3.5 rounded-xl bg-[#2F6B4F] hover:bg-[#25573F] text-white text-xs font-medium disabled:opacity-45"
+                              >
+                                {isEn ? 'Save' : 'บันทึกชื่อ'}
+                              </button>
+                            )}
+                          </div>
 
-                    {onChangeFamilyAvatar && (
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        {FAMILY_AVATAR_OPTIONS.map((em) => (
-                          <button
-                            key={em}
-                            type="button"
-                            onClick={() => onChangeFamilyAvatar(em)}
-                            className={`w-8 h-8 rounded-xl text-base flex items-center justify-center border transition-all ${
-                              (state.familyAvatarEmoji || '🐱') === em
-                                ? 'border-[#2F6B4F] bg-[#2F6B4F]/15 scale-105'
-                                : 'border-black/8 dark:border-white/10 bg-white dark:bg-white/5 hover:border-[#2F6B4F]/50'
-                            }`}
-                          >
-                            {em}
-                          </button>
-                        ))}
-                      </div>
-                    )}
+                          {onChangeFamilyAvatar && (
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              {FAMILY_AVATAR_OPTIONS.map((em) => (
+                                <button
+                                  key={em}
+                                  type="button"
+                                  onClick={() => onChangeFamilyAvatar(em)}
+                                  className={`w-8 h-8 rounded-xl text-base flex items-center justify-center border transition-all ${
+                                    (state.familyAvatarEmoji || '🐱') === em
+                                      ? 'border-[#2F6B4F] bg-[#2F6B4F]/15 scale-105'
+                                      : 'border-black/8 dark:border-white/10 bg-white dark:bg-white/5 hover:border-[#2F6B4F]/50'
+                                  }`}
+                                >
+                                  {em}
+                                </button>
+                              ))}
+                            </div>
+                          )}
+
+                          {onChangeFamilyColor && (
+                            <div className="pt-2 border-t border-black/6 dark:border-white/8 space-y-1.5">
+                              <div className="flex items-center justify-between gap-2 text-[11px] font-medium text-[#5E6B63] dark:text-[#98A69D]">
+                                <span className="inline-flex items-center gap-1.5">
+                                  <span
+                                    className="w-2.5 h-2.5 rounded-full shrink-0"
+                                    style={{ backgroundColor: myMemberColor }}
+                                    aria-hidden="true"
+                                  />
+                                  <span>
+                                    {isEn
+                                      ? 'My Color (Progress Bars & Badges)'
+                                      : 'สีประจำตัว (หลอดความคืบหน้า & รายชื่อ)'}
+                                  </span>
+                                </span>
+                              </div>
+                              <div className="flex flex-wrap items-center gap-2">
+                                {FAMILY_MEMBER_COLOR_PRESETS.map((preset) => {
+                                  const isSelected =
+                                    myMemberColor.toUpperCase() === preset.hex.toUpperCase();
+                                  return (
+                                    <button
+                                      key={preset.id}
+                                      type="button"
+                                      data-elderly-compact="true"
+                                      onClick={() => onChangeFamilyColor(preset.hex)}
+                                      title={isEn ? preset.nameEn : preset.nameTh}
+                                      aria-label={isEn ? preset.nameEn : preset.nameTh}
+                                      aria-pressed={isSelected}
+                                      style={{ backgroundColor: preset.hex }}
+                                      className={`w-7 h-7 rounded-full flex items-center justify-center transition-all cursor-pointer ${
+                                        isSelected
+                                          ? 'ring-2 ring-offset-2 ring-[#1A2620] dark:ring-white dark:ring-offset-[#17211C] scale-110'
+                                          : 'opacity-85 hover:opacity-100 hover:scale-105'
+                                      }`}
+                                    >
+                                      {isSelected && (
+                                        <span className="text-[11px] font-bold text-white leading-none drop-shadow-xs">
+                                          ✓
+                                        </span>
+                                      )}
+                                    </button>
+                                  );
+                                })}
+                              </div>
+                            </div>
+                          )}
+                        </>
+                      );
+                    })()}
                   </div>
 
                   {familyRoom ? (
@@ -7038,25 +7177,29 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                             </button>
                           </div>
 
-                          {isFamilyCloudMode && (() => {
-                            const activeFb = getActiveFirebaseConfig();
-                            return (
-                              <div className="space-y-2 pt-0.5">
-                                <div className="text-[11px] font-mono-num text-[#5E6B63] dark:text-[#98A69D] break-all">
-                                  ☁️ {isEn ? 'Project' : 'โปรเจกต์'}: {activeFb.projectId || '-'} · DB:{' '}
-                                  {activeFb.databaseId}
+                          {isFamilyCloudMode &&
+                            (devModeUnlocked || familyInviteSyncError) &&
+                            (() => {
+                              const activeFb = getActiveFirebaseConfig();
+                              return (
+                                <div className="space-y-2 pt-0.5">
+                                  {devModeUnlocked && (
+                                    <div className="text-[11px] font-mono-num text-[#5E6B63] dark:text-[#98A69D] break-all">
+                                      ☁️ {isEn ? 'Project' : 'โปรเจกต์'}: {activeFb.projectId || '-'} · DB:{' '}
+                                      {activeFb.databaseId}
+                                    </div>
+                                  )}
+                                  {familyInviteSyncError && (
+                                    <div
+                                      role="alert"
+                                      className="w-full rounded-xl bg-rose-500/10 border border-rose-500/30 px-3 py-2 text-xs font-semibold text-rose-700 dark:text-rose-300 leading-relaxed break-words"
+                                    >
+                                      {familyInviteSyncError}
+                                    </div>
+                                  )}
                                 </div>
-                                {familyInviteSyncError && (
-                                  <div
-                                    role="alert"
-                                    className="w-full rounded-xl bg-rose-500/10 border border-rose-500/30 px-3 py-2 text-xs font-semibold text-rose-700 dark:text-rose-300 leading-relaxed break-words"
-                                  >
-                                    {familyInviteSyncError}
-                                  </div>
-                                )}
-                              </div>
-                            );
-                          })()}
+                              );
+                            })()}
                         </div>
 
                         {/* Host-Only Pending Join Requests Queue (shown above Home Members only when requests exist) */}
@@ -7153,7 +7296,12 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                                           );
                                         } catch (err) {
                                           notify(
-                                            err instanceof Error ? err.message : String(err)
+                                            toFriendlySettingsError(
+                                              err,
+                                              'ไม่สามารถอนุมัติคำขอเข้าบ้านได้ในขณะนี้ กรุณาลองใหม่อีกครั้งค่ะ',
+                                              'Could not approve this join request right now. Please try again.',
+                                              isEn
+                                            )
                                           );
                                         } finally {
                                           setSettingsFamilyBusy(false);
@@ -7179,7 +7327,12 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                                           );
                                         } catch (err) {
                                           notify(
-                                            err instanceof Error ? err.message : String(err)
+                                            toFriendlySettingsError(
+                                              err,
+                                              'ไม่สามารถปฏิเสธคำขอได้ในขณะนี้ กรุณาลองใหม่อีกครั้งค่ะ',
+                                              'Could not decline this request right now. Please try again.',
+                                              isEn
+                                            )
                                           );
                                         } finally {
                                           setSettingsFamilyBusy(false);
@@ -7239,12 +7392,28 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                                 mem.privacy?.shareMood && isTodayFresh && mem.todayMoodScore
                                   ? ['', '🌧️', '🥺', '😌', '😊', '🥰'][mem.todayMoodScore]
                                   : null;
+                              const memberColor = getFamilyMemberColor(
+                                mem.uid,
+                                familyRoom,
+                                isSelf ? state.familyMemberColor : undefined
+                              );
                               return (
                                 <div
                                   key={mem.uid}
-                                  className="inline-flex flex-wrap items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-white dark:bg-[#101714] border border-black/8 dark:border-white/10 text-xs max-w-full"
+                                  style={{ borderColor: `${memberColor}66` }}
+                                  className="inline-flex flex-wrap items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-white dark:bg-[#101714] border text-xs max-w-full"
                                 >
-                                  <span>{mem.avatarEmoji || '🐱'}</span>
+                                  <span
+                                    className="w-2.5 h-2.5 rounded-full shrink-0"
+                                    style={{ backgroundColor: memberColor }}
+                                    aria-hidden="true"
+                                  />
+                                  <span
+                                    className="w-6 h-6 rounded-lg bg-[#FAF8F4] dark:bg-white/5 border flex items-center justify-center text-sm shrink-0"
+                                    style={{ borderColor: memberColor }}
+                                  >
+                                    {mem.avatarEmoji || '🐱'}
+                                  </span>
                                   <span className="font-medium break-words">{mem.displayName}</span>
                                   {isRoomOwner && (
                                     <span className="text-[10px] px-1.5 py-0.5 rounded-md bg-amber-500/15 text-amber-800 dark:text-amber-300 font-semibold whitespace-nowrap">
@@ -7287,7 +7456,12 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                                             setConfirmRemoveMemberUid(null);
                                           } catch (err) {
                                             notify(
-                                              err instanceof Error ? err.message : String(err)
+                                              toFriendlySettingsError(
+                                                err,
+                                                'ไม่สามารถลบสมาชิกออกจากบ้านได้ในขณะนี้ กรุณาลองใหม่อีกครั้งค่ะ',
+                                                'Could not remove this member right now. Please try again.',
+                                                isEn
+                                              )
                                             );
                                           } finally {
                                             setSettingsFamilyBusy(false);
@@ -7508,7 +7682,14 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                                 isEn ? 'Join request canceled.' : 'ยกเลิกคำขอเข้าร่วมบ้านแล้ว'
                               );
                             } catch (err) {
-                              notify(err instanceof Error ? err.message : String(err));
+                              notify(
+                                toFriendlySettingsError(
+                                  err,
+                                  'ไม่สามารถยกเลิกคำขอเข้าร่วมบ้านได้ในขณะนี้ กรุณาลองใหม่อีกครั้งค่ะ',
+                                  'Could not cancel the join request right now. Please try again.',
+                                  isEn
+                                )
+                              );
                             } finally {
                               setSettingsFamilyBusy(false);
                             }
@@ -7522,7 +7703,7 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                     </div>
                   ) : (
                     <div className="space-y-4">
-                      {cloudUser && (() => {
+                      {devModeUnlocked && cloudUser && (() => {
                         const activeFb = getActiveFirebaseConfig();
                         return (
                           <div className="text-[11px] font-mono-num text-[#5E6B63] dark:text-[#98A69D] px-1 break-all">
@@ -7568,7 +7749,12 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                                   isEn ? 'Created your Family Home!' : 'สร้างบ้านครอบครัวเรียบร้อยแล้ว!'
                                 );
                               } catch (err) {
-                                const msg = err instanceof Error ? err.message : String(err);
+                                const msg = toFriendlySettingsError(
+                                  err,
+                                  'ไม่สามารถสร้างบ้านครอบครัวได้ในขณะนี้ กรุณาลองใหม่อีกครั้งค่ะ',
+                                  'Could not create a Family Home right now. Please try again.',
+                                  isEn
+                                );
                                 setFamilyCreateError(msg);
                                 notify(msg);
                               } finally {
@@ -7626,7 +7812,12 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
                                 await onJoinFamilyRoom(normalizeInviteCode(settingsFamilyCode));
                                 setSettingsFamilyCode('');
                               } catch (err) {
-                                const msg = err instanceof Error ? err.message : String(err);
+                                const msg = toFriendlySettingsError(
+                                  err,
+                                  'ไม่สามารถส่งคำขอเข้าร่วมบ้านได้ในขณะนี้ กรุณาตรวจสอบรหัสแล้วลองใหม่อีกครั้งค่ะ',
+                                  'Could not request to join this Family Home right now. Please check the code and try again.',
+                                  isEn
+                                );
                                 setFamilyJoinError(msg);
                                 notify(msg);
                               } finally {

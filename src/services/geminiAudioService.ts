@@ -425,18 +425,28 @@ export async function transcribeAudioViaGemini(params: {
         };
       }
       if (response.status === 401) {
+        console.error('[GeminiAudio] Unauthorized transcription request (HTTP 401)');
         return {
           ok: false,
           statusCode: 401,
           fallbackReason: 'unauthorized',
-          errorMessage: 'ไม่ได้รับอนุญาตให้ใช้งานบริการถอดความเสียง (401)',
+          errorMessage: import.meta.env.DEV
+            ? 'ไม่ได้รับอนุญาตให้ใช้งานบริการถอดความเสียง (401)'
+            : 'บริการถอดเสียงยังไม่พร้อมใช้งานในขณะนี้ กรุณาลองใหม่หรือพิมพ์ข้อความแทนค่ะ',
         };
+      }
+      if (!response.ok) {
+        console.error(`[GeminiAudio] Transcription server error (HTTP ${response.status})`);
       }
       return {
         ok: false,
         statusCode: response.status,
         fallbackReason: 'unreachable',
-        errorMessage: !response.ok ? `Transcription server error (HTTP ${response.status})` : undefined,
+        errorMessage: !response.ok
+          ? import.meta.env.DEV
+            ? `Transcription server error (HTTP ${response.status})`
+            : 'เซิร์ฟเวอร์ขัดข้องชั่วคราว ไม่สามารถถอดเสียงได้ในขณะนี้ กรุณาลองใหม่หรือพิมพ์ข้อความแทนค่ะ'
+          : undefined,
       };
     }
 
@@ -456,11 +466,14 @@ export async function transcribeAudioViaGemini(params: {
         : undefined;
 
     if (response.status === 401) {
+      console.error('[GeminiAudio] Unauthorized (401):', apiError);
       return {
         ok: false,
         statusCode: 401,
         fallbackReason: 'unauthorized',
-        errorMessage: apiError || 'ไม่ได้รับอนุญาตให้ใช้งานบริการถอดความเสียง (401)',
+        errorMessage: import.meta.env.DEV
+          ? apiError || 'ไม่ได้รับอนุญาตให้ใช้งานบริการถอดความเสียง (401)'
+          : 'บริการถอดเสียงยังไม่พร้อมใช้งานในขณะนี้ กรุณาลองใหม่หรือพิมพ์ข้อความแทนค่ะ',
       };
     }
 
@@ -469,8 +482,7 @@ export async function transcribeAudioViaGemini(params: {
         ok: false,
         statusCode: 413,
         fallbackReason: 'payload_too_large',
-        errorMessage:
-          apiError || 'ไฟล์เสียงมีขนาดเกิน 1.5 MB กรุณาอัดเสียงให้สั้นลงแล้วลองใหม่อีกครั้งค่ะ',
+        errorMessage: 'ไฟล์เสียงมีขนาดเกิน 1.5 MB กรุณาอัดเสียงให้สั้นลงแล้วลองใหม่อีกครั้งค่ะ',
       };
     }
 
@@ -492,11 +504,14 @@ export async function transcribeAudioViaGemini(params: {
     }
 
     if (response.status === 503 || payload.code === 'API_KEY_UNCONFIGURED') {
+      console.error('[GeminiAudio] Transcription service unconfigured/503:', apiError);
       return {
         ok: false,
         statusCode: response.status,
         fallbackReason: 'unconfigured',
-        errorMessage: apiError,
+        errorMessage: import.meta.env.DEV
+          ? apiError
+          : 'เซิร์ฟเวอร์ขัดข้องชั่วคราว กรุณาลองใหม่หรือพิมพ์ข้อความแทนค่ะ',
       };
     }
 
@@ -505,16 +520,20 @@ export async function transcribeAudioViaGemini(params: {
         ok: false,
         statusCode: response.status,
         fallbackReason: 'empty',
-        errorMessage: apiError,
+        errorMessage: import.meta.env.DEV ? apiError : undefined,
       };
     }
 
+    const rawUpstream =
+      apiError || (typeof payload.message === 'string' ? payload.message.trim() : undefined);
+    console.error('[GeminiAudio] Upstream error:', response.status, rawUpstream);
     return {
       ok: false,
       statusCode: response.status,
       fallbackReason: 'upstream_error',
-      errorMessage:
-        apiError || (typeof payload.message === 'string' ? payload.message.trim() : undefined),
+      errorMessage: import.meta.env.DEV
+        ? rawUpstream
+        : 'เซิร์ฟเวอร์ขัดข้องชั่วคราว ไม่สามารถถอดเสียงได้ กรุณาลองใหม่หรือพิมพ์ข้อความแทนค่ะ',
     };
   } catch (err: unknown) {
     window.clearTimeout(timeoutId);

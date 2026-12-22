@@ -1531,7 +1531,7 @@ export async function connectBluetoothHeartRate(): Promise<{
   };
   if (!nav.bluetooth) {
     throw new Error(
-      'แอป APK แบบ WebView หรือเบราว์เซอร์นี้ไม่รองรับการเชื่อมต่อ Bluetooth โดยตรง — แนะนำนำเข้าไฟล์จาก Health Connect / Samsung Health / Huawei Health / Apple Health แทนค่ะ'
+      'หน้าจอในแอปหรือเบราว์เซอร์นี้ไม่รองรับการเชื่อมต่อ Bluetooth โดยตรง — แนะนำนำเข้าไฟล์จาก Health Connect / Samsung Health / Huawei Health / Apple Health แทนค่ะ'
     );
   }
 
